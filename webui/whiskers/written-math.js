@@ -1,9 +1,10 @@
 // Numeric notation rules ported from written_notation.py at 1ba451e.
 // This is an executable subset, not a claim that page_notation is complete.
 import { centre, gridRuleTest, union, transformPoint } from "./geometry.js";
-import { superscripts as raised, subscripts as lowered, runLatex, mathFunctions } from "./scripts.js";
+import { superscripts as raised, subscripts as lowered, runLatex, mathFunctions, functionLatex } from "./scripts.js";
 import { greekLatex } from "./greek.js";
 import { isItalic } from "./text-styles.js";
+import { caseFractions as stackedDigits } from "./written-display.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -115,6 +116,65 @@ export function imageRules(images = []) {
     const middle = (ink[1] + ink[3]) / 2;
     return [{ seqno: image.seqno, box: [ink[0], middle, ink[2], middle], ink }];
   });
+}
+// A mean's bar (x̄, t̄, X̄): a short level rule, drawn or an image, over one
+// italic letter. It is 0.3–1.1 em wide, within a quarter em of the letter's sides,
+// its middle 0.45–1.05 em above the letter's baseline, with no other ink
+// under it. Ink set just over it is a numerator (the bar is a fraction's,
+// 1/x) unless it belongs to a line of text passing over the bar, which runs
+// on letter by letter beyond both of its ends; that run does not grow
+// through ink set just over another bar (the next fraction's numerator).
+// Returns letter glyph → { seqno, box }.
+export function meanBars(raw = {}, paths = [], images = []) {
+  const ink = Object.values(raw).flat().filter((g) => g?.bbox && g.c?.trim()), found = new Map();
+  const candidates = [
+    ...rules(paths).map((rule) => ({ seqno: rule.seqno, box: rule.ink ?? rule.box })),
+    ...images.filter((image) => image.kind !== "clipImageMask" && image.bbox).map((image) => ({ seqno: image.seqno, box: image.visibleBox ?? image.bbox })),
+  ].filter(({ box }) => box[3] - box[1] <= 1.5 && box[2] - box[0] >= 1.5 && box[2] - box[0] >= 3 * (box[3] - box[1]));
+  const middle = (g) => (g.bbox[0] + g.bbox[2]) / 2;
+  for (const bar of candidates) {
+    const [x0, y0, x1, y1] = bar.box, y = (y0 + y1) / 2;
+    const under = ink.filter((g) => middle(g) > x0 && middle(g) < x1 && g.origin[1] > y && g.origin[1] - y <= 1.4 * g.size);
+    if (under.length !== 1) continue;
+    const [g] = under, em = g.size, rise = (g.origin[1] - y) / em;
+    if (!/^\p{L}$/u.test(g.c) || !isItalic(g) || rise < 0.45 || rise > 1.05 || x1 - x0 < 0.3 * em || x1 - x0 > 1.1 * em ||
+        x0 < g.bbox[0] - 0.25 * em || x1 > g.bbox[2] + 0.25 * em) continue;
+    const above = (k, rule) => k.origin[1] <= (rule.box[1] + rule.box[3]) / 2 + 0.05 * em &&
+      k.origin[1] >= (rule.box[1] + rule.box[3]) / 2 - 0.6 * em;
+    const over = ink.filter((h) => h !== g && h.bbox[2] > x0 && h.bbox[0] < x1 && above(h, bar));
+    const passing = (h) => {
+      const row = ink.filter((k) => /[\p{L}\p{N}]/u.test(k.c) && Math.abs(k.origin[1] - h.origin[1]) < 0.1 * em &&
+        !candidates.some((rule) => rule !== bar && middle(k) > rule.box[0] && middle(k) < rule.box[2] && above(k, rule)));
+      let [left, right] = [h.bbox[0], h.bbox[2]];
+      for (let grown = true; grown; ) {
+        grown = false;
+        for (const k of row)
+          if (k.bbox[2] >= left - 0.4 * em && k.bbox[0] <= right + 0.4 * em && (k.bbox[0] < left || k.bbox[2] > right)) {
+            [left, right] = [Math.min(left, k.bbox[0]), Math.max(right, k.bbox[2])];
+            grown = true;
+          }
+      }
+      return left < x0 - 0.05 * em && right > x1 + 0.05 * em;
+    };
+    if (!over.every(passing)) continue;
+    found.set(g, bar);
+  }
+  return found;
+}
+// A vector arrow: a drawn shape with an arrowhead (more than a rule's four
+// corners), under 0.35 em tall, set 0.55–1.1 em above the baseline of the
+// letters it spans. Returns letter glyph → path.
+export function vectorArrows(raw = {}, paths = []) {
+  const ink = Object.values(raw).flat().filter((g) => g.c.trim()), found = new Map();
+  for (const path of paths.filter((path) => path.paint !== "endPath" && path.bbox)) {
+    const [x0, y0, x1, y1] = path.bbox, under = ink.filter((g) => (g.bbox[0] + g.bbox[2]) / 2 > x0 && (g.bbox[0] + g.bbox[2]) / 2 < x1 &&
+      g.origin[1] - y1 >= 0.55 * g.size && g.origin[1] - y1 <= 1.1 * g.size);
+    if (!under.length || (path.segments?.length ?? 0) < 7 || !under.every((g) => /^[A-Za-z]$/.test(g.c) &&
+        (y1 - y0) <= 0.35 * g.size && x1 - x0 >= 0.6 * g.size && x1 - x0 <= under.length * g.size * 1.2 + g.size &&
+        Math.abs(g.origin[1] - under[0].origin[1]) < 0.1 * g.size)) continue;
+    for (const g of under) found.set(g, path);
+  }
+  return found;
 }
 // A stroke of one straight segment is a rule; so is each piece of a stroke
 // drawn as a few level segments in one path (the bars of 5/w = 3/(w + 1)).
@@ -1039,12 +1099,17 @@ export function splitArithmetic(page, lines, parts, raw) {
 // formulas move with their text. A run whose glyphs interleave, "( )" drawn
 // round the x of f(x), is set in glyph order after its variables are read
 // (inlineRowOrder), since they are matched to the text in source order.
+// Modulus signs drawn as rules on the row (drawnBars) are written there too.
 const proseRun = (text) => /[A-Za-z]{3}/.test(text.replace(new RegExp(mathFunctions.join("|"), "g"), ""));
-const pendingOrder = new WeakMap();
-function rowOf(block, lines) {
+const pendingOrder = new WeakMap(), pendingBars = new WeakMap();
+function rowOf(block, lines, raw) {
   const spans = block.lines.flatMap((id) => lines[id]?.spans ?? []).filter((span) => (span.decoded_text ?? span.text).trim());
   if (!spans.length) return null;
-  const main = spans.reduce((a, b) => (a.size >= b.size ? a : b)), size = main.size, baseline = main.origin[1];
+  const main = spans.reduce((a, b) => (a.size >= b.size ? a : b)), size = main.size;
+  // A full-size span may begin with a space set on the script before it
+  // (the " =" after the 1 of u₁): the baseline is then a full-size glyph's.
+  const plain = spans.find((span) => span.size >= size && /^\S/u.test(span.decoded_text ?? span.text));
+  const baseline = plain?.origin[1] ?? inkOfBlock(block, raw).find((g) => g.size >= 0.85 * size)?.origin[1] ?? main.origin[1];
   // Every run on that row: full-size runs on its baseline, scripts beside them.
   if (spans.some((span) => span.origin[1] < baseline - 0.9 * size || span.origin[1] > baseline + 0.5 * size)) return null;
   return { size, baseline };
@@ -1056,19 +1121,33 @@ function rowOf(block, lines) {
 // Unicode stands for its glyph), in Latin or Greek letters, digits and signs.
 // Only full-size glyphs side by side change places (an x drawn after the ")"
 // it sits before); small scripts stacked over each other (a nuclide's) and
-// glyphs drawn over each other keep their order.
+// glyphs drawn over each other keep their order. Across interleaved runs a
+// script moves too (the italic v drawn inside "ms⁻¹"; the 2 of u_{2n} drawn
+// after its n), unless it changes places with a script on another level.
+// Scripts brought together after an italic letter there are its script.
 const plainChar = (c) => {
   const index = Math.max(raised.indexOf(c), lowered.indexOf(c));
   return index < 0 ? c.replace(/[–−]/, "-") : "0123456789+-"[index];
 };
-function glyphOrder(members, raw, text) {
+function inkPlaces(block, value, raw) {
+  const places = Array.from(value).flatMap((c, index) => (c.trim() ? [{ index, c }] : []));
+  // A label cut from the start of the block's line leaves its glyphs first.
+  const ink = block.lines.flatMap((id) => (raw[id] ?? []).filter((g) => g.c.trim())),
+    glyphs = places.length && ink.length > places.length ? ink.slice(ink.length - places.length) : ink;
+  if (glyphs.length !== places.length ||
+      glyphs.some((g, k) => Array.from(g.c).length !== 1 || plainChar(g.c) !== plainChar(places[k].c))) return null;
+  return places.map((place, k) => ({ ...place, glyph: glyphs[k] }));
+}
+// Whether a small glyph has another drawn over or under it (the digits of
+// a case fraction, 55 over 27): no script.
+const stackedOn = (glyph, raw, em) => Object.values(raw).some((glyphs) => glyphs.some((o) => o !== glyph && o.size < 0.85 * em &&
+  o.c.trim() && o.bbox[0] < glyph.bbox[2] && glyph.bbox[0] < o.bbox[2] && Math.abs(o.origin[1] - glyph.origin[1]) > 0.3 * em &&
+  Math.abs(o.origin[1] - glyph.origin[1]) < 1.2 * em));
+function glyphOrder(members, raw, text, values = new Map(), baseline = null) {
   const ink = [], chars = [];
   for (const block of members) {
-    const value = text.get(block).trim(), glyphs = block.lines.flatMap((id) => (raw[id] ?? []).filter((g) => g.c.trim()));
-    const visible = Array.from(value).filter((c) => c.trim());
-    if (glyphs.length !== visible.length ||
-        glyphs.some((g, k) => Array.from(g.c).length !== 1 || plainChar(g.c) !== plainChar(visible[k]) ||
-          !/^[\p{Script=Latin}\p{Script=Greek}\p{N}\p{P}\p{S}]$/u.test(g.c))) return null;
+    const value = (values.get(block) ?? text.get(block)).trim(), places = inkPlaces(block, value, raw), glyphs = places?.map((place) => place.glyph);
+    if (!places || glyphs.some((g) => !/^[\p{Script=Latin}\p{Script=Greek}\p{N}\p{P}\p{S}]$/u.test(g.c))) return null;
     if (chars.length) chars.push([" ", null]);
     let k = 0;
     for (const c of Array.from(value)) chars.push([c, c.trim() ? glyphs[k++] : null]);
@@ -1077,34 +1156,226 @@ function glyphOrder(members, raw, text) {
   const order = [...ink].sort((a, b) => a.origin[0] - b.origin[0]);
   if (order.every((g, i) => g === ink[i])) return null;
   const em = Math.max(...ink.map((g) => g.size)), at = new Map(), shown = new Map(chars.filter(([, g]) => g).map(([c, g]) => [g, c]));
-  const rank = new Map(order.map((g, i) => [g, i])), width = (g) => g.bbox[2] - g.bbox[0];
+  const rank = new Map(order.map((g, i) => [g, i])), width = (g) => g.bbox[2] - g.bbox[0], small = (g) => g.size < 0.85 * em;
   for (const [i, a] of ink.entries())
     for (const b of ink.slice(i + 1))
-      if (rank.get(a) > rank.get(b) && (Math.min(a.size, b.size) < 0.85 * em ||
-          Math.min(a.bbox[2], b.bbox[2]) - Math.max(a.bbox[0], b.bbox[0]) > 0.5 * Math.min(width(a), width(b)))) return null;
+      if (rank.get(a) > rank.get(b) && ((members.length > 1 ? small(a) && small(b) && Math.abs(a.origin[1] - b.origin[1]) > 0.1 * em
+        : small(a) || small(b)) || Math.min(a.bbox[2], b.bbox[2]) - Math.max(a.bbox[0], b.bbox[0]) > 0.5 * Math.min(width(a), width(b)))) return null;
   let target = "";
   for (const [i, g] of order.entries()) {
     const gap = i ? g.bbox[0] - order[i - 1].bbox[2] : 0;
     if (i && gap >= 0.1 * em && !/[([]/.test(order[i - 1].c) && !/[)\],.′]/.test(g.c) && g.size >= 0.85 * em &&
         !(g.c === "(" && /\p{L}/u.test(order[i - 1].c) && gap < 0.25 * em)) target += " ";
+    // A script digit or sign written plain (its span's origin a space's on
+    // the baseline) is written in Unicode on its side.
+    const lift = baseline === null || !small(g) || stackedOn(g, raw, em) ? 0 : baseline - g.origin[1], c = shown.get(g);
     at.set(g, Array.from(target).length);
-    target += shown.get(g);
+    target += /^[0-9+\-−–]$/.test(c) && Math.abs(lift) >= 0.12 * em && Math.abs(lift) <= 0.9 * em
+      ? (lift > 0 ? raised : lowered)["0123456789+-".indexOf(c.replace(/[–−]/, "-"))] : c;
+  }
+  const shownAt = Array.from(target), scripts = [], places = order.map((g) => ({ index: at.get(g), c: shownAt[at.get(g)], glyph: g }));
+  const memberOf = new Map(members.flatMap((block, k) => inkOfBlock(block, raw).map((g) => [g, k])));
+  for (const [i, base] of order.entries()) {
+    const found = !small(base) && orderBase(places, i);
+    if (!found) continue;
+    const run = [], shift = (g) => base.origin[1] - g.origin[1];
+    for (const g of order.slice(i + 1)) {
+      const before = run.at(-1) ?? base;
+      if (!small(g) || Math.abs(shift(g)) < 0.12 * em || Math.abs(shift(g)) > 0.9 * em || (run.length && shift(g) > 0 !== shift(run[0]) > 0) ||
+          g.bbox[0] - before.bbox[2] >= 0.25 * em || !/^[\p{Script=Latin}\p{Script=Greek}\d+\-−–]$/u.test(plainChar(g.c)) || stackedOn(g, raw, em)) break;
+      run.push(g);
+    }
+    if (run.some((g, k) => ink.indexOf(g) !== ink.indexOf(base) + k + 1 || memberOf.get(g) !== memberOf.get(base)))
+      scripts.push(scriptSpan({ latex: found.latex, glyph: base }, shift(run[0]) > 0, "", runLatex(run), run.map((g) => g.bbox),
+        found.place.index, at.get(run.at(-1)) + 1, base.size));
   }
   return {
+    places,
     source: chars.map(([c]) => c).join(""),
     text: target,
     map: chars.map(([, g]) => (g ? at.get(g) : -1)),
     glyphs: chars.map(([, g]) => g),
+    scripts,
   };
 }
-export function inlineRows(page, lines, parts, raw) {
+// The base of a script at a place of a row set in glyph order: an italic
+// letter or an upright function name.
+function orderBase(places, k) {
+  const found = /^\p{L}$/u.test(places[k]?.c ?? "") ? baseRange(places, k) : null;
+  return found && (found.place !== places[k] || italicGlyph(places[k].glyph)) ? found : null;
+}
+// Modulus signs drawn as thin upright rules on a row of text (y = |2x + 1|,
+// 4|4x + 5| > 5|4 − 4x²|): solid, at most 0.12 em wide and 0.8–1.6 em tall,
+// centred on the middle of a lower-case letter of the row, clear of its ink
+// and of other kinds of block, with no other drawn path at either end (a
+// table's or a frame's rule; a copy painted over it is the same sign). They
+// pair off left to right, under 8 em apart with ink between, all or none on
+// a row. A sign inside a block's ink is that block's (its "in").
+const solidPath = (path) => path.segments?.length && path.segments.filter(([op]) => op === "M").length === 1 &&
+  path.segments.every(([op]) => "MLZ".includes(op)) && path.segments.length <= 6;
+// Whether a path's outline comes within r of a point (a frame or a shading
+// round the sign does not; curves are taken through their control points).
+function reaches(path, [px, py], r) {
+  const runs = [];
+  for (const [op, ...v] of path.segments ?? []) {
+    if (op === "M" || !runs.length) runs.push([]);
+    const run = runs[runs.length - 1];
+    if (op === "Z") run.push(...run.slice(0, 1));
+    else for (let k = 0; k + 1 < v.length; k += 2) run.push(transformPoint([v[k], v[k + 1]], path.matrix ?? [1, 0, 0, 1, 0, 0]));
+  }
+  return runs.some((run) => run.some((a, k) => {
+    const b = run[k + 1] ?? a, dx = b[0] - a[0], dy = b[1] - a[1], length = dx * dx + dy * dy;
+    const t = length ? Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / length)) : 0;
+    return Math.hypot(a[0] + t * dx - px, a[1] + t * dy - py) <= r;
+  }));
+}
+function drawnBars(paths, blocks, rows, raw) {
+  const drawn = paths.filter((path) => path.paint !== "endPath" && path.bbox);
+  const inkOf = new Map([...rows.keys()].map((block) => [block, block.lines.flatMap((id) => (raw[id] ?? []).filter((g) => g.c.trim()))]));
+  const found = [];
+  for (const path of drawn) {
+    if (!solidPath(path)) continue;
+    const [x0, y0, x1, y1] = path.bbox, x = (x0 + x1) / 2, middle = (y0 + y1) / 2;
+    const near = (block) => Math.max(block.box[0] - x, x - block.box[2], 0);
+    const [host, row] = [...rows].filter(([block, { size, baseline }]) => baseline > y0 && baseline < y1 &&
+        y1 - y0 >= 0.8 * size && y1 - y0 <= 1.6 * size && x1 - x0 <= 0.12 * size &&
+        Math.abs(middle - baseline + 0.3 * size) <= 0.25 * size && near(block) < size)
+      .sort(([a], [b]) => near(a) - near(b))[0] ?? [];
+    if (!host) continue;
+    const em = row.size, copy = (o) => o.bbox.every((v, k) => Math.abs(v - path.bbox[k]) < 0.1 * em);
+    if (found.some((bar) => copy({ bbox: bar.box }))) continue;
+    if (drawn.some((o) => o !== path && !copy(o) && [y0, y1].some((y) => o.bbox[0] < x + 0.15 * em && o.bbox[2] > x - 0.15 * em &&
+        o.bbox[1] < y + 0.15 * em && o.bbox[3] > y - 0.15 * em && reaches(o, [x, y], 0.15 * em)))) continue;
+    if (blocks.some((block) => block.kind !== "text" && block.box[0] < x && block.box[2] > x && block.box[1] < middle && block.box[3] > middle))
+      continue;
+    const onRow = [...rows.keys()].filter((block) => block.choice === host.choice && Math.abs(rows.get(block).baseline - row.baseline) <= 0.15 * em);
+    if (onRow.some((block) => inkOf.get(block).some((g) => g.bbox[0] + 0.05 * em < x && g.bbox[2] - 0.05 * em > x))) continue;
+    const inside = onRow.find((block) => inkOf.get(block).some((g) => g.bbox[2] <= x) && inkOf.get(block).some((g) => g.bbox[0] >= x));
+    found.push({ box: path.bbox, x, row, choice: host.choice, onRow, in: inside ?? null });
+  }
+  const bars = [];
+  for (const bar of found) {
+    if (bars.includes(bar)) continue;
+    const em = bar.row.size, row = found.filter((o) => o.choice === bar.choice && Math.abs(o.row.baseline - bar.row.baseline) <= 0.15 * em)
+      .sort((a, b) => a.x - b.x);
+    const pairs = row.length % 2 ? [] : row.flatMap((o, k) => (k % 2 ? [] : [[o, row[k + 1]]]));
+    if (row.length % 2 || pairs.some(([a, b]) => b.x - a.x > 8 * em ||
+        !a.onRow.some((block) => inkOf.get(block).some((g) => centre(g.bbox)[0] > a.x && centre(g.bbox)[0] < b.x)))) {
+      bars.push(...row.map((o) => Object.assign(o, { failed: true })));
+      continue;
+    }
+    for (const [a, b] of pairs) Object.assign(a, { open: true, partner: b, key: row }), Object.assign(b, { open: false, partner: a, key: row });
+    bars.push(...row);
+  }
+  return bars.filter((bar) => !bar.failed);
+}
+// Where a sign inside a block goes in its text: the spaces between the
+// characters of the glyphs either side give way to "|", with a word space
+// outside it where the gap is at least 0.2 em. Null when the block's ink is
+// not its text in order.
+function barEdit(bar, block, value, raw, offset) {
+  const places = inkPlaces(block, value, raw), em = bar.row.size;
+  if (!places || places.some((place, k) => k && place.glyph.origin[0] < places[k - 1].glyph.origin[0])) return null;
+  const k = places.findIndex((place, j) => place.glyph.bbox[2] <= bar.x && places[j + 1]?.glyph.bbox[0] >= bar.x);
+  if (k < 0) return null;
+  const before = places[k], after = places[k + 1], chars = Array.from(value);
+  if (chars.slice(before.index + 1, after.index).some((c) => c.trim())) return null;
+  const text = bar.open ? (bar.box[0] - before.glyph.bbox[2] >= 0.2 * em ? " |" : "|")
+    : (after.glyph.bbox[0] - bar.box[2] >= 0.2 * em && !/[)\],.′]/.test(after.c) ? "| " : "|");
+  return { at: offset + before.index + 1, remove: after.index - before.index - 1, text, bar };
+}
+// Letter scripts. A smaller run holding letters, raised or lowered beside a
+// letter or a number (e^{−θ}, u_{r}), has no Unicode form: it is written as
+// text under a span base^{script}. Raised Latin letters must be italic, so
+// ordinals ("1st") stay text. A script digit already written in Unicode at
+// the base's end is part of the script (e² and x: e^{2x}); so is a small
+// stacked fraction (the ½ of e^{−½π}).
+const inkOfBlock = (block, raw) => block.lines.flatMap((id) => (raw[id] ?? []).filter((g) => g.c.trim()));
+function letterScript(group, up, raw) {
+  const glyphs = group.members.length === 1 ? inkOfBlock(group.members[0], raw) : [];
+  return glyphs.some((g) => /\p{L}/u.test(g.c)) && glyphs.every((g) => /^[\p{Script=Latin}\p{Script=Greek}\d+\-−–]$/u.test(g.c) &&
+    (!up || !/\p{Script=Latin}/u.test(g.c) || italicGlyph(g)));
+}
+// The base ending at a place of a block's text: a number with its digits
+// and point (10^{n}), an upright function name (log_{a}), an upright letter
+// alone (e^{x}, not the s of "cms"), or an italic letter (the q of pq).
+function baseRange(places, k) {
+  const at = places[k], joined = (j) => j >= 0 && places[j].index === places[j + 1].index - 1;
+  if (!at) return null;
+  let j = k;
+  if (/^\d$/.test(at.c)) {
+    while (joined(j - 1) && /^[\d.]$/.test(places[j - 1].c)) j--;
+    while (places[j].c === ".") j++;
+    return { place: places[j], latex: places.slice(j, k + 1).map((place) => place.c).join("") };
+  }
+  if (!/^\p{L}$/u.test(at.c)) return null;
+  if (italicGlyph(at.glyph) || !(joined(k - 1) && /^\p{L}$/u.test(places[k - 1].c))) return { place: at, latex: runLatex([at.glyph]) };
+  while (joined(j - 1) && /^\p{L}$/u.test(places[j - 1].c) && !italicGlyph(places[j - 1].glyph)) j--;
+  const word = places.slice(j, k + 1).map((place) => place.c).join("");
+  return mathFunctions.includes(word) && !(joined(j - 1) && /^\p{L}$/u.test(places[j - 1].c))
+    ? { place: places[j], latex: functionLatex(word).trimEnd() } : null;
+}
+// The base of a script after a block's text: its last glyph, of full size
+// and outside the block's spans, Unicode script digits on that side after it
+// being part of the script.
+function scriptBase(block, value, raw, up, size, spans) {
+  const places = inkPlaces(block, value, raw), set = up ? raised : lowered;
+  let k = (places?.length ?? 0) - 1, absorbed = "";
+  while (k >= 0 && set.includes(places[k].c)) absorbed = plainChar(places[k--].c) + absorbed;
+  const base = k >= 0 && places[k].glyph.size >= 0.85 * size ? baseRange(places, k) : null;
+  if (!base || spans.some((span) => span.end > base.place.index)) return null;
+  return { index: base.place.index, latex: base.latex, glyph: places[k].glyph, absorbed };
+}
+const scriptSpan = (base, up, absorbed, script, boxes, start, end, size) => ({
+  start,
+  end,
+  latex: greekLatex(base.latex + (up ? "^{" : "_{") + absorbed + script + "}"),
+  box: union([base.glyph.bbox, ...boxes]),
+  font_family: base.glyph.font,
+  font_size: size,
+  bounds_evidence: "glyph_boxes",
+});
+// The side of the script a formula ends with ("_" for u_{n}), if any.
+function scriptSide(latex) {
+  for (let k = latex.length - 1, depth = 0; k >= 0 && latex.endsWith("}"); k--)
+    if (latex[k] === "}") depth++;
+    else if (latex[k] === "{" && !--depth) return /[_^]/.test(latex[k - 1] ?? "") ? latex[k - 1] : null;
+  return null;
+}
+export function inlineRows(page, lines, parts, raw, paths = []) {
   for (const part of parts) {
     const blocks = part.blocks.get(page) ?? [], text = part.text_overrides;
     const rows = new Map();
     for (const block of blocks) {
       if (block.kind !== "text" || block.owner || !text.get(block)?.trim()) continue;
-      const row = rowOf(block, lines);
+      const row = rowOf(block, lines, raw);
       if (row) rows.set(block, row);
+    }
+    // An operator sign set smaller on a row's baseline (a × of 9.5 pt among
+    // runs of 11.5 pt) is one of its runs, not a script.
+    for (const [block, row] of rows) {
+      if (!/^[×÷·±∓+\-−–=<>≤≥⩽⩾]$/u.test(text.get(block).trim())) continue;
+      const host = [...rows].find(([other, r]) => other !== block && other.choice === block.choice && row.size >= 0.55 * r.size &&
+        row.size < 0.85 * r.size && Math.abs(r.baseline - row.baseline) <= 0.05 * r.size &&
+        Math.min(Math.abs(other.box[0] - block.box[2]), Math.abs(block.box[0] - other.box[2])) < r.size);
+      if (host) rows.set(block, { ...row, size: host[1].size });
+    }
+    // A script digit or sign after a full-size glyph of a run, written plain
+    // (")2 -" of (log_a 5)², "γ-" of γ⁻¹: its span's origin a space's on the
+    // baseline), is written in Unicode on its side, unless a small glyph is
+    // drawn over or under it.
+    for (const [block, { size, baseline }] of rows) {
+      const stored = text.get(block), lead = Array.from(stored).length - Array.from(stored.trimStart()).length;
+      const places = inkPlaces(block, stored.trim(), raw);
+      if (!places) continue;
+      const chars = Array.from(stored), own = part.formulas.get(block) ?? [];
+      for (const [k, place] of places.entries()) {
+        const glyph = place.glyph, shift = baseline - glyph.origin[1], c = place.c.replace(/[–−]/, "-"), at = place.index + lead;
+        if (k && /^[0-9+-]$/.test(c) && glyph.size < 0.85 * size && Math.abs(shift) >= 0.12 * size && Math.abs(shift) <= 0.9 * size &&
+            places[k - 1].glyph.size >= 0.85 * size && !stackedOn(glyph, raw, size) && !own.some((span) => span.start <= at && span.end > at))
+          chars[at] = (shift > 0 ? raised : lowered)["0123456789+-".indexOf(c)];
+      }
+      text.set(block, chars.join(""));
     }
     const same = (a, b) => a.choice === b.choice && Math.abs(rows.get(a).baseline - rows.get(b).baseline) <= 0.15 * rows.get(a).size &&
       Math.min(rows.get(a).size, rows.get(b).size) >= 0.85 * Math.max(rows.get(a).size, rows.get(b).size);
@@ -1117,76 +1388,321 @@ export function inlineRows(page, lines, parts, raw) {
       if (group) {
         group.members.push(block);
         group.box = union([group.box, block.box]);
-      } else groups.push({ members: [block], box: block.box, row: rows.get(block) });
+      } else groups.push({ members: [block], box: block.box, row: rows.get(block), choice: block.choice });
     }
-    const consumed = new Set(), used = new Set();
-    const textOf = (g) => g.members.map((m) => text.get(m).trim()).join(" ");
+    // A drawn modulus sign in a gap between runs is a run of its own.
+    const inside = new Map();
+    for (const bar of drawnBars(paths, blocks, rows, raw))
+      if (bar.in) inside.set(bar.in, [...(inside.get(bar.in) ?? []), bar]);
+      else groups.push({ members: [], box: bar.box, row: bar.row, choice: bar.choice, bar });
+    const consumed = new Set(), used = new Set(), edits = [];
+    const textOf = (g) => (g.bar ? "|" : g.members.map((m) => text.get(m).trim()).join(" "));
+    const leadOf = (stored) => Array.from(stored).length - Array.from(stored.trimStart()).length;
+    const ownOf = (block, lead) => (part.formulas.get(block) ?? []).map((span) => ({ ...span, start: span.start - lead, end: span.end - lead }));
+    // A letter script drawn inside a run, on the spaces after its bases (the
+    // rx of "e (e²" for e^{rx}(e^{2x}); the b and c of "b c" over "p q r"
+    // for p^{a}q^{b}r^{c}), goes into those spaces. In interleaved runs only
+    // digits continuing a script do.
+    const tucked = new Map();
+    for (const g of groups) {
+      if (g.bar || g.members.length !== 1) continue;
+      const ink = inkOfBlock(g.members[0], raw);
+      for (const [h, block] of groups.flatMap((h) => (h.bar ? [] : h.members.map((m) => [h, m])))) {
+        if (h === g || h.choice !== g.choice) continue;
+        const em = h.row.size, shift = h.row.baseline - g.row.baseline, up = shift > 0;
+        const letters = letterScript(g, up, raw), set = up ? raised : lowered;
+        if (g.row.size >= 0.85 * em || g.row.size < 0.55 * em || Math.abs(shift) < 0.12 * em || Math.abs(shift) > 0.9 * em ||
+            !(letters || /^[0-9+\-−–]+$/.test(textOf(g)))) continue;
+        const stored = text.get(block), places = inkPlaces(block, stored.trim(), raw);
+        if (!places) continue;
+        const slots = ink.map((glyph) => places.findLastIndex((place, j) => place.glyph.bbox[2] <= glyph.bbox[0] + 0.05 * em &&
+          (j + 1 === places.length ? glyph.bbox[0] - place.glyph.bbox[2] < 0.25 * em : places[j + 1].glyph.bbox[0] >= glyph.bbox[2] - 0.05 * em)));
+        if (slots.some((k) => k < 0) || slots.every((k) => k === places.length - 1) || slots.some((k, j) => j && k < slots[j - 1])) continue;
+        // Digits continue a script written there in Unicode instead (the 1
+        // of ⁻¹ drawn before its sign, inside "ms⁻ while").
+        // Signs on the space right before such a script lead it (the ⁻ of
+        // j⁻¹ in a line of its own, over "j ¹").
+        const on = (place) => place && set.includes(place.c) && Math.abs(place.glyph.origin[1] - g.row.baseline) < 0.1 * em;
+        const continues = !letters && new Set(slots).size === 1 && on(places[slots[0]]);
+        const leads = !letters && !continues && /^[+\-−–]+$/.test(textOf(g)) && new Set(slots).size === 1 && on(places[slots[0] + 1]) &&
+          places[slots[0] + 1].glyph.bbox[0] - ink.at(-1).bbox[2] < 0.15 * em;
+        if (!continues && !leads && (!letters || h.members.length > 1)) continue;
+        const pieces = [...new Set(slots)].map((k) => ({ k, glyphs: ink.filter((_, j) => slots[j] === k), at: places[k], after: places[k + 1] ?? null,
+          base: continues || leads ? { place: places[k] } : places[k].glyph.size >= 0.85 * em ? baseRange(places, k) : null, continues, leads }));
+        const value = Array.from(stored.trim()), own = ownOf(block, leadOf(stored)), taken = (tucked.get(block) ?? []).flatMap((t) => t.pieces.map((piece) => piece.k));
+        if (pieces.some(({ k, base, after, at }) => !base || taken.includes(k) ||
+            value.slice(at.index + 1, after?.index ?? value.length).some((c) => c.trim()) ||
+            own.some((span) => span.start < (after?.index ?? value.length) && span.end > base.place.index &&
+              !(continues && span.end === at.index + 1 && scriptSide(span.latex) === (up ? "^" : "_")))) ||
+            groups.some((o) => o !== g && o.row.size < 0.85 * em && o.box[0] < g.box[2] && g.box[0] < o.box[2] &&
+              Math.abs(o.row.baseline - g.row.baseline) > 0.2 * em)) continue;
+        tucked.set(block, [...(tucked.get(block) ?? []), { group: g, pieces, up }]);
+        break;
+      }
+    }
     const maths = (g) => !proseRun(textOf(g)) && Array.from(textOf(g)).length <= 6;
     for (const first of [...groups].sort((a, b) => a.box[0] - b.box[0])) {
       if (used.has(first)) continue;
-      const { size, baseline } = first.row, chain = [first];
-      const sameRow = (g) => same(g.members[0], first.members[0]);
+      const { size, baseline } = first.row;
+      const sameRow = (g) => g.choice === first.choice && Math.abs(g.row.baseline - baseline) <= 0.15 * g.row.size &&
+        Math.min(g.row.size, size) >= 0.85 * Math.max(g.row.size, size);
       // A smaller run raised or lowered in the gap (the ⁻¹ of f⁻¹(x)) is a
       // script there, kept when it can be written in Unicode.
       // Digits stacked over each other (a case fraction's, x^{3/2}) are not.
-      const script = (g, edge, next) => g.members.length === 1 && !used.has(g) && !chain.includes(g) &&
+      // Letters are a script when the run before them has a base for it.
+      const up = (g) => g.row.baseline < baseline;
+      // The base at the end of interleaved runs is the last in glyph order.
+      const baseOf = (g, raisedRun, chain) => {
+        if (g?.members.length > 1) {
+          const order = ordered(g, chain), k = (order?.places.length ?? 0) - 1, found = k >= 0 && orderBase(order.places, k);
+          return found && !order.spans.some((span) => order.map.slice(span.start, span.end).some((at) => at >= found.place.index)) ? found : null;
+        }
+        if (!g || g.bar || g.members.length !== 1 || g.row.size < 0.85 * size || glyphOrder(g.members, raw, text)) return null;
+        const [block] = g.members, stored = text.get(block), lead = leadOf(stored);
+        return scriptBase(block, stored.trim(), raw, raisedRun, size, ownOf(block, lead));
+      };
+      const script = (chain, g, edge, next, between, last) => g.members.length === 1 && !used.has(g) && !chain.includes(g) &&
         g.row.size < 0.85 * size && g.row.size >= 0.55 * size &&
         Math.abs(g.row.baseline - baseline) >= 0.12 * size && Math.abs(g.row.baseline - baseline) <= 0.9 * size &&
         g.box[0] >= edge - 0.15 * size && g.box[0] - edge < 0.25 * size && g.box[2] <= next.box[0] + 0.15 * size &&
-        /^[0-9+\-−–]+$/.test(textOf(g)) &&
+        (/^[0-9+\-−–]+$/.test(textOf(g)) || (letterScript(g, up(g), raw) && between.every((h) => up(h) === up(g)) &&
+          !!baseOf(last, up(g), chain))) &&
         !groups.some((h) => h !== g && h.row.size < 0.85 * size && h.box[0] < g.box[2] && g.box[0] < h.box[2] &&
           Math.abs(h.row.baseline - g.row.baseline) > 0.2 * size);
-      for (let last = first; ; ) {
-        const next = groups.filter((g) => !used.has(g) && !chain.includes(g) && sameRow(g) && g.box[0] >= last.box[2] - 0.05 * size)
-          .sort((a, b) => a.box[0] - b.box[0])[0];
-        const between = [];
-        let edge = last.box[2];
-        for (let found; next && (found = groups.find((g) => !between.includes(g) && script(g, edge, next))); edge = found.box[2])
-          between.push(found);
-        if (!next || next.box[0] - edge >= 0.5 * size) break;
-        chain.push(...between, next);
-        last = next;
+      // Small digits stacked in a script (the ½ of e^{−½π}) are a fraction
+      // there: the display rule (written-display.js caseFractions) read
+      // against the script glyph before them, or against the base.
+      const stack = (chain, edge, next, between, last) => {
+        const taken = new Set([...chain, ...between].flatMap((g) => g.parts ?? [g]));
+        const tiny = (g) => g.members.length === 1 && !g.bar && !used.has(g) && !taken.has(g) && g.row.size < 0.85 * size &&
+          /^\d+$/.test(textOf(g)) && Math.abs(g.row.baseline - baseline) <= 0.9 * size;
+        const near = groups.filter((g) => tiny(g) && g.box[0] >= edge - 0.15 * size && g.box[0] - edge < 0.25 * size &&
+          g.box[2] <= next.box[0] + 0.15 * size).sort((a, b) => a.box[0] - b.box[0])[0];
+        if (!near) return null;
+        const parts = groups.filter((g) => tiny(g) && g.box[0] < near.box[2] && near.box[0] < g.box[2]);
+        const before = between.length ? inkOfBlock(between.at(-1).members.at(-1), raw).at(-1)
+          : last.members.length === 1 && !last.bar ? inkOfBlock(last.members[0], raw).at(-1) : null;
+        const digits = parts.flatMap((g) => inkOfBlock(g.members[0], raw));
+        const found = before && parts.length > 1 ? stackedDigits([before, ...digits], before) : [];
+        // It is raised whole, as an exponent's (not an integral's limits).
+        if (found.length !== 1 || found[0].raised || found[0].over.length + found[0].under.length !== digits.length ||
+            found[0].under.some((h) => baseline - h.origin[1] < 0.12 * size)) return null;
+        return { members: parts.flatMap((g) => g.members), parts, box: union(parts.map((g) => g.box)), choice: near.choice,
+          row: { size: near.row.size, baseline: Math.max(...parts.map((g) => g.row.baseline)) }, frac: found[0] };
+      };
+      const build = (signs) => {
+        const chain = [first];
+        for (let last = first; ; ) {
+          const next = groups.filter((g) => !used.has(g) && !chain.includes(g) && (signs || !g.bar) && sameRow(g) &&
+            g.box[0] >= last.box[2] - 0.05 * size).sort((a, b) => a.box[0] - b.box[0])[0];
+          const between = [];
+          let edge = last.box[2];
+          for (let found; next && (found = groups.find((g) => !between.includes(g) && script(chain, g, edge, next, between, last)) ??
+            stack(chain, edge, next, between, last)); edge = found.box[2])
+            between.push(found);
+          if (!next || next.box[0] - edge >= 0.5 * size) break;
+          chain.push(...between, next);
+          last = next;
+        }
+        return chain;
+      };
+      // A block alone whose glyphs step back round a bracket (")x²⁰" of
+      // (1 + 2x)²⁰, the x drawn after its bracket) is still set in order.
+      // Interleaved runs take their spans, and the digits continuing their
+      // scripts, along.
+      const ordered = (g, chain, trailing = []) => {
+        if (g.bar || g.row.size < 0.85 * size) return null;
+        const tucks = g.members.length > 1 ? g.members.flatMap((m) => tucked.get(m) ?? []).filter((t) => !used.has(t.group) && !chain.includes(t.group)) : [];
+        const values = new Map(tucks.map((t) => [t.group.members[0],
+          Array.from(textOf(t.group).replace(/[–−]/g, "-"), (c) => (t.up ? raised : lowered)["0123456789+-".indexOf(c)]).join("")]));
+        const order = glyphOrder([...g.members, ...values.keys(), ...trailing.flatMap((h) => h.members)], raw, text, values, g.row.baseline);
+        if (!order) return null;
+        let at = 0;
+        const spans = g.members.flatMap((m) => {
+          const stored = text.get(m), own = ownOf(m, leadOf(stored)).map((span) => ({ ...span, start: span.start + at, end: span.end + at }));
+          at += Array.from(stored.trim()).length + 1;
+          return own;
+        });
+        return { ...order, spans: spans.filter((span) => span.start >= 0), tucks };
+      };
+      // Letter scripts after interleaved runs (the a of log_a, after "(log"
+      // whose "(" is a line of its own) are set in their order too.
+      const ordersOf = (chain) => chain.map((g, i) => {
+        const order = ordered(g, chain);
+        let j = i + 1;
+        while (order && g.members.length > 1 && chain[j] && !chain[j].bar && !chain[j].frac && chain[j].row.size < 0.85 * size &&
+          up(chain[j]) === up(chain[i + 1])) j++;
+        const trailing = chain.slice(i + 1, j);
+        if (!trailing.some((h) => /\p{L}/u.test(textOf(h)))) return order;
+        const longer = ordered(g, chain, trailing), end = Array.from(longer?.text ?? "").length;
+        return longer?.scripts.some((span) => span.end === end) ? { ...longer, absorbed: trailing.length } : order;
+      });
+      // A run takes the modulus signs in and between its blocks when each has
+      // its partner in the run and none of its runs is set in glyph order.
+      let chain = build(true), orders = ordersOf(chain),
+        signs = [...chain.filter((g) => g.bar).map((g) => g.bar), ...chain.flatMap((g) => g.members.flatMap((m) => inside.get(m) ?? []))];
+      if (signs.length && (signs.some((bar) => !signs.includes(bar.partner)) || orders.some(Boolean))) {
+        if (first.bar) continue;
+        chain = build(false);
+        orders = ordersOf(chain);
+        signs = [];
+      }
+      if (chain.length < 2 && signs.length) {
+        const [block] = first.members, stored = text.get(block);
+        const lead = Array.from(stored).length - Array.from(stored.trimStart()).length;
+        const made = first.members.length === 1 ? signs.map((bar) => barEdit(bar, block, stored.trim(), raw, lead)) : [];
+        if (made.length && made.every(Boolean)) edits.push(...made.map((edit) => ({ ...edit, block })));
+        used.add(first);
+        continue;
       }
       const whole = chain.map(textOf).join(" ");
       // Labels side by side (C, B) are no formula: it holds an operator, a
       // bracket or prose.
-      // A block alone whose glyphs step back round a bracket (")x²⁰" of
-      // (1 + 2x)²⁰, the x drawn after its bracket) is still set in order.
-      const orders = chain.map((g) => g.row.size < 0.85 * size ||
-        (g.members.length > 1 && g.members.some((m) => (part.formulas.get(m) ?? []).length)) ? null : glyphOrder(g.members, raw, text));
-      if (chain.length < 2 ? !orders[0] || !/[()]/.test(whole)
-        : !chain.some(maths) || !(/[=+\-−–×÷<>≤≥⩽⩾()]/.test(whole) || proseRun(whole))) continue;
+      if (chain.length < 2 ? !(orders[0] && (/[()]/.test(whole) || first.members.length > 1)) && !first.members.some((m) => tucked.has(m))
+        : !chain.some(maths) || !(/[=+\-−–×÷<>≤≥⩽⩾()]/.test(whole) || proseRun(whole) || signs.length)) continue;
       // A group read out of order whose runs cannot be put in order stops it.
-      if (chain.some((g, i) => g.members.length > 1 && !orders[i])) continue;
-      let joined = "";
+      if (chain.some((g, i) => g.members.length > 1 && !g.frac && !orders[i])) continue;
+      const head = chain.find((g) => g.members.length)?.members[0], all = chain.flatMap((g) => g.members);
+      if (!head) continue;
+      let joined = "", written = null;
       const formulas = [], pending = [];
-      for (const [i, group] of chain.entries()) {
+      // A script right after a formula ending in a script on its side
+      // continues it (the + and 1 of u_{n+1}, each a run of its own).
+      const extend = (raisedRun, add, latex, boxes) => {
+        const end = Array.from(joined).length, tail = formulas.find((span) => span.end === end);
+        if (!tail || scriptSide(tail.latex) !== (raisedRun ? "^" : "_")) return false;
+        joined += add;
+        Object.assign(tail, { latex: greekLatex(tail.latex.slice(0, -1) + latex + "}"), box: union([tail.box, ...boxes]),
+          end: Array.from(joined).length });
+        return true;
+      };
+      for (let i = 0; i < chain.length; i++) {
+        const group = chain[i], previous = chain[i - 1];
+        // A sign has a word space outside it where the gap is at least 0.2
+        // em, none inside.
+        if (group.bar) {
+          if (i && group.bar.open && group.box[0] - previous.box[2] >= 0.2 * size && !/[([]$/.test(joined)) joined += " ";
+          edits.push({ at: Array.from(joined).length, remove: 0, text: "|", bar: group.bar, block: head });
+          written = null;
+          continue;
+        }
         if (group.row.size < 0.85 * size) {
-          const set = group.row.baseline < baseline ? raised : lowered;
-          joined += Array.from(textOf(group).replace(/[–−]/g, "-"), (c) => set["0123456789+-".indexOf(c)]).join("");
+          // Scripts one after another on one side make one script; one with
+          // letters is a span on its base.
+          const raisedRun = up(group);
+          let j = i;
+          while (chain[j + 1] && !chain[j + 1].bar && chain[j + 1].row.size < 0.85 * size && up(chain[j + 1]) === raisedRun) j++;
+          const run = chain.slice(i, j + 1), base = run.some((g) => g.frac || /\p{L}/u.test(textOf(g))) && written &&
+            scriptBase(written.block, written.value, raw, raisedRun, size, written.spans);
+          const start = base && written.offset + written.shift(base.index);
+          const digitsOf = (glyphs, set) => glyphs.map((h) => set["0123456789".indexOf(h.c)] ?? h.c).join("");
+          const fracText = (g) => digitsOf(g.frac.over, raised) + "⁄" + digitsOf(g.frac.under, lowered);
+          const add = run.map((g) => (g.frac ? fracText(g) : textOf(g))).join("").replace(/[–−]/g, "-");
+          const latex = run.map((g) => (g.frac ? "\\frac{" + g.frac.over.map((h) => h.c).join("") + "}{" + g.frac.under.map((h) => h.c).join("") + "}"
+            : runLatex(inkOfBlock(g.members[0], raw)))).join("");
+          if (base && !formulas.some((span) => span.end > start)) {
+            joined += add;
+            formulas.push(scriptSpan(base, raisedRun, base.absorbed, latex, run.map((g) => g.box), start, Array.from(joined).length, size));
+            written = null;
+            i = j;
+            continue;
+          }
+          if (extend(raisedRun, add, latex, run.map((g) => g.box))) {
+            written = null;
+            i = j;
+            continue;
+          }
+          const set = raisedRun ? raised : lowered;
+          joined += group.frac ? fracText(group) : Array.from(textOf(group).replace(/[–−]/g, "-"), (c) => set["0123456789+-".indexOf(c)] ?? c).join("");
           continue;
         }
         const [block] = group.members, own = group.members.length === 1 ? part.formulas.get(block) ?? [] : [];
-        const stored = text.get(block), value = orders[i]?.source ?? stored.trim();
-        const lead = Array.from(stored).length - Array.from(stored.trimStart()).length, previous = chain[i - 1];
+        const stored = text.get(block), original = orders[i]?.source ?? stored.trim();
+        const lead = leadOf(stored);
+        let value = original;
+        // A source line may begin with the script of the base before it (the
+        // 1 of u₁ after "such that u"; the 1 of u_{n+1} before " ="): it
+        // continues the script there, is a span on that base, or is written
+        // in Unicode.
+        let opening = 0;
+        const places = i && !orders[i] && group.members.length === 1 && !(signs.length && inside.get(block)?.length) ? inkPlaces(block, original, raw) : null;
+        const scriptGlyph = (g) => g.size < 0.85 * size && Math.abs(g.origin[1] - baseline) >= 0.12 * size && Math.abs(g.origin[1] - baseline) <= 0.9 * size;
+        let k = 0;
+        while (places?.[k] && scriptGlyph(places[k].glyph) && (places[k].glyph.origin[1] < baseline) === (places[0].glyph.origin[1] < baseline) &&
+          /^[\p{Script=Latin}\p{Script=Greek}\d+\-−–]$/u.test(plainChar(places[k].c))) k++;
+        const cut = k && places[k] ? places[k - 1].index + 1 : 0, chars = Array.from(original);
+        if (cut && !chars.slice(0, cut).some((c) => !c.trim()) && places[0].glyph.bbox[0] - previous.box[2] < 0.25 * size &&
+            !own.some((span) => span.start - lead < cut && span.end - lead > cut)) {
+          const glyphs = places.slice(0, k).map((place) => place.glyph), raisedRun = glyphs[0].origin[1] < baseline;
+          const add = chars.slice(0, cut).map(plainChar).join(""), latex = runLatex(glyphs), boxes = glyphs.map((glyph) => glyph.bbox);
+          const base = /\p{L}/u.test(add) && written && scriptBase(written.block, written.value, raw, raisedRun, size, written.spans);
+          const start = base && written.offset + written.shift(base.index), set = raisedRun ? raised : lowered;
+          if (extend(raisedRun, add, latex, boxes)) opening = cut;
+          else if (base && !formulas.some((span) => span.end > start)) {
+            joined += add;
+            formulas.push(scriptSpan(base, raisedRun, base.absorbed, latex, boxes, start, Array.from(joined).length, size));
+            opening = cut;
+          } else if (Array.from(add).every((c) => set["0123456789+-".indexOf(c)])) {
+            joined += Array.from(add, (c) => set["0123456789+-".indexOf(c)]).join("");
+            opening = cut;
+          }
+          if (opening) value = chars.slice(cut).join("");
+        }
         // A word gap, but none inside brackets or before a function's
-        // argument (f(x), f⁻¹(x), not "f (x)").
-        if (i && group.box[0] - previous.box[2] >= 0.1 * size && !/[([]$/.test(joined) && !/^[)\],.′]/.test(value) &&
-            !(value.startsWith("(") && (previous.row.size < 0.85 * size || (maths(previous) && /[\p{L}\d)′]$/u.test(joined))))) joined += " ";
+        // argument (f(x), f⁻¹(x), not "f (x)"), nor before a script.
+        if (!opening && (previous?.bar ? !previous.bar.open && group.box[0] - previous.box[2] >= 0.2 * size && !/^[)\],.′]/.test(value)
+          : i && group.box[0] - previous.box[2] >= 0.1 * size && !/[([]$/.test(joined) && !/^[)\],.′]/.test(value) &&
+            !(value.startsWith("(") && (previous.row.size < 0.85 * size || (maths(previous) && /[\p{L}\d)′⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]$/u.test(joined)))))) joined += " ";
         const offset = Array.from(joined).length;
-        for (const span of own) formulas.push({ ...span, start: span.start - lead + offset, end: span.end - lead + offset });
+        let spans = orders[i] ? orders[i].spans
+          : own.map((span) => ({ ...span, start: span.start - lead - opening, end: span.end - lead - opening })).filter((span) => span.start >= 0);
+        const shifts = [];
+        const tucks = orders[i] ? orders[i].tucks : opening ? [] : (tucked.get(block) ?? []).filter((t) => !used.has(t.group));
+        const pieces = orders[i] ? [] : tucks.flatMap((t) => t.pieces.map((piece) => ({ ...piece, up: t.up })));
+        for (const { base, after, at, glyphs, up: raisedPiece, continues, leads } of pieces.sort((a, b) => b.k - a.k)) {
+          // A continued script keeps a word space after it, not the gap it fills.
+          const from = at.index + 1, set = raisedPiece ? raised : lowered, end = after?.index ?? Array.from(value).length,
+            to = !continues || (after && after.glyph.bbox[0] - glyphs.at(-1).bbox[2] < 0.15 * size) ? end : from;
+          const add = Array.from(glyphs.map((glyph) => glyph.c).join("").replace(/[–−]/g, "-"), (c) => (continues || leads ? set["0123456789+-".indexOf(c)] : c));
+          const grown = add.length - (to - from), chars = Array.from(value);
+          chars.splice(from, to - from, ...add);
+          value = chars.join("");
+          spans = spans.map((span) => (span.start >= to ? { ...span, start: span.start + grown, end: span.end + grown }
+            : continues && span.end === from ? { ...span, end: span.end + add.length, latex: span.latex.slice(0, -1) + runLatex(glyphs) + "}" }
+            : span));
+          if (!continues && !leads) spans.push(scriptSpan({ ...base, glyph: at.glyph }, raisedPiece, "", runLatex(glyphs), glyphs.map((glyph) => glyph.bbox),
+            base.place.index, from + add.length, size));
+          shifts.push([to, grown]);
+        }
+        for (const t of tucks) {
+          used.add(t.group);
+          all.push(t.group.members[0]);
+        }
+        for (const span of spans) formulas.push({ ...span, start: span.start + offset, end: span.end + offset });
+        written = orders[i] || group.members.length > 1 ? null : {
+          block, value: original, offset: offset - opening, spans: own.map((span) => ({ start: span.start - lead, end: span.end - lead })),
+          shift: (index) => index + shifts.reduce((sum, [to, grown]) => sum + (to <= index ? grown : 0), 0),
+        };
         if (orders[i]) pending.push({ start: offset, length: Array.from(value).length, ...orders[i] });
+        for (const bar of signs.length ? inside.get(block) ?? [] : []) {
+          const edit = barEdit(bar, block, value, raw, offset);
+          if (edit) edits.push({ ...edit, block: head });
+        }
         joined += value;
+        i += orders[i]?.absorbed ?? 0;
       }
-      const head = chain[0].members[0], all = chain.flatMap((g) => g.members);
       text.set(head, joined);
       if (formulas.length) part.formulas.set(head, formulas);
       if (pending.length) pendingOrder.set(head, pending);
       head.lines = all.flatMap((b) => b.lines);
-      head.box = union(all.map((b) => b.box));
+      head.box = union([...all.map((b) => b.box), ...chain.filter((g) => g.bar).map((g) => g.box)]);
       for (const block of all.slice(1)) consumed.add(block);
-      for (const g of chain) used.add(g);
+      for (const g of chain) for (const h of [g, ...(g.parts ?? [])]) used.add(h);
     }
+    // All the signs of a row, or none.
+    const placed = new Set(edits.map((edit) => edit.bar));
+    for (const edit of edits)
+      if (edit.bar.key.every((bar) => placed.has(bar))) pendingBars.set(edit.block, [...(pendingBars.get(edit.block) ?? []), edit]);
     if (consumed.size) removeBlocks(part, blocks, [...consumed]);
   }
 }
@@ -1195,13 +1711,19 @@ export function inlineRows(page, lines, parts, raw) {
 // A span the order splits (x^{20} read from ")x²⁰", whose script is the
 // bracket's) is dropped; a lone italic letter in it stays a variable.
 export function inlineRowOrder(page, parts) {
-  for (const part of parts)
-    for (const block of part.blocks.get(page) ?? []) {
-      const orders = pendingOrder.get(block);
-      if (!orders) continue;
+  for (const part of parts) {
+    const blocks = part.blocks.get(page) ?? [], crossed = new Set();
+    // A modulus sign whose place is inside a span leaves its row unsigned.
+    for (const block of blocks)
+      for (const edit of pendingBars.get(block) ?? [])
+        if ((part.formulas.get(block) ?? []).some((span) => span.start < edit.at + edit.remove && span.end > edit.at)) crossed.add(edit.bar.key);
+    for (const block of blocks) {
+      const orders = pendingOrder.get(block), bars = pendingBars.get(block);
+      if (!orders && !bars) continue;
       pendingOrder.delete(block);
+      pendingBars.delete(block);
       let chars = Array.from(part.text_overrides.get(block) ?? ""), spans = [...(part.formulas.get(block) ?? [])];
-      for (const { start, length, text, map, glyphs } of [...orders].sort((a, b) => b.start - a.start)) {
+      for (const { start, length, text, map, glyphs, scripts } of [...(orders ?? [])].sort((a, b) => b.start - a.start)) {
         const end = start + length, target = Array.from(text);
         if (spans.some((span) => span.start < end && span.end > start && (span.start < start || span.end > end))) continue;
         const grown = target.length - length;
@@ -1220,9 +1742,23 @@ export function inlineRowOrder(page, parts) {
           });
         });
         chars = [...chars.slice(0, start), ...target, ...chars.slice(end)];
+        // A script the order brings to its letter takes the spans inside it.
+        for (const script of scripts ?? []) {
+          const from = start + script.start, to = start + script.end;
+          if (spans.some((span) => span.start < to && span.end > from && (span.start < from || span.end > to))) continue;
+          spans = [...spans.filter((span) => span.start >= to || span.end <= from), { ...script, start: from, end: to }];
+        }
+      }
+      const order = (bars ?? []).map((edit, k) => [edit, k]).sort(([a, i], [b, j]) => b.at - a.at || j - i);
+      for (const [{ at, remove, text, bar }] of order) {
+        if (crossed.has(bar.key)) continue;
+        const add = Array.from(text), grown = add.length - remove;
+        chars.splice(at, remove, ...add);
+        spans = spans.map((span) => (span.start >= at + remove ? { ...span, start: span.start + grown, end: span.end + grown } : span));
       }
       part.text_overrides.set(block, chars.join(""));
       if (spans.length) part.formulas.set(block, spans.sort((a, b) => a.start - b.start));
       else part.formulas.delete(block);
     }
+  }
 }

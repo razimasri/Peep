@@ -12,7 +12,9 @@ export function createReportView({ getBank, client, sourceControl }) {
   const $ = (id) => document.getElementById("reports-" + id);
   const chooser = syllabusChooser($("subject"), "reports", () => void open());
   let reports = [], papers = new Set(), sequence = 0, shownFor;
-  const chosen = (report) => report.reading.papers.filter(({ label }) => !$("paper").value || label[0] === $("paper").value)
+  // One report may cover several papers: "1+4".
+  const numbers = (label) => label.split("+").map(part => part[0]);
+  const chosen = (report) => report.reading.papers.filter(({ label }) => !$("paper").value || numbers(label).includes($("paper").value))
     .flatMap(({ label, sections }) => sections.filter(inPart).map(section => ({ label, section })));
   const trends = createReportTrends($("trends"), {
     scope: (years) => ({
@@ -90,7 +92,7 @@ export function createReportView({ getBank, client, sourceControl }) {
     if (report.reading) return;
     report.reading = await readDocument(client, getBank(), report.document);
     const before = papers.size;
-    for (const { label } of report.reading.papers) papers.add(label[0]);
+    for (const { label } of report.reading.papers) for (const number of numbers(label)) papers.add(number);
     if (papers.size !== before) fillPapers();
   }
 
@@ -168,7 +170,7 @@ export function createReportView({ getBank, client, sourceControl }) {
         return [node];
       });
       if (!nodes.some(node => node.localName === "details")) return [];
-      const block = collapsible("report-paper", [`Paper ${paper.label}`, paper.title.replace(/^Paper \d+\s*/, "").replace(/^\((.*)\)$/, "$1")].filter(Boolean).join(" · "), Boolean(wanted.length || $("paper").value), ...nodes);
+      const block = collapsible("report-paper", [`Paper ${paper.label.replaceAll("+", " and ")}`, paper.title.replace(/^Paper \d+\s*/, "").replace(/^\((.*)\)$/, "$1")].filter(Boolean).join(" · "), Boolean(wanted.length || $("paper").value), ...nodes);
       block.firstChild.append(element("span", seriesName(report.document), "muted"));
       report.places.set(sourceName(report.document, paper.label), block);
       return [block];

@@ -9,6 +9,8 @@ import { SCHEME_IMPORTER } from "./scheme-links.js";
 // Publisher behaviour, separate from component provenance. Changing this
 // permits one new attempt for replacements rejected by an older activator.
 export const ACTIVATION_REVISION = 1;
+// 2: revision 1 failed every mark scheme on an undeclared name.
+const SCHEME_ACTIVATION_REVISION = 2;
 
 // Text must match the stored DDL that bank validation compares exactly.
 export const JOB_SCHEMA = `CREATE TABLE IF NOT EXISTS whiskers_job (
@@ -164,7 +166,7 @@ function staleSchemes(db, { jobs, attempts, requested, evidence, assignments }) 
         EXISTS (SELECT 1 FROM part_mark_entry pm JOIN mark_entry m ON m.id=pm.entry_id
           WHERE m.scheme_id=ms.id AND pm.review_state<>'proposed')) LIMIT 1`, [run.id]).length;
     if (reviewed) continue;
-    const signature = JSON.stringify([ACTIVATION_REVISION, doc.sha256, run.id, engine.engine,
+    const signature = JSON.stringify([SCHEME_ACTIVATION_REVISION, doc.sha256, run.id, engine.engine,
       reader ?? Object.keys(stored), evidence,
       ...(glyphChanges.length ? [glyphChanges.map(key => [key, assignments[key] ?? null])] : [])]);
     const job = jobs.get(doc.id), begun = attempts[doc.id];

@@ -16,7 +16,7 @@ async function openPage(key, read, page) {
   if (open?.key !== key) {
     const previous = open;
     open = { key, pdf: read().then(file => {
-      if (!file) throw new Error("The original PDF is missing.");
+      if (!file) throw Object.assign(new Error("The original isn’t included in this library."), { name: "OriginalMissing" });
       return file.arrayBuffer();
     }).then(data => pdfjs.getDocument({ data, stopAtErrors: true }).promise) };
     previous?.pdf.then(pdf => pdf.destroy()).catch(() => {});

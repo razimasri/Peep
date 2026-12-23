@@ -13,6 +13,8 @@ import {
   inlineRows,
   inlineRowOrder,
   imageRules,
+  meanBars,
+  vectorArrows,
 } from "./written-math.js";
 import { resolveRoute } from "./identification.js";
 import {
@@ -21,7 +23,7 @@ import {
   referencePage,
   responseKind,
 } from "./written-layout.js";
-import { questionMarkers } from "./mcq-boundaries.js";
+import { joinNumbers, questionMarkers, runningMarkers } from "./mcq-boundaries.js";
 import * as ibMcq from "./boards/ib/mcq.js";
 import * as ibWritten from "./boards/ib/written.js";
 
@@ -43,7 +45,7 @@ import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts, writtenScriptRuns } from "./scripts.js";
-import { inlineNotation, inlineVariables, joinNuclides, joinNuclideEquations } from "./inline-math.js";
+import { inlineExpressions, inlineNotation, inlineVariables, joinNuclides, joinNuclideEquations } from "./inline-math.js";
 import { joinParagraphs } from "./paragraphs.js";
 import { captureTypography, textRuns } from "./text-styles.js";
 import { vectorAsset } from "./assets.js";
@@ -96,7 +98,7 @@ export async function reconstructDocument(
   const genres = Boolean(writtenBoard?.genrePaper(route));
   const rightward = writtenBoard?.rightToLeftPaper(route) ?? null;
   const numbered = writtenBoard?.numberedPaper(route) ?? null;
-  const written = new WrittenLayout(writtenBoard ? { partMargin: languagePaper ? 0 : writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered), sourceText: writtenBoard.sourceText && !options.unnumbered && !languagePaper } : {}),
+  const written = new WrittenLayout(writtenBoard ? { partMargin: languagePaper ? 0 : writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered), sourceText: writtenBoard.sourceText && !options.unnumbered && !languagePaper } : { groups: true, resumed: options.resumed, headless: options.headless }),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],
     // Text and figures printed once for several multiple-choice questions.
@@ -327,10 +329,14 @@ export async function reconstructDocument(
         writtenScriptRuns(number, data.raw, parts);
         for (const id of caseFractions(number, lines, parts, data.raw, paths, page.evidence.images, excluded))
           excludedPaints[number].push(id);
-        inlineRows(number, lines, parts, data.raw);
+        inlineRows(number, lines, parts, data.raw, paths);
+        const means = meanBars(data.raw, page.evidence.paths, page.evidence.images), arrows = vectorArrows(data.raw, paths);
         for (const part of parts)
-          inlineVariables(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas);
+          inlineVariables(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means, arrows);
         inlineRowOrder(number, parts);
+        // Expressions in prose as one formula, on the text in its final order.
+        for (const part of parts)
+          inlineExpressions(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means, arrows);
         joinParagraphs(number, lines, parts);
         // Numeric axes of written graphs (native chart, partial when plotted).
         for (const part of parts) {
@@ -390,10 +396,12 @@ export async function reconstructDocument(
         // A board module supplies its own stages; Cambridge uses the defaults.
         const board = route.path === "ib/mcq" ? ibMcq : null;
         let lines = contentLines(data.lines);
-        if (board) lines = board.optionLines(lines);
+        lines = board ? board.optionLines(lines) : joinNumbers(lines);
         const end = board ? board.contentEnd(lines) : Infinity;
         const shift = board ? board.pageShift(data.width) : 0;
-        const markers = (board ? board.questionMarkers(lines, shift) : questionMarkers(lines))
+        const standard = board ? board.questionMarkers(lines, shift) : questionMarkers(lines);
+        const running = board ? [] : runningMarkers(lines, Number(questions.at(-1)?.label ?? 0));
+        const markers = (running.length > standard.length ? running : standard)
           .filter((marker) => marker.bbox[1] < end);
         const preamble = sectionPreamble(lines, markers.length ? markers[0].bbox[1] : Infinity);
         if (preamble?.heading)
@@ -707,6 +715,12 @@ export async function reconstructDocument(
   if (writtenBoard && !options.unnumbered && !parts.some((part) => !part.path) && !written.numbered && !choice && !languagePaper &&
       !removedContent && bodyLetters >= 200)
     return reconstructDocument(document, filename, onProgress, { ...options, unnumbered: true });
+  // A total printed before its question ended ("Part A … [Total: 5]", then a
+  // Part B with marks and no new number), or a question only its heading
+  // numbers: read again with those known.
+  written.closeGroup();
+  if (!options.resumed && (written.unclaimed.size || written.unnumberedHeads.size))
+    return reconstructDocument(document, filename, onProgress, { ...options, resumed: [...written.unclaimed], headless: [...written.unnumberedHeads] });
   if (options.unnumbered) {
     const root = parts.find((part) => !part.path);
     if (root && taskMark != null && parts.every((part) => part.marks == null)) root.marks = taskMark;
@@ -766,7 +780,7 @@ export async function reconstructDocument(
     references,
     sections: [...written.sections, ...mcqSections]
       .filter((section) => section.questions.length)
-      .map(({ label, title, instruction, page, box, questions, continued }) => ({
+      .map(({ label, title, instruction, page, box, questions, more, continued = more }) => ({
         label, title, instruction: instruction.join(" "), page, box, questions,
         ...(continued?.length ? { continued } : {}),
       })),

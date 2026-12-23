@@ -221,7 +221,7 @@ const hasChecks = db => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table'
 // one row per content hash. The run (provenance) and the mark-scheme answers
 // (linked to one revision at a time) are left out. Everything else counts, so
 // a doubtful difference reads as changed.
-function shownReading(db, revision) {
+export function shownReading(db, revision) {
   const { parts } = readQuestion(db, revision);
   const order = new Map();
   const each = (list, visit) => list.forEach(part => { visit(part, [...part.blocks, ...part.choices.flatMap(choice => choice.blocks)]); each(part.parts, visit); });

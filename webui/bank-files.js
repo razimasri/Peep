@@ -44,6 +44,20 @@ export function bankFiles(handle, entries = [], readAsset = async () => null) {
   }
   return {
     read,
+    // Whether an original is in this library's folder, without reading it.
+    async hasOriginal(relativePath) {
+      const parts = ["repository", ...pathParts(relativePath)];
+      if (!handle) return files.has(parts.join("/"));
+      let directory = handle;
+      try {
+        for (const part of parts.slice(0, -1)) directory = await directory.getDirectoryHandle(part);
+        await directory.getFileHandle(parts.at(-1));
+        return true;
+      } catch (error) {
+        if (error.name === "NotFoundError") return false;
+        throw error;
+      }
+    },
     repositoryFile: async (relativePath) => {
       pathParts(relativePath);
       const asset = await readAsset(relativePath);

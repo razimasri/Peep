@@ -157,13 +157,18 @@ export function mathElement(latex, { display = false, sourceSpans = [] } = {}) {
   span.dataset.latex = latex;
   if (display) span.dataset.display = "";
   // Preserve source evidence per formula; a preview override can change it later.
-  const fonts = sourceSpans.filter(source => /[A-Za-z0-9]/.test(source.text ?? '') && source.font)
-    .map(source => source.font);
-  if (fonts.length && fonts.every(font => /(?:Arial|Helvetica|Liberation\s?Sans|DejaVu\s?Sans|sans)/i.test(font))) {
-    span.dataset.sourceMathFont = 'sans-serif';
-  } else if (fonts.length && fonts.every(font => /(?:Times|Georgia|STIX|Liberation\s?Serif|DejaVu\s?Serif|serif)/i.test(font) && !/sans/i.test(font))) {
-    span.dataset.sourceMathFont = 'serif';
+  // The family most of its letters and digits are printed in: a paper may set
+  // one letter, such as the l of Cl, in another font.
+  const printed = { serif: 0, 'sans-serif': 0 };
+  let letters = 0;
+  for (const { text, font } of sourceSpans) {
+    const count = (text ?? '').match(/[A-Za-z0-9]/g)?.length ?? 0;
+    letters += count;
+    if (/(?:Arial|Helvetica|Liberation\s?Sans|DejaVu\s?Sans|sans)/i.test(font ?? '')) printed['sans-serif'] += count;
+    else if (/(?:Times|Georgia|STIX|Liberation\s?Serif|DejaVu\s?Serif|serif)/i.test(font ?? '')) printed.serif += count;
   }
+  const family = Object.keys(printed).find(name => printed[name] > letters / 2);
+  if (family) span.dataset.sourceMathFont = family;
   setMathFont(span, 'auto', null);
   return span;
 }
