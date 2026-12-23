@@ -648,7 +648,10 @@ export const components = Object.freeze({
   // written_notation 49 (inline-math.js inlineExpressions): a drawn radical
   // (radicals.js) covers exactly the characters it marks, so √5x in an
   // expression is \sqrt{5}x.
-  written_notation: { version: 49, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 50 (inline-math.js inlineExpressions): a symbol or
+  // symbol span applied to a bracket set tight after it is a function's
+  // value and needs no operator ($f(7)$, $\mathrm{G}_{X}(t)$, $P_{n}(x)$).
+  written_notation: { version: 50, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

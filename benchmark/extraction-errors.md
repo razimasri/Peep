@@ -6909,7 +6909,11 @@ Only explicit human review approves a snapshot.
   relation beside it or inside it joins it to the run ("$y=\frac{1}{3}x+1$",
   "$5\frac{dx}{dt}=(20-x)(40-x)$", "$y = \frac{9}{4}x^{2}-12x+18$", 9709 w22
   Paper 12); a √ over the digits after it inside the span becomes
-  \sqrt{…}, and one over more leaves the span unread. Between two relations, terms side by
+  \sqrt{…}, and one over more leaves the span unread. A symbol (or a span
+  of one symbol and its scripts) applied to a bracket set tight after it,
+  closing the run, is a function's value and needs no operator:
+  "$\mathrm{G}_{X}(t)$" (9231 w21 Paper 43 Q5), "$P_{n}(x)$" (9231 w24
+  Paper 13). Between two relations, terms side by
   side across a space are two statements (y ⩽ 2x     3x + 4y ⩾ 12); two
   numbers side by side across a space, or a number after a letter across
   one (5y Y 60), end the run, except groups of three digits, which each keep

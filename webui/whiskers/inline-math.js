@@ -721,7 +721,7 @@ function expressionSpans(value, marks, spans, glyphs) {
         name = word.match(functionStart)?.[0];
       if (symbol.subarray(i, j).every(Boolean)) token = { kind: "term", latex: word, symbol: true };
       else if (name === word) token = { kind: "function", latex: nameLatex(word) };
-      else if (word.length === 1 && chars[j] === "(") token = { kind: "term", latex: word };
+      else if (word.length === 1 && /^[⁰¹²³⁴-⁹⁺⁻]*\(/u.test(chars.slice(j, j + 4).join(""))) token = { kind: "term", latex: word, head: true };
       // A function name set tight against its symbol (cotx). One against a
       // letter that is not a symbol, or a word applied to a bracket (gf(x)),
       // is not read.
@@ -839,13 +839,25 @@ function expressionSpans(value, marks, spans, glyphs) {
         (ink[0].kind === "operator" && !(/^[+-]$/.test(ink[0].latex) && body[1] && body[1].kind !== "space" && left === "stop")))
       continue;
     if (ink.some((token, k) => token.kind === "script" && !["term", "close", "function", "script"].includes(ink[k - 1]?.kind))) continue;
-    if (!ink.some((token) => token.symbol) || !ink.slice(1).some((token) => token.kind === "operator")) continue;
+    // A symbol, or a letter set before its bracket, applied to a bracket set
+    // tight after it (and its scripts) is a function's value and needs no
+    // operator: f⁻¹(x), \mathrm{G}_{X}(t); a symbol must be in it somewhere.
+    let open = 1;
+    while (ink[open]?.kind === "script") open++;
+    let depth = 0, shut = -1;
+    for (let k = open; k < ink.length && shut < 0; k++)
+      if (ink[k].kind === "open") depth++;
+      else if (ink[k].kind === "close" && !--depth) shut = k;
+    const applied = ink[0].kind === "term" && (ink[0].symbol || ink[0].head) && termSpan.test(ink[0].latex) && !/^\d/.test(ink[0].latex) &&
+      ink[open]?.kind === "open" && ink[open].start === ink[open - 1].end && shut === ink.length - 1 &&
+      ink.slice(open + 1, shut).some((token) => token.kind === "term");
+    if (!ink.some((token) => token.symbol) || (!applied && !ink.slice(1).some((token) => token.kind === "operator"))) continue;
     // A dash tight between letters joins words (the x-y plane), and a
     // hyphen tight after a letter a name (I-123), unless another operator
     // makes the run a formula.
     const hyphen = (k) => body[k].dash && /\p{L}$/u.test(body[k - 1]?.latex ?? "") &&
       (/^\p{L}/u.test(body[k + 1]?.latex ?? "") || (body[k].char === "-" && /^\d/.test(body[k + 1]?.latex ?? "")));
-    if (body.every((token, k) => token.kind !== "operator" || hyphen(k))) continue;
+    if (!applied && body.every((token, k) => token.kind !== "operator" || hyphen(k))) continue;
     // Two letters joined by a dash alone name a range or a pair (the x – y
     // plane, A–B).
     if (ink.length === 3 && ink[1].dash && [ink[0], ink[2]].every((token) => /^\p{L}$/u.test(token.latex))) continue;
