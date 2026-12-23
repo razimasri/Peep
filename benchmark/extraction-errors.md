@@ -7024,7 +7024,15 @@ Only explicit human review approves a snapshot.
   a script of its kind (printed e^{x²}, stored as $\mathrm{e}^{x}$²) is
   not read, since whether it nests is not certain, so the run is left as it
   was; a formula with two superscripts or two subscripts on one symbol, or
-  unbalanced braces, is never set. In the variables' block-text check ("Terms of one expression
+  unbalanced braces, is never set. A drawn root whose overbar covers more
+  than letters and digits (radicals.js marks the characters under it) is
+  one term when what it covers reads as an expression (numbers, symbols,
+  signs between terms, balanced brackets, scripts on a term), and such a
+  root is maths by itself: "$\sqrt{1+x^{2}}$" (9231 s24 Paper 21 and 22
+  Q7(a), the denominator of a displayed integral, was "√1+x²"); an
+  upright word or a leading sign under it, or ink of another line under its
+  bar (the ² of √(x² + 16) set as a line of its own, 9231 w24 Paper 21 Q7),
+  leaves the root unread. In the variables' block-text check ("Terms of one expression
   wrapped one at a time"), a letter inside a formula already set is that
   formula's, so the t of $\mathrm{G}_{X}$(t) (9231 w21 Paper 43 Q5) is not
   joined to its script X through the bracket.
@@ -7048,8 +7056,8 @@ Only explicit human review approves a snapshot.
   these sets; the \bar rule was checked on the expression reader alone.
 - **Remaining:** rows whose runs are reordered after placement (f(x) = 2x −
   5 g(x) = x² − 2x, 0580 w24 Paper 42, PDF page 17) have no located symbols
-  and stay plain; a root over more than a number in prose is left as it
-  was; a run before a comma and a number ("1 +
+  and stay plain; a root over more than a number is left as it was unless
+  it is drawn; a run before a comma and a number ("1 +
   $\frac{1}{\alpha}$, 1 + …") is not certain; a misread
   relation glyph read as a letter ("x + 5y Y 60", 0580 s10 Paper 41)
   stays plain; "angle ABC = 58°" becomes $ABC=58^{\circ}$ without \angle.

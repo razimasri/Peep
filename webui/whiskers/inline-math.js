@@ -667,7 +667,8 @@ export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new
     const marks = located.filter(({ item }) => item.mark)
       .map(({ item, first, last }) => ({ ...item, start: places[first][1], end: places[last][1] + 1 }));
     const spans = formulas.get(block) ?? [],
-      made = expressionSpans(text.get(block) ?? "", marks, spans, block.lines.flatMap((id) => raw[id] ?? []));
+      made = expressionSpans(text.get(block) ?? "", marks, spans, block.lines.flatMap((id) => raw[id] ?? []),
+        Object.entries(raw).filter(([id]) => !block.lines.some((line) => String(line) === id)).flatMap(([, glyphs]) => glyphs));
     if (!made.length) continue;
     const swallowed = new Set(made.flatMap((span) => span.swallowed));
     formulas.set(block, [...spans.filter((span) => !swallowed.has(span)), ...made.map(({ swallowed, ...span }) => span)]
@@ -807,7 +808,8 @@ function scriptsSound(latex) {
   }
   return stack.length === 1 && !argument;
 }
-function expressionSpans(value, marks, spans, glyphs) {
+// others: the glyphs of the page's other lines.
+function expressionSpans(value, marks, spans, glyphs, others = []) {
   const chars = Array.from(value), n = chars.length, placed = placeGlyphs(value, glyphs, spans),
     symbol = symbolMask(chars, marks.map((mark) => [mark.start, mark.end])),
     starts = new Map(spans.map((span) => [span.start, span])),
@@ -816,6 +818,48 @@ function expressionSpans(value, marks, spans, glyphs) {
   // Letters whose symbol carries its own LaTeX (\bar{t}).
   const decorated = new Map(marks.filter((mark) => mark.latex && mark.end === mark.start + 1).map((mark) => [mark.start, mark.latex])),
     letters = (from, word) => Array.from(word, (c, k) => decorated.get(from + k) ?? c).join("");
+  // What a drawn root's overbar covers, read as an expression: numbers,
+  // symbols, signs between terms, balanced brackets and scripts on a term
+  // ({latex, symbol}), or null.
+  const radicand = (from, to) => {
+    let latex = "", last = "open", depth = 0, held = false;
+    for (let k = from; k < to; k++) {
+      const d = chars[k];
+      if (/\s/u.test(d)) continue;
+      if (/\d/.test(d) || (d === "." && /\d/.test(chars[k + 1] ?? "") && last === "term")) {
+        if (last === "script" || last === "close") return null;
+        latex += d;
+        last = "term";
+      } else if (/\p{L}/u.test(d)) {
+        if (!symbol[k] || last === "script") return null;
+        latex += decorated.get(k) ?? d;
+        last = "term";
+        held = true;
+      } else if (superscripts.includes(d) || subscripts.includes(d)) {
+        if (!["term", "close"].includes(last)) return null;
+        const set = superscripts.includes(d) ? superscripts : subscripts;
+        let m = k;
+        while (m < to && set.includes(chars[m])) m++;
+        latex += (set === superscripts ? "^" : "_") + "{" + chars.slice(k, m).map(plain).join("") + "}";
+        k = m - 1;
+        last = "script";
+      } else if (d in expressionOperators) {
+        if (!["term", "close", "script"].includes(last)) return null;
+        latex += expressionOperators[d];
+        last = "operator";
+      } else if ("([".includes(d)) {
+        if (!["open", "operator"].includes(last)) return null;
+        depth++;
+        latex += d;
+        last = "open";
+      } else if (")]".includes(d)) {
+        if (!depth-- || !["term", "close", "script"].includes(last)) return null;
+        latex += d;
+        last = "close";
+      } else return null;
+    }
+    return latex && !depth && ["term", "close", "script"].includes(last) ? { latex: latex.trim(), symbol: held } : null;
+  };
   const tokens = [];
   for (let i = 0; i < n;) {
     const span = starts.get(i), c = chars[i];
@@ -875,11 +919,26 @@ function expressionSpans(value, marks, spans, glyphs) {
     else if (c === "√") {
       // A root over a number alone (√3); any other extent is not certain,
       // unless the radical is drawn: radicals.js marks the characters under
-      // its overbar, so √5x is \sqrt{5}x.
+      // its overbar, so √5x is \sqrt{5}x, and a drawn root over more than
+      // letters and digits (√1 + x² under one overbar) is \sqrt{1+x^{2}}
+      // when what is under it reads as an expression and no ink of another
+      // line sits under it (the ² of √(x² + 16) set as a line of its own).
       const drawn = placed?.[i]?.glyph?.font === "drawn outline",
-        digits = take((d, k) => drawn ? Boolean(placed[k]?.glyph?.radical) && /[\p{L}\d]/u.test(d) : /\d/.test(d)).slice(1);
-      token = digits && (drawn ? !placed[j]?.glyph?.radical : !/[\p{L}\d.(]/u.test(chars[j] ?? ""))
-        ? { kind: "term", latex: "\\sqrt{" + digits + "}" } : { kind: "unread" };
+        digits = take((d, k) => drawn ? Boolean(placed[k]?.glyph?.radical) && /[\p{L}\d]/u.test(d) : /\d/.test(d)).slice(1),
+        alone = digits && (drawn ? !placed[j]?.glyph?.radical : !/[\p{L}\d.(]/u.test(chars[j] ?? ""));
+      let under = null;
+      if (drawn && !alone) {
+        let end = i + 1;
+        for (let k = i + 1; k < n && !covered[k] && (placed[k]?.glyph?.radical || /\s/u.test(chars[k])); k++)
+          if (placed[k]?.glyph?.radical) end = k + 1;
+        const sign = placed[i].glyph.bbox, right = placed[end - 1]?.glyph?.bbox?.[2] ?? sign[2],
+          inside = (box) => box && (box[0] + box[2]) / 2 > sign[0] && (box[0] + box[2]) / 2 < right &&
+            (box[1] + box[3]) / 2 > sign[1] && (box[1] + box[3]) / 2 < sign[3];
+        under = others.some((glyph) => glyph.c?.trim() && inside(glyph.bbox)) ? null : radicand(i + 1, end);
+        if (under) j = end;
+      }
+      token = under ? { kind: "term", latex: "\\sqrt{" + under.latex + "}", symbol: under.symbol, root: true }
+        : alone ? { kind: "term", latex: "\\sqrt{" + digits + "}" } : { kind: "unread" };
     } else if (c === "," && /^\s*\d/.test(chars.slice(j, j + 3).join(""))) token = { kind: "unread" };
     else token = { kind: /[,.;?"“”‘’]/.test(c) ? "stop" : "unread" };
     tokens.push({ ...token, start: i, end: j });
@@ -982,13 +1041,15 @@ function expressionSpans(value, marks, spans, glyphs) {
     const applied = ink[0].kind === "term" && (ink[0].symbol || ink[0].head) && termSpan.test(ink[0].latex) && !/^\d/.test(ink[0].latex) &&
       ink[open]?.kind === "open" && ink[open].start === ink[open - 1].end && shut === ink.length - 1 &&
       ink.slice(open + 1, shut).some((token) => token.kind === "term");
-    if (!ink.some((token) => token.symbol) || (!applied && !ink.slice(1).some((token) => token.kind === "operator"))) continue;
+    // A drawn root over an expression is maths by itself (√1 + x²).
+    const whole = applied || (ink.length === 1 && ink[0].root);
+    if (!ink.some((token) => token.symbol) || (!whole && !ink.slice(1).some((token) => token.kind === "operator"))) continue;
     // A dash tight between letters joins words (the x-y plane), and a
     // hyphen tight after a letter a name (I-123), unless another operator
     // makes the run a formula.
     const hyphen = (k) => body[k].dash && /\p{L}$/u.test(body[k - 1]?.latex ?? "") &&
       (/^\p{L}/u.test(body[k + 1]?.latex ?? "") || (body[k].char === "-" && /^\d/.test(body[k + 1]?.latex ?? "")));
-    if (!applied && body.every((token, k) => token.kind !== "operator" || hyphen(k))) continue;
+    if (!whole && body.every((token, k) => token.kind !== "operator" || hyphen(k))) continue;
     // Two letters joined by a dash alone name a range or a pair (the x – y
     // plane, A–B).
     if (ink.length === 3 && ink[1].dash && [ink[0], ink[2]].every((token) => /^\p{L}$/u.test(token.latex))) continue;

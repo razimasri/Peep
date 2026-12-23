@@ -693,6 +693,8 @@ export const components = Object.freeze({
   // A symbol standing alone as a symbol at every such place on a block's
   // source lines, and alone as often in its stored text, is a symbol at each
   // of those places, so a row set from interleaved lines keeps its symbols.
+  // A drawn root over more than letters and digits whose radicand reads as
+  // an expression is one term and maths by itself ("$\sqrt{1+x^{2}}$").
   written_notation: { version: 55, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
