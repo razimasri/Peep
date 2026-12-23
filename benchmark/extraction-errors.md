@@ -3878,6 +3878,12 @@ Only explicit human review approves a snapshot.
   finds none. ITGS P1 HL N17 question 4 and N13 question 7, and Business P2 SL M12
   question 1, differ between paper and scheme as printed. Translated markschemes,
   scanned covers, text booklets and Music stay held.
+- **History P3, 2018 to 2025:** its four regions shared one key, so a library
+  could hold one region per session and language. Each region is now a variant
+  ("EU", "EU TZ1"); 192 files change key and 40 markschemes that were held verify,
+  all with their paper. A copy saved under the shared key would keep it and lose
+  its markscheme: none existed on 23 December 2026. November 2017 keeps the
+  shared key (seven files).
 - **Not verified:** publication, the PDF.js provider, the text of every page.
 
 ### Compound, signed and Ohm-sign units; orbitals and species read as quantities

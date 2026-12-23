@@ -111,7 +111,7 @@ const paperOptions = {
   ],
   // To 2016 "Europe and the Middle East" and "Africa", since "Europe" and "Africa and the Middle East".
   "HISTX HP3": [
-    ["AF", /\bafri[ck]/],
+    ["AF", /\bafri[ckq]/],
     ["AM", /\bameri[ck]|\bamerique/],
     ["AO", /\basi[ae]\b/],
     ["EM", /\beurop\w* (?:and the m|und des nahen|y (?:de )?oriente|et du moyen)/],
@@ -124,9 +124,10 @@ const optionOf = (syllabus, paper, year, text) => {
   return code === "AO" && year && Number(year) > 16 ? "OC" : code;
 };
 // The regional papers of History P3 since November 2017 verified under one shared
-// key before regions were told apart, and keep it.
+// key before regions were told apart. None was in a library when those of 2018 to
+// 2025 took their region (23 December 2026); November 2017 keeps the shared key.
 const regionsShared = (m) => m.syllabus[0] === "HISTX" && m.paper === "HP3" &&
-  Number(m.year) * 2 + (m.session === "nov") >= 35;
+  Number(m.year) === 17 && m.session === "nov";
 // The variant in a paper's key: its option, its time zone, or both, "EU TZ1".
 export const paperVariant = (metadata) => [metadata.variant_option, metadata.timezone].filter(Boolean).join(" ");
 // A printed subject name: letters, spaces and ":,'-&()", no digits (but the
