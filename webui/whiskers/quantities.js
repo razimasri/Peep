@@ -60,6 +60,14 @@ const power = "[" + superscripts + "]+",
 // An electron orbital: one digit printed tight against s, with an optional
 // electron count ("4s", "1s²"), not seconds.
 const orbital = new RegExp("^[1-7]s[" + superscripts.slice(0, 10) + "]*$", "u");
+// Printed tight, a year ending in 0 before s is a decade ("the 1970s"), a whole
+// number that opens with 0 is a code ("seat 035C"), and a capital after the
+// number a reference names is its letter ("Fig. 4A", "Figs 6A, 6B and 6C").
+const decade = /^(?:1\d|20)\d0s$/, code = /^0\d+\p{L}/u,
+  tightLetter = /^\d{1,3}[A-Z]$/,
+  reference = /(?<!\p{L})(?:Fig(?:ure)?|Table|Photo(?:graph)?|Map|Source|Question|Resource|Extract|Diagram|Chart|Item|Document|Text|Section)s?\.?\s+(?:\d{1,3}[A-Z]\s*(?:,|and|or|to|[&–-])\s*)*$/iu;
+const named = ({ 0: match, index, input }) => decade.test(match) || code.test(match) ||
+  (tightLetter.test(match) && reference.test(input.slice(0, index)));
 // A unit printed alone ("speed / m s⁻¹", "cm³") is notation when it has a power;
 // one directly followed by a bracket is a function ("g⁻¹(x)", an inverse).
 const bareUnit = new RegExp(
@@ -100,7 +108,7 @@ export function unitOnly(text) {
 
 // [start, end, latex] in code points for each quantity in text.
 export function quantitySpans(text) {
-  const quantities = [...text.matchAll(pattern)].filter((match) => !orbital.test(match[0])).map((match) => {
+  const quantities = [...text.matchAll(pattern)].filter((match) => !orbital.test(match[0]) && !named(match)).map((match) => {
     const [, number, exponent, bare, unit] = match,
       value = number ? number.replace(/[ \u2009\u202f]/g, "").replace(/^(\(?)[–−]/, "$1-").replace("±", " \\pm ") + (exponent ? "E" + plain(exponent) : "") : "10^{" + plain(bare) + "}",
       start = Array.from(text.slice(0, match.index)).length;

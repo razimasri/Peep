@@ -6131,3 +6131,24 @@ Only explicit human review approves a snapshot.
   `\frac{\sin ^{6}x}{\cos x}`; no real page in the available papers shows
   the fix.
 - **Remaining:** none known; confirm on the unseen papers that showed it.
+
+### Decades, figure letters and codes read as quantities
+
+- **Status:** Fixed on `subjects-quantities`
+- **Category and first failing stage:** notation (`mcq_notation`, `written_notation`)
+- **Source:** Cambridge 9708 June 2023 Paper 22 Q1, PDF page 2; 0460 November 2015
+  Paper 13 Q2 to Q4, PDF pages 9, 13 and 16; 0478 June 2016 Paper 11 Q7, PDF page 8.
+- **Symptom:** "since the 1970s" was 1970 seconds, "Fig. 4A" and "Figs 6A, 6B and
+  6C" amperes and coulombs, "seat 035C" 35 coulombs.
+- **Expected:** plain text.
+- **Cause:** a number set tight against a unit letter is a quantity in a science
+  paper, and nothing told these from one.
+- **General rule:** set tight, a year ending in 0 before "s" is a decade; a whole
+  number opening with 0 is a code; a capital after the number a reference word
+  names (Fig., Table, Source, Question …, also in a list of them) is its letter.
+- **Must not change:** "13A fuse", "0.35 C", "1200 s", "heated for 180s".
+- **Checked:** old and new rule over the 25,139 text blocks of 77 maths and science
+  papers and 54 papers in other subjects: of 1,719 quantities only the 20 of these
+  kinds changed.
+- **Change:** `webui/whiskers/quantities.js`; `mcq_notation` 36 to 37,
+  `written_notation` 35 to 36.
