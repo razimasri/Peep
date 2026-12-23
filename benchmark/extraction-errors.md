@@ -8151,3 +8151,25 @@ Only explicit human review approves a snapshot.
   italic l; "5 l".
 - **Checked:** both examples rendered and compared; see the round's corpus
   and held-out runs under the last entry of this round.
+
+### Stem-and-leaf frame read as a fraction: "1 | 7" over "2 |" became "7" and 1/2 (written_layout 79, written_notation 60)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** numeric fractions (written-math.js
+  `stackedFractions` bars; the same test feeds written-display.js and the
+  kernel's bars for `stackFractions`).
+- **Example:** Cambridge 0580 s22 Paper 41 Q1(a)(i), PDF p2: the stems 1 and
+  2 of a stem-and-leaf frame, one above the other with the frame's row rule
+  between them, read as the equation `\frac{1}{2}`; the leaf "7" as text.
+- **Cause:** the frame is open at the left. Its row rule is drawn in segments;
+  the segment between the stems ends at the frame's upright rule on the
+  right and at nothing on the left, so `gridRuleTest`, which asked for both
+  ends to meet a rule, let it stand as a bar.
+- **General rule:** for the written readers (`junctions`), a horizontal rule
+  one of whose ends lies on an upright rule and is continued there by another
+  horizontal segment is a frame rule, whatever its other end meets. The MCQ
+  readers call the test as before.
+- **Now:** "1", "7", the frame as a figure, "2" (no fraction). The frame is
+  not read as a table.
+- **Must not change:** fraction bars, which end in the open.

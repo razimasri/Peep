@@ -519,7 +519,7 @@ export function stackedNumericFractions(page, lines, parts, paths, raw = {}) {
   const excluded = new Set();
   // Straight stroked or filled rules; curved bars need the full drawing adapter.
   // A rule of a ruled grid (a table's row rule) is never a bar.
-  const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox));
+  const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox), 1, true);
   const signs = Object.values(raw).flat().filter((glyph) => glyph?.bbox && radicalSign(glyph)),
     drawn = paths.filter((path) => path.bbox && (path.paint === "stroke" || path.paint === "fill"));
   for (const path of rules(paths)) {

@@ -223,7 +223,7 @@ export async function reconstructDocument(
       if (route.path === "cambridge/written" || writtenBoard) {
         // Short horizontal rules: candidate bars of stacked fractions, never
         // rules of a ruled grid.
-        const gridRule = gridRuleTest(page.evidence.paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox));
+        const gridRule = gridRuleTest(page.evidence.paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox), 1, true);
         const bars = page.evidence.paths
           .filter(
             (path) =>

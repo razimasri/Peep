@@ -460,6 +460,10 @@ export const components = Object.freeze({
   // ("cos" + "ec" is cosec x, not \cos ecx). An upright "l" alone between
   // operators in a formula whose variables are italic is the digit 1 set
   // with the letter's glyph ("l − x ln x" printed for 1 − x ln x).
+  // Also 79, and written_notation 60 (geometry.js gridRuleTest `junctions`,
+  // used by the written readers only): a rule that ends on an upright rule
+  // and runs on past it in another segment is a frame's, never a fraction
+  // bar (an open-sided stem-and-leaf frame, "1 | 7" over "2 |", read 1/2).
   written_layout: { version: 79, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
@@ -786,7 +790,9 @@ export const components = Object.freeze({
   // "2x − 1)q(x)").
   // Also 59 (chemistry.js): an R opening a formula is its alkyl group (see
   // mcq_notation 38).
-  written_notation: { version: 59, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 60: frame rules at a junction are no fraction bars (see
+  // written_layout 79).
+  written_notation: { version: 60, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
