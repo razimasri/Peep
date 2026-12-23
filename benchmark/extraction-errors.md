@@ -6224,14 +6224,22 @@ Only explicit human review approves a snapshot.
     `\lim_{n\to \infty}`, split from the words of its line; it is a term,
     never an anchor.
   - A prose word's letters are counted after NFKC normalisation.
+  - The differential that ends an integrand (dx, du, dθ: the first d and
+    letter after the sign that ends the formula or stands before a relation
+    or an operator) is set off by a thin space, `\int_{0}^{1}y\,dx`
+    (written_layout 58 → 59). A d elsewhere (dy/dx, inside a command) is
+    left alone.
 - **Checked:** night corpus (run lim-f2 against `out/int-40`): 3 papers
   changed, each block rendered and compared, all better: 9231 s18 Paper 12
   Q5(ii) (both limits), 9709 s17 Paper 31 Q3(ii) and 9709 s21 Paper 31,
   PDF page 15 (∫₁⁸ y dx = 18 ln 2 − 9). Held-out set (run lim-h2 against
   `out/held-int40`): only 9231 w13 Paper 23, PDF page 3, "and ﬁnd
   P(T > 10)" now reads `P(T>10)` (the ligature rule). Golden 627/627.
-- **Remaining:** the integrand reads `ydx` (no thin space before the
-  differential).
+  Thin space (runs dx-f5 and dx-h5 against `out/int-43` and
+  `out/held-int43`): 9 corpus papers (0606 w23 P22; 9231 s20 P13, s22 P13,
+  s24 P23, s25 P24; 9709 s17 P31, s21 P31, w11 P32, w19 P33) and 0606 w17
+  P23 in the held-out set change, each line only by `\,` before its
+  integrand's dx, du, dt or dθ. Golden 627/627.
 
 ### Vector arrows set as glyph lines over capital letters left apart
 

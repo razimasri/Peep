@@ -336,7 +336,9 @@ export const components = Object.freeze({
   // at its ink.
   // written_layout 58 (written-display.js): a page whose only fraction bar
   // is an image bar is read for displays too.
-  written_layout: { version: 58, dependencies: ["page_text", "classification"] },
+  // written_layout 59 (written-display.js): the differential that ends an
+  // integrand is set off by a thin space (\int_{0}^{1}y\,dx).
+  written_layout: { version: 59, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
