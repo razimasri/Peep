@@ -385,7 +385,10 @@ export const components = Object.freeze({
   // t-test's denominator); a script stacked on the other kind at its x (s₁²)
   // is read, except after a function's name (tan ½θ); a fraction's drawn ink
   // (a modulus, a mean's bar) is claimed.
-  written_layout: { version: 68, dependencies: ["page_text", "classification"] },
+  // written_layout 69 (written-display.js): a fraction in a sentence without
+  // a relation splits a line run from its part into the row beside it
+  // (⁵⁵⁄₂₇i − 5j + ²²⁄₂₇k), as one in a relation's row does.
+  written_layout: { version: 69, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

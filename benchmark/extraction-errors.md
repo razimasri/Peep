@@ -7068,3 +7068,48 @@ Only explicit human review approves a snapshot.
   - Golden: 626/627, losing the same line as the base run m66-f1.
 - **Remaining:** the key beside the formula, "x̄ = mean", is printed as a
   spacing macron "¯" before the x and still reads "¯$x$ = mean".
+
+### A fraction in prose whose numerator's line runs into the row left unread
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  68 → 69). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js,
+  the stage for fractions in a sentence without a relation)
+- **Source:** the coordinator's request. Cambridge 9231 s20 Paper 13
+  Q7(c), PDF page 15 ("Show that P has position vector ⁵⁵⁄₂₇i − 5j + ²²⁄₂₇k
+  and state a vector equation for PQ."). Also found in the night corpus,
+  9231 s24 Paper 23 Q3(b), PDF page 7 ("Find the value of d²y/dx² at the
+  point (−2, −1)."), and an extra archive paper, 9231 w23 P23 Q5, PDF
+  page 9 ("for which d²y/dx² > 0").
+- **Symptoms and causes:**
+  - MuPDF gave the numerator "55" and the "−" after the fraction one
+    line ("55 −"), and the denominator's "²" and the prose after it one
+    line ("₂ at the point (").
+  - Fractions in a relation's row are split at the bar's ends first (see
+    `straddling`). Fractions in a sentence without a relation were not, so
+    the piece ran past the bar and the fraction was refused. The line was
+    left in pieces: "55 i - 5j +", then `\frac{22}{27}` alone, then
+    "k and …", then a stray "27".
+- **Rules:**
+  - Before reading a fraction in a sentence, a line run from one of its
+    parts into the row beside it is split at the bar's ends, as for a
+    fraction in a relation's row.
+- **Checked:**
+  - Night corpus, run vf-f1 against tt-f2 (both on main 766986a): only
+    9231 s20 P13 and 9231 s24 P23 change. They now read "Show that $P$ has
+    position vector $\frac{55}{27}\mathbf{i}-5\mathbf{j}+\frac{22}{27}\mathbf{k}$
+    and state a vector equation for PQ." and "Find the value of
+    $\frac{d^{2}y}{dx^{2}}$ at the point ( - 2 , - 1 ) ." Both rendered and
+    compared.
+  - Held-out set (vf-h1 against tt-h1): unchanged.
+  - The 58 extra papers (vf-x1 against tt-x1): only 9231 w23 P23, now
+    "Find the set of values of $t$ for which $\frac{d^{2}y}{dx^{2}}>0$."
+  - Golden: vf-f1 626/627, losing the same line as its base tt-f2 (the
+    9709 s24 P42 line, regolded for a later main).
+- **Remaining:** prose around a display formula is joined with a space
+  between every piece, so "(−2, −1)", printed as one-glyph lines, reads
+  "( - 2 , - 1 ) .".
+  - A join that left the space out wherever pieces touch was tried and
+    dropped: where the PDF's space is narrow it also ran words together
+    ("LetΠ₂", "planeΠ₁", "rate of40π").

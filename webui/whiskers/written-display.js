@@ -1373,14 +1373,19 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       Math.min(Math.abs(left - p.box[2]), Math.abs(p.box[0] - right)) < 2 * over.base.size);
     if (!host && !alone) continue;
     const base = host?.base ?? { ...over.base, origin: [left, y + 0.3 * over.base.size] };
-    const term = fraction(rule, [...pieces, ...stacks.filter((s) => s.radicand)], base);
+    // A line run from a part into the row beside it ("55 −" of ⁵⁵⁄₂₇i − 5j)
+    // is split at the bar's ends, as for a fraction in a relation's row.
+    const split = straddling(pieces, rule, base).sort(byX),
+      term = fraction(rule, [...split, ...stacks.filter((s) => s.radicand)], base);
     const ink = term?.members.flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim()) ?? [];
     if (alone && (ink.length < 5 || !term || term.members.length < 2 || /[A-Za-z]{4}/.test(term.latex.replace(/\\[A-Za-z]+/g, "")) ||
         [0, 1].some((side) => term.members.filter((m) => (m.base.origin[1] < y) === !side).flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim()).length < 2)))
       continue;
     if (term && ink.some((g) => /[\u0391-\u03a9\u03b1-\u03c9]/u.test(g.c) || g.size < base.size * 0.85 ||
-        (/[A-Za-z]/.test(g.c) && isItalic(g))))
+        (/[A-Za-z]/.test(g.c) && isItalic(g)))) {
+      if (split.length !== pieces.length) pieces.splice(0, pieces.length, ...split);
       stacks.push({ ...term, bare: true });
+    }
   }
   // "lim" with its limit set small under it (n → ∞) is \lim_{n\to\infty},
   // split from the words of its line and standing on that line's baseline.
