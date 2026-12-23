@@ -1,5 +1,8 @@
 # Peep
 
+**PEEP** stands for **P**edantic **E**xam **E**xamining **P**EEP. The acronym is recursive:
+its last letter is PEEP itself. In running text the name is written Peep.
+
 Peep constructs private, source-linked libraries of examination content.
 Teachers create, update and browse a library in the browser; the library is a
 folder holding one SQLite database plus the original PDFs and extracted assets.

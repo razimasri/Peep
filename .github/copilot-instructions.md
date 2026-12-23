@@ -2,6 +2,7 @@
 
 Read [AGENTS.md](../AGENTS.md) and follow it as the repository-wide policy.
 
+- Peep is a recursive acronym: PEEP = Pedantic Exam Examining PEEP. Use this exact expansion wherever the name is explained.
 - Peep is under active development; prioritize velocity, maintainability and economical use of AI quota.
 - User instructions about low or critically low quota, stopping or wrapping up take precedence over normal workflows. Stop expanding the task; preserve coherent work and report remaining work concisely. At 5% or less, make no nonessential tool calls, tests or final review.
 - Verification must be proportionate to scope and risk.
