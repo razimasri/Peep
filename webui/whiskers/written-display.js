@@ -567,7 +567,28 @@ function algebra(row) {
   // A formula cannot begin or end with a binary operator or a relation
   // ("+25x = …" lost its start, "z = cos θ +" its end).
   if (/^[+=×÷/⩽⩾≤≥<>≠≈≡]|[+\-−=×÷/⩽⩾≤≥<>≠≈≡]$/.test(text)) return null;
-  return { prefix, suffix, text, latex: glue(values.map((term) => term.latex)), box, terms, rest };
+  return { prefix, suffix, text, latex: differentials(glue(values.map((term) => term.latex)), terms), box, terms, rest };
+}
+
+// The differential that ends an integrand (the dx of ∫ y dx, a dθ) is set
+// off by a thin space: \int_{0}^{1}y\,dx. It is the first d and letter after
+// the sign that ends the formula or stands before a relation or operator;
+// a d elsewhere (dy/dx, a command's letter) is left alone.
+const differential = new RegExp("d(?:[A-Za-z]|\\\\(?:alpha|beta|gamma|delta|varepsilon|epsilon|zeta|eta|vartheta|theta|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|varphi|phi|chi|psi|omega)(?![A-Za-z]) ?)(?=$|[\\s=<>+\\-.,;)]|\\\\(?:leqslant|geqslant|le|ge|neq|approx|equiv)(?![A-Za-z]))", "gu");
+function differentials(latex, terms) {
+  let from = 0;
+  for (const term of terms.filter((t) => t.integral)) {
+    const at = latex.indexOf(term.latex, from);
+    if (at < 0) continue;
+    from = at + term.latex.length;
+    differential.lastIndex = from;
+    let found;
+    while ((found = differential.exec(latex)) && /\\[A-Za-z]*$/.test(latex.slice(from, found.index)));
+    if (!found || found.index === from) continue;
+    latex = latex.slice(0, found.index) + "\\," + latex.slice(found.index);
+    from = found.index + 2 + found[0].length;
+  }
+  return latex;
 }
 
 // Two separately painted harpoons may have been assigned to opposite ends
@@ -1045,10 +1066,10 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     path.bbox[3] - path.bbox[1] < 8 && path.bbox[2] - path.bbox[0] >= 4 && path.bbox[2] - path.bbox[0] <= 40);
   // Nothing to read without a relation, a sum or an integral, a drawn arrow,
   // a line holding only a tall bracket (a vector in a sentence), or a level
-  // rule the width of a fraction bar.
+  // rule, drawn or an image bar, the width of a fraction bar.
   const bracketLine = (line) => /^[()\u239b-\u23a0\uf8eb-\uf8f8]+[.,;]?$/u.test(line.spans.map((s) => s.decoded_text ?? s.text).join("").replace(/\s+/g, ""));
   if (!shapes.length && !entries.some(([, line]) => bracketLine(line) || line.spans.some((s) => /[=→⇌∑∫⩽⩾≤≥<>≠≈≡]/.test(s.decoded_text ?? s.text))) &&
-    !rules(paths).some(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 4 && box[2] - box[0] <= 80)) return [];
+    ![...rules(paths), ...imageRules(images)].some(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 4 && box[2] - box[0] <= 80)) return [];
   for (const [id, line] of entries) {
     if (!raw[id]?.length || tables.some((t) => within(t.bbox, line.bbox))) continue;
     const base = line.spans.reduce((a, b) => a.size >= b.size ? a : b);

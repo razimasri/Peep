@@ -339,16 +339,20 @@ export const components = Object.freeze({
   // a term \overrightarrow{OA}, which anchors a row as a matrix does; a
   // point between two vectors is \cdot; a part split from a piece starts
   // at its ink.
-  // written_layout 58 (written-layout.js): a bold next number that opens a page
+  // written_layout 58 (written-display.js): a page whose only fraction bar
+  // is an image bar is read for displays too.
+  // written_layout 59 (written-display.js): the differential that ends an
+  // integrand is set off by a thin space (\int_{0}^{1}y\,dx).
+  // written_layout 60 (written-layout.js): a bold next number that opens a page
   // set in by 14 to 24 pt, with nothing left of it, is a question; "[Total: 25
   // marks]" closes one, and "END OF QUESTION 1" is furniture.
-  // written_layout 59 (written-layout.js, kernel.js; Cambridge): text naming the
+  // written_layout 61 (written-layout.js, kernel.js; Cambridge): text naming the
   // questions after it ("Scenario 4, Questions 5 and 6", "Exercise 2 Questions
   // 6-10"), or standing between a closed question and the next number, is their
   // section; "Section 1", dated titles ("Section B: The USA, 1944-92") and
   // "Depth Study 2: ..." open sections; marked text after a printed total goes on
   // with that question, and a question only its heading names is kept.
-  written_layout: { version: 59, dependencies: ["page_text", "classification"] },
+  written_layout: { version: 61, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -503,10 +507,10 @@ export const components = Object.freeze({
   // block's text (a stacked fraction set as π/4, a display drawn from several
   // source lines), inline variables and scripts are found by their unchanged
   // neighbours, so the prose beside keeps them ("values of $k$").
-  // mcq_notation 37 / written_notation 37 (quantities.js): decades ("the
+  // mcq_notation 37 / written_notation 38 (quantities.js): decades ("the
   // 1970s"), codes ("seat 035C") and lettered references ("Fig. 4A") are not
   // quantities.
-  // mcq_notation 37 / written_notation 37 (chemistry.js): plural abbreviations
+  // mcq_notation 37 / written_notation 38 (chemistry.js): plural abbreviations
   // ("CDs", "PCs") are not formulas.
   mcq_notation: { version: 37, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
@@ -535,7 +539,12 @@ export const components = Object.freeze({
   // source lines on one row is set in glyph order too ("2)" with its x drawn
   // between and ²⁰ on the bracket: (1 + 2x)²⁰); only full-size glyphs side
   // by side change places.
-  written_notation: { version: 37, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 37 (written-math.js drawnBars, inlineRows,
+  // inlineRowOrder; kernel.js): modulus signs drawn as thin upright rules on
+  // a row of text, in pairs with ink between, are written "|" after the
+  // variables are placed (y = |2x + 1|, 4|4x + 5| > 5|4 − 4x²|), all or none
+  // on a row; a sign in the gap between runs joins them.
+  written_notation: { version: 38, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
