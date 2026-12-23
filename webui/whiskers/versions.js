@@ -371,7 +371,11 @@ export const components = Object.freeze({
   // its marked radicand, which anchors a row as a vector does.
   // written_layout 66 (written-display.js): a sum sign of the text's size
   // with no limits (∑(x − x̄)²) is \sum in a formula.
-  written_layout: { version: 66, dependencies: ["page_text", "classification"] },
+  // written_layout 67 (written-layout.js glyphFragment): text left at a
+  // line's end when a label is cut from its start takes the box of the
+  // glyphs there, not of the same characters in the label (the "(" after
+  // "(ii) ").
+  written_layout: { version: 67, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

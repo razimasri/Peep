@@ -6154,6 +6154,29 @@ Only explicit human review approves a snapshot.
   divisible by …". The + 1 after 2u_{n} has no space before the 1 (the
   sign's box reaches the digit).
 
+### Text left after a label takes the label's glyph box: "(" / "2 × $10^{n}$) + (2"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_layout 63 → 64)
+- **Category and first failing stage:** written layout (written-layout.js
+  `glyphFragment`)
+- **Source:** Cambridge 0607 w23 Paper 41 Q6(c)(ii), PDF page 10 (held
+  out): "(ii) (2 × 10ⁿ) + (2 × 10ⁿ⁻²)".
+- **Symptoms and causes:** the label and the first bracket are one source
+  line, "(ii) (". Once the label is cut, the "(" left is found in the
+  line's glyphs by its first occurrence, the label's own "(", so its block
+  lay 26 pt left of the "2" after it and the row was not joined there.
+- **Rules:** text that ends its line takes the glyphs at the line's end;
+  otherwise the first occurrence, as before.
+- **Checked:** whole night corpus against out/un-1 (written_notation 41,
+  ed1e3c5; run gf-1): no change. Held-out set against out/hun-1 (run
+  hgf-1): 0607 w23 Paper 41 Q6(c)(ii) "(2" joins; in 9709 s13 Paper 33
+  Q4(ii), PDF page 2, a "(" of an integrand's denominator, a display not
+  read, moves to the glyph after the large bracket and so to another place
+  in that display's pieces (neutral, rendered). Golden 627/627.
+- **Remaining:** the × of that row is set at 9.5 pt and keeps it apart (next
+  entry's work).
+
 ### Decimal point drawn before its digit read ".9 78"
 
 - **Status:** fixed, awaiting review (branch `night-glyphs4`, page_text

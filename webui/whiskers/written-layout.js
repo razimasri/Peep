@@ -439,8 +439,9 @@ function glyphFragment(line, characters, text) {
   const token = compact(text);
   if (!characters?.length || !token) return line.bbox;
   const candidates = characters.filter((g) => g.c.trim());
+  // A label cut from the line's start leaves its end (the "(" of "(ii) (").
   const value = positionedText(line, candidates),
-    at = value.indexOf(token);
+    at = value.endsWith(token) ? value.length - token.length : value.indexOf(token);
   if (at < 0) return line.bbox;
   const start = Array.from(value.slice(0, at)).length;
   return union(
