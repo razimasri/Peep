@@ -420,7 +420,7 @@ const operations = {
             WHERE d.id=? AND d.kind='mark_scheme' AND f.sha256=?`, [documentId, sha256]).length)
           throw new Error("This mark scheme is no longer in the library as it was.");
         const papers = rows(db, "SELECT paper_id FROM paper_document WHERE document_id=?", [documentId]);
-        if (!material && papers.length !== 1) throw new Error(papers.length ? "This mark scheme is linked to more than one paper." : "This mark scheme is not linked to a paper.");
+        if (papers.length !== 1) throw new Error(papers.length ? "This mark scheme is linked to more than one paper." : "This mark scheme is not linked to a paper.");
         summary = saveSchemeEntries(db, documentId, papers[0][0], scheme, timestamp());
         // foreign_keys=ON (set before BEGIN; no constraint is deferred) refuses a bad
         // reference as it is written. A whole-database foreign_key_check here read
