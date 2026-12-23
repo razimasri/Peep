@@ -6131,3 +6131,27 @@ Only explicit human review approves a snapshot.
   `\frac{\sin ^{6}x}{\cos x}`; no real page in the available papers shows
   the fix.
 - **Remaining:** none known; confirm on the unseen papers that showed it.
+
+### Multiple-choice papers whose numbers are off the standard edge
+
+- **Status:** Fixed on `subjects-mcq2003`
+- **Category and first failing stage:** missing questions (`mcq_layout`)
+- **Source:** Cambridge 9706 November 2003 Paper 3 (all 30 questions, from PDF page 2);
+  9706 June 2003 Papers 1 and 3 (1 question of 30 read); 9706 November 2004 Paper 3
+  Q15 and Q16, PDF pages 6 and 7; 9706 June 2024 Paper 12 Q12 and Q14, PDF pages 5 and 6.
+- **Symptom:** "No multiple-choice questions found.", or a paper saved with questions
+  missing and no warning; 9706 June 2024 Paper 12 failed on two questions both numbered 1.
+- **Expected:** every printed question.
+- **Cause:** a question number was read only between 48 and 51 pt. Originals of 2002 to
+  2004 print it at 57 pt, some at 43, and may mark bold only through the font on
+  alternate pages. In the 2024 paper "12" and "14" are typed in two pieces.
+- **General rule:** a number left of the stem's indent is a question when it carries on
+  from the last question read, one by one; this reading is used for a page only when it
+  finds more questions than the standard edge. Two touching digits at the edge are one number.
+- **Must not change:** papers at the standard edge; numbered statements 1 to 3 at the
+  stem's indent (Chemistry Section B).
+- **Checked:** 93 Cambridge multiple-choice papers and Paper 3s, 2002 to 2025, and 40
+  more of 2024 and 2025: 21 papers gained questions, all now complete; every other paper
+  is identical.
+- **Remaining:** none known.
+- **Change:** `webui/whiskers/mcq-boundaries.js`, `kernel.js`; `mcq_layout` 35 to 36.

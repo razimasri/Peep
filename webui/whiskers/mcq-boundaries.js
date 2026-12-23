@@ -1,5 +1,5 @@
 // MCQ marker geometry from cambridge.py and mcq_layout.py at 1ba451e.
-import { centre } from "./geometry.js";
+import { centre, union } from "./geometry.js";
 export function questionMarkers(lines) {
   return Object.values(lines)
     .flatMap((line) =>
@@ -11,6 +11,29 @@ export function questionMarkers(lines) {
       ),
     )
     .sort((a, b) => a.bbox[1] - b.bbox[1]);
+}
+// A question number typed in two pieces ("1" | "2") is one number.
+export function joinNumbers(lines) {
+  return Object.fromEntries(Object.entries(lines).map(([key, line]) => {
+    const [first, second, ...rest] = line.spans;
+    return second && first.bbox[0] >= 40 && first.bbox[0] < 62 && /^[1-9]$/.test(first.text) &&
+      /^\d\s*$/.test(second.text) && Math.abs(second.bbox[0] - first.bbox[2]) < first.size * 0.1
+      ? [key, { ...line, spans: [{ ...first, text: first.text + second.text, bbox: union([first.bbox, second.bbox]) }, ...rest] }]
+      : [key, line];
+  }));
+}
+// Papers of 2002-2004 print the number anywhere from 43 to 57 pt, not always
+// at one place in a paper, and may name bold only through a font: a number
+// left of the stem's indent counts when it carries on from the last question
+// read. Used when it finds more questions than the standard edge.
+export function runningMarkers(lines, last) {
+  const found = [];
+  const leads = Object.values(lines)
+    .map((line) => line.spans.find((span) => span.text.trim()))
+    .filter((span) => span && span.bbox[0] >= 40 && span.bbox[0] < 62 && /^[1-9]\d*$/.test(span.text.trim()))
+    .sort((a, b) => a.bbox[1] - b.bbox[1]);
+  for (const span of leads) if (Number(span.text) === last + found.length + 1) found.push(span);
+  return found;
 }
 export function regularChoices(markers) {
   if (Object.keys(markers).sort().join("") !== "ABCD") return false;
