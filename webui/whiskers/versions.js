@@ -435,7 +435,16 @@ export const components = Object.freeze({
   // own script is nested (x^{w_{r+1}}); a sentence's line up to a quarter em
   // off a formula's baseline is in its row, and the drawn bar of a case
   // fraction the formula read from its digits (q^⅓) is read.
-  written_layout: { version: 76, dependencies: ["page_text", "classification"] },
+  // written_layout 77 (written-display.js): a case fraction set as an
+  // exponent in a formula of a sentence. Its numerator, a line of its own up
+  // to 1.5 em over the baseline on a short rule, joins the row
+  // ((3x + 2)^{−⅓}); a script joined to its host is one piece with the line
+  // whose head it stands over ((5x − 1)^½ then "− 2 passes", no longer read
+  // as a power of 2); a raised sign leads the fraction, and script glyphs
+  // after it continue its script (e^{−½π}). Enlarged brackets around a row,
+  // the closing one with a script, stand on the row's baseline and anchor
+  // it ((1 + (px − 2x²))⁶).
+  written_layout: { version: 77, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

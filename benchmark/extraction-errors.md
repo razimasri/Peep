@@ -7801,3 +7801,81 @@ Only explicit human review approves a snapshot.
   rendered). Corpus (77), held-out (46 of 49; the three French IB papers
   fail as before) and golden 627/627: no other paper changes by this rule.
 
+### A fraction as an exponent read as a whole-number power, or left in pieces; enlarged brackets with a power left apart (written_layout 77)
+
+- **Status:** fixed, awaiting review (branch `night-scripts`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js
+  `withScripts`, `caseFractions`, `expression`, the row of an anchor in
+  `displayRows`).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9709 w19 Paper 11 Q9, p14: a stray "1", then
+    `\frac{dy}{dx}=(5x-1)^{2}-2`. Printed (5x − 1)^½ − 2: a wrong power,
+    silently.
+  - Cambridge 0606 s21 Paper 12 Q4, p6: "d² / y / −⅓ / A curve is such that
+    / = (3x + 2) / . The curve has gradient … / d / x²".
+  - Cambridge 9709 w19 Paper 13 Q1(ii), p2: "( / )₆ / In the expansion of /
+    $1+(px-2x^{2})$".
+- **Causes:**
+  - The denominator of the ½ starts the next MuPDF line ("2 − 2 passes
+    through …") only 0.22 em over the baseline, and the numerator is a line
+    of its own. The display joined the 1 to the bracket's line as a script
+    but left the two lines apart, refused the row (a case fraction outside
+    its formula), and the text route wrote the 2 as the power.
+  - The 1 of −⅓ stands 0.97 em over the baseline, past a script's reach
+    (0.9 em), so it was unread ink beside the row; a second script piece
+    stacked on the first had no host; the font boxes of the two digits
+    overlap by a quarter of their size, so they were not read as over and
+    under; a raised sign before the fraction was not part of it.
+  - Extension-font brackets (NewMathExtn) have their origin at their top,
+    0.75 em over the row; they were re-based only around a fraction, and a
+    row without a relation has no anchor.
+- **Rules:**
+  - `withScripts`: small digits up to 1.5 em over the baseline, standing on
+    a rule under an em wide, are a script piece (a numerator), whatever
+    glyph they follow; a script set over or under the last one joined has
+    the same host. The row is interleaved again after its scripts join.
+  - `caseFractions`: the digits of a numerator are on one baseline; a part
+    is under another when its baseline is 0.8 of its size lower, whatever
+    the font boxes; a raised sign right before a raised fraction leads it
+    (`sign`), and the glyph the fraction is set against is the one before
+    the sign. `expression` writes `^{-\frac{1}{3}}` and leaves the script
+    open for glyphs that continue it (e^{−½π}).
+  - A "(" and a ")" alone on their lines at one height, the ")" carrying a
+    script, 0.5–1 em over the baseline of the pieces between them and
+    touching them, stand on that baseline; the pair anchors its row
+    (`enclosure`), as a fraction or a vector does.
+  - Prose pieces of digits and a solidus beside brackets and commas are
+    joined without spaces ("($\frac{9}{2}$, $\frac{2}{3}$),").
+- **Checked:** runs sc-4 / held-sc4 against int-75 / held-int75 (main
+  d2e0fdb), with the other rules of this branch.
+  - The examples, rendered and compared: "A curve for which
+    $\frac{dy}{dx}=(5x-1)^{\frac{1}{2}}-2$ passes through the point (2, 3).";
+    "A curve is such that $\frac{d^{2}y}{dx^{2}}=(3x+2)^{-\frac{1}{3}}$. The
+    curve has gradient 4 at the point (2, 6.2). Find the equation of the
+    curve."; "In the expansion of $(1+(px-2x^{2}))^{6}$ the coefficient of
+    $x^{2}$ is 48. Find the value of the positive constant $p$."
+  - Corpus: 0606 s18 Paper 11, PDF p16:
+    "$\frac{d^{2}y}{dx^{2}}=(2x-5)^{-\frac{1}{2}}$. Given that the curve has
+    a gradient of 6 at the point ($\frac{9}{2}$, $\frac{2}{3}$)," (was nine
+    blocks; not rendered). 0606 s25 Paper 12 Q2, PDF p4, rendered: "Solve
+    the equation $x^{\frac{1}{3}}+1=\frac{6}{x^{\frac{1}{3}}}$." 9709 s25
+    Paper 12 Q4, PDF p5, rendered: "… the curve with equation
+    $y=ax^{\frac{3}{2}}-12x$ in such a way …". 9231 w23 Paper 12, PDF p10:
+    "… polar equation $r=e^{-\theta}-e^{-\frac{1}{2}\pi}$, where
+    $0\leqslant \theta\leqslant \frac{1}{2}\pi$." (one block; the display
+    writes the upright e plain, where the text route wrote `\mathrm{e}`).
+  - Held-out: 0606 s22 Paper 11, PDF p4: "$t$ seconds, $t\geqslant 0$, is
+    given by $s=(1+3t)^{-\frac{1}{2}}$." (not rendered). 9709 w11 Paper 23,
+    PDF p2: `x=2+6e^{-\frac{1}{2}x}.` is now a displayed equation with its
+    full stop (was text with `\mathrm{e}`).
+  - Twenty further papers of 2019–2024: 9709 w20 Paper 11, PDF p18:
+    `y=4x^{\frac{1}{2}}-2x` (was `y=4x^{1}` / "² −2x"); 9709 s22 Paper 31,
+    PDF p4: "Expand $(2-x^{2})^{-2}$ in ascending powers of $x$, …"; 9709
+    w24 Paper 12: "$x<\frac{1}{2}$." lost a space before its full stop.
+    None rendered.
+  - Golden: 627/627.
+- **Remaining:** the text route still reads a lone raised digit as a power
+  when the display refuses a row for another reason; no case seen in these
+  runs.
+
