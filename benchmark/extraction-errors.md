@@ -8173,3 +8173,17 @@ Only explicit human review approves a snapshot.
 - **Now:** "1", "7", the frame as a figure, "2" (no fraction). The frame is
   not read as a table.
 - **Must not change:** fraction bars, which end in the open.
+
+### ⩽ read as "G" in the merged font of a 2025 paper: "0 ° G x G 360 °" (glyphs 27)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** glyph decoding.
+- **Example:** Cambridge 0580 w25 Paper 23 Q17(a), PDF p11: "y = cos x for
+  0 ° G x G 360 °." for 0° ⩽ x ⩽ 360°. AllAndNone gid 282 keeps MMRelation's
+  code "G"; its outline differs from the two ⩽ shapes already reviewed.
+- **General rule:** one more reviewed outline in `glyph-outlines.js`
+  (awaiting the owner's confirmation).
+- **Now:** "$y=\cos x$ for $0^{\circ}\leqslant x\leqslant 360^{\circ}$."
+- **Remaining:** this font version's other relation signs (⩾ and the rest)
+  were not on the pages seen and may need entries of their own.

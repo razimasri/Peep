@@ -93,7 +93,9 @@ export const components = Object.freeze({
   // ∪ as ",", the other ∩ as "+" and ∪ as ",") are settled by the program
   // that names the glyph for the character printed, so the ∪ of "A′ ∪ B′" is
   // no longer left a comma.
-  glyphs: { version: 26, dependencies: [] },
+  // glyphs 27 (glyph-outlines.js): the merged AllAndNone font's ⩽ of the
+  // 2025 papers (printed "G"), by outline.
+  glyphs: { version: 27, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
