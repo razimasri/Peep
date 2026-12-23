@@ -452,7 +452,10 @@ export const components = Object.freeze({
   // question number comes before a part's line on its baseline that sorts
   // first, past a raised script between them ("2" beside "(a) Show that
   // 2x² + …"), so the part is the new question's.
-  written_layout: { version: 77, dependencies: ["page_text", "classification"] },
+  // written_layout 78 (written-tables.js placeTables): a built fraction alone
+  // in a table cell, already read as one formula from all the cell's lines,
+  // is stored as read ("3/2") with its \frac in `cell_runs`, not "3\n2".
+  written_layout: { version: 78, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

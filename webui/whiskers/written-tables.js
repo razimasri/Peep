@@ -1,7 +1,7 @@
 // Table/grid ownership rules ported from written_layout.py at 1ba451e.
 // Candidates come from the ported detector, never a second PDF parser.
 import { centre, union, within, transformPoint } from "./geometry.js";
-import { boldCells } from "./text-styles.js";
+import { boldCells, textRuns } from "./text-styles.js";
 import { tableInk } from "./tables.js";
 import { tableScripts } from "./inline-math.js";
 import { stackedHeading } from "./mcq-tables.js";
@@ -442,6 +442,23 @@ export function placeTables(
       rows[i][j] = heading.text;
       headings.set(i + ":" + j, heading.bar);
     }));
+    // A built fraction alone in a cell (3 over a bar over 2), already read
+    // as one formula from all the cell's lines (stackedNumericFractions), is
+    // stored as it was read: "3/2", with its formula in the cell's runs.
+    let cellRuns = scripts.runs;
+    const equations = (part.blocks.get(page) ?? []).filter((b) => b.kind === "equation" && !b.owner);
+    table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
+      if (!cell || headings.has(i + ":" + j) || scripts.texts[i][j] != null) return;
+      const ids = Object.keys(lines).filter((id) => within(cell, lines[id].bbox) && normalize(lines[id]));
+      const built = ids.length > 1 && equations.find((b) => b.lines.length === ids.length && ids.every((id) => b.lines.includes(id)));
+      const text = built && part.text_overrides.get(built), formulas = built && part.formulas.get(built);
+      if (!text || formulas?.length !== 1 || formulas[0].start !== 0 || formulas[0].end !== Array.from(text).length ||
+          !formulas[0].latex.startsWith("\\frac{")) return;
+      rows[i][j] = text;
+      headings.set(i + ":" + j, []);
+      cellRuns ??= rows.map((cells) => cells.map(() => null));
+      cellRuns[i][j] = textRuns(text, formulas);
+    }));
     const previous = part.blocks.get(page) ?? [],
       smallGraph = coordinateGrid(box, rows, previous, part.text_overrides);
     if (
@@ -524,7 +541,7 @@ export function placeTables(
     }
     if (!graph)
       block.table_reasons = gridReasons(table, rows, lines, paths, excluded, images, scripts, headings);
-    if (!graph && scripts.runs) block.cell_runs = scripts.runs;
+    if (!graph && cellRuns) block.cell_runs = cellRuns;
     if (graph) {
       const labels = previous.filter(
         (b) =>

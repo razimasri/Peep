@@ -8025,3 +8025,29 @@ Only explicit human review approves a snapshot.
   - Golden: 627/627.
 - **Remaining:** only the A carries its italic span; "∪ B′" is plain text,
   as "(C ∪ D) ∩ E′" already was.
+
+### A built fraction alone in a table cell stored as two lines: "3\n2" (written_layout 78)
+
+- **Status:** fixed, awaiting review (branch `night-tail`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written tables (written-tables.js
+  `placeTables`).
+- **Example (PDF pages 1-based):** Cambridge 0580 w21 Paper 22 Q12, p6: the
+  sequence table's cells "3\n2", "4\n3", "5\n4", "6\n5", "1\n2", without
+  `cell_runs`, for the printed 3/2, 4/3, 5/4, 6/5, 1/2.
+- **Cause:** `stackedNumericFractions` had read each fraction (an equation
+  block "3/2" with `\frac{3}{2}`, its bar taken), but the table rebuilt its
+  cells from the page lines and the reading was dropped.
+- **Rule:** a cell whose lines are exactly those of one such equation block,
+  with one `\frac` formula over its whole text, takes the block's text and
+  its formula as the cell's runs. It is not reported as unread text.
+- **Must not change:** cells with scripts (`tableScripts`), fraction
+  headings (`fractionHeading`, `stackedHeading`), cells holding a fraction
+  beside other text.
+- **Checked:** the example: cells "3/2", "4/3", "5/4", "6/5", "1/2", each
+  with `[{"latex":"\\frac{3}{2}"}]` and so on; the table stays complete.
+  Runs tail-1 / held-tail1 against int-76 / held-int76 and thirteen further
+  papers: no other table changed. Golden: 627/627.
+- **Remaining:** a fraction with letters (n/2) is not read by
+  `stackedNumericFractions` and stays two lines; MCQ option tables
+  (mcq-tables.js) are untouched.
