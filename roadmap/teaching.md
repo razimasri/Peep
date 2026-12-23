@@ -65,3 +65,39 @@ Choices, values with units, pairings and orderings may become checkable.
 Offer self-review or teacher judgement for free text. Later support scanned
 scripts, annotations, feedback and progress over time, with separate access,
 retention and correction policies for attempts and marks.
+
+## T5: Page-aware exam layout
+
+> Read AGENTS.md and T5 in roadmap/teaching.md. Assemble one exam with a
+> multi-part question, a full-width figure, a table, displayed maths and
+> answer lines, and show where its A4 pages would break. Propose rules for
+> what stays together, what may split and how spare space is used, and compare
+> browser print CSS with measured pagination. Build the smallest version that
+> shows real pages in the preview and prints the same ones. Never change
+> printed wording, marks or question order to make a page fit.
+
+The preview is one continuous scroll with no pages or print rules
+([preview](../webui/exam-preview.js), [assembly](../webui/exam-maker.js)).
+The aim is a paper that prints cleanly without hand adjustment.
+
+- **Page breaks.** Keep a part with its marks and the start of its answer
+  space, a figure or table with its label and the text that introduces it, and
+  multiple-choice options with their stem. Split long questions between
+  parts, never inside a formula, figure or table row. Repeat table headings
+  after a split. Allow a source to sit opposite the questions that use it.
+- **Line breaks.** Keep a number with its unit, a formula with its punctuation
+  and a part label with its first words. Break long formulas at relations or
+  operators. Avoid single words or lines stranded at a page edge. Keep breaks
+  that carry meaning, as in poetry, code and numbered source lines
+  ([M4](materials.md)); treat the rest as reflowable.
+- **White space.** Size answer space from the printed response space, or from
+  the marks when there is none, with a teacher override. Spread spare space
+  among answer areas instead of leaving large gaps. Report pages that are
+  mostly empty, and offer a different order as a suggestion only.
+- **Controls.** Paper size, margins, text size, compact or spacious, start each
+  question on a new page, and a manual break or keep-together per question.
+  Show the page count as the exam changes. Save these settings with the draft.
+
+Layout is presentation: keep it out of extraction and stored revisions. The
+mark scheme and enlarged-text versions need their own pagination. Independent of
+T1: when shared sources are included once, they are laid out like any block.

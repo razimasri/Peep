@@ -1,5 +1,7 @@
 # Peep Web UI
 
+Peep is a recursive acronym: **PEEP** = Pedantic Exam Examining PEEP.
+
 Open an existing Peep library or create one in an empty folder. Peep opens the
 Questions workspace for that folder. Browse questions in the Explorer, search within a
 branch or across the library, and select a result to see its preview, mark scheme
