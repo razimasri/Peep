@@ -360,7 +360,13 @@ export const components = Object.freeze({
   // section; "Section 1", dated titles ("Section B: The USA, 1944-92") and
   // "Depth Study 2: ..." open sections; marked text after a printed total goes on
   // with that question, and a question only its heading names is kept.
-  written_layout: { version: 61, dependencies: ["page_text", "classification"] },
+  // written_layout 62 (written-display.js): a vector term is read alone
+  // when the formula at its row's relation is refused.
+  // written_layout 63 (written-display.js): a cases entry may run from a
+  // fraction's part into the term beside it (split at the bar); small
+  // digits raised one over the other against a glyph are its exponent
+  // fraction, (4-x)^{\frac{1}{2}}.
+  written_layout: { version: 63, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -552,7 +558,17 @@ export const components = Object.freeze({
   // a row of text, in pairs with ink between, are written "|" after the
   // variables are placed (y = |2x + 1|, 4|4x + 5| > 5|4 − 4x²|), all or none
   // on a row; a sign in the gap between runs joins them.
-  written_notation: { version: 38, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 39 (written-math.js inlineRows): a smaller run holding
+  // letters, raised (italic) or lowered beside a letter or a number, is a
+  // script span on its base (e^{−θ}, u_{r}); a Unicode script digit at the
+  // base's end joins it (e² and x: e^{2x}); one drawn on a space inside a
+  // run goes into that space (the rx of e (e²: e^{rx}(e^{2x})).
+  // written_notation 40 (written-math.js inlineRows; written-display.js
+  // caseFractions exported): small digits stacked one over the other in a
+  // script, read by the display's case-fraction rule against the script
+  // glyph before them, are a fraction in that script (e^{-\frac{1}{2}\pi});
+  // raised Greek letters need not be italic.
+  written_notation: { version: 40, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

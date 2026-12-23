@@ -39,8 +39,10 @@ const sameRow = (a, b) =>
 // Upright function names (sin, cosh, sech) are operators, not letters.
 // A case fraction (−³⁄₂, ⅙n, "is ½"): small digits over small digits at one
 // x, its bar often an image mask the display does not see. Digits set
-// against a letter, a digit or a bracket are that glyph's scripts (x₁²).
-function caseFractions(glyphs, base) {
+// against a letter, a digit or a bracket are that glyph's scripts (x₁²),
+// unless both parts are raised, one over the other: that fraction is the
+// glyph's exponent ((4 − x)^½).
+export function caseFractions(glyphs, base) {
   const em = base.size, ink = glyphs.filter((g) => g.c.trim()).sort((a, b) => a.bbox[0] - b.bbox[0]);
   const small = (g, sign) => /^\d$/.test(g.c) && g.size < em * 0.85 && sign * (g.origin[1] - base.origin[1]) / em >= 0.12;
   const found = [], taken = new Set();
@@ -49,14 +51,20 @@ function caseFractions(glyphs, base) {
     const over = [g];
     for (const h of ink)
       if (h.bbox[0] > over.at(-1).bbox[0] && small(h, -1) && h.bbox[0] - over.at(-1).bbox[2] < 0.15 * em) over.push(h);
-    const [x0, x1] = [over[0].bbox[0], over.at(-1).bbox[2]];
-    const under = ink.filter((h) => !taken.has(h) && small(h, 1) && centre(h.bbox)[0] > x0 - 0.3 * em && centre(h.bbox)[0] < x1 + 0.3 * em);
+    const [x0, x1] = [over[0].bbox[0], over.at(-1).bbox[2]], foot = Math.max(...over.map((h) => h.bbox[3]));
+    const beneath = (h) => !taken.has(h) && centre(h.bbox)[0] > x0 - 0.3 * em && centre(h.bbox)[0] < x1 + 0.3 * em;
+    let under = ink.filter((h) => beneath(h) && small(h, 1)), raised = false;
+    if (!under.length) {
+      under = ink.filter((h) => beneath(h) && !over.includes(h) && small(h, -1) && h.bbox[1] >= foot - 0.1 * em);
+      raised = true;
+    }
     if (!under.length || Math.abs((x0 + x1) / 2 - (under[0].bbox[0] + under.at(-1).bbox[2]) / 2) > 0.3 * em) continue;
     const left = Math.min(x0, under[0].bbox[0]),
       before = ink.filter((h) => !over.includes(h) && !under.includes(h) && h.bbox[2] <= left + 0.1 * em).at(-1);
-    if (before && left - before.bbox[2] < 0.25 * em && /[\p{L}\d)\]]/u.test(before.c) && before.size >= em * 0.85) continue;
+    const against = Boolean(before) && left - before.bbox[2] < 0.25 * em && /[\p{L}\d)\]]/u.test(before.c) && before.size >= em * 0.85;
+    if (against !== raised) continue;
     for (const h of [...over, ...under]) taken.add(h);
-    found.push({ over, under });
+    found.push({ over, under, raised });
   }
   return found;
 }
@@ -113,8 +121,9 @@ function expression(glyphs, base) {
       fraction.done = true;
       if (script) latex += "}";
       script = "";
-      text += fraction.over.map((h) => superscript(h.c)).join("") + "⁄" + fraction.under.map((h) => subscript(h.c)).join("");
-      latex += "\\frac{" + fraction.over.map((h) => h.c).join("") + "}{" + fraction.under.map((h) => h.c).join("") + "}";
+      text += fraction.over.map((h) => superscript(h.c)).join("") + "⁄" + fraction.under.map((h) => (fraction.raised ? superscript : subscript)(h.c)).join("");
+      const value = "\\frac{" + fraction.over.map((h) => h.c).join("") + "}{" + fraction.under.map((h) => h.c).join("") + "}";
+      latex += fraction.raised ? "^{" + value + "}" : value;
       previous = [...fraction.over, ...fraction.under].sort((a, b) => b.bbox[2] - a.bbox[2])[0];
       continue;
     }
@@ -464,10 +473,12 @@ const piecePart = (piece, list) => ({
 // equals sign or a sum); prose before and after stays in the block as text.
 // An equation editor sets each part of a formula apart, so prose is only
 // split from a formula of two or more pieces. `rest` is what follows the
-// formula, where the row may hold another.
-function algebra(row) {
+// formula, where the row may hold another. With `vector` the formula is
+// the row's first vector term and what it reaches, whatever relation the
+// row holds before it.
+function algebra(row, vector = false) {
   const single = row.length === 1;
-  let anchor = row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral || relations.test(p.text));
+  let anchor = vector ? row.findIndex((p) => p.vector) : row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral || relations.test(p.text));
   // A fraction or a matrix alone in a sentence anchors only a row without a
   // relation ("Translate triangle T by the vector (0; −2).").
   if (anchor < 0) anchor = row.findIndex((p) => p.bare || p.matrix || p.vector);
@@ -962,10 +973,17 @@ function cases(pieces, bars, taken) {
     // The brace's own line may hold an entry (the numerator 3 beside "{").
     const marked = new Set(brace.marks), local = pieces.flatMap((p) => brace.holders.includes(p) ? splitMarks(p, (g) => marked.has(g) ? 1 : 0) : [p]);
     const near = (p) => p.box[0] >= left && Math.abs(p.base.origin[1] - y) <= 3.5 * em;
-    const candidates = local.filter((p) => !p.latex && p.glyphs && !p.glyphs.some((g) => marked.has(g)) && near(p));
+    let candidates = local.filter((p) => !p.latex && p.glyphs && !p.glyphs.some((g) => marked.has(g)) && near(p));
+    // A line may run from a fraction's part into the entry beside it (the
+    // 16 of 3/16 and the (4 − x) after it): it is split at the bar.
+    const straddled = new Set();
     const fractions = bars.filter((rule) => !taken.has(rule.seqno) && rule.box[0] >= left && Math.abs(rule.box[1] - y) <= 3.5 * em).flatMap((rule) => {
-      const term = fraction(rule, candidates, { ...host.base, origin: [rule.box[0], rule.box[1] + 0.3 * em], size: em, bbox: rule.box });
-      return term ? [term] : [];
+      const base = { ...host.base, origin: [rule.box[0], rule.box[1] + 0.3 * em], size: em, bbox: rule.box };
+      const parts = straddling(candidates, rule, base), term = fraction(rule, parts, base);
+      if (!term) return [];
+      for (const p of candidates.filter((p) => !parts.includes(p))) straddled.add(p);
+      candidates = parts;
+      return [term];
     });
     const inFraction = new Set(fractions.flatMap((f) => f.members));
     const loose = candidates.filter((p) => !inFraction.has(p));
@@ -1038,8 +1056,8 @@ function cases(pieces, bars, taken) {
     if (read.some((cells) => cells.some((v) => !v))) continue;
     const marks = local.filter((p) => p.glyphs?.some((g) => marked.has(g)));
     const all = [...marks, ...members, ...members.flatMap((m) => m.members ?? [])];
-    const rest = local.filter((p) => !pieces.includes(p) && !marks.includes(p));
-    const replaced = new Set([...brace.holders, ...members, ...members.flatMap((m) => m.members ?? [])]);
+    const rest = [...new Set([...local, ...candidates])].filter((p) => !pieces.includes(p) && !marks.includes(p));
+    const replaced = new Set([...brace.holders, ...straddled, ...members, ...members.flatMap((m) => m.members ?? [])]);
     pieces.splice(0, pieces.length, ...pieces.filter((p) => !replaced.has(p)), ...rest.filter((p) => !replaced.has(p)));
     pieces.sort(byX);
     for (const f of fractions) taken.add(f.rule.seqno);
@@ -1382,13 +1400,15 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     }
     // An integral sign no integral took is part of the formula left unread.
     if (row.some((p) => !p.latex && p.glyphs?.some((g) => g.c === "∫"))) continue;
-    // A row may hold several formulas ("r = … and r = … respectively").
+    // A row may hold several formulas ("r = … and r = … respectively"). A
+    // vector term is tried alone when the formula at the row's relation is
+    // refused (a prose "p = 3" before "the direction of BA").
     const segments = [];
     if (/[→⇌]/.test(anchor.text)) {
       const value = reaction(row, next);
       if (value) segments.push({ ...value, prefix: "", suffix: "" });
     } else
-      for (let rest = row, value; rest.some((p) => p.integral || p.bare || p.matrix || p.vector || /∑/.test(p.text) || relations.test(p.text)) && (value = algebra(rest)); rest = value.rest)
+      for (let rest = row, value; rest.some((p) => p.integral || p.bare || p.matrix || p.vector || /∑/.test(p.text) || relations.test(p.text)) && (value = algebra(rest) ?? (rest.some((p) => p.vector) ? algebra(rest, true) : null)); rest = value.rest)
         segments.push(value);
     if (!segments.length) continue;
     const ids = [...new Set(idsOf(row))];

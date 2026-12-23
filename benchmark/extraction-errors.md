@@ -5754,6 +5754,13 @@ Only explicit human review approves a snapshot.
   - A condition's prose words are text (`\text{otherwise}.`); its maths
     reads as an expression, with its punctuation kept.
   - The result is `\begin{cases} … \end{cases}` on the relation's baseline.
+  - A line that runs from a fraction's part into the entry beside it (the
+    16 of 3/16 and the (4 − x) after it) is split at the bar, as on a
+    relation's row (`straddling`); written_layout 60 → 61.
+  - Small digits raised one over the other against a letter, digit or
+    bracket are that glyph's exponent fraction, `(4-x)^{\frac{1}{2}}`
+    (the bar, narrower than 4 pt, is not needed); digits not both raised
+    stay scripts as before.
 - **Checked:** night corpus (run pw-f1, against the matrix follow-ups'
   run mx-f3 on `out/int-28`): only 9231 s19 Paper 21 Q7 and 9709 s14 Paper
   11, PDF page 4 (f(x) = 3x − 2 for −1 ⩽ x ⩽ 1, 4/(5 − x) for 1 < x ⩽ 4)
@@ -5763,9 +5770,13 @@ Only explicit human review approves a snapshot.
   Q11(ii). 9231 w21 Paper 43 Q2 reads whole, all four cases, with the
   MathMagic brace pieces stacked into one "{" (glyphs4 f266f93 applied for
   the test only).
-- **Remaining:** 9231 s19 Paper 21 Q9, PDF page 18: the first case holds a
-  case fraction (3/16) and a fractional power ((4 − x)^½), which the cell
-  reader does not read, so the cases stay in pieces.
+  Fraction parts and exponent fractions (runs pw-f2 and pw-h2 against
+  `out/int-45` and `out/held-int45`, with the lone-vector change of
+  written_layout 60): 9231 s19 Paper 21 Q9, PDF page 18, now reads
+  `f(x)=\begin{cases}\frac{3}{16}(4-x)^{\frac{1}{2}} & 0\le x<4, \\ 0 &
+  \text{otherwise}.\end{cases}`, rendered and compared; the only other
+  change is 9709 s14 Paper 11 Q8(ii) (written_layout 60). Held-out
+  unchanged; golden 627/627.
 
 ### AllAndNone's merged MathMagic symbols read as "#", "'", "/", "\" and "%"
 
@@ -5914,7 +5925,8 @@ Only explicit human review approves a snapshot.
   fraction…" and "Modulus…": 35 present on main, 20 after.
 - **Remaining:** a letter exponent set as its own run (e^{rx}, e^{−θ}) cannot
   be written in Unicode and stops the row there (9231 s22 Paper 13 Q4, PDF
-  page 8; 9231 w23 Paper 12 Q6, PDF page 10). Joined rows are text with
+  page 8; 9231 w23 Paper 12 Q6, PDF page 10; fixed since, see "Letter
+  exponent set as its own run left apart"). Joined rows are text with
   italic variables, not one LaTeX formula: a row with a relation that display
   rows refuse (a script run starting a piece, "³x +") is joined as text. A script run
   inside another run's span ("γ⁻ ." with its "1" apart) is not merged.
@@ -6007,6 +6019,96 @@ Only explicit human review approves a snapshot.
 - **Remaining:** blocks of more than one row are not read for signs; the
   joined rows are text with italic variables, and the variables of a row
   with a term such as 2x stay plain (inline variables, written_notation 35).
+
+### Letter exponent set as its own run left apart: "rx" / "Let u = e (e²"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 37 → 38)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`)
+- **Source:** the Remaining of "Inline formulas left one text block per
+  equation-editor run". Cambridge 9231 s22 Paper 13 Q4, PDF page 8 (Let u_r =
+  e^{rx}(e^{2x} − 2e^{x} + 1)); 9231 w23 Paper 12 Q6, PDF page 10 (r = e^{−θ}
+  − e^{−½π}).
+- **Symptoms and causes:** joining the runs of a row took only scripts of
+  digits and signs, which have Unicode forms, so a letter exponent stopped
+  the row and stayed a block of its own: "rx" / "$x$" / "$x$" / "Let $u$" /
+  "= e (e²" / "- 2e" / "+ 1)." / "$r$". The 2 of e^{2x} had already been
+  written "²" after its e, and the rx is drawn on the space between the e
+  and "(" of the run "e (e".
+- **Rules:**
+  - A smaller run (0.55–0.85 of the size) raised or lowered 0.12–0.9 em in
+    the gap after a run, holding Latin or Greek letters with digits or
+    signs, is a script when the run before it ends in a full-size base
+    outside its spans. Raised letters must be italic, so ordinals ("1st")
+    stay text. Scripts one after another on one side are one script.
+  - The base is a number with its digits and point (10^{n}), an upright
+    function name (log_{a}), an upright letter alone (e) or an italic letter
+    (the q of pq); an upright letter ending another word has none.
+  - It is written as text under a span base^{script} (an upright base is
+    \mathrm); Unicode script digits on the same side at the base's end are
+    part of the script: e² and x give $\mathrm{e}^{2x}$.
+  - A letter script drawn inside a run, on the spaces after its bases,
+    takes those spaces, each piece a span on its base:
+    $\mathrm{e}^{rx}$($\mathrm{e}^{2x}$; "b c" over "p q r" gives
+    $p^{a}$$q^{b}$$r^{c}$.
+- **Checked:** whole night corpus against out/int-44 (run le-2, on main
+  2e19d2b): six papers change. 9231 s22 Paper 13 Q4 reads "Let $u_{r}$ =
+  $\mathrm{e}^{rx}$($\mathrm{e}^{2x}$ − 2$\mathrm{e}^{x}$ + 1)."; 9231 w23
+  Paper 12 Q6 "$r$ = $\mathrm{e}^{-\theta}$ − e"; 0606 s18 Paper 11
+  Q6(b), PDF page 8, "4 $\log_{a}$5"; 9231 s20 Paper 13 Q2, PDF page 3,
+  "2$u_{n}$ +1"; 9231 s24 Paper 23 Q6(a), PDF page 12, $z^{4r}$; 9231 w21
+  Paper 11 Q3, PDF page 5, "$a_{n+1}$ = ($a_{n}$ +". Held-out set against
+  out/held-int44 (run hle-2): 0606 s22 Paper 11 Q1, PDF page 3, "=
+  $p^{a}$$q^{b}$$r^{c}$."; 0607 w23 Paper 41 Q6(c)(ii), PDF page 10,
+  $10^{n}$ and $10^{n-2}$; 9231 w21 Paper 13 Q3 as Paper 11; 9231 w21
+  Paper 43 Q5(a)–(b), PDF page 10, $\mathrm{G}_{X}$(t) and
+  $\mathrm{G}_{Y}$(t). Every changed row was checked against its rendered
+  page; letters and digits are the same before and after (θ is now
+  \theta in a span). Golden 627/627. In G_X(t) the t is now plain: inline
+  variables take the script X beside "(" as a sibling symbol.
+- **Remaining:** a script holding a stacked fraction is the next entry.
+
+### Stacked fraction in a letter script left in pieces: "1" / "-" / "π" / "2"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 39 → 40)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`)
+- **Source:** the Remaining of "Letter exponent set as its own run left
+  apart". Cambridge 9231 w23 Paper 12 Q6, PDF page 10: r = e^{−θ} − e^{−½π}
+  and, in Q6(c), 1 − e^{θ−½π} − tan θ = 0.
+- **Symptoms and causes:** the ½ is two digits of 5.75 pt, one over the
+  other, with a drawn bar about 4 pt wide, inside a script of 8.05 pt
+  ("-" and "π"). Each digit is a run of its own; joining
+  a row's runs took one group at a time beside the script, so the digits
+  stopped it and the exponent stayed in pieces before the row: "1" / "-" /
+  "π" / "The curve … $r$ = $\mathrm{e}^{-\theta}$ - e" / "2" / ", where
+  0 ⩽ θ ⩽". π was also refused as a raised letter because it is upright.
+- **Rules:**
+  - Small digit runs overlapping one another in x at the edge of a script
+    (or of the base) are read by the display's case-fraction rule
+    (written-display.js `caseFractions`) against the script glyph before
+    them: digits over digits at one x, smaller than that glyph, are one
+    fraction. All the digits must belong to it, and it must not be the
+    raised kind (an exponent of that glyph). The whole stack is raised, its
+    lower digits too, so an integral's limits (the 2 of ½π over the 0) are
+    no fraction.
+  - The fraction joins the script run: its text is ¹⁄₂ and its LaTeX
+    \frac{1}{2} inside the script, $\mathrm{e}^{-\frac{1}{2}\pi}$.
+  - Raised Greek letters need not be italic (only raised Latin letters
+    must, so ordinals stay text).
+- **Checked:** whole night corpus against out/int-49 (run sf-2, on main
+  7b9a220): only 9231 w23 Paper 12 changes, Q6 "$r$ =
+  $\mathrm{e}^{-\theta}$ - $\mathrm{e}^{-\frac{1}{2}\pi}$, where 0 ⩽ θ ⩽"
+  (PDF page 10) and Q6(c) "1 - $\mathrm{e}^{\theta-\frac{1}{2}\pi}$ - tan θ
+  = 0" (PDF page 11), each checked against its rendered page. Held-out set
+  against out/held-int49 (run hsf-2): no change; before the raised-whole
+  test, 9231 s11 Paper 11, PDF page 3, read the limits of ∫ from 0 to ½π as
+  ²⁄₀. Letters and digits are the same before and after (π and θ are now
+  \pi and \theta in a span). Golden 627/627.
+- **Remaining:** where the script has no base the fraction is written in
+  Unicode, ¹⁄₂. The limits of that integral stay apart from it.
 
 ### Decimal point drawn before its digit read ".9 78"
 
@@ -6265,6 +6367,9 @@ Only explicit human review approves a snapshot.
   - A point set between two such vectors (OA.OB) is `\cdot`.
   - A part split from a piece starts at its ink (also for the "lim" split of
     written_layout 56: a leading space crashed `straddling`).
+  - When the formula at a row's relation is refused, the row's first vector
+    term is tried as a formula by itself (written_layout 59 → 60): a prose
+    "p = 3" earlier in the line stays text.
 - **Checked:** night corpus (run vec-f2 against the integral/lim run lim-f2
   and main's `out/int-40`): only 9709 s09 P1, s14 P11, s21 P31 and w11 P32
   change, every block rendered and compared, all better: OA, OB and AP =
@@ -6508,6 +6613,14 @@ Only explicit human review approves a snapshot.
   2016 Paper 12, Section C) now stay in the text. Formulas read as jumbled text.
 - **Change:** `webui/whiskers/report-layout.js`, `webui/whiskers/mupdf-lines.js`,
   `webui/report-view.js`, `webui/report-trends.js`; `report_layout` 2 to 3.
+
+  on 9709 s09 P1 on the leading-space crash, fixed before vec-f2. Vector
+  alone (runs vv-f1 and vv-h1 against dx-f5 and dx-h5, main's
+  written_layout 59): only 9709 s14 Paper 11 Q8(ii), PDF page 3, changes,
+  rendered and compared: "… in the direction of $\overrightarrow{BA}$.",
+  the stray "−−→" line gone; held-out unchanged; golden 627/627.
+- **Remaining:** arrows drawn as paths over prose letters, and bars
+  (overlines), are not handled here.
 
 ### Covers refused though they name their paper
 

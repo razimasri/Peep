@@ -1,9 +1,10 @@
 // Numeric notation rules ported from written_notation.py at 1ba451e.
 // This is an executable subset, not a claim that page_notation is complete.
 import { centre, gridRuleTest, union, transformPoint } from "./geometry.js";
-import { superscripts as raised, subscripts as lowered, runLatex, mathFunctions } from "./scripts.js";
+import { superscripts as raised, subscripts as lowered, runLatex, mathFunctions, functionLatex } from "./scripts.js";
 import { greekLatex } from "./greek.js";
 import { isItalic } from "./text-styles.js";
+import { caseFractions as stackedDigits } from "./written-display.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -1182,6 +1183,57 @@ function barEdit(bar, block, value, raw, offset) {
     : (after.glyph.bbox[0] - bar.box[2] >= 0.2 * em && !/[)\],.′]/.test(after.c) ? "| " : "|");
   return { at: offset + before.index + 1, remove: after.index - before.index - 1, text, bar };
 }
+// Letter scripts. A smaller run holding letters, raised or lowered beside a
+// letter or a number (e^{−θ}, u_{r}), has no Unicode form: it is written as
+// text under a span base^{script}. Raised Latin letters must be italic, so
+// ordinals ("1st") stay text. A script digit already written in Unicode at
+// the base's end is part of the script (e² and x: e^{2x}); so is a small
+// stacked fraction (the ½ of e^{−½π}).
+const inkOfBlock = (block, raw) => block.lines.flatMap((id) => (raw[id] ?? []).filter((g) => g.c.trim()));
+function letterScript(group, up, raw) {
+  const glyphs = group.members.length === 1 ? inkOfBlock(group.members[0], raw) : [];
+  return glyphs.some((g) => /\p{L}/u.test(g.c)) && glyphs.every((g) => /^[\p{Script=Latin}\p{Script=Greek}\d+\-−–]$/u.test(g.c) &&
+    (!up || !/\p{Script=Latin}/u.test(g.c) || italicGlyph(g)));
+}
+// The base ending at a place of a block's text: a number with its digits
+// and point (10^{n}), an upright function name (log_{a}), an upright letter
+// alone (e^{x}, not the s of "cms"), or an italic letter (the q of pq).
+function baseRange(places, k) {
+  const at = places[k], joined = (j) => j >= 0 && places[j].index === places[j + 1].index - 1;
+  if (!at) return null;
+  let j = k;
+  if (/^\d$/.test(at.c)) {
+    while (joined(j - 1) && /^[\d.]$/.test(places[j - 1].c)) j--;
+    while (places[j].c === ".") j++;
+    return { place: places[j], latex: places.slice(j, k + 1).map((place) => place.c).join("") };
+  }
+  if (!/^\p{L}$/u.test(at.c)) return null;
+  if (italicGlyph(at.glyph) || !(joined(k - 1) && /^\p{L}$/u.test(places[k - 1].c))) return { place: at, latex: runLatex([at.glyph]) };
+  while (joined(j - 1) && /^\p{L}$/u.test(places[j - 1].c) && !italicGlyph(places[j - 1].glyph)) j--;
+  const word = places.slice(j, k + 1).map((place) => place.c).join("");
+  return mathFunctions.includes(word) && !(joined(j - 1) && /^\p{L}$/u.test(places[j - 1].c))
+    ? { place: places[j], latex: functionLatex(word).trimEnd() } : null;
+}
+// The base of a script after a block's text: its last glyph, of full size
+// and outside the block's spans, Unicode script digits on that side after it
+// being part of the script.
+function scriptBase(block, value, raw, up, size, spans) {
+  const places = inkPlaces(block, value, raw), set = up ? raised : lowered;
+  let k = (places?.length ?? 0) - 1, absorbed = "";
+  while (k >= 0 && set.includes(places[k].c)) absorbed = plainChar(places[k--].c) + absorbed;
+  const base = k >= 0 && places[k].glyph.size >= 0.85 * size ? baseRange(places, k) : null;
+  if (!base || spans.some((span) => span.end > base.place.index)) return null;
+  return { index: base.place.index, latex: base.latex, glyph: places[k].glyph, absorbed };
+}
+const scriptSpan = (base, up, absorbed, script, boxes, start, end, size) => ({
+  start,
+  end,
+  latex: greekLatex(base.latex + (up ? "^{" : "_{") + absorbed + script + "}"),
+  box: union([base.glyph.bbox, ...boxes]),
+  font_family: base.glyph.font,
+  font_size: size,
+  bounds_evidence: "glyph_boxes",
+});
 export function inlineRows(page, lines, parts, raw, paths = []) {
   for (const part of parts) {
     const blocks = part.blocks.get(page) ?? [], text = part.text_overrides;
@@ -1211,6 +1263,37 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       else groups.push({ members: [], box: bar.box, row: bar.row, choice: bar.choice, bar });
     const consumed = new Set(), used = new Set(), edits = [];
     const textOf = (g) => (g.bar ? "|" : g.members.map((m) => text.get(m).trim()).join(" "));
+    const leadOf = (stored) => Array.from(stored).length - Array.from(stored.trimStart()).length;
+    const ownOf = (block, lead) => (part.formulas.get(block) ?? []).map((span) => ({ ...span, start: span.start - lead, end: span.end - lead }));
+    // A letter script drawn inside a run, on the spaces after its bases (the
+    // rx of "e (e²" for e^{rx}(e^{2x}); the b and c of "b c" over "p q r"
+    // for p^{a}q^{b}r^{c}), goes into those spaces.
+    const tucked = new Map();
+    for (const g of groups) {
+      if (g.bar || g.members.length !== 1) continue;
+      const ink = inkOfBlock(g.members[0], raw);
+      for (const h of groups) {
+        if (h === g || h.bar || h.members.length !== 1 || h.choice !== g.choice) continue;
+        const em = h.row.size, shift = h.row.baseline - g.row.baseline, up = shift > 0;
+        if (g.row.size >= 0.85 * em || g.row.size < 0.55 * em || Math.abs(shift) < 0.12 * em || Math.abs(shift) > 0.9 * em ||
+            !letterScript(g, up, raw)) continue;
+        const [block] = h.members, stored = text.get(block), places = inkPlaces(block, stored.trim(), raw);
+        if (!places) continue;
+        const slots = ink.map((glyph) => places.findLastIndex((place, j) => place.glyph.bbox[2] <= glyph.bbox[0] + 0.05 * em &&
+          (j + 1 === places.length ? glyph.bbox[0] - place.glyph.bbox[2] < 0.25 * em : places[j + 1].glyph.bbox[0] >= glyph.bbox[2] - 0.05 * em)));
+        if (slots.some((k) => k < 0) || slots.every((k) => k === places.length - 1) || slots.some((k, j) => j && k < slots[j - 1])) continue;
+        const pieces = [...new Set(slots)].map((k) => ({ k, glyphs: ink.filter((_, j) => slots[j] === k), base: places[k].glyph.size >= 0.85 * em ? baseRange(places, k) : null,
+          after: places[k + 1] ?? null, at: places[k] }));
+        const value = Array.from(stored.trim()), own = ownOf(block, leadOf(stored)), taken = (tucked.get(block) ?? []).flatMap((t) => t.pieces.map((piece) => piece.k));
+        if (pieces.some(({ k, base, after, at }) => !base || taken.includes(k) ||
+            value.slice(at.index + 1, after?.index ?? value.length).some((c) => c.trim()) ||
+            own.some((span) => span.start < (after?.index ?? value.length) && span.end > base.place.index)) ||
+            groups.some((o) => o !== g && o.row.size < 0.85 * em && o.box[0] < g.box[2] && g.box[0] < o.box[2] &&
+              Math.abs(o.row.baseline - g.row.baseline) > 0.2 * em)) continue;
+        tucked.set(block, [...(tucked.get(block) ?? []), { group: g, pieces, up }]);
+        break;
+      }
+    }
     const maths = (g) => !proseRun(textOf(g)) && Array.from(textOf(g)).length <= 6;
     for (const first of [...groups].sort((a, b) => a.box[0] - b.box[0])) {
       if (used.has(first)) continue;
@@ -1220,13 +1303,42 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       // A smaller run raised or lowered in the gap (the ⁻¹ of f⁻¹(x)) is a
       // script there, kept when it can be written in Unicode.
       // Digits stacked over each other (a case fraction's, x^{3/2}) are not.
-      const script = (chain, g, edge, next) => g.members.length === 1 && !used.has(g) && !chain.includes(g) &&
+      // Letters are a script when the run before them has a base for it.
+      const up = (g) => g.row.baseline < baseline;
+      const baseOf = (g, raisedRun) => {
+        if (!g || g.bar || g.members.length !== 1 || g.row.size < 0.85 * size || glyphOrder(g.members, raw, text)) return null;
+        const [block] = g.members, stored = text.get(block), lead = leadOf(stored);
+        return scriptBase(block, stored.trim(), raw, raisedRun, size, ownOf(block, lead));
+      };
+      const script = (chain, g, edge, next, between, last) => g.members.length === 1 && !used.has(g) && !chain.includes(g) &&
         g.row.size < 0.85 * size && g.row.size >= 0.55 * size &&
         Math.abs(g.row.baseline - baseline) >= 0.12 * size && Math.abs(g.row.baseline - baseline) <= 0.9 * size &&
         g.box[0] >= edge - 0.15 * size && g.box[0] - edge < 0.25 * size && g.box[2] <= next.box[0] + 0.15 * size &&
-        /^[0-9+\-−–]+$/.test(textOf(g)) &&
+        (/^[0-9+\-−–]+$/.test(textOf(g)) || (letterScript(g, up(g), raw) && between.every((h) => up(h) === up(g)) &&
+          !!baseOf(last, up(g)))) &&
         !groups.some((h) => h !== g && h.row.size < 0.85 * size && h.box[0] < g.box[2] && g.box[0] < h.box[2] &&
           Math.abs(h.row.baseline - g.row.baseline) > 0.2 * size);
+      // Small digits stacked in a script (the ½ of e^{−½π}) are a fraction
+      // there: the display rule (written-display.js caseFractions) read
+      // against the script glyph before them, or against the base.
+      const stack = (chain, edge, next, between, last) => {
+        const taken = new Set([...chain, ...between].flatMap((g) => g.parts ?? [g]));
+        const tiny = (g) => g.members.length === 1 && !g.bar && !used.has(g) && !taken.has(g) && g.row.size < 0.85 * size &&
+          /^\d+$/.test(textOf(g)) && Math.abs(g.row.baseline - baseline) <= 0.9 * size;
+        const near = groups.filter((g) => tiny(g) && g.box[0] >= edge - 0.15 * size && g.box[0] - edge < 0.25 * size &&
+          g.box[2] <= next.box[0] + 0.15 * size).sort((a, b) => a.box[0] - b.box[0])[0];
+        if (!near) return null;
+        const parts = groups.filter((g) => tiny(g) && g.box[0] < near.box[2] && near.box[0] < g.box[2]);
+        const before = between.length ? inkOfBlock(between.at(-1).members.at(-1), raw).at(-1)
+          : last.members.length === 1 && !last.bar ? inkOfBlock(last.members[0], raw).at(-1) : null;
+        const digits = parts.flatMap((g) => inkOfBlock(g.members[0], raw));
+        const found = before && parts.length > 1 ? stackedDigits([before, ...digits], before) : [];
+        // It is raised whole, as an exponent's (not an integral's limits).
+        if (found.length !== 1 || found[0].raised || found[0].over.length + found[0].under.length !== digits.length ||
+            found[0].under.some((h) => baseline - h.origin[1] < 0.12 * size)) return null;
+        return { members: parts.flatMap((g) => g.members), parts, box: union(parts.map((g) => g.box)), choice: near.choice,
+          row: { size: near.row.size, baseline: Math.max(...parts.map((g) => g.row.baseline)) }, frac: found[0] };
+      };
       const build = (signs) => {
         const chain = [first];
         for (let last = first; ; ) {
@@ -1234,7 +1346,8 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
             g.box[0] >= last.box[2] - 0.05 * size).sort((a, b) => a.box[0] - b.box[0])[0];
           const between = [];
           let edge = last.box[2];
-          for (let found; next && (found = groups.find((g) => !between.includes(g) && script(chain, g, edge, next))); edge = found.box[2])
+          for (let found; next && (found = groups.find((g) => !between.includes(g) && script(chain, g, edge, next, between, last)) ??
+            stack(chain, edge, next, between, last)); edge = found.box[2])
             between.push(found);
           if (!next || next.box[0] - edge >= 0.5 * size) break;
           chain.push(...between, next);
@@ -1267,38 +1380,82 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       const whole = chain.map(textOf).join(" ");
       // Labels side by side (C, B) are no formula: it holds an operator, a
       // bracket or prose.
-      if (chain.length < 2 ? !orders[0] || !/[()]/.test(whole)
+      if (chain.length < 2 ? !(orders[0] && /[()]/.test(whole)) && !first.members.some((m) => tucked.has(m))
         : !chain.some(maths) || !(/[=+\-−–×÷<>≤≥⩽⩾()]/.test(whole) || proseRun(whole) || signs.length)) continue;
       // A group read out of order whose runs cannot be put in order stops it.
-      if (chain.some((g, i) => g.members.length > 1 && !orders[i])) continue;
+      if (chain.some((g, i) => g.members.length > 1 && !g.frac && !orders[i])) continue;
       const head = chain.find((g) => g.members.length)?.members[0], all = chain.flatMap((g) => g.members);
       if (!head) continue;
-      let joined = "";
+      let joined = "", written = null;
       const formulas = [], pending = [];
-      for (const [i, group] of chain.entries()) {
-        const previous = chain[i - 1];
+      for (let i = 0; i < chain.length; i++) {
+        const group = chain[i], previous = chain[i - 1];
         // A sign has a word space outside it where the gap is at least 0.2
         // em, none inside.
         if (group.bar) {
           if (i && group.bar.open && group.box[0] - previous.box[2] >= 0.2 * size && !/[([]$/.test(joined)) joined += " ";
           edits.push({ at: Array.from(joined).length, remove: 0, text: "|", bar: group.bar, block: head });
+          written = null;
           continue;
         }
         if (group.row.size < 0.85 * size) {
-          const set = group.row.baseline < baseline ? raised : lowered;
-          joined += Array.from(textOf(group).replace(/[–−]/g, "-"), (c) => set["0123456789+-".indexOf(c)]).join("");
+          // Scripts one after another on one side make one script; one with
+          // letters is a span on its base.
+          const raisedRun = up(group);
+          let j = i;
+          while (chain[j + 1] && !chain[j + 1].bar && chain[j + 1].row.size < 0.85 * size && up(chain[j + 1]) === raisedRun) j++;
+          const run = chain.slice(i, j + 1), base = run.some((g) => g.frac || /\p{L}/u.test(textOf(g))) && written &&
+            scriptBase(written.block, written.value, raw, raisedRun, size, written.spans);
+          const start = base && written.offset + written.shift(base.index);
+          const digitsOf = (glyphs, set) => glyphs.map((h) => set["0123456789".indexOf(h.c)] ?? h.c).join("");
+          const fracText = (g) => digitsOf(g.frac.over, raised) + "⁄" + digitsOf(g.frac.under, lowered);
+          if (base && !formulas.some((span) => span.end > start)) {
+            joined += run.map((g) => (g.frac ? fracText(g) : textOf(g))).join("").replace(/[–−]/g, "-");
+            const latex = run.map((g) => (g.frac ? "\\frac{" + g.frac.over.map((h) => h.c).join("") + "}{" + g.frac.under.map((h) => h.c).join("") + "}"
+              : runLatex(inkOfBlock(g.members[0], raw)))).join("");
+            formulas.push(scriptSpan(base, raisedRun, base.absorbed, latex, run.map((g) => g.box), start, Array.from(joined).length, size));
+            written = null;
+            i = j;
+            continue;
+          }
+          const set = raisedRun ? raised : lowered;
+          joined += group.frac ? fracText(group) : Array.from(textOf(group).replace(/[–−]/g, "-"), (c) => set["0123456789+-".indexOf(c)] ?? c).join("");
           continue;
         }
         const [block] = group.members, own = group.members.length === 1 ? part.formulas.get(block) ?? [] : [];
-        const stored = text.get(block), value = orders[i]?.source ?? stored.trim();
-        const lead = Array.from(stored).length - Array.from(stored.trimStart()).length;
+        const stored = text.get(block), original = orders[i]?.source ?? stored.trim();
+        const lead = leadOf(stored);
+        let value = original;
         // A word gap, but none inside brackets or before a function's
         // argument (f(x), f⁻¹(x), not "f (x)").
         if (previous?.bar ? !previous.bar.open && group.box[0] - previous.box[2] >= 0.2 * size && !/^[)\],.′]/.test(value)
           : i && group.box[0] - previous.box[2] >= 0.1 * size && !/[([]$/.test(joined) && !/^[)\],.′]/.test(value) &&
             !(value.startsWith("(") && (previous.row.size < 0.85 * size || (maths(previous) && /[\p{L}\d)′]$/u.test(joined))))) joined += " ";
         const offset = Array.from(joined).length;
-        for (const span of own) formulas.push({ ...span, start: span.start - lead + offset, end: span.end - lead + offset });
+        let spans = own.map((span) => ({ ...span, start: span.start - lead, end: span.end - lead }));
+        const shifts = [];
+        const tucks = orders[i] ? [] : (tucked.get(block) ?? []).filter((t) => !used.has(t.group));
+        const pieces = tucks.flatMap((t) => t.pieces.map((piece) => ({ ...piece, up: t.up })));
+        for (const { base, after, at, glyphs, up: raisedPiece } of pieces.sort((a, b) => b.k - a.k)) {
+          const from = at.index + 1, to = after?.index ?? Array.from(value).length;
+          const add = Array.from(glyphs.map((glyph) => glyph.c).join("").replace(/[–−]/g, "-"));
+          const grown = add.length - (to - from), chars = Array.from(value);
+          chars.splice(from, to - from, ...add);
+          value = chars.join("");
+          spans = spans.map((span) => (span.start >= to ? { ...span, start: span.start + grown, end: span.end + grown } : span));
+          spans.push(scriptSpan({ ...base, glyph: at.glyph }, raisedPiece, "", runLatex(glyphs), glyphs.map((glyph) => glyph.bbox), base.place.index,
+            from + add.length, size));
+          shifts.push([to, grown]);
+        }
+        for (const t of tucks) {
+          used.add(t.group);
+          all.push(t.group.members[0]);
+        }
+        for (const span of spans) formulas.push({ ...span, start: span.start + offset, end: span.end + offset });
+        written = orders[i] || group.members.length > 1 ? null : {
+          block, value: original, offset, spans: own.map((span) => ({ start: span.start - lead, end: span.end - lead })),
+          shift: (index) => index + shifts.reduce((sum, [to, grown]) => sum + (to <= index ? grown : 0), 0),
+        };
         if (orders[i]) pending.push({ start: offset, length: Array.from(value).length, ...orders[i] });
         for (const bar of signs.length ? inside.get(block) ?? [] : []) {
           const edit = barEdit(bar, block, value, raw, offset);
@@ -1312,7 +1469,7 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       head.lines = all.flatMap((b) => b.lines);
       head.box = union([...all.map((b) => b.box), ...chain.filter((g) => g.bar).map((g) => g.box)]);
       for (const block of all.slice(1)) consumed.add(block);
-      for (const g of chain) used.add(g);
+      for (const g of chain) for (const h of [g, ...(g.parts ?? [])]) used.add(h);
     }
     // All the signs of a row, or none.
     const placed = new Set(edits.map((edit) => edit.bar));
