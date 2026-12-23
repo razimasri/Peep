@@ -167,7 +167,7 @@ function readLabelled(pages, marks, zone = null, lettered = false) {
   const openPart = (page_index) => {
     // A question's own entry is replaced by its first part when it holds
     // no text yet (the number and "(a)" usually share a row).
-    if (current && current.question === question && !current.lines.length && current.printed_label === question) {
+    if (current && current.question === question && !current.lines.length && current.printed_label === question + (typeof division === "string" ? " Part " + division : "")) {
       entries.splice(entries.indexOf(current), 1);
       group.splice(group.indexOf(current), 1);
     }
@@ -252,6 +252,13 @@ function readLabelled(pages, marks, zone = null, lettered = false) {
       // The question's number may be printed again: "B1. Part 2" (SL TZ1 M10).
       const heading = lettered && question && (!number || number === question) && /bold/i.test(row.spans[0].font ?? "") &&
         /^Part ([1-9])\b/.exec(number ? rest : row.text);
+      // Mathematics to 2013: "2. Part A", then "Part B", each lettered from (a).
+      const task = marks === "totals" && question && !number && /bold/i.test(row.spans[0].font ?? "") && /^Part ([A-D])$/.exec(row.text.trim());
+      if (task && (division ? task[1].charCodeAt(0) === division.charCodeAt(0) + 1 : task[1] === "A" && !letter)) {
+        divide(task[1]);
+        openPart(page_index);
+        continue;
+      }
       if (heading && Number(heading[1]) === division + 1 && (division || !letter)) {
         divide(Number(heading[1]));
         continue;
@@ -281,6 +288,11 @@ function readLabelled(pages, marks, zone = null, lettered = false) {
         question = number; letter = null; roman = null; group = []; pending = []; division = 0; carried = null; labelled = true;
         if (lettered && /^Part 1\b/.test(rest)) {
           divide(1);
+          continue;
+        }
+        if (marks === "totals" && /^Part A$/.test(rest.trim())) {
+          divide("A");
+          openPart(page_index);
           continue;
         }
       }
@@ -338,7 +350,7 @@ function readLabelled(pages, marks, zone = null, lettered = false) {
       if (!current.pages.includes(page_index)) current.pages.push(page_index);
     }
   });
-  for (const name of divisions) if (!entries.some((entry) => entry.printed_label.startsWith(name + "(")))
+  for (const name of divisions) if (!entries.some((entry) => entry.printed_label === name || entry.printed_label.startsWith(name + "(")))
     issues.push({ reason: "No labelled answers under the question's part", label: name });
   // In a table, a lone "(a)" opens the answer: an optional article, "2. (a)
   // unique perspective" (English B P2 TZ1 HL M25), not a part.

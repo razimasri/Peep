@@ -939,14 +939,14 @@ export class WrittenLayout {
       // at (a). The first comes before any label; the others follow in order.
       const division = line.division;
       if (division && !opens && division.number === (this.division?.number ?? 0) + 1 && (this.division || !this.path)) {
-        this.division = { number: division.number, path: "part-" + division.number };
+        this.division = { number: division.number, path: division.path ?? "part-" + division.number };
         this.path = "";
         this.romanParts = false;
         const part = this.part(this.within(""));
         part.label = division.label;
         part.printed_at.push([number, glyphFragment(line, characters, division.label)]);
         boundaries.push([top, part]);
-        text = text.replace(/^\s*\S+\s*\d/, "").trimStart();
+        text = text.replace(/^\s*\S+\s*(?:\d|[A-D]$)/, "").trimStart();
       }
       if (left < this.partMargin) {
         let marker;

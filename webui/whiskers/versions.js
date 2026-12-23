@@ -392,7 +392,10 @@ export const components = Object.freeze({
   // ib_text_markscheme (sections lettered "A1", "B2" included).
   ib_markscheme_layout: { version: 7, dependencies: ["page_text"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
-  ib_maths_markscheme_layout: { version: 6, dependencies: ["page_text"] },
+  // ib_maths_markscheme_layout 7: also Mathematics HL and SL, Mathematical studies and
+  // Further mathematics (to 2021); "2. Part A" and "Part B" (to 2013) hold their
+  // labels, "2 Part A(a)".
+  ib_maths_markscheme_layout: { version: 7, dependencies: ["page_text"] },
   // Other IB markschemes (Computer science, ESS, Individuals and societies, the
   // language subjects): the same reader, marks printed per part or in a column.
   // ib_text_markscheme_layout 8 (M10–N15): "[6 marks]", "[3×2 marks]"; one mark
@@ -469,7 +472,14 @@ export const components = Object.freeze({
   // (`holdsPage`), which changes nothing without a board (Cambridge unchanged).
   // ib_written_layout 32: Language A Literature P2 to 2015: a genre heading goes to
   // the question below it (genreHeading); Persian "10. \t…" opens question 10.
-  ib_written_layout: { version: 32, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 34: the subjects examined to 2021 (Mathematics HL and SL,
+  // Mathematical studies, Further mathematics, ITGS, Literature and performance) and
+  // History and Business and management to 2017: a numbered list in a History P1
+  // source is text, only bold numbers open questions; "Part A" and "Part B" of a
+  // mathematics question hold their labels (part-a/a) and printed totals; "… of
+  // operation. [6 marks]" is a mark; a paper whose bold numbers or question totals
+  // disagree with what was read fails with that reason (numberFault).
+  ib_written_layout: { version: 34, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
