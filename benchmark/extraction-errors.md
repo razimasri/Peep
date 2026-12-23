@@ -6179,3 +6179,40 @@ Only explicit human review approves a snapshot.
   P(T > 10)" now reads `P(T>10)` (the ligature rule). Golden 627/627.
 - **Remaining:** the integrand reads `ydx` (no thin space before the
   differential).
+
+### Vector arrows set as glyph lines over capital letters left apart
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  56 → 57). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+- **Source:** Cambridge 9709 w11 Paper 32 Q7, PDF page 3 (OA = i + 2j + 2k,
+  AP = λAB); 9709 s14 Paper 11 Q8, PDF page 3 (OA and OB as column
+  vectors); 9709 s21 Paper 31 Q8, PDF page 12; 9709 s09 Paper 1, PDF page 3
+  (OA.OB).
+- **Symptoms and causes:** the arrow over a vector is a line of glyphs of its
+  own ("−−→": minus pieces and a head, the head undecoded in some fonts) a
+  little above the letters. It stayed as a text line "−−→", the letters as
+  plain capitals, and the arrow's ink beside the row kept the column-vector
+  rows from reading.
+- **Rules:**
+  - A piece whose ink is two or more glyphs, all "−" pieces of one font
+    ending in "→" (or an undecoded glyph of that font), over a word of
+    capitals 0.4–1.1 em below it that spans it (within 0.5 em at each end),
+    makes that word a term `\overrightarrow{OA}` split from its line; the
+    arrow is part of the term. Such a term anchors a row as a matrix does.
+  - A point set between two such vectors (OA.OB) is `\cdot`.
+  - A part split from a piece starts at its ink (also for the "lim" split of
+    written_layout 56: a leading space crashed `straddling`).
+- **Checked:** night corpus (run vec-f2 against the integral/lim run lim-f2
+  and main's `out/int-40`): only 9709 s09 P1, s14 P11, s21 P31 and w11 P32
+  change, every block rendered and compared, all better: OA, OB and AP =
+  λAB as `\overrightarrow{…}`, the column-vector rows now read whole, and
+  `\overrightarrow{OA}\cdot \overrightarrow{OB}`. Held-out set (run vec-h2
+  against lim-h2): unchanged. Golden 627/627. The first run (vec-f1) failed
+  on 9709 s09 P1 on the leading-space crash, fixed before vec-f2.
+- **Remaining:** a vector in a prose line that also holds an equation which
+  stays prose ("For the case where p = 3, ﬁnd the unit vector in the
+  direction of BA", 9709 s14 Paper 11 Q8(ii)) is not read: the row's first
+  formula is refused and the vector is not tried alone. Arrows drawn as
+  paths over prose letters, and bars (overlines), are not handled here.

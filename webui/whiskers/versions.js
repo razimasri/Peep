@@ -329,7 +329,12 @@ export const components = Object.freeze({
   // integrand's line ("0 y dx") is a piece of its own, so ∫ takes both
   // limits; "lim" with its limit under it is \lim_{n\to \infty}; a ligature
   // is letters in a prose word ("ﬁnd").
-  written_layout: { version: 56, dependencies: ["page_text", "classification"] },
+  // written_layout 57 (written-display.js): a vector arrow set as a line of
+  // glyphs (−−→, its head maybe undecoded) over a word of capitals makes it
+  // a term \overrightarrow{OA}, which anchors a row as a matrix does; a
+  // point between two vectors is \cdot; a part split from a piece starts
+  // at its ink.
+  written_layout: { version: 57, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
