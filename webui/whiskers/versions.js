@@ -577,7 +577,12 @@ export const components = Object.freeze({
   // function names, with a symbol and an operator after its first term; a
   // word, comma or full stop ends it, and a run touching what it cannot
   // read (a built-up formula, a root over more than a number, a slash, a
-  // ratio's colon, a word set tight against it) is left as it was.
+  // ratio's colon, a word set tight against it) is left as it was; groups
+  // of three digits keep their thin spaces (1\,560\,000); spans of one
+  // symbol and its scripts, \mathrm{e}^{rx} too, are taken in
+  // ($u_{r}=\mathrm{e}^{rx}(\mathrm{e}^{2x}-2\mathrm{e}^{x}+1)$). A
+  // letter inside a formula already set no longer joins a variable beside
+  // it to the expression (the t of \mathrm{G}_{X}(t) stays $t$).
   written_notation: { version: 42, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

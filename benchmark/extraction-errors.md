@@ -6697,23 +6697,32 @@ Only explicit human review approves a snapshot.
   single upright letter (i, j, k), a word set tight against it (θfor,
   gf(x)) except after its closing bracket, or a number set small as plain
   text (the 9 of a stacked fraction). Between two relations, terms side by
-  side across a space are two statements (y ⩽ 2x     3x + 4y ⩾ 12), and
-  two numbers side by side across a space end the run. A dash tight between
+  side across a space are two statements (y ⩽ 2x     3x + 4y ⩾ 12); two
+  numbers side by side across a space, or a number after a letter across
+  one (5y Y 60), end the run, except groups of three digits, which each keep
+  a thin space (1\,560\,000). A dash tight between
   letters, a hyphen tight after a letter (I-123) or two letters joined by a
   dash alone (the x – y plane) are not a formula. Scripts become ^{…}/_{…},
   ° ^{\circ}, ≤ ≥ \le \ge, ⩽ ⩾ \leqslant \geqslant, function names
-  \sin and \operatorname{cosec}; variable spans inside the run are taken
-  into it.
-- **Checked:** whole night corpus against out/int-39 (run v3-r4): 39
-  papers, 196 lines change, 169 formulas added; every changed line keeps
-  its letters and digits (census with $, braces, ^, _, \, spaces, operator
-  commands and Greek spelling stripped, scripts normalised). Golden 595/627:
-  the 32 changes are the new formulas (listed for review). Held-out set
-  against out/held-int39 (run held-v3-r4): 24 papers, 142 lines, census
-  clean.
+  \sin and \operatorname{cosec}; spans of one symbol and its scripts
+  inside the run (variables, u_{r}, \mathrm{e}^{rx}) are taken into it
+  ("Let $u_{r}=\mathrm{e}^{rx}(\mathrm{e}^{2x}-2\mathrm{e}^{x}+1)$", 9231
+  s22 Paper 13 Q4). In the variables' block-text check ("Terms of one expression
+  wrapped one at a time"), a letter inside a formula already set is that
+  formula's, so the t of $\mathrm{G}_{X}$(t) (9231 w21 Paper 43 Q5) is not
+  joined to its script X through the bracket.
+- **Checked:** whole night corpus against out/int-49 (run v3-r9, main
+  7b9a220): 39 papers, 206 lines change, 168 formulas added; every changed
+  line keeps its letters and digits (census with $, braces, ^, _, \,
+  spaces, operator commands and Greek spelling stripped, scripts
+  normalised), and no word of the old line is glued to another (words
+  compared with $ removed and \, read as a space). Golden 594/627: the 33
+  changes are the new formulas (listed for review). Held-out set against
+  out/held-int49 (run held-v3-r9): 24 papers, 142 lines, census and words
+  clean; the same three French papers fail in both runs.
 - **Remaining:** rows whose runs are reordered after placement (f(x) = 2x −
   5 g(x) = x² − 2x, 0580 w24 Paper 42, PDF page 17) have no located symbols
   and stay plain; expressions joined to a built-up fraction (y = 18 − ⅜x^{5/2})
   or a root over more than a number are left as they were; a misread
-  relation glyph read as a letter ("x + 5yY60", 0580 s10 Paper 41) is set
-  as it reads; "angle ABC = 58°" becomes $ABC=58^{\circ}$ without \angle.
+  relation glyph read as a letter ("x + 5y Y 60", 0580 s10 Paper 41)
+  stays plain; "angle ABC = 58°" becomes $ABC=58^{\circ}$ without \angle.

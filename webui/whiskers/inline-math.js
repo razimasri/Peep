@@ -624,8 +624,9 @@ const expressionOperators = {
   "+": "+", "-": "-", "−": "-", "–": "-", "=": "=", "<": "<", ">": ">", "×": "\\times ", "÷": "\\div ",
   "±": "\\pm ", "≤": "\\le ", "≥": "\\ge ", "⩽": "\\leqslant ", "⩾": "\\geqslant ", "≠": "\\neq ",
 };
-// A span already set for one variable (x, 2t, x^{2}, R_{\text{f}}).
-const termSpan = /^(?:\d+)?[A-Za-z](?:[\^_]\{(?:[^{}]|\{[^{}]*\})*\})*$/;
+// A span already set for one symbol and its scripts (x, 2t, x^{2},
+// R_{\text{f}}, \mathrm{e}^{rx}, \mathrm{G}_{X}).
+const termSpan = /^(?:\d+)?(?:[A-Za-z]|\\mathrm\{[A-Za-z]\})(?:[\^_]\{(?:[^{}]|\{[^{}]*\})*\})*$/;
 function expressionSpans(value, marks, spans, glyphs) {
   const chars = Array.from(value), n = chars.length,
     symbol = symbolMask(chars, marks.map((mark) => [mark.start, mark.end])),
@@ -696,21 +697,6 @@ function expressionSpans(value, marks, spans, glyphs) {
     }
     if (open.length)
       return (balanced(run.slice(0, open[0]), left, tight(run[open[0] - 1])), balanced(run.slice(open[0] + 1), tight(run[open[0] + 1]), right));
-    // Numbers side by side across a space are two numbers (which 4 4x + 5),
-    // unless the second is a group of three digits (10 000).
-    for (let k = 1; k < run.length - 1; k++) {
-      if (run[k].kind !== "space") continue;
-      let m = k;
-      while (run[m]?.kind === "space") m++;
-      if (run[m] && /^\d[\d.]*$/.test(run[k - 1].latex ?? "") && /^\d/.test(run[m].latex ?? "") && run[m].kind === "term" && !run[m].span) {
-        if (/^\d+$/.test(run[k - 1].latex) && /^\d{3}$/.test(run[m].latex) && run[m + 1]?.kind !== "term") {
-          run = [...run.slice(0, k - 1), { ...run[k - 1], latex: run[k - 1].latex + "\\," + run[m].latex, end: run[m].end }, ...run.slice(m + 1)];
-          k -= 1;
-          continue;
-        }
-        return (balanced(run.slice(0, k), left, "unread"), balanced(run.slice(m), "unread", right));
-      }
-    }
     // Two statements on one row (f(x) = 2x − 5   g(x) = x²): between two
     // relations, terms set side by side across a space are not a product.
     const relations = run.flatMap((token, k) => (token.relation ? [k] : []));
@@ -719,8 +705,25 @@ function expressionSpans(value, marks, spans, glyphs) {
       if (depth || run[k].kind !== "space" || !["term", "close", "script"].includes(run[k - 1].kind)) continue;
       let m = k;
       while (run[m].kind === "space") m++;
-      if (["term", "open", "function"].includes(run[m].kind))
+      if (["term", "open", "function"].includes(run[m].kind) && !(/^[\d.]+$/.test(run[k - 1].latex) && /^\d/.test(run[m].latex ?? "")))
         return (balanced(run.slice(0, k), left, "stop"), balanced(run.slice(m), "stop", right));
+    }
+    // Numbers side by side across a space are two numbers (which 4 4x + 5),
+    // unless each further one is a group of three digits (1 560 000); a
+    // number after a letter across a space is no coefficient (5y Y 60).
+    for (let k = 1; k < run.length - 1; k++) {
+      if (run[k].kind !== "space") continue;
+      let m = k;
+      while (run[m]?.kind === "space") m++;
+      const before = run[k - 1].kind === "term" && !run[k - 1].span ? run[k - 1].latex : "";
+      if (run[m] && /^(?:\d+(?:\\,\d{3})*(?:\.\d+)?|.*\p{L})$/u.test(before) && /^\d/.test(run[m].latex ?? "") && run[m].kind === "term" && !run[m].span) {
+        if (/^\d+(?:\\,\d{3})*$/.test(run[k - 1].latex) && /^\d{3}$/.test(run[m].latex) && run[m + 1]?.kind !== "term") {
+          run = [...run.slice(0, k - 1), { ...run[k - 1], latex: run[k - 1].latex + "\\," + run[m].latex, end: run[m].end }, ...run.slice(m + 1)];
+          k -= 1;
+          continue;
+        }
+        return (balanced(run.slice(0, k), left, "unread"), balanced(run.slice(m), "unread", right));
+      }
     }
     runs.push({ run, left, right });
   };
@@ -878,7 +881,10 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
   const placed = [], variables = new Set(), marks = [];
   for (const { item, first, last } of located) {
     if (item.mark) {
-      marks.push([places[first][1], places[last][1] + 1]);
+      // A letter inside a formula already set is that formula's (the
+      // script X of \mathrm{G}_{X}(t)), not a sibling of the variables.
+      const from = places[first][1], to = places[last][1] + 1;
+      if (!formulas.get(block)?.some((span) => span.start <= from && to <= span.end)) marks.push([from, to]);
       continue;
     }
     const { variable, ...span } = item;
