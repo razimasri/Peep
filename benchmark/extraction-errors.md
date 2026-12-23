@@ -6913,7 +6913,16 @@ Only explicit human review approves a snapshot.
   of one symbol and its scripts) applied to a bracket set tight after it,
   closing the run, is a function's value and needs no operator:
   "$\mathrm{G}_{X}(t)$" (9231 w21 Paper 43 Q5), "$P_{n}(x)$" (9231 w24
-  Paper 13). Between two relations, terms side by
+  Paper 13); a single letter before a bracket, with scripts between, may
+  head one when a symbol is inside ("$f^{-1}(x)$", 0580 w24 Paper 42 Q9).
+  Where the row order (written-math.js inlineRowOrder) moved characters
+  after inline variables ("x 3 - x³" stored as "3x - x³"), the block's
+  symbols are located on the text as the variables read it and carried to
+  the same occurrence of their letters ("Differentiate $3x-x^{3}$", 0580
+  s25 Paper 22 Q21(b)(i)); a letter whose count changed, or a symbol run
+  no longer side by side, is dropped. An item may also be found by the two
+  characters on one side of it (the x of "f⁻¹(x)", whose ¹ is a source line
+  of its own). Between two relations, terms side by
   side across a space are two statements (y ⩽ 2x     3x + 4y ⩾ 12); two
   numbers side by side across a space, or a number after a letter across
   one (5y Y 60), end the run, except groups of three digits, which each keep

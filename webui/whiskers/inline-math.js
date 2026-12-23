@@ -592,8 +592,13 @@ export function inlineNotation(blocks, lines, raw, text, formulas) {
 // written-math.js) claim their letters first (x^{\frac{1}{2}}, e^{2t}).
 export function inlineVariables(blocks, lines, raw, text, formulas, bars = new Map()) {
   for (const block of blocks)
-    if (block.kind === "text") placeLineItems(block, lines, raw, text, formulas, (line, glyphs) => italicVariables(line, glyphs, bars));
+    if (block.kind === "text") {
+      placeLineItems(block, lines, raw, text, formulas, (line, glyphs) => italicVariables(line, glyphs, bars));
+      variableText.set(block, text.get(block) ?? "");
+    }
 }
+// Each block's text as inline variables read it, before the row order.
+const variableText = new WeakMap();
 // An expression in prose is one formula: "the equation x² − 2x = 6",
 // "y = 3x − 1", "6 + 4x − x²". Read on the text as it is stored, after the
 // row order (written-math.js inlineRowOrder). A run is the longest stretch of
@@ -608,7 +613,13 @@ export function inlineVariables(blocks, lines, raw, text, formulas, bars = new M
 export function inlineExpressions(blocks, lines, raw, text, formulas) {
   for (const block of blocks) {
     if (block.kind !== "text") continue;
-    const { located, places } = locateLineItems(block, lines, raw, text, formulas, italicVariables);
+    let { located, places } = locateLineItems(block, lines, raw, text, formulas, italicVariables);
+    const read = variableText.get(block), value = text.get(block) ?? "";
+    if (read !== undefined && read !== value) {
+      const carried = carryMarks(locateLineItems(block, lines, raw, new Map([[block, read]]), formulas, italicVariables), value),
+        count = (list) => list?.filter(({ item }) => item.mark).length ?? 0;
+      if (count(carried.located) >= count(located)) ({ located, places } = carried);
+    }
     if (!located?.length) continue;
     const marks = located.filter(({ item }) => item.mark)
       .map(({ item, first, last }) => ({ ...item, start: places[first][1], end: places[last][1] + 1 }));
@@ -619,6 +630,33 @@ export function inlineExpressions(blocks, lines, raw, text, formulas) {
     formulas.set(block, [...spans.filter((span) => !swallowed.has(span)), ...made.map(({ swallowed, ...span }) => span)]
       .sort((a, b) => a.start - b.start));
   }
+}
+// The row order (written-math.js inlineRowOrder) moves characters within a
+// row after inline variables ("x 3 - x³" set as "3x - x³", the 1 of f⁻¹
+// drawn before its sign), so a block's symbols located on the text as
+// variables read it are carried to the same occurrence of their letters in
+// the text now. A letter whose count differs between the two, or a symbol
+// run no longer side by side, is dropped.
+function carryMarks({ located, places }, value) {
+  if (!located?.length) return {};
+  const now = Array.from(value).map((char, index) => [plain(char), index]).filter(([char]) => char.trim()),
+    seen = (list) => {
+      const count = new Map();
+      return list.map(([char]) => {
+        const rank = count.get(char) ?? 0;
+        count.set(char, rank + 1);
+        return rank;
+      });
+    },
+    ranks = seen(places), positions = new Map();
+  now.forEach(([char], k) => positions.set(char, [...(positions.get(char) ?? []), k]));
+  const total = (list, char) => list.filter(([other]) => other === char).length,
+    carry = (k) => (total(places, places[k][0]) === total(now, places[k][0]) ? positions.get(places[k][0])[ranks[k]] : -1);
+  const carried = located.filter(({ item }) => item.mark).flatMap(({ item, first, last }) => {
+    const to = Array.from({ length: last - first + 1 }, (_, k) => carry(first + k));
+    return to.every((at, k) => at >= 0 && (!k || at === to[k - 1] + 1)) ? [{ item, first: to[0], last: to.at(-1) }] : [];
+  });
+  return { located: carried, places: now };
 }
 const functionStart = new RegExp("^(?:" + functions.source.slice(4, -2).split("|").sort((a, b) => b.length - a.length).join("|") + ")"),
   nameLatex = (name) => (mathFunctions.includes(name) ? functionLatex(name) : "\\operatorname{" + name + "}");
@@ -951,7 +989,7 @@ function locateLineItems(block, lines, raw, text, formulas, detect) {
   };
   const locate = (item) => {
     for (const [left, right] of [[1, 1], [0, 1], [1, 0]])
-      for (let size = left && right ? 2 : 3; size <= 8; size++) {
+      for (let size = 2; size <= 8; size++) {
         const from = item.start - size * left;
         if (from < 0 || item.end + size * right > source.length) break;
         const index = occurs(source.slice(from, item.end + size * right));

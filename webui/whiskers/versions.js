@@ -651,6 +651,10 @@ export const components = Object.freeze({
   // written_notation 50 (inline-math.js inlineExpressions): a symbol or
   // symbol span applied to a bracket set tight after it is a function's
   // value and needs no operator ($f(7)$, $\mathrm{G}_{X}(t)$, $P_{n}(x)$).
+  // value and needs no operator ($f^{-1}(x)$, $\mathrm{G}_{X}(t)$, $P_{n}(x)$).
+  // A block's symbols are located on its text as inline variables read it
+  // and carried through the row order ("Differentiate $3x-x^{3}$"), and an
+  // item is also found by the two characters on one side of it.
   written_notation: { version: 50, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
