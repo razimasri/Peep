@@ -4,6 +4,7 @@ import { centre, gridRuleTest, union, transformPoint } from "./geometry.js";
 import { superscripts as raised, subscripts as lowered, runLatex, mathFunctions, functionLatex } from "./scripts.js";
 import { greekLatex } from "./greek.js";
 import { isItalic } from "./text-styles.js";
+import { caseFractions as stackedDigits } from "./written-display.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -1184,14 +1185,15 @@ function barEdit(bar, block, value, raw, offset) {
 }
 // Letter scripts. A smaller run holding letters, raised or lowered beside a
 // letter or a number (e^{−θ}, u_{r}), has no Unicode form: it is written as
-// text under a span base^{script}. Raised letters must be italic, so
+// text under a span base^{script}. Raised Latin letters must be italic, so
 // ordinals ("1st") stay text. A script digit already written in Unicode at
-// the base's end is part of the script (e² and x: e^{2x}).
+// the base's end is part of the script (e² and x: e^{2x}); so is a small
+// stacked fraction (the ½ of e^{−½π}).
 const inkOfBlock = (block, raw) => block.lines.flatMap((id) => (raw[id] ?? []).filter((g) => g.c.trim()));
 function letterScript(group, up, raw) {
   const glyphs = group.members.length === 1 ? inkOfBlock(group.members[0], raw) : [];
   return glyphs.some((g) => /\p{L}/u.test(g.c)) && glyphs.every((g) => /^[\p{Script=Latin}\p{Script=Greek}\d+\-−–]$/u.test(g.c) &&
-    (!up || !/\p{L}/u.test(g.c) || italicGlyph(g)));
+    (!up || !/\p{Script=Latin}/u.test(g.c) || italicGlyph(g)));
 }
 // The base ending at a place of a block's text: a number with its digits
 // and point (10^{n}), an upright function name (log_{a}), an upright letter
@@ -1223,10 +1225,10 @@ function scriptBase(block, value, raw, up, size, spans) {
   if (!base || spans.some((span) => span.end > base.place.index)) return null;
   return { index: base.place.index, latex: base.latex, glyph: places[k].glyph, absorbed };
 }
-const scriptSpan = (base, up, absorbed, glyphs, boxes, start, end, size) => ({
+const scriptSpan = (base, up, absorbed, script, boxes, start, end, size) => ({
   start,
   end,
-  latex: greekLatex(base.latex + (up ? "^{" : "_{") + absorbed + runLatex(glyphs) + "}"),
+  latex: greekLatex(base.latex + (up ? "^{" : "_{") + absorbed + script + "}"),
   box: union([base.glyph.bbox, ...boxes]),
   font_family: base.glyph.font,
   font_size: size,
@@ -1316,6 +1318,27 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
           !!baseOf(last, up(g)))) &&
         !groups.some((h) => h !== g && h.row.size < 0.85 * size && h.box[0] < g.box[2] && g.box[0] < h.box[2] &&
           Math.abs(h.row.baseline - g.row.baseline) > 0.2 * size);
+      // Small digits stacked in a script (the ½ of e^{−½π}) are a fraction
+      // there: the display rule (written-display.js caseFractions) read
+      // against the script glyph before them, or against the base.
+      const stack = (chain, edge, next, between, last) => {
+        const taken = new Set([...chain, ...between].flatMap((g) => g.parts ?? [g]));
+        const tiny = (g) => g.members.length === 1 && !g.bar && !used.has(g) && !taken.has(g) && g.row.size < 0.85 * size &&
+          /^\d+$/.test(textOf(g)) && Math.abs(g.row.baseline - baseline) <= 0.9 * size;
+        const near = groups.filter((g) => tiny(g) && g.box[0] >= edge - 0.15 * size && g.box[0] - edge < 0.25 * size &&
+          g.box[2] <= next.box[0] + 0.15 * size).sort((a, b) => a.box[0] - b.box[0])[0];
+        if (!near) return null;
+        const parts = groups.filter((g) => tiny(g) && g.box[0] < near.box[2] && near.box[0] < g.box[2]);
+        const before = between.length ? inkOfBlock(between.at(-1).members.at(-1), raw).at(-1)
+          : last.members.length === 1 && !last.bar ? inkOfBlock(last.members[0], raw).at(-1) : null;
+        const digits = parts.flatMap((g) => inkOfBlock(g.members[0], raw));
+        const found = before && parts.length > 1 ? stackedDigits([before, ...digits], before) : [];
+        // It is raised whole, as an exponent's (not an integral's limits).
+        if (found.length !== 1 || found[0].raised || found[0].over.length + found[0].under.length !== digits.length ||
+            found[0].under.some((h) => baseline - h.origin[1] < 0.12 * size)) return null;
+        return { members: parts.flatMap((g) => g.members), parts, box: union(parts.map((g) => g.box)), choice: near.choice,
+          row: { size: near.row.size, baseline: Math.max(...parts.map((g) => g.row.baseline)) }, frac: found[0] };
+      };
       const build = (signs) => {
         const chain = [first];
         for (let last = first; ; ) {
@@ -1323,8 +1346,8 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
             g.box[0] >= last.box[2] - 0.05 * size).sort((a, b) => a.box[0] - b.box[0])[0];
           const between = [];
           let edge = last.box[2];
-          for (let found; next && (found = groups.find((g) => !between.includes(g) && script(chain, g, edge, next, between, last)));
-            edge = found.box[2])
+          for (let found; next && (found = groups.find((g) => !between.includes(g) && script(chain, g, edge, next, between, last)) ??
+            stack(chain, edge, next, between, last)); edge = found.box[2])
             between.push(found);
           if (!next || next.box[0] - edge >= 0.5 * size) break;
           chain.push(...between, next);
@@ -1360,7 +1383,7 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       if (chain.length < 2 ? !(orders[0] && /[()]/.test(whole)) && !first.members.some((m) => tucked.has(m))
         : !chain.some(maths) || !(/[=+\-−–×÷<>≤≥⩽⩾()]/.test(whole) || proseRun(whole) || signs.length)) continue;
       // A group read out of order whose runs cannot be put in order stops it.
-      if (chain.some((g, i) => g.members.length > 1 && !orders[i])) continue;
+      if (chain.some((g, i) => g.members.length > 1 && !g.frac && !orders[i])) continue;
       const head = chain.find((g) => g.members.length)?.members[0], all = chain.flatMap((g) => g.members);
       if (!head) continue;
       let joined = "", written = null;
@@ -1381,19 +1404,22 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
           const raisedRun = up(group);
           let j = i;
           while (chain[j + 1] && !chain[j + 1].bar && chain[j + 1].row.size < 0.85 * size && up(chain[j + 1]) === raisedRun) j++;
-          const run = chain.slice(i, j + 1), base = run.some((g) => /\p{L}/u.test(textOf(g))) && written &&
+          const run = chain.slice(i, j + 1), base = run.some((g) => g.frac || /\p{L}/u.test(textOf(g))) && written &&
             scriptBase(written.block, written.value, raw, raisedRun, size, written.spans);
           const start = base && written.offset + written.shift(base.index);
+          const digitsOf = (glyphs, set) => glyphs.map((h) => set["0123456789".indexOf(h.c)] ?? h.c).join("");
+          const fracText = (g) => digitsOf(g.frac.over, raised) + "⁄" + digitsOf(g.frac.under, lowered);
           if (base && !formulas.some((span) => span.end > start)) {
-            joined += run.map(textOf).join("").replace(/[–−]/g, "-");
-            formulas.push(scriptSpan(base, raisedRun, base.absorbed, run.flatMap((g) => inkOfBlock(g.members[0], raw)),
-              run.map((g) => g.box), start, Array.from(joined).length, size));
+            joined += run.map((g) => (g.frac ? fracText(g) : textOf(g))).join("").replace(/[–−]/g, "-");
+            const latex = run.map((g) => (g.frac ? "\\frac{" + g.frac.over.map((h) => h.c).join("") + "}{" + g.frac.under.map((h) => h.c).join("") + "}"
+              : runLatex(inkOfBlock(g.members[0], raw)))).join("");
+            formulas.push(scriptSpan(base, raisedRun, base.absorbed, latex, run.map((g) => g.box), start, Array.from(joined).length, size));
             written = null;
             i = j;
             continue;
           }
           const set = raisedRun ? raised : lowered;
-          joined += Array.from(textOf(group).replace(/[–−]/g, "-"), (c) => set["0123456789+-".indexOf(c)] ?? c).join("");
+          joined += group.frac ? fracText(group) : Array.from(textOf(group).replace(/[–−]/g, "-"), (c) => set["0123456789+-".indexOf(c)] ?? c).join("");
           continue;
         }
         const [block] = group.members, own = group.members.length === 1 ? part.formulas.get(block) ?? [] : [];
@@ -1417,7 +1443,7 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
           chars.splice(from, to - from, ...add);
           value = chars.join("");
           spans = spans.map((span) => (span.start >= to ? { ...span, start: span.start + grown, end: span.end + grown } : span));
-          spans.push(scriptSpan({ ...base, glyph: at.glyph }, raisedPiece, "", glyphs, glyphs.map((glyph) => glyph.bbox), base.place.index,
+          spans.push(scriptSpan({ ...base, glyph: at.glyph }, raisedPiece, "", runLatex(glyphs), glyphs.map((glyph) => glyph.bbox), base.place.index,
             from + add.length, size));
           shifts.push([to, grown]);
         }
@@ -1443,7 +1469,7 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       head.lines = all.flatMap((b) => b.lines);
       head.box = union([...all.map((b) => b.box), ...chain.filter((g) => g.bar).map((g) => g.box)]);
       for (const block of all.slice(1)) consumed.add(block);
-      for (const g of chain) used.add(g);
+      for (const g of chain) for (const h of [g, ...(g.parts ?? [])]) used.add(h);
     }
     // All the signs of a row, or none.
     const placed = new Set(edits.map((edit) => edit.bar));

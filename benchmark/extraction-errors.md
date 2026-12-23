@@ -6067,10 +6067,48 @@ Only explicit human review approves a snapshot.
   page; letters and digits are the same before and after (θ is now
   \theta in a span). Golden 627/627. In G_X(t) the t is now plain: inline
   variables take the script X beside "(" as a sibling symbol.
-- **Remaining:** a script holding a stacked fraction (the ½ of e^{−½π}, its
-  digits half the size of the text, with a drawn bar) is not read, so that
-  exponent stays in pieces: "1" / "-" / "π" / "2" before the row in 9231 w23
-  Paper 12 Q6 and Q6(c).
+- **Remaining:** a script holding a stacked fraction is the next entry.
+
+### Stacked fraction in a letter script left in pieces: "1" / "-" / "π" / "2"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 39 → 40)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`)
+- **Source:** the Remaining of "Letter exponent set as its own run left
+  apart". Cambridge 9231 w23 Paper 12 Q6, PDF page 10: r = e^{−θ} − e^{−½π}
+  and, in Q6(c), 1 − e^{θ−½π} − tan θ = 0.
+- **Symptoms and causes:** the ½ is two digits of 5.75 pt, one over the
+  other, with a drawn bar about 4 pt wide, inside a script of 8.05 pt
+  ("-" and "π"). Each digit is a run of its own; joining
+  a row's runs took one group at a time beside the script, so the digits
+  stopped it and the exponent stayed in pieces before the row: "1" / "-" /
+  "π" / "The curve … $r$ = $\mathrm{e}^{-\theta}$ - e" / "2" / ", where
+  0 ⩽ θ ⩽". π was also refused as a raised letter because it is upright.
+- **Rules:**
+  - Small digit runs overlapping one another in x at the edge of a script
+    (or of the base) are read by the display's case-fraction rule
+    (written-display.js `caseFractions`) against the script glyph before
+    them: digits over digits at one x, smaller than that glyph, are one
+    fraction. All the digits must belong to it, and it must not be the
+    raised kind (an exponent of that glyph). The whole stack is raised, its
+    lower digits too, so an integral's limits (the 2 of ½π over the 0) are
+    no fraction.
+  - The fraction joins the script run: its text is ¹⁄₂ and its LaTeX
+    \frac{1}{2} inside the script, $\mathrm{e}^{-\frac{1}{2}\pi}$.
+  - Raised Greek letters need not be italic (only raised Latin letters
+    must, so ordinals stay text).
+- **Checked:** whole night corpus against out/int-49 (run sf-2, on main
+  7b9a220): only 9231 w23 Paper 12 changes, Q6 "$r$ =
+  $\mathrm{e}^{-\theta}$ - $\mathrm{e}^{-\frac{1}{2}\pi}$, where 0 ⩽ θ ⩽"
+  (PDF page 10) and Q6(c) "1 - $\mathrm{e}^{\theta-\frac{1}{2}\pi}$ - tan θ
+  = 0" (PDF page 11), each checked against its rendered page. Held-out set
+  against out/held-int49 (run hsf-2): no change; before the raised-whole
+  test, 9231 s11 Paper 11, PDF page 3, read the limits of ∫ from 0 to ½π as
+  ²⁄₀. Letters and digits are the same before and after (π and θ are now
+  \pi and \theta in a span). Golden 627/627.
+- **Remaining:** where the script has no base the fraction is written in
+  Unicode, ¹⁄₂. The limits of that integral stay apart from it.
 
 ### Decimal point drawn before its digit read ".9 78"
 
