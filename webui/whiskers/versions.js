@@ -287,7 +287,13 @@ export const components = Object.freeze({
   // brackets, in two or more rows at one pitch, are a matrix or column vector
   // (\begin{pmatrix}), with fractions as entries; a fraction bar between
   // the rows (drawn, image mask) keeps the bracketed fraction as it was.
-  written_layout: { version: 50, dependencies: ["page_text", "classification"] },
+  // written_layout 51 (written-display.js): matrices side by side (")("),
+  // brackets set in pieces (⎛ ⎜ ⎝, Symbol corporate codes), a line running
+  // into a bracket on a row's baseline (the "−" of "B = −"), a script on the
+  // nearest row; a matrix alone anchors a sentence ("by the vector (0; −2)");
+  // a row reaches every piece of a line it holds across spaced gaps; bold
+  // capitals before a relation are matrices (CAB = …).
+  written_layout: { version: 51, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

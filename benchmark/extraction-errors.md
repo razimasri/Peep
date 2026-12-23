@@ -5476,8 +5476,8 @@ Only explicit human review approves a snapshot.
 ### Matrices and column vectors in tall brackets left in pieces
 
 - **Status:** partly fixed, awaiting review (branch `night-matrices`,
-  written_layout 49 → 50). Rendered and compared by Claude on 2026-12-23;
-  awaiting the owner's confirmation.
+  written_layout 49 → 50, then 50 → 51 for the follow-ups below). Rendered
+  and compared by Claude on 2026-12-23; awaiting the owner's confirmation.
 - **Category and first failing stage:** written displays (written-display.js)
 - **Source:** night vision audit (`cv/AUDIT.md`, "Matrix or column vector
   fragmented"). Cambridge 9231 s24 Paper 23 Q8(b), PDF page 17 (A with
@@ -5506,6 +5506,26 @@ Only explicit human review approves a snapshot.
     not a grid's).
   - The grid is `\begin{pmatrix} … \end{pmatrix}` on the row beside the
     brackets (its centre when nothing stands beside them).
+  - Follow-ups (written_layout 51): brackets are found again after each
+    grid, so a line holding ")(" serves two matrices side by side; a bracket
+    may be set in pieces (⎛ ⎜ ⎝, or the Symbol corporate codes U+F8EB–F8F8)
+    stacked from a top to a bottom piece; a line running into the brackets
+    on a row's baseline gives the glyphs inside to that row (the "−" of −1
+    set in the line "B = −"); a script joins the nearest row. A matrix alone
+    anchors a sentence without a relation ("Translate triangle T by the
+    vector (0; −2)."), and a page of such sentences is read. A row reaches
+    every piece of a line it already holds, across the wide spaces an editor
+    sets ("OA = (…),     OB = (…)     and     OC = (…)."). Bold capitals just
+    before a relation are matrices, however many (CAB = …).
+- **Checked (follow-ups):** night corpus against `out/int-28` (run mx-f3):
+  11 papers change, all matrices or vectors now whole, each rendered and
+  compared with its page (0580 s25 Paper 22 Q5(a), w24 Paper 42; 0607 s24
+  Paper 42 Q8(b); 9231 s16 Paper 11 Q11; s20 Paper 13 Q4 B, C and CAB; s22
+  Paper 13 Q2 and Q5(b); w13 Paper 12 Q6; w21 Paper 11 Q4; w23 Paper 12 Q3;
+  9709 w22 Paper 12; w24 Paper 32 Q9); golden 627/627. Held-out set against
+  `out/held-int28` (run mx-h3): 0580 w24 Paper 32, 0606 s22 Paper 11, 9231
+  s11 Paper 11 (pieced brackets, M 4×4 and A), 9231 w12 Paper 12 (A, M and a
+  vector) and 9231 w21 Paper 13 Q4, all whole.
 - **Checked:** night corpus against `out/int-25` (run mx-f2): 11 papers
   change, every change a matrix or vector now read whole (0580 s16 Paper 22,
   s25 Paper 22, w24 Paper 42; 9231 s16 Paper 11, s18 Paper 12, s20 Paper 13,
@@ -5559,3 +5579,9 @@ Only explicit human review approves a snapshot.
     found there.
   - matrices() refuses "(π/12, 2)" on purpose (a bracket of its row).
   - The 9231 w21 piecewise rows wait for a brace layout.
+
+- **Remaining:** vectors under arrows set as glyph lines ("−−→" above OA in
+  the x-font papers: 9709 s14 Paper 11 Q8, s21 Paper 31 Q8, w11 Paper 32 Q7)
+  stay in pieces: the arrow line is unread ink beside the row. Brackets set
+  from MathMagic pieces (J K L N O P) wait for those pieces to read as
+  brackets.
