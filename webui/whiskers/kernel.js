@@ -90,7 +90,8 @@ export async function reconstructDocument(
   // Language A1 and A2 papers (IB) have questions without parts: "(1)" or "(a)"
   // at the edge is text.
   const languagePaper = writtenBoard?.languagePaper(route) ?? null;
-  const genres = writtenBoard?.genrePaper(route) ?? null;
+  const genres = Boolean(writtenBoard?.genrePaper(route));
+  const rightward = writtenBoard?.rightToLeftPaper(route) ?? null;
   const written = new WrittenLayout(writtenBoard ? { partMargin: languagePaper ? 0 : writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered), sourceText: writtenBoard.sourceText && !options.unnumbered && !languagePaper } : {}),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],
@@ -233,7 +234,7 @@ export async function reconstructDocument(
         if (writtenBoard) { written.indent = writtenBoard.textEdge - 49.6 + shift; written.shift = shift; }
         for (const [question, marks] of writtenBoard?.questionMaximum(data.lines, shift) ?? []) maxima.set(question, marks);
         const { boundaries, lines, displayPaints } = written.page(number, {
-          ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines, shift, data.width, languagePaper, genres) : data.lines,
+          ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines, shift, data.width, languagePaper, genres, rightward) : data.lines,
           bars, paths: page.evidence.paths, tables,
         });
         // The cover's instructions are not a question's sources.
@@ -684,7 +685,7 @@ export async function reconstructDocument(
     if (shared.length) for (const question of named) question.shared = shared;
   }
   const parts = written.snapshot();
-  const fault = languagePaper && writtenBoard.languageFault(languagePaper, parts);
+  const fault = (languagePaper && writtenBoard.languageFault(languagePaper, parts)) || (rightward && writtenBoard.rightToLeftFault(rightward, parts));
   if (fault) throw new Error(fault);
   // An IB paper that is one task (Philosophy P3 to 2015: an unseen text and one
   // response; Classical Greek P1: one translation) prints no question number

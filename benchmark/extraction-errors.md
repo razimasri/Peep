@@ -3456,18 +3456,44 @@ Only explicit human review approves a snapshot.
   over question 1, which was lost. No text is lost; questions, parts and marks are the
   same. Seven agree with the rendered page (English, German, Arabic, Ukrainian and
   Somali, Korean, Persian). Identical: 36 papers of 2021–2025, 43 of 2013–2015 and 6
-  Cambridge papers. The "10. \t…" numbering stays limited to 2015 (`numbered` in
-  `genrePaper`): with it, Hebrew M18 and M19 go from failing to one question
-  holding all fifteen.
+  Cambridge papers. The "10. \t…" numbering of later years: see the next entry.
 - **Not verified:** the PDF.js adapter, browser intake, publication; rendered pages for
   2013–2015 (the check compared stored text with line positions).
 - **Open:**
-  - Hebrew P2 M16 and M17 (4 papers) succeed with one or two questions holding all
-    fifteen, before and after: numbers print as "2\t.…" at the right edge. M18 and M19 fail.
-  - Kurdish P2 SL M18 fails; with the "10. \t…" numbering it gives its 12 questions.
   - Tamil M14: a heading set in several fragments ("…கற்பனை" + "யில்லாத கதை").
   - Sinhalese M15: the end of a question over the next number is not separated.
   - Korean: outlines drawn over a heading are kept as a figure of its question.
+
+### IB Language A right to left: question numbers in the right margin
+
+- **Status:** fixed, awaiting review (branch `attention-hebrew`, ib_written_layout 33 → 35;
+  34 is a parallel change)
+- **Category and first failing stage:** segmentation; IB pre-pass
+- **Source:** IB Language A Literature, and Language and literature, P2 in Hebrew, Arabic and
+  Kurdish, May 2016 to May 2019; Urdu Literature P2 May 2024.
+- **Symptom:** nine papers succeeded with one to three questions holding the whole paper:
+  Hebrew Literature M16 and M17, Arabic Literature M18, Arabic Language and literature M17
+  and M18 SL. Hebrew M18 and M19 and Kurdish SL M18 found no questions.
+- **Cause:** the number and its text are one line, in either order: "3\t.הירהורים …",
+  "4.قارن …", "1.\t کۆمێدی …". Only a number on a line of its own opened a question.
+- **General rule:** in these papers a line at the right edge opens a question when its
+  number and full stop are pieces of their own, 5 pt or more to the right of the text
+  (`rightNumber`). A Paper 2 with fewer than four questions, or with a printed number that
+  opened none, fails: "The paper's questions were not all found (N read)."
+  (`rightToLeftFault`).
+- **Change:** `rightToLeftPaper`, `rightNumber`, `rightToLeftFault` in
+  `boards/ib/written.js`; the calls in `kernel.js`. The year limit on "10. \t…" is gone.
+- **Scope checked:** CLI, all 168 P1 and P2 papers of both subjects in Arabic, Hebrew, Persian,
+  Kurdish, Urdu, Pashto and Dhivehi, 2013–2025, before and after: 16 change. 14 now give all
+  their questions (Hebrew and Arabic Literature 15, Kurdish 12, Arabic Language and
+  literature 6); the pages of eight of them were looked at, five in full. Urdu M24
+  (2 copies) succeeded with one of four questions and now fails. 15 controls identical.
+- **Not verified:** the PDF.js adapter, browser intake, publication.
+- **Open:**
+  - Urdu Literature P2 M25 succeeds with its four questions, but the text is garbled (Nastaliq
+    font, 51 of 479 characters without a character map), as before.
+  - Kurdish M18: the genre headings are not bold in the file, so they stay on the question
+    before, or as a figure of it; the first is lost.
 
 ### IB covers of 2019 and 2020 behind a new licence page
 
