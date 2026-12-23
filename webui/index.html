@@ -203,6 +203,8 @@
           <div id="source-tools" class="source-tools actions" hidden>
             <button type="button" id="add-pdfs">Find missing originals</button>
             <button type="button" id="add-syllabus">Add a syllabus reading…</button>
+            <button type="button" id="export-library">Export part of this library…</button>
+            <button type="button" id="merge-library">Merge another library into this one…</button>
           </div>
           <section id="catalogue-syllabi" class="catalogue-syllabi" aria-label="Saved syllabus readings" hidden></section>
           <p class="empty-state" id="catalogue-empty">Imported and linked source documents appear here.</p>
@@ -425,6 +427,54 @@
       <p id="syllabus-status" role="status"></p>
       <p id="syllabus-download" hidden><a id="syllabus-download-link">Download the AI reading (.json)</a></p>
       <div id="syllabus-review"></div>
+    </div>
+  </dialog>
+
+  <dialog id="export-dialog" aria-labelledby="export-title">
+    <header class="panel-header"><h2 id="export-title">Export part of this library</h2><div class="actions"><button type="button" class="primary" id="export-start" disabled>Export…</button><button type="button" id="export-cancel" hidden>Cancel export</button><button type="button" data-close-dialog>Close</button></div></header>
+    <div class="dialog-body export-form">
+      <p class="muted">Makes one ZIP file holding a separate Peep library with only the syllabuses you choose. This library is not changed.</p>
+      <fieldset id="export-choices">
+        <legend>Syllabuses</legend>
+        <input id="export-search" type="search" placeholder="Find a syllabus" aria-label="Find a syllabus">
+        <div id="export-syllabuses" class="export-syllabuses"></div>
+        <div class="export-years">
+          <label>First exam year<input id="export-from" type="number" inputmode="numeric" min="1900" max="2200" placeholder="Any"></label>
+          <label>Last exam year<input id="export-to" type="number" inputmode="numeric" min="1900" max="2200" placeholder="Any"></label>
+        </div>
+        <label class="check"><input id="export-originals" type="checkbox"> Include the original files (PDFs and recordings)</label>
+      </fieldset>
+      <p id="export-summary" role="status"></p>
+      <progress id="export-progress" aria-label="Export progress" hidden></progress>
+      <p id="export-status" role="status"></p>
+      <div id="export-result"></div>
+      <details><summary>What is left out</summary>
+        <ul class="muted">
+          <li>Restricted material: confidential instructions, notices, archives and unidentified files.</li>
+          <li>Your own work: Suko conversations, debugger corrections and their page captures, flags and notes, “looks right” checks, assessments and reviewer names. Figures you marked as misread show Peep’s reading again in Native.</li>
+          <li>Details of this computer: import folder locations, AI endpoints, syllabus reading files and update failures.</li>
+          <li>Earlier versions of re-extracted questions, and a cross-listed paper’s entries under syllabuses you did not choose.</li>
+        </ul>
+        <p class="muted">Symbol readings you confirmed are included where the exported papers use them.</p>
+      </details>
+    </div>
+  </dialog>
+
+  <dialog id="merge-dialog" aria-labelledby="merge-title">
+    <header class="panel-header"><h2 id="merge-title">Merge another library into this one</h2><div class="actions"><button type="button" class="primary" id="merge-start" disabled>Merge</button><button type="button" id="merge-cancel" hidden>Cancel</button><button type="button" data-close-dialog>Close</button></div></header>
+    <div class="dialog-body export-form">
+      <p class="muted">Adds the papers, questions, answers and documents this library does not have. Nothing already here is replaced or removed, and the other library is not changed.</p>
+      <div class="actions"><button type="button" id="merge-zip">Choose an exported ZIP…</button><button type="button" id="merge-folder">Choose a library folder…</button><input id="merge-file" type="file" accept=".zip,application/zip" hidden></div>
+      <div id="merge-summary"></div>
+      <fieldset id="merge-options" hidden>
+        <legend>Before merging</legend>
+        <label class="check"><input id="merge-backup" type="checkbox" checked> <span id="merge-backup-label"></span></label>
+        <label class="check"><input id="merge-originals" type="checkbox"> <span id="merge-originals-label"></span></label>
+        <label class="check" hidden><input id="merge-notes" type="checkbox"> <span id="merge-notes-label"></span></label>
+      </fieldset>
+      <progress id="merge-progress" aria-label="Merge progress" hidden></progress>
+      <p id="merge-status" role="status"></p>
+      <div id="merge-result"></div>
     </div>
   </dialog>
 
