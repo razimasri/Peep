@@ -5895,3 +5895,38 @@ Only explicit human review approves a snapshot.
   options with coursework; 0510 November 2015 heads Components 51 to 53 "A/1, B/2"
   and is stored under A, B. 8686 November 2015 is a damaged file.
 - **Change:** `webui/whiskers/threshold-layout.js`; `threshold_layout` 1 to 2.
+
+### Examiner reports: joint papers, missed headings, stray footers, symbols
+
+- **Status:** Fixed on `readers-layouts`; not browser-tested
+- **Category and first failing stage:** `report_layout` (examiner reports)
+- **Source:** all 3,922 readable Cambridge examiner reports in the library.
+- **Symptom:**
+  - "Papers 0486/01 and 0486/04" was not a heading, so the report went under the
+    paper before it or was dropped (73 reports);
+  - question headings without bold, "Question A1", "Task 2", "Assignment 1",
+    "Depth Study C" and "Comments on specific tasks" were left inside the text;
+  - "3 © 2011" was kept as a paragraph; "Key Media Concepts" (9607) was refused as
+    a paper title; ticks, "×" and bullets were unread codes;
+  - a question heading with nothing printed under it was dropped, and in 0411,
+    0519 and 0525 that heading is the answer or the play;
+  - paragraphs set in a second font became headings at every "Section 3 is the
+    most challenging part…".
+- **General rules:**
+  - two paper numbers in one heading, or two headings with nothing between, head
+    one report, labelled "1+4";
+  - a question number, or number and title, is a heading without bold when space
+    of 6 points or more stands above and below;
+  - a line over 60 characters is prose, not a heading, when its paragraph closes
+    with a full stop;
+  - an unreadable glyph alone before text is a bullet; private-use codes of
+    Symbol and Wingdings read as those fonts print them.
+- **Must not change:** wording. The words of every report were compared before and
+  after: only copyright lines and page numbers, words now in a paper heading and
+  repaired codes differ. No threshold sheet holds a private-use code.
+- **Remaining:** glyphs with no Unicode mapping (all Arabic in 0508; Urdu, Arabic
+  and Tamil passages in 8680, 8686, 9676, 9680, 9686, 9687, 9689) stay "�". A few
+  one-line headings over 60 characters that end in a full stop (9389 November
+  2016 Paper 12, Section C) now stay in the text. Formulas read as jumbled text.
+- **Change:** `webui/whiskers/report-layout.js`, `webui/whiskers/mupdf-lines.js`,
+  `webui/report-view.js`, `webui/report-trends.js`; `report_layout` 2 to 3.

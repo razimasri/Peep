@@ -25,7 +25,9 @@ export const components = Object.freeze({
   // option is out of (Core or Extended, A2 papers only, a second route).
   threshold_layout: { version: 2, dependencies: [] },
   // Examiner report headings (whiskers/report-layout.js), read when shown; not in a pipeline.
-  report_layout: { version: 2, dependencies: [] },
+  // v3: joint papers, headings printed without bold or under other names,
+  // drawn bullets and Symbol codes, page numbers beside the copyright line.
+  report_layout: { version: 3, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
   // v13: reviewed drawn "←" (assignment arrows as filled outlines, 0478).
   // Drawn "path:" entries are tracked per run (glyph_inputs), so adding one
