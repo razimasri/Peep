@@ -1,5 +1,5 @@
 import { detail, stage } from "./hosted-performance.js";
-import { cleanupSelectedIntake, inspectOriginal, publish, publishFigures } from "./repository.js";
+import { cleanupSelectedIntake, inspectOriginal, publish, publishFigures, removeOriginal } from "./repository.js";
 import { digest, paperKey } from "./ui.js";
 import { readFileSnapshot } from "./file-snapshot.js";
 import { ExtractionClient } from "./extraction-client.js";
@@ -584,6 +584,48 @@ export function publishListing(bank) {
     console.log(`Peep library list stored in ${((performance.now() - started) / 1000).toFixed(1)} s`);
     return true;
   }));
+}
+
+// Move originals filed under the wrong qualification folder (whiskers/
+// catalogue.js refiledPath): copies in the right place first, then their paths
+// in one save, then the old files. A stop at any point leaves every path the
+// library holds with its file. Resolves to the number moved.
+export async function refileOriginals(bank, batch = 50) {
+  const { id, dbHandle, dbDirectory, handle } = bank;
+  if (!id || !dbHandle || !handle) return 0;
+  const refused = new Set();
+  let moved = 0;
+  for (let more = true; more && !bank.closed;) {
+    more = await navigator.locks.request("peep-whiskers:" + id, () => navigator.locks.request("peep-library:" + id, async () => {
+      if (bank.closed) return false;
+      await checkSidecars(dbDirectory, dbHandle.name);
+      const baseline = await dbHandle.getFile();
+      const found = (await bank.misfiled(baseline, batch + refused.size)).filter(({ path }) => !refused.has(path));
+      if (!found.length) return false;
+      const repository = await handle.getDirectoryHandle("repository");
+      const moves = [];
+      for (const move of found) {
+        try {
+          await inspectOriginal(repository, move.path, move.sha256, true);
+          await publish(repository, move.to, await bank.files.repositoryFile(move.path), move.sha256);
+          moves.push(move);
+        } catch (error) {
+          refused.add(move.path);
+          console.warn(`${move.path} stays where it is: ${error.message}`);
+        }
+      }
+      if (!moves.length) return true;
+      const changes = await bank.prepareRefile(baseline, moves);
+      const published = await commitLibrary(bank, baseline, changes);
+      moved += moves.length;
+      for (const { path } of moves)
+        await removeOriginal(repository, path).catch((error) => console.warn(`${path} was copied, not removed: ${error.message}`));
+      if (!await bank.reload(undefined, published, { documents: changes.documents })) return false;
+      return true;
+    }));
+  }
+  if (moved) console.log(`Peep moved ${moved} originals to their qualification folder`);
+  return moved;
 }
 
 // A failed extraction is recorded without replacing any content.

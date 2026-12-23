@@ -53,6 +53,21 @@ export async function publish(root, path, blob, sha256) {
   if (await digest(await readFileSnapshot(() => handle.getFile(), `repository file ${path}`)) !== sha256) throw new Error("Repository verification failed: " + path);
 }
 
+// Remove an original after the library refers to its new place, and the folders
+// this leaves empty.
+export async function removeOriginal(root, path) {
+  const names = parts(path), name = names.pop(), parents = [];
+  let directory = root;
+  for (const segment of names) {
+    parents.push({ parent: directory, segment });
+    directory = await directory.getDirectoryHandle(segment);
+  }
+  await directory.removeEntry(name);
+  for (const { parent, segment } of parents.reverse()) {
+    try { await parent.removeEntry(segment); } catch { return; } // Not empty.
+  }
+}
+
 // Figures are named by their checksum. Saving them before the database means a
 // failed save leaves only unused files, never a question without its figure.
 export async function publishFigures(root, figures = []) {

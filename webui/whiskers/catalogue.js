@@ -14,12 +14,20 @@ export function checkBasename(filename) {
   }
 }
 // The repository files originals by qualification. An unknown qualification
-// keeps the original IGCSE folder, where every Cambridge paper was once filed.
+// keeps the original IGCSE folder, where every Cambridge paper was once filed,
+// unless its code tells: 8xxx and 9xxx syllabuses are AS and A Level (a mark
+// scheme or threshold sheet of one the syllabus index lacks: 8670).
 const QUALIFICATION_FOLDERS = { IGCSE: "IGCSE", AS_A_LEVEL: "A-Level", O_LEVEL: "O-Level" };
 // A stored path is valid under any qualification folder: banks keep originals
 // filed before the split, and ones a later reorganisation moved.
 export function isSourcePath(path, metadata) {
   return Object.keys(QUALIFICATION_FOLDERS).some((name) => path === sourcePath(metadata, name));
+}
+const codeFolder = (code) => /^[89]\d{3}$/.test(code) ? "A-Level" : "IGCSE";
+// Where an original filed under IGCSE by mistake belongs, or null.
+export function refiledPath(path) {
+  const [, code] = /^Cambridge\/IGCSE\/(\d{4})(?:\+\d{4})*\//.exec(path) ?? [];
+  return code && codeFolder(code) !== "IGCSE" ? path.replace("/IGCSE/", "/" + codeFolder(code) + "/") : null;
 }
 export function sourcePath(metadata, qualification, extension = ".pdf") {
   // IB sessions are "may" and "nov"; Cambridge's are single letters.
@@ -38,7 +46,7 @@ export function sourcePath(metadata, qualification, extension = ".pdf") {
     extension;
   const parts = [
     "Cambridge",
-    QUALIFICATION_FOLDERS[qualification] ?? "IGCSE",
+    QUALIFICATION_FOLDERS[qualification] ?? codeFolder(codes[0]),
     codes.join("+"),
     String(2000 + Number(metadata.year)),
     name,

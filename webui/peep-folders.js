@@ -3,7 +3,7 @@ import { bankFiles } from "./bank-files.js";
 import { mergeBank } from "./browse-questions.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { LibraryClient } from "./library-client.js";
-import { checkSidecars, publishListing, removeStaleSwaps } from "./library-storage.js";
+import { checkSidecars, publishListing, refileOriginals, removeStaleSwaps } from "./library-storage.js";
 import { digest } from "./ui.js";
 import { newestFirst, readPriority, underPath } from "./intake-order.js";
 
@@ -192,6 +192,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
           return library.ask("plan", { file: planned, options });
         });
       },
+      misfiled: (file, limit) => library.ask("misfiled", { file, limit }),
+      prepareRefile: (file, moves) => library.ask("refile", { file, moves }),
       prepareFailure: (file, candidate, message) => library.ask("fail", { file, candidate, message }),
       prepareRevert: (file, proof) => library.ask("revert", { file, proof }),
       prepareCorrection: (file, schema, record) => library.ask("correct", { file, schema, record }),
@@ -437,8 +439,10 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     // A library opened without a current stored list, or with a long tail of
     // additions to it, has the list stored now: requested before maintenance and
     // imports queue for the library, so that they build on the file this saves.
-    if (!bank.window && !hostedViewer && (!bank.listing?.stored || bank.listing.deltas > 30))
-      void publishListing(bank).catch((error) => console.warn("Peep library list not stored: " + error.message));
+    const listed = !bank.window && !hostedViewer && (!bank.listing?.stored || bank.listing.deltas > 30)
+      ? publishListing(bank).catch((error) => console.warn("Peep library list not stored: " + error.message)) : Promise.resolve();
+    if (!bank.window && !hostedViewer && bank.handle)
+      void listed.then(() => refileOriginals(bank)).catch((error) => console.warn("Originals not refiled: " + error.message));
     changed(bank, false);
     previous?.close();
     resume();
