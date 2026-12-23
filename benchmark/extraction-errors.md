@@ -3826,6 +3826,59 @@ Only explicit human review approves a snapshot.
 - **Open:** the diagnostic "part marks differ from cover total" adds only the lowest parts,
   so it still reports 16 of 26 here although the questions' marks add up to 26.
 
+### IB subjects to 2021: Mathematics, Mathematical studies, Further mathematics, ITGS, Literature and performance, History by route, Business and management
+
+- **Status:** fixed, awaiting review (branch `attention-codes`)
+- **Category and first failing stage:** identity (`ib-identification.js`), then
+  written layout and markscheme readers (`boards/ib/written.js`,
+  `boards/ib/maths-markscheme.js`)
+- **Source:** the archive's 2,645 files of these subjects, 2010–2025; owner's
+  decisions of 23 December 2026 on codes and variants.
+- **Identity:** a subject keeps the code of its printed name and accepts the
+  code of its reference (MATHL, MATSD, FURMA, ITGSX, TEXTP); Business and
+  management is BUSMT, History route 1 HISTI and route 2 HISTX. HL and SL are
+  levels of one subject. A booklet is the paper's variant: Mathematics P3 DM, SE,
+  SG, SP; History P1 S1–S3; History P3 AF, AM, AO (OC since 2017), EM, EU. With a
+  time zone the variant reads "EU TZ1"; `timezone` stays the zone alone. A
+  region or option is read from the reference and must agree with the cover;
+  without one in the reference the printed name gives it.
+- **Reading faults found and fixed (`ib_written_layout` 34):**
+  - A numbered list in a History P1 source opened questions (S2 M13: six). There
+    only bold numbers do.
+  - "SOURCE E" over a cartoon was a section, and the sources on the pages before
+    it were lost (S3 M10, N13; route 1 M12).
+  - "Part A" and "Part B" of one question (Further mathematics P2, Mathematical
+    studies P2, Mathematics HL M11 and M12) mixed their (a), (b): now `part-a/a`.
+  - A French or Spanish Section B page with the notice not to write on it was
+    dropped with its questions (Mathematics SL TZ2 M10, questions 8 to 10).
+  - "… months of operation. [6 marks]" on the text's own line lost the mark.
+- **Refused with a message (`numberFault`), seven question papers of the 1,035:**
+  History route 1 P1 M10 (English, Spanish), N10 and M11 (Section B numbers from
+  1 again); ITGS P2 SL N11 and Mathematical studies P1 TZ2 M11 (questions on image
+  pages); Mathematical studies P2 TZ2 M11 (a question's marks fall short of its
+  printed total). An eighth, Mathematical studies P1 TZ2 M12 in Spanish, prints
+  number 12 twice.
+- **Markschemes:** Mathematics, Mathematical studies and Further mathematics use
+  the maths reader (`ib_maths_markscheme_layout` 7): "QUESTION 1", "(C2)" and
+  "[3 marks]" at a row's end, "Part A". ITGS P2's criterion mark goes to the
+  question below it, not the part before (`ib_text_markscheme_layout` 10).
+- **Checked:** all 1,035 released question papers extracted: every Mathematics,
+  Mathematical studies, Further mathematics, Business and ITGS paper adds up to
+  its paper's marks, except where the paper itself withholds content; the 29 ITGS
+  P2 booklets give 4, 6, 8, 8. About a dozen pages compared with their render.
+  All 622 released markschemes reconstructed and their labels and marks compared
+  with the paper's. 51 controls (28 other IB papers, 17 schemes, 6 Cambridge)
+  identical, keys included.
+- **Remaining:** matrices, column vectors and limits stay in pieces, as in
+  Analysis and approaches. Mathematics HL to 2014 and SL of 2010 print one total
+  for a Section A question; the scheme gives it to the last part, marked shared.
+  Literature and performance schemes to 2014 are criteria only and give no
+  entries. Mathematics P1 HL N16 scheme stops at question 9 and P3 Statistics N14
+  finds none. ITGS P1 HL N17 question 4 and N13 question 7, and Business P2 SL M12
+  question 1, differ between paper and scheme as printed. Translated markschemes,
+  scanned covers, text booklets and Music stay held.
+- **Not verified:** publication, the PDF.js provider, the text of every page.
+
 ### Compound, signed and Ohm-sign units; orbitals and species read as quantities
 
 - **Status:** fixed, awaiting review (branch `night-physics`)
