@@ -832,10 +832,16 @@ function expressionSpans(value, marks, spans, glyphs) {
       found = string.indexOf(wanted);
     const own = found >= 0 && string.indexOf(wanted, found + 1) < 0 ? flat.slice(found, found + wanted.length).map(([, glyph]) => glyph) : [];
     // A small number set as plain text is a piece of something built up (the
-    // 9 of a stacked ⁹⁄₄ beside y =).
-    const printed = Array.from(chars.slice(start, end).join("").replace(/\s/gu, "")),
-      size = Math.max(0, ...own.map((glyph) => glyph.size));
-    if (own.some((glyph, k) => glyph.size < size * 0.85 && /\d/.test(printed[k]))) continue;
+    // 9 of a stacked ⁹⁄₄ beside y =); one inside a span taken in is that
+    // span's script (the 1 of u_{n+1}).
+    const printed = [], scripted = [];
+    for (let k = start; k < end; k++) {
+      if (/\s/u.test(chars[k])) continue;
+      printed.push(chars[k]);
+      scripted.push(body.some((token) => token.span && token.start <= k && k < token.end));
+    }
+    const size = Math.max(0, ...own.map((glyph) => glyph.size));
+    if (own.some((glyph, k) => !scripted[k] && glyph.size < size * 0.85 && /\d/.test(printed[k]))) continue;
     const boxes = own.length ? own.map((glyph) => glyph.bbox)
       : [...marks.filter((mark) => mark.start >= start && mark.end <= end), ...body.filter((token) => token.span).map((token) => token.span)]
         .map((item) => item.box).filter(Boolean);

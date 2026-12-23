@@ -585,7 +585,8 @@ export const components = Object.freeze({
   // it to the expression (the t of \mathrm{G}_{X}(t) stays $t$). A Unicode
   // script on a symbol that already has one of its kind (e^{x} then ²) is
   // not read, and no formula with two superscripts or two subscripts on one
-  // symbol, or unbalanced braces, is set.
+  // symbol, or unbalanced braces, is set. A small digit inside a span taken
+  // in is that span's script, not a stacked number ($u_{n+1}=2u_{n}+1$).
   written_notation: { version: 42, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

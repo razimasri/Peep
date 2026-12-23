@@ -6696,7 +6696,8 @@ Only explicit human review approves a snapshot.
   over more, a slash, a prime, a ratio's colon, a comma before a number, a
   single upright letter (i, j, k), a word set tight against it (θfor,
   gf(x)) except after its closing bracket, or a number set small as plain
-  text (the 9 of a stacked fraction). Between two relations, terms side by
+  text (the 9 of a stacked fraction; not the script digit of a span taken
+  in, the 1 of u_{n+1}). Between two relations, terms side by
   side across a space are two statements (y ⩽ 2x     3x + 4y ⩾ 12); two
   numbers side by side across a space, or a number after a letter across
   one (5y Y 60), end the run, except groups of three digits, which each keep
