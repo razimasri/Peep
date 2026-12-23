@@ -8,15 +8,15 @@ import { hostedViewer, request, serverExportURL } from "./server-files.js";
 const $ = (id) => document.getElementById(id);
 const AREA = "peep-export";
 const number = (value) => value.toLocaleString();
-const count = (value, one, many = one + "s") => `${number(value)} ${value === 1 ? one : many}`;
-function size(bytes) {
+export const count = (value, one, many = one + "s") => `${number(value)} ${value === 1 ? one : many}`;
+export function size(bytes) {
   if (bytes < 1e6) return `${Math.max(1, Math.round(bytes / 1e3))} kB`;
   return bytes < 1e9 ? `${Math.round(bytes / 1e6)} MB` : `${(bytes / 1e9).toFixed(1)} GB`;
 }
 
-// Temporary files of exports that ended without cleaning up. One still in use
+// Temporary files (area…) of exports or merges that ended without cleaning up. One still in use
 // by another tab cannot be removed, and is left.
-async function removeTemporary(name) {
+export async function removeTemporary(area, name) {
   const root = await navigator.storage.getDirectory();
   const remove = (entry) => root.removeEntry(entry, { recursive: true }).then(() => true, (error) => error.name === "NotFoundError");
   if (name) {
@@ -24,7 +24,7 @@ async function removeTemporary(name) {
     for (let attempt = 0; attempt < 20 && !await remove(name); attempt++) await new Promise((resolve) => setTimeout(resolve, 100));
     return;
   }
-  for await (const [entry] of root.entries()) if (entry.startsWith(AREA)) await remove(entry);
+  for await (const [entry] of root.entries()) if (entry.startsWith(area)) await remove(entry);
 }
 
 export function installExportDialog(currentBank) {
@@ -124,7 +124,7 @@ export function installExportDialog(currentBank) {
     refreshControls();
     progress({ label: "Waiting for the library", value: 0 });
     try {
-      await removeTemporary();
+      await removeTemporary(AREA);
       const schema = await fetch(new URL("./question_bank.sql", import.meta.url), { cache: "no-store" });
       if (!schema.ok) throw new Error("Could not load Peep's library format.");
       const schemaText = await schema.text();
@@ -157,7 +157,7 @@ export function installExportDialog(currentBank) {
       worker?.terminate();
       // The picker made an empty file; an older one chosen for replacement is untouched.
       if (!saved && !(await target.getFile().catch(() => null))?.size) await target.remove?.().catch(() => {});
-      await removeTemporary(area).catch(() => {});
+      await removeTemporary(AREA, area).catch(() => {});
     }
   }
 

@@ -259,6 +259,8 @@ async function load(wasm) {
       return this.file?.nativeCommit ? this.file.nextCounter() : (this.changeCounter() + 1) >>> 0;
     }
     changes() { return this.file.changes(); }
+    // Bytes of changed pages held in memory so far.
+    changedBytes() { return this.file.pages.size * this.file.pageSize; }
     export() {
       if (!this.file) return sqlite.capi.sqlite3_js_db_export(this.db);
       const image = new Uint8Array(this.file.size);

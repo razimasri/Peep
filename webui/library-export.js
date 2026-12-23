@@ -3,6 +3,7 @@
 // ZIP of an ordinary library folder. Host-neutral: the browser worker
 // (library-export-worker.js) and the Hosted server (tools/hosted/export-worker.mjs)
 // supply the files. Nothing is ever copied whole and then deleted.
+import { chooseContent, chooseEvidence, copyTables, idSets, LEFT_OUT, within } from "./library-rows.js";
 import { ZipWriter, crc32 } from "./zip-writer.js";
 
 // Documents that may be shared. Everything else a chosen syllabus owns
@@ -11,18 +12,6 @@ import { ZipWriter, crc32 } from "./zip-writer.js";
 const SHARED = ["question_paper", "mark_scheme", "examiner_report", "grade_threshold", "erratum", "syllabus", "pre_release_material"];
 // Resources: inserts, transcripts and confirmed recordings only.
 const RESOURCES = ["in", "qr", "sf", "su"];
-
-// Tables that are never copied, and why. A table named neither here nor in
-// copyRows stops the export: new tables need a decision, not a default.
-const LEFT_OUT = {
-  human_correction: "Debugger corrections and page captures",
-  question_flag: "Flags and their notes",
-  question_check: "“Looks right” checks",
-  document_import_batch: "Syllabus reading files, with their reviewer and AI endpoint",
-  document_import_source: "", syllabus_node_projection: "",
-  whiskers_job: "Update failure messages",
-  library_listing: "", // Derived; Peep builds it again.
-};
 
 const quote = value => "'" + String(value).replaceAll("'", "''") + "'";
 
@@ -149,10 +138,7 @@ function copyRows(out, source, schema, selection, reference, report) {
       SELECT ${columns.map(column => changes[column] ?? `t."${column}"`)} FROM src."${name}" t WHERE ${where}`);
     return out.getRowsModified();
   }
-  const set = (name, sql) => run(`CREATE TEMP TABLE IF NOT EXISTS "${name}" (id INTEGER PRIMARY KEY); 
-    WITH chosen_(id) AS (${sql}) INSERT OR IGNORE INTO temp."${name}" SELECT id FROM chosen_ WHERE id IS NOT NULL`);
-  const within = (column, name) => `t."${column}" IN (SELECT id FROM temp."${name}")`;
-  const has = (name, sql) => present.has(name) ? sql : "SELECT NULL WHERE 0";
+  const set = idSets(out);
 
   report({ label: "Choosing papers and documents", value: 0, max: 1 });
   set("paper_", papersOf("src", selection));
@@ -161,67 +147,15 @@ function copyRows(out, source, schema, selection, reference, report) {
   const restricted = rows(out, `SELECT d.kind, count(*) FROM src.document d WHERE d.id IN (${all}) AND NOT ${shareable} GROUP BY d.kind`);
   set("question_", "SELECT id FROM src.question WHERE paper_id IN (SELECT id FROM temp.paper_)");
 
-  // The revision each question shows (as readQuestions chooses it), and the
-  // other reading the Peep / LLM switch offers. Older revisions stay behind.
-  set("revision_", `SELECT coalesce(q.active_revision_id,
-      (SELECT id FROM src.question_revision WHERE question_id = q.id AND review_state = 'approved' ORDER BY revision_number DESC LIMIT 1),
-      (SELECT id FROM src.question_revision WHERE question_id = q.id AND review_state = 'draft' ORDER BY revision_number DESC LIMIT 1))
-    FROM src.question q JOIN temp.question_ k ON k.id = q.id`);
-  set("revision_", `SELECT max(r.id) FROM temp.question_ k JOIN src.question_revision r ON r.question_id = k.id
-    JOIN src.derivation_run d ON d.id = r.derivation_run_id
-    WHERE d.producer_kind = 'ai' AND r.review_state NOT IN ('rejected','superseded') GROUP BY k.id`);
-  set("revision_", `SELECT max(r.id) FROM temp.revision_ v JOIN src.question_revision s ON s.id = v.id AND s.derivation_run_id IS NOT NULL
-    JOIN src.question_revision r ON r.question_id = s.question_id AND r.extraction_run_id IS NOT NULL AND r.derivation_run_id IS NULL
-    WHERE r.review_state NOT IN ('rejected','superseded') GROUP BY s.question_id`);
-  set("part_", "SELECT p.id FROM temp.revision_ v JOIN src.question_part p ON p.revision_id = v.id");
-  set("block_", "SELECT b.id FROM temp.part_ p JOIN src.content_block b ON b.part_id = p.id");
-  set("object_", has("native_object", "SELECT o.id FROM temp.block_ b JOIN src.native_object o ON o.block_id = b.id"));
-  set("resource_", "SELECT id FROM src.paper_resource WHERE paper_id IN (SELECT id FROM temp.paper_)");
-
-  // Mark schemes: the latest reading of each included document, and any an
-  // included part is linked to.
-  set("scheme_", `SELECT max(m.id) FROM src.mark_scheme m JOIN src.extraction_run r ON r.id = m.extraction_run_id
-      WHERE r.document_id IN (SELECT id FROM temp.document_) GROUP BY r.document_id
-    UNION SELECT m.id FROM src.mark_scheme m WHERE m.authored_revision_id IN (SELECT id FROM temp.revision_)
-    UNION SELECT e.scheme_id FROM temp.part_ p JOIN src.part_mark_entry l ON l.part_id = p.id JOIN src.mark_entry e ON e.id = l.entry_id`);
-  set("entry_", "SELECT e.id FROM temp.scheme_ s JOIN src.mark_entry e ON e.scheme_id = s.id");
-  // Runs behind that content, and each document's latest, which its status shows.
-  set("run_", `SELECT extraction_run_id FROM src.question_revision WHERE id IN (SELECT id FROM temp.revision_) AND extraction_run_id IS NOT NULL
-    UNION SELECT extraction_run_id FROM src.mark_scheme WHERE id IN (SELECT id FROM temp.scheme_) AND extraction_run_id IS NOT NULL
-    UNION SELECT max(r.id) FROM temp.document_ d JOIN src.extraction_run r ON r.document_id = d.id GROUP BY d.id`);
-  set("document_", "SELECT document_id FROM src.extraction_run WHERE id IN (SELECT id FROM temp.run_)");
-
+  chooseContent({ set, present });
   set("edition_", `SELECT pe.edition_id FROM src.paper_entry pe WHERE pe.paper_id IN (SELECT id FROM temp.paper_)
       AND pe.edition_id IN (${editionsOf("src", selection)})
     UNION SELECT e.id FROM src.syllabus_edition e WHERE e.id IN (${editionsOf("src", selection)})
       AND e.first_exam_year <= ${selection.to} AND e.last_exam_year >= ${selection.from}`);
   set("node_", "SELECT id FROM src.syllabus_node WHERE edition_id IN (SELECT id FROM temp.edition_)");
-  set("crosswalk_", "SELECT id FROM src.syllabus_crosswalk WHERE source_node_id IN (SELECT id FROM temp.node_) AND target_node_id IN (SELECT id FROM temp.node_)");
-  set("tag_", `SELECT t.id FROM temp.part_ p JOIN src.part_syllabus_tag t ON t.part_id = p.id WHERE t.node_id IN (SELECT id FROM temp.node_)
-    AND (t.crosswalk_id IS NULL OR t.crosswalk_id IN (SELECT id FROM temp.crosswalk_))`);
-  set("derivation_", `SELECT derivation_run_id FROM src.question_revision WHERE id IN (SELECT id FROM temp.revision_) AND derivation_run_id IS NOT NULL
-    UNION SELECT derivation_run_id FROM src.part_syllabus_tag WHERE id IN (SELECT id FROM temp.tag_) AND derivation_run_id IS NOT NULL
-    UNION SELECT derivation_run_id FROM src.syllabus_crosswalk WHERE id IN (SELECT id FROM temp.crosswalk_) AND derivation_run_id IS NOT NULL`);
-
+  set("newnode_", "SELECT id FROM temp.node_");
   report({ label: "Finding figures and page regions", value: 0, max: 1 });
-  set("region_", `SELECT x.region_id FROM temp.part_ k JOIN src.part_source x ON x.part_id = k.id
-    UNION SELECT x.region_id FROM temp.block_ k JOIN src.block_source x ON x.block_id = k.id
-    UNION SELECT x.source_region_id FROM temp.block_ k JOIN src.content_math x ON x.block_id = k.id
-    UNION SELECT x.source_region_id FROM temp.block_ k JOIN src.figure_component x ON x.figure_block_id = k.id
-    UNION SELECT x.source_region_id FROM temp.block_ k JOIN src.figure_replay x ON x.figure_block_id = k.id
-    UNION SELECT x.region_id FROM temp.resource_ k JOIN src.resource_source x ON x.resource_id = k.id
-    UNION SELECT x.region_id FROM temp.entry_ k JOIN src.mark_entry_source x ON x.entry_id = k.id
-    UNION SELECT source_region_id FROM src.document_cover_code WHERE document_id IN (SELECT id FROM temp.document_) AND source_region_id IS NOT NULL
-    UNION SELECT source_region_id FROM src.syllabus_node WHERE id IN (SELECT id FROM temp.node_) AND source_region_id IS NOT NULL
-    UNION SELECT evidence_region_id FROM src.syllabus_crosswalk WHERE id IN (SELECT id FROM temp.crosswalk_) AND evidence_region_id IS NOT NULL`);
-  if (present.has("native_object_source")) set("region_", "SELECT x.region_id FROM temp.object_ k JOIN src.native_object_source x ON x.object_id = k.id");
-  if (present.has("content_intent")) set("region_", "SELECT x.evidence_region_id FROM temp.part_ k JOIN src.content_intent x ON x.part_id = k.id WHERE x.evidence_region_id IS NOT NULL");
-  // A region's page belongs to a document, which must come too.
-  set("document_", "SELECT DISTINCT document_id FROM src.source_region WHERE id IN (SELECT id FROM temp.region_)");
-  set("asset_", `SELECT asset_file_id FROM src.content_block WHERE id IN (SELECT id FROM temp.block_) AND asset_file_id IS NOT NULL
-    UNION SELECT asset_file_id FROM src.figure_component WHERE figure_block_id IN (SELECT id FROM temp.block_) AND asset_file_id IS NOT NULL
-    UNION SELECT asset_file_id FROM src.figure_replay WHERE figure_block_id IN (SELECT id FROM temp.block_)`);
-  set("file_", "SELECT file_id FROM src.document WHERE id IN (SELECT id FROM temp.document_) UNION SELECT id FROM temp.asset_");
+  chooseEvidence({ set, present });
 
   const total = value(out, `SELECT (SELECT count(*) FROM temp.asset_) + (SELECT count(*) FROM temp.block_)`);
   let done = 0;
@@ -241,66 +175,14 @@ function copyRows(out, source, schema, selection, reference, report) {
   copyBatches("file_content", "file_id", "asset_", "Copying figures", 200);
   copyBatches("content_block", "id", "block_", "Copying questions", 2000);
   report({ label: "Copying answers, links and sources", value: total, max: total });
-  copy("document", within("id", "document_"));
-  // Where the file came from on this computer is not shared; its name is.
-  copy("document_occurrence", within("document_id", "document_"), { ignore: true,
-    changes: { source_path: "''", container_document_id: "NULL", member_path: "''" } });
-  copy("document_identity", `${within("document_id", "document_")} AND ${chosen(selection, "t.awarding_body", "t.syllabus_code")} AND ${years(selection, "t.exam_year")}`);
-  copy("document_page", within("document_id", "document_"));
-  copy("source_region", within("id", "region_"));
-  copy("document_cover_code", within("document_id", "document_"));
-  copy("syllabus", `t.id IN (SELECT syllabus_id FROM src.syllabus_edition WHERE id IN (SELECT id FROM temp.edition_))`);
-  copy("syllabus_edition", within("id", "edition_"), { changes: {
-    document_id: "CASE WHEN t.document_id IN (SELECT id FROM temp.document_) THEN t.document_id END",
-    source_url: "CASE WHEN t.source_url LIKE 'http%' THEN t.source_url END" } });
-  copy("syllabus_node", within("id", "node_"));
-  copy("concept", `t.id IN (SELECT concept_id FROM src.syllabus_node_concept WHERE node_id IN (SELECT id FROM temp.node_)
-    UNION SELECT concept_id FROM src.exemplar_target WHERE part_id IN (SELECT id FROM temp.part_))`);
-  copy("syllabus_node_concept", within("node_id", "node_"));
-  copy("syllabus_crosswalk", within("id", "crosswalk_"), { changes: { reviewed_by: "NULL" } });
-  copy("assessment_format", "t.id IN (SELECT assessment_format_id FROM src.paper_entry WHERE paper_id IN (SELECT id FROM temp.paper_))");
-  copy("paper", within("id", "paper_"));
-  // A cross-listed paper keeps only its entries under the chosen syllabuses.
-  copy("paper_entry", `${within("paper_id", "paper_")} AND ${within("edition_id", "edition_")}`);
-  const otherEntries = value(out, `SELECT count(*) FROM src.paper_entry t WHERE ${within("paper_id", "paper_")} AND NOT ${within("edition_id", "edition_")}`);
-  copy("paper_document", `${within("paper_id", "paper_")} AND ${within("document_id", "document_")}`);
-  copy("series_document", `${within("edition_id", "edition_")} AND ${within("document_id", "document_")} AND ${years(selection, "t.exam_year")}`);
-  copy("extraction_run", within("id", "run_"), { changes: { raw_snapshot_file_id: "NULL" } });
-  // The producer and model stay; a producer named by a server address does not.
-  copy("derivation_run", within("id", "derivation_"), { changes: { producer_ref:
-    "CASE WHEN t.producer_ref GLOB '*[.:/@]*' THEN 'removed-on-export' ELSE t.producer_ref END",
-    prompt_template_ref: "CASE WHEN t.prompt_template_ref GLOB '/*' OR t.prompt_template_ref GLOB '*:[/\\]*' THEN 'removed-on-export' ELSE t.prompt_template_ref END" } });
+  copyTables({ copy, sharing: true, only: {
+    document_identity: `${chosen(selection, "t.awarding_body", "t.syllabus_code")} AND ${years(selection, "t.exam_year")}`,
+    // A cross-listed paper keeps only its entries under the chosen syllabuses.
+    paper_entry: within("edition_id", "edition_"),
+    series_document: `${within("edition_id", "edition_")} AND ${years(selection, "t.exam_year")}` } });
   for (const [id, text] of rows(out, "SELECT id, configuration_json FROM main.derivation_run"))
     run("UPDATE main.derivation_run SET configuration_json=? WHERE id=?", [JSON.stringify(withoutEndpoints(JSON.parse(text))), id]);
-  copy("question", within("id", "question_"));
-  copy("question_revision", within("id", "revision_"));
-  copy("question_part", within("id", "part_"));
-  copy("part_source", within("part_id", "part_"));
-  copy("question_choice", within("part_id", "part_"));
-  copy("block_source", within("block_id", "block_"));
-  copy("content_math", within("block_id", "block_"));
-  copy("figure_component", within("figure_block_id", "block_"));
-  copy("figure_replay", within("figure_block_id", "block_"));
-  copy("paper_resource", within("id", "resource_"));
-  copy("resource_source", within("resource_id", "resource_"));
-  copy("part_resource", within("part_id", "part_"));
-  copy("mark_scheme", within("id", "scheme_"));
-  copy("mark_entry", within("id", "entry_"));
-  copy("mark_entry_source", within("entry_id", "entry_"));
-  copy("part_mark_entry", within("part_id", "part_"));
-  copy("mark_scheme_alignment", `${within("scheme_id", "scheme_")} AND (t.paper_id IS NULL OR ${within("paper_id", "paper_")})`);
-  copy("derivation_input", `${within("run_id", "derivation_")} AND ${within("part_id", "part_")}`);
-  // Symbol readings the exported runs looked up: without them these papers
-  // would count as outdated. When and where each was made is not shared.
-  copy("glyph_assignment", `t.key IN (SELECT g.key FROM src.extraction_run r, json_each(r.configuration_json, '$.glyph_inputs') g
-    WHERE r.id IN (SELECT id FROM temp.run_))`, { changes: { example_document_id: "NULL", example_page: "NULL", assigned_at: "'unknown'" } });
-  copy("native_object", within("id", "object_"));
-  copy("native_object_source", within("object_id", "object_"));
-  copy("native_link", within("object_id", "object_"));
-  copy("content_intent", within("part_id", "part_"));
-  copy("part_syllabus_tag", within("id", "tag_"), { changes: { reviewed_by: "NULL", rationale: "CASE WHEN t.origin <> 'manual' THEN t.rationale END" } });
-  copy("exemplar_target", within("part_id", "part_"), { changes: {
-    reference_node_id: "CASE WHEN t.reference_node_id IN (SELECT id FROM temp.node_) THEN t.reference_node_id END" } });
+  const otherEntries = value(out, `SELECT count(*) FROM src.paper_entry t WHERE ${within("paper_id", "paper_")} AND NOT ${within("edition_id", "edition_")}`);
 
   const undecided = [...new Set([...present, ...definitions("'table'").map(([name]) => name)])]
     .filter(name => !copied.has(name) && !(name in LEFT_OUT) && !name.startsWith("sqlite_"));

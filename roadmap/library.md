@@ -137,53 +137,18 @@ semantics; it is not a transparent replacement for a selected folder.
 
 ## L5: Merge libraries
 
-> Read AGENTS.md, L5 in roadmap/library.md and the partial-export contract in
-> schema/library.md. Design and build only the preview: open an exported
-> library read-only beside the current one and report what a merge would add,
-> skip and hold for a decision. Write nothing to either library. Use scratch
-> libraries.
+Built: see the [merge contract](../schema/library.md#merging-libraries). A
+merge adds what is missing and lists what it held back.
 
-Goal: add an exported library, or another whole one, to the open library. The
-[export](../schema/library.md#partial-exports) already keeps what a merge
-needs: file hashes, source keys, versions and provenance.
+> Read AGENTS.md, L5 in roadmap/library.md and the merge contract. Design a way
+> to settle the items a merge holds back, starting with a paper whose file
+> differs. Show both originals and both readings. Propose any schema change
+> before making it. Use scratch libraries.
 
-**Match by identity, never by row ID.** Both libraries number rows from 1.
+Open, and only worth doing once real merges need them:
 
-| Record | Same when |
-| --- | --- |
-| File, document | SHA-256 matches |
-| Paper | It has the same question-paper document; otherwise board, code, year, series, component, variant and language match |
-| Question | Same paper document and `source_key` |
-| Syllabus, edition, topic | Board and code; years and publication version; `node_key` |
-| Extraction run | Same document, engine, component versions and input versions |
-
-Copy parents first, keep a map from old to new IDs, and rewrite every foreign
-key through it. Also trace IDs held inside JSON. Reuse the export's table list,
-so that an undecided table stops the merge too.
-
-**Rules.**
-
-- Add what is missing. Never replace the open library's shown question, or
-  approved, corrected, flagged or annotated content.
-- Same question, different reading: keep the open library's by default and list
-  the difference. A newer version number alone does not decide it.
-- Same paper, more entries: add them. This restores the cross-listing that an
-  export of one syllabus drops.
-- Same paper identity, different file hash: a reissue or a mistake. Hold it for
-  a decision; the same goes for thresholds and reports.
-- Same printed symbol, different reading: hold it. It affects other papers.
-- Copy provenance as it is; never stamp current versions.
-- Check each figure and original against its hash. A merge may supply originals
-  the open library lacks. Refuse an archive path that leaves the folder.
-
-**Publication.** Merge in batches of whole papers through the existing guarded
-save, each valid on its own, so a merge can pause, resume and be repeated
-without adding anything twice. Hosted limits the size of one save, and its
-importer writes too. Write files before the rows that name them, and rebuild
-the stored list once at the end. Offer a backup first; undoing a merge
-otherwise needs a record of what it added, which would be a schema change to
-approve.
-
-**Order.** Preview; papers and documents the open library lacks; missing
-originals and entries for papers it has; then the screen for held differences.
-Decide first whether an exported library should record where it came from.
+- Settling held items and questions that read differently inside Peep.
+- Merging corrections, flags and checks between a person's own libraries.
+  Corrections name rows inside their JSON, which would need rewriting.
+- Undoing one merge without restoring the database copy. This needs a record of
+  what the merge added: a schema change to approve.

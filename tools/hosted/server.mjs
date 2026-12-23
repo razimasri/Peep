@@ -246,6 +246,18 @@ async function api(req, res, url) {
     else if (req.method === 'DELETE') await exports.clear();
     return json(res, exports.state(rel));
   }
+  // A copy of the library's database beside it, taken inside the write gate
+  // before a merge (webui/merge-dialog.js).
+  if (url.pathname === '/api/backup' && !req.worker && req.method === 'POST') {
+    const file = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
+    await recoverIfNeeded(file);
+    const { bavail, bsize } = await fs.statfs(dirname(file));
+    if (bavail * bsize < (await fs.stat(file)).size + 2 ** 30) throw fail(507, 'The server has no room for a copy of this library’s database.');
+    const name = `bank before merge ${new Date().toISOString().slice(0, 19).replace('T', ' ').replaceAll(':', '-')}.sqlite`, target = join(dirname(file), name);
+    try { await fs.copyFile(file, target, constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL); }
+    catch (error) { if (error.code !== 'EEXIST') await fs.unlink(target).catch(() => {}); throw error; }
+    return json(res, { name });
+  }
   if (url.pathname === '/api/jobs' && !req.worker) {
     if (req.method === 'POST') {
       const { action, paused, priority, sha256, recordings } = JSON.parse((await body(req,256 * 1024)).toString());

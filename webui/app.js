@@ -28,6 +28,7 @@ import { currentRun, installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
 import { installSyllabusDialog } from "./syllabus-dialog.js";
 import { installExportDialog } from "./export-dialog.js";
+import { installMergeDialog } from "./merge-dialog.js";
 import { createSuko } from "./suko-tutor.js";
 import { createDock, pruneLayout, sameShape } from "./dock.js";
 import { developerMode } from "./development-engine.js";
@@ -2286,6 +2287,10 @@ installLlmSettings();
 installHostedUpdate();
 installSyllabusDialog(() => saved, () => catalogue?.refresh());
 installExportDialog(() => saved);
+installMergeDialog(() => saved, async () => {
+  await publishChange();
+  if (!$("sources").hidden) renderSources(true);
+});
 // Maintenance yields to imports, but takes one turn after every few imported documents.
 const MAINTENANCE_TURN = 5;
 let maintenanceTurnAt = 0;
@@ -2331,6 +2336,7 @@ manageSavedBank({
     document.querySelectorAll("[data-import]").forEach((control) => { control.hidden = !bank.id; });
     $("add-syllabus").hidden = !bank.handle;
     $("export-library").hidden = !bank.handle;
+    $("merge-library").hidden = !bank.dbHandle;
     rebuildBank();
     if (bank.storageIssue) notify(bank.storageIssue);
   },

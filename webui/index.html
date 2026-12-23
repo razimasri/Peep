@@ -204,6 +204,7 @@
             <button type="button" id="add-pdfs">Find missing originals</button>
             <button type="button" id="add-syllabus">Add a syllabus reading…</button>
             <button type="button" id="export-library">Export part of this library…</button>
+            <button type="button" id="merge-library">Merge another library into this one…</button>
           </div>
           <section id="catalogue-syllabi" class="catalogue-syllabi" aria-label="Saved syllabus readings" hidden></section>
           <p class="empty-state" id="catalogue-empty">Imported and linked source documents appear here.</p>
@@ -456,6 +457,23 @@
         </ul>
         <p class="muted">Symbol readings you confirmed are included where the exported papers use them.</p>
       </details>
+    </div>
+  </dialog>
+
+  <dialog id="merge-dialog" aria-labelledby="merge-title">
+    <header class="panel-header"><h2 id="merge-title">Merge another library into this one</h2><div class="actions"><button type="button" class="primary" id="merge-start" disabled>Merge</button><button type="button" id="merge-cancel" hidden>Cancel</button><button type="button" data-close-dialog>Close</button></div></header>
+    <div class="dialog-body export-form">
+      <p class="muted">Adds the papers, questions, answers and documents this library does not have. Nothing already here is replaced or removed, and the other library is not changed.</p>
+      <div class="actions"><button type="button" id="merge-zip">Choose an exported ZIP…</button><button type="button" id="merge-folder">Choose a library folder…</button><input id="merge-file" type="file" accept=".zip,application/zip" hidden></div>
+      <div id="merge-summary"></div>
+      <fieldset id="merge-options" hidden>
+        <legend>Before merging</legend>
+        <label class="check"><input id="merge-backup" type="checkbox" checked> <span id="merge-backup-label"></span></label>
+        <label class="check"><input id="merge-originals" type="checkbox"> <span id="merge-originals-label"></span></label>
+      </fieldset>
+      <progress id="merge-progress" aria-label="Merge progress" hidden></progress>
+      <p id="merge-status" role="status"></p>
+      <div id="merge-result"></div>
     </div>
   </dialog>
 

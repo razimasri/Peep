@@ -402,11 +402,23 @@ by checksum. To import again, reopen the folder and grant write permission.
 **Export part of this library…** in the Catalogue saves chosen syllabuses, and
 optionally a range of exam years, as a ZIP of an ordinary library folder, with
 or without the originals. `export-dialog.js` owns the dialog, `library-export.js`
-chooses and copies the rows, and `zip-writer.js` streams the ZIP. In Web,
+copies the rows chosen by `library-rows.js`, and `zip-writer.js` streams the ZIP. In Web,
 `library-export-worker.js` works in browser-private storage and needs Chrome or
 Edge. In Hosted, `tools/hosted/exporter.mjs` copies the database between saves
 and offers a download. What is copied and left out is in the
 [export contract](../schema/library.md#partial-exports).
+
+### Merge another library
+
+**Merge another library into this one…** in the Catalogue takes an exported ZIP
+or a library folder (in Hosted, a folder on the server), shows what it would
+add, then adds it. `merge-dialog.js` owns the dialog, the files and the saves;
+`library-merge-worker.js` runs `library-merge.js`, which compares the libraries
+and prepares each save; `zip-reader.js` reads the ZIP in place. Hosted imports
+pause meanwhile. By default a copy of the database is kept beside it first
+(`bank before merge ….sqlite`): to undo a merge, close Peep and put that copy
+back as `bank.sqlite`. The rules are in the
+[merge contract](../schema/library.md#merging-libraries).
 
 ### The stored list
 

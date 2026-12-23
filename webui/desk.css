@@ -828,8 +828,8 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 .export-years { display: flex; flex-wrap: wrap; gap: .75rem; }
 .export-years label { display: grid; gap: .2rem; }
 .export-years input { width: 8rem; }
-#export-progress { width: 100%; }
-:is(#export-summary, #export-status, #export-result):empty { display: none; }
+:is(#export-progress, #merge-progress) { width: 100%; }
+:is(#export-summary, #export-status, #export-result, #merge-summary, #merge-status, #merge-result):empty { display: none; }
 .syllabus-ai { display: grid; gap: .45rem; border: 1px solid var(--line); padding: .6rem .75rem; margin: 0; }
 .syllabus-ai p { margin: 0; }
 .syllabus-endpoint-form { display: grid; gap: .45rem; }
