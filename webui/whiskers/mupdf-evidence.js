@@ -446,9 +446,9 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
       if (run.font === id)
         for (const glyph of run.glyphs) {
           const text = identities.get(id + ":" + glyph.gid)?.text ?? glyph.text ?? "";
-          // An upright Z or z leans by its diagonal, and the Greek of a
-          // converted Symbol font by design: left undecided.
-          if (glyph.gid > 0 && /^\p{L}$/u.test(text) && !/^[Zz]$/.test(text) &&
+          // The Greek of a converted Symbol font leans by design: left
+          // undecided.
+          if (glyph.gid > 0 && /^\p{L}$/u.test(text) &&
               (merged.has(id) || /^[A-Za-z]$/.test(text)))
             letters.set(glyph.gid, text);
         }
@@ -456,7 +456,9 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
     const { readers } = readersFor(id, letters.keys());
     if (readers.length !== 1 || !readers[0].italic) continue;
     for (const [gid, text] of letters) {
-      if (readers[0].italic(gid, /^[CcOoeSsε]$/u.test(text))) italic.add(id + ":" + gid);
+      const shape = /^[CcOoeSsε]$/u.test(text) ? "round" : /^[xX]$/.test(text) ? "crossed"
+        : /^[zZ]$/.test(text) ? "zigzag" : text === "y" ? "tailed" : null;
+      if (readers[0].italic(gid, shape)) italic.add(id + ":" + gid);
     }
   }
   return { identities, italic };
@@ -665,6 +667,21 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
           if (own.map((char) => char.c).join("") !== span.text) continue;
           span.text = sorted.map((char) => char.c).join("");
           own.map((char) => chars.indexOf(char)).forEach((slot, index) => (chars[slot] = sorted[index]));
+        }
+        // Spans of one font and size are split only by a leaning letter
+        // (above); drawn out of reading order (an italic x after the ")" to
+        // its right) and side by side, they read left to right as one would.
+        if (line.spans.length > 1 && !hasRightToLeft(line.spans.map((span) => span.text).join("")) &&
+            line.spans.every((span) => span.font_id === line.spans[0].font_id && span.size === line.spans[0].size)) {
+          const sorted = [...line.spans].sort((a, b) => a.bbox[0] - b.bbox[0]);
+          if (sorted.some((span, index) => span !== line.spans[index]) &&
+              sorted.every((span, index) => !index || sorted[index - 1].bbox[2] <= span.bbox[0] + 0.5)) {
+            const own = new Map(line.spans.map((span) => [span, chars.filter((char) => owner.get(char) === span)]));
+            if (line.spans.reduce((count, span) => count + own.get(span).length, 0) === chars.length) {
+              line.spans = sorted;
+              chars.splice(0, chars.length, ...sorted.flatMap((span) => own.get(span)));
+            }
+          }
         }
         line.text = line.spans
           .map((span) => span.text)

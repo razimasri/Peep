@@ -836,7 +836,11 @@ function reactionLatex(line) {
       flags & 16 && /^[A-Za-z]$/.test(text.trim())
         ? text.replace(/[A-Za-z]/, (letter) => "$\\mathbf{" + letter + "}$")
         : flags & 2 && /^\p{L}+$/u.test(text.trim()) &&
-      !(text === text.trimStart() && /\p{L}$/u.test(fragments[index - 1]?.[0] ?? ""))
+      !(text === text.trimStart() && /\p{L}$/u.test(fragments[index - 1]?.[0] ?? "")) &&
+      // An element symbol set in italic is the element (iodine's serif I),
+      // and a letter in brackets the state symbol, (l).
+      !isElement(text.trim()) &&
+      !(/^(?:s|l|g|aq)$/.test(text.trim()) && /\($/.test(fragments[index - 1]?.[0] ?? "") && /^\)/.test(fragments[index + 1]?.[0] ?? ""))
         ? text.replace(/[A-Za-z]+/g, (word) => "$\\mathit{" + word + "}$")
         // Spaces at an operator stay: "P4O10 + …", not the ion "P4O10+".
         : (/^\s/.test(text) && (operator.test(text.trim()[0]) || operator.test((fragments[index - 1]?.[0] ?? "").trim().at(-1))) ? " " : "") +
@@ -844,6 +848,8 @@ function reactionLatex(line) {
           (/\s$/.test(text) && (operator.test(text.trim().at(-1)) || operator.test((fragments[index + 1]?.[0] ?? "").trim()[0])) ? " " : ""),
     )
     .join("")
+    // A charge's number and sign drawn in two fonts are one charge (Mn²⁺).
+    .replace(/\^\{(\d+)\}\^\{([+-])\}/g, "^{$1$2}")
     .replace(/\s+/g, " ")
     .trim() + "}";
 }
@@ -1376,8 +1382,14 @@ export function mcqExpressions(layout, lines, raw, paths) {
       // A line that is wholly an equation of charged species and electrons,
       // without subscripts: Al⁺(g) → Al³⁺(g) + 2e⁻.
       chemicalEquation(text)?.text === text.trim()
-    )
-      matches.push([0, Array.from(text).length, reactionLatex(line)]);
+    ) {
+      // A label before the equation ("Step 3:", "vanadium:") stays text.
+      const equation = chemicalEquation(text),
+        label = equation ? Array.from(text).slice(0, equation.start).join("") : "";
+      if (equation && /^\S[^→]*:\s*$/u.test(label))
+        matches.push([equation.start, equation.start + Array.from(equation.text).length, "\\ce{" + mhchemSource(equation.text) + "}"]);
+      else matches.push([0, Array.from(text).length, reactionLatex(line)]);
+    }
     else if (
       chemicalOptions &&
       block.choice &&

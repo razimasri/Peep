@@ -54,7 +54,16 @@ export const components = Object.freeze({
   // of its own flagged italic. Every engine test of italic glyphs and spans
   // reads text-styles.js isItalic. A traced glyph is found a thousandth away
   // from its text origin (MuPDF rounds the two apart); a third merged-font λ.
-  glyphs: { version: 17, dependencies: [] },
+  // glyphs 18: a filled path whose subpaths stand apart, each a reviewed
+  // shape, is several glyphs (a "−" and a "×" painted as one path); drawn
+  // glyphs with printed text between them fill separate gaps of their line,
+  // and only the line's last drawing takes a space after it; a drawing splits
+  // a span when its characters' middles lie either side (their boxes may
+  // reach under it). Merged-font outlines read as ′ and the ratio colon; a
+  // thinner drawn exponent minus. glyphs 19: an outline's x, X, z, Z or y is italic when
+  // its top tenth lies right of its foot (glyph-identity.js outlineItalic):
+  // merged-font variables x, y, z.
+  glyphs: { version: 19, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -82,12 +91,23 @@ export const components = Object.freeze({
   // only a script drawn before its base moves. Space glyphs drawn over one
   // another, or together no wider than a normal space (0.3 em), are one
   // space (singleSpaces).
-  // page_text 18 (bidi.js ligatureTails; 17 is another branch's): on a line
+  // page_text 17: a line joined by page text never begins like a part label
+  // ("(x)" from the "( )" and "x" of f(x)) unless one of its lines did or
+  // words follow the label ("(t) of X").
+  // page_text 18: a line that begins with the script of another line's last
+  // full-size glyph, or with a script following or set under that glyph's
+  // own script, continues it on its baseline, prose lines included (E⦵ and
+  // a lowered "cell", ΔH⦵ and "f", HCO₃ and "⁻ (aq)"); a raised and a
+  // lowered script with no base before them stay a case fraction.
+  // page_text 19: spans of one font and size, split only by a leaning
+  // letter and drawn out of reading order side by side, read left to right
+  // (an italic x painted after the ")" to its right: "x)", not ")x").
+  // page_text 20 (bidi.js ligatureTails): on a line
   // with right-to-left letters, the letters one ligature glyph stands for keep
   // their order ("الأقل", read "األقل" before; Urdu کے, Kurdish ڵا), and a vowel
   // sign MuPDF lists on the line before goes to the letter it is drawn on. Lines
   // without such letters are read as before.
-  page_text: { version: 18, dependencies: ["glyphs"] },
+  page_text: { version: 20, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -143,7 +163,10 @@ export const components = Object.freeze({
   // just above and below it is a stacked heading's or fraction's bar, not a
   // picture, so the grid stays a choice or stem table; a heading printed as
   // quantity over a bar over unit reads "quantity\n/ unit" (IGCSE).
-  mcq_layout: { version: 34, dependencies: ["page_text", "classification"] },
+  // mcq_layout 35 / written_layout 47 (paragraphs.js): a span in a
+  // Monotype font (SymbolMonotype) is not fixed pitch, so a wrapped line
+  // holding one still joins its paragraph.
+  mcq_layout: { version: 35, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -232,7 +255,21 @@ export const components = Object.freeze({
   // lies between them, and a formula beside a tall drawn upright nothing read
   // is refused. A display block's box leaves out its label (written-layout.js
   // takes `textBox`), so a wrapped paragraph's next line joins it.
-  written_layout: { version: 44, dependencies: ["page_text", "classification"] },
+  // written_layout 45 (written-display.js): a case fraction (small digits
+  // over small digits at one x, not set against a letter, digit or bracket)
+  // is \frac inside a formula (λ ≠ −\frac{3}{2}, \frac{1}{6}n(n+1)); a row
+  // holding one outside its formulas ("is ½") stays with the text route,
+  // which joins it as \frac. Its digits are never written as scripts.
+  // written_layout 46 (written-display.js): a display row reads a prime
+  // after a letter or bracket (p′(−1) as p'(-1)) and a colon set alone
+  // between two terms as a ratio's (AP : PB = 1 : 3).
+  // written_layout 47: as mcq_layout 35 (paragraphs.js, Monotype).
+  // written_layout 48 (written-display.js): a charge set as a run of its own
+  // touches its formula in a reaction (SO₄²⁻), so a half-equation with e⁻ is
+  // one \ce display (chemistry.js); a bold letter in a formula is \mathbf
+  // (r = −5j + λ(5i + 2k)); a small raised ring after a number is a degree
+  // sign whatever its code (the ring operator of older x-font papers, 0◦).
+  written_layout: { version: 48, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -360,8 +397,31 @@ export const components = Object.freeze({
   // \pu{8 m s-1} (not per millisecond) and "kmh⁻¹" \pu{1.25 km h-1}; a run
   // that is one unit ("mm⁻¹") stays one. Answer units, table headings and
   // axis units that read through unitOnly follow the same rule.
-  mcq_notation: { version: 34, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 27, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 28 (inline-math.js italicVariables): a lone italic
+  // letter in brackets against an italic word is a label ("Answer(a)"), one
+  // joined to a word by an apostrophe or prime is part of it ("Examiner′s"),
+  // and one after a currency sign stays text ("$x"), so no formula
+  // delimiter is set against the sign.
+  // mcq_notation 35 / written_notation 29 (inline-math.js, scripts.js,
+  // chemistry.js, mcq-math.js): a lone italic letter joined by a sign to a
+  // number, or to a function name or a letter tight before its bracket, is
+  // part of an expression and stays plain like its siblings ((3a + 2) cm,
+  // sin(x − 30°), f(k + 1)); a lone italic a or I before "and"/"or" is a
+  // variable. A lowered label after or under a standard-state sign is its
+  // subscript (E^{\ominus}_{\text{cell}}), also across a padding space before
+  // the sign (ΔH ⦵c). A metal with a bracketed ligand in square brackets is
+  // a neutral complex (\ce{[Pt(NH3)2Cl2]}), and spaces between the parts of
+  // a complex are padding (\ce{[Cr(H2O)4Cl2]^{+}}). A charge's number and
+  // sign drawn in two fonts are one charge in a reaction line (Mn^{2+}); an
+  // element symbol set in italic and the letter of a state symbol stay
+  // upright there, and a label before an equation ("Step II:") stays text.
+  // mcq_notation 36 / written_notation 30 (chemistry.js, both routes): an
+  // electron (e⁻, 2e⁻) joins an equation's chain, so a half-equation is one
+  // \ce span, never chemistry alone. written_notation 30 (inline-math.js): a
+  // raised number on a bold capital is a matrix power (\mathbf{A}^{2}), and a
+  // lone bold letter in text that is not bold is not a unit (no \pu{A2}).
+  mcq_notation: { version: 36, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 30, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

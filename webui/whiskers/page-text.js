@@ -212,6 +212,8 @@ const blank = (c) => !c.trim();
 const prose = (text) =>
   (text.match(/\p{Ll}{3,}/gu) ?? []).some((word) => !/^(?:sin|cos|tan|sec|csc|cot|cosec|sinh|cosh|tanh|log|exp|lim|max|min|arg|det)$/.test(word));
 const width = (g) => g.x1 - g.x0;
+// The start of a part label as the written layout reads it (written-layout.js partPattern).
+const partLabel = /^\s*\(([a-z]|[ivx]{2,4}|\d{1,2})\)/;
 
 // A line's characters one to one with its spans' text. A blank at either
 // end that the text leaves out (a stepped line's cut, splitSteppedSpans)
@@ -637,20 +639,34 @@ export function joinInterleavedLines(lines, raw) {
     // A row takes a line or row on its baseline whose nearer end lies within
     // half an em of its own, scripts included; neither may hold prose, unless
     // the line begins with the script of the row's last glyph (MuPDF ends
-    // "from 8 ms" of "8 m s⁻¹" before the "⁻¹ to" that follows it).
+    // "from 8 ms" of "8 m s⁻¹" before the "⁻¹ to" that follows it). That
+    // script may also follow or sit under the script of the row's last
+    // full-size glyph: a lowered "cell" or "f" after the raised ⦵ of E⦵ or
+    // ΔH⦵ starts a line of its own, prose rows included. A raised and a
+    // lowered script with no base before them, digits stacked over digits,
+    // or a script with a third line's small glyph over or under it are a
+    // case fraction (¹₃π, −³₂π, x^{5/2}).
     const scriptLed = (row, line) => {
       const last = row.ink.reduce((a, g) => (g.x1 > a.x1 ? g : a)),
         first = line.ink.reduce((a, g) => (g.x0 < a.x0 ? g : a)),
-        offset = Math.abs(first.y - row.baseline) / row.full,
-        start = (first.x0 - last.x1) / row.full;
-      return (
-        last.size >= 0.85 * row.full &&
-        first.size < 0.85 * row.full &&
-        offset >= 0.12 &&
-        offset <= 0.65 &&
-        start >= -0.05 &&
-        start <= 0.15
-      );
+        offset = (g) => Math.abs(g.y - row.baseline) / row.full,
+        start = (first.x0 - last.x1) / row.full,
+        script = (g) => g.size < 0.85 * row.full && offset(g) >= 0.12 && offset(g) <= 0.65;
+      if (!script(first) || start > 0.15) return false;
+      // A script with another small glyph stacked over or under it, from a
+      // third line, is a case fraction's part (the 2 of x^{5/2}).
+      const own = new Set([...row.ink, ...line.ink]);
+      if (small.some((g) => !own.has(g) && g.size < 0.85 * row.full &&
+          Math.min(g.x1, first.x1) - Math.max(g.x0, first.x0) > 0.5 * Math.min(width(g), width(first)) &&
+          Math.abs(g.y - first.y) > 0.3 * row.full && Math.abs(g.y - first.y) < 1.2 * row.full))
+        return false;
+      if (last.size >= 0.85 * row.full) return start >= -0.05;
+      const base = row.ink.filter((g) => g.size >= 0.85 * row.full && g.x1 <= last.x0 + 0.05 * row.full)
+        .reduce((a, g) => (!a || g.x1 > a.x1 ? g : a), null);
+      // Digits stacked over digits are a case fraction too (−³₂π).
+      const digit = (g) => /\d/.test(g.decoded ?? g.char.c);
+      return script(last) && first.x0 >= last.x0 - 0.05 * row.full && Boolean(base) && !(digit(last) && digit(first)) &&
+        last.x0 - base.x1 <= 0.15 * row.full && row.ink.every((g) => g.x1 <= base.x1 + 0.01 || script(g));
     };
     const continueRows = () => {
       let any = false;
@@ -658,14 +674,14 @@ export function joinInterleavedLines(lines, raw) {
         changed = false;
         const { roots, parts, combined } = components();
         for (const a of roots) {
-          if (!seeded(a)) continue;
           for (const b of roots) {
             if (a === b || find(a) === find(b)) continue;
             const [p, q] = [combined.get(a), combined.get(b)];
             if (!near(p, q, 0.15)) continue;
             const gap = gapBetween(p, q);
             if (gap == null || gap > 0.5 || collide(p, q) || p.barred || q.barred) continue;
-            if (!scriptLed(p, q) && (gap < -0.03 || p.prose || q.prose)) continue;
+            const led = scriptLed(p, q);
+            if (!led && (!seeded(a) || gap < -0.03 || p.prose || q.prose)) continue;
             join(a, b);
             changed = any = true;
           }
@@ -709,6 +725,12 @@ export function joinInterleavedLines(lines, raw) {
     }
     const built = rebuild(parts, ordered, union);
     if (!built) continue;
+    // A joined line never begins like a part label ("( )" and "x" of f(x)
+    // read "(x)") unless one of its lines did or words follow it ("(t) of X"):
+    // the layout would take it as one.
+    const label = partLabel.exec(built.line.text);
+    if (label && !/\p{Ll}{2}/u.test(built.line.text.slice(label[0].length)) && !parts.some((info) => partLabel.test(info.line.text)))
+      continue;
     indices.forEach((index, n) => replaced.set(index, n ? null : built));
   }
   if (!replaced.size) return lines;

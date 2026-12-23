@@ -418,11 +418,25 @@ export function outlineFingerprint(outline) {
 // A round letter (C, e, o, s) has no stems, and even its italic keeps
 // vertical tangents at its sides; its whole contour leans instead: x varies
 // with y by 0.08 or more (length-weighted regression), against ±0.03 upright.
-export function outlineItalic({ ends, points }, round = false) {
+// A crossed letter (x, X) has diagonals that cancel, an upright Z or z leans
+// by its diagonal ("zigzag": its edges never tell), and a y's tail reaches
+// left at its foot. Their whole outline leans instead: its top tenth starts
+// and ends 0.1 of its height or more right of its bottom tenth (only starts,
+// for a y), against at most 0.11 and 0.04 upright.
+// shape: "round", "crossed", "zigzag" or "tailed".
+export function outlineItalic({ ends, points }, shape = null) {
   const ys = points.map((point) => point[1]),
-    height = Math.max(...ys) - Math.min(...ys);
+    low = Math.min(...ys),
+    height = Math.max(...ys) - low;
   if (!(height > 0)) return null;
-  if (round) {
+  if (shape === "crossed" || shape === "zigzag" || shape === "tailed") {
+    const band = (top) => points.filter(([, y]) => (top ? y >= low + height * 0.9 : y <= low + height * 0.1)).map(([x]) => x),
+      head = band(true), foot = band(false);
+    if (Math.min(...head) - Math.min(...foot) >= height * 0.1 &&
+        (shape === "tailed" || Math.max(...head) - Math.max(...foot) >= height * 0.1)) return true;
+    if (shape === "zigzag") return null;
+  }
+  if (shape === "round") {
     const pieces = [];
     let start = 0;
     for (const end of ends) {
@@ -531,12 +545,12 @@ export function fontProgram({ kind, bytes, symbolic }) {
   }
   return {
     // Whether a glyph's outline is drawn italic (outlineItalic), or null.
-    italic(gid, round = false) {
+    italic(gid, shape = null) {
       let outline = null;
       try {
         outline = kind === "truetype" ? trueTypeOutline(bytes, tables, gid) : charstrings?.(gid) ?? null;
       } catch {}
-      return outline && !outline.empty ? outlineItalic(outline, round) : null;
+      return outline && !outline.empty ? outlineItalic(outline, shape) : null;
     },
     // font: the font name without its subset prefix, for glyph-name keys.
     // assignments: confirmed human readings by key (see assignmentKey).
@@ -718,10 +732,13 @@ function pairedArrows(paths) {
 function splitAround(line, chars, [left, , right]) {
   line.spans = line.spans.flatMap((span) => {
     if (span.decoded_text != null || !(span.bbox[0] < left && right < span.bbox[2])) return [span];
-    const own = chars.filter((char) => char.origin[0] >= span.bbox[0] - 0.1 && char.origin[0] <= span.bbox[2] + 0.1);
+    // A blank starting where the span ends is the next span's.
+    const own = chars.filter((char) => char.origin[0] >= span.bbox[0] - 0.1 && char.origin[0] < span.bbox[2] - 0.05);
     if (own.map((char) => char.c).join("") !== span.text) return [span];
-    const before = own.findLastIndex((char) => char.c.trim() && char.bbox[2] <= left + 0.5),
-      after = own.findIndex((char) => char.c.trim() && char.bbox[0] >= right - 0.5);
+    // A character box may reach under the drawing: its middle tells the side.
+    const middle = (char) => (char.bbox[0] + char.bbox[2]) / 2,
+      before = own.findLastIndex((char) => char.c.trim() && (char.bbox[2] <= left + 0.5 || middle(char) < left)),
+      after = own.findIndex((char) => char.c.trim() && (char.bbox[0] >= right - 0.5 || middle(char) > right));
     if (before < 0 || after < 0 || own.slice(before + 1, after).some((char) => char.c.trim())) return [span];
     const part = (list) => ({
       ...span,
@@ -731,6 +748,41 @@ function splitAround(line, chars, [left, , right]) {
     });
     return [part(own.slice(0, before + 1)), part(own.slice(after))];
   });
+}
+
+// A filled path whose subpaths stand apart across the page, each group a
+// reviewed glyph shape (a "−" and a "×" painted as one path in an equation),
+// is those glyphs; otherwise null. Subpaths overlapping across, or nearer
+// than a fifth of their height, are one glyph ("=", "÷", "Δ").
+async function separateGlyphs(path) {
+  if (path.paint !== "fill" || path.stroke) return null;
+  const groups = [];
+  for (const segment of path.segments) {
+    if (segment[0] === "M" || !groups.length) groups.push({ segments: [] });
+    groups.at(-1).segments.push(segment);
+  }
+  if (groups.length < 2) return null;
+  for (const group of groups) {
+    const points = group.segments.flatMap(([, ...values]) =>
+      values.flatMap((value, i) => (i % 2 ? [] : [transformPoint([value, values[i + 1]], path.matrix ?? [1, 0, 0, 1, 0, 0])])));
+    group.bbox = [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])),
+      Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))];
+  }
+  groups.sort((a, b) => a.bbox[0] - b.bbox[0]);
+  const glyphs = [];
+  for (const group of groups) {
+    const last = glyphs.at(-1);
+    if (last && group.bbox[0] - last.bbox[2] < (last.bbox[3] - last.bbox[1]) * 0.2) {
+      last.segments.push(...group.segments);
+      last.bbox = union([last.bbox, group.bbox]);
+    } else glyphs.push({ ...group });
+  }
+  if (glyphs.length < 2) return null;
+  for (const glyph of glyphs) {
+    glyph.key = "path:" + (await pathFingerprint({ ...path, segments: glyph.segments }));
+    if (!outlines[glyph.key]) return null;
+  }
+  return glyphs;
 }
 
 // Text drawn as filled outlines (an equation object converted to curves)
@@ -745,10 +797,15 @@ export async function readDrawnGlyphs(evidence) {
     pairedParts = new Set(paired.flatMap((arrow) => arrow.parts));
   const candidates = [
     ...paired.map(({ text, bbox, paints }) => ({ arrow: text, bbox, paints, between: true })),
-    ...evidence.paths
-      .filter((path) => path.segments?.length && !pairedParts.has(path))
-      .map((path) => ({ path, arrow: path.paint === "stroke" ? drawnArrow(path) : null, bbox: path.bbox, paints: [path.seqno] })),
   ];
+  for (const path of evidence.paths) {
+    if (!path.segments?.length || pairedParts.has(path)) continue;
+    const separate = await separateGlyphs(path);
+    if (separate)
+      for (const { segments, bbox } of separate)
+        candidates.push({ path: { ...path, segments, bbox }, arrow: null, bbox, paints: [path.seqno] });
+    else candidates.push({ path, arrow: path.paint === "stroke" ? drawnArrow(path) : null, bbox: path.bbox, paints: [path.seqno] });
+  }
   for (const { path, arrow, bbox, paints, between } of candidates) {
     if (!arrow && (path.paint !== "fill" || path.stroke)) continue;
     const [x0, y0, x1, y1] = bbox;
@@ -790,67 +847,78 @@ export async function readDrawnGlyphs(evidence) {
   }
   // Read shapes are text, not drawings: figures, tables and rules never see them.
   const read = new Set();
-  for (const [key, glyphs] of found) {
-    for (const { bbox } of glyphs) splitAround(evidence.pageText.lines[key], evidence.pageText.raw[key], bbox);
+  for (const [key, all] of found) {
+    for (const { bbox } of all) splitAround(evidence.pageText.lines[key], evidence.pageText.raw[key], bbox);
     // An unread part overlapping a read glyph (the bar through ⦵) is its own.
     for (const part of loose.get(key) ?? []) {
-      const glyph = glyphs.find(({ bbox }) =>
+      const glyph = all.find(({ bbox }) =>
         bbox[0] < part.bbox[2] && bbox[2] > part.bbox[0] && bbox[1] < part.bbox[3] && bbox[3] > part.bbox[1]);
       if (glyph) glyph.paints.push(...part.paints);
     }
-    for (const glyph of glyphs) glyph.paints.forEach((seqno) => read.add(seqno));
-    const line = evidence.pageText.lines[key],
-      main = line.spans.reduce((a, b) => (b.size > a.size && b.text.trim() ? b : a)),
-      script = Math.min(...line.spans.map((span) => span.size).filter((size) => size < main.size * 0.85), main.size * 0.64),
-      left = Math.min(...glyphs.map((glyph) => glyph.bbox[0])),
-      right = Math.max(...glyphs.map((glyph) => glyph.bbox[2])),
-      ink = line.spans.filter((span) => span.text.trim()),
-      // The gap between the nearest printed text on either side.
-      from = Math.max(left - main.size, ...ink.map((span) => span.bbox[2]).filter((x) => x <= left + 0.5)),
-      to = Math.min(right + main.size, ...ink.map((span) => span.bbox[0]).filter((x) => x >= right - 0.5)),
-      covered = (box) => box[0] < to - 0.1 && box[2] > from + 0.1;
-    glyphs.sort((a, b) => a.bbox[0] - b.bbox[0]);
-    const spans = [], chars = [];
-    for (const { text, bbox, paints } of glyphs) {
-      // Letter-height shapes sit on the line's baseline; smaller ones are scripts.
-      // Arrows and bonds are flat but sit on the line, never as scripts; so do
-      // + − × centred on the line's maths axis (a quarter of an em above its
-      // baseline; 0.21-0.26 em measured in Arial), while a raised or lowered
-      // one (0.6 em in "10⁻³") is a script's sign.
-      const axis = Math.abs((bbox[1] + bbox[3]) / 2 - (main.origin[1] - main.size * 0.25)) <= main.size * 0.15;
-      const size = bbox[3] - bbox[1] >= main.size * 0.55 || /^[→←⇌⇋=≡]$/.test(text) || (axis && /^[+−×]$/.test(text)) ? main.size : script,
-        origin = [bbox[0], size === main.size ? main.origin[1] : bbox[3]],
-        last = spans.at(-1);
-      // Shown as text, these paints leave any figure that captures them.
-      chars.push({ c: text, origin, bbox: [...bbox], font: "drawn outline", size, paints });
-      if (last && last.size === size && Math.abs(last.origin[1] - origin[1]) < size * 0.12) {
-        last.text += text;
-        last.bbox = [last.bbox[0], Math.min(last.bbox[1], bbox[1]), bbox[2], Math.max(last.bbox[3], bbox[3])];
-      } else
-        spans.push({ text, font: "drawn outline", font_id: "drawn", flags: 0, size, origin, bbox: [...bbox], drawn: true });
+    for (const glyph of all) glyph.paints.forEach((seqno) => read.add(seqno));
+    // Shapes with printed text between them fill separate gaps ("−50.0 ×").
+    all.sort((a, b) => a.bbox[0] - b.bbox[0]);
+    const groups = [];
+    for (const glyph of all) {
+      const last = groups.at(-1)?.at(-1);
+      if (last && !evidence.pageText.lines[key].spans.some((span) => span.text.trim() &&
+          span.bbox[0] >= last.bbox[2] - 0.5 && span.bbox[2] <= glyph.bbox[0] + 0.5)) groups.at(-1).push(glyph);
+      else groups.push([glyph]);
     }
-    // Padding spaces under the drawing are the placeholder, not text.
-    const kept = [];
-    for (const span of line.spans) {
-      if (!span.text.trim() && covered(span.bbox)) continue;
-      if (covered(span.bbox) && /\s{2,}$/.test(span.text)) span.text = span.text.trimEnd() + " ";
-      kept.push(span);
+    for (const glyphs of groups) {
+      const line = evidence.pageText.lines[key],
+        main = line.spans.reduce((a, b) => (b.size > a.size && b.text.trim() ? b : a)),
+        script = Math.min(...line.spans.map((span) => span.size).filter((size) => size < main.size * 0.85), main.size * 0.64),
+        left = Math.min(...glyphs.map((glyph) => glyph.bbox[0])),
+        right = Math.max(...glyphs.map((glyph) => glyph.bbox[2])),
+        ink = line.spans.filter((span) => span.text.trim()),
+        // The gap between the nearest printed text on either side.
+        from = Math.max(left - main.size, ...ink.map((span) => span.bbox[2]).filter((x) => x <= left + 0.5)),
+        to = Math.min(right + main.size, ...ink.map((span) => span.bbox[0]).filter((x) => x >= right - 0.5)),
+        covered = (box) => box[0] < to - 0.1 && box[2] > from + 0.1;
+      glyphs.sort((a, b) => a.bbox[0] - b.bbox[0]);
+      const spans = [], chars = [];
+      for (const { text, bbox, paints } of glyphs) {
+        // Letter-height shapes sit on the line's baseline; smaller ones are scripts.
+        // Arrows and bonds are flat but sit on the line, never as scripts; so do
+        // + − × centred on the line's maths axis (a quarter of an em above its
+        // baseline; 0.21-0.26 em measured in Arial), while a raised or lowered
+        // one (0.6 em in "10⁻³") is a script's sign.
+        const axis = Math.abs((bbox[1] + bbox[3]) / 2 - (main.origin[1] - main.size * 0.25)) <= main.size * 0.15;
+        const size = bbox[3] - bbox[1] >= main.size * 0.55 || /^[→←⇌⇋=≡]$/.test(text) || (axis && /^[+−×]$/.test(text)) ? main.size : script,
+          origin = [bbox[0], size === main.size ? main.origin[1] : bbox[3]],
+          last = spans.at(-1);
+        // Shown as text, these paints leave any figure that captures them.
+        chars.push({ c: text, origin, bbox: [...bbox], font: "drawn outline", size, paints });
+        if (last && last.size === size && Math.abs(last.origin[1] - origin[1]) < size * 0.12) {
+          last.text += text;
+          last.bbox = [last.bbox[0], Math.min(last.bbox[1], bbox[1]), bbox[2], Math.max(last.bbox[3], bbox[3])];
+        } else
+          spans.push({ text, font: "drawn outline", font_id: "drawn", flags: 0, size, origin, bbox: [...bbox], drawn: true });
+      }
+      // Padding spaces under the drawing are the placeholder, not text.
+      const kept = [];
+      for (const span of line.spans) {
+        if (!span.text.trim() && covered(span.bbox)) continue;
+        if (covered(span.bbox) && /\s{2,}$/.test(span.text)) span.text = span.text.trimEnd() + " ";
+        kept.push(span);
+      }
+      line.spans = [...kept, ...spans].sort((a, b) => a.bbox[0] - b.bbox[0]);
+      // A drawn arrow printed apart from the text before it is spaced from it.
+      const first = spans[0],
+        prior = line.spans[line.spans.indexOf(first) - 1];
+      if (prior && /^[→←⇌⇋]/.test(first.text) && /\S$/.test(prior.text) && first.bbox[0] - prior.bbox[2] >= main.size * 0.2)
+        prior.text += " ";
+      // One space after the line's last drawing, unless punctuation follows it.
+      const after = line.spans[line.spans.indexOf(spans.at(-1)) + 1];
+      if (glyphs === groups.at(-1) && after && /^[^\s,.;:)\]]/.test(after.text)) spans.at(-1).text += " ";
+      line.text = line.spans.map((span) => span.text).join("").trim();
+      line.bbox = [Math.min(line.bbox[0], left), line.bbox[1], Math.max(line.bbox[2], right), line.bbox[3]];
+      evidence.pageText.raw[key] = [
+        ...evidence.pageText.raw[key].filter((char) => char.c.trim() || !covered(char.bbox)),
+        ...chars,
+      ].sort((a, b) => a.origin[0] - b.origin[0]);
     }
-    line.spans = [...kept, ...spans].sort((a, b) => a.bbox[0] - b.bbox[0]);
-    // A drawn arrow printed apart from the text before it is spaced from it.
-    const first = spans[0],
-      prior = line.spans[line.spans.indexOf(first) - 1];
-    if (prior && /^[→←⇌⇋]/.test(first.text) && /\S$/.test(prior.text) && first.bbox[0] - prior.bbox[2] >= main.size * 0.2)
-      prior.text += " ";
-    // One space after the drawing, unless punctuation follows it.
-    const after = line.spans[line.spans.indexOf(spans.at(-1)) + 1];
-    if (after && /^[^\s,.;:)\]]/.test(after.text)) spans.at(-1).text += " ";
-    line.text = line.spans.map((span) => span.text).join("").trim();
-    line.bbox = [Math.min(line.bbox[0], left), line.bbox[1], Math.max(line.bbox[2], right), line.bbox[3]];
-    evidence.pageText.raw[key] = [
-      ...evidence.pageText.raw[key].filter((char) => char.c.trim() || !covered(char.bbox)),
-      ...chars,
-    ].sort((a, b) => a.origin[0] - b.origin[0]);
   }
   if (read.size) evidence.paths = evidence.paths.filter((path) => !read.has(path.seqno));
 }

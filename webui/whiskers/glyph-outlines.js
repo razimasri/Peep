@@ -48,9 +48,12 @@ export default Object.freeze({
   "965c542d41d011048213d5bac8ca765248e7fb6620d240332342eec70d3652bb": "\u03c0", // π MMGreek "r": 9231_s20_qp_13 p8
   "1457c851e7f3db921943551dd1888b3b35113ad2467e2b3c11cbbe71a69609e7": "\u03c0", // π MMGreek "r": 9231_s24_qp_13 p14 (AllAndNone: 9231_w24_qp_13)
   "4ded2d4174b2a972dd3535316ea3f8a5b0f71f7b9d648b732b062f4648a94de4": "\u2248", // ≈ MMRelation ".": 9231_s24_qp_23 p11
-  // λ in the merged font, a third version. Rendered and compared by Claude on
-  // 2026-12-23; awaiting the owner's confirmation. PDF pages are 1-based.
+  // λ (a third version), a prime and a ratio colon in the merged font.
+  // Rendered and compared by Claude on 2026-12-23; awaiting the owner's
+  // confirmation. PDF pages are 1-based.
   "6bb3c9fda9801ee9ccb9b6daa3888acd05e2609b6e2129a6f7b1dd6ff45a70ed": "\u03bb", // λ AllAndNone "m": Cambridge 0606 s25 Paper 12 Q11, PDF pp14-15
+  "15426e90192159a59d53a825ed4cd4ee38f479e40247eff575620d489c44a393": "\u2032", // ′ (p′(−1)) AllAndNone "l": Cambridge 0606 s25 Paper 12, PDF p7
+  "2ed1dcf748303fab2251d664691fef5448e56bc7b737be74fe31413443a2f81d": ":", // ratio colon (AP : PB) AllAndNone "|": Cambridge 0580 s25 Paper 22, PDF p7
   "cb497aa41732588ff2e3d8f780210aaee4c200e1e86ff9c3161b67a6ff4c034f": "\u2a7d", // ⩽ MMRelation "G": 9231_s20_qp_13 p8
   "615d46148864976e8c95868e824326b36a55b8cdc382c9588aa3797b9e9b965d": "\u2a7d", // ⩽ MMRelation "G": 9231_s24_qp_23 p8 (AllAndNone: 9231_w24_qp_13)
   "c34d00c46f07df39fc5fb140b4f71bd5255a56c3f05d7a97e72211346b46677a": "\u2a7e", // ⩾ MMRelation "H": 9231_s20_qp_13 p3
@@ -143,6 +146,10 @@ export default Object.freeze({
   "path:8327fab0242a4e95d75e0d8b05e8363fc3fd02116dcac3453344f9f5bedbe4b9": "\u00d7",
   "path:b3c442cc75cd0e776953ae7bd2ac03d499220a8aa1853273193ddb46fe269b01": "\u00d7",
   "path:4588eb4b45f3f4803e822ab4863fa07a1539d7ebdcd9cfec93d4a52f747d027f": "\u2212",
+  // The thinner exponent minus of "× 10⁻³", IB Chemistry HL Paper 1 Nov 2024
+  // Q4 D, PDF p4. Rendered and compared by Claude on 2026-12-23; awaiting the
+  // owner's confirmation.
+  "path:a190ea8a6b824b1d5c0f08723f5071f04eb37201fe8ed879e223b15e97906fba": "\u2212",
   // Reaction and decay arrows drawn as one filled outline between the pieces
   // of an equation (Cambridge 2024-2025 written papers): 0654 w24 Paper 42
   // Q8(b) PDF p15 and Q11(c)(i) PDF p21, 9701 w24 Paper 42 PDF pp2, 10, 12, 17;

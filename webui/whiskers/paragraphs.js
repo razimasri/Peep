@@ -3,10 +3,11 @@
 import { union, readingOrder } from "./geometry.js";
 
 const listItem = /^(?:[•●▪–—-]|\d{1,2}[.)]|\([a-z\d]{1,4}\))\s/i;
+// Monotype is a foundry (SymbolMonotype), not a fixed pitch.
 const monospace = (span) =>
   span.fixed_pitch ||
   span.flags & 8 ||
-  /courier|mono|consolas|typewriter/i.test(span.font ?? "");
+  /courier|mono(?!type)|consolas|typewriter/i.test(span.font ?? "");
 function printedLine(block, lines) {
   const line = block.lines.length && lines[block.lines[0]];
   if (!line?.spans.length || line.spans.some(monospace)) return null;

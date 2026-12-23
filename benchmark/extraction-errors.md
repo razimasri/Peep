@@ -4743,6 +4743,18 @@ Only explicit human review approves a snapshot.
   9709_w24_qp_32 Q7(b), PDF page 9; 3ⁿ⁻¹ with a drawn minus, 9231_w21_qp_11
   Q3(a)), π read as "r" in 0606 MMaGreek (0606_s18_qp_11, 0606_s25_qp_12),
   matrices, column vectors and bold vectors.
+- **Regression (held-out validator, fixed in `written_layout` 45):** a row
+  holding a case fraction became a display and wrote its digits as scripts:
+  Cambridge 9231_s11_qp_11 Q11 (OR), PDF page 4, "λ ≠ −3/2" read `λ ≠ −³₂`;
+  9231_w13_qp_23 Q2, PDF page 2, "is ½" read `is ₂¹`. The bar is an image
+  mask the display does not see, and the text route's case-fraction join
+  needs the two MuPDF lines in separate blocks. Rule: small digits over
+  small digits at one x (centres within 0.3 em), not set against a letter,
+  digit or bracket, are a case fraction: `\frac` inside a formula
+  (`$\lambda\neq -\frac{3}{2}$`; held-out 9231_w12_qp_12 Q4, PDF page 2,
+  now reads `$\sum_{r=1}^{n}r^{2}=\frac{1}{6}n(n+1)(2n+1)$`, which had ¹₆
+  since E5 step 3); outside the formulas ("is ½") the row stays with the
+  text route, which joins it as `\frac`.
 
 ### Italic variables upright in fonts that keep no italic style
 
@@ -4946,6 +4958,11 @@ Only explicit human review approves a snapshot.
     script) stays open between glyphs of different lines.
   - Lines printed twice over themselves, vertical lines and lines with Hebrew
     or Arabic text are never joined.
+  - A joined line that would begin like a part label with no words after it
+    ("(x)" from the "( )" and "x" of f(x)) is left as MuPDF gave it, unless
+    one of its lines began so: the written layout took it as part (x)
+    (Cambridge 0607 w23 Paper 41 Q2, PDF page 4; page_text 17). "(t) of X"
+    (9231 w21 Paper 43, PDF page 10) still joins.
   - Consecutive space glyphs that overlap, or together are no wider than 0.3
     em of the text beside them, are one space. Spaces set apart keep their
     count ("stage 2  A", 9701 s25 Paper 22, PDF page 12; "power =  ...").
@@ -5006,3 +5023,283 @@ Only explicit human review approves a snapshot.
   "a speed of $\pu{m s-1}$".
 - **Change:** `quantities.js` (`gluedToken`, `separated`); mcq_notation 34,
   written_notation 27.
+
+### Italic labels, possessives and amounts read as variables
+
+- **Status:** fixed, awaiting review (branch `night-chem3`)
+- **Category and first failing stage:** written notation (`inline-math.js`
+  `italicVariables`), from written_notation 26
+- **Source:** night run held-out validation (reports/validator2.md).
+  Cambridge 0580 s10 Paper 41 (file `0580_s10_qp_41 (1).pdf`), PDF pages
+  2–19: the italic answer labels "Answer(a)" became `Answer($a$)` (49
+  labels; Q9(a)(i), PDF page 14). 0580 w13 Paper 41, PDF pages 2–19: the
+  italic margin text "For Examiner′s Use" became `Examiner′$s$`; Q8(c), PDF
+  page 15: "spends $x" became `$$x$`.
+- **Symptoms and causes:** the emphasis test looked for an italic word
+  beside the letter across spaces only, not across the upright brackets of
+  "Answer(a)", and the bracket then counted as maths beside a lone a. The
+  apostrophe, read as ′, left the s of "Examiner′s" alone. A variable after
+  a text currency sign put a formula delimiter against the sign.
+- **Rules:** a lone italic letter whose brackets touch an italic word is a
+  label or emphasis; a letter joined to a word by an apostrophe or prime is
+  part of the word; a letter (with its coefficient) printed after a currency
+  sign stays text.
+- **Checked:** night corpus against int-17 and the held-out set against
+  held-int16.
+- **Change:** `inline-math.js`; written_notation 28.
+
+### Primes, ratio colons and combined drawn operators unread or splitting rows
+
+- **Status:** fixed, awaiting review (branch `night-glyphs3`, glyphs 17 → 18,
+  written_layout 44 → 45); the new outline and drawn-shape readings await
+  the owner's confirmation
+- **Category and first failing stage:** glyph identity (page text); display
+  rows (written layout)
+- **Source:** Cambridge 0606 s25 Paper 12, PDF page 7 (`pl(-1)=21` for
+  p′(−1) = 21); 0580 s25 Paper 22, PDF page 7 (`AP|PB=1|3`); 9709 w24 Paper 32
+  Q11(a), PDF page 16 (f′(x)); IB Chemistry HL Paper 1 Nov 2024 Q4 D, PDF
+  page 4 (the exponent minus of 10⁻³) and Q18 B, PDF page 10 (−50.0 × …);
+  IB Chemistry HL Paper 1A TZ1 May 2025 Q31 A and C, PDF page 17. Night
+  reports `glyphs2.md` (withheld entries) and `mcq2.md` (open items).
+- **Symptoms and causes:**
+  - The merged font's prime and ratio colon print as "l" and "|". Read
+    correctly, they split their rows into fragments: written display rows
+    accepted neither ′ nor a colon.
+  - A thinner exponent minus had no reviewed shape; the MCQ fraction guard
+    refused Q4 D.
+  - A "−" and a "×" painted as one filled path (Q18 B, Q31) were wider than
+    a glyph and matched no shape, so they stayed a drawing (a figure in Q31
+    A). Drawn glyphs read on one line were set as one run at its first gap,
+    and a span was not split when a character box reached under the drawing
+    or a blank followed the span.
+- **Rules:**
+  - Outline entries read the merged font's prime (′) and ratio colon (:),
+    and a path entry the thinner minus.
+  - A filled path whose subpaths stand apart (gap at least a fifth of their
+    height), each group a reviewed shape, is those glyphs; otherwise it stays
+    one path.
+  - Drawn glyphs with printed text between them fill separate gaps; only the
+    line's last drawing takes a space after it. A span splits around a
+    drawing by its characters' middles, and a blank starting where it ends is
+    not its own.
+  - A display row reads a prime after a letter or ")" (LaTeX `'`), and a
+    colon set alone between two maths terms as a ratio.
+- **Checked:** whole night corpus (78 dumps) against main 5ce481d
+  (out/int-19, run glyphs3-7b): five papers change, every line an
+  improvement; golden 627/627. Held-out set against out/held-int19 (run
+  held-glyphs3-7b): only 9702 w16 Paper 13, PDF page 20, changes; it reads
+  the decay chain's drawn arrows in their gaps ("→Q →", was "→→ Q"). See
+  `reports/glyphs3.md`.
+- **Remaining:** a ratio inside one prose line (0580 s16 Paper 22 "AP : PB =
+  2 : 1") stays prose. ν printed as Times italic "v" (IB Physics) is the v
+  glyph itself, so outline evidence cannot settle it; nuclide context reads it
+  (physics3).
+
+### Italic variables wrapped one at a time inside unformatted maths rows
+
+- **Status:** fixed, awaiting review (branch `night-chem3`)
+- **Category and first failing stage:** written notation (`inline-math.js`
+  `italicVariables`)
+- **Source:** night run 2026-12-23. Cambridge 9709 s17 Paper 31, PDF page 13
+  ("2 sin($x$ −30°), … 2 sin(x −30°)−cos x … R sin(x −α)"); 0580 w24 Paper
+  42, PDF page 5 ("($3a$ + 2)cm" beside the label "a cm"); 9231 s18 Paper
+  12, PDF pages 2, 15, 20–21; 9709 s09 Paper 1, PDF page 1.
+- **Symptoms and causes:** a letter was left whole for the maths rows only
+  when an operator joined it to another italic letter. A letter whose
+  siblings were numbers or function names ("x − 30°", "3a + 2", "sin x")
+  was wrapped alone, so one line mixed one variable formula with plain
+  siblings.
+- **Rules:** within one side of a relation, a letter joined by a sign
+  (+ − × ÷ · ±) to a number, or a function name applied to it or beside it,
+  is a term of an expression and stays plain like its siblings. A relation,
+  comma, semicolon, full stop or slash ends the side (`$t$ = 0`, `$x$ ≥ 0`,
+  `$t$ / s`, `$x$ / 10⁻² m` stay variables; the raised −2 reads as a sign and
+  a number in the text). A quantity set over its unit keeps its variable
+  inside a function (`lg ($L$ / 10³⁰ W)`). A lone italic a or I followed by
+  "and" or "or" is a variable, not the article (`the constants $a$ and $b$`).
+- **Rejected:** treating a letter set tight against a bracket (the f of
+  f(x)) as a function made E(X) plain beside Var($X$) and B(n, $p$) in
+  9709 s23 Paper 62, so argument letters of upright function letters keep
+  their wrap.
+- **Must not change:** relations, axis labels with units, a sign before a
+  lone variable (`+$Q$`), hyphenated words (`$x$-axis`).
+- **Change:** `inline-math.js`; written_notation 29.
+- **Remaining:** the whole expression is not built as one formula; that
+  waits for the maths rows. "$I$-V" stays partial where the V is not read
+  as italic; "f($k$)+ f(k + 1)" (9231 s18 Paper 12, PDF page 2) keeps one
+  argument plain where a sign and number join it.
+
+### A standard-state sign's subscript set on a line of its own (E⦵cell, ΔH⦵f)
+
+- **Status:** fixed, awaiting review (branch `night-chem3`)
+- **Category and first failing stage:** page text (`page-text.js`
+  `joinInterleavedLines`); written and MCQ notation
+- **Source:** Cambridge 9701 w24 Paper 42 Q1, PDF page 2 ("give the E⦵ /
+  cell value"); IB Chemistry May 2025 HL Paper 1A TZ1, PDF page 12 ("ΔH⦵ /
+  f, of a compound", "ΔH ⦵ / c , of its elements").
+- **Symptoms and causes:** MuPDF starts a new line at the lowered "cell" or
+  "f" under or after the raised ⦵, and the rest of the sentence on the
+  original baseline goes with it, so the label and the sentence's end
+  became a separate block. The continuation rule for script-led lines
+  applied only to formula-editor rows and only after a full-size glyph. In
+  the MCQ route, a padding space between ΔH and ⦵ kept `scriptClusters`
+  from reading "ΔH ⦵c".
+- **Rules:** a line that begins with the script of another line's last
+  full-size glyph, or with a script following or set under that glyph's own
+  script, continues it on its baseline, prose lines included. A raised and
+  a lowered script with no base glyph before them are a case fraction and
+  do not join (`\frac{1}{3}\pi`). A lowered label of up to four letters or
+  digits after or under the sign is its subscript, upright
+  (`E^{\ominus}_{\text{cell}}`, `\Delta H^{\ominus}_{\text{c}}`), also across a
+  padding space before the sign.
+- **Checked:** full night corpus against int-19 (main 5ce481d) and the
+  held-out set against held-int19. The join also turns many prose lines
+  whose formula row began with a script into one line that the written
+  layout then reads ("Solve $c^{2}-c-56=0$.", "solve $5x^{2}-4x-3=0$"), and it
+  completes chemistry lines whose charge started a line of its own
+  ("HCO₃" / "⁻ (aq)", "C₆H₅NH₃" / "⁺"); a reaction line read whole in the MCQ
+  route now joins a charge's number and sign drawn in two fonts
+  (`Mn^{2+}`, not `Mn^{2}^{+}`).
+  A script with a third line's small glyph over or under it, or digits
+  stacked over digits, are a case fraction and do not join (`x^{\frac{5}{2}}`,
+  "−³₂π"). Lines read whole exposed three habits, now fixed: a span in a
+  Monotype font (SymbolMonotype) counted as fixed pitch, so its line never
+  joined a paragraph; an element symbol set in italic (iodine's serif I) and
+  the l of (l) became `$\mathit{…}$` inside `\ce`; a label before an
+  equation ("Step II:", "vanadium:") went inside `\ce`.
+- **Change:** `page-text.js`, `inline-math.js` (`standardStates`),
+  `scripts.js` (`scriptClusters`), `mcq-math.js` (`reactionLatex` and the
+  reaction-line rule), `paragraphs.js`; page_text 18, mcq_layout 35,
+  written_layout 46, written_notation 29, mcq_notation 35.
+- **Remaining:** "∆Hr" with ⦵ as a separate script-only line (IB May 2025
+  HL Paper 1A, PDF page 16); the IB print "E⦵ cell" with "cell" on the
+  baseline is left as printed. A label stays inside `\ce` when the equation
+  after it does not read as one (x-ichem "Step I:", whose "(ag)" is a
+  misprint of "(aq)").
+
+### Neutral complexes and spaced complexes left in pieces
+
+- **Status:** fixed, awaiting review (branch `night-chem3`)
+- **Category and first failing stage:** chemistry (`chemistry.js`)
+- **Source:** IB Chemistry specimen (night corpus `x-ichem`) Q10, PDF page
+  6: "[Cr (H₂O)₄ Cl₂ ]⁺", "[Cr (H₂O)₃ (OH)₃ ]", "[Cr (NH₃)₆ ]³⁺" became
+  `[Cr $\ce{(H2O)4}$ $\ce{Cl2}$ ]⁺`.
+- **Symptoms and causes:** the complex pattern needed a charge after the
+  bracket and no space between the parts inside it, so a neutral complex
+  and a complex typeset with gaps were read part by part.
+- **Rules:** a square bracket holding a metal with a bracketed ligand is a
+  neutral complex even without a charge (`\ce{[Pt(NH3)2Cl2]}`,
+  `\ce{[Cr(H2O)3(OH)3]}`); a bracket without a charge whose first element is
+  a non-metal stays a concentration (`[NO₂]²`, `k[CO]`, `[CH₃COOH]`). Spaces
+  between the parts of a complex, or before its closing bracket, are
+  padding.
+- **Change:** `chemistry.js`; written_notation 29, mcq_notation 35.
+
+### Half-equations with e⁻ left in pieces
+
+- **Status:** fixed, awaiting review (branch `night-structure4`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** chemistry notation (chemistry.js,
+  both routes) and written displays (written-display.js)
+- **Source:** Cambridge 9701_w24_qp_42 Q1(c), PDF page 3: five electrode
+  half-equations, e.g. SO₄²⁻ + 4H⁺ + 2e⁻ ⇌ H₂SO₃ + H₂O.
+- **Symptoms and causes:** each half-equation was two text lines,
+  `$\ce{SO4^{2-}}$ + $\ce{4H^{+}}$ + 2e⁻ →` and `← $\ce{H2SO3}$ + $\ce{H2O}$`.
+  `chemicalSpans` had no token for the electron, so the chain broke at e⁻
+  and the display was refused; the ²⁻ of SO₄²⁻, set as a run of its own, was
+  joined to its formula with a space.
+- **Rules:** an electron (e⁻, 2e⁻) is a weak token: it joins an equation's
+  chain and is never chemistry alone. In a reaction display a charge set as
+  a run of its own touches its formula. The stacked harpoon pair is already
+  read as ⇌.
+- **Checked:** night corpus against main 28ed724 (`out/int-20`) and the
+  held-out set against `out/held-int20`: 9701_w24_qp_42 (five half-equations)
+  and 0654_w24_qp_42 PDF page 21 (`\ce{2Cl^{-} -> Cl2 + 2e^{-}}`) changed,
+  rendered and compared with their pages; no other chemistry or MCQ paper
+  changed; golden lines kept.
+- **Remaining:** "X → 2Y" without element symbols (Q1(a)), a reaction inside
+  a sentence (9701_s18_qp_42 Q2(f)), the catalase arrow (9700_s19_qp_22 Q6).
+
+### Bold vectors and matrices written as plain letters; a matrix power read as a unit
+
+- **Status:** partly fixed, awaiting review (branch `night-structure4`).
+  Rendered and compared by Claude on 2026-12-23; awaiting the owner's
+  confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+  and written notation (inline-math.js)
+- **Source:** Cambridge 9231_s20_qp_13 Q7, PDF page 14 (r = −5j + λ(5i + 2k));
+  9231_w13_qp_12 Q7, PDF page 3 (A², B⁴ + 2B² + 3I).
+- **Symptoms and causes:** formula spans wrote bold letters as plain
+  variables (`$r=-5j+\lambda(5i+2k)$`); "A²" with a bold A was read as
+  ampere squared (`$\pu{A2}$`), and B⁴ stayed plain text.
+- **Rules:** a bold Latin letter in a display formula is `\mathbf{}`; a
+  raised number on a bold letter is a matrix power (`\mathbf{A}^{2}`); a
+  bold letter in text that is not bold is never a unit.
+- **Checked:** night corpus against `out/int-20` and the held-out set against
+  `out/held-int20`: bold r, i, j, k, a, b in 9231_s20, s22, w21, w23 and
+  held-out 9231_w12_qp_12, 9231_w21_qp_13, 0606_w17_qp_23; matrix powers in
+  9231_w13_qp_12, 0580_s16_qp_22 and held-out 9231_s11_qp_11 (A⁵); each
+  rendered and compared with its page. A bold unit after its number stays
+  one (0580_s21_qp_41 "1944 km/h²"); golden lines kept.
+- **Remaining:** a lone bold letter in prose (the matrix B, 3I) stays plain:
+  Cambridge chemistry prints compound labels bold too, so boldness alone is
+  not maths evidence. P and D in "A^n = PDP⁻¹" (9231_s18_qp_12 Q11). Matrices
+  and column vectors in tall brackets are not read.
+
+### Degree sign printed as a ring operator
+
+- **Status:** fixed, awaiting review (branch `night-structure4`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+- **Source:** Cambridge 9709_w11_qp_32 Q6(i), PDF page 2: "0◦ < α < 90◦".
+- **Symptoms and causes:** the older MathSymb font prints the degree sign as
+  "◦" (ring operator code), small and raised; the formula reader did not
+  know the character, so the relation stayed plain text.
+- **Rules:** a small raised ring (◦, ∘ or °) directly after a number is a
+  degree sign, `^{\circ}`.
+- **Checked:** night corpus against `out/int-20` and the held-out set against
+  `out/held-int20`: only 9709_w11_qp_32 Q6(i) changed (rendered and compared
+  with its page).
+- **Remaining:** "360◦about" in prose (9709_s09_qp_1) keeps the ring in the
+  text route; Q6(ii) "cos 2θ + 3 sin 2θ = 2, for 0◦ < θ < 90◦" is not read
+  (a prose row whose formula starts with a function name).
+
+### Merged-font x, y and z read upright beside italic variables
+
+- **Status:** fixed, awaiting review (branch `night-glyphs3`, second commit;
+  glyphs 18 with the entry above, page_text 17 → 18)
+- **Category and first failing stage:** glyph identity (italic from
+  outlines); page text (span order)
+- **Source:** Cambridge 0580 w24 Paper 42 Q4(a), PDF page 8 ("$w$°, x°, y°
+  and z°"); 0580 s25 Paper 22, PDF pages 4, 5, 13 and 15–17; 9709 s25 Paper
+  12 and w24 Paper 32; 0606 s25 Paper 12; 9702 w24 Paper 42, PDF pages 6
+  and 12–14 ("a distance x"). Night report `chem2.md`.
+- **Symptoms and causes:**
+  - The merged AllAndNone fonts keep no italic style, so each letter's
+    outline decides (outlineItalic). An italic x's diagonals cancel, an
+    upright Z or z leans by its diagonal (Z and z were left undecided), and
+    an italic y's tail pulls its edges back: x, y and z read upright while
+    P, h and w beside them read italic.
+  - An italic letter takes a span of its own. A line drawn out of reading
+    order (9709 w24 Paper 32, PDF page 2, the x of "(9 − 3x)²" painted after
+    ")") then read ")x", since spans keep their drawing order.
+- **Rules:**
+  - x, X, z, Z and y are italic when the top tenth of the outline lies 0.1
+    of its height or more right of its bottom tenth, at both extremes (x, X,
+    z, Z) or at the left one (y). x, X and y keep the edge rule too; Z and z
+    take only this one. Over the corpus, crossed letters measure at least
+    0.163 and 0.115 italic, at most 0.110 and 0.035 upright; y measures at
+    least 0.125 italic, at most −0.029 upright.
+  - Spans of one font and size, split only by a leaning letter and drawn
+    out of reading order side by side, are read left to right.
+- **Checked:** whole night corpus against out/int-19 (run glyphs3-8b, and
+  glyphs3-7b for the first commit alone): ten papers change, every changed
+  line a lone x, y or z now set as a variable (and 9709 w24 Paper 32, PDF
+  page 8, "for tan x ≠ 0." joined into one formula). Golden 623/627: the four
+  lines lost record x or y upright in prose ("Find the value of x when
+  $y=e^{25}$."), which the papers print italic. Held-out set against
+  out/held-int19 (run held-glyphs3-8b): 0580 s10 Paper 41, 0580 w24 Paper 32
+  and 9709 s13 Paper 33 change in the same way.
+- **Remaining:** Q is not decided this way: an italic sans Q (9702 w24 Paper
+  42 formulae page) measures like an upright one. A letter joined to a word
+  ("zis deﬁned by z=", 9709 s13 Paper 33) stays text.
