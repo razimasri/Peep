@@ -6131,3 +6131,24 @@ Only explicit human review approves a snapshot.
   `\frac{\sin ^{6}x}{\cos x}`; no real page in the available papers shows
   the fix.
 - **Remaining:** none known; confirm on the unseen papers that showed it.
+
+### A page set further in hides its question, and "[Total: 25 marks]" stays as text
+
+- **Status:** Fixed on `subjects-numbering`
+- **Category and first failing stage:** merged questions, furniture (`written_layout`)
+- **Source:** Cambridge 0420 November 2009 Paper 1 Q9, PDF page 8; 0460 November 2015
+  Paper 13, PDF pages 6, 11, 15, 19, 23 and 27.
+- **Symptom:** 0420: Q9 to Q17 all inside Q8. 0460: "[Total: 25 marks]", "END OF QUESTION
+  1" and "QUESTION 2" at the end of question 1, and so on for each question.
+- **Expected:** 17 questions; no closing lines in the question.
+- **Cause:** the page was set in by 18 pt and a moved edge was followed only up to 14 pt;
+  one missed number holds back all later ones. The total was read only without "marks".
+- **General rule:** a bold next number opening a page, with nothing left of it, may sit
+  up to 24 pt in. A total may end in "marks".
+- **Must not change:** numbers inside a question's body; nested "(a)", "(b)" under a
+  roman part (0580 November 2024 Paper 42, 0607 June 2024 Paper 42).
+- **Checked:** 93 Cambridge papers, 12 of them held out: only these two change.
+- **Remaining:** an Act quoted with its own "(a)", "(b)" (9084 June 2010 Paper 23 Q2, PDF
+  page 3) still goes to the question's parts. Telling it by its margin moved real nested
+  parts in the two maths papers above, so that rule was dropped.
+- **Change:** `webui/whiskers/written-layout.js`; `written_layout` 55 to 56.

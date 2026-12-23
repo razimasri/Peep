@@ -325,7 +325,10 @@ export const components = Object.freeze({
   // is one group (S_{2n+1}); an image bar read is not drawn.
   // written_layout 55 (written-layout.js): an upright function name in a
   // stacked fraction's part is its operator (\frac{\sin ^{6}x}{\cos x}).
-  written_layout: { version: 55, dependencies: ["page_text", "classification"] },
+  // written_layout 56 (written-layout.js): a bold next number that opens a page
+  // set in by 14 to 24 pt, with nothing left of it, is a question; "[Total: 25
+  // marks]" closes one, and "END OF QUESTION 1" is furniture.
+  written_layout: { version: 56, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
