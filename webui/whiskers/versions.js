@@ -469,7 +469,9 @@ export const components = Object.freeze({
   // (`holdsPage`), which changes nothing without a board (Cambridge unchanged).
   // ib_written_layout 32: Language A Literature P2 to 2015: a genre heading goes to
   // the question below it (genreHeading); Persian "10. \t…" opens question 10.
-  ib_written_layout: { version: 32, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 33: the same heading rule for Literature P2 of 2016 to 2020;
+  // "10. \t…" opens a question to 2015 only, as before.
+  ib_written_layout: { version: 33, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },

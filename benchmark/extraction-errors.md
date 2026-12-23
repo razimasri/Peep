@@ -3430,8 +3430,8 @@ Only explicit human review approves a snapshot.
 
 ### IB Literature P2: genre headings
 
-- **Status:** fixed to 2015, awaiting review (branch `attention-text`, ib_written_layout
-  31 → 32); 2016–2020 open
+- **Status:** fixed to 2015 (branch `attention-text`, ib_written_layout 31 → 32) and for
+  2016–2020 (branch `attention-busy`, 32 → 33), awaiting review
 - **Category and first failing stage:** content ownership; IB pre-pass
 - **Source:** IB Language A Literature P2, 2013–2015. Reported as "the last instruction line
   sits inside question 1" (as in A1 and A2, see above): **not confirmed**. In the 307 papers
@@ -3450,11 +3450,21 @@ Only explicit human review approves a snapshot.
   4 Persian papers also gain questions 10–12. Controls identical
   with both entries applied: 155 Literature P2 of 2016–2025, 29 other IB papers (3 Japanese
   fail both ways), 10 Cambridge papers (9084, 9231).
-- **Not verified:** the PDF.js adapter, browser intake, publication; rendered pages (the
-  check compared stored text with line positions).
+- **2016–2020:** the owner extended the heading rule on 23 December 2026. CLI, all 659
+  papers before and after: 528 are read and 131 fail, the same ones. 147 change: 302
+  headings move from the end of a question to the next one, and 68 papers gain the heading
+  over question 1, which was lost. No text is lost; questions, parts and marks are the
+  same. Seven agree with the rendered page (English, German, Arabic, Ukrainian and
+  Somali, Korean, Persian). Identical: 36 papers of 2021–2025, 43 of 2013–2015 and 6
+  Cambridge papers. The "10. \t…" numbering stays limited to 2015 (`numbered` in
+  `genrePaper`): with it, Hebrew M18 and M19 go from failing to one question
+  holding all fifteen.
+- **Not verified:** the PDF.js adapter, browser intake, publication; rendered pages for
+  2013–2015 (the check compared stored text with line positions).
 - **Open:**
-  - 2016–2020 papers have the same fault (15 of 133 sampled). They were to stay
-    unchanged here; dropping the year in `genrePaper` extends the rule to them.
+  - Hebrew P2 M16 and M17 (4 papers) succeed with one or two questions holding all
+    fifteen, before and after: numbers print as "2\t.…" at the right edge. M18 and M19 fail.
+  - Kurdish P2 SL M18 fails; with the "10. \t…" numbering it gives its 12 questions.
   - Tamil M14: a heading set in several fragments ("…கற்பனை" + "யில்லாத கதை").
   - Sinhalese M15: the end of a question over the next number is not separated.
   - Korean: outlines drawn over a heading are kept as a figure of its question.

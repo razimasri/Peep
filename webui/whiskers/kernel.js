@@ -90,7 +90,7 @@ export async function reconstructDocument(
   // Language A1 and A2 papers (IB) have questions without parts: "(1)" or "(a)"
   // at the edge is text.
   const languagePaper = writtenBoard?.languagePaper(route) ?? null;
-  const genres = Boolean(writtenBoard?.genrePaper(route));
+  const genres = writtenBoard?.genrePaper(route) ?? null;
   const written = new WrittenLayout(writtenBoard ? { partMargin: languagePaper ? 0 : writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered), sourceText: writtenBoard.sourceText && !options.unnumbered && !languagePaper } : {}),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],

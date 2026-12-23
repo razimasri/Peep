@@ -70,10 +70,12 @@ export function languagePaper({ subject_name: name, paper } = {}) {
   return { checked: checkedScripts.has(script), commentary: /P1$/.test(paper ?? ""), compares: group.toUpperCase() === "A2" && /P1$/.test(paper ?? ""),
     letters: new RegExp(letters, "gu"), body: "", lines: 0, upright: 0 };
 }
-// Language A Literature Paper 2 to 2015 sets its questions by genre as A1 Paper 2
-// does (genreHeading). Later years print the same headings and are not covered yet.
+// Language A Literature Paper 2 to 2020 sets its questions by genre as A1 Paper 2
+// does (genreHeading). Papers from 2021 are not covered. numbered: "10. \t…" at the
+// right edge opens a question (easternNumber), to 2015 only: Hebrew M18 sets just
+// its first number so, and would read as one question holding all fifteen.
 export const genrePaper = ({ subject_name: name, paper, edition } = {}) =>
-  / A: literature$/i.test(name ?? "") && /P2$/.test(paper ?? "") && edition?.[1] <= 2015;
+  / A: literature$/i.test(name ?? "") && /P2$/.test(paper ?? "") && edition?.[1] <= 2020 ? { numbered: edition[1] <= 2015 } : null;
 // Its text after the cover, for languageFault.
 export function readLanguageText(paper, lines) {
   if (Object.values(lines).some((line) => /^Blank page$/i.test(clean(line.text)))) return;
@@ -488,7 +490,7 @@ function joinCharacters(kept) {
     else if (piece) kept[index] = piece;
   }
 }
-export function pageLines(lines, shift = 0, width = null, paper = null, genres = false) {
+export function pageLines(lines, shift = 0, width = null, paper = null, genres = null) {
   // A page left blank says so in three languages, wrapped over several lines;
   // nothing on it belongs to a question.
   if (Object.values(lines).some((line) => blankPage.test(clean(line.text)) || (paper && /^Blank page$/i.test(clean(line.text))))) return {};
@@ -544,7 +546,7 @@ export function pageLines(lines, shift = 0, width = null, paper = null, genres =
   // line ("١. \t ناقشوا …") or beside it ("٨\t."); Persian Literature Paper 2 sets
   // "10. \t نظریات …" so from question 10.
   const easternNumber = (line) => {
-    const [, digits, rest] = ((paper || genres) && width && Math.abs(width - textEdge - line.bbox[2]) <= 12 &&
+    const [, digits, rest] = ((paper || genres?.numbered) && width && Math.abs(width - textEdge - line.bbox[2]) <= 12 &&
       /^([١-٩][٠-٩]?|[1-9]\d?(?=\.\s+[\p{Script=Arabic}\p{Script=Hebrew}«“"]))\s*\.(?:\s+(\S.*))?$/u.exec(clean(line.text))) || [];
     return digits ? { number: digits.replace(/[٠-٩]/g, (digit) => easternDigits.indexOf(digit)), rest: rest ?? "" } : null;
   };
