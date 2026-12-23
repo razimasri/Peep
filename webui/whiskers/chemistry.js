@@ -78,6 +78,7 @@ function chemical(text) {
   const body = text.replace(/^\d+/, "").replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "");
   const symbols = body.match(/[A-Z][a-z]?/g) ?? [];
   if (!real(body)) return false;
+  if (/^[A-Z]{2,}s$/.test(text)) return false; // CDs, PCs, CFCs: plural abbreviations
   if (/[⁺⁻]/.test(body) || /\((?:s|l|g|aq)\)$/.test(text)) return true;
   const runs = body.match(/[₀-₉]+/g) ?? [];
   if (runs.some((run) => run === "₀" || run === "₁")) return false; // v₀, V₁: physics

@@ -6237,3 +6237,19 @@ Only explicit human review approves a snapshot.
   kinds changed.
 - **Change:** `webui/whiskers/quantities.js`; `mcq_notation` 36 to 37,
   `written_notation` 35 to 36.
+
+### Plural abbreviations read as chemical formulas
+
+- **Status:** Fixed on `subjects-abbreviations`
+- **Category and first failing stage:** notation (`mcq_notation`, `written_notation`)
+- **Source:** Cambridge 0420 November 2009 Paper 1 ("its music CDs"); 9608 June 2021 Paper 41.
+- **Symptom:** "CDs" was carbon and darmstadtium, `\ce{CDs}`; "PCs" and "CFCs" would end
+  in caesium.
+- **Expected:** plain text.
+- **Cause:** C, D-s and C-s are all element symbols.
+- **General rule:** two or more capitals and a final "s", with nothing else, is a plural
+  abbreviation.
+- **Must not change:** GaAs, CsCl, "2COs" (an amount before it).
+- **Checked:** old and new rule over the 17,135 text blocks of 113 papers: 4 change, all
+  such words.
+- **Change:** `webui/whiskers/chemistry.js`; `mcq_notation` 36 to 37, `written_notation` 35 to 36.

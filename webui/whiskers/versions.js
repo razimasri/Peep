@@ -492,6 +492,8 @@ export const components = Object.freeze({
   // mcq_notation 37 / written_notation 36 (quantities.js): decades ("the
   // 1970s"), codes ("seat 035C") and lettered references ("Fig. 4A") are not
   // quantities.
+  // mcq_notation 37 / written_notation 36 (chemistry.js): plural abbreviations
+  // ("CDs", "PCs") are not formulas.
   mcq_notation: { version: 37, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
