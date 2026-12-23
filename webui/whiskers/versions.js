@@ -88,7 +88,12 @@ export const components = Object.freeze({
   // "f : x ↦ ..., x ∈ ℝ", AllAndNone's ellipsis ("f"), MathematicalPi-Two's ℰ;
   // Times New Roman's full stop where ToUnicode maps it to U+FFFD
   // (blankOutlines).
-  glyphs: { version: 25, dependencies: [] },
+  // glyphs 26 (mupdf-evidence.js): same-named subsets that number their
+  // glyphs differently and so disagree on a glyph id (one MMBinary holds only
+  // ∪ as ",", the other ∩ as "+" and ∪ as ",") are settled by the program
+  // that names the glyph for the character printed, so the ∪ of "A′ ∪ B′" is
+  // no longer left a comma.
+  glyphs: { version: 26, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -760,7 +765,10 @@ export const components = Object.freeze({
   // interleaved or tucked maths run ("ti" / "+ and is parallel …" / "j").
   // A sign alone between runs is no script; a script's own trailing space
   // and the scripts of the row above do not keep it from its row.
-  written_notation: { version: 58, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 59 (written-math.js inlineRows): a set sign (∪, ∩) makes
+  // runs side by side a formula's row and has a space before it however
+  // close it is set ("A′ ∪ B′", each glyph a line of its own).
+  written_notation: { version: 59, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

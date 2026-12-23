@@ -237,7 +237,7 @@ function programAdvance(source, name) {
     return null;
   }
   const cache = new Map();
-  return (gid) => {
+  const advance = (gid) => {
     if (!cache.has(gid)) {
       try {
         cache.set(gid, font.advanceGlyph(gid, 0));
@@ -247,6 +247,15 @@ function programAdvance(source, name) {
     }
     return cache.get(gid);
   };
+  // The glyph this program draws for a character, by its own glyph names.
+  advance.encode = (text) => {
+    try {
+      return font.encodeCharacter(text.codePointAt(0));
+    } catch {
+      return null;
+    }
+  };
+  return advance;
 }
 function embeddedProgram(dict) {
   let font = dict.resolve();
@@ -344,6 +353,14 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
     for (const glyph of run.glyphs)
       if (glyph.gid > 0 && glyph.intrinsicAdvance != null)
         (advances.get(run.font) ?? advances.set(run.font, new Map()).get(run.font)).set(glyph.gid, glyph.intrinsicAdvance);
+  // The one character each glyph id of a font is printed as (null if several).
+  const printed = new Map();
+  for (const run of evidence.textRuns)
+    for (const glyph of run.glyphs) {
+      if (!(glyph.gid > 0)) continue;
+      const key = run.font + ":" + glyph.gid, text = glyph.text ?? null;
+      printed.set(key, printed.has(key) && printed.get(key) !== text ? null : text);
+    }
   const dicts = pageFontDicts(pageObject);
   function readersFor(id, gids) {
     // MuPDF keeps at most 31 characters of a font name.
@@ -391,7 +408,19 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
         readers.map((reader) => reader.identify(gid, font, assignments, { outlineOnly })),
       );
       if (outlineOnly && !results.some((result) => result.text)) continue;
-      const texts = new Set(results.map((result) => result.text));
+      let texts = new Set(results.map((result) => result.text));
+      // Same-named subsets that number their glyphs differently (one holds
+      // only ∪ as ",", the other ∩ as "+" and ∪ as ",") disagree on a glyph
+      // id: the dictionary drawn is the one whose program names that glyph
+      // for the character printed.
+      if (texts.size > 1 && printed.has(id + ":" + gid)) {
+        const text = printed.get(id + ":" + gid);
+        const named = results.filter((_, i) => text && readers[i].advance?.encode?.(text) === gid);
+        if (named.length && new Set(named.map((result) => result.text)).size === 1) {
+          results.splice(0, results.length, ...named);
+          texts = new Set(results.map((result) => result.text));
+        }
+      }
       identities.set(
         id + ":" + gid,
         !results.length

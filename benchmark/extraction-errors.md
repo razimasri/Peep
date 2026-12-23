@@ -7989,3 +7989,39 @@ Only explicit human review approves a snapshot.
     flat, "√6+√6+√6": radicals.js marks the glyphs under a bar but keeps no
     extent per sign, so no reader can nest them. Not attempted.
 
+### ∪ read as a comma where two same-named font subsets number their glyphs differently: "A" / "′" / "," / "B" / "′" (glyphs 26, written_notation 59)
+
+- **Status:** fixed, awaiting review (branch `night-tail`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** glyph decoding (`mupdf-evidence.js`
+  `identifyGlyphs`); then written notation, text route (written-math.js
+  `inlineRows`).
+- **Example (PDF pages 1-based):** Cambridge 0580 w21 Paper 22 Q19, p10:
+  five lines "$A$" / "′" / "," / "$B$" / "′" for the printed A′ ∪ B′, while
+  "(C ∪ D) ∩ E′" beside it read correctly.
+- **Causes:**
+  - The page has two MMBinary subsets of one name without ToUnicode: one
+    holds only ∪ (code ","), the other ∩ ("+") and ∪ (","). Glyph id 1 is ∪
+    in the first and ∩ in the second, with the same advance, so the two
+    dictionaries disagreed and the glyph kept its code's comma. No new
+    outline was needed: ∪ is the reviewed outline of 0580 s21 Paper 41.
+  - Runs side by side joined only when they held an operator of a short
+    list, a bracket or prose; a set sign was none, so the five glyph lines
+    stayed apart.
+- **Rules:**
+  - When same-named dictionaries disagree on a glyph id, those whose font
+    program names that glyph for the one character it is printed as settle
+    it, if they agree among themselves.
+  - ∪ and ∩ count as operators of a row, and have a word space before them
+    however close they are set.
+- **Must not change:** dictionaries that agree; a glyph printed as several
+  characters (no single code to go by).
+- **Checked:** runs tail-1 / held-tail1 against int-76 / held-int76 (main
+  da0a4a4), and thirteen further papers of 2020–2023 main against the
+  branch, every changed line read.
+  - The example: "$A$′ ∪ B′" (rendered).
+  - Corpus: 0580 s21 Paper 41, PDF p8: "shade the region $P$′∪" becomes
+    "$P$′ ∪" (the space; not rendered). Held-out: no change.
+  - Golden: 627/627.
+- **Remaining:** only the A carries its italic span; "∪ B′" is plain text,
+  as "(C ∪ D) ∩ E′" already was.

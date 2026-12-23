@@ -1618,11 +1618,11 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
         continue;
       }
       const whole = chain.map(textOf).join(" ");
-      // Labels side by side (C, B) are no formula: it holds an operator, a
-      // bracket or prose.
+      // Labels side by side (C, B) are no formula: it holds an operator (a
+      // set sign among them: A′ ∪ B′), a bracket or prose.
       if (chain.length < 2 ? !(orders[0] && (/[()]/.test(whole) || first.members.length > 1)) && !first.members.some((m) => tucked.has(m))
         : !chain.some((g) => maths(g) || g.members.some((m) => tucked.has(m)) ||
-            (g.members.length > 1 && g.members.some((m) => maths({ members: [m] })))) || !(/[=+\-−–×÷<>≤≥⩽⩾()]/.test(whole) || proseRun(whole) || signs.length)) continue;
+            (g.members.length > 1 && g.members.some((m) => maths({ members: [m] })))) || !(/[=+\-−–×÷<>≤≥⩽⩾()∪∩]/.test(whole) || proseRun(whole) || signs.length)) continue;
       // A group read out of order whose runs cannot be put in order stops it.
       if (chain.some((g, i) => g.members.length > 1 && !g.frac && !orders[i])) continue;
       const head = chain.find((g) => g.members.length)?.members[0], all = chain.flatMap((g) => g.members);
@@ -1721,9 +1721,10 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
           }
         }
         // A word gap, but none inside brackets or before a function's
-        // argument (f(x), f⁻¹(x), not "f (x)"), nor before a script.
+        // argument (f(x), f⁻¹(x), not "f (x)"), nor before a script. A set
+        // sign has one before it however close it is set (A′ ∪ B′).
         if (!opening && (previous?.bar ? !previous.bar.open && group.box[0] - previous.box[2] >= 0.2 * size && !/^[)\],.′]/.test(value)
-          : i && group.box[0] - previous.box[2] >= 0.1 * size && !/[([]$/.test(joined) && !/^[)\],.′]/.test(value) &&
+          : i && (group.box[0] - previous.box[2] >= 0.1 * size || /^[∪∩]$/.test(value)) && !/[([]$/.test(joined) && !/^[)\],.′]/.test(value) &&
             !(value.startsWith("(") && (previous.row.size < 0.85 * size || (maths(previous) && /[\p{L}\d)′⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]$/u.test(joined)))))) joined += " ";
         const offset = Array.from(joined).length;
         let spans = orders[i] ? orders[i].spans
