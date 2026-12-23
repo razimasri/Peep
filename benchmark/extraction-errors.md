@@ -6265,6 +6265,9 @@ Only explicit human review approves a snapshot.
   - A point set between two such vectors (OA.OB) is `\cdot`.
   - A part split from a piece starts at its ink (also for the "lim" split of
     written_layout 56: a leading space crashed `straddling`).
+  - When the formula at a row's relation is refused, the row's first vector
+    term is tried as a formula by itself (written_layout 59 → 60): a prose
+    "p = 3" earlier in the line stays text.
 - **Checked:** night corpus (run vec-f2 against the integral/lim run lim-f2
   and main's `out/int-40`): only 9709 s09 P1, s14 P11, s21 P31 and w11 P32
   change, every block rendered and compared, all better: OA, OB and AP =
@@ -6508,3 +6511,11 @@ Only explicit human review approves a snapshot.
   2016 Paper 12, Section C) now stay in the text. Formulas read as jumbled text.
 - **Change:** `webui/whiskers/report-layout.js`, `webui/whiskers/mupdf-lines.js`,
   `webui/report-view.js`, `webui/report-trends.js`; `report_layout` 2 to 3.
+
+  on 9709 s09 P1 on the leading-space crash, fixed before vec-f2. Vector
+  alone (runs vv-f1 and vv-h1 against dx-f5 and dx-h5, main's
+  written_layout 59): only 9709 s14 Paper 11 Q8(ii), PDF page 3, changes,
+  rendered and compared: "… in the direction of $\overrightarrow{BA}$.",
+  the stray "−−→" line gone; held-out unchanged; golden 627/627.
+- **Remaining:** arrows drawn as paths over prose letters, and bars
+  (overlines), are not handled here.

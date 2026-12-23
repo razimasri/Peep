@@ -464,10 +464,12 @@ const piecePart = (piece, list) => ({
 // equals sign or a sum); prose before and after stays in the block as text.
 // An equation editor sets each part of a formula apart, so prose is only
 // split from a formula of two or more pieces. `rest` is what follows the
-// formula, where the row may hold another.
-function algebra(row) {
+// formula, where the row may hold another. With `vector` the formula is
+// the row's first vector term and what it reaches, whatever relation the
+// row holds before it.
+function algebra(row, vector = false) {
   const single = row.length === 1;
-  let anchor = row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral || relations.test(p.text));
+  let anchor = vector ? row.findIndex((p) => p.vector) : row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral || relations.test(p.text));
   // A fraction or a matrix alone in a sentence anchors only a row without a
   // relation ("Translate triangle T by the vector (0; −2).").
   if (anchor < 0) anchor = row.findIndex((p) => p.bare || p.matrix || p.vector);
@@ -1382,13 +1384,15 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     }
     // An integral sign no integral took is part of the formula left unread.
     if (row.some((p) => !p.latex && p.glyphs?.some((g) => g.c === "∫"))) continue;
-    // A row may hold several formulas ("r = … and r = … respectively").
+    // A row may hold several formulas ("r = … and r = … respectively"). A
+    // vector term is tried alone when the formula at the row's relation is
+    // refused (a prose "p = 3" before "the direction of BA").
     const segments = [];
     if (/[→⇌]/.test(anchor.text)) {
       const value = reaction(row, next);
       if (value) segments.push({ ...value, prefix: "", suffix: "" });
     } else
-      for (let rest = row, value; rest.some((p) => p.integral || p.bare || p.matrix || p.vector || /∑/.test(p.text) || relations.test(p.text)) && (value = algebra(rest)); rest = value.rest)
+      for (let rest = row, value; rest.some((p) => p.integral || p.bare || p.matrix || p.vector || /∑/.test(p.text) || relations.test(p.text)) && (value = algebra(rest) ?? (rest.some((p) => p.vector) ? algebra(rest, true) : null)); rest = value.rest)
         segments.push(value);
     if (!segments.length) continue;
     const ids = [...new Set(idsOf(row))];

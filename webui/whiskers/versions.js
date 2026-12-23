@@ -357,7 +357,9 @@ export const components = Object.freeze({
   // section; "Section 1", dated titles ("Section B: The USA, 1944-92") and
   // "Depth Study 2: ..." open sections; marked text after a printed total goes on
   // with that question, and a question only its heading names is kept.
-  written_layout: { version: 61, dependencies: ["page_text", "classification"] },
+  // written_layout 62 (written-display.js): a vector term is read alone
+  // when the formula at its row's relation is refused.
+  written_layout: { version: 62, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
