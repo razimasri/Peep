@@ -223,7 +223,8 @@ function structure(els, bars, radicals, size) {
     if (!start || start.kind !== column.kind - 1 || Math.min(start.bottom, column.bottom) - Math.max(start.top, column.top) < 0.5 * (column.bottom - column.top)) return null;
     pairs.push([start, column]);
   }
-  if (open.length) return null;
+  // (An opening brace with no partner holds the cases of a function defined in pieces: read after the brackets.)
+  if (open.some((column) => column.kind !== 4)) return null;
   for (const [start, end] of pairs) {
     const pieces = [...start.pieces, ...end.pieces];
     const inner = rest.filter((el) => !pieces.includes(el) && middle(el) > start.x0 && middle(el) < end.x1 &&
@@ -263,6 +264,31 @@ function structure(els, bars, radicals, size) {
     rest = rest.filter((el) => !pieces.includes(el));
     atomOf(inner, { latex, tall: true, around: pieces, size, inner: dominant(inner), count: inner.reduce((n, el) => n + (el.count ?? 1), 0) + pieces.length });
   }
+  // A function defined in pieces: each printed row to the right of the brace is a case, its value and its
+  // condition parted at the widest white of the row.
+  for (const start of open.sort((a, b) => b.x0 - a.x0)) {
+    const pieces = start.pieces;
+    const inner = rest.filter((el) => !pieces.includes(el) && middle(el) > start.x1 - 1 && (el.top + el.bottom) / 2 > start.top - 0.3 * size && (el.top + el.bottom) / 2 < start.bottom + 0.3 * size);
+    if (!inner.length) return null;
+    const inside = rules.filter((bar) => bar.x0 > start.x0 && bar.y > start.top - 2 && bar.y < start.bottom + 2),
+      roots = drawn.filter((radical) => radical.left > start.x0 && radical.top > start.top - 2 && radical.bottom < start.bottom + 2);
+    drawn = drawn.filter((radical) => !roots.includes(radical));
+    const rows = bands(inner, inside, roots, size);
+    if (rows.length < 2) return null;
+    const lines = rows.map((row) => {
+      const sorted = [...row.els].sort((a, b) => a.x0 - b.x0);
+      let cut = 0, widest = 1.5 * size, reach = sorted[0].x1;
+      sorted.forEach((el, at) => { if (at && el.x0 - reach > widest) { widest = el.x0 - reach; cut = at; } reach = Math.max(reach, el.x1); });
+      const own = (group) => math(group, row.bars.filter((bar) => group.some((el) => middle(el) > bar.x0 - 1 && middle(el) < bar.x1 + 1) || (group.some((el) => el.x0 < bar.x1) && group.some((el) => el.x1 > bar.x0))),
+        row.radicals.filter((radical) => group.some((el) => middle(el) > radical.left - 1 && middle(el) < radical.end + 1)));
+      return (cut ? [sorted.slice(0, cut), sorted.slice(cut)] : [sorted]).map(own);
+    });
+    if (lines.flat().includes(null)) return null;
+    rules = rules.filter((bar) => !inside.includes(bar));
+    rest = rest.filter((el) => !pieces.includes(el));
+    atomOf(inner, { latex: "\\begin{cases}" + lines.map((row) => row.join(" & ")).join(" \\\\ ") + "\\end{cases}", tall: true, around: pieces, size, inner: dominant(inner),
+      count: inner.reduce((n, el) => n + (el.count ?? 1), 0) + pieces.length });
+  }
   // An integral sign set in pieces is one sign.
   const strokes = rest.filter((el) => !el.atom && /^[⌠⎮⌡]$/u.test(el.c));
   for (const head of strokes.filter((el) => el.c === "⌠")) {
@@ -297,7 +323,11 @@ function structure(els, bars, radicals, size) {
     const value = math(inner, inside, nested);
     if (value == null) return null;
     // Its own overbar starts after the hook; a fraction's bar over a root in a denominator starts before it.
-    rules = rules.filter((bar) => bar !== radical.bar && !inside.includes(bar) && !(Math.abs(bar.y - radical.top) <= 1.5 && bar.x0 >= radical.start - 1.5 && bar.x1 <= radical.end + 1.5));
+    // (Print standing close over the overbar, within its width, makes it a fraction's bar too: a value over a root.)
+    const topped = (bar) => rest.some((el) => !inner.includes(el) && el !== radical.sign && middle(el) > bar.x0 && middle(el) < bar.x1 && el.bottom <= bar.y + 0.5 && bar.y - el.bottom < 0.6 * size) &&
+      // (Not where a fraction's own bar stands between that print and the overbar: the root is in a denominator.)
+      !rules.some((other) => other !== bar && other.x0 < bar.x1 && other.x1 > bar.x0 && other.y < bar.y - 0.3 && bar.y - other.y < 0.6 * size);
+    rules = rules.filter((bar) => bar !== radical.bar && !inside.includes(bar) && !(Math.abs(bar.y - radical.top) <= 1.5 && bar.x0 >= radical.start - 1.5 && bar.x1 <= radical.end + 1.5 && !topped(bar)));
     if (radical.sign) rest = rest.filter((el) => el !== radical.sign);
     // A small figure in the crook of the sign is the root's index (∛).
     const minor = rest.filter((el) => !el.atom && el !== radical.sign && el.size < 0.8 * dominant(inner) &&
@@ -397,6 +427,7 @@ function line(els) {
   const base = lineBase(els, size);
   const nodes = [];
   let pending = null;
+  const lower = [];
   // A summation sign takes what is set over and under it.
   const sums = els.filter((el) => !el.atom && /^[∑∏]$/u.test(el.c)), limits = new Map();
   for (const sum of sums) {
@@ -418,9 +449,17 @@ function line(els) {
     // A smaller bracketed group standing clear above the line is a power.
     const raised = el.tall && el.atom && pending && base != null && el.inner < 0.85 * size && el.bottom < base - 0.2 * size;
     // (Print of nearly the line's size set a little off its baseline is a formula in a smaller face, on the line: scripts are smaller.)
-    const level = raised ? -1 : big ? 0 : lift != null ? (Math.abs(lift) < (el.size >= 0.85 * size ? Infinity : 0.2) ? 0 : Math.sign(lift)) : el.atom ? (Math.abs(shift) < 0.3 && el.size >= 0.85 * size ? 0 : Math.sign(shift)) : Math.abs(shift) < (el.size >= 0.85 * size ? 0.25 : 0.12) ? (small(el) && base != null ? 1 : 0) : Math.sign(shift);
+    let level = raised ? -1 : big ? 0 : lift != null ? (Math.abs(lift) < (el.size >= 0.85 * size ? Infinity : 0.2) ? 0 : Math.sign(lift)) : el.atom ? (Math.abs(shift) < 0.3 && el.size >= 0.85 * size ? 0 : Math.sign(shift)) : Math.abs(shift) < (el.size >= 0.85 * size ? 0.25 : 0.12) ? (small(el) && base != null ? 1 : 0) : Math.sign(shift);
+    // (A fraction that opens the line is no script of anything, however small its print: it is on the line.)
+    if (level && !pending && el.fraction && Math.abs(lift ?? 0) < 0.4) level = 0;
+    // Smaller print set a little lower beside an enlarged formula and opening with a relation ("= 1") carries the
+    // statement on: it stands on the line, and so does the print on its baseline after it.
+    if (level && !el.atom && lower.some((y) => Math.abs(y - el.base) < 0.1 * size)) level = 0;
+    if (level > 0 && !el.atom && /^[=<>≤≥⩽⩾≠≈]$/u.test(el.c) && el.size >= 0.7 * size && pending && !pending.down.length && (el.base - base) / size < 0.45) { lower.push(el.base); level = 0; }
     const scaled = level && !el.atom && el.size >= 0.95 * size && /^[()[\]{}|]$/.test(el.c);
-    if (level && !scaled && !el.atom && !el.big && el.size >= 0.95 * size) return null;
+    // (After a tall bracket the limits of an evaluation may be set as large as the line: [−1/x] from a to b.)
+    const limit = pending?.el?.atom && pending.el.tall && /\\right\]$/.test(pending.el.latex ?? "");
+    if (level && !scaled && !limit && !el.atom && !el.big && el.size >= 0.95 * size) return null;
     // Words off the line at more than a script's size are another line's print (text beside an enlarged formula).
     if (level && !el.atom && el.size >= 0.75 * size && /\p{L}/u.test(el.c) && els.some((other) => other !== el && !other.atom && /\p{L}/u.test(other.c) && other.size === el.size &&
       Math.abs(other.base - el.base) < 0.5 && Math.min(Math.abs(other.x0 - el.x1), Math.abs(el.x0 - other.x1)) < 0.25 * el.size)) return null;

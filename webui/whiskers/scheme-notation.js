@@ -871,7 +871,10 @@ export function schemeCellRuns(evidence) {
         .filter((box) => box && box[2] - box[0] <= 1.5 && box[3] - box[1] > 1.2 * main && box[0] >= cell[0] - 6 && box[2] <= cell[2] + 6 && box[1] >= cell[1] - 2 && box[3] <= cell[3] + 2);
       const stems = upright.filter((box) => upright.filter((other) => Math.abs(other[1] - box[1]) < 1 && Math.abs(other[3] - box[3]) < 1).length === 2 &&
         upright.some((other) => other !== box && Math.abs(other[1] - box[1]) < 1 && Math.abs(other[3] - box[3]) < 1 && Math.abs(other[0] - box[0]) > 2 &&
-          glyphs.some((glyph) => glyph.x0 > Math.min(box[0], other[0]) && glyph.x1 < Math.max(box[2], other[2]) && glyph.base > box[1] && glyph.base < box[3] + 2)))
+          glyphs.some((glyph) => glyph.x0 > Math.min(box[0], other[0]) && glyph.x1 < Math.max(box[2], other[2]) && glyph.base > box[1] && glyph.base < box[3] + 2) &&
+          // (Each stroke hugs what the pair holds: a table's own rules stand off the print at one side at least.)
+          [Math.min(box[0], other[0]), Math.max(box[2], other[2])].every((x, side) => glyphs.some((glyph) => glyph.base > box[1] && glyph.base < box[3] + 2 &&
+            (side ? x - glyph.x1 : glyph.x0 - x) > -1 && (side ? x - glyph.x1 : glyph.x0 - x) < 1.5 * main))))
         .map((box) => ({ c: "|", stem: true, count: 0, x0: box[0], x1: box[2], top: box[1], bottom: box[3], base: box[3], size: main }));
       // A vector's arrow drawn as a picture, known by its shape: a thin shaft
       // with a head at its right end (awaiting the owner's confirmation).
