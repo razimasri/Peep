@@ -342,7 +342,7 @@ if (
       if (json) process.stdout.write(JSON.stringify(result) + "\n");
       else if (result.status !== "checked") process.stdout.write(result.reason + "\n");
       else {
-        process.stdout.write(`${basename(source)}: ${result.checked} formulas read again, ${result.agreed} agree, ${result.flagged} to check, ` +
+        process.stdout.write(`${basename(source)}: ${result.checked} formulas read again, ${result.agreed} agree, ${result.flagged} to check, ${result.slight} slight (kept, not counted), ` +
           `${result.unread} not read; ${result.seconds} s\n`);
         for (const question of result.questions) for (const flag of question.flags)
           process.stdout.write(`Q${question.label}${flag.part && flag.part !== question.label ? " " + flag.part : ""}  page ${flag.page}  ${flag.status}  ${flag.similarity}  block ${flag.block}\n` +

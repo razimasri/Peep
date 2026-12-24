@@ -1682,7 +1682,7 @@ export const validators = Object.freeze({
 // formulas of three or more tokens and formula pieces left as tiny blocks, read
 // again from the page picture and compared with the extracted notation.
 export const checks = Object.freeze({
-  maths_second_opinion: { version: 1, dependencies: ["mcq_notation", "written_notation"] },
+  maths_second_opinion: { version: 2, dependencies: ["mcq_notation", "written_notation"] },
 });
 const registry = { ...components, ...checks };
 const pipelines = {

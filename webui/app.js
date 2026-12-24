@@ -1616,7 +1616,9 @@ function mathsToCheck(revision) {
   if (!Number.isInteger(revision) || question?.key !== selected || !detail?.run?.diagnostics_json) return [];
   try {
     const opinion = JSON.parse(detail.run.diagnostics_json).find(entry => entry?.second_opinion)?.second_opinion;
-    return opinion?.questions?.find(entry => entry.question === savedQuestionId(question) && entry.revision === revision)?.flags ?? [];
+    // Slight differences are stored for the record but are not something to check.
+    return (opinion?.questions?.find(entry => entry.question === savedQuestionId(question) && entry.revision === revision)?.flags ?? [])
+      .filter(flag => flag.status !== "slight");
   } catch { return []; }
 }
 function showMathsFlags(revision, checked) {

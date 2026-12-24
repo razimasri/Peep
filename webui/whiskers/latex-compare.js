@@ -27,7 +27,7 @@ const ALIAS = {
   "\\dfrac": "\\frac", "\\tfrac": "\\frac", "\\cfrac": "\\frac", "\\leqslant": "\\leq", "\\le": "\\leq",
   "\\geqslant": "\\geq", "\\ge": "\\geq", "\\ne": "\\neq", "\\to": "\\rightarrow", "\\longrightarrow": "\\rightarrow",
   "\\rightleftarrows": "\\rightleftharpoons", "\\leftrightharpoons": "\\rightleftharpoons", "\\varepsilon": "\\epsilon",
-  "\\varphi": "\\phi", "\\vartheta": "\\theta", "\\cdots": "\\ldots", "\\dots": "\\ldots", "\\lt": "<", "\\gt": ">",
+  "\\varphi": "\\phi", "\\vartheta": "\\theta", "\\cdots": "\\ldots", "\\bullet": "\\cdot", "\\Sigma": "\\sum", "\\bar": "\\overline", "\\dots": "\\ldots", "\\lt": "<", "\\gt": ">",
   "\\%": "%", "\\$": "\\dollar", "\\_": "_blank", "\\{": "(", "\\}": ")", "\\lbrace": "(", "\\rbrace": ")", "\\vert": "|",
   // A picture reader writes a sans-serif 0 as \omicron.
   "\\mid": "|", "\\lvert": "|", "\\rvert": "|", "\\ast": "*", "\\prime": "'", "\\omicron": "0",
@@ -38,12 +38,13 @@ const ALIAS = {
 const set = (text) => new Set(text.trim().split(/\s+/).map((name) => "\\" + name));
 const DROP = new Set([...set(`left right big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr middle displaystyle textstyle
   scriptstyle limits nolimits quad qquad enspace thinspace space nonumber tiny small normalsize large Large
-  scriptsize footnotesize hfill protect relax phantom smash allowbreak`), "\\,", "\\;", "\\:", "\\!", "\\ "]);
+  scriptsize footnotesize hfill protect relax phantom smash allowbreak mathopen mathclose mathord mathbin mathrel mathpunct`), "\\,", "\\;", "\\:", "\\!", "\\ "]);
 const SKIPARG = set("hspace vspace phantom hphantom vphantom label tag kern mkern");
 const WRAP = set(`mathrm text textrm mathit textit operatorname mathsf textsf mathnormal textnormal mbox mathup
   textup rm it mathtt texttt emph pmb mathbf textbf boldsymbol bm bf mathbfit boldmath mathop`);
 const FUNCS = new Set(`sin cos tan sec csc cosec cot sinh cosh tanh sech csch cosech coth arcsin arccos arctan ln log
-  exp lim max min det arsinh arcosh artanh lg`.split(/\s+/));
+  exp lim max min det arsinh arcosh artanh lg arg deg dim ker gcd sup inf`.split(/\s+/));
+const LIMITED = new Set("sum prod int oint bigcup bigcap coprod".split(" "));
 const TWOARG = set("frac binom overset underset stackrel");
 const ONEARG = set(`sqrt overline underline overrightarrow vec hat bar dot ddot tilde widehat widetilde boxed
   textcircled mathbb mathcal mathring`);
@@ -72,6 +73,8 @@ function replaceCommand(text, name, fn) {
 
 const chemistry = (body) => " " + body.replaceAll("<=>", " \\rightleftharpoons ").replaceAll("<->", " \\leftrightarrow ")
   .replaceAll("->", " \\rightarrow ").replaceAll("<-", " \\leftarrow ")
+  .replace(/(?<![\w}.])(\d+)\/(\d+)(?=\s)/g, "\\frac{$1}{$2}") // a fractional coefficient: 1/2 O2
+  .replace(/(?<=[A-Za-z0-9)\]])\*(?=\s*\d*[A-Z])/g, " \\cdot ") // water of crystallisation: CuSO4*5H2O
   .replace(/(?<![\\}])_(?=[A-Za-z\s(])/g, "\\_") // an answer blank: _FeS
   .replace(/(?<=[A-Za-z)\]])(\d+)/g, "_{$1}") // digits after an element or bracket
   .replace(/(?<=[A-Za-z)\]])([+-])(?=\s|$|\))/g, "^{$1}") + " "; // a bare trailing charge
@@ -143,22 +146,48 @@ export function tokens(source) {
   // and a limit set under its name with \underset.
   s = s.replace(/\\root\s*(\{[^{}]*\}|[^\s\\{}]+)\s*\\of(?![a-zA-Z])/g, (_, index) => `\\sqrt[${index.replace(/^\{|\}$/g, "")}]`)
     .replace(/\\operatorname\s*\*/g, "\\operatorname")
+    // primes written as a double quote or as \prime in a superscript
+    .replace(/"/g, "''").replace(/\^\s*\{\s*((?:\\prime\s*)+)\}/g, (_, primes) => "'".repeat(primes.match(/prime/g).length))
     // a script set twice over (x_{_{n}}) and an empty script
-    .replace(/([_^])\s*\{\s*\1\s*\{([^{}]*)\}\s*\}/g, "$1{$2}").replace(/[_^]\s*\{\s*\}/g, "");
-  for (let from = 0, found; (found = /\\underset\s*\{/.exec(s.slice(from)));) {
-    const at = from + found.index, open = at + found[0].length - 1, under = braceEnd(s, open);
-    const next = under + 1 + /^\s*/.exec(s.slice(under + 1))[0].length, named = s[next] === "{" ? braceEnd(s, next) : -1;
-    const name = named < 0 ? "" : s.slice(next + 1, named).replace(/\\operatorname|\\mathrm|[\s{}\\]/g, "");
-    if (FUNCS.has(name)) s = `${s.slice(0, at)}\\${name}_${s.slice(open, under + 1)}${s.slice(named + 1)}`;
-    from = at + 1;
+    .replace(/([_^])\s*\{\s*(?:\{\s*\}\s*)?\1\s*(?:\{([^{}]*)\}|([^\s{}\\]))\s*\}/g, "$1{$2$3}")
+    // a full stop the reader sets under a display as its denominator
+    .replace(/\\c?frac\s*(?=\{)/g, (found, at, all) => {
+      const end = braceEnd(all, at + found.length);
+      return /^\s*\{\s*[.,]?\s*\}/.test(all.slice(end + 1)) ? "\\peepover" : found;
+    }).replace(/\\peepover\s*(\{(?:[^{}]|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*\})\s*\{\s*([.,]?)\s*\}/g, "$1$2").replace(/[_^]\s*\{\s*\}/g, "");
+  // Limits set under and over an operator (\underset{r=1}{\overset{n}{\sum}}) are its scripts.
+  for (let guard = 0, at; guard < 50 && (at = Math.max(s.lastIndexOf("\\underset", s.length), s.lastIndexOf("\\overset", s.length))) >= 0; guard++) {
+    const under = s.startsWith("\\underset", at), open = at + (under ? 9 : 8) + /^\s*/.exec(s.slice(at + (under ? 9 : 8)))[0].length;
+    const first = s[open] === "{" ? braceEnd(s, open) : -1;
+    const next = first < 0 ? -1 : first + 1 + /^\s*/.exec(s.slice(first + 1))[0].length, second = next >= 0 && s[next] === "{" ? braceEnd(s, next) : -1;
+    const body = second < 0 ? "" : s.slice(next + 1, second).trim();
+    const operator = /^(?:\\(?:operatorname|mathrm|mathop)\s*\{\s*((?:[a-z]\s*)+)\}|\\([a-zA-Z]+)(?![a-zA-Z]))/.exec(body);
+    const name = operator ? (operator[1] ?? operator[2]).replace(/\s/g, "") : "";
+    if (!operator || !(FUNCS.has(name) || LIMITED.has(name))) {
+      // Not limits: hide this one from the search and go on (restored below).
+      s = s.slice(0, at) + "\u0001" + s.slice(at + 1);
+      continue;
+    }
+    const rest = body.slice(operator[0].length);
+    s = `${s.slice(0, at)}\\${name}${under ? `_${s.slice(open, first + 1)}${rest}` : `${rest}^${s.slice(open, first + 1)}`}${s.slice(second + 1)}`;
   }
+  s = s.replaceAll("\u0001", "\\");
+  // A column the reader writes as a binomial, or as aligned rows in brackets, is a matrix.
+  for (let guard = 0, at; guard < 50 && (at = s.indexOf("\\binom")) >= 0; guard++) {
+    const open = at + 6 + /^\s*/.exec(s.slice(at + 6))[0].length, first = s[open] === "{" ? braceEnd(s, open) : -1;
+    const next = first < 0 ? -1 : first + 1 + /^\s*/.exec(s.slice(first + 1))[0].length, second = next >= 0 && s[next] === "{" ? braceEnd(s, next) : -1;
+    s = second < 0 ? s.slice(0, at) + "\u0001" + s.slice(at + 1)
+      : `${s.slice(0, at)}(\\begin{matrix}${s.slice(open + 1, first)}\\\\${s.slice(next + 1, second)}\\end{matrix})${s.slice(second + 1)}`;
+  }
+  s = s.replaceAll("\u0001", "\\")
+    .replace(/((?:\\left\s*)?[([])\s*\\begin\s*\{aligned\}([^]*?)\\end\s*\{aligned\}/g, "$1\\begin{matrix}$2\\end{matrix}");
   s = replaceCommand(s, "\\ce", chemistry);
   s = replaceCommand(s, "\\pu", quantity);
   s = s.replace(/\\begin\{pmatrix\}/g, "(\\begin{matrix}").replace(/\\end\{pmatrix\}/g, "\\end{matrix})")
     .replace(/\\begin\{bmatrix\}/g, "[\\begin{matrix}").replace(/\\end\{bmatrix\}/g, "\\end{matrix}]")
     .replace(/\\\\\s*(?=\\end\{)/g, "") // a row break before \end
     .replace(/\^\{(\d*)\^\{?([+-])\}?\}/g, "^{$1$2}") // ^{2^{+}} is ^{2+}
-    .replace(/\\begin\{array\}\{[^}]*\}/g, "\\begin{matrix}")
+    .replace(/\\begin\s*\{array\}\s*\{[^}]*\}/g, "\\begin{matrix}")
     .replace(/\\(begin|end)\{(p|b|v|B|V|small)?matrix\}/g, "\\$1{matrix}")
     .replaceAll("\\end{array}", "\\end{matrix}")
     .replace(/\\(begin|end)\{(aligned|align\*?|gathered|cases)\}/g, "")

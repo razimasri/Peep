@@ -311,7 +311,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       opinionProvenance(candidate.signature)) });
       opinionsDone.add(candidate.document_id);
       panel.finish({ key: 'maths:' + candidate.document_id, name: candidate.name, note: result.error ? 'The maths could not be read a second time.'
-        : result.flagged ? `Maths to check in ${result.questions.filter(question => question.flags.length).length} questions.` : 'Maths read the same a second time.' }, 'maths read again');
+        : result.flagged ? `Maths to check in ${result.questions.filter(question => question.flags.some(flag => flag.status !== 'slight')).length} questions.` : 'Maths read the same a second time.' }, 'maths read again');
     } catch (error) {
       if (libraryBusy(error)) return;
       // The check is an extra: its failure never stops updates.

@@ -173,8 +173,23 @@ signature is the check's name and version, the model, the document hash and the
 run; a paper is read again only when one of those changes, and a failed reading
 is stored under the same signature so it is not repeated. Each flag carries the
 block, page, box, Whiskers' text, the model's reading, their similarity and a
-status (`disagree`, `minor`, or `lead` for loose fragments the model reads as
-one formula). Agreeing formulas are only counted.
+status: `disagree`; `lead` for loose fragments the model reads as one formula;
+`minor` for a small difference where Whiskers' text is visibly unfinished or the
+picture has something inside the formula that the text lacks (a lost exponent,
+sign or bracket); `slight` for any other small difference. Slight differences
+are nearly always the reader's own slips: they are stored, counted apart
+(`slight`), and left out of `flagged` and of the marker on a question. Agreeing
+formulas are only counted.
+
+Some things are not put to the reader because it reads them wrongly too often
+to tell anything: money amounts, percentages and nuclides with stacked
+numbers. A span's picture is its own ink only: its characters are placed by
+aligning the block's text with the page, checked against the stored region;
+ink that runs far past the formula (a diagram line through a label, a table
+rule), other lines' characters and the dots of an answer line are cleared
+before the reader sees it. The comparison ignores the reader's known
+spellings of the same print (limits set under a sum, a column vector as a
+binomial or aligned rows, a vector arrow read as a bar, Σ for a sum sign).
 
 The model (about 120 MB) is not in the repository. The browser looks for it in
 `webui/vendor/models/pix2text-mfr-1.5/` (or the address in
