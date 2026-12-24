@@ -1,5 +1,5 @@
-// "Backups…" (Hosted): copies of the library's database, made now or on a
-// schedule by the server (tools/hosted/backup.mjs), and putting one back.
+// "Backups…" (Hosted): copies of the library's database and, weekly, of its
+// original papers, made by the server (tools/hosted/backup.mjs), and putting them back.
 import { button, element } from "./ui.js";
 import { count, size } from "./export-dialog.js";
 import { hostedViewer, request } from "./server-files.js";
@@ -13,8 +13,11 @@ export function installBackupDialog(currentBank, notify) {
   const server = async (body) => (await request("backups", bank.handle.path, body && { method: "POST", body: JSON.stringify(body) })).json();
 
   function show(state) {
-    const { folder, sameDisk, every, keep, backups, failed, running, progress, error, done, restored, kept } = state, bar = $("backup-progress");
+    const { folder, sameDisk, every, keep, backups, failed, originals, originalBackups, originalsFailed, running, progress, error, done, restored, kept, returned } = state, bar = $("backup-progress");
     $("backup-start").disabled = $("backup-options").disabled = running || !folder;
+    $("backup-originals-options").disabled = running || !folder;
+    $("backup-return").hidden = !originalBackups.length;
+    $("backup-originals").checked = originals;
     $("backup-cancel").hidden = !running;
     $("backup-every").value = every;
     $("backup-keep").value = keep;
@@ -26,7 +29,9 @@ export function installBackupDialog(currentBank, notify) {
     $("backup-status").textContent = running ? `${progress.label}${progress.unit ? ` · ${size(progress.value)} of ${size(progress.max)}` : ""}…`
       : error ? "Not finished. " + error
       : restored ? `Restored. The database it replaced is kept as ${kept}, in the library’s database folder.`
+      : returned ? `${returned.returned ? `${count(returned.returned, "missing paper")} put back.` : "No missing paper could be put back."}${returned.unavailable ? ` ${count(returned.unavailable, "missing paper")} not in the backup.` : ""}`
       : failed ? `The last backup failed on ${when(failed.at)}. ${failed.message}`
+      : originalsFailed ? `The last backup of the original papers failed on ${when(originalsFailed.at)}. ${originalsFailed.message}`
       : done ? "Backed up and checked." : "";
     $("backup-list").replaceChildren(...backups.length ? backups.map((backup) => {
       const row = element("li"), restore = button("Restore…", () => void put(backup));
@@ -36,6 +41,13 @@ export function installBackupDialog(currentBank, notify) {
         element("span", `${count(backup.questions, "question")} · ${count(backup.papers, "paper")} · ${size(backup.size)}${backup.scheduled ? " · scheduled" : ""}`, "muted"), restore);
       return row;
     }) : [element("li", folder ? "No backups yet." : "", "muted")]);
+    $("backup-originals-list").replaceChildren(...originalBackups.map((backup, index) => {
+      const row = element("li"), wrong = [backup.damaged && `${count(backup.damaged, "paper")} in the library differ${backup.damaged === 1 ? "s" : ""} from what was imported`,
+        backup.missing && `${count(backup.missing, "paper")} missing from the library`].filter(Boolean).join("; ");
+      row.append(element("strong", when(backup.created)), element("span", `${count(backup.files, "file")} · ${size(backup.bytes)} · ${backup.added ? `${count(backup.added, "new file")}, ${size(backup.addedBytes)}` : "nothing new"}`, "muted"));
+      if (wrong && !index) row.append(element("span", `${wrong}: ${backup.examples.join(", ")}${backup.damaged + backup.missing > backup.examples.length ? "…" : ""}. ${count(backup.kept, "good copy", "good copies")} kept from the backup before.`));
+      return row;
+    }));
   }
   // The server carries on when this dialog or tab closes.
   async function follow(first) {
@@ -59,10 +71,12 @@ export function installBackupDialog(currentBank, notify) {
     location.reload();
   }
   const save = async () => {
-    try { show(await server({ action: "settings", every: Number($("backup-every").value), keep: Number($("backup-keep").value) })); }
+    try { show(await server({ action: "settings", every: Number($("backup-every").value), keep: Number($("backup-keep").value), originals: $("backup-originals").checked })); }
     catch (error) { $("backup-status").textContent = error.message; }
   };
-  $("backup-every").onchange = $("backup-keep").onchange = save;
+  $("backup-every").onchange = $("backup-keep").onchange = $("backup-originals").onchange = save;
+  $("backup-originals-start").onclick = () => void follow(server({ action: "originals" }));
+  $("backup-return").onclick = () => void follow(server({ action: "return" }));
   $("backup-start").onclick = () => void follow(server({ action: "start" }));
   $("backup-cancel").onclick = () => void server({ action: "cancel" }).catch((error) => { $("backup-status").textContent = error.message; });
   $("backup-library").onclick = () => {
@@ -77,6 +91,7 @@ export function installBackupDialog(currentBank, notify) {
     if (!hostedViewer || !opened.handle || following) return;
     bank = opened;
     const state = await server().catch(() => null);
-    if (state?.failed && currentBank() === opened) notify(`The last backup of this library failed: ${state.failed.message} See Backups in the Catalogue.`);
+    const failed = state?.failed ?? state?.originalsFailed;
+    if (failed && currentBank() === opened) notify(`The last backup of this library failed: ${failed.message} See Backups in the Catalogue.`);
   };
 }
