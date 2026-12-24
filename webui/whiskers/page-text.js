@@ -908,6 +908,13 @@ export function joinInterleavedLines(lines, raw) {
         last.x0 - base.x1 <= 0.2 * row.full && row.ink.every((g) => g.x1 <= base.x1 + 0.01 || script(g)) &&
         (/^\p{L}$/u.test(first.decoded ?? first.char.c) && last.y < row.baseline && first.y > row.baseline ? "label" : true);
     };
+    const powerLed = (row, line) => {
+      const last = row.ink.reduce((a, g) => (g.x1 > a.x1 ? g : a)),
+        first = line.ink.reduce((a, g) => (g.x0 < a.x0 ? g : a)),
+        read = (g) => g.decoded ?? g.char.c;
+      return /^[-−–]$/.test(read(first)) && first.y < row.baseline && /^\p{L}$/u.test(read(last)) && last.size >= 0.85 * row.full &&
+        !(last.span?.flags & 2) && !last.char.italic && ![...row.ink, ...line.ink].some((g) => read(g) === "=");
+    };
     const continueRows = () => {
       let any = false;
       for (let changed = true; changed; ) {
@@ -923,7 +930,10 @@ export function joinInterleavedLines(lines, raw) {
             // (An equation's rows stay in pieces, but a lowered label under
             // a raised sign is its symbol's: the cell of "E⦵" / "cell = …".)
             const led = scriptLed(p, q);
-            if ((p.barred || q.barred) && led !== "label") continue;
+            // (So is a raised sign that opens a line against a row ending in
+            // an upright letter, neither holding the equals sign: the ⁻¹ of
+            // "T = … is 14.2 m s⁻¹.", whose sentence came in pieces.)
+            if ((p.barred || q.barred) && led !== "label" && !(led === true && powerLed(p, q))) continue;
             if (!led && (!seeded(a) || gap < -0.03 || p.prose || q.prose)) continue;
             join(a, b);
             changed = any = true;

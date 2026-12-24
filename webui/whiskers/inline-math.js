@@ -598,7 +598,10 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
     for (let next = index + 1; printed.length === 1 && next < texts.length; next++) {
       const script = line.spans[next], piece = texts[next].trim();
       const shift = (span.origin[1] - script.origin[1]) / span.size;
-      if (!/^[0-9+\-–−]+$/.test(piece) || /\s$/.test(texts[next - 1]) || script.size >= span.size * 0.85 ||
+      // (The letter's own trailing space is padding where the script starts
+      // inside it: the "l " and lowered 0 of l₀.)
+      const padded = next === index + 1 && /\S[ \u2009\u200a\u202f]$/.test(texts[index]) && script.bbox[0] < span.bbox[2] - 0.1 * span.size;
+      if (!/^[0-9+\-–−]+$/.test(piece) || (/\s$/.test(texts[next - 1]) && !padded) || script.size >= span.size * 0.85 ||
           Math.abs(shift) < 0.12 || Math.abs(shift) > 0.6 || script.bbox[0] - line.spans[next - 1].bbox[2] > span.size * 0.15)
         break;
       // A script set in two runs on one side (the "−" and the "1" of b⁻¹,
@@ -1255,6 +1258,7 @@ function locateLineItems(block, lines, raw, text, formulas, detect) {
         ...item,
         start: item.start + source.length,
         end: item.end + source.length,
+        opens: item.start === 0 ? source.length : -1,
       });
     }
     source += lines[id].spans
@@ -1283,10 +1287,11 @@ function locateLineItems(block, lines, raw, text, formulas, detect) {
     return index >= 0 && stored.indexOf(piece, index + 1) < 0 ? index : index < 0 ? -1 : -2;
   };
   const locate = (item) => {
-    // An item that opens the source opens the stored text with the
+    // An item that opens a source line opens the stored text with the
     // character after it (the V_L of "V_L = ……", its dots dropped and a
-    // value printed on them joined: "VL= 1.7").
-    if (item.start === 0 && item.end < source.length && stored.startsWith(source.slice(0, item.end + 1))) return 0;
+    // value printed on them joined: "VL= 1.7"; the value may be an earlier
+    // source line, "2.3" set above the dots of "l₀ = ……").
+    if (item.opens === item.start && item.end < source.length && stored.startsWith(source.slice(item.start, item.end + 1))) return 0;
     for (const [left, right] of [[1, 1], [0, 1], [1, 0]])
       for (let size = 2; size <= 8; size++) {
         const from = item.start - size * left;
