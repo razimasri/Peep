@@ -2294,6 +2294,16 @@ export function looseFragments(page, lines, parts, raw, paths = []) {
         }
         if (!/^[\p{L}\d)\]]$/u.test(left.c)) return false;
         if (plainText.every((c) => /[\d+-]/.test(c))) { insert(row, at, written, piece); return true; }
+        // (A letter power on a closing bracket stands on the bracket with
+        // all it holds, the n of (1 + 4x)ⁿ: no words inside.)
+        if (/^[)\]]$/.test(left.c)) {
+          const found = up ? powerBase(row, k, at) : null;
+          if (!found || /\p{L}{3}|[,;:]/u.test(row.chars.slice(found.start, at).join("")) || !/[\p{L}\d]/u.test(found.latex)) return false;
+          insert(row, at, written, piece);
+          row.own = row.own.filter((item) => !found.inside.includes(item));
+          row.own.push(span(left.glyph, found.start, at + written.length, found.latex + "^{" + runLatex(glyphs) + "}"));
+          return true;
+        }
         const base = baseRange(row.places, k);
         if (!base || row.own.some((span) => span.end > base.place.index && span.start < at)) return false;
         insert(row, at, written, piece);
@@ -2357,13 +2367,15 @@ export function looseFragments(page, lines, parts, raw, paths = []) {
           .map((row) => ({ row, where: against(piece, row) })).filter(({ where }) => where)
           .sort((a, b) => Math.min(a.where.before, a.where.after) - Math.min(b.where.before, b.where.after));
         if (rows.slice(0, 2).some(({ row }) => attach(piece, row)) ||
-            [...info.values()].some((row) => row !== piece && !row.loose && (exponentFraction(piece, row) || stackedExponent(piece, row)))) { changed = true; break; }
+            [...info.values()].some((row) => row !== piece && !row.loose && (exponentFraction(piece, row) || stackedExponent(piece, row))) ||
+            // (A short run of the text's size may carry the stack too: the e of "y = e" under x over 2.)
+            [...info.values()].some((row) => row !== piece && row.loose && row.size > piece.size / 0.85 && stackedExponent(piece, row))) { changed = true; break; }
       }
       if (changed) continue;
       // A row that took a piece goes on with the run right after it.
       for (const row of [...info.values()].filter((item) => item.merged)) {
         const next = [...info.values()].find((other) => other !== row && other.choice === row.choice && Math.abs(other.size - row.size) < 0.15 * row.size &&
-          Math.abs(other.baseline - row.baseline) <= 0.1 * row.size && boxOf(other)[0] - boxOf(row)[2] > -0.15 * row.size && boxOf(other)[0] - boxOf(row)[2] < 1.2 * row.size);
+          Math.abs(other.baseline - row.baseline) <= 0.15 * row.size && boxOf(other)[0] - boxOf(row)[2] > -0.15 * row.size && boxOf(other)[0] - boxOf(row)[2] < 1.2 * row.size);
         if (!next || [...row.blocks, ...next.blocks].some((block) => pendingOrder.has(block) || pendingBars.has(block))) continue;
         // (A gap of several spaces is kept as the source lines keep it.)
         const at = row.chars.length, gap = boxOf(next)[0] - boxOf(row)[2],

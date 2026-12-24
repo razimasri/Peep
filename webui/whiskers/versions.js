@@ -745,7 +745,17 @@ export const components = Object.freeze({
   // that opens or closes a bracket of the sentence leaves it to the
   // sentence (a coordinate pair). A short level rule or image over any
   // letter of the row's lines that nothing read is unread ink.
-  written_layout: { version: 87, dependencies: ["page_text", "classification"] },
+  // written_layout 88 (written-display.js): a script's own script joins it
+  // (the 2 of e^{−x²}); a raised letter after an operator sign leads the
+  // letter after it (ⁿC₃ + ⁿC₂); after an integral sign the integrand runs
+  // to its differential in a font that names no italic (∫(f(x) + sin x) dx);
+  // a cases brace set in its relation's own line ("= {") has that relation;
+  // a bracket pair whose glyph boxes are their font's, around one row, is
+  // read on that row ((1 + e^{x²})(x + 5)); a factorial sign is read (n!);
+  // a round pair around two rows right before the italic letter it
+  // multiplies, or in a row of factorials, is \binom; a space set at a
+  // script's size before the script parts no word ("d ²" is d²).
+  written_layout: { version: 88, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -1195,7 +1205,12 @@ export const components = Object.freeze({
   // ⁻ leaves); a mean's bar painted as any kind of path counts by its box;
   // a larger number half its size over a small numerator is the row above
   // (the 0 of a case over ¹⁄₈₁, not "01/81").
-  written_notation: { version: 70, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 71 (written-math.js looseFragments): a loose letter
+  // power on a closing bracket stands on the bracket with all it holds
+  // ((1 + 4x)ⁿ); a short run of the text's size carries a stacked exponent
+  // (the e of "y = e" under x over 2) and goes on with the run after it
+  // within 0.15 em of its baseline, as inlineRows joins rows.
+  written_notation: { version: 71, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
