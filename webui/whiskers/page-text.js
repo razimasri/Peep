@@ -870,8 +870,9 @@ export function joinInterleavedLines(lines, raw) {
         .reduce((a, g) => (!a || g.x1 > a.x1 ? g : a), null);
       // Digits stacked over digits are a case fraction too (−³₂π).
       const digit = (g) => /\d/.test(g.decoded ?? g.char.c);
-      return script(last) && first.x0 >= last.x0 - 0.05 * row.full && Boolean(base) && !(digit(last) && digit(first)) &&
-        last.x0 - base.x1 <= 0.15 * row.full && row.ink.every((g) => g.x1 <= base.x1 + 0.01 || script(g));
+      return script(last) && first.x0 >= last.x0 - 0.15 * row.full && Boolean(base) && !(digit(last) && digit(first)) &&
+        last.x0 - base.x1 <= 0.2 * row.full && row.ink.every((g) => g.x1 <= base.x1 + 0.01 || script(g)) &&
+        (/^\p{L}$/u.test(first.decoded ?? first.char.c) && last.y < row.baseline && first.y > row.baseline ? "label" : true);
     };
     const continueRows = () => {
       let any = false;
@@ -884,8 +885,11 @@ export function joinInterleavedLines(lines, raw) {
             const [p, q] = [combined.get(a), combined.get(b)];
             if (!near(p, q, 0.15)) continue;
             const gap = gapBetween(p, q);
-            if (gap == null || gap > 0.5 || collide(p, q) || p.barred || q.barred) continue;
+            if (gap == null || gap > 0.5 || collide(p, q)) continue;
+            // (An equation's rows stay in pieces, but a lowered label under
+            // a raised sign is its symbol's: the cell of "E⦵" / "cell = …".)
             const led = scriptLed(p, q);
+            if ((p.barred || q.barred) && led !== "label") continue;
             if (!led && (!seeded(a) || gap < -0.03 || p.prose || q.prose)) continue;
             join(a, b);
             changed = any = true;

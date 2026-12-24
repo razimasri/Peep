@@ -806,6 +806,17 @@ export async function readDrawnGlyphs(evidence) {
         candidates.push({ path: { ...path, segments, bbox }, arrow: null, bbox, paints: [path.seqno] });
     else candidates.push({ path, arrow: path.paint === "stroke" ? drawnArrow(path) : null, bbox: path.bbox, paints: [path.seqno] });
   }
+  // Two half arrows painted apart, → over ←, stacked and aligned, are one
+  // equilibrium sign ⇌ (a reaction set as text, each harpoon a path).
+  for (const upper of candidates.filter((item) => item.arrow === "→")) {
+    const length = upper.bbox[2] - upper.bbox[0];
+    const lower = candidates.find((item) => item.arrow === "←" && item.bbox[1] >= upper.bbox[3] - 0.5 &&
+      item.bbox[3] - upper.bbox[1] <= length * 0.6 && [0, 2].every((i) => Math.abs(item.bbox[i] - upper.bbox[i]) < length * 0.15));
+    if (!lower || !candidates.includes(upper)) continue;
+    candidates.splice(candidates.indexOf(lower), 1);
+    Object.assign(upper, { arrow: "⇌", bbox: [Math.min(upper.bbox[0], lower.bbox[0]), upper.bbox[1], Math.max(upper.bbox[2], lower.bbox[2]), lower.bbox[3]],
+      paints: [...upper.paints, ...lower.paints] });
+  }
   for (const { path, arrow, bbox, paints, between } of candidates) {
     if (!arrow && (path.paint !== "fill" || path.stroke)) continue;
     const [x0, y0, x1, y1] = bbox;
@@ -827,6 +838,13 @@ export async function readDrawnGlyphs(evidence) {
     // Between two pieces of a row, a shape belongs to the nearer, then the left.
     const distance = ([, line]) => Math.max(0, line.bbox[0] - x1, x0 - line.bbox[2]);
     fits.sort((p, q) => distance(p) - distance(q) || p[1].bbox[0] - q[1].bbox[0]);
+    // An arrow sits on the line, never in a script's line (the charge of
+    // NO₂⁻ set as a line of its own before ⇌) when a full-size line fits.
+    if (arrow) {
+      const sizeOf = ([, line]) => Math.max(...line.spans.filter((span) => span.text.trim()).map((span) => span.size), 0),
+        full = Math.max(...fits.map(sizeOf)), kept = fits.filter((fit) => sizeOf(fit) >= 0.85 * full);
+      if (kept.length < fits.length) fits.splice(0, fits.length, ...kept);
+    }
     if (fits.length > 1 && distance(fits[0]) === distance(fits[1]) && fits[0][1].bbox[0] <= x0 === fits[1][1].bbox[0] <= x0) continue;
     const [key] = fits[0];
     const ink = evidence.pageText.raw[key].some(

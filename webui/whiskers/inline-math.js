@@ -380,11 +380,18 @@ function standardStates(line, glyphs) {
     while (k >= 0 && !texts[k].trim()) k--;
     const base = line.spans[k];
     if (!base) continue;
+    // A span opening with a space at the script's size takes the space's
+    // origin, on the baseline (" o" after S): the sign's own glyph tells
+    // its rise, and that space is the padding.
+    const lead = /^\s/.test(texts[index]), sign = texts[index].trim()[0],
+      ink = lead ? glyphs.find((glyph) => glyph.c === sign && glyph.bbox[0] >= span.bbox[0] - 0.5 && glyph.bbox[2] <= span.bbox[2] + 0.5 &&
+        glyph.origin[1] <= span.origin[1] + 0.5 && span.origin[1] - glyph.origin[1] < base.size) : null;
     const size = base.size,
-      raise = (base.origin[1] - span.origin[1]) / size,
+      raise = (base.origin[1] - (ink ?? span).origin[1]) / size,
       padded = previous !== base || /\s$/.test(texts[k]);
     if (!(span.size >= size * 0.5 && span.size < size * 0.85) || raise < 0.12 || raise > 0.6 ||
-        (padded ? span.bbox[0] > previous.bbox[2] - size * 0.02 : span.bbox[0] - base.bbox[2] > size * 0.15))
+        (ink ? ink.bbox[0] - base.bbox[2] > size * 0.3
+          : padded ? span.bbox[0] > previous.bbox[2] - size * 0.02 : span.bbox[0] - base.bbox[2] > size * 0.15))
       continue;
     const symbol = before.trimEnd().match(/([Δ∆]?)([EHGSU])$/u),
       end = before.replace(/\s/gu, "").length,
