@@ -25,7 +25,7 @@ const symbols = {
   "⇒": "\\Rightarrow ", "⇔": "\\Leftrightarrow ", "∞": "\\infty ", "°": "^{\\circ}", "′": "'", "∠": "\\angle ",
   "∑": "\\sum ", "∫": "\\int ", "√": "\\surd ", "∂": "\\partial ", "…": "\\ldots ", "⋯": "\\cdots ", "·": "\\cdot ", "⋅": "\\cdot ",
   "∝": "\\propto ", "∈": "\\in ", "∪": "\\cup ", "∩": "\\cap ", "%": "\\%", "{": "\\{", "}": "\\}", "∆": "\\Delta ",
-  "’": "'", "‘": "`", "∼": "\\sim ", "~": "\\sim ", "⟨": "\\langle ", "⟩": "\\rangle ", "〈": "\\langle ", "〉": "\\rangle ",
+  "’": "'", "‘": "`", "∼": "\\sim ", "~": "\\sim ", "\u211b": "\\mathcal{R}", "\u211d": "\\mathbb{R}", "⟨": "\\langle ", "⟩": "\\rangle ", "〈": "\\langle ", "〉": "\\rangle ",
   "µ": "\\mu ", "½": "\\tfrac{1}{2}", "¼": "\\tfrac{1}{4}", "¾": "\\tfrac{3}{4}", "⅓": "\\tfrac{1}{3}", "⅔": "\\tfrac{2}{3}",
 };
 const plain = /^[A-Za-z0-9+\-=<>()[\],.;:!/|'*\u0370-\u03ff]$/u;
@@ -488,6 +488,15 @@ function render(nodes, size) {
       body = kind === "name" ? nameLatex(text) : kind === "their" ? "\\text{ their }" + text.slice(5) : kind === "label" ? "\\text{" + text + "}" :
         // A word with a power is a unit (ms⁻¹, cm²).
         ((last.up.length || last.down.length) && /^[A-Za-z]{1,4}$/.test(text)) || (nodes[start - 1] && !nodes[start - 1].el && end - start <= 2) ? "\\mathrm{" + text + "}" : "\\text{ " + text + " }";
+      // A letter joined to a word by a hyphen ("y-intercept"): the hyphen is the word's, no minus.
+      {
+        const hyphen = nodes[start - 1], before = nodes[start - 2];
+        if (body === "\\text{ " + text + " }" && /^\p{Ll}{3,}$/u.test(text) && hyphen?.el?.c === "-" && !hyphen.up.length && !hyphen.down.length && out.endsWith("-") &&
+            before?.el && /^\p{L}$/u.test(before.el.c) && !before.up.length && !before.down.length && !hyphen.el.gap && !nodes[start].el.gap) {
+          out = out.slice(0, -1);
+          body = "\\text{-" + text + " }";
+        }
+      }
       count += end - start;
       index = end - 1;
       const scripts = scriptLatex(last);

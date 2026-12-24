@@ -1449,7 +1449,10 @@ export const components = Object.freeze({
   // ink larger than a formula's signs, an axis with ticks): the runs leave
   // out its loose labels and end with "[figure: not read here]"; the point
   // carries `answer_figure` / `guidance_figure` (scheme_layout 7).
-  scheme_notation: { version: 14, dependencies: ["scheme_layout", "written_notation"] },
+  // 15: a letter joined to a word by a hyphen keeps it ("y-intercept", no
+  // minus); the script R of Euclid Math One (unicode-defaults.js) is read
+  // and set `\\mathcal{R}`.
+  scheme_notation: { version: 15, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).

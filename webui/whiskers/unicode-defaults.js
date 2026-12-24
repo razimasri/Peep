@@ -51,5 +51,10 @@ export default {
   // raised degree ring and the Sun's ⊙ (rendered in IB Chemistry and Physics
   // papers, 2012-2025; glyph-outlines.js lists the shapes and where).
   "MT-Extra": mtExtra,
+  // Euclid Math One prints script capitals at private-use codes: U+F052 is
+  // the script R of "x ∈ ℛ" and U+F0A0 a blank (9709_s23_ms_13 p11,
+  // rendered). Only the codes seen are mapped; awaiting the owner's
+  // confirmation.
+  "EuclidMathOne": { "\uf052": "\u211b", "\uf0a0": " " },
   "MTExtraTiger": mtExtra,
 };

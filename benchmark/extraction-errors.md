@@ -10358,3 +10358,21 @@ Only explicit human review approves a snapshot.
   bar were tried and are not taken. Not done: an answer cell merged across
   two mark rows still stands on the first point only; a route heading
   ("Alternative 3") is in `alternatives`, not in the runs.
+
+### Mark scheme hyphenated word read as a subtraction; script R absent from the text (scheme_notation 15)
+
+- **Category:** scheme notation; glyph reading (unicode-defaults.js).
+- **Seen:** 9702_w23_ms_52 1, 2(d)(i), 2(e) ("y-intercept" stored
+  `y-\text{ intercept }`, six formulas); 9709_s23_ms_13 7(b) ("x ∈ ℛ, x = k,
+  x ≠ k" stored "x∈,x = k x, ≠ k .").
+- **Cause:** The band reader set the hyphen as a minus between a letter and a
+  word. Euclid Math One prints its script capitals at private-use codes with
+  no reading, so the letter vanished and the row's order with it.
+- **Fix:** `scheme-blocks.js` `render`: a hyphen with no white on either side
+  between a single letter and a lower-case word of three letters or more is
+  the word's (`y\text{-intercept }`). `unicode-defaults.js`: Euclid Math One
+  U+F052 is ℛ and U+F0A0 a blank (the two codes seen; awaiting the owner's
+  confirmation); the band reader sets ℛ as `\mathcal{R}`.
+- **Verification:** 47 schemes rc 0; five cells changed, the ones above;
+  9709_s23_ms_13 p11 rendered and agrees (the print is a script R, not a
+  double-struck one). The plain guidance of that one entry gains the letter.
