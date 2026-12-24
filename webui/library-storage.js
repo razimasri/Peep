@@ -451,7 +451,9 @@ async function librarySchema() {
 // Keep one verified mark scheme as a source of its paper, with any answers
 // read from it: identify it, store the original in the repository, record and
 // link it, then reload. Returns { path, summary } or throws with the reason.
-export async function publishSchemeSource(bank, file, { sourcePath = "", paperKeys = null, slot } = {}) {
+// followers: the schemes behind it that are already read, asked for once this
+// one is; those that can be recorded join its save (keepSource).
+export async function publishSchemeSource(bank, file, { sourcePath = "", paperKeys = null, slot, followers } = {}) {
   const { dbHandle, handle } = bank;
   if (!dbHandle || !handle) throw new Error("Open the library folder with write access to import.");
   const prepared = preparedSchemes.get(slot);
@@ -465,53 +467,105 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
   if (paperKeys && !paperKeys.includes(paperKey(identified.paper)))
     throw new Error(`${file.name} belongs to a different paper.`);
   const { sourcePath: repositoryPath } = await import("./whiskers/catalogue.js");
-  const path = repositoryPath(identified.metadata, identified.syllabus_reference?.qualification);
-  const sha256 = identified.sha256;
-  const source = { sha256, size: file.size, path, kind: "mark_scheme", filename: file.name, metadata: identified.metadata,
-    identification: identified, sourcePath, paper: identified.paper, scheme };
-  return keepSource(bank, file, source, slot, "Reloading mark scheme and paper");
+  const described = (file, { identified, scheme }, sourcePath) => ({ sha256: identified.sha256, size: file.size,
+    path: repositoryPath(identified.metadata, identified.syllabus_reference?.qualification), kind: "mark_scheme",
+    filename: file.name, metadata: identified.metadata, identification: identified, sourcePath, paper: identified.paper, scheme });
+  // A follower's reading stays with its slot: left out of this save, it is used on its own turn.
+  const gather = followers && (async () => (await followers()).flatMap((follower) => {
+    const ahead = preparedSchemes.get(follower.slot);
+    if (ahead?.file !== follower.file) return [];
+    follower.source = described(follower.file, ahead.result, follower.intakePath);
+    return [follower];
+  }));
+  return keepSource(bank, file, described(file, { identified, scheme }, sourcePath), slot, "Reloading mark scheme and paper", gather);
 }
 
 // Record a verified original without extraction, linked to its paper: copy it
 // into the repository, commit, then reload. Returns { path, sha256, summary }.
-async function keepSource(bank, file, source, slot, reloading) {
+// followers: asked for under the lock; each { file, source } that can be
+// recorded on the pages of those before it shares the save and is given
+// kept = { path, sha256, summary }, or unknown = the error once the save's
+// outcome is not a plain refusal. One left out is saved on its own turn.
+async function keepSource(bank, file, source, slot, reloading, followers) {
   const { dbHandle, dbDirectory, handle } = bank;
-  const { path, sha256 } = source;
   const schema = await librarySchema();
   return navigator.locks.request("peep-library:" + bank.id, async () => {
     await checkSidecars(dbDirectory, dbHandle.name);
     const baseline = await dbHandle.getFile();
-    const changes = await bank.prepareSource(baseline, schema, source);
-    detail({ foreignKeys: changes.foreignKeyMs });
+    const members = [{ file, source, changes: await bank.prepareSource(baseline, schema, source) }];
+    detail({ foreignKeys: members[0].changes.foreignKeyMs });
+    for (const follower of (await followers?.()) ?? []) {
+      try {
+        follower.changes = await bank.prepareSource(baseline, schema, follower.source, members.at(-1).changes);
+        members.push(follower);
+        follower.joined?.();
+      } catch { /* Refused on these pages: its own turn says why. */ }
+    }
+    if (members.length > 1) detail({ schemes: members.length });
     const repository = await handle.getDirectoryHandle("repository", { create: true });
-    const unchanged = async () => { if (await digest(file) !== sha256) throw new Error(file.name + " changed while it was being imported."); };
-    const published = await commitLibrary(bank, baseline, changes, {
-      async before() {
-        await unchanged();
-        if (await inspectOriginal(repository, path, sha256, false) === "requires_copy") await publish(repository, path, file, sha256);
-      },
-      async after() { await inspectOriginal(repository, path, sha256, true); },
+    let published, written = false;
+    try {
+      for (;;) {
+        try {
+          published = await commitLibrary(bank, baseline, members.at(-1).changes, {
+            async before() {
+              for (const [place, { file, source: { path, sha256 } }] of members.entries()) {
+                try {
+                  if (await digest(file) !== sha256) throw new Error(file.name + " changed while it was being imported.");
+                  if (await inspectOriginal(repository, path, sha256, false) === "requires_copy") await publish(repository, path, file, sha256);
+                } catch (error) {
+                  // Nothing is written yet: the sources before it are saved without it.
+                  if (place && error && typeof error === "object") error.follower = place;
+                  throw error;
+                }
+              }
+            },
+            async after() {
+              written = true;
+              for (const { source: { path, sha256 } } of members) await inspectOriginal(repository, path, sha256, true);
+            },
+          });
+          break;
+        } catch (error) {
+          if (!error?.follower || written || error.name === "PublicationUnknown") throw error;
+          members.length = error.follower;
+        }
+      }
+      stage("reload");
+      if (slot) publicationStage = reloading;
+      const documents = members.map((member) => member.changes.documentId);
+      const scope = slot && documents.every(Number.isSafeInteger) ? { documents } : undefined;
+      if (!await bank.reload(undefined, published, scope)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
+    } catch (error) {
+      // Saved or not, the same holds for every source in it.
+      if (written || published || error?.name === "PublicationUnknown") for (const follower of members.slice(1)) follower.unknown = error;
+      throw error;
+    }
+    const [head, ...others] = members.map((member) => {
+      bank.matches.set(member.source.sha256, member.file);
+      return { path: member.source.path, sha256: member.source.sha256, summary: member.changes.summary };
     });
-    stage("reload");
-    if (slot) publicationStage = reloading;
-    const scope = slot && Number.isSafeInteger(changes.documentId) ? { documents: [changes.documentId] } : undefined;
-    if (!await bank.reload(undefined, published, scope)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
-    bank.matches.set(sha256, file);
-    return { path, sha256, summary: changes.summary };
+    others.forEach((kept, place) => { members[place + 1].kept = kept; });
+    return head;
   });
 }
 
 // Import a verified mark scheme from the bank's import folder: keep it as a
 // source of its question paper, already in the library, with the answers read
 // from it, then remove the import copy. Returns { path, sha256, summary, warning }.
-export async function publishSchemeIntake(bank, file, intakePath, slot) {
+// followers: returns the read schemes behind it as [{ file, intakePath, slot,
+// joined() }]; each saved with it is given saved, or unknown (keepSource).
+export async function publishSchemeIntake(bank, file, intakePath, slot, followers) {
   stage("waitPDF");
   await slot?.ready;
   if (slot?.prepMs != null) detail({ ahead: slot.prepMs });
-  let saved;
-  try { saved = await publishSchemeSource(bank, file, { sourcePath: intakePath, slot }); }
+  let saved, group = [];
+  const gather = followers && (async () => (group = await followers()));
+  try { saved = await publishSchemeSource(bank, file, { sourcePath: intakePath, slot, followers: gather }); }
   finally { if (slot) publicationStage = ""; }
-  return removeIntakeCopy(bank, saved, intakePath);
+  saved = await removeIntakeCopy(bank, saved, intakePath);
+  for (const follower of group) if (follower.kept) follower.saved = await removeIntakeCopy(bank, follower.kept, follower.intakePath);
+  return saved;
 }
 
 // Keep verified source material (an IB case study or pre-released statement,

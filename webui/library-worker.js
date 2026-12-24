@@ -84,9 +84,12 @@ function humanEntry(db, question, document) {
     ids: merged.rows.map(row => row.id), run: newest.run, stale: head !== base, head, older: merged.older };
 }
 
-async function openFile(file, cacheBytes) {
+// overlay: changed pages not yet saved (an earlier edit's changes()), read in place of the file's.
+async function openFile(file, cacheBytes, overlay) {
   const { Database } = await openSqlite();
-  const db = new Database(fileSource(file), { cacheBytes });
+  const source = fileSource(file);
+  if (overlay) source.overlay = overlay;
+  const db = new Database(source, { cacheBytes });
   try { db.run("PRAGMA trusted_schema=OFF"); } catch (error) { db.close(); throw error; }
   return { db, file };
 }
@@ -101,8 +104,8 @@ function replace(next) {
 }
 // change(db, listing): after its last commit it tells the stored list what it
 // changed (library-listing.js trackListing), or the next open reads the library.
-async function edit(file, change) {
-  const { db } = await openFile(file);
+async function edit(file, change, overlay) {
+  const { db } = await openFile(file, undefined, overlay);
   try {
     change(db, trackListing(db));
     return db.changes();
@@ -405,7 +408,8 @@ const operations = {
   // pre-released statements, Cambridge inserts and transcripts) linked only by its identities, so its paper may be
   // imported before or after. One transaction; it refuses an original already
   // in the library and a mark scheme or original whose paper the library does not hold.
-  async catalogueSource({ file, schema, source }) {
+  // overlay: the changes of the sources before it in the same save.
+  async catalogueSource({ file, schema, source, overlay }) {
     const { sha256, size, path, kind, filename, metadata, identification, sourcePath, paper } = source;
     let summary = null, documentId, foreignKeyMs;
     const shared = kind === "question_paper" && metadata?.syllabus?.length > 1;
@@ -471,7 +475,7 @@ const operations = {
         // the entire library on every save (24 s at 771 MiB) and could find nothing new.
         db.run("COMMIT");
         listing.append({ documents: [documentId] });
-      }).then((changes) => Object.assign(changes, { summary, documentId, foreignKeyMs }));
+      }, overlay).then((changes) => Object.assign(changes, { summary, documentId, foreignKeyMs }));
     } finally { reference.close(); }
   },
   // Originals filed under the wrong qualification folder, whose place is free.

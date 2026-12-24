@@ -1180,6 +1180,32 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.state === "skipped" || job.waiting ? "skipped" : "imported");
   }
 
+  // The schemes straight behind this one that are already read and whose
+  // papers the library holds go into the same save (library-storage.js
+  // keepSource), one for each extraction worker at most.
+  async function schemeFollowers(job) {
+    const followers = [], hashes = new Set([job.document.sha256]);
+    for (let at = batchAt + 1; at < upcoming.length && followers.length < Math.min(width, 8) - 1; at++) {
+      const next = upcoming[at];
+      if (next.state !== "queued" || !next.slot.prepared || next.document.record?.excluded ||
+          next.scheme || !supportedScheme(next.document) || hashes.has(next.document.sha256)) break;
+      const bank = await existing([next.document]);
+      if (alreadyHasSource(next.document, bank) || !bank.keys.has(paperKey(next.document.classification.paper))) break;
+      hashes.add(next.document.sha256);
+      // Its worker is free once it has joined: start the file that follows in that slot.
+      followers.push({ job: next, file: next.document.file, intakePath: next.document.path, slot: next.slot,
+        joined: () => refill(at) });
+    }
+    return followers;
+  }
+
+  function applyScheme(job, saved) {
+    const summary = saved.summary;
+    job.state = saved.warning || !summary || summary.unlinked?.length ? "partial" : "saved";
+    job.message = "Mark scheme saved" + (summary ? `: ${summary.entries ?? 0} answer groups, ${summary.linked ?? 0} linked.` : " as a source; no answers were read.") +
+      (saved.warning ? " " + saved.warning : "");
+  }
+
   async function runSchemeJob(job) {
     const { document } = job;
     const bank = await existing([document]);
@@ -1199,11 +1225,18 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.began = true;
     job.message = "Reading marking information";
     renderActivity();
-    const saved = await publishSchemeIntake(getBank(), document.file, document.path, globalThis.PEEP_WORKER ? job.slot : undefined);
-    const summary = saved.summary;
-    job.state = saved.warning || !summary || summary.unlinked?.length ? "partial" : "saved";
-    job.message = "Mark scheme saved" + (summary ? `: ${summary.entries ?? 0} answer groups, ${summary.linked ?? 0} linked.` : " as a source; no answers were read.") +
-      (saved.warning ? " " + saved.warning : "");
+    // Chosen once this scheme is read, when more are ready.
+    let followers = [];
+    const gather = globalThis.PEEP_WORKER ? async () => (followers = await schemeFollowers(job)) : undefined;
+    let saved;
+    try { saved = await publishSchemeIntake(getBank(), document.file, document.path, globalThis.PEEP_WORKER ? job.slot : undefined, gather); }
+    finally {
+      for (const follower of followers) {
+        follower.job.groupSaved = follower.saved;
+        follower.job.groupUnknown = follower.unknown;
+      }
+    }
+    applyScheme(job, saved);
     try { stage("refresh"); await refresh(); }
     catch (error) {
       job.state = "partial";
@@ -1298,8 +1331,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if (job.groupSaved || job.groupUnknown) {
       job.began = true;
       if (job.groupUnknown) throw job.groupUnknown;
-      applySaved(job, job.groupSaved);
-      if (!job.groupSaved.reloaded) stopForReopen(job);
+      if (supportedScheme(document) && !scheme) applyScheme(job, job.groupSaved);
+      else {
+        applySaved(job, job.groupSaved);
+        if (!job.groupSaved.reloaded) stopForReopen(job);
+      }
       return;
     }
     if (supportedScheme(document) && !scheme) return runSchemeJob(job);

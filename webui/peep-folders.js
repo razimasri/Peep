@@ -214,7 +214,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       prepareRevert: (file, proof) => library.ask("revert", { file, proof }),
       prepareCorrection: (file, schema, record) => library.ask("correct", { file, schema, record }),
       prepareGlyphAssignment: (file, schema, assignment) => library.ask("assignGlyph", { file, schema, assignment }),
-      prepareSource: (file, schema, source) => library.ask("catalogueSource", { file, schema, source }),
+      prepareSource: (file, schema, source, overlay) => library.ask("catalogueSource", { file, schema, source, overlay }),
       prepareSchemeExtraction: (file, schema, request) => library.ask("extractScheme", { file, schema, ...request }),
       prepareSyllabus: (file, schema, request) => library.ask("importSyllabus", { file, schema, ...request }),
       prepareQuestionFlag: (file, schema, flag) => library.ask("flagQuestion", { file, schema, flag }),
