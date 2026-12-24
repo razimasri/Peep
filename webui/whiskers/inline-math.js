@@ -196,7 +196,9 @@ const powers = "[" + superscripts + "]+",
   ),
   number = "(\\d+(?:\\.\\d+)?)",
   // Money or a percentage: values a remix alters (units: quantities.js).
-  money = new RegExp("(?<![\\p{L}\\d.,])\\$\\s?" + number + "(?![\\d])", "gu"),
+  // An amount's thousands groups, set apart by a space, are inside it
+  // ($56 000 is \$56\,000).
+  money = new RegExp("(?<![\\p{L}\\d.,])\\$\\s?(\\d{1,3}(?:[ \\u2009\\u202f]\\d{3})+(?!\\d|\\.\\d)|\\d+(?:\\.\\d+)?)(?![\\d])", "gu"),
   percent = new RegExp("(?<![\\p{L}\\d.,])" + number + "\\s?%", "gu");
 const power = (value) => "^{" + Array.from(value, plain).join("") + "}";
 // A word equation's symbolic side: numbers, operators and one-letter symbols
@@ -234,7 +236,7 @@ export function inlineQuantities(value, glyphs, spans = []) {
       const index = Array.from(value).slice(0, start).join("").length;
       return [{ index, 0: Array.from(value).slice(start, end).join("") }, latex, true];
     }),
-    ...[...value.matchAll(money)].map((match) => [match, "\\$" + match[1]]),
+    ...[...value.matchAll(money)].map((match) => [match, "\\$" + match[1].replace(/[ \u2009\u202f]/g, "\\,")]),
     ...[...value.matchAll(percent)].map((match) => [match, match[1] + "\\%"]),
     ...[value.match(rightSide), value.match(leftSide)]
       .filter((match) => {
