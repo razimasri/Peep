@@ -3,7 +3,7 @@
 import { fileSource, openSqlite } from "./sqlite.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestion, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { changedDocuments, listingMark, readListing, saveListing, trackListing } from "./library-listing.js";
-import { assess, documentPaths, glyphAssignments, recordFailure, revertedUpdate, scan } from "./whiskers/maintenance.js";
+import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables, syncIndexes, upkeepSchema } from "./whiskers/private-append.js";
 import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
@@ -316,10 +316,25 @@ const operations = {
       const paths = options?.priority?.length
         ? documentPaths(db, changed && assessed.paths ? { documents: changed, previous: assessed.paths } : {}) : undefined;
       assessed = mark && { mark, glyphs, assessments, paths };
-      return { reverted: revertedUpdate(assessments), candidates: scan(db, options, assessments, paths) };
+      return { reverted: revertedUpdate(assessments), candidates: scan(db, options, assessments, paths),
+        // The maths second opinion is planned only when asked: it reads every latest run's diagnostics.
+        ...(options?.opinions && { opinions: opinionScan(db, assessments) }) };
     }
     finally { if (opened !== current) opened.db.close(); }
   },
+  // What the maths second opinion reads of one paper's latest run.
+  async opinionInput({ file, candidate }) {
+    const opened = file && !sameFile(file, current.file) ? await openReader(file) : current;
+    try { return opinionInput(opened.db, candidate); }
+    finally { if (opened !== current) opened.db.close(); }
+  },
+  // Second opinions go into their runs' diagnostics, which the list does not show.
+  opinionSave: ({ file, entries }) => edit(file, (db, listing) => {
+    db.run("BEGIN IMMEDIATE");
+    recordOpinions(db, entries);
+    db.run("COMMIT");
+    listing.keep();
+  }),
   revert: ({ file, proof }) => edit(file, (db, listing) => {
     revertActivation(db, proof);
     listing.append({ documents: rows(db, "SELECT document_id FROM extraction_run WHERE id=?", [proof.runId]).map(([id]) => id) });

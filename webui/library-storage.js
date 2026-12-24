@@ -798,6 +798,16 @@ export async function refileOriginals(bank, batch = 50) {
   return moved;
 }
 
+// Maths second opinions, several papers in one save: each is an entry of its
+// run's diagnostics and replaces no content.
+export async function publishSecondOpinions(bank, entries) {
+  return navigator.locks.request("peep-library:" + bank.id, async () => {
+    const baseline = await bank.dbHandle.getFile();
+    const changes = await bank.prepareOpinions(baseline, entries);
+    await bank.rebase(await commitLibrary(bank, baseline, changes));
+  });
+}
+
 // A failed extraction is recorded without replacing any content.
 export async function publishMaintenanceFailure(bank, candidate, message) {
   return navigator.locks.request("peep-library:" + bank.id, async () => {

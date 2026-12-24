@@ -2,7 +2,9 @@
 // produced by the current JS engine, components and evidence provider.
 // Read-only; scheduling and publication belong to the browser host.
 import { rows } from "./records.js";
-import { componentSnapshot, verifiedPipeline, versions } from "./versions.js";
+import { checks, componentSnapshot, verifiedPipeline, versions } from "./versions.js";
+import { SECOND_OPINION_MODEL } from "./second-opinion.js";
+import { readQuestion } from "../browse-questions.js";
 import { shippedReading } from "./glyph-identity.js";
 import { SCHEME_IMPORTER } from "./scheme-links.js";
 import { seriesRank } from "../intake-order.js";
@@ -250,4 +252,73 @@ export function recordFailure(db, candidate, message) {
   const attempts = (old?.signature === candidate.signature ? old.attempts : 0) + 1;
   db.run("INSERT OR REPLACE INTO whiskers_job VALUES (?,?,'failed',?,?)",
     [candidate.document_id, candidate.signature, attempts, message]);
+}
+
+// --- Maths second opinion (second-opinion.js) ---
+// A check of finished extractions, planned after everything else: question
+// papers whose latest run is current and has no second opinion for this check
+// version, reader model and source. The result (or failure) is one entry of
+// that run's diagnostics, so a signature is never repeated automatically, and
+// a re-extraction, being a new run, is checked again.
+export const SECOND_OPINION = "maths_second_opinion";
+export const opinionProvenance = (signature) => ({ component: SECOND_OPINION, version: checks[SECOND_OPINION].version,
+  model: SECOND_OPINION_MODEL, components: componentSnapshot("second_opinion"), signature });
+const opinionSignature = (sha256, run) => JSON.stringify([SECOND_OPINION, checks[SECOND_OPINION].version, SECOND_OPINION_MODEL, sha256, run]);
+const storedOpinion = (diagnostics) => JSON.parse(diagnostics || "[]").find((entry) => entry?.second_opinion)?.second_opinion;
+
+// Newest exam series first. { candidates: the first `limit`, remaining: all still to check }.
+export function opinionScan(db, assessments = assess(db), limit = 12) {
+  const latest = new Map(rows(db, `SELECT id, CASE WHEN diagnostics_json LIKE '%"second_opinion"%' THEN diagnostics_json END AS noted
+    FROM extraction_run WHERE id IN (SELECT max(id) FROM extraction_run GROUP BY document_id) AND state='succeeded'`).map((run) => [run.id, run]));
+  const waiting = [];
+  for (const found of assessments.values()) {
+    const run = latest.get(found.run_id);
+    if (found.kind !== "question_paper" || found.due || found.unknown || !run) continue;
+    const signature = opinionSignature(found.sha256, found.run_id);
+    if (run.noted && storedOpinion(run.noted)?.signature === signature) continue;
+    waiting.push({ document_id: found.document_id, run_id: found.run_id, name: found.name, path: found.path, sha256: found.sha256,
+      exam_year: found.exam_year, exam_series: found.exam_series, signature });
+  }
+  waiting.sort((a, b) => b.exam_year - a.exam_year || b.exam_series - a.exam_series || a.document_id - b.document_id);
+  return { candidates: waiting.slice(0, limit), remaining: waiting.length };
+}
+
+// What the check reads of one run: each question's shown revision, when this
+// run made it, and the formula spans with their source regions.
+export function opinionInput(db, candidate) {
+  const questions = rows(db, `SELECT q.id, q.printed_label AS label, r.id AS revision FROM question_revision r
+    JOIN question q ON q.id=r.question_id WHERE r.extraction_run_id=? AND r.id=COALESCE(q.active_revision_id,
+      (SELECT c.id FROM question_revision c WHERE c.question_id=q.id AND c.review_state IN ('approved','draft')
+        ORDER BY c.review_state='approved' DESC, c.revision_number DESC LIMIT 1)) ORDER BY q.id`, [candidate.run_id])
+    .map((question) => ({ ...question, parts: readQuestion(db, question.revision).parts }));
+  const blocks = [];
+  const walk = (parts) => parts.forEach((part) => {
+    blocks.push(...part.blocks.map((block) => block.id), ...part.choices.flatMap((choice) => choice.blocks.map((block) => block.id)));
+    walk(part.parts);
+  });
+  for (const question of questions) walk(question.parts);
+  const spans = [];
+  for (let from = 0; from < blocks.length; from += 500)
+    spans.push(...rows(db, `SELECT m.block_id AS block, m.char_start AS start, m.char_end AS end, m.latex, s.page_index AS page,
+        s.x0, s.y0, s.x1, s.y1 FROM content_math m JOIN source_region s ON s.id=m.source_region_id
+      WHERE m.block_id IN (${blocks.slice(from, from + 500).join(",")}) ORDER BY m.block_id, m.char_start`)
+      .map(({ x0, y0, x1, y1, ...span }) => ({ ...span, box: [x0, y0, x1, y1] })));
+  return { questions, spans };
+}
+
+// Stores second opinions in an open, writable image: entries [{ run_id, signature, diagnostic }].
+// A run that has gone, or is no longer its document's latest, is passed over.
+export function recordOpinions(db, entries) {
+  let stored = 0;
+  for (const { run_id, diagnostic } of entries) {
+    const [run] = rows(db, `SELECT r.diagnostics_json, f.sha256 FROM extraction_run r JOIN document d ON d.id=r.document_id
+      JOIN local_file f ON f.id=d.file_id WHERE r.id=? AND r.id=(SELECT max(id) FROM extraction_run
+      WHERE document_id=(SELECT document_id FROM extraction_run WHERE id=?))`, [run_id, run_id]);
+    // The entry names the paper it read: never stored against another paper's run.
+    if (!run || JSON.parse(diagnostic?.second_opinion?.signature ?? "[]")[3] !== run.sha256) continue;
+    const diagnostics = JSON.parse(run.diagnostics_json || "[]").filter((entry) => !entry?.second_opinion);
+    db.run("UPDATE extraction_run SET diagnostics_json=? WHERE id=?", [JSON.stringify([...diagnostics, diagnostic]), run_id]);
+    stored++;
+  }
+  return stored;
 }
