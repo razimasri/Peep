@@ -48,6 +48,9 @@ async function restore() {
     await wait(1000);
     state = await api('jobs');
   }
+  // This update paused the importer, and the new server restored that pause.
+  // Only called when it was running before the update.
+  if (!state.inactive) await pause(false);
   if (state.error || state.inactive || state.starting) throw new Error(state.error || 'Check Hosted Activity: worker not ready.');
   console.log('Ubuntu importer connected:',state.summary);
 }
