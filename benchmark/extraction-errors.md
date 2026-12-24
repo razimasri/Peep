@@ -10313,3 +10313,24 @@ Only explicit human review approves a snapshot.
   agreeing: 9231_w22_ms_21 p6, p7, p10; 9231_w24_ms_12 p11. Arrow cells
   compared with the pages rendered for scheme_notation 11. Cells still
   carrying the note hold roots on plain rows.
+
+### Mark scheme figures in answer cells: loose labels read as the answer, or an empty cell (scheme_notation 14, scheme_layout 7)
+
+- **Category:** scheme layout; scheme notation.
+- **Seen:** 0606_w25_ms_11 1(b) ("Correct curve y 5 0 90 180 270 360 x -5");
+  0607_s23_ms_11 12 (a number line: "x –3 –2 … 5") and 22 (a Venn diagram);
+  9709_w22_ms_31 2 (an Argand diagram in the guidance cell); 0607_w23_ms_52
+  1(d), 3(b) (a completed table pasted as a picture: the cell was empty).
+- **Cause:** Nothing told a cell with a figure from a cell of text; the
+  figure's labels were the cell's rows, and a figure without print left no
+  trace.
+- **Fix:** `scheme-layout.js` gives each point its ruled cell per column;
+  `scheme-notation.js` `figureIn` finds a picture, a sketch or an axis with
+  ticks there (not a small mask's paint, not a table rule drawn in pieces),
+  the reader drops the label rows and ends the runs with
+  "[figure: not read here]", and the point carries `answer_figure` /
+  `guidance_figure`; `library-storage.js` keeps the flags.
+- **Verification:** 47 schemes rc 0, plain fields unchanged in all 47; 43
+  cells flagged, each read from its diff; the five named cells flagged. Not
+  rendered beyond 0607_w23_ms_52 p4 and 0607_s23_ms_11 p4. Labels that carry
+  a value (an intercept, an asymptote) are left out with the rest.

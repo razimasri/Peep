@@ -1363,7 +1363,11 @@ export const components = Object.freeze({
   // labels such as "11B(i)" start entries; a span that crosses the Marks
   // rule is cut after "(M2)" or "B1dep", and a span's leading space no
   // longer pulls guidance words into the Marks column.
-  scheme_layout: { version: 6, dependencies: ["page_text"] },
+  // scheme_layout 7: each point knows its ruled cell in the answer and
+  // guidance columns, and carries `answer_figure` / `guidance_figure: true`
+  // where the notation reader finds a figure there (also in a cell with no
+  // print). The plain fields are unchanged.
+  scheme_layout: { version: 7, dependencies: ["page_text"] },
   // Mark-scheme notation (scheme-notation.js). 1: each marking point carries
   // its answer and guidance cells whole as runs (`answer_runs`,
   // `guidance_runs`): every printed row in the order of the plain text, with
@@ -1436,7 +1440,11 @@ export const components = Object.freeze({
   // slanted ⩽ and ⩾, the tilde. A cell whose runs would hide a drawn root,
   // arrow or other small picture ends with a note in words,
   // " [not read here: a root sign, …]".
-  scheme_notation: { version: 13, dependencies: ["scheme_layout", "written_notation"] },
+  // 14: a figure in a ruled cell (a picture, a sketch of slanted or curved
+  // ink larger than a formula's signs, an axis with ticks): the runs leave
+  // out its loose labels and end with "[figure: not read here]"; the point
+  // carries `answer_figure` / `guidance_figure` (scheme_layout 7).
+  scheme_notation: { version: 14, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).

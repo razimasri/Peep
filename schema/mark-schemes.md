@@ -67,7 +67,7 @@ allocations are never summed. Document `levels[]` hold `heading`, `scope`
 bands (`level`, `min`, `max`, `descriptor`, `regions`); tables continued onto
 the next page are joined. Levels-only documents use variant `level_descriptors`.
 
-### Cell runs (`scheme_notation` 13)
+### Cell runs (`scheme_notation` 14)
 
 Each point also carries `answer_runs` and `guidance_runs`: the whole cell in
 reading order as runs, `{"text": …}` and `{"latex": …}` pieces in the shape of
@@ -101,6 +101,17 @@ closing to a third of its height is `\geqslant` or `\leqslant`; a thin wave is
 `\sim`. A cell whose runs would still hide drawn ink ends with a text run
 ` [not read here: a root sign, two arrows over letters, a small drawn mark]`
 (counts in words), so a plain row never passes for the whole cell.
+
+Since `scheme_notation` 14 and `scheme_layout` 7 a point carries
+`answer_figure: true` or `guidance_figure: true` when its ruled cell holds a
+figure: a picture, a sketch (slanted or curved ink that is no root, larger
+than a formula's signs) or an axis with ticks. The cell's runs then leave out
+the figure's loose labels (whole printed rows of short pieces in or just
+beside it) and end with the text `[figure: not read here]`; a cell with a
+figure and no print has that run alone. The plain `answer` and `guidance`
+keep the labels as before. One cell shared by several points is flagged on
+the first. Schemes without ruled columns are not looked at. The flags are
+kept beside the runs in `mark_entry.rules_json`.
 
 `scheme-notation.js` `readingEvidence` turns one page's lines, spans, raw
 glyphs and paths into the reading frame (most scheme pages are landscape

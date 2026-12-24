@@ -39,7 +39,9 @@ export function readingEvidence({ pageText, paths = [], images = [] }) {
   const frame = readingFrame(pageText), { rotation, point, box } = frame;
   // Signs drawn as small pictures (the adapter's `ink`), in reading coordinates.
   const inks = images.flatMap((image) => image.ink ?? []).map((ink) => ({ ...ink, box: rotation ? box(ink.box) : ink.box, turned: Boolean(rotation) }));
-  if (!rotation) return { ...frame, lines: pageText.lines, raw: pageText.raw ?? {}, paths, inks };
+  // Every other picture's box (a figure set in a cell), in reading coordinates.
+  const pictures = images.filter((image) => !image.ink && (image.visibleBox ?? image.bbox)).map((image) => (rotation ? box(image.visibleBox ?? image.bbox) : image.visibleBox ?? image.bbox));
+  if (!rotation) return { ...frame, lines: pageText.lines, raw: pageText.raw ?? {}, paths, inks, pictures };
   const [ox, oy] = point([0, 0]);
   const vector = ([x, y]) => {
     const [px, py] = point([x, y]);
@@ -62,7 +64,7 @@ export function readingEvidence({ pageText, paths = [], images = [] }) {
       ...(path.visibleBox ? { visibleBox: box(path.visibleBox) } : {}),
     };
   });
-  return { ...frame, lines, raw, paths: turned, inks };
+  return { ...frame, lines, raw, paths: turned, inks, pictures };
 }
 
 const bare = (value) => value.replace(/\s+/g, "");
@@ -92,6 +94,14 @@ function spanGlyphs(line, glyphs) {
   return result;
 }
 
+const slantedInk = (path) => {
+  let last = null;
+  return (path.segments ?? []).some(([op, ...v]) => {
+    const from = last;
+    last = v.length >= 2 ? v.slice(-2) : last;
+    return op === "C" || op === "Q" || (op === "L" && from && Math.abs(v[0] - from[0]) > 0.5 && Math.abs(v[1] - from[1]) > 0.5);
+  });
+};
 const union = (boxes) => boxes.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
 
 // LaTeX that is whole: braces, environments and \\left … \\right closed.
@@ -931,15 +941,7 @@ export function schemeCellRuns(evidence) {
       };
       // Slanted or curved ink that is no radical (a sign the reader does not
       // know, a sketch): a band it stands in is not read, or it would be lost.
-      const slanted = (path) => {
-        let last = null;
-        return (path.segments ?? []).some(([op, ...v]) => {
-          const from = last;
-          last = v.length >= 2 ? v.slice(-2) : last;
-          return op === "C" || op === "Q" || (op === "L" && from && Math.abs(v[0] - from[0]) > 0.5 && Math.abs(v[1] - from[1]) > 0.5);
-        });
-      };
-      const stray = pageAt(index).paths.filter(slanted).map((path) => path.visibleBox ?? path.bbox)
+      const stray = pageAt(index).paths.filter(slantedInk).map((path) => path.visibleBox ?? path.bbox)
         .filter((box) => box && box[3] - box[1] > 0.9 * main && inside(...box) &&
           !roots.some((radical) => box[0] >= radical.left - 3 && box[2] <= radical.end + 3 && box[1] >= radical.top - 3 && box[3] <= radical.bottom + 3) &&
           !upright.includes(box));
@@ -991,7 +993,78 @@ export function schemeCellRuns(evidence) {
     });
     return runs;
   }
-  return (items = []) => {
+  // A figure in a ruled cell: a picture, a sketch (slanted or curved ink that
+  // is no root, larger than a formula's signs) or an axis with ticks. Its box
+  // with the ink that meets it, or null. `cell` is { page, box } in the
+  // page's reading coordinates.
+  const figures = new Map();
+  function figureIn(cell, size = 11) {
+    if (!cell?.box?.every(Number.isFinite)) return null;
+    const key = cell.page + ":" + cell.box.map(Math.round).join(",");
+    if (figures.has(key)) return figures.get(key);
+    const page = pageAt(cell.page), [x0, y0, x1, y1] = cell.box,
+      // (Inside the cell, and no border of it.)
+      within = (box) => box && box[0] >= x0 - 1 && box[2] <= x1 + 1 && box[1] >= y0 - 1 && box[3] <= y1 + 1 &&
+        !(box[3] - box[1] <= 1.5 && box[2] - box[0] > 0.95 * (x1 - x0)) && !(box[2] - box[0] <= 1.5 && box[3] - box[1] > 0.95 * (y1 - y0)),
+      // (A picture standing where a small mask does is that mask's paint.)
+      found = (page.pictures ?? []).filter((box) => within(box) && box[2] - box[0] > 20 && box[3] - box[1] > 20 &&
+        !(page.inks ?? []).some((ink) => ink.box[0] >= box[0] - 1 && ink.box[2] <= box[2] + 1 && ink.box[1] >= box[1] - 1 && ink.box[3] <= box[3] + 1)),
+      paths = page.paths.map((path) => ({ path, box: path.visibleBox ?? path.bbox })).filter(({ box }) => within(box)),
+      roots = [...radicalsOf(cell.page).map((radical) => [radical.left, radical.top, radical.end, radical.bottom]),
+        ...Object.values(page.raw).flat().filter((glyph) => glyph.font === "drawn outline").map((glyph) => (glyph.radicand ? union([glyph.bbox, glyph.radicand]) : glyph.bbox))],
+      sketch = paths.filter(({ path, box }) => slantedInk(path) && !roots.some((root) => box[0] >= root[0] - 3 && box[2] <= root[2] + 3 && box[1] >= root[1] - 3 && box[3] <= root[3] + 3));
+    if (sketch.some(({ box }) => box[2] - box[0] > 2.5 * size && box[3] - box[1] > 2.5 * size)) found.push(...sketch.map(({ box }) => box));
+    const strokes = paths.flatMap(({ path }) => {
+      const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0], list = [];
+      let last = null, first = null;
+      for (const [op, ...v] of path.segments ?? []) {
+        const point = op === "Z" ? first : v.length >= 2 ? [a * v.at(-2) + c * v.at(-1) + e, b * v.at(-2) + d * v.at(-1) + f] : null;
+        if ((op === "L" || op === "Z") && last && point) list.push([Math.min(last[0], point[0]), Math.min(last[1], point[1]), Math.max(last[0], point[0]), Math.max(last[1], point[1])]);
+        if (op === "M") first = point;
+        last = point;
+      }
+      return list;
+    });
+    for (const axis of strokes.filter((box) => box[3] - box[1] <= 1.5 && box[2] - box[0] > 8 * size)) {
+      const ticks = strokes.filter((box) => box[2] - box[0] <= 1.5 && box[3] - box[1] > 1.5 && box[3] - box[1] < size &&
+        box[0] >= axis[0] - 1 && box[2] <= axis[2] + 1 && box[1] <= axis[3] + 1.5 && box[3] >= axis[1] - 1.5 &&
+        // (A table's upright rule drawn in pieces runs on beyond the piece.)
+        !strokes.some((other) => other[2] - other[0] <= 1.5 && Math.abs(other[0] - box[0]) <= 1 && other[1] <= box[3] + 1.5 && other[3] >= box[1] - 1.5 &&
+          (other[1] < box[1] - 1 || other[3] > box[3] + 1)));
+      if (new Set(ticks.map((box) => Math.round(box[0] / 2))).size >= 4) found.push(axis, ...ticks);
+    }
+    let box = found.length ? union(found) : null;
+    for (let again = Boolean(box); again;) {
+      again = false;
+      for (const other of paths) {
+        if (other.box[2] < box[0] - 2 || other.box[0] > box[2] + 2 || other.box[3] < box[1] - 2 || other.box[1] > box[3] + 2) continue;
+        const grown = union([box, other.box]);
+        if (grown.some((value, at) => value !== box[at])) { box = grown; again = true; }
+      }
+    }
+    figures.set(key, box);
+    return box;
+  }
+  // The cell's runs. Where its ruled cell holds a figure, the figure's loose
+  // labels (short pieces standing in or just beside it) are left out, and the
+  // runs end with a note: the figure itself is not read.
+  const reader = (items = [], cell = null) => {
+    const main = items.length ? mainSize(items) : 11, box = figureIn(cell, main);
+    if (!box) return cellRuns(items);
+    // (A label is a whole printed row of short pieces, none a word of the sentence or a mark's code.)
+    const pad = 1.2 * main, label = (item) => {
+      const text = item.text.trim(), cx = (item.box[0] + item.box[2]) / 2, cy = (item.box[1] + item.box[3]) / 2;
+      return item.page === cell.page && cx > box[0] - pad && cx < box[2] + pad && cy > box[1] - pad && cy < box[3] + pad &&
+        text.length <= 24 && text.split(/\s+/).every((token) => token.length <= 6 && !/^\p{L}{4,}$/u.test(token) && !/^[MABCE]\d$/.test(token));
+    };
+    const labels = new Set(fragmentRows(items).filter((row) => row.every(label)).flat());
+    const kept = items.filter((item) => !labels.has(item)), runs = cellRuns(kept);
+    if (kept.length && !runs) return null;
+    return [...(runs ?? []), { text: (runs?.length ? " " : "") + "[figure: not read here]" }];
+  };
+  reader.figure = (cell) => Boolean(figureIn(cell));
+  return reader;
+  function cellRuns(items = []) {
     if (!items.length) return null;
     const rows = fragmentRows(items);
     // A display stands for the rows whose every span it read; one that read
@@ -1022,5 +1095,5 @@ export function schemeCellRuns(evidence) {
     taken = { arrows: 0, others: 0 };
     return noted(items, banded(items, displays) ?? (brackets?.columns.length ? read(fractions, brackets) : null) ??
       (fractions?.length && !pieces ? read(fractions, null) : null) ?? read([], null));
-  };
+  }
 }

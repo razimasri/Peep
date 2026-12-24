@@ -308,6 +308,7 @@ function markingPoints(cells, rules = []) {
       answer: fragmentText(p.answer),
       guidance: fragmentText(p.guidance),
       alternative: alternatives.filter((a) => a.y < p.y).length,
+      mid: p.mid,
       items: { marks: p.items, answer: p.answer, guidance: p.guidance },
     })),
     alternatives,
@@ -395,7 +396,7 @@ function readTablePage(pageIndex, data, frame, items, edges, layout, limit = Inf
     if (!band.label && !content.some((i) => i.column !== "question")) continue;
     const cells = {};
     for (const item of content) (cells[item.column] ??= []).push(item);
-    groups.push({ page_index: pageIndex, label: band.label, continuation: !band.label, cells, labelItems: band.labelItems ?? [], items: band.items });
+    groups.push({ columns: layout.ruled ? layout.columns.map(({ name, left, right }) => ({ name, left, right })) : null, page_index: pageIndex, label: band.label, continuation: !band.label, cells, labelItems: band.labelItems ?? [], items: band.items });
   }
   // Ruled row boundaries, each with the columns it crosses.
   const rules = edges.filter((b) => !b.vertical && b[1] > layout.top - 1 && b[1] <= bottom)
@@ -546,6 +547,19 @@ export function readSchemeLayout(evidence, cellRuns = null) {
     for (const part of parts) for (const [name, list] of Object.entries(part.cells)) (cells[name] ??= []).push(...list.map((i) => ({ ...i, box: [i.box[0], i.box[1] + 10000 * (part.page_index - parts[0].page_index), i.box[2], i.box[3] + 10000 * (part.page_index - parts[0].page_index)], page: part.page_index })));
     const rules = parts.flatMap((part) => (part.rules ?? []).map((rule) => ({ ...rule, y: rule.y + 10000 * (part.page_index - parts[0].page_index) })));
     const { points, alternatives } = markingPoints(cells, rules);
+    // Each point's ruled cell in a column, on its own page ({ page, box }); one cell shared by several points is the first's.
+    const shared = new Set();
+    const cellOf = (p, name) => {
+      const k = Math.floor((p.mid ?? NaN) / 10000), part = parts.find((value) => value.page_index - parts[0].page_index === k),
+        column = part?.columns?.find((value) => value.name === name), ys = rules.filter((rule) => rule.columns.includes(name)).map((rule) => rule.y);
+      if (!column) return null;
+      const top = Math.max(-Infinity, ...ys.filter((y) => y < p.mid)), bottom = Math.min(Infinity, ...ys.filter((y) => y >= p.mid));
+      const box = [column.left, top - 10000 * k, column.right, bottom - 10000 * k];
+      if (!box.every(Number.isFinite) || box[1] < 0 || box[3] > 10000 || shared.has(name + box)) return null;
+      shared.add(name + box);
+      return { page: part.page_index, box };
+    };
+    for (const p of points) p.cell = { answer: cellOf(p, "answer"), guidance: cellOf(p, "guidance") };
     const verdict = interpret({ points });
     const text = points.map((p) => p.answer + "\n" + p.guidance).join("\n");
     // Levels-marked: an uncoded cap of 6+ whose text or document uses levels.
@@ -569,7 +583,9 @@ export function readSchemeLayout(evidence, cellRuns = null) {
       points: verdict.scoring.map((p) => ({
         allocation_text: p.allocation_text, allocation: p.allocation, answer: p.answer, guidance: p.guidance || null,
         alternative: p.alternative,
-        ...(cellRuns ? { answer_runs: cellRuns(p.items.answer), guidance_runs: cellRuns(p.items.guidance) } : {}),
+        ...(cellRuns ? { answer_runs: cellRuns(p.items.answer, p.cell?.answer), guidance_runs: cellRuns(p.items.guidance, p.cell?.guidance) } : {}),
+        // A figure stands in the cell: the runs leave it (and its labels) out.
+        ...(cellRuns?.figure?.(p.cell?.answer) ? { answer_figure: true } : {}), ...(cellRuns?.figure?.(p.cell?.guidance) ? { guidance_figure: true } : {}),
         regions: { marks: regions(p.items.marks), answer: regions(p.items.answer), guidance: regions(p.items.guidance) },
       })),
       alternatives: alternatives.map((a) => ({ text: a.text, regions: regions(a.items) })),
