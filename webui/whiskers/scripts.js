@@ -101,7 +101,8 @@ function markedScriptText(line) {
     if (gap === " " ? span.bbox[0] <= before.bbox[2] - normal.size * 0.1 : span.bbox[0] - before.bbox[2] <= normal.size * 0.05)
       fragments[index - 1] = space.slice(0, -1) + "\u0001";
   }
-  return fragments.join("").replace(/\s+(?=[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹])/g, (run) => "\u0001".repeat(run.length));
+  // (So is one between a number and its signed power, the thin space of 10 ⁻²³.)
+  return fragments.join("").replace(/\s+(?=[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹])|(?<=\d)\s(?=[⁺⁻][⁰¹²³⁴⁵⁶⁷⁸⁹])/g, (run) => "\u0001".repeat(run.length));
 }
 const unmark = (text) => text.replace(/\u0001/g, "").replace(/\u0000/g, " ");
 export function scriptText(line) {

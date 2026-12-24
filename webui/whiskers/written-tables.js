@@ -248,7 +248,8 @@ function gridLabels(box, blocks, text) {
 }
 const mixedSizes = (own) => {
   const sizes = own.flatMap((line) => line.spans)
-    .filter((span) => String(span.decoded_text ?? span.text ?? "").trim() && span.size > 0)
+    // (A × or ÷ is never a script: some fonts set it a sixth smaller.)
+    .filter((span) => !/^\s*(?:[×÷]\s*)?$/.test(String(span.decoded_text ?? span.text ?? "")) && span.size > 0)
     .map((span) => span.size);
   return sizes.length > 0 && Math.min(...sizes) < 0.85 * Math.max(...sizes);
 };
@@ -410,19 +411,17 @@ export function placeTables(
       for (let j = 0; j < table.rows[i].cells.length; j++) {
         const cell = table.rows[i].cells[j],
           value = rows[i][j];
-        if (
-          cell &&
-          value &&
-          Array.from(value).length === 1 &&
-          value.codePointAt(0) > 127
-        ) {
-          const matches = Object.values(lines)
-            .filter(
-              (line) => line.text.trim() === value && within(cell, line.bbox),
-            )
-            .map(normalize);
-          if (matches.length === 1) rows[i][j] = matches[0];
-        }
+        // A sign set as a line of its own reads as the page reads it (the ×
+        // a symbol font codes "#"), where the detector's text has each once.
+        const signs = new Map();
+        if (cell && value)
+          for (const line of Object.values(lines)) {
+            const printed = line.text.trim();
+            if (/^[^A-Za-z\d\s]$/u.test(printed) && within(cell, line.bbox)) signs.set(printed, [...(signs.get(printed) ?? []), normalize(line)]);
+          }
+        for (const [printed, read] of signs)
+          if (read[0] && read.every((text) => text === read[0]) && read[0] !== printed && rows[i][j].split(printed).length === read.length + 1)
+            rows[i][j] = rows[i][j].replaceAll(printed, read[0]);
       }
     const pageLines = Object.values(lines);
     table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
@@ -459,7 +458,7 @@ export function placeTables(
       const ids = Object.keys(lines).filter((id) => within(cell, lines[id].bbox) && normalize(lines[id]));
       const inside = loose.filter((path) => within(cell, path.bbox) && path.bbox[3] - path.bbox[1] < 1);
       const term = ids.length > 1 && inside.length ? cellFraction(ids.map((id) => [id, lines[id]]), raw, inside) : null;
-      if (!term || !/[A-Za-z]/.test(term.text)) return;
+      if (!term || !/[A-Za-z\u0391-\u03a9\u03b1-\u03c9√]/u.test(term.text)) return;
       rows[i][j] = term.text;
       headings.set(i + ":" + j, inside.filter((path) => path.seqno === term.rule.seqno));
       cellRuns ??= rows.map((cells) => cells.map(() => null));

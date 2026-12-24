@@ -120,7 +120,9 @@ export const components = Object.freeze({
   // glyphs 32 (mupdf-evidence.js identifyGlyphs; 31 is main's): a same-named
   // subset that leaves a glyph empty does not dispute the subset that draws
   // it (Helvetica's ≈ without text read "\ufffd": 9702 m21 Paper 33).
-  glyphs: { version: 32, dependencies: [] },
+  // glyphs 33 (glyph-outlines.js): two pairs of tall round brackets that carry
+  // no readable text (a merged AllAndNone font's, MathematicalPi-Three's).
+  glyphs: { version: 33, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -243,7 +245,10 @@ export const components = Object.freeze({
   // a tall sign from an extension font that maps to no character, alone on
   // its line with a thin rule running right from its top, is read as a
   // drawn one, a fraction bar under it an image or a path (−√(5/(2 − a))).
-  page_text: { version: 36, dependencies: ["glyphs"] },
+  // page_text 37 (page-text.js singleSpaces): a control character the pen does
+  // not move on (InDesign's "indent to here", U+0007, after "step 2" and its
+  // tab) prints nothing and is dropped: its line's scripts were not placed.
+  page_text: { version: 37, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -755,7 +760,22 @@ export const components = Object.freeze({
   // a round pair around two rows right before the italic letter it
   // multiplies, or in a row of factorials, is \binom; a space set at a
   // script's size before the script parts no word ("d ²" is d²).
-  written_layout: { version: 88, dependencies: ["page_text", "classification"] },
+  // written_layout 89 (written-display.js): a fraction's parts are placed and
+  // centred by their ink, not the spaces after it, and a sum over one digit
+  // is read alone on its row ((5x − 2)/3 beside other expressions); a
+  // numeric fraction beside another across a comma is a point's ((π/9, ½)),
+  // and a bracket one formula gives back leads the prose before the next;
+  // an "=" that ends its line reaches the fraction up to two ems on; a
+  // concentration may end in its state or solvent ([X(aq)]); an exponent may
+  // hold a fraction with a sign and brackets (e^{−(t/RC)}); italic letters
+  // with a capital after the first are a product (αBNx√(k/m)); a root sign
+  // with a fraction under its bar is read with no relation (√(⁴⁄₃ga)); a
+  // line of text left of a cases brace is no case; a power raised over a
+  // full stop is no denominator. Tables (written-tables.js): a × or ÷ set a
+  // little smaller makes no cell of mixed sizes, a sign alone in its line
+  // reads as the page reads it (× for "#"), and a fraction of Greek letters
+  // or roots alone in a cell is built as one of Latin letters is.
+  written_layout: { version: 89, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -930,7 +950,8 @@ export const components = Object.freeze({
   // inline-math.js lineScripts), which MCQ text shares.
   // mcq_notation 43: see written_notation 68 (inline-math.js, nuclides.js),
   // which MCQ text shares.
-  mcq_notation: { version: 43, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 44: see written_notation 72 (scripts.js), shared.
+  mcq_notation: { version: 44, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1210,7 +1231,17 @@ export const components = Object.freeze({
   // ((1 + 4x)ⁿ); a short run of the text's size carries a stacked exponent
   // (the e of "y = e" under x over 2) and goes on with the run after it
   // within 0.15 em of its baseline, as inlineRows joins rows.
-  written_notation: { version: 71, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 72 (written-math.js): a case fraction raised beside a
+  // full-size letter, number or bracket in a block of its own is its
+  // exponent (16^{−½}), and on a formula that ends in its base ("x = y" and
+  // ⅓) that letter's; a raised sign alone leads the script digits after it
+  // (m s⁻¹), and a unit to the power one is no unit; a tall bracket from an
+  // extension font whose box is not its ink joins its row, holding a case
+  // fraction too (tan⁻¹(⁴⁄₃) = …); a glyph that maps to nothing stacks over
+  // no script (M⁻¹); a row read from interleaved lines finds its glyphs from
+  // left to right (e^{−x}). scripts.js: the thin space between a number and
+  // its signed power is padding (10⁻²³).
+  written_notation: { version: 72, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

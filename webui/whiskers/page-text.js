@@ -744,6 +744,13 @@ export function singleSpaces(lines, raw) {
     if (line.spans.some((span) => span.decoded_text != null && Array.from(span.decoded_text).length !== Array.from(span.text).length))
       continue;
     const drop = new Set();
+    // A control character the pen does not move on (InDesign's "indent to
+    // here", U+0007, after "step 2" and its tab) prints nothing.
+    chars.forEach((char, i) => {
+      const next = chars[i + 1];
+      if (/^[\x00-\x08\x0b\x0c\x0e-\x1f]$/.test(char.c) && !char.decoded && next && Math.abs(next.origin[0] - char.origin[0]) < 0.01 * char.size &&
+          Math.abs(next.origin[1] - char.origin[1]) < 0.01 * char.size) drop.add(i);
+    });
     for (let i = 0; i < chars.length; i++) {
       if (chars[i].c !== " " || chars[i + 1]?.c !== " ") continue;
       let j = i;

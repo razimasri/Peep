@@ -159,6 +159,14 @@ export default Object.freeze({
   "91adcc1be3087fb3af52d1eb10d90611f75dbb5b0b4554981192d8fb10deadea": "\u221d", // ∝ AllAndNone "\": 0580_s25_qp_22 p16
   "d117ccd10631ecd1515f739169bced8718ff8dd1e194472577f3850785175be3": "\u2130", // ℰ (universal set) AllAndNone "%": 0580_w24_qp_32 p14
   "5e053bf9860018e3e0a4830ce40f6fd2a00a0b9de64fc09cdf00982c9a8daf9f": "\u0307", // recurring-decimal dot (combining dot above) AllAndNone "o": 0580_s25_qp_22 p12 (0.25̇)
+  // Tall round brackets around a fraction that carry no readable text: a
+  // merged AllAndNone font's ("_" and "i") and MathematicalPi-Three's
+  // (private-use U+E031, U+E032). PDF pages are 1-based. Rendered and
+  // compared by Claude on 2026-12-25; awaiting the owner's confirmation.
+  "e42686708bb104fd3b4638e93cd82931f22bf46c30e6c41d3b80b16bf8c2b3bd": "\u0028", // ( AllAndNone "_": 9702_s25_qp_38 Q1(e), PDF p6 (g = (π/a)²)
+  "f540be7b440064d6902231ee21dcc57f80957b48201d8b39f8a5363e8e084947": "\u0029", // ) AllAndNone "i": 9702_s25_qp_38 Q1(e), PDF p6
+  "3b93a8b8478d5a7d5fe65f4fb2b7255467e6193b310d3687c63de8133a1b666a": "\u0028", // ( MathematicalPi-Three U+E031: 9702_m19_qp_42 Q3(b), PDF p8 (a = −(Aρg/M)x)
+  "0b4f6a326f6f1cbcbf945fee81b7de2af985c698d4e6fed4ef0e31464ce57d7c": "\u0029", // ) MathematicalPi-Three U+E032: 9702_m19_qp_42 Q3(b), PDF p8
   // MathMagic set signs, the degree ring, ÷ and the mapping signs printed as
   // Latin codes ("+" and "k" for ∩, "c" for °, "'" for ÷, "|" for the colon of
   // f : x ↦ ..., "7" for ↦, "d" for ∈), the ellipsis merged into AllAndNone as
