@@ -79,7 +79,13 @@ export function caseFractions(glyphs, base) {
     const lead = raised && before && /^[−–+-]$/.test(before.c) && before.size < em * 0.85 && left - before.bbox[2] < 0.25 * em &&
       (base.origin[1] - before.origin[1]) / em >= 0.12 ? before : null;
     if (lead) before = ink.filter((h) => h !== lead && !over.includes(h) && !under.includes(h) && h.bbox[2] <= lead.bbox[0] + 0.1 * em).at(-1);
-    const against = Boolean(before) && (lead?.bbox[0] ?? left) - before.bbox[2] < 0.25 * em && /[\p{L}\d)\]]/u.test(before.c) && before.size >= em * 0.85;
+    // (A function's name carries no such scripts: digits stacked right
+    // after an upright "cot" are its argument's fraction, cot ½x.)
+    const word = [];
+    for (let k = ink.indexOf(before); k >= 0 && /^[a-z]$/.test(ink[k].c) && !isItalic(ink[k]) &&
+      (!word.length || (word[0].bbox[0] - ink[k].bbox[2] < 0.12 * em && Math.abs(word[0].origin[1] - ink[k].origin[1]) < 0.1 * em)); k--) word.unshift(ink[k]);
+    const named = !raised && mathFunctions.includes(word.map((h) => h.c).join(""));
+    const against = Boolean(before) && !named && (lead?.bbox[0] ?? left) - before.bbox[2] < 0.25 * em && /[\p{L}\d)\]]/u.test(before.c) && before.size >= em * 0.85;
     if (against !== raised) continue;
     for (const h of [...over, ...under]) taken.add(h);
     found.push({ over, under, raised, sign: lead });
@@ -338,10 +344,25 @@ function summation(sign, pieces) {
   const limit = (list) => {
     if (!list.length) return null;
     const lead = list.reduce((a, b) => a.base.size >= b.base.size ? a : b).base;
+    // A limit wider than its sign runs on past the sign's sides (the r of
+    // "r = n + 1" under a narrow ∑): small pieces on the limit's baseline
+    // that touch it are the limit's.
+    for (let grown = true; grown; ) {
+      grown = false;
+      const [x0, , x1] = boxOf(list);
+      for (const p of pieces) {
+        if (p === sign || list.includes(p) || p.latex || !p.glyphs || p.base.size >= 0.7 * em || Math.abs(p.base.size - lead.size) > 0.2 * lead.size ||
+            Math.abs(p.base.origin[1] - lead.origin[1]) > lead.size * 0.1 || p.box[0] - x1 > 0.3 * lead.size || x0 - p.box[2] > 0.3 * lead.size) continue;
+        list = [...list, p];
+        grown = true;
+        break;
+      }
+    }
     if (list.some((p) => Math.abs(p.base.origin[1] - lead.origin[1]) > lead.size * 0.3) ||
         Math.abs(centre(boxOf(list))[0] - x) > 0.2 * em) return null;
     const value = expression(list.flatMap((p) => p.glyphs), lead);
-    return value && /^[A-Za-z0-9=+\-∞]+$/.test(value.text.replace(/[₀-₉⁰-⁹¹²³]/g, "0")) ? { ...value, list } : null;
+    // (A limit neither begins nor ends with "=": part of it was not found.)
+    return value && /^[A-Za-z0-9=+\-∞]+$/.test(value.text.replace(/[₀-₉⁰-⁹¹²³]/g, "0")) && !/^=|=$/.test(value.text) ? { ...value, list } : null;
   };
   const top = limit(near.filter((p) => p.base.origin[1] < y)), bottom = limit(near.filter((p) => p.base.origin[1] > y));
   if (!top || !bottom) return null;
@@ -845,7 +866,13 @@ function withScripts(row, pieces, base, thin = []) {
   for (const script of scripts.sort(byX)) {
     // A script set over or under the last one joined (a case fraction's
     // parts, each a line of its own) has the same host.
-    const stacked = (p) => p.tail && centre(script.box)[0] > p.tail[0] - 0.1 * em && centre(script.box)[0] < p.tail[2] + 0.1 * em;
+    // So has one set under a small raised glyph that ends its host's line
+    // (the 2 of "cot ½x" under the 1 of "3 sin x cot 1").
+    const ended = (p) => {
+      const last = p.glyphs.filter((g) => g.c.trim()).at(-1);
+      return last && last.size < 0.85 * em && base.origin[1] - last.origin[1] >= 0.12 * em && script.base.origin[1] > last.origin[1] ? last.bbox : null;
+    };
+    const stacked = (p) => [p.tail, p.latex || !p.glyphs ? null : ended(p)].some((box) => box && centre(script.box)[0] > box[0] - 0.1 * em && centre(script.box)[0] < box[2] + 0.1 * em);
     let host = terms.filter((p) => !p.latex && p.glyphs && (gap(p, script) >= -0.2 * em || stacked(p)) && gap(p, script) <= 0.25 * em)
       .sort((a, b) => b.box[2] - a.box[2])[0];
     // (Or a script of the piece on the script's own baseline that it

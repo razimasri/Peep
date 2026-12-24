@@ -595,6 +595,13 @@ export const components = Object.freeze({
   // (the ² of ¼ + ½t + ¼t², in the line of its numerator). A piece of
   // another line may stand between a label and its line's text (the 5 of
   // "(b) 5 sin(4B − π/8) + 2 = 0").
+  // Also 81 (written-display.js summation, withScripts, caseFractions):
+  // a sum's limit wider than its sign takes the small pieces that touch it
+  // on its baseline, and is never read beginning or ending with "="
+  // (\sum_{=n+1}^{2n} with a stray r). A denominator set under a small
+  // raised numerator that ends its host's line joins that host, and digits
+  // stacked right after an upright function name are its argument's
+  // fraction, not scripts (∫ from ¼π to ½π of 3 sin x cot ½x dx).
   written_layout: { version: 81, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
