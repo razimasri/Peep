@@ -393,7 +393,10 @@ function standardStates(line, glyphs) {
       padded = previous !== base || /\s$/.test(texts[k]);
     if (!(span.size >= size * 0.5 && span.size < size * 0.85) || raise < 0.12 || raise > 0.6 ||
         (ink ? ink.bbox[0] - base.bbox[2] > size * 0.3
-          : padded ? span.bbox[0] > previous.bbox[2] - size * 0.02 : span.bbox[0] - base.bbox[2] > size * 0.15))
+          // (Inside the padding space, or right at its end within a third
+          // of an em of the symbol: "ΔH", a space, "⦵" and its label f.)
+          : padded ? span.bbox[0] > previous.bbox[2] - size * 0.02 && !(span.bbox[0] <= previous.bbox[2] + size * 0.05 && span.bbox[0] - base.bbox[2] <= size * 0.35)
+            : span.bbox[0] - base.bbox[2] > size * 0.15))
       continue;
     const symbol = before.trimEnd().match(/([Δ∆]?)([EHGSU])$/u),
       end = before.replace(/\s/gu, "").length,
@@ -403,12 +406,13 @@ function standardStates(line, glyphs) {
     // A lowered label after the sign or under it is its subscript, upright
     // as scriptClusters sets it: E⦵cell, ΔH⦵f.
     const label = line.spans[index + 1], drop = label && (label.origin[1] - base.origin[1]) / size,
-      named = label && /^[A-Za-z0-9]{1,4}$/.test(texts[index + 1]) && label.size >= size * 0.5 && label.size < size * 0.85 &&
+      name = (texts[index + 1] ?? "").trim(),
+      named = label && /^[A-Za-z0-9]{1,4}$/.test(name) && label.size >= size * 0.5 && label.size < size * 0.85 &&
         drop >= 0.12 && drop <= 0.6 && label.bbox[0] >= span.bbox[0] - size * 0.05 && label.bbox[0] <= span.bbox[2] + size * 0.15;
     found.push({
       start: end - printed,
-      end: end + texts[index].replace(/\s/gu, "").length + (named ? texts[index + 1].length : 0),
-      latex: (symbol[1] ? "\\Delta " : "") + symbol[2] + "^{\\ominus}" + (named ? "_{\\text{" + texts[index + 1] + "}}" : ""),
+      end: end + texts[index].replace(/\s/gu, "").length + (named ? name.length : 0),
+      latex: (symbol[1] ? "\\Delta " : "") + symbol[2] + "^{\\ominus}" + (named ? "_{\\text{" + name + "}}" : ""),
       box: union([...(baseGlyphs.length ? baseGlyphs.slice(-printed).map((glyph) => glyph.bbox) : [base.bbox]), span.bbox,
         ...(named ? [label.bbox] : [])]),
       font_family: base.font,
