@@ -11,7 +11,7 @@ import { hostedViewer, withHostedWriter, installHostedUpdate, serverFiles, serve
 import { setPreviewFont } from "./preview-font.js";
 import { appendFigureRow } from "./figure-flow.js";
 import { compositionContext, planContent } from "./question-composition.js";
-import { installMathCopy, setMathFont } from "./math.js";
+import { installMathCopy, mathElement, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 import { singleRegion } from "./spatial.js";
 import { chartObject, chartObjects, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
@@ -1607,12 +1607,80 @@ function checkWording(checks, revision, unchecked = "Looks right in Native ✓")
       : checks.length ? `Checked ${checks[0].created} on an older reading. Compare Native with Paper again to check this one.`
       : "Record that this question's graphs, tables and figures look right in Native beside Paper" };
 }
+// Maths to check: formulas of the shown reading that Peep's second reading,
+// from the page picture, read differently (the run diagnostic written by
+// whiskers/second-opinion.js). A quiet marker in the meta line opens the list;
+// a check that the question reads right (question_check) clears it.
+function mathsToCheck(revision) {
+  const { question, detail } = questionDetail ?? {};
+  if (!Number.isInteger(revision) || question?.key !== selected || !detail?.run?.diagnostics_json) return [];
+  try {
+    const opinion = JSON.parse(detail.run.diagnostics_json).find(entry => entry?.second_opinion)?.second_opinion;
+    return opinion?.questions?.find(entry => entry.question === savedQuestionId(question) && entry.revision === revision)?.flags ?? [];
+  } catch { return []; }
+}
+function showMathsFlags(revision, checked) {
+  const meta = $("question-meta");
+  meta.querySelector(".question-maths")?.remove();
+  const flags = checked ? [] : mathsToCheck(revision);
+  if (!flags.length) return;
+  const mark = element("span", meta.textContent ? " · " : "", "question-maths");
+  const open = button(`Maths to check (${flags.length})`, () => openMathsFlags(flags, revision));
+  open.title = "A second reading of this question’s maths, from the picture of the page, differs. Open to compare.";
+  mark.append(open);
+  meta.append(mark);
+}
+function openMathsFlags(flags, revision) {
+  const bank = saved, question = questionDetail?.question, list = $("maths-list");
+  const source = documents.find(doc => doc.kind === "question_paper" && doc.sha256 === question?.original);
+  const cell = (caption, content) => {
+    const figure = element("figure");
+    figure.append(element("figcaption", caption, "muted"), content);
+    return figure;
+  };
+  const formula = (latex) => {
+    try { return mathElement(latex, { display: true }); }
+    catch { return element("code", latex); }
+  };
+  list.replaceChildren(...flags.map(flag => {
+    const row = element("article");
+    const printed = element("span", source?.path ? "Loading…" : "The original isn’t included in this library.", "muted");
+    row.append(element("p", `${flag.part ? `Part ${flag.part} · ` : ""}page ${flag.page} · ${flag.kind === "lead" ? "a formula left in pieces"
+      : flag.status === "minor" ? "the readings differ slightly" : "the readings differ"}`, "muted"),
+    cell("Printed", printed),
+    cell(flag.kind === "lead" ? "Peep’s reading (the pieces)" : "Peep’s reading", flag.kind === "lead" ? element("span", flag.whiskers) : formula(flag.whiskers)),
+    cell("Second reading (may be wrong)", formula(flag.vision)));
+    if (source?.path) import("./page-picture.js")
+      .then(({ regionPicture }) => regionPicture(source.sha256, () => bank.files.repositoryFile(source.path), flag.page - 1, flag.box))
+      .then(picture => {
+        picture.setAttribute("role", "img");
+        picture.setAttribute("aria-label", "The formula as printed");
+        printed.replaceWith(picture);
+      }).catch(error => { printed.textContent = error.message; });
+    return row;
+  }));
+  $("maths-status").textContent = "";
+  $("maths-checked").hidden = !(bank?.dbHandle && Number.isInteger(savedQuestionId(question)));
+  $("maths-checked").onclick = async () => {
+    const control = $("maths-checked");
+    control.disabled = true;
+    try {
+      const { publishQuestionCheck } = await import("./library-storage.js");
+      await publishQuestionCheck(bank, { question: savedQuestionId(question), revision, withdraw: false });
+      await refreshChecks(bank, question, revision);
+      $("maths-dialog").close();
+    } catch (error) { $("maths-status").textContent = "Could not save the check. " + error.message; }
+    finally { control.disabled = false; }
+  };
+  $("maths-dialog").showModal();
+}
 function showChecks(checks, revision) {
   const control = $("question-check"), meta = $("question-meta");
   const { current, text, title } = checkWording(checks, revision);
   checkState = { revision, current: Boolean(current) };
   control.textContent = text;
   control.title = title;
+  showMathsFlags(revision, Boolean(current));
   meta.querySelector(".question-checked")?.remove();
   if (!current) return;
   const mark = element("span", `${meta.textContent ? " · " : ""}Checked`, "question-checked");
@@ -1954,7 +2022,7 @@ async function renderPreview(question) {
     const shown = chosen?.revision ?? question.revision;
     $("question-check").hidden = !(bank.dbHandle && Number.isInteger(savedQuestionId(question)) &&
       Number.isInteger(shown) && !$("question-view").hidden);
-    if (!$("question-check").hidden) void refreshChecks(bank, question, shown, sequence);
+    if (!$("question-check").hidden || mathsToCheck(shown).length) void refreshChecks(bank, question, shown, sequence);
     $("question-copy-llm").hidden = $("question-copy-html").hidden = !detail.parts.length;
     if (detail.parts.length) {
       renderParts(detail.parts, content, async ({ path, media_type }) => {

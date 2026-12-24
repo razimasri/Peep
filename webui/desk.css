@@ -814,6 +814,16 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 .component-form label { display: grid; gap: .2rem; }
 #component-status:empty { display: none; }
 .flag-form label { display: grid; gap: .2rem; }
+/* Maths to check: the meta-line marker and its list of differing readings. */
+.question-maths button { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-decoration: underline dotted; cursor: pointer; }
+#maths-dialog { width: min(60rem, 94vw); }
+.maths-list { display: grid; gap: .7rem; max-height: 60vh; overflow: auto; }
+.maths-list article { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem .9rem; align-items: center;
+  border-top: 1px solid var(--line); padding-top: .6rem; }
+.maths-list article > p { grid-column: 1 / -1; margin: 0; }
+.maths-list figure { margin: 0; min-width: 0; overflow-x: auto; }
+.maths-list figcaption { font-size: .8rem; }
+.maths-list canvas { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); }
 .flag-form textarea {
   font: inherit; line-height: 1.35; color: var(--ink); resize: vertical;
   padding: var(--control-padding-y) var(--control-padding-x);
