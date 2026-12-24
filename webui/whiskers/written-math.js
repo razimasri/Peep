@@ -1543,6 +1543,11 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
         const c = place.c.replace(/[–−]/, "-"), at = place.index + lead, from = before.index + lead + 1;
         if (!/^[0-9+-]$/.test(c) || glyph.size >= 0.85 * size || Math.abs(shift) < 0.12 * size || Math.abs(shift) > 0.9 * size ||
             before.glyph.size < 0.85 * size || stackedOn(glyph, raw, size) || own.some((span) => span.start <= at && span.end > at)) continue;
+        // A digit with its decimal point after it at its own size is a
+        // number set after an enlarged bracket ("(0.059" over z), no script.
+        const point = places[k + 1];
+        if (point?.c === "." && point.index === place.index + 1 && Math.abs(point.glyph.size - glyph.size) < 0.05 * size &&
+            Math.abs(point.glyph.origin[1] - glyph.origin[1]) < 0.05 * size && /\d/.test(places[k + 2]?.c ?? "")) continue;
         chars[at] = (shift > 0 ? raised : lowered)["0123456789+-".indexOf(c)];
         const gap = line.slice(line.indexOf(before.glyph) + 1, line.indexOf(glyph));
         if (head === k && at > from && (glyph.bbox[0] - before.glyph.bbox[2] < 0.15 * size || (gap.length && gap.every((g) => !g.c.trim() && g.size < 0.85 * size)))) {

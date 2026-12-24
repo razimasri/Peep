@@ -22,11 +22,12 @@ const power = "[" + superscripts + "]+",
   // Prefixed SI units, then units that take no prefix here.
   unitToken =
     "(?:(?:[pnµμmcdkMG])?(?:mol|Pa|Hz|eV|Wb|m|g|s|A|J|W|N|V|C|F|Ω|\u2126|l|L|T)|rad|min|h|K|°C|dB)",
-  tokenPower = "(?:⁻?[¹²³⁴])?",
+  // (Negative powers run on to ⁻¹²: the mol² dm⁻⁶ of an ionic product.)
+  tokenPower = "(?:⁻¹[⁰¹²]|⁻?[¹²³⁴]|⁻[⁵⁶⁷⁸⁹])?",
   // Later tokens after a space carry a power or are words (mol, kg), so a
   // single letter after a quantity ("2 m A") is not taken as part of its unit.
   laterToken =
-    "(?:" + unitToken + "⁻?[¹²³⁴]|(?:[pnµμmcdkMG])?(?:mol|Pa|Hz|eV|Wb)|rad" + tokenPower + "|[kcdmµμ][gmsAJWNVCF]" + tokenPower + ")",
+    "(?:" + unitToken + "(?:⁻¹[⁰¹²]|⁻?[¹²³⁴]|⁻[⁵⁶⁷⁸⁹])|(?:[pnµμmcdkMG])?(?:mol|Pa|Hz|eV|Wb)|rad" + tokenPower + "|[kcdmµμ][gmsAJWNVCF]" + tokenPower + ")",
   // A bare one-letter unit after a space is a factor of the compound when
   // another unit follows it ("kg m s⁻¹", "kg m / s"), or, for m, s and K, when
   // the text or clause ends after it ("2.6 N m", "6.3 × 10⁻²² N s.",
