@@ -1,12 +1,18 @@
 // "Export part of this library…": choose syllabuses, see what the export holds,
 // then run it. Web runs it in a worker and streams the ZIP to a file the person
 // chooses; Hosted runs it on the server and offers a download.
-import { element, syllabusLabel } from "./ui.js";
+import { button, element, syllabusLabel } from "./ui.js";
 import { checkSelection, exportName } from "./library-export.js";
 import { hostedViewer, request, serverExportURL } from "./server-files.js";
 
 const $ = (id) => document.getElementById(id);
 const AREA = "peep-export";
+// Qualifications in list order, youngest first; one missing here shows as stored.
+const QUALIFICATIONS = { PRIMARY: "Primary", LOWER_SECONDARY: "Lower Secondary", IGCSE: "IGCSE", O_LEVEL: "O Level", AS_A_LEVEL: "AS & A Level",
+  IB_MYP: "Middle Years Programme", IB_DP: "Diploma Programme", IBDP: "Diploma Programme" };
+const NO_PAPERS = "No papers yet", stages = [...new Set(Object.values(QUALIFICATIONS))];
+const qualificationOf = ({ qualification, papers }) => QUALIFICATIONS[qualification] ?? (qualification || (papers ? "Other" : NO_PAPERS));
+const stage = (name) => name === NO_PAPERS ? 99 : stages.includes(name) ? stages.indexOf(name) : 50;
 const number = (value) => value.toLocaleString();
 export const count = (value, one, many = one + "s") => `${number(value)} ${value === 1 ? one : many}`;
 export function size(bytes) {
@@ -28,8 +34,8 @@ export async function removeTemporary(area, name) {
 }
 
 export function installExportDialog(currentBank) {
-  const dialog = $("export-dialog"), chosen = new Map();
-  let bank, choices = [], holds = null, sequence = 0, timer, active = null;
+  const dialog = $("export-dialog"), chosen = new Map(), opened = new Map();
+  let board, bank, choices = [], holds = null, sequence = 0, timer, active = null;
 
   const say = (text) => { $("export-status").textContent = text; };
   const year = (id) => $(id).value.trim() === "" ? null : Number($(id).value);
@@ -49,23 +55,82 @@ export function installExportDialog(currentBank) {
     say(label + (value > 0 ? unit === "bytes" ? ` · ${size(value)} of ${size(max)}` : ` · ${Math.floor(value / max * 100)}%` : "") + "…");
   }
 
+  const keyOf = ({ board, code }) => board + "\n" + code;
+  const labelOf = (choice) => syllabusLabel(choice.board, choice.code, choice.title);
+  const changed = () => { list(); summarise(); };
+  function choose(list, on) { for (const choice of list) on ? chosen.set(keyOf(choice), choice) : chosen.delete(keyOf(choice)); }
+
+  // Every choice, whatever board or search is showing, so none is hidden.
+  function showChosen() {
+    const all = [...chosen.values()], box = $("export-chosen");
+    box.hidden = !all.length;
+    if (!all.length) { box.replaceChildren(); return; }
+    const clear = button("Clear", () => { chosen.clear(); changed(); $("export-search").focus(); });
+    const chips = all.slice(0, 12).map((choice) => {
+      const chip = button(`${choice.board === "IB" ? "IB " : ""}${labelOf(choice)} ×`, () => { choose([choice], false); changed(); ($("export-chosen").querySelector("button") ?? $("export-search")).focus(); });
+      chip.setAttribute("aria-label", `Remove ${choice.board} ${labelOf(choice)}`);
+      return chip;
+    });
+    box.replaceChildren(element("strong", `${number(all.length)} chosen`), ...chips,
+      ...(all.length > 12 ? [element("span", `and ${number(all.length - 12)} more`, "muted")] : []), clear);
+  }
+
+  // One board at a time, then its qualifications as sections that open.
   function list() {
-    const search = $("export-search").value.trim().toLowerCase(), nodes = [];
-    let heading;
-    for (const choice of choices) {
-      const label = syllabusLabel(choice.board, choice.code, choice.title), key = choice.board + "\n" + choice.code;
-      const group = [choice.board, choice.qualification || (choice.papers ? "" : "no papers yet")].filter(Boolean).join(" · ");
-      if (search && !`${group} ${choice.code} ${label}`.toLowerCase().includes(search)) continue;
-      if (group !== heading) nodes.push(element("h3", heading = group));
-      const row = element("label", "", "check"), box = element("input");
-      box.type = "checkbox";
-      box.checked = chosen.has(key);
-      box.onchange = () => { box.checked ? chosen.set(key, choice) : chosen.delete(key); summarise(); };
-      const span = choice.first === choice.last ? choice.first : `${choice.first}–${choice.last}`;
-      row.append(box, element("span", label), element("span", `${count(choice.papers, "paper")} · ${span}`, "muted"));
-      nodes.push(row);
+    showChosen();
+    const boards = [...new Set(choices.map((choice) => choice.board))];
+    if (!boards.includes(board)) board = boards.length === 1 ? boards[0] : boards.find((name) => choices.some((choice) => choice.board === name && chosen.has(keyOf(choice)))) ?? boards[0];
+    $("export-boards").hidden = boards.length < 2;
+    const words = $("export-search").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = choices.filter((choice) => {
+      const text = `${choice.board} ${qualificationOf(choice)} ${choice.code} ${labelOf(choice)}`.toLowerCase();
+      return words.every((word) => text.includes(word));
+    });
+    $("export-boards").replaceChildren(...boards.map((name) => {
+      const tab = button(`${name} (${number(matches.filter((choice) => choice.board === name).length)})`, () => { board = name; list(); $("export-boards").querySelector("[aria-pressed=true]").focus(); });
+      tab.setAttribute("aria-pressed", String(name === board));
+      return tab;
+    }));
+    const groups = new Map();
+    for (const choice of matches) if (choice.board === board) {
+      const name = qualificationOf(choice);
+      groups.get(name)?.push(choice) ?? groups.set(name, [choice]);
     }
-    $("export-syllabuses").replaceChildren(...nodes.length ? nodes : [element("p", choices.length ? "No syllabus matches." : "This library has no documents yet.", "muted")]);
+    const order = [...groups].sort(([a], [b]) => stage(a) - stage(b) || a.localeCompare(b));
+    const sections = order.map(([name, members]) => {
+      const section = element("details"), summary = element("summary"), key = board + "\n" + name;
+      const title = () => {
+        const picked = members.filter((choice) => chosen.has(keyOf(choice))).length;
+        summary.textContent = `${name} · ${number(members.length)}${picked ? ` · ${number(picked)} chosen` : ""}`;
+        every.textContent = picked === members.length ? "Choose none" : words.length ? "Choose all found" : "Choose all";
+      };
+      const every = button("", () => { choose(members, !members.every((choice) => chosen.has(keyOf(choice)))); opened.set(key, true); changed();
+        [...$("export-syllabuses").querySelectorAll("details > button")].find((other) => other.dataset.group === key)?.focus(); });
+      every.dataset.group = key;
+      // Rows are made when a section first opens.
+      const fill = () => {
+        if (section.childElementCount > 1) return;
+        section.append(every, ...members.map((choice) => {
+          const row = element("label", "", "check"), box = element("input");
+          box.type = "checkbox";
+          box.checked = chosen.has(keyOf(choice));
+          box.onchange = () => { choose([choice], box.checked); title(); showChosen(); summarise(); };
+          const span = choice.first === choice.last ? choice.first : `${choice.first}–${choice.last}`;
+          row.append(box, element("span", labelOf(choice)), element("span", `${count(choice.papers, "paper")} · ${span}`, "muted"));
+          return row;
+        }));
+      };
+      section.append(summary);
+      title();
+      section.open = words.length > 0 || groups.size === 1 || Boolean(opened.get(key));
+      if (section.open) fill();
+      summary.onclick = () => { if (!words.length) opened.set(key, !section.open); };
+      section.ontoggle = () => { if (section.open) fill(); };
+      return section;
+    });
+    const elsewhere = boards.filter((name) => name !== board && matches.some((choice) => choice.board === name));
+    $("export-syllabuses").replaceChildren(...sections.length ? sections : [element("p", !choices.length ? "This library has no documents yet."
+      : `No ${board} syllabus matches.${elsewhere.length ? ` Look under ${elsewhere.join(" or ")}.` : ""}`, "muted")]);
   }
 
   function summarise() {
@@ -205,7 +270,7 @@ export function installExportDialog(currentBank) {
     if (!next?.handle) return;
     dialog.showModal();
     if (active) return;
-    if (bank !== next) { bank = next; chosen.clear(); choices = []; $("export-result").replaceChildren(); say(""); }
+    if (bank !== next) { bank = next; chosen.clear(); opened.clear(); board = undefined; choices = []; $("export-result").replaceChildren(); say(""); }
     $("export-search").value = "";
     summarise();
     if (!choices.length) $("export-syllabuses").replaceChildren(element("p", "Reading the syllabuses…", "muted"));
