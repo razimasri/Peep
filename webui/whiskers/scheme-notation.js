@@ -223,7 +223,7 @@ const printed = (value) => {
   let result = "";
   for (const char of value.replace(/\s+/g, "")) {
     const up = superscripts.indexOf(char), down = subscripts.indexOf(char);
-    result += up >= 0 ? "0123456789+-"[up] : down >= 0 ? "0123456789+-"[down] : /[–−‐]/.test(char) ? "-" : char;
+    result += up >= 0 ? "0123456789+-"[up] : down >= 0 ? "0123456789+-"[down] : /[–−‐\u2012]/.test(char) ? "-" : char;
   }
   return result;
 };
@@ -286,6 +286,13 @@ export function schemeCellRuns(evidence) {
       const drop = (bar[1] + bar[3]) / 2 - glyph.origin[1];
       return across(bar, glyph) && drop >= -1.1 * glyph.size && drop <= 0.35 * main;
     }))) return null;
+    // (A small figure dash is a charge's minus, as the en dash is: Cl‒.)
+    for (const id of Object.keys(raw)) {
+      if (!raw[id].some((glyph) => glyph.c === "\u2012" && glyph.size < 0.85 * main)) continue;
+      raw[id] = raw[id].map((glyph) => (glyph.c === "\u2012" && glyph.size < 0.85 * main ? { ...glyph, c: "\u2013" } : glyph));
+      const small = (span) => (span.size ?? main) < 0.85 * main, swap = (text) => text?.replace(/\u2012/g, "\u2013");
+      lines[id] = { spans: lines[id].spans.map((span) => (small(span) ? { ...span, text: swap(span.text), ...(span.decoded_text != null ? { decoded_text: swap(span.decoded_text) } : {}) } : span)) };
+    }
     const read = cellScripts(Object.keys(lines), lines, raw, { shift: leastShift });
     if (!read?.sure || read.text.includes("\n") || printed(read.text) !== printed(rowText(row))) return null;
     // A raised number is a power of what it follows: a letter, a digit or a
@@ -927,7 +934,7 @@ export function schemeCellRuns(evidence) {
         // (A row that holds two statements set apart: two operands with white between them wider than a product's, and an "=" on each side.)
         {
           const S = sizeOf(strip), row = strip.els.filter((el) => !el.stem).sort((p, q) => p.x0 - q.x0), operand = (el) => /^[\p{L}\p{N}]$/u.test(el.c);
-          const equals = row.filter((el) => el.c === "=");
+          const equals = row.filter((el) => /^[=<>\u2264\u2265\u2a7d\u2a7e]$/.test(el.c));
           if (row.some((el, at) => at && operand(el) && operand(row[at - 1]) && el.x0 - row[at - 1].x1 > 0.33 * S && Math.abs(el.base - row[at - 1].base) < 0.5 &&
               equals.some((sign) => sign.x1 < row[at - 1].x0) && equals.some((sign) => sign.x0 > el.x1))) return true;
         }
@@ -1014,6 +1021,21 @@ export function schemeCellRuns(evidence) {
         ...Object.values(page.raw).flat().filter((glyph) => glyph.font === "drawn outline").map((glyph) => (glyph.radicand ? union([glyph.bbox, glyph.radicand]) : glyph.bbox))],
       sketch = paths.filter(({ path, box }) => slantedInk(path) && !roots.some((root) => box[0] >= root[0] - 3 && box[2] <= root[2] + 3 && box[1] >= root[1] - 3 && box[3] <= root[3] + 3));
     if (sketch.some(({ box }) => box[2] - box[0] > 2.5 * size && box[3] - box[1] > 2.5 * size)) found.push(...sketch.map(({ box }) => box));
+    // (Or a curve drawn in pieces: three or more that touch, together that large.)
+    else {
+      const left = sketch.map(({ box }) => box);
+      while (left.length) {
+        const group = [left.pop()];
+        for (let grew = true; grew;) {
+          grew = false;
+          for (let at = left.length - 1; at >= 0; at--) {
+            if (group.some((box) => left[at][0] <= box[2] + 1 && left[at][2] >= box[0] - 1 && left[at][1] <= box[3] + 1 && left[at][3] >= box[1] - 1)) { group.push(...left.splice(at, 1)); grew = true; }
+          }
+        }
+        const whole = union(group);
+        if (group.length >= 3 && whole[2] - whole[0] > 2.5 * size && whole[3] - whole[1] > 2.5 * size) found.push(...group);
+      }
+    }
     const strokes = paths.flatMap(({ path }) => {
       const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0], list = [];
       let last = null, first = null;
@@ -1048,7 +1070,10 @@ export function schemeCellRuns(evidence) {
   // The cell's runs. Where its ruled cell holds a figure, the figure's loose
   // labels (short pieces standing in or just beside it) are left out, and the
   // runs end with a note: the figure itself is not read.
-  const reader = (items = [], cell = null) => {
+  // (Where l and I share a shape the text gives "In2" for ln 2: before a figure or a bracket, with no space, it is the function.)
+  const logs = (runs) => runs?.map((run) => (run.latex == null && /(?:^|[^\p{L}])In[\d(]/u.test(run.text) ? { ...run, text: run.text.replace(/(^|[^\p{L}])In(?=[\d(])/gu, "$1ln") } : run)) ?? runs;
+  const reader = (items = [], cell = null) => logs(cellReader(items, cell));
+  const cellReader = (items, cell) => {
     const main = items.length ? mainSize(items) : 11, box = figureIn(cell, main);
     if (!box) return cellRuns(items);
     // (A label is a whole printed row of short pieces, none a word of the sentence or a mark's code.)
@@ -1057,7 +1082,10 @@ export function schemeCellRuns(evidence) {
       return item.page === cell.page && cx > box[0] - pad && cx < box[2] + pad && cy > box[1] - pad && cy < box[3] + pad &&
         text.length <= 24 && text.split(/\s+/).every((token) => token.length <= 6 && !/^\p{L}{4,}$/u.test(token) && !/^[MABCE]\d$/.test(token));
     };
-    const labels = new Set(fragmentRows(items).filter((row) => row.every(label)).flat());
+    // (Short print set into a line of the sentence, just over or under it within its width, is that line's: the parts of a fraction.)
+    const rowsOf = fragmentRows(items), sentence = rowsOf.filter((row) => !row.every(label)), middle = (row) => (row[0].box[1] + row[0].box[3]) / 2,
+      held = (row) => sentence.some((line) => Math.abs(middle(line) - middle(row)) < 0.8 * main && row[0].box[0] > line[0].box[0] && row.at(-1).box[2] < line.at(-1).box[2]);
+    const labels = new Set(rowsOf.filter((row) => row.every(label) && !held(row)).flat());
     const kept = items.filter((item) => !labels.has(item)), runs = cellRuns(kept);
     if (kept.length && !runs) return null;
     return [...(runs ?? []), { text: (runs?.length ? " " : "") + "[figure: not read here]" }];

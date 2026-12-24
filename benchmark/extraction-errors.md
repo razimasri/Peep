@@ -10376,3 +10376,30 @@ Only explicit human review approves a snapshot.
 - **Verification:** 47 schemes rc 0; five cells changed, the ones above;
   9709_s23_ms_13 p11 rendered and agrees (the print is a script R, not a
   double-struck one). The plain guidance of that one entry gains the letter.
+
+### Mark scheme readings found wrong by a second independent check (scheme_notation 16, scheme_layout 9, page_text 31)
+
+- **Category:** scheme notation; scheme layout.
+- **Seen:** 9709_w19_ms_61 2(ii) ("1 – P(0) > 0.995" and "0.58ⁿ < 0.005"
+  chained as `0.9950.58^{n}`); 9709_w24_ms_32 1 (a formula in a smaller face
+  read as scripts of "E.g."; `\mathrm{form}^{n}C_{r}`) and 2(a) (a graph in
+  the guidance cell not flagged); 9231_w25_ms_41 1(a) (`'71314'` as primes);
+  9701_w25_ms_41 3(c)(ii) ("In2"); 9231_w24_ms_33 6(a) (an answer cell
+  across two marks, the second point empty); 0606_s19_ms_13 6(ii) (`30^{o}`
+  after written-display.js stopped building the row, main 0b3e1d0);
+  9701_w20_ms_33 1(d)(i) (a small figure dash as an exponent's minus).
+- **Cause:** The two-statements test asked for "=" on each side; a glyph of
+  0.87 of the line's size a fifth of an em off its baseline was a script;
+  a word of up to four letters took the script after it as a unit's power;
+  quote marks were primes; a curve drawn as many short pieces had no piece
+  large enough to be a sketch.
+- **Fix:** see versions.js scheme_notation 16 and scheme_layout 9
+  (`scheme-blocks.js` level rule, `render`; `scheme-notation.js` `flat`,
+  `figureIn`, `rowScripts`, `logs`; `scheme-layout.js` `sharedAnswers`).
+- **Verification:** 47 schemes rc 0, digits and braces sound outside figure
+  and shared cells; 16 cells changed in the 47, read from the diff; the
+  named cells reread; 9709_w24_ms_32 p6, p7 and 9709_w19_ms_61 p6 rendered.
+  Not done from that check: 9231_s24_ms_43 6(a), 9231_w25_ms_41 6(a) and
+  5(c) (piecewise), 9231_w19_ms_23 8, 9702_m24_ms_52 1, 9701_w25_ms_41 1(d),
+  units as italic variables, half-typeset chemistry, a row printed as the
+  next table row.

@@ -235,7 +235,10 @@ export const components = Object.freeze({
   // neither holding the equals sign (page-text.js powerLed: "T = … is
   // 14.2 ms" / "⁻¹." left the power outside its unit); the leaning-letter
   // and empty-glyph rules of page_text 31 are measured for turned pages.
-  page_text: { version: 34, dependencies: ["glyphs"] },
+  // page_text 35 (unicode-defaults.js; 34 is main's): Euclid Math One's private-use codes
+  // U+F052 (the script R, ℛ) and U+F0A0 (a blank) are read; they were
+  // dropped. No paper of the review corpus changed.
+  page_text: { version: 35, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -1372,7 +1375,9 @@ export const components = Object.freeze({
   // printed across the whole table before its first label is a note on the
   // questions below (`table_note` in the next entry's diagnostics), not more
   // of the question above.
-  scheme_layout: { version: 8, dependencies: ["page_text"] },
+  // scheme_layout 9: one ruled answer cell beside several marks: the points
+  // without print carry the same `answer_runs` and `answer_shared: true`.
+  scheme_layout: { version: 9, dependencies: ["page_text"] },
   // Mark-scheme notation (scheme-notation.js). 1: each marking point carries
   // its answer and guidance cells whole as runs (`answer_runs`,
   // `guidance_runs`): every printed row in the order of the plain text, with
@@ -1452,7 +1457,16 @@ export const components = Object.freeze({
   // 15: a letter joined to a word by a hyphen keeps it ("y-intercept", no
   // minus); the script R of Euclid Math One (unicode-defaults.js) is read
   // and set `\\mathcal{R}`.
-  scheme_notation: { version: 15, dependencies: ["scheme_layout", "written_notation"] },
+  // 16: from a second independent check. Two statements set apart are told
+  // by any relation on each side (">" … "<"); print of nearly the line's size
+  // a little off its baseline is on the line (a formula in a smaller face
+  // was read as scripts of "E.g."); a raised figure between a word and a
+  // letter with a subscript is that letter's (ⁿC_r); quote marks round a
+  // value are `\\text{'}`, no primes; a raised "o" after a figure is the
+  // degree sign; "In2" is ln 2 in the runs; a small figure dash is a script
+  // minus; a curve drawn in touching pieces is a figure, and the parts of a
+  // fraction in a line beside a figure are not its labels.
+  scheme_notation: { version: 16, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).

@@ -417,7 +417,8 @@ function line(els) {
     const lift = el.axis != null && base != null ? (el.axis - (base - 0.26 * size)) / size : null;
     // A smaller bracketed group standing clear above the line is a power.
     const raised = el.tall && el.atom && pending && base != null && el.inner < 0.85 * size && el.bottom < base - 0.2 * size;
-    const level = raised ? -1 : big ? 0 : lift != null ? (Math.abs(lift) < (el.size >= 0.85 * size ? Infinity : 0.2) ? 0 : Math.sign(lift)) : el.atom ? (Math.abs(shift) < 0.3 && el.size >= 0.85 * size ? 0 : Math.sign(shift)) : Math.abs(shift) < 0.12 ? (small(el) && base != null ? 1 : 0) : Math.sign(shift);
+    // (Print of nearly the line's size set a little off its baseline is a formula in a smaller face, on the line: scripts are smaller.)
+    const level = raised ? -1 : big ? 0 : lift != null ? (Math.abs(lift) < (el.size >= 0.85 * size ? Infinity : 0.2) ? 0 : Math.sign(lift)) : el.atom ? (Math.abs(shift) < 0.3 && el.size >= 0.85 * size ? 0 : Math.sign(shift)) : Math.abs(shift) < (el.size >= 0.85 * size ? 0.25 : 0.12) ? (small(el) && base != null ? 1 : 0) : Math.sign(shift);
     const scaled = level && !el.atom && el.size >= 0.95 * size && /^[()[\]{}|]$/.test(el.c);
     if (level && !scaled && !el.atom && !el.big && el.size >= 0.95 * size) return null;
     // Words off the line at more than a script's size are another line's print (text beside an enlarged formula).
@@ -479,7 +480,7 @@ function letterRuns(nodes, size) {
 // as text.
 function render(nodes, size) {
   const runs = letterRuns(nodes, size);
-  let out = "", count = 0;
+  let out = "", count = 0, quoted = false;
   for (let index = 0; index < nodes.length; index++) {
     const node = nodes[index], el = node.el, run = runs.find(([start]) => start === index);
     let body;
@@ -499,8 +500,16 @@ function render(nodes, size) {
       }
       count += end - start;
       index = end - 1;
-      const scripts = scriptLatex(last);
+      let scripts = scriptLatex(last);
       if (scripts == null) return null;
+      // A raised figure or letter between a word and a letter with a subscript is that letter's (the n of ⁿC_r), never the word's.
+      {
+        const next = nodes[end];
+        if (kind !== "name" && end - start >= 3 && last.up.length && !last.down.length && next?.el && !next.el.atom && /^\p{Lu}$/u.test(next.el.c) && next.down.length && !next.up.length) {
+          body = "\\text{ " + text + " }";
+          scripts = { latex: "{}" + scripts.latex, count: scripts.count };
+        }
+      }
       out += body + scripts.latex + (kind === "name" && scripts.latex ? " " : "");
       count += scripts.count;
       continue;
@@ -515,6 +524,12 @@ function render(nodes, size) {
       if (/^[⋅·]$/u.test(el.c) && digit(nodes[index - 1]) && digit(nodes[index + 1]) && !nodes[index - 1].up.length && !nodes[index - 1].down.length &&
         el.x0 - nodes[index - 1].el.x1 < 0.12 * size && nodes[index + 1].el.x0 - el.x1 < 0.12 * size) body = ".";
       if (body == null) return null;
+      // A quote mark round a figure ('71314', the candidate's own value) is no prime: a prime follows a letter, a bracket or a prime.
+      if (/^['\u2019\u2018]$/.test(el.c)) {
+        const before = nodes[index - 1]?.el;
+        // (The mark that closes an opened quote is a quote too, whatever stands before it.)
+        if (quoted || !before || before.atom || !/^[\p{L})\]'\u2019\u2032]$/u.test(before.c) || /^\d$/.test(nodes[index + 1]?.el?.c ?? "")) { body = "\\text{" + (el.c === "\u2018" ? "`" : "'") + "}"; quoted = !quoted; }
+      }
       if (el.bold && /^\p{L}$/u.test(el.c) && !/[\u0370-\u03ff]/u.test(el.c)) body = "\\mathbf{" + el.c + "}";
       if (el.over) body = "\\bar{" + body + "}";
       if (el.dotted) body = (el.dotted > 1 ? "\\ddot{" : "\\dot{") + body + "}";
@@ -540,7 +555,8 @@ function render(nodes, size) {
     out += (scripts.latex && /^\^\{\\circ\}$|^'$/.test(body) ? "{}" : "") + (scripts.latex && el?.fraction && node.down.length && !node.up.length && node.down.some((other) => other.c === "=") ? "\\left." + body + "\\right|" : scripts.latex && el?.atom && !el.tall && !el.root ? "{" + body + "}" : body) + scripts.latex;
     count += scripts.count;
   }
-  return { latex: out.replace(/ \}\\text\{ /g, " "), count };
+  // (A small raised "o" after a figure is the degree sign: 30°.)
+  return { latex: out.replace(/ \}\\text\{ /g, " ").replace(/(\d)\^\{o\}/g, "$1^{\\circ}"), count };
 }
 function scriptLatex(node) {
   let latex = "", count = 0;

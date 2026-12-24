@@ -368,6 +368,19 @@ function regionsOf(items, page) {
   return items.length ? [{ page, box: union([...byLine.values()]) }] : [];
 }
 
+// One ruled answer cell beside several marks: the print stands on one point.
+// The others, empty, carry the same runs and `answer_shared: true`; their
+// plain answer stays empty.
+function sharedAnswers(points, out) {
+  points.forEach((p, at) => {
+    const key = p.within?.answer;
+    if (!key || p.items.answer.length || out[at].answer_runs) return;
+    const holders = points.map((other, index) => index).filter((index) => points[index].within?.answer === key && points[index].items.answer.length);
+    if (holders.length === 1 && out[holders[0]].answer_runs) Object.assign(out[at], { answer_runs: out[holders[0]].answer_runs, answer_shared: true });
+  });
+  return out;
+}
+
 // Classify a group from its points. Never sums codes into a maximum.
 function interpret(group) {
   const points = group.points;
@@ -606,8 +619,10 @@ export function readSchemeLayout(evidence, cellRuns = null) {
       if (!column) return null;
       const top = Math.max(-Infinity, ...ys.filter((y) => y < p.mid)), bottom = Math.min(Infinity, ...ys.filter((y) => y >= p.mid));
       const box = [column.left, top - 10000 * k, column.right, bottom - 10000 * k];
-      if (!box.every(Number.isFinite) || box[1] < 0 || box[3] > 10000 || shared.has(name + box)) return null;
-      shared.add(name + box);
+      if (!box.every(Number.isFinite) || box[1] < 0 || box[3] > 10000) return null;
+      p.within = { ...p.within, [name]: name + k + box };
+      if (shared.has(name + k + box)) return null;
+      shared.add(name + k + box);
       return { page: part.page_index, box };
     };
     for (const p of points) p.cell = { answer: cellOf(p, "answer"), guidance: cellOf(p, "guidance") };
@@ -631,14 +646,14 @@ export function readSchemeLayout(evidence, cellRuns = null) {
       printed_total: verdict.total,
       answer_text: points.filter((p) => p !== verdict.totalPoint).map((p) => p.answer).filter(Boolean).join("\n"),
       guidance_text: points.map((p) => p.guidance).filter(Boolean).join("\n") || null,
-      points: verdict.scoring.map((p) => ({
+      points: sharedAnswers(verdict.scoring, verdict.scoring.map((p) => ({
         allocation_text: p.allocation_text, allocation: p.allocation, answer: p.answer, guidance: p.guidance || null,
         alternative: p.alternative,
         ...(cellRuns ? { answer_runs: cellRuns(p.items.answer, p.cell?.answer), guidance_runs: cellRuns(p.items.guidance, p.cell?.guidance) } : {}),
         // A figure stands in the cell: the runs leave it (and its labels) out.
         ...(cellRuns?.figure?.(p.cell?.answer) ? { answer_figure: true } : {}), ...(cellRuns?.figure?.(p.cell?.guidance) ? { guidance_figure: true } : {}),
         regions: { marks: regions(p.items.marks), answer: regions(p.items.answer), guidance: regions(p.items.guidance) },
-      })),
+      }))),
       alternatives: alternatives.map((a) => ({ text: a.text, regions: regions(a.items) })),
       label_regions: parts.flatMap((p) => regionsOf(p.labelItems, p.page_index)),
       total_regions: verdict.totalPoint ? regions(verdict.totalPoint.items.marks) : [],

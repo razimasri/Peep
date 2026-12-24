@@ -72,7 +72,11 @@ label ("FA 5 is …; FA 6 is …") is kept as `{"kind": "table_note", "text": �
 in the diagnostics of the entry that follows, and where one ruled row holds
 several marks a built fraction's rows all go to the point its bar falls to.
 
-### Cell runs (`scheme_notation` 15)
+Since `scheme_layout` 9, where one ruled answer cell stands beside several
+marks, the points without print carry the same `answer_runs` as the point
+that holds it, with `answer_shared: true`; their plain `answer` stays empty.
+
+### Cell runs (`scheme_notation` 16)
 
 Each point also carries `answer_runs` and `guidance_runs`: the whole cell in
 reading order as runs, `{"text": …}` and `{"latex": …}` pieces in the shape of
