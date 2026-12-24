@@ -265,7 +265,7 @@ const inked = (piece) => {
   const ink = !piece.latex && !piece.radicand ? (piece.glyphs ?? []).filter((g) => g.c.trim()) : [];
   return ink.length ? union(ink.map((g) => g.bbox)) : piece.box;
 };
-function fraction(rule, pieces, base, clear = 0.2) {
+function fraction(rule, pieces, base, clear = 0.2, fullClear = clear) {
   const [left, y, right] = rule.box, em = base.size, width = right - left;
   const sides = [[], []];
   // A root over fractions (`radicand`, below) is one part, set by its box
@@ -288,7 +288,7 @@ function fraction(rule, pieces, base, clear = 0.2) {
       size = normal.size;
     // A script near the rule is not a second full-size row. A fraction in
     // running text (½π) sets both parts smaller, so distances scale with them.
-    if ((index ? normal.origin[1] - y < 0.5 * size : y - normal.origin[1] < clear * size) ||
+    if ((index ? normal.origin[1] - y < 0.5 * size : y - normal.origin[1] < (size >= 0.85 * em ? fullClear : clear) * size) ||
         Math.abs(centre(box)[0] - (left + right) / 2) > em * 0.25 ||
         size > em * 1.25 || size < em * 0.6) return null;
     if (side.some((p) => p.radicand) && side.length > 1) return null;
@@ -536,7 +536,8 @@ function mathPiece(piece, afterNumber = true) {
   }
   // A solidus then an upright unit is the quantity/unit convention's
   // ("1/I / A⁻¹", a quantity over its unit): the unit stays a unit.
-  const per = /^\/\s*(\S.*)$/.exec(text.trim()), perUnit = per && unitOnly(per[1]);
+  const per = /^\/\s*(\S.*)$/.exec(text.trim()), scaled = per ? quantitySpans(per[1]) : [],
+    perUnit = per && (unitOnly(per[1]) ?? (scaled.length === 1 && scaled[0][0] === 0 && scaled[0][1] === Array.from(per[1]).length ? scaled[0][2] : null));
   if (perUnit && !glyphs.some((g) => /\p{L}/u.test(g.c) && isItalic(g))) return { text, latex: "/" + perUnit };
   // Bold capitals are matrices however many stand together (CAB).
   const matrices = glyphs.filter((g) => /[A-Za-z]/.test(g.c)).every((g) => /[A-Z]/.test(g.c) && /bold/i.test(g.font ?? ""));
@@ -1507,8 +1508,10 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     return p.box[0] < right && p.box[2] > left && !on.some((g) => g.bbox[2] > left + 0.1 * em && g.bbox[0] < right - 0.1 * em) &&
       on.some((g) => (g.bbox[2] <= left + 0.1 * em && left - g.bbox[2] < 0.8 * em) || (g.bbox[0] >= right - 0.1 * em && g.bbox[0] - right < 0.8 * em));
   };
-  const partAt = (term, left, right) => {
-    for (const p of pieces.filter((p) => p.glyphs && !p.latex && !term.members.includes(p) && runsPast(p, left, right))) {
+  // (Only a line of the bar's own row: its baseline 0.1 to 0.55 em under it.)
+  const partAt = (term, left, right, y) => {
+    for (const p of pieces.filter((p) => p.glyphs && !p.latex && !term.members.includes(p) && (p.base.origin[1] - y) / p.base.size >= 0.1 &&
+        (p.base.origin[1] - y) / p.base.size <= 0.55 && runsPast(p, left, right))) {
       const sides = [p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] < left + right), p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] >= left + right)]
         .filter((list) => list.some((g) => g.c.trim()));
       if (sides.length > 1) pieces.splice(pieces.indexOf(p), 1, ...sides.map((list) => glyphPiece(p.ids[0], list, p.base)));
@@ -1536,7 +1539,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       if (split.length !== pieces.length || split.some((p, i) => p !== pieces[i])) pieces.splice(0, pieces.length, ...split);
       // The row's line running on past the bar ("≠ −" [½] ", has distinct
       // …" as one line) is the row before and after the fraction.
-      partAt(term, rule.box[0], rule.box[2]);
+      partAt(term, rule.box[0], rule.box[2], rule.box[1]);
       stacks.push(term);
     }
   }
@@ -1573,16 +1576,17 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     // is split at the bar's ends, as for a fraction in a relation's row.
     // In a sentence's row a full-size fraction is set tight: its numerator
     // may stand 0.1 em over the bar (the 1 of 1/I, 1.7 pt over it at 11 pt).
+    // A small one (a case fraction) keeps the usual clearance.
     const clear = host ? 0.1 : 0.2;
     let split = straddling(pieces, rule, base, bars.filter((bar) => bar !== rule)).sort(byX),
-      term = fraction(rule, [...split, ...stacks.filter((s) => s.radicand)], base, clear);
+      term = fraction(rule, [...split, ...stacks.filter((s) => s.radicand)], base, 0.2, clear);
     // The row's line centred on the bar with a gap for the fraction
     // ("> −" [⅓] " by" as one line) is first parted at the bar.
     if (!term && split.some((p) => p.glyphs && !p.latex && around(p))) {
       const parted = split.flatMap((p) => !(p.glyphs && !p.latex && around(p)) ? [p]
         : [p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] < left + right), p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] >= left + right)]
           .filter((list) => list.some((g) => g.c.trim())).map((list) => glyphPiece(p.ids[0], list, p.base))).sort(byX);
-      term = fraction(rule, [...parted, ...stacks.filter((s) => s.radicand)], base, clear);
+      term = fraction(rule, [...parted, ...stacks.filter((s) => s.radicand)], base, 0.2, clear);
       if (term) split = parted;
     }
     const ink = term?.members.flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim()) ?? [];
@@ -1607,7 +1611,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
         (/[A-Za-z]/.test(g.c) && isItalic(g))))) {
       if (split.length !== pieces.length || split.some((p, i) => p !== pieces[i])) pieces.splice(0, pieces.length, ...split);
       // A line running on past the bar is the row before and after it.
-      partAt(term, left, right);
+      partAt(term, left, right, y);
       stacks.push({ ...term, bare: true });
     }
   }

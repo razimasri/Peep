@@ -350,7 +350,9 @@ function proseFraction(parts, page, lines, path) {
   const above = [],
     below = [],
     ends = [],
-    starts = [];
+    starts = [],
+    lone = [],
+    leads = [];
   for (const part of parts) {
     const blocks = part.blocks.get(page) ?? [];
     for (const block of blocks) {
@@ -364,8 +366,23 @@ function proseFraction(parts, page, lines, path) {
       )
         continue;
       const spans = lines[block.lines[0]].spans;
-      if (spans.length < 2) continue;
       const value = (part.text_overrides.get(block) ?? "").trim();
+      // A numerator set as a line of its own over the bar (the z of
+      // "sin⁻¹(" [z] over "w)."), and the line that leads up to the bar.
+      const inked = spans.filter((span) => (span.decoded_text ?? span.text).trim());
+      if (inked.length === 1) {
+        const [number] = inked, digits = (number.decoded_text ?? number.text).trim(), y = number.origin[1],
+          slack = /^\d+$/.test(digits) ? 1 : number.size * 0.25;
+        if (/^(?:\d+|[\p{L}])$/u.test(digits) && value === digits && number.bbox[0] >= bar[0] - slack && number.bbox[2] <= bar[2] + slack &&
+            Math.abs(centre(number.bbox)[0] - centre(bar)[0]) < number.size * 0.25 && bar[1] - number.size < y && y < bar[1])
+          lone.push({ part, blocks, block, number, digits });
+      }
+      if (inked.length && value) {
+        const main = largest(inked);
+        if (block.box[2] <= bar[0] + 1 && bar[0] - block.box[2] < main.size && main.origin[1] > bar[1] && main.origin[1] - bar[3] < 0.6 * main.size)
+          leads.push({ part, block, prefix: value });
+      }
+      if (spans.length < 2) continue;
       for (const [number, neighbour] of [
         [spans[0], spans[1]],
         [spans.at(-1), spans.at(-2)],
@@ -393,7 +410,7 @@ function proseFraction(parts, page, lines, path) {
         if (bar[1] - number.size < y && y < bar[1] && number === spans.at(-1) && spans.length > 1 && value.endsWith(digits) &&
             /[^\p{L}\p{N}]$/u.test(value.slice(0, -digits.length)) && /\p{L}{2}/u.test(value))
           ends.push({ part, block, number, digits, prefix: value.slice(0, -digits.length) });
-        if (bar[3] < y && y < bar[3] + number.size * 1.5 && number === spans[0] && /^\d+$/.test(digits) && value.startsWith(digits) &&
+        if (bar[3] < y && y < bar[3] + number.size * 1.5 && number === spans[0] && value.startsWith(digits) &&
             /^[^\p{L}\p{N}]/u.test(value.slice(digits.length)))
           starts.push({ part, blocks, block, number, digits, rest: value.slice(digits.length) });
         if (!/^\d+$/.test(digits)) continue;
@@ -431,13 +448,16 @@ function proseFraction(parts, page, lines, path) {
       }
     }
   }
-  if ((above.length !== 1 || below.length !== 1) && ends.length === 1 && starts.length === 1 && ends[0].block !== starts[0].block) {
-    const { part, block: base, number: top, digits: numerator, prefix } = ends[0],
+  const led = leads.filter(({ block }) => block !== lone[0]?.block && block !== starts[0]?.block);
+  const apart = !ends.length && lone.length === 1 && starts.length === 1 && led.length === 1 && lone[0].block !== starts[0].block;
+  if ((above.length !== 1 || below.length !== 1) && ((ends.length === 1 && starts.length === 1 && ends[0].block !== starts[0].block) || apart)) {
+    const { part, block: base, prefix } = apart ? led[0] : ends[0], { number: top, digits: numerator } = apart ? lone[0] : ends[0],
       { part: tailPart, blocks: tailBlocks, block: tail, number: bottom, digits: denominator, rest } = starts[0];
     const fraction = numerator + "/" + denominator;
-    base.box = union([base.box, tail.box]);
-    base.lines.push(...tail.lines);
+    base.box = union([base.box, tail.box, ...(apart ? [lone[0].block.box] : [])]);
+    base.lines.push(...(apart ? lone[0].block.lines : []), ...tail.lines);
     removeBlocks(tailPart, tailBlocks, [tail]);
+    if (apart) removeBlocks(lone[0].part, lone[0].blocks, [lone[0].block]);
     part.text_overrides.set(base, prefix + fraction + rest);
     part.formulas.set(base, [{
       start: Array.from(prefix).length,
@@ -1211,7 +1231,7 @@ export function splitArithmetic(page, lines, parts, raw) {
 // Modulus signs drawn as rules on the row (drawnBars) are written there too.
 const proseRun = (text) => /[A-Za-z]{3}/.test(text.replace(new RegExp(mathFunctions.join("|"), "g"), ""));
 const pendingOrder = new WeakMap(), pendingBars = new WeakMap(), joinedRows = new WeakMap();
-function rowOf(block, lines, raw) {
+function rowOf(block, lines, raw, read = []) {
   const spans = block.lines.flatMap((id) => lines[id]?.spans ?? []).filter((span) => (span.decoded_text ?? span.text).trim());
   if (!spans.length) return null;
   // Enlarged brackets alone ("(" at 14.8 pt around runs of 11 pt) do not set
@@ -1222,7 +1242,10 @@ function rowOf(block, lines, raw) {
   const plain = spans.find((span) => span.size >= size && /^\S/u.test(span.decoded_text ?? span.text));
   const baseline = plain?.origin[1] ?? inkOfBlock(block, raw).find((g) => g.size >= 0.85 * size)?.origin[1] ?? main.origin[1];
   // Every run on that row: full-size runs on its baseline, scripts beside them.
-  if (spans.some((span) => span.origin[1] < baseline - 0.9 * size || span.origin[1] > baseline + 0.5 * size)) return null;
+  // (The parts of a fraction already read stand off the row in its box.)
+  const held = (span) => read.some((box) => box && centre(span.bbox)[0] >= box[0] - 1 && centre(span.bbox)[0] <= box[2] + 1 &&
+    span.origin[1] >= box[1] - 1 && span.origin[1] <= box[3] + 1);
+  if (spans.some((span) => !held(span) && (span.origin[1] < baseline - 0.9 * size || span.origin[1] > baseline + 0.5 * size))) return null;
   return { size, baseline };
 }
 // The source text of interleaved runs (blocks whose spans overlap, or a
@@ -1246,7 +1269,19 @@ function inkPlaces(block, value, raw) {
   const ink = block.lines.flatMap((id) => (raw[id] ?? []).filter((g) => g.c.trim())),
     glyphs = places.length && ink.length > places.length ? ink.slice(ink.length - places.length) : ink;
   if (glyphs.length !== places.length ||
-      glyphs.some((g, k) => Array.from(g.c).length !== 1 || plainChar(g.c) !== plainChar(places[k].c))) return null;
+      glyphs.some((g, k) => Array.from(g.c).length !== 1 || plainChar(g.c) !== plainChar(places[k].c))) {
+    // The "/" of a fraction already read into the text has no glyph: the
+    // rest is matched around it, from the end (a cut label leads the ink).
+    if (!places.some((place) => place.c === "/")) return null;
+    const matched = [];
+    let k = ink.length - 1;
+    for (let j = places.length - 1; j >= 0; j--) {
+      const g = ink[k];
+      if (g && Array.from(g.c).length === 1 && plainChar(g.c) === plainChar(places[j].c)) matched.unshift({ ...places[j], glyph: ink[k--] });
+      else if (places[j].c !== "/") return null;
+    }
+    return matched;
+  }
   return places.map((place, k) => ({ ...place, glyph: glyphs[k] }));
 }
 // Whether a small glyph has another drawn over or under it (the digits of
@@ -1461,7 +1496,7 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
     const rows = new Map();
     for (const block of blocks) {
       if (block.kind !== "text" || block.owner || !text.get(block)?.trim()) continue;
-      const row = rowOf(block, lines, raw);
+      const row = rowOf(block, lines, raw, (part.formulas.get(block) ?? []).filter((span) => /^\\frac\{/.test(span.latex)).map((span) => span.box));
       if (row) rows.set(block, row);
     }
     // An operator sign set smaller on a row's baseline (a × of 9.5 pt among
@@ -1496,13 +1531,18 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       const chars = Array.from(stored), line = block.lines.flatMap((id) => raw[id] ?? []);
       let own = part.formulas.get(block) ?? [];
       for (let k = places.length - 1; k > 0; k--) {
-        const place = places[k], before = places[k - 1], glyph = place.glyph, shift = baseline - glyph.origin[1];
+        const place = places[k], glyph = place.glyph, shift = baseline - glyph.origin[1];
+        // A script's later glyphs follow its first (the 1 of "sin–1(").
+        let head = k;
+        while (head > 1 && places[head - 1].index === places[head].index - 1 && /^[0-9+\-–−]$/.test(places[head - 1].c) &&
+          places[head - 1].glyph.size < 0.85 * size && Math.abs(places[head - 1].glyph.origin[1] - glyph.origin[1]) < 0.05 * size) head--;
+        const before = places[head - 1];
         const c = place.c.replace(/[–−]/, "-"), at = place.index + lead, from = before.index + lead + 1;
         if (!/^[0-9+-]$/.test(c) || glyph.size >= 0.85 * size || Math.abs(shift) < 0.12 * size || Math.abs(shift) > 0.9 * size ||
             before.glyph.size < 0.85 * size || stackedOn(glyph, raw, size) || own.some((span) => span.start <= at && span.end > at)) continue;
         chars[at] = (shift > 0 ? raised : lowered)["0123456789+-".indexOf(c)];
         const gap = line.slice(line.indexOf(before.glyph) + 1, line.indexOf(glyph));
-        if (at > from && (glyph.bbox[0] - before.glyph.bbox[2] < 0.15 * size || (gap.length && gap.every((g) => !g.c.trim() && g.size < 0.85 * size)))) {
+        if (head === k && at > from && (glyph.bbox[0] - before.glyph.bbox[2] < 0.15 * size || (gap.length && gap.every((g) => !g.c.trim() && g.size < 0.85 * size)))) {
           chars.splice(from, at - from);
           own = own.map((span) => (span.start >= at ? { ...span, start: span.start - (at - from), end: span.end - (at - from) } : span));
         }

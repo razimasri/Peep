@@ -412,6 +412,20 @@ function hangingPieces(entries) {
           grown = true;
         }
     }
+    // A column vector in the row's sentence ("then Ax = (−1; 0; φ) has no
+    // solution."): a pair of tall brackets set as lines of their own, their
+    // origins up to 2.2 em above the row, with a piece of the row between
+    // them. The brackets and the entries above the row between them are
+    // the row's.
+    const before = entries.slice(0, index).map(([, line]) => line)
+      .filter((line) => line.bbox[1] >= base - size * 3 && inset(line) > inset(marker) && drop(line) > 0.15 && drop(line) <= 2.2);
+    for (const open of before.filter((line) => normalize(line) === "(")) {
+      const close = before.filter((line) => normalize(line) === ")" && line.bbox[0] > open.bbox[2] && Math.abs(drop(line) - drop(open)) < 0.1)
+        .sort((a, b) => a.bbox[0] - b.bbox[0])[0];
+      if (!close || ![...claimed, ...row].some((line) => Math.abs(drop(line)) <= 0.15 && line.bbox[0] >= open.bbox[2] - 1 && line.bbox[2] <= close.bbox[0] + 1)) continue;
+      for (const line of before)
+        if (line === open || line === close || (line.bbox[0] >= open.bbox[2] - 1 && line.bbox[2] <= close.bbox[0] + 1)) claimed.add(line);
+    }
     if (!claimed.size) continue;
     const moved = entries.filter(([, line]) => claimed.has(line));
     for (let at = index - 1; at >= 0; at--) if (claimed.has(entries[at][1])) entries.splice(at, 1);
