@@ -69,17 +69,32 @@ export function readQuestionPage(database, snapshot, { after, before, last = fal
     next: page.length && (reverse ? before != null : more) ? { snapshot, id: page.at(-1).id } : null };
 }
 
-// A scoped read (readBank with a scope) laid over a full view.
-export function mergeBank(view, scoped) {
-  const documents = new Set(scoped.scope.documents), papers = new Set(scoped.scope.papers);
+// Scoped reads (readBank with a scope) laid over a full view, in one pass
+// however many there are. newestFirst: the scoped reads, latest first, so each
+// document's and paper's rows are kept only from the last read that covers
+// them. view() gives the full view, asked for once the rest has been taken.
+export function mergeBanks(newestFirst, view) {
+  const documents = new Set(), papers = new Set(), identities = [], kept = [];
+  const keep = piece => {
+    kept.push({ documents: piece.documents.filter(({ id }) => !documents.has(id)),
+      questions: piece.questions.filter(({ paper }) => !papers.has(paper)) });
+    identities.push(piece.identities);
+  };
+  for (const piece of newestFirst) {
+    keep(piece);
+    for (const id of piece.scope.documents) documents.add(id);
+    for (const id of piece.scope.papers) papers.add(id);
+  }
+  keep(view());
+  kept.reverse();
   const order = key => Number(key.slice(6));
   return {
-    documents: view.documents.filter(({ id }) => !documents.has(id)).concat(scoped.documents),
-    questions: view.questions.filter(({ paper }) => !papers.has(paper)).concat(scoped.questions)
-      .sort((a, b) => order(a.key) - order(b.key)),
-    identities: new Set([...view.identities, ...scoped.identities]),
+    documents: kept.flatMap(piece => piece.documents),
+    questions: kept.flatMap(piece => piece.questions).sort((a, b) => order(a.key) - order(b.key)),
+    identities: new Set(identities.reverse().flatMap(piece => [...piece])),
   };
 }
+export const mergeBank = (view, scoped) => mergeBanks([scoped], () => view);
 
 // scope: { documents: [id…] } reads only those documents, the papers they
 // belong to, those papers' other documents and questions. The page merges the
@@ -201,11 +216,12 @@ export function readSources(database, scope, starting = () => {}) {
   }
   starting("extraction records");
   const runColumns = new Set(rows(database, 'PRAGMA table_info(extraction_run)').map(row => row[1]));
-  // Only the latest run per document is shown in full; skipping older runs'
-  // diagnostics avoids reading every run's JSON when the library opens.
+  // Diagnostics are most of a large library's list and only a document's own
+  // details show them, so they are read just for documents asked for by
+  // themselves (exact), and of those only the latest run's.
   for (const [id, runId, state, components, diagnostics, configuration, importer, version, profile, profileVersion] of rows(database, `
     SELECT er.document_id, er.id, er.state, ${runColumns.has('components_json') ? 'er.components_json' : "'{}'"},
-      CASE WHEN latest.id IS NULL THEN '[]' ELSE er.diagnostics_json END,
+      ${scope?.exact ? "CASE WHEN latest.id IS NULL THEN '[]' ELSE er.diagnostics_json END" : "NULL"},
       CASE WHEN latest.id IS NULL THEN '{}' ELSE er.configuration_json END,
       er.importer_name, er.importer_version, er.profile_key, er.profile_version
     FROM extraction_run er
@@ -217,7 +233,7 @@ export function readSources(database, scope, starting = () => {}) {
     if (source) {
       source.runs ??= [];
       source.runs.push({ id: runId, state, importer, version, components: JSON.parse(components ?? '{}'),
-        diagnostics: JSON.parse(diagnostics), configuration: JSON.parse(configuration),
+        ...(diagnostics != null && { diagnostics: JSON.parse(diagnostics) }), configuration: JSON.parse(configuration),
         profile, profileVersion });
       Object.assign(source, { state });
     }

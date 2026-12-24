@@ -504,7 +504,9 @@ full, with progress, and the list is stored again in the background.
 - Increment `LIST_VERSION` when `readBank` returns something different for the
   same library. Every library then rebuilds its list once, on its next open.
 - Each save adds one small row; a long tail of them is folded into the list at
-  the next open.
+  the next open. Reading lays them over the list in one pass (`mergeBanks`).
+- The list has no run diagnostics, which outweigh the rest of a large library's
+  list. A document's details read them with `bank.source(id)`.
 
 ## AI endpoints
 

@@ -2,6 +2,7 @@ import { objectiveGroups, paperName, paperTitle } from './syllabus-projection.js
 import { createFilterBar } from './question-filter-bar.js';
 import { busy } from './busy.js';
 import { assessmentType, button, diagnosticDetails, documentTypes, element, extractionRecordDetails, recordedAssessments, sessionLabel, typeSlot } from './ui.js';
+import { developerMode } from './development-engine.js';
 import { icon, icons } from './icons.js';
 import { mathElement } from './math.js';
 
@@ -755,6 +756,27 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     render();
     $('sources-title').focus();
   }
+  // A document's saved run records. The library's list leaves diagnostics out,
+  // so the document is read by itself when its details are shown.
+  async function appendRecords(box, source) {
+    const [full, currentComponents] = await Promise.all([
+      getBank().source(source.id).catch(error => ({ runs: source.runs, problem: error.message })),
+      getComponentVersions?.().catch(() => {}),
+    ]);
+    if (!box.isConnected) return;
+    const runs = full?.runs ?? [], latest = runs.at(-1);
+    if (full?.problem) box.append(element('p', `Diagnostics could not be read. ${full.problem}`, 'muted'));
+    if (latest) box.append(extractionRecordDetails('Extraction record', {
+      profile: latest.profile, profile_version: latest.profileVersion,
+      importer: latest.importer, importer_version: latest.version,
+      state: latest.state, components: latest.components,
+      configuration: latest.configuration, diagnostics: latest.diagnostics,
+    }, currentComponents));
+    box.append(diagnosticDetails('Versions, diagnostics and history', {
+      source: source.name, kind: source.kind, placements: source.placements, papers: source.papers, runs,
+    }));
+  }
+
   function inspect(row, kind, focus = true) {
     const key = JSON.stringify([row.key, kind]);
     if (!focus && inspectedKey === key && inspectionDocuments === snapshotDocuments && inspectionAssessments === assessments) {
@@ -829,27 +851,11 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
       article.append(element('p', latest ? `Extractor: ${latest.importer} ${latest.version}` : 'Extractor version: unknown; no extraction run recorded.'));
       const assessment = assessments.get(source.id);
       if (assessment) article.append(element('p', `${assessment.unknown ? 'Unknown provenance' : 'Outdated components'}: ${assessment.components.join(', ')}${assessment.failure ? ` · ${assessment.failure}` : ''}`));
-      const latestRecord = source.runs?.at(-1);
-      if (latestRecord) {
-        const report = {
-          profile: latestRecord.profile, profile_version: latestRecord.profileVersion,
-          importer: latestRecord.importer, importer_version: latestRecord.version,
-          state: latestRecord.state, components: latestRecord.components,
-          configuration: latestRecord.configuration, diagnostics: latestRecord.diagnostics,
-        };
-        const record = extractionRecordDetails('Extraction record', report);
-        article.append(record);
-        if (getComponentVersions) void getComponentVersions().then(currentComponents => {
-          if (article.isConnected) {
-            record.replaceWith(extractionRecordDetails('Extraction record', report, currentComponents));
-          }
-        }).catch(() => {});
+      if (developerMode) {
+        const records = element('div');
+        article.append(records);
+        void appendRecords(records, source);
       }
-      const details = diagnosticDetails('Versions, diagnostics and history', {
-        source: source.name, kind: source.kind, placements: source.placements,
-        papers: source.papers, runs: source.runs ?? [],
-      });
-      article.append(details);
       const provenance = element('details');
       provenance.append(element('summary', 'Identity and source occurrences'), element('pre', JSON.stringify({
         sha256: source.sha256, identification: source.identification, placements: source.placements, origins: source.origins,
