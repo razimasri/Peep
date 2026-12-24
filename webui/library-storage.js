@@ -2,6 +2,7 @@ import { detail, stage } from "./hosted-performance.js";
 import { cleanupSelectedIntake, inspectOriginal, publish, publishFigures, removeOriginal } from "./repository.js";
 import { digest, paperKey } from "./ui.js";
 import { readFileSnapshot } from "./file-snapshot.js";
+import { withHostedWriter } from "./server-files.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { labelPath, levelsOnly } from "./whiskers/scheme-links.js";
 import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
@@ -343,29 +344,57 @@ async function savedChanges(dbHandle, { size, ranges }) {
 // when the outcome is unknown, the save is never repeated.
 const changedUnderneath = error => ["LibraryChanged", "NotReadableError"].includes(error?.name)
   || /SQLITE_IOERR|library (file )?changed/i.test(error?.message ?? "");
+// A person's action goes before background work, and the newest of them first:
+// saves waiting in this tab are taken last in, first out. After one save has
+// lost to Hosted's importer, the next try asks the importer to stand aside
+// (withHostedWriter) instead of racing it again.
+const humanTurns = [];
+let humanTurnRunning = false;
+function humanTurn(run) {
+  return new Promise((resolve, reject) => {
+    humanTurns.push({ run, resolve, reject });
+    if (humanTurnRunning) return;
+    humanTurnRunning = true;
+    void (async () => {
+      while (humanTurns.length) {
+        const turn = humanTurns.pop();
+        try { turn.resolve(await turn.run()); } catch (error) { turn.reject(error); }
+      }
+      humanTurnRunning = false;
+    })();
+  });
+}
 // Resolves to what prepare returned; onRetry(attempt) is told of each wait.
-async function personalSave(bank, prepare, { attempts = 4, onRetry } = {}) {
-  const schema = await librarySchema();
-  for (let attempt = 0; ; attempt++) {
-    let committed = false;
-    try {
-      return await navigator.locks.request("peep-library:" + bank.id, async () => {
-        const baseline = await bank.dbHandle.getFile();
-        const changes = await prepare(baseline, schema);
-        if (changes?.summary?.already) return changes;
-        const published = await commitLibrary(bank, baseline, changes);
-        committed = true;
-        await bank.rebase(published);
-        return changes;
-      });
-    } catch (error) {
-      const busy = error?.name === "LibraryBusy";
-      if (committed || !(busy || changedUnderneath(error))) throw error;
-      if (attempt === attempts - 1) throw busy ? error : new Error("the library kept changing while saving (an import or update was saving at the same time)", { cause: error });
-      onRetry?.(attempt + 1);
-      await new Promise(resolve => setTimeout(resolve, 500 * Math.min(attempt + 1, 6)));
+function personalSave(bank, prepare, { attempts = 4, onRetry } = {}) {
+  return humanTurn(async () => {
+    const schema = await librarySchema();
+    let committed = false, aside = false;
+    const save = () => navigator.locks.request("peep-library:" + bank.id, async () => {
+      const baseline = await bank.dbHandle.getFile();
+      const changes = await prepare(baseline, schema);
+      if (changes?.summary?.already) return changes;
+      const published = await commitLibrary(bank, baseline, changes);
+      committed = true;
+      await bank.rebase(published);
+      return changes;
+    });
+    for (let attempt = 0; ; attempt++) {
+      let started = false;
+      try {
+        if (!aside) return await save();
+        return await withHostedWriter(bank, () => { started = true; return save(); });
+      } catch (error) {
+        const busy = error?.name === "LibraryBusy";
+        // The importer gave no turn: go back to trying between its saves.
+        if (aside && !started && !committed) { aside = false; attempt--; continue; }
+        if (committed || !(busy || changedUnderneath(error))) throw error;
+        if (attempt === attempts - 1) throw busy ? error : new Error("the library kept changing while saving (an import or update was saving at the same time)", { cause: error });
+        aside = !aside && attempt === 0;
+        onRetry?.(attempt + 1);
+        await new Promise(resolve => setTimeout(resolve, 500 * Math.min(attempt + 1, 6)));
+      }
     }
-  }
+  });
 }
 
 // A person's debugger corrections, kept as a human derivation run.
