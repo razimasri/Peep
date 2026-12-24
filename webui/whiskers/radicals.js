@@ -34,7 +34,11 @@ function radicandOf(raw, foot, top, end, paths = []) {
       // A font's whole box (ascender to descender) may reach past a sign
       // drawn just over its digits (√2): then its baseline is at the foot.
       return char.c.trim() && foot[0] < middle && middle <= bar.x1 &&
-        (char.bbox[1] + char.bbox[3]) / 2 > bar.y && ((char.bbox[1] >= bar.y - height * 0.25 &&
+        (char.bbox[1] + char.bbox[3]) / 2 > bar.y && (((char.bbox[1] >= bar.y - height * 0.25 ||
+        // (A numerator set close under the overbar, the a of √(a/g): its
+        // font box reaches half its size over the bar at most, its
+        // baseline 0.45 of its size or more under it.)
+        (char.bbox[1] >= bar.y - 0.5 * char.size && char.origin[1] - bar.y >= 0.45 * char.size)) &&
         char.bbox[3] <= foot[1] + height * 0.3) || (Math.abs(char.origin[1] - foot[1]) <= 0.1 * char.size && char.size <= 1.5 * height));
     });
     if (under.length) found.push([line, under]);
@@ -86,13 +90,31 @@ function placeRoot(evidence, radicand, left, top, foot, end) {
     bbox = [left, top[1], foot[0], foot[1]],
     origin = [left, foot[1]],
     key = String(Math.max(0, ...Object.keys(lines).map(Number).filter(Number.isFinite)) + 1);
-  raw[key] = [{ c: "√", origin, bbox, font: "drawn outline", size, radicand: [top[0], top[1], end[0], foot[1]], extent: end[0] }];
+  // (Its index stands in the upper half of the sign: the 3 of ∛(x/y).)
+  const sign = rootIndex(evidence, null, size, left, top, (digit) => digit.origin[1] > top[1] && digit.origin[1] <= (top[1] + foot[1]) / 2 + size * 0.1) ?? "√";
+  raw[key] = [{ c: sign, origin, bbox, font: "drawn outline", size, radicand: [top[0], top[1], end[0], foot[1]], extent: end[0] }];
   lines[key] = {
-    text: "√",
+    text: sign,
     bbox,
     direction: [1, 0],
-    spans: [{ text: "√", font: "drawn outline", font_id: "drawn", flags: 0, size, origin, bbox, drawn: true }],
+    spans: [{ text: sign, font: "drawn outline", font_id: "drawn", flags: 0, size, origin, bbox, drawn: true }],
   };
+}
+
+// A root's index: a small 3 or 4 alone on its line, set in the sign's crook
+// (its middle from 0.2 of the size left of the sign to just past the top of
+// the rise) at the height `level` accepts. Its line leaves the page text;
+// returns the sign with its index, ∛ or ∜, or null.
+function rootIndex(evidence, key, size, left, top, level) {
+  const index = Object.entries(evidence.pageText.raw).find(([id, list]) => {
+    const ink = id !== String(key) && list.filter((char) => char.c.trim()), digit = ink && ink.length === 1 ? ink[0] : null;
+    return digit && /^[34]$/.test(digit.c) && digit.bbox && digit.size < size * 0.85 &&
+      (digit.bbox[0] + digit.bbox[2]) / 2 >= left - size * 0.2 && (digit.bbox[0] + digit.bbox[2]) / 2 <= top[0] + size * 0.1 && level(digit);
+  });
+  if (!index) return null;
+  delete evidence.pageText.raw[index[0]];
+  delete evidence.pageText.lines[index[0]];
+  return index[1].find((char) => char.c.trim()).c === "3" ? "∛" : "∜";
 }
 
 // "√" before the radicand, in its line's glyphs and spans.
@@ -107,17 +129,7 @@ function placeSign(evidence, key, radicand, left, top, foot, end) {
     sign = { c: "√", origin: [left, main.origin[1]], bbox, font: "drawn outline", size, extent: end[0] };
   // A root's index: a small 3 or 4 alone on its line, set in the sign's
   // crook above the baseline (the 3 of ∛343). The sign is then ∛ or ∜.
-  const index = Object.entries(evidence.pageText.raw).find(([id, list]) => {
-    const ink = id !== String(key) && list.filter((char) => char.c.trim()), digit = ink && ink.length === 1 ? ink[0] : null;
-    return digit && /^[34]$/.test(digit.c) && digit.bbox && digit.size < size * 0.85 &&
-      (digit.bbox[0] + digit.bbox[2]) / 2 >= left - size * 0.2 && (digit.bbox[0] + digit.bbox[2]) / 2 <= top[0] + size * 0.1 &&
-      main.origin[1] - digit.origin[1] >= size * 0.2 && main.origin[1] - digit.origin[1] <= size * 0.8;
-  });
-  if (index) {
-    sign.c = index[1].find((char) => char.c.trim()).c === "3" ? "∛" : "∜";
-    delete evidence.pageText.raw[index[0]];
-    delete evidence.pageText.lines[index[0]];
-  }
+  sign.c = rootIndex(evidence, key, size, left, top, (digit) => main.origin[1] - digit.origin[1] >= size * 0.2 && main.origin[1] - digit.origin[1] <= size * 0.8) ?? sign.c;
   for (const char of radicand) char.radical = true;
   chars.splice(chars.indexOf(radicand[0]), 0, sign);
   const line = evidence.pageText.lines[key];
