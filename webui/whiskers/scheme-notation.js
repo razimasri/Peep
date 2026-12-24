@@ -748,7 +748,10 @@ export function schemeCellRuns(evidence) {
       const own = items.filter((item) => item.page === index), glyphs = [];
       for (const item of own) {
         // A span cut between two columns: its glyphs are those in its part's box.
-        const list = spansOf(index, item.line)?.[item.span]
+        // Where a line's text is not what its glyphs spell (text replaced
+        // by the document's own reading), a line of one span is its glyphs.
+        const whole = pageAt(index).lines[item.line]?.spans.length === 1 ? pageAt(index).raw[item.line] : null;
+        const list = (spansOf(index, item.line)?.[item.span] ?? whole)
           ?.filter((glyph) => !item.split || ((glyph.bbox[0] + glyph.bbox[2]) / 2 > item.box[0] - 0.5 && (glyph.bbox[0] + glyph.bbox[2]) / 2 < item.box[2] + 0.5));
         if (!list?.some((glyph) => glyph.c.trim())) {
           // A span cut between two columns holds its place, unread.
@@ -759,7 +762,7 @@ export function schemeCellRuns(evidence) {
         for (const glyph of list) {
           if (!glyph.c.trim()) { gap = true; continue; }
           glyphs.push({ c: glyph.c, x0: glyph.bbox[0], x1: glyph.bbox[2], base: glyph.origin[1], size: glyph.size, italic: isItalic(glyph),
-            bold: /bold/i.test(glyph.font ?? ""), box: glyph.bbox, gap, item });
+            bold: /bold/i.test(glyph.font ?? ""), extra: /MT ?Extra/i.test(glyph.font ?? ""), box: glyph.bbox, gap, item });
           gap = false;
         }
       }

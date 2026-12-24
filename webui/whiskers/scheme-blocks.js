@@ -55,7 +55,9 @@ function dominant(list) {
 // The baseline most of a list's full-size print stands on.
 function baseline(list, size) {
   const levels = [];
-  for (const el of list.filter((other) => !other.atom && !other.big && other.base != null && other.size >= 0.85 * size)) {
+  // Letters and figures say where the line is; brackets and signs may be set lower.
+  const full = list.filter((other) => !other.atom && !other.big && other.base != null && other.size >= 0.85 * size), words = full.filter((other) => /[\p{L}\p{N}]/u.test(other.c));
+  for (const el of words.length ? words : full) {
     const level = levels.find((other) => Math.abs(other.y - el.base) < 0.08 * size);
     if (level) level.n++;
     else levels.push({ y: el.base, n: 1 });
@@ -154,6 +156,23 @@ function structure(els, bars, radicals, size) {
     }
     fenced.push({ inner, inside, value: { latex, tall: true, around: [start, end], size, inner: dominant(inner), count: inner.reduce((n, el) => n + (el.count ?? 1), 0) } });
   }
+  // An arrow set in pieces of the equation editor's own font over letters is
+  // a vector's (OP with an arrow over it).
+  const shafts = rest.filter((el) => !el.atom && el.extra && /^[\uf000-\uf0ff\ufffd]$/u.test(el.c)).sort((a, b) => a.x0 - b.x0), arrows = [];
+  for (const el of shafts) {
+    const run = arrows.at(-1);
+    if (run && Math.abs(run[0].base - el.base) < 0.5 && el.x0 - run.at(-1).x1 < 1) run.push(el);
+    else arrows.push([el]);
+  }
+  const crowned = [];
+  for (const run of arrows) {
+    if (run.length < 2) continue;
+    const under = rest.filter((el) => !el.atom && !el.extra && /^\p{L}$/u.test(el.c) && middle(el) > run[0].x0 - 1.5 && middle(el) < run.at(-1).x1 + 1.5 &&
+      el.base - run[0].base > 0.4 * size && el.base - run[0].base < 1.3 * size);
+    if (!under.length || under.length > 3) continue;
+    rest = rest.filter((el) => !run.includes(el));
+    crowned.push({ under, run });
+  }
   const atomOf = (inner, value) => {
     const box = boxOf([...inner, ...(value.around ?? [])]);
     rest = rest.filter((el) => !inner.includes(el));
@@ -164,6 +183,11 @@ function structure(els, bars, radicals, size) {
     return atom;
   };
   for (const { inner, value } of fenced) atomOf(inner, value);
+  for (const { under, run } of crowned) {
+    const sorted = [...under].sort((a, b) => a.x0 - b.x0), name = sorted.map((el) => (el.bold ? "\\mathbf{" + el.c + "}" : el.c)).join("");
+    atomOf(under, { latex: "\\overrightarrow{" + name + "}", size: sorted[0].size, base: sorted[0].base, around: run, count: under.length + run.length });
+    rest.at(-1).top = Math.min(...sorted.map((el) => el.top));
+  }
   // Tall brackets set in pieces: columns, paired left to right, innermost first.
   const columns = [];
   for (const el of rest.filter((other) => !other.atom && pieceChars.includes(other.c))) {
@@ -255,12 +279,24 @@ function structure(els, bars, radicals, size) {
     // Its own overbar starts after the hook; a fraction's bar over a root in a denominator starts before it.
     rules = rules.filter((bar) => bar !== radical.bar && !(Math.abs(bar.y - radical.top) <= 1.5 && bar.x0 >= radical.start - 1.5 && bar.x1 <= radical.end + 1.5));
     if (radical.sign) rest = rest.filter((el) => el !== radical.sign);
+    // A small figure in the crook of the sign is the root's index (∛).
+    const minor = rest.filter((el) => !el.atom && el !== radical.sign && el.size < 0.8 * dominant(inner) &&
+      el.base < radical.bottom - 0.25 * (radical.bottom - radical.top) && el.base > radical.top - 0.2 * size).sort((p, q) => q.x0 - p.x0);
+    const crook = minor.filter((el) => middle(el) > radical.left - 0.5 && middle(el) < radical.start + 0.5);
+    // Its further figures stand close to the left of it (an 18th root).
+    for (const el of minor) {
+      const next = crook.at(-1);
+      if (next && !crook.includes(el) && el.x1 <= next.x0 + 0.5 && next.x0 - el.x1 < 0.2 * el.size && Math.abs(el.base - next.base) < 0.5) crook.push(el);
+    }
+    const order = crook.length ? math(crook, [], []) : null;
+    if (crook.length && order == null) return null;
+    rest = rest.filter((el) => !crook.includes(el));
     // A root stands on its radicand's line: a fraction's bar when the
     // radicand is one, else the baseline most of its print stands on.
     const scale = dominant(inner), across = inside.find((bar) => bar.x1 - bar.x0 > 0.6 * (radical.end - radical.start));
     const parts = across ? null : structure(inner, inside, nested, scale), foot = parts && lineBase(parts, scale);
-    atomOf(inner, { latex: "\\sqrt{" + value + "}", root: true, size: scale, ...(across ? { base: across.y + 0.27 * scale, axis: across.y } : { base: foot ?? -Infinity }),
-      count: inner.reduce((n, el) => n + (el.count ?? 1), 0) + (radical.sign ? 1 : 0) });
+    atomOf(inner, { latex: "\\sqrt" + (order ? "[" + order + "]" : "") + "{" + value + "}", root: true, size: scale, ...(across ? { base: across.y + 0.27 * scale, axis: across.y } : { base: foot ?? -Infinity }),
+      count: inner.reduce((n, el) => n + (el.count ?? 1), 0) + (radical.sign ? 1 : 0) + crook.length });
     const atom = rest.at(-1);
     atom.x0 = Math.min(atom.x0, radical.left); atom.top = Math.min(atom.top, radical.top);
     if (!Number.isFinite(atom.base)) atom.base = null;
@@ -344,7 +380,8 @@ function line(els) {
   const small = (el) => !el.atom && el.size < 0.8 * size && nodes.length > 0 && (/[\p{L}\p{N}]/u.test(el.c) || pending?.down.length > 0);
   for (const el of [...els].sort((a, b) => a.x0 - b.x0)) {
     if (limits.has(el)) continue;
-    const big = el.tall || el.big || (!el.atom && /^[()[\]{}|]$/.test(el.c) && el.size > 1.15 * size);
+    // (An integral sign standing raised on the line is in a power: e^{−∫…}.)
+    const big = el.tall || (el.big && !(el.size < 1.3 * size && base != null && pending && el.base < base - 0.25 * size)) || (!el.atom && /^[()[\]{}|]$/.test(el.c) && el.size > 1.15 * size);
     const shift = big || base == null || el.base == null ? 0 : (el.base - base) / size;
     // A fraction is on the line when its bar is on the line's axis, whatever its size.
     const lift = el.axis != null && base != null ? (el.axis - (base - 0.26 * size)) / size : null;
@@ -352,7 +389,7 @@ function line(els) {
     const raised = el.tall && el.atom && pending && base != null && el.inner < 0.85 * size && el.bottom < base - 0.2 * size;
     const level = raised ? -1 : big ? 0 : lift != null ? (Math.abs(lift) < 0.2 ? 0 : Math.sign(lift)) : el.atom ? (Math.abs(shift) < 0.3 && el.size >= 0.85 * size ? 0 : Math.sign(shift)) : Math.abs(shift) < 0.12 ? (small(el) && base != null ? 1 : 0) : Math.sign(shift);
     const scaled = level && !el.atom && el.size >= 0.95 * size && /^[()[\]{}|]$/.test(el.c);
-    if (level && !scaled && !el.atom && el.size >= 0.95 * size) return null;
+    if (level && !scaled && !el.atom && !el.big && el.size >= 0.95 * size) return null;
     if (!level || scaled) {
       nodes.push({ el, up: [], down: [] });
       pending = nodes.at(-1);
@@ -391,7 +428,10 @@ function letterRuns(nodes, size) {
     const el = node.el, letter = el && !el.atom && /^\p{L}$/u.test(el.c) && !/[\u0370-\u03ff]/u.test(el.c), before = nodes[index - 1];
     const joined = start != null && letter && before.el.italic === el.italic && before.el.bold === el.bold && !before.up.length && !before.down.length &&
       el.x0 - before.el.x1 < 0.14 * size && !el.gap;
-    if (!joined) close(index);
+    // A function's name set loosely is still its name ("co s").
+    const loose = !joined && start != null && letter && !el.italic && !before.el.italic && !before.up.length && !before.down.length && el.x0 - before.el.x1 < 0.4 * size &&
+      [...names].some((name) => name.length > 2 && name === nodes.slice(start, index).map((node) => node.el.c).join("") + el.c);
+    if (!joined && !loose) close(index);
     if (letter && start == null) start = index;
   });
   close(nodes.length);

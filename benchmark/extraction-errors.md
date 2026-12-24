@@ -10105,3 +10105,42 @@ Only explicit human review approves a snapshot.
   p19, 0606 w24 p6, 0606 s19 p6, 9231 w24 p10: 61 cells with built maths, all
   agree with the print. Question papers: run sch-c8 against int-80, no paper
   changed; golden 627/627.
+
+### Mark scheme maths misread on schemes not seen before: cube roots, an integral in a power, vectors' arrows (scheme_notation 7)
+
+- **Status:** eighth step, awaiting review (branch `night-scheme1`). Rendered
+  and compared by Claude on 2026-12-24.
+- **Category and first failing stage:** mark schemes; notation
+  (`scheme-blocks.js`, `scheme-notation.js` `banded`). Found by reading 14
+  schemes the work had not used (0580 s18/42, w22/41; 0606 s22/23; 0607
+  s23/41; 0625 w23/41; 9231 s19/12, s21/12, w22/21; 9701 s23/42; 9702
+  w23/21; 9709 s20/42, s22/32, w22/51, w23/13).
+- **Examples found (PDF pages 1-based), each wrong before this version:**
+  9709 s22 Paper 32 scheme 7(b), p13: "(0, −∛3)" stored as
+  `(0,-\sqrt{3}^{3})`; 9231 w22 Paper 21 scheme 8(b), p12: "e^(−∫θ⁻¹dθ)"
+  stored as `e^{-}\int ^{\theta^{-1}d\theta}`; 9231 s21 Paper 12 scheme
+  5(c), p10: "cos" stored as `\text{ co }s`; 9231 w22 8(a), p12: "du/dθ =
+  −2(θ−1) leading to …" stored as garbled plain rows (the line's text was
+  not what its glyphs spell, so the cell was not read); 0606 s22 Paper 23
+  scheme 2, p4: a fraction of bracketed surds left stacked (the brackets'
+  baseline was taken for the line's); 9231 s19 Paper 12 scheme 3, p7 and
+  0606 s23 Paper 22 scheme 3(b), p7: vectors with an arrow over "OP" left
+  stacked.
+- **Fix:** a small figure in the crook of a root sign is its index
+  (`\sqrt[3]{…}`), with further figures close to its left; pieces of the
+  equation editor's font set over letters are `\overrightarrow{…}`; an
+  integral sign standing raised on the line is a script; letters set a
+  little apart that spell a function's name are its name; a line's baseline
+  is its letters' and figures'; where a line of one span does not spell its
+  text the band reader takes its glyphs. `scheme_notation` 7.
+- **Checked:** the 18 schemes and the 14 new ones run, exit 0; brace balance
+  and digit agreement 3,392 cells, 0 differ; old fields of the 18 unchanged.
+  Rendered and compared on the new schemes with this version: 9709 s22/32
+  p13, 9231 s21/12 p10, 0607 s23/41 p8, 9231 w22/21 p12, 0606 s22/23 p4,
+  9231 s19/12 p7: 77 cells with built maths, all agree with the print after
+  the fixes above (5 were wrong before them, 3 unread). Question papers: run
+  sch-c9 against int-80, no paper changed; golden 627/627.
+- **Remaining:** 34 bands of built maths unread across the 14 new schemes
+  (9231 s19/12 has 12: determinants without paired strokes, a stray dot
+  over a bracket), each left as its earlier reading. Upright letters read by
+  the row reader come as `\text{xe}^{4\text{x}}` (0606 s22 8(a)).

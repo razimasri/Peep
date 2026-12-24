@@ -1396,7 +1396,13 @@ export const components = Object.freeze({
   // its denominator's); a root stands on its radicand's line.
   // 6: a short cell that is mostly scripts ("e^{−3x+2} ≠ 0") is measured by
   // its largest letters, so its powers are read.
-  scheme_notation: { version: 6, dependencies: ["scheme_layout", "written_notation"] },
+  // 7: from schemes not seen before: a root's index in the crook of its sign
+  // (∛, an 18th root); an arrow set in pieces over letters is a vector's; a
+  // raised integral sign is in a power (e^{−∫…}); a function's name set
+  // loosely ("co s"); the line of a row is its letters' and figures', not its
+  // brackets'; a line whose text is not what its glyphs spell is read from
+  // the glyphs.
+  scheme_notation: { version: 7, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
