@@ -67,6 +67,36 @@ allocations are never summed. Document `levels[]` hold `heading`, `scope`
 bands (`level`, `min`, `max`, `descriptor`, `regions`); tables continued onto
 the next page are joined. Levels-only documents use variant `level_descriptors`.
 
+### Cell runs (`scheme_notation` 1)
+
+Each point also carries `answer_runs` and `guidance_runs`: the whole cell in
+reading order as runs, `{"text": …}` and `{"latex": …}` pieces in the shape of
+question-paper blocks and table `cell_runs`, so the runs alone reproduce the
+cell. `null` only for an empty cell. The plain `answer` and `guidance` (and
+`answer_text`, `guidance_text`) are unchanged beside them. Saved points keep
+the runs in `mark_entry.rules_json` when a cell has them; older readings have
+none, which means not read, not plain.
+
+`scheme-notation.js` `readingEvidence` turns one page's lines, spans, raw
+glyphs and paths into the reading frame (most scheme pages are landscape
+through `/Rotate 90`, with evidence in unrotated points), so the
+question-paper readers run unchanged. Step 1 reads raised and lowered scripts,
+one printed row at a time against that row's main size, with `cellScripts`:
+digit and sign scripts become Unicode scripts in the text (`15a²`, `V₂`),
+and powers of ten, quantities with units and letter scripts become formulas
+(`4.7 \times 10^{7}`, `\pu{4.7E7 J}`, `E_{\text{K}}`). Words such as "oe",
+"isw" and bracketed working stay text. A row keeps its plain text, never a
+guess, when its scripts cannot all be placed, when the reading would not spell
+what the plain text spells, when a smaller glyph stands on or under a short rule
+(a small built fraction, as the half of a square root written as a power) or
+follows a sign or comma, or when the row was cut out of a span shared with the
+next column. A quantity or chemical formula read over an italic letter is
+dropped (`4C` is four capacitances); a quantity needs a number, then a unit
+with a script or after a printed space, and no letters running on. Not read yet:
+built fractions, roots, integrals, brackets and matrices, whose rows stay in
+print order as in the plain text; letter scripts are set upright
+(`y^{\text{k}}`) whatever the print.
+
 ### Baseline (16 schemes, 2022–2025, A Level and IGCSE, 15 syllabuses)
 
 Group maxima summed to the cover's maximum mark, or to the question paper's
@@ -79,10 +109,11 @@ scopes. No QP or scheme was changed to force agreement.
 
 ### Known limits and next steps
 
-1. **Notation** (`scheme_notation`, next): maths cells keep source glyph order
-   (fractions, roots and brackets flatten, some private-use glyphs are blank).
-   Reuse the QP written-notation stages (`scripts.js`, `written-math.js`,
-   `inline-math.js`, glyph identity) per cell rather than new rules.
+1. **Notation** (`scheme_notation`): scripts are read per cell (see Cell
+   runs). Next: built fractions, roots, integrals and matrices keep source
+   glyph order (some private-use glyphs are blank); read them with the QP
+   display readers (`written-display.js`, `written-math.js`) per cell on
+   `readingEvidence`, rather than new rules.
 2. Nested tables and level grids inside answer cells (9702 data tables, 9609 AO
    grids) are kept as answer text; read them with the QP table stage.
 3. Associate document level schemes with groups by scope and model; link
@@ -100,7 +131,8 @@ scopes. No QP or scheme was changed to force agreement.
    removal of the `import/` copy). Without its paper it waits in `import/`,
    held but not recorded as a failure, and is tried again on the next scan.
    Maintenance: `maintenance.js` lists schemes whose latest
-   `whiskers-js-scheme` run predates the current `scheme` snapshot, evidence
+   `whiskers-js-scheme` run predates the current `scheme` snapshot (which,
+   through `scheme_notation`, includes `written_notation` and its inputs), evidence
    provider or glyph assignments, after every question paper, and skips
    schemes with reviewed links or alignments; `whiskers.js` re-reads them with
    `publishSchemeExtraction`. Remaining: keep a scheme

@@ -6,6 +6,7 @@ import { answerTableRows } from "./scheme-structure.js";
 import { columnEntries, outlineEntries } from "./scheme-fallbacks.js";
 import { markingCodeLegend, semanticRules } from "./scheme-semantics.js";
 import { readSchemeLayout } from "./scheme-layout.js";
+import { schemeCellRuns } from "./scheme-notation.js";
 import { componentSnapshot } from "./versions.js";
 const labelPattern = /^\d+(?:\([a-zivx]+\))*$/i;
 const normalize = (line) =>
@@ -388,7 +389,7 @@ function textBands(evidence) {
 // alternatives, level descriptors and page kinds to the schema 1 group contract.
 export function readScheme(pages, questionStructure = []) {
   const evidence = pages.map((page) => page.pageText);
-  const layout = readSchemeLayout(pages);
+  const layout = readSchemeLayout(pages, schemeCellRuns(pages));
   const components = componentSnapshot("scheme");
   if (!layout.entries.length) {
     const legacy = extractScheme(evidence, questionStructure);

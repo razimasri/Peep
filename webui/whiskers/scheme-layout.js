@@ -45,7 +45,7 @@ export function readingFrame(data) {
     return [Math.min(ax, cx), Math.min(ay, cy), Math.max(ax, cx), Math.max(ay, cy)];
   };
   const swap = rotation === 90 || rotation === 270;
-  return { rotation, box, width: swap ? data.height : data.width, height: swap ? data.width : data.height };
+  return { rotation, point, box, width: swap ? data.height : data.width, height: swap ? data.width : data.height };
 }
 
 // Non-blank spans in reading coordinates, each remembering its source.
@@ -64,8 +64,8 @@ function fragments(data, frame) {
   return result;
 }
 
-// Spans to text in reading order: baseline clusters, then left to right.
-export function fragmentText(items) {
+// Spans in reading order: baseline clusters, each left to right.
+export function fragmentRows(items) {
   const sorted = [...items].sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]);
   const rows = [];
   for (const item of sorted) {
@@ -74,19 +74,22 @@ export function fragmentText(items) {
     if (row) row.items.push(item);
     else rows.push({ mid, items: [item] });
   }
-  return rows
-    .sort((a, b) => a.mid - b.mid)
-    .map(({ items: row }) => {
-      row.sort((a, b) => a.box[0] - b.box[0]);
-      let text = "";
-      row.forEach((item, i) => {
-        const gap = i ? item.box[0] - row[i - 1].box[2] : 0;
-        text += (i && gap > 0.2 * item.size && !/\s$/.test(text) && !/^\s/.test(item.text) ? " " : "") + item.text;
-      });
-      return text.replace(/ {2,}/g, " ").trim();
-    })
-    .join("\n")
-    .trim();
+  return rows.sort((a, b) => a.mid - b.mid).map(({ items: row }) => row.sort((a, b) => a.box[0] - b.box[0]));
+}
+
+// One row of spans as text.
+export function rowText(row) {
+  let text = "";
+  row.forEach((item, i) => {
+    const gap = i ? item.box[0] - row[i - 1].box[2] : 0;
+    text += (i && gap > 0.2 * item.size && !/\s$/.test(text) && !/^\s/.test(item.text) ? " " : "") + item.text;
+  });
+  return text.replace(/ {2,}/g, " ").trim();
+}
+
+// Spans to text in reading order: baseline clusters, then left to right.
+export function fragmentText(items) {
+  return fragmentRows(items).map(rowText).join("\n").trim();
 }
 
 // Header sets on one baseline: Question … Answer … Marks [… Guidance].
@@ -393,7 +396,9 @@ function pageKind(index, text, hasTable, hasLevels) {
 }
 
 // evidence: [{ pageText, tables }] per page (tables = findTables result).
-export function readSchemeLayout(evidence) {
+// cellRuns, when given, reads one cell's fragments as runs (scheme-notation.js);
+// the layout itself reads no notation.
+export function readSchemeLayout(evidence, cellRuns = null) {
   const groups = [], levels = [], pages = [], ownedKeys = new Set(), issues = [];
   evidence.forEach(({ pageText: data, tables }, pageIndex) => {
     const frame = readingFrame(data);
@@ -486,6 +491,7 @@ export function readSchemeLayout(evidence) {
       points: verdict.scoring.map((p) => ({
         allocation_text: p.allocation_text, allocation: p.allocation, answer: p.answer, guidance: p.guidance || null,
         alternative: p.alternative,
+        ...(cellRuns ? { answer_runs: cellRuns(p.items.answer), guidance_runs: cellRuns(p.items.guidance) } : {}),
         regions: { marks: regions(p.items.marks), answer: regions(p.items.answer), guidance: regions(p.items.guidance) },
       })),
       alternatives: alternatives.map((a) => ({ text: a.text, regions: regions(a.items) })),

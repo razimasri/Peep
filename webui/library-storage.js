@@ -426,7 +426,10 @@ function schemePayload(capture) {
       ...entry.rules,
       maximum_origin: entry.maximum_origin ?? null,
       printed_total: entry.printed_total ?? null,
-      points: entry.points?.map(({ allocation_text, answer, guidance, alternative }) => ({ allocation_text, answer, guidance, alternative })),
+      // Runs (scheme_notation) are kept only for the cells that have them.
+      points: entry.points?.map(({ allocation_text, answer, guidance, alternative, answer_runs, guidance_runs }) => ({
+        allocation_text, answer, guidance, alternative,
+        ...(answer_runs ? { answer_runs } : {}), ...(guidance_runs ? { guidance_runs } : {}) })),
       alternatives: entry.alternatives?.map((alternative) => alternative.text),
       diagnostics: entry.diagnostics,
     },

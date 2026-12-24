@@ -1354,6 +1354,14 @@ export const components = Object.freeze({
   // levels-only scheme; the cover's paper total is kept.
   // scheme_layout 5: rules painted as images (see mcq_layout 29).
   scheme_layout: { version: 5, dependencies: ["page_text"] },
+  // Mark-scheme notation (scheme-notation.js). 1: each marking point carries
+  // its answer and guidance cells whole as runs (`answer_runs`,
+  // `guidance_runs`): every printed row in the order of the plain text, with
+  // raised and lowered scripts read by the question-paper cell reader
+  // (inline-math.js cellScripts, on evidence turned into the reading frame).
+  // It depends on written_notation because it runs that component's code
+  // (inline-math.js, scripts.js, quantities.js, chemistry.js).
+  scheme_notation: { version: 1, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
@@ -1491,7 +1499,7 @@ const pipelines = {
   mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading"],
   written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
-  scheme: ["scheme_layout"],
+  scheme: ["scheme_layout", "scheme_notation"],
   // IB runs are published but not maintained yet (maintenance skips them).
   ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading"],
   ib_scheme: ["ib_scheme_layout"],

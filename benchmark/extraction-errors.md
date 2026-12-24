@@ -9844,3 +9844,46 @@ Only explicit human review approves a snapshot.
     p12 "k$\mathrm{e}^{-t}$ N"). The three French IB papers fail as before.
   - Dev, 35 of 320 papers change (12 of the 80 unseen). Fragments inside
     another line's band: 194 to 174 in the 240, 82 to 72 in the 80.
+
+### Mark scheme cells stored without their powers and subscripts: "4.7 × 107 J", "EK = ½mv2", "15a2" (scheme_notation 1)
+
+- **Status:** first step, awaiting review (branch `night-scheme1`). Rendered
+  and compared by Claude on 2026-12-24.
+- **Category and first failing stage:** mark schemes; the cell text was built
+  from decoded characters only (scheme-layout.js `fragmentText`), so a raised
+  or lowered glyph landed on the line as an ordinary character.
+- **Reported:** scheme maths must be stored faithfully and typeset so that a
+  later reader can use it without the PDF.
+- **Example found (PDF pages 1-based):** Cambridge 0625 s23 Paper 42 scheme
+  1(a)(ii), p7: "4.7 × 107 J or 47 MJ"; 2(a): "EK = ½mv2"; 9709 s23 Paper 12
+  scheme 2: "15a2"; 9702 s23 Paper 42 scheme 1(c).
+- **Cause:** no notation stage on the scheme route; the page is turned
+  (`/Rotate 90`) and its evidence is in unrotated points, so no question-paper
+  reader could be pointed at it.
+- **Rule:** `readingEvidence` turns lines, spans, raw glyphs and paths into
+  the reading frame. Each point gains `answer_runs` and `guidance_runs`: the
+  whole cell in reading order, text and latex runs. Each printed row is read
+  with `cellScripts` against its own main size (lowered scripts from 0.07 of
+  the size, as scheme word subscripts sit about 0.09 down). A row keeps its
+  plain text when the reading does not spell the plain row, a small glyph
+  stands on or under a short rule, or a raised glyph follows a sign or comma.
+  A quantity needs a number, a unit with a script or after a printed space,
+  upright letters and no letters running on. Plain `answer` and `guidance`
+  are unchanged.
+- **Checked:** six June 2023 schemes (0580/42, 0606/22, 0625/42, 9231/12,
+  9702/42, 9709/12): old fields byte-identical to main; cells compared with
+  the rendered pages, correct/wrong: 0625 16/0, 9702 26/0, 0580 18/0, 0606
+  15/0, 9231 12/0 (14 cells have a read row), 9709 17/0. Twelve further
+  schemes (2019–2024, two per syllabus): no errors, old fields identical, 3
+  to 13 cells each rendered, one wrong: 0625 s20 Paper 42 scheme 2(a), p5,
+  "(impulse =) $\pu{3.2E7 N}$ s or m kg / s" for 3.2 × 10⁷ N s (the unit cut
+  after N). Question papers: run sch-c1 against int-77, no paper changed;
+  golden 627/627.
+- **Remaining:** built fractions, roots, integrals, brackets and matrices
+  stay in print order as in the plain text (the next step); about a third of
+  rows with smaller glyphs stay plain in the maths schemes for that reason. A
+  fraction exponent whose bar is not a drawn path could still read as a
+  power (none seen). Letter scripts are set upright whatever the print. A
+  two-letter unit product with a space ("N s") after a power of ten is cut
+  after its first unit. Saving into a bank and the web view were not
+  exercised.

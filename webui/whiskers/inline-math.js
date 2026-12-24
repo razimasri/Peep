@@ -1382,8 +1382,10 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
 // (\ce{^{79}Br}). Null when the cell is set in one size; otherwise
 // {text, formulas, sure}. sure only when every smaller glyph sits on one row,
 // clearly raised or lowered and against a base, and every script the text
-// cannot spell is inside a formula.
-export function cellScripts(ids, lines, raw) {
+// cannot spell is inside a formula. `shift` (mark schemes) is the least
+// baseline shift of a script as a share of the main size, in place of the
+// larger of 1.1 pt and a tenth: a word processor lowers a subscript by less.
+export function cellScripts(ids, lines, raw, { shift: least = null } = {}) {
   const unsure = { sure: false },
     glyphs = ids.flatMap((id) => (raw[id] ?? []).map((glyph, index) => ({ ...glyph, line: id, index }))),
     ink = glyphs.filter((glyph) => glyph.c.trim() && glyph.size > 0);
@@ -1404,7 +1406,7 @@ export function cellScripts(ids, lines, raw) {
   for (const glyph of ink.filter((g) => g.size < 0.85 * main)) {
     const near = rows.filter((row) => row.y - glyph.origin[1] >= -0.55 * main && row.y - glyph.origin[1] <= 0.75 * main),
       shift = near.length === 1 ? near[0].y - glyph.origin[1] : 0;
-    if (near.length !== 1 || Math.abs(shift) < Math.max(1.1, 0.1 * main) || glyph.size < 0.45 * main) return unsure;
+    if (near.length !== 1 || Math.abs(shift) < (least ? least * main : Math.max(1.1, 0.1 * main)) || glyph.size < 0.45 * main) return unsure;
     glyph.script = shift > 0 ? "sup" : "sub";
     near[0].glyphs.push(glyph);
   }
@@ -1444,7 +1446,10 @@ export function cellScripts(ids, lines, raw) {
       const kind = glyph.script ?? "main";
       if (spans.at(-1)?.kind === kind) spans.at(-1).text += glyph.c;
       else spans.push({ kind, text: glyph.c, size: kind === "main" ? main : glyph.size,
-        origin: [glyph.origin[0], kind === "main" ? row.y : glyph.origin[1]], flags: glyph.flags ?? 0 });
+        // A script placed by a smaller shift is still one to the line readers.
+        origin: [glyph.origin[0], kind === "main" ? row.y
+          : least ? row.y + (kind === "sup" ? Math.min(glyph.origin[1] - row.y, -1.2) : Math.max(glyph.origin[1] - row.y, 1.2)) : glyph.origin[1]],
+        flags: glyph.flags ?? 0 });
     });
     const line = { spans },
       value = scriptText(line),
