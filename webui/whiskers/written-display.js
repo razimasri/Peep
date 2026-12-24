@@ -674,7 +674,8 @@ function straddling(pieces, rule, base, others = []) {
       if (parts.length && parts.at(-1).side === side) parts.at(-1).list.push(g);
       else parts.push({ side, list: [g] });
     }
-    return parts.filter(({ list }) => list.some((g) => g.c.trim())).map(({ list }) => glyphPiece(piece.ids[0], list, piece.base));
+    // (A piece joined from several lines keeps them all.)
+    return parts.filter(({ list }) => list.some((g) => g.c.trim())).map(({ list }) => ({ ...glyphPiece(piece.ids[0], list, piece.base), ids: piece.ids }));
   });
 }
 
@@ -2002,7 +2003,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
         (p.base.origin[1] - y) / p.base.size <= 0.55 && runsPast(p, left, right))) {
       const sides = [p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] < left + right), p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] >= left + right)]
         .filter((list) => list.some((g) => g.c.trim()));
-      if (sides.length > 1) pieces.splice(pieces.indexOf(p), 1, ...sides.map((list) => glyphPiece(p.ids[0], list, p.base)));
+      if (sides.length > 1) pieces.splice(pieces.indexOf(p), 1, ...sides.map((list) => ({ ...glyphPiece(p.ids[0], list, p.base), ids: p.ids })));
     }
   };
   // Fractions in a row: from its "=", or from an integral (the integrand).
