@@ -338,6 +338,17 @@ function lineScripts(line, glyphs) {
       span = line.spans[index],
       script = spans[index].trimEnd();
     if (padded) before = before.trimEnd();
+    // The space may close the base's own span ("l " and a lowered "max" set
+    // inside it): the base then ends at its last inked glyph.
+    let edge = base?.bbox[2];
+    if (!padded && base && /\S[ \u2009\u200a\u202f]$/.test(spans[index - 1]) && span.bbox[0] < base.bbox[2] - 0.1 * base.size) {
+      const inked = glyphs.filter((glyph) => glyph.c.trim() && Math.abs(glyph.origin[1] - base.origin[1]) < base.size * 0.05 &&
+        glyph.origin[0] >= base.bbox[0] - 0.1 && glyph.origin[0] < span.origin[0]);
+      if (inked.length) {
+        edge = Math.max(...inked.map((glyph) => glyph.bbox[2]));
+        before = before.trimEnd();
+      }
+    }
     // A raised number on a bold capital is a matrix power (A², B⁴).
     const power = base && /^\d{1,2}$/.test(script) && /bold/i.test(base.font ?? "") && /(?<!\p{L})[A-Z]$/u.test(before);
     // A raised Greek letter is an exponent whatever its font (the α of 2e^α).
@@ -347,7 +358,7 @@ function lineScripts(line, glyphs) {
     if (!base || !(power || greek || endless || /^[A-Za-z]{1,8}$/.test(script))) continue;
     const size = base.size,
       drop = (span.origin[1] - base.origin[1]) / size,
-      gap = (span.bbox[0] - base.bbox[2]) / size;
+      gap = (span.bbox[0] - edge) / size;
     if (
       !(span.size >= size * 0.5 && span.size < size * 0.85) ||
       gap > 0.15 ||

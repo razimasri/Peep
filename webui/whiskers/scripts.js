@@ -34,7 +34,8 @@ export function scriptFragments(line) {
   return line.spans.map((span) => {
     const source = span.decoded_text ?? span.text,
       // Papers print a script's minus as a hyphen, an en dash or a minus sign.
-      text = normalize({ spans: [span] }).replace(/[–−]/g, "-");
+      // A hair space may part a script's sign from its digits ("10– 4 F").
+      text = normalize({ spans: [span] }).replace(/[–−]/g, "-").replace(/^([+-])[ \u2009\u200a\u202f](?=\d+$)/, "$1");
     const shift = normal.origin[1] - span.origin[1];
     if (
       span.size < normal.size * 0.85 &&

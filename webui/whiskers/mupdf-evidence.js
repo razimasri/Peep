@@ -632,6 +632,14 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
           matched.length && matched.every((glyph) => glyph.gid === matched[0].gid)
             ? matched[0].gid
             : null;
+        // A glyph without Unicode that draws nothing and takes no room (no
+        // width, or the next glyph is drawn at its origin) is not text: an
+        // empty glyph set at the start of every paragraph.
+        if (gid != null && identities.get(id + ":" + gid)?.empty && undecodable(registry.normalise(c, info.name)) &&
+            (bbox[2] - bbox[0] < 0.05 || positioned.some((glyph) => glyph.text !== c && glyph.text?.trim()))) {
+          font.destroy();
+          return;
+        }
         // A letter whose outline leans, in a font without styles, is italic:
         // it takes a span of its own, flagged so, as a font of its own would.
         const leaning = gid != null && italic.has(id + ":" + gid);
@@ -730,6 +738,23 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
               chars.splice(0, chars.length, ...sorted.flatMap((span) => own.get(span)));
             }
           }
+        }
+        // The italic script l of Cl, Al or Tl is followed by a space that the
+        // next glyph is set inside, or one under 0.16 em wide: padding, not a
+        // word gap ("NaCl O").
+        for (let at = chars.length - 2; at > 1; at--) {
+          const space = chars[at], l = chars[at - 1], capital = chars[at - 2], next = chars[at + 1];
+          if (!/^[ \u2009\u200a\u202f]$/.test(space.c) || l.c !== "l" || !/^[CAT]$/.test(capital.c) || !next.c.trim()) continue;
+          const span = owner.get(space), width = space.bbox[2] - space.bbox[0];
+          if (!(owner.get(l)?.flags & 2) || owner.get(capital)?.flags & 2 || owner.get(l) === owner.get(capital)) continue;
+          const room = next.origin[0] - space.origin[0];
+          if (width <= 0 || room < 0 || (space.bbox[2] - next.origin[0] <= width * 0.4 && room >= 0.16 * space.size)) continue;
+          const own = chars.filter((char) => owner.get(char) === span);
+          if (own.map((char) => char.c).join("") !== span.text) continue;
+          const offset = own.slice(0, own.indexOf(space)).reduce((sum, char) => sum + char.c.length, 0);
+          span.text = span.text.slice(0, offset) + span.text.slice(offset + 1);
+          chars.splice(at, 1);
+          if (!span.text) line.spans.splice(line.spans.indexOf(span), 1);
         }
         line.text = line.spans
           .map((span) => span.text)
