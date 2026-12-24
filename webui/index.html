@@ -440,8 +440,10 @@
       <p class="muted">Makes one ZIP file holding a separate Peep library with only the syllabuses you choose. This library is not changed.</p>
       <fieldset id="export-choices">
         <legend>Syllabuses</legend>
-        <input id="export-search" type="search" placeholder="Find a syllabus" aria-label="Find a syllabus">
+        <input id="export-search" type="search" placeholder="Find by name, code or level" aria-label="Find a syllabus by name, code or level">
+        <div id="export-boards" class="export-boards" role="group" aria-label="Exam board" hidden></div>
         <div id="export-syllabuses" class="export-syllabuses"></div>
+        <div id="export-chosen" class="export-boards" role="group" aria-label="Chosen syllabuses" hidden></div>
         <div class="export-years">
           <label>First exam year<input id="export-from" type="number" inputmode="numeric" min="1900" max="2200" placeholder="Any"></label>
           <label>Last exam year<input id="export-to" type="number" inputmode="numeric" min="1900" max="2200" placeholder="Any"></label>
