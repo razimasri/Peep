@@ -747,19 +747,27 @@ that nothing claims has an empty element key. Beyond the list above:
   whose cells are all drawn, `potentiometer` with a third terminal `slider`.
   Diodes and LEDs use `anode` and `cathode`. A meter's two terminals are `a` and
   `b`; Cambridge prints no meter polarity.
-- **`open`**: nets whose wire ends at the figure's edge (part of a circuit).
+- **`transformer`** (`circuit_reading` 3): two coils drawn as rows of close
+  strokes on opposite limbs of a rectangular core. Terminals `1a`, `1b`, `2a`
+  and `2b`: coil 1 is the left or top one, `a` its upper or left end. `coils`
+  names the two (`coil:1`, `coil:2`), so a label can belong to one coil; which is
+  the primary is said only by a printed label.
+- **`open`**: nets whose wire ends with nothing beyond it (part of a circuit).
+  **`gaps`** (`gap:n`, version 3): two nets whose wire ends face each other across
+  a blank, left for the student; a gap is not an error, so the circuit can be
+  `complete`. Blanks between separate symbols are no gaps.
   **`arrows`**: currents, by net; `layout.arrows` says where, since the branches
   of one net can carry different currents. **`spans`**: potential-difference
   arrows between two nets.
 - **`layout`** holds the page, each component's box and pins, wires, junctions,
   arrows and spans; since `circuit_reading` 2 also a switch's `arm`, the slanted
   `mark` of a variable resistor or thermistor, the `light` arrows of an LDR or LED,
-  and the `leaders` that join labels to symbols.
+  and the `leaders` that join labels to symbols; since 3 a transformer's `window`
+  and `coils`, and the two ends of each gap.
 - **`partial`** with reasons `unknown_symbol`, `unconnected_component`,
-  `shorted_component`, `loose_wire` (including a gap left for the student),
-  `unread_mark`, `outside_ink`, `picture` or `unlinked_label`.
-- **Not read:** transformers and other coils (the figure stays a picture),
-  relays, two-way switches, capacitors, bells, inline symbols. There is no
+  `shorted_component`, `loose_wire`, `unread_mark`, `outside_ink`, `picture` or `unlinked_label`.
+- **Not read:** other coils, and transformers drawn with curved windings or in
+  perspective (the figure stays a picture), relays, two-way switches, capacitors, bells, inline symbols. There is no
   validator yet.
 - **Native** draws a complete circuit with our own symbols (`webui/native/circuit.js`,
   §8.3); a partial one keeps the Paper picture. **Live**

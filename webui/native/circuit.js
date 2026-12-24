@@ -83,6 +83,19 @@ const SYMBOLS = {
   diode,
   led: part => rays(part) && diode(part) + light(part),
   resistance_wire: ({ box: [x0, y0, x1, y1] }) => shape([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], "resistance-wire"),
+  // A core with a window in it, and a coil over each of two opposite limbs.
+  transformer: part => {
+    const { box, window, coils } = part, area = b => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite);
+    if (!area(window) || coils?.length !== 2 || !coils.every(coil => area(coil.box) && [0, 1].includes(coil.axis) && coil.lines >= 2)) return null;
+    return outline(part) + outline({ box: window }) + coils.map(({ axis, box: b, lines }) => {
+      // The reader puts the coil's ends 1.4 turns beyond its outer turns.
+      const step = (b[3 - axis] - b[1 - axis]) / (lines + 1.8);
+      return shape([[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]], "symbol coil") + Array.from({ length: lines }, (_, i) => {
+        const at = b[1 - axis] + (1.4 + i) * step;
+        return line(axis ? [[at, b[1]], [at, b[3]]] : [[b[0], at], [b[2], at]], "leader");
+      }).join("");
+    }).join("");
+  },
   switch: part => points(part.arm) && line(part.arm, "symbol"),
   power_supply: (part, { supply }) => Object.values(part.pins).map(p => circle(p, radius(part))).join("") + (supply === "ac" ? wave(middle(part)) : ""),
   terminal: (part, _, junctions) => junctions.some(p => distance(p, part.pins.a) <= 0.5) ? "" : circle(part.pins.a, radius(part)),

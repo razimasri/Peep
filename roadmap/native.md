@@ -126,13 +126,13 @@ legend toggles, Show data table, the partial-chart banner, and that Native
 stays when the vendored Plot/d3 cannot load. A scratch library in browser
 storage avoids opening a real library (which starts maintenance).
 
-**Circuits (2026-12-24, `circuit_reading` 2).** Electrical circuits are read as
+**Circuits (2026-12-24, `circuit_reading` 3).** Electrical circuits are read as
 `netlist.electric` ([as implemented](../schema/native-formats.md#52-formats-in-detail)),
 learned from the 0625 papers of 2024 and 2025, and complete ones are drawn in Native
-(`webui/native/circuit.js`). In those 56 papers: 106 circuits, 96 complete, 10
+(`webui/native/circuit.js`). In those 56 papers: 108 circuits, 101 complete, 7
 partial. Twelve older 0625 papers (2013 to 2015): 36, 19 complete. Eight IB
 Physics papers: 6, 4 complete. 25 papers of other subjects: one, a real circuit.
-The 96 drawings were measured against the printed ink (within 1.5 pt): 98.8% of
+The 101 drawings were measured against the printed ink (within 1.5 pt): 98.9% of
 drawn points lie on it and 99.6% of printed points are drawn, the rest mostly
 four circuits whose measuring data lacked their wires. That measure found
 heaters drawn as one ruled box, first read as resistors. Not opened in a browser,
@@ -140,8 +140,10 @@ and no person has compared a circuit with its paper: Review now lists them under
 **Circuits to judge**.
 Live makes their components selectable (`webui/native/live-circuit.js`), also not
 opened in a browser.
-Next: that review. Open: transformers and coils, "G" rings, gaps the
-student fills, two circuits in one figure, the stepped sign in a motor
+Version 3 reads transformers with two coils on a rectangular core (two circuits
+in those papers) and gaps left for the student (one).
+Next: that review. Open: other coils and transformers drawn with curved windings
+(0625_m25_qp_32) or cut off by the figure's box (0625_w24_qp_32), "G" rings, two circuits in one figure, the stepped sign in a motor
 (0625_s25_qp_32), partial circuits in Native.
 
 ## N3: Tables

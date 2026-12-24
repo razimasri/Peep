@@ -170,8 +170,43 @@ function cells(strokes) {
   return found.filter((cell) => !cell.joined);
 }
 
+// Coils drawn as a row of eight or more close, equal, parallel strokes across a
+// limb of a core. Two coils on a core (one rectangle inside another) are a
+// transformer.
+function transformer(strokes) {
+  const rows = [];
+  for (const axis of [0, 1]) {
+    const lines = strokes.filter((s) => s.points.length === 2 && axisOf(...s.points) === axis && dist(...s.points) >= 8)
+      .map((s) => ({ s, at: s.points[0][1 - axis], lo: Math.min(s.points[0][axis], s.points[1][axis]), hi: Math.max(s.points[0][axis], s.points[1][axis]) }))
+      .sort((a, b) => a.at - b.at);
+    const open = [];
+    for (const line of lines) {
+      const row = open.find((r) => Math.abs(r.at(-1).lo - line.lo) <= 0.6 && Math.abs(r.at(-1).hi - line.hi) <= 0.6 && line.at - r.at(-1).at <= 3);
+      row ? row.push(line) : open.push([line]);
+    }
+    rows.push(...open.filter((r) => r.length >= 8).map((r) => {
+      const step = (r.at(-1).at - r[0].at) / (r.length - 1), box = boxOf(r.flatMap(({ s }) => s.points));
+      // The coil's own outline stands a step beyond its first and last turn.
+      box[1 - axis] -= 1.4 * step, box[3 - axis] += 1.4 * step;
+      return { axis, box, strokes: r.map(({ s }) => s) };
+    }));
+  }
+  if (!rows.length) return null;
+  const frames = strokes.filter(({ points }) => points.length === 5 && dist(points[0], points[4]) <= 0.5 && points.every((p, i, all) => !i || axisOf(all[i - 1], p) !== null))
+    .map((stroke) => ({ stroke, box: boxOf(stroke.points) }));
+  const within = (a, b) => a.box[0] > b.box[0] + 4 && a.box[1] > b.box[1] + 4 && a.box[2] < b.box[2] - 4 && a.box[3] < b.box[3] - 4;
+  for (const outer of frames) for (const inner of frames) if (within(inner, outer) && rows.length === 2 && rows[0].axis === rows[1].axis) {
+    // Each coil crosses the limb between the two rectangles, on opposite sides.
+    const k = rows[0].axis, [a, b] = [...rows].sort((p, q) => p.box[k] - q.box[k]);
+    const on = (coil, from, to) => coil.box[k] <= from + 1.5 && coil.box[k + 2] >= to - 1.5 && coil.box[k] >= from - 12 && coil.box[k + 2] <= to + 12 &&
+      coil.box[1 - k] >= outer.box[1 - k] && coil.box[3 - k] <= outer.box[3 - k];
+    if (on(a, outer.box[k], inner.box[k]) && on(b, inner.box[k + 2], outer.box[k + 2])) return { core: outer, window: inner, coils: [a, b], rows };
+  }
+  return { rows };
+}
+
 const METERS = { A: "ammeter", mA: "ammeter", V: "voltmeter", mV: "voltmeter", M: "motor" };
-const RATED = [[/Ω/, ["resistor", "variable_resistor", "thermistor", "ldr", "heater", "lamp"]],
+const RATED = [[/\bturns\b/i, ["coil"]], [/Ω/, ["resistor", "variable_resistor", "thermistor", "ldr", "heater", "lamp"]],
   [/\d\s*m?A\b/, ["arrow", "ammeter", "fuse"]], [/\d\s*k?V\b/, ["cell", "battery", "power_supply", "voltmeter", "lamp", "span"]]];
 
 // block: a figure that is neither a chart nor a flow graph; owned: the labels
@@ -185,15 +220,27 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
   const labels = owned.filter((b) => b.box && printed(b)).map((b) => ({ block: b, text: printed(b), box: b.box }));
   const loose = others.filter((b) => b.box && !b.owner && printed(b) && printed(b).length <= 3 && boxBox(b.box, around) === 0)
     .map((b) => ({ block: b, text: printed(b), box: b.box }));
-  // Rows of close parallel strokes are a coil: transformers are not read yet.
-  const thin = got.strokes.filter((s) => s.points.length === 2 && axisOf(...s.points) !== null && s.width < 0.6);
-  if (thin.filter((s) => thin.some((o) => o !== s && dist(mid(...o.points), mid(...s.points)) <= 3)).length >= 12) return null;
+  // Coils are read only on a transformer's core.
+  const wound = transformer(got.strokes);
+  if (wound && !wound.core) return null;
   const odd = [...got.odd], reasons = new Set(), parts = [], links = [], usedLabel = new Set(), used = new Set();
   const headAt = (p, reach = 3) => got.heads.find((h) => !used.has(h) && Math.min(dist(h.base, p), dist(h.tip, p)) <= reach);
 
+  if (wound) {
+    const { core, window, coils } = wound;
+    for (const s of [core.stroke, window.stroke, ...coils.flatMap((coil) => coil.strokes)]) used.add(s);
+    for (const s of got.strokes) if (coils.some(({ box }) => s.points.every((p) => pointBox(p, box) <= 0.8))) used.add(s);
+    parts.push({ type: "transformer", body: core.box, bodies: coils.map(({ box }) => box), box: core.box, window: window.box,
+      coils: coils.map(({ axis, box, strokes }, i) => ({ type: "coil", key: "coil:" + (i + 1), axis, box, lines: strokes.length })) });
+  }
+
   // Thin strokes beside heavier wires lead from a label to what it names.
-  const usual = got.strokes.map((s) => s.width).sort((a, b) => a - b)[Math.floor(got.strokes.length / 2)];
-  const leaders = got.strokes.filter((s) => s.width <= 0.6 * usual && s.points.length === 2).map((s) => {
+  // The usual weight is that of most of the length drawn.
+  const drawnAt = new Map();
+  for (const { width, points } of got.strokes.filter((s) => !used.has(s)))
+    drawnAt.set(width, (drawnAt.get(width) ?? 0) + points.reduce((sum, p, i) => sum + (i ? dist(points[i - 1], p) : 0), 0));
+  const usual = [...drawnAt].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 1;
+  const leaders = got.strokes.filter((s) => !used.has(s) && s.width <= 0.6 * usual && s.points.length === 2).map((s) => {
     const [near] = labels.flatMap((l) => s.points.map((p, k) => ({ l, tip: s.points[1 - k], d: pointBox(p, l.box) }))).sort((a, b) => a.d - b.d);
     return near?.d <= 8 && { s, label: near.l, tip: near.tip };
   }).filter(Boolean);
@@ -302,7 +349,7 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
   }
   // A triangle on the wire against a bar is a diode.
   for (const t of got.triangles) {
-    const bar = got.strokes.find((s) => !used.has(s) && s.points.length === 2 && dist(...s.points) >= 8 && dist(...s.points) <= 24 &&
+    const bar = got.strokes.find((s) => !used.has(s) && s.points.length === 2 && dist(...s.points) >= 8 && dist(...s.points) <= Math.max(24, 1.4 * t.width) &&
       dist(mid(...s.points), t.tip) <= 1.5 && Math.abs((s.points[1][0] - s.points[0][0]) * t.way[0] + (s.points[1][1] - s.points[0][1]) * t.way[1]) <= 1);
     if (!bar) { odd.push(t.box); continue; }
     used.add(bar);
@@ -325,13 +372,13 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
   const runs = [], arms = [];
   for (const { seq, points } of got.strokes.filter((s) => !used.has(s))) {
     // A mark inside a symbol that did not make the symbol is not read.
-    if (parts.some(({ type, body }) => type !== "fuse" && points.every((p) => pointBox(p, body) <= 0.6)) &&
+    if (parts.some(({ type, body, bodies }) => type !== "fuse" && !bodies && points.every((p) => pointBox(p, body) <= 0.6)) &&
       !got.covers.some((c) => c.seq > seq && points.every((p) => pointBox(p, c.box) === 0))) { odd.push(boxOf(points)); continue; }
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1], b = points[i], axis = axisOf(a, b);
       if (axis === null) { arms.push({ a, b, length: dist(a, b) }); continue; }
       const [lo, hi] = [a[axis], b[axis]].sort((p, q) => p - q), at = (a[1 - axis] + b[1 - axis]) / 2;
-      const hidden = [...got.covers.filter((c) => c.seq > seq).map((c) => c.box), ...parts.map((p) => p.body)]
+      const hidden = [...got.covers.filter((c) => c.seq > seq).map((c) => c.box), ...parts.flatMap((p) => p.bodies ?? [p.body])]
         .filter((box) => at >= box[1 - axis] - 0.8 && at <= box[3 - axis] + 0.8 && box[2 + axis] - box[axis] > 2)
         .map((box) => [box[axis], box[2 + axis]]).sort((p, q) => p[0] - q[0]);
       let from = lo;
@@ -382,6 +429,16 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
     other.forEach((q) => { q.met = true; });
   };
   for (const part of parts) {
+    // A coil's wires arrive at two places on it.
+    if (part.coils) {
+      part.coils.forEach(({ box }, i) => {
+        const places = [];
+        for (const run of runs) for (const p of run.ends) if (pointBox(p, box) <= 1 && !places.some((q) => dist(p, q) <= 3)) places.push(p);
+        if (places.length !== 2) reasons.add("unconnected_component");
+        places.sort((p, q) => p[1] - q[1] || p[0] - q[0]).slice(0, 2).forEach((p, k) => pin(part, i + 1 + (k ? "b" : "a"), p));
+      });
+      continue;
+    }
     if (part.ends) { for (const [name, p] of Object.entries(part.ends)) pin(part, name, p); continue; }
     // A ring's wires arrive at two places on it.
     const places = [];
@@ -398,7 +455,7 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
       !pins.some((q) => dist(q.p, d.c) <= d.r + q.near))].map((t) => ({ ...t }));
   for (const t of terminals) {
     if (t.paired) continue;
-    const other = terminals.filter((o) => o !== t && !o.paired && axisOf(o.c, t.c) !== null && dist(o.c, t.c) >= 10 && dist(o.c, t.c) <= 45 &&
+    const other = terminals.filter((o) => o !== t && !o.paired && axisOf(o.c, t.c) !== null && dist(o.c, t.c) >= 10 && (dist(o.c, t.c) <= 45 || (dist(o.c, t.c) <= 70 && all.some((l) => /\d\s*k?V\b/.test(l.text) && pointBox(mid(o.c, t.c), l.box) <= 4))) &&
       !runs.some((run) => run.ends.every((p) => segDist(p, o.c, t.c) <= 1)))
       .sort((a, b) => dist(a.c, t.c) - dist(b.c, t.c))[0];
     if (!other) continue;
@@ -411,7 +468,8 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
     const volts = all.some((l) => /\d\s*k?V\b|supply/i.test(l.text) && boxBox(l.box, box) <= 18);
     if (!wave && !polar && !both && !volts) continue;
     const names = polar ? signs.map((l, k) => (l ? sign[l.text] : sign[signs[1 - k].text] === "+" ? "-" : "+")) : both && t.c[0] !== other.c[0] ? (t.c[0] < other.c[0] ? ["+", "-"] : ["-", "+"]) : ["a", "b"];
-    const part = { type: "power_supply", kind: wave ? "ac" : polar || both ? "dc" : undefined, box, signs: polar ? signs.filter(Boolean) : both ? [both] : [] };
+    const printedAc = all.some((l) => /\ba\.?\s?c\b/i.test(l.text) && /V/.test(l.text) && boxBox(l.box, box) <= 4);
+    const part = { type: "power_supply", kind: wave || printedAc ? "ac" : polar || both ? "dc" : undefined, box, signs: polar ? signs.filter(Boolean) : both ? [both] : [] };
     if (wave) used.add(wave);
     part.signs.forEach((l) => usedLabel.add(l));
     t.paired = other.paired = true;
@@ -456,23 +514,43 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
   // Is it a circuit? Two symbols in the wiring, most of them wired at both
   // ends, and little ink beside them.
   const symbols = parts.filter((part) => !["terminal", "unknown", "resistance_wire"].includes(part.type));
-  const wired = symbols.filter((part) => pins.filter((q) => q.part === part && q.met).length === 2);
+  const wired = symbols.filter((part) => pins.filter((q) => q.part === part && q.met).length >= (part.coils ? 4 : 2));
   if (wired.length < 2 || wired.length < 0.6 * symbols.length || odd.length > symbols.length + 1) return null;
 
   if (pins.some((q) => !q.met)) reasons.add("unconnected_component");
   // Both ends on one net: a wire was drawn or read past the symbol.
-  if (symbols.some((part) => { const mine = pins.filter((q) => q.part === part); return mine.length === 2 && find(mine[0].node) === find(mine[1].node); })) reasons.add("shorted_component");
+  if (symbols.some((part) => { const mine = pins.filter((q) => q.part === part); return (part.coils || mine.length === 2) && mine.some((q, i) => i % 2 && find(q.node) === find(mine[i - 1].node)); })) reasons.add("shorted_component");
   if (odd.length) reasons.add("unread_mark");
   if (got.outside) reasons.add("outside_ink");
   if (images.some((image) => image.bbox && boxBox(image.bbox, block.box) === 0)) reasons.add("picture");
-  // A wire that stops: at the figure's edge it is the end of a part circuit.
-  const inked = boxOf([...runs.flatMap((run) => run.ends), ...parts.flatMap((p) => [[p.box[0], p.box[1]], [p.box[2], p.box[3]]])]);
-  const open = [];
-  for (const run of runs) for (const p of run.ends) {
-    if (met(p, (o) => o === run)) continue;
-    const edge = [0, 1].some((k) => run.axis === k && (Math.abs(p[k] - inked[k]) <= 1 || Math.abs(p[k] - inked[k + 2]) <= 1));
-    if (edge) open.push({ type: "open", box: [...p, ...p], node: run.id });
-    else reasons.add("loose_wire");
+  // A wire that stops. With nothing beyond it, it is the end of a part circuit;
+  // facing another wire's end across a blank, the paper leaves a gap to fill.
+  const open = [], gaps = [], stops = runs.flatMap((run) => run.ends.map((p, k) => ({ run, p, way: Math.sign(p[run.axis] - run.ends[1 - k][run.axis]) })))
+    .filter(({ run, p }) => !met(p, (o) => o === run));
+  const ahead = ({ run, p, way }) => {
+    const far = [...p];
+    far[run.axis] += way * 1e4;
+    const strip = boxOf([p, far]);
+    strip[1 - run.axis] -= 1.5, strip[3 - run.axis] += 1.5;
+    return [...runs.filter((o) => o !== run).map((o) => ({ stop: o, box: boxOf(o.ends) })), ...parts.map(({ box }) => ({ box }))]
+      .filter(({ box }) => boxBox(box, strip) === 0)
+      .map((hit) => ({ ...hit, d: way > 0 ? hit.box[run.axis] - p[run.axis] : p[run.axis] - hit.box[run.axis + 2] })).sort((a, b) => a.d - b.d)[0];
+  };
+  // How many parts hang together with a wire: a sheet of separate symbols has
+  // blanks between them, not gaps in a circuit.
+  const joined = (node) => {
+    const within = new Set([find(node)]), found = new Set();
+    // A set visits what is added to it while it is walked.
+    for (const at of within) for (const { part } of pins.filter((q) => find(q.node) === at))
+      if (!found.has(part)) { found.add(part); for (const q of pins) if (q.part === part) within.add(find(q.node)); }
+    return found.size;
+  };
+  for (const stop of stops) {
+    const hit = ahead(stop);
+    if (!hit) { open.push({ type: "open", box: [...stop.p, ...stop.p], node: stop.run.id }); continue; }
+    const other = stops.find((o) => o.run === hit.stop && o.run.axis === stop.run.axis && o.way === -stop.way && Math.abs(Math.abs(o.p[o.run.axis] - stop.p[o.run.axis]) - hit.d) <= 0.5);
+    if (!other || hit.d < 8 || ahead(other)?.stop !== stop.run || Math.max(joined(stop.run.id), joined(other.run.id)) < 2) { reasons.add("loose_wire"); continue; }
+    if (stop.way > 0) gaps.push({ type: "gap", box: boxOf([stop.p, other.p]), ends: [stop.p, other.p], nodes: [stop.run.id, other.run.id] });
   }
 
   // 8. Labels: a rating goes to the nearest symbol that can have it, a name to
@@ -480,6 +558,8 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
   parts.forEach((part, i) => { part.key = "component:" + (i + 1); });
   arrows.forEach((arrow, i) => { arrow.key = "arrow:" + (i + 1); });
   spans.forEach((span, i) => { span.key = "span:" + (i + 1); });
+  gaps.forEach((gap, i) => { gap.key = "gap:" + (i + 1); });
+  const coils = parts.flatMap((part) => part.coils ?? []);
   const netOf = new Map(), net = (i) => {
     const root = find(i);
     if (!netOf.has(root)) netOf.set(root, "net:" + (netOf.size + 1));
@@ -493,7 +573,7 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
     key: d.run && net(d.run.id) })),
     ...runs.map((run) => ({ type: "wire", box: boxOf(run.ends), key: net(run.id), away: 3 }))];
   for (const { label, tip, s } of leaders) {
-    const [near] = usedLabel.has(label) ? [] : [...parts, ...arrows, ...runs.map((run) => ({ box: boxOf(run.ends), key: net(run.id), away: 1 }))]
+    const [near] = usedLabel.has(label) ? [] : [...coils, ...parts, ...arrows, ...runs.map((run) => ({ box: boxOf(run.ends), key: net(run.id), away: 1 }))]
       .map((t) => ({ t, d: pointBox(tip, t.box) + (t.away ?? 0) })).sort((a, b) => a.d - b.d);
     if (!(near?.d <= 5)) { odd.push(boxOf(s.points)); reasons.add("unread_mark"); continue; }
     usedLabel.add(label);
@@ -504,7 +584,7 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
     if (usedLabel.has(label)) continue;
     if (/^(circuit|fig)/i.test(label.text)) { reasons.add("unlinked_label"); continue; }
     const kinds = RATED.find(([rated]) => rated.test(label.text))?.[1];
-    const near = [...parts, ...arrows, ...spans, ...(kinds ? [] : spots)].filter((t) => t.key && (!kinds || kinds.includes(t.type)))
+    const near = [...coils, ...parts, ...arrows, ...spans, ...gaps, ...(kinds ? [] : spots)].filter((t) => t.key && (!kinds || kinds.includes(t.type)))
       .map((t) => ({ t, d: boxBox(label.box, t.box) + (t.away ?? 0) })).filter(({ d }) => d <= 18).sort((a, b) => a.d - b.d);
     if (!near.length && !kinds) { far.push(label); continue; }
     if (!near.length || (near[1] && near[1].t.key !== near[0].t.key && near[1].d - near[0].d < 1)) { reasons.add("unlinked_label"); continue; }
@@ -525,13 +605,14 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
   const nets = parts.map((part) => Object.fromEntries(pins.filter((q) => q.part === part).map((q) => [q.name, net(q.node)])));
   const value = {
     components: parts.map((part, i) => ({ key: part.key, type: part.type, ...(part.kind ? { supply: part.kind } : {}),
-      ...(part.cells ? { cells: part.cells } : {}), ...(part.state ? { state: part.state } : {}), terminals: nets[i] })),
+      ...(part.cells ? { cells: part.cells } : {}), ...(part.coils ? { coils: part.coils.map((coil) => coil.key) } : {}), ...(part.state ? { state: part.state } : {}), terminals: nets[i] })),
     ...(open.length ? { open: [...new Set(open.map((o) => net(o.node)))] } : {}),
     ...(arrows.length ? { arrows: arrows.map((a) => ({ key: a.key, net: net(runs.find((run) => reach(mid(a.at, centre(a.box)), run) <= 3).id) })) } : {}),
     ...(spans.length ? { spans: spans.map((s) => ({ key: s.key, between: s.tips.map((tip) => {
       const to = pins.map((q) => ({ q, d: dist(q.p, tip) })).sort((a, b) => a.d - b.d)[0];
       return to?.d <= 12 ? net(to.q.node) : null;
     }) })) } : {}),
+    ...(gaps.length ? { gaps: gaps.map((gap) => ({ key: gap.key, between: gap.nodes.map(net) })) } : {}),
     ...(reasons.size ? { unrepresented: [{ key: "circuit", reasons: [...reasons] }] } : {}),
     layout: {
       page,
@@ -539,11 +620,13 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
       components: Object.fromEntries(parts.map((part) => [part.key, { box: part.box.map(r1),
         pins: Object.fromEntries(pins.filter((q) => q.part === part).map((q) => [q.name, point(q.p)])),
         ...(part.arm ? { arm: part.arm.map(point) } : {}), ...(part.mark ? { mark: part.mark.map(point) } : {}),
+        ...(part.coils ? { window: part.window.map(r1), coils: part.coils.map(({ axis, box, lines }) => ({ axis, box: box.map(r1), lines })) } : {}),
         ...(part.light ? { light: part.light.map((ray) => ray.map(point)) } : {}) }])),
       wires: runs.map((run) => ({ net: net(run.id), points: run.ends.map(point) })),
       junctions: got.dots.map((d) => point(d.c)),
       ...(leaders.length ? { leaders: leaders.map(({ s }) => s.points.map(point)) } : {}),
       ...(arrows.length ? { arrows: Object.fromEntries(arrows.map((a) => [a.key, { at: point(a.at), way: a.way.map((v) => Math.round(v)) }])) } : {}),
+      ...(gaps.length ? { gaps: Object.fromEntries(gaps.map((gap) => [gap.key, gap.ends.map(point)])) } : {}),
       ...(spans.length ? { spans: Object.fromEntries(spans.map((s) => [s.key, s.tips.map(point)])) } : {}),
     },
   };

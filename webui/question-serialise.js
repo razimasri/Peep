@@ -96,7 +96,7 @@ function blockItem(block, blocks, unrepresented) {
     // A circuit: components and the nets they join; names and values are the printed labels.
     const circuit = native(block, "netlist.electric");
     if (circuit) {
-      const { components = [], arrows, spans, open, unrepresented: missing } = circuit.value;
+      const { components = [], arrows, spans, gaps, open, unrepresented: missing } = circuit.value;
       const named = entry => {
         const printed = role => circuit.links.filter(link => link.element_key === entry.key && link.role === role)
           .map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ");
@@ -104,8 +104,8 @@ function blockItem(block, blocks, unrepresented) {
         return { ...entry, ...(label ? { label } : {}), ...(value ? { value } : {}) };
       };
       const nets = [...new Set(components.flatMap(({ terminals }) => Object.values(terminals)))].map(key => named({ key })).filter(net => net.label);
-      item.circuit = { components: components.map(named), ...(nets.length ? { nets } : {}), ...(open ? { open } : {}),
-        ...(arrows ? { arrows: arrows.map(named) } : {}), ...(spans ? { spans: spans.map(named) } : {}), completeness: circuit.completeness };
+      item.circuit = { components: components.map(component => ({ ...named(component), ...(component.coils ? { coils: component.coils.map(key => named({ key })) } : {}) })), ...(nets.length ? { nets } : {}), ...(open ? { open } : {}),
+        ...(arrows ? { arrows: arrows.map(named) } : {}), ...(spans ? { spans: spans.map(named) } : {}), ...(gaps ? { gaps: gaps.map(named) } : {}), completeness: circuit.completeness };
       if (missing?.length)
         unrepresented.push({ kind: "circuit", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some symbols, wires or labels in this circuit were not read; look at the picture or the original." });
