@@ -60,17 +60,42 @@ function meanBar(rule, chars, covered, raw) {
   }));
 }
 
+// Each line's characters with the extent of what a rule could match in it, so
+// a rule is tested only against the lines near it, not the whole page. The
+// bounds are those of underlined() and denominator(), a hundredth of a point
+// loose; a line without usable numbers is always tested.
+function measure(raw) {
+  return Object.values(raw).map((chars) => {
+    const line = { chars, left: Infinity, right: -Infinity, top: Infinity, low: -Infinity, high: Infinity,
+      under: -Infinity, body: Infinity };
+    for (const char of chars) {
+      const middle = (char.bbox[0] + char.bbox[2]) / 2, y = char.origin[1], size = char.size;
+      line.left = Math.min(line.left, middle);
+      line.right = Math.max(line.right, middle);
+      line.top = Math.min(line.top, char.bbox[1]);
+      line.low = Math.max(line.low, y + 0.45 * size);
+      line.high = Math.min(line.high, y - 0.05 * size);
+      line.under = Math.max(line.under, y - 0.5 * size);
+      line.body = Math.min(line.body, char.bbox[1] - size);
+    }
+    return line;
+  });
+}
+const beside = (rule, line) => line.right < rule.x0 - 0.51 || line.left > rule.x1 + 0.51;
+
 // The characters a rule underlines: ink whose centre lies over the rule, the
 // rule starting and ending with that run, just below its baseline. A line set
 // under the rule within its ends makes it a fraction bar, not an underline.
-function underlined(rule, raw) {
+function underlined(rule, raw, lines) {
   const over = (char) => {
     const middle = (char.bbox[0] + char.bbox[2]) / 2;
     return char.c.trim() && rule.x0 - 0.5 <= middle && middle <= rule.x1 + 0.5;
   };
-  if (Object.values(raw).some((chars) => denominator(rule, chars, over))) return null;
-  for (const chars of Object.values(raw)) {
-    const covered = chars.filter(over);
+  if (lines.some((line) => !(beside(rule, line) || line.under < rule.y - 0.01 || line.body > rule.y + 0.01) &&
+    denominator(rule, line.chars, over))) return null;
+  for (const line of lines) {
+    if (beside(rule, line) || line.top >= rule.y || line.low < rule.y - 0.01 || line.high > rule.y + 0.01) continue;
+    const chars = line.chars, covered = chars.filter(over);
     if (!covered.length) continue;
     const main = covered.reduce((p, q) => (q.size > p.size ? q : p)),
       size = main.size,
@@ -90,25 +115,43 @@ function underlined(rule, raw) {
 // A rule whose end meets another drawn rule (a cell border, a continuing
 // rule) is ruling, such as a table's bottom edge under its last cell's text,
 // not an underline: an underline ends in open space.
-function joined(rule, path, paths) {
+function joined(rule, path, thin) {
   const ends = [rule.x0, rule.x1];
-  return paths.some((other) => {
-    if (other === path || other.paint === "endPath" || !other.bbox) return false;
+  return (thin.get(Math.floor(rule.y / BAND)) ?? []).some((other) => {
+    if (other === path) return false;
     const [x0, y0, x1, y1] = other.bbox;
-    if (Math.min(x1 - x0, y1 - y0) > 1.5) return false;
     return y0 - 1 <= rule.y && rule.y <= y1 + 1 &&
       ends.some((x) => x0 - 1 <= x && x <= x1 + 1);
   });
+}
+
+// The thin drawn rules a rule's end could meet, by the bands of page height
+// each reaches (a point beyond its box, as joined() allows), so a rule is
+// compared with the rules at its own height and not with every path.
+const BAND = 8;
+function thinRules(paths) {
+  const bands = new Map();
+  for (const other of paths) {
+    if (other.paint === "endPath" || !other.bbox) continue;
+    const [x0, y0, x1, y1] = other.bbox;
+    if (Math.min(x1 - x0, y1 - y0) > 1.5 || !Number.isFinite(y0) || !Number.isFinite(y1)) continue;
+    for (let band = Math.floor((y0 - 1) / BAND); band <= Math.floor((y1 + 1) / BAND); band += 1)
+      (bands.get(band) ?? bands.set(band, []).get(band)).push(other);
+  }
+  return bands;
 }
 
 export function readUnderlines(evidence) {
   const raw = evidence.pageText?.raw;
   if (!raw) return;
   const read = new Set();
+  let lines, thin;
   for (const path of evidence.paths) {
     const found = rules(path);
-    if (!found?.length || found.some((rule) => joined(rule, path, evidence.paths))) continue;
-    const marks = found.map((rule) => underlined(rule, raw));
+    if (found?.length) thin ??= thinRules(evidence.paths);
+    if (!found?.length || found.some((rule) => joined(rule, path, thin))) continue;
+    lines ??= measure(raw);
+    const marks = found.map((rule) => underlined(rule, raw, lines));
     // A path is an underline only when every rule in it underlines text.
     if (marks.some((covered) => !covered)) continue;
     for (const covered of marks) for (const char of covered) char.underline = true;
