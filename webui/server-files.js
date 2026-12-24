@@ -252,7 +252,7 @@ class ServerHandle {
         async close() {
           if (closed) throw new Error('Writer closed.');
           closed = true;
-          const native = globalThis.PEEP_WORKER?.nativeSQLite && handle.name === "bank.sqlite";
+          const native = globalThis.PEEP_NATIVE_SQLITE && handle.name === "bank.sqlite" && ranges.length > 0;
           const response = await send('file',handle.path,{method:'PUT',
             headers:{'X-Peep-Version':snapshot.version,'X-Peep-Patch':native ? 'sqlite-v1' : '1'},
             body:databasePatch(native, size, ranges, chunks)});

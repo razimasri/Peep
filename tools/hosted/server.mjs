@@ -388,17 +388,19 @@ async function api(req, res, url) {
       catch(e) { if (e.code !== 'ENOENT') throw e; }
     }
     if (req.headers['x-peep-patch'] === 'sqlite-v1') {
-      // Raw page access belongs only to our isolated importer, never a LAN
-      // viewer. Reject a mismatched request instead of retrying it as a PUT.
-      if (!writer || !req.worker || rel !== [req.worker.path, 'database/bank.sqlite'].filter(Boolean).join('/'))
-        throw fail(403, 'Native publication is restricted to the active importer.');
+      // The importer writes only its own library; a viewer, the one it has open.
+      // Copying the whole file for a viewer's save took minutes on a hard disk.
+      // Reject a mismatched request instead of retrying it as a PUT.
+      if (!writer || !/(^|\/)database\/bank\.sqlite$/.test(rel) ||
+          (req.worker && rel !== [req.worker.path, 'database/bank.sqlite'].filter(Boolean).join('/')))
+        throw fail(403, 'Native publication is restricted to a library database.');
       claim(req);
       let timing;
       try { timing = await nativeWrite(file, baseline, data); }
       // Refused before anything was written (409), or unknown: an export copies again.
       catch (error) { if (error.status !== 409) await copies.wrote(file); throw error; }
       await copies.wrote(file, data);
-      worker.changed();
+      if (req.worker) worker.changed();
       res.setHeader('Server-Timing', timing);
       return json(res, {});
     }
@@ -483,7 +485,7 @@ async function serve(req, res) {
     let data = await fs.readFile(file);
     if (file === join(web,'index.html')) data = Buffer.from(data.toString().replace('<html lang="en">','<html lang="en" class="hosted">')
       .replace('<head>', '<head><script>globalThis.PEEP_SERVER = true;globalThis.PEEP_WORKER = ' +
-        JSON.stringify(req.worker ? { ...req.worker, nativeSQLite: Boolean(writer) } : null).replaceAll('<','\\u003c') + ';</script>')
+        JSON.stringify(req.worker ?? null).replaceAll('<','\\u003c') + ';globalThis.PEEP_NATIVE_SQLITE = ' + Boolean(writer) + ';</script>')
       .replace(/<p class="hosted-guide">.*?<\/p>/g, '<p class="hosted-guide">Imports run on Ubuntu. Once files are copied, you can close this tab and return to Activity later.</p>'));
     res.writeHead(200, { 'Content-Type':types[extname(file)] || 'application/octet-stream' }); res.end(req.method === 'HEAD' ? undefined : data);
   } catch(e) {
