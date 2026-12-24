@@ -781,7 +781,32 @@ XNOR) with input and output nets, named inputs and outputs, and
 **Validator:** computes the truth table and Boolean expression, then compares
 them with a printed truth table or expression in the same question. A mismatch
 is a validity finding; intent decides whether it is the point of the question.
-High value for CS papers; the shapes are regular enough for heuristics later.
+High value for CS papers.
+
+*As implemented (`netlist.logic` v1, `webui/whiskers/logic.js`, component
+`logic_reading`, written and MCQ figures, 2026-12-24).* Learned from 0478 (2022 to
+2025) and 9618 (2025), whose gates are the distinctive shapes with the output on
+the right.
+- **`gates`**: `key` (`gate:n`), `type` (`and`, `or`, `not`, `nand`, `nor`, `xor`,
+  `xnor`), `inputs` (nets, top first) and `output`. A gate whose inputs the paper
+  leaves to join has an empty list. **`inputs`** and **`outputs`**: the nets that
+  enter and leave. One figure can hold several separate gates (a table of symbols).
+- **Names** are never copied: a `native_link` with role `label` joins the printed
+  text to a net or a gate. A letter beside a wire between gates names that net.
+- **Nets**: wires join where ends meet, at a dot, or where one ends on another;
+  wires that only cross, or hop, do not.
+- **`layout`**: page, box, `style: "ansi"`, each gate's body box, `out`, `in`,
+  `ring` (radius) and `behind` (the second line of an XOR), wires (a hop keeps its
+  points), junctions, and `frames` (a rectangle round the circuit or its cell).
+- **`partial`** with reasons `unconnected_gate`, `joined_outputs`, `loose_wire`,
+  `unread_mark`, `outside_ink`, `picture` or `unlinked_label`. A figure where hardly
+  any gate shape has wires in and out is not a logic circuit.
+- **Not read:** rectangular (IEC) gates, gates turned another way, buffers.
+- **Native** draws a complete circuit (`webui/native/logic.js`, §8.3). **Live**
+  (`webui/native/live-logic.js`) makes each input a switch between 0 and 1, prints
+  every wire's value, says what a chosen gate does, and lists the truth table and
+  expression, all worked out from the netlist. A latch or a gate without inputs
+  stays as in Native. There is no stored validator yet.
 
 **Ray and force diagrams.** Format `optics`: optical elements (converging and
 diverging lenses with principal focuses, plane and curved mirrors, prisms,
@@ -1116,7 +1141,7 @@ part of one, registered in `versions.js`. Suggested mapping:
 | wording-cue intent | a new `intent_cues` component depending on layout and notation; it is separate because its rules are board- and language-specific, which the generalisation standard says to keep in named data |
 | `flow_graph`, written | `flow_graph` (depends on `written_artwork`; reads its owned labels and the page paths) |
 | `netlist.electric`, written and MCQ | `circuit_reading` (depends on `figure_capture`, so one component serves both pipelines; it runs where no chart and no flow graph was read) |
-| `netlist.logic` | a new component when built |
+| `netlist.logic`, written and MCQ | `logic_reading` (depends on `figure_capture`; tried before `circuit_reading` where no chart and no flow graph was read) |
 
 Adding a component to a pipeline changes `componentSnapshot`, so every run
 becomes non-current and maintenance re-extracts the library in the background,
@@ -1284,7 +1309,9 @@ native output, so the two must coexist.
   its owned labels composited over it as in Paper; partial flow graphs stay
   Paper. A `complete` circuit (`webui/native/circuit.js`) is drawn the same way,
   its symbols redrawn from type, box and pins (classes `native-circuit`, `wire`,
-  `symbol`, `junction`, `resistance-wire`, `leader`). The renderers take their look from the paper sheet (D6, below).
+  `symbol`, `junction`, `resistance-wire`, `leader`), and so is a `complete` logic
+  circuit (`webui/native/logic.js`; classes `native-logic`, `wire`, `gate`,
+  `junction`, `frame`). The renderers take their look from the paper sheet (D6, below).
 - **Live (D11 level 3, 2026-12-22).** A third position, Paper | Native |
   Live, offered only on a question with a chart Live can build (any chart
   Native draws, except number lines and `measurable` charts) and remembered

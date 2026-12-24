@@ -1344,6 +1344,9 @@ export const components = Object.freeze({
   // v2: the layout keeps slanted strokes, light arrows and label leaders; a dashed line is no wire.
   // v3: transformers with two coils on a core; gaps left in a circuit to fill.
   circuit_reading: { version: 3, dependencies: ["figure_capture"] },
+  // Logic gates (netlist.logic), written and MCQ (logic.js): the distinctive
+  // shapes of 0478 and 9618, read before a figure is tried as an electrical circuit.
+  logic_reading: { version: 1, dependencies: ["figure_capture"] },
   // written_artwork 12: a one-line title centred just above a figure is its label.
   // 13: a titled caption ("Figure 3: …") is no label; records.js links it as
   // the figure's caption.
@@ -1368,18 +1371,18 @@ export const validators = Object.freeze({
   quantity: { version: 1 },
 });
 const pipelines = {
-  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading"],
-  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph", "circuit_reading"],
+  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading"],
+  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph", "circuit_reading", "logic_reading"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
   scheme: ["scheme_layout"],
   // IB runs are published but not maintained yet (maintenance skips them).
-  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading"],
+  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading"],
   ib_scheme: ["ib_scheme_layout"],
   ib_markscheme: ["ib_markscheme_layout"],
   ib_maths_markscheme: ["ib_maths_markscheme_layout"],
   ib_text_markscheme: ["ib_maths_markscheme_layout", "ib_text_markscheme_layout"],
   // No IB wording cues yet, so intent_cues is not part of it.
-  ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series", "circuit_reading"],
+  ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series", "circuit_reading", "logic_reading"],
   // Capture only: examiner reports are read, not stored.
   report: ["examiner_report_layout"],
 };

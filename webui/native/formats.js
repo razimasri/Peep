@@ -19,7 +19,7 @@ export const FORMATS = Object.freeze({
   column_arithmetic: { version: 1, status: "planned", content: "stacked sums and long operations" },
   working: { version: 1, status: "planned", content: "shown working, step by step" },
   "netlist.electric": { version: 1, status: "active", content: "electrical circuit", storage: "native_object; native_link: symbol, label, value, polarity by element_key" },
-  "netlist.logic": { version: 1, status: "planned", content: "logic-gate circuit" },
+  "netlist.logic": { version: 1, status: "active", content: "logic-gate circuit", storage: "native_object; native_link: label by element_key" },
   symbol: { version: 1, status: "planned", content: "inline component or symbol" },
   flow_graph: { version: 1, status: "active", content: "flowcharts, food chains and webs, cycles", storage: "native_object; native_link: node_text, node_response, edge_label, edge_arrow, label by element_key" },
   tree: { version: 1, status: "planned", content: "probability tree" },

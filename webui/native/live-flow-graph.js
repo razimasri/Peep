@@ -40,7 +40,7 @@ export const shape = (tag, attributes) => {
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
   return node;
 };
-const html = (tag, className, text = "") => {
+export const html = (tag, className, text = "") => {
   const node = document.createElement(tag);
   node.className = className;
   node.textContent = text;
@@ -49,11 +49,13 @@ const html = (tag, className, text = "") => {
 export const pointList = points => points.map(([x, y]) => `${x},${y}`).join(" ");
 
 // Makes a composited Native drawing workable, in place; shared with
-// live-circuit.js. figure holds the drawing; box is the figure's source region
+// live-circuit.js and live-logic.js. figure holds the drawing; box is the figure's source region
 // in page points. targets: what can be selected ({ key, box, label });
 // about(key): its read-out and marks ({ text, marks }); summary and items: the
-// full list in words; hint and legend: the notes under the drawing.
-export function enlivenDrawing(figure, box, { targets, about, hint, legend, summary, items }) {
+// full list in words, or data: a node in its place; hint and legend: the notes
+// under the drawing. flip(key): true when the target is a switch it has turned,
+// pressed(key) its state; the marks then always show, about(null) with none chosen.
+export function enlivenDrawing(figure, box, { targets, about, hint = "", legend, summary, items = [], data = null, flip = null, pressed = () => null }) {
   const svg = figure.querySelector("svg"), artwork = svg?.querySelector(":scope > image");
   if (!artwork) return false;
   // The compositor's origin can lie outside the region when a label does.
@@ -67,9 +69,12 @@ export function enlivenDrawing(figure, box, { targets, about, hint, legend, summ
   let chosen = null;
   const buttons = new Map(), layer = shape("g", { transform: move });
   const choose = key => {
-    chosen = key === chosen ? null : key;
-    for (const [name, target] of buttons) target.setAttribute("aria-pressed", String(name === chosen));
-    const found = chosen && about(chosen);
+    if (!flip?.(key)) chosen = key === chosen ? null : key;
+    show();
+  };
+  const show = () => {
+    for (const [name, target] of buttons) target.setAttribute("aria-pressed", String(pressed(name) ?? name === chosen));
+    const found = (chosen || flip) && about(chosen);
     marks.replaceChildren(...(found ? found.marks : []));
     readout.textContent = found ? found.text : hint;
   };
@@ -89,12 +94,13 @@ export function enlivenDrawing(figure, box, { targets, about, hint, legend, summ
   svg.append(layer);
 
   const details = html("details", "live-data"), all = html("ul", "");
-  details.append(html("summary", "", summary), all);
+  details.append(html("summary", "", summary), data ?? all);
   for (const item of items) all.append(html("li", "", item));
   const panel = html("div", "live-flow-panel");
   panel.append(readout, html("p", "live-flow-key muted", legend), details);
   figure.append(panel);
   figure.classList.add("live-flow");
+  if (flip) show();
   return true;
 }
 

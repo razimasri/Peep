@@ -110,6 +110,21 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "circuit", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some symbols, wires or labels in this circuit were not read; look at the picture or the original." });
     }
+    // Logic gates and the nets that join them; names are the printed labels.
+    const logic = native(block, "netlist.logic");
+    if (logic) {
+      const { gates = [], inputs = [], outputs = [], unrepresented: missing } = logic.value;
+      const named = (entry) => {
+        const label = logic.links.filter(link => link.element_key === entry.key && link.role === "label")
+          .map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ");
+        return { ...entry, ...(label ? { label } : {}) };
+      };
+      const nets = [...new Set(gates.flatMap(gate => [...gate.inputs, gate.output]))].filter(Boolean).map(key => named({ key })).filter(net => net.label);
+      item.logic = { gates: gates.map(named), inputs, outputs, ...(nets.length ? { nets } : {}), completeness: logic.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "logic", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some gates, wires or labels in this logic circuit were not read; look at the picture or the original." });
+    }
     // A blank number line is an answer space on the figure itself.
     const response = native(block, "response");
     if (response) item.response = { form: response.value.form, ...(response.value.expects ? { expects: response.value.expects } : {}) };

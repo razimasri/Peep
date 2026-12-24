@@ -98,6 +98,17 @@
 .native-circuit .battery-dashes { stroke-dasharray: 3.5; }
 .native-circuit :is(.arrowhead, .junction, .resistance-wire) { fill: var(--paper-ink); }
 
+/* Logic circuits, as pictures too: logic.js copies these rules. */
+.native-logic :is(.wire, .gate, .frame) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+  stroke-linejoin: miter;
+}
+.native-logic .gate { fill: var(--paper-background); }
+.native-logic .frame { stroke-width: calc(.5px * var(--paper-stroke-scale)); }
+.native-logic .junction { fill: var(--paper-ink); }
+
 /* Tables are rebuilt as HTML (question-layout.js nativeTable) and styled by the
    sheet as charts are: ink, font, rule weight and spacing, never the cells,
    their order or their spans. Text follows the sheet's text size relative to
@@ -167,6 +178,14 @@
 .live-flow .live-circuit-side-2 { stroke-dasharray: 5 3; }
 .live-flow .live-circuit-side-3 { stroke-dasharray: 0 4; stroke-linecap: round; }
 .live-flow .live-circuit-side-4 { stroke-dasharray: 9 3 2 3; }
+/* Live logic circuits (live-logic.js): wires carrying 1 are thick, and every
+   value is printed, so colour is not the only cue. */
+.live-flow .live-logic-on { fill: none; stroke: var(--orange); stroke-width: 2.5; }
+.live-flow .live-logic-value { fill: var(--paper-ink); stroke: var(--paper-background); stroke-width: 2; paint-order: stroke; font: 600 8px var(--font); }
+.live-logic-tables { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: center; max-width: 100%; overflow-x: auto; }
+.live-logic-tables table { border-collapse: collapse; }
+.live-logic-tables :is(th, td) { padding: .1rem .6rem; border: 1px solid currentColor; text-align: center; }
+.live-logic-tables .live-logic-now { outline: 2px solid var(--orange); font-weight: 600; }
 .live-flow .live-flow-head { fill: var(--orange); stroke: var(--orange); }
 .live-flow-panel { max-width: 40rem; margin-inline: auto; font-size: .85rem; }
 .live-flow-panel p { margin: .3rem 0 0; text-align: center; }

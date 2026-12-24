@@ -146,6 +146,18 @@ Next: that review. Open: other coils and transformers drawn with curved windings
 (0625_m25_qp_32) or cut off by the figure's box (0625_w24_qp_32), "G" rings, two circuits in one figure, the stepped sign in a motor
 (0625_s25_qp_32), partial circuits in Native.
 
+**Logic gates (2026-12-24, `logic_reading` 1).** Read as `netlist.logic`
+([as implemented](../schema/native-formats.md#52-formats-in-detail)), drawn in Native
+(`webui/native/logic.js`) and worked in Live (`webui/native/live-logic.js`). 68 recent
+papers (0478 from 2022 to 2025, 9618 Papers 1 and 3 of 2025): 22 figures with
+gates, 21 complete. 98 older ones (0478 from 2015, 9618 from 2021): 44, 43
+complete. Gates in older 0625 papers are read too; no complete reading turned up in
+the 105 papers used for circuits, which have none. Truth tables worked out from the
+readings were compared with the mark schemes: 23 figures match the printed table, two
+more match on inspection, none differ, and the rest have no table there. Not opened
+in a browser. Open: one figure printed as five clipped copies (0478_s23_qp_22 p2),
+linking a printed truth table or expression to its circuit, rectangular gates.
+
 ## N3: Tables
 
 > Read AGENTS.md and N3 in roadmap/native.md. Trace one partial table from

@@ -18,6 +18,8 @@ import { chartObject, chartObjects, chartTitles, drawableChart, readSomething, r
 import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
 import { circuitObject, circuitPicture } from "./native/circuit.js";
 import { enlivenCircuit, liveCircuitObject } from "./native/live-circuit.js";
+import { logicObject, logicPicture } from "./native/logic.js";
+import { enlivenLogic, liveLogicObject } from "./native/live-logic.js";
 import { enlivenFlowGraph, liveFlowGraphObject } from "./native/live-flow-graph.js";
 import { nativeRejected, nativeTypeTags, nativeVerdictPhrase } from "./native/type-tag.js";
 import { serialiseQuestion } from "./question-serialise.js";
@@ -111,12 +113,12 @@ async function renderReview() {
     box.append(list);
     return box;
   };
-  const circuits = queue.charts.filter(entry => entry.kind.split(",").includes("circuit"));
-  const charts = queue.charts.filter(entry => entry.kind !== "circuit");
+  const circuits = queue.charts.filter(entry => /\b(?:circuit|logic)\b/.test(entry.kind));
+  const charts = queue.charts.filter(entry => entry.kind.split(",").some(kind => !["circuit", "logic"].includes(kind)));
   count.textContent = `${queue.charts.length} to judge`;
   lists.replaceChildren(
     section("Charts to judge", "Complete chart readings on the revision each question shows, not yet checked or flagged. Cambridge IGCSE and IB DP first, newest first.", charts, e => e.kind),
-    section("Circuits to judge", "Complete circuit readings, in the same order. Compare the symbols, wires and values with Paper.", circuits, () => ""),
+    section("Circuits to judge", "Complete electrical and logic circuit readings, in the same order. Compare the symbols, wires and values with Paper.", circuits, e => /\blogic\b/.test(e.kind) ? "logic gates" : ""),
     section("Flagged", "Open problem reports, newest first.", queue.flagged, e => e.note),
     section("Checked", "Standing checks: Native matched Paper on the checked revision.", queue.checked, e => e.created));
 }
@@ -1037,8 +1039,10 @@ function appendNativeChart(block, parent, blocks) {
 // The drawing of a complete flow graph or circuit: its object, and its picture
 // for the current sheet; or null.
 function nativeDrawing(block) {
-  const flow = flowGraphObject(block), object = flow ?? circuitObject(block);
-  return object && { object, flow: Boolean(flow), picture: () => (flow ? flowGraphPicture : circuitPicture)(object, block.regions[0].box) };
+  const flow = flowGraphObject(block), logic = flow ? null : logicObject(block), object = flow ?? logic ?? circuitObject(block);
+  const [picture, live, enliven] = flow ? [flowGraphPicture, liveFlowGraphObject, enlivenFlowGraph]
+    : logic ? [logicPicture, liveLogicObject, enlivenLogic] : [circuitPicture, liveCircuitObject, enlivenCircuit];
+  return object && { object, flow: Boolean(flow), picture: () => picture(object, block.regions[0].box), enliven: () => live(block) && enliven };
 }
 // Text a flow graph or circuit links but its figure does not own (text inside a
 // box or a meter that layout left as question text): Native draws it in place.
@@ -1067,14 +1071,14 @@ function appendNativeDrawing(block, parent, context, sequence) {
     drawing.classList.add("native-flow-drawing");
   }
   if (artwork) nativeRedraws.push(() => artwork.setAttribute("href", drawn.picture()));
-  const enliven = drawn.flow ? liveFlowGraphObject(block) && enlivenFlowGraph : liveCircuitObject(block) && enlivenCircuit;
-  if (nativeView === "live" && enliven) enliven(parent.lastElementChild, object, block.regions[0].box, id => {
+  const enliven = nativeView === "live" && drawn.enliven();
+  if (enliven) enliven(parent.lastElementChild, object, block.regions[0].box, id => {
     const label = context.blocks.get(id);
     return label?.printed ?? (label?.runs ?? []).map(run => run.text ?? run.latex ?? "").join("");
   });
   return true;
 }
-const hasViews = block => Boolean(block.table || block.asset || chartObject(block) || flowGraphObject(block) || circuitObject(block) ||
+const hasViews = block => Boolean(block.table || block.asset || chartObject(block) || nativeDrawing(block) ||
   ["figure", "graph", "table"].includes(block.kind));
 function hasPaperAndNative(parts) {
   return (parts ?? []).some(part => (part.blocks ?? []).some(hasViews) ||
@@ -1159,7 +1163,7 @@ $("print-partial-paper").onclick = () => { $("print-partial-dialog").close(); se
 // with the drawing Native would show (Live replaces that drawing).
 const liveChart = block => chartObjects(block).some(object => object.value?.kind !== "number_line" && !object.value?.measurable &&
   (drawableChart(object) || readSomething(object)));
-const liveFigure = block => liveChart(block) || Boolean(liveFlowGraphObject(block) ?? liveCircuitObject(block));
+const liveFigure = block => liveChart(block) || Boolean(liveFlowGraphObject(block) ?? liveCircuitObject(block) ?? liveLogicObject(block));
 function hasLiveFigure(parts) {
   return (parts ?? []).some(part => (part.blocks ?? []).some(liveFigure) ||
     (part.choices ?? []).some(choice => (choice.blocks ?? []).some(liveFigure)) || hasLiveFigure(part.parts));
@@ -1173,7 +1177,7 @@ function renderViewSwitch(detail) {
     const choice = button(name, () => setNativeView(value));
     // Without a chart or flow graph to build, Live shows as Native.
     choice.setAttribute("aria-pressed", String(nativeView === value || (value === "native" && nativeView === "live" && !live)));
-    if (value === "live") choice.title = "Charts as working charts: hover or use the arrow keys to read values. Flowcharts and food webs: select a box or name to follow its arrows. Circuits: select a component to follow its wires. Other figures as in Native.";
+    if (value === "live") choice.title = "Charts as working charts: hover or use the arrow keys to read values. Flowcharts and food webs: select a box or name to follow its arrows. Circuits: select a component to follow its wires. Logic circuits: switch the inputs between 0 and 1. Other figures as in Native.";
     return choice;
   }));
   // The sheet changes only Native drawings, so it is offered in Native and Live.

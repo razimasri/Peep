@@ -234,7 +234,9 @@ write the expression for a circuit; simplify (redraw with fewer gates);
 match gate names or functions to symbols.
 Meaning to keep: gates (type, inputs, output) and their connections; the truth
 table as a table linked to the circuit's inputs and outputs.
-Status: format named (native-formats.md §5.1 rank 8). No reader.
+Status: read as `netlist.logic` in written and MCQ figures (`logic_reading`,
+native-formats.md §5.2), learned from 0478 and 9618; complete circuits are drawn in
+Native and work in Live. A printed truth table is not yet linked to its circuit.
 
 ### Charts, graphs and number lines
 Kind: format
