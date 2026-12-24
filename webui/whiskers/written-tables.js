@@ -272,8 +272,13 @@ function decodedCellText(cell, inside) {
       row.lines.push(line);
     else rows.push({ middle, height: line.bbox[3] - line.bbox[1], lines: [line] });
   }
+  // Digits set as lines of their own, each against the last (the 3 and the
+  // 5 of "30 < t ⩽ 35"), are one number.
+  const tight = (a, b) => /\d$/.test(normalize(a)) && /^\d/.test(normalize(b)) &&
+    Math.abs(b.bbox[0] - a.bbox[2]) < 0.1 * Math.max(...a.spans.map((span) => span.size), 0);
   return rows
-    .map((row) => row.lines.sort((a, b) => a.bbox[0] - b.bbox[0]).map(normalize).join(" "))
+    .map((row) => row.lines.sort((a, b) => a.bbox[0] - b.bbox[0])
+      .map((line, k, all) => (k && !tight(all[k - 1], line) ? " " : "") + normalize(line)).join(""))
     .join("\n");
 }
 // A heading holding a built fraction beside its unit (1 over a bar over I,
