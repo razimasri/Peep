@@ -792,7 +792,7 @@ function proseJoin(texts) {
       // A degree sign set as its own piece stands against its number.
       // A comma or full stop that goes on with prose stands against the
       // word before it ("x > a" then ", and that …").
-      tight = (/\d$/.test(a) && /^°/.test(b)) || (numeric(a) && /^[,.)\]]/.test(b)) || (/[\p{L}\d)]$/u.test(a) && /^[,.;](?:\s|$)/.test(b)) || (numeric(b) && (/[([]$/.test(a) ||
+      tight = (/\d$/.test(a) && /^°/.test(b)) || (numeric(a) && /^[,.)\]]/.test(b)) || (/[\p{L}\p{N})]$/u.test(a) && /^[,.;](?:\s|$)/.test(b)) || (numeric(b) && (/[([]$/.test(a) ||
         (/^[+\-−–]$/.test(a) && /^\d/.test(b) && /[([,]$/.test(texts[i - 2]?.trim() ?? ""))));
     return out + (tight ? "" : " ") + text;
   }, "");
@@ -876,8 +876,10 @@ function withScripts(row, pieces, base, thin = []) {
     // A script set over or under the last one joined (a case fraction's
     // parts, each a line of its own) has the same host.
     // So has one set under a small raised glyph that ends its host's line
-    // (the 2 of "cot ½x" under the 1 of "3 sin x cot 1").
+    // (the 2 of "cot ½x" under the 1 of "3 sin x cot 1"), in a row that
+    // holds a built part: the text route reads a sentence's case fractions.
     const ended = (p) => {
+      if (!row.some((q) => q.latex)) return null;
       const last = p.glyphs.filter((g) => g.c.trim()).at(-1);
       return last && last.size < 0.85 * em && base.origin[1] - last.origin[1] >= 0.12 * em && script.base.origin[1] > last.origin[1] ? last.bbox : null;
     };
@@ -932,9 +934,10 @@ function runs(id, line, glyphs, base) {
     const ratio = g.size / part.lead.size,
       step = Math.abs(g.origin[1] - part.lead.origin[1]) / Math.max(g.size, part.lead.size);
     const similar = ratio >= 0.85 && ratio <= 1 / 0.85;
-    // A line that opens with a script of the line before it (the n of Sₙ
-    // in "n =") is parted after the script.
-    const opens = parts.length === 1 && ratio > 1 / 0.85 && step >= 0.12 && step <= 0.9 &&
+    // A line that opens with a subscript of the line before it (the n of Sₙ
+    // in "n =") is parted after the script. (Not a charge, "2– + 4H+": a
+    // reaction's line is the chemistry route's whole.)
+    const opens = parts.length === 1 && ratio > 1 / 0.85 && step >= 0.12 && step <= 0.9 && part.lead.origin[1] > g.origin[1] &&
       part.glyphs.every((h) => !h.c.trim() || (h.size < 0.85 * g.size && Math.abs(h.origin[1] - part.lead.origin[1]) < 0.01));
     if (ratio >= 1.8 || ratio <= 1 / 1.8 || (similar && step >= 0.4) || g.c === "∫" || part.lead.c === "∫" || opens)
       parts.push({ lead: g, glyphs: [g] });
