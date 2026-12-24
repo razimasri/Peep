@@ -220,6 +220,20 @@ function requireSchema(db, SQL, schema) {
   }
 }
 
+// The same upkeep for a host that records a source without extracting it
+// (library-worker.js catalogueSource), skipped the same way: once it changed
+// nothing, not again while the library and both sets of definitions stay the same.
+let upkept;
+export function upkeepSchema(db, reference, indexes = false) {
+  const state = JSON.stringify([indexes, definitions(reference), definitions(db),
+    rows(db, "SELECT sha256 FROM local_file ORDER BY id LIMIT 1")[0]?.sha256 ?? null]);
+  if (state === upkept) return;
+  const changes = totalChanges(db);
+  addMissingTables(db, reference);
+  if (indexes) syncIndexes(db, reference);
+  upkept = totalChanges(db) === changes ? state : undefined;
+}
+
 function registerFile(db, row) {
   const existing = rows(db, "SELECT * FROM local_file WHERE sha256=?", [
     row.sha256,
