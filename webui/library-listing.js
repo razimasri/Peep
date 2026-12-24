@@ -25,6 +25,28 @@ function current(db) {
   } catch { return false; }
 }
 
+const lastDelta = db => rows(db, "SELECT id, value FROM library_listing WHERE part='delta' ORDER BY id DESC LIMIT 1")[0];
+
+// A place in the list's record of saves, for changedDocuments; null when the
+// list does not account for every save.
+export function listingMark(db) {
+  if (!current(db)) return null;
+  const [id, value] = lastDelta(db) ?? [];
+  return { counter: db.changeCounter(), id, value };
+}
+
+// The documents saved since a mark, or null when that cannot be known: a
+// writer that did not keep the list, or the list was stored again, which
+// removes the marked addition.
+export function changedDocuments(db, mark) {
+  if (!mark || !current(db)) return null;
+  if (db.changeCounter() === mark.counter) return [];
+  if (mark.id == null ||
+      rows(db, "SELECT value FROM library_listing WHERE id=? AND part='delta'", [mark.id])[0]?.[0] !== mark.value) return null;
+  return [...new Set(rows(db, "SELECT value FROM library_listing WHERE part='delta' AND id>? ORDER BY id", [mark.id])
+    .flatMap(([value]) => JSON.parse(value).scope.documents))];
+}
+
 // Inside the transaction that ends a save: its commit advances the counter once.
 function stamp(db) {
   db.run("INSERT OR REPLACE INTO library_listing (id, part, value) VALUES (?, 'state', ?)",
