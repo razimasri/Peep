@@ -808,8 +808,11 @@ export function readBand(band, size) {
 // be one path), as [x0, y0, x1, y1] in reading coordinates.
 export function drawnRules(path) {
   const box = path.visibleBox ?? path.bbox;
-  if (!box || box[3] - box[1] > 1.5 || box[2] - box[0] <= 2) return [];
-  if (!path.segments?.length || path.segments.some(([op]) => !"MLZ".includes(op)) || path.segments.filter(([op]) => op === "M").length < 2) return [box];
+  if (!box || box[2] - box[0] <= 2) return [];
+  const several = path.segments?.length && !path.segments.some(([op]) => !"MLZ".includes(op)) && path.segments.filter(([op]) => op === "M").length >= 2;
+  // (One path may draw the rules of several levels, a mean's bar and two fractions' bars: each of its level strokes is a rule.)
+  if (box[3] - box[1] > 1.5 && !(several && path.paint === "stroke")) return [];
+  if (!several) return [box];
   const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0], parts = [];
   for (const [op, x, y] of path.segments) {
     if (op === "Z") continue;
@@ -819,6 +822,7 @@ export function drawnRules(path) {
   const boxes = parts.filter((points) => points.length > 1).map((points) => [Math.min(...points.map(([px]) => px)), Math.min(...points.map(([, py]) => py)),
     Math.max(...points.map(([px]) => px)), Math.max(...points.map(([, py]) => py))]);
   // Strokes that leave the path's box are not in reading coordinates as read here: keep the box.
+  if (box[3] - box[1] > 1.5) return boxes.length && boxes.every((part) => part[3] - part[1] <= 0.5 && part[0] >= box[0] - 1 && part[2] <= box[2] + 1 && part[1] >= box[1] - 1 && part[3] <= box[3] + 1) ? boxes.filter((part) => part[2] - part[0] > 2) : [];
   return boxes.length && boxes.every((part) => part[0] >= box[0] - 1 && part[2] <= box[2] + 1 && part[1] >= box[1] - 1 && part[3] <= box[3] + 1) ? boxes.filter((part) => part[2] - part[0] > 2) : [box];
 }
 
