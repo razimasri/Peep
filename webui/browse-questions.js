@@ -374,7 +374,7 @@ function readQuestions(database, { identities, originals, paperOriginals, tables
   const activeRevisions = new Set([...questions.values()].map(({ revision }) => revision));
   // Read only the shown revisions, not every revision ever saved.
   const shown = JSON.stringify([...activeRevisions].filter(id => id != null));
-  const textByRevision = page ? new Map() : readQuestionText(database, tables, shown);
+  const textByRevision = page ? new Map() : readQuestionText(database, tables, shown, Boolean(papers));
   mark("text and content");
   starting("parts and marks");
   const parts = new Map();
@@ -442,16 +442,23 @@ function readQuestions(database, { identities, originals, paperOriginals, tables
   return questions;
 }
 
-function readQuestionText(database, tables, shown) {
+function readQuestionText(database, tables, shown, scoped) {
   // Content facts ride on the same walk of block_part, so content_block rows
   // (and their large payloads) are never read: a captured figure is a block
   // with an asset (block_asset index), notation is content_math by block, read
   // by its canonical marker (native/formats.js), a chart is its native object.
+  // For the whole library the figures and charts are each one set, read once.
+  // For a few changed papers those sets would still be read whole (hundreds
+  // of pieces of a large library), so each block is looked up by itself.
   const indexes = new Set(rows(database, "SELECT name FROM sqlite_schema WHERE type='index'").map(([name]) => name));
-  const figure = indexes.has("block_asset") ? "b.id IN (SELECT id FROM content_block WHERE asset_file_id IS NOT NULL)" : "0";
+  const figure = !indexes.has("block_asset") ? "0"
+    : scoped ? "EXISTS (SELECT 1 FROM content_block f WHERE f.id = b.id AND f.asset_file_id IS NOT NULL)"
+    : "b.id IN (SELECT id FROM content_block WHERE asset_file_id IS NOT NULL)";
   const notation = tables.has("content_math") ? String.raw`(SELECT sum(DISTINCT CASE substr(ltrim(m.latex), 1, 4)
       WHEN '\ce{' THEN 2 WHEN '\pu{' THEN 0 ELSE 1 END) FROM content_math m WHERE m.block_id = b.id)` : "0";
-  const chart = tables.has("native_object") ? "b.id IN (SELECT block_id FROM native_object WHERE format = 'chart')" : "0";
+  const chart = !tables.has("native_object") ? "0"
+    : scoped && indexes.has("native_object_block") ? "EXISTS (SELECT 1 FROM native_object n WHERE n.block_id = b.id AND n.format = 'chart')"
+    : "b.id IN (SELECT block_id FROM native_object WHERE format = 'chart')";
   const textByRevision = new Map();
   for (const [revision, text, hasFigure, maths, chemistry, hasChart] of rows(database, `
     SELECT revision_id, group_concat(plain_text, ' '), max(figure), max(notation & 1), max(notation & 2), max(chart) FROM (
