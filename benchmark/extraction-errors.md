@@ -10640,3 +10640,88 @@ Only explicit human review approves a snapshot.
   - Dev, 27 of 320 papers change (8 of the 80 unseen), none for the
     worse. Fragments inside another line's band: 214 to 177.
   - Second opinion on the 8 changed unseen papers: 21 flags to 14, none new.
+
+### Fractions refused by a neighbour, a gap or one digit; exponents that hold a fraction; tables' fractions and signs (written_layout 89)
+
+- **Status:** fixed, awaiting review (branch `night-r9c`).
+- **Component:** written_layout (written-display.js fraction, displayRows,
+  reach, expression, cases, runs; written-tables.js placeTables, mixedSizes).
+- **Examples:** 0580 w25 Paper 43 p8, silently "$5x-2$" / "$10-x$" / "$y+11$" / "3";
+  0606 w24 Paper 12 p2 and s25 Paper 23 p8, the second number of a point in
+  pieces; 9701 s23 Paper 53 p1, K_pc as three lines; 9702 m20 Paper 52 p1
+  "$E=\alpha BNx$" / "√" and p4 "$e$" / "–" / "($\frac{t}{RC}$)"; 9702 s25 Paper 38
+  p5 "$g$ = _πai²."; 9702 m19 Paper 42 p7 "Aρg" / "a = –  M x"; 9709 s19 Paper 71
+  p6 and s23 Paper 61 p4, 9231 s25 Paper 44 p5, functions by cases in
+  pieces; 9231 s20 Paper 33 p11 and w20 Paper 32 p1 "√⁴ga" / "3" (labels);
+  0606 w25 Paper 13 p3 cells "π\n6"; 0607 s25 Paper 51 p2, s24 Papers 53/61
+  and m23 Paper 52, cells "2 # 3".
+- **Cause:** a fraction's part was measured with the spaces after it, and
+  one alone on its row needed two glyphs in both parts; a numeric fraction
+  counted as maths only beside a sign or an italic letter; the bracket a
+  formula gave back to the prose was written only after the last formula;
+  a row was reached over 0.8 em at most, and "K_pc =" stands 1.2 em off its
+  ratio; a concentration's brackets took no state in round brackets; three
+  letters were a word whatever their case; tall brackets carried no text;
+  a table cell counted as Latin only with an ASCII letter, and a × set a
+  sixth smaller made the cell one of mixed sizes, which kept the
+  detector's undecoded "#".
+- **Rule:** see the versions.js comments for written_layout 89 and glyphs 33
+  (four bracket outlines, awaiting the owner's confirmation). An exponent
+  that holds a fraction is read only when every glyph of it is script-sized,
+  its base is in no other term and its brackets balance; a root's label is
+  left alone when the ink under its bar runs on into another piece.
+- **Now:** "$\frac{5x-2}{3}$"; "($\frac{\pi}{9}$, $\frac{1}{2}$). The curve has a period of
+  $\frac{2\pi}{3}$."; "$E=\alpha BNx\sqrt{\frac{k}{m}}$"; "$I=\frac{E}{R}e^{-(\frac{t}{RC})}$";
+  "$a=-(\frac{A\rho g}{M})x$"; cells "$\frac{\pi}{6}$" and "2 × 3".
+- **Open:** 9231 s20 Paper 33 p11: with its label read, the velocity arrow
+  under it is 3 pt of ink alone and falls under the 8 pt least height of a
+  figure (written-artwork.js), so it is no longer shown.
+
+### Exponents in blocks beside their base; scripts lost to a glyph or control character that prints nothing (written_notation 72, page_text 37)
+
+- **Status:** fixed, awaiting review (branch `night-r9c`).
+- **Component:** written_notation (written-math.js caseFractions, inkPlaces,
+  inlineRows, looseFragments, rowQuantities; scripts.js); page_text
+  (page-text.js singleSpaces).
+- **Examples:** 0580 w21 Paper 31 p2 "-$\frac{1}{2}$" / "16"; 0580 w19 Paper 22 p8;
+  9231 s19 Paper 12 p9 "$x = y$" / "1" / "3 to show"; 9709 s22 Paper 13 p11;
+  9231 w25 Paper 14 p10 "M⁻1"; 9231 s21 Paper 23 p7 "kxe⁻x"; 0606 s24 Paper 13
+  p5 "e²y"; 9231 w22 Paper 32 p5 and 9709 w25 Paper 42 p4 "$\pu{m s1}$" with a
+  loose "⁻"; 9709 w20 Paper 32 p10, tan⁻¹ and its brackets in five lines;
+  9701 w20 Paper 51 p2 "20 cm3", "Fe2+" on the lines "step 2" and "step 3";
+  9702 s23 Paper 52 p7 "10 ⁻²³".
+- **Cause:** a fraction already read was offered as no exponent when it was
+  a block of its own or its base ended a formula; an unmapped glyph over a
+  digit made the digit half of a stack; a row joined from interleaved lines
+  no longer matched its glyphs in order; a sign alone was no piece; tall
+  brackets were told by their box, which an extension font leaves at one em;
+  InDesign's "indent to here" (U+0007, no width) is in the line but not in
+  the text, so no script of the line was placed; only digits, not signs,
+  took back the thin space before a power.
+- **Rule:** see the versions.js comments for written_notation 72 and
+  page_text 37. A bracket with a letter or digit beside it on its own
+  baseline is an ordinary one and stays in that row.
+- **Now:** "$16^{-\frac{1}{2}}$"; "$x = y^{\frac{1}{3}}$"; "M⁻¹"; "$y=kx\mathrm{e}^{-x}$";
+  "$v$ m s⁻¹"; "tan⁻¹($\frac{4}{3}$) = tan⁻¹($\frac{1}{7}$) + $\frac{1}{4}\pi$."; "$\pu{20 cm3}$", "$\ce{Fe^{2+}}$".
+
+### Round of 2026-12-25 (branch `night-r9c`): runs for the two entries above
+
+- **Checked:** the changed lines against the baseline, the doubtful ones
+  against their rendered page. Runs r9c-4 / held-r9c-4 / dev-r9c-4 against
+  int-9b / held-int9b / dev-r9c-base (main 0a4e7a1).
+  - Corpus, 6 of 77 papers change. Golden: 627/627. 9231 w13 Paper 12 p3 and
+    s19 Paper 21 p21 stay in pieces, in another order.
+  - Held-out, 3 of 48 papers change, for the better. The three French IB
+    papers fail as before.
+  - Dev, 64 of 400 papers change (21 of the 80 of the last blind sample,
+    which this round was fitted to), and cells in five papers. Fragments
+    inside another line's band: 227 to 193.
+  - Mark schemes: 30 (the third check's sample), none changes.
+  - Second opinion on 19 of the 20 faulty papers of the blind sample
+    (the twentieth's output is unchanged): 74 flags to 62; the five new
+    ones are the reader's or its crop's.
+  - Still open from the sample: 9702 m20 Paper 52 p6, the axis title prints a
+    capital I in "In (I / μA)"; 9231 s19 Paper 12 p22, a sentence of the OR
+    alternative under EITHER, and p2 a fraction with case fractions in its
+    numerator ("4 sin(n −¹) sin 1"); 0580 s19 Paper 33 p1, two list values on
+    one line; 9709 m22 Paper 12 p6, "for x ∈ ℝ" before its function.
