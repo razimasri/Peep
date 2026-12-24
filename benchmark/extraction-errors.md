@@ -10468,3 +10468,103 @@ Only explicit human review approves a snapshot.
   words inside maths (9709_w22_ms_52 4(a)); mixed notations in one cell;
   the figure flag of 0607_s25_ms_11 6; the remaining declined bands, each
   with its own cause (a full-size glyph off the line, unknown glyphs).
+
+### Unread ink that refused a row: tall brackets, bracket halves, drawn modulus signs, limits, a fraction part's script (written_layout 87)
+
+- **Status:** fixed, awaiting review (branch `night-r9a`).
+- **Category and first failing stage:** display reconstruction
+  (written-display.js `fraction`, `straddling`, `withScripts`, `integral`,
+  `displayRows`). The unread-ink veto, or a part no rule could place, left
+  formulas in pieces ("Find the value of p" / "( )." / "½"); one reading
+  was silently wrong ("$(x^{2}-4)(x-2)=k$" for |(x² − 4)(x − 2)| = k).
+- **Examples:** Cambridge 0606 w20 Paper 21 Q7(a), PDF p7 (p(½)); 0606 s23
+  Paper 11 Q2(a), PDF p4 (p″(½) = 32); 0580 m25 Paper 22 Q23, PDF p20
+  ((x²/4)^{3/2}; 16^x × (½)^x = 4^{x+3}); 9702 s22 Paper 33 Q1, PDF p4
+  and p6 ((V₂/V₁)d); 9702 s21 Paper 41 Q3(b), PDF p8 (a = −(2k/m)x, the
+  brackets in halves); 0606 s21 Paper 13 Q9(b), (c), PDF p11 (modulus
+  bars); 9709 s25 Paper 32 Q10(b), PDF p16 (∫ from 0 to 0.5, a sign of
+  the text's size); 9231 w25 Paper 23 Q3, PDF p6 ((1 + x²)ⁿ under an
+  integral); 0607 s25 Paper 62 Q8(b), PDF p11 (the quadratic formula);
+  9709 s20 Paper 22, PDF p5 (a coordinate pair).
+- **Rule:** see the versions.js comment for written_layout 87: brackets
+  around a fraction's bar are the row's, however they are set; a prime
+  opening a line belongs to the letter before it; the heights allowed for
+  a power or a fraction exponent on a tall or enlarged closing bracket; a
+  drawn modulus sign merged into a line is in the row by its glyph; an
+  integral sign takes its height from its limits when its box is a
+  letter's; glyphs of a fraction's part are ordered by position when a
+  script line stands inside another line's run; ± is an operator; a
+  formula hands an unpaired leading or closing bracket back to the
+  sentence.
+- **Now:** "Find the value of $p(\frac{1}{2})$."; "Given that
+  $p''(\frac{1}{2})=32$, show that $a=6$."; "Simplify
+  $(\frac{x^{2}}{4})^{\frac{3}{2}}$."; "$a=-(\frac{2k}{m})x$"; "… for
+  which $|(x^{2}-4)(x-2)|=k$ has exactly 4 different solutions."; "Find
+  the exact value of $\int_{0}^{0.5}x\tan ^{-1}(2x)\,dx$."; "… is
+  $x=\frac{-b\pm \sqrt{b^{2}-4ac}}{2a}$."
+- **Open:** 9231 w20 Paper 21 and 23 Q1(b), PDF p2 (∫ from 0 to ⅕ of
+  e^{−x²}: the display route does not nest a script's script); 9709 w24
+  Paper 21 Q3(b), PDF p5 (the integrand's dx is not told from a word);
+  0606 s23 Paper 11 Q6(b), PDF p11; 9231 w25 Paper 23 Q8, PDF p16; 9231
+  s21 Paper 42 Q3, PDF p6 (piecewise cases); 0606 w20 Paper 21 Q11(b),
+  PDF p13; 0606 w20 Paper 23 Q5, PDF p6; 9231 s19 Paper 22 Q11, PDF p22;
+  0606 m24 Paper 22 Q10(a), PDF p14; 9231 s25 Paper 12 Q5(b), PDF p10.
+  In 9702 s22 Paper 33 the prose after the formula now reads "d ²" where
+  it had "d²".
+
+### A printed root sign with its index in its line; a tall sign that maps to no character (page_text 36)
+
+- **Status:** fixed, awaiting review (branch `night-r9a`).
+- **Category and first failing stage:** evidence (radicals.js
+  `printedSigns`). "Show that q =" / "₃√" / "$2+18\ln 3-q$" lost the
+  root; "$a$ = −" / "�" / "$\frac{5}{2-a}.$" read a fraction without
+  its root.
+- **Examples:** Cambridge 9709 w23 Paper 21 and 23 Q7(b), PDF p11; 9709
+  w20 Paper 22 Q7(b), PDF p12.
+- **Rule:** a small 3 or 4 in the sign's line, over its crook, makes the
+  sign ∛ or ∜ and leaves the line. A glyph that maps to no character,
+  alone on its line, with a thin rule running right from its top, is a
+  root sign over what stands under the rule (`radicandOf`, with one-pixel
+  images as fraction bars).
+- **Now:** "Show that $q=\sqrt[3]{2+18\ln 3-q}$.";
+  "$a=-\sqrt{\frac{5}{2-a}}.$"
+- **Open:** 9709 w19 Paper 23 Q5(i), PDF p6 (a cube root over a bracket
+  with no rule) and Q4(iii), PDF p5 (p(e^{√y})).
+
+### A lone raised sign before a loose exponent fraction; a case's number in a fraction; bars over letters (written_notation 70)
+
+- **Status:** fixed, awaiting review (branch `night-r9a`); the mean-bar
+  part is not verified on a page.
+- **Category and first failing stage:** inline rows (written-math.js
+  `looseFragments`, `stackedNumericFractions`, `meanBars`).
+- **Examples:** Cambridge 9709 s25 Paper 32 Q2(a), PDF p4
+  ("$(6-x)(1-2x)^{-}$" with "3" and "2" loose); 9231 s21 Paper 42 Q3, PDF
+  p6 ("$\frac{01}{81}$": the 0 of the case above read into ¹⁄₈₁).
+- **Rule:** a loose small fraction right after a "⁻" or "⁺" written
+  alone as the row's script is that sign's exponent, and the sign leaves
+  the row. A number 1.2 times the size of a small numerator and half its
+  own size or more above it is not in the fraction. A mean's bar may be a
+  path of any kind (by its box); a short level rule or image over a
+  letter of a display row that no reading took stops the row.
+- **Now:** "Expand $(6-x)(1-2x)^{-\frac{3}{2}}$ in ascending powers of
+  $x$, …"; "$\frac{1}{81}$".
+- **Open:** Σ(x − x̄)² with a drawn bar in a 2016 paper, reported from a
+  private check, has no example in the corpus, held-out or development
+  sets; the two changes above are untested against it.
+
+### Round of 2026-12-25 (branch `night-r9a`): runs for the three entries above
+
+- **Method:** the second-opinion check's flags on 80 unseen papers (main
+  7be97eb) were rendered and marked real or noise; the real ones were
+  clustered by why the row was declined and the clusters fixed by
+  frequency, reading the unread ink rather than refusing the row.
+- **Checked:** a sample of each cause against its rendered page. Runs
+  r9a-6 / held-r9a-6 / dev-r9a-6 against r9a-base / held-r9a-base /
+  dev-r9a-base (main 7be97eb); every changed line read.
+  - Corpus, 5 of 77 papers change, all for the better (0580 s25 Paper 22
+    p14 "$4^{-\frac{5}{2}}$ ."; 9231 w21 Paper 11 p13
+    "$4|4x+5|>5|4-4x^{2}|$"). Golden: 627/627.
+  - Held-out, 2 of 48 papers change, for the better. The three French IB
+    papers fail as before.
+  - Dev, 40 of 320 papers change (17 of the 80 unseen). Fragments inside
+    another line's band: 245 to 214.
