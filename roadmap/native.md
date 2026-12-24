@@ -137,7 +137,7 @@ drawn points lie on it and 99.6% of printed points are drawn, the rest mostly
 four circuits whose measuring data lacked their wires. That measure found
 heaters drawn as one ruled box, first read as resistors. Not opened in a browser,
 and no person has compared a circuit with its paper: Review now lists them under
-**Circuits to judge**.
+**Diagrams to judge**.
 Live makes their components selectable (`webui/native/live-circuit.js`), also not
 opened in a browser.
 Version 3 reads transformers with two coils on a rectangular core (two circuits
@@ -157,6 +157,13 @@ readings were compared with the mark schemes: 23 figures match the printed table
 more match on inspection, none differ, and the rest have no table there. Not opened
 in a browser. Open: one figure printed as five clipped copies (0478_s23_qp_22 p2),
 linking a printed truth table or expression to its circuit, rectangular gates.
+
+**Venn diagrams (2026-12-24, `venn_reading` 1).** Read as `venn`
+([as implemented](../schema/native-formats.md#52-formats-in-detail)), drawn in Native and
+selectable in Live. 80 recent papers (0580 of 2024 and 2025, 0606 and 0607 of 2025):
+28 diagrams, all complete. 80 older ones (0580 from 2015, 0607 from 2020): 21, all
+complete. Every printed outline point lies on the drawing within 1 pt. Not opened in
+a browser, and no person has compared the shading or contents with the paper.
 
 ## N3: Tables
 

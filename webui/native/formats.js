@@ -23,7 +23,7 @@ export const FORMATS = Object.freeze({
   symbol: { version: 1, status: "planned", content: "inline component or symbol" },
   flow_graph: { version: 1, status: "active", content: "flowcharts, food chains and webs, cycles", storage: "native_object; native_link: node_text, node_response, edge_label, edge_arrow, label by element_key" },
   tree: { version: 1, status: "planned", content: "probability tree" },
-  venn: { version: 1, status: "planned", content: "Venn diagram" },
+  venn: { version: 1, status: "active", content: "Venn diagram", storage: "native_object; native_link: label, content, response by element_key" },
   molecule: { version: 1, status: "planned", content: "molecular structure: SMILES and depiction" },
   reaction: { version: 1, status: "planned", content: "reaction scheme: reaction SMILES" },
   optics: { version: 1, status: "planned", content: "ray diagram" },

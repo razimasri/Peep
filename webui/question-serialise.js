@@ -125,6 +125,20 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "logic", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some gates, wires or labels in this logic circuit were not read; look at the picture or the original." });
     }
+    // A Venn diagram: set names, and each region's sets, printed contents and shading.
+    const venn = native(block, "venn");
+    if (venn) {
+      const { sets = [], regions = [], unrepresented: missing } = venn.value;
+      const linked = (key, role) => venn.links.filter(link => link.element_key === key && link.role === role);
+      const printed = (key, role) => linked(key, role).map(link => blocks.get(link.block_id)?.printed).filter(Boolean);
+      const name = key => printed(key, "label").join(" ") || key;
+      item.venn = { sets: sets.map(({ key }) => name(key)), regions: regions.map(region => ({ in: region.in.map(name),
+        ...(region.shaded ? { shaded: true } : {}), ...(printed(region.key, "content").length ? { content: printed(region.key, "content") } : {}),
+        ...(linked(region.key, "response").length ? { blank: true } : {}) })), completeness: venn.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "venn", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some names, contents or shading in this Venn diagram were not read; look at the picture or the original." });
+    }
     // A blank number line is an answer space on the figure itself.
     const response = native(block, "response");
     if (response) item.response = { form: response.value.form, ...(response.value.expects ? { expects: response.value.expects } : {}) };

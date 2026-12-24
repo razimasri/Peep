@@ -4,6 +4,7 @@ import { chartOfBlock, chartRows, onRows } from "./chart-axes.js";
 import { chartSeries } from "./chart-series.js";
 import { circuit } from "./circuit.js";
 import { logic } from "./logic.js";
+import { venn } from "./venn.js";
 import { flowGraph } from "./flow-graph.js";
 import { claimSplitTitles, mcqChart, mcqFlow } from "./mcq-chart.js";
 import { placeArtwork } from "./written-artwork.js";
@@ -64,6 +65,16 @@ import { coverMarks } from "./cover-marks.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
+// Figures that are neither charts nor flow graphs: Venn diagrams, logic gates
+// (netlist.logic), then electrical circuits (netlist.electric). The first
+// reader to know the drawing keeps it.
+function readDrawing(block, ...page) {
+  for (const [name, read] of [["venn", venn], ["logic", logic], ["circuit", circuit]]) {
+    const found = read(block, ...page);
+    if (found) { block[name] = found; return; }
+  }
+}
+
 export async function reconstructDocument(
   document,
   filename,
@@ -392,14 +403,8 @@ export async function reconstructDocument(
               const spaces = (part.blocks.get(number) ?? []).filter((other) => other.kind === "response_space");
               const flow = flowGraph(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
               if (flow) block.flow = flow;
-              // Logic gates (netlist.logic), then electrical circuits
-              // (netlist.electric), in figures that are neither.
-              else {
-                const gates = logic(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others);
-                const read = gates ? null : circuit(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others);
-                if (gates) block.logic = gates;
-                if (read) block.circuit = read;
-              }
+              // Other drawings, in figures that are neither.
+              else readDrawing(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
             }
           }
         }
@@ -575,15 +580,11 @@ export async function reconstructDocument(
               else if (block.kind === "figure") {
                 const flow = mcqFlow(block, number, blocks, text, drawings.paths, page.evidence.images);
                 if (flow) block.flow = flow;
-                // Logic gates (netlist.logic), then electrical circuits
-                // (netlist.electric), in figures that are neither.
+                // Other drawings, in figures that are neither.
                 else {
                   const owned = blocks.filter((other) => other.owner === block);
                   const others = blocks.filter((other) => other.kind === "text" && other.owner !== block);
-                  const gates = logic(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others);
-                  const read = gates ? null : circuit(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others);
-                  if (gates) block.logic = gates;
-                  if (read) block.circuit = read;
+                  readDrawing(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others);
                 }
               }
             }

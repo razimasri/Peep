@@ -109,6 +109,16 @@
 .native-logic .frame { stroke-width: calc(.5px * var(--paper-stroke-scale)); }
 .native-logic .junction { fill: var(--paper-ink); }
 
+/* Venn diagrams, as pictures too: venn.js copies these rules. */
+.native-venn .outline {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+}
+.native-venn .shaded { fill: var(--paper-ink); fill-opacity: .2; }
+.native-venn .space { stroke: var(--paper-ink); stroke-width: 1; stroke-dasharray: 0 3; stroke-linecap: round; }
+.native-venn .universal { fill: var(--paper-ink); font: italic 12px serif; }
+
 /* Tables are rebuilt as HTML (question-layout.js nativeTable) and styled by the
    sheet as charts are: ink, font, rule weight and spacing, never the cells,
    their order or their spans. Text follows the sheet's text size relative to
@@ -178,6 +188,8 @@
 .live-flow .live-circuit-side-2 { stroke-dasharray: 5 3; }
 .live-flow .live-circuit-side-3 { stroke-dasharray: 0 4; stroke-linecap: round; }
 .live-flow .live-circuit-side-4 { stroke-dasharray: 9 3 2 3; }
+/* Live Venn diagrams (live-venn.js). */
+.live-flow .live-venn-region { fill: var(--orange); fill-opacity: .25; stroke: var(--orange); stroke-width: 2; }
 /* Live logic circuits (live-logic.js): wires carrying 1 are thick, and every
    value is printed, so colour is not the only cue. */
 .live-flow .live-logic-on { fill: none; stroke: var(--orange); stroke-width: 2.5; }

@@ -49,8 +49,8 @@ export const html = (tag, className, text = "") => {
 export const pointList = points => points.map(([x, y]) => `${x},${y}`).join(" ");
 
 // Makes a composited Native drawing workable, in place; shared with
-// live-circuit.js and live-logic.js. figure holds the drawing; box is the figure's source region
-// in page points. targets: what can be selected ({ key, box, label });
+// live-circuit.js, live-logic.js and live-venn.js. figure holds the drawing; box is the figure's source region
+// in page points. targets: what can be selected ({ key, box or path, label });
 // about(key): its read-out and marks ({ text, marks }); summary and items: the
 // full list in words, or data: a node in its place; hint and legend: the notes
 // under the drawing. flip(key): true when the target is a switch it has turned,
@@ -78,8 +78,9 @@ export function enlivenDrawing(figure, box, { targets, about, hint = "", legend,
     marks.replaceChildren(...(found ? found.marks : []));
     readout.textContent = found ? found.text : hint;
   };
-  for (const { key, box: [x0, y0, x1, y1], label } of targets) {
-    const target = shape("rect", { class: "live-flow-node", x: x0 - 2, y: y0 - 2, width: x1 - x0 + 4, height: y1 - y0 + 4, rx: 2,
+  for (const { key, box: [x0, y0, x1, y1] = [], path, label } of targets) {
+    const target = shape(path ? "path" : "rect", { class: "live-flow-node",
+      ...(path ? { d: path, "fill-rule": "evenodd" } : { x: x0 - 2, y: y0 - 2, width: x1 - x0 + 4, height: y1 - y0 + 4, rx: 2 }),
       tabindex: 0, role: "button", "aria-pressed": "false", "aria-label": label });
     target.addEventListener("click", () => choose(key));
     target.addEventListener("keydown", event => {

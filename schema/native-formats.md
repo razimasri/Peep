@@ -997,7 +997,19 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
 - **Probability trees:** format `tree`; branches carry probabilities as quantities
   or blanks with `response` links.
 - **Venn diagrams:** format `venn`; sets and region contents (counts or members),
-  with shading as a response form.
+  with shading as a response form. *As implemented (v1, `webui/whiskers/venn.js`,
+  component `venn_reading`, written and MCQ figures, 2026-12-24):* one to four circles
+  in one rectangle. `sets` (`set:n`, left to right) and `regions` (`region:n`, each
+  with `in`: the sets it lies in, and `shaded`), every region that exists, by
+  sampling the printed fills. Links: role `label` to a set or to `universal`,
+  `content` to a region (each printed number, member or expression), `response` to a
+  region with a blank to fill. Whether numbers are members or counts is not said.
+  A caption outside the frame links to no key. `layout`: page, box, `frame`, each
+  set's `centre`, `radius` and `name` box, `universal` (a drawn ℰ) and `spaces`.
+  `partial` with reasons `unnamed_set`, `unclear_shading`, `unread_mark`,
+  `unlinked_label` or `picture`. Ellipses and sets drawn otherwise are not read.
+  Drawn by `webui/native/venn.js`; Live (`webui/native/live-venn.js`) reads a chosen
+  region or set in notation, in words and with what is printed there.
 - **Geometry constructions:** format `geometry`; points, segments, circles,
   angles with values and marks, equal or parallel ticks, right-angle marks, and
   `not_to_scale`. When "NOT TO SCALE" is printed, measured geometry is not
@@ -1142,6 +1154,7 @@ part of one, registered in `versions.js`. Suggested mapping:
 | `flow_graph`, written | `flow_graph` (depends on `written_artwork`; reads its owned labels and the page paths) |
 | `netlist.electric`, written and MCQ | `circuit_reading` (depends on `figure_capture`, so one component serves both pipelines; it runs where no chart and no flow graph was read) |
 | `netlist.logic`, written and MCQ | `logic_reading` (depends on `figure_capture`; tried before `circuit_reading` where no chart and no flow graph was read) |
+| `venn`, written and MCQ | `venn_reading` (depends on `figure_capture`; tried before `logic_reading`) |
 
 Adding a component to a pipeline changes `componentSnapshot`, so every run
 becomes non-current and maintenance re-extracts the library in the background,
@@ -1311,7 +1324,8 @@ native output, so the two must coexist.
   its symbols redrawn from type, box and pins (classes `native-circuit`, `wire`,
   `symbol`, `junction`, `resistance-wire`, `leader`), and so is a `complete` logic
   circuit (`webui/native/logic.js`; classes `native-logic`, `wire`, `gate`,
-  `junction`, `frame`). The renderers take their look from the paper sheet (D6, below).
+  `junction`, `frame`), and a `complete` Venn diagram (`webui/native/venn.js`;
+  classes `native-venn`, `outline`, `shaded`, `space`). The renderers take their look from the paper sheet (D6, below).
 - **Live (D11 level 3, 2026-12-22).** A third position, Paper | Native |
   Live, offered only on a question with a chart Live can build (any chart
   Native draws, except number lines and `measurable` charts) and remembered
