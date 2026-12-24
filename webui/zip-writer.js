@@ -1,5 +1,5 @@
-// A streaming ZIP writer. The bundled fflate writes 32-bit sizes and offsets
-// only, so it cannot make an archive over 4 GiB; this one adds ZIP64 records
+// A streaming ZIP writer. Peep uses the bundled fflate only to decompress;
+// this writer makes archives over 4 GiB by adding ZIP64 records
 // where a size or offset needs them. Sizes and checksums are given before the
 // bytes, so no data descriptors are written and any unzip tool can read it.
 const MAX32 = 0xffffffff, MAX16 = 0xffff;

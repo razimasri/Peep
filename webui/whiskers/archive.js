@@ -1,6 +1,6 @@
 // Bounded ZIP ingestion ported from importers/catalogue.py at 1ba451e.
 // fflate performs decompression; directory validation and limits are Peep's.
-import { Inflate } from "../vendor/fflate-0.8.2/browser.js";
+import { Inflate } from "../vendor/fflate-0.8.4/browser.js";
 import { checkBasename, digest, inspectDocument } from "./catalogue.js";
 
 const defaults = {
