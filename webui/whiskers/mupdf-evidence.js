@@ -643,7 +643,7 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
         // width, or the next glyph is drawn at its origin) is not text: an
         // empty glyph set at the start of every paragraph.
         if (gid != null && identities.get(id + ":" + gid)?.empty && undecodable(registry.normalise(c, info.name)) &&
-            (bbox[2] - bbox[0] < 0.05 || positioned.some((glyph) => glyph.text !== c && glyph.text?.trim()))) {
+            (Math.min(bbox[2] - bbox[0], bbox[3] - bbox[1]) < 0.05 || positioned.some((glyph) => glyph.text !== c && glyph.text?.trim()))) {
           font.destroy();
           return;
         }
@@ -734,7 +734,7 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
         // A leaning letter drawn before the run it stands in, over a space
         // that run leaves for it ("t" then "3 , where" for "3t, where"),
         // takes that space's place.
-        if (line.spans.length > 1 && !hasRightToLeft(line.spans.map((span) => span.text).join("")))
+        if (line.spans.length > 1 && line.direction[0] > 0.999 && !hasRightToLeft(line.spans.map((span) => span.text).join("")))
           for (const letter of [...line.spans]) {
             const drawn = chars.filter((char) => owner.get(char) === letter);
             if (drawn.length !== 1 || !(letter.flags & 2) || !drawn[0].c.trim()) continue;
