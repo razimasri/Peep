@@ -278,15 +278,18 @@ export function inlineQuantities(value, glyphs, spans = []) {
       own = chars.slice(start, end).flatMap(({ glyph }) => glyph ?? []);
     // Units are printed upright; an italic m or s is a variable. A lone bold
     // letter in text that is not bold names a matrix (A²), not a unit; a
-    // bold unit after its number stays one (1944 km/h²). A match without
-    // glyphs lies in an existing formula.
+    // bold unit after its number stays one (1944 km/h²), but a bold letter
+    // after a number that is not bold is the matrix it multiplies (5A). A
+    // match without glyphs lies in an existing formula.
     const bold = (glyph) => /bold/i.test(glyph?.font ?? ""),
       around = [chars.slice(0, start).findLast(({ glyph }) => glyph)?.glyph, chars.slice(end).find(({ glyph }) => glyph)?.glyph]
         .filter(Boolean),
       letter = own.filter((glyph) => /[A-Za-z]/.test(glyph.c));
     if (!own.length || (isUnit && (own.some(isItalic) ||
-        (letter.length === 1 && !own.some((glyph) => /\d/.test(glyph.c) && glyph.size >= letter[0].size * 0.85) &&
-          bold(letter[0]) && around.length && !around.some(bold)))))
+        (letter.length === 1 && bold(letter[0]) &&
+          (own.some((glyph) => /\d/.test(glyph.c) && glyph.size >= letter[0].size * 0.85)
+            ? !own.some((glyph) => /\d/.test(glyph.c) && bold(glyph))
+            : around.length && !around.some(bold))))))
       return [];
     return [formulaSpan(start, end, latex, own)];
   }));

@@ -666,7 +666,9 @@ export const components = Object.freeze({
   // H₂O(l)" is one \ce equation and the drawn arrow between its halves is
   // read (written-display.js). R formulas alone in prose stay as they were
   // unless they carry a state symbol or a charge.
-  mcq_notation: { version: 38, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 39, written_notation 61 (quantities.js, chemistry.js): see
+  // written_notation 61.
+  mcq_notation: { version: 39, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -829,7 +831,13 @@ export const components = Object.freeze({
   // mcq_notation 38).
   // written_notation 60: frame rules at a junction are no fraction bars (see
   // written_layout 79).
-  written_notation: { version: 60, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 61 (inline-math.js inlineQuantities, quantities.js,
+  // chemistry.js): a bold letter after a number that is not bold is a matrix
+  // it multiplies, not a unit (5A); a whole number before a lone capital
+  // counts letters where the same text counts another in the plural ("2 Os
+  // and at least 1 T"); a molecule's symbol numbered otherwise in the same
+  // text is a label of a series (pins P₃ and P₄), not chemistry.
+  written_notation: { version: 61, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

@@ -97,8 +97,15 @@ export function chemicalSpans(value) {
     .filter((m) => real(m[0].replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "")) &&
       (m[1] || neutral(m[0].slice(m[0].indexOf("[") + 1))))
     .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: true }));
+  // A molecule's symbol that the same text also numbers otherwise is one of a
+  // series of labels (pins P₁, P₂, P₃ and P₄), not phosphorus.
+  const series = (text) => {
+    const [, symbol, index] = text.match(/^([A-Z][a-z]?)([₀-₉]+)$/) ?? [];
+    return symbol !== undefined && [...value.matchAll(new RegExp("(?<![\\p{L}\\p{N}_])" + symbol + "([₀-₉]+)(?![\\p{L}\\p{N}_])", "gu"))]
+      .some((m) => m[1] !== index && !MOLECULES.has(digits(symbol + m[1], SUB)));
+  };
   const found = [...value.matchAll(token)].filter((m) => real(m[0].replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "")))
-    .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: chemical(m[0]) }))
+    .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: chemical(m[0]) && !series(m[0]) }))
     .filter((m) => !complexes.some((c) => m.index < c.end && c.index < m.end))
     .concat(complexes, [...value.matchAll(electron)].map((m) => ({ index: m.index, end: m.index + m[0].length, strong: false })))
     .sort((a, b) => a.index - b.index);

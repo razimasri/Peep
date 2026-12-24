@@ -8365,3 +8365,25 @@ Only explicit human review approves a snapshot.
     `\frac{3}{2}\pi`; 9231 s24 Paper 43 p8, a cases brace now read "{"
     with one row's fraction, the cases still not built).
 - **Remaining:** 9231 s24 Paper 43 Q-cases (p8) is still in pieces.
+
+### A number before a label letter typed as a quantity, a numbered label as a molecule: "$\pu{5 A}$" for 5**A**, "$\pu{1 T}$" for one letter T, "$\ce{P4}$" for pin P₄ (written_notation 61, mcq_notation 39)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** inline notation (inline-math.js
+  `inlineQuantities`, quantities.js `quantitySpans`, chemistry.js
+  `chemicalSpans`).
+- **Examples:** Cambridge 0580 s19 Paper 23 Q21(a), PDF p12: "5**A**," (5
+  times the bold matrix A) read "$\pu{5 A}$,"; 9709 w19 Paper 62 Q7(iv),
+  p13: "at least 2 Os and at least 1 T" read "$\pu{1 T}$"; 0625 w25 Paper 61
+  Q3, p8–9: pins "P₃ and P₄" read "P₃ and $\ce{P4}$".
+- **Rule:** a lone bold letter after a full-size number that is not bold is
+  no unit (the existing matrix rule looked only at the text around, where a
+  bold part label hid it). A whole number of one or two digits before a
+  lone capital is a count of letters where the same text counts another
+  capital in the plural ("2 Os"). A lone molecule symbol (P₄, O₂) whose
+  element the same text also numbers as something that is no molecule (P₃)
+  is one of a series of labels.
+- **Now:** "5A,"; "at least 2 Os and at least 1 T."; "P₃ and P₄".
+- **Remaining:** 0625 w25 Paper 61 p8: the pin label "P₄" alone on its
+  figure is still "$\ce{P4}$" (nothing in its own text tells); the bold of
+  5**A** is not kept.

@@ -66,8 +66,12 @@ const orbital = new RegExp("^[1-7]s[" + superscripts.slice(0, 10) + "]*$", "u");
 const decade = /^(?:1\d|20)\d0s$/, code = /^0\d+\p{L}/u,
   tightLetter = /^\d{1,3}[A-Z]$/,
   reference = /(?<!\p{L})(?:Fig(?:ure)?|Table|Photo(?:graph)?|Map|Source|Question|Resource|Extract|Diagram|Chart|Item|Document|Text|Section)s?\.?\s+(?:\d{1,3}[A-Z]\s*(?:,|and|or|to|[&–-])\s*)*$/iu;
+// A whole number before a lone capital counts letters where the same text
+// counts another in the plural ("at least 2 Os and at least 1 T").
+const letterCount = /^\d{1,2} [A-Z]$/, counted = /(?<![\p{L}\p{N}.,])\d{1,2} [A-Z]s(?!\p{L})/u;
 const named = ({ 0: match, index, input }) => decade.test(match) || code.test(match) ||
-  (tightLetter.test(match) && reference.test(input.slice(0, index)));
+  (tightLetter.test(match) && reference.test(input.slice(0, index))) ||
+  (letterCount.test(match) && counted.test(input));
 // A unit printed alone ("speed / m s⁻¹", "cm³") is notation when it has a power;
 // one directly followed by a bracket is a function ("g⁻¹(x)", an inverse).
 const bareUnit = new RegExp(
