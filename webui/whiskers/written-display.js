@@ -246,12 +246,12 @@ function expression(glyphs, base) {
     // up to half the bracket's height on one around a fraction, (dy/dx)².
     if (op && op !== script) lift = previous?.c === ")" ? Math.max(0.9, (previous.bbox[3] - previous.bbox[1]) / (2 * base.size)) : 0.7;
     const reach = op ? (script === op ? Math.max(0.9, lift) : lift) : 0.7;
-    if (!(/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°:′∑…↦-]$/u.test(c) || (/^[[\]]$/.test(c) && species.has(g))) ||
+    if (!(/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°:′″∑…↦-]$/u.test(c) || (/^[[\]]$/.test(c) && species.has(g))) ||
         // A sum sign of the text's size, without limits (∑(x − x̄)²), is \sum.
         (c === "∑" && (op || g.size > 1.25 * base.size)) ||
         // A prime follows its function's letter or bracket (p′(x), (f g)′);
         // set in a font of its own, it is a piece by itself (f′ in MMEtc).
-        (g.c === "′" && previous && !/[\p{L})]/u.test(previous.c)) ||
+        (/^[′″]$/.test(g.c) && previous && !/[\p{L})]/u.test(previous.c)) ||
         // A symbol font's box may reach past its advance (ρ, ε before L, ₀):
         // a glyph set well after the last one's origin is in order. A
         // script stacked on the other kind at its x (s₁²) is in order too,
@@ -332,7 +332,7 @@ function expression(glyphs, base) {
       continue;
     }
     latex += operatorLatex(c).replace(/∑/g, "\\sum ").replace(/[Δ∆]/g, "\\Delta ").replace(/δ/g, "\\delta ").replace(/∞/g, "\\infty ").replace(/…/g, "\\ldots ").replace(/↦/g, "\\mapsto ")
-      .replace(/[⩽⩾≤≥≠≈≡]/g, (r) => relationLatex[r]).replace(/°/g, "^{\\circ}").replace(/′/g, "'");
+      .replace(/[⩽⩾≤≥≠≈≡]/g, (r) => relationLatex[r]).replace(/°/g, "^{\\circ}").replace(/′/g, "'").replace(/″/g, "''");
     previous = g;
   }
   if (overArrow.get(previous)) latex += "}";
@@ -631,9 +631,15 @@ function straddling(pieces, rule, base, others = []) {
 // The d of a differential set against its variable (the "dx" of "3xdx"):
 // an upright d before an italic letter, in a font that tells the two apart.
 const differentialD = (ink, i) => ink[i]?.c === "d" && !isItalic(ink[i]) && /^[A-Za-z\u03b1-\u03c9]$/u.test(ink[i + 1]?.c ?? "") && isItalic(ink[i + 1]);
-function mathPiece(piece, afterNumber = true) {
+function mathPiece(piece, afterNumber = true, measured = false) {
   if (piece.latex) return piece;
   const { text, glyphs, base } = piece;
+  // A unit set as a piece of its own after its number ("5", "cm" of
+  // OA = 5 cm): upright letters, never bold, that spell a unit and nothing
+  // else (an upright e, i or d is a constant or an operator).
+  const alone = measured && glyphs?.some((g) => g.c.trim()) && !/^[eid]$/.test(compact(text)) &&
+    glyphs.every((g) => !g.c.trim() || (!isItalic(g) && !/bold/i.test(g.font ?? ""))) ? unitOnly(text) : null;
+  if (alone) return { text, latex: "\\," + alone };
   const unit = quantitySpans(text).at(-1);
   // A bare unit follows a number ("5.0", "Ω"); after a variable "A²" is a matrix.
   if (unit && unit[1] === Array.from(text).length && (afterNumber || /\d/.test(text)) &&
@@ -838,7 +844,7 @@ function algebra(row, vector = false) {
     if ((start.bbox[0] - end.bbox[2]) / a.base.size > 0.12 || Math.abs(start.origin[1] - end.origin[1]) > 0.1 * a.base.size) continue;
     terms.splice(i - 1, 2, { ...a, ids: [...a.ids, ...b.ids], glyphs: [...a.glyphs, ...b.glyphs], text: a.text.trimEnd() + b.text, box: union([a.box, b.box]) });
   }
-  const values = terms.map((term, i) => mathPiece(term, i > 0 && /\d\s*$/.test(terms[i - 1].text)));
+  const values = terms.map((term, i) => mathPiece(term, i > 0 && /\d\s*$/.test(terms[i - 1].text), i > 0 && !terms[i - 1].latex && /\d\s*$/.test(terms[i - 1].text)));
   if (!values.every(Boolean)) return null;
   const text = values.map((term) => term.text).join("");
   // An integral ends with its differential (dx, dθ): without it the

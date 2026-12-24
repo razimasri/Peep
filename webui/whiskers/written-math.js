@@ -1355,7 +1355,7 @@ function glyphOrder(members, raw, text, values = new Map(), baseline = null) {
   let target = "";
   for (const [i, g] of order.entries()) {
     const gap = i ? g.bbox[0] - order[i - 1].bbox[2] : 0;
-    if (i && gap >= 0.1 * em && !/[([]/.test(order[i - 1].c) && !/[)\],.′]/.test(g.c) && g.size >= 0.85 * em &&
+    if (i && gap >= 0.1 * em && !/[([]/.test(order[i - 1].c) && !/[)\],.′″]/.test(g.c) && g.size >= 0.85 * em &&
         !(g.c === "(" && /\p{L}/u.test(order[i - 1].c) && gap < 0.25 * em)) target += " ";
     // A script digit or sign written plain (its span's origin a space's on
     // the baseline) is written in Unicode on its side.
@@ -1502,7 +1502,7 @@ function barEdit(bar, block, value, raw, offset) {
   const before = places[k], after = places[k + 1], chars = Array.from(value);
   if (chars.slice(before.index + 1, after.index).some((c) => c.trim())) return null;
   const text = (bar.open || bar.lone ? (bar.box[0] - before.glyph.bbox[2] >= 0.2 * em ? " |" : "|") : "|") +
-    (!bar.open && after.glyph.bbox[0] - bar.box[2] >= 0.2 * em && !/[)\],.′]/.test(after.c) ? " " : "");
+    (!bar.open && after.glyph.bbox[0] - bar.box[2] >= 0.2 * em && !/[)\],.′″]/.test(after.c) ? " " : "");
   return { at: offset + before.index + 1, remove: after.index - before.index - 1, text, bar };
 }
 // Letter scripts. A smaller run holding letters, raised or lowered beside a
@@ -1985,9 +1985,9 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
         // A word gap, but none inside brackets or before a function's
         // argument (f(x), f⁻¹(x), not "f (x)"), nor before a script. A set
         // sign has one before it however close it is set (A′ ∪ B′).
-        if (!opening && (previous?.bar ? !previous.bar.open && group.box[0] - previous.box[2] >= 0.2 * size && !/^[)\],.′]/.test(value)
-          : i && (group.box[0] - previous.box[2] >= 0.1 * size || /^[∪∩]$/.test(value)) && !/[([]$/.test(joined) && !/^[)\],.′]/.test(value) &&
-            !(value.startsWith("(") && (previous.row.size < 0.85 * size || (maths(previous) && /[\p{L}\d)′⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]$/u.test(joined)))))) joined += " ";
+        if (!opening && (previous?.bar ? !previous.bar.open && group.box[0] - previous.box[2] >= 0.2 * size && !/^[)\],.′″]/.test(value)
+          : i && (group.box[0] - previous.box[2] >= 0.1 * size || /^[∪∩]$/.test(value)) && !/[([]$/.test(joined) && !/^[)\],.′″]/.test(value) &&
+            !(value.startsWith("(") && (previous.row.size < 0.85 * size || (maths(previous) && /[\p{L}\d)′″⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]$/u.test(joined)))))) joined += " ";
         const offset = Array.from(joined).length;
         let spans = orders[i] ? orders[i].spans
           : own.map((span) => ({ ...span, start: span.start - lead - opening, end: span.end - lead - opening })).filter((span) => span.start >= 0);
