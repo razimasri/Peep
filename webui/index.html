@@ -480,9 +480,9 @@
   <dialog id="backup-dialog" aria-labelledby="backup-title">
     <header class="panel-header"><h2 id="backup-title">Backups</h2><div class="actions"><button type="button" class="primary" id="backup-start" disabled>Back up now</button><button type="button" id="backup-cancel" hidden>Cancel</button><button type="button" data-close-dialog>Close</button></div></header>
     <div class="dialog-body export-form">
-      <p class="muted">Copies the library’s database: every extracted question, figure and mark scheme, with your corrections and notes. Original papers, Suko conversations and exam drafts are not included. Imports carry on meanwhile.</p>
+      <p class="muted">Copies the library’s database: every extracted question, figure and mark scheme, with your corrections and notes. Suko conversations, exam drafts and files waiting in the import folder are not included. Imports carry on meanwhile.</p>
       <fieldset id="backup-options">
-        <legend>Automatic backups</legend>
+        <legend>Automatic database backups</legend>
         <div class="export-years">
           <label>How often<select id="backup-every"><option value="0">Off</option><option value="6">Every 6 hours</option><option value="24">Every day</option><option value="168">Every week</option></select></label>
           <label>Keep the last<select id="backup-keep"><option>3</option><option>7</option><option>14</option><option>30</option></select></label>
@@ -492,6 +492,13 @@
       <progress id="backup-progress" aria-label="Backup progress" hidden></progress>
       <p id="backup-status" role="status"></p>
       <ul id="backup-list" class="backup-list"></ul>
+      <fieldset id="backup-originals-options">
+        <legend>Original papers</legend>
+        <label class="check"><input id="backup-originals" type="checkbox"> Back up the original papers every week, keeping the last 4</label>
+        <p class="muted">Only new or changed files take up room. Each new copy is checked against the library’s record of the file.</p>
+        <div class="actions"><button type="button" id="backup-originals-start">Back up papers now</button><button type="button" id="backup-return" hidden>Put back missing papers</button></div>
+        <ul id="backup-originals-list" class="backup-list"></ul>
+      </fieldset>
       <p id="backup-place" class="muted"></p>
     </div>
   </dialog>

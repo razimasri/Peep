@@ -445,7 +445,8 @@ by checksum. To import again, reopen the folder and grant write permission.
 ### Backups (Hosted)
 
 **Backups…** in the Catalogue copies the library's database, now or every 6
-hours, day or week, and keeps the last few. The server does it
+hours, day or week, and keeps the last few; and its original papers, now or
+every week, keeping four. The server does it
 (`tools/hosted/backup.mjs`) with no browser open and without stopping imports,
 and skips it when nothing was saved since. `backup-dialog.js` owns the dialog.
 
@@ -461,7 +462,13 @@ and skips it when nothing was saved since. `backup-dialog.js` owns the dialog.
   as `bank before restore ….sqlite` and swaps the backup in. Papers imported since
   then keep their files in `repository/` but are no longer listed.
 - By hand: close Peep, stop Hosted and copy the backup over `database/bank.sqlite`.
-- Not copied: originals, Suko conversations and exam drafts. Web has no backup of
+- Originals (`originals-worker.mjs`): each `originals <UTC date>/` is a complete copy
+  of `repository/`. Files unchanged since the last one are hard links to it. New
+  copies are checked against the checksums in a fresh database backup. When a paper is
+  damaged in or missing from the library, the good copy is carried forward and the
+  dialog names it. **Put back missing papers** returns the missing ones and
+  overwrites nothing; replace a damaged paper by hand.
+- Not copied: `import/`, Suko conversations and exam drafts. Web has no backup of
   its own yet; copy the closed folder.
 
 ### Export part of a library
