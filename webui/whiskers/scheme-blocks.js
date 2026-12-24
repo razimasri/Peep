@@ -20,7 +20,7 @@ const pieceKinds = ["⎛⎜⎝", "⎞⎟⎠", "⎡⎢⎣", "⎤⎥⎦", "⎧⎨�
 const pieceChars = pieceKinds.join("") + extension;
 const delimiters = [["(", ")", "pmatrix"], ["[", "]", "bmatrix"], ["\\{", "\\}", "Bmatrix"]];
 const symbols = {
-  "×": "\\times ", "_": "\\_\\,", "^": "\\text{\\textasciicircum}\\,", "÷": "\\div ", "−": "-", "–": "-", "—": "-", "‒": "-", "±": "\\pm ", "∓": "\\mp ", "≤": "\\le ", "≥": "\\ge ",
+  "×": "\\times ", "\uf04c": "\\cdots ", "\uf03a": "\\sim ", "_": "\\_\\,", "^": "\\text{\\textasciicircum}\\,", "÷": "\\div ", "−": "-", "–": "-", "—": "-", "‒": "-", "±": "\\pm ", "∓": "\\mp ", "≤": "\\le ", "≥": "\\ge ",
   "⩽": "\\leqslant ", "⩾": "\\geqslant ", "≠": "\\neq ", "≈": "\\approx ", "≡": "\\equiv ", "→": "\\rightarrow ",
   "⇒": "\\Rightarrow ", "⇔": "\\Leftrightarrow ", "∞": "\\infty ", "°": "^{\\circ}", "′": "'", "∠": "\\angle ",
   "∑": "\\sum ", "∫": "\\int ", "√": "\\surd ", "∂": "\\partial ", "…": "\\ldots ", "⋯": "\\cdots ", "·": "\\cdot ", "⋅": "\\cdot ",
