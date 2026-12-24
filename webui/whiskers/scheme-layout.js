@@ -321,6 +321,23 @@ function markingPoints(cells, rules = []) {
       if (bar) for (const item of row) levels.set(item, bar.y);
     }
   }
+  // So does a tall bracket set in pieces (a column vector, a matrix): the print of every row between its top
+  // and bottom piece goes where its middle goes (the first row of a matrix went to the mark above).
+  for (const name of ["answer", "guidance"]) {
+    const list = cells[name] ?? [], opens = list.filter((item) => /[\u239b\u23a1\u23a7]/.test(item.text));
+    if (!opens.length || points.length < 2) continue;
+    const ys = rules.filter((rule) => rule.columns.includes(name)).map((rule) => rule.y), spans = [];
+    for (const open of opens) {
+      const mid = (open.box[1] + open.box[3]) / 2, bound = Math.min(Infinity, ...ys.filter((y) => y >= mid)),
+        close = list.filter((item) => /[\u239d\u23a3\u23a9]/.test(item.text) && item.box[1] > open.box[1] && item.box[3] < bound + 2 && Math.abs(item.box[0] - open.box[0]) < 0.5 * open.size)
+          .sort((p, q) => p.box[1] - q.box[1])[0];
+      if (close && close.box[3] - open.box[1] < 12 * open.size) spans.push([open.box[1], close.box[3]]);
+    }
+    for (const item of list) {
+      const mid = (item.box[1] + item.box[3]) / 2, span = spans.find(([top, bottom]) => mid > top - 0.2 * item.size && mid < bottom + 0.2 * item.size);
+      if (span && !levels.has(item)) levels.set(item, (span[0] + span[1]) / 2);
+    }
+  }
   const levelOf = (name, item) => levels.get(item) ?? (item.box[1] + item.box[3]) / 2;
   for (const name of ["answer", "guidance"])
     for (const item of cells[name] ?? []) {

@@ -500,7 +500,8 @@ function letterRuns(nodes, size) {
     // In capitals only the scheme's own words are words ("OR", "FT"); "SO" with a charge is a formula.
     else if (list.length > 1 && (italic ? italicWords : words).has(text.toLowerCase()) && (!/^\p{Lu}+$/u.test(text) || capitalWords.has(text))) kind = "word";
     else if (!italic && list.length > 1 && !list[0].el.bold) kind = /^\p{Lu}+$/u.test(text) && text.length <= 4 ? "label" : "word";
-    else if (!italic && list.length > 1 && list[0].el.bold) kind = "word";
+    // (Two or three bold capitals set together are a product of matrices or vectors, PD⁷.)
+    else if (!italic && list.length > 1 && list[0].el.bold && !(/^\p{Lu}{2,3}$/u.test(text) && list.every((node) => node.el.bold))) kind = "word";
     // One letter set against a function's name is its factor (T sin 60).
     const factor = !italic && /^\p{L}(?:sin|cos|tan|sec|cot|cosec|log|ln|lg)$/u.test(text);
     if (factor) runs.push([start + 1, end, "name", text.slice(1)]);
