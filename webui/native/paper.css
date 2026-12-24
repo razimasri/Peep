@@ -119,6 +119,10 @@
 .native-venn .space { stroke: var(--paper-ink); stroke-width: 1; stroke-dasharray: 0 3; stroke-linecap: round; }
 .native-venn .universal { fill: var(--paper-ink); font: italic 12px serif; }
 
+/* Probability trees, as pictures too: tree.js copies these rules. */
+.native-tree .branch { stroke: var(--paper-ink); stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale)); }
+.native-tree .space { stroke: var(--paper-ink); stroke-width: 1; stroke-dasharray: 0 3; stroke-linecap: round; }
+
 /* Tables are rebuilt as HTML (question-layout.js nativeTable) and styled by the
    sheet as charts are: ink, font, rule weight and spacing, never the cells,
    their order or their spans. Text follows the sheet's text size relative to

@@ -139,6 +139,21 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "venn", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some names, contents or shading in this Venn diagram were not read; look at the picture or the original." });
     }
+    // A probability tree: each branch from an outcome to the next, with its
+    // printed probability or a blank.
+    const tree = native(block, "tree");
+    if (tree) {
+      const { nodes = [], branches = [], unrepresented: missing } = tree.value;
+      const linked = (key, role) => tree.links.filter(link => link.element_key === key && link.role === role);
+      const printed = (key, role) => linked(key, role).map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ");
+      const stages = [...new Set(nodes.map(({ stage }) => stage))].filter(Boolean).map(stage => printed(`stage:${stage}`, "label"));
+      item.tree = { ...(stages.some(Boolean) ? { stages } : {}), branches: branches.map(({ from, to, key }) => ({ from, to,
+        ...(printed(to, "outcome") ? { outcome: printed(to, "outcome") } : {}), ...(printed(key, "probability") ? { probability: printed(key, "probability") } : {}),
+        ...(linked(key, "response").length || linked(to, "response").length ? { blank: true } : {}) })), completeness: tree.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "tree", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some outcomes, probabilities or branches in this tree diagram were not read; look at the picture or the original." });
+    }
     // A blank number line is an answer space on the figure itself.
     const response = native(block, "response");
     if (response) item.response = { form: response.value.form, ...(response.value.expects ? { expects: response.value.expects } : {}) };

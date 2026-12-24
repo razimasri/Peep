@@ -2,7 +2,7 @@
 // for developer mode: one per chart, else one for the block, or [] for a
 // block that is not a figure, table or graph.
 const partial = object => object.completeness === "partial" ? " · partial" : "";
-const count = (n, noun) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+const count = (n, noun, many = noun + "s") => `${n} ${n === 1 ? noun : many}`;
 
 function chartTag(object) {
   const value = object.value ?? {};
@@ -29,6 +29,8 @@ export function nativeTypeTags(block) {
   if (logic) return [`Logic circuit · ${count((logic.value?.gates ?? []).length, "gate")}${partial(logic)}`];
   const venn = find("venn");
   if (venn) return [`Venn diagram · ${count((venn.value?.sets ?? []).length, "set")}${partial(venn)}`];
+  const tree = find("tree");
+  if (tree) return [`Probability tree · ${count((tree.value?.branches ?? []).length, "branch", "branches")}${partial(tree)}`];
   const table = find("table");
   if (table) return [`Table${partial(table)}`];
   if (find("labelled_figure")) return ["Labelled figure"];
@@ -49,7 +51,7 @@ export function nativeAssigned(block) {
   const native = block?.native ?? [];
   const charts = native.filter(item => item.format === "chart");
   if (charts.length) return [...new Set(charts.map(formatKey))].join("+");
-  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "table", "labelled_figure"]) {
+  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "tree", "table", "labelled_figure"]) {
     const item = native.find(item => item.format === format);
     if (item) return formatKey(item);
   }
@@ -58,7 +60,7 @@ export function nativeAssigned(block) {
 }
 // What a misidentified figure should have been.
 export const NATIVE_TYPES = [["sketch_graph", "Sketch graph"], ["scaled_graph", "Scaled graph"], ["bar_chart", "Bar chart"],
-  ["histogram", "Histogram"], ["number_line", "Number line"], ["flow_diagram", "Flow diagram"], ["circuit", "Circuit"], ["logic_circuit", "Logic circuit"], ["venn_diagram", "Venn diagram"], ["table", "Table"],
+  ["histogram", "Histogram"], ["number_line", "Number line"], ["flow_diagram", "Flow diagram"], ["circuit", "Circuit"], ["logic_circuit", "Logic circuit"], ["venn_diagram", "Venn diagram"], ["probability_tree", "Probability tree"], ["table", "Table"],
   ["labelled_figure", "Labelled figure"], ["picture", "Picture"]];
 // What is wrong in a reading of the right type.
 export const NATIVE_FAULTS = [["axis", "Axis"], ["scale_values", "Scale values"], ["line_or_points", "Line or points"],
@@ -69,6 +71,7 @@ const FAMILIES = {
   "netlist.electric": { noun: "circuit", faults: ["components", "wires", "labels"] },
   "netlist.logic": { noun: "logic circuit", faults: ["components", "wires", "labels"] },
   venn: { noun: "Venn diagram", faults: ["labels", "missing_line"] },
+  tree: { noun: "probability tree", faults: ["labels", "missing_line"] },
   table: { noun: "table", faults: ["cells", "labels"] },
   labelled_figure: { noun: "labelled figure", faults: ["labels", "arrows"] },
 };

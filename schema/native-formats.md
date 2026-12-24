@@ -995,7 +995,21 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
 
 **Other common content.**
 - **Probability trees:** format `tree`; branches carry probabilities as quantities
-  or blanks with `response` links.
+  or blanks with `response` links. *As implemented (v1, `webui/whiskers/tree.js`,
+  component `tree_reading`, written and MCQ figures, 2026-12-24):* trees drawn from
+  left to right, two or more stages, as Cambridge IGCSE mathematics draws them. The
+  forks are printed apart with the outcomes between them; `written_artwork` 19 keeps
+  them as one figure. `nodes` (`node:1` the start, then every outcome stage by stage
+  from the top, with `stage`) and `branches` (`branch:n`, `from`, `to`). Links:
+  `outcome` to a node, `probability` to a branch (the printed text, not yet a
+  quantity), `response` to the branch or node with a blank, and `label` to a stage
+  (`stage:n`, its heading). `layout`: page, box, `branches` (each line's two ends),
+  `outcomes` (each name's box) and `spaces`. `partial` with reasons
+  `unnamed_outcome`, `bare_branch` (no probability or blank read on it although
+  others have one), `unread_mark`, `unlinked_label` or `picture`. A lone fork, and
+  trees drawn downwards or as brackets, are not read. Drawn by
+  `webui/native/tree.js`; Live (`webui/native/live-tree.js`) marks the path to a
+  chosen outcome and multiplies its probabilities when all are printed.
 - **Venn diagrams:** format `venn`; sets and region contents (counts or members),
   with shading as a response form. *As implemented (v1, `webui/whiskers/venn.js`,
   component `venn_reading`, written and MCQ figures, 2026-12-24):* one to four circles
@@ -1155,6 +1169,7 @@ part of one, registered in `versions.js`. Suggested mapping:
 | `netlist.electric`, written and MCQ | `circuit_reading` (depends on `figure_capture`, so one component serves both pipelines; it runs where no chart and no flow graph was read) |
 | `netlist.logic`, written and MCQ | `logic_reading` (depends on `figure_capture`; tried before `circuit_reading` where no chart and no flow graph was read) |
 | `venn`, written and MCQ | `venn_reading` (depends on `figure_capture`; tried before `logic_reading`) |
+| `tree`, written and MCQ | `tree_reading` (depends on `figure_capture`; tried before `venn_reading`) |
 
 Adding a component to a pipeline changes `componentSnapshot`, so every run
 becomes non-current and maintenance re-extracts the library in the background,
@@ -1325,7 +1340,8 @@ native output, so the two must coexist.
   `symbol`, `junction`, `resistance-wire`, `leader`), and so is a `complete` logic
   circuit (`webui/native/logic.js`; classes `native-logic`, `wire`, `gate`,
   `junction`, `frame`), and a `complete` Venn diagram (`webui/native/venn.js`;
-  classes `native-venn`, `outline`, `shaded`, `space`). The renderers take their look from the paper sheet (D6, below).
+  classes `native-venn`, `outline`, `shaded`, `space`) and probability tree
+  (`webui/native/tree.js`; classes `native-tree`, `branch`, `space`). The renderers take their look from the paper sheet (D6, below).
 - **Live (D11 level 3, 2026-12-22).** A third position, Paper | Native |
   Live, offered only on a question with a chart Live can build (any chart
   Native draws, except number lines and `measurable` charts) and remembered

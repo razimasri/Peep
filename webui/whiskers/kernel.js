@@ -4,6 +4,7 @@ import { chartOfBlock, chartRows, onRows } from "./chart-axes.js";
 import { chartSeries } from "./chart-series.js";
 import { circuit } from "./circuit.js";
 import { logic } from "./logic.js";
+import { tree } from "./tree.js";
 import { venn } from "./venn.js";
 import { flowGraph } from "./flow-graph.js";
 import { claimSplitTitles, mcqChart, mcqFlow } from "./mcq-chart.js";
@@ -65,11 +66,11 @@ import { coverMarks } from "./cover-marks.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
-// Figures that are neither charts nor flow graphs: Venn diagrams, logic gates
-// (netlist.logic), then electrical circuits (netlist.electric). The first
+// Figures that are neither charts nor flow graphs: probability trees, Venn
+// diagrams, logic gates (netlist.logic), then electrical circuits (netlist.electric). The first
 // reader to know the drawing keeps it.
 function readDrawing(block, ...page) {
-  for (const [name, read] of [["venn", venn], ["logic", logic], ["circuit", circuit]]) {
+  for (const [name, read] of [["tree", tree], ["venn", venn], ["logic", logic], ["circuit", circuit]]) {
     const found = read(block, ...page);
     if (found) { block[name] = found; return; }
   }

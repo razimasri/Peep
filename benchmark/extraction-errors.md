@@ -2490,6 +2490,28 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   four groups carry classes `series-curve`, `series-curve dashed`,
   `series-line dotted`, `series-line dashed`. Stored rows.
 
+### Probability tree cut into a figure for each fork
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** figure capture; `written_artwork` grouping.
+- **Source:** Cambridge 0580_s16_qp_21 Q19, PDF page 8, SHA-256
+  127f8a7bdf0fb407b6b4e2ea479af7b64fe2228a7a5162422db766036b38ebce; also 0607_w23_qp_41 p14, 0580_w25_qp_21 p12 and fourteen others.
+- **Symptom:** three figures per tree, with outcomes, stage headings and the
+  fractions on the branches loose around them. In 0607_w23_qp_41 the branch behind
+  "4/5" was missing from its figure.
+- **Expected:** one figure owning its outcomes, headings and probabilities.
+- **Cause:** the forks stand 24 to 90 pt apart, with outcomes between them, past the
+  20 pt that joins artwork; figures took no equation blocks; a stroke whose centre
+  fell in a fraction's box was taken for the fraction's bar.
+- **General rule:** forks that start level with, and a short way past, another
+  fork's ends are one drawing; a fraction's bar is no longer than the fraction.
+- **Must not change:** every other figure of 160 mathematics papers (143 papers
+  unchanged, 17 changed only at their tree).
+- **Scope checked:** 0580 and 0607, 2015 to 2025: 17 trees, all one figure.
+- **Change:** `webui/whiskers/tree.js` (`probabilityTrees`, `treeArea`),
+  `placeArtwork`; written_artwork 18 → 19, tree_reading 1.
+- **Not verified:** a browser; the PDF.js adapter; other boards' trees.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,

@@ -165,6 +165,13 @@ selectable in Live. 80 recent papers (0580 of 2024 and 2025, 0606 and 0607 of 20
 complete. Every printed outline point lies on the drawing within 1 pt. Not opened in
 a browser, and no person has compared the shading or contents with the paper.
 
+**Probability trees (2026-12-24, `tree_reading` 1, `written_artwork` 19).** Read as `tree`
+([as implemented](../schema/native-formats.md#52-formats-in-detail)), drawn in Native and
+selectable in Live. Trees used to be cut into one figure for each fork, with the
+fractions left loose under them; each is now one figure. 17 of the same 160 maths
+papers print "tree diagram", and all 17 trees are complete. Not opened in a browser or
+compared with paper by a person. Open: other boards' trees, trees with a single stage.
+
 ## N3: Tables
 
 > Read AGENTS.md and N3 in roadmap/native.md. Trace one partial table from

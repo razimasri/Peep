@@ -11,6 +11,7 @@ import { ownedAt, figureWindows } from "./written-tables.js";
 import { ruleImage } from "./tables.js";
 import { isPromptText } from "./written-layout.js";
 import { answerUnit } from "./quantities.js";
+import { probabilityTrees, treeArea } from "./tree.js";
 const gaps = (a, b) => [
   Math.max(a[0] - b[2], b[0] - a[2], 0),
   Math.max(a[1] - b[3], b[1] - a[3], 0),
@@ -601,11 +602,13 @@ export function placeArtwork(
       continue;
     const part = ownedAt(boundaries, centre(box)[1]);
     if (!part) continue;
-    // The bar of a recognised stacked fraction belongs to its text.
+    // The bar of a recognised stacked fraction belongs to its text; a longer
+    // stroke passing behind the fraction (a tree's branch) does not.
     if (
       part.blocks.get(page).some(
         (block) =>
           within(block.box, box, 1) &&
+          box[2] - box[0] <= block.box[2] - block.box[0] + 4 &&
           (part.formulas.get(block) ?? []).some((f) => f.latex.startsWith("\\frac")),
       )
     )
@@ -847,6 +850,20 @@ export function placeArtwork(
           items = items.filter(([box]) => box[1] < start);
         }
       }
+    }
+    // A probability tree is one figure: its forks, printed apart with the
+    // outcomes between them, those outcomes and the headings over it.
+    const loose = () => part.blocks.get(page).filter((block) => block.kind === "text" && !block.owner)
+      .map((block) => ({ box: block.box, text: (part.text_overrides.get(block) ?? "").trim() })).filter(({ text }) => text);
+    for (const found of items.length ? probabilityTrees(evidence.paths, excluded) : []) {
+      const branches = found.forks.flatMap(({ branches }) => branches.map(({ path }) => path.visibleBox ?? path.bbox));
+      if (!branches.every((box) => items.some(([other]) => other === box))) continue;
+      const area = treeArea(found, loose(), part.blocks.get(page).filter(({ kind }) => kind === "response_space")), held = items.filter(([box]) => within(area, box, 1));
+      items = items.filter((item) => !held.includes(item));
+      const owner = storeGroup(part, page, area, held.map(([, image]) => image), "figure", leaders.get(part));
+      // Fractions printed on its branches are its labels too.
+      for (const block of part.blocks.get(page))
+        if (block.kind === "equation" && !block.owner && within(area, block.box)) block.owner = owner;
     }
     for (const [box, members] of visualGroups(items)) {
       if (
