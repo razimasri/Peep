@@ -835,7 +835,12 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 .export-years { display: flex; flex-wrap: wrap; gap: .75rem; }
 .export-years label { display: grid; gap: .2rem; }
 .export-years input { width: 8rem; }
-:is(#export-progress, #merge-progress) { width: 100%; }
+:is(#export-progress, #merge-progress, #backup-progress) { width: 100%; }
+#backup-status:empty { display: none; }
+#backup-place { overflow-wrap: anywhere; }
+.backup-list { display: grid; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.backup-list li { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.backup-list li button { margin-inline-start: auto; }
 :is(#export-summary, #export-status, #export-result, #merge-summary, #merge-status, #merge-result):empty { display: none; }
 .syllabus-step:not([hidden]) { display: grid; gap: .45rem; border: 1px solid var(--line); padding: .6rem .75rem; margin: 0; }
 .syllabus-step p { margin: 0; }
