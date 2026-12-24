@@ -43,6 +43,13 @@ const delimiters = (p, base) => !p.latex && p.glyphs?.some((g) => g.c.trim()) &&
   p.glyphs.filter((g) => g.c.trim()).every((g) => /^[()[\]]$/.test(g.c) && g.size >= base.size * 0.85 && g.size <= base.size * 1.25 &&
     Math.abs(g.origin[1] - base.origin[1]) <= base.size * 0.3 && g.bbox[3] - g.bbox[1] <= base.size * 1.5);
 
+// A bracket set larger still around a fraction of the row (the ")" of
+// "(0.059/z)", 1.45 times the row's size): one bracket, its box crossing the
+// row's baseline from over half an em above it.
+const enlarged = (p, base) => !p.latex && p.glyphs?.filter((g) => g.c.trim()).length === 1 &&
+  p.glyphs.filter((g) => g.c.trim()).every((g) => /^[()[\]]$/.test(g.c) && g.size > base.size * 1.25 && g.size <= base.size * 1.8 &&
+    g.bbox[1] < base.origin[1] - base.size * 0.5 && g.bbox[3] > base.origin[1] && Math.abs(g.origin[1] - base.origin[1]) <= base.size * 0.8);
+
 // Sort glyphs, not spans: a separately drawn delimiter may sit in the
 // whitespace *inside* a span. Consecutive scripts can also change fonts.
 // Upright function names (sin, cosh, sech) are operators, not letters.
@@ -125,6 +132,15 @@ function expression(glyphs, base) {
         (ink[i + 2].c === "(" || (!tight(ink[i + 1], ink[i + 2]) && /^[A-Za-z\u03b1-\u03c9]$/u.test(ink[i + 2].c) && isItalic(ink[i + 2])))) names.set(i, part);
   }
   const named = new Set([...names].flatMap(([at, name]) => ink.slice(at, at + name.length)));
+  // Square brackets around an upright formula are a concentration's
+  // ([OH⁻] in "log([OH⁻]²)"): the brackets are read, the letters upright.
+  const species = new Set();
+  for (let i = 0; i < ink.length; i++) {
+    if (ink[i].c !== "[") continue;
+    const j = ink.findIndex((g, k) => k > i && /^[[\]]$/.test(g.c)), inside = j > i && ink[j].c === "]" ? ink.slice(i + 1, j) : [];
+    if (!inside.some((g) => /^[A-Z]$/.test(g.c)) || !inside.every((g) => /^[A-Za-z0-9+−–-]$/.test(g.c) && !(/^[A-Za-z]$/.test(g.c) && (isItalic(g) || /bold/i.test(g.font ?? ""))))) continue;
+    for (const g of [ink[i], ...inside, ink[j]]) species.add(g);
+  }
   const fractionOf = new Map();
   for (const f of caseFractions(ink, base)) for (const g of [...f.over, ...f.under, ...(f.sign ? [f.sign] : [])]) fractionOf.set(g, f);
   let text = "", latex = "", previous = null, script = "", lift = 0.7;
@@ -199,7 +215,7 @@ function expression(glyphs, base) {
     // up to half the bracket's height on one around a fraction, (dy/dx)².
     if (op && op !== script) lift = previous?.c === ")" ? Math.max(0.9, (previous.bbox[3] - previous.bbox[1]) / (2 * base.size)) : 0.7;
     const reach = op ? (script === op ? Math.max(0.9, lift) : lift) : 0.7;
-    if (!/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°:′∑…↦-]$/u.test(c) ||
+    if (!(/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°:′∑…↦-]$/u.test(c) || (/^[[\]]$/.test(c) && species.has(g))) ||
         // A sum sign of the text's size, without limits (∑(x − x̄)²), is \sum.
         (c === "∑" && (op || g.size > 1.25 * base.size)) ||
         // A prime follows its function's letter or bracket (p′(x), (f g)′);
@@ -213,7 +229,10 @@ function expression(glyphs, base) {
         (distance < -0.18 && g.origin[0] - previous.origin[0] < 0.3 * base.size &&
           !(op && script && op !== script && Math.abs(g.origin[0] - previous.origin[0]) < 0.3 * base.size && !named.has(nucleus))) ||
         distance > 0.7 || Math.abs(shift) > reach) return null;
-    if (!op && !degree && Math.abs(shift) > 0.18) return null;
+    // (A bracket enlarged around a fraction, half as large again as the
+    // row, stands lower: the "(" of "(0.059/z)".)
+    const tall = /^[()[\]]$/.test(c) && g.size > 1.25 * base.size && g.size <= 1.8 * base.size && Math.abs(shift) <= 0.8;
+    if (!op && !degree && !tall && Math.abs(shift) > 0.18) return null;
     // Letters under one arrow are one vector, \overrightarrow{DC}.
     const arrow = overArrow.get(g), before = overArrow.get(previous);
     if (before && before !== arrow && !script) latex += "}";
@@ -222,7 +241,7 @@ function expression(glyphs, base) {
     if (op !== script) {
       latex += shut();
       if (op) {
-        if (!previous || distance > 0.25 || !/[\p{L}\d)]/u.test(previous.c)) return null;
+        if (!previous || distance > 0.25 || !(/[\p{L}\d)]/u.test(previous.c) || (previous.c === "]" && species.has(previous)))) return null;
         latex += op + "{";
       }
       script = op;
@@ -261,6 +280,13 @@ function expression(glyphs, base) {
     text += op ? (op === "_" ? subscript : superscript)(c) : degree ? c : g.c;
     // A bold letter is a vector or a matrix (r = −5j + λ(5i + 2k), B⁴).
     if (/^[A-Za-z]$/.test(c) && /bold/i.test(g.font ?? "")) { latex += "\\mathbf{" + c + "}"; previous = g; continue; }
+    // (Upright letters of a concentration's formula, together: \mathrm{OH}.)
+    if (/^[A-Za-z]$/.test(c) && species.has(g)) {
+      const joined = !op && !script && species.has(previous) && /^[A-Za-z]$/.test(previous.c) && latex.endsWith("}");
+      latex = joined ? latex.slice(0, -1) + c + "}" : latex + "\\mathrm{" + c + "}";
+      previous = g;
+      continue;
+    }
     latex += operatorLatex(c).replace(/∑/g, "\\sum ").replace(/[Δ∆]/g, "\\Delta ").replace(/δ/g, "\\delta ").replace(/∞/g, "\\infty ").replace(/…/g, "\\ldots ").replace(/↦/g, "\\mapsto ")
       .replace(/[⩽⩾≤≥≠≈≡]/g, (r) => relationLatex[r]).replace(/°/g, "^{\\circ}").replace(/′/g, "'");
     previous = g;
@@ -639,6 +665,8 @@ const proseWord = ({ text, glyphs }) => {
   const named = mathFunctions.find((f) => letters.startsWith(f) && letters.length - f.length <= 2);
   if (named && (/^\d/.test(text) || glyphs.filter((g) => /[A-Za-z]/.test(g.c)).slice(named.length)
     .every(isItalic))) return false;
+  // So does its argument's bracket set against it ("log([OH⁻]²)").
+  if (named && text.startsWith(named + "(")) return false;
   if (letters.length === 2) return shortWords.has(letters.toLowerCase());
   // Italic letters with a differential's d among them ("3xdx") are maths.
   return letters.length >= 3 && !mathFunctions.includes(letters) && !mathFunctions.includes(letters.slice(1)) &&
@@ -939,7 +967,10 @@ function runs(id, line, glyphs, base) {
     // reaction's line is the chemistry route's whole.)
     const opens = parts.length === 1 && ratio > 1 / 0.85 && step >= 0.12 && step <= 0.9 && part.lead.origin[1] > g.origin[1] &&
       part.glyphs.every((h) => !h.c.trim() || (h.size < 0.85 * g.size && Math.abs(h.origin[1] - part.lead.origin[1]) < 0.01));
-    if (ratio >= 1.8 || ratio <= 1 / 1.8 || (similar && step >= 0.4) || g.c === "∫" || part.lead.c === "∫" || opens)
+    // An enlarged bracket that leads a part (the ")" of "(0.059/z) log …",
+    // set half as large again around a fraction) is a part of its own.
+    const bracket = ratio <= 0.8 && /^[()[\]]$/.test(part.lead.c) && part.glyphs.filter((h) => h.c.trim()).length === 1;
+    if (ratio >= 1.8 || ratio <= 1 / 1.8 || (similar && step >= 0.4) || g.c === "∫" || part.lead.c === "∫" || opens || bracket)
       parts.push({ lead: g, glyphs: [g] });
     else {
       part.glyphs.push(g);
@@ -1868,7 +1899,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       /^[×÷]$/.test(compact(p.text));
     // A mapping's arrow may be set larger (14 pt among runs of 11.5 pt).
     const arrow = (p) => mapping(p) && Math.abs(p.base.origin[1] - base.origin[1]) <= em * 0.1 && p.base.size >= em && p.base.size <= em * 1.3;
-    const live = items.filter(available), aligned = live.filter((p) => sameRow(base, p.base) || delimiters(p, base) || sentence(p, base) || sign(p) || arrow(p));
+    const live = items.filter(available), aligned = live.filter((p) => sameRow(base, p.base) || delimiters(p, base) || enlarged(p, base) || sentence(p, base) || sign(p) || arrow(p));
     const reached = reach(anchor, aligned, reacting ? [] : live.filter((p) => scriptOf(p, base)));
     let row = aligned.filter((p) => reached.has(p));
     const next = aligned[aligned.indexOf(row.at(-1)) + 1];
