@@ -76,7 +76,7 @@ Since `scheme_layout` 9, where one ruled answer cell stands beside several
 marks, the points without print carry the same `answer_runs` as the point
 that holds it, with `answer_shared: true`; their plain `answer` stays empty.
 
-### Cell runs (`scheme_notation` 17)
+### Cell runs (`scheme_notation` 18)
 
 Each point also carries `answer_runs` and `guidance_runs`: the whole cell in
 reading order as runs, `{"text": …}` and `{"latex": …}` pieces in the shape of
@@ -116,6 +116,13 @@ brace) is a `cases` environment, a unit letter after a number inside maths is
 upright (`\,\mathrm{m}`), and a line of working that the row readers would
 set half as maths and half as text, with no word, unit or chemical formula in
 it, is read whole as one formula.
+
+Since `scheme_notation` 18 a drawn root or vector arrow that the runs do not
+show is set where its ink is: what it covers becomes `\sqrt{…}` or
+`\overrightarrow{…}` in place, so a plain row does not read as other maths
+("s = 150" for s = √150). Only a sign whose covered print cannot be placed is
+left to the note at the end of the runs. Since `scheme_layout` 10 a column
+vector or matrix set in bracket pieces goes whole to one point.
 
 Since `scheme_notation` 14 and `scheme_layout` 7 a point carries
 `answer_figure: true` or `guidance_figure: true` when its ruled cell holds a

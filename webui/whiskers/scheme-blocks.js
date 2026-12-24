@@ -489,7 +489,7 @@ const escaped = (c) => symbols[c] ?? (plain.test(c) ? c : null);
 // Letters printed together in one style: a function's name, a word, or
 // letters of a product. Returns the runs as [start, end, kind, text].
 function letterRuns(nodes, size) {
-  const runs = [];
+  const runs = [], lone = (node) => Boolean(node?.el && !node.el.atom && node.el.bold && /^\p{Lu}$/u.test(node.el.c));
   let start = null;
   const close = (end) => {
     if (start == null) return;
@@ -500,8 +500,8 @@ function letterRuns(nodes, size) {
     // In capitals only the scheme's own words are words ("OR", "FT"); "SO" with a charge is a formula.
     else if (list.length > 1 && (italic ? italicWords : words).has(text.toLowerCase()) && (!/^\p{Lu}+$/u.test(text) || capitalWords.has(text))) kind = "word";
     else if (!italic && list.length > 1 && !list[0].el.bold) kind = /^\p{Lu}+$/u.test(text) && text.length <= 4 ? "label" : "word";
-    // (Two or three bold capitals set together are a product of matrices or vectors, PD⁷.)
-    else if (!italic && list.length > 1 && list[0].el.bold && !(/^\p{Lu}{2,3}$/u.test(text) && list.every((node) => node.el.bold))) kind = "word";
+    // (Two or three bold capitals set together, in a line that raises one to a power, are a product of matrices: PD⁷.)
+    else if (!italic && list.length > 1 && list[0].el.bold && !(/^\p{Lu}{2,3}$/u.test(text) && list.every((node) => node.el.bold) && nodes.some((node) => lone(node) && node.up.length))) kind = "word";
     // One letter set against a function's name is its factor (T sin 60).
     const factor = !italic && /^\p{L}(?:sin|cos|tan|sec|cot|cosec|log|ln|lg)$/u.test(text);
     if (factor) runs.push([start + 1, end, "name", text.slice(1)]);

@@ -10437,3 +10437,34 @@ Only explicit human review approves a snapshot.
   (9231_w22_ms_21 6(b), 9231_s25_ms_21 8(d)); 9709_w22_ms_31 8(a) and
   9709_w22_ms_51 2(a) (shared written-display.js, untouched); a row printed
   as the next table row stays in the point above's guidance on its own line.
+
+### Mark scheme readings found wrong by a third independent check: signs noted away from their ink, cells the band reader declined (scheme_notation 18, scheme_layout 10)
+
+- **Category:** scheme notation; scheme layout.
+- **Seen:** 0606_w25_ms_23 10(b)(i) ("s = 150 or 5 6" with the root note at
+  the end) and 8(a); 0580_w24_ms_22 18(a) and 3 (three answers of a list as
+  `2_{\sqrt{3}}4`); 9231_w25_ms_14 4(a), 4(b) (arrows, column vectors in
+  pieces) and 1 (a drawn ⩾ lost); 9709_w22_ms_52 7(c) (`\ce{^{5}C}` with its
+  subscript on the next line); 9709_w23_ms_42 1 (`v^{2}=u^{2}+2` "as with");
+  9231_s22_ms_21 4(a) (ellipsis lost, wholly untypeset); 9231_w19_ms_13 1
+  (bars of a mean and two fractions in one path) and 8 (a matrix parted
+  between two marks).
+- **Cause:** the note for an unread drawn sign stood at the end of the cell;
+  a private font's blank codes printed with a drawn arrow or sign were unknown
+  glyphs and the band was declined; MT Extra's dots and tilde had no reading
+  in the band reader; a path drawing rules on several levels was no rule; the
+  cell-scripts reader takes a raised number before C as an isotope; points
+  were parted by height through a bracket set in pieces.
+- **Fix:** see versions.js scheme_notation 18 and scheme_layout 10
+  (`scheme-notation.js` `noted`, `flat`, `banded`, `displayPieces`;
+  `scheme-blocks.js` symbols, `line`, `drawnRules`, `letterRuns`;
+  `scheme-layout.js` `markingPoints`).
+- **Verification:** 107 schemes (the 47, the second check's and the 60 of
+  `msm2` and `msm3`) rc 0, digits and braces sound outside figure and shared
+  cells. Cells still holding raw bracket pieces 49 → 29, the end note 28 →
+  11, of 9856 cells; changed cells read from the diffs; 9231_s22_ms_21 p8,
+  p12 and 9231_s21_ms_12 p11 rendered for the MT Extra codes. Not done:
+  9702_w23_ms_53 2(e); 9231_w19_ms_13 2 (a k-th derivative); nested tables;
+  words inside maths (9709_w22_ms_52 4(a)); mixed notations in one cell;
+  the figure flag of 0607_s25_ms_11 6; the remaining declined bands, each
+  with its own cause (a full-size glyph off the line, unknown glyphs).

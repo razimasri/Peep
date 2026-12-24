@@ -1377,7 +1377,10 @@ export const components = Object.freeze({
   // of the question above.
   // scheme_layout 9: one ruled answer cell beside several marks: the points
   // without print carry the same `answer_runs` and `answer_shared: true`.
-  scheme_layout: { version: 9, dependencies: ["page_text"] },
+  // scheme_layout 10: a tall bracket set in pieces (a column vector, a
+  // matrix) goes whole to one point: the print of every row between its top
+  // and bottom piece goes where its middle goes.
+  scheme_layout: { version: 10, dependencies: ["page_text"] },
   // Mark-scheme notation (scheme-notation.js). 1: each marking point carries
   // its answer and guidance cells whole as runs (`answer_runs`,
   // `guidance_runs`): every printed row in the order of the plain text, with
@@ -1477,7 +1480,22 @@ export const components = Object.freeze({
   // upright in maths; a line of working the row readers set half, with no
   // word, unit or chemical formula in it, is read whole as one formula.
   // (Euclid Math Two's U+F084 as ⩽ is page_text 34, with the script R.)
-  scheme_notation: { version: 17, dependencies: ["scheme_layout", "written_notation"] },
+  // scheme_notation 18 (third check): a root or a vector's arrow the runs do
+  // not show is set where its ink is (what it covers, printed once in the
+  // plain text or told by its turn, becomes `\sqrt{…}` or
+  // `\overrightarrow{…}` there; only a sign with no such place stays in the
+  // end note, now worded in the plural properly); a root of the line's size
+  // a whole line lower is the next answer of a list, no script; a raised
+  // number before C or P is a count of selections with both its scripts,
+  // never an isotope (the row is read by the band reader, also where it
+  // stands clear of the print before); "_" and "^" placeholders; italic
+  // letters tight after a formula's closing figure are its variables
+  // ("2as"); a private font's pieces on a drawn arrow's level, and a private
+  // code printed where a small picture is drawn, are that drawing's place in
+  // the text; MT Extra's ⋯, …, product dot and ∼ are read in the band
+  // reader; one path's level strokes are each a rule (a mean's bar and two
+  // fraction bars in one path); bold capitals set together are a product.
+  scheme_notation: { version: 18, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
