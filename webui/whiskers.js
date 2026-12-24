@@ -1,10 +1,13 @@
 import { beginJob, detail, endJob, stage as timingStage } from "./hosted-performance.js";
 import { hostedViewer, request as hostedRequest, withHostedWriter } from './server-files.js';
-import { publishMaintenanceFailure, publishSchemeExtraction } from './library-storage.js';
+import { publishMaintenanceFailure, publishSchemeExtraction, publishSecondOpinions } from './library-storage.js';
 import { publishJsRevision } from './revision-preflight.js';
 import { activity as panel, openPdf } from './activity.js';
 import { verifiedPipeline, versions } from './whiskers/versions.js';
 import { noteViewed, readPriority, setUpdateFolders, viewedDocuments } from './intake-order.js';
+import { opinionProvenance } from './whiskers/maintenance.js';
+import { opinionDiagnostic } from './whiskers/second-opinion.js';
+import { createMathsChecker } from './maths-check.js';
 
 // Attempts in progress, per library. A transient note is not worth a library
 // save each time. An entry left behind means the tab stopped mid-update.
@@ -59,6 +62,15 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
   const problems = new Map();
   const accessed = {};
   let controller;
+  // The maths second opinion (whiskers/second-opinion.js): read when updates
+  // have nothing to do, one paper at a time, and saved several papers together.
+  let opinions = { candidates: [], remaining: 0 }, wantOpinions = true, opinionActive = false, moreOpinions = false;
+  // Set when the check cannot run here (no reader model) or its save failed.
+  let opinionOff = '';
+  const unsavedOpinions = [], opinionsDone = new Set(), opinionsSkipped = new Set();
+  const checker = createMathsChecker();
+  const opinionsLeft = () => Math.max(0, opinions.remaining - [...opinionsDone, ...opinionsSkipped].filter(id =>
+    opinions.candidates.some(c => c.document_id === id)).length);
   function render() {
     const changeBank = document.getElementById('change-bank');
     const blocksSwitch = running && (!skippable || !!interruption);
@@ -97,7 +109,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       attention, attentionTotal: attention.length,
       checking: running && !planned, blocked: stalled || !!blockedBy,
       status: blockedBy || (reverted ? `Automatic updates are off because ${reverted} was reverted.`
-        : withoutOriginal.size ? `Not updated, because the original isn’t included in this library: ${withoutOriginal.size} ${withoutOriginal.size === 1 ? 'document' : 'documents'}.` : ''),
+        : withoutOriginal.size ? `Not updated, because the original isn’t included in this library: ${withoutOriginal.size} ${withoutOriginal.size === 1 ? 'document' : 'documents'}.`
+        : opinionOff || (opinionsLeft() ? `Maths to read a second time: ${opinionsLeft()} ${opinionsLeft() === 1 ? 'paper' : 'papers'}.` : '')),
     });
   }
   const held = () => paused || stalled || switchSuspended;
@@ -213,7 +226,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
   }
   function skipActive() {
     if (!skippable || interruption) return;
-    skipped.add(activeId);
+    if (opinionActive) opinionsSkipped.add(activeId);
+    else skipped.add(activeId);
     interruption = 'skip';
     phaseLabel = 'Skipping document';
     if (extracting) controller?.abort();
@@ -223,17 +237,89 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     const file = await bank.dbHandle.getFile();
     const ids = jobs.map(job => job.id);
     // Access order only matters while there is work to prioritise.
-    const signature = () => JSON.stringify([file.size, file.lastModified, ids, readPriority(bank.id), viewedDocuments()]);
+    // The second opinion is planned only once the last plan left no update to make.
+    wantOpinions = !opinionOff && !candidates.some(c => !c.manual && !c.failure && !skipped.has(c.document_id));
+    const signature = () => JSON.stringify([file.size, file.lastModified, ids, readPriority(bank.id), viewedDocuments(), wantOpinions]);
     if (!ids.length && signature() === planKey && (plannedClock === clock || !candidates.some(c => !c.failure))) {
       return candidates;
     }
     const observed = clock;
-    const planned = await bank.plan(file, { accessed, requested: ids, attempts: readAttempts(bank.id), priority: readPriority(bank.id), viewed: viewedDocuments() });
+    const planned = await bank.plan(file, { accessed, requested: ids, attempts: readAttempts(bank.id), priority: readPriority(bank.id), viewed: viewedDocuments(), opinions: wantOpinions });
     reverted = planned.reverted;
+    opinions = planned.opinions ?? { candidates: [], remaining: 0 };
     planKey = ids.length ? undefined : signature();
     plannedClock = observed;
     setUpdateFolders(planned.candidates.filter(c => !c.failure).map(c => c.path));
     return planned.candidates;
+  }
+  // Anything a person asked for, an import with work, or a pause ends the
+  // second reading after its current formula; the paper stays waiting.
+  const opinionYields = () => held() || !!interruption || queuedRequests().length > 0 || busy(false);
+  async function saveOpinions() {
+    if (!unsavedOpinions.length) return false;
+    const entries = unsavedOpinions.slice();
+    phaseLabel = 'Saving the second readings';
+    render();
+    await publishSecondOpinions(bank, entries);
+    unsavedOpinions.splice(0, entries.length);
+    planKey = undefined;
+    return true;
+  }
+  // One paper's maths read a second time, or the save of those read so far.
+  async function opinionTurn() {
+    moreOpinions = false;
+    if (opinionOff || reverted || opinionYields()) return;
+    const library = bank;
+    try {
+      const candidate = opinions.candidates.find(c => !opinionsDone.has(c.document_id) && !opinionsSkipped.has(c.document_id));
+      // Saved when this plan's papers are read, or every ten minutes.
+      if (!candidate || unsavedOpinions[0]?.at < Date.now() - 600000) {
+        // Only a save changes the plan: with nothing saved there is nothing new to plan.
+        const saved = await saveOpinions();
+        moreOpinions = Boolean(candidate) || (saved && opinions.remaining > opinions.candidates.length);
+        if (!candidate) checker.release();
+        return;
+      }
+      moreOpinions = true;
+      if (!await bank.files.hasOriginal(candidate.path)) { opinionsSkipped.add(candidate.document_id); return; }
+      activeId = candidate.document_id;
+      activeName = candidate.name;
+      opinionActive = skippable = true;
+      phaseLabel = 'Reading the maths a second time';
+      render();
+      const file = await bank.files.repositoryFile(candidate.path);
+      const input = await bank.opinionInput(await bank.dbHandle.getFile(), candidate);
+      let result;
+      try {
+        result = await checker.check({ data: new Uint8Array(await file.arrayBuffer()), questions: input.questions, spans: input.spans },
+          (done, total) => {
+            phaseLabel = `Reading the maths a second time (${done + 1} of ${total})`;
+            render();
+            if (opinionYields()) checker.stop();
+          });
+      } catch (error) { result = { error: error.message }; }
+      if (result === null) {
+        opinionOff = 'Maths is not read a second time here: no reader model is installed.';
+        checker.release();
+        return;
+      }
+      // Another library opened meanwhile: this reading is not its paper's.
+      if (result.stopped || bank !== library) return;
+      const revisions = new Map(input.questions.map(question => [question.id, question.revision]));
+      unsavedOpinions.push({ run_id: candidate.run_id, at: Date.now(), diagnostic: opinionDiagnostic(result.error ? result
+        : { ...result, questions: result.questions.map(question => ({ ...question, revision: revisions.get(question.question) })) },
+      opinionProvenance(candidate.signature)) });
+      opinionsDone.add(candidate.document_id);
+      panel.finish({ key: 'maths:' + candidate.document_id, name: candidate.name, note: result.error ? 'The maths could not be read a second time.'
+        : result.flagged ? `Maths to check in ${result.questions.filter(question => question.flags.length).length} questions.` : 'Maths read the same a second time.' }, 'maths read again');
+    } catch (error) {
+      if (libraryBusy(error)) return;
+      // The check is an extra: its failure never stops updates.
+      opinionOff = 'Maths second reading stopped: ' + error.message;
+    } finally {
+      if (opinionActive) interruption = '';
+      opinionActive = skippable = false;
+    }
   }
   async function tick() {
     if (running || !bank?.dbHandle || held()) return;
@@ -298,7 +384,11 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
           skipped.add(c.document_id);
           withoutOriginal.add(c.document_id);
         }
-        if (!candidate) { pool?.releaseIdle(); return; }
+        if (!candidate) {
+          pool?.releaseIdle();
+          if (!jobs.length) await opinionTurn();
+          return;
+        }
         if (request) request.state = 'Running';
         activeRequested = Boolean(request);
         const { id } = bank;
@@ -395,7 +485,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         // A completed Hosted update can advance immediately. Keep the normal
         // backoff for contention, failures, idle checks and competing intake.
         const advance = pool && completed && pending && !busy(false);
-        schedule(locked ? busyDelay : advance || (replan && queuedRequests().length) ? 0 : replan || pending ? 1500 : 15000);
+        schedule(locked ? busyDelay : advance || (replan && queuedRequests().length) ? 0 : replan || pending ? 1500 : moreOpinions ? 200 : 15000);
       }
     }
   }
@@ -430,6 +520,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       requests.clear(); problems.clear();
       skipped.clear(); withoutOriginal.clear(); interruption = '';
       issue = ''; blockedBy = '';
+      opinions = { candidates: [], remaining: 0 }; opinionOff = ''; wantOpinions = true;
+      unsavedOpinions.length = 0; opinionsDone.clear(); opinionsSkipped.clear();
       for (const key of Object.keys(accessed)) delete accessed[key];
       render(); schedule(0);
     },
