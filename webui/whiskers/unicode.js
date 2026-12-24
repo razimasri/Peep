@@ -31,7 +31,16 @@ export function unicodeRegistry(defaults, annotations = []) {
       });
     }
   }
+  // Asked for nearly every character several times; the tables never change.
+  const known = new Map();
   function normalise(text, font) {
+    let read = known.get(font);
+    if (!read) known.set(font, read = new Map());
+    let value = read.get(text);
+    if (value === undefined) read.set(text, value = lookUp(text, font));
+    return value;
+  }
+  function lookUp(text, font) {
     // A subset prefix or a style suffix ("MMGreekItalic,Italic") names the
     // same encoding.
     const base = font?.replace(/^(?:[A-Z]{6}\+)+/, "").replace(/,.*$/, "");
