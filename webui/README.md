@@ -38,7 +38,10 @@ dotted lines, open working or a ruled answer box. It is visual only; wording, ma
 never change. **Answer space** is sized *As the original*: `exam-space.js` measures the lines
 and open working from the stored positions of the source's answer rows and text. Where the
 source shows none (a separate booklet) or the room is unclear, and with *From the marks*, it is
-estimated from the marks and wording. **Amount** scales either. These, text size, margins, paper
+estimated from the marks and wording. **Amount** scales either. **Reading** can
+set the paper with wider spacing for dyslexic readers, and text goes up to 24 pt for large
+print. **Paper heading** adds a school, lines for name, class, date and mark, the time allowed
+and instructions; the school is remembered in this browser. These, margins, paper
 and a new page for each question apply to the exam; the buttons in a question's margin set its own page break and answer space. These
 choices are saved with the draft. **Print or save as PDF** prints the same pages.
 Expand fills the window; Restore returns to the popup. Unknown marks are reported
