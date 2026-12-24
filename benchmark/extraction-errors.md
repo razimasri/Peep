@@ -10083,3 +10083,25 @@ Only explicit human review approves a snapshot.
   Unicode (9709 m19 7), 9231 w19 11B (a table in a cell), 9702 w21 bullet
   lists, a graph in a cell (0580 m23 p15), 0580 s23 3(b)(ii) (two glyphs
   mapped to one character).
+
+### Mark scheme cell that is mostly scripts stored flat: "e−3x+ ≠2 0" (scheme_notation 6)
+
+- **Status:** seventh step, awaiting review (branch `night-scheme1`).
+  Rendered and compared by Claude on 2026-12-24.
+- **Category and first failing stage:** mark schemes; notation. The cell's
+  size was taken from its most frequent glyph size; in a short cell with more
+  script glyphs than full-size ones that is the script size, so nothing in it
+  counted as small and the row kept its flat reading.
+- **Example found (PDF pages 1-based):** Cambridge 0606 w24 Paper 11 scheme
+  9(b), p6: "e−3x+ ≠2 0" for e^(−3x+2) ≠ 0; 9231 w24 Paper 12 scheme 5(a), p9:
+  "x f (1) −x f (2) + …" for x^f(1) − x^f(2) + …; 9709 s23 Paper 12 scheme
+  9(b), p17: "=4−1×4n−1 = 4n−2".
+- **Fix:** `scheme-notation.js` `banded`: a band is measured by its largest
+  letters where the cell's size is under 0.8 of them. `scheme_notation` 6.
+- **Checked:** 18 schemes run, exit 0; brace balance and digit agreement
+  1,972 cells, 0 differ; old fields unchanged; 4 cells changed on three
+  schemes, each read against its plain text; 0606 w24 9(b) rendered, agrees.
+  A render pass over the further schemes with this version: 9709 w21 p8 and
+  p19, 0606 w24 p6, 0606 s19 p6, 9231 w24 p10: 61 cells with built maths, all
+  agree with the print. Question papers: run sch-c8 against int-80, no paper
+  changed; golden 627/627.

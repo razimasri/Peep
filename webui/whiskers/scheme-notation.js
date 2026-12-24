@@ -788,8 +788,13 @@ export function schemeCellRuns(evidence) {
       // A band of plain rows is read this way too where its rows lose their
       // scripts: it prints small raised or lowered figures and the row
       // reading gives none back ("A = 106" for 10⁶).
+      // A band's size is the cell's, but where most of a short cell is scripts its own largest letters'.
+      const sizeOf = (strip) => {
+        const top = Math.max(0, ...strip.els.filter((el) => !el.stem && /[\p{L}\p{N}]/u.test(el.c)).map((el) => el.size));
+        return main < 0.8 * top ? top : main;
+      };
       const flat = (strip, at) => {
-        if (!strip.els.some((el) => el.size < 0.8 * main && /[\p{L}\p{N}]/u.test(el.c))) return false;
+        if (!strip.els.some((el) => el.size < 0.8 * sizeOf(strip) && /[\p{L}\p{N}]/u.test(el.c))) return false;
         const list = own.filter((item) => seen.get(item) === at);
         if (displays.some(({ display }) => display.page === index && list.some((item) => display.ids.has(String(item.line))))) return false;
         const runs = compose(list, displays, [], null, true) ?? compose(list, displays, [], null, false);
@@ -797,7 +802,7 @@ export function schemeCellRuns(evidence) {
       };
       const read = strips.map((strip, at) => {
         if (strip.els.some((el) => el.closed)) return null;
-        const scripted = !strip.structural && flat(strip, at), pieces = strip.structural || scripted ? readBand(strip, main) : null;
+        const scripted = !strip.structural && flat(strip, at), pieces = strip.structural || scripted ? readBand(strip, sizeOf(strip)) : null;
         if (scripted && pieces?.some((piece) => piece.latex != null && /[\^_]\{[^{}]*\\text/.test(piece.latex))) return null;
         return pieces && !pieces.some((piece) => piece.latex != null && (!piece.latex || !sound(piece.latex))) ? pieces.filter((piece) => piece.latex != null || piece.text) : null;
       });

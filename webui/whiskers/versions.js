@@ -1394,7 +1394,9 @@ export const components = Object.freeze({
   // circumflex over a letter (AB̂C), dashes used as minus signs. A fraction
   // takes only what stands against its bar (a lower limit under "¾π" is not
   // its denominator's); a root stands on its radicand's line.
-  scheme_notation: { version: 5, dependencies: ["scheme_layout", "written_notation"] },
+  // 6: a short cell that is mostly scripts ("e^{−3x+2} ≠ 0") is measured by
+  // its largest letters, so its powers are read.
+  scheme_notation: { version: 6, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
