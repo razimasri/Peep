@@ -1047,6 +1047,15 @@ export function schemeCellRuns(evidence) {
           if (row.some((el, at) => at && operand(el) && operand(row[at - 1]) && el.x0 - row[at - 1].x1 > 0.33 * S && Math.abs(el.base - row[at - 1].base) < 0.5 &&
               equals.some((sign) => sign.x1 < row[at - 1].x0) && equals.some((sign) => sign.x0 > el.x1))) return true;
         }
+        // (A count of selections, its number raised before C or P, is read here with both its scripts.)
+        // (No power of what is printed before it: its small print starts clear of that and holds no sign.)
+        if (strip.els.some((el) => {
+          if (!/^[CP]$/.test(el.c) || el.stem) return false;
+          const small = strip.els.filter((other) => other.size < 0.8 * el.size && other.base < el.base - 0.2 * el.size && other.base > el.base - 0.7 * el.size && other.x1 <= el.x0 + 0.5).sort((a, b) => b.x0 - a.x0), run = [];
+          for (const other of small) { if ((run.at(-1)?.x0 ?? el.x0) - other.x1 > 0.3 * el.size) break; run.push(other); }
+          return run.length && run.every((other) => /^\d$/.test(other.c)) &&
+            !strip.els.some((before) => before.size >= 0.8 * el.size && Math.abs(before.base - el.base) < 0.2 * el.size && run.at(-1).x0 - before.x1 > -0.5 && run.at(-1).x0 - before.x1 < 0.12 * el.size);
+        })) return true;
         if (displays.some(({ display }) => display.page === index && list.some((item) => display.ids.has(String(item.line))))) return false;
         // (Two formulas with the text's space between them are read here, where they are told apart.)
         if (strip.els.some((el) => el.spaced)) return true;
