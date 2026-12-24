@@ -172,7 +172,7 @@ export function insert(database, table, values) {
     )
   )
     throw new Error("Invalid relational identifier.");
-  database.run(
+  return database.insert(
     'INSERT INTO "' +
       table +
       '" (' +
@@ -182,7 +182,6 @@ export function insert(database, table, values) {
       ")",
     entries.map(([, value]) => value),
   );
-  return rows(database, "SELECT last_insert_rowid() AS id")[0].id;
 }
 // source_region requires an on-page box with positive area. Evidence can break
 // both: ink that starts just outside the page, and text whose glyphs have no
@@ -202,7 +201,9 @@ function region(database, document, page, box) {
   });
 }
 function decodeBase64(value) {
-  return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+  const text = atob(value), bytes = new Uint8Array(text.length);
+  for (let index = 0; index < text.length; index += 1) bytes[index] = text.charCodeAt(index);
+  return bytes;
 }
 // A component a reviewer assigned because the cover does not print one.
 function assignedComponent(value) {

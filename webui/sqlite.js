@@ -234,6 +234,21 @@ async function load(wasm) {
       this.execute({ sql, bind: params?.length ? params : undefined });
       return this;
     }
+    // One row in, its rowid out. The statement is compiled once for each
+    // distinct text and kept until the database closes: a document is written
+    // as thousands of rows of a few dozen shapes.
+    insert(sql, params) {
+      if (this.file) this.file.error = undefined;
+      try {
+        let statement = (this.statements ??= new Map()).get(sql);
+        if (!statement) this.statements.set(sql, statement = this.db.prepare(sql));
+        try {
+          if (params?.length) statement.bind(params);
+          statement.step();
+        } finally { statement.reset(true); }
+        return Number(sqlite.capi.sqlite3_last_insert_rowid(this.db));
+      } catch (error) { throw this.failure(error); }
+    }
     // One entry per query that returned rows, as the shared readers expect.
     exec(sql, params) {
       const columns = [], values = [];
@@ -273,6 +288,8 @@ async function load(wasm) {
       return image;
     }
     close() {
+      for (const statement of this.statements?.values() ?? []) statement.finalize();
+      this.statements = undefined;
       this.db?.close();
       this.db = undefined;
       files.delete(this.name);

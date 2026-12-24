@@ -88,24 +88,38 @@ function merge(edges, orientation, snap, join) {
 
 function intersectionsToCells(horizontal, vertical, xTolerance, yTolerance) {
   const points = new Map();
+  // An edge is known by its coordinates, written out once for each edge.
+  const name = e => JSON.stringify([e.x0, e.top, e.x1, e.bottom]);
+  const hNames = horizontal.map(name);
   for (const v of vertical) {
-    for (const h of horizontal) {
-      const x = v.x0, y = h.top;
+    const vName = name(v);
+    for (let index = 0; index < horizontal.length; index += 1) {
+      const h = horizontal[index], x = v.x0, y = h.top;
       if (y < v.top - yTolerance || y > v.bottom + yTolerance ||
           x < h.x0 - xTolerance || x > h.x1 + xTolerance) continue;
       const id = key(x, y);
       if (!points.has(id)) points.set(id, { x, y, v: new Set(), h: new Set() });
       const point = points.get(id);
-      point.v.add(JSON.stringify([v.x0, v.top, v.x1, v.bottom]));
-      point.h.add(JSON.stringify([h.x0, h.top, h.x1, h.bottom]));
+      point.v.add(vName);
+      point.h.add(hNames[index]);
     }
   }
-  const connects = (a, b, axis) => [...a[axis]].some(id => b[axis].has(id));
+  const connects = (a, b, axis) => {
+    for (const id of a[axis]) if (b[axis].has(id)) return true;
+    return false;
+  };
   const sorted = [...points.values()].sort((a, b) => a.x - b.x || a.y - b.y);
+  // The points of each row and column, in the sorted order, so a corner is
+  // compared with its own row and column and not with every point.
+  const rows = new Map(), columns = new Map();
+  for (const p of sorted) {
+    (rows.get(p.y) ?? rows.set(p.y, []).get(p.y)).push(p);
+    (columns.get(p.x) ?? columns.set(p.x, []).get(p.x)).push(p);
+  }
   const cells = [];
   for (const p of sorted) {
-    const right = sorted.filter(q => q.y === p.y && q.x > p.x && connects(p, q, "h"));
-    const below = sorted.filter(q => q.x === p.x && q.y > p.y && connects(p, q, "v"));
+    const right = rows.get(p.y).filter(q => q.x > p.x && connects(p, q, "h"));
+    const below = columns.get(p.x).filter(q => q.y > p.y && connects(p, q, "v"));
     search: for (const b of below) {
       for (const r of right) {
         const br = points.get(key(r.x, b.y));
