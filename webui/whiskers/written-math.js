@@ -1304,10 +1304,15 @@ const plainChar = (c) => {
 function inkPlaces(block, value, raw, slashes = false) {
   const places = Array.from(value).flatMap((c, index) => (c.trim() ? [{ index, c }] : []));
   // A label cut from the start of the block's line leaves its glyphs first.
+  // A mark cut from the end of the line ("… of the car. [3]") leaves its
+  // glyphs last, clear to the right of the rest: the text is then
+  // matched from the line's start.
   const ink = block.lines.flatMap((id) => (raw[id] ?? []).filter((g) => g.c.trim())),
-    glyphs = places.length && ink.length > places.length ? ink.slice(ink.length - places.length) : ink;
-  if (glyphs.length !== places.length ||
-      glyphs.some((g, k) => Array.from(g.c).length !== 1 || plainChar(g.c) !== plainChar(places[k].c))) {
+    same = (list) => list.length === places.length && list.every((g, k) => Array.from(g.c).length === 1 && plainChar(g.c) === plainChar(places[k].c)),
+    tail = places.length && ink.length > places.length ? ink.slice(ink.length - places.length) : ink,
+    lead = ink.slice(0, places.length), edge = Math.max(...lead.map((g) => g.bbox[2])),
+    glyphs = !same(tail) && ink.length > places.length && same(lead) && ink.slice(places.length).every((g) => g.bbox[0] >= edge + 0.3 * g.size) ? lead : tail;
+  if (!same(glyphs)) {
     // The "/" of a fraction already read into the text has no glyph: the
     // rest is matched around it, from the end (a cut label leads the ink).
     if (!slashes || !places.some((place) => place.c === "/")) return null;
