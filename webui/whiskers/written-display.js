@@ -525,6 +525,14 @@ function integral(sign, pieces, bars) {
     if (!list.length) return null;
     const values = list.map((item) => item.latex ? item : expression(item.glyphs, item.base));
     if (!values.every(Boolean)) return undefined;
+    // (A digit raised on the piece before it, both of the limit's size, is
+    // its power: the 3 of an upper limit a³.)
+    for (let i = values.length - 1; i > 0; i--) {
+      const a = list[i - 1], b = list[i];
+      if (a.latex || b.latex || !/^\d+$/.test(compact(b.text ?? "")) || !/[\p{L})]$/u.test(compact(a.text ?? "")) ||
+          a.base.origin[1] - b.base.origin[1] < 0.2 * b.base.size || a.base.origin[1] - b.base.origin[1] > 0.6 * b.base.size) continue;
+      values.splice(i - 1, 2, { text: values[i - 1].text + Array.from(values[i].text, superscript).join(""), latex: values[i - 1].latex + "^{" + values[i].latex + "}" });
+    }
     const text = values.map((v) => v.text).join("");
     if (!/^[A-Za-z0-9\u03c0√∞+\-−./]+$/u.test(text.replace(/[₀-₉⁰-⁹¹²³]/g, "0"))) return undefined;
     return { list, text, latex: glue(values.map((v) => v.latex)) };
@@ -894,6 +902,16 @@ function algebraAt(row, vector, pick) {
     const a = terms[i - 1], b = terms[i], arrow = overArrow.get(edge(a, true));
     if (arrow && !a.latex && !b.latex && overArrow.get(edge(b, false)) === arrow)
       terms.splice(i - 1, 2, { ...a, ids: [...a.ids, ...b.ids], glyphs: [...a.glyphs, ...b.glyphs], text: a.text + b.text, box: union([a.box, b.box]) });
+  }
+  // A term that opens with a raised sign set right after the term before it
+  // (the "−" of 3t^{−½}, a line of its own with the fraction after it) is
+  // that term's script.
+  for (let i = terms.length - 1; i > 0; i--) {
+    const a = terms[i - 1], b = terms[i], end = edge(a, true), start = edge(b, false);
+    if (a.latex || b.latex || !a.base || !end || !start || !/^[−–+-]$/.test(start.c) || start.size >= 0.85 * a.base.size ||
+        a.base.origin[1] - start.origin[1] < 0.12 * a.base.size || a.base.origin[1] - start.origin[1] > 0.9 * a.base.size ||
+        Math.abs(end.origin[1] - a.base.origin[1]) > 0.1 * a.base.size || start.bbox[0] - end.bbox[2] > 0.25 * a.base.size || start.bbox[0] - end.bbox[2] < -0.1 * a.base.size) continue;
+    terms.splice(i - 1, 2, { ...a, ids: [...a.ids, ...b.ids], glyphs: [...a.glyphs, ...b.glyphs], text: a.text + b.text, box: union([a.box, b.box]) });
   }
   // A function name set in two pieces ("cos", "ec" of cosec x) is one name:
   // upright letters touching on one baseline that spell a longer name.
@@ -1628,7 +1646,12 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     ![...rules(paths), ...imageRules(images)].some(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 4 && box[2] - box[0] <= 80)) return [];
   for (const [id, line] of entries) {
     if (!raw[id]?.length || tables.some((t) => within(t.bbox, line.bbox))) continue;
-    const base = inkBase(line.spans.reduce((a, b) => a.size >= b.size ? a : b), raw[id]);
+    // (A span of spaces sets no size for ink as large as it is, a numerator
+    // set off its row's baseline; smaller ink beside it is a script of that
+    // baseline.)
+    const widest = line.spans.reduce((a, b) => a.size >= b.size ? a : b), inked = line.spans.filter((span) => (span.decoded_text ?? span.text).trim());
+    const top = inked.length ? inked.reduce((a, b) => a.size >= b.size ? a : b) : widest;
+    const base = inkBase((widest.decoded_text ?? widest.text).trim() || top.size < 0.85 * widest.size ? widest : top, raw[id]);
     const label = labelOf(line);
     if (label) {
       const ink = raw[id].filter((g) => g.c.trim()), count = Array.from(compact(label)).length;
@@ -1645,6 +1668,20 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     else pieces.push({ ids: [id], base, box: line.bbox, text: scriptText(line), glyphs: raw[id] });
   }
   pieces.sort(byX);
+  // A modulus sign printed tall with its origin above the row (an old
+  // extension font's "|", a line of its own, its box reaching down to the
+  // row's baseline) stands on the baseline of the piece beside it.
+  for (const [i, p] of pieces.entries()) {
+    const ink = p.latex || !p.glyphs ? [] : p.glyphs.filter((g) => g.c.trim()), b = ink.length === 1 && ink[0].c === "|" ? ink[0] : null;
+    if (!b || b.bbox[3] - b.bbox[1] < 1.3 * b.size) continue;
+    const near = (q) => Math.min(Math.abs(gap(p, q)), Math.abs(gap(q, p))) < 0.5 * b.size;
+    const beside = pieces.filter((q) => q !== p && !q.latex && q.glyphs && q.base.size >= 0.85 * b.size && near(q) &&
+      q.base.origin[1] > (b.bbox[1] + b.bbox[3]) / 2 && q.base.origin[1] < b.bbox[3] + 0.05 * b.size)
+      .sort((q, r) => Math.min(Math.abs(gap(p, q)), Math.abs(gap(q, p))) - Math.min(Math.abs(gap(p, r)), Math.abs(gap(r, p))))[0];
+    if (!beside || Math.abs(beside.base.origin[1] - b.origin[1]) < 0.1 * b.size) continue;
+    const moved = { ...b, origin: [b.origin[0], beside.base.origin[1]] };
+    pieces[i] = { ...glyphPiece(p.ids[0], p.glyphs.map((g) => (g === b ? moved : g)), beside.base, moved), shadow: [b] };
+  }
   const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox), 1, true);
   const thin = [...rules(paths), ...imageRules(images, 2)].filter(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 2 && !gridRule(box)),
     bars = thin.filter(({ box }) => box[2] - box[0] >= 4);
@@ -1976,7 +2013,13 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       return first && Math.abs(first.origin[1] - base.origin[1]) <= 0.1 * base.size && first.size >= 0.85 * base.size &&
         (/[\u03b1-\u03c9]/u.test(first.c) || (/[A-Za-z]/.test(first.c) && isItalic(first)));
     });
-    if (term && (letter || signed || factor || ink.some((g) => /[\u0391-\u03a9\u03b1-\u03c9]/u.test(g.c) || g.size < base.size * 0.85 ||
+    // (A root in a part is maths evidence too: (2 + 5√5)/4. So is a sum or
+    // product in a part of three glyphs or more: (5 sin 30 − 8)/11.)
+    const worked = term && [0, 1].some((side) => {
+      const part = term.members.filter((m) => (m.base.origin[1] < y) === !side).flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim());
+      return part.length >= 3 && part.slice(1, -1).some((g) => /^[+−–×÷-]$/.test(g.c));
+    });
+    if (term && (letter || signed || factor || worked || ink.some((g) => /[\u0391-\u03a9\u03b1-\u03c9√∛∜]/u.test(g.c) || g.size < base.size * 0.85 ||
         (/[A-Za-z]/.test(g.c) && isItalic(g))))) {
       if (split.length !== pieces.length || split.some((p, i) => p !== pieces[i])) pieces.splice(0, pieces.length, ...split);
       // A line running on past the bar is the row before and after it.
@@ -2158,6 +2201,16 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       const own = new Set(row.flatMap((p) => [p.rule, ...(p.rules ?? []), ...(p.members ?? []).map((m) => m.rule)]));
       const after = (p) => p.base.origin[1] - y >= em &&
         !bars.some((bar) => !own.has(bar) && bar.box[0] < p.box[2] && bar.box[2] > p.box[0] && bar.box[1] > y - em && bar.box[3] < p.box[1] + 0.3 * em);
+      // So is a short level stroke drawn over a letter of the row that no
+      // reading took (a mean's bar its reader refused: Σ(x − x̄)² must not
+      // be written Σ(x − x)²).
+      const consumed = new Set([...own].filter(Boolean).map((rule) => rule.seqno));
+      if (row.some((p) => !p.latex && (p.glyphs ?? []).some((g) => /^\p{L}$/u.test(g.c) && !g.radical && g.size >= 0.85 * em && Math.abs(g.origin[1] - y) < 0.1 * em &&
+          paths.some((path) => path.paint !== "endPath" && path.bbox && path.bbox[3] - path.bbox[1] < 0.25 * em &&
+            path.bbox[2] - path.bbox[0] >= 0.2 * em && path.bbox[2] - path.bbox[0] <= 1.5 * em &&
+            y - (path.bbox[1] + path.bbox[3]) / 2 >= 0.4 * em && y - (path.bbox[1] + path.bbox[3]) / 2 <= 1.15 * em &&
+            Math.min(path.bbox[2], g.bbox[2]) - Math.max(path.bbox[0], g.bbox[0]) > 0.5 * Math.min(path.bbox[2] - path.bbox[0], g.bbox[2] - g.bbox[0]) &&
+            !consumed.has(path.seqno) && overBar.get(g)?.seqno !== path.seqno && overArrow.get(g)?.seqno !== path.seqno)))) continue;
       // (A small piece higher up beside the row's own tall ink, a power's
       // digits on an enlarged bracket, is unread ink too.)
       const inkRow = row.filter((p) => !p.latex && p.glyphs), top = inkRow.length ? boxOf(inkRow)[1] : y;

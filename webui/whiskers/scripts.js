@@ -426,15 +426,22 @@ export function scriptClusters(line) {
 // (cos^{n−1}x, sec^{n}x) and an italic symbol that starts with a capital
 // (the allele Hb^{A}). glyphs are the line's raw glyphs; first and last are
 // ink glyph indices (base start, script end).
-export const runLatex = (glyphs) =>
-  glyphs
-    .map((glyph) =>
-      /[A-Za-z]/.test(glyph.c) && !(isItalic(glyph) || /slant/i.test(glyph.font ?? ""))
-        ? "\\mathrm{" + glyph.c + "}"
-        : /[–−-]/.test(glyph.c) ? "-" : glyph.c,
-    )
-    .join("")
-    .replace(/\}\\mathrm\{/g, "");
+// (A glyph smaller again than the run's first and raised or lowered against
+// it is a script of the run's own: the 2 of e^{−x²}.)
+export const runLatex = (glyphs) => {
+  const level = glyphs.find((glyph) => glyph.c.trim() && glyph.size && glyph.origin);
+  let inner = "", out = "";
+  for (const glyph of glyphs) {
+    const shift = level && glyph.size && glyph.origin && glyph.size < level.size * 0.85 ? (level.origin[1] - glyph.origin[1]) / level.size : 0,
+      side = shift >= 0.15 && shift <= 0.9 ? "^" : shift <= -0.1 && shift >= -0.6 ? "_" : "";
+    if (side !== inner) out += (inner ? "}" : "") + (side ? side + "{" : "");
+    inner = side;
+    out += /[A-Za-z]/.test(glyph.c) && !(isItalic(glyph) || /slant/i.test(glyph.font ?? ""))
+      ? "\\mathrm{" + glyph.c + "}"
+      : /[–−-]/.test(glyph.c) ? "-" : glyph.c;
+  }
+  return (out + (inner ? "}" : "")).replace(/\}\\mathrm\{/g, "");
+};
 export function scriptRuns(glyphs) {
   const ink = (glyphs ?? []).filter((glyph) => glyph.c.trim()),
     runs = [],
@@ -473,7 +480,8 @@ export function scriptRuns(glyphs) {
     if (/^\d$/.test(base.c))
       while (from > 0 && /^[\d.]$/.test(ink[from - 1].c) && touching(ink[from - 1], ink[from])) from--;
     else if (!letter(base)) continue;
-    else if (from > 0 && letter(ink[from - 1]) && touching(ink[from - 1], base)) {
+    // (An italic letter before an upright one is another symbol: the t of te^{2t}.)
+    else if (from > 0 && letter(ink[from - 1]) && touching(ink[from - 1], base) && italic(ink[from - 1]) === italic(base)) {
       while (from > 0 && letter(ink[from - 1]) && touching(ink[from - 1], ink[from])) from--;
       const word = ink.slice(from, at + 1),
         text = word.map((glyph) => glyph.c).join("");

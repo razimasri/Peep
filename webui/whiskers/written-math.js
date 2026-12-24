@@ -1532,7 +1532,8 @@ function baseRange(places, k) {
     return { place: places[j], latex: places.slice(j, k + 1).map((place) => place.c).join("") };
   }
   if (!/^\p{L}$/u.test(at.c)) return null;
-  if (italicGlyph(at.glyph) || !(joined(k - 1) && /^\p{L}$/u.test(places[k - 1].c))) return { place: at, latex: runLatex([at.glyph]) };
+  // (An upright letter after an italic one stands alone: the e of te^{2t}.)
+  if (italicGlyph(at.glyph) || !(joined(k - 1) && /^\p{L}$/u.test(places[k - 1].c) && !italicGlyph(places[k - 1].glyph))) return { place: at, latex: runLatex([at.glyph]) };
   while (joined(j - 1) && /^\p{L}$/u.test(places[j - 1].c) && !italicGlyph(places[j - 1].glyph)) j--;
   const word = places.slice(j, k + 1).map((place) => place.c).join("");
   return mathFunctions.includes(word) && !(joined(j - 1) && /^\p{L}$/u.test(places[j - 1].c))
@@ -2061,7 +2062,8 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
 // ({}^{n-1}C_{5}). Scripts side by side are one script. Nothing is guessed:
 // a piece that fits none of these stays a block. Stacked pieces (a
 // fraction's parts, a vector's entries) are the display rules'.
-export function looseFragments(page, lines, parts, raw) {
+export function looseFragments(page, lines, parts, raw, paths = []) {
+  const bars = rules(paths).map((rule) => rule.ink ?? rule.box).filter((box) => box[3] - box[1] <= 1.5 && box[2] - box[0] >= 2 && box[2] - box[0] <= 30);
   const pageInk = Object.values(raw).flat().filter((g) => g?.c?.trim());
   // The page's text size: the one most of its ink is set in.
   const sizes = new Map();
@@ -2109,6 +2111,112 @@ export function looseFragments(page, lines, parts, raw) {
       for (const block of piece.blocks) info.delete(block);
     };
     const crossing = (row, at) => row.own.some((span) => span.start < at && span.end > at);
+    // What a power after place k of a row stands on, to index `to`: a letter
+    // or number, or a bracket with all it holds, its formulas as they are
+    // and its Unicode scripts as scripts.
+    const powerBase = (row, k, to) => {
+      const host = row.places[k];
+      if (!/^[)\]]$/.test(host.c)) {
+        const base = baseRange(row.places, k);
+        return base && !row.own.some((span) => span.end > base.place.index && span.start < to) ? { start: base.place.index, latex: base.latex, inside: [] } : null;
+      }
+      let start = -1;
+      for (let i = host.index - 1, depth = 1; i >= 0 && depth; i--) {
+        if (/[)\]]/.test(row.chars[i])) depth++;
+        else if (/[([]/.test(row.chars[i]) && !--depth) start = i;
+      }
+      const inside = row.own.filter((span) => span.start < to && span.end > start);
+      if (start < 0 || !inside.every((span) => span.start >= start && span.end <= to)) return null;
+      let latex = "";
+      for (let i = start; i < to; ) {
+        const span = inside.find((item) => item.start === i), c = row.chars[i];
+        if (span) { latex += span.latex; i = span.end; continue; }
+        const set = raised.includes(c) ? raised : lowered.includes(c) ? lowered : null;
+        if (set) {
+          let j = i, value = "";
+          while (j < to && set.includes(row.chars[j])) value += plainChar(row.chars[j++]);
+          latex += (set === raised ? "^{" : "_{") + value + "}";
+          i = j;
+        } else { latex += /[−–]/.test(c) ? "-" : c.trim(); i++; }
+      }
+      return { start, latex, inside };
+    };
+    // An exponent goes with all of its level: small raised ink right beside
+    // the stack and not in it (the π of e^{½π}, the − 4 of a^{n/2 − 4})
+    // leaves the pieces as they were.
+    const levelBeside = (row, box, parts) => pageInk.some((g) => !parts.has(g) && g.c.trim() && g.size < 0.85 * row.size &&
+      row.baseline - g.origin[1] > 0.1 * row.size && row.baseline - g.origin[1] < 1.3 * row.size &&
+      ((g.bbox[0] > box[2] - 0.1 * row.size && g.bbox[0] < box[2] + 0.5 * row.size) || (g.bbox[2] < box[0] + 0.1 * row.size && g.bbox[2] > box[0] - 0.2 * row.size)));
+    const exponentFraction = (piece, row) => {
+      if ([...row.blocks, ...piece.blocks].some((block) => pendingOrder.has(block) || pendingBars.has(block))) return false;
+      // A numerator alone over a bar, the denominator under it written as a
+      // raised script that ends a run of the row (the 5 of "(243y¹⁰)⁵" under
+      // a lone 3): the fraction is the exponent of what the script stood on,
+      // a bracket with all it holds.
+      // (Small, its bar clear of the glyph before the script: the 1 over r² is a fraction's numerator.)
+      if (piece.chars.every((c) => /^\d$/.test(c)) && piece.choice === row.choice && piece.size < 0.85 * row.size) {
+        const em = row.size, glyphs = piece.places.map((place) => place.glyph);
+        const [qx0, , qx1, qy1] = boxOf(piece), mid = (g) => (g.bbox[0] + g.bbox[2]) / 2;
+        const run = row.places.filter((place) => raised.includes(place.c) && /\d/.test(plainChar(place.c)) && mid(place.glyph) > qx0 - 0.3 * piece.size && mid(place.glyph) < qx1 + 0.3 * piece.size &&
+          place.glyph.origin[1] - piece.baseline > 0.3 * piece.size && place.glyph.origin[1] - piece.baseline < 1.6 * piece.size);
+        const bar = run.length && bars.find((box) => box[1] >= qy1 - 0.2 * piece.size && box[3] <= run[0].glyph.bbox[1] + 0.3 * piece.size && box[0] < qx1 && box[2] > qx0);
+        const k = run.length ? row.places.indexOf(run[0]) - 1 : -1, host = row.places[k];
+        if (bar && host && bar[0] > (host.glyph.bbox[0] + host.glyph.bbox[2]) / 2 && run.every((place, i) => place.index === run[0].index + i) && host.index === run[0].index - 1 && host.glyph.size >= 0.85 * em &&
+            !raised.includes(row.chars[run.at(-1).index + 1] ?? " ") && !crossing(row, run[0].index) &&
+            !levelBeside(row, union([bar, ...glyphs.map((g) => g.bbox), ...run.map((place) => place.glyph.bbox)]), new Set([...glyphs, ...run.map((place) => place.glyph)]))) {
+          const found = powerBase(row, k, run[0].index), end = run.at(-1).index + 1;
+          if (found) {
+            const { start, latex, inside } = found;
+            const over = piece.chars.join(""), under = run.map((place) => plainChar(place.c)).join(""), fraction = Array.from(over + "/" + under);
+            const boxes = [bar, ...glyphs.map((g) => g.bbox), ...row.places.filter((place) => place.index >= start && place.index < end).map((place) => place.glyph.bbox)];
+            row.places = row.places.filter((place) => !run.includes(place));
+            row.chars.splice(run[0].index, run.length);
+            for (const place of row.places) if (place.index >= end) place.index -= run.length;
+            row.own = row.own.filter((span) => !inside.includes(span)).map((span) => (span.start >= end ? { ...span, start: span.start - run.length, end: span.end - run.length } : span));
+            const at = run[0].index;
+            insert(row, at, fraction, { ...piece, places: [...piece.places, ...run].slice(0, fraction.filter((c) => c.trim()).length) });
+            row.own.push({ start, end: at + fraction.length, latex: greekLatex(latex + "^{\\frac{" + over + "}{" + under + "}}"), box: union(boxes),
+              font_family: host.glyph.font, font_size: em, bounds_evidence: "glyph_boxes" });
+            return true;
+          }
+        }
+      }
+      return false;
+    };
+    // Both parts alone, one over and one under a short bar, raised right
+    // after a full-size glyph of the row (the 1 and x of 8^{1/x}), a raised
+    // sign alone between them and the glyph going with them (8^{−1/x}).
+    const stackedExponent = (over, row) => {
+      const [x0, , x1, y1] = boxOf(over), size = over.size, em = row.size, mid = (item) => (boxOf(item)[0] + boxOf(item)[2]) / 2;
+      if (over.size >= 0.85 * em || over.choice !== row.choice || !over.chars.every((c) => /^[\p{L}\d]$/u.test(c))) return false;
+      const under = [...info.values()].find((item) => item !== over && item !== row && item.loose && Math.abs(item.size - size) < 0.1 * size &&
+        Math.abs(mid(item) - mid(over)) < 0.3 * size && item.baseline - over.baseline > 0.5 * size && item.baseline - over.baseline < 1.6 * size &&
+        item.chars.every((c) => /^[\p{L}\d]$/u.test(c)));
+      const bar = under && bars.find((box) => box[1] >= y1 - 0.2 * size && box[3] <= boxOf(under)[1] + 0.3 * size && box[0] < x1 && box[2] > x0 &&
+        box[2] - box[0] < Math.max(x1 - x0, boxOf(under)[2] - boxOf(under)[0]) + 0.6 * size);
+      if (!bar || row.baseline - under.baseline < 0.12 * em || row.baseline - over.baseline > 1.2 * em) return false;
+      if ([...row.blocks, ...over.blocks, ...under.blocks].some((block) => pendingOrder.has(block) || pendingBars.has(block))) return false;
+      const left = Math.min(x0, boxOf(under)[0], bar[0]);
+      const sign = [...info.values()].find((item) => item.loose && item !== over && item !== under && item.chars.length === 1 && /^[+\-−–]$/.test(item.chars[0]) &&
+        item.size < 0.85 * em && left - boxOf(item)[2] > -0.1 * em && left - boxOf(item)[2] < 0.3 * em && row.baseline - item.baseline >= 0.12 * em && row.baseline - item.baseline <= 0.9 * em);
+      const edge = sign ? boxOf(sign)[0] : left;
+      const k = row.places.findIndex((place) => place.glyph.size >= 0.85 * em && Math.abs(place.glyph.origin[1] - row.baseline) < 0.1 * em &&
+        edge - place.glyph.bbox[2] > -0.15 * em && edge - place.glyph.bbox[2] < 0.3 * em), host = row.places[k];
+      const base = host && powerBase(row, k, host.index + 1);
+      if (!base || crossing(row, host.index + 1) ||
+          (row.chars[host.index + 1] ?? " ").trim() && (raised.includes(row.chars[host.index + 1]) || row.places.some((place) => place.index === host.index + 1 && place.glyph.bbox[0] < Math.max(x1, boxOf(under)[2])))) return false;
+      const top = over.places.map((place) => place.glyph), bottom = under.places.map((place) => place.glyph);
+      if (levelBeside(row, union([bar, ...top.map((g) => g.bbox), ...bottom.map((g) => g.bbox), ...(sign ? [boxOf(sign)] : [])]),
+        new Set([...top, ...bottom, ...(sign?.places ?? []).map((place) => place.glyph)]))) return false;
+      const added = Array.from((sign ? "-" : "") + over.chars.join("") + "/" + under.chars.join("")), at = host.index + 1;
+      const boxes = [bar, host.glyph.bbox, ...top.map((g) => g.bbox), ...bottom.map((g) => g.bbox), ...(sign ? [boxOf(sign)] : [])];
+      const all = { ...over, places: [...(sign?.places ?? []), ...over.places], blocks: [...(sign?.blocks ?? []), ...over.blocks, ...under.blocks] };
+      insert(row, at, added, all);
+      row.own = row.own.filter((span) => !base.inside.includes(span));
+      row.own.push({ start: base.start, end: at + added.length, latex: greekLatex(base.latex + "^{" + (sign ? "-" : "") + "\\frac{" + runLatex(top) + "}{" + runLatex(bottom) + "}}"),
+        box: union(boxes), font_family: host.glyph.font, font_size: em, bounds_evidence: "glyph_boxes" });
+      return true;
+    };
     const attach = (piece, row) => {
       // (A row whose order or modulus signs are still to be written keeps its text.)
       if ([...row.blocks, ...piece.blocks].some((block) => pendingOrder.has(block) || pendingBars.has(block))) return false;
@@ -2139,6 +2247,15 @@ export function looseFragments(page, lines, parts, raw) {
       const [px0, , px1] = boxOf(piece), known = new Set([...glyphs, ...row.places.map((place) => place.glyph)]);
       if (pageInk.some((g) => !known.has(g) && g.size < 0.85 * em && (g.bbox[0] + g.bbox[2]) / 2 > px0 - 0.15 * piece.size && (g.bbox[0] + g.bbox[2]) / 2 < px1 + 0.15 * piece.size &&
           Math.abs(g.origin[1] - piece.baseline) > 0.2 * piece.size && Math.abs(g.origin[1] - piece.baseline) < 1.6 * em)) return false;
+      // A script goes with all of its level: small ink right beside the piece
+      // on its baseline that is no script of the row already (the x of 3e^{2x}
+      // set in another font, read on the line) leaves the piece as it was. A
+      // sign alone is no script: its digits are somewhere else.
+      if (piece.chars.every((c) => /^[+\-−–]$/.test(c))) return false;
+      const scripted = new Set(row.places.filter((place) => raised.includes(place.c) || lowered.includes(place.c) ||
+        row.own.some((span) => span.start <= place.index && place.index < span.end && /[\^_]/.test(span.latex))).map((place) => place.glyph));
+      if (pageInk.some((g) => !glyphs.includes(g) && !scripted.has(g) && g.size < 0.85 * em && Math.abs(g.origin[1] - piece.baseline) < 0.15 * piece.size &&
+          g.bbox[2] > px0 - 0.35 * em && g.bbox[0] < px1 + 0.35 * em)) return false;
       const up = dy > 0, plainText = piece.chars.map(plainChar), set = up ? raised : lowered,
         written = plainText.map((c) => set["0123456789+-".indexOf(c)] ?? c), boxes = glyphs.map((g) => g.bbox);
       if (!(up ? dy >= 0.12 * em && dy <= 0.9 * em : -dy >= 0.12 * em && -dy <= 0.6 * em)) return false;
@@ -2217,7 +2334,8 @@ export function looseFragments(page, lines, parts, raw) {
         const rows = [...info.values()].filter((row) => row !== piece && (!row.loose || row.size > piece.size / 0.85 || row.merged))
           .map((row) => ({ row, where: against(piece, row) })).filter(({ where }) => where)
           .sort((a, b) => Math.min(a.where.before, a.where.after) - Math.min(b.where.before, b.where.after));
-        if (rows.slice(0, 2).some(({ row }) => attach(piece, row))) { changed = true; break; }
+        if (rows.slice(0, 2).some(({ row }) => attach(piece, row)) ||
+            [...info.values()].some((row) => row !== piece && !row.loose && (exponentFraction(piece, row) || stackedExponent(piece, row)))) { changed = true; break; }
       }
       if (changed) continue;
       // A row that took a piece goes on with the run right after it.
@@ -2247,6 +2365,73 @@ export function looseFragments(page, lines, parts, raw) {
     }
     if (consumed.length) removeBlocks(part, blocks, consumed);
   }
+}
+// A script goes with all of its level. Small glyphs of a row set side by
+// side on one raised or lowered baseline, some written as Unicode scripts
+// and some read on the line (the y of e^{4y} after "⁴", the i of 6e^{3i}),
+// are one script on the glyph before them: digits and signs in Unicode,
+// with letters a formula on the base. After the rows are in glyph order.
+export function scriptLevels(page, parts, raw) {
+  for (const part of parts)
+    for (const block of part.blocks.get(page) ?? []) {
+      const stored = part.text_overrides.get(block);
+      if (block.kind !== "text" || block.owner || !block.lines?.length || !stored?.trim() || !/[⁰¹²³⁴-⁹⁺⁻₀-₉₊₋]/.test(stored)) continue;
+      const places = inkPlaces(block, stored.trim(), raw, true)?.sort((p, q) => p.index - q.index);
+      if (!places?.length) continue;
+      const lead = Array.from(stored).length - Array.from(stored.trimStart()).length, chars = Array.from(stored.trim());
+      const own = (part.formulas.get(block) ?? []).map((span) => ({ ...span, start: span.start - lead, end: span.end - lead }));
+      const em = Math.max(...places.map((place) => place.glyph.size)), lines = [];
+      // (By the baseline of the full-size glyph before it: a block may hold several lines.)
+      for (const [k, place] of places.entries()) lines.push(place.glyph.size >= 0.85 * em ? place.glyph.origin[1] : lines[k - 1] ?? null);
+      const level = (k) => lines[k] != null && places[k].glyph.size < 0.85 * em && Math.abs(places[k].glyph.origin[1] - lines[k]) >= 0.12 * em &&
+        Math.abs(places[k].glyph.origin[1] - lines[k]) <= 0.9 * em;
+      let changed = false;
+      for (let k = 1; k < places.length; k++) {
+        if (!level(k) || level(k - 1)) continue;
+        let end = k;
+        while (end + 1 < places.length && level(end + 1) && places[end + 1].index === places[end].index + 1 &&
+            Math.abs(places[end + 1].glyph.origin[1] - places[k].glyph.origin[1]) < 0.1 * em &&
+            places[end + 1].glyph.bbox[0] - places[end].glyph.bbox[2] < 0.3 * em && places[end + 1].glyph.bbox[0] - places[end].glyph.bbox[2] > -0.3 * em) end++;
+        const run = places.slice(k, end + 1), up = run[0].glyph.origin[1] < lines[k], set = up ? raised : lowered, host = k - 1;
+        const plain = run.filter((place) => !set.includes(place.c));
+        k = end;
+        if (!plain.length || plain.length === run.length || places[host].index !== run[0].index - 1 ||
+            run[0].glyph.bbox[0] - places[host].glyph.bbox[2] > 0.3 * em ||
+            !run.every((place) => set.includes(place.c) || /^[\p{Script=Latin}\p{Script=Greek}\d+\-−–]$/u.test(place.c))) continue;
+        const to = run.at(-1).index + 1, base = baseRange(places, host);
+        if (!base || own.some((span) => span.end > base.place.index && span.start < to)) continue;
+        for (const place of run) {
+          const at = "0123456789+-".indexOf(plainChar(place.c));
+          if (at >= 0) chars[place.index] = place.c = set[at];
+        }
+        if (run.some((place) => !set.includes(place.c)))
+          own.push({ start: base.place.index, end: to, latex: greekLatex(base.latex + (up ? "^{" : "_{") + runLatex(run.map((place) => place.glyph)) + "}"),
+            box: union([places[host].glyph.bbox, ...run.map((place) => place.glyph.bbox)]), font_family: places[host].glyph.font, font_size: em, bounds_evidence: "glyph_boxes" });
+        changed = true;
+      }
+      // A Unicode script set smaller again right after a formula's own
+      // script, raised or lowered against it, is that script's script (the
+      // 2 of Ab^{x²}, written "$Ab^{x}$²").
+      for (let k = 1; k < places.length; k++) {
+        const at = places[k], before = places[k - 1], up = raised.includes(at.c), span = own.find((item) => item.end === at.index);
+        if (!(up || lowered.includes(at.c)) || !span || !span.latex.endsWith("}") || before.index !== at.index - 1 || !level(k - 1) ||
+            at.glyph.size >= 0.85 * before.glyph.size || at.glyph.bbox[0] - before.glyph.bbox[2] > 0.3 * em) continue;
+        const shift = (before.glyph.origin[1] - at.glyph.origin[1]) / before.glyph.size;
+        if (up ? shift < 0.15 || shift > 0.9 : shift > -0.1 || shift < -0.6) continue;
+        let end = k;
+        while (end + 1 < places.length && (up ? raised : lowered).includes(places[end + 1].c) && places[end + 1].index === places[end].index + 1 &&
+            Math.abs(places[end + 1].glyph.origin[1] - at.glyph.origin[1]) < 0.1 * em) end++;
+        const run = places.slice(k, end + 1);
+        span.latex = span.latex.slice(0, -1) + (up ? "^{" : "_{") + run.map((place) => plainChar(place.c)).join("") + "}}";
+        span.end = run.at(-1).index + 1;
+        span.box = union([span.box, ...run.map((place) => place.glyph.bbox)]);
+        k = end;
+        changed = true;
+      }
+      if (!changed) continue;
+      part.text_overrides.set(block, stored.slice(0, stored.length - stored.trimStart().length) + chars.join("") + stored.slice(stored.trimEnd().length));
+      part.formulas.set(block, own.sort((a, b) => a.start - b.start).map((span) => ({ ...span, start: span.start + lead, end: span.end + lead })));
+    }
 }
 // Quantities a row's join completes ("24" / "ms⁻" / "1" read as 24 ms⁻¹):
 // a number with its unit, or a unit with a power, as quantities.js reads

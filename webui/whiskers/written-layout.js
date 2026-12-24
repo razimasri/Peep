@@ -996,7 +996,12 @@ export class WrittenLayout {
         this.heading = null;
         this.preface = false;
         if (this.lastQuestion === 1) this.openSources(number, orphans);
-        const opening = this.claimOrphans(orphans, true, number) ?? [];
+        // (Small ink set just over the opening line, right of its number, is
+        // that line's: the numerator of a raised fraction, (9 − 3x)^½.)
+        const tall = line.bbox[3] - line.bbox[1], raisedInk = orphans.filter(({ text: [, above] }) => above.bbox[0] > line.bbox[0] &&
+          above.bbox[3] - above.bbox[1] < 0.75 * tall && above.bbox[3] > line.bbox[1] - 0.5 * tall && above.bbox[3] < line.bbox[3]);
+        for (const item of raisedInk) orphans.splice(orphans.indexOf(item), 1);
+        const opening = [...(this.claimOrphans(orphans, true, number) ?? []), ...raisedInk];
         if (this.section?.last < this.lastQuestion) this.section = this.section.parent;
         this.section?.questions.push(label);
         if (!headed) text = text.trimStart().slice(printed.length).trimStart();

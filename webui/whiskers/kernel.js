@@ -19,7 +19,7 @@ import {
   splitArithmetic,
   caseFractions,
   inlineRows,
-  looseFragments,
+  looseFragments, scriptLevels,
   textBarPaths,
   mixedNumbers,
   inlineRowOrder,
@@ -358,12 +358,15 @@ export async function reconstructDocument(
         for (const id of caseFractions(number, lines, parts, data.raw, paths, page.evidence.images, excluded))
           excludedPaints[number].push(id);
         inlineRows(number, lines, parts, data.raw, paths);
-        looseFragments(number, lines, parts, data.raw);
+        looseFragments(number, lines, parts, data.raw, paths);
         mixedNumbers(number, parts);
         const means = meanBars(data.raw, page.evidence.paths, page.evidence.images), arrows = vectorArrows(data.raw, paths);
         for (const part of parts)
           inlineVariables(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means, arrows);
         inlineRowOrder(number, parts);
+        // Short pieces still loose in a row's band, once the rows are in glyph order.
+        looseFragments(number, lines, parts, data.raw, paths);
+        scriptLevels(number, parts, data.raw);
         // Expressions in prose as one formula, on the text in its final order.
         for (const part of parts)
           inlineExpressions(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means, arrows);

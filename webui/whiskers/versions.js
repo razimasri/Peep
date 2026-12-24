@@ -707,7 +707,19 @@ export const components = Object.freeze({
   // italic is told by the glyph, not the font name. Small ink
   // beside a row and above it is unread ink, and a script under or over a
   // full-size glyph of a line is not that line's.
-  written_layout: { version: 85, dependencies: ["page_text", "classification"] },
+  // written_layout 86 (written-display.js, written-layout.js): a fraction
+  // standing in or after a sentence with no relation is read when a part
+  // holds a root sign or is worked (three glyphs with an inner + − × ÷:
+  // (2 + 5√5)/4, (5 sin 30 − 8)/11); a digit raised on the limit before it
+  // is that limit's power (∫ from a to a³); a tall modulus bar whose origin
+  // is above its row stands on the piece beside it (|3^{y+1} − 5| = …); a
+  // term that opens with a raised small sign right after the term before is
+  // that term's exponent (3t^{−½}); a short level rule over a full-size
+  // letter that nothing read is unread ink (x̄ drawn). Small ink ending just
+  // above a question's first line, right of its number, opens the question
+  // with it (the 1 of (9 − 3x)^½ on a page's first line). A span of spaces
+  // sets no baseline for ink of its own size beside it (the s of s/a).
+  written_layout: { version: 86, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -1138,6 +1150,19 @@ export const components = Object.freeze({
   // variable (written-display.js measuredExpression, algebraAt: "5.0 cm ⩽ p
   // ⩽ 45.0 cm", "BC = x m"); a small fraction before a word that runs on is
   // no formula coefficient (nuclides.js: ¼Var(X) read \ce{1/4 Va}).
+  // written_notation 68 (written-math.js looseFragments, scriptLevels,
+  // baseRange; scripts.js scriptRuns, runLatex; kernel.js): a script goes
+  // with all of its level. A loose piece is no script while other small ink
+  // of its level beside it is not one, and a sign alone is never one; small
+  // glyphs side by side on one level, some written as scripts and some
+  // plain, are one script (e² x is e^{2x}), and an upright letter after an
+  // italic one is a symbol of its own (te^{2t}, xe^{2x}). A smaller glyph
+  // raised or lowered inside a script is that script's own (e^{−x²},
+  // b^{x²}). A small fraction is an exponent: a lone numerator over a bar
+  // over a raised denominator ((243y¹⁰)^{3/5}, (9 − 3x)^{1/2}), or both
+  // parts loose after a full-size glyph, with a raised sign (8^{−1/x},
+  // e^{x/2}), on a bracket with all it holds; never with other raised ink
+  // beside the stack. The pass runs again once the rows are in glyph order.
   written_notation: { version: 68, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
