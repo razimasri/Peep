@@ -99,7 +99,7 @@ export const chemicalLatex = (text) => mhchem(text);
 export const mathFunctions = ["arcsin", "arccos", "arctan", "cosech", "cosec", "sinh", "cosh", "tanh", "sech", "coth",
   "sin", "cos", "tan", "sec", "cot", "exp", "log", "lim", "arg", "ln"];
 export const functionLatex = (name) =>
-  ["cosech", "cosec", "sech"].includes(name) ? "\\operatorname{" + name + "}" : "\\" + name + " ";
+  ["cosech", "cosec", "sech", "Im", "Re"].includes(name) ? "\\operatorname{" + name + "}" : "\\" + name + " ";
 export function operatorLatex(text) {
   return text
     .replaceAll("×", "\\times ")

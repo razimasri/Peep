@@ -484,6 +484,9 @@ export const components = Object.freeze({
   // one carries a raised number, around digits and operators, anchor their
   // row ((192 + 4 × 16)^1.25); a × or ÷ set smaller on the baseline is in
   // its row.
+  // Also 79 (written-display.js expression, scripts.js functionLatex):
+  // upright Im and Re before an italic letter or a bracket are operator
+  // names, \operatorname{Im}z, not the product "Imz".
   written_layout: { version: 79, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

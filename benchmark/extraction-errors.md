@@ -8275,3 +8275,17 @@ Only explicit human review approves a snapshot.
   text route); "$(192+4\times 16)^{1.25}$".
 - **Remaining:** other indices (5, n) are not read; no example was seen.
   The `\sqrt[3]` path of `expression` has no example in the papers run.
+
+### Upright Im and Re read as products of letters: "Imz ⩾ 1" (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`).
+- **Category and first failing stage:** written displays (written-display.js
+  `expression`).
+- **Example:** Cambridge 9709 w22 Paper 33 Q5(a), PDF p6: "$Imz\ge 1$" for
+  Im z ⩾ 1.
+- **Rule:** upright "Im" or "Re", its two letters touching, not the end of a
+  longer word, before a bracket or (after a gap) an italic letter, is an
+  operator name: `\operatorname{Im}`, `\operatorname{Re}`.
+- **Now:** "$\operatorname{Im}z\ge 1$".
+- **Remaining:** the text route (inline-math.js) does not know the names; no
+  example was seen there.

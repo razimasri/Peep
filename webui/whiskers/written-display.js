@@ -101,6 +101,15 @@ function expression(glyphs, base) {
     const name = at < 0 ? null : mathFunctions.find((f) => word.slice(at - i).startsWith(f));
     if (name && !ink.slice(at, at + name.length).some(isItalic)) names.set(at, name);
   }
+  // Upright Im and Re before their argument are the imaginary and real
+  // parts (Im z ⩾ 1), not products of letters.
+  const tight = (a, b) => a && b && (b.bbox[0] - a.bbox[2]) / base.size <= 0.12 && Math.abs(a.origin[1] - b.origin[1]) <= base.size * 0.1;
+  for (let i = 0; i + 2 < ink.length; i++) {
+    const part = ink[i].c + ink[i + 1].c;
+    if (/^(?:Im|Re)$/.test(part) && tight(ink[i], ink[i + 1]) && !isItalic(ink[i]) && !isItalic(ink[i + 1]) &&
+        !(/\p{L}/u.test(ink[i - 1]?.c ?? "") && tight(ink[i - 1], ink[i])) && 
+        (ink[i + 2].c === "(" || (!tight(ink[i + 1], ink[i + 2]) && /^[A-Za-z\u03b1-\u03c9]$/u.test(ink[i + 2].c) && isItalic(ink[i + 2])))) names.set(i, part);
+  }
   const named = new Set([...names].flatMap(([at, name]) => ink.slice(at, at + name.length)));
   const fractionOf = new Map();
   for (const f of caseFractions(ink, base)) for (const g of [...f.over, ...f.under, ...(f.sign ? [f.sign] : [])]) fractionOf.set(g, f);
