@@ -1283,6 +1283,10 @@ function locateLineItems(block, lines, raw, text, formulas, detect) {
     return index >= 0 && stored.indexOf(piece, index + 1) < 0 ? index : index < 0 ? -1 : -2;
   };
   const locate = (item) => {
+    // An item that opens the source opens the stored text with the
+    // character after it (the V_L of "V_L = ……", its dots dropped and a
+    // value printed on them joined: "VL= 1.7").
+    if (item.start === 0 && item.end < source.length && stored.startsWith(source.slice(0, item.end + 1))) return 0;
     for (const [left, right] of [[1, 1], [0, 1], [1, 0]])
       for (let size = 2; size <= 8; size++) {
         const from = item.start - size * left;

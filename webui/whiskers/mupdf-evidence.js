@@ -724,6 +724,28 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
           span.text = sorted.map((char) => char.c).join("");
           own.map((char) => chars.indexOf(char)).forEach((slot, index) => (chars[slot] = sorted[index]));
         }
+        // A leaning letter drawn before the run it stands in, over a space
+        // that run leaves for it ("t" then "3 , where" for "3t, where"),
+        // takes that space's place.
+        if (line.spans.length > 1 && !hasRightToLeft(line.spans.map((span) => span.text).join("")))
+          for (const letter of [...line.spans]) {
+            const drawn = chars.filter((char) => owner.get(char) === letter);
+            if (drawn.length !== 1 || !(letter.flags & 2) || !drawn[0].c.trim()) continue;
+            const at = line.spans.indexOf(letter), host = line.spans.find((span, index) => index > at && span.font_id === letter.font_id &&
+              span.size === letter.size && span.bbox[0] < drawn[0].origin[0] - 0.5 && span.bbox[2] > drawn[0].bbox[2]);
+            const own = host ? chars.filter((char) => owner.get(char) === host) : [];
+            const space = own.find((char) => !char.c.trim() && Math.abs(char.origin[0] - drawn[0].origin[0]) < 0.5 &&
+              Math.abs(char.origin[1] - drawn[0].origin[1]) < 0.5);
+            if (!space || own.map((char) => char.c).join("") !== host.text) continue;
+            const cut = own.indexOf(space), parts = [own.slice(0, cut), own.slice(cut + 1)].map((list) => list.length
+              ? { ...host, text: list.map((char) => char.c).join(""), origin: [...list[0].origin], bbox: union(list.map((char) => char.bbox)) } : null);
+            if (!parts[0]) continue;
+            own.forEach((char, index) => index !== cut && owner.set(char, parts[index < cut ? 0 : 1]));
+            chars.splice(chars.indexOf(drawn[0]), 1);
+            chars.splice(chars.indexOf(space), 1, drawn[0]);
+            line.spans.splice(at, 1);
+            line.spans.splice(line.spans.indexOf(host), 1, ...[parts[0], letter, parts[1]].filter(Boolean));
+          }
         // Spans of one font and size are split only by a leaning letter
         // (above); drawn out of reading order (an italic x after the ")" to
         // its right) and side by side, they read left to right as one would.
