@@ -206,7 +206,7 @@
           <div class="catalogue-help"><p id="catalogue-version-status" class="muted" role="status"></p><details class="catalogue-key"><summary>Key and coverage rules</summary><p class="muted catalogue-note">Papers run down; years and recorded sessions run across. Shared resources appear once at their own scope. A dot means coverage unknown, not missing. Missing is reserved for a recorded paper without its question-paper original. Historical applicability is never inferred.</p><div id="catalogue-legend"></div></details></div>
           <div id="source-tools" class="source-tools actions" hidden>
             <button type="button" id="add-pdfs">Find missing originals</button>
-            <button type="button" id="add-syllabus">Add a syllabus reading…</button>
+            <button type="button" id="add-syllabus">Add a syllabus…</button>
             <button type="button" id="export-library">Export part of this library…</button>
             <button type="button" id="merge-library">Merge another library into this one…</button>
           </div>
@@ -409,27 +409,37 @@
   </dialog>
 
   <dialog id="syllabus-dialog" aria-labelledby="syllabus-title">
-    <header class="panel-header"><h2 id="syllabus-title">Add a syllabus reading</h2><div class="actions"><button type="button" class="primary" id="syllabus-accept" disabled>Accept and save</button><button type="button" data-close-dialog>Close</button></div></header>
+    <header class="panel-header"><h2 id="syllabus-title">Add a syllabus</h2><div class="actions"><button type="button" class="primary" id="syllabus-accept" disabled>Save to library</button><button type="button" data-close-dialog>Close</button></div></header>
     <div class="dialog-body syllabus-form">
-      <p class="muted">A reading of a syllabus PDF in Peep's document format, from an AI or a person. Peep checks it against the PDF and shows what it will save; nothing is saved until you accept. Accepting records that you have reviewed it.</p>
-      <fieldset class="syllabus-ai">
-        <legend>Get a reading from an AI</legend>
-        <label>Syllabus PDF<input id="syllabus-source" type="file" accept=".pdf,application/pdf"></label>
-        <p id="syllabus-source-status" class="muted" role="status"></p>
-        <p class="muted">For a chat AI: copy the instructions, paste them with the PDF attached, then choose its reply (saved as a .json file) below. The instructions hold Peep's reading format (<a id="syllabus-schema-link" download="response.schema.json">JSON schema</a>) and this PDF's identity.</p>
-        <div class="actions"><button type="button" id="syllabus-copy" disabled>Copy instructions for an AI</button></div>
+      <label>Syllabus PDF, its reading (.json), or both<input id="syllabus-files" type="file" multiple accept=".pdf,.json,application/pdf,application/json"></label>
+      <p id="syllabus-chosen" class="muted"></p>
+      <p id="syllabus-status" role="status"></p>
+      <p id="syllabus-download" hidden><a id="syllabus-download-link">Download the AI reading (.json)</a></p>
+      <fieldset id="syllabus-get" class="syllabus-step" hidden>
+        <legend>Get a reading of this PDF</legend>
+        <p>A reading is the syllabus as structured data. An AI makes it, and you check it before it is saved.</p>
+        <div class="actions"><button type="button" id="syllabus-copy">Copy instructions for a chat AI</button></div>
+        <p class="muted">Paste them into the chat with the PDF attached, save the reply as a .json file, then choose that file above. The instructions include the <a id="syllabus-schema-link" download="response.schema.json">reading format</a>.</p>
         <p id="syllabus-endpoint" class="muted"></p>
         <div id="syllabus-endpoint-form" class="syllabus-endpoint-form" hidden>
           <label>Pages<input id="syllabus-pages" type="text" inputmode="numeric" placeholder="All, or e.g. 12-20, 34"></label>
           <label class="check"><input id="syllabus-images" type="checkbox"> Send page pictures (models that read images)</label>
-          <div class="actions"><button type="button" id="syllabus-read" disabled>Read with AI endpoint</button><button type="button" id="syllabus-stop" hidden>Stop</button></div>
-          <p class="muted">Peep sends a few pages per request and combines the replies into one reading for you to check.</p>
+          <div class="actions"><button type="button" id="syllabus-read">Read with AI endpoint</button><button type="button" id="syllabus-stop" hidden>Stop</button></div>
         </div>
       </fieldset>
-      <label>Reading file (JSON)<input id="syllabus-file" type="file" accept=".json,application/json"></label>
-      <p id="syllabus-pdf-row" hidden><label id="syllabus-pdf-label">Choose the syllabus PDF <input id="syllabus-pdf" type="file" accept=".pdf,application/pdf"></label></p>
-      <p id="syllabus-status" role="status"></p>
-      <p id="syllabus-download" hidden><a id="syllabus-download-link">Download the AI reading (.json)</a></p>
+      <fieldset id="syllabus-edition" class="syllabus-step" hidden>
+        <legend>Confirm the edition</legend>
+        <p id="syllabus-edition-note" class="muted"></p>
+        <div class="syllabus-edition-fields">
+          <label>Exam board<input data-identity="board" type="text" required autocomplete="off"><small></small></label>
+          <label>Subject code<input data-identity="code" type="text" required autocomplete="off"><small></small></label>
+          <label>Title<input data-identity="title" type="text" required autocomplete="off"><small></small></label>
+          <label>Qualification<input data-identity="qualification" type="text" required autocomplete="off"><small></small></label>
+          <label>First examination year<input data-identity="first" type="number" min="1900" max="2200" required><small></small></label>
+          <label>Last examination year<input data-identity="last" type="number" min="1900" max="2200" placeholder="Still current"><small></small></label>
+          <label>Version<input data-identity="version" type="text" required autocomplete="off"><small></small></label>
+        </div>
+      </fieldset>
       <div id="syllabus-review"></div>
     </div>
   </dialog>

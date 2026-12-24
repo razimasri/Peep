@@ -727,24 +727,38 @@ corpus. Available originals and successful extraction are separate indicators.
 Repeated source occurrences and competing originals are flagged for inspection;
 different bytes at the same scope are not asserted to be byte-identical duplicates.
 
-**Add a syllabus reading…** (writable libraries) reviews and saves a `syllabus`
-reading in Peep's document format, from an external AI or a person, checked
-against its PDF by SHA-256. Choose the syllabus PDF under **Get a reading from an
-AI**: **Copy instructions for an AI** copies the contract prompt, the PDF's source
-manifest and the JSON schema for a chat AI (the files are served from
-`schema/ai-document` as `/ai-document/prompt.txt` and `/ai-document/response.schema.json`).
-**Read with AI endpoint** sends the chosen pages (all by default) to the default
-endpoint three at a time, as text and, if ticked, pictures. Each request is told the
-identity, content sets and nodes already read, so a topic continues across requests;
-a reply cut off by the output limit is read again in halves, and a page that still
-fails is recorded as failed in the coverage. Peep combines the replies into one
-reading, offers it as a download, and checks it like a reading file. Peep records
-the endpoint's host, model and prompt hash as provenance, not the model's own
-claims. Readings come as JSON files; there is no paste box. See
+**Add a syllabus…** (writable libraries) takes a syllabus PDF, a `syllabus` reading of
+it in Peep's document format (`.json`), or both, from one file chooser in any order.
+With only the PDF it offers ways to get a reading: **Copy instructions for a chat AI**
+copies the contract prompt, the PDF's source manifest and the JSON schema (served from
+`schema/ai-document` as `/ai-document/prompt.txt` and `/ai-document/response.schema.json`);
+**Read with AI endpoint** sends the chosen pages (all by default) to the default endpoint
+three at a time, as text and, if ticked, pictures. Each request is told the identity,
+content sets and nodes already read; a reply cut off by the output limit is read again in
+halves, and a page that still fails is recorded in the coverage. The combined reading is
+offered as a download. Peep records the endpoint's host, model and prompt hash as
+provenance, not the model's own claims. There is no paste box.
+
+With a reading, Peep finds its PDF in `import/` or asks for it, and checks it by SHA-256.
+**Confirm the edition** then shows how the library will file it. Guides may not print a
+code, version or last examination year (IB guides print none of them), so
+`syllabus-identity.js` suggests each missing value, with a note saying where it came
+from: the library's own syllabuses, Peep's IB subject codes, or the latest publication
+date for the version. The last examination year may stay empty while the syllabus is
+current. The confirmed values are recorded with the reading's provenance;
+the reading itself is never changed. See
 [Syllabus projection](../schema/ai-document/README.md#syllabus-projection-first-slice).
 Saved readings are listed under **Saved syllabus readings**, one entry per
-edition; choose one to see its tree in the inspector. Only the projected kinds
-(disciplines, topics, outcomes, assessment objectives, skills) are shown.
+edition; choose one to see its papers (time, marks, questions, content, grades,
+share and assessment-objective weightings), entry routes and topic tree in the
+inspector, with a count of other saved content by category and of saved links. Each
+paper shows how many of the library's papers fall under the edition. Where a syllabus
+has levels (IB SL and HL), **Show** limits the tree to one level's content; entries say
+their level and teaching hours, and guidance and other content linked to an entry
+opens beneath it. The review before
+saving shows the same paper table and lists the other content; anything a
+reading holds that has no table of its own is saved under Other for later
+reconciliation, never dropped.
 
 Select a cell to inspect originals, associated resources at their actual scopes,
 extractor versions, diagnostics and run history. The Whiskers maintenance planner

@@ -549,7 +549,7 @@ export async function publishSchemeExtraction(bank, source, file, slot) {
 
 // Save a syllabus reading the person has reviewed (syllabus-dialog.js).
 // verified: source key -> SHA-256 of the original PDF that was checked.
-export async function publishSyllabusReading(bank, text, verified) {
+export async function publishSyllabusReading(bank, text, verified, identity) {
   const { dbHandle, dbDirectory } = bank;
   if (!dbHandle || !bank.handle) throw new Error("Open the library folder with write access to save a syllabus.");
   const payloadSha256 = await digest(new TextEncoder().encode(text));
@@ -557,7 +557,7 @@ export async function publishSyllabusReading(bank, text, verified) {
   return navigator.locks.request("peep-library:" + bank.id, async () => {
     await checkSidecars(dbDirectory, dbHandle.name);
     const baseline = await dbHandle.getFile();
-    const changes = await bank.prepareSyllabus(baseline, schema, { text, payloadSha256, verified, reviewer: "library user" });
+    const changes = await bank.prepareSyllabus(baseline, schema, { text, payloadSha256, verified, identity, reviewer: "library user" });
     if (changes.summary.already) return changes.summary;
     await bank.rebase(await commitLibrary(bank, baseline, changes));
     return changes.summary;

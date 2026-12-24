@@ -1,3 +1,4 @@
+import { objectiveGroups, paperName, paperTitle } from './syllabus-projection.js';
 import { createFilterBar } from './question-filter-bar.js';
 import { busy } from './busy.js';
 import { assessmentType, button, diagnosticDetails, documentTypes, element, extractionRecordDetails, recordedAssessments, sessionLabel, typeSlot } from './ui.js';
@@ -569,7 +570,7 @@ function yearBoxes({ rows, visible, roles, kinds, status, term, inspect, selecti
 // Saved syllabus readings (schema/ai-document/README.md#syllabus-projection-first-slice).
 const nodeKinds = { discipline: 'disciplines', topic: 'topics', outcome: 'outcomes', assessment_objective: 'assessment objectives', skill: 'skills' };
 const tierLabels = { core: 'Core', supplement: 'Supplement', shared: 'Core and Supplement' };
-const editionYears = e => e.first === e.last ? String(e.first) : `${e.first}–${e.last}`;
+const editionYears = e => e.last == null ? `from ${e.first}` : e.first === e.last ? String(e.first) : `${e.first}–${e.last}`;
 const editionLabel = e => `${e.board} ${e.code} · ${editionYears(e)} · version ${e.version}`;
 // Projected text keeps LaTeX inside \(…\); only those runs are typeset.
 function withMath(node, text) {
@@ -578,9 +579,14 @@ function withMath(node, text) {
   });
   return node;
 }
-function syllabusTree(nodes) {
-  const children = new Map();
-  for (const node of nodes) {
+// edition: its nodes, with the content sets' labels. track: when chosen, nodes
+// marked only for other tracks' content are left out.
+function syllabusTree(edition, track) {
+  const names = new Map([...(edition.makeup?.sets ?? []), ...(edition.makeup?.tracks ?? [])].map(item => [item.key, item.label]));
+  const shown = node => !track || !node.sets.length || node.sets.some(set => track.sets.includes(set));
+  const children = new Map(), byId = new Map(edition.nodes.map(node => [node.id, node]));
+  for (const node of edition.nodes) {
+    if (!shown(node)) continue;
     if (!children.has(node.parent)) children.set(node.parent, []);
     children.get(node.parent).push(node);
   }
@@ -593,20 +599,77 @@ function syllabusTree(nodes) {
       // An outcome without its own title is titled by its text's first line.
       const ownTitle = node.title && !(node.text ?? '').startsWith(node.title);
       if (ownTitle || !node.text) withMath(line, node.title || '');
-      if (node.tier) line.append(' ', element('span', tierLabels[node.tier], 'syllabus-tier muted'));
+      // The level is said where it differs from the entry above.
+      const notes = [];
+      if (node.tier) notes.push(tierLabels[node.tier]);
+      else if (node.sets.length && node.sets.join() !== (byId.get(node.parent)?.sets ?? []).join()) notes.push(node.sets.map(set => names.get(set) ?? set).join(' + '));
+      for (const entry of node.hours) notes.push(`${entry.hours} hours${entry.for ? ` (${names.get(entry.for) ?? entry.for})` : ''}`);
+      if (notes.length) line.append(' ', element('span', notes.join(' · '), 'syllabus-tier muted'));
       const below = children.has(node.id) ? branch(node.id) : null;
       const text = node.text ? withMath(element('p', '', 'syllabus-text'), node.text) : null;
+      // What the syllabus attaches to this entry: guidance, linking questions.
+      const groups = new Map();
+      for (const link of node.links) groups.set(link.category, [...(groups.get(link.category) ?? []), link]);
+      const attached = [...groups].map(([category, links]) => {
+        const details = element('details', '', 'syllabus-links');
+        details.append(element('summary', `${category.replaceAll('_', ' ')} (${links.length})`, 'muted'));
+        for (const link of links) details.append(withMath(element('p', '', 'syllabus-text'), link.text || link.title));
+        return details;
+      });
       if (below && parent == null) {
         const details = element('details');
         const summary = element('summary'); summary.append(line);
-        details.append(summary, ...[text, below].filter(Boolean));
+        details.append(summary, ...[text, ...attached, below].filter(Boolean));
         item.append(details);
-      } else item.append(...[line, text, below].filter(Boolean));
+      } else item.append(...[line, text, ...attached, below].filter(Boolean));
       list.append(item);
     }
     return list;
   };
   return branch(null);
+}
+
+// Papers, routes, weightings and other saved content of an edition.
+function syllabusMakeup(edition) {
+  const makeup = edition.makeup;
+  if (!makeup || !(makeup.components.length || makeup.routes.length || makeup.other.length)) return [];
+  const block = element('section', '', 'syllabus-makeup');
+  const byId = new Map(edition.nodes.map(node => [node.id, node]));
+  const groups = objectiveGroups(makeup.weightings, id => byId.get(id)?.label ?? byId.get(id)?.title ?? '?');
+  const percent = (component, key) => {
+    const found = makeup.weightings.find(w => w.component === component && w.objectives.join('\n') === key);
+    return found && (found.approximate ? '≈' : '') + found.percentage;
+  };
+  const show = (value, unit = '') => value == null || value === '' ? '—' : value + unit;
+  if (makeup.components.length) {
+    const table = element('table'), head = element('tr');
+    for (const name of ['Paper', 'Time', 'Marks', 'Questions', 'Content', 'Grades', 'Share', ...groups.map(group => group.label), 'In the library']) {
+      const th = element('th', name); th.scope = 'col'; head.append(th);
+    }
+    table.append(head);
+    for (const paper of makeup.components) {
+      const row = element('tr'), name = element('th', (paper.parent ? '– ' : '') + paperTitle(paper)); name.scope = 'row';
+      row.append(name, ...[show(paper.duration, ' min'), show(paper.marks), show([paper.questionCount, paper.questionFormat].filter(v => v != null).join(' ')),
+        show(paper.sets.join(' + ')), show(paper.gradeRange), show(percent(paper.id, ''), '%'),
+        ...groups.map(group => show(percent(paper.id, group.key), '%')), paper.papers ? `${paper.papers} paper(s)` : '—'].map(text => element('td', text)));
+      table.append(row);
+    }
+    const scroll = element('div', '', 'table-scroll'); scroll.append(table);
+    block.append(element('h3', 'Papers'), scroll);
+  }
+  const overall = groups.filter(group => percent(null, group.key) != null).map(group => `${group.label} ${percent(null, group.key)}%`);
+  if (overall.length) block.append(element('p', `Assessment objectives in the whole qualification: ${overall.join(', ')}.`));
+  for (const route of makeup.routes) {
+    const choices = new Map();
+    for (const member of route.members) choices.set(member.group, [...(choices.get(member.group) ?? []), paperName(member.code)]);
+    const papers = [...choices].map(([group, list]) => group ? `one of ${list.join(' or ')}` : list.join(', ')).join(', ');
+    block.append(element('p', `Route: ${route.title}${route.gradeRange ? ` (grades ${route.gradeRange})` : ''}. Papers: ${papers || 'none named'}.`));
+  }
+  if (makeup.other.length) block.append(element('p', 'Other saved content, waiting for a home: ' +
+    makeup.other.map(o => `${o.category.replaceAll('_', ' ')} (${o.count})`).join(', ') + '.', 'muted'));
+  if (makeup.links.length) block.append(element('p', 'Links saved: ' +
+    makeup.links.map(link => `${link.predicate.replaceAll('_', ' ')} (${link.count})`).join(', ') + '.', 'muted'));
+  return [block];
 }
 
 export function createCatalogue({ getBank, getDocuments, sourceControl, discoveryControl, showPaper, hasPaper, getReferences, extractionControl, getComponentVersions, removeDuplicates }) {
@@ -886,8 +949,18 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     panel.replaceChildren(header,
       element('p', [edition.qualification, edition.title].filter(Boolean).join(' · ')),
       element('p', `Saved from syllabus readings: ${counts.join(', ')}.`),
-      element('p', 'Shows disciplines, topics, outcomes, assessment objectives and skills. Components, routes, guidance and other content stay in the stored reading.', 'muted'),
-      syllabusTree(edition.nodes));
+      ...syllabusMakeup(edition));
+    // Which level's content to show, where the syllabus has more than one.
+    const tracks = edition.makeup?.tracks ?? [];
+    let tree = syllabusTree(edition);
+    if (tracks.length > 1) {
+      const choice = element('select');
+      choice.append(new Option('All content', ''), ...tracks.map((track, index) => new Option(track.label, String(index))));
+      choice.onchange = () => { const next = syllabusTree(edition, tracks[choice.value]); tree.replaceWith(next); tree = next; };
+      const label = element('label', 'Show ', 'syllabus-show'); label.append(choice);
+      panel.append(label);
+    }
+    panel.append(tree);
     heading.focus();
   }
   function renderSavedSyllabi() {

@@ -229,6 +229,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       exportChoices: () => view("exportChoices", {}),
       exportSummary: (selection) => view("exportSummary", { selection }),
       syllabusTrees: () => view("syllabusTrees", {}),
+      syllabusList: () => view("syllabusList", {}),
       contentFacts: (revisions) => view("contentFacts", { revisions }),
       humanReadings: (revisions) => view("humanReadings", { revisions }),
       correction: (ids) => view("correction", { ids }),

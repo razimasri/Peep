@@ -837,12 +837,19 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 .export-years input { width: 8rem; }
 :is(#export-progress, #merge-progress) { width: 100%; }
 :is(#export-summary, #export-status, #export-result, #merge-summary, #merge-status, #merge-result):empty { display: none; }
-.syllabus-ai { display: grid; gap: .45rem; border: 1px solid var(--line); padding: .6rem .75rem; margin: 0; }
-.syllabus-ai p { margin: 0; }
+.syllabus-step:not([hidden]) { display: grid; gap: .45rem; border: 1px solid var(--line); padding: .6rem .75rem; margin: 0; }
+.syllabus-step p { margin: 0; }
+.syllabus-edition-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .6rem .9rem; align-items: start; }
+.syllabus-edition-fields input { width: 100%; box-sizing: border-box; }
+.syllabus-edition-fields small { color: var(--muted); }
+.syllabus-edition-fields small:empty, #syllabus-chosen:empty { display: none; }
 .syllabus-endpoint-form { display: grid; gap: .45rem; }
 #syllabus-status:empty { display: none; }
 #syllabus-review h3 { margin: 0; font-size: 1rem; }
 #syllabus-review p { margin: .2rem 0; overflow-wrap: anywhere; }
+#syllabus-review table, .syllabus-makeup table { font-size: .8rem; }
+.syllabus-makeup { font-size: .85rem; }
+.syllabus-makeup p { margin: .2rem 0; }
 .syllabus-tree, .syllabus-tree ul { margin: .25rem 0; padding-inline-start: 1.1rem; }
 .syllabus-tree div { white-space: pre-wrap; font-size: .9rem; }
 .import-row { padding: .45rem 0; border-top: 1px solid var(--line); }
@@ -1100,6 +1107,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .syllabus-tree summary { cursor: pointer; }
 .syllabus-text { margin: .1rem 0 0; white-space: pre-line; }
 .syllabus-tier { font-size: .75rem; }
+.syllabus-links { margin: .1rem 0 .2rem 1rem; }
+.syllabus-links summary { font-size: .75rem; }
+.syllabus-show { display: block; margin: .5rem 0 .2rem; font-size: .85rem; }
 @media (max-width: 1050px) {
   .catalogue-workbench:has(.catalogue-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
 }

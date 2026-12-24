@@ -90,7 +90,9 @@ const sha256Text = async (text) => [...new Uint8Array(await crypto.subtle.digest
 function batchContext(merged, pages, count) {
   const parents = new Set(merged.nodes.map((node) => node.parent_id).filter(Boolean));
   const recent = new Set(merged.nodes.slice(-12).map((node) => node.id));
-  const outline = merged.nodes.filter((node) => parents.has(node.id) || recent.has(node.id))
+  // Papers, routes and objectives are always given: later pages weight and link them.
+  const linked = new Set(["component", "route", "choice_group", "assessment_objective"]);
+  const outline = merged.nodes.filter((node) => parents.has(node.id) || recent.has(node.id) || linked.has(node.kind))
     .map(({ id, parent_id, kind, printed_label, title }) => ({ id, parent_id, kind, printed_label, title: (title ?? "").slice(0, 100) }));
   return [
     `This request supplies only page indexes ${pages.join(", ")} of ${count}. Peep reads the document a few pages at a time and combines the readings.`,
@@ -100,7 +102,8 @@ function batchContext(merged, pages, count) {
     merged.sets.size || merged.tracks.size ? "Content sets and tracks already declared (use these ids; declare only new ones):\n" +
       JSON.stringify({ content_sets: [...merged.sets.values()], tracks: [...merged.tracks.values()] }) : "",
     outline.length ? "Nodes already read from earlier pages. Do not repeat them. When content on these pages belongs under one, use its id as parent_id; " +
-      "a topic or outcome continued from an earlier page is a child or sibling of these, not a new copy:\n" + JSON.stringify(outline) : "",
+      "a topic or outcome continued from an earlier page is a child or sibling of these, not a new copy. " +
+      "A paper, route or assessment objective listed here is not created again: add relations to its id:\n" + JSON.stringify(outline) : "",
   ].filter(Boolean).join("\n\n");
 }
 
@@ -113,11 +116,21 @@ function mergeBatch(merged, response, batch) {
     if (known.has(node.id)) continue;
     merged.nodes.push({ ...node, id: rename(node.id), parent_id: rename(node.parent_id) });
   }
-  for (const relation of response.relations ?? []) merged.relations.push({ ...relation, from: rename(relation.from), to: rename(relation.to) });
+  for (const relation of response.relations ?? []) {
+    const weight = relation.attributes?.["peep.weight.v1"];
+    merged.relations.push({ ...relation, from: rename(relation.from), to: rename(relation.to),
+      ...(weight?.joint_with ? { attributes: { ...relation.attributes, "peep.weight.v1": { ...weight, joint_with: weight.joint_with.map(rename) } } } : {}) });
+  }
   for (const entry of response.coverage ?? []) merged.coverage.push({ ...entry, node_ids: (entry.node_ids ?? []).map(rename) });
   merged.issues.push(...(response.issues ?? []));
   const syllabus = response.syllabus;
-  if (!merged.syllabus && syllabus?.identity?.code) merged.syllabus = syllabus;
+  // Some guides print no code, so any stated value counts, and later pages fill gaps.
+  const stated = Object.entries(syllabus?.identity ?? {}).filter(([, value]) => Array.isArray(value) ? value.length : value != null);
+  if (stated.some(([name]) => name !== "evidence")) {
+    merged.syllabus ??= { identity: { ...syllabus.identity } };
+    const identity = merged.syllabus.identity;
+    for (const [name, value] of stated) if (identity[name] == null || (Array.isArray(identity[name]) && !identity[name].length)) identity[name] = value;
+  }
   for (const [field, map] of [["content_sets", merged.sets], ["tracks", merged.tracks]])
     for (const item of syllabus?.[field] ?? []) if (item?.id && !map.has(item.id)) map.set(item.id, item);
 }
@@ -181,6 +194,21 @@ export async function readInBatches(endpoint, { file, source, pages, images, sig
   if (skipped.length) merged.coverage.push({ scope: "pages not requested", source_id: source.id, page_indexes: skipped, state: "not_extracted", node_ids: [], reason: "Not included in this reading." });
   for (const { index, reason } of failed)
     merged.coverage.push({ scope: `page ${index + 1}`, source_id: source.id, page_indexes: [index], state: "failed", node_ids: [], reason });
+  // A relation or coverage entry naming a node no request returned would fail
+  // the whole reading; it is dropped and recorded instead.
+  const ids = new Set(merged.nodes.map((node) => node.id));
+  const whole = (relation) => ids.has(relation.from) && ids.has(relation.to) && (relation.attributes?.["peep.weight.v1"]?.joint_with ?? []).every((id) => ids.has(id));
+  const dangling = merged.relations.filter((relation) => !whole(relation));
+  if (dangling.length) {
+    merged.relations = merged.relations.filter(whole);
+    merged.issues.push({ code: "peep.dropped_relations", message: `${dangling.length} relation(s) named a node that was not read and were dropped: ` +
+      dangling.slice(0, 10).map((relation) => `${relation.from} ${relation.predicate} ${relation.to}`).join("; "), node_ids: [], evidence: [] });
+  }
+  for (const entry of merged.coverage) entry.node_ids = (entry.node_ids ?? []).filter((id) => ids.has(id));
+  for (const node of merged.nodes) if (node.parent_id != null && !ids.has(node.parent_id)) {
+    merged.issues.push({ code: "peep.unknown_parent", message: `${node.id} named parent ${node.parent_id}, which was not read; it was placed at the top level.`, node_ids: [node.id], evidence: [] });
+    node.parent_id = null;
+  }
   renumber(merged.nodes);
   const response = {
     contract: "peep.ai-document", contract_version: 1, profile: { name: "syllabus", version: 1 },
