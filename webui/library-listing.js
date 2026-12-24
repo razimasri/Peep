@@ -7,7 +7,7 @@
 // list) and, in id order, one 'delta' per later save (a scoped read). Rows per
 // paper would lie as scattered as the tables; a long tail of deltas is folded
 // into the base by saveListing.
-import { LIST_VERSION, mergeBank, readBank } from "./browse-questions.js";
+import { LIST_VERSION, mergeBanks, readBank } from "./browse-questions.js";
 
 const STATE = 1, BASE = 2;
 const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
@@ -56,12 +56,21 @@ function stamp(db) {
 // { contents, deltas } when the library holds a current list, otherwise null.
 export function readListing(db) {
   if (!current(db)) return null;
-  const parse = value => { const piece = JSON.parse(value); piece.identities = new Set(piece.identities); return piece; };
-  // One long record whose pages are not in file order: read in large pieces.
-  const base = db.scan(() => rows(db, "SELECT value FROM library_listing WHERE id=?", [BASE]))[0]?.[0];
-  if (base == null) return null;
-  const deltas = rows(db, "SELECT value FROM library_listing WHERE part='delta' ORDER BY id");
-  return { contents: deltas.reduce((view, [value]) => mergeBank(view, parse(value)), parse(base)), deltas: deltas.length };
+  if (!rows(db, "SELECT 1 FROM library_listing WHERE id=?", [BASE]).length) return null;
+  const read = id => {
+    const piece = JSON.parse(rows(db, "SELECT value FROM library_listing WHERE id=?", [id])[0][0]);
+    // Lists stored before diagnostics were left out still carry them. Dropped
+    // here rather than by a new LIST_VERSION, which would have every library
+    // read in full; the next saveListing stores the list without them.
+    for (const source of piece.documents)
+      if (source.runs?.some(run => run.diagnostics)) source.runs = source.runs.map(({ diagnostics, ...run }) => run);
+    return piece;
+  };
+  // One addition in memory at a time: together they can outweigh the list.
+  const deltas = rows(db, "SELECT id FROM library_listing WHERE part='delta' ORDER BY id DESC");
+  function* newestFirst() { for (const [id] of deltas) yield read(id); }
+  // The base is one long record whose pages are not in file order: read in large pieces.
+  return { contents: mergeBanks(newestFirst(), () => db.scan(() => read(BASE))), deltas: deltas.length };
 }
 
 // Call before a save's first write. Afterwards append({ documents }) records
