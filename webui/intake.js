@@ -100,6 +100,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   let checking = false;
   let streaming = false;
   let discoveryWalks = false;
+  // Newest exam first over the whole import folder. Threshold sheets take
+  // seconds and every year of them makes the history, so they come before the papers.
+  const discover = (bank, known) => importEntries(bank, () => { incomplete = true; }, known, /_gt\.pdf$/i, () => interrupted);
   const checkBatchSize = 16;
   let interrupted = false;
   // The extraction worker could not start (Peep not being served, a module that
@@ -274,7 +277,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   }));
   function checkMessage() {
     const fresh = Math.max(0, completed - restored);
-    const scan = discovery ? `Scanning the import folder · ${entries.length.toLocaleString()} files found`
+    const scan = !entries.length ? "Scanning the import folder" : discovery ? `Scanning the import folder · ${entries.length.toLocaleString()} files found`
       : `Scanning the import folder · ${completed.toLocaleString()} of ${total.toLocaleString()} files`;
     return `${scan}${fresh ? ` · ${fresh.toLocaleString()} newly identified` : ""}${active ? " · importing " + active.document.file.name : ""}`;
   }
@@ -708,7 +711,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           seenPriority = priorityChanges();
           if (discovery && discoveryWalks) {
             const seen = new Set(eligible.map(item => item.path));
-            discovery = importEntries(getBank(), () => { incomplete = true; }, path => seen.has(path), /_gt\.pdf$/i);
+            discovery = discover(getBank(), path => seen.has(path));
           }
           const tail = eligible.splice(start);
           tail.sort(prioritisedOrder(readPriority(getBank().id)));
@@ -1492,11 +1495,12 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         const found = [];
         let changed = false;
         incomplete = false;
-        for await (const entry of importEntries(bank, () => { incomplete = true; })) {
+        for await (const entry of discover(bank)) {
           if (interrupted) { setWorking(undefined); return; }
           if (unchanged.get(entry.path) !== stamp(entry.file)) changed = true;
           found.push(entry);
         }
+        if (interrupted) { setWorking(undefined); return; }
         if (!changed && found.length === entries.length && !importRequested) {
           setWorking(undefined);
           return;
@@ -1505,9 +1509,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         discoveryWalks = false;
       } else {
         incomplete = false;
-        // Threshold sheets take seconds and every year of them makes the
-        // history, so they are found before the papers.
-        discovery = importEntries(bank, () => { incomplete = true; }, undefined, /_gt\.pdf$/i);
+        discovery = discover(bank);
         discoveryWalks = true;
       }
       fingerprint = signature;

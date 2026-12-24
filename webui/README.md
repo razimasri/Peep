@@ -394,7 +394,8 @@ has no classification evidence.
    importing after the current document. Peep checks files in batches of 16
    and extracts up to four papers in parallel, depending on the device.
    While importing, up to two workers check the next batch. Papers are saved
-   one at a time, newest first within each batch. Pause discards any work
+   one at a time, newest exam first across the whole folder (year, then series,
+   read from file and folder names; undated files come last). Pause discards any work
    prepared ahead; those files stay in the import folder for Resume.
    A disposable IndexedDB queue remembers checks and failures by path, size and
    modification time, so unchanged files are not re-identified. SQLite and
