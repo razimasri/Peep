@@ -9373,3 +9373,119 @@ Only explicit human review approves a snapshot.
   Paper 34 Q1(d)(i), PDF p4 ("$t$ ²"); 9231 w21 Paper 32 Q6, PDF p10
   ("(8 x - $\frac{128}{x^{3}}$ ) N"); 9231 s20 Paper 22 Q8(a), PDF p14
   (three displayed equations, the first two run together).
+
+### Symbols of untrusted fonts read as the wrong character: an audit of every outline (glyph-outlines.js; no component bump)
+
+- **Status:** fixed, awaiting review (branch `night-r8b`). The 46 readings
+  await the owner's confirmation.
+- **Category and first failing stage:** glyph identity (mupdf-evidence.js
+  `identifyGlyphs`): a glyph of a merged or custom maths font whose outline
+  has no reviewed entry passes on its code, which is a Latin letter or a
+  private-use code for many symbols.
+- **Method:** every glyph read from an untrusted font in 317 papers (the
+  77-paper corpus and 240 development papers) was keyed by outline: 2704
+  distinct outlines, 2,399,908 uses. 137 had a reviewed entry, 107 were read
+  by glyph name, 628 matched the outline and reading of a trusted font, 279
+  were margin furniture and 21 had benign code variants. The other 1532
+  (94,953 uses) had nothing behind their reading; the 1417 outside Arabic
+  script were rendered and read by shape. 45 were wrong (516 uses), all in
+  MathMagic, AllAndNone and Pi/Extension maths fonts.
+- **Examples:** λ printed "m" (0606 m22 Paper 22, PDF p12); ≈ printed "c"
+  and "á" (9231 w25 Paper 24 p9; 9702 w24 Paper 42 p3; 9702 s23 Paper 42
+  p3); π printed "r" (0580 w25 Paper 42 p2; 9709 s25 Paper 12 p6); Δ
+  printed "D" and "T" (9702 s23 Paper 42 p3; 0606 m25 Paper 12 p2); ε
+  printed "f" (9702 s23 Paper 42 p2); ω printed "~" (9231 w25 Papers 32 and
+  33, p3); ∫ printed "y" (9231 w25 Paper 21 p6); ∑ and ℝ printed "R" (9709
+  s25 Paper 62 p4; 0606 s25 Paper 23 p4); ∈ printed "!" (0606 s25 Paper 23
+  p4); ∪ printed "j" and "," (0580 s19 Paper 22 p9; 0580 w24 Paper 21 p9);
+  ⊂ printed "1" and ∅ printed "Q" (0606 s19 Paper 11 p3); ℰ printed "%"
+  (0580 w25 Paper 21 p6); set braces printed "#" and "-" (0606 s20 Paper 12
+  p2); bracket pieces printed "J K L N O P" (0606 s25 Paper 12 p2); ″
+  printed "m" (0606 s22 Paper 13 p8); a recurring dot printed "o" (0580 w22
+  Paper 23 p6); ° printed "◦" (9709 s09 Paper 1 p3); √ without text (9709
+  s22 Paper 13 p7; 9709 w22 Paper 21 p6); ⩽ printed "Ğ" (0580 w13 Paper 41
+  p10, found in the held-out audit).
+- **Now:** "Find n(M ∪ S)." (0580 w24 Paper 32); "$0^{\circ}<\theta<90^{\circ}$"
+  (9709 w11 Paper 32); "–3 ⩽ x ⩽ 3" (0580 w13 Paper 41).
+- **Not given entries:** Helvetica-Fraction digits (9702 w11 Paper 21);
+  NewMathSymb's vector arrow and maps-to bar; CASymbol's radical extension.
+  MathematicalPi-One's ⩽ where the font has no outline to key ("0 < t Y 10",
+  0580 w13 Paper 41 p12) is open. 9709 s20 Paper 22 p9 now shows the root
+  ("Show that a = √2.$5-0.5\ln (2a+1)$.") but its extent is not read.
+- **Conclusion on unreviewed outlines:** passing them on is right for 99.5%
+  of uses (99.1% in the maths fonts: 516 wrong of 58,521), so a marker on
+  every unreviewed outline would break far more than it mends. In 48
+  held-out papers 41 of the 370 unreviewed maths-font outlines (169 of
+  14,415 uses, 1.2%) were not seen in the 317; a marker limited to outlines
+  that are neither reviewed nor on a list of outlines already seen to read
+  right would touch about that share. Not built: it needs the owner's
+  decision and a shipped list of about a thousand outlines.
+
+### A double prime; a unit set apart from its number; padding inside scripts (written_notation 66, mcq_notation 42)
+
+- **Status:** fixed, awaiting review (branch `night-r8b`).
+- **Category and first failing stage:** sentence formulas
+  (written-display.js `mathPiece`, `algebra`; written-math.js) and scripts
+  (scripts.js `scriptFragments`; inline-math.js `lineScripts`,
+  `locateLineItems`).
+- **Examples and now:** 9231 w22 Paper 12 Q7, PDF p7 "$f''(x)=f(x)$" (was
+  "f ″($x$) = f($x$)") and 0606 m23 Paper 12, PDF p9
+  "$f''(x)=(5x+2)^{-\frac{2}{5}}$"; 0606 s24 Paper 23, PDF p8
+  "$OA=5\,\pu{cm}$ and $AB=4\,\pu{cm}$" (was "$OA=5cm$"; also 0580 w24
+  Paper 33 p11, 0607 s23 Paper 43 p7 and p15, 0607 w23 Paper 41 p17); 9702
+  w23 Paper 52, PDF p6 table headings "C_A / 10⁻⁴ F" (was "10– 4 F": a
+  hair space between the sign and the digit of the power); 9702 w23 Paper
+  36, PDF p8–10 "$l_{\mathrm{max}}$" and
+  "$(l_{\mathrm{max}}-l_{0})^{2}=Ch(d_{0}-d)$" (was "$l$ max": the
+  subscript starts inside the l's trailing space); 0625 w21 Paper 62, PDF
+  p5 "$V_{\mathrm{L}}=1.7$" (was "VL= 1.7"; also 0625 w21 Paper 61 p5,
+  0625 s22 Paper 61 p2, 0625 s19 Paper 63 p9, 0625 s21 Papers 52 and 62 p8
+  "$l_{\mathrm{R}}$").
+- **Rule:** ″ is accepted wherever ′ is; a piece of upright letters that
+  spells a unit, straight after a formula piece ending in a number, joins
+  it as `\,\pu{…}`; a thin or hair space between a script's sign and its
+  digits is dropped; a script that starts inside its base's trailing space
+  is measured from the last inked glyph; a script found at a line's start
+  is placed there when the stored text begins with it.
+
+### Empty glyphs printed as "�"; padding after an element's script l; a letter drawn ahead of its place (page_text 31)
+
+- **Status:** fixed, awaiting review (branch `night-r8b`).
+- **Category and first failing stage:** page text (mupdf-evidence.js
+  `onChar`, `endLine`).
+- **Examples and now:** 9701 s21 Paper 33, PDF p1–8: ArialMT glyphs with no
+  outline and an unreadable code printed "�" on 40 lines, before instructions and
+  inside formulae; now "sodium chlorate(I), $\ce{NaClO}$." and
+  "$\ce{Cl2(aq) + 2NaOH(aq) -> NaClO(aq) + NaCl(aq) + H2O(l)}$" (was
+  "$\ce{NaCl}$ O"). 9701 m24 Paper 42, PDF p22–23 "$\ce{LiAlH4}$" and
+  "$\ce{ClCH2COOH}$"; 9701 w20 Paper 22 p7 "Cl–N–Cl"; 9701 w23 Paper 53
+  p5–8 "$\ce{C6H5N2Cl(aq)}$"; 9701 s18 Paper 42 "[ICl] / mol dm⁻³". 9709
+  s25 Paper 35 Q7, PDF p7 "A cosec 3t" (was "cosec t3": the italic t is
+  drawn before the line, which keeps a space where it stands).
+- **Rule:** a glyph with an empty outline and an undecodable code is
+  dropped where its box has no width or another glyph is drawn at its
+  origin; a space after an italic l that follows an upright C, A or T is
+  dropped where the next glyph starts inside it or under 0.16 em is left;
+  a single leaning letter drawn before a later line of its font and size
+  that has a space at the letter's origin takes that space's place.
+
+### Round of 2026-12-24 (branch `night-r8b`): runs for the three entries above
+
+- **Checked:** each example against its rendered page. Runs r8b-2 /
+  held-r8b-3 / dev-r8b-2 against r8b-base / held-r8b-base / dev-r8b-base
+  (main 36ba42b), every changed line read, table cells compared apart.
+  Golden 627/627. Corpus: 7 of 77 papers change; held-out: 7 of 48 (the
+  three French IB papers fail as before); development: 46 of 240, one in
+  table cells only. All for
+  the better, bar 9709 s20 Paper 22 p9 above.
+- **Not fixed (open):** 9231 w25 Paper 33 Q3, PDF p3 "vms⁻¹": the italic v
+  of this AllAndNone font is not judged leaning by its outline
+  (glyph-identity.js `outlineItalic`: a v's diagonals cancel), so
+  `variablesBeforeUnits` does not take it. 9702 w24 Paper 31 Q1, PDF p2:
+  the diagram label θ₀ stays "θ" / "0" (`scriptRuns` wants two script
+  characters or a word base). 9702 s21 Paper 51, PDF p6 axis label
+  "/scm–¹"; 9702 w22 Paper 23 antineutrino (a drawn bar over ν in a
+  four-line fill-in equation); 9701 s25 Paper 53, PDF p9 "– $\pu{0.0312
+  min-1}$" and H⁺ over an arrow; 0625 s24 Paper 32 page number; 0607 m22
+  Paper 12 Q20: not examined. 9702 w23 Paper 52, PDF p6 axis label
+  "In (V / V)" is as the PDF prints it (a capital I in ArialMT).
