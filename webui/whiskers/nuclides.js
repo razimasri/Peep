@@ -136,6 +136,11 @@ export function* nuclides(glyphs) {
     // number over a larger one before an upright element symbol is the
     // formula's fraction coefficient (½O₂), with the formula's subscript.
     if (/^[A-Z]$/.test(base.c) && /^\d+$/.test(upper) && /^\d+$/.test(lower) && Number(upper) < Number(lower)) {
+      // (A word runs on with more lowercase letters and is no formula: the
+      // "Var" of ¼Var(X).)
+      const end = symbol.at(-1);
+      if (glyphs.some((glyph) => /^[a-z]$/.test(glyph.c) && !symbol.includes(glyph) && Math.abs(glyph.origin[1] - baseline) < 0.4 &&
+          -0.15 * size <= glyph.origin[0] - end.bbox[2] && glyph.origin[0] - end.bbox[2] <= 0.15 * size)) continue;
       const count = [];
       for (let last = symbol.at(-1), next; (next = glyphs.filter((glyph) => /^\d$/.test(glyph.c) && glyph.size < 0.85 * size &&
           1.1 <= glyph.origin[1] - baseline && glyph.origin[1] - baseline <= 0.75 * size &&

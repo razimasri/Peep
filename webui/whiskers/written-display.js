@@ -681,7 +681,45 @@ function mathPiece(piece, afterNumber = true, measured = false) {
     index = (c) => c.trim() && apart(ink[k], k++),
     spelt = ink.length === Array.from(compact(text)).length ? Array.from(text, (c) => (index(c) ? "·" : c)).join("") : text;
   if ((!matrices && /[a-zA-Z]{3}/.test(spelt.replace(functionNames, ""))) || /\.{2}/.test(text)) return null;
-  return expression(glyphs, base);
+  return measuredExpression(glyphs, base) ?? expression(glyphs, base);
+}
+
+// Units inside a piece: upright letters, never bold, at the row's size on
+// its baseline, that spell a unit and stand a thin space after a number
+// ("5.0 cm ⩽ p ⩽ 45.0 cm") or, closing the piece, after an italic variable
+// ("BC = x m"). The rest is read around them; null when there is none.
+function measuredExpression(glyphs, base) {
+  const ink = glyphs.filter((g) => g.c.trim()).sort((a, b) => a.origin[0] - b.origin[0]), em = base.size,
+    level = (g) => g.size >= 0.85 * em && Math.abs(g.origin[1] - base.origin[1]) <= 0.1 * em,
+    letter = (g) => /^\p{L}$/u.test(g.c) && level(g) && !isItalic(g) && !/bold/i.test(g.font ?? "");
+  const units = [];
+  for (let i = 1; i < ink.length; i++) {
+    if (!letter(ink[i]) || letter(ink[i - 1])) continue;
+    let j = i;
+    while (j + 1 < ink.length && letter(ink[j + 1]) && (ink[j + 1].bbox[0] - ink[j].bbox[2]) / em <= 0.12) j++;
+    const before = ink[i - 1], after = ink[j + 1], gap = (ink[i].bbox[0] - before.bbox[2]) / em,
+      name = ink.slice(i, j + 1).map((g) => g.c).join(""), unit = /^[eid]$/.test(name) ? null : unitOnly(name);
+    const number = /^\d$/.test(before.c) && level(before), variable = /^[A-Za-z]$/.test(before.c) && level(before) && isItalic(before) && !after;
+    if (unit && (number || variable) && gap >= 0.08 && gap <= 0.5 && !(after && (/^[\p{L}\d(]$/u.test(after.c) || !level(after))))
+      units.push({ i, j, name, unit });
+    i = j;
+  }
+  if (!units.length) return null;
+  let text = "", latex = "", from = 0;
+  for (const { i, j, name, unit } of [...units, null].map((u) => u ?? { i: ink.length, j: ink.length - 1 })) {
+    if (i > from) {
+      const value = expression(ink.slice(from, i), base);
+      if (!value) return null;
+      text += (text ? " " : "") + value.text;
+      latex += value.latex;
+    }
+    if (unit) {
+      text += " " + name;
+      latex += "\\," + unit;
+    }
+    from = j + 1;
+  }
+  return { text, latex };
 }
 
 // Letters set smaller and lowered against a piece's largest letter: indices.
@@ -868,7 +906,13 @@ function algebraAt(row, vector, pick) {
     if ((start.bbox[0] - end.bbox[2]) / a.base.size > 0.12 || Math.abs(start.origin[1] - end.origin[1]) > 0.1 * a.base.size) continue;
     terms.splice(i - 1, 2, { ...a, ids: [...a.ids, ...b.ids], glyphs: [...a.glyphs, ...b.glyphs], text: a.text.trimEnd() + b.text, box: union([a.box, b.box]) });
   }
-  const values = terms.map((term, i) => mathPiece(term, i > 0 && /\d\s*$/.test(terms[i - 1].text), i > 0 && !terms[i - 1].latex && /\d\s*$/.test(terms[i - 1].text)));
+  // (A unit also closes the formula after a lone italic variable: "BC = x m".)
+  const lone = (term) => {
+    const ink = (term.glyphs ?? []).filter((g) => g.c.trim());
+    return !term.latex && ink.length === 1 && /^[A-Za-z]$/.test(ink[0].c) && isItalic(ink[0]);
+  };
+  const values = terms.map((term, i) => mathPiece(term, i > 0 && /\d\s*$/.test(terms[i - 1].text), i > 0 && !terms[i - 1].latex &&
+    (/\d\s*$/.test(terms[i - 1].text) || (i > 1 && lone(terms[i - 1]) && terms.slice(i + 1).every((t) => /^[.,;]?$/.test((t.text ?? "").trim()))))));
   if (!values.every(Boolean)) return null;
   const text = values.map((term) => term.text).join("");
   // An integral ends with its differential (dx, dθ): without it the
