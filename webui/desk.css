@@ -824,6 +824,10 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 .maths-list figure { margin: 0; min-width: 0; overflow-x: auto; }
 .maths-list figcaption { font-size: .8rem; }
 .maths-list canvas { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); }
+@media (max-width: 40rem) {
+  .maths-list { max-height: none; }
+  .maths-list article { grid-template-columns: minmax(0, 1fr); }
+}
 .flag-form textarea {
   font: inherit; line-height: 1.35; color: var(--ink); resize: vertical;
   padding: var(--control-padding-y) var(--control-padding-x);
