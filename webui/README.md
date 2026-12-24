@@ -44,6 +44,14 @@ print. **Paper heading** adds a school, lines for name, class, date and mark, th
 and instructions; the school is remembered in this browser. These, margins, paper
 and a new page for each question apply to the exam; the buttons in a question's margin set its own page break and answer space. These
 choices are saved with the draft. **Print or save as PDF** prints the same pages.
+**Download** makes an editable file of the document shown, question paper or mark scheme: Word
+(`exam-docx.js`; Google Docs has no file format of its own and opens this one from Google Drive),
+OpenDocument (`exam-odt.js`) or LaTeX with its figures (`exam-latex.js`). `exam-document.js` reads
+the styled questions before their page breaks, so wording, numbers, marks and answer space agree
+with the preview; the program that opens the file chooses its own page breaks. Simple formulas
+become text, others Word or Writer equations (`exam-math.js`); LaTeX keeps the stored source.
+Figures and tables shown as on the paper are pictures at 300 dpi. `exam-flow.js` holds the
+paragraphs and tab stops Word and OpenDocument share.
 Expand fills the window; Restore returns to the popup. Unknown marks are reported
 separately. Minutes are estimated per selection from its share of the source
 paper's marks and duration, then summed. Missing timings are flagged.

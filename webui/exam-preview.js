@@ -1,5 +1,6 @@
 import { busy } from "./busy.js";
 import { paginate } from "./exam-pages.js";
+import { downloadExam, examFormats } from "./exam-files.js";
 import { defaults, fields, papers, styleOf, styleQuestion, styles } from "./exam-style.js";
 import { mathSettled } from "./math.js";
 import { setPreviewFont } from "./preview-font.js";
@@ -73,7 +74,24 @@ export function createExamPreview({ changed = () => {} } = {}) {
   dismiss.title = "Close exam preview";
   dismiss.autofocus = true;
   dismiss.append(icon("close"));
-  actions.append(print, expand, dismiss);
+  const download = button("Download");
+  const formats = element("div", "", "dock-menu exam-download-menu");
+  formats.id = "exam-download-menu";
+  formats.popover = "auto";
+  formats.setAttribute("role", "group");
+  formats.setAttribute("aria-label", "Download as");
+  download.setAttribute("popovertarget", formats.id);
+  formats.addEventListener("toggle", () => {
+    const { right, bottom } = download.getBoundingClientRect();
+    Object.assign(formats.style, { left: Math.max(8, right - formats.offsetWidth) + "px", top: bottom + 4 + "px" });
+  });
+  download.title = "An editable file of the document shown";
+  for (const [format, { label, title }] of Object.entries(examFormats)) {
+    const choose = button(label, () => { formats.hidePopover(); void save(format); });
+    choose.title = title;
+    formats.append(choose);
+  }
+  actions.append(print, download, formats, expand, dismiss);
   header.append(heading, views, actions);
 
   const layoutBar = element("form", "", "exam-preview-layout");
@@ -170,7 +188,7 @@ export function createExamPreview({ changed = () => {} } = {}) {
     drawn = [];
     arranging++;
     pageCount.textContent = "";
-    print.disabled = true;
+    print.disabled = download.disabled = true;
     paper.classList.remove("exam-paged");
     paper.removeAttribute("style");
 
@@ -256,13 +274,10 @@ export function createExamPreview({ changed = () => {} } = {}) {
     cover.replaceChildren(...nodes);
   }
 
-  // Sets the drawn questions in the chosen style and lays them out on pages.
-  async function arrange() {
-    if (!drawn.length) return;
-    const own = ++arranging, { settings, items } = exam, kept = scroll.scrollTop / Math.max(1, scroll.scrollHeight);
-    const cover = paper.querySelector(".exam-preview-cover");
-    // Measured from the top: a scrolled window would shift as the paper changes.
-    scroll.scrollTop = 0;
+  // Sets the drawn questions in the chosen style on a paper, before its pages.
+  // Returns each question's section with its item.
+  async function compose(paper, cover) {
+    const { settings } = exam;
     paper.classList.add("exam-paged");
     paper.removeAttribute("style");
     paper.style.fontSize = settings.text + "pt";
@@ -281,6 +296,41 @@ export function createExamPreview({ changed = () => {} } = {}) {
       if (settings.style !== "own" || settings.reading === "easy") for (const content of section.querySelectorAll(".question-content")) setPreviewFont(content, "sans-serif");
     }
     await mathSettled();
+    return sections;
+  }
+
+  // An editable file of what is shown, read from a copy laid out at the same width.
+  async function save(format) {
+    if (!drawn.length || download.disabled) return;
+    const { title, settings } = exam, { signal } = controller, name = title + (showingScheme ? " - mark scheme" : "");
+    const copy = element("article", "", "exam-preview-paper exam-copy"), cover = element("header", "", "exam-preview-cover");
+    download.disabled = true;
+    pageCount.textContent = `Making the ${examFormats[format].label} file…`;
+    main.append(copy);
+    try {
+      copy.append(cover);
+      const sections = await compose(copy, cover);
+      copy.style.setProperty("--sheet-width", papers[settings.paper][0] + "mm");
+      copy.style.setProperty("--sheet-margin", settings.margin + "mm");
+      const first = sections.keys().next().value;
+      await downloadExam(format, name, cover, new Map([...sections].map(([section, item]) =>
+        [section, section !== first && Boolean(settings.newPage || item.layout?.page)])), settings, signal);
+      if (!signal.aborted) pageCount.textContent = `Downloaded. ${examFormats[format].note}`;
+    } catch (error) {
+      if (!signal.aborted) pageCount.textContent = `Could not make the file. ${error.message}`;
+    } finally {
+      copy.remove();
+      if (!signal.aborted) download.disabled = false;
+    }
+  }
+
+  // Lays the styled questions out on pages.
+  async function arrange() {
+    if (!drawn.length) return;
+    const own = ++arranging, { settings, items } = exam, kept = scroll.scrollTop / Math.max(1, scroll.scrollHeight);
+    // Measured from the top: a scrolled window would shift as the paper changes.
+    scroll.scrollTop = 0;
+    const sections = await compose(paper, paper.querySelector(".exam-preview-cover"));
     if (own !== arranging) return;
     const size = papers[settings.paper];
     pageRule.textContent = `@media print { @page { size: ${size[0]}mm ${size[1]}mm; margin: 0; } }`;
@@ -291,7 +341,7 @@ export function createExamPreview({ changed = () => {} } = {}) {
     if (!showingScheme) for (const [section, item] of sections) section.append(tools(item));
     fit();
     scroll.scrollTop = kept * scroll.scrollHeight;
-    print.disabled = false;
+    print.disabled = download.disabled = false;
     const number = section => items.indexOf(sections.get(section)) + 1;
     pageCount.textContent = [`${result.pages} page${result.pages === 1 ? "" : "s"}`,
       ...result.gaps.slice(0, 2).map(({ page, share, item }) => `page ${page} is ${Math.round(share * 100)}% empty${item ? ` before Question ${number(item)}` : ""}`),

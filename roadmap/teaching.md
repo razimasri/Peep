@@ -112,6 +112,23 @@ questions, length, exam date, and the rough share from outside 0654.
 and fill the rest by hand: search words, a plain list of units, the teacher's own
 difficulty rating.
 
+**Minimum to start** (25 December 2026). The owner makes this exam by hand in Peep, as
+the test case for the exam maker. That needs only five things:
+
+1. **Find:** search and filters for multiple-choice questions by syllabus. Built.
+2. **Choose:** the timeline, difficulty with reasons, and Balance. Built.
+3. **Check:** each question beside its original PDF, and its answer. Built; the answers
+   come from linked mark schemes and must be checked.
+4. **Correct and print:** a paper that can be edited when an extraction fault gets
+   through. Built with **Download** ([T5](#t5-page-aware-exam-layout)) and print.
+5. **Answer key on one page:** the mark scheme now takes a few lines for each question.
+   Not built.
+
+Also worth having before real use: keep the exam safe outside one browser, by saving it
+to a file and opening it again. Steps 1 to 3 and the past-paper make-up in step 5 above
+can wait; until then, search words find the topics. Faults met while making the exam
+set what is built next.
+
 **Done when** the teacher holds a checked, balanced paper and answer key made in Peep.
 Grade boundaries, timing advice, series planning and other subjects are not needed.
 
@@ -241,8 +258,11 @@ Remaining, in order of use to a teacher:
   numbered source lines ([M4](materials.md)).
 - **Order.** When a page is mostly empty, offer an order that fills it, as a
   suggestion only. Allow a source to face the questions that use it.
-- **Files.** A direct PDF or Word download. The PDF now comes from the
-  browser's print window.
+- **Files.** Built 25 December 2026: **Download** gives Word (also for Google Docs),
+  OpenDocument and LaTeX, for the paper or the mark scheme. Checked in LibreOffice and
+  with pdfLaTeX and XeLaTeX, not yet in Word or Google Docs. Left: tables as editable
+  tables instead of pictures; sending straight to Google Drive, which needs a Google
+  sign-in and the owner's approval; a PDF without the print window.
 - **Wording between styles, later.** Instructions still say what the original
   board said ("in the answer boxes provided"). Then compare the boards'
   command words and keywords (state, outline, determine, suggest) and propose

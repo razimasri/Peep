@@ -81,3 +81,14 @@ export class ZipWriter {
     return this.offset;
   }
 }
+
+// A small archive held in memory: { path: text or bytes }, in this order.
+export async function zipFiles(files, type) {
+  const parts = [], zip = new ZipWriter(async bytes => { parts.push(bytes); });
+  for (const [name, content] of Object.entries(files)) {
+    const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
+    await zip.add(name, { size: bytes.length, crc: crc32(bytes) }, [bytes]);
+  }
+  await zip.finish();
+  return new Blob(parts, { type });
+}

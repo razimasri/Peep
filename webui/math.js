@@ -80,6 +80,12 @@ function loadEngine() {
   return engine;
 }
 
+// The formula as MathML, for files whose readers set maths themselves.
+export async function mathML(latex, display = false) {
+  await loadEngine();
+  return window.MathJax.tex2mmlPromise(latex.replace(/\u00b5/g, "\u03bc"), { display });
+}
+
 const pending = new Set(), outcomes = new WeakMap(), tickets = new WeakMap();
 
 // Typeset (or re-typeset) a formula span in one font family. Only the latest
