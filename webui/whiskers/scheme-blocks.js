@@ -36,6 +36,7 @@ const words = new Set(["their", "nfww", "awrt", "seen", "isw", "soi", "cao", "ww
   "leading", "of", "the", "is", "in", "if", "not", "but", "allow", "condone", "sc", "bod", "ecf", "aef", "aeef", "only", "better", "where", "when", "then", "so", "with", "from", "by", "as", "at", "use", "used", "using"]);
 // Words that are also set in italic among maths ("as" and "at" are products there).
 const italicWords = new Set(["their", "or", "and", "oe", "isw", "soi", "cao", "www", "nfww", "awrt", "seen", "leading", "for", "dep", "the", "not", "allow"]);
+const capitalWords = new Set(["OR", "AND", "FT", "ISW", "CAO", "OE", "SOI", "AG", "WWW", "NFWW", "AWRT", "SC", "DEP", "BOD", "ECF", "AEF", "AEEF", "NOT", "ALLOW", "CONDONE"]);
 const reasons = /^[=+−–×÷±<>≤≥⩽⩾≠≈≡→⇒⇔∝∈√∑∫∠]$/u;
 
 const boxOf = (list) => ({
@@ -224,22 +225,31 @@ function structure(els, bars, radicals, size) {
     // Rows inside: one row is a bracketed expression, several a column or matrix.
     const rows = bands(inner, inside, roots, size), whole = math(inner, inside, roots);
     let latex;
-    if (whole != null) latex = "\\left" + left + whole + "\\right" + right;
-    else if (rows.length <= 1) return null;
-    else {
+    // Rows that each hold full-size print or a fraction are a matrix, read
+    // before the one-line reading (which would set the rows as scripts).
+    const stacked = rows.length > 1 && rows.every((row) => row.structural || row.els.some((el) => el.size >= 0.8 * size));
+    const grid = () => {
+      if (rows.length <= 1) return null;
       const cells = rows.map((row) => {
-        const sorted = [...row.els].sort((a, b) => a.x0 - b.x0), groups = [[]];
-        for (const [index, el] of sorted.entries()) {
-          if (index && el.x0 - Math.max(...groups.at(-1).map((other) => other.x1)) > 0.55 * size) groups.push([]);
-          groups.at(-1).push(el);
+        // A drawn radical or a bar fills the space it covers.
+        const spans = [...row.els.map((el) => [el.x0, el.x1]), ...row.bars.map((bar) => [bar.x0, bar.x1]), ...row.radicals.map((radical) => [radical.left, radical.end])]
+          .sort((a, b) => a[0] - b[0]), merged = [];
+        for (const [from, to] of spans) {
+          if (merged.length && from - merged.at(-1)[1] <= 0.55 * size) merged.at(-1)[1] = Math.max(merged.at(-1)[1], to);
+          else merged.push([from, to]);
         }
-        return groups;
+        return merged.map(([from, to]) => row.els.filter((el) => middle(el) >= from && middle(el) <= to)).filter((group) => group.length);
       });
       const even = cells.every((row) => row.length === cells[0].length);
-      const lines = cells.map((row, index) => (even ? row : [row.flat()]).map((group) => math(group, rows[index].bars.filter((bar) => group.some((el) => middle(el) > bar.x0 - 1 && middle(el) < bar.x1 + 1)), rows[index].radicals)));
+      const lines = cells.map((row, index) => (even ? row : [row.flat()]).map((group) => math(group, rows[index].bars.filter((bar) => group.some((el) => middle(el) > bar.x0 - 1 && middle(el) < bar.x1 + 1)),
+        rows[index].radicals.filter((radical) => group.some((el) => middle(el) > radical.left - 1 && middle(el) < radical.end + 1)))));
       if (lines.flat().includes(null)) return null;
-      latex = "\\begin{" + matrix + "}" + lines.map((row) => row.join(" & ")).join(" \\\\ ") + "\\end{" + matrix + "}";
-    }
+      return "\\begin{" + matrix + "}" + lines.map((row) => row.join(" & ")).join(" \\\\ ") + "\\end{" + matrix + "}";
+    };
+    const table = stacked ? grid() : null;
+    if (table != null) latex = table;
+    else if (whole != null) latex = "\\left" + left + whole + "\\right" + right;
+    else if ((latex = grid()) == null) return null;
     rest = rest.filter((el) => !pieces.includes(el));
     atomOf(inner, { latex, tall: true, around: pieces, size, inner: dominant(inner), count: inner.reduce((n, el) => n + (el.count ?? 1), 0) + pieces.length });
   }
@@ -395,7 +405,8 @@ function line(els) {
       pending = nodes.at(-1);
       continue;
     }
-    if (!pending) { nodes.push({ el: null, up: [], down: [], x: el.x0 }); pending = nodes.at(-1); }
+    // A script stands on no sign: after one it is set before what follows (= ³√…).
+    if (!pending || (pending.el && !pending.el.atom && !pending.up.length && !pending.down.length && /^[=+−–×÷±<>≤≥⩽⩾≠≈→⇒,;:/]$/u.test(pending.el.c))) { nodes.push({ el: null, up: [], down: [], x: el.x0 }); pending = nodes.at(-1); }
     const reach = Math.max(pending.el?.x1 ?? pending.x, ...pending.up.map((other) => other.x1), ...pending.down.map((other) => other.x1));
     if (el.x0 - reach > 1.1 * size) return null;
     (level < 0 ? pending.up : pending.down).push(el);
@@ -415,7 +426,8 @@ function letterRuns(nodes, size) {
     let kind = null;
     if ((!italic || /^(?:sin|cos|tan|sec|cot|cosec|log)$/.test(text)) && names.has(text)) kind = "name";
     else if (italic && /^their\p{L}{0,2}$/u.test(text)) kind = "their";
-    else if (list.length > 1 && (italic ? italicWords : words).has(text.toLowerCase())) kind = "word";
+    // In capitals only the scheme's own words are words ("OR", "FT"); "SO" with a charge is a formula.
+    else if (list.length > 1 && (italic ? italicWords : words).has(text.toLowerCase()) && (!/^\p{Lu}+$/u.test(text) || capitalWords.has(text))) kind = "word";
     else if (!italic && list.length > 1 && !list[0].el.bold) kind = /^\p{Lu}+$/u.test(text) && text.length <= 4 ? "label" : "word";
     else if (!italic && list.length > 1 && list[0].el.bold) kind = "word";
     // One letter set against a function's name is its factor (T sin 60).
@@ -450,7 +462,7 @@ function render(nodes, size) {
       const [start, end, kind, text] = run, last = nodes[end - 1];
       body = kind === "name" ? nameLatex(text) : kind === "their" ? "\\text{ their }" + text.slice(5) : kind === "label" ? "\\text{" + text + "}" :
         // A word with a power is a unit (ms⁻¹, cm²).
-        (last.up.length || last.down.length) && /^[A-Za-z]{1,4}$/.test(text) ? "\\mathrm{" + text + "}" : "\\text{ " + text + " }";
+        ((last.up.length || last.down.length) && /^[A-Za-z]{1,4}$/.test(text)) || (nodes[start - 1] && !nodes[start - 1].el && end - start <= 2) ? "\\mathrm{" + text + "}" : "\\text{ " + text + " }";
       count += end - start;
       index = end - 1;
       const scripts = scriptLatex(last);
@@ -542,6 +554,8 @@ export function readBand(band, size) {
     const before = nodes[start - 1], after = nodes[end];
     const beside = (node) => node && (node.el?.atom || (node.el && reasons.test(node.el.c)));
     if (kind === "label" && (beside(before) || beside(after) || nodes[end - 1].up.length || nodes[end - 1].down.length)) continue;
+    // A symbol with figures set before it is a nuclide's (²³⁷Np).
+    if (before && !before.el && (before.up.length || before.down.length) && end - start <= 2 && !nodes[start].el.gap) continue;
     // "their" qualifies the value after it, and stays with it.
     if (kind === "their" && after && !runs.some(([first, , other]) => first === end && other !== "name" && other !== "their")) continue;
     // A word with a script is a unit with its power (cm²): maths.

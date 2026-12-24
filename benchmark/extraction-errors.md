@@ -10144,3 +10144,34 @@ Only explicit human review approves a snapshot.
   (9231 s19/12 has 12: determinants without paired strokes, a stray dot
   over a bracket), each left as its earlier reading. Upright letters read by
   the row reader come as `\text{xe}^{4\text{x}}` (0606 s22 8(a)).
+
+### Mark scheme matrices of fractions set as scripts; scripts given to the sign before them (scheme_notation 8)
+
+- **Status:** ninth step, awaiting review (branch `night-scheme1`). Rendered
+  and compared by Claude on 2026-12-24.
+- **Category and first failing stage:** mark schemes; notation
+  (`scheme-blocks.js`). Found by comparing the 14 schemes first read for
+  scheme_notation 7 with their pages.
+- **Examples found (PDF pages 1-based), each wrong before this version:**
+  9231 s21 Paper 12 scheme 4(c) and 4(d), p9: the matrix with rows "1 1" and
+  "½ ½" stored as `\left(1_{\frac{1}{2}}1_{\frac{1}{2}}\right)`, the matrix
+  with rows "½ √3" and "−√3⁄2 1" as scripts of a minus sign, and the matrix
+  with rows "1+√3 1+√3" and "1−√3 1−√3" in four columns (`1+ & \sqrt{3} &
+  …`); 9709 w22 Paper 51 scheme 2(a) and 6(a), p7 and p14: "+ ⁸C₁" stored
+  as `+^{8}C_{1}` (the 8 a power of the plus sign); 9701 s23 Paper 42 scheme
+  1(c)(i), p6: "5SO₃²⁻" stored as `5` + the word "SO" + a lone script, and
+  3(e)(ii), p11: "x = ³√…" as `x=^{3}\surd`; 0625 w23 Paper 41 scheme
+  9(b)(i), p16: the decay equation of ²⁴¹Am left as two plain rows and the
+  nuclides apart from their numbers.
+- **Fix:** rows inside tall brackets that each hold full-size print or a
+  fraction are read as a matrix before the one-line reading is tried; a drawn
+  radical or a bar fills the space it covers when a row is cut into columns,
+  and a column takes only its own radicals. A script never attaches to a
+  sign: it starts an empty node and so reads as a prescript of what follows.
+  A run of capitals is a word only when it is one of the scheme's (OR, FT,
+  ISW, …); one or two letters straight after a prescript stay in the maths
+  and are set upright.
+- **Verification:** the 14 schemes rc 0, 1,420 cells with LaTeX, digits and
+  braces sound in all; 20 cells changed on five schemes, the 9231 p9 and
+  0625 p16 cells compared with the rendered page and agree. The 18 schemes
+  used earlier: no cell changed, old fields unchanged.

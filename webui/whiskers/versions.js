@@ -1402,7 +1402,13 @@ export const components = Object.freeze({
   // loosely ("co s"); the line of a row is its letters' and figures', not its
   // brackets'; a line whose text is not what its glyphs spell is read from
   // the glyphs.
-  scheme_notation: { version: 7, dependencies: ["scheme_layout", "written_notation"] },
+  // 8: rows inside tall brackets that each hold full-size print or a
+  // fraction are a matrix before they are one line (a 2×2 matrix of halves
+  // was set as scripts), and a drawn root keeps its entry in one column; a
+  // script before a symbol belongs to it and not to the sign before
+  // ("+ ⁸C₁", a nuclide's numbers, a root's index after "="); capitals that
+  // are not a scheme word are not prose ("SO₃²⁻").
+  scheme_notation: { version: 8, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
