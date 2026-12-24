@@ -8314,3 +8314,25 @@ Only explicit human review approves a snapshot.
   - A mean's bar does not end in a painted shape taller than itself (an
     arrowhead up to an em in size across either end).
 - **Now:** "$y=\sqrt{(x^{2}+\frac{d^{2}}{4})}.$"; the label reads "$x$".
+
+### A function defined by cases left as brace pieces "Z / ] / [ / \" in a 2025 paper (glyphs 27, written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** glyph decoding, then written displays
+  (written-display.js `cases`).
+- **Example:** Cambridge 9231 w25 Paper 43 Q5, PDF p6: f(x) = { (1/16)√x,
+  0 ⩽ x < 4; 1/(k√x), 4 ⩽ x ⩽ 9; 0, otherwise } came out as fourteen blocks
+  with "Z", "]", "[", "\" among them.
+- **Causes:**
+  - The merged AllAndNone font keeps MMVariable's codes for the brace pieces;
+    this paper's outlines (gids 227–230) differ from those reviewed.
+  - With the brace read, the second row's fraction 1/(k√x) did not read: the
+    denominator 16 of the row above lies within the 1.4 em a bar reaches for
+    its numerator, so the numerator was "16" and "1" on two baselines.
+- **Rules:** four more reviewed outlines (awaiting the owner's confirmation).
+  In `cases`, bars are read from the top down and the parts of a fraction
+  already read are not offered to the next bar.
+- **Now:** "$f(x)=\begin{cases}\frac{1}{16}\sqrt{x} & 0\leqslant x<4, \\
+  \frac{1}{k\sqrt{x}} & 4\leqslant x\leqslant 9, \\ 0 &
+  \text{otherwise},\end{cases}$".

@@ -95,6 +95,8 @@ export const components = Object.freeze({
   // no longer left a comma.
   // glyphs 27 (glyph-outlines.js): the merged AllAndNone font's ⩽ of the
   // 2025 papers (printed "G"), by outline.
+  // Also 27: the same font's brace pieces ⎧ ⎨ ⎩ ⎪ (printed "Z", "[", "\",
+  // "]"), so a function defined by cases is built.
   glyphs: { version: 27, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
@@ -494,6 +496,11 @@ export const components = Object.freeze({
   // of ").") is parted there. written-math.js meanBars: a rule ending in a
   // drawn arrowhead is a dimension line, not a mean's bar (a diagram's
   // label x read \bar{x}).
+  // Also 79 (written-display.js cases): fractions are read from the top
+  // row down and a part one fraction took is not offered to the next (the
+  // 16 of 1/16 over the bar of 1/(k√x)). A sign that is itself a script is
+  // no evidence for a numeric fraction in a sentence (the −½ of
+  // (2x − 5)^{−½} stays an exponent).
   written_layout: { version: 79, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

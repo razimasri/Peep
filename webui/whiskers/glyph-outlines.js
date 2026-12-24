@@ -81,6 +81,13 @@ export default Object.freeze({
   "bd0a75cec2cf22a19d18435a87a40a519bff3f815947029200c1643f00cafc9f": "\u23a8", // ⎨ MMVariable "[": Cambridge 9231 w21 Paper 43, PDF p4
   "7651f62f1c2fd9a330bf200a04477651e9fa5006eef1550c322142fd4e24e666": "\u23a9", // ⎩ MMVariable "\": Cambridge 9231 w21 Paper 43, PDF p4
   "f7e5837fe0031dba1e4a9e6fc9f39740e0f8f059ee133ebeef38a20af144a42d": "\u23aa", // ⎪ MMVariable "]": Cambridge 9231 w21 Paper 43, PDF p4
+  // The same brace pieces in the merged AllAndNone font of a 2025 paper
+  // (gids 227-230). Rendered and compared by Claude on 2026-12-24; awaiting
+  // the owner's confirmation.
+  "8c8febc1f36a71ee991da8d472f593c228606184a7889d46501af85da3f378bb": "\u23a7", // ⎧ AllAndNone "Z": Cambridge 9231 w25 Paper 43 Q5, PDF p6
+  "baf9831d5553993090c182e0186bfc0f5826b39968b7a05355b504c3594be74b": "\u23a8", // ⎨ AllAndNone "[": Cambridge 9231 w25 Paper 43 Q5, PDF p6
+  "a5fb42b0c2f24f9263422b4b20b3c309c43eb09e668fb4b86e4eb3d1e99c8a7e": "\u23a9", // ⎩ AllAndNone "\\": Cambridge 9231 w25 Paper 43 Q5, PDF p6
+  "3280f71fe7bc29652b6f5d3a192cd8c556ebb996bc68a345120b63f4a2d691cf": "\u23aa", // ⎪ AllAndNone "]": Cambridge 9231 w25 Paper 43 Q5, PDF p6
   // More MathMagic symbols printed as Latin codes (MMBinary, MMRelation,
   // MMExtra, MMEtc, MMaFermat, MMaRelation, MMaVariable). Rendered and
   // compared by Claude on 2026-12-23; awaiting the owner's confirmation.

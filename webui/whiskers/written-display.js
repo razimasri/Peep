@@ -1138,13 +1138,18 @@ function cases(pieces, bars, taken) {
     let candidates = local.filter((p) => !p.latex && p.glyphs && !p.glyphs.some((g) => marked.has(g)) && near(p));
     // A line may run from a fraction's part into the entry beside it (the
     // 16 of 3/16 and the (4 − x) after it): it is split at the bar.
-    const straddled = new Set();
-    const fractions = bars.filter((rule) => !taken.has(rule.seqno) && rule.box[0] >= left && Math.abs(rule.box[1] - y) <= 3.5 * em).flatMap((rule) => {
+    // Fractions are read from the top row down, and a part one fraction
+    // took is not offered to the next (the 16 of 1/16 is within reach of
+    // the bar of 1/(k√x) on the row below).
+    const straddled = new Set(), used = new Set();
+    const fractions = bars.filter((rule) => !taken.has(rule.seqno) && rule.box[0] >= left && Math.abs(rule.box[1] - y) <= 3.5 * em)
+      .sort((a, b) => a.box[1] - b.box[1]).flatMap((rule) => {
       const base = { ...host.base, origin: [rule.box[0], rule.box[1] + 0.3 * em], size: em, bbox: rule.box };
-      const parts = straddling(candidates, rule, base), term = fraction(rule, parts, base);
+      const free = candidates.filter((p) => !used.has(p)), parts = straddling(free, rule, base), term = fraction(rule, parts, base);
       if (!term) return [];
-      for (const p of candidates.filter((p) => !parts.includes(p))) straddled.add(p);
-      candidates = parts;
+      for (const p of free.filter((p) => !parts.includes(p))) straddled.add(p);
+      candidates = [...candidates.filter((p) => used.has(p)), ...parts];
+      for (const m of term.members) used.add(m);
       return [term];
     });
     const inFraction = new Set(fractions.flatMap((f) => f.members));
