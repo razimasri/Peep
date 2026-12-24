@@ -158,12 +158,20 @@ function formulaWords(glyphs) {
   return found.includes(null) ? null : found;
 }
 
+// A formula that ends in a unit letter printed a space after its number ("(h =) 39 m", "(= 0.025601 u)"), or in a
+// bracketed one after a bracketed number ("(4.001505) (u)"): the letter is a unit, upright, no variable.
+function unitTail(part, printedAs) {
+  const unit = "[mgsNJWVAKCTFHLu\u03a9]", bare = printedAs.match(new RegExp("\\d (" + unit + ")(\\)?)$", "u")), boxed = !bare && printedAs.match(new RegExp("\\d\\) ?\\((" + unit + ")\\)$", "u")),
+    found = bare ?? boxed, tail = found && (bare ? found[1] + found[2] : "(" + found[1] + ")");
+  return found && part.endsWith(tail) && /\d\)?$/.test(part.slice(0, -tail.length)) ? part.slice(0, -tail.length) + "\\," + tail.replace(found[1], "\\mathrm{" + found[1] + "}") : part;
+}
+
 // A formula with scheme words in it, as pieces: a word outside every brace
 // and bracket parts the formula and stands between the parts as text; one
 // inside (a numerator's "their") is set as \\text. Null when the words
 // cannot be found one for one in the LaTeX and in the formula's text.
 function partWords(latex, text, words) {
-  if (!words.length) return [{ latex, text }];
+  if (!words.length) return [{ latex: unitTail(latex, text.trim()), text }];
   const names = [...new Set(words.map(({ word }) => word))].sort((a, b) => b.length - a.length),
     count = (value, name) => value.split(name).length - 1;
   // Words in the LaTeX outside its commands, in order.
@@ -200,8 +208,10 @@ function partWords(latex, text, words) {
   const pieces = [];
   let from = 0, textFrom = 0, held = "";
   const close = (to, textTo) => {
-    const part = (held + latex.slice(from, to)).trim(), printedAs = text.slice(textFrom, textTo).trim();
+    let part = (held + latex.slice(from, to)).trim();
+    const printedAs = text.slice(textFrom, textTo).trim();
     held = "";
+    part = unitTail(part, printedAs);
     if (!part) return true;
     if (!sound(part)) return false;
     pieces.push(/[\p{L}\p{N}\\]/u.test(part) ? { latex: part, text: printedAs } : { text: printedAs });
@@ -292,6 +302,28 @@ export function schemeCellRuns(evidence) {
       raw[id] = raw[id].map((glyph) => (glyph.c === "\u2012" && glyph.size < 0.85 * main ? { ...glyph, c: "\u2013" } : glyph));
       const small = (span) => (span.size ?? main) < 0.85 * main, swap = (text) => text?.replace(/\u2012/g, "\u2013");
       lines[id] = { spans: lines[id].spans.map((span) => (small(span) ? { ...span, text: swap(span.text), ...(span.decoded_text != null ? { decoded_text: swap(span.decoded_text) } : {}) } : span)) };
+    }
+    // A short run of small print set on the baseline straight after a letter, a figure or a closing bracket is a
+    // subscript told by its size alone (ΔH sol, MgF 2 in a sans face): it is given a subscript's place. A blank of
+    // script size before a raised or lowered sign is padding (Cl ⁻).
+    for (const id of Object.keys(raw)) {
+      const list = raw[id], little = (glyph) => glyph && glyph.c.trim() && glyph.size < 0.8 * main;
+      if (!list.some(little)) continue;
+      const out = [];
+      for (let at = 0; at < list.length; at++) {
+        const glyph = list[at];
+        if (!glyph.c.trim() && glyph.size < 0.85 * main && little(list[at + 1]) && /^[+\-\u2013\u2212]$/.test(list[at + 1].c)) continue;
+        let end = at;
+        while (little(list[end]) && /^[\p{L}\p{N}]$/u.test(list[end].c)) end++;
+        const before = list[at - 1], flat = (other) => Math.abs(other.origin[1] - before.origin[1]) < 0.03 * main;
+        if (end > at && end - at <= 4 && before && before.size >= 0.85 * main && /^[\p{L}\p{N})\]]$/u.test(before.c) && list.slice(at, end).every(flat) && !little(list[end])) {
+          for (; at < end; at++) out.push({ ...list[at], origin: [list[at].origin[0], list[at].origin[1] + 0.15 * main] });
+          at--;
+          continue;
+        }
+        out.push(glyph);
+      }
+      raw[id] = out;
     }
     const read = cellScripts(Object.keys(lines), lines, raw, { shift: leastShift });
     if (!read?.sure || read.text.includes("\n") || printed(read.text) !== printed(rowText(row))) return null;
@@ -418,7 +450,10 @@ export function schemeCellRuns(evidence) {
             glyph.bbox[0] - reach > (/\p{L}/u.test(before.c) && /\p{L}/u.test(glyph.c) && isItalic(before) && isItalic(glyph) && Math.abs(before.origin[1] - glyph.origin[1]) < 0.5 ? 0.25 : 0.7) * glyph.size) return null;
         if (glyph.bbox[2] > reach) { reach = glyph.bbox[2]; before = glyph; }
       }
-      const parts = words && partWords(formula.latex, characters.slice(formula.start, formula.end).join(""), words);
+      // (Where the last letter stands a space after a figure, upright, the printed text says so: a unit's place.)
+      const order = inside.filter((glyph) => glyph.c.trim()).sort((a, b) => a.bbox[0] - b.bbox[0]), last = order.findLast((glyph) => /\p{L}/u.test(glyph.c)), ahead = order[order.indexOf(last) - 1],
+        apart = last && ahead && /^\d$/.test(ahead.c) && !isItalic(last) && last.bbox[0] - ahead.bbox[2] > 0.18 * last.size && Math.abs(last.origin[1] - ahead.origin[1]) < 0.5;
+      const printedAs = characters.slice(formula.start, formula.end).join(""), parts = words && partWords(formula.latex, apart ? printedAs.replace(/(\d)(\p{L}\)?\s*)$/u, "$1 $2") : printedAs, words);
       if (!parts) return null;
       pieces.push({ text: characters.slice(at, formula.start).join("") }, ...parts);
       at = formula.end;
@@ -831,6 +866,15 @@ export function schemeCellRuns(evidence) {
           gap = false;
         }
       }
+      // Symbol's overline piece set alone just before a letter is that letter's bar (x̄); in a row of them, or after a root sign, it is the root's.
+      for (const piece of glyphs.filter((glyph) => glyph.c === "\uf8e5")) {
+        const beside = (other) => other !== piece && Math.abs(other.base - piece.base) < 1 && other.x0 - piece.x1 > -1 && other.x0 - piece.x1 < 0.15 * piece.size,
+          before = glyphs.find((other) => other !== piece && Math.abs(other.base - piece.base) < 1 && piece.x0 - other.x1 > -1 && piece.x0 - other.x1 < 0.15 * piece.size),
+          letter = glyphs.find((other) => beside(other) && /^\p{L}$/u.test(other.c));
+        if (!letter || (before && /^[\uf8e5\u221a]$/u.test(before.c))) continue;
+        letter.over = true;
+        glyphs.splice(glyphs.indexOf(piece), 1);
+      }
       // A space of the running text standing just before a glyph of another line (two formulas set in a sentence).
       const blanks = Object.entries(pageAt(index).raw).flatMap(([id, list]) => list.filter((glyph) => !glyph.c.trim() && glyph.bbox).map((glyph) => ({ id, glyph })));
       for (const glyph of glyphs) {
@@ -928,7 +972,7 @@ export function schemeCellRuns(evidence) {
       const flat = (strip, at) => {
         const list = own.filter((item) => seen.get(item) === at);
         // (A row with a drawn dot: only here does the dot have a place.)
-        if (strip.els.some((el) => el.dotted || el.drawn)) return true;
+        if (strip.els.some((el) => el.dotted || el.drawn || el.over)) return true;
         // A piece of a line set inside another piece of it (a comma between two letters of one span): the row
         // reading puts it after that piece; here every glyph is in its place.
         const inset = list.some((item) => list.some((other) => other !== item && item.box[0] > other.box[0] + 1 && item.box[2] < other.box[2] - 1 && Math.abs(baselineOf(item) - baselineOf(other)) < 2));

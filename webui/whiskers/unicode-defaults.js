@@ -56,5 +56,9 @@ export default {
   // rendered). Only the codes seen are mapped; awaiting the owner's
   // confirmation.
   "EuclidMathOne": { "\uf052": "\u211b", "\uf0a0": " " },
+  // Euclid Math Two prints the slanted "at most" at U+F084 (9231_s24_ms_43
+  // p14, rendered: "1.27 ⩽ μ_Y − μ_X ⩽ 2.53"). Only the code seen; awaiting
+  // the owner's confirmation.
+  "EuclidMathTwo": { "\uf084": "\u2a7d" },
   "MTExtraTiger": mtExtra,
 };

@@ -570,6 +570,14 @@ function render(nodes, size) {
         if (quoted || !before || before.atom || !/^[\p{L})\]'\u2019\u2032]$/u.test(before.c) || /^\d$/.test(nodes[index + 1]?.el?.c ?? "")) { body = "\\text{" + (el.c === "\u2018" ? "`" : "'") + "}"; quoted = !quoted; }
       }
       if (el.bold && /^\p{L}$/u.test(el.c) && !/[\u0370-\u03ff]/u.test(el.c)) body = "\\mathbf{" + el.c + "}";
+      // An upright unit letter straight after a figure (39 m, 0.0256 u, 10 °C), set off by a space, or where the line's
+      // variables are italic or it has no other letter, is a unit: upright, set off by a thin space.
+      {
+        const before = nodes[index - 1], after = nodes[index + 1]?.el, others = nodes.filter((other) => other !== node && other.el && !other.el.atom && /^\p{L}$/u.test(other.el.c));
+        if (!el.italic && !el.bold && /^[mgsNJWVAKCTFHLu\u03a9]$/u.test(el.c) && !node.up.length && !node.down.length && before?.el && !before.el.atom &&
+            (/^\d$/.test(before.el.c) || before.el.c === "\u00b0") && !before.up.length && !before.down.length && !(after && !after.atom && /^[\p{L}\p{N}(]$/u.test(after.c)) &&
+            (el.gap || !others.length || others.some((other) => other.el.italic))) body = (before.el.c === "\u00b0" ? "" : "\\,") + "\\mathrm{" + el.c + "}";
+      }
       if (el.over) body = "\\bar{" + body + "}";
       if (el.dotted) body = (el.dotted > 1 ? "\\ddot{" : "\\dot{") + body + "}";
       if (el.hat) body = "\\hat{" + body + "}";
