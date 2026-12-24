@@ -156,6 +156,34 @@ extractor got something wrong. Imports and explicit requests continue. Updates
 resume when that paper's pipeline changes version, or when the paper is
 explicitly re-extracted. How the interface presents this is undecided.
 
+## Maths second opinion
+
+`maths_second_opinion` is a check, not an extraction component: it is registered
+in `checks` in `webui/whiskers/versions.js`, outside `components`, so it is in no
+extraction pipeline, no component depends on it, and a change to it never makes
+a paper due for re-extraction. It reads the printed picture of each risky
+formula with a formula model (`webui/whiskers/formula-reader.js`) and compares
+that reading with what Whiskers extracted (`webui/whiskers/second-opinion.js`,
+`latex-compare.js`). It never changes extracted content.
+
+The result is one entry in the checked run's `extraction_run.diagnostics_json`:
+`{ reason, second_opinion: { component, version, model, components, signature,
+state, counts, questions: [{ question, label, revision, flags }] } }`. The
+signature is the check's name and version, the model, the document hash and the
+run; a paper is read again only when one of those changes, and a failed reading
+is stored under the same signature so it is not repeated. Each flag carries the
+block, page, box, Whiskers' text, the model's reading, their similarity and a
+status (`disagree`, `minor`, or `lead` for loose fragments the model reads as
+one formula). Agreeing formulas are only counted.
+
+The model (about 120 MB) is not in the repository. The browser looks for it in
+`webui/vendor/models/pix2text-mfr-1.5/` (or the address in
+`localStorage["peep-formula-model"]`); without it the check is inactive and
+says so once. Nothing is fetched from another site. The scheduler in
+`webui/whiskers.js` runs it only when no extraction or update is waiting, one
+paper at a time, newest papers first, and saves in batches.
+`node tools/whiskers.mjs second-opinion FILE.pdf [--json]` runs the same code.
+
 ## Limits
 
 Maintenance re-extracts whole documents; there is no per-stage rerun.

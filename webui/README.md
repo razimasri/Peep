@@ -639,6 +639,20 @@ needing review are kept for review.
 Read-only libraries and reference-only catalogue sources are not re-extracted.
 See [the Whiskers maintenance contract](../schema/extraction-versioning.md).
 
+### Maths read a second time
+
+When nothing is waiting to be extracted or updated, the same scheduler reads
+the risky maths of question papers again from the page picture
+(`second-opinion-worker.js`, started through `maths-check.js`) and stores where
+that reading differs from Peep's; see
+[Maths second opinion](../schema/extraction-versioning.md#maths-second-opinion).
+A question with differences shows a quiet "Maths to check" marker; its list puts
+the printed crop, Peep's reading and the second reading side by side. The second
+reading is evidence for a person, never a replacement: "Checked right" clears
+the marker through the ordinary question check. The formula model is optional
+and placed by the owner (`vendor/models/README.md`); without it Activity says
+once that the second reading is off.
+
 ## Review (developer mode)
 
 In developer mode the navigation has **Review**: the questions waiting for a
