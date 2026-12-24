@@ -303,6 +303,10 @@ CREATE TABLE question_part (
     FOREIGN KEY (revision_id, parent_id) REFERENCES question_part(revision_id, id)
 ) STRICT;
 
+-- Removing a revision checks that no part of another still names one of its
+-- parts as parent; without this the check reads every part in the library.
+CREATE INDEX question_part_parent ON question_part(parent_id) WHERE parent_id IS NOT NULL;
+
 CREATE TABLE part_source (
     part_id INTEGER NOT NULL REFERENCES question_part(id),
     position INTEGER NOT NULL CHECK (position >= 0),
@@ -387,6 +391,9 @@ CREATE TABLE paper_resource (
     title TEXT NOT NULL,
     plain_text TEXT
 ) STRICT;
+
+-- A paper's resources are read again each time it is re-extracted.
+CREATE INDEX paper_resource_paper ON paper_resource(paper_id);
 
 CREATE TABLE resource_source (
     resource_id INTEGER NOT NULL REFERENCES paper_resource(id),
