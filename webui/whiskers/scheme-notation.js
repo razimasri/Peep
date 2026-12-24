@@ -358,6 +358,13 @@ export function schemeCellRuns(evidence) {
     // space after a quantity ("3.2 × 10⁷ N s or …") belongs to it. The
     // question-paper reader waits for a clause end there, since in a sentence
     // the letter may be a label; in a scheme's working it is the unit.
+    // Italic letters printed tight after a formula's closing figure are its variables ("v² = u² + 2as with"), no word.
+    read.formulas = read.formulas.map((formula) => {
+      const [start, end, latex] = formula, tail = aligned && !/^\\(?:pu|ce)\{/.test(latex) && /\d$/.test(latex) && slice(end).match(/^(\p{L}{1,3})(?=\s|$)/u);
+      if (!tail) return formula;
+      const letters = Array.from(tail[1]).map((char, at) => ink[places.indexOf(end + at)]);
+      return letters.every((glyph, at) => glyph && glyph.c === Array.from(tail[1])[at] && glyph.flags & 2) ? [start, end + letters.length, latex + tail[1]] : formula;
+    });
     read.formulas = read.formulas.map((formula) => {
       const [start, end, latex] = formula, more = latex.startsWith("\\pu{") && slice(end).match(/^ ([msK])(?![\p{L}\p{N}(])/u),
         glyph = more && ink[places.indexOf(end + 1)];
@@ -1048,6 +1055,8 @@ export function schemeCellRuns(evidence) {
         if (runs && /(?:^|\n)\s*[\p{L}\p{N}]{1,2}\s*(?:\n|$)/u.test(runs.map((run) => (run.latex != null ? "\u27e6" : run.text)).join(""))) return true;
         // (Or sets upright letters with their power as words ("Ab" to the x), or reads half a line of working and leaves
         // the rest as text beside it, with no word, unit or chemical formula in the line: the line is one formula, read here.)
+        // (A raised number before C or P is a count of selections, never an isotope: read here with its subscript.)
+        if (runs && runs.some((run) => run.latex != null && /\\ce\{\^\{\d+\}[CP]\}/.test(run.latex))) return true;
         if (runs && runs.some((run) => run.latex != null && /\\text\{[^}]*\}\^\{\\text/.test(run.latex))) return true;
         // (A function's name and a Greek letter are no word.)
         const bare = (text) => text.replace(/(?:cosec|sinh|cosh|tanh|sin|cos|tan|sec|cot|log|exp|ln)(?![a-z])|[\u0370-\u03ff]/g, " ");

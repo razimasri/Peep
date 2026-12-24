@@ -460,6 +460,8 @@ function line(els) {
     // (After a tall bracket the limits of an evaluation may be set as large as the line: [−1/x] from a to b.)
     const limit = pending?.el?.atom && pending.el.tall && /\\right\]$/.test(pending.el.latex ?? "");
     if (level && !scaled && !limit && !el.atom && !el.big && el.size >= 0.95 * size) return null;
+    // (A root of the line's own size a whole line lower or higher is another line's: the next answer of a list.)
+    if (level && el.atom && /^\\sqrt/.test(el.latex ?? "") && el.size >= 0.95 * size && Math.abs(shift) > 0.9) return null;
     // Words off the line at more than a script's size are another line's print (text beside an enlarged formula).
     if (level && !el.atom && el.size >= 0.75 * size && /\p{L}/u.test(el.c) && els.some((other) => other !== el && !other.atom && /\p{L}/u.test(other.c) && other.size === el.size &&
       Math.abs(other.base - el.base) < 0.5 && Math.min(Math.abs(other.x0 - el.x1), Math.abs(el.x0 - other.x1)) < 0.25 * el.size)) return null;
