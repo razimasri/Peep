@@ -110,7 +110,10 @@ export const components = Object.freeze({
   // it (the charge of NO₂⁻ before the sign).
   // glyphs 30 (glyph-outlines.js): the merged AllAndNone font's whole tall
   // brace of a 2024 paper (one glyph, printed "*"), by outline.
-  glyphs: { version: 30, dependencies: [] },
+  // glyphs 31 (glyph-outlines.js blankOutlines): the full stop of a second
+  // merged font that carries no ToUnicode ("AllAndNone2"), by outline; an
+  // unread full stop also stopped the maths before it being read.
+  glyphs: { version: 31, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -189,7 +192,11 @@ export const components = Object.freeze({
   // √((d − L)/d) lost their roots); the same outline stroked as well is the
   // same sign; a fraction's part under the root is told from its baseline
   // where the font's box reaches across the bar.
-  page_text: { version: 28, dependencies: ["glyphs"] },
+  // page_text 29 (radicals.js placeSign, nestSigns): a drawn sign records
+  // where its overbar ends (`extent`), and a sign drawn under another
+  // sign's overbar is marked `radical` like the characters there
+  // (√(k + √(k + √k)) read as a sum of three roots).
+  page_text: { version: 29, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -620,7 +627,12 @@ export const components = Object.freeze({
   // Nernst equation E = 0.40 − (0.059/z) log([OH⁻]²)); a concentration's
   // square brackets around upright letters are read, the letters \mathrm;
   // a function's name against its opening bracket is maths.
-  written_layout: { version: 82, dependencies: ["page_text", "classification"] },
+  // written_layout 83 (written-display.js expression): roots under roots
+  // are nested by their overbars' extents ("x = \sqrt{a+}\sqrt{b+x}" is
+  // \sqrt{a+\sqrt{b+x}}). written-layout.js claimOrphans: sentences above
+  // the first question on its page that hold worked maths ("=", displays),
+  // which a section's plain text cannot keep, open that question.
+  written_layout: { version: 83, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -1002,7 +1014,15 @@ export const components = Object.freeze({
   // font set as a line of its own is a run of the row its box crosses (the
   // ")" of "(⅑π, ⅙π)" stood after the full stop); a run ending in a binary
   // operator goes on in the next run of its row ("an² +" / "bn − 5.").
-  written_notation: { version: 63, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 64 (inline-math.js expressionSpans, alignGlyphs): a
+  // drawn root's characters are placed by aligning the stored text with its
+  // glyphs when the two do not match in one piece (scripts set as lines of
+  // their own, "⁻¹" stored where "-1" was printed); its radicand runs to the
+  // end of its overbar, holds roots drawn under it and a decimal that runs
+  // on ("2.4494..."), and takes a script that could not be placed when the
+  // script's glyph is marked under the bar; a root with terms against it is
+  // maths with no other operator (6v√(v + 9), k√5), a numeric one too (√42).
+  written_notation: { version: 64, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

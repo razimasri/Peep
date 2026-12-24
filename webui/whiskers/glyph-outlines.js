@@ -53,6 +53,11 @@ export default Object.freeze({
   // Rendered and compared by Claude on 2026-12-23; awaiting the owner's
   // confirmation. PDF pages are 1-based.
   "6bb3c9fda9801ee9ccb9b6daa3888acd05e2609b6e2129a6f7b1dd6ff45a70ed": "\u03bb", // λ AllAndNone "m": Cambridge 0606 s25 Paper 12 Q11, PDF pp14-15
+  // σ in the merged font, printed as "v" beside the body's own v (Cambridge
+  // 9709 m25 Paper 52 Q5, PDF p11: "standard deviation σ kg", "Find the value
+  // of σ."). Rendered and compared by Claude on 2026-12-24; awaiting the
+  // owner's confirmation.
+  "1210187312951e548d9139c96c3d457a8572215c0d2f701eaff542c17e795df6": "\u03c3", // σ AllAndNone "v": awaiting the owner's confirmation
   "15426e90192159a59d53a825ed4cd4ee38f479e40247eff575620d489c44a393": "\u2032", // ′ (p′(−1)) AllAndNone "l": Cambridge 0606 s25 Paper 12, PDF p7
   "2ed1dcf748303fab2251d664691fef5448e56bc7b737be74fe31413443a2f81d": ":", // ratio colon (AP : PB) AllAndNone "|": Cambridge 0580 s25 Paper 22, PDF p7
   // MathMagic's later fonts (MMaGreek, MMEtc, MMVariableA in 0606/0607/0580/0625
@@ -274,4 +279,9 @@ export const blankOutlines = Object.freeze({
   // Q19, PDF p8). Rendered and compared by Claude on 2026-12-23; awaiting the
   // owner's confirmation.
   "241355555058712a7315a41dd41b9ddbeca21a101f7a330e412bd8873d0a2e0a": ".",
+  // The same full stop in a second merged font that carries no ToUnicode at
+  // all ("AllAndNone2": Cambridge 0580 w24 Paper 23, every sentence end; Q19,
+  // PDF p9 "√(x + 2)." and "y = 3."). Rendered and compared by Claude on
+  // 2026-12-24; awaiting the owner's confirmation.
+  "7b87e4cac61824fc5a97847590ce2ff2296fab8165633707dc59d4115668b1db": ".", // awaiting the owner's confirmation
 });

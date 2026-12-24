@@ -165,7 +165,11 @@ function expression(glyphs, base) {
     if (!(ink[j]?.c === "." && /^\d$/.test(ink[j + 1]?.c ?? ""))) ink.slice(i + 1, j).forEach((h) => under.add(h));
   }
   const radical = (g) => Boolean(g?.radical || under.has(g));
+  // Roots under roots (√(k + √(k + √k))): `outer` holds the open roots
+  // around `root`. A drawn sign knows where its overbar ends (`extent`).
   let root = null, nucleus = null;
+  const outer = [],
+    covers = (sign, g) => radical(g) && (sign.extent == null || (g.bbox[0] + g.bbox[2]) / 2 < sign.extent + 0.5);
   for (let i = 0; i < ink.length; i++) {
     const g = ink[i];
     const shift = (g.origin[1] - base.origin[1]) / base.size,
@@ -176,18 +180,19 @@ function expression(glyphs, base) {
     const c = degree ? "°" : g.c.replace(/[–−]/g, "-"),
       op = !degree && g.size < base.size * 0.85 && Math.abs(shift) >= 0.12 ? shift > 0 ? "_" : "^" : "";
     if (!op) nucleus = g;
-    if (root && !radical(g) && !(op && (previous.radical || (script && root.script)))) {
+    while (root && !covers(root.sign, g) && !(op && (previous.radical || (script && root.script)))) {
       if (previous === root.sign) return null;
       latex += shut();
       latex += "}";
       script = "";
-      root = null;
+      root = outer.pop() ?? null;
     }
     // (∛ and ∜: a drawn radical with its index, radicals.js.)
     if (/^[√∛∜]$/.test(g.c)) {
-      if (op || root || distance > 0.7 || Math.abs(shift) > 0.18 || !radical(ink[i + 1])) return null;
+      if (op || (root && g.extent == null) || distance > 0.7 || Math.abs(shift) > 0.18 || !radical(ink[i + 1])) return null;
       latex += shut();
       script = "";
+      if (root) outer.push(root);
       root = { sign: g };
       text += g.c;
       latex += g.c === "√" ? "\\sqrt{" : "\\sqrt[" + (g.c === "∛" ? 3 : 4) + "]{";
@@ -294,7 +299,7 @@ function expression(glyphs, base) {
   if (overArrow.get(previous)) latex += "}";
   if (root?.sign === previous) return null;
   // Other Greek letters (θ, now read from MathMagic) become commands here.
-  return text ? { text, latex: greekLatex(latex + shut() + (root ? "}" : "")) } : null;
+  return text ? { text, latex: greekLatex(latex + shut() + (root ? "}".repeat(outer.length + 1) : "")) } : null;
 }
 
 // Both sides must be centred on the same thin rule, and the wider must

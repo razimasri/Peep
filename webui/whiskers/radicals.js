@@ -82,7 +82,7 @@ function placeRoot(evidence, radicand, left, top, foot, end) {
     bbox = [left, top[1], foot[0], foot[1]],
     origin = [left, foot[1]],
     key = String(Math.max(0, ...Object.keys(lines).map(Number).filter(Number.isFinite)) + 1);
-  raw[key] = [{ c: "√", origin, bbox, font: "drawn outline", size, radicand: [top[0], top[1], end[0], foot[1]] }];
+  raw[key] = [{ c: "√", origin, bbox, font: "drawn outline", size, radicand: [top[0], top[1], end[0], foot[1]], extent: end[0] }];
   lines[key] = {
     text: "√",
     bbox,
@@ -99,7 +99,8 @@ function placeSign(evidence, key, radicand, left, top, foot, end) {
     main = radicand.reduce((p, q) => (q.size > p.size ? q : p)),
     // The sign's box runs to the top of its rise, as a font's √ does.
     bbox = [left, top[1], top[0], foot[1]],
-    sign = { c: "√", origin: [left, main.origin[1]], bbox, font: "drawn outline", size };
+    // `extent` is where its overbar ends: what it covers lies left of that.
+    sign = { c: "√", origin: [left, main.origin[1]], bbox, font: "drawn outline", size, extent: end[0] };
   // A root's index: a small 3 or 4 alone on its line, set in the sign's
   // crook above the baseline (the 3 of ∛343). The sign is then ∛ or ∜.
   const index = Object.entries(evidence.pageText.raw).find(([id, list]) => {
@@ -220,6 +221,19 @@ function filledRadical(path) {
   return { foot, top: [start, y0], end: [x1, y0], left: x0 };
 }
 
+// A sign drawn under another sign's overbar (the inner roots of
+// √(k + √(k + √k))) is part of that radicand: it is marked `radical` like
+// the characters there, whichever of the two was read first.
+function nestSigns(raw) {
+  const signs = Object.values(raw).flat().filter((char) => char.font === "drawn outline" && char.extent != null && /^[√∛∜]$/.test(char.c));
+  for (const inner of signs) {
+    const middle = (inner.bbox[0] + inner.bbox[2]) / 2;
+    if (signs.some((outer) => outer !== inner && outer.bbox[2] - 0.5 <= inner.bbox[0] && middle < outer.extent &&
+        inner.extent <= outer.extent + 0.5 && inner.bbox[1] >= outer.bbox[1] - 0.5 && inner.bbox[3] <= outer.bbox[3] + 0.3 * outer.size))
+      inner.radical = true;
+  }
+}
+
 export function readRadicals(evidence) {
   const raw = evidence.pageText?.raw;
   if (!raw) return;
@@ -261,6 +275,7 @@ export function readRadicals(evidence) {
     const left = Math.min(foot[0], ...hook.flatMap((part) => part.points.map(([x]) => x)));
     placeSign(evidence, found[0], found[1], left, top, foot, end);
   }
+  nestSigns(raw);
   if (!read.size) return;
   // Drop read strokes; a path keeps any strokes that were not read.
   const byPath = new Map();

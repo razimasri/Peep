@@ -7,6 +7,7 @@ import { superscripts, subscripts, scriptText, scriptClusters, standardState, ma
 import { chemicalSpans, isElement, mhchem } from "./chemistry.js";
 import { textRuns, isItalic } from "./text-styles.js";
 import { quantitySpans, unitOnly } from "./quantities.js";
+import { matchingBlocks } from "./sequence-matcher.js";
 
 // One spelling for scripts and for the dashes printed as minus signs.
 const plain = (char) => {
@@ -38,6 +39,21 @@ function placeGlyphs(value, glyphs, spans = []) {
       starts.push(at);
   if (!needle.length || starts.length !== 1) return null;
   printed.forEach((char, index) => (char.glyph = source[starts[0] + index][1]));
+  return chars;
+}
+// The same, for text that does not match its source in one piece (scripts
+// set as lines of their own stand elsewhere in the glyph order; "⁻¹" is
+// stored where "-1" was printed): characters in stretches of two or more
+// that align with the source in order are placed, the rest have no glyph.
+function alignGlyphs(value, glyphs, spans = []) {
+  const source = glyphs
+      .filter((glyph) => glyph.c.trim() && !spans.some((span) => within(span.box, glyph.bbox)))
+      .flatMap((glyph) => Array.from(glyph.c, (c) => [plain(c), glyph])),
+    chars = Array.from(value, (c) => ({ c, glyph: null })),
+    printed = chars.filter(({ c }, index) => c.trim() && !spans.some((span) => span.start <= index && index < span.end));
+  if (!printed.length || !source.length) return null;
+  for (const { a, b, size } of matchingBlocks(printed.map(({ c }) => plain(c)), source.map(([c]) => c)))
+    if (size >= 2) for (let k = 0; k < size; k++) printed[a + k].glyph = source[b + k][1];
   return chars;
 }
 const formulaSpan = (start, end, latex, glyphs) => ({
@@ -697,8 +713,9 @@ export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new
     located = loneSymbols(direct, located ?? [], places ?? direct.places, value,
       block.lines.map((id) => (lines[id]?.spans ?? []).map((span) => span.decoded_text ?? span.text).join("")).join(" "));
     places ??= direct.places;
-    if (!located?.length) continue;
-    const marks = located.filter(({ item }) => item.mark)
+    // (A drawn root is maths with no symbol under it: √42.)
+    if (!located?.length && !value.includes("√")) continue;
+    const marks = (located ?? []).filter(({ item }) => item.mark)
       .map(({ item, first, last }) => ({ ...item, start: places[first][1], end: places[last][1] + 1 }));
     const spans = formulas.get(block) ?? [],
       made = expressionSpans(text.get(block) ?? "", marks, spans, block.lines.flatMap((id) => raw[id] ?? []),
@@ -844,7 +861,9 @@ function scriptsSound(latex) {
 }
 // others: the glyphs of the page's other lines.
 function expressionSpans(value, marks, spans, glyphs, others = []) {
-  const chars = Array.from(value), n = chars.length, placed = placeGlyphs(value, glyphs, spans),
+  const chars = Array.from(value), n = chars.length,
+    // (Placed for drawn roots only: a looser placing serves them.)
+    placed = placeGlyphs(value, glyphs, spans) ?? (value.includes("√") ? alignGlyphs(value, glyphs, spans) : null),
     symbol = symbolMask(chars, marks.map((mark) => [mark.start, mark.end])),
     starts = new Map(spans.map((span) => [span.start, span])),
     covered = new Uint8Array(n);
@@ -855,6 +874,32 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
   // What a drawn root's overbar covers, read as an expression: numbers,
   // symbols, signs between terms, balanced brackets and scripts on a term
   // ({latex, symbol}), or null.
+  // Where the radicand of the drawn sign at character `at` ends (before
+  // `limit`), or null: the characters after it whose glyphs radicals.js
+  // marked and that lie left of the end of its overbar, and a script
+  // character set tight after one of them that could not be placed, when
+  // each such script is a marked glyph under the bar that no character took
+  // (the ² of √(x² + y²) set as lines of their own).
+  const taken = new Set(placed?.map((char) => char.glyph).filter(Boolean)),
+    spare = glyphs.filter((glyph) => glyph.radical && glyph.c.trim() && !taken.has(glyph) && !spans.some((span) => within(span.box, glyph.bbox))),
+    middle = (glyph) => (glyph.bbox[0] + glyph.bbox[2]) / 2;
+  const rootEnd = (at, limit) => {
+    const sign = placed?.[at]?.glyph;
+    if (sign?.font !== "drawn outline") return null;
+    const under = (glyph) => glyph.radical && middle(glyph) > sign.bbox[0] && (sign.extent == null || middle(glyph) < sign.extent + 0.5);
+    let end = at + 1;
+    const loose = [];
+    for (let k = at + 1; k < limit && !covered[k]; k++) {
+      const glyph = placed[k]?.glyph;
+      if (/\s/u.test(chars[k])) continue;
+      if (glyph ? under(glyph) : end === k && end > at + 1 && (superscripts.includes(chars[k]) || subscripts.includes(chars[k]))) {
+        if (!glyph) loose.push(plain(chars[k]));
+        end = k + 1;
+      } else break;
+    }
+    const unplaced = spare.filter((glyph) => under(glyph) && glyph.bbox[3] > sign.bbox[1] && glyph.bbox[1] < sign.bbox[3]).map((glyph) => plain(glyph.c));
+    return end > at + 1 && loose.sort().join("") === unplaced.sort().join("") ? end : null;
+  };
   const radicand = (from, to) => {
     let latex = "", last = "open", depth = 0, held = false;
     for (let k = from; k < to; k++) {
@@ -877,6 +922,18 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
         latex += (set === superscripts ? "^" : "_") + "{" + chars.slice(k, m).map(plain).join("") + "}";
         k = m - 1;
         last = "script";
+      } else if (last === "term" && (d === "…" || (d === "." && chars[k + 1] === "." && chars[k + 2] === "."))) {
+        // A decimal that runs on (√(6 + 2.4494...)).
+        latex += "\\ldots ";
+        if (d === ".") k += 2;
+      } else if (d === "√") {
+        // A root under the root (√(k + √k)): what its own overbar covers.
+        const stop = last === "script" || last === "close" ? null : rootEnd(k, to), inner = stop && radicand(k + 1, stop);
+        if (!inner) return null;
+        latex += "\\sqrt{" + inner.latex + "}";
+        held ||= inner.symbol;
+        last = "term";
+        k = stop - 1;
       } else if (d in expressionOperators) {
         if (!["term", "close", "script"].includes(last)) return null;
         latex += expressionOperators[d];
@@ -962,18 +1019,16 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       // letters and digits (√1 + x² under one overbar) is \sqrt{1+x^{2}}
       // when what is under it reads as an expression and no ink of another
       // line sits under it (the ² of √(x² + 16) set as a line of its own).
-      const drawn = placed?.[i]?.glyph?.font === "drawn outline",
-        digits = take((d, k) => drawn ? Boolean(placed[k]?.glyph?.radical) && /[\p{L}\d]/u.test(d) : /\d/.test(d)).slice(1),
-        alone = digits && (drawn ? !placed[j]?.glyph?.radical : !/[\p{L}\d.(]/u.test(chars[j] ?? ""));
+      const drawn = placed?.[i]?.glyph?.font === "drawn outline", reach = drawn ? rootEnd(i, n) : null,
+        digits = take((d, k) => drawn ? k < reach && Boolean(placed[k]?.glyph?.radical) && /[\p{L}\d]/u.test(d) : /\d/.test(d)).slice(1),
+        alone = digits && (drawn ? j === reach : !/[\p{L}\d.(]/u.test(chars[j] ?? ""));
       // A term span set tight after a sign with no bar drawn (the 3W of
       // √3W) has only its number under the sign.
       const next = !drawn && !digits && starts.get(j), lead = next && termSpan.test(next.latex) && /^\d+(?=[A-Za-z\\])/.exec(next.latex);
       let under = null;
-      if (drawn && !alone) {
-        let end = i + 1;
-        for (let k = i + 1; k < n && !covered[k] && (placed[k]?.glyph?.radical || /\s/u.test(chars[k])); k++)
-          if (placed[k]?.glyph?.radical) end = k + 1;
-        const sign = placed[i].glyph.bbox, right = placed[end - 1]?.glyph?.bbox?.[2] ?? sign[2],
+      if (drawn && !alone && reach) {
+        const end = reach;
+        const sign = placed[i].glyph.bbox, right = placed[i].glyph.extent ?? placed[end - 1]?.glyph?.bbox?.[2] ?? sign[2],
           inside = (box) => box && (box[0] + box[2]) / 2 > sign[0] && (box[0] + box[2]) / 2 < right &&
             (box[1] + box[3]) / 2 > sign[1] && (box[1] + box[3]) / 2 < sign[3];
         under = others.some((glyph) => glyph.c?.trim() && inside(glyph.bbox)) ? null : radicand(i + 1, end);
@@ -1094,15 +1149,17 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     // symbols and no unit (modulus of elasticity 5mg, read 5 × m × g).
     const product = ink.length === 2 && ink.every((token) => token.kind === "term" && !token.span) &&
       /^\d+(?:\.\d+)?$/.test(ink[0].latex) && ink[1].symbol && /^[A-Za-z]{2,3}$/.test(ink[1].latex);
+    // So is a root with terms set against it (6v√(v + 9), 2√3).
+    const rooted = ink.some((token) => token.root);
     const whole = applied || product || (ink.length === 1 && ink[0].root);
-    if ((!ink.some((token) => token.symbol) && !(ink.length === 1 && ink[0].root)) ||
-        (!whole && !ink.slice(1).some((token) => token.kind === "operator"))) continue;
+    if ((!ink.some((token) => token.symbol) && !rooted) ||
+        (!whole && !rooted && !ink.slice(1).some((token) => token.kind === "operator"))) continue;
     // A dash tight between letters joins words (the x-y plane), and a
     // hyphen tight after a letter a name (I-123), unless another operator
     // makes the run a formula.
     const hyphen = (k) => body[k].dash && /\p{L}$/u.test(body[k - 1]?.latex ?? "") &&
       (/^\p{L}/u.test(body[k + 1]?.latex ?? "") || (body[k].char === "-" && /^\d/.test(body[k + 1]?.latex ?? "")));
-    if (!whole && body.every((token, k) => token.kind !== "operator" || hyphen(k))) continue;
+    if (!whole && !rooted && body.every((token, k) => token.kind !== "operator" || hyphen(k))) continue;
     // Two letters joined by a dash alone name a range or a pair (the x – y
     // plane, A–B).
     if (ink.length === 3 && ink[1].dash && [ink[0], ink[2]].every((token) => /^\p{L}$/u.test(token.latex))) continue;
@@ -1123,7 +1180,10 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       flat = ink2.flatMap((glyph) => Array.from(glyph.c, (c) => [plain(c), glyph])),
       string = flat.map(([c]) => c).join(""),
       found = string.indexOf(wanted);
-    const own = found >= 0 && string.indexOf(wanted, found + 1) < 0 ? flat.slice(found, found + wanted.length).map(([, glyph]) => glyph) : [];
+    // (A run with a root has its characters placed: √42 printed twice.)
+    const set = rooted && placed ? placed.slice(start, end).filter((char) => char.c.trim()) : [];
+    const own = found >= 0 && string.indexOf(wanted, found + 1) < 0 ? flat.slice(found, found + wanted.length).map(([, glyph]) => glyph)
+      : set.length && set.every((char) => char.glyph) ? set.map((char) => char.glyph) : [];
     // A small number set as plain text is a piece of something built up (the
     // 9 of a stacked ⁹⁄₄ beside y =); one inside a span taken in is that
     // span's script (the 1 of u_{n+1}).

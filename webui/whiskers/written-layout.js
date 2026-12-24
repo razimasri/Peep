@@ -990,7 +990,7 @@ export class WrittenLayout {
         this.heading = null;
         this.preface = false;
         if (this.lastQuestion === 1) this.openSources(number, orphans);
-        this.claimOrphans(orphans, true, number);
+        const opening = this.claimOrphans(orphans, true, number) ?? [];
         if (this.section?.last < this.lastQuestion) this.section = this.section.parent;
         this.section?.questions.push(label);
         if (!headed) text = text.trimStart().slice(printed.length).trimStart();
@@ -1002,7 +1002,8 @@ export class WrittenLayout {
           this.part("").held = this.heldMark;
           this.heldMark = null;
         }
-        boundaries.push([pending[0]?.top ?? top, this.current()]);
+        boundaries.push([opening[0]?.top ?? pending[0]?.top ?? top, this.current()]);
+        for (const item of opening) this.addText(number, ...item.text);
         for (const item of this.heldPage.splice(0)) this.addText(item.page, ...item.text);
         for (const item of pending.splice(0)) {
           // The mark on an introducing heading's row is this question's.
@@ -1232,9 +1233,12 @@ export class WrittenLayout {
   // Lines no question or section holds. Marked, they go on with the question a
   // total closed; sentences directly above a question that opens are its
   // section's. A page with neither (a list of formulae) is not a question's.
+  // Sentences with maths among them (worked lines with "=", displays), which
+  // a section's plain text cannot hold, are returned to open the question.
   claimOrphans(orphans, opened, page) {
     if (!this.groups) return;
-    const lines = orphans.splice(0).map(({ text: [, line, value] }) => ({ value: value.trim(), line })).filter(({ value }) => value);
+    const held = orphans.splice(0);
+    const lines = held.map(({ text: [, line, value] }) => ({ value: value.trim(), line })).filter(({ value }) => value);
     if (!lines.length) return;
     const closed = this.lastQuestion - (opened ? 1 : 0);
     if (closed && lines.some(({ value, line }) => {
@@ -1243,8 +1247,9 @@ export class WrittenLayout {
     })) this.unclaimed.add(closed);
     else if (opened) {
       const text = lines.map(({ value }) => value).join(" ");
-      if ((text.match(/\p{L}/gu)?.length ?? 0) < 40 || !/[.:\u3002\uff1a]/.test(text) || /=/.test(text) ||
-        lines.some(({ line }) => line.display) || /^(?:Answer|Attempt)\b[^.]*\.$/.test(text)) return;
+      if ((text.match(/\p{L}/gu)?.length ?? 0) < 40 || !/[.:\u3002\uff1a]/.test(text) || /^(?:Answer|Attempt)\b[^.]*\.$/.test(text)) return;
+      if (/=/.test(text) || lines.some(({ line }) => line.display))
+        return lines.filter(({ value }) => /\p{L}{3,}.*\.$/u.test(value)).length >= 2 ? held.sort((a, b) => a.top - b.top) : undefined;
       const named = lines[0].value.length <= 40 && !/[.:,;]$/.test(lines[0].value) && lines.length > 1;
       const question = this.question, path = this.path;
       this.openGroup({ text: named ? lines[0].value : "Instructions", last: Infinity }, page, union(lines.map(({ line }) => line.bbox)));
