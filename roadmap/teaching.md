@@ -7,6 +7,115 @@ The bank contains source-backed exam material. Draft exams, explanations,
 remixes, learner responses and teacher judgements must remain distinct from
 that evidence. Agree storage, access and privacy before retaining student work.
 
+## T0: The science exam
+
+> Read AGENTS.md and T0 in roadmap/teaching.md. Do the first unfinished step
+> below, and nothing beyond it. Fix a fault only if it affects a question chosen
+> for this exam or stops it being printed. Do not change the live library
+> without the owner's approval.
+
+Owner priority, 23 December 2026: one multiple-choice exam for IGCSE students in
+January or February 2027, covering what they did in units 1, 2 and 3 of biology,
+chemistry and physics. Other languages and unrelated syllabuses are out of scope.
+
+Students take Co-ordinated Sciences (0654). The exam deliberately also draws on
+Physics (0625), Chemistry (0620), Biology (0610) and Combined Science (0653), so
+that they meet unfamiliar questions and keep trying (owner, 23 December 2026).
+Syllabus import and links between these syllabuses are therefore part of T0, for
+units 1 to 3 only.
+
+**What exists** (read-only look at the main library, 23 December 2026):
+
+| Syllabus | In the library | On disk |
+| --- | --- | --- |
+| 0654 | 1,556 questions with answer options, 1,158 with a linked scheme answer (not checked) | More papers in `import/` |
+| 0625 | 720 Paper 1 questions, 2002–2010, but no answer options recorded, so the Multiple choice filter misses them | More papers in `import/` |
+| 0653 | No multiple-choice papers | Papers in `import/` |
+| 0610, 0620 | Nothing | **None found.** The 9–1 versions, 0970 and 0971, are in `import/` |
+
+The 0610 and 0620 downloads of 13 December 2026 found an empty source folder, which the
+download script recorded as a success. The files are not filed under 0970 or 0971:
+those folders hold only their own papers. The saved source links now
+give "not found", while 0970, 0971 and 0625 still open, so another source is needed.
+The owner confirms that 0970 and 0971 are the 9–1 versions of 0610 and 0620 with
+identical papers (23 December 2026), so they stand in for them from 2018. Only the
+older 0610 and 0620 papers are missing, and this exam does not need them. For the same
+reason, do not also import 0972 (0625) or 0973 (0654) for this exam: their questions
+would appear twice. Treat each pair's syllabus topics as the same when linking.
+Checked on one pair, 0620/11 and 0971/11 June 2026: all 40 questions are the same, and
+only the cover, code, barcode and footer differ. The files therefore have different
+checksums, so Peep's exact-duplicate check cannot spot such twins. After the exam,
+store twins as one paper listed under both codes, as already decided for papers whose
+cover prints two codes, once their questions are confirmed to match.
+
+No science syllabus content has been imported and no question is tagged. A
+syllabus PDF can already be read with AI and reviewed under **Add a syllabus
+reading** in the [Catalogue](../webui/README.md#catalogue-coverage). The schema has
+tables for question tags and links between syllabuses, but Peep has no way to make,
+review or search them yet.
+
+Owner direction, 23 December 2026: the point is to make Peep viable for at least one
+real test, so the syllabus, difficulty and balance are built, not worked around.
+Changing the import order was declined for now. Build only what this test uses.
+
+1. **Syllabus.** Get the 0654 edition the students are examined on, read it with
+   AI under **Add a syllabus reading**, review it and save it. Then the sister syllabuses
+   0625, 0970, 0971 and 0653, only for the topics in units 1 to 3. The import exists
+   but has not been tried on a real library: use a scratch library first.
+   Findings from the syllabus session, 23 December 2026: saving a small hand-made 0654
+   reading worked in an in-memory library, but the dialog is untried in a browser and
+   no full reading exists. Cambridge publishes the 2025–2027 and 2028–2029 editions;
+   the students' exam year decides which. Read page **pictures** with a vision
+   model: text only loses which column, Core or Supplement, a point is in.
+2. **Units and links.** Record which 0654 topics make up units 1, 2 and 3 in each
+   science (owner supplies this). Link sister topics to them as equivalent, broader,
+   narrower or overlapping. AI may propose; the teacher approves.
+3. **Tag and find.** Propose topics for multiple-choice questions, review them, and
+   filter questions by unit and 0654 topic, linked syllabuses included. Show which
+   syllabus each question came from and whether its content is taught in 0654 or is a
+   deliberate stretch. First slice of [C4](discovery.md#c4-syllabus-explorer).
+4. **Difficulty.** Give each candidate easy, medium or hard with its reasons, never a
+   bare score. Evidence: Core or Extended paper, examiner-report comments on that
+   question, number of steps, calculation, data or diagram reading, negative or
+   multi-statement wording, and unfamiliar context. A paper's grade thresholds
+   describe the paper, not one question. Unknown is allowed, and the teacher can
+   change any rating. AI follows [T7](#t7-ai-second-opinion).
+5. **Exam make-up.** Describe what a real paper is made of, so that the balancer has
+   something to compare with. Two sources, kept apart: what the syllabus **states**
+   (questions, marks, time, assessment objective weights, Core or Extended content) and
+   what past papers **show** (questions per science and topic, order, difficulty from
+   start to end, share with calculations, diagrams or tables, answer spread). Show
+   how many papers each observed figure comes from and how much they vary; untagged
+   questions count as unknown. For this test: 0654 multiple-choice papers only, with the
+   target cut down to units 1 to 3.
+   A reading can hold papers, routes and weights, but they reach no table. Using them
+   needs new tables for components, routes and objective weights: **schema change,
+   owner approval needed**. Component details per edition already exist in
+   `webui/whiskers/cambridge_syllabi.json`, without weights.
+6. **Balance.** Show the exam's spread against that make-up, or targets the teacher sets: science,
+   unit and topic (area of knowledge), assessment objective (knowledge, or handling
+   information and problem solving), difficulty, source syllabus, and the spread of
+   correct answers over A to D. Name gaps and repeats, including the same question
+   used in both Core and Extended papers. Suggest swaps; the teacher accepts them.
+   The single-exam version of [T6](#t6-exam-series).
+7. **Papers.** Bring in more papers only where the balance shows a gap. Find out why
+   the 0625 questions have no options, because they cannot be used until that is fixed.
+8. **Check every chosen question** against its original PDF: wording, options,
+   figure and answer. Swap a faulty question unless there is no substitute.
+9. **Assemble and print.** Paper and answer key as PDFs, with a trial print. The
+   draft lives only in one browser, so keep the PDFs and the question list too. If
+   students need an answer sheet, make a simple one outside Peep.
+
+**Still needed from the owner:** topics in each unit, Core or Extended, number of
+questions, length, exam date, and the rough share from outside 0654.
+
+**Safety net.** The exam date wins. Two weeks before it, choose with whatever works
+and fill the rest by hand: search words, a plain list of units, the teacher's own
+difficulty rating.
+
+**Done when** the teacher holds a checked, balanced paper and answer key made in Peep.
+Grade boundaries, timing advice, series planning and other subjects are not needed.
+
 ## T1: Exam maker
 
 > Read AGENTS.md and T1 in roadmap/teaching.md. Trace one assembled paper
@@ -35,6 +144,48 @@ Hints and explanations already exist. Later remix only explicitly understood
 objects with reviewable edits, recalculated dependencies and a separately
 checked answer. Label generated variants as authored work. Defer any format
 without adequate N1 evidence.
+
+### Remix levels
+
+Owner idea, 23 December 2026. A teacher picks the scope, then one or more
+changes. "Added" marks suggestions the owner has not reviewed.
+
+**Scope:** one subpart; a subpart and everything that depends on it (full
+cascade); or the whole question. When a subpart feeds later parts, show which
+ones and offer the cascade. Never leave a later part using an old value.
+
+| Level | Change | Example or check |
+| --- | --- | --- |
+| **1. Same question, new surface** | | |
+| Tweak | Slightly different numbers | Answers stay sensible: whole-number counts, similar rounding, realistic values |
+| New context (added) | Same physics or maths, new story | Trolley becomes cyclist; realistic values |
+| **2. Same knowledge, new task** | | |
+| Refocus | Solve for a different variable | Give the resistance, ask for the current |
+| New representation (added) | Table, graph, words, equation or diagram | Read a gradient from a table instead of a graph |
+| New question type (added) | Multiple choice, structured, explain, find the mistake | Wrong options come from real errors |
+| More or less support (added) | Split into steps, or merge steps into one | Marks reallocated, total shown |
+| **3. New knowledge** | | |
+| Same syllabus point | A different question testing the same point | Cites the point and edition |
+| Similar syllabus points | A neighbouring or linked point | Uses reviewed links ([C4](discovery.md#c4-syllabus-explorer)) |
+| Combined points (added) | Two points in one question | Both points named |
+| **4. New audience** | | |
+| Difficulty | Easier or harder | Says what makes it so: steps, numbers, support or unfamiliar context |
+| Exam board | AQA question in IB style | Command words, marks, layout and content that board teaches; more than [T5](#t5-page-aware-exam-layout) styling |
+| Key stage | Move up or down a stage | Content, vocabulary, maths and marks suit the new stage |
+
+Every level keeps the original unchanged, says what changed, and produces a new
+answer and mark scheme, checked separately. Keep deliberate errors deliberate. The
+AI follows [T7](#t7-ai-second-opinion). Board and key-stage changes need the target
+syllabus in the library; without it, say the fit is unchecked.
+
+**Graphs.** Changed numbers can redraw a graph when Peep has read it completely as
+data: axes, scales, points and lines, as in the [native chart](../schema/native-formats.md).
+Change the data once, then recalculate the graph, table, text and answers from it.
+A graph held only as a picture, or partly read, blocks any change that would make
+it wrong; offer changes that leave it true. Recheck that the axes still fit.
+
+Order: tweak one calculation with no figure, then its cascade, then refocus, then
+a tweak that redraws one completely read graph. Levels 3 and 4 follow.
 
 ## T3: Answering questions
 
@@ -99,3 +250,148 @@ Remaining, in order of use to a teacher:
   command words and keywords (state, outline, determine, suggest) and propose
   changes. Changed wording is authored work: show both versions, ask for
   approval, recheck the mark scheme and never overwrite the original.
+
+## T6: Exam series
+
+> Read AGENTS.md and T6 in roadmap/teaching.md. Design one mock series: all
+> the papers a candidate sits for one syllabus and option, built and balanced
+> together. Specify the series draft, how the current single draft moves into
+> it, and one series view showing marks, time, repeated questions and syllabus
+> coverage across the papers, with unknowns visible. Stop at the design and
+> name the smallest first slice.
+
+Owner idea, 23 December 2026: a teacher making mocks should not get only
+grade boundaries or syllabus coverage paper by paper. The series is the unit
+to design and balance; each paper is a part of it.
+
+Today a library has [one exam draft](../webui/README.md#exam-maker), so a series
+first needs several named papers kept together. In order:
+
+- **Plan.** Start from a syllabus and option, with its components, marks,
+  durations and weightings, or from a blank series. Unknown values stay blank
+  for the teacher to fill in.
+- **Series make-up.** Peep should know how a real series is built: which papers each
+  option takes, their marks, time and weightings, what each paper tests (such as
+  multiple choice, theory or practical skills), and how topics and assessment
+  objectives are shared among them. Take the rules from the syllabus and the patterns
+  from complete past series, using the paper make-up in [T0](#t0-the-science-exam).
+  Compare papers one candidate would sit together; variants are alternatives, not
+  extra papers. Say when a past series is incomplete in the library.
+- **Balance across papers.** Show which topics, question types, assessment
+  objectives and demand each paper covers, what the series misses and what it
+  repeats. Warn when a question or its source is used twice. A gap in one paper
+  is not a fault if another covers it, unless the syllabus requires it there.
+- **Adjust.** Suggest questions that fill a gap, and moves or swaps between
+  papers. The teacher accepts each change; nothing is rearranged silently.
+  An AI version follows [T7](#t7-ai-second-opinion).
+- **Series boundaries.** Estimate boundaries for each paper and for the
+  weighted total, following the [assembled-test constraints](../schema/grade-thresholds.md#later-boundaries-for-an-assembled-test-roadmap-idea-22-december-2026).
+  A total is not the sum of paper boundaries unless the evidence supports it.
+  Label every figure as Peep's estimate.
+- **Later.** Parallel versions or a second mock series of similar balance
+  without reused questions, and printing the whole series with its mark schemes.
+
+The plan, repeat warnings and mark and time totals need only the Exam maker.
+Coverage depends on [C4](discovery.md#c4-syllabus-explorer) and
+[C5](discovery.md#c5-statistics-and-analysis); boundaries depend on
+[M6](materials.md#m6-grade-thresholds). Report untagged questions as unknown,
+never as uncovered topics.
+
+## T7: AI second opinion
+
+> Read AGENTS.md and T7 in roadmap/teaching.md. Take one calculation Peep
+> already makes, the estimated boundaries in Grade thresholds. Design the
+> compact summary of its result and reasoning that would go to the AI endpoint,
+> the shared instruction, and the reply shown beside Peep's own answer. Give a
+> size limit and show what is sent. Stop at the design, with one worked example.
+
+Owner idea, 23 December 2026: wherever Peep calls an [AI endpoint](../webui/README.md#ai-endpoints),
+the AI is not asked to decide from zero. It is told "here is what we did and
+why; decide whether there is a better way".
+
+- **Peep's answer first.** The deterministic result works without an endpoint
+  and remains the default. The AI version is optional, for people who connect one.
+- **One shared summary format.** Each feature supplies its result, method, inputs
+  with sources, constraints, and known gaps or unknowns, already compressed.
+  Build it from the values the calculation used, so it cannot drift from the code.
+- **One shared instruction.** The AI may agree, adjust or propose another way.
+  It says what it changed, why, and which supplied evidence supports it. Agreeing
+  is a valid answer. Rules marked fixed, such as printed marks, are not negotiable.
+- **Side by side.** Show both versions and their differences, with the AI's
+  labelled. The teacher chooses; neither overwrites the other. Check whatever
+  Peep can check, such as totals and question IDs, before offering the AI version.
+
+Where it applies, in suggested order within each group:
+
+| Feature | Peep passes | The AI may improve |
+| --- | --- | --- |
+| **Works today** | | |
+| Boundary calculator (Grade thresholds) | Averages, spread, chosen deviation, cap, sheets used | Unusual years, choice of deviation |
+| Exam timing (Exam maker) | Minutes per question from its share of marks and duration | Slow reading, drawing or practical work |
+| Answer space and page order ([T5](#t5-page-aware-exam-layout)) | Estimated space, page breaks, mostly empty pages | Space per task, an order that fills pages |
+| **Planned teacher tools** | | |
+| Question suggestions ([T1](#t1-exam-maker), [T6](#t6-exam-series)) | The gap, candidates, ranking and exclusions | Better fit, variety, order |
+| Exam make-up and series balance (T6) | Coverage, repeats, totals, unknowns | Swaps between papers, what matters most |
+| Boundaries for assembled tests and series (T6) | Sources, how they were combined, weightings | Allowance for unusually hard questions |
+| Wording between boards (T5) | Matched command words, proposed changes | Meaning lost or changed |
+| Statistics ([C5](discovery.md#c5-statistics-and-analysis)) | Counts, denominators, unknowns | What the figures do and do not show |
+| Syllabus links between editions ([C4](discovery.md#c4-syllabus-explorer)) | Text matches, reused numbers, reviewed links | Equivalent, broader or narrower meaning |
+| Examiner comments to questions ([M5](materials.md#m5-examiner-reports)) | Printed references and matches | Comments with no clear reference |
+| Remixed questions ([T2](#t2-explainer-and-remixer)) | Understood objects, recalculated values, checked answer | Clearer or fairer variants |
+| Marking ([T4](#t4-marking-and-feedback)) | Verified key or scheme entry, rule result | Free text, as a suggestion for the teacher |
+| **AI calls that exist now** | | |
+| Suko | Linked scheme answers, what is partial or missing | The explanation |
+| Report trends | Nothing yet; could count recurring questions and topics | The themes and changes |
+| **Reading the source: order set by the decision below** | | |
+| Syllabus readings, scans ([C3](discovery.md#c3-ai-document-review), [E4](extraction.md#e4-scans-and-independent-readings)) | Peep's reading, where there is one, and its diagnostics | Missed or misread content |
+| Mark scheme links ([E3](extraction.md#e3-mark-schemes)) | Proposed links and unresolved entries | Unresolved entries |
+| Partial figures and tables ([N2](native.md#n2-figures-and-diagrams), [N3](native.md#n3-tables)) | Native reading and why it is partial | Structure Peep could not settle |
+| Document identity ([M1](materials.md#m1-supporting-document-identity)) | Proposed role, evidence, conflicts | Unidentified or conflicting files |
+
+Not needed where there is one right answer or a safety rule: adding up marks,
+finding exact duplicates, search filters, saving, merging and publishing.
+
+Seeing Peep's answer pulls the AI towards it. Owner decision, 23 December 2026:
+for syllabus readings and scans, where the AI is an independent check, it reads
+the source first and sees Peep's result only afterwards. For mark scheme links,
+partial figures and tables, and document identity, it gets Peep's reasoning from
+the start, because its job is to settle what Peep could not.
+
+## T8: Question simulations
+
+> Read AGENTS.md and T8 in roadmap/teaching.md. Choose one motion or circuit
+> question whose values and figure are completely read. Design a simulation of
+> that question's own events: what is shown, which values come from the question,
+> which are calculated or assumed, the controls, and how answers stay hidden
+> until asked for. Say what is missing for a second question. Stop at the design.
+
+Owner idea, 23 December 2026: most simulations online explain a topic in general.
+A student should see the events of the particular question in front of them:
+this trolley, with this mass, on this slope, and what happens next.
+
+- **From the question.** Use its objects, values, labels and figure, with each
+  step linked to the part it belongs to. Mark calculated and assumed values, such
+  as "no friction". Never invent missing content or correct a deliberate error.
+- **Two kinds.** A visualisation plays the events step by step. A simulation also
+  lets the student change a value and see the result. Start with step by step.
+- **Controls.** Play, pause, step, scrub and replay, with matching graphs and
+  readings moving in time. Give a still-frame and text version for reduced motion,
+  keyboard and screen-reader use.
+- **Answers.** Do not give the answer away: hide values the question asks for until
+  the student chooses to reveal them or has answered.
+- **Reusable models, not one-off code.** Peep holds checked models, such as motion,
+  circuits, waves or particles; the question supplies the settings. The AI may
+  propose the model and settings ([T7](#t7-ai-second-opinion)), but Peep validates
+  them and does the calculation. Do not run code written by the AI.
+- **When not to.** Offer none if the question has no events to show, a needed value
+  or figure is only partly read, or no model fits. Say why.
+
+Good first subjects: motion and forces, circuits, waves, then rates of reaction,
+titration, transformations and moving points in maths. A [remixed](#remix-levels)
+question reuses the model with its new values. Suko could open the simulation at
+the step a student is stuck on.
+
+Depends on complete native values and figures ([N1](native.md#n1-proof-bank),
+[N2](native.md#n2-figures-and-diagrams)). This is the interactive, in-Peep side of the
+[animation direction](../schema/native-formats.md) already recorded there, where
+Manim makes rendered videos; both should share one description of the events.

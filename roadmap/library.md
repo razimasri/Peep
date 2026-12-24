@@ -90,6 +90,9 @@ protected revisions. Revalidate the selected job against the live bank before
 activation. Never queue patches against an old baseline. Coordinate with L1
 if changing the worker query API.
 
+The same scan also runs when the Catalogue first opens, and is the likely cause
+of its slow start: see [C1](discovery.md#catalogue-is-slow-to-open).
+
 **Next: narrower invalidation.** At ~20,000 questions any component bump
 queues the whole library (`metadata` 9, a transcript-only fix, re-extracts
 every question paper). Ordering only softens this. Assess whether a change can
@@ -99,6 +102,20 @@ versions or weakening provenance. This changes the versioning contract in
 [schema/extraction-versioning.md](../schema/extraction-versioning.md): decide
 it there first. Also open: the viewed-papers list is lost when the Hosted
 importer or server restarts (priority folders persist).
+
+**Re-extracting one paper is slow** (owner, 24 December 2026; not timed yet).
+The unit of work is a whole paper, even when one question needs the change.
+
+1. Time one manual re-extraction by phase on a scratch library: reading the
+   PDF, extraction, checks, saving, refreshing the view. The phase times in
+   [the failure details](../webui/app.js) are a starting point. Fix the
+   largest cost first; saving or refreshing may outweigh extraction.
+2. Then assess re-extracting only the chosen question. Reading its pages alone
+   may be unsafe: numbering, shared stems, question boundaries and font
+   evidence can depend on the rest of the paper. A safer first step may be to
+   read the paper once, then replace only the questions whose result changed.
+   Stable IDs, checked versions, revert and per-run provenance must still hold;
+   a run covering part of a paper needs a contract decision first.
 
 ## L3: Unattended Hosted imports
 
@@ -156,3 +173,41 @@ Open, and only worth doing once real merges need them:
   are merged on request.
 - Undoing one merge without restoring the database copy. This needs a record of
   what the merge added: a schema change to approve.
+
+## L6: Backup
+
+> Read AGENTS.md and L6 in roadmap/library.md. Design manual and periodic
+> backup for one Web and one Hosted library: what is copied, where it goes, how
+> a consistent copy is taken while an import runs, how it is checked, how many
+> are kept, and how it is restored. Use scratch libraries. Stop at the design
+> and name the smallest first slice.
+
+Owner idea, 23 December 2026: a backup function, both periodic and manual.
+Today the user [copies the closed folder by hand](../webui/README.md#save-reconnect-and-move);
+only a merge keeps a copy of the database first.
+
+- **Manual.** **Back up now** saves the whole library to a chosen place, shows
+  real progress and says when it last succeeded.
+- **Periodic.** The user sets how often and how many to keep. Skip when nothing
+  changed. Hosted can run it on the server with no browser open. Web can only run
+  while Peep is open, so it backs up when next opened and says when one is overdue.
+- **Complete.** The database, originals and figures, and the saved Suko
+  conversations. Exam drafts, layouts and some settings live in the browser, not
+  the folder: include them or list them as left out. Never include AI endpoint keys.
+- **Consistent.** Take the database copy between saves, never from a file being
+  written, and only then the files it refers to.
+- **Small.** Copy the database each time, but only new or changed originals and
+  figures, matched by checksum.
+- **Checked.** Open the copy, run SQLite's integrity check and confirm the files it
+  names are present before reporting success. Remove an older backup only
+  after the new one passes. A failed backup stays visible.
+- **Restore.** Show what a backup holds and its date, restore into a new folder by
+  default, and never overwrite the open library without keeping it first.
+
+A copy on the same disk does not survive losing that disk: recommend another
+drive or machine and say so when the destination is the same one. Reuse the ZIP
+writer and the [Hosted export](../webui/README.md#export-part-of-a-library) copy
+between saves where they fit; a partial export is not a backup. Coordinate with
+[L3](#l3-unattended-hosted-imports), whose importer also writes to the library.
+Suggested first slice: **Back up now** in Hosted, with checking and restore, then
+the schedule.
