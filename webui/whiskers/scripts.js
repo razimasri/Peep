@@ -105,7 +105,7 @@ export const chemicalLatex = (text) => mhchem(text);
 // Function names printed upright in mathematics, longest first so "sinh" is
 // not "sin" and "h". LaTeX lacks \sech, \cosech and \cosec.
 export const mathFunctions = ["arcsin", "arccos", "arctan", "cosech", "cosec", "sinh", "cosh", "tanh", "sech", "coth",
-  "sin", "cos", "tan", "sec", "cot", "exp", "log", "lim", "arg", "ln"];
+  "sin", "cos", "tan", "sec", "cot", "exp", "log", "lim", "arg", "ln", "lg"];
 export const functionLatex = (name) =>
   ["cosech", "cosec", "sech", "Im", "Re"].includes(name) ? "\\operatorname{" + name + "}" : "\\" + name + " ";
 export function operatorLatex(text) {
