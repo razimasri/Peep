@@ -464,6 +464,19 @@ export function schemeCellRuns(evidence) {
       if (!parts) return null;
       pieces.push({ text: characters.slice(at, formula.start).join("") }, ...parts);
       at = formula.end;
+      // Italic letters printed tight after a formula's closing figure are its variables ("v² = u² + 2as with"), no word.
+      const closing = order.at(-1), chain = [];
+      if (closing && /^\d$/.test(closing.c) && parts.at(-1)?.latex != null && /\d$/.test(parts.at(-1).latex)) {
+        for (const glyph of display.glyphs.filter((other) => other.c.trim() && other.bbox[0] >= closing.bbox[2] - 0.5 && Math.abs(other.origin[1] - closing.origin[1]) < 0.5).sort((a, b) => a.bbox[0] - b.bbox[0])) {
+          if (glyph.bbox[0] - (chain.at(-1) ?? closing).bbox[2] > 0.15 * closing.size || !/^\p{L}$/u.test(glyph.c) || !isItalic(glyph)) break;
+          chain.push(glyph);
+        }
+        const letters = chain.map((glyph) => glyph.c).join(""), rest = characters.slice(at).join(""), lead = rest.length - rest.trimStart().length;
+        if (chain.length && chain.length <= 3 && rest.trimStart().startsWith(letters) && !/^\p{L}/u.test(rest.trimStart().slice(letters.length))) {
+          parts.at(-1).latex += letters;
+          at += lead + Array.from(letters).length;
+        }
+      }
     }
     pieces.push({ text: characters.slice(at).join("") });
     return pieces.filter((piece) => piece.latex || piece.text);

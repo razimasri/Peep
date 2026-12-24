@@ -20,7 +20,7 @@ const pieceKinds = ["⎛⎜⎝", "⎞⎟⎠", "⎡⎢⎣", "⎤⎥⎦", "⎧⎨�
 const pieceChars = pieceKinds.join("") + extension;
 const delimiters = [["(", ")", "pmatrix"], ["[", "]", "bmatrix"], ["\\{", "\\}", "Bmatrix"]];
 const symbols = {
-  "×": "\\times ", "÷": "\\div ", "−": "-", "–": "-", "—": "-", "‒": "-", "±": "\\pm ", "∓": "\\mp ", "≤": "\\le ", "≥": "\\ge ",
+  "×": "\\times ", "_": "\\_\\,", "^": "\\text{\\textasciicircum}\\,", "÷": "\\div ", "−": "-", "–": "-", "—": "-", "‒": "-", "±": "\\pm ", "∓": "\\mp ", "≤": "\\le ", "≥": "\\ge ",
   "⩽": "\\leqslant ", "⩾": "\\geqslant ", "≠": "\\neq ", "≈": "\\approx ", "≡": "\\equiv ", "→": "\\rightarrow ",
   "⇒": "\\Rightarrow ", "⇔": "\\Leftrightarrow ", "∞": "\\infty ", "°": "^{\\circ}", "′": "'", "∠": "\\angle ",
   "∑": "\\sum ", "∫": "\\int ", "√": "\\surd ", "∂": "\\partial ", "…": "\\ldots ", "⋯": "\\cdots ", "·": "\\cdot ", "⋅": "\\cdot ",
@@ -471,7 +471,11 @@ function line(els) {
       continue;
     }
     // A script stands on no sign: after one it is set before what follows (= ³√…).
-    if (!pending || (pending.el && !pending.el.atom && !pending.up.length && !pending.down.length && /^[=+−–×÷±<>≤≥⩽⩾≠≈→⇒,;:/]$/u.test(pending.el.c))) { nodes.push({ el: null, up: [], down: [], x: el.x0 }); pending = nodes.at(-1); }
+    // (So is a raised figure that stands clear of the print before it, tight before a C or P: the count of a selection.)
+    const far = pending && level < 0 && !el.atom && /^\d$/.test(el.c) && !pending.up.length &&
+      el.x0 - Math.max(pending.el?.x1 ?? pending.x, ...pending.down.map((other) => other.x1)) > 0.5 * size &&
+      els.some((other) => !other.atom && /^[CP]$/.test(other.c) && other.size >= 0.85 * size && other.x0 - el.x1 > -0.5 && other.x0 - el.x1 < 0.8 * size);
+    if (!pending || far || (pending.el && !pending.el.atom && !pending.up.length && !pending.down.length && /^[=+−–×÷±<>≤≥⩽⩾≠≈→⇒,;:/]$/u.test(pending.el.c))) { nodes.push({ el: null, up: [], down: [], x: el.x0 }); pending = nodes.at(-1); }
     // No script opens with a relation sign (smaller print set lower beside an enlarged formula is not its subscript).
     if (!el.atom && /^[=<>≤≥⩽⩾≠≈]$/u.test(el.c) && !(level < 0 ? pending.up : pending.down).length) return null;
     const reach = Math.max(pending.el?.x1 ?? pending.x, ...pending.up.map((other) => other.x1), ...pending.down.map((other) => other.x1));
