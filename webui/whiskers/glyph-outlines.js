@@ -225,6 +225,7 @@ export default Object.freeze({
   "595a681efec13e07887e5e3c2b6802194f561c243f3c53f8d203f95c902e042d": "\u221a", // √ NewMathExtn no text: 9709_w22_qp_21 PDF p6; awaiting the owner's confirmation
   "48a9ebb4dac050106fb48af2d43e034c3035266476361010f0b1e964bf7f48c8": "\u2130", // ℰ MathematicalPi-Two no text: 0580_s24_qp_23 PDF p5; awaiting the owner's confirmation
   "9a324f275ea9e3a50f89f2189504ce77f8a7548df672056a9c448b87d72bd70c": "\u0394", // Δ MathematicalPi-One no text: 9702_w11_qp_21 PDF p3; awaiting the owner's confirmation
+  "e87b46b901d8ef284c1836ad241be1c3cd246039acd1963f4cb8dc86320dc26c": "\u2a7d", // ⩽ MathematicalPi-One "Ğ": 0580_w13_qp_41 PDF p10; awaiting the owner's confirmation
   // Monotype Sorts check mark and ballot X (TrueType subset without cmap or
   // glyph names). Rendered and confirmed in Cambridge 0654_m24_qp_12 Q21.
   "0ba6876cc599df904f7e5f08a18d3fffa1367677ead6e605ba1db6b62dde8a6b": "\u2713",

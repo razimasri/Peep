@@ -210,7 +210,15 @@ export const components = Object.freeze({
   // root is also told where its glyph starts within half an em of the bar
   // and its baseline is 0.45 em below it; a root's index is read for a
   // fraction radicand too (the cube root of x/y read as a square root).
-  page_text: { version: 30, dependencies: ["glyphs"] },
+  // page_text 31 (mupdf-evidence.js; 30 is main's): a glyph with no outline
+  // and an unreadable code is not text where it has no width or another glyph
+  // is drawn at its origin (ArialMT's blank glyphs printed "�" before
+  // bullets and inside NaClO); the space after an element's italic script l
+  // is padding where the next glyph starts inside it or less than 0.16 em is
+  // left ("NaCl O", "Cl –", "LiAl H₄"); a single leaning letter drawn ahead
+  // of a line that keeps a space at its origin takes that space's place
+  // ("cosec t3" for cosec 3t).
+  page_text: { version: 31, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -838,7 +846,9 @@ export const components = Object.freeze({
   // scripts.js lg).
   // mcq_notation 41: see page_text 29 (scripts.js markedScriptText, the
   // padding before a sign script), which MCQ text shares.
-  mcq_notation: { version: 41, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 42: see written_notation 66 (scripts.js scriptFragments,
+  // inline-math.js lineScripts), which MCQ text shares.
+  mcq_notation: { version: 42, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1068,7 +1078,17 @@ export const components = Object.freeze({
   // written_notation 65 (written-math.js inkPlaces; 64 is main's): a line
   // whose mark was cut from its end is matched to its glyphs from the start
   // ("45 m s⁻¹, find …" stayed in four pieces).
-  written_notation: { version: 65, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 66 (65 is main's): a double prime is read as a prime is
+  // (written-display.js, written-math.js: f''(x) joins its formula); upright
+  // unit letters set as their own piece straight after a formula's number
+  // are its unit (written-display.js mathPiece: "$OA=5cm$" is
+  // OA=5\,\pu{cm}); a hair space between a script's sign and its digits is
+  // padding (scripts.js scriptFragments: "10– 4 F"); a script that starts
+  // inside its base's trailing space is measured from the base's last inked
+  // glyph (inline-math.js lineScripts: "$l$ max" is l_{\mathrm{max}}); a
+  // script at the start of a line whose mark was cut from its end is placed
+  // at the start (inline-math.js locateLineItems: "VL= 1.7").
+  written_notation: { version: 66, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
