@@ -8289,3 +8289,28 @@ Only explicit human review approves a snapshot.
 - **Now:** "$\operatorname{Im}z\ge 1$".
 - **Remaining:** the text route (inline-math.js) does not know the names; no
   example was seen there.
+
+### A drawn root over a bracket holding one fraction taken as a figure: "y / = / [figure] / (x² + d²/4)."; a dimension line read as a mean's bar (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** drawn radicals (radicals.js
+  `radicandOf`), the root over fractions in a row (written-display.js);
+  mean bars (written-math.js `meanBars`).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9702 w25 Paper 36 Q2(c)(iii), p9: y = √(x² + d²/4). The
+    radicand is set on two rows with one fraction bar; a radical over
+    fractions "in a row" needed two bars, so the sign's strokes stayed
+    artwork and became a figure between "=" and the bracket.
+  - The same question, p8: the label x of Fig. 2.2 under a short dimension
+    line with an arrowhead at each end read `\bar{x}`.
+- **Rules:**
+  - One bar under the overbar with the other characters across its level
+    is such a row too; with one bar, a smaller character (a script) need
+    not cross the level.
+  - In the display stage a script of a term beside the fraction may stand
+    off the level; a piece running on past the overbar's end is parted there
+    so a sentence's full stop is not under the root.
+  - A mean's bar does not end in a painted shape taller than itself (an
+    arrowhead up to an em in size across either end).
+- **Now:** "$y=\sqrt{(x^{2}+\frac{d^{2}}{4})}.$"; the label reads "$x$".

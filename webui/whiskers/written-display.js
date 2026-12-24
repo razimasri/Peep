@@ -1431,6 +1431,15 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   for (const sign of pieces.filter((p) => !p.latex && p.glyphs?.filter((g) => g.c.trim()).length === 1 &&
       p.glyphs.find((g) => g.c.trim()).radicand)) {
     const [x0, y0, x1, y1] = sign.glyphs.find((g) => g.c.trim()).radicand, depth = y1 - y0;
+    // A line running on past the overbar's end (the full stop of ").") is
+    // parted there.
+    for (const p of [...pieces]) {
+      if (p === sign || p.latex || !p.glyphs || centre(p.box)[1] <= y0 || centre(p.box)[1] >= y1 + 0.3 * depth) continue;
+      const ink = p.glyphs.filter((g) => g.c.trim()), past = (g) => (g.bbox[0] + g.bbox[2]) / 2 > x1;
+      const at = p.glyphs.findIndex((g) => g.c.trim() && past(g));
+      if (at <= 0 || !ink.some((g) => !past(g) && (g.bbox[0] + g.bbox[2]) / 2 > x0) || p.glyphs.slice(at).some((g) => g.c.trim() && !past(g))) continue;
+      pieces.splice(pieces.indexOf(p), 1, glyphPiece(p.ids[0], p.glyphs.slice(0, at), p.base), glyphPiece(p.ids[0], p.glyphs.slice(at), p.base));
+    }
     const under = pieces.filter((p) => p !== sign && !p.latex && p.glyphs && centre(p.box)[0] > x0 && centre(p.box)[0] < x1 &&
       centre(p.box)[1] > y0 && centre(p.box)[1] < y1 + 0.3 * depth);
     const rules = bars.filter(({ box }) => box[0] >= x0 - 1 && box[2] <= x1 + 1 && box[1] > y0 + 1 && box[3] < y1);
@@ -1440,7 +1449,9 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     const parts = rules.map((rule) => fraction(rule, under, base));
     if (parts.some((part) => !part) || rules.some((rule) => Math.abs((rule.box[1] + rule.box[3]) / 2 - level) > 1)) continue;
     const inner = new Set(parts.flatMap((part) => part.members)), rest = under.filter((p) => !inner.has(p));
-    if (!rest.every((p) => p.glyphs.filter((g) => g.c.trim()).every((g) => g.bbox[1] < level && g.bbox[3] > level))) continue;
+    // (A term's script, the ² of x², stands off the level.)
+    if (!rest.every((p) => p.glyphs.filter((g) => g.c.trim()).every((g) => (g.bbox[1] < level && g.bbox[3] > level) ||
+        (g.size < 0.85 * base.size && g.bbox[3] > level - 0.3 * base.size && g.bbox[1] < level)))) continue;
     // Ink between the fractions, run by run, in order.
     const terms = [], ordered = [...parts, ...rest].sort(byX);
     for (const item of ordered)

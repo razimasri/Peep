@@ -58,10 +58,12 @@ function radicandOf(raw, foot, top, end, paths = []) {
     // (the "+" between them, tall brackets around them).
     const level = bars[0] && (bars[0].bbox[1] + bars[0].bbox[3]) / 2,
       within = (char) => bars.some(({ bbox: box }) => (char.bbox[0] + char.bbox[2]) / 2 >= box[0] && (char.bbox[0] + char.bbox[2]) / 2 <= box[2]);
-    const row = bars.length > 1 && bars.every(({ bbox: box }) => Math.abs((box[1] + box[3]) / 2 - level) <= 1) &&
+    // One fraction among terms on its level (√(x² + d²/4)) is such a row
+    // too; a term's script there stands off the level.
+    const row = bars.length >= 1 && bars.every(({ bbox: box }) => Math.abs((box[1] + box[3]) / 2 - level) <= 1) &&
       all.every((char) => within(char)
         ? bars.some(({ bbox: box }) => above(char, box) || below(char, box))
-        : char.bbox[1] < level && char.bbox[3] > level);
+        : (char.bbox[1] < level && char.bbox[3] > level) || (bars.length === 1 && char.size < size * 0.8));
     return fraction || row ? [null, all] : null;
   }
   return [found.find(([, under]) => under.includes(all[0]))[0], all];

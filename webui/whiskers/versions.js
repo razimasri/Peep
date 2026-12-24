@@ -487,6 +487,13 @@ export const components = Object.freeze({
   // Also 79 (written-display.js expression, scripts.js functionLatex):
   // upright Im and Re before an italic letter or a bracket are operator
   // names, \operatorname{Im}z, not the product "Imz".
+  // Also 79 (radicals.js radicandOf, written-display.js): a drawn radical
+  // over one fraction among terms on its level, y = √(x² + d²/4), is a
+  // root of its own as for fractions in a row; a term's script stands off
+  // the level, and a line running on past the overbar's end (the full stop
+  // of ").") is parted there. written-math.js meanBars: a rule ending in a
+  // drawn arrowhead is a dimension line, not a mean's bar (a diagram's
+  // label x read \bar{x}).
   written_layout: { version: 79, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

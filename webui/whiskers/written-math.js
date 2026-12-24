@@ -159,6 +159,10 @@ export function meanBars(raw = {}, paths = [], images = []) {
       return left < x0 - 0.05 * em && right > x1 + 0.05 * em;
     };
     if (!over.every(passing)) continue;
+    // A rule ending in a drawn arrowhead (a small painted shape taller than
+    // the rule, across its end) is a dimension line over a diagram's label.
+    if (paths.some(({ paint, bbox: b, seqno }) => b && paint !== "endPath" && seqno !== bar.seqno && b[3] - b[1] > 1.5 && b[3] - b[1] <= em &&
+        b[2] - b[0] <= em && b[1] < y && b[3] > y && [x0, x1].some((end) => b[0] <= end + 0.5 && b[2] >= end - 0.5))) continue;
     found.set(g, bar);
   }
   return found;
