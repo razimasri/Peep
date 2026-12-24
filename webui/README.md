@@ -21,6 +21,12 @@ Dropping the same selection again moves it. Select a
 card to inspect the question without clearing your search. Move cards by dragging,
 with the arrow buttons or with Alt+Left/Right; remove with × or Delete.
 
+**Balance**, above the timeline (`exam-balance.js`), shows what the exam is made of: source
+syllabus, Core or Extended, how often each letter is the correct answer and the key in order,
+questions used twice or with the same wording, and each question's unknowns. Answers come from
+linked mark schemes and are not checked. Difficulty appears when `question-difficulty.js` is
+present; topic waits for syllabus tags. Nothing is saved.
+
 **Preview exam** shows the paper or linked mark-scheme entries in timeline order.
 The paper is laid out on real pages (`exam-pages.js`): breaks are chosen from measured
 heights so that a part keeps its marks and answer space, a figure its caption and a choice

@@ -81,6 +81,13 @@ export default Object.freeze({
   "bd0a75cec2cf22a19d18435a87a40a519bff3f815947029200c1643f00cafc9f": "\u23a8", // ⎨ MMVariable "[": Cambridge 9231 w21 Paper 43, PDF p4
   "7651f62f1c2fd9a330bf200a04477651e9fa5006eef1550c322142fd4e24e666": "\u23a9", // ⎩ MMVariable "\": Cambridge 9231 w21 Paper 43, PDF p4
   "f7e5837fe0031dba1e4a9e6fc9f39740e0f8f059ee133ebeef38a20af144a42d": "\u23aa", // ⎪ MMVariable "]": Cambridge 9231 w21 Paper 43, PDF p4
+  // The same brace pieces in the merged AllAndNone font of a 2025 paper
+  // (gids 227-230). Rendered and compared by Claude on 2026-12-24; awaiting
+  // the owner's confirmation.
+  "8c8febc1f36a71ee991da8d472f593c228606184a7889d46501af85da3f378bb": "\u23a7", // ⎧ AllAndNone "Z": Cambridge 9231 w25 Paper 43 Q5, PDF p6
+  "baf9831d5553993090c182e0186bfc0f5826b39968b7a05355b504c3594be74b": "\u23a8", // ⎨ AllAndNone "[": Cambridge 9231 w25 Paper 43 Q5, PDF p6
+  "a5fb42b0c2f24f9263422b4b20b3c309c43eb09e668fb4b86e4eb3d1e99c8a7e": "\u23a9", // ⎩ AllAndNone "\\": Cambridge 9231 w25 Paper 43 Q5, PDF p6
+  "3280f71fe7bc29652b6f5d3a192cd8c556ebb996bc68a345120b63f4a2d691cf": "\u23aa", // ⎪ AllAndNone "]": Cambridge 9231 w25 Paper 43 Q5, PDF p6
   // More MathMagic symbols printed as Latin codes (MMBinary, MMRelation,
   // MMExtra, MMEtc, MMaFermat, MMaRelation, MMaVariable). Rendered and
   // compared by Claude on 2026-12-23; awaiting the owner's confirmation.
@@ -95,6 +102,8 @@ export default Object.freeze({
   "1fca677a87cc7c23bc1d6408e4edec1d2d7e246bc7cd32bcab4613c9a87dfc5e": "\u0307", // recurring-decimal dot (combining dot above) MMEtc "o": Cambridge 0580 s16 Paper 22, PDF p4 (0.36̇)
   "cb497aa41732588ff2e3d8f780210aaee4c200e1e86ff9c3161b67a6ff4c034f": "\u2a7d", // ⩽ MMRelation "G": 9231_s20_qp_13 p8
   "615d46148864976e8c95868e824326b36a55b8cdc382c9588aa3797b9e9b965d": "\u2a7d", // ⩽ MMRelation "G": 9231_s24_qp_23 p8 (AllAndNone: 9231_w24_qp_13)
+  // Rendered and compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+  "7142821f1a76c646f0c2a6bf140291901b9051e0a324d1680566add81a9b2fb2": "\u2a7d", // ⩽ AllAndNone "G" (gid 282): 0580_w25_qp_23 Q17(a), PDF p11
   "c34d00c46f07df39fc5fb140b4f71bd5255a56c3f05d7a97e72211346b46677a": "\u2a7e", // ⩾ MMRelation "H": 9231_s20_qp_13 p3
   "c3968af3aaa68174a50b6482207a91617782e44c38bbba2f6a82579c27dfeff6": "\u2260", // ≠ MMNegate "!": 9231_w23_qp_12 p5
   "b2ffd1f9f4300b525d9cb300ea03b3f00d0ecdeaf1d824b17df1e5a0aaf70ce1": "\u2260", // ≠ MMNegate "!": 9231_s24_qp_23 p12 (AllAndNone: 9231_w24_qp_13)

@@ -27,6 +27,16 @@
 .question-part[data-context-only] > .part-marks,
 .question-part[data-context-only] > .question-answer-marks > .part-marks { display: none; }
 #exam-storage { margin-right: auto; font-size: .8rem; }
+.exam-balance { margin-bottom: .5rem; font-size: .88rem; }
+.exam-balance > summary { cursor: pointer; font-weight: 600; }
+.exam-balance-body { max-height: 32dvh; overflow: auto; padding: .4rem 0; }
+.exam-balance-facts { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .9rem; margin: 0 0 .6rem; }
+.exam-balance-facts dt { color: var(--muted); }
+.exam-balance-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.exam-balance-table { border-collapse: collapse; width: 100%; }
+.exam-balance-table :is(th, td) { padding: .15rem .6rem .15rem 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+.exam-balance-table th { color: var(--muted); font-weight: 600; }
+.exam-balance-unknown { color: var(--orange-dark); font-weight: 600; }
 .exam-preview-entry .question-section-instruction { white-space: pre-line; margin-bottom: .75rem; }
 @media (min-width: 47.01rem) {
   .main-shell:has(.planning) { display: flex; flex-direction: column; height: 100dvh; }

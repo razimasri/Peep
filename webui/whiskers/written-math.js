@@ -159,6 +159,10 @@ export function meanBars(raw = {}, paths = [], images = []) {
       return left < x0 - 0.05 * em && right > x1 + 0.05 * em;
     };
     if (!over.every(passing)) continue;
+    // A rule ending in a drawn arrowhead (a small painted shape taller than
+    // the rule, across its end) is a dimension line over a diagram's label.
+    if (paths.some(({ paint, bbox: b, seqno }) => b && paint !== "endPath" && seqno !== bar.seqno && b[3] - b[1] > 1.5 && b[3] - b[1] <= em &&
+        b[2] - b[0] <= em && b[1] < y && b[3] > y && [x0, x1].some((end) => b[0] <= end + 0.5 && b[2] >= end - 0.5))) continue;
     found.set(g, bar);
   }
   return found;
@@ -514,12 +518,12 @@ function rowValue(part, row, lines) {
 }
 // A radical sign: "√", or an unread glyph of a maths extension font (where
 // the in-house fonts keep their sized radicals) until glyph identity reads it.
-const radicalSign = (glyph) => glyph.c === "√" || (glyph.c === "\uFFFD" && /extn/i.test(glyph.font ?? ""));
+const radicalSign = (glyph) => /^[√∛∜]$/.test(glyph.c) || (glyph.c === "\uFFFD" && /extn/i.test(glyph.font ?? ""));
 export function stackedNumericFractions(page, lines, parts, paths, raw = {}) {
   const excluded = new Set();
   // Straight stroked or filled rules; curved bars need the full drawing adapter.
   // A rule of a ruled grid (a table's row rule) is never a bar.
-  const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox));
+  const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox), 1, true);
   const signs = Object.values(raw).flat().filter((glyph) => glyph?.bbox && radicalSign(glyph)),
     drawn = paths.filter((path) => path.bbox && (path.paint === "stroke" || path.paint === "fill"));
   for (const path of rules(paths)) {

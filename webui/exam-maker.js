@@ -1,3 +1,4 @@
+import { createBalance } from "./exam-balance.js";
 import { createTimeline } from "./exam-timeline.js";
 import { createExamPreview, examTotals } from "./exam-preview.js";
 import { defaults } from "./exam-style.js";
@@ -19,6 +20,9 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
   const paces = new Map();
   let choice, dragging;
   let storageKey, selected, items = [], questions = new Map();
+  const balancePanel = document.createElement("details");
+  track.before(balancePanel);
+  const balance = createBalance(balancePanel, { read: revision => bank().readQuestion(revision) });
 
   const timeline = createTimeline(track, {
     onInsert(id, slot) {
@@ -93,6 +97,7 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
     add.disabled = previewAdd.disabled;
     open.disabled = !items.length;
     timeline.render(items, current);
+    balance.update(items);
   }
 
   function update(index) {
@@ -152,6 +157,7 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
       preview.close();
       questions.clear();
       paces.clear();
+      balance.clear();
       storageKey = id ? "peep:exam:" + id : null;
       storage.textContent = id ? "Browser draft" : "This tab only";
       title.value = "";

@@ -101,6 +101,15 @@ function expression(glyphs, base) {
     const name = at < 0 ? null : mathFunctions.find((f) => word.slice(at - i).startsWith(f));
     if (name && !ink.slice(at, at + name.length).some(isItalic)) names.set(at, name);
   }
+  // Upright Im and Re before their argument are the imaginary and real
+  // parts (Im z ⩾ 1), not products of letters.
+  const tight = (a, b) => a && b && (b.bbox[0] - a.bbox[2]) / base.size <= 0.12 && Math.abs(a.origin[1] - b.origin[1]) <= base.size * 0.1;
+  for (let i = 0; i + 2 < ink.length; i++) {
+    const part = ink[i].c + ink[i + 1].c;
+    if (/^(?:Im|Re)$/.test(part) && tight(ink[i], ink[i + 1]) && !isItalic(ink[i]) && !isItalic(ink[i + 1]) &&
+        !(/\p{L}/u.test(ink[i - 1]?.c ?? "") && tight(ink[i - 1], ink[i])) && 
+        (ink[i + 2].c === "(" || (!tight(ink[i + 1], ink[i + 2]) && /^[A-Za-z\u03b1-\u03c9]$/u.test(ink[i + 2].c) && isItalic(ink[i + 2])))) names.set(i, part);
+  }
   const named = new Set([...names].flatMap(([at, name]) => ink.slice(at, at + name.length)));
   const fractionOf = new Map();
   for (const f of caseFractions(ink, base)) for (const g of [...f.over, ...f.under, ...(f.sign ? [f.sign] : [])]) fractionOf.set(g, f);
@@ -144,13 +153,14 @@ function expression(glyphs, base) {
       script = "";
       root = null;
     }
-    if (g.c === "√") {
+    // (∛ and ∜: a drawn radical with its index, radicals.js.)
+    if (/^[√∛∜]$/.test(g.c)) {
       if (op || root || distance > 0.7 || Math.abs(shift) > 0.18 || !radical(ink[i + 1])) return null;
       latex += shut();
       script = "";
       root = { sign: g };
       text += g.c;
-      latex += "\\sqrt{";
+      latex += g.c === "√" ? "\\sqrt{" : "\\sqrt[" + (g.c === "∛" ? 3 : 4) + "]{";
       previous = g;
       continue;
     }
@@ -221,6 +231,16 @@ function expression(glyphs, base) {
     if (overBar.has(g) && /^\p{L}$/u.test(c)) {
       text += (op ? (op === "_" ? subscript : superscript)(c) : c) + "\u0304";
       latex += "\\bar{" + c + "}";
+      previous = g;
+      continue;
+    }
+    // An upright "l" alone between operators, in a formula whose variables
+    // are italic, is the digit 1 set with the letter's glyph (1 − x ln x):
+    // a variable would be italic and a litre follows its number.
+    if (c === "l" && !op && !isItalic(g) && !/bold/i.test(g.font ?? "") && ink.some(isItalic) &&
+        (!ink[i - 1] || /^[(=+×÷/−–-]$/.test(ink[i - 1].c)) && (!ink[i + 1] || /^[)=+×÷/−–-]$/.test(ink[i + 1].c)) && ink.length > 1) {
+      text += "1";
+      latex += "1";
       previous = g;
       continue;
     }
@@ -600,7 +620,9 @@ function algebra(row, vector = false) {
   // "by" of ax + by + cz = d).
   const maths = (i) => {
     const value = mathPiece(row[i]), list = words(row[i]) ?? [];
+    // An upright short word stays one ("is −8/3."): a product is italic.
     const operand = list.length === 1 && /^[A-Za-z]{2}$/.test(list[0].text) &&
+      !(shortWords.has(list[0].text.toLowerCase()) && !list[0].glyphs.some((g) => /[A-Za-z]/.test(g.c) && isItalic(g))) &&
       (/[+\-−=×÷⩽⩾≤≥<>≠≈≡]$/.test(row[i - 1]?.text ?? "") || /^[+\-−=×÷⩽⩾≤≥<>≠≈≡]/.test(row[i + 1]?.text ?? ""));
     // A colon set alone between two terms is a ratio's (AP : PB = 1 : 3).
     const ratio = list.length === 1 && list[0].text === ":" &&
@@ -666,12 +688,25 @@ function algebra(row, vector = false) {
     if (arrow && !a.latex && !b.latex && overArrow.get(edge(b, false)) === arrow)
       terms.splice(i - 1, 2, { ...a, ids: [...a.ids, ...b.ids], glyphs: [...a.glyphs, ...b.glyphs], text: a.text + b.text, box: union([a.box, b.box]) });
   }
+  // A function name set in two pieces ("cos", "ec" of cosec x) is one name:
+  // upright letters touching on one baseline that spell a longer name.
+  for (let i = terms.length - 1; i > 0; i--) {
+    const a = terms[i - 1], b = terms[i], end = edge(a, true), start = edge(b, false);
+    const tail = /[a-z]+$/.exec(a.text.trimEnd())?.[0], head = /^[a-z]+/.exec(b.text)?.[0];
+    if (!tail || !head || a.latex || b.latex || !a.base || [end, start].some(isItalic)) continue;
+    const name = mathFunctions.find((f) => (tail + head).startsWith(f));
+    if (!name || name.length <= tail.length) continue;
+    if ((start.bbox[0] - end.bbox[2]) / a.base.size > 0.12 || Math.abs(start.origin[1] - end.origin[1]) > 0.1 * a.base.size) continue;
+    terms.splice(i - 1, 2, { ...a, ids: [...a.ids, ...b.ids], glyphs: [...a.glyphs, ...b.glyphs], text: a.text.trimEnd() + b.text, box: union([a.box, b.box]) });
+  }
   const values = terms.map((term, i) => mathPiece(term, i > 0 && /\d\s*$/.test(terms[i - 1].text)));
   if (!values.every(Boolean)) return null;
   const text = values.map((term) => term.text).join("");
   // An integral ends with its differential (dx, dθ): without it the
   // integrand was not read.
-  if (row[sum]?.integral && !/d[A-Za-z\u0370-\u03ff](?![A-Za-z])/u.test(text.slice(text.indexOf(row[sum].text) + row[sum].text.length))) return null;
+  // (An integral later in the sentence is another formula's: "a graph of
+  // y = ln x to show … the true value of ∫ ln x dx".)
+  if (row[sum]?.integral && sum >= lo && sum <= hi && !/d[A-Za-z\u0370-\u03ff](?![A-Za-z])/u.test(text.slice(text.indexOf(row[sum].text) + row[sum].text.length))) return null;
   if (sum < 0 && (!relations.test(text) || text.split(/[=⩽⩾≤≥<>≠≈≡]/).some((side) => !side))) return null;
   if (sum < 0 && !ink.some((g) => g.c === "=") && !inequality) return null;
   // A formula cannot begin or end with a binary operator or a relation
@@ -1103,13 +1138,18 @@ function cases(pieces, bars, taken) {
     let candidates = local.filter((p) => !p.latex && p.glyphs && !p.glyphs.some((g) => marked.has(g)) && near(p));
     // A line may run from a fraction's part into the entry beside it (the
     // 16 of 3/16 and the (4 − x) after it): it is split at the bar.
-    const straddled = new Set();
-    const fractions = bars.filter((rule) => !taken.has(rule.seqno) && rule.box[0] >= left && Math.abs(rule.box[1] - y) <= 3.5 * em).flatMap((rule) => {
+    // Fractions are read from the top row down, and a part one fraction
+    // took is not offered to the next (the 16 of 1/16 is within reach of
+    // the bar of 1/(k√x) on the row below).
+    const straddled = new Set(), used = new Set();
+    const fractions = bars.filter((rule) => !taken.has(rule.seqno) && rule.box[0] >= left && Math.abs(rule.box[1] - y) <= 3.5 * em)
+      .sort((a, b) => a.box[1] - b.box[1]).flatMap((rule) => {
       const base = { ...host.base, origin: [rule.box[0], rule.box[1] + 0.3 * em], size: em, bbox: rule.box };
-      const parts = straddling(candidates, rule, base), term = fraction(rule, parts, base);
+      const free = candidates.filter((p) => !used.has(p)), parts = straddling(free, rule, base), term = fraction(rule, parts, base);
       if (!term) return [];
-      for (const p of candidates.filter((p) => !parts.includes(p))) straddled.add(p);
-      candidates = parts;
+      for (const p of free.filter((p) => !parts.includes(p))) straddled.add(p);
+      candidates = [...candidates.filter((p) => used.has(p)), ...parts];
+      for (const m of term.members) used.add(m);
       return [term];
     });
     const inFraction = new Set(fractions.flatMap((f) => f.members));
@@ -1234,7 +1274,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     else pieces.push({ ids: [id], base, box: line.bbox, text: scriptText(line), glyphs: raw[id] });
   }
   pieces.sort(byX);
-  const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox));
+  const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox), 1, true);
   const thin = [...rules(paths), ...imageRules(images, 2)].filter(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 2 && !gridRule(box)),
     bars = thin.filter(({ box }) => box[2] - box[0] >= 4);
   // A modulus sign drawn as a thin upright rule (|x| + 1 over |x| − 1) is a
@@ -1357,7 +1397,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   // the marked glyphs, with a script set on the last; one marked in another
   // piece (a script line under the bar) leaves the radical to its row.
   for (const host of pieces.filter((p) => !p.latex && p.glyphs && (words(p) ?? []).some((w) => /\p{L}/u.test(w.text) && proseWord(w)))) {
-    const list = host.glyphs, at = list.findIndex((g, i) => g.c === "√" && list.slice(i + 1).find((h) => h.c.trim())?.radical);
+    const list = host.glyphs, at = list.findIndex((g, i) => /^[√∛∜]$/.test(g.c) && list.slice(i + 1).find((h) => h.c.trim())?.radical);
     if (at < 0) continue;
     let end = at + 1;
     while (end < list.length && (list[end].radical || !list[end].c.trim())) end++;
@@ -1396,6 +1436,15 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   for (const sign of pieces.filter((p) => !p.latex && p.glyphs?.filter((g) => g.c.trim()).length === 1 &&
       p.glyphs.find((g) => g.c.trim()).radicand)) {
     const [x0, y0, x1, y1] = sign.glyphs.find((g) => g.c.trim()).radicand, depth = y1 - y0;
+    // A line running on past the overbar's end (the full stop of ").") is
+    // parted there.
+    for (const p of [...pieces]) {
+      if (p === sign || p.latex || !p.glyphs || centre(p.box)[1] <= y0 || centre(p.box)[1] >= y1 + 0.3 * depth) continue;
+      const ink = p.glyphs.filter((g) => g.c.trim()), past = (g) => (g.bbox[0] + g.bbox[2]) / 2 > x1;
+      const at = p.glyphs.findIndex((g) => g.c.trim() && past(g));
+      if (at <= 0 || !ink.some((g) => !past(g) && (g.bbox[0] + g.bbox[2]) / 2 > x0) || p.glyphs.slice(at).some((g) => g.c.trim() && !past(g))) continue;
+      pieces.splice(pieces.indexOf(p), 1, glyphPiece(p.ids[0], p.glyphs.slice(0, at), p.base), glyphPiece(p.ids[0], p.glyphs.slice(at), p.base));
+    }
     const under = pieces.filter((p) => p !== sign && !p.latex && p.glyphs && centre(p.box)[0] > x0 && centre(p.box)[0] < x1 &&
       centre(p.box)[1] > y0 && centre(p.box)[1] < y1 + 0.3 * depth);
     const rules = bars.filter(({ box }) => box[0] >= x0 - 1 && box[2] <= x1 + 1 && box[1] > y0 + 1 && box[3] < y1);
@@ -1405,7 +1454,9 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     const parts = rules.map((rule) => fraction(rule, under, base));
     if (parts.some((part) => !part) || rules.some((rule) => Math.abs((rule.box[1] + rule.box[3]) / 2 - level) > 1)) continue;
     const inner = new Set(parts.flatMap((part) => part.members)), rest = under.filter((p) => !inner.has(p));
-    if (!rest.every((p) => p.glyphs.filter((g) => g.c.trim()).every((g) => g.bbox[1] < level && g.bbox[3] > level))) continue;
+    // (A term's script, the ² of x², stands off the level.)
+    if (!rest.every((p) => p.glyphs.filter((g) => g.c.trim()).every((g) => (g.bbox[1] < level && g.bbox[3] > level) ||
+        (g.size < 0.85 * base.size && g.bbox[3] > level - 0.3 * base.size && g.bbox[1] < level)))) continue;
     // Ink between the fractions, run by run, in order.
     const terms = [], ordered = [...parts, ...rest].sort(byX);
     for (const item of ordered)
@@ -1453,7 +1504,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     for (const rule of level.filter((rule) => reached.has(rule))) {
       const split = straddling(pieces, rule, base).sort(byX), term = fraction(rule, [...split, ...stacks.filter((s) => s.radicand)], base);
       if (!term) continue;
-      if (split.length !== pieces.length) pieces.splice(0, pieces.length, ...split);
+      if (split.length !== pieces.length || split.some((p, i) => p !== pieces[i])) pieces.splice(0, pieces.length, ...split);
       stacks.push(term);
     }
   }
@@ -1466,13 +1517,15 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     const [left, y, right] = rule.box;
     // The row's line may run on past the bar ("speed ½v in", the "v" after
     // a gap in its line; "radius ¾x." with the 3 in the line): its ink on
-    // the baseline stands beside the bar and none of it under the bar.
+    // the baseline stands beside the bar and none of it under the bar. The
+    // line may begin or end with the fraction's part ("⅓ and the third …").
     const around = (p) => {
       const em = p.base.size, on = p.glyphs.filter((g) => g.c.trim() && Math.abs(g.origin[1] - p.base.origin[1]) <= 0.18 * em);
-      return p.box[0] < left && p.box[2] > right && !on.some((g) => g.bbox[2] > left + 0.1 * em && g.bbox[0] < right - 0.1 * em) &&
+      return p.box[0] < right && p.box[2] > left && !on.some((g) => g.bbox[2] > left + 0.1 * em && g.bbox[0] < right - 0.1 * em) &&
         on.some((g) => (g.bbox[2] <= left + 0.1 * em && left - g.bbox[2] < 0.8 * em) || (g.bbox[0] >= right - 0.1 * em && g.bbox[0] - right < 0.8 * em));
     };
-    const host = pieces.filter((p) => p.glyphs && !p.latex && (p.base.origin[1] - y) / p.base.size >= 0.1 &&
+    // (A sum or integral sign beside the bar is no row: its size is its own.)
+    const host = pieces.filter((p) => p.glyphs && !p.latex && p.text !== "∑" && !integralSign(p) && (p.base.origin[1] - y) / p.base.size >= 0.1 &&
       (p.base.origin[1] - y) / p.base.size <= 0.55 &&
       ((Math.min(Math.abs(left - p.box[2]), Math.abs(p.box[0] - right)) < 0.8 * p.base.size &&
         (p.box[2] <= left + 0.1 * p.base.size || p.box[0] >= right - 0.1 * p.base.size)) || around(p)))[0];
@@ -1490,8 +1543,17 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     const base = host?.base ?? { ...over.base, origin: [left, y + 0.3 * over.base.size] };
     // A line run from a part into the row beside it ("55 −" of ⁵⁵⁄₂₇i − 5j)
     // is split at the bar's ends, as for a fraction in a relation's row.
-    const split = straddling(pieces, rule, base, bars.filter((bar) => bar !== rule)).sort(byX),
+    let split = straddling(pieces, rule, base, bars.filter((bar) => bar !== rule)).sort(byX),
       term = fraction(rule, [...split, ...stacks.filter((s) => s.radicand)], base);
+    // The row's line centred on the bar with a gap for the fraction
+    // ("> −" [⅓] " by" as one line) is first parted at the bar.
+    if (!term && split.some((p) => p.glyphs && !p.latex && around(p))) {
+      const parted = split.flatMap((p) => !(p.glyphs && !p.latex && around(p)) ? [p]
+        : [p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] < left + right), p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] >= left + right)]
+          .filter((list) => list.some((g) => g.c.trim())).map((list) => glyphPiece(p.ids[0], list, p.base))).sort(byX);
+      term = fraction(rule, [...parted, ...stacks.filter((s) => s.radicand)], base);
+      if (term) split = parted;
+    }
     const ink = term?.members.flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim()) ?? [];
     if (alone && (ink.length < 5 || !term || term.members.length < 2 || /[A-Za-z]{4}/.test(term.latex.replace(/\\[A-Za-z]+/g, "")) ||
         [0, 1].some((side) => term.members.filter((m) => (m.base.origin[1] < y) === !side).flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim()).length < 2)))
@@ -1501,9 +1563,18 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       const part = term.members.filter((m) => (m.base.origin[1] < y) === !side).flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim());
       return part.length === 1 && /[A-Za-z]/.test(part[0].c);
     });
-    if (term && (letter || ink.some((g) => /[\u0391-\u03a9\u03b1-\u03c9]/u.test(g.c) || g.size < base.size * 0.85 ||
+    // A sign set on the row right before the bar (the "> −" of x > −⅓) is
+    // maths evidence too: a numeric fraction after it is the sign's operand.
+    // Not a sign that is itself a script of a larger row (the − of
+    // (2x − 5)^{−½}): that fraction is an exponent, read with its base.
+    const raised = pieces.some((p) => p.glyphs && p.base.size * 0.85 > base.size && Math.abs(p.base.origin[1] - base.origin[1]) <= p.base.size &&
+      p.box[2] > left - 2 * p.base.size && p.box[0] < right + 2 * p.base.size);
+    const signed = term && !raised && pieces.some((p) => p.glyphs && !p.latex && !term.members.includes(p) &&
+      Math.abs(p.base.origin[1] - base.origin[1]) <= 0.1 * base.size && p.glyphs.some((g) => /^[=<>⩽⩾≤≥≠≈+×÷−–-]$/.test(g.c) &&
+        Math.abs(g.origin[1] - base.origin[1]) <= 0.1 * base.size && left - g.bbox[2] > -0.1 * base.size && left - g.bbox[2] < 0.5 * base.size));
+    if (term && (letter || signed || ink.some((g) => /[\u0391-\u03a9\u03b1-\u03c9]/u.test(g.c) || g.size < base.size * 0.85 ||
         (/[A-Za-z]/.test(g.c) && isItalic(g))))) {
-      if (split.length !== pieces.length) pieces.splice(0, pieces.length, ...split);
+      if (split.length !== pieces.length || split.some((p, i) => p !== pieces[i])) pieces.splice(0, pieces.length, ...split);
       // A line running on past the bar is the row before and after it.
       for (const p of pieces.filter((p) => p.glyphs && !p.latex && !term.members.includes(p) && around(p))) {
         const sides = [p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] < left + right), p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] >= left + right)];
@@ -1620,6 +1691,23 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       enclosed.add(moved);
     }
   }
+  // Ordinary brackets on the row's baseline, the closing one carrying a
+  // raised number ((192 + 4 × 16)^1.25, each run a line of its own): a
+  // bracketed sum to a power is maths with no relation, and anchors its row.
+  for (const close of pieces) {
+    const h = !close.latex && close.glyphs?.filter((c) => c.c.trim()), b = h?.length === 1 && h[0].c === ")" ? h[0] : null, em = b?.size;
+    if (!b) continue;
+    const power = pieces.find((p) => !p.latex && p.glyphs && p.base.size < 0.85 * em && gap(close, p) > -0.1 * em && gap(close, p) < 0.25 * em &&
+      b.origin[1] - p.base.origin[1] >= 0.12 * em && b.origin[1] - p.base.origin[1] <= 0.9 * em && /^\d+(?:\.\d+)?$/.test(p.text.trim()));
+    const open = power && pieces.filter((p) => !p.latex && p.glyphs && p.box[2] <= close.box[0] && Math.abs(p.base.origin[1] - b.origin[1]) < 0.1 * em &&
+      p.glyphs.filter((c) => c.c.trim()).at(-1)?.c === "(").sort(byX).at(-1);
+    if (!open || enclosed.has(open)) continue;
+    const inside = pieces.filter((p) => p !== open && p !== close && p.box[0] >= open.box[2] - 0.1 * em && p.box[2] <= close.box[0] + 0.1 * em &&
+      Math.abs(p.base.origin[1] - b.origin[1]) < 0.3 * em);
+    if (inside.length < 3 || inside.some((p) => p.latex || !p.glyphs || !/^[\d.+×÷−–-]+$/.test(compact(p.text))) ||
+        !inside.some((p) => /[+×÷−–-]/.test(p.text))) continue;
+    open.enclosure = true;
+  }
   // A formula set in a sentence as one object may stand up to a quarter em
   // off the sentence's baseline ("Given that √p(qr)⁻²/… = 1/…, find the
   // value"): a line of words at the row's size beside it is in the row.
@@ -1631,7 +1719,11 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   for (const anchor of items) {
     if (!available(anchor) || anchor.limit || !(anchor.integral || anchor.bare || anchor.matrix || anchor.vector || anchor.root || anchor.enclosure || /[→⇌∑]/.test(anchor.text) || relations.test(anchor.text))) continue;
     const { base } = anchor, em = base.size, reacting = /[→⇌]/.test(anchor.text);
-    const live = items.filter(available), aligned = live.filter((p) => sameRow(base, p.base) || delimiters(p, base) || sentence(p, base));
+    // A multiplication or division sign set smaller on the baseline (the
+    // 9.5 pt × of "4 × 16" in 12 pt) is in the row.
+    const sign = (p) => !p.latex && p.glyphs && Math.abs(p.base.origin[1] - base.origin[1]) <= em * 0.1 && p.base.size >= em * 0.7 && p.base.size < em &&
+      /^[×÷]$/.test(compact(p.text));
+    const live = items.filter(available), aligned = live.filter((p) => sameRow(base, p.base) || delimiters(p, base) || sentence(p, base) || sign(p));
     const reached = reach(anchor, aligned, reacting ? [] : live.filter((p) => scriptOf(p, base)));
     let row = aligned.filter((p) => reached.has(p));
     const next = aligned[aligned.indexOf(row.at(-1)) + 1];

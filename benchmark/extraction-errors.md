@@ -8122,3 +8122,246 @@ Only explicit human review approves a snapshot.
   "…$)⁶", "c(2" or "f⁻ .". "$10x-1$)⁶" has the shape fixed here if its "("
   ends the run before it; "c(2" / "$x^{3}+5$)²" and the second "f⁻¹" are
   unexplained and unverified.
+
+### A function name set in two pieces read as a shorter name: "= \cos ecx" for cosec x; a digit 1 set with the letter l's glyph (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js,
+  the terms of a row's formula; `expression`). Both read as plausible but
+  different maths.
+- **Examples (PDF pages 1-based):**
+  - Cambridge 0606 w19 Paper 23 Q2(i), p3: "(cosec x − cot x)/(1 − cos x) =
+    \cos ecx." for "= cosec x". The name is set as two lines, "cos" and "ec";
+    each term of a row is read alone, so "cos" was the cosine and "ec" two
+    letters. (The numerator read right: a fraction's part is read from all
+    its glyphs.)
+  - Cambridge 0606 m19 Paper 22 Q2(i), p3: "dy/dx = (l − x ln x)/(xe^x)" for
+    1 − x ln x. The PDF sets the digit with the upright letter l's glyph
+    (TimesNewRomanPSMT "l", 3.0 pt wide; a "1" is 5.5 pt), so no glyph
+    mapping or outline can tell: the outline is the letter's.
+- **Rules:**
+  - Two adjacent terms whose upright letters touch on one baseline (gap at
+    most 0.12 em) and together begin a longer function name than the first
+    term's own letters are one term, read by the longest name
+    (`mathFunctions` is ordered longest first: cosech, cosec, sinh … before
+    sin, cos).
+  - In `expression`, an upright, non-bold "l" on the baseline standing alone
+    between operators, brackets or the expression's ends, in an expression
+    with an italic letter, reads "1". A variable would be italic; a litre
+    follows its number, not an operator.
+- **Must not change:** "ln", "log", "lim" (their l touches letters); an
+  italic l; "5 l".
+- **Checked:** both examples rendered and compared; see the round's corpus
+  and held-out runs under the last entry of this round.
+
+### Stem-and-leaf frame read as a fraction: "1 | 7" over "2 |" became "7" and 1/2 (written_layout 79, written_notation 60)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** numeric fractions (written-math.js
+  `stackedNumericFractions` bars; the same test feeds written-display.js and the
+  kernel's bars for `stackFractions`).
+- **Example:** Cambridge 0580 s22 Paper 41 Q1(a)(i), PDF p2: the stems 1 and
+  2 of a stem-and-leaf frame, one above the other with the frame's row rule
+  between them, read as the equation `\frac{1}{2}`; the leaf "7" as text.
+- **Cause:** the frame is open at the left. Its row rule is drawn in segments;
+  the segment between the stems ends at the frame's upright rule on the
+  right and at nothing on the left, so `gridRuleTest`, which asked for both
+  ends to meet a rule, let it stand as a bar.
+- **General rule:** for the written readers (`junctions`), a horizontal rule
+  one of whose ends lies on an upright rule and is continued there by another
+  horizontal segment is a frame rule, whatever its other end meets. The MCQ
+  readers call the test as before.
+- **Now:** "1", "7", the frame as a figure, "2" (no fraction). The frame is
+  not read as a table.
+- **Must not change:** fraction bars, which end in the open.
+
+### ⩽ read as "G" in the merged font of a 2025 paper: "0 ° G x G 360 °" (glyphs 27)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** glyph decoding.
+- **Example:** Cambridge 0580 w25 Paper 23 Q17(a), PDF p11: "y = cos x for
+  0 ° G x G 360 °." for 0° ⩽ x ⩽ 360°. AllAndNone gid 282 keeps MMRelation's
+  code "G"; its outline differs from the two ⩽ shapes already reviewed.
+- **General rule:** one more reviewed outline in `glyph-outlines.js`
+  (awaiting the owner's confirmation).
+- **Now:** "$y=\cos x$ for $0^{\circ}\leqslant x\leqslant 360^{\circ}$."
+- **Remaining:** this font version's other relation signs (⩾ and the rest)
+  were not on the pages seen and may need entries of their own.
+
+### Fractions in a sentence still in pieces: at a line's start, or after a sign with the row's line running on past them (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js,
+  the stage for fractions in a sentence; extends "Small fractions inside a
+  sentence …", written_layout 75).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9231 w24 Paper 43 Q5, p10: "… a head is / ¹ and the third coin
+    … / 3" for ⅓ (the ⅕ later in the sentence read right). The line begins
+    with the numerator, so its box starts inside the bar's span, and a row
+    "running on past the bar" had to start left of it.
+  - Cambridge 0606 w22 Paper 21 Q9, p12: "for x >- by" and a separate
+    `\frac{1}{3}` for x > −⅓. The row's line "> − by" has a gap for the
+    full-size fraction and is centred on the bar, so `fraction` refused it
+    as a part reaching past the bar; the digits carry no italic, Greek or
+    small glyph, so the fraction had no maths evidence either.
+  - The same paper Q3(a), p5: "8 / is - . / 3" for "is −8/3."
+- **Rules:**
+  - A row's line with baseline ink beside the bar and none under it hosts
+    the fraction whether or not it reaches past both ends of the bar.
+  - When the fraction does not read and such a line is among the pieces, the
+    line is parted at the bar and the fraction read again.
+  - A relation or operator sign on the row's baseline within half an em
+    before the bar is maths evidence for the fraction.
+  - In `algebra`, a two-letter piece beside an operator is a product only
+    if it is not an upright short word ("is", "by", "of" …).
+- **Now:** "… obtaining a head is $\frac{1}{3}$ and the third coin …
+  $\frac{1}{5}$."; "for $x>-\frac{1}{3}$ by"; "is $-\frac{8}{3}$."
+- **Remaining:** "is −8/3." is a block of its own, not joined to the
+  sentence line before it.
+
+### An integral after an equation in the same sentence, and a sum of a fraction at a sentence's end, left in pieces (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js
+  `algebra`; the host of a fraction in a sentence). Extends "Limits, nested
+  scripts and enlarged brackets of a formula in a sentence" (written_layout
+  76).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9709 s22 Paper 22 Q4(b), p5: "4 / Use a graph of y = ln x to
+    show that ln 12 is an under-estimate of the true value of ∫ / ln x dx. /
+    1". Part (a) on the same page read right: its sentence holds no other
+    equation. In (b) the formula at the row's first relation, "y = ln x", was
+    tested for the integral's differential, which is not in it; it was
+    refused and the row with it.
+  - Cambridge 9231 w21 Paper 21 Q4(b), p7: "a lower bound for" with N, ln,
+    r, "=∑", a figure, ".", r², r, 1 apart, for Σ_{r=1}^{N} (ln r)/r². The
+    24 pt sum sign stood beside the fraction's bar and was taken as the
+    fraction's row, so the 11.5 pt parts were too small for it.
+- **Rules:**
+  - The differential test applies only when the integral is among the
+    formula's own terms.
+  - A piece that is a sum or an integral sign never hosts a fraction in a
+    sentence.
+- **Now:** "… the true value of $\int_{1}^{4}\ln x\,dx$."; "… a lower bound
+  for $\sum_{r=1}^{N}\frac{\ln r}{r^{2}}$."
+
+### A root's index left as a line of its own ("3" / "√343 − √40.96"); a bracketed sum to a power in pieces ("1.25" / "(" / 192 + 4 × 16 / ")") (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** drawn radicals (radicals.js
+  `placeSign`); written displays (written-display.js, the anchor and the
+  pieces of a row).
+- **Example:** Cambridge 0580 s24 Paper 11 Q19, PDF p8. (a) printed
+  ∛343 − √40.96: the index 3 is an 8 pt digit on a line of its own in the
+  crook of the drawn sign, and nothing read an index, so the cube root read
+  as a square root with a stray "3" before it. (b) printed
+  (192 + 4 × 16)^1.25: no relation, so no anchor; and the × is set at
+  9.5 pt in 12 pt text, more than the fifth of the size a row allows.
+- **Rules:**
+  - A digit 3 or 4 alone on its line, smaller than 0.85 of the radicand,
+    centred over the drawn sign and 0.2–0.8 em above the baseline, is the
+    root's index: the sign's glyph and span read "∛" or "∜" and the digit's
+    line is removed. `expression` writes `\sqrt[3]{…}`, `\sqrt[4]{…}`.
+  - A ")" alone in its piece followed by a small raised number, with a
+    piece ending "(" on the same baseline and at least three pieces of
+    digits and operators (one an operator) between, marks its "(" as an
+    `enclosure`, which anchors a row.
+  - A piece that is "×" or "÷" alone, on the row's baseline at 0.7–1 of
+    its size, is in the row.
+- **Now:** "∛343-√40.96" (text: the row has no relation and stays with the
+  text route); "$(192+4\times 16)^{1.25}$".
+- **Remaining:** other indices (5, n) are not read; no example was seen.
+  The `\sqrt[3]` path of `expression` has no example in the papers run.
+
+### Upright Im and Re read as products of letters: "Imz ⩾ 1" (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`).
+- **Category and first failing stage:** written displays (written-display.js
+  `expression`).
+- **Example:** Cambridge 9709 w22 Paper 33 Q5(a), PDF p6: "$Imz\ge 1$" for
+  Im z ⩾ 1.
+- **Rule:** upright "Im" or "Re", its two letters touching, not the end of a
+  longer word, before a bracket or (after a gap) an italic letter, is an
+  operator name: `\operatorname{Im}`, `\operatorname{Re}`.
+- **Now:** "$\operatorname{Im}z\ge 1$".
+- **Remaining:** the text route (inline-math.js) does not know the names; no
+  example was seen there.
+
+### A drawn root over a bracket holding one fraction taken as a figure: "y / = / [figure] / (x² + d²/4)."; a dimension line read as a mean's bar (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** drawn radicals (radicals.js
+  `radicandOf`), the root over fractions in a row (written-display.js);
+  mean bars (written-math.js `meanBars`).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9702 w25 Paper 36 Q2(c)(iii), p9: y = √(x² + d²/4). The
+    radicand is set on two rows with one fraction bar; a radical over
+    fractions "in a row" needed two bars, so the sign's strokes stayed
+    artwork and became a figure between "=" and the bracket.
+  - The same question, p8: the label x of Fig. 2.2 under a short dimension
+    line with an arrowhead at each end read `\bar{x}`.
+- **Rules:**
+  - One bar under the overbar with the other characters across its level
+    is such a row too; with one bar, a smaller character (a script) need
+    not cross the level.
+  - In the display stage a script of a term beside the fraction may stand
+    off the level; a piece running on past the overbar's end is parted there
+    so a sentence's full stop is not under the root.
+  - A mean's bar does not end in a painted shape taller than itself (an
+    arrowhead up to an em in size across either end).
+- **Now:** "$y=\sqrt{(x^{2}+\frac{d^{2}}{4})}.$"; the label reads "$x$".
+
+### A function defined by cases left as brace pieces "Z / ] / [ / \" in a 2025 paper (glyphs 27, written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** glyph decoding, then written displays
+  (written-display.js `cases`).
+- **Example:** Cambridge 9231 w25 Paper 43 Q5, PDF p6: f(x) = { (1/16)√x,
+  0 ⩽ x < 4; 1/(k√x), 4 ⩽ x ⩽ 9; 0, otherwise } came out as fourteen blocks
+  with "Z", "]", "[", "\" among them.
+- **Causes:**
+  - The merged AllAndNone font keeps MMVariable's codes for the brace pieces;
+    this paper's outlines (gids 227–230) differ from those reviewed.
+  - With the brace read, the second row's fraction 1/(k√x) did not read: the
+    denominator 16 of the row above lies within the 1.4 em a bar reaches for
+    its numerator, so the numerator was "16" and "1" on two baselines.
+- **Rules:** four more reviewed outlines (awaiting the owner's confirmation).
+  In `cases`, bars are read from the top down and the parts of a fraction
+  already read are not offered to the next bar.
+- **Now:** "$f(x)=\begin{cases}\frac{1}{16}\sqrt{x} & 0\leqslant x<4, \\
+  \frac{1}{k\sqrt{x}} & 4\leqslant x\leqslant 9, \\ 0 &
+  \text{otherwise},\end{cases}$".
+
+### Round of 2026-12-24 (branch `night-round4`): runs for the eight entries above
+
+- **Checked:** every example rendered and compared. Runs r4b / held-r4b
+  against int-77 / held-int77 (main d84eb4e; main was 18654dc, no engine
+  change between). Golden: 627/627.
+  - Corpus, ten papers change, all read as corrections: 9231 s16 Paper 11,
+    s20 Paper 13, s24 Paper 23, w21 Paper 11, w23 Paper 12, w24 Paper 13: a
+    sum of a fraction in a sentence, from pieces and a figure to one
+    formula ("Deduce the value of $\sum_{r=1}^{\infty }\frac{4}{r(r+1)(r+2)}$.");
+    9231 s18 Paper 12 p16: "∫sec²x tan²x dx" is `\int\sec ^{2}x\tan ^{2}x\,dx`;
+    9709 w24 Paper 32 p17: `\int_{\ln 3}^{\ln 5}f(x)\,dx` (its "u = eˣ"
+    is now `u=e^{x}`, no longer `\mathrm{e}`); 9709 s17 Paper 31 p18: an
+    axis label "1 / ₄π" is the equation `\frac{1}{4}\pi`; IB Chemistry HL
+    Paper 2 Nov 2024 p14: "SO2(g) + ½" and "O2(g) ⇌ SO3(g)" are one line.
+    None rendered except the examples.
+  - Held-out, five papers: 0580 w13 Paper 41 "$10\frac{1}{2}$ hours";
+    0580 w24 Paper 32 "∛157 464" (was "3" / "√157 464"); 9231 s11 Paper 11
+    and w21 Paper 13 sums as above; 9702 w10 Paper 36
+    "$\sin \theta=\frac{h_{1}-h_{2}}{l}.$". Not rendered.
+  - Fifteen further papers of 2019–2025 (0580, 0606, 9709, 9231, 9702),
+    main against the branch: four change, all the same corrections (0580
+    s24 Paper 21, 9231 w25 Paper 12, 9709 s23 Paper 12 axis labels
+    `\frac{3}{2}\pi`; 9231 s24 Paper 43 p8, a cases brace now read "{"
+    with one row's fraction, the cases still not built).
+- **Remaining:** 9231 s24 Paper 43 Q-cases (p8) is still in pieces.

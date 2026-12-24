@@ -93,7 +93,11 @@ export const components = Object.freeze({
   // ∪ as ",", the other ∩ as "+" and ∪ as ",") are settled by the program
   // that names the glyph for the character printed, so the ∪ of "A′ ∪ B′" is
   // no longer left a comma.
-  glyphs: { version: 26, dependencies: [] },
+  // glyphs 27 (glyph-outlines.js): the merged AllAndNone font's ⩽ of the
+  // 2025 papers (printed "G"), by outline.
+  // Also 27: the same font's brace pieces ⎧ ⎨ ⎩ ⎪ (printed "Z", "[", "\",
+  // "]"), so a function defined by cases is built.
+  glyphs: { version: 27, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -455,7 +459,49 @@ export const components = Object.freeze({
   // written_layout 78 (written-tables.js placeTables): a built fraction alone
   // in a table cell, already read as one formula from all the cell's lines,
   // is stored as read ("3/2") with its \frac in `cell_runs`, not "3\n2".
-  written_layout: { version: 78, dependencies: ["page_text", "classification"] },
+  // written_layout 79 (written-display.js): a function name set in two
+  // pieces is one name, the longest that its touching upright letters spell
+  // ("cos" + "ec" is cosec x, not \cos ecx). An upright "l" alone between
+  // operators in a formula whose variables are italic is the digit 1 set
+  // with the letter's glyph ("l − x ln x" printed for 1 − x ln x).
+  // Also 79, and written_notation 60 (geometry.js gridRuleTest `junctions`,
+  // used by the written readers only): a rule that ends on an upright rule
+  // and runs on past it in another segment is a frame's, never a fraction
+  // bar (an open-sided stem-and-leaf frame, "1 | 7" over "2 |", read 1/2).
+  // Also 79 (written-display.js, fractions in a sentence): the row's line
+  // may begin or end with the fraction's part ("⅓ and the third coin …");
+  // a row line centred on the bar with a gap for the fraction is parted at
+  // the bar ("x > −" [⅓] " by"); a sign on the row right before the bar is
+  // maths evidence for a numeric fraction ("is −8/3."); an upright short
+  // word beside an operator stays a word ("is"), not a product.
+  // Also 79 (written-display.js): an integral later in a sentence no longer
+  // refuses the equation before it ("a graph of y = ln x to show … the
+  // true value of ∫₁⁴ ln x dx."), so both read; a sum or integral sign
+  // beside a fraction's bar is not the fraction's row (Σ (ln r)/r² at a
+  // sentence's end).
+  // Also 79 (radicals.js placeSign): a small 3 or 4 alone on its line in
+  // the crook of a drawn radical is the root's index: the sign reads ∛ or ∜
+  // (\sqrt[3]{…} in a formula) and the digit's line is gone ("3" /
+  // "√343 − √40.96"). written-display.js: ordinary brackets whose closing
+  // one carries a raised number, around digits and operators, anchor their
+  // row ((192 + 4 × 16)^1.25); a × or ÷ set smaller on the baseline is in
+  // its row.
+  // Also 79 (written-display.js expression, scripts.js functionLatex):
+  // upright Im and Re before an italic letter or a bracket are operator
+  // names, \operatorname{Im}z, not the product "Imz".
+  // Also 79 (radicals.js radicandOf, written-display.js): a drawn radical
+  // over one fraction among terms on its level, y = √(x² + d²/4), is a
+  // root of its own as for fractions in a row; a term's script stands off
+  // the level, and a line running on past the overbar's end (the full stop
+  // of ").") is parted there. written-math.js meanBars: a rule ending in a
+  // drawn arrowhead is a dimension line, not a mean's bar (a diagram's
+  // label x read \bar{x}).
+  // Also 79 (written-display.js cases): fractions are read from the top
+  // row down and a part one fraction took is not offered to the next (the
+  // 16 of 1/16 over the bar of 1/(k√x)). A sign that is itself a script is
+  // no evidence for a numeric fraction in a sentence (the −½ of
+  // (2x − 5)^{−½} stays an exponent).
+  written_layout: { version: 79, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -781,7 +827,9 @@ export const components = Object.freeze({
   // "2x − 1)q(x)").
   // Also 59 (chemistry.js): an R opening a formula is its alkyl group (see
   // mcq_notation 38).
-  written_notation: { version: 59, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 60: frame rules at a junction are no fraction bars (see
+  // written_layout 79).
+  written_notation: { version: 60, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

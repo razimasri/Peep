@@ -105,9 +105,10 @@ function language(database, table, column) {
 function paperEntries(database, labelled) {
   const identities = new Map();
   // Banks made before translated papers have no language column: all originals.
-  for (const [id, board, code, title, year, series, component, variant, qualification, format, paperLanguage] of rows(database, `
+  const tier = rows(database, "PRAGMA table_info(paper_entry)").some(row => row[1] === "tier") ? "pe.tier" : "NULL";
+  for (const [id, board, code, title, year, series, component, variant, qualification, format, paperLanguage, paperTier] of rows(database, `
     SELECT pe.paper_id, s.awarding_body, s.code, s.title, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code, s.qualification, a.format_key,
-      ${language(database, "paper_entry", "pe.language")}
+      ${language(database, "paper_entry", "pe.language")}, ${tier}
     FROM paper_entry pe JOIN syllabus_edition se ON se.id = pe.edition_id JOIN syllabus s ON s.id = se.syllabus_id
     LEFT JOIN assessment_format a ON a.id = pe.assessment_format_id
     ${labelled ? `WHERE pe.paper_id IN (${labelled})` : ""}
@@ -115,7 +116,7 @@ function paperEntries(database, labelled) {
   `)) {
     if (!identities.has(id)) identities.set(id, []);
     // A translation's identity adds its language, so an original's key is unchanged.
-    identities.get(id).push({ paper: [board, code, year, series, component, variant, ...(paperLanguage ? [paperLanguage] : [])], title, qualification, format });
+    identities.get(id).push({ paper: [board, code, year, series, component, variant, ...(paperLanguage ? [paperLanguage] : [])], title, qualification, format, tier: paperTier });
   }
   return identities;
 }
