@@ -106,11 +106,25 @@ function assessPaper(doc, run, assignments) {
     unknown, components, distance, engine: config.engine ?? "python", options, signature };
 }
 
+// Every path a document is known by: its library path and those it was
+// imported from, by document ID. Like assess, a host may keep it between
+// plans: previous with documents reads only those again.
+export function documentPaths(db, { documents, previous } = {}) {
+  const paths = new Map(previous), only = documents?.map(Number).join(",");
+  for (const id of documents ?? []) paths.delete(id);
+  for (const { id, path } of rows(db, `SELECT d.id, f.relative_path AS path FROM document d
+      JOIN local_file f ON f.id=d.file_id${documents ? ` WHERE d.id IN (${only})` : ""}
+      UNION SELECT document_id, source_path FROM document_occurrence${documents ? ` WHERE document_id IN (${only})` : ""}`))
+    paths.set(id, [...paths.get(id) ?? [], path]);
+  return paths;
+}
+
 // Newest exam series first, then recent access, then document order.
 // requested: document IDs to include even when current (explicit re-extraction).
 // attempts: the host's unfinished attempts, by document ID. Older libraries may
 // also hold them as 'running' rows.
-export function scan(db, { accessed = {}, requested = [], attempts = {}, priority = [], viewed = [] } = {}, assessments = assess(db)) {
+// paths: documentPaths kept by the host; read here when priorities need it.
+export function scan(db, { accessed = {}, requested = [], attempts = {}, priority = [], viewed = [] } = {}, assessments = assess(db), paths) {
   const jobs = new Map(hasTable(db, "whiskers_job")
     ? rows(db, "SELECT * FROM whiskers_job").map(j => [j.document_id, j]) : []);
   const candidates = [];
@@ -130,8 +144,7 @@ export function scan(db, { accessed = {}, requested = [], attempts = {}, priorit
   // Prioritised folders (Activity's import priority, latest choice first) match
   // a document's library path or any path it was imported from.
   const ranks = new Map();
-  if (priority.length) for (const { id, path } of rows(db, `SELECT d.id, f.relative_path AS path FROM document d
-      JOIN local_file f ON f.id=d.file_id UNION SELECT document_id, source_path FROM document_occurrence`)) {
+  if (priority.length) for (const [id, known] of paths ?? documentPaths(db)) for (const path of known) {
     const index = priority.findIndex(prefix => path === prefix || path?.startsWith(prefix + "/"));
     if (index >= 0 && index < (ranks.get(id) ?? Infinity)) ranks.set(id, index);
   }

@@ -3,7 +3,7 @@
 import { fileSource, openSqlite } from "./sqlite.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestion, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { changedDocuments, listingMark, readListing, saveListing, trackListing } from "./library-listing.js";
-import { assess, glyphAssignments, recordFailure, revertedUpdate, scan } from "./whiskers/maintenance.js";
+import { assess, documentPaths, glyphAssignments, recordFailure, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables, syncIndexes } from "./whiskers/private-append.js";
 import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
@@ -305,8 +305,11 @@ const operations = {
       const changed = assessed?.glyphs === glyphs ? changedDocuments(db, assessed.mark) : null;
       const mark = listingMark(db);
       const assessments = assess(db, changed ? { documents: changed, previous: assessed.assessments } : {});
-      assessed = mark && { mark, glyphs, assessments };
-      return { reverted: revertedUpdate(assessments), candidates: scan(db, options, assessments) };
+      // Paths are read only while a priority asks for them, then kept the same way.
+      const paths = options?.priority?.length
+        ? documentPaths(db, changed && assessed.paths ? { documents: changed, previous: assessed.paths } : {}) : undefined;
+      assessed = mark && { mark, glyphs, assessments, paths };
+      return { reverted: revertedUpdate(assessments), candidates: scan(db, options, assessments, paths) };
     }
     finally { if (opened !== current) opened.db.close(); }
   },
