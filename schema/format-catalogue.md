@@ -191,7 +191,8 @@ it can be redrawn as printed.
 Status: format named (netlist and inline symbols, native-formats.md §5.1
 rank 9). Read as `netlist.electric` in written and MCQ figures
 (`circuit_reading`, native-formats.md §5.2), learned from the 0625 papers of 2024
-and 2025; complete circuits are drawn in Native. No coils or validator yet.
+and 2025; complete circuits are drawn in Native. Transformers and gaps to fill are read;
+other coils are not, and there is no validator yet.
 
 ### Logic-gate circuits and truth tables
 Kind: both

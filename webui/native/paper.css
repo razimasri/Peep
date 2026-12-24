@@ -94,6 +94,7 @@
   stroke-linejoin: miter;
 }
 .native-circuit .leader { stroke-width: calc(.5px * var(--paper-stroke-scale)); }
+.native-circuit .coil { fill: var(--paper-background); }
 .native-circuit .battery-dashes { stroke-dasharray: 3.5; }
 .native-circuit :is(.arrowhead, .junction, .resistance-wire) { fill: var(--paper-ink); }
 
@@ -162,9 +163,10 @@
 .live-flow :is(.live-flow-in, .live-flow-out) { fill: none; stroke: var(--orange); stroke-width: 2.5; }
 .live-flow .live-flow-in { stroke-dasharray: 5 3; }
 /* Live circuits (live-circuit.js): a line style for each side of the component. */
-.live-flow :is(.live-circuit-side-1, .live-circuit-side-2, .live-circuit-side-3) { fill: none; stroke: var(--orange); stroke-width: 2.5; }
+.live-flow :is(.live-circuit-side-1, .live-circuit-side-2, .live-circuit-side-3, .live-circuit-side-4) { fill: none; stroke: var(--orange); stroke-width: 2.5; }
 .live-flow .live-circuit-side-2 { stroke-dasharray: 5 3; }
 .live-flow .live-circuit-side-3 { stroke-dasharray: 0 4; stroke-linecap: round; }
+.live-flow .live-circuit-side-4 { stroke-dasharray: 9 3 2 3; }
 .live-flow .live-flow-head { fill: var(--orange); stroke: var(--orange); }
 .live-flow-panel { max-width: 40rem; margin-inline: auto; font-size: .85rem; }
 .live-flow-panel p { margin: .3rem 0 0; text-align: center; }

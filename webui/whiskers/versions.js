@@ -1320,7 +1320,8 @@ export const components = Object.freeze({
   // Electrical circuits (netlist.electric), written and MCQ (circuit.js): figures
   // that are no chart and no flow graph; symbols as Cambridge prints them in 2024–2025.
   // v2: the layout keeps slanted strokes, light arrows and label leaders; a dashed line is no wire.
-  circuit_reading: { version: 2, dependencies: ["figure_capture"] },
+  // v3: transformers with two coils on a core; gaps left in a circuit to fill.
+  circuit_reading: { version: 3, dependencies: ["figure_capture"] },
   // written_artwork 12: a one-line title centred just above a figure is its label.
   // 13: a titled caption ("Figure 3: …") is no label; records.js links it as
   // the figure's caption.
