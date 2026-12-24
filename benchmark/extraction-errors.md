@@ -8246,3 +8246,32 @@ Only explicit human review approves a snapshot.
     sentence.
 - **Now:** "… the true value of $\int_{1}^{4}\ln x\,dx$."; "… a lower bound
   for $\sum_{r=1}^{N}\frac{\ln r}{r^{2}}$."
+
+### A root's index left as a line of its own ("3" / "√343 − √40.96"); a bracketed sum to a power in pieces ("1.25" / "(" / 192 + 4 × 16 / ")") (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** drawn radicals (radicals.js
+  `placeSign`); written displays (written-display.js, the anchor and the
+  pieces of a row).
+- **Example:** Cambridge 0580 s24 Paper 11 Q19, PDF p8. (a) printed
+  ∛343 − √40.96: the index 3 is an 8 pt digit on a line of its own in the
+  crook of the drawn sign, and nothing read an index, so the cube root read
+  as a square root with a stray "3" before it. (b) printed
+  (192 + 4 × 16)^1.25: no relation, so no anchor; and the × is set at
+  9.5 pt in 12 pt text, more than the fifth of the size a row allows.
+- **Rules:**
+  - A digit 3 or 4 alone on its line, smaller than 0.85 of the radicand,
+    centred over the drawn sign and 0.2–0.8 em above the baseline, is the
+    root's index: the sign's glyph and span read "∛" or "∜" and the digit's
+    line is removed. `expression` writes `\sqrt[3]{…}`, `\sqrt[4]{…}`.
+  - A ")" alone in its piece followed by a small raised number, with a
+    piece ending "(" on the same baseline and at least three pieces of
+    digits and operators (one an operator) between, marks its "(" as an
+    `enclosure`, which anchors a row.
+  - A piece that is "×" or "÷" alone, on the row's baseline at 0.7–1 of
+    its size, is in the row.
+- **Now:** "∛343-√40.96" (text: the row has no relation and stays with the
+  text route); "$(192+4\times 16)^{1.25}$".
+- **Remaining:** other indices (5, n) are not read; no example was seen.
+  The `\sqrt[3]` path of `expression` has no example in the papers run.

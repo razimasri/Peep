@@ -144,13 +144,14 @@ function expression(glyphs, base) {
       script = "";
       root = null;
     }
-    if (g.c === "√") {
+    // (∛ and ∜: a drawn radical with its index, radicals.js.)
+    if (/^[√∛∜]$/.test(g.c)) {
       if (op || root || distance > 0.7 || Math.abs(shift) > 0.18 || !radical(ink[i + 1])) return null;
       latex += shut();
       script = "";
       root = { sign: g };
       text += g.c;
-      latex += "\\sqrt{";
+      latex += g.c === "√" ? "\\sqrt{" : "\\sqrt[" + (g.c === "∛" ? 3 : 4) + "]{";
       previous = g;
       continue;
     }
@@ -1382,7 +1383,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   // the marked glyphs, with a script set on the last; one marked in another
   // piece (a script line under the bar) leaves the radical to its row.
   for (const host of pieces.filter((p) => !p.latex && p.glyphs && (words(p) ?? []).some((w) => /\p{L}/u.test(w.text) && proseWord(w)))) {
-    const list = host.glyphs, at = list.findIndex((g, i) => g.c === "√" && list.slice(i + 1).find((h) => h.c.trim())?.radical);
+    const list = host.glyphs, at = list.findIndex((g, i) => /^[√∛∜]$/.test(g.c) && list.slice(i + 1).find((h) => h.c.trim())?.radical);
     if (at < 0) continue;
     let end = at + 1;
     while (end < list.length && (list[end].radical || !list[end].c.trim())) end++;
@@ -1661,6 +1662,23 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       enclosed.add(moved);
     }
   }
+  // Ordinary brackets on the row's baseline, the closing one carrying a
+  // raised number ((192 + 4 × 16)^1.25, each run a line of its own): a
+  // bracketed sum to a power is maths with no relation, and anchors its row.
+  for (const close of pieces) {
+    const h = !close.latex && close.glyphs?.filter((c) => c.c.trim()), b = h?.length === 1 && h[0].c === ")" ? h[0] : null, em = b?.size;
+    if (!b) continue;
+    const power = pieces.find((p) => !p.latex && p.glyphs && p.base.size < 0.85 * em && gap(close, p) > -0.1 * em && gap(close, p) < 0.25 * em &&
+      b.origin[1] - p.base.origin[1] >= 0.12 * em && b.origin[1] - p.base.origin[1] <= 0.9 * em && /^\d+(?:\.\d+)?$/.test(p.text.trim()));
+    const open = power && pieces.filter((p) => !p.latex && p.glyphs && p.box[2] <= close.box[0] && Math.abs(p.base.origin[1] - b.origin[1]) < 0.1 * em &&
+      p.glyphs.filter((c) => c.c.trim()).at(-1)?.c === "(").sort(byX).at(-1);
+    if (!open || enclosed.has(open)) continue;
+    const inside = pieces.filter((p) => p !== open && p !== close && p.box[0] >= open.box[2] - 0.1 * em && p.box[2] <= close.box[0] + 0.1 * em &&
+      Math.abs(p.base.origin[1] - b.origin[1]) < 0.3 * em);
+    if (inside.length < 3 || inside.some((p) => p.latex || !p.glyphs || !/^[\d.+×÷−–-]+$/.test(compact(p.text))) ||
+        !inside.some((p) => /[+×÷−–-]/.test(p.text))) continue;
+    open.enclosure = true;
+  }
   // A formula set in a sentence as one object may stand up to a quarter em
   // off the sentence's baseline ("Given that √p(qr)⁻²/… = 1/…, find the
   // value"): a line of words at the row's size beside it is in the row.
@@ -1672,7 +1690,11 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   for (const anchor of items) {
     if (!available(anchor) || anchor.limit || !(anchor.integral || anchor.bare || anchor.matrix || anchor.vector || anchor.root || anchor.enclosure || /[→⇌∑]/.test(anchor.text) || relations.test(anchor.text))) continue;
     const { base } = anchor, em = base.size, reacting = /[→⇌]/.test(anchor.text);
-    const live = items.filter(available), aligned = live.filter((p) => sameRow(base, p.base) || delimiters(p, base) || sentence(p, base));
+    // A multiplication or division sign set smaller on the baseline (the
+    // 9.5 pt × of "4 × 16" in 12 pt) is in the row.
+    const sign = (p) => !p.latex && p.glyphs && Math.abs(p.base.origin[1] - base.origin[1]) <= em * 0.1 && p.base.size >= em * 0.7 && p.base.size < em &&
+      /^[×÷]$/.test(compact(p.text));
+    const live = items.filter(available), aligned = live.filter((p) => sameRow(base, p.base) || delimiters(p, base) || sentence(p, base) || sign(p));
     const reached = reach(anchor, aligned, reacting ? [] : live.filter((p) => scriptOf(p, base)));
     let row = aligned.filter((p) => reached.has(p));
     const next = aligned[aligned.indexOf(row.at(-1)) + 1];

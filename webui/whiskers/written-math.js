@@ -514,7 +514,7 @@ function rowValue(part, row, lines) {
 }
 // A radical sign: "√", or an unread glyph of a maths extension font (where
 // the in-house fonts keep their sized radicals) until glyph identity reads it.
-const radicalSign = (glyph) => glyph.c === "√" || (glyph.c === "\uFFFD" && /extn/i.test(glyph.font ?? ""));
+const radicalSign = (glyph) => /^[√∛∜]$/.test(glyph.c) || (glyph.c === "\uFFFD" && /extn/i.test(glyph.font ?? ""));
 export function stackedNumericFractions(page, lines, parts, paths, raw = {}) {
   const excluded = new Set();
   // Straight stroked or filled rules; curved bars need the full drawing adapter.

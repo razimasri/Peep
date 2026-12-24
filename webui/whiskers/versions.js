@@ -477,6 +477,13 @@ export const components = Object.freeze({
   // true value of ∫₁⁴ ln x dx."), so both read; a sum or integral sign
   // beside a fraction's bar is not the fraction's row (Σ (ln r)/r² at a
   // sentence's end).
+  // Also 79 (radicals.js placeSign): a small 3 or 4 alone on its line in
+  // the crook of a drawn radical is the root's index: the sign reads ∛ or ∜
+  // (\sqrt[3]{…} in a formula) and the digit's line is gone ("3" /
+  // "√343 − √40.96"). written-display.js: ordinary brackets whose closing
+  // one carries a raised number, around digits and operators, anchor their
+  // row ((192 + 4 × 16)^1.25); a × or ÷ set smaller on the baseline is in
+  // its row.
   written_layout: { version: 79, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

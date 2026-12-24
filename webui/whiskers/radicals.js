@@ -95,6 +95,19 @@ function placeSign(evidence, key, radicand, left, top, foot, end) {
     // The sign's box runs to the top of its rise, as a font's √ does.
     bbox = [left, top[1], top[0], foot[1]],
     sign = { c: "√", origin: [left, main.origin[1]], bbox, font: "drawn outline", size };
+  // A root's index: a small 3 or 4 alone on its line, set in the sign's
+  // crook above the baseline (the 3 of ∛343). The sign is then ∛ or ∜.
+  const index = Object.entries(evidence.pageText.raw).find(([id, list]) => {
+    const ink = id !== String(key) && list.filter((char) => char.c.trim()), digit = ink && ink.length === 1 ? ink[0] : null;
+    return digit && /^[34]$/.test(digit.c) && digit.bbox && digit.size < size * 0.85 &&
+      (digit.bbox[0] + digit.bbox[2]) / 2 >= left - size * 0.2 && (digit.bbox[0] + digit.bbox[2]) / 2 <= top[0] + size * 0.1 &&
+      main.origin[1] - digit.origin[1] >= size * 0.2 && main.origin[1] - digit.origin[1] <= size * 0.8;
+  });
+  if (index) {
+    sign.c = index[1].find((char) => char.c.trim()).c === "3" ? "∛" : "∜";
+    delete evidence.pageText.raw[index[0]];
+    delete evidence.pageText.lines[index[0]];
+  }
   for (const char of radicand) char.radical = true;
   chars.splice(chars.indexOf(radicand[0]), 0, sign);
   const line = evidence.pageText.lines[key];
@@ -102,7 +115,7 @@ function placeSign(evidence, key, radicand, left, top, foot, end) {
     // The sign goes before the span holding the radicand's first glyph, which
     // is cut there when that glyph is not its first (" α", "2πα").
     const first = radicand[0],
-      drawn = { text: "√", font: "drawn outline", font_id: "drawn", flags: 0, size, origin: sign.origin, bbox, drawn: true },
+      drawn = { text: sign.c, font: "drawn outline", font_id: "drawn", flags: 0, size, origin: sign.origin, bbox, drawn: true },
       // A glyph starts left of its span's end (the next span starts there).
       inside = (char, span) => char.font === span.font &&
         char.origin[0] >= span.bbox[0] - 0.1 && char.origin[0] < span.bbox[2] - 0.5,
