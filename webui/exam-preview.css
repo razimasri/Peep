@@ -235,3 +235,11 @@
 .exam-print .math svg [stroke-width]:not([stroke-width="0"]) { stroke: currentColor; }
 .exam-paged .question-section-instruction { margin: 0 0 .7em; color: inherit; font-size: 1em; }
 .answer-space:not(:last-child) { margin-bottom: .9em; }
+/* A second setting of the paper, read for a downloaded file. */
+.exam-copy { position: absolute; left: -400vw; top: 0; }
+.exam-download-menu { width: max-content; }
+.exam-key { margin-top: 1em; }
+.exam-key table { width: 100%; margin-bottom: .6em; border-collapse: collapse; }
+.exam-paged .exam-key tr > :is(th, td), .exam-paged .exam-key tr:last-child > :is(th, td) { width: 10%; padding: .2em .6em; border: 1px solid #000; text-align: center; }
+.exam-key p { margin: .3em 0; }
+.exam-key .exam-key-sources { font-size: .85em; }
