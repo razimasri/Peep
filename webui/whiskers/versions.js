@@ -854,6 +854,11 @@ export const components = Object.freeze({
   // counts letters where the same text counts another in the plural ("2 Os
   // and at least 1 T"); a molecule's symbol numbered otherwise in the same
   // text is a label of a series (pins P₃ and P₄), not chemistry.
+  // Also 61 (written-math.js caseFractions): a case fraction whose
+  // denominator is a line of its own, its numerator inside the row's line
+  // (under a drawn radical: √(4/3 ga)) or a line of its own over a gap the
+  // row leaves (sin⁻¹(4/5)), is read in the row. inlineRows: a formula
+  // already read in a run counts as one character of a short maths run.
   written_notation: { version: 61, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

@@ -8447,3 +8447,23 @@ Only explicit human review approves a snapshot.
   line at its bar too.
 - **Now:** "Show that the equation $(2k+1)x^{2}-4kx+2k-1=0$, where
   $k\neq -\frac{1}{2}$, has distinct, real roots."
+
+### A case fraction with a part set as a line of its own beside the row: "The speed of $P$ is √⁴ga." / "3"; "4" / "5" / "sin⁻¹( ) above the horizontal" (written_notation 61)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** inline notation (written-math.js
+  `caseFractions`).
+- **Examples:** Cambridge 9231 w21 Paper 33 Q1, PDF p3: √((4/3)ga) under a
+  drawn radical, the 4 inside the row's line and the 3 a line of its own
+  (the 4 was read as a raised script: silent); Q5, p8: sin⁻¹(4/5), both
+  digits lines of their own over the gap of "( )".
+- **Rule:** `caseFractions` joined a fraction only where one part ended a
+  block and the other began the next, or the numerator stood alone as an
+  exponent. A denominator alone, with the numerator inside a line, puts the
+  fraction at the numerator's place; both alone, between two full-size
+  glyphs of one line that stand right before and after the fraction on the
+  row's baseline. Under a drawn radical the formula is the root with the
+  glyphs under it.
+- **Now:** "… The speed of $P$ is $\sqrt{\frac{4}{3}ga}$."; "… its angle of
+  projection is sin⁻¹($\frac{4}{5}$) above the horizontal."
+- **Remaining:** "sin⁻¹(" and ")" stay text around the fraction.

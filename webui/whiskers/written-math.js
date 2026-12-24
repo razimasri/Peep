@@ -782,6 +782,76 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
       signed = (half) =>
         half.block.lines.length === 1 && ends(half) && half.first === 1 &&
         /^[−–+-]$/.test(half.ink[0].c) && half.ink[0].size < rowMain * 0.85;
+    // A part set as a line of its own beside the row's line: the numerator
+    // inside that line (the ⁴ of "√⁴ga." over a lone 3), or both parts
+    // alone over a gap the line leaves (the 4 and 5 of "sin⁻¹( )").
+    if (alone(under) && (alone(over) || !starts(over))) {
+      const start = Math.min(x0, over.glyphs[0].bbox[0], under.glyphs[0].bbox[0]),
+        end = Math.max(x1, over.glyphs.at(-1).bbox[2], under.glyphs.at(-1).bbox[2]);
+      let host = null, a = -1, b = -1, places = null, lead = 0;
+      const placed = (owner, block) => {
+        const stored = owner.text_overrides.get(block) ?? "";
+        lead = Array.from(stored).length - Array.from(stored.trimStart()).length;
+        return inkPlaces(block, stored.trim(), raw);
+      };
+      if (!alone(over)) {
+        places = placed(over.part, over.block);
+        const first = places?.findIndex((place) => place.glyph === over.glyphs[0]) ?? -1;
+        if (first >= 0 && over.glyphs.every((glyph, k) => places[first + k]?.glyph === glyph && places[first + k].index === places[first].index + k)) {
+          host = { part: over.part, block: over.block };
+          a = places[first].index + lead;
+          b = a + over.glyphs.length - 1;
+        }
+      } else
+        for (const owner of parts)
+          for (const block of owner.blocks.get(page) ?? []) {
+            if (host || block === over.block || block === under.block || block.kind !== "text" || block.owner) continue;
+            const list = placed(owner, block);
+            const k = list?.findIndex((place, j) => j + 1 < list.length && place.glyph.size >= rowMain * 0.85 &&
+              list[j + 1].glyph.size >= rowMain * 0.85 && Math.abs(place.glyph.origin[1] - list[j + 1].glyph.origin[1]) < 0.1 * rowMain &&
+              place.glyph.origin[1] > across && place.glyph.origin[1] - across < 0.6 * rowMain &&
+              start - place.glyph.bbox[2] > -0.1 * em && start - place.glyph.bbox[2] < 0.4 * rowMain &&
+              list[j + 1].glyph.bbox[0] - end > -0.1 * em && list[j + 1].glyph.bbox[0] - end < 0.4 * rowMain) ?? -1;
+            if (k < 0) continue;
+            places = list;
+            host = { part: owner, block };
+            a = list[k].index + lead + 1;
+            b = list[k + 1].index + lead - 1;
+          }
+      if (!host) continue;
+      const stored = Array.from(host.part.text_overrides.get(host.block) ?? ""), spans = host.part.formulas.get(host.block) ?? [];
+      const fraction = over.digits + "/" + under.digits, frac = "\\frac{" + over.digits + "}{" + under.digits + "}";
+      // Under a drawn radical with the glyphs after it (√(4/3 ga)).
+      const at = places.findIndex((place) => place.glyph === over.glyphs[0]);
+      let from = a, to = b, latex = frac, area = [bar.box, ...over.glyphs.map((glyph) => glyph.bbox), ...under.glyphs.map((glyph) => glyph.bbox)];
+      if (at > 0 && over.glyphs[0].radical && places[at - 1].c === "√") {
+        let last = at + over.glyphs.length - 1;
+        while (places[last + 1]?.glyph.radical && /^[\p{L}\d]$/u.test(places[last + 1].c) && places[last + 1].glyph.size >= rowMain * 0.85) last++;
+        const rest = places.slice(at + over.glyphs.length, last + 1);
+        from = places[at - 1].index + lead;
+        to = places[last].index + lead;
+        latex = "\\sqrt{" + frac + runLatex(rest.map((place) => place.glyph)) + "}";
+        area = [...area, places[at - 1].glyph.bbox, ...rest.map((place) => place.glyph.bbox)];
+        if (stored.slice(from, to + 1).some((c) => !c.trim())) continue;
+      }
+      if (spans.some((span) => span.start <= to && span.end > from)) continue;
+      const inner = stored.slice(from, a).join("") + fraction + stored.slice(b + 1, to + 1).join(""),
+        shift = Array.from(inner).length - (to + 1 - from);
+      host.part.text_overrides.set(host.block, stored.slice(0, from).join("") + inner + stored.slice(to + 1).join(""));
+      host.part.formulas.set(host.block, [
+        ...spans.map((span) => (span.start > to ? { ...span, start: span.start + shift, end: span.end + shift } : span)),
+        { start: from, end: from + Array.from(inner).length, latex: greekLatex(latex), box: union(area), font_family: over.glyphs[0].font,
+          font_size: em, bounds_evidence: "glyph_boxes", source_paths: [{ seqno: bar.seqno, role: "rule", box: bar.box }] },
+      ].sort((p, q) => p.start - q.start));
+      for (const half of alone(over) ? [over, under] : [under]) {
+        host.block.lines.push(...half.block.lines);
+        host.block.box = union([host.block.box, half.block.box]);
+        removeBlocks(half.part, half.part.blocks.get(page), [half.block]);
+      }
+      excluded.add(bar.seqno);
+      consumed.push(bar.seqno);
+      continue;
+    }
     if (alone(under) || (over.part !== under.part && !alone(over) && !signed(over))) continue;
     const { part } = under,
       text = part.text_overrides,
@@ -1531,7 +1601,9 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
         break;
       }
     }
-    const maths = (g) => !proseRun(textOf(g)) && Array.from(textOf(g)).length <= 6;
+    // (A formula already read in the run counts as one character.)
+    const read = (g) => g.members.reduce((sum, m) => sum + (part.formulas.get(m) ?? []).reduce((n, span) => n + span.end - span.start - 1, 0), 0);
+    const maths = (g) => !proseRun(textOf(g)) && Array.from(textOf(g)).length - (g.bar ? 0 : read(g)) <= 6;
     // A bracket opened in one run and closed in the next ("in the form (" /
     // "2x − 1)q(x)") is cut by the line break between them.
     const depth = (value, open, close) => Array.from(value).reduce((least, c) => {
