@@ -9,6 +9,9 @@
 //    region. Bare quantities and formulas of fewer than three tokens are not
 //    checked: they were never wrong in the trial that chose this reader. Nor
 //    are money amounts, percentages and nuclides, which the reader misreads.
+//  - text: maths Whiskers left as plain text (an equals sign, a root or a
+//    raised or lowered character among short words), cropped where that
+//    text stands in its line and compared like a span.
 //  - lead: pieces of a formula left as separate tiny blocks (a display broken
 //    up, a stray denominator, loose modulus bars), read as one crop and
 //    compared with the text Whiskers printed there.
@@ -60,6 +63,55 @@ function piece(block) {
   return /[\p{L}\p{N}\p{Sm}()[\]{}|\-–\u239b-\u23ae⁰¹²³⁴-⁹⁺⁻ⁿ₀-₉]/u.test(text);
 }
 
+// Maths left as plain text in a block: [{ start, end, text }]. A word with an
+// equals sign, a root, or a raised or lowered character is the seed; it
+// takes in the short words, numbers and formulas beside it and stops at
+// ordinary words. What Whiskers already reads as one formula is a span's.
+const SEED = /[=√^_⁰¹²³⁴-⁹⁺⁻⁼ⁿ₀-₉]/u;
+// A unit or an ion with its index on the line (cm3, dm–3, Fe2+): a script that was flattened.
+const FLAT = /^\(?[A-Za-z]{1,2}[–−-]?\d[+–−-]?[).,;]?$/u;
+// Plain text as LaTeX would write it: raised and lowered characters as scripts.
+const RAISED = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱ", LOWERED = "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎", LEVEL = "0123456789+-=()ni";
+function scripted(text) {
+  const level = (run, set) => [...run].map((char) => LEVEL[set.indexOf(char)]).join("");
+  return text.replace(/[⁰¹²³⁴-⁹⁺⁻⁼⁽⁾ⁿⁱ]+/gu, (run) => `^{${level(run, RAISED)}}`).replace(/[₀-₉₊₋₌₍₎]+/gu, (run) => `_{${level(run, LOWERED)}}`)
+    .replace(/[〈⟨\u2329]/gu, "\\langle ").replace(/[〉⟩\u232a]/gu, "\\rangle ").replace(/ℝ/gu, "\\mathbb{R}").replace(/[→↦]/gu, "\\to ").replace(/\\mapsto(?![a-zA-Z])/g, "\\to ")
+    .replace(/∫/gu, "\\int ").replace(/√/gu, "\\sqrt ").replace(/\u2011/gu, "-");
+}
+function plainMaths(block, spans) {
+  const printed = block.printed ?? "", words = [...printed.matchAll(/\S+/gu)].map((match) => ({ start: match.index, end: match.index + match[0].length, text: match[0] }));
+  const inSpan = (word) => spans.some((span) => word.start < span.end && word.end > span.start);
+  const wholly = (word) => spans.some((span) => word.start >= span.start && word.end <= span.end);
+  // An ordinary short word (is, in, or) is prose: it ends a stretch, as a longer word does.
+  const stop = (word) => /^(an|as|at|be|by|if|in|is|it|of|on|or|so|to|we)$/i.test(word.text) && !inSpan(word);
+  const glue = (word) => inSpan(word) || !(/\p{L}{3}/u.test(word.text) || stop(word));
+  const groups = [];
+  for (const [k, word] of words.entries()) {
+    if (!(SEED.test(word.text) || FLAT.test(word.text)) || wholly(word)) continue;
+    let from = k, to = k;
+    while (from > 0 && k - from < 12 && glue(words[from - 1])) from--;
+    while (to < words.length - 1 && to - k < 12 && glue(words[to + 1])) to++;
+    // "is a" before the stretch: the article is not a letter of it.
+    if (from < k && from > 0 && words[from].text === "a" && stop(words[from - 1])) from++;
+    const last = groups.at(-1);
+    if (last && from <= last.to) last.to = Math.max(last.to, to);
+    else groups.push({ from, to });
+  }
+  return groups.map(({ from, to }) => {
+    const start = words[from].start, end = words[to].end - (/[.,;:]$/.test(words[to].text) && words[to].text.length > 1 ? 1 : 0);
+    // Whiskers' reading of the stretch: its formulas as it wrote them, the rest as printed.
+    let text = "", loose = "", at = start;
+    for (const span of spans.filter((span) => span.start >= start && span.end <= end).sort((a, b) => a.start - b.start)) {
+      loose += printed.slice(at, span.start);
+      text += printed.slice(at, span.start) + " " + span.latex + " ";
+      at = span.end;
+    }
+    loose += printed.slice(at, end);
+    // Punctuation alone outside the formulas is no maths left as text.
+    return /[\p{L}\p{N}=√⁰¹²³⁴-⁹⁺⁻⁼ⁿ₀-₉]/u.test(loose) ? { start, end, text: (text + printed.slice(at, end)).trim() } : null;
+  }).filter(Boolean);
+}
+
 /** Every check of one question: [{ kind, part, block, page, box, whiskers, text, grow }]. */
 export function planChecks(question, spans) {
   const checks = [], lists = [], art = new Map();
@@ -84,6 +136,13 @@ export function planChecks(question, spans) {
           checks.push({ kind: "span", part, block: block.id, page: span.page, box: span.box, whiskers: span.latex, grow: [4, 3],
             printed: block.printed ?? "", span: [span.start, span.end], within: boxOf(block) ?? span.box,
             alone: (spans.get(block.id) ?? []).length === 1 && (block.runs ?? []).every((run) => run.latex != null || !(run.text ?? "").trim()) });
+    for (const block of blocks) {
+      if ((block.kind !== "text" && block.kind !== "equation") || !boxOf(block)) continue;
+      for (const stretch of plainMaths(block, spans.get(block.id) ?? []))
+        if (riskySpan(stretch.text) && !/\.{4}|…{2}/.test(stretch.text))
+          checks.push({ kind: "text", part, block: block.id, page: pageOf(block), box: boxOf(block), whiskers: stretch.text, grow: [4, 3],
+            printed: block.printed, span: [stretch.start, stretch.end], within: boxOf(block), alone: false });
+    }
     // Pieces touching one another are one formula; the lines they sit in or
     // against (hosts) give the crop its context.
     const written = blocks.filter((block) => (block.kind === "text" || block.kind === "equation") && boxOf(block));
@@ -320,6 +379,8 @@ function spanBox(check, characters) {
     const got = right > left ? between(left, right, regional ? ry0 - 1 : y - 1.3 * em, regional ? ry1 + 1 : y + 1.3 * em, new Set([lines.get(beside)])) : { chosen: [] };
     if (got.chosen.length >= 0.5 * own && got.chosen.length <= 1.6 * own + 3) return placed(got, Boolean(near && far));
   }
+  // Plain text has no region of its own to fall back on.
+  if (check.kind === "text") return null;
   // The region, when the span's own characters or a neighbour are found at it.
   const hit = [];
   for (let index = from; index < to; index++) {
@@ -337,7 +398,7 @@ function spanBox(check, characters) {
 /** The picture a check is read from, and the page region it covers. */
 export async function cropCheck(document, check, characters) {
   let box = check.box, others = [], own = [];
-  if (check.kind === "span") {
+  if (check.kind !== "lead") {
     // The characters give the span's lines. Its stored region can be several
     // lines tall, and helps only with the width: all of it when the width is
     // not known exactly, else no more than a drawn bar or bracket at an end
@@ -347,11 +408,11 @@ export async function cropCheck(document, check, characters) {
     ({ others = [], own = [] } = placed);
     const reach = placed.exact ? 8 : Infinity;
     const left = placed.box[0] - check.box[0], right = check.box[2] - placed.box[2];
-    box = check.alone ? placed.box : [placed.box[0] - (left > 0 && left <= reach ? left : 0), placed.box[1],
+    box = check.alone || check.kind === "text" ? placed.box : [placed.box[0] - (left > 0 && left <= reach ? left : 0), placed.box[1],
       placed.box[2] + (right > 0 && right <= reach ? right : 0), placed.box[3]];
   }
   const [growX, growY] = check.grow, [x0, y0, x1, y1] = box;
-  if (check.kind === "span") {
+  if (check.kind !== "lead") {
     const image = await document.renderRegion(check.page + 1, [Math.max(0, x0 - FAR), Math.max(0, y0 - FAR), x1 + FAR, y1 + FAR], SCALE);
     return inkCrop(clearLeaders(clearOthers(clearForeign(image), others, own), characters), box, check.grow);
   }
@@ -388,8 +449,10 @@ export function compare(check, vision) {
     return { status: found >= 0.95 ? "agree" : "lead", similarity: found };
   }
   if (normalise(check.whiskers) === normalise(vision)) return { status: "agree", similarity: 1 };
+  if (check.kind === "text" && normalise(scripted(check.whiskers)) === normalise(scripted(vision))) return { status: "agree", similarity: 1 };
   // A label read as a script of nothing (^{a+1}) is the label.
-  const whiskers = respell(check.whiskers, check.whiskers), reading = respell(vision, check.whiskers).replace(/^\s*[\^_]\s*(?=\{)/, "");
+  const plain = check.kind === "text" ? scripted : (text) => text;
+  const whiskers = plain(respell(check.whiskers, check.whiskers)), reading = plain(respell(vision, check.whiskers).replace(/^\s*[\^_]\s*(?=\{)/, ""));
   const ours = habits(whiskers, reading), theirs = habits(reading, whiskers);
   if (ours.join(" ") === theirs.join(" ")) return { status: "agree", similarity: 1, habit: true };
   // Brackets printed round the span, outside it, come into its crop.

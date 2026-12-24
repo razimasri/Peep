@@ -1647,10 +1647,10 @@ function openMathsFlags(flags, revision) {
   list.replaceChildren(...flags.map(flag => {
     const row = element("article");
     const printed = element("span", source?.path ? "Loading…" : "The original isn’t included in this library.", "muted");
-    row.append(element("p", `${flag.part ? `Part ${flag.part} · ` : ""}page ${flag.page} · ${flag.kind === "lead" ? "a formula left in pieces"
+    row.append(element("p", `${flag.part ? `Part ${flag.part} · ` : ""}page ${flag.page} · ${flag.kind === "lead" ? "a formula left in pieces" : flag.kind === "text" ? "maths left as plain text"
       : flag.status === "minor" ? "the readings differ slightly" : "the readings differ"}`, "muted"),
     cell("Printed", printed),
-    cell(flag.kind === "lead" ? "Peep’s reading (the pieces)" : "Peep’s reading", flag.kind === "lead" ? element("span", flag.whiskers) : formula(flag.whiskers)),
+    cell(flag.kind === "lead" ? "Peep’s reading (the pieces)" : "Peep’s reading", flag.kind === "span" ? formula(flag.whiskers) : element("span", flag.whiskers)),
     cell("Second reading (may be wrong)", formula(flag.vision)));
     if (source?.path) import("./page-picture.js")
       .then(({ regionPicture }) => regionPicture(source.sha256, () => bank.files.repositoryFile(source.path), flag.page - 1, flag.box))

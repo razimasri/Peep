@@ -181,6 +181,12 @@ are nearly always the reader's own slips: they are stored, counted apart
 (`slight`), and left out of `flagged` and of the marker on a question. Agreeing
 formulas are only counted.
 
+A flag's `kind` says what was read: `span` (a formula Whiskers wrote), `lead`
+(loose fragments) or `text` (maths left as plain text in a line: a word with
+an equals sign, a root, a raised or lowered character, or a unit or ion whose
+index sits on the line, with the short words and formulas beside it). Table
+cells are not read: they have no boxes of their own to crop.
+
 Some things are not put to the reader because it reads them wrongly too often
 to tell anything: money amounts, percentages and nuclides with stacked
 numbers. A span's picture is its own ink only: its characters are placed by

@@ -27,7 +27,7 @@ const ALIAS = {
   "\\dfrac": "\\frac", "\\tfrac": "\\frac", "\\cfrac": "\\frac", "\\leqslant": "\\leq", "\\le": "\\leq",
   "\\geqslant": "\\geq", "\\ge": "\\geq", "\\ne": "\\neq", "\\to": "\\rightarrow", "\\longrightarrow": "\\rightarrow",
   "\\rightleftarrows": "\\rightleftharpoons", "\\leftrightharpoons": "\\rightleftharpoons", "\\varepsilon": "\\epsilon",
-  "\\varphi": "\\phi", "\\vartheta": "\\theta", "\\cdots": "\\ldots", "\\bullet": "\\cdot", "\\Sigma": "\\sum", "\\bar": "\\overline", "\\dots": "\\ldots", "\\lt": "<", "\\gt": ">",
+  "\\varphi": "\\phi", "\\varPi": "\\Pi", "\\varDelta": "\\Delta", "\\varOmega": "\\Omega", "\\vartheta": "\\theta", "\\cdots": "\\ldots", "\\bullet": "\\cdot", "\\Sigma": "\\sum", "\\bar": "\\overline", "\\dots": "\\ldots", "\\lt": "<", "\\gt": ">",
   "\\%": "%", "\\$": "\\dollar", "\\_": "_blank", "\\{": "(", "\\}": ")", "\\lbrace": "(", "\\rbrace": ")", "\\vert": "|",
   // A picture reader writes a sans-serif 0 as \omicron.
   "\\mid": "|", "\\lvert": "|", "\\rvert": "|", "\\ast": "*", "\\prime": "'", "\\omicron": "0",
