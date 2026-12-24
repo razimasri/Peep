@@ -24,31 +24,19 @@ never infer a missing variant solely from adjacent years.
 
 ### Catalogue is slow to open
 
-Reported by the owner on 24 December 2026, with a library of about 3 GB. From
-reading the code only; **nothing has been timed yet**.
+Reported by the owner and fixed on 24 December 2026, timed on a copy of the
+main library (14,784 documents):
 
-> Read AGENTS.md and "Catalogue is slow to open" in roadmap/discovery.md. Time
-> each step of one first open and one return visit on a copy of a large
-> library. Fix the largest cost with the smallest change. Do not change which
-> papers count as out of date, and do not test on the live library.
+- **Drawing the page** was the main cost: every refresh built the hidden document
+  list and searched all scopes twice for each document, freezing the page for
+  about 26 seconds. The list is now built only when it shows: about 0.3 seconds,
+  or 1 second in **Document list**.
+- **The version check** takes each document's latest run from the stored list
+  (`library_listing`): 562 scattered reads instead of 5,382, same result.
 
-- **First open after loading Peep.** [The Catalogue](../webui/catalogue.js)
-  (`refreshCatalogue`) waits for three steps in turn before it shows the full
-  result: the version check, syllabus references, then saved syllabuses.
-- **Likely main cost: the version check.** `assessVersions` runs the whole
-  [maintenance scan](../webui/whiskers/maintenance.js) (`scan`). It looks up the
-  latest run separately for every question paper, then checks mark schemes,
-  sorts the update queue and returns it all. The Catalogue only needs each
-  document's state. L2 covers the same per-document lookups.
-- **Return visits** should skip this: `open()` refreshes only for a different
-  library. If they are slow too, look at drawing the page, or at a full refresh
-  after an import reload (`renderSources(true)` in [app.js](../webui/app.js)).
-- **Directions to weigh after timing:** show the table at once and fill in the
-  version states when ready; replace the per-document lookups with one query
-  (with L2); keep the last result and recheck only documents that changed.
-
-Done when the table is usable without waiting for the version check, return
-visits do not repeat it, and states not yet checked say so.
+Opening the Catalogue took 5.7 seconds in all, from a solid-state disk. Not timed
+on the live library's hard disk. Still open: show the table before the version
+check finishes, if it is still slow there.
 
 ## C2: Question bank search
 
