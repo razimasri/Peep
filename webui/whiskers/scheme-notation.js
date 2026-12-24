@@ -8,6 +8,10 @@
 //
 // A cell is read in this order, each stage only where it reads everything it
 // touches, else the cell falls back to the one before:
+//   0. bands (scheme-blocks.js): the cell is cut into bands of print, and a
+//      band of built maths is read whole from its glyphs and drawn rules; the
+//      other bands keep the reading of the stages below. Tried first; where
+//      no band is read this way the cell is read by stages 1 to 3 alone;
 //   1. scripts: each printed row by itself (inline-math.js cellScripts);
 //   2. displays: the display reader (written-display.js displayRows) on the
 //      cell's own lines, glyphs and paths: fractions, roots, sums, integrals
@@ -24,6 +28,7 @@ import { cellScripts } from "./inline-math.js";
 import { textRuns, isItalic } from "./text-styles.js";
 import { displayRows } from "./written-display.js";
 import { greekLatex } from "./greek.js";
+import { elements, bands, readBand, drawnRadical, drawnRules } from "./scheme-blocks.js";
 
 // One page's lines, spans, raw glyphs and paths in reading coordinates
 // (x along the print, y down the displayed page). Text, fonts, sizes and ids
@@ -726,6 +731,91 @@ export function schemeCellRuns(evidence) {
     });
     return runs;
   }
+  // Level rules of a page, each stroke apart.
+  const rules = new Map();
+  const rulesOf = (index) => rules.get(index) ?? rules.set(index, pageAt(index).paths.flatMap(drawnRules)).get(index);
+  // Drawn radical signs of a page, in reading coordinates.
+  const radicals = new Map();
+  const radicalsOf = (index) => radicals.get(index) ?? radicals.set(index, pageAt(index).paths.map(drawnRadical).filter(Boolean)
+    .filter((radical, at, all) => all.findIndex((other) => Math.abs(other.end - radical.end) < 1 && Math.abs(other.top - radical.top) < 1 && Math.abs(other.start - radical.start) < 1) === at)).get(index);
+  // The cell by its bands (scheme-blocks.js): a band of built maths is read
+  // from its glyphs, every other band keeps the reading of its rows. Null
+  // when no band was read that way.
+  function banded(items, displays) {
+    const main = mainSize(items), out = [];
+    let gained = false;
+    for (const index of [...new Set(items.map((item) => item.page))].sort((a, b) => a - b)) {
+      const own = items.filter((item) => item.page === index), glyphs = [];
+      for (const item of own) {
+        // A span cut between two columns: its glyphs are those in its part's box.
+        const list = spansOf(index, item.line)?.[item.span]
+          ?.filter((glyph) => !item.split || ((glyph.bbox[0] + glyph.bbox[2]) / 2 > item.box[0] - 0.5 && (glyph.bbox[0] + glyph.bbox[2]) / 2 < item.box[2] + 0.5));
+        if (!list?.some((glyph) => glyph.c.trim())) {
+          // A span cut between two columns holds its place, unread.
+          glyphs.push({ c: item.text, x0: item.box[0], x1: item.box[2], base: baselineOf(item), size: item.size, box: item.box, item, closed: true });
+          continue;
+        }
+        let gap = /^\s/.test(item.text);
+        for (const glyph of list) {
+          if (!glyph.c.trim()) { gap = true; continue; }
+          glyphs.push({ c: glyph.c, x0: glyph.bbox[0], x1: glyph.bbox[2], base: glyph.origin[1], size: glyph.size, italic: isItalic(glyph),
+            bold: /bold/i.test(glyph.font ?? ""), box: glyph.bbox, gap, item });
+          gap = false;
+        }
+      }
+      const cell = union(glyphs.map((glyph) => glyph.box)), inside = (x0, y0, x1, y1) => x0 >= cell[0] - 8 && x1 <= cell[2] + 8 && y0 >= cell[1] - 2 && y1 <= cell[3] + 2;
+      const rules = [];
+      for (const bar of rulesOf(index)) {
+        if (!inside(...bar) || rules.some((other) => Math.abs(other.x0 - bar[0]) < 0.6 && Math.abs(other.x1 - bar[2]) < 0.6 && Math.abs(other.y - (bar[1] + bar[3]) / 2) < 0.6)) continue;
+        rules.push({ x0: bar[0], x1: bar[2], y: (bar[1] + bar[3]) / 2 });
+      }
+      const roots = radicalsOf(index).filter((radical) => inside(radical.left, radical.top, radical.end, radical.bottom));
+      const strips = bands(elements(glyphs), rules, roots, main), seen = new Map();
+      for (const [at, strip] of strips.entries()) for (const el of strip.els) {
+        if (seen.has(el.item) && seen.get(el.item) !== at) return null;
+        seen.set(el.item, at);
+      }
+      // A band is read when it holds structure; a display the display reader
+      // built gives way only when every band it stands in was read.
+      const read = strips.map((strip) => {
+        const pieces = strip.structural && !strip.els.some((el) => el.closed) ? readBand(strip, main) : null;
+        return pieces && !pieces.some((piece) => piece.latex != null && (!piece.latex || !sound(piece.latex))) ? pieces.filter((piece) => piece.latex != null || piece.text) : null;
+      });
+      const held = displays.filter(({ display }) => display.page === index).map((value) =>
+        [...new Set(own.filter((item) => value.display.ids.has(String(item.line))).map((item) => seen.get(item)))]);
+      for (let again = true; again;) {
+        again = false;
+        for (const at of held) if (at.some((band) => read[band]) && at.some((band) => !read[band])) { for (const band of at) read[band] = null; again = true; }
+      }
+      let chunk = [];
+      const flush = () => {
+        if (!chunk.length) return true;
+        const list = own.filter((item) => chunk.includes(seen.get(item)));
+        chunk = [];
+        if (!list.length) return true;
+        const runs = compose(list, displays, [], null, true) ?? compose(list, displays, [], null, false);
+        if (!runs) return false;
+        out.push(runs);
+        return true;
+      };
+      for (const [at] of strips.entries()) {
+        if (!read[at]) { chunk.push(at); continue; }
+        if (!flush()) return null;
+        out.push(read[at]);
+        gained = true;
+      }
+      if (!flush()) return null;
+    }
+    if (!gained) return null;
+    const runs = [];
+    out.forEach((line, index) => {
+      for (const run of [...(index ? [{ text: "\n" }] : []), ...line]) {
+        if (run.latex == null && runs.at(-1) && runs.at(-1).latex == null) runs.at(-1).text += run.text;
+        else if (run.latex != null || run.text) runs.push(run.latex != null ? { latex: run.latex } : { text: run.text });
+      }
+    });
+    return runs;
+  }
   return (items = []) => {
     if (!items.length) return null;
     const rows = fragmentRows(items);
@@ -754,7 +844,7 @@ export function schemeCellRuns(evidence) {
       // Where brackets in pieces cannot be placed, what they hold stays plain.
       pieces = free.some((item) => /[\u239b-\u23ae\u2320\u2321]/.test(item.text));
     const read = (found, around) => compose(items, displays, found, around, true) ?? compose(items, displays, found, around, false);
-    return (brackets?.columns.length ? read(fractions, brackets) : null) ??
+    return banded(items, displays) ?? (brackets?.columns.length ? read(fractions, brackets) : null) ??
       (fractions?.length && !pieces ? read(fractions, null) : null) ?? read([], null);
   };
 }

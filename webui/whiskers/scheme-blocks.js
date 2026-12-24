@@ -1,0 +1,568 @@
+// Built maths of a mark-scheme cell, from its glyphs (component
+// scheme_notation).
+//
+// A cell is cut into bands: the level strips of print that no white line
+// crosses. A band holding structure (a fraction bar, a drawn radical, a tall
+// bracket set in pieces, a summation or integral sign) is read as a whole:
+// brackets, radicals and fractions become atoms, innermost last, and what is
+// left is one line of glyphs and atoms on a baseline with its raised and
+// lowered scripts. The line is then cut into prose (words printed upright)
+// and maths. Anything this reader cannot place makes the band unread: it
+// returns null and the band keeps its printed rows.
+//
+// Glyphs arrive as { c, x0, x1, base, size, italic, bold, gap, box } in
+// reading coordinates (y down); bars as { x0, x1, y }; radicals as
+// { left, start, end, top, bottom }.
+import { mathFunctions, functionLatex } from "./scripts.js";
+import { greekLatex } from "./greek.js";
+
+const pieceKinds = ["⎛⎜⎝", "⎞⎟⎠", "⎡⎢⎣", "⎤⎥⎦", "⎧⎨⎩", "⎫⎬⎭"], extension = "⎪";
+const pieceChars = pieceKinds.join("") + extension;
+const delimiters = [["(", ")", "pmatrix"], ["[", "]", "bmatrix"], ["\\{", "\\}", "Bmatrix"]];
+const symbols = {
+  "×": "\\times ", "÷": "\\div ", "−": "-", "–": "-", "±": "\\pm ", "∓": "\\mp ", "≤": "\\le ", "≥": "\\ge ",
+  "⩽": "\\leqslant ", "⩾": "\\geqslant ", "≠": "\\neq ", "≈": "\\approx ", "≡": "\\equiv ", "→": "\\rightarrow ",
+  "⇒": "\\Rightarrow ", "⇔": "\\Leftrightarrow ", "∞": "\\infty ", "°": "^{\\circ}", "′": "'", "∠": "\\angle ",
+  "∑": "\\sum ", "∫": "\\int ", "√": "\\surd ", "∂": "\\partial ", "…": "\\ldots ", "·": "\\cdot ", "⋅": "\\cdot ",
+  "∝": "\\propto ", "∈": "\\in ", "∪": "\\cup ", "∩": "\\cap ", "%": "\\%", "{": "\\{", "}": "\\}", "∆": "\\Delta ",
+  "’": "'", "∼": "\\sim ", "~": "\\sim ", "⟨": "\\langle ", "⟩": "\\rangle ", "〈": "\\langle ", "〉": "\\rangle ",
+  "µ": "\\mu ", "½": "\\tfrac{1}{2}", "¼": "\\tfrac{1}{4}", "¾": "\\tfrac{3}{4}", "⅓": "\\tfrac{1}{3}", "⅔": "\\tfrac{2}{3}",
+};
+const plain = /^[A-Za-z0-9+\-=<>()[\],.;:!/|'*\u0370-\u03ff]$/u;
+const names = new Set([...mathFunctions, "lg", "det", "mod", "max", "min", "Re", "Im"]);
+const nameLatex = (name) => (mathFunctions.includes(name) ? functionLatex(name) : "\\operatorname{" + name + "}");
+// What a scheme says about an answer, among its maths.
+const words = new Set(["their", "nfww", "awrt", "seen", "isw", "soi", "cao", "www", "dep", "and", "for", "oe", "or", "to", "ft", "ag",
+  "leading", "of", "the", "is", "in", "if", "not", "but", "allow", "condone", "sc", "bod", "ecf", "aef", "aeef", "only", "better", "where", "when", "then", "so", "with", "from", "by", "as", "at", "use", "used", "using"]);
+// Words that are also set in italic among maths ("as" and "at" are products there).
+const italicWords = new Set(["their", "or", "and", "oe", "isw", "soi", "cao", "www", "nfww", "awrt", "seen", "leading", "for", "dep", "the", "not", "allow"]);
+const reasons = /^[=+−–×÷±<>≤≥⩽⩾≠≈≡→⇒⇔∝∈√∑∫∠]$/u;
+
+const boxOf = (list) => ({
+  x0: Math.min(...list.map((el) => el.x0)), x1: Math.max(...list.map((el) => el.x1)),
+  top: Math.min(...list.map((el) => el.top)), bottom: Math.max(...list.map((el) => el.bottom)),
+});
+const middle = (el) => (el.x0 + el.x1) / 2;
+// The size a list is set in: its largest letters and digits (scripts are
+// smaller, however many; brackets and signs may be larger).
+function dominant(list) {
+  const sizes = list.filter((el) => el.size && !el.big && !el.tall && (el.atom || /[\p{L}\p{N}]/u.test(el.c))).map((el) => el.size);
+  if (!sizes.length) return Math.max(0, ...list.map((el) => el.size ?? 0));
+  const top = Math.max(...sizes);
+  return Math.round(top * 2) / 2;
+}
+
+// The baseline most of a list's full-size print stands on.
+function baseline(list, size) {
+  const levels = [];
+  for (const el of list.filter((other) => !other.atom && !other.big && other.base != null && other.size >= 0.85 * size)) {
+    const level = levels.find((other) => Math.abs(other.y - el.base) < 0.08 * size);
+    if (level) level.n++;
+    else levels.push({ y: el.base, n: 1 });
+  }
+  return levels.length ? levels.sort((a, b) => b.n - a.n)[0].y : null;
+}
+
+// Glyphs as elements with a nominal ink height (a glyph's box is its font's).
+export function elements(glyphs) {
+  return glyphs.map((glyph) => {
+    const piece = pieceChars.includes(glyph.c), tall = /^[∑∫∏⌠⌡⎮]$/u.test(glyph.c);
+    return {
+      ...glyph,
+      ...(tall ? { big: true } : {}),
+      top: piece ? glyph.box[1] : glyph.base - (tall ? 0.95 : 0.7) * glyph.size,
+      bottom: piece ? glyph.box[3] : glyph.base + (tall ? 0.3 : 0.15) * glyph.size,
+    };
+  });
+}
+
+// Level strips of a cell: each strip's elements, bars and radicals.
+export function bands(els, bars, radicals, size) {
+  const things = [
+    ...els.map((el) => ({ top: el.top, bottom: el.bottom, el })),
+    ...bars.map((bar) => ({ top: bar.y - 0.35 * size, bottom: bar.y + 0.5 * size, bar })),
+    ...radicals.map((radical) => ({ top: radical.top, bottom: radical.bottom, radical })),
+  ].sort((a, b) => a.top - b.top);
+  const found = [];
+  for (const thing of things) {
+    const band = found.at(-1);
+    if (band && thing.top < band.bottom + 0.02 * size) { band.things.push(thing); band.bottom = Math.max(band.bottom, thing.bottom); }
+    else found.push({ top: thing.top, bottom: thing.bottom, things: [thing] });
+  }
+  return found.map((band) => {
+    const own = band.things.flatMap((thing) => thing.el ?? []), rules = band.things.flatMap((thing) => thing.bar ?? []),
+      roots = band.things.flatMap((thing) => thing.radical ?? []);
+    const fraction = rules.some((bar) => {
+      const over = own.filter((el) => middle(el) > bar.x0 - 1 && middle(el) < bar.x1 + 1);
+      return over.some((el) => el.bottom <= bar.y + 1.5) && over.some((el) => el.top >= bar.y - 1.5);
+    });
+    return {
+      top: band.top, bottom: band.bottom, els: own, bars: rules, radicals: roots,
+      structural: fraction || roots.length > 0 || own.some((el) => pieceChars.includes(el.c) || /^[∑∫∏⌠⌡]$/u.test(el.c)),
+    };
+  });
+}
+
+// Brackets, radicals and fractions of a region as atoms; the other elements
+// stay. Null when a piece of structure has no certain reading.
+function structure(els, bars, radicals, size) {
+  let rest = [...els], rules = [...bars], drawn = [...radicals];
+  const atomOf = (inner, value) => {
+    const box = boxOf([...inner, ...(value.around ?? [])]);
+    rest = rest.filter((el) => !inner.includes(el));
+    rules = rules.filter((bar) => !(bar.x0 >= box.x0 - 1 && bar.x1 <= box.x1 + 1 && bar.y >= box.top - 1 && bar.y <= box.bottom + 1));
+    const atom = { atom: true, ...box, count: inner.reduce((n, el) => n + (el.count ?? 1), 0), ...value };
+    delete atom.around;
+    rest.push(atom);
+    return atom;
+  };
+  // Tall brackets set in pieces: columns, paired left to right, innermost first.
+  const columns = [];
+  for (const el of rest.filter((other) => !other.atom && pieceChars.includes(other.c))) {
+    const kind = el.c === extension ? -1 : pieceKinds.findIndex((set) => set.includes(el.c));
+    const column = columns.find((other) => Math.abs(other.x0 - el.x0) < 1.5 && (kind < 0 || other.kind < 0 || other.kind === kind));
+    if (column) { column.pieces.push(el); if (kind >= 0) column.kind = kind; }
+    else columns.push({ x0: el.x0, kind, pieces: [el] });
+  }
+  for (const column of columns) {
+    if (column.kind < 0) return null;
+    column.pieces.sort((a, b) => a.top - b.top);
+    const set = pieceKinds[column.kind], first = column.pieces[0].c, last = column.pieces.at(-1).c;
+    if (first !== set[0] || last !== set[2]) return null;
+    Object.assign(column, boxOf(column.pieces));
+  }
+  columns.sort((a, b) => a.x0 - b.x0);
+  const open = [];
+  const pairs = [];
+  for (const column of columns) {
+    if (column.kind % 2 === 0) { open.push(column); continue; }
+    const start = open.pop();
+    if (!start || start.kind !== column.kind - 1 || Math.min(start.bottom, column.bottom) - Math.max(start.top, column.top) < 0.5 * (column.bottom - column.top)) return null;
+    pairs.push([start, column]);
+  }
+  if (open.length) return null;
+  for (const [start, end] of pairs) {
+    const pieces = [...start.pieces, ...end.pieces];
+    const inner = rest.filter((el) => !pieces.includes(el) && middle(el) > start.x0 && middle(el) < end.x1 &&
+      (el.top + el.bottom) / 2 > start.top - 0.3 * size && (el.top + el.bottom) / 2 < start.bottom + 0.3 * size);
+    const inside = rules.filter((bar) => bar.x0 > start.x0 && bar.x1 < end.x1 + 1 && bar.y > start.top - 2 && bar.y < start.bottom + 2),
+      roots = drawn.filter((radical) => radical.left > start.x0 && radical.end < end.x1 + 1);
+    drawn = drawn.filter((radical) => !roots.includes(radical));
+    const [left, right, matrix] = delimiters[start.kind / 2];
+    // Rows inside: one row is a bracketed expression, several a column or matrix.
+    const rows = bands(inner, inside, roots, size), whole = math(inner, inside, roots);
+    let latex;
+    if (whole != null) latex = "\\left" + left + whole + "\\right" + right;
+    else if (rows.length <= 1) return null;
+    else {
+      const cells = rows.map((row) => {
+        const sorted = [...row.els].sort((a, b) => a.x0 - b.x0), groups = [[]];
+        for (const [index, el] of sorted.entries()) {
+          if (index && el.x0 - Math.max(...groups.at(-1).map((other) => other.x1)) > 0.55 * size) groups.push([]);
+          groups.at(-1).push(el);
+        }
+        return groups;
+      });
+      const even = cells.every((row) => row.length === cells[0].length);
+      const lines = cells.map((row, index) => (even ? row : [row.flat()]).map((group) => math(group, rows[index].bars.filter((bar) => group.some((el) => middle(el) > bar.x0 - 1 && middle(el) < bar.x1 + 1)), rows[index].radicals)));
+      if (lines.flat().includes(null)) return null;
+      latex = "\\begin{" + matrix + "}" + lines.map((row) => row.join(" & ")).join(" \\\\ ") + "\\end{" + matrix + "}";
+    }
+    rest = rest.filter((el) => !pieces.includes(el));
+    atomOf(inner, { latex, tall: true, around: pieces, size, inner: dominant(inner), count: inner.reduce((n, el) => n + (el.count ?? 1), 0) + pieces.length });
+  }
+  // An integral sign set in pieces is one sign.
+  const strokes = rest.filter((el) => !el.atom && /^[⌠⎮⌡]$/u.test(el.c));
+  for (const head of strokes.filter((el) => el.c === "⌠")) {
+    const own = strokes.filter((el) => Math.abs(el.x0 - head.x0) < 2 && el.top >= head.top - 1 && rest.includes(el));
+    if (!own.some((el) => el.c === "⌡")) return null;
+    rest = rest.filter((el) => !own.includes(el));
+    rest.push({ atom: true, ...boxOf(own), latex: "\\int ", tall: true, size, count: own.length });
+  }
+  if (rest.some((el) => !el.atom && /^[⌠⎮⌡]$/u.test(el.c))) return null;
+  // A radical sign printed as a character with its overbar drawn.
+  // A drawn radical may also have its sign as a character: one sign.
+  const signs = rest.filter((el) => !el.atom && el.c === "√");
+  const roots = drawn.map((radical) => {
+    const sign = signs.find((el) => middle(el) > radical.left - 0.8 * size && middle(el) < radical.start + 1 && el.base > radical.top && el.base < radical.bottom + 0.5 * size);
+    return sign ? { ...radical, sign, left: Math.min(radical.left, sign.x0) } : radical;
+  });
+  for (const sign of signs.filter((el) => !roots.some((radical) => radical.sign === el))) {
+    const bar = rules.find((other) => Math.abs(other.x0 - sign.x1) < 2.5 && other.y < sign.base - 0.45 * sign.size && other.y > sign.base - 1.6 * sign.size);
+    if (bar) roots.push({ left: sign.x0, start: bar.x0, end: bar.x1, top: bar.y, bottom: sign.base + 0.2 * sign.size, sign, bar });
+  }
+  // Drawn radicals, the widest first is the outermost: inner ones are read
+  // with its radicand.
+  const taken = new Set();
+  for (const radical of [...roots].sort((a, b) => (b.end - b.start) - (a.end - a.start))) {
+    if (taken.has(radical)) continue;
+    const inner = rest.filter((el) => el !== radical.sign && middle(el) > radical.start - 0.5 && middle(el) < radical.end + 0.5 && (el.top + el.bottom) / 2 > radical.top - 1 && (el.top + el.bottom) / 2 < radical.bottom + 0.35 * size);
+    if (!inner.length) continue;
+    const nested = roots.filter((other) => other !== radical && !taken.has(other) && other.left >= radical.start - 1 && other.end <= radical.end + 1 && other.top >= radical.top - 1);
+    nested.forEach((other) => taken.add(other));
+    // The overbar is the radical's own, not a fraction's.
+    const inside = rules.filter((bar) => bar.x0 >= radical.start - 1 && bar.x1 <= radical.end + 1 && bar.y > radical.top + 1.5 && bar.y < radical.bottom + 0.35 * size);
+    const value = math(inner, inside, nested);
+    if (value == null) return null;
+    // Its own overbar starts after the hook; a fraction's bar over a root in a denominator starts before it.
+    rules = rules.filter((bar) => bar !== radical.bar && !(Math.abs(bar.y - radical.top) <= 1.5 && bar.x0 >= radical.start - 1.5 && bar.x1 <= radical.end + 1.5));
+    if (radical.sign) rest = rest.filter((el) => el !== radical.sign);
+    // A root stands on its radicand's line: a fraction's bar when the
+    // radicand is one, else the baseline most of its print stands on.
+    const scale = dominant(inner), across = inside.find((bar) => bar.x1 - bar.x0 > 0.6 * (radical.end - radical.start));
+    atomOf(inner, { latex: "\\sqrt{" + value + "}", root: true, size: scale, ...(across ? { base: across.y + 0.27 * scale, axis: across.y } : { base: baseline(inner, scale) ?? -Infinity }),
+      count: inner.reduce((n, el) => n + (el.count ?? 1), 0) + (radical.sign ? 1 : 0) });
+    const atom = rest.at(-1);
+    atom.x0 = Math.min(atom.x0, radical.left); atom.top = Math.min(atom.top, radical.top);
+    if (!Number.isFinite(atom.base)) atom.base = null;
+  }
+  // Fractions, the widest bar first: a narrower bar over or under it is part
+  // of its top or bottom.
+  const used = new Set();
+  for (const bar of [...rules].sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0))) {
+    if (used.has(bar) || !rules.includes(bar)) continue;
+    const over = rest.filter((el) => middle(el) > bar.x0 - 0.1 * size && middle(el) < bar.x1 + 0.1 * size);
+    const above = over.filter((el) => el.bottom <= bar.y + (el.atom ? 1.5 : 0.22 * el.size)), below = over.filter((el) => el.top >= bar.y - (el.atom ? 1.5 : 0.12 * el.size));
+    if (above.length + below.length !== over.length) {
+      // A rule through print: under a word it is an underline, and no part
+      // of the maths; anything else is not read.
+      if (over.every((el) => !el.atom && bar.y > el.base - 0.1 * el.size && bar.y < el.base + 0.35 * el.size)) continue;
+      return null;
+    }
+    if (!above.length || !below.length) {
+      // An underline or a rule on its own.
+      if (!over.length || (above.length && above.every((el) => bar.y - el.bottom < 0.5 * size))) continue;
+      // A bar over one letter is its mean.
+      if (below.length === 1 && !below[0].atom && /^\p{L}$/u.test(below[0].c) && bar.x1 - bar.x0 < 1.6 * size) { below[0].over = true; continue; }
+      return null;
+    }
+    const inside = (list) => rules.filter((other) => other !== bar && list.some((el) => middle(el) > other.x0 - 1 && middle(el) < other.x1 + 1) && other.x0 >= bar.x0 - 1 && other.x1 <= bar.x1 + 1 &&
+      (list === above ? other.y < bar.y - 1 : other.y > bar.y + 1));
+    const [topRules, bottomRules] = [inside(above), inside(below)];
+    [...topRules, ...bottomRules].forEach((other) => used.add(other));
+    const top = math(above, topRules, []), bottom = math(below, bottomRules, []);
+    if (top == null || bottom == null) return null;
+    const scale = dominant([...above, ...below]) || size;
+    atomOf([...above, ...below], { latex: "\\frac{" + top + "}{" + bottom + "}", fraction: true, size: scale, base: bar.y + 0.27 * scale, axis: bar.y });
+    const atom = rest.at(-1);
+    atom.x0 = Math.min(atom.x0, bar.x0); atom.x1 = Math.max(atom.x1, bar.x1);
+  }
+  return rest;
+}
+
+// One line of elements as nodes on its baseline, each with what is raised
+// and lowered against it. Null when an element is on no level.
+function line(els) {
+  if (!els.length) return [];
+  const size = dominant(els.filter((el) => !el.tall)) || dominant(els);
+  const full = els.filter((el) => !el.atom && !el.big && el.size >= 0.85 * size);
+  let base = null;
+  if (full.length) base = baseline(els, size);
+  else {
+    const atom = els.find((el) => el.atom && el.base != null && !el.tall), tall = els.find((el) => el.tall);
+    base = atom ? atom.base : tall ? (tall.top + tall.bottom) / 2 + 0.25 * size : null;
+  }
+  const nodes = [];
+  let pending = null;
+  // A summation sign takes what is set over and under it.
+  const sums = els.filter((el) => !el.atom && /^[∑∏]$/u.test(el.c)), limits = new Map();
+  for (const sum of sums) {
+    const near = els.filter((el) => el !== sum && el.size < 0.85 * sum.size + 0.01 && middle(el) > sum.x0 - 0.7 * size && middle(el) < sum.x1 + 0.7 * size);
+    const over = near.filter((el) => el.bottom <= sum.top + 0.35 * size), under = near.filter((el) => el.top >= sum.bottom - 0.45 * size);
+    for (const el of [...over, ...under]) limits.set(el, sum);
+    sum.limits = [over, under];
+  }
+  for (const el of [...els].sort((a, b) => a.x0 - b.x0)) {
+    if (limits.has(el)) continue;
+    const big = el.tall || el.big || (!el.atom && /^[()[\]{}|]$/.test(el.c) && el.size > 1.15 * size);
+    const shift = big || base == null || el.base == null ? 0 : (el.base - base) / size;
+    // A fraction is on the line when its bar is on the line's axis, whatever its size.
+    const lift = el.axis != null && base != null ? (el.axis - (base - 0.26 * size)) / size : null;
+    // A smaller bracketed group standing clear above the line is a power.
+    const raised = el.tall && el.atom && pending && base != null && el.inner < 0.85 * size && el.bottom < base - 0.2 * size;
+    const level = raised ? -1 : big ? 0 : lift != null ? (Math.abs(lift) < 0.2 ? 0 : Math.sign(lift)) : el.atom ? (Math.abs(shift) < 0.3 && el.size >= 0.85 * size ? 0 : Math.sign(shift)) : Math.abs(shift) < 0.12 ? 0 : Math.sign(shift);
+    const scaled = level && !el.atom && el.size >= 0.95 * size && /^[()[\]{}|]$/.test(el.c);
+    if (level && !scaled && !el.atom && el.size >= 0.95 * size) return null;
+    if (!level || scaled) {
+      nodes.push({ el, up: [], down: [] });
+      pending = nodes.at(-1);
+      continue;
+    }
+    if (!pending) { nodes.push({ el: null, up: [], down: [], x: el.x0 }); pending = nodes.at(-1); }
+    const reach = Math.max(pending.el?.x1 ?? pending.x, ...pending.up.map((other) => other.x1), ...pending.down.map((other) => other.x1));
+    if (el.x0 - reach > 1.1 * size) return null;
+    (level < 0 ? pending.up : pending.down).push(el);
+  }
+  return nodes;
+}
+
+const escaped = (c) => symbols[c] ?? (plain.test(c) ? c : null);
+// Letters printed together in one style: a function's name, a word, or
+// letters of a product. Returns the runs as [start, end, kind, text].
+function letterRuns(nodes, size) {
+  const runs = [];
+  let start = null;
+  const close = (end) => {
+    if (start == null) return;
+    const list = nodes.slice(start, end), text = list.map((node) => node.el.c).join(""), italic = list[0].el.italic;
+    let kind = null;
+    if ((!italic || /^(?:sin|cos|tan|sec|cot|cosec|log)$/.test(text)) && names.has(text)) kind = "name";
+    else if (italic && /^their\p{L}{0,2}$/u.test(text)) kind = "their";
+    else if (list.length > 1 && (italic ? italicWords : words).has(text.toLowerCase())) kind = "word";
+    else if (!italic && list.length > 1 && !list[0].el.bold) kind = /^\p{Lu}+$/u.test(text) && text.length <= 4 ? "label" : "word";
+    else if (!italic && list.length > 1 && list[0].el.bold) kind = "word";
+    if (kind) runs.push([start, end, kind, text]);
+    start = null;
+  };
+  nodes.forEach((node, index) => {
+    const el = node.el, letter = el && !el.atom && /^\p{L}$/u.test(el.c) && !/[\u0370-\u03ff]/u.test(el.c), before = nodes[index - 1];
+    const joined = start != null && letter && before.el.italic === el.italic && before.el.bold === el.bold && !before.up.length && !before.down.length &&
+      el.x0 - before.el.x1 < 0.14 * size && !el.gap;
+    if (!joined) close(index);
+    if (letter && start == null) start = index;
+  });
+  close(nodes.length);
+  return runs;
+}
+
+// Nodes as LaTeX. `runs` are the letter runs of these nodes; a word is set
+// as text.
+function render(nodes, size) {
+  const runs = letterRuns(nodes, size);
+  let out = "", count = 0;
+  for (let index = 0; index < nodes.length; index++) {
+    const node = nodes[index], el = node.el, run = runs.find(([start]) => start === index);
+    let body;
+    if (run) {
+      const [start, end, kind, text] = run, last = nodes[end - 1];
+      body = kind === "name" ? nameLatex(text) : kind === "their" ? "\\text{ their }" + text.slice(5) : kind === "label" ? "\\text{" + text + "}" : "\\text{ " + text + " }";
+      count += end - start;
+      index = end - 1;
+      const scripts = scriptLatex(last);
+      if (scripts == null) return null;
+      out += body + scripts.latex + (kind === "name" && scripts.latex ? " " : "");
+      count += scripts.count;
+      continue;
+    }
+    if (!el) body = "{}";
+    else if (el.atom) { body = el.latex; count += el.count; }
+    else {
+      const sum = el.limits;
+      body = escaped(el.c);
+      if (body == null) return null;
+      if (el.bold && /^\p{L}$/u.test(el.c) && !/[\u0370-\u03ff]/u.test(el.c)) body = "\\mathbf{" + el.c + "}";
+      if (el.over) body = "\\bar{" + body + "}";
+      count++;
+      if (sum) {
+        const [over, under] = sum.map((list) => (list.length ? math(list, [], []) : ""));
+        if (over == null || under == null) return null;
+        body = body.trim() + (under ? "_{" + under + "}" : "") + (over ? "^{" + over + "}" : "") + " ";
+        count += sum.flat().reduce((n, other) => n + (other.count ?? 1), 0);
+      }
+    }
+    const scripts = scriptLatex(node);
+    if (scripts == null) return null;
+    // A degree sign or a prime is already raised.
+    out += (scripts.latex && /^\^\{\\circ\}$|^'$/.test(body) ? "{}" : "") + (scripts.latex && el?.fraction && node.down.length && !node.up.length ? "\\left." + body + "\\right|" : scripts.latex && el?.atom && !el.tall && !el.root ? "{" + body + "}" : body) + scripts.latex;
+    count += scripts.count;
+  }
+  return { latex: out.replace(/ \}\\text\{ /g, " "), count };
+}
+function scriptLatex(node) {
+  let latex = "", count = 0;
+  for (const [mark, list] of [["_", node.down], ["^", node.up]]) {
+    if (!list.length) continue;
+    const inner = line(list), value = inner && render(inner, dominant(list));
+    if (!value) return null;
+    latex += mark + "{" + value.latex.trim() + "}";
+    count += value.count;
+  }
+  return { latex, count };
+}
+
+// A region as LaTeX, every element read once. Null otherwise.
+function math(els, bars, radicals) {
+  if (!els.length) return null;
+  const size = dominant(els), parts = structure(els, bars, radicals, size), nodes = parts && line(parts), value = nodes && render(nodes, size);
+  const total = els.reduce((n, el) => n + (el.count ?? 1), 0);
+  return value && value.count === total ? greekLatex(value.latex).replace(/\s+/g, " ").trim() : null;
+}
+
+// One band as runs of text and LaTeX. Words printed upright are prose; what
+// stands between them is maths when it holds a relation, an operation, a
+// script, a variable or built structure, and text when it is only numbers
+// and punctuation.
+export function readBand(band, size) {
+  const parts = structure(band.els, band.bars, band.radicals, size), nodes = parts && line(parts);
+  if (!nodes) return null;
+  const runs = letterRuns(nodes, size), prose = new Set();
+  const reason = (node) => !node.el || node.el.atom || node.up.length || node.down.length || node.el.limits || node.el.over || reasons.test(node.el.c) ||
+    (/^\p{L}$/u.test(node.el.c) && (node.el.italic || /[\u0370-\u03ff]/u.test(node.el.c)));
+  const operand = (node) => !node.el || node.el.atom || /[\p{L}\p{N}]/u.test(node.el.c);
+  // A mark's code in bold ("M1 for") is the sentence's.
+  nodes.forEach((node, index) => {
+    const el = node.el, plainNode = (other) => other?.el && !other.el.atom && !other.el.italic && !other.up.length && !other.down.length;
+    if (!plainNode(node) || !el.bold || !/^[A-Z]$/.test(el.c) || plainNode(nodes[index - 1]) && /\p{L}/u.test(nodes[index - 1].el.c) && !nodes[index].el.gap) return;
+    let end = index + 1;
+    while (plainNode(nodes[end]) && /^\d$/.test(nodes[end].el.c) && !nodes[end].el.gap) end++;
+    if (end > index + 1) for (let k = index; k < end; k++) prose.add(k);
+  });
+  for (const [start, end, kind] of runs) {
+    if (kind === "name") continue;
+    // A short name in capitals beside maths is part of it (OA = 2x cos θ).
+    const before = nodes[start - 1], after = nodes[end];
+    const beside = (node) => node && (node.el?.atom || (node.el && reasons.test(node.el.c)));
+    if (kind === "label" && (beside(before) || beside(after) || nodes[end - 1].up.length || nodes[end - 1].down.length)) continue;
+    // "their" qualifies the value after it, and stays with it.
+    if (kind === "their" && after && !runs.some(([first, , other]) => first === end && other !== "name" && other !== "their")) continue;
+    // A word with a script is a unit with its power (cm²): maths.
+    if (nodes[end - 1].up.length || nodes[end - 1].down.length) continue;
+    for (let index = start; index < end; index++) prose.add(index);
+  }
+  const before = new Map();
+  nodes.forEach((node, index) => before.set(node, nodes[index - 1]));
+  const rightOf = (node) => Math.max(node.el?.x1 ?? node.x ?? -Infinity, ...node.up.map((el) => el.x1), ...node.down.map((el) => el.x1));
+  const gapOf = (node) => Boolean(node.el?.gap) || (before.get(node) != null && (node.el?.x0 ?? node.x) - rightOf(before.get(node)) > 0.14 * size), text = (list) => list.map((node, index) => (index && gapOf(node) ? " " : "") + node.el.c).join("");
+  // "e.g." and "i.e." are words.
+  for (let index = 0; index + 3 < nodes.length; index++) {
+    const four = nodes.slice(index, index + 4);
+    if (four.every((node) => node.el && !node.el.atom && !node.up.length && !node.down.length && !node.el.italic) && /^(?:e\.g\.|i\.e\.)$/.test(four.map((node) => node.el.c).join("")))
+      for (let k = 0; k < 4; k++) prose.add(index + k);
+  }
+  // A hyphen against a word is the word's, with the letter before it ("x-coordinate").
+  nodes.forEach((node, index) => {
+    if (node.el?.c !== "-" || node.el.atom || !prose.has(index + 1) || gapOf(nodes[index + 1])) return;
+    prose.add(index);
+    const letter = nodes[index - 1];
+    if (letter?.el && !letter.el.atom && /^\p{L}$/u.test(letter.el.c) && !letter.up.length && !letter.down.length && !prose.has(index - 2)) prose.add(index - 1);
+  });
+  // Segments: prose words, and what stands between them.
+  const segments = [];
+  nodes.forEach((node, index) => {
+    const kind = prose.has(index) ? "prose" : "other", last = segments.at(-1);
+    if (last && last.kind === kind) last.nodes.push(node);
+    else segments.push({ kind, nodes: [node] });
+  });
+  const pieces = [];
+  let count = 0;
+  const push = (piece, gap) => {
+    const last = pieces.at(-1);
+    if (piece.text != null && last?.text != null) last.text += (gap ? " " : "") + piece.text;
+    else {
+      // Text and maths stand apart, but for a bracket or a stop against the maths.
+      if (last?.latex != null && piece.latex != null) pieces.push({ text: " " });
+      else if (last?.text != null && (gap || !/[(\[]$/.test(last.text))) last.text = last.text.replace(/ ?$/, " ");
+      else if (last?.latex != null && (gap || !/^[)\],.;:]/.test(piece.text))) piece.text = " " + piece.text;
+      pieces.push(piece);
+    }
+  };
+  for (const segment of segments) {
+    if (segment.kind === "prose") { push({ text: text(segment.nodes) }, gapOf(segment.nodes[0])); count += segment.nodes.length; continue; }
+    // Punctuation and brackets around the maths that belong to the sentence.
+    let list = segment.nodes, lead = [], tail = [];
+    const mathy = list.some(reason) && list.some(operand);
+    if (!mathy) {
+      if (list.some((node) => !node.el || node.el.atom)) return null;
+      push({ text: text(list) }, gapOf(list[0]));
+      count += list.length;
+      continue;
+    }
+    // Brackets with no partner in the maths: at its ends they are the
+    // sentence's, and where one closes words begun in the sentence
+    // ("[Area APB =] ½…") the sentence runs up to it.
+    const bare = (node) => node.el && !node.el.atom && !node.el.limits;
+    const unmatched = (nodesList) => {
+      const stack = [], lone = new Set();
+      nodesList.forEach((node, index) => {
+        if (!node.el || node.el.atom) return;
+        const opens = "([{".indexOf(node.el.c), closes = ")]}".indexOf(node.el.c);
+        if (opens >= 0 && node.el.c.length === 1) stack.push([opens, index]);
+        else if (closes >= 0 && node.el.c.length === 1) {
+          if (stack.length && stack.at(-1)[0] === closes) stack.pop();
+          else lone.add(index);
+        }
+      });
+      for (const [, index] of stack) lone.add(index);
+      return lone;
+    };
+    const simple = (node) => bare(node) && !node.up.length && !node.down.length;
+    for (let again = true; again && list.length > 1;) {
+      again = false;
+      const lone = unmatched(list), last = list.length - 1;
+      if (simple(list[last]) && (/^[.,;:]$/.test(list[last].el.c) || lone.has(last))) { tail.unshift(list[last]); list = list.slice(0, -1); again = true; continue; }
+      if (simple(list[0]) && (/^[.,;:]$/.test(list[0].el.c) || lone.has(0))) { lead.push(list[0]); list = list.slice(1); again = true; continue; }
+      const closer = [...lone].find((index) => ")]}".includes(list[index].el.c) && list.slice(0, index + 1).every(simple));
+      if (closer != null) { lead.push(...list.slice(0, closer + 1)); list = list.slice(closer + 1); again = true; continue; }
+      const opener = [...lone].reverse().find((index) => "([{".includes(list[index].el.c) && list.slice(index).every(simple));
+      if (opener != null) { tail.unshift(...list.slice(opener)); list = list.slice(0, opener); again = true; }
+    }
+    if (!(list.some(reason) && list.some(operand))) {
+      if (list.some((node) => !simple(node))) return null;
+      push({ text: text([...lead, ...list, ...tail]) }, gapOf(lead[0] ?? list[0]));
+      count += lead.length + list.length + tail.length;
+      continue;
+    }
+    if (lead.length) { push({ text: text(lead) }, gapOf(lead[0])); count += lead.length; }
+    // Two statements set well apart ("x = 0.25    d²y/dx² = 256") are read apart.
+    const parts = [[]];
+    const sign = (node) => node.el && !node.el.atom && reasons.test(node.el.c);
+    const comma = (node) => node.el && !node.el.atom && /^[,;]$/.test(node.el.c);
+    let depth = 0;
+    list.forEach((node, index) => {
+      const wide = index && !depth && (node.el?.x0 ?? node.x) - rightOf(list[index - 1]) > 0.4 * size && !sign(node) && !sign(list[index - 1]) && !comma(node) && !comma(list[index - 1]);
+      if (wide) parts.push([]);
+      parts.at(-1).push(node);
+      if (node.el && !node.el.atom) depth += "([{".includes(node.el.c) ? 1 : ")]}".includes(node.el.c) ? -1 : 0;
+    });
+    const relation = (node) => node.el && (node.el.atom ? node.el.tall && /[=<>]|\\(?:le|ge|neq|approx|equiv)/.test(node.el.latex) : /^[=<>≤≥⩽⩾≠≈≡]$/u.test(node.el.c));
+    const apart = parts.every((part) => part.some(relation) && part.some(operand)) ? parts : [list];
+    for (const part of apart) {
+      const value = render(part, size);
+      if (!value) return null;
+      count += value.count;
+      push({ latex: greekLatex(value.latex).replace(/\s+/g, " ").trim() }, gapOf(part[0]));
+    }
+    if (tail.length) { push({ text: text(tail) }, gapOf(tail[0])); count += tail.length; }
+  }
+  if (count !== band.els.length) return null;
+  return pieces;
+}
+
+// A radical sign drawn as a path: hook, steep rise and overbar, in reading
+// coordinates. Returns { left, start, end, top, bottom } or null.
+// The level rules one path draws, each stroke apart (two fraction bars may
+// be one path), as [x0, y0, x1, y1] in reading coordinates.
+export function drawnRules(path) {
+  const box = path.visibleBox ?? path.bbox;
+  if (!box || box[3] - box[1] > 1.5 || box[2] - box[0] <= 2) return [];
+  if (!path.segments?.length || path.segments.some(([op]) => !"MLZ".includes(op)) || path.segments.filter(([op]) => op === "M").length < 2) return [box];
+  const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0], parts = [];
+  for (const [op, x, y] of path.segments) {
+    if (op === "Z") continue;
+    if (op === "M") parts.push([]);
+    parts.at(-1).push([a * x + c * y + e, b * x + d * y + f]);
+  }
+  const boxes = parts.filter((points) => points.length > 1).map((points) => [Math.min(...points.map(([px]) => px)), Math.min(...points.map(([, py]) => py)),
+    Math.max(...points.map(([px]) => px)), Math.max(...points.map(([, py]) => py))]);
+  // Strokes that leave the path's box are not in reading coordinates as read here: keep the box.
+  return boxes.length && boxes.every((part) => part[0] >= box[0] - 1 && part[2] <= box[2] + 1 && part[1] >= box[1] - 1 && part[3] <= box[3] + 1) ? boxes.filter((part) => part[2] - part[0] > 2) : [box];
+}
+
+export function drawnRadical(path) {
+  if (!path.segments?.length || path.segments.some(([op]) => !"MLZ".includes(op)) || path.segments.filter(([op]) => op === "M").length !== 1) return null;
+  const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0],
+    points = path.segments.filter(([op]) => op !== "Z").map(([, x, y]) => [a * x + c * y + e, b * x + d * y + f]);
+  if (points.length < 4 || points.length > 16) return null;
+  const xs = points.map(([x]) => x), ys = points.map(([, y]) => y),
+    [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], height = y1 - y0, band = Math.max(1.2, height * 0.12);
+  if (height < 4 || x1 - x0 < height * 0.5) return null;
+  const right = points.filter(([x]) => x >= x1 - 0.05);
+  if (right.length > 2 || right.some(([, y]) => y > y0 + band)) return null;
+  const start = Math.min(...points.filter(([, y]) => y <= y0 + band).map(([x]) => x)), foot = points.reduce((p, q) => (q[1] > p[1] ? q : p));
+  if (!(foot[0] < start && x1 - start >= 2 && height >= 1.5 * (start - foot[0]))) return null;
+  if (points.some(([x, y]) => x < foot[0] - 0.5 && y < y0 + height * 0.3)) return null;
+  // Nothing but the hook, the rise and the bar: every point is left of the
+  // bar's start or on the bar.
+  if (points.some(([x, y]) => x > start + 0.6 && y > y0 + band)) return null;
+  return { left: x0, start, end: x1, top: y0, bottom: y1 };
+}

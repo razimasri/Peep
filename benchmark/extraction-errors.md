@@ -9971,3 +9971,43 @@ Only explicit human review approves a snapshot.
   elements throughout", 9709 s23 8(d)) joins the first point's answer. A
   diagram cell beside two marks gives its labels to the first.
 
+
+### Mark scheme cells with built maths still stacked: tall brackets with fractions inside, nested fractions, roots, integrals with limits (scheme_notation 3)
+
+- **Status:** fourth step, awaiting review (branch `night-scheme1`). Rendered
+  and compared by Claude on 2026-12-24.
+- **Category and first failing stage:** mark schemes; notation. Steps 1 and 2
+  read a cell row by row and through the question-paper display reader; a
+  formula whose pieces stand on several rows (a fraction inside tall brackets,
+  a root over a fraction, an integral with limits, a power set as a small
+  bracketed fraction) stayed as stacked plain rows wherever those readers
+  declined.
+- **Example found (PDF pages 1-based):** Cambridge 0580 s23 Paper 42 scheme
+  9(a)(ii), p10: "⎛ x y16 8 ⎞⎣2⎦" rows for (x¹⁶y⁸/16)^[3/2]; 0606 s23 Paper 22
+  scheme 7(a), p10; 9231 s23 Paper 12 scheme 3(c), p8; 9709 s23 Paper 12
+  scheme 9(b), p17.
+- **Fix:** `scheme-blocks.js` (new, part of `scheme_notation`): a cell is cut
+  into bands of print; a band with a fraction bar, drawn root, bracket pieces
+  or a sum or integral sign is read whole from glyphs, drawn rules and drawn
+  radicals, and counted glyph for glyph, else it keeps its earlier reading.
+  Words printed upright, the scheme's words and mark codes stay text; two
+  relations set apart are two runs; a fraction with a subscript is an
+  evaluation (`\left.…\right|_{x=…}`). `scheme_notation` 3.
+- **Checked:** 18 schemes (six June 2023 and twelve further) run, exit 0;
+  every run's LaTeX is brace-balanced and the digits of each cell agree with
+  its plain text (1,972 cells, 0 differ); the old fields of every entry are
+  unchanged. Bands of built maths read: 0580/42 62 of 63, 0606/22 75 of 80,
+  9231/12 45 of 50, 9709/12 70 of 71; twelve further schemes 334 of 354.
+  Rendered and compared: 0580/42 15 cells, 0606/22 16, 9231/12 14, 9709/12
+  18; all agree with the print after the fixes made on the way (a raised
+  bracketed power, a root of a fraction set as a subscript, "M1 for" inside a
+  formula, italic "sin"). Question papers: run sch-c4 against int-80, no paper
+  changed; golden 627/627.
+- **Remaining:** bands not read stay stacked: determinants between drawn
+  strokes ("|i j k| …"), a bracket with limits ("[tan⁻¹θ]₀^π"), a sum with
+  long limits beside tall brackets, two printed lines in one band, a letter
+  with a hat, vectors with a drawn arrow, a font that maps two glyphs to one
+  character (0580/42 3(b)(ii)). Plain rows outside a band can still lose a
+  power ("A = 106" for 10⁶, 0606/22 5(b); "2x2 = 282 – 202", 0580/42 10(a)).
+  "When t = k s = …" (0606/22 9) is read as one relation where the gap is
+  narrow.

@@ -1377,7 +1377,14 @@ export const components = Object.freeze({
   // pieces are composed into their row. Scheme words ("oe", "their", "isw")
   // come out of formulas as text; a cell that cannot be composed keeps the
   // version 1 reading. A unit product after a quantity stays whole ("N s").
-  scheme_notation: { version: 2, dependencies: ["scheme_layout", "written_notation"] },
+  // 3: a band of built maths is read from its glyphs (scheme-blocks.js): a
+  // cell is cut into bands of print, and a band with a fraction bar, a drawn
+  // root, brackets in pieces or a sum or integral sign is set as a whole
+  // (nested fractions, roots, tall brackets, matrices, limits, scripts, a
+  // raised bracketed power, "dy/dx |x=…"), its upright words and the scheme's
+  // own ("their", "oe", "M1 for") kept as text. Other bands keep their
+  // reading; a band that cannot be read whole stays as it was.
+  scheme_notation: { version: 3, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
