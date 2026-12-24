@@ -2,6 +2,7 @@
 // The underline is part of the text's meaning, not artwork: the covered
 // characters are marked `underline` and the rule leaves evidence.paths, so no
 // figure captures it.
+import { isItalic } from "./text-styles.js";
 
 // The horizontal segments of a path, in page space, or null when any part of
 // it is not a horizontal rule. A thin filled bar counts as one segment.
@@ -43,6 +44,22 @@ function denominator(rule, chars, over) {
     char.bbox[2] > rule.x0 - 0.5 * em && char.bbox[0] < rule.x1 + 0.5 * em);
 }
 
+// A mean's bar over a letter of the next line (X̄ set under the middle of a
+// word): the rule covers only part of a word, and one italic letter stands
+// under it, the rule 0.45–1.05 em above its baseline, 0.3–1.1 em wide and
+// within a quarter em of its sides (written-math.js meanBars reads it).
+function meanBar(rule, chars, covered, raw) {
+  const at = chars.indexOf(covered[0]), end = chars.indexOf(covered.at(-1));
+  const letter = (char) => char && /\p{L}/u.test(char.c);
+  if (!letter(chars[at - 1]) && !letter(chars[end + 1])) return false;
+  return Object.values(raw).some((line) => line.some((char) => {
+    const middle = (char.bbox[0] + char.bbox[2]) / 2, em = char.size, rise = (char.origin[1] - rule.y) / em,
+      width = rule.x1 - rule.x0;
+    return /^\p{L}$/u.test(char.c) && isItalic(char) && middle > rule.x0 && middle < rule.x1 && rise >= 0.45 && rise <= 1.05 &&
+      width >= 0.3 * em && width <= 1.1 * em && rule.x0 >= char.bbox[0] - 0.25 * em && rule.x1 <= char.bbox[2] + 0.25 * em;
+  }));
+}
+
 // The characters a rule underlines: ink whose centre lies over the rule, the
 // rule starting and ending with that run, just below its baseline. A line set
 // under the rule within its ends makes it a fraction bar, not an underline.
@@ -65,7 +82,7 @@ function underlined(rule, raw) {
       Math.abs(rule.x0 - first) <= size * 0.5 && Math.abs(rule.x1 - last) <= size * 0.5 &&
       covered.every((char) => char.bbox[1] < rule.y)
     )
-      return covered;
+      return meanBar(rule, chars, covered, raw) ? null : covered;
   }
   return null;
 }
