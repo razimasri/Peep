@@ -235,7 +235,7 @@ look. Paper (the default) is the printed look: figure pictures, and each table a
 its printed region drawn from the original's page by PDF.js (`page-picture.js`;
 the rebuilt table stands in if the page cannot be drawn), drawn again at a higher
 resolution when zoom or a denser screen outgrows it, so it stays sharp. Native rebuilds tables
-and draws complete charts, flow graphs, electrical circuits, logic circuits, Venn diagrams, probability trees and displayed formulae from their native objects; any other
+and draws complete charts, flow graphs, electrical circuits, logic circuits, Venn diagrams, probability trees, displayed formulae, electron diagrams and pedigrees from their native objects; any other
 figure, including a partial chart, keeps its picture with a muted "Not read yet"
 note and never has read marks drawn over it. In Native, a
 sheet select beside them chooses Paper style, Large print or High contrast
@@ -260,6 +260,10 @@ In a complete probability tree (`native/live-tree.js`) a selected outcome marks 
 start and reads the probabilities on it, multiplied only when all are printed.
 In a complete displayed formula (`native/live-molecule.js`) a selected atom marks its bonds and
 says what they join; **Show formula** counts the atoms drawn.
+In a complete electron diagram (`native/live-electrons.js`) a selected atom marks its electrons and
+counts those drawn on each shell and shared, right or wrong.
+In a complete pedigree (`native/live-pedigree.js`) a selected person marks their parents, partner and
+children, and is described in the words of the printed key.
 
 When a question has more than one reading, the **Peep / LLM / Human** switch
 chooses between them. It opens the LLM reading first, then Peep's. Human is a
@@ -631,7 +635,7 @@ person to compare Paper and Native (proof bank, `roadmap/native.md` N1).
 **Charts to judge** lists complete chart readings on each question's shown
 revision with no standing check or open flag, Cambridge IGCSE and IB DP first,
 newest first, translations left out; **Diagrams to judge** lists complete
-circuit, logic gate, Venn diagram, probability tree and displayed formula readings the same way; then **Flagged** and **Checked**.
+circuit, logic gate, Venn diagram, probability tree, displayed formula, electron diagram and pedigree readings the same way; then **Flagged** and **Checked**.
 Selecting one opens it in the Questions preview; check or flag it in the
 debugger. The list is read from the library (`reviewQueue` in
 `library-worker.js`) each time the workspace opens.

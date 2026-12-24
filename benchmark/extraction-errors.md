@@ -2531,6 +2531,25 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Change:** `bondedAtoms` in `webui/whiskers/written-artwork.js`; written_artwork 19 → 20.
 - **Not verified:** a browser; the PDF.js adapter.
 
+### Dot-and-cross options cut into two overlapping figures
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** figure capture; `mcq_layout`.
+- **Source:** Cambridge 0654_w25_qp_21, PDF page 6, SHA-256
+  58b664042d49a3653851f05ae7e363afcf1fbb31ba606adebcd75d13d624f027.
+- **Symptom:** each option ("O C O" with its electrons) was two figures sharing the C.
+- **Expected:** one figure for each option, with three letters.
+- **Cause:** crosses of several atoms are one path, so its box is no small mark, and the
+  crosses are slightly over a third of the letters' height; `markedDiagrams` saw only
+  half of the drawing.
+- **General rule:** a path made only of short strokes that cross in pairs is looked at
+  cross by cross, and a mark may be two fifths of the text height.
+- **Must not change:** a displayed formula whose bonds share one path (0971_y18_qp_2 p17):
+  its strokes do not cross.
+- **Scope checked:** 76 multiple-choice papers; no figure of the other 75 changed.
+- **Change:** `markedDiagrams` in `webui/whiskers/mcq-layout.js`; mcq_layout 37 → 38.
+- **Not verified:** a browser; the PDF.js adapter.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,

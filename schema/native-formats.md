@@ -171,7 +171,7 @@ AI or a person can often produce a hard format earlier.
 | 14 | Sheet music: staves, notes, rhythms, keys, chord symbols | high for music papers (transposition, rhythm and harmony remixing, playback) | hard from vectors; music-font glyphs (SMuFL code points) help where the fonts are embedded | AI or human; keep picture |
 | 15 | Recognised standard diagrams (heart, digestive system, cells, eye, flower, apparatus) with house versions | very high (remixing and sharing without the publisher's drawings; a browsable catalogue) | medium: label vocabulary, question wording and figure shape identify most | Peep from labels, AI or human otherwise |
 | 16 | Native structure for common question task forms (matching, labelling a diagram, gap filling, ordering, sorting, choosing in place, completing a structure) | medium (the task stays the same when the content is remixed) | low to medium: the layouts are regular, the response model is what needs designing | Peep; low priority (owner, 2026-12-21) |
-| 17 | Dot-and-cross (Lewis) and electron-shell diagrams (`electron_diagram`, §5.2) | high for chemistry multiple choice (the wrong options are wrong electron counts, so a remixer can change the species or the error) | medium for the Lewis style (symbols are text, electrons are small repeated marks); hard for shells | Peep for the Lewis style once its marks are kept as one drawing; AI or human for shells. Priority not set (owner asked, 2026-12-21) |
+| 17 | Dot-and-cross (Lewis) and electron-shell diagrams (`electron_diagram`, §5.2) | high for chemistry multiple choice (the wrong options are wrong electron counts, so a remixer can change the species or the error) | medium for the Lewis style (symbols are text, electrons are small repeated marks); hard for shells | Peep for the Lewis style once its marks are kept as one drawing; AI or human for shells. Both styles read from Cambridge IGCSE papers since 2026-12-24 |
 
 ### 5.2 Formats in detail
 
@@ -279,6 +279,23 @@ SVG, since no library draws dot-and-cross; chemfig is only a print export.
 electrons are small repeated marks beside or between them, once those marks are
 kept as one drawing; shells are AI or human first. Until then the picture stays,
 whole, with its symbols.
+
+*As implemented (v1, `webui/whiskers/electrons.js`, component `electron_reading`,
+written and MCQ figures, 2026-12-24):* both styles, as Cambridge IGCSE science papers
+print them. `atoms` in reading order (`atom:n`, `symbol` as printed, also "Q" or "Cl₂"):
+in style `shells`, `shells` holds the marks on each drawn circle, innermost first, `[]`
+for an empty one, and `nucleus` says that a ring round the symbol was drawn as the
+nucleus; in style `lewis`, `lone` holds the marks beside the symbol by side. `brackets`
+and `charge` ("+", "2-") stand on the first atom of an ion. `bonds` (`bond:n`) are
+overlapping outer shells, or neighbouring symbols with marks between them; `shared` is
+empty where the student fills it in. Marks: `dot`, `cross` and `circle`; no triangles
+yet. Links: `atom`, `charge`, `response` (a blank charge) and `label` (the name under an
+atom). `layout`: page, box, `atoms` (symbol box, centre, shell radii), `marks` (place,
+size, and the atom, shell or bond each is `on`), `brackets` and `spaces`. `partial` with
+reasons `unread_mark`, `unlinked_label` or `picture`. The validator (outer-shell totals,
+formula, SMILES) is not built. Native draws it with `webui/native/electrons.js`; Live
+(`webui/native/live-electrons.js`) counts a chosen atom's electrons as drawn, without
+saying whether they are right.
 
 **Graphs and charts: chart description.** *Wanted; native graphs are the goal*
 (§8.3). Format `chart`, version 1:
@@ -1047,7 +1064,21 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   meaning. When it is not printed and the question says "measure", the figure is
   `measurable` and the Paper picture is authoritative.
 - **Pedigrees:** format `pedigree`; individuals (sex, affected), matings and
-  generations.
+  generations. *As implemented (v1, `webui/whiskers/pedigree.js`, component
+  `pedigree_reading`, written and MCQ figures, 2026-12-24):* squares and circles joined
+  by straight lines, as Cambridge IGCSE and IB Biology print them. `individuals`
+  (`person:n` by row, then left to right; `shape` `square` or `circle`, `shaded`,
+  `generation` = the printed row, and `meaning` in the key's own words), `unions`
+  (`union:n`, `parents`, `children`; no parents where brothers and sisters are drawn
+  without them) and `key` (`shape`, `shaded`, `meaning`). A square is not called male,
+  nor a shaded symbol affected, unless the key says so; the key may stand outside the
+  figure, on the same page. Links: `label` (a number, name or letter at a person),
+  `generation`, `key` and `response`. `layout`: page, box, `individuals`, `unions`
+  (lines), `key`, `strokes` and `key_strokes` (hatching) and `frames` (a box round the
+  key). `partial` with reasons `unread_line`, `unread_symbol` (half shaded, for one),
+  `loose_symbol`, `unread_key`, `unlinked_label` or `picture`. Twins are not read.
+  Native: `webui/native/pedigree.js`; Live (`webui/native/live-pedigree.js`) marks a
+  chosen person's parents, partner and children.
 - **Micrographs, photographs and maps:** stay raster. A scale bar is a link with
   role `scale` and a quantity, so magnification questions work.
 - **Dot-and-cross and shell diagrams:** format `electron_diagram`, described
@@ -1187,7 +1218,9 @@ part of one, registered in `versions.js`. Suggested mapping:
 | `netlist.logic`, written and MCQ | `logic_reading` (depends on `figure_capture`; tried before `circuit_reading` where no chart and no flow graph was read) |
 | `venn`, written and MCQ | `venn_reading` (depends on `figure_capture`; tried before `logic_reading`) |
 | `tree`, written and MCQ | `tree_reading` (depends on `figure_capture`; tried before `venn_reading`) |
-| `molecule`, written and MCQ | `molecule_reading` (depends on `figure_capture`; tried after `venn_reading`) |
+| `molecule`, written and MCQ | `molecule_reading` (depends on `figure_capture`; tried after `electron_reading`) |
+| `electron_diagram`, written and MCQ | `electron_reading` (depends on `figure_capture`; tried after `venn_reading`) |
+| `pedigree`, written and MCQ | `pedigree_reading` (depends on `figure_capture`; tried after `tree_reading`) |
 
 Adding a component to a pipeline changes `componentSnapshot`, so every run
 becomes non-current and maintenance re-extracts the library in the background,
@@ -1359,8 +1392,11 @@ native output, so the two must coexist.
   circuit (`webui/native/logic.js`; classes `native-logic`, `wire`, `gate`,
   `junction`, `frame`), and a `complete` Venn diagram (`webui/native/venn.js`;
   classes `native-venn`, `outline`, `shaded`, `space`) and probability tree
-  (`webui/native/tree.js`; classes `native-tree`, `branch`, `space`) and displayed
-  formula (`webui/native/molecule.js`; classes `native-molecule`, `bond`, `bracket`). The renderers take their look from the paper sheet (D6, below).
+  (`webui/native/tree.js`; classes `native-tree`, `branch`, `space`), displayed
+  formula (`webui/native/molecule.js`; classes `native-molecule`, `bond`, `bracket`),
+  electron diagram (`webui/native/electrons.js`; classes `native-electrons`, `shell`,
+  `dot`, `cross`, `ring`, `bracket`, `space`) and pedigree (`webui/native/pedigree.js`;
+  classes `native-pedigree`, `symbol`, `shaded`, `line`). The renderers take their look from the paper sheet (D6, below).
 - **Live (D11 level 3, 2026-12-22).** A third position, Paper | Native |
   Live, offered only on a question with a chart Live can build (any chart
   Native draws, except number lines and `measurable` charts) and remembered
