@@ -407,6 +407,7 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
       const results = await Promise.all(
         readers.map((reader) => reader.identify(gid, font, assignments, { outlineOnly })),
       );
+      if (process.env.FPDBG) console.error("FP", font, gid, JSON.stringify(results.map((r) => [r.text, r.fingerprint])));
       if (outlineOnly && !results.some((result) => result.text)) continue;
       let texts = new Set(results.map((result) => result.text));
       // Same-named subsets that number their glyphs differently (one holds

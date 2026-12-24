@@ -45,6 +45,7 @@ export default Object.freeze({
   "5cd7806d82d1e77bd372e7a249b13b02549061857b8ace94fedec7aedee84abc": "\u03a0", // Π MMGreekItalic "P": 9231_s20_qp_13 p14
   "03f0dfcd38c1268a684f80f7f5cd6e5978beeb3a821cea68170bc6bdc6a59641": "\u03a0", // Π MMGreekItalic "P": 9231_s24_qp_23 p16 (AllAndNone: 9231_w24_qp_13)
   "c9966651258cd9f77d9d75918a555d71c5422ffeacb56c83bb3e5bcaae5c6004": "\u03c6", // φ MMGreekItalic "z": 9231_s24_qp_23 p11 (AllAndNone: 9231_w24_qp_12)
+  "b348b4c742c6cbe4a8a92218e5ddaa1cff02bd95bedcbb9b42ee281bda6d6826": "\u03c9", // ω MMGreekItalic "~": 9231_s22_qp_32 p8 (rendered and compared by Claude on 2026-12-24; awaiting the owner's confirmation)
   "965c542d41d011048213d5bac8ca765248e7fb6620d240332342eec70d3652bb": "\u03c0", // π MMGreek "r": 9231_s20_qp_13 p8
   "1457c851e7f3db921943551dd1888b3b35113ad2467e2b3c11cbbe71a69609e7": "\u03c0", // π MMGreek "r": 9231_s24_qp_13 p14 (AllAndNone: 9231_w24_qp_13)
   "4ded2d4174b2a972dd3535316ea3f8a5b0f71f7b9d648b732b062f4648a94de4": "\u2248", // ≈ MMRelation ".": 9231_s24_qp_23 p11
