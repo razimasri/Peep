@@ -10568,3 +10568,75 @@ Only explicit human review approves a snapshot.
     papers fail as before.
   - Dev, 40 of 320 papers change (17 of the 80 unseen). Fragments inside
     another line's band: 245 to 214.
+
+### A script's own script, an integrand in a font that names no italic, cases after "= {", brackets with their font's box, factorials (written_layout 88)
+
+- **Status:** fixed, awaiting review (branch `night-r9b`).
+- **Component:** written_layout (written-display.js withScripts,
+  expression, algebraAt, cases, glyphPiece, displayRows).
+- **Examples:** 9231 w20 Paper 21 p2 (and Paper 23) "∫" / "$\mathrm{e}^{-x^{2}}$ d$x$"
+  in pieces with its limits loose; 9709 w24 Paper 21 p5 "∫" /
+  "$(f(x)+\sin x)$dx." (also 9709 s19 Paper 22 p5, s22 Paper 13 p16, m23
+  Paper 32 p19, w22 Paper 32 p17, w23 Papers 21/23 p9, 0606 w24 Paper 21
+  p4); 9231 s21 Paper 42 p6, 9709 s25 Paper 62 p10 and Paper 63 p7, a
+  function by cases in pieces; 0606 w19 Paper 12 p9, silently
+  "$1+\mathrm{e}^{x^{2}}(x+5)$" with "(" and ")" as blocks of their own;
+  0606 s22 Paper 21 p7 "${}^{n}C_{3}$ +" / "$C_{2}=…$" with an "n" loose;
+  9231 w13 Paper 12 p2 (corpus), a figure cut from the formula at "(n − 3)!";
+  9702 s22 Paper 33 p4 "d ²".
+- **Cause:** a script smaller again than the script it follows stood more
+  than 0.7 em over the row and was refused; a raised letter after "+" was
+  taken as the sign's script; a merged font flags no italic, so "x)dx" was
+  a word and the integral had no differential; the brace of "= {" shared
+  its line with the relation, which was looked for only in other lines; a
+  bracket whose glyph box is its font's (2.7 em) was taken for a stack's;
+  "!" was no character of an expression; a small space before a script
+  was written as a word space.
+- **Rule:** see the versions.js comment for written_layout 88. A round
+  pair around two rows stays a one-column matrix unless it stands right
+  before the italic letter it multiplies or in a row of factorials: a
+  column vector is laid out the same way.
+- **Now:** "$\int_{0}^{\frac{1}{5}}\mathrm{e}^{-x^{2}}\,dx$";
+  "$\int_{0}^{\frac{1}{2}\pi}(f(x)+\sin x)\,dx$";
+  "$F(x)=\begin{cases}0 & x<0, \\ \frac{1}{81}x^{2} & 0\leqslant x\leqslant 9, \\ 1 & x>9.\end{cases}$";
+  "$y=(1+\mathrm{e}^{x^{2}})(x+5)$"; "${}^{n}C_{3}+{}^{n}C_{2}=\frac{1}{6}(n^{3}-n)$";
+  "$\frac{d^{n}y}{dx^{n}}=(-1)^{n-1}\frac{2(n-3)!}{(1+x)^{n-2}}.$".
+- **Open:** a case fraction with a letter inside an exponent
+  ($a^{\frac{n}{2}-4}$, 0606 m24 Paper 22 p14); a fraction over a fraction
+  in tall brackets (0606 s23 Paper 11 p11); tall brackets of an extension
+  font whose box is not their ink (9709 m23 Paper 32 p7, "(0, 3 − 1/e⁴)");
+  a script set at 88% of the text's size (0580 w21 Paper 12 p7, $7^{y}$);
+  ")ⁿ(" read by the written-script pass as a span of its own (0606 s22
+  Paper 21 p5 (ii)); an exponent that is a whole bracketed expression,
+  reported from a private check, has no example in the three sets.
+
+### A loose letter power on a closing bracket; a stacked exponent on a short run (written_notation 71)
+
+- **Status:** fixed, awaiting review (branch `night-r9b`).
+- **Component:** written_notation (written-math.js looseFragments).
+- **Examples:** 0606 s22 Paper 21 p5 "$n$" / "… the expansion of $(1+4x)$ .";
+  9231 w23 Paper 12 p7 (corpus) and 9231 w25 Papers 11/13 p9, "The sum
+  $(3\alpha+1)$" / "+ (3β + 1)" with each "n" a block; 0606 s21 Paper 21
+  p7 "$y$ = e" / "2" / "+ x cos 2x, where …"; 0606 m22 Paper 12 p13.
+- **Cause:** a letter script was placed only on a letter or number, not
+  on a closing bracket; a stacked exponent was offered only to long rows,
+  and a row that took a piece went on only with a run within 0.1 em of
+  its baseline.
+- **Rule:** see the versions.js comment for written_notation 71. No words,
+  commas or colons inside the bracket.
+- **Now:** "$(1+4x)^{n}$"; "The sum $(3\alpha+1)^{n}$ + $(3\beta+1)^{n}$ +
+  $(3\gamma+1)^{n}$ is denoted by $S_{n}$."; "$y=\mathrm{e}^{\frac{x}{2}}+x\cos 2x$,
+  where $x$ is in radians."; "$x^{\frac{1}{2}}$".
+
+### Round of 2026-12-25 (branch `night-r9b`): runs for the two entries above
+
+- **Checked:** a sample of each cause against its rendered page. Runs
+  r9b-3 / held-r9b-3 / dev-r9b-3 against int-9a / held-int9a / dev-r9a-7
+  (main 53cded6); every changed line read.
+  - Corpus, 2 of 77 papers change, for the better. Golden: 627/627.
+  - Held-out, 1 of 48 papers changes, for the better (9231 w12 Paper 12
+    p2, "$I_{n}=\frac{n!}{2^{n+1}}$"). The three French IB papers fail as
+    before.
+  - Dev, 27 of 320 papers change (8 of the 80 unseen), none for the
+    worse. Fragments inside another line's band: 214 to 177.
+  - Second opinion on the 8 changed unseen papers: 21 flags to 14, none new.
