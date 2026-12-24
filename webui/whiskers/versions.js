@@ -1629,7 +1629,20 @@ export const validators = Object.freeze({
   mhchem: { version: 1 },
   quantity: { version: 1 },
 });
+// Checks made on a finished extraction, outside the extraction graph: no
+// semantic component depends on one, versions() does not list them, and adding
+// or bumping one never invalidates or re-runs extraction. A check's result
+// records its own snapshot (componentSnapshot of its pipeline) beside the run
+// it read.
+// maths_second_opinion (second-opinion.js, latex-compare.js, formula-reader.js):
+// formulas of three or more tokens and formula pieces left as tiny blocks, read
+// again from the page picture and compared with the extracted notation.
+export const checks = Object.freeze({
+  maths_second_opinion: { version: 1, dependencies: ["mcq_notation", "written_notation"] },
+});
+const registry = { ...components, ...checks };
 const pipelines = {
+  second_opinion: ["maths_second_opinion"],
   mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading"],
   written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
@@ -1654,7 +1667,7 @@ export function componentSnapshot(pipeline) {
     if (visiting.has(name))
       throw new Error("Cyclic component dependency: " + name);
     if (snapshot[name]) return;
-    const component = components[name];
+    const component = registry[name];
     if (
       !component ||
       !Number.isSafeInteger(component.version) ||
@@ -1669,7 +1682,7 @@ export function componentSnapshot(pipeline) {
       inputs: Object.fromEntries(
         component.dependencies.map((dependency) => [
           dependency,
-          components[dependency].version,
+          registry[dependency].version,
         ]),
       ),
     };

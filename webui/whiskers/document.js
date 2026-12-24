@@ -69,6 +69,13 @@ export function evidenceDocument(provider) {
       await page(number);
       return provider.capturePage(number, box, options);
     },
+    // A grey picture { width, height, data, box } of a page region.
+    async renderRegion(number, box, scale = 4) {
+      if (!provider.renderRegion)
+        throw new Error("This evidence provider does not draw page regions.");
+      if (pages.has(number)) await pages.get(number);
+      return provider.renderRegion(number, box, scale);
+    },
     release(number) {
       pages.delete(number);
       provider.release?.(number);

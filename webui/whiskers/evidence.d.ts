@@ -79,5 +79,11 @@ export interface EvidenceProvider<Page extends PageEvidence = PageEvidence> {
   ):
     | { media_type: string; bytes: Uint8Array; box: Box; unmatchedText?: number }
     | Promise<{ media_type: string; bytes: Uint8Array; box: Box; unmatchedText?: number }>;
+  /** A grey picture of a page region, `scale` pixels a point; box is the region drawn. */
+  renderRegion?(
+    number: number,
+    box: Box,
+    scale: number,
+  ): { width: number; height: number; data: Uint8Array; box: Box };
   close(): void | Promise<void>;
 }

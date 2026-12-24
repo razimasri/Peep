@@ -26,3 +26,7 @@
 __pycache__/
 *.py[cod]
 desktop.ini
+
+# Reader model weights for the maths second opinion (120 MB; see the README kept there)
+/webui/vendor/models/*
+!/webui/vendor/models/README.md

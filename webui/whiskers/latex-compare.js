@@ -1,0 +1,226 @@
+// LaTeX normaliser and similarity for comparing Whiskers' LaTeX with a second
+// reading of the same printed formula (second-opinion.js). Equivalent
+// spellings compare equal: spacing commands, \left/\right and size commands,
+// font wrappers (\mathrm, \text, \operatorname, \mathbf ...), redundant braces,
+// \dfrac/\tfrac, function names (\sin is "sin"), Unicode against commands
+// (θ, −, ×, ⩽, Ω, ⦵), mhchem \ce{} (H2O is H_2O; -> and <=> arrows), \pu{}
+// (s-1 is s^{-1}; 6.0E-3 is 6.0\times10^{-3}) and punctuation at either end.
+// Bold is ignored: the two readers disagree on it too often to compare.
+import { matchingBlocks } from "./sequence-matcher.js";
+
+const UNI = {
+  α: "\\alpha", β: "\\beta", γ: "\\gamma", δ: "\\delta", ε: "\\epsilon", θ: "\\theta",
+  λ: "\\lambda", μ: "\\mu", π: "\\pi", ρ: "\\rho", σ: "\\sigma", τ: "\\tau", φ: "\\phi",
+  ω: "\\omega", Δ: "\\Delta", Ω: "\\Omega", Σ: "\\Sigma", Φ: "\\Phi", ν: "\\nu", η: "\\eta",
+  ψ: "\\psi", χ: "\\chi", κ: "\\kappa", ζ: "\\zeta", ξ: "\\xi", Λ: "\\Lambda", Γ: "\\Gamma",
+  Θ: "\\Theta", Π: "\\Pi", Ψ: "\\Psi", µ: "\\mu", ϕ: "\\phi", ϑ: "\\theta",
+  "−": "-", "–": "-", "‐": "-", "×": "\\times", "÷": "\\div", "·": "\\cdot", "∙": "\\cdot", "⋅": "\\cdot",
+  "≤": "\\leq", "⩽": "\\leq", "≥": "\\geq", "⩾": "\\geq", "≠": "\\neq", "≈": "\\approx", "±": "\\pm",
+  "∓": "\\mp", "→": "\\rightarrow", "⇌": "\\rightleftharpoons", "⇋": "\\rightleftharpoons", "∞": "\\infty",
+  "√": "\\sqrt", "∑": "\\sum", "∫": "\\int", "∂": "\\partial", "⦵": "\\ominus", "⊖": "\\ominus", "°": "^\\circ",
+  "′": "'", "″": "''", "∈": "\\in", "∝": "\\propto", "⟶": "\\rightarrow", "…": "\\ldots", "∆": "\\Delta",
+  ℓ: "l", "½": "\\frac{1}{2}", "¼": "\\frac{1}{4}", "¾": "\\frac{3}{4}", "⁻": "^-", "⁺": "^+",
+};
+const SUPS = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
+const SUBS = { "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4", "₅": "5", "₆": "6", "₇": "7", "₈": "8", "₉": "9", "₊": "+", "₋": "-" };
+const ALIAS = {
+  "\\dfrac": "\\frac", "\\tfrac": "\\frac", "\\cfrac": "\\frac", "\\leqslant": "\\leq", "\\le": "\\leq",
+  "\\geqslant": "\\geq", "\\ge": "\\geq", "\\ne": "\\neq", "\\to": "\\rightarrow", "\\longrightarrow": "\\rightarrow",
+  "\\rightleftarrows": "\\rightleftharpoons", "\\leftrightharpoons": "\\rightleftharpoons", "\\varepsilon": "\\epsilon",
+  "\\varphi": "\\phi", "\\vartheta": "\\theta", "\\cdots": "\\ldots", "\\dots": "\\ldots", "\\lt": "<", "\\gt": ">",
+  "\\%": "%", "\\$": "\\dollar", "\\_": "_blank", "\\{": "(", "\\}": ")", "\\lbrace": "(", "\\rbrace": ")", "\\vert": "|",
+  // A picture reader writes a sans-serif 0 as \omicron.
+  "\\mid": "|", "\\lvert": "|", "\\rvert": "|", "\\ast": "*", "\\prime": "'", "\\omicron": "0",
+  "\\degree": "\\circ", "\\upmu": "\\mu",
+  "\\Updelta": "\\Delta", "\\minus": "-", "\\varOmega": "\\Omega", "\\mho": "\\Omega", "\\ohm": "\\Omega",
+  "\\langle": "<", "\\rangle": ">", "\\lbrack": "[", "\\rbrack": "]", "\\colon": ":", "\\neg": "-",
+};
+const set = (text) => new Set(text.trim().split(/\s+/).map((name) => "\\" + name));
+const DROP = new Set([...set(`left right big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr middle displaystyle textstyle
+  scriptstyle limits nolimits quad qquad enspace thinspace space nonumber tiny small normalsize large Large
+  scriptsize footnotesize hfill protect relax phantom smash allowbreak`), "\\,", "\\;", "\\:", "\\!", "\\ "]);
+const SKIPARG = set("hspace vspace phantom hphantom vphantom label tag kern mkern");
+const WRAP = set(`mathrm text textrm mathit textit operatorname mathsf textsf mathnormal textnormal mbox mathup
+  textup rm it mathtt texttt emph pmb mathbf textbf boldsymbol bm bf mathbfit boldmath mathop`);
+const FUNCS = new Set(`sin cos tan sec csc cosec cot sinh cosh tanh sech csch cosech coth arcsin arccos arctan ln log
+  exp lim max min det arsinh arcosh artanh`.split(/\s+/));
+const TWOARG = set("frac binom overset underset stackrel");
+const ONEARG = set(`sqrt overline underline overrightarrow vec hat bar dot ddot tilde widehat widetilde boxed
+  textcircled mathbb mathcal mathring`);
+const letter = (text) => /^\p{L}$/u.test(text);
+
+function braceEnd(text, start) {
+  let depth = 0;
+  for (let j = start; j < text.length; j++) {
+    if (text[j] === "{" && (j === 0 || text[j - 1] !== "\\")) depth++;
+    else if (text[j] === "}" && (j === 0 || text[j - 1] !== "\\") && --depth === 0) return j;
+  }
+  return text.length - 1;
+}
+
+// Every name{...} in text, replaced by fn(its contents).
+function replaceCommand(text, name, fn) {
+  let out = "", i = 0;
+  for (;;) {
+    const k = text.indexOf(name + "{", i);
+    if (k < 0) return out + text.slice(i);
+    const end = braceEnd(text, k + name.length);
+    out += text.slice(i, k) + fn(text.slice(k + name.length + 1, end));
+    i = end + 1;
+  }
+}
+
+const chemistry = (body) => " " + body.replaceAll("<=>", " \\rightleftharpoons ").replaceAll("<->", " \\leftrightarrow ")
+  .replaceAll("->", " \\rightarrow ").replaceAll("<-", " \\leftarrow ")
+  .replace(/(?<![\\}])_(?=[A-Za-z\s(])/g, "\\_") // an answer blank: _FeS
+  .replace(/(?<=[A-Za-z)\]])(\d+)/g, "_{$1}") // digits after an element or bracket
+  .replace(/(?<=[A-Za-z)\]])([+-])(?=\s|$|\))/g, "^{$1}") + " "; // a bare trailing charge
+
+const quantity = (body) => " " + body.split(/\s+/).filter(Boolean).map((word) => {
+  const unit = /^([A-Za-zΩµ]+)(-?\d+)$/.exec(word); // unit exponents: s-1, cm3
+  return unit ? `${unit[1]}^{${unit[2]}}` : word.replace(/(\d)[eE]([+-]?\d+)$/, "$1\\times10^{$2}");
+}).join(" ") + " ";
+
+function parse(tokens, start, nested) {
+  const out = [];
+  let i = start;
+  while (i < tokens.length) {
+    const token = tokens[i];
+    if (token === "{") {
+      const [group, next] = parse(tokens, i + 1, true);
+      out.push(group);
+      i = next;
+    } else if (token === "}") {
+      if (nested) return [out, i + 1];
+      i++;
+    } else {
+      out.push(token);
+      i++;
+    }
+  }
+  return [out, i];
+}
+
+// Braces only where an operator takes the group as its argument.
+function emit(node, out) {
+  for (let i = 0; i < node.length; i++) {
+    const token = node[i];
+    if (Array.isArray(token)) {
+      emit(token, out);
+      continue;
+    }
+    out.push(token);
+    const scripted = token === "^" || token === "_";
+    const count = TWOARG.has(token) ? 2 : ONEARG.has(token) || scripted ? 1 : 0;
+    if (token === "\\sqrt" && node[i + 1] === "[") {
+      let j = i + 1;
+      for (; j < node.length && node[j] !== "]"; j++) out.push(Array.isArray(node[j]) ? "" : node[j]);
+      out.push("]");
+      i = j;
+    }
+    for (let n = 0; n < count && i + 1 < node.length; n++) {
+      const argument = node[++i];
+      if (!Array.isArray(argument)) {
+        out.push(argument);
+        continue;
+      }
+      const inner = [];
+      emit(argument, inner);
+      if (!inner.length && scripted) out.pop(); // x_{} is x
+      else if (inner.length === 1) out.push(inner[0]);
+      else out.push("{", ...inner, "}");
+    }
+  }
+}
+
+/** The normalised tokens of a LaTeX (or plain printed) string. */
+export function tokens(source) {
+  if (source == null) return [];
+  let s = String(source).trim().replace(/^\$+|\$+$/g, "");
+  s = Array.from(s, (c) => SUPS[c] ? "^" + SUPS[c] : SUBS[c] ? "_" + SUBS[c]
+    : UNI[c] ? UNI[c] + (letter(UNI[c].slice(-1)) ? " " : "") : c).join("");
+  // A picture reader's other spellings: \root 3 \of{x}, \operatorname*{lim},
+  // and a limit set under its name with \underset.
+  s = s.replace(/\\root\s*(\{[^{}]*\}|[^\s\\{}]+)\s*\\of(?![a-zA-Z])/g, (_, index) => `\\sqrt[${index.replace(/^\{|\}$/g, "")}]`)
+    .replace(/\\operatorname\s*\*/g, "\\operatorname");
+  for (let from = 0, found; (found = /\\underset\s*\{/.exec(s.slice(from)));) {
+    const at = from + found.index, open = at + found[0].length - 1, under = braceEnd(s, open);
+    const next = under + 1 + /^\s*/.exec(s.slice(under + 1))[0].length, named = s[next] === "{" ? braceEnd(s, next) : -1;
+    const name = named < 0 ? "" : s.slice(next + 1, named).replace(/\\operatorname|\\mathrm|[\s{}\\]/g, "");
+    if (FUNCS.has(name)) s = `${s.slice(0, at)}\\${name}_${s.slice(open, under + 1)}${s.slice(named + 1)}`;
+    from = at + 1;
+  }
+  s = replaceCommand(s, "\\ce", chemistry);
+  s = replaceCommand(s, "\\pu", quantity);
+  s = s.replace(/\\begin\{pmatrix\}/g, "(\\begin{matrix}").replace(/\\end\{pmatrix\}/g, "\\end{matrix})")
+    .replace(/\\begin\{bmatrix\}/g, "[\\begin{matrix}").replace(/\\end\{bmatrix\}/g, "\\end{matrix}]")
+    .replace(/\\\\\s*(?=\\end\{)/g, "") // a row break before \end
+    .replace(/\^\{(\d*)\^\{?([+-])\}?\}/g, "^{$1$2}") // ^{2^{+}} is ^{2+}
+    .replace(/\\begin\{array\}\{[^}]*\}/g, "\\begin{matrix}")
+    .replace(/\\(begin|end)\{(p|b|v|B|V|small)?matrix\}/g, "\\$1{matrix}")
+    .replaceAll("\\end{array}", "\\end{matrix}")
+    .replace(/\\(begin|end)\{(aligned|align\*?|gathered|cases)\}/g, "")
+    .replace(/\\hline/g, "");
+  const raw = s.match(/\\[a-zA-Z]+|\\.|\S/gu) ?? [];
+  let out = [];
+  for (let i = 0; i < raw.length; i++) {
+    if (SKIPARG.has(raw[i])) {
+      if (raw[i + 1] !== "{") continue;
+      let depth = 0;
+      for (i++; i < raw.length; i++) {
+        if (raw[i] === "{") depth++;
+        if (raw[i] === "}" && --depth === 0) break;
+      }
+      continue;
+    }
+    const token = Object.hasOwn(ALIAS, raw[i]) ? ALIAS[raw[i]] : raw[i];
+    // A wrapper's group becomes a plain group, flattened by emit.
+    if (DROP.has(token) || WRAP.has(token) || token === "&" || token === "~" || token === "$") continue;
+    if (token.startsWith("\\") && FUNCS.has(token.slice(1))) out.push(...token.slice(1));
+    else out.push(token);
+  }
+  const simplified = [];
+  emit(parse(out, 0, false)[0], simplified);
+  out = simplified.filter((token) => token !== "");
+  out = out.filter((token, k) => !(token === "^" && out[k + 1] === "'")); // x^{\prime} is x'
+  const stop = new Set([".", ",", ";", ":"]);
+  while (out.length && stop.has(out.at(-1))) out.pop();
+  while (out.length && stop.has(out[0])) out.shift();
+  return out;
+}
+
+/** The canonical string of a formula: equal for equivalent spellings. */
+export function normalise(source) {
+  let out = "", last = "";
+  for (const token of tokens(source)) {
+    if (last.startsWith("\\") && letter(last.slice(-1)) && letter(token[0] ?? "")) out += " ";
+    out += token;
+    last = token;
+  }
+  return out;
+}
+
+function distance(a, b) {
+  if (a.length < b.length) [a, b] = [b, a];
+  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++)
+      current.push(Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] !== b[j - 1] ? 1 : 0)));
+    previous = current;
+  }
+  return previous[b.length];
+}
+
+/** 1 − token edit distance / longer length, on token lists. */
+export function tokenSimilarity(a, b) {
+  return !a.length && !b.length ? 1 : 1 - distance(a, b) / Math.max(a.length, b.length);
+}
+export const similarity = (a, b) => tokenSimilarity(tokens(a), tokens(b));
+
+/** The share of a's tokens found, in order, in b's. */
+export function coverage(a, b) {
+  const left = tokens(a);
+  if (!left.length) return 1;
+  return matchingBlocks(left, tokens(b)).reduce((sum, block) => sum + block.size, 0) / left.length;
+}

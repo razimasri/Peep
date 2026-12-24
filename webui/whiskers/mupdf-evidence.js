@@ -1415,6 +1415,41 @@ export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
         output.destroy();
       }
     },
+    // A grey picture of a page region at `scale` pixels a point, in the
+    // unrotated page coordinates the evidence uses (the maths second opinion
+    // reads it). A page not held for evidence is drawn from a list of its own.
+    renderRegion(number, box, scale) {
+      let page = null, list = pages.get(number)?.list;
+      if (!list) {
+        page = pdf.loadPage(number - 1);
+        const object = page.getObject();
+        if (!rotations.has(number)) rotations.set(number, object.getInheritable("Rotate").asNumber());
+        object.put("Rotate", 0);
+        page.destroy();
+        page = pdf.loadPage(number - 1);
+        list = page.toDisplayList(false);
+      }
+      const bounds = [Math.floor(box[0] * scale), Math.floor(box[1] * scale), Math.ceil(box[2] * scale), Math.ceil(box[3] * scale)];
+      const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceGray, bounds, false);
+      let device;
+      try {
+        pixmap.clear(255);
+        device = new mupdf.DrawDevice(mupdf.Matrix.scale(scale, scale), pixmap);
+        list.run(device, mupdf.Matrix.identity);
+        device.close();
+        const width = pixmap.getWidth(), height = pixmap.getHeight(), stride = pixmap.getStride(), pixels = pixmap.getPixels();
+        const data = new Uint8Array(width * height);
+        for (let y = 0; y < height; y++) data.set(pixels.subarray(y * stride, y * stride + width), y * width);
+        return { width, height, data, box: bounds.map((value) => value / scale) };
+      } finally {
+        device?.destroy();
+        pixmap.destroy();
+        if (page) {
+          list.destroy();
+          page.destroy();
+        }
+      }
+    },
     release,
     close() {
       for (const number of [...pages.keys()]) release(number);

@@ -14,6 +14,9 @@ import { provider } from "../webui/whiskers/maintenance.js";
 import { verifiedPipeline } from "../webui/whiskers/versions.js";
 import { extractDocument } from "../webui/whiskers/extract.js";
 import { preparePrivateAppend, preparePrivateRevision } from "../webui/whiskers/private-append.js";
+import { checks, componentSnapshot } from "../webui/whiskers/versions.js";
+import { mathSpans, secondOpinion } from "../webui/whiskers/second-opinion.js";
+import { createFormulaReader, FORMULA_MODEL, MODEL_FILES } from "../webui/whiskers/formula-reader.js";
 let referenceIndex;
 const referenceData = () =>
   (referenceIndex ??= readFile(
@@ -99,6 +102,51 @@ export async function runDocument(
     await document.close();
   }
 }
+// The picture reader of the maths second opinion, from the model files in
+// directory (default: webui/vendor/models/pix2text-mfr-1.5, or the folder
+// named by PEEP_FORMULA_MODEL). null when the files are not there: the check
+// is then inactive, which is not an error.
+const MODEL_DIRECTORY = new URL(`../webui/vendor/models/${FORMULA_MODEL}/`, import.meta.url);
+export async function openFormulaReader({ directory = process.env.PEEP_FORMULA_MODEL, threads = Number(process.env.PEEP_THREADS) || 3 } = {}) {
+  const base = directory ? pathToFileURL(directory.replace(/\/?$/, "/")) : MODEL_DIRECTORY;
+  let files;
+  try {
+    files = Object.fromEntries(await Promise.all(MODEL_FILES.map(async (name) => [name, await readFile(new URL(name, base))])));
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+  const ort = await import("../webui/vendor/onnxruntime-web-1.31.1/ort.node.min.mjs");
+  ort.env.wasm.numThreads = threads;
+  return createFormulaReader(ort, files);
+}
+const SECOND_OPINION = "maths_second_opinion";
+// The maths second opinion on one question paper: extract it in memory, read
+// its formulas again from the page picture and list where the two differ.
+// Nothing is saved and the extraction is not changed.
+export async function secondOpinionDocument(data, filename, { reader, ...options } = {}) {
+  const provenance = { component: SECOND_OPINION, version: checks[SECOND_OPINION].version, model: FORMULA_MODEL,
+    components: componentSnapshot("second_opinion") };
+  const own = reader === undefined;
+  if (own) reader = await openFormulaReader();
+  if (!reader) return { status: "inactive", ...provenance,
+    reason: `Maths second opinion is off: no reader model in ${process.env.PEEP_FORMULA_MODEL ?? "webui/vendor/models/" + FORMULA_MODEL} (see webui/vendor/models/README.md).` };
+  const started = performance.now();
+  let document;
+  try {
+    const snapshot = await extractDocument(data, filename, await extractionAdapters(), options);
+    if (!snapshot.questions?.length) return { status: "not_checked", ...provenance, extraction: snapshot.status,
+      reason: "The extraction has no questions to check." };
+    document = openMupdfEvidence(data);
+    const result = await secondOpinion({ questions: snapshot.questions, spans: mathSpans(snapshot.records), document, read: reader.read });
+    return { status: "checked", ...provenance, source_sha256: snapshot.source_sha256, ...result,
+      seconds: Math.round(performance.now() - started) / 1000 };
+  } finally {
+    await document?.close();
+    if (own) await reader.close();
+  }
+}
+
 // A library opened read-only and in pieces, for fn(db); never changed. An open
 // library rewrites the file in place when it saves, so a read that overlaps a
 // save sees mixed pages: it is retried, and refused if the file keeps changing.
@@ -272,12 +320,13 @@ if (
 ) {
   try {
     const [command, source, ...extra] = process.argv.slice(2);
-    const json = command === "coverage" && extra.length === 1 && extra[0] === "--json";
+    const json = ["coverage", "second-opinion"].includes(command) && extra.length === 1 && extra[0] === "--json";
     if (!source || (extra.length && !json))
       throw new Error(
         "Usage: node tools/whiskers.mjs inspect|reconstruct|extract SOURCE.pdf\n" +
           "       node tools/whiskers.mjs flags LIBRARY/database/bank.sqlite\n" +
-          "       node tools/whiskers.mjs coverage LIBRARY/database/bank.sqlite [--json]",
+          "       node tools/whiskers.mjs coverage LIBRARY/database/bank.sqlite [--json]\n" +
+          "       node tools/whiskers.mjs second-opinion SOURCE.pdf [--json]",
       );
     if (command === "flags") {
       for (const flag of await openFlags(source)) process.stdout.write(JSON.stringify(flag) + "\n");
@@ -288,6 +337,17 @@ if (
         + "\n" + groupTable(questions, "year", (e) => [e.year], (a, b) => newestFirst(a[0], b[0]))
         + "\n" + groupTable(questions, "syllabus and year", (e) => [e.syllabus, e.year],
           (a, b) => String(a[0]).localeCompare(String(b[0])) || newestFirst(a[1], b[1])));
+    } else if (command === "second-opinion") {
+      const result = await secondOpinionDocument(await readFile(source), basename(source));
+      if (json) process.stdout.write(JSON.stringify(result) + "\n");
+      else if (result.status !== "checked") process.stdout.write(result.reason + "\n");
+      else {
+        process.stdout.write(`${basename(source)}: ${result.checked} formulas read again, ${result.agreed} agree, ${result.flagged} to check, ` +
+          `${result.unread} not read; ${result.seconds} s\n`);
+        for (const question of result.questions) for (const flag of question.flags)
+          process.stdout.write(`Q${question.label}${flag.part && flag.part !== question.label ? " " + flag.part : ""}  page ${flag.page}  ${flag.status}  ${flag.similarity}  block ${flag.block}\n` +
+            `    Whiskers: ${flag.whiskers}\n    picture:  ${flag.vision}\n`);
+      }
     } else {
       const result = await runDocument(await readFile(source), basename(source), {
         command,
