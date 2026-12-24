@@ -607,6 +607,16 @@ export const components = Object.freeze({
   // token by token across gaps under 1.2 em ("5 − 4 × 3 − 9 − 2 = 0" was
   // eleven lines); a mapping's arrow stands where a relation does and may be
   // set larger than its row (f : x ↦ (2x + 3)² is \mapsto).
+  // Also 82 (written-display.js withScripts, runs, proseJoin): the
+  // denominator-under-a-raised-numerator join applies only in a row that
+  // holds a built part (a sentence's "t = ⅙π" stays the text route's); only
+  // a subscript opening a line parts it (a charge "2– + 4H+" leaves the
+  // reaction's line whole); no space before a comma after a subscript.
+  // Also 82 (written-display.js runs, enlarged, expression, proseWord): a
+  // fraction inside brackets set half as large again is in its row (the
+  // Nernst equation E = 0.40 − (0.059/z) log([OH⁻]²)); a concentration's
+  // square brackets around upright letters are read, the letters \mathrm;
+  // a function's name against its opening bracket is maths.
   written_layout: { version: 82, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

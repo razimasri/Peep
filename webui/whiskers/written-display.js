@@ -948,6 +948,10 @@ function withScripts(row, pieces, base, thin = []) {
 function runs(id, line, glyphs, base) {
   const ink = glyphs.filter((g) => g.c.trim());
   if (ink.length < 2) return null;
+  // The line's commonest glyph size (the larger of two as common).
+  const sizes = new Map();
+  for (const g of ink) sizes.set(g.size.toFixed(1), (sizes.get(g.size.toFixed(1)) ?? 0) + 1);
+  const body = Number([...sizes].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0]);
   const parts = [];
   for (const g of glyphs) {
     const part = parts.at(-1);
@@ -968,8 +972,9 @@ function runs(id, line, glyphs, base) {
     const opens = parts.length === 1 && ratio > 1 / 0.85 && step >= 0.12 && step <= 0.9 && part.lead.origin[1] > g.origin[1] &&
       part.glyphs.every((h) => !h.c.trim() || (h.size < 0.85 * g.size && Math.abs(h.origin[1] - part.lead.origin[1]) < 0.01));
     // An enlarged bracket that leads a part (the ")" of "(0.059/z) log …",
-    // set half as large again around a fraction) is a part of its own.
-    const bracket = ratio <= 0.8 && /^[()[\]]$/.test(part.lead.c) && part.glyphs.filter((h) => h.c.trim()).length === 1;
+    // set half as large again as the line's text around a fraction) is a
+    // part of its own; a bracket of the text's size before its power is not.
+    const bracket = ratio <= 0.8 && g.size >= 0.85 * body && part.lead.size > 1.25 * body && /^[()[\]]$/.test(part.lead.c) && part.glyphs.filter((h) => h.c.trim()).length === 1;
     if (ratio >= 1.8 || ratio <= 1 / 1.8 || (similar && step >= 0.4) || g.c === "∫" || part.lead.c === "∫" || opens || bracket)
       parts.push({ lead: g, glyphs: [g] });
     else {
