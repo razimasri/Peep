@@ -602,6 +602,11 @@ export const components = Object.freeze({
   // raised numerator that ends its host's line joins that host, and digits
   // stacked right after an upright function name are its argument's
   // fraction, not scripts (∫ from ¼π to ½π of 3 sin x cot ½x dx).
+  // Also 81 (written-display.js reach, algebra, expression): a calculation
+  // set with wide spaces, each number and sign a piece of its own, is reached
+  // token by token across gaps under 1.2 em ("5 − 4 × 3 − 9 − 2 = 0" was
+  // eleven lines); a mapping's arrow stands where a relation does and may be
+  // set larger than its row (f : x ↦ (2x + 3)² is \mapsto).
   written_layout: { version: 81, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
@@ -980,6 +985,10 @@ export const components = Object.freeze({
   // a graph, digits smaller than the page's text each a block of its own
   // over and under a short bar with no row beside them, is one \frac (an
   // axis label ½ read "1" before its figure and "2" after it).
+  // Also 62 (written-math.js inlineRows): a tall bracket of an extension
+  // font set as a line of its own is a run of the row its box crosses (the
+  // ")" of "(⅑π, ⅙π)" stood after the full stop); a run ending in a binary
+  // operator goes on in the next run of its row ("an² +" / "bn − 5.").
   written_notation: { version: 62, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

@@ -1845,7 +1845,10 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       // Labels side by side (C, B) are no formula: it holds an operator (a
       // set sign among them: A′ ∪ B′), a bracket or prose.
       if (chain.length < 2 ? !(orders[0] && (/[()]/.test(whole) || first.members.length > 1)) && !first.members.some((m) => tucked.has(m))
+        // (A run ending in a binary operator goes on in the next: "… is
+        // an² +" / "bn − 5.")
         : !chain.some((g, i) => maths(g) || g.members.some((m) => tucked.has(m)) || (i && cut(chain[i - 1], g)) ||
+            (i && !chain[i - 1].bar && !g.bar && /[\p{L}\d)⁰¹²³⁴-⁹]\s*[+×÷=−]$/u.test(textOf(chain[i - 1])) && /^[\p{L}\d(]/u.test(textOf(g))) ||
             (g.members.length > 1 && g.members.some((m) => maths({ members: [m] })))) || !(/[=+\-−–×÷<>≤≥⩽⩾()∪∩]/.test(whole) || proseRun(whole) || signs.length)) continue;
       // A group read out of order whose runs cannot be put in order stops it.
       if (chain.some((g, i) => g.members.length > 1 && !g.frac && !orders[i])) continue;

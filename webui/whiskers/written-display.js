@@ -199,7 +199,7 @@ function expression(glyphs, base) {
     // up to half the bracket's height on one around a fraction, (dy/dx)².
     if (op && op !== script) lift = previous?.c === ")" ? Math.max(0.9, (previous.bbox[3] - previous.bbox[1]) / (2 * base.size)) : 0.7;
     const reach = op ? (script === op ? Math.max(0.9, lift) : lift) : 0.7;
-    if (!/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°:′∑…-]$/u.test(c) ||
+    if (!/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°:′∑…↦-]$/u.test(c) ||
         // A sum sign of the text's size, without limits (∑(x − x̄)²), is \sum.
         (c === "∑" && (op || g.size > 1.25 * base.size)) ||
         // A prime follows its function's letter or bracket (p′(x), (f g)′);
@@ -261,7 +261,7 @@ function expression(glyphs, base) {
     text += op ? (op === "_" ? subscript : superscript)(c) : degree ? c : g.c;
     // A bold letter is a vector or a matrix (r = −5j + λ(5i + 2k), B⁴).
     if (/^[A-Za-z]$/.test(c) && /bold/i.test(g.font ?? "")) { latex += "\\mathbf{" + c + "}"; previous = g; continue; }
-    latex += operatorLatex(c).replace(/∑/g, "\\sum ").replace(/[Δ∆]/g, "\\Delta ").replace(/δ/g, "\\delta ").replace(/∞/g, "\\infty ").replace(/…/g, "\\ldots ")
+    latex += operatorLatex(c).replace(/∑/g, "\\sum ").replace(/[Δ∆]/g, "\\Delta ").replace(/δ/g, "\\delta ").replace(/∞/g, "\\infty ").replace(/…/g, "\\ldots ").replace(/↦/g, "\\mapsto ")
       .replace(/[⩽⩾≤≥≠≈≡]/g, (r) => relationLatex[r]).replace(/°/g, "^{\\circ}").replace(/′/g, "'");
     previous = g;
   }
@@ -481,10 +481,16 @@ const scriptOf = (p, base) => !p.latex && p.glyphs && p.base.size < base.size * 
 function reach(anchor, members, bridges = []) {
   const em = anchor.base.size, all = [...members, ...bridges], taken = new Set([anchor]), lines = new Set(anchor.ids ?? []);
   let [x0, , x1] = anchor.box;
+  // A calculation set with wide spaces, each number and sign a piece of its
+  // own ("5 − 4 × 3 − 9 − 2 = 0", 0.9 em apart), is reached token by token
+  // across gaps under 1.2 em.
+  const token = (p) => !p.latex && p.glyphs && /^(?:\d+(?:\.\d+)?|[+\-−–×÷=()])$/.test(compact(p.text ?? ""));
+  const spaced = (p) => token(p) && [...taken].some((q) => token(q) && (gap(q, p) >= 0 ? gap(q, p) : gap(p, q)) < em * 1.2 &&
+    (gap(q, p) >= 0 ? q.box[2] >= x1 - 0.01 : q.box[0] <= x0 + 0.01));
   for (let grown = true; grown; ) {
     grown = false;
     for (const p of all) {
-      if (taken.has(p) || ((p.box[0] - x1 >= em * 0.8 || x0 - p.box[2] >= em * 0.8) && !(p.ids ?? []).some((id) => lines.has(id)))) continue;
+      if (taken.has(p) || ((p.box[0] - x1 >= em * 0.8 || x0 - p.box[2] >= em * 0.8) && !(p.ids ?? []).some((id) => lines.has(id)) && !spaced(p))) continue;
       taken.add(p);
       for (const id of p.ids ?? []) lines.add(id);
       [x0, x1] = [Math.min(x0, p.box[0]), Math.max(x1, p.box[2])];
@@ -650,9 +656,11 @@ const piecePart = (piece, list) => ({
 // formula, where the row may hold another. With `vector` the formula is
 // the row's first vector term and what it reaches, whatever relation the
 // row holds before it.
+const mapping = (p) => !p.latex && compact(p.text ?? "") === "↦";
 function algebra(row, vector = false) {
   const single = row.length === 1;
-  let anchor = vector ? row.findIndex((p) => p.vector || p.matrix) : row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral || relations.test(p.text));
+  // (A mapping's arrow, f : x ↦ (2x + 3)², stands where a relation does.)
+  let anchor = vector ? row.findIndex((p) => p.vector || p.matrix) : row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral || relations.test(p.text) || mapping(p));
   // A fraction or a matrix alone in a sentence anchors only a row without a
   // relation ("Translate triangle T by the vector (0; −2).").
   if (anchor < 0) anchor = row.findIndex((p) => p.bare || p.matrix || p.vector || p.root || p.enclosure);
@@ -762,8 +770,9 @@ function algebra(row, vector = false) {
   // (An integral later in the sentence is another formula's: "a graph of
   // y = ln x to show … the true value of ∫ ln x dx".)
   if (row[sum]?.integral && sum >= lo && sum <= hi && !/d[A-Za-z\u0370-\u03ff](?![A-Za-z])/u.test(text.slice(text.indexOf(row[sum].text) + row[sum].text.length))) return null;
-  if (sum < 0 && (!relations.test(text) || text.split(/[=⩽⩾≤≥<>≠≈≡]/).some((side) => !side))) return null;
-  if (sum < 0 && !ink.some((g) => g.c === "=") && !inequality) return null;
+  const mapped = /^[^↦=⩽⩾≤≥<>≠≈≡]+↦[^↦]+$/.test(text) && terms.some(mapping);
+  if (sum < 0 && !mapped && (!relations.test(text) || text.split(/[=⩽⩾≤≥<>≠≈≡]/).some((side) => !side))) return null;
+  if (sum < 0 && !mapped && !ink.some((g) => g.c === "=") && !inequality) return null;
   // A formula cannot begin or end with a binary operator or a relation
   // ("+25x = …" lost its start, "z = cos θ +" its end).
   if (/^[+=×÷/⩽⩾≤≥<>≠≈≡]|[+\-−=×÷/⩽⩾≤≥<>≠≈≡]$/.test(text)) return null;
@@ -1848,13 +1857,15 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   const stacked = new Set(stacks.flatMap((stack) => stack.members));
   const items = [...pieces.filter((p) => !stacked.has(p)), ...stacks].sort(byX);
   for (const anchor of items) {
-    if (!available(anchor) || anchor.limit || !(anchor.integral || anchor.bare || anchor.matrix || anchor.vector || anchor.root || anchor.enclosure || /[→⇌∑]/.test(anchor.text) || relations.test(anchor.text))) continue;
+    if (!available(anchor) || anchor.limit || !(anchor.integral || anchor.bare || anchor.matrix || anchor.vector || anchor.root || anchor.enclosure || /[→⇌∑]/.test(anchor.text) || relations.test(anchor.text) || mapping(anchor))) continue;
     const { base } = anchor, em = base.size, reacting = /[→⇌]/.test(anchor.text);
     // A multiplication or division sign set smaller on the baseline (the
     // 9.5 pt × of "4 × 16" in 12 pt) is in the row.
     const sign = (p) => !p.latex && p.glyphs && Math.abs(p.base.origin[1] - base.origin[1]) <= em * 0.1 && p.base.size >= em * 0.7 && p.base.size < em &&
       /^[×÷]$/.test(compact(p.text));
-    const live = items.filter(available), aligned = live.filter((p) => sameRow(base, p.base) || delimiters(p, base) || sentence(p, base) || sign(p));
+    // A mapping's arrow may be set larger (14 pt among runs of 11.5 pt).
+    const arrow = (p) => mapping(p) && Math.abs(p.base.origin[1] - base.origin[1]) <= em * 0.1 && p.base.size >= em && p.base.size <= em * 1.3;
+    const live = items.filter(available), aligned = live.filter((p) => sameRow(base, p.base) || delimiters(p, base) || sentence(p, base) || sign(p) || arrow(p));
     const reached = reach(anchor, aligned, reacting ? [] : live.filter((p) => scriptOf(p, base)));
     let row = aligned.filter((p) => reached.has(p));
     const next = aligned[aligned.indexOf(row.at(-1)) + 1];
@@ -1901,7 +1912,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       const value = reaction(row, next);
       if (value) segments.push({ ...value, prefix: "", suffix: "" });
     } else
-      for (let rest = row, value; rest.some((p) => p.integral || p.bare || p.matrix || p.vector || p.root || p.enclosure || /∑/.test(p.text) || relations.test(p.text)) && (value = algebra(rest) ?? (rest.some((p) => p.vector || p.matrix) ? algebra(rest, true) : null)); rest = value.rest)
+      for (let rest = row, value; rest.some((p) => p.integral || p.bare || p.matrix || p.vector || p.root || p.enclosure || /∑/.test(p.text) || relations.test(p.text) || mapping(p)) && (value = algebra(rest) ?? (rest.some((p) => p.vector || p.matrix) ? algebra(rest, true) : null)); rest = value.rest)
         segments.push(value);
     // A statement to complete, a fraction and "=" before an answer line
     // ("(stem² − units²)/(stem + units) = ………"): the fraction is the
