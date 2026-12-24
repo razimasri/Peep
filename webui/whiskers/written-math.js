@@ -1598,7 +1598,10 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
         // of ⁻¹ drawn before its sign, inside "ms⁻ while").
         // Signs on the space right before such a script lead it (the ⁻ of
         // j⁻¹ in a line of its own, over "j ¹").
-        const on = (place) => place && set.includes(place.c) && Math.abs(place.glyph.origin[1] - g.row.baseline) < 0.1 * em;
+        // (A script that opens the run is still as printed: the "-" of
+        // "- ." after "f", with its 1 a line of its own.)
+        const on = (place) => place && (set.includes(place.c) || (place === places[0] && /^[+\-−–]$/.test(place.c) && place.glyph.size < 0.85 * em)) &&
+          Math.abs(place.glyph.origin[1] - g.row.baseline) < 0.1 * em;
         const continues = !letters && new Set(slots).size === 1 && on(places[slots[0]]);
         const leads = !letters && !continues && /^[+\-−–]+$/.test(textOf(g)) && new Set(slots).size === 1 && on(places[slots[0] + 1]) &&
           places[slots[0] + 1].glyph.bbox[0] - ink.at(-1).bbox[2] < 0.15 * em;
