@@ -8603,3 +8603,44 @@ Only explicit human review approves a snapshot.
 - **Remaining:** 9709 s23 Paper 41 Q1 (p3) "of masses mkg" and Q5 (p8) "the
   forces are FN,": an italic symbol and its upright unit a thin space
   (0.17 em) apart, which page text reads as no space. Not fixed.
+
+### Round of 2026-12-24 (branch `night-round5`): runs for the twelve entries above
+
+- **Checked:** the examples rendered and compared (the P₃/P₄, "5A," and
+  "2 Os" sentences, the 1/I labels, the e^{2α} line, the mixed number and
+  the degree signs against the printed text only). Runs r5d / held-r5d
+  against int-78 / held-int78 (main 30db669; main is now 424fde8, no
+  engine change between). Golden: 627/627.
+  - Corpus, ten papers change: 0580 s16 Paper 22 "$2\frac{5}{8}$ ×
+    $\frac{3}{7}$"; 9231 s16 Paper 11 "are cot($\frac{1}{14}$kπ" on one
+    line; 9231 s18 Paper 12 p21 "$\frac{z-1}{z+1}$ = i tan
+    $\frac{1}{2}\theta$." on one line; 9231 s24 Paper 23 p16
+    "$\frac{1}{2}x+\frac{1}{12}y=1$ and $z=0$." (rendered); 9231 w13
+    Paper 12 "$r=2\mathrm{e}^{\theta}$"; 9231 w24 Paper 13 p9 "Hence find
+    $\sum_{r=n}^{n^{2}}\frac{5k}{(5r+k)(5r+5+k)}$ in terms of $n$." (was
+    ten pieces and a figure); 9709 s14 Paper 11 "4, $\frac{2}{3}$" (its
+    tall brackets are still lines of their own); 9709 s25 Paper 12 p13
+    "where $\frac{dy}{dx}=-\frac{9}{4}$ and $x$ is positive"; 9709 w22
+    Paper 12 p7: a grid whose x label stands right of the axis is a graph
+    with its tick labels as text, no longer a table of ticks; 0580 w24
+    Paper 42 p4: a graph's crop only.
+  - Held-out, twelve papers: 0580 w13 Paper 41 "$\frac{n}{2}(n+1).$";
+    0606 s22 Paper 11 "for $x>-\frac{1}{2}$."; 0625 s17 Paper 63 and s21
+    Paper 52 "P₃ and P₄" (in s21 the later sentences of the paragraph
+    still read `\ce{P4}`); 9231 w13 Paper 23 a brace piece reads "{" (its
+    cases are still not built); 9701 w10 Paper 22 "(x +
+    $\frac{y}{4}$)O2→"; 9701 w21 Paper 51 "$t\frac{1}{2}=\frac{0.693}{k}$"
+    (t½: no better, no worse); 9702 s10 Paper 51
+    "$\frac{1}{f}/\pu{10^{-3} s}$"; 9702 w10 Paper 34 fractions in
+    sentences ("$A=\frac{\pi d^{2}}{4}.$", "$R=\frac{V}{t}$"); 9702 w22
+    Paper 34 "$\theta$ = sin⁻¹($\frac{z}{w}$)."; 0580 s10 Paper 41 and
+    w24 Paper 32: graph crops only. Not rendered. The three French IB
+    papers fail as before.
+  - Fifteen further papers of 2019–2025 (0580, 0606, 9231, 9702, 9709),
+    main against branch: eight unchanged; 0580 m22 Paper 12 and w24
+    Paper 11 mixed numbers; 0606 w22 Paper 12 p3 a trigonometric grid is a
+    graph with tick labels as text (rendered; "−π/2" is still in pieces);
+    9231 s22 Paper 23 "Find $\int\sin \theta\cos ^{n}\theta \,d\theta$,
+    where $n\neq -1$."; 9702 w22 Paper 51 "$\frac{1}{R}/\pu{10^{-3} Ω-1}$";
+    9709 s22 Paper 62 a cases formula built; 0580 s24 Paper 43 a graph's
+    crop only.
