@@ -71,6 +71,8 @@ function fragments(data, frame) {
       result.push({
         line, span: index, text, raw: span.bbox, box: frame.box(span.bbox), ...(first ? { left: frame.box(first.bbox)[0] } : {}),
         size: span.size ?? 10, bold: /bold|black|heavy/i.test(span.font ?? ""),
+        // (How far the box reaches below the baseline.)
+        ...(span.origin ? { drop: frame.box(span.bbox)[3] - frame.point(span.origin)[1] } : {}),
       });
     });
   }
@@ -290,10 +292,40 @@ function markingPoints(cells, rules = []) {
     for (const p of inRow.length ? inRow : points) if (p.y <= y + 3) chosen = p;
     return chosen;
   };
+  // A built fraction is one piece: the rows over and under a drawn bar, and
+  // the print on the bar's own line, go where the bar goes (two marks set
+  // one above the other beside one fraction would part it).
+  // (Only where one ruled row holds several marks. A fraction's bar has print
+  // clear above it and clear below it: an underline runs through the tails
+  // of its own line, a root's bar has nothing above; the print over and
+  // under a fraction's bar is no wider than the bar. Each printed row goes
+  // whole; a bar set in a wider fraction goes with that.)
+  const bars = rules.filter((rule) => !rule.columns.length && rule.x1 - rule.x0 > 2);
+  const levels = new Map();
+  for (const name of ["answer", "guidance"]) {
+    const list = cells[name] ?? [];
+    if (!list.length || !bars.length) continue;
+    const size = Math.max(...list.map((item) => item.size)), ys = rules.filter((rule) => rule.columns.includes(name)).map((rule) => rule.y),
+      over = (item, bar) => item.box[0] >= bar.x0 - 2 && item.box[2] <= bar.x1 + 2 && bar.y - (item.box[3] - (item.drop ?? 0)) >= 0.18 * item.size && bar.y - (item.box[3] - (item.drop ?? 0)) < 0.9 * size,
+      under = (item, bar) => item.box[0] >= bar.x0 - 2 && item.box[2] <= bar.x1 + 2 && item.box[1] >= bar.y - 0.5 && item.box[1] - bar.y < 0.6 * size,
+      fractions = bars.filter((bar) => list.some((item) => over(item, bar)) && list.some((item) => under(item, bar)));
+    if (!fractions.length) continue;
+    for (const row of fragmentRows(list)) {
+      const mid = row.map((item) => (item.box[1] + item.box[3]) / 2).sort((a, b) => a - b)[row.length >> 1],
+        top = Math.max(-Infinity, ...ys.filter((bound) => bound < mid)), bottom = Math.min(Infinity, ...ys.filter((bound) => bound >= mid));
+      if (points.filter((p) => p.mid > top && p.mid <= bottom).length < 2) continue;
+      const here = fractions.filter((bar) => bar.y > top && bar.y < bottom);
+      let bar = here.filter((value) => Math.abs(mid - value.y) < 0.4 * size || row.some((item) => over(item, value) || under(item, value)))
+        .sort((p, q) => Math.abs(mid - p.y) - Math.abs(mid - q.y))[0];
+      for (let wider; bar && (wider = here.find((value) => value.x1 - value.x0 > bar.x1 - bar.x0 + 2 && value.x0 < bar.x1 && value.x1 > bar.x0 && Math.abs(value.y - bar.y) < 1.6 * size));) bar = wider;
+      if (bar) for (const item of row) levels.set(item, bar.y);
+    }
+  }
+  const levelOf = (name, item) => levels.get(item) ?? (item.box[1] + item.box[3]) / 2;
   for (const name of ["answer", "guidance"])
     for (const item of cells[name] ?? []) {
       if (altItems.has(item)) continue;
-      const p = pointFor(name, (item.box[1] + item.box[3]) / 2);
+      const p = pointFor(name, levelOf(name, item));
       if (p) p[name].push(item);
     }
   // Text with no Marks line at all still belongs to the group.
@@ -391,7 +423,23 @@ function readTablePage(pageIndex, data, frame, items, edges, layout, limit = Inf
     for (const b of bands) if (b.top <= y) band = b;
     band.items.push(item);
   }
+  // A row across the whole table before its first label (no upright rule
+  // between the columns where it stands, as the other rows have) is a note
+  // on the questions below, not more of the question above.
+  const inner = layout.columns.slice(0, -1).map((column, at) => [column.right - 3, layout.columns[at + 1].left + 3]);
+  const across = (item) => {
+    const y = (item.box[1] + item.box[3]) / 2;
+    return !edges.some((b) => b.vertical && b[1] <= y && b[3] >= y && inner.some(([left, right]) => (b[0] + b[2]) / 2 >= left && (b[0] + b[2]) / 2 <= right));
+  };
+  if (layout.ruled && bands.length > 1 && bands.slice(1).some((band) => band.items.some((item) => !across(item)))) {
+    const note = bands[0].items.filter(across);
+    if (note.length) {
+      bands[0].items = bands[0].items.filter((item) => !note.includes(item));
+      bands.splice(1, 0, { top: -Infinity, label: null, note: true, items: note });
+    }
+  }
   for (const band of bands) {
+    if (band.note) { groups.push({ page_index: pageIndex, label: null, note: fragmentText(band.items), items: band.items }); continue; }
     const content = band.items.filter((i) => !(band.labelItems ?? []).includes(i));
     if (!band.label && !content.some((i) => i.column !== "question")) continue;
     const cells = {};
@@ -400,7 +448,7 @@ function readTablePage(pageIndex, data, frame, items, edges, layout, limit = Inf
   }
   // Ruled row boundaries, each with the columns it crosses.
   const rules = edges.filter((b) => !b.vertical && b[1] > layout.top - 1 && b[1] <= bottom)
-    .map((b) => ({ y: (b[1] + b[3]) / 2, columns: layout.columns.filter((c) => b[0] <= c.left + 3 && b[2] >= c.right - 3).map((c) => c.name) }));
+    .map((b) => ({ y: (b[1] + b[3]) / 2, x0: b[0], x1: b[2], columns: layout.columns.filter((c) => b[0] <= c.left + 3 && b[2] >= c.right - 3).map((c) => c.name) }));
   for (const group of groups) group.rules = rules;
   return { groups, owned: body, bottom };
 }
@@ -523,7 +571,9 @@ export function readSchemeLayout(evidence, cellRuns = null) {
   // Join continuation groups (rows without a label, usually after a page
   // break) to the preceding labelled group; keep where they came from.
   const merged = [];
+  let notes = [];
   for (const group of groups) {
+    if (group.note != null) { notes.push(group.note); continue; }
     if (group.continuation && merged.length) {
       const target = merged.at(-1);
       target.parts.push(group);
@@ -540,9 +590,10 @@ export function readSchemeLayout(evidence, cellRuns = null) {
       issues.push({ page_index: group.page_index, reason: "Marking rows before the first printed label" });
       continue;
     }
-    merged.push({ label: group.label, parts: [group] });
+    merged.push({ label: group.label, parts: [group], notes });
+    notes = [];
   }
-  const entries = merged.map(({ label, parts }) => {
+  const entries = merged.map(({ label, parts, notes: tableNotes }) => {
     const cells = {};
     for (const part of parts) for (const [name, list] of Object.entries(part.cells)) (cells[name] ??= []).push(...list.map((i) => ({ ...i, box: [i.box[0], i.box[1] + 10000 * (part.page_index - parts[0].page_index), i.box[2], i.box[3] + 10000 * (part.page_index - parts[0].page_index)], page: part.page_index })));
     const rules = parts.flatMap((part) => (part.rules ?? []).map((rule) => ({ ...rule, y: rule.y + 10000 * (part.page_index - parts[0].page_index) })));
@@ -593,6 +644,8 @@ export function readSchemeLayout(evidence, cellRuns = null) {
       total_regions: verdict.totalPoint ? regions(verdict.totalPoint.items.marks) : [],
       regions: regions(parts.flatMap((p) => p.items.map((i) => ({ ...i, page: p.page_index })))),
       diagnostics: [
+        // A note printed across the table above this question (it holds for the questions that follow).
+        ...(tableNotes ?? []).map((text) => ({ kind: "table_note", text })),
         ...(verdict.scalarSum != null ? [{ kind: "scalar_points_sum", value: verdict.scalarSum }] : []),
         ...(repeated ? [{ kind: "repeated_label" }] : []),
         ...(points.some((p) => p.allocation.some((t) => t.kind === "text")) ? [{ kind: "unparsed_allocation" }] : []),

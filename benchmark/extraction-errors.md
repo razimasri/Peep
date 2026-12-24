@@ -10334,3 +10334,27 @@ Only explicit human review approves a snapshot.
   cells flagged, each read from its diff; the five named cells flagged. Not
   rendered beyond 0607_w23_ms_52 p4 and 0607_s23_ms_11 p4. Labels that carry
   a value (an intercept, an asymptote) are left out with the rest.
+
+### Mark scheme fraction parted between two marks; a table's note row joined to the question above (scheme_layout 8)
+
+- **Category:** scheme layout.
+- **Seen:** 9231_s21_ms_12 3(b) ("M1" over "A1 FT" beside one fraction: the
+  numerators went to the first mark, the rest to the second); 9709_w23_ms_13
+  3(b) (2π/3, 4π/3); 9709_s23_ms_13 10(b) (−x/3); 9231_w19_ms_22 10(ii)
+  (dx/dy); 9701_w20_ms_33 1(f)(ii) ("FA 5 is …; FA 6 is …; FA 7 is …",
+  printed across the next table under its heading, ended the answer above).
+- **Cause:** `markingPoints` gave each printed row to the last mark at or
+  above it, row by row; rows before a table's first label always continued
+  the previous question.
+- **Fix:** rules keep their x-range; a bar with print clear above (baseline
+  off the bar, no wider than it) and below is a fraction's, and the rows over,
+  under and on it take the bar's level, only where one ruled row holds
+  several marks. A first band row with no upright rule between the columns,
+  in a table whose other rows have them, becomes a `table_note` diagnostic of
+  the next entry.
+- **Verification:** 50 schemes rc 0; plain fields changed in five entries,
+  the five above, each read from its diff; runs of 9231_s21_ms_12 3(b) agree
+  with the page rendered. An underline (9231_w19_ms_22 11B(iii)) and a root's
+  bar were tried and are not taken. Not done: an answer cell merged across
+  two mark rows still stands on the first point only; a route heading
+  ("Alternative 3") is in `alternatives`, not in the runs.

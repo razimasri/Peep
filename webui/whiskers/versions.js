@@ -1367,7 +1367,12 @@ export const components = Object.freeze({
   // guidance columns, and carries `answer_figure` / `guidance_figure: true`
   // where the notation reader finds a figure there (also in a cell with no
   // print). The plain fields are unchanged.
-  scheme_layout: { version: 7, dependencies: ["page_text"] },
+  // scheme_layout 8: where one ruled row holds several marks, a built
+  // fraction goes whole to one of them (its rows follow its bar); a row
+  // printed across the whole table before its first label is a note on the
+  // questions below (`table_note` in the next entry's diagnostics), not more
+  // of the question above.
+  scheme_layout: { version: 8, dependencies: ["page_text"] },
   // Mark-scheme notation (scheme-notation.js). 1: each marking point carries
   // its answer and guidance cells whole as runs (`answer_runs`,
   // `guidance_runs`): every printed row in the order of the plain text, with

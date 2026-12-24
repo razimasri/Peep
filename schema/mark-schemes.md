@@ -67,6 +67,11 @@ allocations are never summed. Document `levels[]` hold `heading`, `scope`
 bands (`level`, `min`, `max`, `descriptor`, `regions`); tables continued onto
 the next page are joined. Levels-only documents use variant `level_descriptors`.
 
+Since `scheme_layout` 8 a row printed across the whole table before its first
+label ("FA 5 is …; FA 6 is …") is kept as `{"kind": "table_note", "text": …}`
+in the diagnostics of the entry that follows, and where one ruled row holds
+several marks a built fraction's rows all go to the point its bar falls to.
+
 ### Cell runs (`scheme_notation` 14)
 
 Each point also carries `answer_runs` and `guidance_runs`: the whole cell in
