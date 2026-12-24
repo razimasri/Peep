@@ -1518,7 +1518,9 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     const members = [sign, ...parts.flatMap((part) => part.members), ...rest];
     stacks.push({
       ids: idsOf(members), members, rules: parts.map((part) => part.rule), box: union([boxOf(members), [x0, y0, x1, y1]]),
-      base, root: true, radicand: true,
+      // (Fractions alone under the root: its row's baseline is under their
+      // bars, not the numerator's.)
+      base: rest.length ? base : { ...base, origin: [x0, level + 0.3 * base.size] }, root: true, radicand: true,
       text: "√" + read.map((t) => t.text).join(""), latex: "\\sqrt{" + glue(read.map((t) => t.latex)) + "}",
     });
   }

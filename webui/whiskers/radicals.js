@@ -48,7 +48,10 @@ function radicandOf(raw, foot, top, end, paths = []) {
   if (found.length > 1 && full.some((char) => Math.abs(char.origin[1] - full[0].origin[1]) > size * 0.25)) {
     // A fraction under the radical (√(gx sin θ / 2)): a bar within the
     // overbar's span with every character above or below it. Its key is null.
-    const above = (char, box) => char.bbox[3] <= box[1] + 1, below = (char, box) => char.bbox[1] >= box[3] - 1;
+    // (A font's whole box may reach across the bar: then by its baseline,
+    // on or over the bar, or 0.6 em and more under it.)
+    const above = (char, box) => char.bbox[3] <= box[1] + 1 || char.origin[1] <= box[1] + 0.5,
+      below = (char, box) => char.bbox[1] >= box[3] - 1 || char.origin[1] - box[3] >= 0.6 * char.size;
     const bars = paths.filter(({ bbox: box }) => box && box[3] - box[1] <= 1.2 && box[2] - box[0] >= 2 &&
       box[0] >= foot[0] - 1 && box[2] <= bar.x1 + 1 && box[1] > bar.y + 1 &&
       all.some((char) => above(char, box)) && all.some((char) => below(char, box)));
@@ -188,10 +191,22 @@ function joinExpression(evidence, key, radicand) {
 // left of the foot. Returns { foot, top, end, left } in page space, or null.
 function filledRadical(path) {
   if (path.paint !== "fill" || !path.segments?.length || !path.bbox) return null;
-  if (path.segments.some(([op]) => !"MLZ".includes(op)) || path.segments.filter(([op]) => op === "M").length !== 1) return null;
-  const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0],
-    points = path.segments.filter(([op]) => op !== "Z").map(([, x, y]) => [a * x + c * y + e, b * x + d * y + f]);
+  if (path.segments.some(([op]) => !"MLZ".includes(op))) return null;
+  const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0], subpaths = [];
+  for (const [op, x, y] of path.segments) {
+    if (op === "M") subpaths.push([]);
+    if (op !== "Z") subpaths.at(-1)?.push([a * x + c * y + e, b * x + d * y + f]);
+  }
+  // The overbar may be traced apart from the hook and rise, as one or more
+  // thin rectangles running on from the top of the rise at its height.
+  const points = subpaths[0] ?? [], top = Math.min(...points.map(([, y]) => y));
   if (points.length < 7 || points.length > 16) return null;
+  for (const bar of subpaths.slice(1)) {
+    const bx = bar.map(([x]) => x), by = bar.map(([, y]) => y), edge = Math.max(...points.map(([x]) => x));
+    if (bar.length !== 4 || Math.abs(Math.min(...by) - top) > 0.3 || Math.max(...by) - Math.min(...by) > 1.2 ||
+        Math.min(...bx) > edge + 0.5 || Math.max(...bx) <= edge) return null;
+    points.push(...bar);
+  }
   const xs = points.map(([x]) => x), ys = points.map(([, y]) => y),
     [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
     height = y1 - y0, band = Math.max(1.2, height * 0.12);
@@ -218,7 +233,10 @@ export function readRadicals(evidence) {
     placeSign(evidence, found[0], found[1], shape.left, shape.top, shape.foot, shape.end);
     filled.add(path);
   }
-  if (filled.size) evidence.paths = evidence.paths.filter((path) => !filled.has(path));
+  // (The same outline stroked as well as filled is the same sign.)
+  const copy = (path) => path.bbox && [...filled].some((sign) => sign.bbox.every((v, k) => Math.abs(v - path.bbox[k]) <= 0.3) &&
+    Math.abs(sign.segments.length - (path.segments?.length ?? 0)) <= 3);
+  if (filled.size) evidence.paths = evidence.paths.filter((path) => !filled.has(path) && !copy(path));
   for (const piece of pieces) {
     const points = piece.points;
     if (points.length < 3 || read.has(piece)) continue;

@@ -181,6 +181,12 @@ export const components = Object.freeze({
   // greekWordGaps: a word set 0.15 em or more after a Greek letter or a
   // closing bracket of another font, with no space character, is spaced
   // from it ("μ has", "f(θ) is").
+  // page_text 27 (radicals.js filledRadical, radicandOf, readRadicals): a
+  // filled radical whose overbar is traced apart from its hook and rise, as
+  // thin rectangles running on from the rise's top, is one sign (T/√d and
+  // √((d − L)/d) lost their roots); the same outline stroked as well is the
+  // same sign; a fraction's part under the root is told from its baseline
+  // where the font's box reaches across the bar.
   page_text: { version: 27, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
@@ -564,6 +570,10 @@ export const components = Object.freeze({
   // none of the row's ink. A word of four or more upright letters in a
   // formula is \text{…}, not a product of letters. A built fraction of more
   // than numbers alone in a table cell is read as a display's is.
+  // Also 81 (written-layout.js stackFractions, written-display.js): a
+  // fraction with a part under a drawn radical is left to the display route
+  // (\frac{T}{\sqrt{d}}); a root over fractions alone stands on the
+  // baseline under their bars, so its sentence's row reaches it.
   written_layout: { version: 81, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

@@ -201,6 +201,9 @@ export function stackFractions(lines, bars = []) {
     const [numerator, numeratorLatex] = fractionPiece(top),
       [denominator, denominatorLatex] = fractionPiece(bottom);
     if (!numeratorLatex || !denominatorLatex) continue;
+    // A part under a drawn radical (T over √d) is read with its root, as a
+    // display's fraction is.
+    if (/[√∛∜]/.test(numerator + denominator)) continue;
     // A word over a bar over a unit is a heading, "quantity / unit" (an
     // IGCSE axis or column label), not a fraction.
     const heading = /^\p{L}{2,}(?: \p{L}+)*$/u.test(numerator.trim()) && answerUnit(denominator) && denominator !== "%";
