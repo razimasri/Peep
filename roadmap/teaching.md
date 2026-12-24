@@ -391,6 +391,13 @@ titration, transformations and moving points in maths. A [remixed](#remix-levels
 question reuses the model with its new values. Suko could open the simulation at
 the step a student is stuck on.
 
+**Noted for later, not to be built now (owner, 24 December 2026):** the open source
+[Ray Optics Simulation](https://github.com/ricktu288/ray-optics) for a future revision
+package, where a student explores lenses, mirrors and refraction. It works out
+where rays go, so it must not redraw exam figures: many are not to scale, show wrong
+rays on purpose or leave the ray for the student. Copies of the project state Apache
+2.0; check the original licence file, size and browser delivery before adopting it.
+
 Depends on complete native values and figures ([N1](native.md#n1-proof-bank),
 [N2](native.md#n2-figures-and-diagrams)). This is the interactive, in-Peep side of the
 [animation direction](../schema/native-formats.md) already recorded there, where
