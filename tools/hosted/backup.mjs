@@ -1,6 +1,6 @@
 // Backups of a Hosted library's database: every question, figure, mark scheme
-// and note Peep has saved. The original papers are not copied. A backup is an
-// ordinary bank.sqlite, taken while the importer keeps saving (snapshot.mjs)
+// and note Peep has saved; and, separately and weekly, of its original papers
+// (originals-worker.mjs). A database backup is an ordinary bank.sqlite, taken while the importer keeps saving (snapshot.mjs)
 // and kept only after it passes its check (backup-worker.mjs). Older ones are
 // removed after that, never before. The folder comes from the server's own
 // configuration (backup-root), so a browser cannot choose where files go.
@@ -8,8 +8,12 @@ import { promises as fs, constants } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { createHash, randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 
 const HOUR = 3600 * 1000, NAME = /^bank \d{4}-\d\d-\d\d \d\d-\d\d-\d\d$/;
+// Originals: weekly, the last four. Unchanged files are shared between them.
+const ORIGINALS = /^originals \d{4}-\d\d-\d\d \d\d-\d\d-\d\d$/, WEEK = 168 * HOUR, KEEP_ORIGINALS = 4;
 const EVERY = [0, 6, 24, 168], KEEP = [3, 7, 14, 30];
 const dated = () => new Date().toISOString().slice(0, 19).replace('T', ' ').replaceAll(':', '-');
 
@@ -17,7 +21,8 @@ const dated = () => new Date().toISOString().slice(0, 19).replace('T', ' ').repl
 // save. busy(): the server is updating. replaced(rel): a restore is in place.
 export async function backups({ config, root, snapshots, serial, stamp, fail, bank, recover, busy, replaced }) {
   const settingsFile = join(config, 'backups.json');
-  // Per library path: { every (hours, 0 = off), keep, checked, failed }.
+  // Per library path: { every (hours, 0 = off), keep, checked, failed } for the
+  // database; { originals (weekly or not), originalsChecked, originalsFailed }.
   const saved = JSON.parse(await fs.readFile(settingsFile, 'utf8').catch(() => '{}'));
   async function remember(rel, change) {
     saved[rel] = { every:0, keep:7, ...saved[rel], ...change };
@@ -44,6 +49,15 @@ export async function backups({ config, root, snapshots, serial, stamp, fail, ba
     }));
     return found.filter(Boolean);
   }
+  async function listOriginals(folder) {
+    const names = (await fs.readdir(folder).catch(() => [])).filter(name => name.endsWith('.json') && ORIGINALS.test(name.slice(0, -5))).sort().reverse();
+    const found = await Promise.all(names.map(async name => {
+      const id = name.slice(0, -5);
+      try { return (await fs.stat(join(folder, id))).isDirectory() ? { id, ...JSON.parse(await fs.readFile(join(folder, name), 'utf8')) } : null; }
+      catch { return null; }
+    }));
+    return found.filter(Boolean);
+  }
   const check = (current, file, open) => new Promise((resolve, reject) => {
     const worker = current.worker = new Worker(new URL('./backup-worker.mjs', import.meta.url), { workerData:{ file, open } });
     worker.on('message', resolve);
@@ -62,7 +76,7 @@ export async function backups({ config, root, snapshots, serial, stamp, fail, ba
     // The folder itself must exist: a missing one can be a drive that is not mounted.
     if (!(await fs.stat(place.base).catch(() => null))?.isDirectory()) throw new Error(`The backup folder ${place.base} is missing. Check that its drive is connected.`);
     await fs.mkdir(place.folder, { recursive:true, mode:0o700 });
-    for (const name of await fs.readdir(place.folder)) if (name.startsWith('.unfinished-')) await fs.rm(join(place.folder, name), { force:true });
+    for (const name of await fs.readdir(place.folder)) if (name.startsWith('.unfinished-')) await fs.rm(join(place.folder, name), { recursive:true, force:true });
     await room(place.folder, (await fs.stat(file)).size);
     const partial = join(place.folder, '.unfinished-' + randomUUID());
     try {
@@ -126,6 +140,50 @@ export async function backups({ config, root, snapshots, serial, stamp, fail, ba
     } finally { await fs.rm(partial, { force:true }); }
   }
 
+  const originalsWork = (current, workerData) => new Promise((resolve, reject) => {
+    const worker = current.worker = new Worker(new URL('./originals-worker.mjs', import.meta.url), { workerData });
+    worker.on('message', ({ progress, result }) => { if (progress) current.progress = progress; else resolve(result); });
+    worker.on('error', reject);
+    worker.on('exit', () => reject(new Error('The copy of the originals stopped.')));
+  });
+  // The database backup says which originals belong to the library, so it must be recent.
+  async function recent(current, live) {
+    const { folder } = await area(current.rel) ?? {};
+    const newest = async () => (await list(folder))[0];
+    let database = folder && await newest();
+    if (!database || Date.now() - Date.parse(database.created) > HOUR) { await copy(current, live); database = await newest(); }
+    live();
+    return { folder:(await area(current.rel)).folder, bank:join((await area(current.rel)).folder, database.id + '.sqlite'), repository:join(dirname(dirname(current.file)), 'repository') };
+  }
+  async function copyOriginals(current, live) {
+    const { folder, bank, repository } = await recent(current, live), [previous] = await listOriginals(folder);
+    const partial = join(folder, '.unfinished-' + randomUUID());
+    current.done = undefined;
+    current.progress = { label:'Looking for new papers', value:0, max:1 };
+    try {
+      await fs.mkdir(partial, { mode:0o700 });
+      const result = await originalsWork(current, { task:'back', repository, target:partial, bank, previous:previous && join(folder, previous.id), suspect:previous?.damaged });
+      live();
+      await promisify(execFile)('sync', ['-f', partial]);
+      const id = 'originals ' + dated(), created = new Date().toISOString();
+      await fs.rename(partial, join(folder, id));
+      await fs.writeFile(join(folder, id + '.json'), JSON.stringify({ created, scheduled:Boolean(current.scheduled), ...result }), { mode:0o600 });
+      await sync(folder);
+      await remember(current.rel, { originalsChecked:created, originalsFailed:undefined });
+      for (const old of (await listOriginals(folder)).slice(KEEP_ORIGINALS)) {
+        await fs.rm(join(folder, old.id + '.json'), { force:true });
+        await fs.rm(join(folder, old.id), { recursive:true, force:true });
+      }
+      current.done = id;
+    } finally { await fs.rm(partial, { recursive:true, force:true }); }
+  }
+  async function returnOriginals(current, live) {
+    const { folder, bank, repository } = await recent(current, live), [previous] = await listOriginals(folder);
+    if (!previous) throw new Error('There is no backup of the originals yet.');
+    current.done = undefined;
+    current.returned = await originalsWork(current, { task:'return', repository, previous:join(folder, previous.id), bank });
+  }
+
   async function start(rel, work, more = {}) {
     if (running()) throw fail(409, 'A backup or restore is already running.');
     const current = job = { rel, progress:{ label:'Starting', value:0, max:1 }, ...more };
@@ -136,16 +194,21 @@ export async function backups({ config, root, snapshots, serial, stamp, fail, ba
       current.error = error.code === 'ENOSPC' ? 'The disk is full.' : error.message;
       console.error('Hosted backup:', error);
       // A failed backup stays visible until one succeeds.
-      if (work === copy) await remember(rel, { failed:{ at:new Date().toISOString(), message:current.error } }).catch(() => {});
+      const failure = { at:new Date().toISOString(), message:current.error };
+      if (work === copy) await remember(rel, { failed:failure }).catch(() => {});
+      if (work === copyOriginals) await remember(rel, { originalsFailed:failure }).catch(() => {});
     }).finally(() => { current.ended = true; });
   }
 
   async function scheduled() {
-    for (const [rel, { every, checked, failed }] of Object.entries(saved)) {
-      if (!every || running()) continue;
-      const now = Date.now();
-      // A failed one is tried again after an hour.
-      if (now - Date.parse(checked ?? 0) < every * HOUR || (failed && now - Date.parse(failed.at) < HOUR) || await busy()) continue;
+    // A failed one is tried again after an hour.
+    const due = (span, checked, failed) => Date.now() - Date.parse(checked ?? 0) >= span && !(failed && Date.now() - Date.parse(failed.at) < HOUR);
+    for (const [rel, { every, checked, failed, originals, originalsChecked, originalsFailed }] of Object.entries(saved)) {
+      if (running() || await busy()) return;
+      if (!every || !due(every * HOUR, checked, failed)) {
+        if (originals && due(WEEK, originalsChecked, originalsFailed) && await area(rel) && await bank(rel).catch(() => null)) await start(rel, copyOriginals, { scheduled:true });
+        continue;
+      }
       const place = await area(rel), file = await bank(rel).catch(() => null);
       if (!place || !file) continue;
       // Nothing saved since the last one: it still stands.
@@ -156,25 +219,28 @@ export async function backups({ config, root, snapshots, serial, stamp, fail, ba
   setInterval(() => void scheduled().catch(error => console.error('Hosted backup:', error)), 60000).unref();
 
   return {
-    async act(rel, { action, id, every, keep }) {
+    async act(rel, { action, id, every, keep, originals }) {
       if (action === 'start') await start(rel, copy);
+      else if (action === 'originals') await start(rel, copyOriginals);
+      else if (action === 'return') await start(rel, returnOriginals);
       else if (action === 'restore') {
         if (!NAME.test(id ?? '')) throw fail(400, 'Invalid backup.');
         await start(rel, restore, { id });
       } else if (action === 'cancel') { if (running() && job.rel === rel) { job.cancelled = true; await job.worker?.terminate(); } }
       else if (action === 'settings') {
-        if (!EVERY.includes(every) || !KEEP.includes(keep)) throw fail(400, 'Invalid backup settings.');
+        if (!EVERY.includes(every) || !KEEP.includes(keep) || typeof originals !== 'boolean') throw fail(400, 'Invalid backup settings.');
         await bank(rel);
-        await remember(rel, { every, keep });
+        await remember(rel, { every, keep, originals });
       } else throw fail(400, 'Unknown backup operation.');
     },
     async state(rel) {
-      const place = await area(rel), { every = 0, keep = 7, checked, failed } = saved[rel] ?? {};
+      const place = await area(rel), { every = 0, keep = 7, checked, failed, originals = false, originalsFailed } = saved[rel] ?? {};
       const mine = job?.rel === rel ? job : undefined;
       const [here, there] = await Promise.all([dirname(await bank(rel)), place?.base].map(path => path ? fs.stat(path).catch(() => null) : null));
-      return { folder:place?.folder, sameDisk:Boolean(here && there && here.dev === there.dev), every, keep, checked, failed,
+      return { folder:place?.folder, sameDisk:Boolean(here && there && here.dev === there.dev), every, keep, checked, failed, originals, originalsFailed,
+        originalBackups:place ? (await listOriginals(place.folder)).map(({ damaged, missing, ...shown }) => ({ ...shown, damaged:damaged.length, missing:missing.length, examples:[...damaged, ...missing].slice(0, 5) })) : [],
         backups:place ? (await list(place.folder)).map(({ version, sha256, ...shown }) => shown) : [],
-        ...(mine ? { running:running(), progress:mine.progress, error:mine.error, done:mine.done, restored:mine.restored, kept:mine.kept } : {}) };
+        ...(mine ? { running:running(), progress:mine.progress, error:mine.error, done:mine.done, restored:mine.restored, kept:mine.kept, returned:mine.returned } : {}) };
     },
   };
 }
