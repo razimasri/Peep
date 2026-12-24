@@ -5,7 +5,7 @@
 // reviewed outline fingerprint. Anything else stays raw and is reported.
 import { digest } from "./catalogue.js";
 import { symbolMtGlyphText, zapfDingbats } from "./glyph-names.js";
-import outlines from "./glyph-outlines.js";
+import outlines, { drawnArrows } from "./glyph-outlines.js";
 import { transformPoint, union } from "./geometry.js";
 
 // Cambridge's in-house maths fonts (NewMathSymb and NewMathExtn, the older
@@ -609,23 +609,46 @@ export function fontProgram({ kind, bytes, symbolic }) {
 
 // A filled page drawing's shape wherever and however large it is drawn: its
 // segments relative to their own box, in fiftieths of the box height.
-export function pathFingerprint(path) {
+function pathOutline(path) {
   const xs = [], ys = [];
   for (const [, ...values] of path.segments)
     values.forEach((value, i) => (i % 2 ? ys : xs).push(value));
   if (!xs.length) return null;
   const x0 = Math.min(...xs), y0 = Math.min(...ys),
     scale = 50 / (Math.max(...ys) - y0 || 1);
-  return digest(
-    new TextEncoder().encode(
-      JSON.stringify(
-        path.segments.map(([op, ...values]) => [
-          op,
-          ...values.map((value, i) => Math.round((value - (i % 2 ? y0 : x0)) * scale)),
-        ]),
-      ),
-    ),
-  );
+  return path.segments.map(([op, ...values]) => [
+    op,
+    ...values.map((value, i) => Math.round((value - (i % 2 ? y0 : x0)) * scale)),
+  ]);
+}
+export function pathFingerprint(path) {
+  const outline = pathOutline(path);
+  return outline && digest(new TextEncoder().encode(JSON.stringify(outline)));
+}
+// A filled arrow is one head on a shaft as long as its equation needs, and
+// its outline rounds a fiftieth either way from one drawing to the next, so
+// no exact fingerprint covers the next arrow ("¹²₇N →" lost its arrow one
+// rounding step from a reviewed shape). A drawing is a reviewed arrow
+// (glyph-outlines.js drawnArrows) when its outline has the same commands
+// and every point lies within a fiftieth of the reviewed one, with the
+// points right of the shaft's tail moved together by any one distance
+// (the shaft's length), upright or mirrored top to bottom. Returns the
+// reviewed entry, or null.
+function reviewedArrow(path) {
+  const outline = pathOutline(path);
+  if (!outline) return null;
+  return drawnArrows.find(({ outline: shape }) => {
+    if (outline.length !== shape.length) return false;
+    const stretch = outline[0][1] - shape[0][1];
+    return [false, true].some((mirrored) => shape.every(([op, ...values], k) => {
+      const own = outline[k];
+      return own[0] === op && own.length === values.length + 1 && values.every((value, i) => {
+        const at = own[i + 1];
+        if (i % 2) return Math.abs((mirrored ? 50 - at : at) - value) <= 1;
+        return Math.abs(value <= 1 ? at - value : at - stretch - value) <= 1;
+      });
+    }));
+  }) ?? null;
 }
 
 // A stroked arrow drawn as lines: each subpath a horizontal shaft from tail to
@@ -858,6 +881,9 @@ export async function readDrawnGlyphs(evidence) {
       const key = "path:" + (await pathFingerprint(path));
       text = outlines[key] ?? null;
       (evidence.glyphs ??= { inputs: {}, unresolved: [] }).inputs[key] = text;
+      // Else a reviewed arrow's shape (recorded under the reviewed key).
+      const arrowed = text ? null : reviewedArrow(path);
+      if (arrowed) evidence.glyphs.inputs[arrowed.key] = text = outlines[arrowed.key] ?? null;
     }
     const into = text ? found : loose;
     if (!into.has(key)) into.set(key, []);

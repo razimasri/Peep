@@ -45,6 +45,10 @@ function radicandOf(raw, foot, top, end, paths = []) {
     // Scripts sit off the baseline (the ² of √(x² − 2x + 5) as a line of its
     // own): only full-size characters show a radicand set on two rows.
     full = all.filter((char) => char.size >= size * 0.8);
+  // A sign is no more than six times as tall as what it covers (a tall
+  // nested fraction): a graph's rising line and plateau over two axis
+  // numbers is no radical ("0√15" on a speed–time graph).
+  if (height > 6 * size) return null;
   if (found.length > 1 && full.some((char) => Math.abs(char.origin[1] - full[0].origin[1]) > size * 0.25)) {
     // A fraction under the radical (√(gx sin θ / 2)): a bar within the
     // overbar's span with every character above or below it. Its key is null.

@@ -12,6 +12,7 @@ import {
   splitArithmetic,
   caseFractions,
   inlineRows,
+  textBarPaths,
   mixedNumbers,
   inlineRowOrder,
   imageRules,
@@ -278,6 +279,9 @@ export async function reconstructDocument(
           data.height,
         ))
           excluded.add(path.seqno);
+        // Modulus and "such that" bars drawn on a line of text are that
+        // line's signs (written-math.js drawnBars), never artwork.
+        for (const id of textBarPaths(paths, data.raw)) excluded.add(id);
         splitArithmetic(number, lines, parts, data.raw);
         applyWrittenScripts(number, lines, data.raw, parts);
         joinNuclides(number, data.raw, parts);

@@ -1415,6 +1415,30 @@ function reaches(path, [px, py], r) {
     return Math.hypot(a[0] + t * dx - px, a[1] + t * dy - py) <= r;
   }));
 }
+// The paths that may be such signs, told before artwork is placed so that
+// no figure takes them (the two bars of "Find |p|." made a figure and the
+// text read "Find p ."): solid uprights of a sign's size on the middle of a
+// line's lower-case letters, between characters of that line no more than
+// 1.5 em away on each side, with no other path at either end.
+export function textBarPaths(paths, raw) {
+  const drawn = paths.filter((path) => path.paint !== "endPath" && path.bbox), ink = Object.values(raw).flat().filter((g) => g.c.trim() && g.bbox);
+  const found = new Set();
+  for (const path of drawn) {
+    if (!solidPath(path)) continue;
+    const [x0, y0, x1, y1] = path.bbox, x = (x0 + x1) / 2;
+    if (x1 - x0 > 2 || y1 - y0 < 4 || y1 - y0 > 40) continue;
+    const beside = ink.filter((g) => g.origin[1] > y0 && g.origin[1] < y1 && y1 - y0 >= 0.8 * g.size && y1 - y0 <= 1.6 * g.size &&
+      x1 - x0 <= 0.12 * g.size && Math.abs((y0 + y1) / 2 - g.origin[1] + 0.3 * g.size) <= 0.25 * g.size && Math.abs((g.bbox[0] + g.bbox[2]) / 2 - x) <= 2 * g.size);
+    const em = beside[0]?.size;
+    if (!em || beside.some((g) => g.bbox[0] + 0.05 * em < x && g.bbox[2] - 0.05 * em > x) ||
+        !beside.some((g) => g.bbox[2] <= x + 0.05 * em && x - g.bbox[2] <= 1.5 * em) || !beside.some((g) => g.bbox[0] >= x - 0.05 * em && g.bbox[0] - x <= 1.5 * em)) continue;
+    const copy = (o) => o.bbox.every((v, k) => Math.abs(v - path.bbox[k]) < 0.1 * em);
+    if (drawn.some((o) => o !== path && !copy(o) && [y0, y1].some((y) => o.bbox[0] < x + 0.15 * em && o.bbox[2] > x - 0.15 * em &&
+        o.bbox[1] < y + 0.15 * em && o.bbox[3] > y - 0.15 * em && reaches(o, [x, y], 0.15 * em)))) continue;
+    for (const o of drawn) if (o === path || copy(o)) found.add(o.seqno);
+  }
+  return found;
+}
 function drawnBars(paths, blocks, rows, raw) {
   const drawn = paths.filter((path) => path.paint !== "endPath" && path.bbox);
   const inkOf = new Map([...rows.keys()].map((block) => [block, block.lines.flatMap((id) => (raw[id] ?? []).filter((g) => g.c.trim()))]));
@@ -1447,7 +1471,13 @@ function drawnBars(paths, blocks, rows, raw) {
     const pairs = row.length % 2 ? [] : row.flatMap((o, k) => (k % 2 ? [] : [[o, row[k + 1]]]));
     if (row.length % 2 || pairs.some(([a, b]) => b.x - a.x > 8 * em ||
         !a.onRow.some((block) => inkOf.get(block).some((g) => centre(g.bbox)[0] > a.x && centre(g.bbox)[0] < b.x)))) {
-      bars.push(...row.map((o) => Object.assign(o, { failed: true })));
+      // Signs that do not pair are each a sign alone (the "such that" of
+      // {x | x is a positive integer}) where characters of the row stand on
+      // both sides within 1.5 em; otherwise the row has none.
+      const sided = (o) => [(g) => o.x - g.bbox[2], (g) => g.bbox[0] - o.x].every((gap) =>
+        o.onRow.some((block) => inkOf.get(block).some((g) => gap(g) >= -0.05 * em && gap(g) <= 1.5 * em)));
+      const lone = row.every(sided);
+      bars.push(...row.map((o) => Object.assign(o, lone ? { lone: true, open: false, partner: o, key: [o] } : { failed: true })));
       continue;
     }
     for (const [a, b] of pairs) Object.assign(a, { open: true, partner: b, key: row }), Object.assign(b, { open: false, partner: a, key: row });
@@ -1466,8 +1496,8 @@ function barEdit(bar, block, value, raw, offset) {
   if (k < 0) return null;
   const before = places[k], after = places[k + 1], chars = Array.from(value);
   if (chars.slice(before.index + 1, after.index).some((c) => c.trim())) return null;
-  const text = bar.open ? (bar.box[0] - before.glyph.bbox[2] >= 0.2 * em ? " |" : "|")
-    : (after.glyph.bbox[0] - bar.box[2] >= 0.2 * em && !/[)\],.′]/.test(after.c) ? "| " : "|");
+  const text = (bar.open || bar.lone ? (bar.box[0] - before.glyph.bbox[2] >= 0.2 * em ? " |" : "|") : "|") +
+    (!bar.open && after.glyph.bbox[0] - bar.box[2] >= 0.2 * em && !/[)\],.′]/.test(after.c) ? " " : "");
   return { at: offset + before.index + 1, remove: after.index - before.index - 1, text, bar };
 }
 // Letter scripts. A smaller run holding letters, raised or lowered beside a
@@ -1871,7 +1901,7 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
         // A sign has a word space outside it where the gap is at least 0.2
         // em, none inside.
         if (group.bar) {
-          if (i && group.bar.open && group.box[0] - previous.box[2] >= 0.2 * size && !/[([]$/.test(joined)) joined += " ";
+          if (i && (group.bar.open || group.bar.lone) && group.box[0] - previous.box[2] >= 0.2 * size && !/[([]$/.test(joined)) joined += " ";
           edits.push({ at: Array.from(joined).length, remove: 0, text: "|", bar: group.bar, block: head });
           written = null;
           continue;

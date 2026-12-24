@@ -53,6 +53,10 @@ export default Object.freeze({
   // Rendered and compared by Claude on 2026-12-23; awaiting the owner's
   // confirmation. PDF pages are 1-based.
   "6bb3c9fda9801ee9ccb9b6daa3888acd05e2609b6e2129a6f7b1dd6ff45a70ed": "\u03bb", // λ AllAndNone "m": Cambridge 0606 s25 Paper 12 Q11, PDF pp14-15
+  // ∩ in the merged font of a 2024 paper, printed as "+" (Cambridge 0580 w24
+  // Paper 23 Q21(b), PDF p10: n(A ∩ B ∩ C)). Rendered and compared by Claude
+  // on 2026-12-24; awaiting the owner's confirmation.
+  "e679db942e41475d12498b80cdf0b6f508e6e28c5a1d3db5aae986e937df1e4c": "\u2229", // ∩ AllAndNone "+": awaiting the owner's confirmation
   // σ in the merged font, printed as "v" beside the body's own v (Cambridge
   // 9709 m25 Paper 52 Q5, PDF p11: "standard deviation σ kg", "Find the value
   // of σ."). Rendered and compared by Claude on 2026-12-24; awaiting the
@@ -247,6 +251,19 @@ export default Object.freeze({
   // by Claude on 2026-12-23; awaiting the owner's confirmation.
   "path:dcb589567a7115a8ae35593aadca4dcce38792579c85619341d84a3d0f586c84": "\u03b8",
 });
+
+// The reviewed filled arrows above as outlines (pathFingerprint's commands,
+// in fiftieths of the shape's height): glyph-identity.js reviewedArrow reads
+// a drawing within a fiftieth of one, on a shaft of any length, upright or
+// mirrored top to bottom, as that entry. These are the shapes of
+// "path:d32b…" (Cambridge 9702 s25 Paper 22 Q7(b)(ii), PDF p17) and
+// "path:42b5…" (the filled "→" of 0654 m25 Paper 22), not new readings.
+export const drawnArrows = Object.freeze([
+  { key: "path:d32baccc66bdfb1f618ec3425a8dbe7fc1ca137d9d1a31c6919e0f5c2251d5f4",
+    outline: [["M",73,27],["L",0,27],["L",0,23],["L",73,23],["C",69,17,65,13,64,11],["C",62,8,60,4,58,0],["L",62,0],["C",66,5,71,9,76,14],["C",82,19,86,22,89,24],["L",89,26],["C",85,29,80,32,75,37],["C",70,41,66,45,62,50],["L",58,50],["C",60,46,62,42,64,39],["C",66,36,69,32,73,27],["Z"]] },
+  { key: "path:42b5d369c04f46a11d15a4bb72b2067b705ff7ff740ba55f453ae1460b42d6c9",
+    outline: [["M",73,23],["L",0,23],["L",0,27],["L",73,27],["C",69,33,66,37,64,39],["C",62,42,60,46,59,50],["L",62,50],["C",66,45,71,41,76,36],["C",82,31,86,28,90,26],["L",90,24],["C",85,21,81,18,76,13],["C",71,9,66,5,62,0],["L",59,0],["C",60,4,62,8,64,11],["C",66,14,69,18,73,23]] },
+]);
 
 // Ordinary letters, digits and signs read by outline only for glyphs that carry
 // no text: Word embeds a second, renumbered ArialMT subset without ToUnicode for

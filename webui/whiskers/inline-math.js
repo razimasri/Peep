@@ -1149,17 +1149,21 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     // symbols and no unit (modulus of elasticity 5mg, read 5 × m × g).
     const product = ink.length === 2 && ink.every((token) => token.kind === "term" && !token.span) &&
       /^\d+(?:\.\d+)?$/.test(ink[0].latex) && ink[1].symbol && /^[A-Za-z]{2,3}$/.test(ink[1].latex);
-    // So is a root with terms set against it (6v√(v + 9), 2√3).
-    const rooted = ink.some((token) => token.root);
-    const whole = applied || product || (ink.length === 1 && ink[0].root);
+    // So is a root ending terms set against it (6v√(v + 9), 2√3), with at
+    // most one space, before the root (a list "√3   2   π" is no product).
+    const rooted = ink.some((token) => token.root),
+      spaces = body.filter((token) => token.kind === "space"),
+      coefficient = ink.length > 1 && ink.at(-1).root && ink.slice(0, -1).every((token) => token.kind === "term" && !token.root) &&
+        (!spaces.length || (spaces.length === 1 && spaces[0].end - spaces[0].start === 1 && body.at(-2) === spaces[0]));
+    const whole = applied || product || coefficient || (ink.length === 1 && ink[0].root);
     if ((!ink.some((token) => token.symbol) && !rooted) ||
-        (!whole && !rooted && !ink.slice(1).some((token) => token.kind === "operator"))) continue;
+        (!whole && !ink.slice(1).some((token) => token.kind === "operator"))) continue;
     // A dash tight between letters joins words (the x-y plane), and a
     // hyphen tight after a letter a name (I-123), unless another operator
     // makes the run a formula.
     const hyphen = (k) => body[k].dash && /\p{L}$/u.test(body[k - 1]?.latex ?? "") &&
       (/^\p{L}/u.test(body[k + 1]?.latex ?? "") || (body[k].char === "-" && /^\d/.test(body[k + 1]?.latex ?? "")));
-    if (!whole && !rooted && body.every((token, k) => token.kind !== "operator" || hyphen(k))) continue;
+    if (!whole && body.every((token, k) => token.kind !== "operator" || hyphen(k))) continue;
     // Two letters joined by a dash alone name a range or a pair (the x – y
     // plane, A–B).
     if (ink.length === 3 && ink[1].dash && [ink[0], ink[2]].every((token) => /^\p{L}$/u.test(token.latex))) continue;
