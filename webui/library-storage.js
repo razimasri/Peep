@@ -236,22 +236,31 @@ function unknownOutcome(cause) {
 
 // The saved file, if it holds every changed page.
 async function savedChanges(dbHandle, { size, ranges }) {
+  const hosted = globalThis.PEEP_WORKER;
   let file;
-  for (const { offset, bytes } of ranges) {
+  const holds = async ({ offset, bytes }) => {
     const stored = await readFileSnapshot(async () => {
       // Hosted Files are immutable downloaded snapshots. Avoid one HTTP
       // version check per range; confirm the same version once at the end.
-      if (!globalThis.PEEP_WORKER || !file) {
+      if (!hosted || !file) {
         file = await dbHandle.getFile();
         stage("verify");
       }
       return file.slice(offset, offset + bytes.length);
     }, "saved library database", { bytes: true });
-    if (file.size !== size || stored.byteLength !== bytes.length) return null;
+    if (file.size !== size || stored.byteLength !== bytes.length) return false;
     const view = new Uint8Array(stored);
-    for (let i = 0; i < bytes.length; i++) if (view[i] !== bytes[i]) return null;
+    for (let i = 0; i < bytes.length; i++) if (view[i] !== bytes[i]) return false;
+    return true;
+  };
+  // Each Hosted range is a request of its own, a couple of hundred for one
+  // paper: once the first has fetched the snapshot they go eight at a time.
+  // A local file is taken again for every range, one after another.
+  for (let at = 0; at < ranges.length; at += at && hosted ? 8 : 1) {
+    const checked = await Promise.all(ranges.slice(at, at + (at && hosted ? 8 : 1)).map(holds));
+    if (checked.includes(false)) return null;
   }
-  if (globalThis.PEEP_WORKER && file && await dbHandle.getFile() !== file) return null;
+  if (hosted && file && await dbHandle.getFile() !== file) return null;
   return file;
 }
 
