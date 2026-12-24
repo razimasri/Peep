@@ -26,6 +26,7 @@ export function installSyllabusDialog(currentBank, onSaved) {
   const fields = [...$("syllabus-edition").querySelectorAll("[data-identity]")];
   $("syllabus-schema-link").href = SCHEMA_URL;
   const say = (message) => { $("syllabus-status").textContent = message; };
+  const busy = (on) => { $("syllabus-progress").hidden = !on; };
   const unmatched = () => plan ? plan.sources.filter((s) => !verified[s.key]) : [];
   const content = () => plan.nodes.length || plan.makeup.components.length || plan.makeup.routes.length || plan.makeup.other.length;
   // The buttons and the one thing to do next.
@@ -184,11 +185,13 @@ export function installSyllabusDialog(currentBank, onSaved) {
     plan = result.plan; problems = result.problems;
     fillEdition(result.suggested);
     say("Looking for the syllabus PDF…");
+    busy(true);
     match();
     let searchError = "";
     try { if (unmatched().length) await findSources(bank, run); }
     catch (error) { searchError = "Could not search the import folder: " + error.message + " "; }
     if (run !== generation) return;
+    busy(false);
     render(result.warnings);
     next();
     if (searchError && unmatched().length) say(searchError + $("syllabus-status").textContent);
@@ -242,9 +245,11 @@ export function installSyllabusDialog(currentBank, onSaved) {
     const bank = currentBank();
     if (!plan || !bank) return;
     $("syllabus-accept").disabled = true;
-    say("Saving…");
+    say("Saving to the library…");
+    busy(true);
     try {
-      const summary = await publishSyllabusReading(bank, text, verified, edition());
+      const summary = await publishSyllabusReading(bank, text, verified, edition(),
+        (attempt) => say(`Saving to the library… another save came first, so this one is waiting its turn (try ${attempt + 1}).`));
       const name = `${syllabusLabel(summary.identity.board, summary.identity.code, summary.identity.title)}, ${years(summary.identity)}, version ${summary.identity.version}`;
       say(summary.already ? `This reading is already saved in the library (${name}).`
         : `Saved ${summary.newEdition ? "as a new edition" : "into the edition"}: ${name}. ${summary.added} node(s) added, ${summary.updated} updated` +
@@ -258,7 +263,7 @@ export function installSyllabusDialog(currentBank, onSaved) {
     } catch (error) {
       say("Not saved. " + error.message);
       $("syllabus-accept").disabled = false;
-    }
+    } finally { busy(false); }
   };
 
   // The default endpoint, as Suko uses it; reading needs a model and a PDF.

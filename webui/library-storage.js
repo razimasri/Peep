@@ -343,22 +343,27 @@ async function savedChanges(dbHandle, { size, ranges }) {
 // when the outcome is unknown, the save is never repeated.
 const changedUnderneath = error => ["LibraryChanged", "NotReadableError"].includes(error?.name)
   || /SQLITE_IOERR|library (file )?changed/i.test(error?.message ?? "");
-async function personalSave(bank, prepare) {
+// Resolves to what prepare returned; onRetry(attempt) is told of each wait.
+async function personalSave(bank, prepare, { attempts = 4, onRetry } = {}) {
   const schema = await librarySchema();
   for (let attempt = 0; ; attempt++) {
     let committed = false;
     try {
       return await navigator.locks.request("peep-library:" + bank.id, async () => {
         const baseline = await bank.dbHandle.getFile();
-        const published = await commitLibrary(bank, baseline, await prepare(baseline, schema));
+        const changes = await prepare(baseline, schema);
+        if (changes?.summary?.already) return changes;
+        const published = await commitLibrary(bank, baseline, changes);
         committed = true;
         await bank.rebase(published);
+        return changes;
       });
     } catch (error) {
       const busy = error?.name === "LibraryBusy";
       if (committed || !(busy || changedUnderneath(error))) throw error;
-      if (attempt === 3) throw busy ? error : new Error("the library kept changing while saving (an import or update was saving at the same time)", { cause: error });
-      await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+      if (attempt === attempts - 1) throw busy ? error : new Error("the library kept changing while saving (an import or update was saving at the same time)", { cause: error });
+      onRetry?.(attempt + 1);
+      await new Promise(resolve => setTimeout(resolve, 500 * Math.min(attempt + 1, 6)));
     }
   }
 }
@@ -683,19 +688,17 @@ export async function publishSchemeExtraction(bank, source, file, slot) {
 
 // Save a syllabus reading the person has reviewed (syllabus-dialog.js).
 // verified: source key -> SHA-256 of the original PDF that was checked.
-export async function publishSyllabusReading(bank, text, verified, identity) {
+// Imports and updates keep saving, so this waits its turn and prepares again
+// on the library as it then is.
+export async function publishSyllabusReading(bank, text, verified, identity, onRetry) {
   const { dbHandle, dbDirectory } = bank;
   if (!dbHandle || !bank.handle) throw new Error("Open the library folder with write access to save a syllabus.");
   const payloadSha256 = await digest(new TextEncoder().encode(text));
-  const schema = await librarySchema();
-  return navigator.locks.request("peep-library:" + bank.id, async () => {
+  const changes = await personalSave(bank, async (baseline, schema) => {
     await checkSidecars(dbDirectory, dbHandle.name);
-    const baseline = await dbHandle.getFile();
-    const changes = await bank.prepareSyllabus(baseline, schema, { text, payloadSha256, verified, identity, reviewer: "library user" });
-    if (changes.summary.already) return changes.summary;
-    await bank.rebase(await commitLibrary(bank, baseline, changes));
-    return changes.summary;
-  });
+    return bank.prepareSyllabus(baseline, schema, { text, payloadSha256, verified, identity, reviewer: "library user" });
+  }, { attempts: 20, onRetry });
+  return changes.summary;
 }
 
 // Store the list the library opens with (library-listing.js) when it holds none
