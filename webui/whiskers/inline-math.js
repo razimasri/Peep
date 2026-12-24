@@ -1076,7 +1076,11 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       ink.slice(open + 1, shut).some((token) => token.kind === "term");
     // A root alone is maths by itself: a drawn one over an expression
     // (√1 + x²), or one over a number (√3, √3W).
-    const whole = applied || (ink.length === 1 && ink[0].root);
+    // So is a number before two or three italic letters, a product of
+    // symbols and no unit (modulus of elasticity 5mg, read 5 × m × g).
+    const product = ink.length === 2 && ink.every((token) => token.kind === "term" && !token.span) &&
+      /^\d+(?:\.\d+)?$/.test(ink[0].latex) && ink[1].symbol && /^[A-Za-z]{2,3}$/.test(ink[1].latex);
+    const whole = applied || product || (ink.length === 1 && ink[0].root);
     if ((!ink.some((token) => token.symbol) && !(ink.length === 1 && ink[0].root)) ||
         (!whole && !ink.slice(1).some((token) => token.kind === "operator"))) continue;
     // A dash tight between letters joins words (the x-y plane), and a
