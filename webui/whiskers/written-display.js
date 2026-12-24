@@ -1010,6 +1010,10 @@ function matrices(pieces, bars, taken, strokes) {
     while (hi + 1 < clusters.length && clusters[hi + 1].y - clusters[hi].y <= 1.9 * size) hi++;
     const rows = clusters.slice(lo, hi + 1);
     if (rows.length < 2) continue;
+    // Rows stand a line apart: a base and its script inside brackets (the
+    // −e and −xₙ of cos⁻¹(−e^{−xₙ}), 0.45 em apart) are one row's.
+    const tallest = Math.max(...rows.flatMap((r) => r.items.map((p) => p.base.size)));
+    if (rows.some((r, i) => i && r.y - rows[i - 1].y < 0.8 * tallest)) continue;
     const top = rows[0].y, bottom = rows.at(-1).y;
     if (open.bbox[3] < top - 1.3 * size || open.bbox[1] > bottom + 0.6 * size) continue;
     // A bracket set on a row of the grid stands at its middle (an editor

@@ -92,13 +92,16 @@ export function coordinateGrid(box, rows, blocks, text) {
   const [left, top, right, bottom] = box;
   const xAxis = nearby.some(
     ([block, value, height]) =>
-      value === "x" &&
+      // An axis through the grid has its label at its own height (the Re
+      // of an Argand diagram whose real axis crosses the top third).
+      (value === "x" || value === "Re") &&
       block.box[0] >= right - height &&
-      Math.abs(centre(block.box)[1] - bottom) <= 2 * height,
+      (Math.abs(centre(block.box)[1] - bottom) <= 2 * height ||
+        (block.box[0] >= right && centre(block.box)[1] >= top && centre(block.box)[1] <= bottom)),
   );
   const yAxis = nearby.some(
     ([block, value, height]) =>
-      value === "y" &&
+      (value === "y" || value === "Im") &&
       block.box[3] <= top + height &&
       left <= centre(block.box)[0] &&
       centre(block.box)[0] <= right,

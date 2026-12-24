@@ -520,6 +520,10 @@ export const components = Object.freeze({
   // kept 1/I out of "values of 1/I / A⁻¹ in Fig. 2.3."); mathPiece: a
   // solidus then an upright unit keeps the unit (/\pu{A-1}).
   // cases: a small numerator may stand 0.1 em over its bar (3/4000).
+  // matrices: rows stand at least 0.8 em apart (the −e and its exponent
+  // −xₙ inside brackets were read as a two-row matrix). written-tables.js
+  // coordinateGrid: axes labelled Re and Im, the horizontal axis's label at
+  // the axis's own height, make a dashed grid a graph, not a table.
   // written-layout.js hangingPieces: a pair of tall brackets set as lines
   // of their own up to 2.2 em above a part's row, with a piece of the row
   // between them, and the entries above the row between them, are the

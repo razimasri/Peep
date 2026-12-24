@@ -8549,3 +8549,26 @@ Only explicit human review approves a snapshot.
   fraction already read; the text's "/" has no glyph and is passed over
   when ink is matched to text.
 - **Now:** "$\theta$ = sin⁻¹($\frac{z}{w}$)."
+
+### A base and its exponent inside brackets read as a two-row matrix; an Argand diagram's grid read as a table (written_layout 80)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** written displays (written-display.js
+  `matrices`); tables (written-tables.js `coordinateGrid`).
+- **Examples:** Cambridge 9709 w25 Paper 31 Q9(c), PDF p15: x_{n+1} = ½
+  cos⁻¹(−e^{−xₙ}) read "$x_{n+1}$ =" / "$\frac{1}{2}$" /
+  "$\cos ^{-1}(-\mathrm{e}^{-x})$" / "$n$": "−e" and the smaller "−x" 0.45
+  em above it, between the brackets, passed as the two rows of a matrix,
+  which then stopped the row. Q5, p9: the dashed grid of an Argand diagram
+  became a table holding its tick labels.
+- **Rule:** a matrix's rows stand at least 0.8 em (of its largest entry)
+  apart. A sparse grid is a graph when its axes are labelled x and y or Re
+  and Im; the horizontal axis's label may stand right of the grid at the
+  axis's own height.
+- **Now:** "$x_{n+1}=\frac{1}{2}\cos ^{-1}(-e^{-x_{n}})$"; the diagram is a
+  graph with its labels as text ("−1", "1", "2", "3", "− i", "− 2i", …).
+  The same paper's Q4 (p6) now reads "the graph of $y=e^{\sin 2x}\cos 4x$
+  for $0\leqslant x\leqslant \frac{1}{4}\pi$" and Q7 (p12) "$y=-\frac{1}{2}$
+  when $x=1$" (was "$y$ =- when $x\frac{1}{2}=1$").
+- **Remaining:** the display's e is not `\mathrm{e}` (the merged font keeps
+  no style); the labels "− i" keep the space of their line.
