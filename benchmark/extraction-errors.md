@@ -8798,3 +8798,35 @@ Only explicit human review approves a snapshot.
   $f(\theta)$ is deﬁned by $f(\theta)=12\sin \theta\cos
   \theta+16\cos ^{2}\theta$."; "the value of α correct to"; "the value of
   μ has been 42.4"; "Measure and record the distance $b$ from Y to P₄."
+
+### Round of 2026-12-24 (branch `night-round6b`): runs for the eight entries above
+
+- **Checked:** each example against a rendered crop or the printed text
+  named in its report (rendered: the X̄ line, the ω line, the 9701 m24
+  half equations and E⦵cell, the 0625 w23 Δθ_S line). Runs r6b-2 /
+  held-r6b2 against int-79 / held-int79 (main 409b9d1), every changed line
+  read, none beyond the examples rendered. Golden: 626/627; the line lost
+  is 9709 w19 Paper 33 p10 "… can be expressed as 2uw. …", now "… as
+  $2uw$. …" (italic u and w after a number: the product rule).
+  - Corpus, fifteen papers change: thousands groups inside money amounts
+    (0580 w24 Paper 42, 0607 s24 Paper 42, 9709 s24 Paper 52); a word
+    spaced from a Greek letter or a closing bracket of a maths font (9231
+    s16 Paper 11, s18 Paper 12, s19 Paper 21, w13 Paper 12; 9709 s14 Paper
+    11, s17 Paper 31, s23 Paper 62, w19 Paper 33, w22 Paper 12), which
+    also lets "$r^{2}=8\operatorname{cosec}2\theta$" and
+    "$…=4\tan \theta$" close; 9701 w24 Paper 42 "$E^{\ominus}_{\text{cell}}$
+    =" and "$\Delta H_{\mathrm{latt}}$", "$\Delta H_{\mathrm{sol}}$" (were
+    "ΔHlatt", "ΔHsol"); IB Chemistry HL Paper 2 TZ1 May 2025 p21
+    "$\Delta H^{\ominus}_{\text{f}}$ of" (was "$\Delta H^{\ominus}$" / "f
+    of"); IB Chemistry HL Paper 2 Nov 2024 "$\Delta H_{\mathrm{f}}$ of".
+  - Held-out, five papers: 0625 s17 Paper 63 and s21 Paper 52 "P₄" where
+    `\ce{P4}` stood; 9231 w12 Paper 12 "$\alpha^{n}$ + $\beta^{n}$" (were
+    `\mathrm{\alpha}^{n}`; "γ n + δ n" beside them is still unread); 9231
+    w13 Paper 23 "angle θ with"; 9709 s13 Paper 33 "$p(x)$ is". The three
+    French IB papers fail as before.
+  - Sixteen further papers of 2019–2025 (0580, 0606, 0607, 0625, 9231,
+    9701, 9702, 9709), main against branch: eleven unchanged; 0580 s21
+    Paper 32 money amounts; 9231 w22 Paper 31 "$4mg$"; 9701 w25 Paper 41
+    "$\Delta H_{\mathrm{hyd}}$", "$\Delta G^{\ominus}$", "$E^{\ominus}$"
+    and ⇌ in two table cells (were "→" / "←"); 9709 m19 Paper 42 "angle α
+    to"; 9709 w21 Paper 22 "$p(x)$ is".
