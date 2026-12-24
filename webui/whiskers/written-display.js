@@ -905,9 +905,10 @@ function withScripts(row, pieces, base, thin = []) {
     // parts, each a line of its own) has the same host.
     // So has one set under a small raised glyph that ends its host's line
     // (the 2 of "cot ½x" under the 1 of "3 sin x cot 1"), in a row that
-    // holds a built part: the text route reads a sentence's case fractions.
+    // holds a built part or no prose: the text route reads the case
+    // fractions of a sentence ("when t = ⅙π is 6 m s⁻²").
     const ended = (p) => {
-      if (!row.some((q) => q.latex)) return null;
+      if (!row.some((q) => q.latex) && row.some((q) => !q.latex && q.glyphs && (words(q) ?? []).some(proseWord))) return null;
       const last = p.glyphs.filter((g) => g.c.trim()).at(-1);
       return last && last.size < 0.85 * em && base.origin[1] - last.origin[1] >= 0.12 * em && script.base.origin[1] > last.origin[1] ? last.bbox : null;
     };
@@ -966,10 +967,12 @@ function runs(id, line, glyphs, base) {
     const ratio = g.size / part.lead.size,
       step = Math.abs(g.origin[1] - part.lead.origin[1]) / Math.max(g.size, part.lead.size);
     const similar = ratio >= 0.85 && ratio <= 1 / 0.85;
-    // A line that opens with a subscript of the line before it (the n of Sₙ
-    // in "n =") is parted after the script. (Not a charge, "2– + 4H+": a
-    // reaction's line is the chemistry route's whole.)
-    const opens = parts.length === 1 && ratio > 1 / 0.85 && step >= 0.12 && step <= 0.9 && part.lead.origin[1] > g.origin[1] &&
+    // A line that opens with a script of the line before it (the n of Sₙ
+    // in "n =", of Aⁿ in "n = (") is parted after the script. (Not after a
+    // raised number or sign, a charge "2– + 4H+": a reaction's line is the
+    // chemistry route's whole.)
+    const opens = parts.length === 1 && ratio > 1 / 0.85 && step >= 0.12 && step <= 0.9 &&
+      (part.lead.origin[1] > g.origin[1] || part.glyphs.every((h) => !h.c.trim() || /\p{L}/u.test(h.c))) &&
       part.glyphs.every((h) => !h.c.trim() || (h.size < 0.85 * g.size && Math.abs(h.origin[1] - part.lead.origin[1]) < 0.01));
     // An enlarged bracket that leads a part (the ")" of "(0.059/z) log …",
     // set half as large again as the line's text around a fraction) is a

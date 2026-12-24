@@ -609,9 +609,10 @@ export const components = Object.freeze({
   // set larger than its row (f : x ↦ (2x + 3)² is \mapsto).
   // Also 82 (written-display.js withScripts, runs, proseJoin): the
   // denominator-under-a-raised-numerator join applies only in a row that
-  // holds a built part (a sentence's "t = ⅙π" stays the text route's); only
-  // a subscript opening a line parts it (a charge "2– + 4H+" leaves the
-  // reaction's line whole); no space before a comma after a subscript.
+  // holds a built part or no prose (a sentence's "t = ⅙π" stays the text
+  // route's); a raised number or sign opening a line does not part it (a
+  // charge "2– + 4H+" leaves the reaction's line whole); no space before a
+  // comma after a subscript.
   // Also 82 (written-display.js runs, enlarged, expression, proseWord): a
   // fraction inside brackets set half as large again is in its row (the
   // Nernst equation E = 0.40 − (0.059/z) log([OH⁻]²)); a concentration's
