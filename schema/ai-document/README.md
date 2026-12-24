@@ -160,7 +160,7 @@ Only the contract (schema, example, prompt, docs) exists.
 Status, 2026-12-20: built on branch `syllabus-mapping`; checked in Node against
 scratch in-memory banks only, not yet in a browser or on a real library.
 
-- **Entry point:** Catalogue → **Add a syllabus reading…** (writable libraries
+- **Entry point:** Catalogue → **Add a syllabus…** (writable libraries
   only). The dialog takes a `syllabus` reading as a JSON file or pasted text,
   runs the structural checks in `webui/syllabus-projection.js`, finds each
   source PDF by filename in `import/` (or asks for it) and binds it by SHA-256.
@@ -175,9 +175,18 @@ scratch in-memory banks only, not yet in a browser or on a real library.
   producer's own `component_versions` only, never Peep's), the syllabus and
   edition, and the nodes, with `syllabus_node_projection` mapping each batch
   node ID to its row.
-- **Edition:** matched on `(syllabus, first year, last year, publication
-  version)`, otherwise created. Years must be continuous; a missing publication
-  version is refused rather than filled in. A placeholder syllabus title
+- **Identity (2026-12-24):** what a guide does not print is confirmed by the person,
+  never refused or written into the reading. `webui/syllabus-identity.js` suggests
+  values; `projectSyllabus` requires the confirmed edition and keeps it as
+  `confirmed_edition` in the derivation run's `configuration_json`.
+- **Edition:** matched on `(syllabus, first year, publication version)`,
+  otherwise created. The last year may be left empty while the syllabus is
+  current: `syllabus_edition_span` holds the years a saved edition applies to
+  (`last_exam_year` NULL = open) and a later save that gives a last year closes
+  it. A library paper falls under the saved edition of its syllabus with the
+  latest first year that still covers its exam year (`editionPapers`), joined to
+  its make-up by `component_code`; `paper_entry.edition_id` is not rewritten. A
+  missing publication version must be entered on review. A placeholder syllabus title
   (title = code) is replaced; a qualification mismatch is refused.
 - **Nodes:** `discipline`, `topic`, `outcome`, `assessment_objective` and
   `skill` are projected into `syllabus_node`, with their printed label, title,
@@ -186,6 +195,14 @@ scratch in-memory banks only, not yet in a browser or on a real library.
   set only for 0654-style `core`/`supplement` sets (`shared` for both); other
   sets leave it null. Source regions are not created: syllabus PDFs are not
   catalogued as documents, so evidence stays in the stored reading.
+- **Levels (2026-12-24):** content sets and tracks are saved under the
+  reading's own names (`syllabus_content_set`, `syllabus_track`,
+  `syllabus_track_content_set`), and each node's sets in
+  `syllabus_node_content_set`, so IB "Additional higher level" content is told
+  from standard level without being forced into Core/Supplement. The Catalogue
+  can show one track's content. `syllabus_node_detail` keeps each node's
+  attributes (`peep.teaching_hours.v1`), page evidence and any blocks holding
+  more than text (tables, LaTeX).
 - **Idempotence:** `node_key` is the path of printed labels (or titles) from the
   root, prefixed with content sets for outcomes, e.g. `Biology/B2/B2.2/core:1`.
   An identical reading (same digest) changes nothing. A different reading of the
@@ -203,20 +220,40 @@ scratch in-memory banks only, not yet in a browser or on a real library.
   reading that names a route's papers restates them whole. `syllabus_weighting`
   holds a paper's share of the qualification (`weight_percent`), an objective's
   share of it (`peep.objective.v1`) and an objective's share of a paper (a
-  `weighting` relation with `peep.weight.v1`). Rows are kept by key like nodes.
+  `weighting` relation with `peep.weight.v1`). One figure printed for several
+  objectives ("AO1 + AO2 50%") is one row naming them all
+  (`peep.weight.v1.joint_with`, `syllabus_weighting_objective`); it is never
+  split. Rows are kept by key like nodes.
   The review warns when a route's papers, the objectives overall or the
   objectives within a paper do not add up to 100%.
+- **Paper codes:** `component_code` in a reading is the printed number. Levels can
+  set different papers under one number, so IB papers are stored under the library's
+  codes, level then number (`HP1A`), taken from the route that includes them;
+  elsewhere descriptions of one number that disagree between routes are kept apart by
+  route. A component without a number that a route includes (internal assessment) is
+  stored under its printed label; an unnumbered part of a paper (Section A) under its
+  paper's code and its label. Booklets and sections point at their paper
+  (`parent_component_id`).
 - **Other:** every node with no home above, of any kind, becomes a
   `syllabus_other` row with `category` = its kind, or for kind `other` the
   reader's own `peep.other.v1.category` and `reason`. The row keeps its text,
-  its parent (a syllabus node or another such row) and the whole node (content
+  its parent (a syllabus node, another such row, a paper or a route) and the whole node (content
   sets, attributes, blocks, evidence) in `data_json`. Rows start
   `unreconciled`; a later schema that gives a category a home reconciles them.
-  A restated row keeps its reconciliation state. Nothing in a reading is now
-  left only in the stored JSON except relations other than those above.
+  A restated row keeps its reconciliation state.
+- **Links (2026-12-24):** every other relation (guidance for an outcome, a
+  linking question's target, what a paper assesses, a change to an entry) is a
+  `syllabus_relation` row between whatever each end was saved as: a node, an
+  other row, a paper or a route, with the reading's predicate, basis, attributes
+  and evidence. Only a relation to a choice of papers, which has no row, is
+  left in the stored JSON, and the review says so.
 - **Contract additions (still version 1, all optional):** `peep.assessment.v1`
   gains `question_count`, `question_format`, `grade_range`, `weight_percent`
-  and `weight_approximate`; new `peep.objective.v1` and `peep.other.v1`.
+  and `weight_approximate`; new `peep.objective.v1` and `peep.other.v1`;
+  `peep.weight.v1.joint_with`; `peep.teaching_hours.v1` (`entries` of `for`, a
+  content set or track id, and `hours`).
+- **Export and merge** leave the make-up, level, detail and link tables behind
+  for now (`LEFT_OUT` in `webui/library-rows.js`); syllabus nodes still travel.
 
 Getting a reading (2026-12-22): the dialog builds the AI's instructions from
 `prompt.txt`, a source manifest for the chosen PDF (filename, SHA-256, page count)

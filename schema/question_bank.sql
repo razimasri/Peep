@@ -656,12 +656,70 @@ CREATE INDEX syllabus_projection_node ON syllabus_node_projection(node_id);
 -- of the same edition updates them in place; batch_id is the reading that last
 -- wrote the row. details_json holds what the reading gave beyond the columns.
 
--- One examined paper as the syllabus defines it. component_code matches
+-- The examination years a saved edition applies to. last_exam_year is NULL
+-- while the syllabus is still current (a guide prints "first assessment 2028"
+-- and no end). A library paper belongs to the saved edition of its syllabus
+-- with the latest first year that still covers the paper's exam year
+-- (webui/syllabus-projection.js, editionPapers); syllabus_edition's own last
+-- year is only a filing key.
+CREATE TABLE syllabus_edition_span (
+    edition_id INTEGER PRIMARY KEY REFERENCES syllabus_edition(id),
+    first_exam_year INTEGER NOT NULL,
+    last_exam_year INTEGER CHECK (last_exam_year IS NULL OR last_exam_year >= first_exam_year)
+) STRICT;
+
+-- The content sets an edition declares, under the reading's own names (core,
+-- supplement, extended; IB standard level, additional higher level), and the
+-- tracks that combine them (SL = sl; HL = sl + ahl). No set is treated as
+-- equivalent to another board's.
+CREATE TABLE syllabus_content_set (
+    id INTEGER PRIMARY KEY,
+    edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
+    set_key TEXT NOT NULL,
+    label TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0),
+    batch_id INTEGER NOT NULL REFERENCES document_import_batch(id),
+    UNIQUE (edition_id, set_key)
+) STRICT;
+CREATE TABLE syllabus_track (
+    id INTEGER PRIMARY KEY,
+    edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
+    track_key TEXT NOT NULL,
+    label TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0),
+    batch_id INTEGER NOT NULL REFERENCES document_import_batch(id),
+    UNIQUE (edition_id, track_key)
+) STRICT;
+CREATE TABLE syllabus_track_content_set (
+    track_id INTEGER NOT NULL REFERENCES syllabus_track(id),
+    content_set_id INTEGER NOT NULL REFERENCES syllabus_content_set(id),
+    PRIMARY KEY (track_id, content_set_id)
+) STRICT;
+-- The sets a syllabus node belongs to; none means the node is not marked.
+-- syllabus_node.tier remains the short form for Core and Supplement.
+CREATE TABLE syllabus_node_content_set (
+    node_id INTEGER NOT NULL REFERENCES syllabus_node(id),
+    content_set_id INTEGER NOT NULL REFERENCES syllabus_content_set(id),
+    PRIMARY KEY (node_id, content_set_id)
+) STRICT;
+CREATE INDEX syllabus_node_set ON syllabus_node_content_set(content_set_id);
+
+-- What a reading gave about a syllabus node beyond its columns: attributes
+-- (teaching hours), rich blocks (tables, LaTeX) and page evidence.
+CREATE TABLE syllabus_node_detail (
+    node_id INTEGER PRIMARY KEY REFERENCES syllabus_node(id),
+    data_json TEXT NOT NULL CHECK (json_valid(data_json)),
+    batch_id INTEGER NOT NULL REFERENCES document_import_batch(id)
+) STRICT;
+
+-- One examined paper as the syllabus defines it, or a part of one (a booklet,
+-- a section) under parent_component_id. component_code matches
 -- paper_entry.component_code, linking the library's papers to their make-up.
 CREATE TABLE syllabus_component (
     id INTEGER PRIMARY KEY,
     edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
     component_code TEXT NOT NULL,
+    parent_component_id INTEGER REFERENCES syllabus_component(id),
     printed_label TEXT,
     title TEXT NOT NULL,
     method TEXT,
@@ -676,7 +734,7 @@ CREATE TABLE syllabus_component (
     UNIQUE (edition_id, component_code)
 ) STRICT;
 
--- An entry route: the papers one candidate takes (0654 Core, Extended).
+-- An entry route: the papers one candidate takes (0654 Core, Extended; IB SL, HL).
 CREATE TABLE syllabus_route (
     id INTEGER PRIMARY KEY,
     edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
@@ -700,25 +758,34 @@ CREATE TABLE syllabus_route_component (
 ) STRICT;
 
 -- A printed weighting, in per cent: a paper's share of the qualification
--- (component only), an assessment objective's share of the qualification
--- (objective only), or an objective's share of one paper (both).
+-- (component only), the share of the qualification of one assessment objective
+-- or of several weighted together ("AO1 + AO2 50%": objectives only), or their
+-- share of one paper (both). objectives_key is the JSON list of the objectives'
+-- node keys in order, '' for none; the objectives themselves are in
+-- syllabus_weighting_objective.
 CREATE TABLE syllabus_weighting (
     id INTEGER PRIMARY KEY,
     edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
     component_id INTEGER REFERENCES syllabus_component(id),
-    objective_node_id INTEGER REFERENCES syllabus_node(id),
+    objectives_key TEXT NOT NULL DEFAULT '',
     percentage REAL NOT NULL CHECK (percentage >= 0 AND percentage <= 100),
     approximate INTEGER NOT NULL DEFAULT 0 CHECK (approximate IN (0, 1)),
     batch_id INTEGER NOT NULL REFERENCES document_import_batch(id),
-    CHECK (component_id IS NOT NULL OR objective_node_id IS NOT NULL)
+    CHECK (component_id IS NOT NULL OR objectives_key <> '')
 ) STRICT;
 CREATE UNIQUE INDEX syllabus_weighting_one ON syllabus_weighting(
-    edition_id, coalesce(component_id, 0), coalesce(objective_node_id, 0));
+    edition_id, coalesce(component_id, 0), objectives_key);
+CREATE TABLE syllabus_weighting_objective (
+    weighting_id INTEGER NOT NULL REFERENCES syllabus_weighting(id),
+    node_id INTEGER NOT NULL REFERENCES syllabus_node(id),
+    PRIMARY KEY (weighting_id, node_id)
+) STRICT;
 
 -- Syllabus content with no table of its own yet: command words, mathematical
 -- requirements, guidance, rules, resources, and anything a reader marked
 -- "other" as important. category is the reading's own kind or label, kept as
--- given. Rows wait here, unreconciled, until a later schema gives them a home.
+-- given. Its parent is a syllabus node, another such row, a paper or a route.
+-- Rows wait here, unreconciled, until a later schema gives them a home.
 CREATE TABLE syllabus_other (
     id INTEGER PRIMARY KEY,
     edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
@@ -726,6 +793,8 @@ CREATE TABLE syllabus_other (
     category TEXT NOT NULL,
     parent_node_id INTEGER REFERENCES syllabus_node(id),
     parent_other_id INTEGER REFERENCES syllabus_other(id),
+    parent_component_id INTEGER REFERENCES syllabus_component(id),
+    parent_route_id INTEGER REFERENCES syllabus_route(id),
     position INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0),
     printed_label TEXT,
     title TEXT NOT NULL,
@@ -739,6 +808,35 @@ CREATE TABLE syllabus_other (
     UNIQUE (edition_id, item_key)
 ) STRICT;
 CREATE INDEX syllabus_other_category ON syllabus_other(edition_id, category, reconciliation_state);
+
+-- A link a reading states between two things of one edition: guidance for an
+-- outcome, a linking question's target, what a paper assesses, a change to an
+-- earlier entry. Each end is exactly one of a syllabus node, a syllabus_other
+-- row, a paper or a route. predicate is the reading's own word. Route
+-- membership and weightings have their own tables and are not repeated here.
+CREATE TABLE syllabus_relation (
+    id INTEGER PRIMARY KEY,
+    edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
+    from_node_id INTEGER REFERENCES syllabus_node(id),
+    from_other_id INTEGER REFERENCES syllabus_other(id),
+    from_component_id INTEGER REFERENCES syllabus_component(id),
+    from_route_id INTEGER REFERENCES syllabus_route(id),
+    to_node_id INTEGER REFERENCES syllabus_node(id),
+    to_other_id INTEGER REFERENCES syllabus_other(id),
+    to_component_id INTEGER REFERENCES syllabus_component(id),
+    to_route_id INTEGER REFERENCES syllabus_route(id),
+    predicate TEXT NOT NULL,
+    basis TEXT NOT NULL CHECK (basis IN ('explicit', 'inferred')),
+    data_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(data_json)),
+    batch_id INTEGER NOT NULL REFERENCES document_import_batch(id),
+    CHECK ((from_node_id IS NOT NULL) + (from_other_id IS NOT NULL) + (from_component_id IS NOT NULL) + (from_route_id IS NOT NULL) = 1),
+    CHECK ((to_node_id IS NOT NULL) + (to_other_id IS NOT NULL) + (to_component_id IS NOT NULL) + (to_route_id IS NOT NULL) = 1)
+) STRICT;
+CREATE UNIQUE INDEX syllabus_relation_one ON syllabus_relation(edition_id, predicate,
+    coalesce(from_node_id, 0), coalesce(from_other_id, 0), coalesce(from_component_id, 0), coalesce(from_route_id, 0),
+    coalesce(to_node_id, 0), coalesce(to_other_id, 0), coalesce(to_component_id, 0), coalesce(to_route_id, 0));
+CREATE INDEX syllabus_relation_to_node ON syllabus_relation(to_node_id) WHERE to_node_id IS NOT NULL;
+CREATE INDEX syllabus_relation_to_other ON syllabus_relation(to_other_id) WHERE to_other_id IS NOT NULL;
 
 CREATE TABLE exemplar_target (
     part_id INTEGER NOT NULL REFERENCES question_part(id),

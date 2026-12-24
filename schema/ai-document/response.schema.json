@@ -423,6 +423,39 @@
                 "category"
               ],
               "additionalProperties": true
+            },
+            "peep.teaching_hours.v1": {
+              "type": "object",
+              "properties": {
+                "entries": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "for": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "The id of the content set or track the hours are printed for; null when printed for all."
+                      },
+                      "hours": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "for",
+                      "hours"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "entries"
+              ],
+              "additionalProperties": false
             }
           },
           "additionalProperties": true
@@ -483,6 +516,14 @@
                 },
                 "approximate": {
                   "type": "boolean"
+                },
+                "joint_with": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$"
+                  },
+                  "description": "Other assessment objectives that share this one printed figure (a column headed AO1 + AO2)."
                 }
               },
               "additionalProperties": false

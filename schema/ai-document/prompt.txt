@@ -21,6 +21,8 @@ Use local unique IDs; printed identifiers are labels, not globally unique IDs.
 Record unrotated PDF page evidence (page_index starts at zero), with printed page
 labels separately. Supply a bounding box only when known accurately, otherwise null.
 Never invent source hashes, model identity, dates, versions, coordinates or facts.
+Some guides print no syllabus code, version or last examination year: give null (or
+only the years printed) and carry on. The person saving the reading supplies them.
 Copy supplied source manifest hashes; unknown producer fields must remain null.
 Do not claim Peep heuristic component versions for work those components did not do.
 
@@ -41,6 +43,12 @@ Exam make-up is stored in Peep's tables only when written exactly this way:
   ("CC to GG"); weight_percent, the paper's share of the whole qualification,
   with weight_approximate. content_sets lists the content the paper examines.
   Give null for anything not printed. Never work a value out from another.
+  When levels or tiers set different papers under one number (SL and HL Paper 1),
+  give one component node per level with the same component_code, each included by
+  its own level's route. Peep tells them apart by route. Give a paper's separate
+  booklets (1A, 1B) their own component nodes under it.
+- An assessed component with no paper number (internal assessment, coursework) is
+  a component node with component_code null, included by its routes.
 - Each entry route (which papers one candidate takes, such as Core or Extended)
   is one node of kind "route": title, its rules as text blocks, content_sets,
   and peep.assessment.v1.grade_range. Add a relation with predicate "includes"
@@ -52,10 +60,21 @@ Exam make-up is stored in Peep's tables only when written exactly this way:
   share of one paper is a relation with predicate "weighting" from the objective
   to that paper's component node, carrying peep.weight.v1. A table column headed
   "Papers 1 and 2" gives one relation to each paper.
+  A figure printed for several objectives together (a column headed "AO1 + AO2")
+  is one relation from the first of them, with the others' node ids in
+  peep.weight.v1.joint_with. Never split such a figure between its objectives.
+- A paper's sections (Section A, Section B) are component nodes under the paper
+  with component_code null and what is printed for each.
 
 Subject content is a tree: kind "discipline" for a science or section, "topic"
 for each numbered topic and subtopic, "outcome" for each numbered statement,
-with the content sets its column or marking shows.
+with the content sets its column or marking shows. An item marked for one level
+only ("HL only", "Additional higher level") takes that level's content set.
+Printed teaching hours go on their node as peep.teaching_hours.v1: entries, each
+with "for" (the id of the content set or track the figure is printed for, or
+null) and "hours". A cross-reference that names its target (a linking question,
+"see 4.2") is a relation to that target's node, with the reference's own wording
+kept in the node it is printed in.
 
 Everything else that matters to a teacher or an examiner must still be
 recorded. Use a descriptive kind where one fits (command_word, guidance,

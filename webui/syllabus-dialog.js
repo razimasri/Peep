@@ -1,42 +1,56 @@
-// Review and save a syllabus reading (schema/ai-document, profile syllabus):
-// check it, bind each source to its original PDF by SHA-256, show what will be
-// saved, and save only when the person accepts. A reading can come from the
-// default AI endpoint (syllabus-ai.js); only then are the chosen pages sent.
-import { digest, element } from "./ui.js";
+// Add a syllabus from its PDF and a reading of it (schema/ai-document, profile
+// syllabus), chosen in either order or together. With only a PDF the dialog
+// offers ways to get a reading; with a reading it binds each source to its PDF by
+// SHA-256, asks the person to confirm the edition (suggesting what the guide does
+// not print), shows what will be saved, and saves only when they accept. Pages are
+// sent to the default AI endpoint (syllabus-ai.js) only when asked.
+import { digest, element, syllabusLabel } from "./ui.js";
 import { defaultEndpoint, isLocalUrl } from "./llm-endpoints.js";
 import { SCHEMA_URL, describeSource, instructions, loadContract, parsePages, readInBatches } from "./syllabus-ai.js";
 import { importEntries } from "./peep-folders.js";
-import { readSyllabusReading } from "./syllabus-projection.js";
+import { objectiveGroups, paperName, paperTitle, readSyllabusReading } from "./syllabus-projection.js";
 import { publishSyllabusReading } from "./library-storage.js";
 
 const $ = (id) => document.getElementById(id);
-const years = ({ first, last }) => first === last ? String(first) : `${first}–${last}`;
+const years = ({ first, last }) => last == null ? `from ${first}` : first === last ? String(first) : `${first}–${last}`;
 
 // onSaved: called after a reading changed the library (the Catalogue refreshes).
 export function installSyllabusDialog(currentBank, onSaved) {
   const dialog = $("syllabus-dialog");
-  let text = "", plan = null, verified = {}, generation = 0;
-  // The syllabus PDF chosen for an AI reading, its manifest entry, and a running request.
-  let sourceFile = null, source = null, controller = null;
+  let text = "", readingName = "", plan = null, verified = {}, generation = 0;
+  // The library's syllabuses, the person's edition once they change it, and what
+  // that edition still lacks.
+  let known = [], confirmed = null, problems = [], saved = false;
+  // The chosen PDFs ({ file, source }), the one an AI would read, and a running request.
+  let pdfs = [], sourceFile = null, source = null, controller = null;
+  const fields = [...$("syllabus-edition").querySelectorAll("[data-identity]")];
   $("syllabus-schema-link").href = SCHEMA_URL;
   const say = (message) => { $("syllabus-status").textContent = message; };
-  const ready = () => {
-    const missing = plan ? plan.sources.filter((source) => !verified[source.key]) : [];
-    $("syllabus-pdf-row").hidden = !plan || !missing.length;
-    if (missing.length) $("syllabus-pdf-label").firstChild.textContent = `Choose ${missing.map((s) => s.filename).join(", ")} `;
-    $("syllabus-accept").disabled = !plan || Boolean(missing.length) ||
-      !(plan.nodes.length || plan.makeup.components.length || plan.makeup.routes.length || plan.makeup.other.length);
-  };
+  const unmatched = () => plan ? plan.sources.filter((s) => !verified[s.key]) : [];
+  const content = () => plan.nodes.length || plan.makeup.components.length || plan.makeup.routes.length || plan.makeup.other.length;
+  // The buttons and the one thing to do next.
+  function ready() {
+    $("syllabus-accept").disabled = !plan || saved || Boolean(unmatched().length) || Boolean(problems.length) || !content();
+    $("syllabus-edition").hidden = !plan;
+    $("syllabus-chosen").textContent = [...pdfs.map(({ source: s }) => `${s.filename} (${s.page_count} pages)`), readingName].filter(Boolean).join(" · ");
+    aiReady();
+  }
+  function next() {
+    if (!plan) return;
+    const missing = unmatched();
+    say(!content() ? "This reading holds nothing that can be saved."
+      : missing.length ? `Also choose the PDF this reading was made from: ${missing.map((s) => s.filename).join(", ")}.` +
+        (pdfs.length ? " The PDF chosen is a different file or version." : "")
+      : problems.length ? problems.join(" ")
+      : "Check the edition and the content, then save.");
+  }
 
   function reset() {
-    text = ""; plan = null; verified = {}; generation++;
-    $("syllabus-file").value = "";
-    $("syllabus-source").value = "";
-    $("syllabus-source-status").textContent = "";
-    sourceFile = null; source = null;
+    text = ""; readingName = ""; plan = null; verified = {}; confirmed = null; problems = []; saved = false; generation++;
+    pdfs = []; sourceFile = null; source = null;
+    $("syllabus-files").value = "";
     keep(null);
     $("syllabus-review").replaceChildren();
-    aiReady();
     say("");
     ready();
   }
@@ -59,13 +73,13 @@ export function installSyllabusDialog(currentBank, onSaved) {
     const review = $("syllabus-review");
     const list = (items) => { const ul = element("ul"); for (const item of items) ul.append(element("li", item)); return ul; };
     review.replaceChildren(
-      element("h3", `${identity.board} ${identity.code} ${identity.title ?? ""} · ${years(identity)} · version ${identity.version}`),
-      element("p", `${identity.qualification ?? "Qualification not stated"}${identity.published ? " · published " + identity.published : ""}. ` +
-        `Read by ${producer.mode.replace("_", " ")}${producer.model ? " (" + producer.model + ")" : ", model unknown"}.`, "muted"),
+      element("h3", "Check what will be saved"),
+      element("p", (identity.published ? `The guide says: ${identity.published}. ` : "") + `Read by ${producer.mode.replace("_", " ")}${producer.model ? " (" + producer.model + ")" : ", model unknown"}.`, "muted"),
       element("p", sources.map((s) => `${s.filename}: ${verified[s.key] ? "matches the original" : "original not checked yet"}`).join(" · ")),
     );
     review.append(element("p", `Will be saved: ${nodes.length} syllabus node(s), ${makeup.components.length} paper(s), ${makeup.routes.length} entry route(s), ` +
-      `${makeup.weightings.length} weighting(s) and ${makeup.other.length} other item(s).` +
+      `${makeup.weightings.length} weighting(s), ${makeup.other.length} other item(s) and ${makeup.relations.length} link(s) between them.` +
+      (plan.tracks.length ? ` Levels: ${plan.tracks.map((track) => `${track.label} (${track.sets.join(" + ")})`).join(", ")}.` : "") +
       (issues ? ` The reader recorded ${issues} issue(s).` : "")));
     if (warnings.length) {
       const details = element("details");
@@ -74,33 +88,34 @@ export function installSyllabusDialog(currentBank, onSaved) {
       review.append(details);
     }
     // Exam make-up as it will be saved, for checking against the assessment pages.
-    const percent = (code, objective) => makeup.weightings.find((w) => w.code === code && w.objective === objective)?.percentage;
-    const objectives = nodes.filter((node) => node.kind === "assessment_objective");
+    const percent = (code, key) => makeup.weightings.find((w) => w.code === code && w.objectives.join("\n") === key)?.percentage;
+    const byKey = new Map(nodes.map((node) => [node.key, node]));
+    const groups = objectiveGroups(makeup.weightings, (key) => byKey.get(key)?.label ?? byKey.get(key)?.title ?? key);
     if (makeup.components.length || makeup.routes.length) {
       const block = element("details");
       block.open = true;
       block.append(element("summary", "Papers, routes and weightings to save"));
       if (makeup.components.length) {
         const table = element("table"), head = element("tr");
-        for (const name of ["Paper", "Type", "Time", "Marks", "Questions", "Content", "Grades", "Share", ...objectives.map((o) => o.label ?? o.title)])
+        for (const name of ["Paper", "Code", "Type", "Time", "Marks", "Questions", "Content", "Grades", "Share", ...groups.map((group) => group.label)])
           { const th = element("th", name); th.scope = "col"; head.append(th); }
         table.append(head);
         for (const paper of makeup.components) {
-          const row = element("tr"), name = element("th", `${paper.label ?? "Paper " + paper.code} ${paper.title}`); name.scope = "row";
+          const row = element("tr"), name = element("th", paperTitle(paper)); name.scope = "row";
           const show = (value, unit = "") => value == null || value === "" ? "not given" : value + unit;
-          row.append(name, ...[show(paper.method?.replaceAll("_", " ")), show(paper.duration, " min"), show(paper.marks),
+          row.append(name, ...[paper.code, show(paper.method?.replaceAll("_", " ")), show(paper.duration, " min"), show(paper.marks),
             paper.questionCount == null && !paper.questionFormat ? "not given" : [paper.questionCount, paper.questionFormat].filter((v) => v != null).join(" "),
-            paper.sets.join(" + ") || "not given", show(paper.gradeRange), show(percent(paper.code, null), "%"),
-            ...objectives.map((o) => show(percent(paper.code, o.key), "%"))].map((text) => element("td", text)));
+            paper.sets.join(" + ") || "not given", show(paper.gradeRange), show(percent(paper.code, ""), "%"),
+            ...groups.map((group) => show(percent(paper.code, group.key), "%"))].map((text) => element("td", text)));
           table.append(row);
         }
         const scroll = element("div", "", "table-scroll"); scroll.append(table); block.append(scroll);
       }
-      const overall = objectives.filter((o) => percent(null, o.key) != null).map((o) => `${o.label ?? o.title} ${percent(null, o.key)}%`);
+      const overall = groups.filter((group) => percent(null, group.key) != null).map((group) => `${group.label} ${percent(null, group.key)}%`);
       if (overall.length) block.append(element("p", `Assessment objectives in the whole qualification: ${overall.join(", ")}.`));
       for (const route of makeup.routes) {
         const groups = new Map();
-        for (const member of route.members) groups.set(member.group, [...(groups.get(member.group) ?? []), "Paper " + member.code]);
+        for (const member of route.members) groups.set(member.group, [...(groups.get(member.group) ?? []), paperName(member.code)]);
         const papers = [...groups].map(([group, list]) => group ? `one of ${list.join(" or ")}` : list.join(", ")).join(", ");
         block.append(element("p", `Route: ${route.title}${route.gradeRange ? " (grades " + route.gradeRange + ")" : ""}. Papers: ${papers || "none named"}.`));
       }
@@ -129,7 +144,7 @@ export function installSyllabusDialog(currentBank, onSaved) {
     for (const node of nodes) {
       const item = element("li");
       item.append(element("strong", [node.label, node.title].filter(Boolean).join(" ") || "Untitled"));
-      const notes = [node.kind.replaceAll("_", " "), node.tier].filter(Boolean).join(" · ");
+      const notes = [node.kind.replaceAll("_", " "), node.sets.join(" + ")].filter(Boolean).join(" · ");
       item.append(element("span", " " + notes, "muted"));
       if (node.text && node.text !== node.title) item.append(element("div", node.text));
       lists.get(node.parentLocal ?? null).append(item);
@@ -143,42 +158,85 @@ export function installSyllabusDialog(currentBank, onSaved) {
     ready();
   }
 
+  function fillEdition({ values, notes }) {
+    for (const input of fields) {
+      input.value = values[input.dataset.identity] ?? "";
+      input.nextElementSibling.textContent = notes[input.dataset.identity] ?? "";
+    }
+    $("syllabus-edition-note").textContent = Object.keys(notes).length
+      ? "Values with a note are not printed in the guide, or differ from it. What you confirm is recorded beside the reading, which stays as it is."
+      : "All of this comes from the reading.";
+  }
+  const edition = () => Object.fromEntries(fields.map((input) => [input.dataset.identity,
+    input.type === "number" ? (input.value === "" ? null : Number(input.value)) : input.value.trim()]));
+
   async function check() {
     const bank = currentBank();
     const run = ++generation;
-    plan = null; verified = {};
+    plan = null; verified = {}; confirmed = null; saved = false;
     $("syllabus-review").replaceChildren();
     ready();
-    if (!text) { say("Choose a reading first."); return; }
-    const result = readSyllabusReading(text);
-    if (!result.plan) { say("This reading cannot be saved. " + result.errors.slice(0, 8).join(" ") + (result.errors.length > 8 ? ` (${result.errors.length - 8} more)` : "")); return; }
-    plan = result.plan;
+    if (!text) return;
+    try { known = await bank.syllabusList(); } catch { known = []; }
+    if (run !== generation) return;
+    const result = readSyllabusReading(text, { known });
+    if (!result.plan) { say("This reading cannot be used. " + result.errors.slice(0, 8).join(" ") + (result.errors.length > 8 ? ` (${result.errors.length - 8} more)` : "")); return; }
+    plan = result.plan; problems = result.problems;
+    fillEdition(result.suggested);
     say("Looking for the syllabus PDF…");
-    // The PDF chosen above for the AI reading is already identified.
-    for (const s of plan.sources) if (source && s.sha256 === source.sha256) verified[s.key] = s.sha256;
-    try { await findSources(bank, run); }
-    catch (error) { if (run === generation) say("Could not search the import folder: " + error.message); }
+    match();
+    let searchError = "";
+    try { if (unmatched().length) await findSources(bank, run); }
+    catch (error) { searchError = "Could not search the import folder: " + error.message + " "; }
     if (run !== generation) return;
     render(result.warnings);
-    say(plan.sources.every((s) => verified[s.key]) ? "Check the content against the syllabus, then accept to save it." : "Choose the syllabus PDF this reading was made from.");
+    next();
+    if (searchError && unmatched().length) say(searchError + $("syllabus-status").textContent);
+  }
+  // PDFs chosen here are already identified by their hash.
+  function match() {
+    for (const s of plan?.sources ?? []) if (pdfs.some((pdf) => pdf.source.sha256 === s.sha256)) verified[s.key] = s.sha256;
   }
 
-  $("syllabus-file").onchange = async () => {
-    const file = $("syllabus-file").files[0];
-    if (!file) return;
-    text = (await file.text()).trim();
-    await check();
+  // The board decides how papers are coded, so the plan is made again.
+  for (const input of fields) input.onchange = () => {
+    if (!plan) return;
+    confirmed = edition();
+    const result = readSyllabusReading(text, { confirmed, known });
+    plan = result.plan; problems = result.problems; saved = false;
+    render(result.warnings);
+    next();
   };
-  $("syllabus-pdf").onchange = async () => {
-    const file = $("syllabus-pdf").files[0];
-    $("syllabus-pdf").value = "";
-    if (!file || !plan) return;
-    const hash = await digest(file);
-    const source = plan.sources.find((s) => s.sha256 === hash);
-    if (!source) { say(`${file.name} is not the PDF this reading was made from (its SHA-256 differs).`); return; }
-    verified[source.key] = hash;
-    render(readSyllabusReading(text).warnings);
-    say("Check the content against the syllabus, then accept to save it.");
+
+  $("syllabus-files").onchange = async () => {
+    const files = [...$("syllabus-files").files];
+    // The same file can be chosen again, and the PDF and reading one after the other.
+    $("syllabus-files").value = "";
+    if (!files.length || controller) return;
+    const run = ++generation;
+    const reading = files.find((file) => /\.json$/i.test(file.name));
+    const problemsFound = [];
+    say("Reading the files…");
+    for (const file of files.filter((f) => /\.pdf$/i.test(f.name))) {
+      try {
+        const described = await describeSource(file);
+        if (run !== generation) return;
+        pdfs = [...pdfs.filter((pdf) => pdf.source.sha256 !== described.sha256), { file, source: described }];
+        sourceFile = file; source = described;
+      } catch (error) { problemsFound.push(`Could not read ${file.name}. ${error.message}`); }
+    }
+    if (reading) {
+      const content = (await reading.text()).trim();
+      if (run !== generation) return;
+      text = content; readingName = reading.name;
+      keep(null);
+      await check();
+    } else if (plan) {
+      match();
+      render(readSyllabusReading(text, { confirmed: edition(), known }).warnings);
+      next();
+    } else { ready(); say(source ? "Now get a reading of this PDF, or choose one you already have." : ""); }
+    if (problemsFound.length) say([...problemsFound, $("syllabus-status").textContent].join(" "));
   };
   $("syllabus-accept").onclick = async () => {
     const bank = currentBank();
@@ -186,15 +244,15 @@ export function installSyllabusDialog(currentBank, onSaved) {
     $("syllabus-accept").disabled = true;
     say("Saving…");
     try {
-      const summary = await publishSyllabusReading(bank, text, verified);
-      const edition = `${summary.identity.code} ${years(summary.identity)} version ${summary.identity.version}`;
-      say(summary.already ? `This reading is already saved in the library (${edition}).`
-        : `Saved to ${summary.newEdition ? "a new edition, " : ""}${edition}: ${summary.added} node(s) added, ${summary.updated} updated` +
+      const summary = await publishSyllabusReading(bank, text, verified, edition());
+      const name = `${syllabusLabel(summary.identity.board, summary.identity.code, summary.identity.title)}, ${years(summary.identity)}, version ${summary.identity.version}`;
+      say(summary.already ? `This reading is already saved in the library (${name}).`
+        : `Saved ${summary.newEdition ? "as a new edition" : "into the edition"}: ${name}. ${summary.added} node(s) added, ${summary.updated} updated` +
           (summary.untouched ? `, ${summary.untouched} from earlier readings kept` : "") +
-          `; ${summary.makeup.components} paper(s), ${summary.makeup.routes} route(s), ${summary.makeup.weightings} weighting(s), ${summary.makeup.other} other item(s)` +
+          `; ${summary.makeup.components} paper(s), ${summary.makeup.routes} route(s), ${summary.makeup.weightings} weighting(s), ${summary.makeup.other} other item(s), ${summary.makeup.links} link(s)` +
           (summary.makeup.unplaced ? ` (${summary.makeup.unplaced} weighting(s) name a paper or objective not saved yet, so they were left out)` : "") +
-          `. ${summary.papers} question paper(s) in the library use this edition.`);
-      plan = null;
+          `. ${summary.papers ? `${summary.papers} paper(s) in the library fall under this edition` : "No paper in the library falls in its years yet"}.`);
+      saved = true;
       ready();
       if (!summary.already) onSaved?.();
     } catch (error) {
@@ -212,24 +270,11 @@ export function installSyllabusDialog(currentBank, onSaved) {
     else line.textContent = `Or read here with ${endpoint.model} on ${new URL(endpoint.baseUrl).host}.` +
       (isLocalUrl(endpoint.baseUrl) ? "" : " Reading sends the chosen pages to that server.");
     $("syllabus-endpoint-form").hidden = !endpoint?.model;
-    $("syllabus-copy").disabled = !source;
+    $("syllabus-get").hidden = !source || Boolean(plan);
+    $("syllabus-files").disabled = Boolean(controller);
     $("syllabus-read").disabled = !source || !endpoint?.model || Boolean(controller);
     $("syllabus-stop").hidden = !controller;
   }
-
-  $("syllabus-source").onchange = async () => {
-    const file = $("syllabus-source").files[0];
-    sourceFile = null; source = null; aiReady();
-    if (!file) return;
-    const status = $("syllabus-source-status");
-    status.textContent = "Reading the PDF…";
-    try {
-      source = await describeSource(file);
-      sourceFile = file;
-      status.textContent = `${source.page_count} pages · SHA-256 ${source.sha256.slice(0, 12)}…`;
-    } catch (error) { status.textContent = "Could not read this PDF. " + error.message; }
-    aiReady();
-  };
 
   $("syllabus-copy").onclick = async () => {
     if (!source) return;
@@ -237,7 +282,7 @@ export function installSyllabusDialog(currentBank, onSaved) {
       const text = instructions(await loadContract(), source);
       try {
         await navigator.clipboard.writeText(text);
-        say("Instructions copied. Paste them into the AI with the PDF attached, save its reply as a .json file and choose it below.");
+        say("Instructions copied. Paste them into the AI with the PDF attached, save its reply as a .json file and choose it above.");
       } catch {
         const link = element("a");
         link.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
@@ -257,7 +302,7 @@ export function installSyllabusDialog(currentBank, onSaved) {
     catch (error) { say(error.message); return; }
     controller = new AbortController();
     const run = ++generation;
-    plan = null; $("syllabus-review").replaceChildren(); ready(); aiReady();
+    plan = null; $("syllabus-review").replaceChildren(); ready();
     try {
       const result = await readInBatches(endpoint, {
         file: sourceFile, source, pages, images: $("syllabus-images").checked, signal: controller.signal,
@@ -267,7 +312,7 @@ export function installSyllabusDialog(currentBank, onSaved) {
       });
       if (run !== generation) return;
       controller = null; aiReady();
-      text = result.text;
+      text = result.text; readingName = "AI reading";
       keep(result.text);
       await check();
       if (result.failed.length && plan) say(`Read ${result.nodes} entries. Pages ${result.failed.join(", ")} could not be read; they are recorded as failed in the coverage. ` + $("syllabus-status").textContent);

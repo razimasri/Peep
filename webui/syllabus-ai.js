@@ -116,11 +116,21 @@ function mergeBatch(merged, response, batch) {
     if (known.has(node.id)) continue;
     merged.nodes.push({ ...node, id: rename(node.id), parent_id: rename(node.parent_id) });
   }
-  for (const relation of response.relations ?? []) merged.relations.push({ ...relation, from: rename(relation.from), to: rename(relation.to) });
+  for (const relation of response.relations ?? []) {
+    const weight = relation.attributes?.["peep.weight.v1"];
+    merged.relations.push({ ...relation, from: rename(relation.from), to: rename(relation.to),
+      ...(weight?.joint_with ? { attributes: { ...relation.attributes, "peep.weight.v1": { ...weight, joint_with: weight.joint_with.map(rename) } } } : {}) });
+  }
   for (const entry of response.coverage ?? []) merged.coverage.push({ ...entry, node_ids: (entry.node_ids ?? []).map(rename) });
   merged.issues.push(...(response.issues ?? []));
   const syllabus = response.syllabus;
-  if (!merged.syllabus && syllabus?.identity?.code) merged.syllabus = syllabus;
+  // Some guides print no code, so any stated value counts, and later pages fill gaps.
+  const stated = Object.entries(syllabus?.identity ?? {}).filter(([, value]) => Array.isArray(value) ? value.length : value != null);
+  if (stated.some(([name]) => name !== "evidence")) {
+    merged.syllabus ??= { identity: { ...syllabus.identity } };
+    const identity = merged.syllabus.identity;
+    for (const [name, value] of stated) if (identity[name] == null || (Array.isArray(identity[name]) && !identity[name].length)) identity[name] = value;
+  }
   for (const [field, map] of [["content_sets", merged.sets], ["tracks", merged.tracks]])
     for (const item of syllabus?.[field] ?? []) if (item?.id && !map.has(item.id)) map.set(item.id, item);
 }
@@ -187,9 +197,10 @@ export async function readInBatches(endpoint, { file, source, pages, images, sig
   // A relation or coverage entry naming a node no request returned would fail
   // the whole reading; it is dropped and recorded instead.
   const ids = new Set(merged.nodes.map((node) => node.id));
-  const dangling = merged.relations.filter((relation) => !ids.has(relation.from) || !ids.has(relation.to));
+  const whole = (relation) => ids.has(relation.from) && ids.has(relation.to) && (relation.attributes?.["peep.weight.v1"]?.joint_with ?? []).every((id) => ids.has(id));
+  const dangling = merged.relations.filter((relation) => !whole(relation));
   if (dangling.length) {
-    merged.relations = merged.relations.filter((relation) => ids.has(relation.from) && ids.has(relation.to));
+    merged.relations = merged.relations.filter(whole);
     merged.issues.push({ code: "peep.dropped_relations", message: `${dangling.length} relation(s) named a node that was not read and were dropped: ` +
       dangling.slice(0, 10).map((relation) => `${relation.from} ${relation.predicate} ${relation.to}`).join("; "), node_ids: [], evidence: [] });
   }
