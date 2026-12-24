@@ -97,7 +97,10 @@ export const components = Object.freeze({
   // 2025 papers (printed "G"), by outline.
   // Also 27: the same font's brace pieces ⎧ ⎨ ⎩ ⎪ (printed "Z", "[", "\",
   // "]"), so a function defined by cases is built.
-  glyphs: { version: 27, dependencies: [] },
+  // glyphs 28 (glyph-identity.js mathName): the in-house extension font's
+  // bracket names with the size suffix "BB" ("lbraBB", the tall brace of a
+  // function defined by cases, printed U+FFFD).
+  glyphs: { version: 28, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -516,6 +519,7 @@ export const components = Object.freeze({
   // extent is its ink (a space set after the denominator on another baseline
   // kept 1/I out of "values of 1/I / A⁻¹ in Fig. 2.3."); mathPiece: a
   // solidus then an upright unit keeps the unit (/\pu{A-1}).
+  // cases: a small numerator may stand 0.1 em over its bar (3/4000).
   // A row's line running on past a fraction of its relation's row is parted
   // at the bar there too ("k ≠ −" [½] ", has distinct, real roots.").
   written_layout: { version: 80, dependencies: ["page_text", "classification"] },

@@ -33,7 +33,7 @@ function mathName(font, name) {
     const letter = greekNames[greek.toLowerCase()];
     return greek[0] === greek[0].toUpperCase() ? letter.toUpperCase() : letter;
   }
-  const bracket = /^(lpar|rpar|lbrk|rbrk|lbra|rbra|vert)(?:b|B|bb|BBB|T|TT)?$/.exec(name)?.[1] ??
+  const bracket = /^(lpar|rpar|lbrk|rbrk|lbra|rbra|vert)(?:b|B|bb|BB|BBB|T|TT)?$/.exec(name)?.[1] ??
     { left: "lpar", right: "rpar" }[/^paren(left|right)(?:big|Big|bigg|Bigg)$/.exec(name)?.[1]];
   return bracket ? mathBrackets[bracket] : null;
 }

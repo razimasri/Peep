@@ -1161,7 +1161,8 @@ function cases(pieces, bars, taken) {
     const fractions = bars.filter((rule) => !taken.has(rule.seqno) && rule.box[0] >= left && Math.abs(rule.box[1] - y) <= 3.5 * em)
       .sort((a, b) => a.box[1] - b.box[1]).flatMap((rule) => {
       const base = { ...host.base, origin: [rule.box[0], rule.box[1] + 0.3 * em], size: em, bbox: rule.box };
-      const free = candidates.filter((p) => !used.has(p)), parts = straddling(free, rule, base), term = fraction(rule, parts, base);
+      // (A small numerator may stand 0.1 em over its bar: the 3 of 3/4000.)
+      const free = candidates.filter((p) => !used.has(p)), parts = straddling(free, rule, base), term = fraction(rule, parts, base, 0.1);
       if (!term) return [];
       for (const p of free.filter((p) => !parts.includes(p))) straddled.add(p);
       candidates = [...candidates.filter((p) => used.has(p)), ...parts];

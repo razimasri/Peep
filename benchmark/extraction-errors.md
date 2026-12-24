@@ -8487,3 +8487,17 @@ Only explicit human review approves a snapshot.
   + 2 tan y dy/dx = 1 + e^{−2x} sec y" is still in pieces for the same
   reason: the brackets around dy/dx are not found on the row, so its bar
   is not reached. p20 "value of αand": the word space after α is lost.
+
+### A function defined by cases in pieces with "�" for its brace, in the in-house fonts of 2020 (glyphs 28, written_layout 80)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** glyph identity (glyph-identity.js
+  `mathName`); written displays (written-display.js `cases`).
+- **Example:** Cambridge 9709 m20 Paper 62 Q5, PDF p6: f(x) = { (3/4000)(100
+  − x²), −10 ≤ x ≤ 10; 0 otherwise } read "3" / "$-10\le x\le 10$," / "�" /
+  "₄₀₀₀(100 −x²)" / "f($x$)=" / "0" / "otherwise.".
+- **Rule:** the brace is one glyph of NewMathExtn named "lbraBB"; the size
+  suffix "BB" was not among those read from the font's glyph names (no
+  outline entry was needed). In `cases` a fraction's numerator clears its
+  bar by 0.1 em (the 3 stands 1.2 pt over the bar at 9.1 pt).
+- **Now:** "$f(x)=\begin{cases}\frac{3}{4000}(100-x^{2}) & -10\le x\le 10, \\ 0 & \text{otherwise}.\end{cases}$"
