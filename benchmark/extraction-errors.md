@@ -8862,3 +8862,203 @@ Only explicit human review approves a snapshot.
   font stores Latin letters ("natk"). Punjabi A1 papers are accepted, with that fault.
 - **Change:** `webui/whiskers/identification.js`, `webui/whiskers/ib-identification.js`;
   `metadata` 9 to 10, `IB_IDENTIFICATION_REVISION` 18 to 19.
+
+### Letters of an exponent after its digits left on the line: "$y$ = 4e⁻²" + "x" for 4e⁻²ˣ (written_notation 63)
+
+- **Status:** fixed, awaiting review (branch `night-round6a`).
+- **Category and first failing stage:** written notation (written-math.js
+  `inlineRows`, the tucked scripts). Silent: the text read as a different
+  formula.
+- **Example:** Cambridge 9709 s25 Paper 22 Q4, PDF p5: "y = 4e⁻²ˣ".
+- **Rule:** letters set right after digits that continue a written script
+  (not only index digits) are one exponent with them on the script's base.
+- **Now:** "… equations $y=4\mathrm{e}^{-2x}$ and".
+
+### A fraction of words on three lines, stacked without a bar in a table header; an upright word in a formula read as a product (written_layout 82)
+
+- **Status:** fixed, awaiting review (branch `night-round6a`).
+- **Category and first failing stage:** written displays and tables
+  (written-display.js `expression`, `displayRows`, `cellFraction`;
+  written-tables.js).
+- **Example:** Cambridge 0607 m23 Paper 52 Q2(b), PDF p3:
+  "(stem² − units²)/(stem + units) = ……"; Q1(d), Q2(a) table headers.
+- **Rule:** four or more adjacent upright lowercase letters at the row's
+  size that hold no function's name are a word, `\text{…}`. A fraction and
+  a lone "=" before a dotted answer line are a formula with "=" after it; a
+  leader is no unread ink. A built fraction with letters alone in a table
+  cell is the cell's text with its LaTeX in `cell_runs`.
+- **Now:** "$\frac{\text{stem}^{2}-\text{units}^{2}}{\text{stem}+\text{units}}$ =";
+  the header cells carry
+  `\frac{\text{stem}^{2}-\text{units}^{2}}{\text{stem}-\text{units}}`.
+- **Remaining:** the same table's header "T²" reads `\pu{T2}` and its "×"
+  reads "#" (readers and glyphs, not this entry).
+
+### A root in a fraction's part lost, a root over a fraction cropped as a figure: "T/d" for T/√d (page_text 28, written_layout 82)
+
+- **Status:** fixed, awaiting review (branch `night-round6a`).
+- **Category and first failing stage:** page text (radicals.js
+  `filledRadical`, `radicandOf`, `readRadicals`) and written layout
+  (written-layout.js `fractionPiece`, written-display.js `displayRows`).
+  Silent for T/√d.
+- **Examples:** Cambridge 9702 s21 Paper 35 Q1(c), (d)(i), (e), PDF p3, p5;
+  0580 s25 Paper 22 p15 "1/√x"; 0606 s18 Paper 11 p12 "(5 + 6√5)/(6 + √5)".
+- **Rule:** a filled radical may carry its overbar traced apart, as thin
+  rectangles continuing the bar; a stroked copy of a filled sign is dropped;
+  a radicand is told by its baseline as well as its box. A stacked
+  fraction's part under a drawn sign is written `\sqrt{…}` over the glyphs
+  the sign marks. A root over fractions with nothing else on its row stands
+  0.3 em over the bars' level.
+- **Now:** "Include values of $\frac{T}{\sqrt{d}}$ and
+  $\sqrt{\frac{(d-L)}{d}}$ in your table."; "[equation]
+  $\frac{T}{\sqrt{d}}=P\sqrt{\frac{(d-L)}{d}}+Q$";
+  "$\frac{1}{\sqrt{x}}$"; "$\frac{5+6\sqrt{5}}{6+\sqrt{5}}$".
+
+### A small fraction label beside a graph read as two numbers: "1" / "2" for ½, "1 π / 4" for ¼π (written_notation 63, written_layout 82)
+
+- **Status:** fixed, awaiting review (branch `night-round6a`).
+- **Category and first failing stage:** written notation (written-math.js
+  page-level `caseFractions`) and written displays (`inkBase`). Silent.
+- **Examples:** Cambridge 9709 m23 Paper 32 Q8, PDF p11; 9709 m25 Paper 32
+  Q7, PDF p9; 9709 s13 Paper 33 p2.
+- **Rule:** digits smaller than 0.85 of the page's body size, each a line
+  of its own centred over and under a short bar, of one part and owner, are
+  one block `\frac{1}{2}`. A piece stands on its ink's baseline, not on a
+  leading space's.
+- **Now:** "$\frac{1}{2}$"; "[equation] $\frac{1}{4}\pi$".
+
+### A function defined by cases with a brace read "*", a row's expression and condition under 1.5 em apart (glyphs 30, written_layout 82)
+
+- **Status:** fixed, awaiting review (branch `night-round6a`); the outline
+  entry awaits the owner's confirmation.
+- **Category and first failing stage:** glyphs (glyph-outlines.js) and
+  written displays (written-display.js `cases`).
+- **Examples:** Cambridge 9709 w24 Paper 63 Q4, PDF p6 (AllAndNone gid 234
+  printed "*", a whole left brace by outline); 9231 s20 Paper 41 Q3, PDF p3.
+- **Rule:** the brace by its outline. A row without a 1.5 em gap is split
+  where the other rows' conditions start, flush left, with 0.6 em clear.
+- **Now:** "$f(x)=\begin{cases}\frac{a}{x^{2}}-\frac{18}{x^{3}} & 2\leqslant x\leqslant 3, \\ 0 & \text{otherwise},\end{cases}$";
+  "$f(x)=\begin{cases}\frac{3}{16}(2-\sqrt{x}) & 0\leqslant x<1, \\ \frac{3}{16\sqrt{x}} & 1\leqslant x\leqslant 9, \\ 0 & \text{otherwise}.\end{cases}$".
+
+### Fractions in a sentence still in pieces: the sentence above the bar, a line opening with a subscript, a script in a numerator's line, tan⁻¹ (written_layout 82)
+
+- **Status:** fixed, awaiting review (branch `night-round6a`).
+- **Category and first failing stage:** written displays (written-display.js
+  `fraction`, `runs`, `straddling`, `withScripts`, `displayRows`,
+  `proseJoin`).
+- **Examples:** Cambridge 9709 m25 Paper 32 Q7(a); 9231 w20 Paper 33 Q7;
+  9231 w21 Paper 12 Q3(a); 9702 s21 Paper 32 Q2(d)(iv); 9231 w21 Paper 42
+  Q5; 0606 s20 Paper 23 Q10(b).
+- **Rule:** a line of the sentence a line-space over a bar and wider than
+  it is none of the fraction. A line that opens with a letter or digit
+  script of the line before is parted after the script (not a charge with
+  its sign, a reaction's line staying whole; not when only punctuation
+  follows, a case fraction's denominator "24."). A small script clear of the bar in a part's
+  line is the row's. A script continuing a script inside a piece (tan⁻¹)
+  joins it. A label may stand left of another line's piece. No space
+  before a comma or full stop after a letter, number, script or bracket.
+- **Now:** "$p=\frac{1}{2}\tan ^{-1}(\frac{3}{2p})$.";
+  "… is given by $\frac{200}{x^{2}}-\frac{100}{x^{3}}$ for $x>0$.";
+  "$S_{n}=\ln \frac{n+2}{2(n+1)}$.";
+  "[equation] $g=\frac{4\pi^{2}(x_{1}+x_{2})}{T_{S}^{2}-T_{V}^{2}}.$";
+  "$G_{Y}(t)=\frac{1}{4}+\frac{1}{2}t+\frac{1}{4}t^{2}$.";
+  "$5\sin (4B-\frac{\pi}{8})+2=0$ for $-\frac{\pi}{4}\leqslant B\leqslant \frac{\pi}{4}$ radians."
+- **Remaining:** 9231 w20 Paper 33 Q7 "ms⁻²" before the fraction is plain
+  text where `\pu{m s-2}` stood.
+
+### A sum's limit starting with "=": "\sum_{=n+1}^{2n}"; an integral's small-fraction limits and cot ½x in pieces (written_layout 82)
+
+- **Status:** fixed, awaiting review (branch `night-round6a`).
+- **Category and first failing stage:** written displays (written-display.js
+  `summation`, `caseFractions`, `withScripts`). Silent for the sum.
+- **Examples:** Cambridge 9231 s20 Paper 12 Q4(c); 9709 s20 Paper 22 Q8(c),
+  PDF p12.
+- **Rule:** a limit takes the small pieces on its baseline that touch it (a
+  limit wider than its sign), and one that begins or ends with "=" is
+  refused. Digits stacked right after an upright function name are its
+  argument's fraction. In a row that holds a built part or no prose, a script
+  under a small raised glyph that ends its host's line has that host (a
+  sentence's "t = ⅙π" stays the text route's).
+- **Now:** "… of $\sum_{r=n+1}^{2n}\frac{n}{r^{2}-1}$."; "Find the exact
+  value of $\int_{\frac{1}{4}\pi}^{\frac{1}{2}\pi}3\sin x\cot \frac{1}{2}x\,dx$."
+
+### A tall bracket on a line of its own; a calculation as eleven one-token lines; a mapping on six lines; "an² +" / "bn − 5." (written_notation 63, written_layout 82)
+
+- **Status:** fixed, awaiting review (branch `night-round6a`).
+- **Category and first failing stage:** written notation (written-math.js
+  `inlineRows`) and written displays (written-display.js `reach`,
+  `algebra`, `displayRows`).
+- **Examples:** Cambridge 9709 s20 Paper 22 Q3, PDF p4; 0580 s24 Paper 23
+  Q2; 0606 s20 Paper 12 Q5; 0607 s22 Paper 41 Q10(c).
+- **Rule:** a lone bracket 1.5 times its size tall, its origin 0.3 to 1 em
+  over a row's baseline and its box crossing it, takes that row. A run
+  ending in an operator after a letter, digit, bracket or power goes on in
+  a run that starts with one. Single numbers and signs are reached across
+  gaps under 1.2 em. "↦" anchors a formula as a relation does, and may be
+  set larger than its row.
+- **Now:** "… at the point ($\frac{1}{9}\pi$, $\frac{1}{6}\pi$).";
+  "[equation] $5-4\times 3-9-2=0$"; "$f:x\mapsto (2x+3)^{2}$ for $x>0$";
+  "The nth term of a sequence is $an^{2}+bn-5$."
+- **Remaining:** 0606 s18 Paper 11 Q9(i), PDF p12, (2x − 1/(16x))⁸ with
+  brackets of a symbol font 3.4 em tall is still in pieces ("(2$x$ -" /
+  "16$x$)"; the numerator 1 and the power 8 apart).
+
+### A fraction inside enlarged brackets left on two lines: "E = 0.40 – (0.059" / "z ) log([OH⁻]²)" (written_layout 82)
+
+- **Status:** fixed, awaiting review (branch `night-round6a`).
+- **Category and first failing stage:** written displays (written-display.js
+  `runs`, `enlarged`, `expression`, `proseWord`).
+- **Example:** Cambridge 9701 m24 Paper 42 Q2(c)(ii), PDF p11, the Nernst
+  equation.
+- **Rule:** an enlarged bracket that leads a part of a line is a piece of
+  its own when it is over 1.25 times the line's commonest glyph size (a
+  bracket of the text's size before its power is not); one bracket 1.25 to
+  1.8 times the row's size whose box crosses
+  the row's baseline is in the row, and is read up to 0.8 em off it. Square
+  brackets around upright letters with a capital are a concentration's:
+  read, the letters `\mathrm`. A function's name against its opening
+  bracket is maths.
+- **Now:** "[equation] $E=0.40-(\frac{0.059}{z})\log ([\mathrm{OH}^{-}]^{2})$".
+
+### Round of 2026-12-24 (branch `night-round6a`): runs for the nine entries above
+
+- **Checked:** each example against its printed text (rendered: 9702 s21
+  Paper 35 (c), the two graph labels, both case functions, 9231 w21 Paper
+  12 Q3(a), the Nernst equation). Runs r6a-8 / held-r6a-8 against int-80 /
+  held-int80 (main 8596c2c), every changed line read. Golden: 627/627.
+  - Corpus, twelve papers change: roots in fraction parts (0580 s25 Paper
+    22, 0606 s18 Paper 11); "in the form $ax^{2}+bx+c$" on one line (0580
+    w24 Paper 42, 0607 s24 Paper 42); "$(\log _{a}5)^{2}-4\log _{a}5+3=0$"
+    (0606 s18 Paper 11); no space before a full stop after a formula (0606
+    s25 Paper 12); 9231 s18 Paper 12
+    "$I_{n}=\int_{0}^{\frac{1}{4}\pi}\sec ^{n}x\tan ^{2}x\,dx.$" and
+    "$\frac{z-1}{z+1}=i\tan \frac{1}{2}\theta.$"; 9231 s22 Paper 13
+    "$\mathbf{A}^{n}=\begin{pmatrix}1 & na \\ 0 & 1\end{pmatrix}.$"; 9231
+    s24 Paper 23 "$\sum_{r=1}^{n}z^{4r}=\frac{z^{4n+2}-z^{2}}{z^{2}-z^{-2}}$"
+    and "$\mathbf{A}^{n}=\mathbf{P}\mathbf{D}\mathbf{P}^{-1}$"; 9231 w21
+    Paper 11 "… is such that $a_{1}=1$ and"; 9709 s24 Paper 42
+    "$\frac{15-v}{4}\pu{m s-1}$"; 9709 w22 Paper 12 p17 the two curve
+    labels "$y=18-\frac{3}{8}x^{\frac{5}{2}}$", "$y=\frac{9}{4}x^{2}-12x+18$";
+    9231 w13 Paper 12 "$I_{3}=\frac{2}{35}(\sqrt{3}+1)$." is now a text
+    block (was an equation block, same formula). 0606 s18 Paper 11 p11 is
+    still in pieces, differently (see the tall-bracket entry).
+  - Held-out, seven papers: 0625 s16 Paper 53 "$m_{1}=\frac{b}{a}$." and
+    "$m_{2}=\frac{y}{x}$." on their sentences' lines; 9709 s13 Paper 33 a
+    "$\frac{1}{2}$" graph label and tighter "$a=\frac{1}{2}(3-\ln a)$";
+    9231 w21 Paper 13 "$a_{1}=1$ and"; 0606 w17 Paper 23 "$\cot ^{2}y+…=0$
+    for $0^{\circ}\leqslant y\leqslant 360^{\circ}$" on one line and
+    "$g^{-1}(x)=g(x).$" an equation block; 9709 w11 Paper 23
+    "$x=2+6\mathrm{e}^{-\frac{1}{2}x}$." a text block (was an equation
+    with an italic e); spaces before punctuation closed (0606 s22 Paper 11,
+    9231 s11 Paper 11). The three French IB papers fail as before.
+  - Sixteen further papers of 2019–2025 (0580, 0606, 0607, 9231, 9701,
+    9702, 9709), main against branch: eight unchanged; 0606 s19 Paper 21
+    "$\int_{0}^{a}e^{2x}\,dx=50$" and "Find $\int y\,dx$ and hence
+    evaluate $\int_{\frac{\pi}{2}}^{\pi}y\,dx$."; 0606 w24 Paper 12 a
+    sentence with two formulas on one line; 9231 s22 Paper 21
+    "$r=e^{\frac{3}{4}\theta}$", "$U_{N}-L_{N}<10^{-4}$",
+    "$\mathbf{A}^{2}=\mathbf{P}\mathbf{D}\mathbf{P}^{-1}$"; 9702 s22
+    Paper 32 "$(n-\frac{1}{n})$" twice; 9709 s23 Paper 33
+    "$a=\frac{1}{3}\tan ^{-1}(\frac{2}{3a})$."; spaces before punctuation
+    closed (0580 w24 Paper 41, 0606 w20 Paper 23); 0580 m21 Paper 42 a
+    column vector with an unread entry is still in pieces, differently
+    ("(-10" / ")." for "(" / ")." / "-10").
