@@ -967,12 +967,14 @@ function runs(id, line, glyphs, base) {
     const ratio = g.size / part.lead.size,
       step = Math.abs(g.origin[1] - part.lead.origin[1]) / Math.max(g.size, part.lead.size);
     const similar = ratio >= 0.85 && ratio <= 1 / 0.85;
-    // A line that opens with a letter script of the line before it (the n
-    // of Sₙ in "n =", of Aⁿ in "n = (") is parted after the script. (Not
-    // after a number or sign: a charge "2– + 4H+" is its reaction's, the
-    // denominator of "24." its case fraction's.)
+    // A line that opens with a script of the line before it (the n of Sₙ
+    // in "n =", of Aⁿ in "n = (", the 1 of a₁ in "1 = 1 and") is parted
+    // after the script. (Not after a sign, a charge "2– + 4H+": a
+    // reaction's line is the chemistry route's whole. Nor when only
+    // punctuation follows, a case fraction's denominator: "24.".)
     const opens = parts.length === 1 && ratio > 1 / 0.85 && step >= 0.12 && step <= 0.9 &&
-      part.glyphs.every((h) => !h.c.trim() || /\p{L}/u.test(h.c)) &&
+      ink.slice(ink.indexOf(g)).some((h) => !/^[.,;:]$/.test(h.c)) &&
+      part.glyphs.every((h) => !h.c.trim() || /[\p{L}\d]/u.test(h.c)) &&
       part.glyphs.every((h) => !h.c.trim() || (h.size < 0.85 * g.size && Math.abs(h.origin[1] - part.lead.origin[1]) < 0.01));
     // An enlarged bracket that leads a part (the ")" of "(0.059/z) log …",
     // set half as large again as the line's text around a fraction) is a

@@ -610,9 +610,10 @@ export const components = Object.freeze({
   // Also 82 (written-display.js withScripts, runs, proseJoin): the
   // denominator-under-a-raised-numerator join applies only in a row that
   // holds a built part or no prose (a sentence's "t = ⅙π" stays the text
-  // route's); only a letter script opening a line parts it (a charge
-  // "2– + 4H+" leaves the reaction's line whole, a denominator "24." its
-  // case fraction); no space before a comma after a subscript.
+  // route's); a script with a sign opening a line does not part it (a charge
+  // "2– + 4H+" leaves the reaction's line whole), nor one with only
+  // punctuation after it (a denominator "24." stays its case fraction's); no space
+  // before a comma after a subscript.
   // Also 82 (written-display.js runs, enlarged, expression, proseWord): a
   // fraction inside brackets set half as large again is in its row (the
   // Nernst equation E = 0.40 − (0.059/z) log([OH⁻]²)); a concentration's
