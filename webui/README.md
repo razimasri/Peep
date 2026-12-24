@@ -35,8 +35,11 @@ to the answer spaces of the page. The toolbar says how many pages there are and 
 mostly empty. **Style** (`exam-style.js`) sets every question as Cambridge or IB papers do,
 or each as its own board does: number, part labels, option letters, where marks stand, and
 dotted lines, open working or a ruled answer box. It is visual only; wording, marks and order
-never change. Answer space, text size, margins, paper and a new page for each question apply to
-the exam; the buttons in a question's margin set its own page break and answer space. These
+never change. **Answer space** is sized *As the original*: `exam-space.js` measures the lines
+and open working from the stored positions of the source's answer rows and text. Where the
+source shows none (a separate booklet) or the room is unclear, and with *From the marks*, it is
+estimated from the marks and wording. **Amount** scales either. These, text size, margins, paper
+and a new page for each question apply to the exam; the buttons in a question's margin set its own page break and answer space. These
 choices are saved with the draft. **Print or save as PDF** prints the same pages.
 Expand fills the window; Restore returns to the popup. Unknown marks are reported
 separately. Minutes are estimated per selection from its share of the source

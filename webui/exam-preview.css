@@ -199,6 +199,7 @@
 .answer-end { display: flex; align-items: flex-end; justify-content: flex-end; gap: .6em; min-height: 8.5mm; }
 .answer-end > .answer-line { flex: 1; }
 .answer-space .question-answer-row { width: min(62%, 24rem) !important; margin: 0 0 0 auto !important; min-height: 8.5mm; align-items: end; }
+.answer-set .question-answer-row { flex: 1; width: 100% !important; }
 .answer-box { box-sizing: border-box; width: calc(var(--sheet-width) - 2 * var(--sheet-margin)); margin-block: .5em 1em; padding: 0 1.9em 1.1em; border: 1px solid #000; }
 .answer-box .answer-line { height: 7.6mm; }
 

@@ -2,6 +2,7 @@
 import { createExamMaker } from "./exam-maker.js";
 import { createSourceDiscovery } from "./source-discovery.js";
 import { examParts, partPathName, partSelection } from "./exam-parts.js";
+import { measureSpace } from "./exam-space.js";
 import { renderScopePreview } from "./scope-preview.js";
 import { appendTextFlow } from "./text-flow.js?v=choice-columns";
 import { appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
@@ -1960,6 +1961,8 @@ async function renderExamItem(item, target, scheme, signal) {
   const chosen = versions.find(version => version.kind === item.reading) ?? versions[0];
   const { detail } = await readReading(bank, question, chosen);
   if (signal.aborted) return;
+  // Before the unselected parts go: their positions bound the answer spaces.
+  measureSpace(detail.parts);
   detail.parts = examParts(detail.parts, item.paths);
   if (item.paths.length) detail.answers = (detail.answers ?? []).filter(answer =>
     item.paths.some(path => answer.part === path || answer.part?.startsWith(path + "/")));
@@ -1983,6 +1986,12 @@ async function renderExamItem(item, target, scheme, signal) {
     signal.addEventListener("abort", () => URL.revokeObjectURL(url), { once: true });
     return url;
   }, null, context);
+  (function mark(parts, trail) {
+    for (const [index, part] of parts.entries()) {
+      if (part.space) content.querySelector(`[data-part-key="${trail}/${index}"]`).dataset.space = JSON.stringify(part.space);
+      mark(part.parts, `${trail}/${index}`);
+    }
+  })(detail.parts, "");
   groupCodeParagraphs(content);
   setPreviewFont(content, previewFontSelection);
 }
