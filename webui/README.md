@@ -134,6 +134,22 @@ general document editing is provided.
 - **By year** puts year before exam board and syllabus.
 - **By component** groups first by component, then board, syllabus, year, session and variant.
 
+Versions of one paper (`paper-versions.js`, projected from stored identities with the index):
+
+- **Translations** hold the same questions, so the list shows each question once and
+  search covers every language. The list and preview use the language last chosen, else
+  the system's, else English. A language list beside the question title switches the
+  library's language. A question joins its translation only by a printed number unique in
+  both papers, with the same answer type and no disagreement in marks; others stay listed.
+  A translation printing no time zone joins the English paper whose questions print the
+  same numbers; without enough numbers (essay papers) it stays a paper of its own.
+- **IB regions, time zones, options and booklets** hold different questions and all stay
+  listed. A second list opens the same question number in another version. The version last
+  chosen for a subject's paper comes first in the tree; before that, the History region of
+  the system's time zone. IB time zones are not guessed.
+- A translation without linked answers shows the English mark scheme, and says so.
+- The experimental paged list (`?paged=1`) does not join versions.
+
 Select a branch label to browse all its questions. Preview shows the paper cover,
 linked syllabus or a branch summary until you select a question. The chevron opens or closes its
 children independently. In the tree, arrow keys move focus and expand or collapse
@@ -178,6 +194,7 @@ show how many questions in the scope and search would match, given the other fil
 Active filters show as chips. Select a chip to change it, or × to remove it. **Clear all** removes them all.
 Filters combine with AND. Options within a filter combine with OR. Paper filters (board,
 syllabus, year range, session, component, variant) must all hold for one placement.
+**Available in** names every language a question is held in, not only the one listed.
 **Right-to-left script** marks every question of a paper whose stored question text has
 Arabic, Hebrew, Syriac or Thaana letters (the test Whiskers uses in `bidi.js`).
 Question filters are type (multiple choice when lettered options are recorded), marks

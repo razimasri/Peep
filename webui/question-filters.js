@@ -3,7 +3,7 @@
 // (entries[].paper), never combine across a question's placements. Filters
 // combine with AND; the options selected in one filter combine with OR.
 import { CONTENT, FLAGS } from "./browse-questions.js";
-import { languageOf, translationsOf } from "./paper-versions.js";
+import { languageOf, placementsOf, translationsOf, variantName } from "./paper-versions.js";
 import { languageName, paperKey, seriesKey, sessionLabel, syllabusLabel } from "./ui.js";
 
 // Linked study aids, decided from documents as the materials panel does.
@@ -37,7 +37,8 @@ export const FILTERS = [
   { id: "session", name: "Session", group: "Paper", ...identity(3, (code, entry) => code == null ? "Unknown session" : sessionLabel(entry?.paper[0], code)) },
   { id: "component", name: "Component", group: "Paper", ...identity(4, (code) => code == null ? "Unknown component" : `Component ${code}`) },
   { id: "variant", name: "Variant", group: "Paper",
-    ...identity(5, (code) => code == null ? "Unknown variant" : code === "" ? "No variant" : `Variant ${code}`) },
+    ...identity(5, (code, entry) => code == null ? "Unknown variant" : code === "" ? "No variant"
+      : entry?.paper[0] === "IB" ? variantName(entry.paper) : `Variant ${code}`) },
   // Every language a listed question is held in, not only the one shown.
   { id: "language", name: "Available in", group: "Paper", kind: "set",
     keys: (question) => translationsOf(question).length ? translationsOf(question).map(languageOf) : [languageOf(question)],
@@ -118,7 +119,7 @@ function compile(active, except) {
   return {
     placed,
     passes: (subject) => question.every((check) => check(subject)) &&
-      (!placement.length || subject.entries.some(placed)),
+      (!placement.length || placementsOf(subject).some(placed)),
     questionOnly: (subject) => question.every((check) => check(subject)),
     empty: !placement.length && !question.length,
   };
@@ -143,7 +144,7 @@ export function countOptions(questions, active, id) {
       continue;
     }
     if (!others.questionOnly(question)) continue;
-    const entries = question.entries.filter(others.placed);
+    const entries = placementsOf(question).filter(others.placed);
     if (entries.length === 1) for (const key of keysOf(filter, entries[0])) add(key);
     else if (entries.length) for (const key of new Set(entries.flatMap((entry) => keysOf(filter, entry)))) add(key);
   }
@@ -165,7 +166,7 @@ export function filterDomains(questions) {
   const own = FILTERS.filter((filter) => filter.identity == null);
   for (const question of questions) {
     for (const filter of own) note(filter, question);
-    for (const entry of question.entries) for (const filter of placements) note(filter, entry);
+    for (const entry of placementsOf(question)) for (const filter of placements) note(filter, entry);
   }
   for (const filter of FILTERS) {
     if (pendingFact(filter, questions)) {
@@ -202,7 +203,7 @@ export function linkStudyAids(questions, documents) {
   }
   for (const question of questions) {
     // A translation without a scheme of its own uses the English one.
-    const papers = question.entries.flatMap(({ paper }) => [paperKey(paper), ...(paper.length > 6 ? [paperKey(paper.slice(0, 6))] : [])]);
+    const papers = [...question.entries, ...placementsOf(question)].flatMap(({ paper }) => [paperKey(paper), ...(paper.length > 6 ? [paperKey(paper.slice(0, 6))] : [])]);
     question.links = (papers.some((key) => schemes.has(key)) ? LINKS.scheme : 0) |
       (papers.some((key) => reports.has(key)) || question.entries.some(({ paper }) => series.has(seriesKey(paper))) ? LINKS.report : 0);
   }

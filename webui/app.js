@@ -21,7 +21,7 @@ import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, applyNativeVerdicts, mergeCorrections } from "./human-hints.js";
 ﻿import { createQuestionExplorer, initialPage } from "./question-explorer.js";
 import { linkStudyAids } from "./question-filters.js";
-import { chooseLanguage, chooseVariant, languageOf, listVersions, translationsOf, variantName, variantsOf } from "./paper-versions.js";
+import { chooseLanguage, chooseVariant, languageOf, listVersions, placementsOf, translationsOf, variantName, variantsOf } from "./paper-versions.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal, importEntries } from "./peep-folders.js";
 import { activity } from "./activity.js";
@@ -1822,7 +1822,7 @@ function renderPaperVersions(question) {
       explorer.load(listed);
     });
   picker("question-variant", indexed ? variantsOf(question, listed).map(({ paper, question: other }) => ({ paper, other, name: variantName(paper),
-    current: paper[5] === question.entries[0].paper[5] })) : [],
+    current: paper[5] === placementsOf(question)[0].paper[5] })) : [],
     ({ paper, other }) => {
       chooseVariant(paper);
       explorer.openVersion(other);
@@ -2112,7 +2112,7 @@ function renderMaterial(kind) {
     return;
   }
   let schemes = documents.filter((source) => source.kind === "mark_scheme" && associated(source));
-  const originals = question.entries.filter(({ paper }) => paper[6]).map(({ paper }) => paperKey(paper.slice(0, 6)));
+  const originals = languageOf(question) ? placementsOf(question).map(({ paper }) => paperKey(paper.slice(0, 6))) : [];
   const borrowed = questionDetail.borrowed ?? [];
   if (originals.length && (borrowed.length || !schemes.length)) {
     const english = documents.filter((source) => source.kind === "mark_scheme" && source.papers.some((key) => originals.includes(key)));

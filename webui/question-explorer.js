@@ -1,7 +1,7 @@
 ﻿import { createQuestionIndex, hasChildren, hierarchies, paperScope, scopeKey } from "./question-hierarchy.js";
 import { createFilterBar } from "./question-filter-bar.js";
 import { filterById, filterDomains, matcher, validFilters } from "./question-filters.js";
-import { translationsOf } from "./paper-versions.js";
+import { placementsOf, translationsOf } from "./paper-versions.js";
 import { busy } from "./busy.js";
 import { boardBadge, button, element, paperLabel, typeSlot } from "./ui.js";
 import { virtualList } from "./virtual-list.js";
@@ -682,7 +682,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     },
     // Another version of the shown paper: follow it when the scope names one variant.
     openVersion(question) {
-      const last = state.scope.at(-1), entry = question.entries[0];
+      const last = state.scope.at(-1), entry = placementsOf(question)[0];
       if (last?.dimension === "variant" && last.value !== entry.paper[5]) selectScope(paperScope(entry, state.grouping), true);
       this.inspect(question);
     },

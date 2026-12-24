@@ -1,5 +1,6 @@
 import { originalSnapshot } from "./bank-files.js";
 import { element, paperLabel, syllabusLabel, documentTypes } from "./ui.js";
+import { placementsOf } from "./paper-versions.js";
 import { paperScope } from "./question-hierarchy.js";
 import { isIbLicencePage } from "./whiskers/ib-identification.js";
 
@@ -48,7 +49,7 @@ export function renderScopePreview(target, bank, path, ordinals, questions, sour
     const question = questions[index];
     if (question.paper != null) papers.set(question.paper, question);
   }
-  const entries = [...papers.values()].map(question => question.entries.find(entry =>
+  const entries = [...papers.values()].map(question => placementsOf(question).find(entry =>
     paperScope(entry, "syllabus").every(({ dimension, value }) => !(dimension in fields) || fields[dimension] === value)
   )).filter(Boolean);
   const syllabus = path.at(-1)?.dimension === "syllabus";

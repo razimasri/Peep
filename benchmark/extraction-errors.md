@@ -3918,8 +3918,11 @@ Only explicit human review approves a snapshot.
   could hold one region per session and language. Each region is now a variant
   ("EU", "EU TZ1"); 192 files change key and 40 markschemes that were held verify,
   all with their paper. A copy saved under the shared key would keep it and lose
-  its markscheme: none existed on 23 December 2026. November 2017 keeps the
-  shared key (seven files).
+  its markscheme: none existed on 23 December 2026. November 2017 is
+  told apart too since `ib_metadata` 18 (seven papers, four English markschemes;
+  its Spanish markscheme stays held). Its German Europe paper is held in
+  browsers only: PDF.js reads the cover's date letter by letter
+  ("1 3 . n o v ember 2 0 1 7"), so session and year are missing.
 - **Not verified:** publication, the PDF.js provider, the text of every page.
 
 ### Compound, signed and Ohm-sign units; orbitals and species read as quantities
