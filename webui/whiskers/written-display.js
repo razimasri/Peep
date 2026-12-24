@@ -754,7 +754,9 @@ function proseJoin(texts) {
     if (!i) return text;
     const a = texts[i - 1].trim(), b = text.trim(),
       // A degree sign set as its own piece stands against its number.
-      tight = (/\d$/.test(a) && /^°/.test(b)) || (numeric(a) && /^[,.)\]]/.test(b)) || (numeric(b) && (/[([]$/.test(a) ||
+      // A comma or full stop that goes on with prose stands against the
+      // word before it ("x > a" then ", and that …").
+      tight = (/\d$/.test(a) && /^°/.test(b)) || (numeric(a) && /^[,.)\]]/.test(b)) || (/[\p{L}\d)]$/u.test(a) && /^[,.;](?:\s|$)/.test(b)) || (numeric(b) && (/[([]$/.test(a) ||
         (/^[+\-−–]$/.test(a) && /^\d/.test(b) && /[([,]$/.test(texts[i - 2]?.trim() ?? ""))));
     return out + (tight ? "" : " ") + text;
   }, "");
@@ -853,7 +855,7 @@ function withScripts(row, pieces, base, thin = []) {
       const list = [...host.glyphs.filter((g) => g.c.trim() || !script.glyphs.some((h) => h.c.trim() &&
         h.bbox[0] < (g.bbox[0] + g.bbox[2]) / 2 && h.bbox[2] > (g.bbox[0] + g.bbox[2]) / 2)), ...script.glyphs]
         .sort((a, b) => a.origin[0] - b.origin[0]);
-      Object.assign(host, glyphPiece(host.ids[0], list, host.base), { ids: [...host.ids, ...script.ids] });
+      Object.assign(host, glyphPiece(host.ids[0], fromInk(list), host.base), { ids: [...host.ids, ...script.ids] });
       continue;
     }
     const raised = script.base.origin[1] < base.origin[1];

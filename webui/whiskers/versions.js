@@ -570,10 +570,12 @@ export const components = Object.freeze({
   // none of the row's ink. A word of four or more upright letters in a
   // formula is \text{…}, not a product of letters. A built fraction of more
   // than numbers alone in a table cell is read as a display's is.
-  // Also 81 (written-layout.js stackFractions, written-display.js): a
-  // fraction with a part under a drawn radical is left to the display route
-  // (\frac{T}{\sqrt{d}}); a root over fractions alone stands on the
-  // baseline under their bars, so its sentence's row reaches it.
+  // Also 81 (written-layout.js fractionPiece, written-display.js): a
+  // stacked fraction's part under a drawn radical is \sqrt over the glyphs
+  // the sign marks (\frac{1}{\sqrt{x}}, \frac{5+6\sqrt{5}}{6+\sqrt{5}};
+  // they carried a bare "√"); a root over fractions alone stands on the
+  // baseline under their bars, so its sentence's row reaches it. proseJoin:
+  // no space before a comma or full stop that goes on with prose.
   // Also 81 (written-display.js displayRows, withScripts): a piece stands
   // on its ink's baseline, not that of a space leading its largest span (the
   // π of an axis label ¼π, read "1 π" / "4"); a script that continues a

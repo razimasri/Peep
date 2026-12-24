@@ -102,13 +102,41 @@ const mainSpan = (line) => line.spans.reduce((a, b) => (b.size > a.size ? b : a)
 const functionWord = new RegExp("(?<![A-Za-z])(?:" + mathFunctions.join("|") + ")(?![A-Za-z])", "g");
 // A radical sign with no drawn bar (radicals.js draws the others) covers only
 // the digits set right after it at full size: 7√3 is 7\sqrt{3}.
-function fractionPiece(line) {
-  const base = mainSpan(line);
-  let text = "", latex = "", sign = null;
+// A drawn radical covers the glyphs it marks (radicals.js): the 5 of 6√5,
+// the d of √d. Its root is \sqrt{…} over them; one whose radicand cannot be
+// told from the spans leaves the part unread.
+function fractionPiece(line, glyphs = []) {
+  const base = mainSpan(line), ink = glyphs.filter((g) => g.c.trim());
+  const signs = ink.flatMap((g, i) => {
+    if (!/^[√∛∜]$/.test(g.c) || !ink[i + 1]?.radical) return [];
+    let end = i + 1;
+    while (ink[end]?.radical) end++;
+    return [end - i - 1];
+  });
+  let text = "", latex = "", sign = null, under = 0;
   for (const span of line.spans) {
     const value = (span.decoded_text ?? span.text).trim();
     let tex = value.replace(/[−–]/g, "-");
     if (!value) continue;
+    if (span.drawn && /^[√∛∜]$/.test(value)) {
+      if (under || !signs.length) return ["", ""];
+      under = signs.shift();
+      text += value;
+      latex += value === "√" ? "\\sqrt{" : "\\sqrt[" + (value === "∛" ? 3 : 4) + "]{";
+      continue;
+    }
+    if (under) {
+      const chars = Array.from(tex.replace(/\s/g, ""));
+      const plain = span.size >= base.size * 0.85 && Math.abs(span.origin[1] - base.origin[1]) < 0.12 * base.size;
+      if (chars.length > under && !plain) return ["", ""];
+      if (chars.length >= under && plain) {
+        text += value;
+        latex += chars.slice(0, under).join("") + "}" + chars.slice(under).join("");
+        under = 0;
+        continue;
+      }
+      under -= chars.length;
+    }
     const drop = (span.origin[1] - base.origin[1]) / base.size, full = span.size >= base.size * 0.85 && Math.abs(drop) < 0.12;
     if (full && !span.drawn) tex = tex.replace(/√(\d+)(?![.\d])/g, "\\sqrt{$1}");
     const digits = /^\d+(?![.\d])/.exec(tex);
@@ -129,9 +157,9 @@ function fractionPiece(line) {
       latex += isItalic(span) ? tex : tex.replace(functionWord, functionLatex);
     }
   }
-  return [text, latex];
+  return under ? ["", ""] : [text, latex];
 }
-export function stackFractions(lines, bars = []) {
+export function stackFractions(lines, bars = [], raw = {}) {
   const entries = Object.entries(lines),
     short = entries.filter(
       ([, line]) =>
@@ -198,12 +226,9 @@ export function stackFractions(lines, bars = []) {
       return baseline > topBase && baseline < bottomBase && gap >= -1 && gap <= 8;
     });
     if (!row || sizes.some((value) => value < rowSize(row[1]) * 0.9)) continue;
-    const [numerator, numeratorLatex] = fractionPiece(top),
-      [denominator, denominatorLatex] = fractionPiece(bottom);
+    const [numerator, numeratorLatex] = fractionPiece(top, raw[topKey]),
+      [denominator, denominatorLatex] = fractionPiece(bottom, raw[bottomKey]);
     if (!numeratorLatex || !denominatorLatex) continue;
-    // A part under a drawn radical (T over √d) is read with its root, as a
-    // display's fraction is.
-    if (/[√∛∜]/.test(numerator + denominator)) continue;
     // A word over a bar over a unit is a heading, "quantity / unit" (an
     // IGCSE axis or column label), not a fraction.
     const heading = /^\p{L}{2,}(?: \p{L}+)*$/u.test(numerator.trim()) && answerUnit(denominator) && denominator !== "%";
@@ -761,7 +786,7 @@ export class WrittenLayout {
     };
     const displays = displayRows(body, source.raw, source.paths, source.tables, labelOf, source.images);
     const claimed = new Set(displays.flatMap((display) => display.ids));
-    const lines = stackFractions(Object.fromEntries(body.filter(([id]) => !claimed.has(id))), source.bars);
+    const lines = stackFractions(Object.fromEntries(body.filter(([id]) => !claimed.has(id))), source.bars, source.raw);
     const entries = Object.entries(lines), displayPaints = new Set();
     // A bar painted as an image is read with its fraction, not drawn
     // (the kernel passes an image bar as the image's own box).
