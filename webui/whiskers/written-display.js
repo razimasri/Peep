@@ -745,7 +745,8 @@ function proseJoin(texts) {
   return texts.reduce((out, text, i) => {
     if (!i) return text;
     const a = texts[i - 1].trim(), b = text.trim(),
-      tight = (numeric(a) && /^[,.)\]]/.test(b)) || (numeric(b) && (/[([]$/.test(a) ||
+      // A degree sign set as its own piece stands against its number.
+      tight = (/\d$/.test(a) && /^°/.test(b)) || (numeric(a) && /^[,.)\]]/.test(b)) || (numeric(b) && (/[([]$/.test(a) ||
         (/^[+\-−–]$/.test(a) && /^\d/.test(b) && /[([,]$/.test(texts[i - 2]?.trim() ?? ""))));
     return out + (tight ? "" : " ") + text;
   }, "");

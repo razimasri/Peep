@@ -1966,6 +1966,24 @@ function rowQuantities(chars, spans, glyphs) {
       font_family: placed.at(-1).font, font_size: Math.max(...placed.map((g) => g.size)), bounds_evidence: "glyph_boxes" }];
   });
 }
+// A whole number printed right before a numeric fraction, a space at most
+// between them, is the whole part of a mixed number: "1 $\frac{1}{3}$" is
+// $1\frac{1}{3}$. A number after a digit, a point or a letter is not one.
+export function mixedNumbers(page, parts) {
+  for (const part of parts)
+    for (const block of part.blocks.get(page) ?? []) {
+      const spans = part.formulas.get(block);
+      if (block.kind !== "text" || !spans?.length) continue;
+      const chars = Array.from(part.text_overrides.get(block) ?? "");
+      part.formulas.set(block, spans.map((span) => {
+        if (!/^\\frac\{\d+\}\{\d+\}$/.test(span.latex)) return span;
+        const whole = /(?<![\p{L}\p{N}.,/])(\d{1,3}) ?$/u.exec(chars.slice(0, span.start).join(""));
+        const from = whole ? span.start - Array.from(whole[0]).length : -1;
+        return !whole || spans.some((other) => other !== span && other.end > from && other.start < span.start) ? span
+          : { ...span, start: from, latex: whole[1] + span.latex };
+      }));
+    }
+}
 // After inline variables: interleaved runs of joined rows in glyph order,
 // with the spans inside them; a span across a run's edge keeps it as it was.
 // A span the order splits (x^{20} read from ")x²⁰", whose script is the

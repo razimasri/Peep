@@ -8585,3 +8585,21 @@ Only explicit human review approves a snapshot.
   the check. The three are named.
 - **Now:** "Find the limit, as $N$ → ∞, of
   $\sum_{r=N+1}^{N^{2}}\frac{N}{(3r+1)(3r-2)}$."
+
+### A mixed number's whole part left outside its fraction: "÷ 1 $\frac{1}{3}$"; a space before a degree sign: "cos 20 ° cos 50 °" (written_notation 61, written_layout 80)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** inline notation (written-math.js
+  `mixedNumbers`, new); written displays (written-display.js `proseJoin`).
+- **Examples:** Cambridge 0580 w20 Paper 12 Q17, PDF p8: "5/6 ÷ 1⅓." read
+  "$\frac{5}{6}$ ÷ 1 $\frac{1}{3}$."; 9709 w24 Paper 23 Q7(c), p13: "cos 20°
+  cos 50° + cos 40° cos 70°" with a space before each °.
+- **Rule:** a whole number of up to three digits right before a numeric
+  fraction, one space at most between, not after a digit, a point, a
+  solidus or a letter, is the fraction's whole part. A degree sign set as
+  a piece of its own joins the number before it without a space.
+- **Now:** "$\frac{5}{6}$ ÷ $1\frac{1}{3}$."; "… cos 20° cos 50° + cos 40°
+  cos 70° is $\frac{1}{2}\sqrt{3}$."
+- **Remaining:** 9709 s23 Paper 41 Q1 (p3) "of masses mkg" and Q5 (p8) "the
+  forces are FN,": an italic symbol and its upright unit a thin space
+  (0.17 em) apart, which page text reads as no space. Not fixed.

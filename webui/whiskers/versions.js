@@ -878,6 +878,10 @@ export const components = Object.freeze({
   // (under a drawn radical: √(4/3 ga)) or a line of its own over a gap the
   // row leaves (sin⁻¹(4/5)), is read in the row. inlineRows: a formula
   // already read in a run counts as one character of a short maths run.
+  // written-math.js mixedNumbers: a whole number right before a numeric
+  // fraction is its whole part (1\frac{1}{3}); written-display.js
+  // proseJoin: a degree sign set as its own piece stands against its
+  // number (cos 20°).
   // inline-math.js inlineVariables: a script set in two runs on one side
   // is one script (b^{-1}, never the invalid b^{-}^{1}); written-math.js
   // scriptSpan merges likewise, and a script's later glyphs follow its
