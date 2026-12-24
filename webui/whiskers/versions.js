@@ -678,7 +678,20 @@ export const components = Object.freeze({
   // sentence begun above keeps its full stop outside. Upright letters among
   // italic ones are \mathrm as scripts, under a subscript, or as e under an
   // exponent, as the text route writes them.
-  written_layout: { version: 84, dependencies: ["page_text", "classification"] },
+  // written_layout 85 (written-display.js): formulas left as fragments. A
+  // power on a tall closing bracket stands up to half the bracket's height
+  // over the baseline, with the digits of a fraction after its sign
+  // ((4 − x/16)⁶, (y⁸/16x¹⁶)^(−¾)); a script that leads a letter is read
+  // (ⁿC₅, ⁿ⁺¹P₅); every relation of a sentence line is tried as the
+  // formula's; raised brackets around a row need no script on the closing
+  // one (an integrand); a column vector one digit wide, and ink in a
+  // bracket's own line, are in the matrix; a root over fractions takes the
+  // row's base; relations in one column are a system, and a word between
+  // two formulas of a row is in the row ("… and OD = 3i + 2k.");
+  // italic is told by the glyph, not the font name. Small ink
+  // beside a row and above it is unread ink, and a script under or over a
+  // full-size glyph of a line is not that line's.
+  written_layout: { version: 85, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
