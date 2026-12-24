@@ -696,3 +696,6 @@ CREATE INDEX extraction_run_document ON extraction_run(document_id);
 CREATE INDEX extraction_run_snapshot ON extraction_run(raw_snapshot_file_id);
 CREATE INDEX revision_run ON question_revision(extraction_run_id);
 CREATE INDEX question_active_revision ON question(active_revision_id);
+CREATE INDEX paper_document_document ON paper_document(document_id);
+CREATE INDEX mark_scheme_run ON mark_scheme(extraction_run_id);
+CREATE INDEX part_mark_entry_entry ON part_mark_entry(entry_id);

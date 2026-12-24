@@ -1,3 +1,7 @@
+# Name
+
+Peep is a recursive acronym: **PEEP** = Pedantic Exam Examining PEEP. Use this exact expansion wherever the name is explained, and write "Peep" in running text.
+
 # Development philosophy
 
 Peep is under active development. Development velocity, maintainability and economical use of AI quota are priorities. Verification must be proportionate to the scope and risk of the requested change.

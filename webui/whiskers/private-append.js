@@ -154,16 +154,19 @@ const CAPTIONLESS = [
   ["('vector', 'raster', 'label')", "('vector', 'raster', 'label', 'caption')"],
   ["(kind = 'label' AND label_block_id", "(kind IN ('label', 'caption') AND label_block_id"],
 ];
-function upgradeSchema(db, reference) {
-  // Tables added to the canonical schema since the bank was made start empty.
-  addMissingTables(db, reference);
-  // Indexes follow the canonical schema: missing ones are built, retired ones
-  // dropped. Indexes hold no data of their own, so either is always safe.
+// Indexes follow the canonical schema: missing ones are built, retired ones
+// dropped. Indexes hold no data of their own, so either is always safe.
+export function syncIndexes(db, reference) {
   const indexes = (database) => new Map(rows(database,
     "SELECT name,sql FROM sqlite_schema WHERE type='index' AND sql IS NOT NULL").map(({ name, sql }) => [name, sql]));
   const wantedIndexes = indexes(reference), presentIndexes = indexes(db);
   for (const name of presentIndexes.keys()) if (!wantedIndexes.has(name)) db.run(`DROP INDEX "${name}"`);
   for (const [name, sql] of wantedIndexes) if (!presentIndexes.has(name)) db.run(sql);
+}
+function upgradeSchema(db, reference) {
+  // Tables added to the canonical schema since the bank was made start empty.
+  addMissingTables(db, reference);
+  syncIndexes(db, reference);
   const current = rows(db, "SELECT sql FROM sqlite_schema WHERE type='table' AND name='figure_component'")[0]?.sql;
   const wanted = rows(reference, "SELECT sql FROM sqlite_schema WHERE type='table' AND name='figure_component'")[0]?.sql;
   if (!current || !wanted || current.replaceAll("\r\n", "\n") === wanted.replaceAll("\r\n", "\n")) return;

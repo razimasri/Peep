@@ -73,9 +73,11 @@ const electron = /(?<![\p{L}\p{N}_])\d*e⁻(?![\p{L}\p{N}_])/gu;
 // Whether a token names only real elements, and whether it is clearly chemistry.
 // Whether a symbol names an element (a mass number before it is a nuclide).
 export const isElement = (symbol) => ELEMENTS.has(symbol);
-const real = (text) => { const symbols = text.match(/[A-Z][a-z]?/g) ?? []; return symbols.length > 0 && symbols.every((s) => ELEMENTS.has(s)); };
+// An R opening a formula is its alkyl group (RCOOH, RCOONa): the rest decides.
+const alkyl = (text) => text.replace(/^(\d*)R(?=[A-Z])/, "$1");
+const real = (text) => { const symbols = alkyl(text).match(/[A-Z][a-z]?/g) ?? []; return symbols.length > 0 && symbols.every((s) => ELEMENTS.has(s)); };
 function chemical(text) {
-  const body = text.replace(/^\d+/, "").replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "");
+  const body = alkyl(text).replace(/^\d+/, "").replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "");
   const symbols = body.match(/[A-Z][a-z]?/g) ?? [];
   if (!real(body)) return false;
   if (/^[A-Z]{2,}s$/.test(text)) return false; // CDs, PCs, CFCs: plural abbreviations
@@ -90,13 +92,21 @@ function chemical(text) {
 // Chemistry in a line of prose: [start, end, latex] in code points. An equation
 // (formulas joined by + and an arrow, one of them clearly chemistry) is one span,
 // so Fe + S → FeS counts although Fe and S alone would not.
-export function chemicalSpans(value) {
+export function chemicalSpans(value, context = "") {
   const complexes = [...value.matchAll(complexIon)]
     .filter((m) => real(m[0].replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "")) &&
       (m[1] || neutral(m[0].slice(m[0].indexOf("[") + 1))))
     .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: true }));
+  // A molecule's symbol that the same text, or the rest of its question
+  // (context), also numbers otherwise is one of a series of labels (pins P₁,
+  // P₂, P₃ and P₄), not phosphorus.
+  const series = (text) => {
+    const [, symbol, index] = text.match(/^([A-Z][a-z]?)([₀-₉]+)$/) ?? [];
+    return symbol !== undefined && [...(value + "\n" + context).matchAll(new RegExp("(?<![\\p{L}\\p{N}_])" + symbol + "([₀-₉]+)(?![\\p{L}\\p{N}_])", "gu"))]
+      .some((m) => m[1] !== index && !MOLECULES.has(digits(symbol + m[1], SUB)));
+  };
   const found = [...value.matchAll(token)].filter((m) => real(m[0].replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "")))
-    .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: chemical(m[0]) }))
+    .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: chemical(m[0]) && !series(m[0]) }))
     .filter((m) => !complexes.some((c) => m.index < c.end && c.index < m.end))
     .concat(complexes, [...value.matchAll(electron)].map((m) => ({ index: m.index, end: m.index + m[0].length, strong: false })))
     .sort((a, b) => a.index - b.index);

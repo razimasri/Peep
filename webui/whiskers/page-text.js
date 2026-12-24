@@ -629,6 +629,112 @@ export function stackedBrackets(lines, raw) {
   return result;
 }
 
+// A combining mark that leads a line but is drawn over a glyph of another
+// line (the dots of a recurring decimal, "0.27" then "̇ ̇ as a fraction.":
+// MuPDF reads the marks with the text after them) goes to that line, after
+// the letter or digit it is drawn over. All of a line's leading marks, or none.
+// `read` gives a glyph's character as decoded.
+export function marksOverGlyphs(lines, raw, read = (char) => char.c) {
+  const mark = (char) => /^[\u0300-\u036f]$/.test(read(char));
+  const plain = (line) => {
+    const all = raw.get(line);
+    if (!all || line.direction[0] < 0.999 ||
+        line.spans.some((span) => span.decoded_text != null && Array.from(span.decoded_text).length !== Array.from(span.text).length)) return null;
+    return spanChars(line, all);
+  };
+  // A span's text and decoded text are rewritten from its glyphs.
+  const edit = (line, chars, change) => {
+    let start = 0;
+    for (const span of line.spans) {
+      const at = start, length = Array.from(span.text).length, list = chars.slice(at, at + length).flatMap((char, k) => change(at + k, char));
+      start += length;
+      if (list.length === length) continue;
+      span.text = list.map((char) => char.c).join("");
+      span.decoded_text = list.map(read).join("");
+    }
+    line.spans = line.spans.filter((span) => span.text.trim());
+    line.text = line.spans.map((span) => span.text).join("").trim();
+  };
+  const emptied = new Set();
+  for (const line of lines) {
+    if (!raw.get(line)?.some(mark)) continue;
+    const chars = plain(line);
+    let end = 0;
+    while (chars && end < chars.length && (mark(chars[end]) || !read(chars[end]).trim())) end++;
+    const leading = (chars ?? []).slice(0, end).filter(mark);
+    if (!leading.length) continue;
+    const moves = leading.map((char) => {
+      const hosts = lines.flatMap((other) => {
+        if (other === line || emptied.has(other)) return [];
+        const list = plain(other);
+        return (list ?? []).filter((h) => /^[\p{L}\p{N}]$/u.test(read(h)) && Math.min(h.size, char.size) >= 0.85 * Math.max(h.size, char.size) &&
+          char.origin[0] >= h.bbox[0] && char.origin[0] <= h.bbox[2] && Math.abs(h.origin[1] - char.origin[1]) <= 0.5 * h.size)
+          .map((h) => ({ other, list, h }));
+      });
+      return hosts.length === 1 ? { char, ...hosts[0] } : null;
+    });
+    if (moves.some((move) => !move)) continue;
+    const last = chars.indexOf(leading.at(-1)), gone = new Set(chars.slice(0, last + 1));
+    edit(line, chars, (k, char) => (k <= last ? [] : [char]));
+    raw.set(line, raw.get(line).filter((char) => !gone.has(char)));
+    if (line.spans.length) line.bbox = union(line.spans.map((span) => span.bbox));
+    else emptied.add(line);
+    for (const { char, other, h } of moves) {
+      const list = plain(other), at = list.indexOf(h), all = raw.get(other);
+      const placed = { ...char, origin: [char.origin[0], h.origin[1]], bbox: [char.origin[0], h.bbox[1], char.origin[0], h.bbox[3]] };
+      edit(other, list, (k, c) => (k === at ? [c, placed] : [c]));
+      all.splice(all.indexOf(h) + 1, 0, placed);
+    }
+    // The rest of the line, set on from the end of the line its marks went
+    // to, is that line's: MuPDF broke one line at the marks.
+    const [{ other, h }] = moves, rest = raw.get(line), ink = rest.find((char) => read(char).trim()), tail = raw.get(other).at(-1);
+    if (line.spans.length && ink && moves.every((move) => move.other === other) && Math.abs(ink.origin[1] - h.origin[1]) <= 0.15 * h.size &&
+        Math.min(ink.size, h.size) >= 0.85 * Math.max(ink.size, h.size) &&
+        rest[0].bbox[0] >= tail.bbox[2] - 0.1 * h.size && rest[0].bbox[0] - tail.bbox[2] < 0.5 * h.size) {
+      other.spans.push(...line.spans);
+      other.text = other.spans.map((span) => span.text).join("").trim();
+      other.bbox = union([other.bbox, line.bbox]);
+      raw.get(other).push(...rest);
+      emptied.add(line);
+    }
+  }
+  return emptied.size ? lines.filter((line) => !emptied.has(line)) : lines;
+}
+
+// A word set after a Greek letter or a closing bracket of another font with
+// a gap and no space character ("the value of μ" then "has", "f(θ)" then
+// "is", 0.15 em or more apart) is spaced from it: the gap is the word space
+// the typesetter left.
+export function greekWordGaps(lines, raw) {
+  for (const line of lines) {
+    const all = raw.get(line);
+    if (!all || line.direction[0] < 0.999 || line.spans.some((span) => span.decoded_text != null && Array.from(span.decoded_text).length !== Array.from(span.text).length)) continue;
+    const chars = spanChars(line, all);
+    if (!chars) continue;
+    let start = 0;
+    const added = [];
+    line.spans.forEach((span, index) => {
+      const end = (start += Array.from(span.text).length), last = chars[end - 1], next = chars[end], after = chars[end + 1];
+      if (!last || !next || !after || !line.spans[index + 1] || last.font === next.font) return;
+      const em = Math.max(last.size, next.size), gap = next.bbox[0] - last.bbox[2];
+      if (!/^[\u0391-\u03a9\u03b1-\u03c9)\]}]$/u.test(last.decoded ?? last.c) || !/^\p{Ll}$/u.test(next.c) || !/^\p{Ll}$/u.test(after.c) ||
+          after.font !== next.font || Math.abs(next.origin[1] - last.origin[1]) > 0.05 * em || Math.min(last.size, next.size) < 0.85 * em ||
+          gap < 0.15 * em || gap > 0.8 * em) return;
+      added.push([span, last, { ...last, c: " ", origin: [last.bbox[2], last.origin[1]], bbox: [last.bbox[2], last.bbox[1], next.bbox[0], last.bbox[3]] }]);
+    });
+    if (!added.length) continue;
+    for (const [span, last, space] of added) {
+      delete space.decoded;
+      delete space.decoded_by;
+      span.text += " ";
+      if (span.decoded_text != null) span.decoded_text += " ";
+      all.splice(all.indexOf(last) + 1, 0, space);
+    }
+    line.text = line.spans.map((span) => span.text).join("").trim();
+  }
+  return lines;
+}
+
 export function singleSpaces(lines, raw) {
   for (const line of lines) {
     const all = raw.get(line);
@@ -798,8 +904,9 @@ export function joinInterleavedLines(lines, raw) {
         .reduce((a, g) => (!a || g.x1 > a.x1 ? g : a), null);
       // Digits stacked over digits are a case fraction too (−³₂π).
       const digit = (g) => /\d/.test(g.decoded ?? g.char.c);
-      return script(last) && first.x0 >= last.x0 - 0.05 * row.full && Boolean(base) && !(digit(last) && digit(first)) &&
-        last.x0 - base.x1 <= 0.15 * row.full && row.ink.every((g) => g.x1 <= base.x1 + 0.01 || script(g));
+      return script(last) && first.x0 >= last.x0 - 0.15 * row.full && Boolean(base) && !(digit(last) && digit(first)) &&
+        last.x0 - base.x1 <= 0.2 * row.full && row.ink.every((g) => g.x1 <= base.x1 + 0.01 || script(g)) &&
+        (/^\p{L}$/u.test(first.decoded ?? first.char.c) && last.y < row.baseline && first.y > row.baseline ? "label" : true);
     };
     const continueRows = () => {
       let any = false;
@@ -812,8 +919,11 @@ export function joinInterleavedLines(lines, raw) {
             const [p, q] = [combined.get(a), combined.get(b)];
             if (!near(p, q, 0.15)) continue;
             const gap = gapBetween(p, q);
-            if (gap == null || gap > 0.5 || collide(p, q) || p.barred || q.barred) continue;
+            if (gap == null || gap > 0.5 || collide(p, q)) continue;
+            // (An equation's rows stay in pieces, but a lowered label under
+            // a raised sign is its symbol's: the cell of "E⦵" / "cell = …".)
             const led = scriptLed(p, q);
+            if ((p.barred || q.barred) && led !== "label") continue;
             if (!led && (!seeded(a) || gap < -0.03 || p.prose || q.prose)) continue;
             join(a, b);
             changed = any = true;

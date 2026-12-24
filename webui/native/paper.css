@@ -139,3 +139,19 @@
 .live-chart .live-readout { min-height: 1.3em; margin: .3rem 0 0; font-size: .85rem; text-align: center; }
 .live-chart .live-data { margin: .3rem 0 0; font-size: .85rem; }
 .live-chart .live-data table caption { text-align: left; font-weight: 600; }
+
+/* Live flow graphs (live-flow-graph.js): the Native drawing with selectable
+   nodes. Arrows out are solid and arrows in dashed, so colour is not the only
+   cue; the read-out names them. */
+.live-flow .live-flow-node { fill: transparent; stroke: none; cursor: pointer; }
+.live-flow .live-flow-node:hover { stroke: var(--orange); stroke-width: 1; }
+.live-flow .live-flow-node[aria-pressed="true"] { stroke: var(--orange); stroke-width: 2; }
+.live-flow .live-flow-node:focus-visible { outline: none; stroke: var(--orange); stroke-width: 3; }
+.live-flow .live-flow-marks { pointer-events: none; }
+.live-flow :is(.live-flow-in, .live-flow-out) { fill: none; stroke: var(--orange); stroke-width: 2.5; }
+.live-flow .live-flow-in { stroke-dasharray: 5 3; }
+.live-flow .live-flow-head { fill: var(--orange); stroke: var(--orange); }
+.live-flow-panel { max-width: 40rem; margin-inline: auto; font-size: .85rem; }
+.live-flow-panel p { margin: .3rem 0 0; text-align: center; }
+.live-flow-panel .live-readout { min-height: 1.3em; }
+.live-flow-panel ul { margin: .3rem 0 0; }

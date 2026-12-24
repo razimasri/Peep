@@ -100,13 +100,23 @@ const mainSpan = (line) => line.spans.reduce((a, b) => (b.size > a.size ? b : a)
 // An upright function name in a part is its operator, as in display rows
 // (\sin ^{6}x, \cos x); an italic one is letters.
 const functionWord = new RegExp("(?<![A-Za-z])(?:" + mathFunctions.join("|") + ")(?![A-Za-z])", "g");
+// A radical sign with no drawn bar (radicals.js draws the others) covers only
+// the digits set right after it at full size: 7√3 is 7\sqrt{3}.
 function fractionPiece(line) {
   const base = mainSpan(line);
-  let text = "", latex = "";
+  let text = "", latex = "", sign = null;
   for (const span of line.spans) {
-    const value = (span.decoded_text ?? span.text).trim(), tex = value.replace(/[−–]/g, "-");
+    const value = (span.decoded_text ?? span.text).trim();
+    let tex = value.replace(/[−–]/g, "-");
     if (!value) continue;
-    const drop = (span.origin[1] - base.origin[1]) / base.size;
+    const drop = (span.origin[1] - base.origin[1]) / base.size, full = span.size >= base.size * 0.85 && Math.abs(drop) < 0.12;
+    if (full && !span.drawn) tex = tex.replace(/√(\d+)(?![.\d])/g, "\\sqrt{$1}");
+    const digits = /^\d+(?![.\d])/.exec(tex);
+    if (sign && full && digits && value === (span.decoded_text ?? span.text) && (span.bbox[0] - sign.bbox[2]) / base.size <= 0.12) {
+      latex = latex.slice(0, -1) + "\\sqrt{" + digits[0] + "}";
+      tex = tex.slice(digits[0].length);
+    }
+    sign = full && !span.drawn && value.endsWith("√") ? span : null;
     if (span.size < base.size * 0.85 && Math.abs(drop) >= 0.12) {
       text += drop > 0 && /^\d+$/.test(value)
         ? Array.from(value, (d) => subscriptDigits[d]).join("") : value;
@@ -169,6 +179,12 @@ export function stackFractions(lines, bars = []) {
         ([key, line]) =>
           key !== topKey && key !== bottomKey &&
           line.bbox[0] < bar[2] && line.bbox[2] > bar[0] &&
+          // The row's own line may touch the bar's end ("f =" before uv/D,
+          // the full stop after it): its baseline runs between the parts.
+          // A bar starting at a radical sign is that sign's.
+          !(!/√/.test(line.spans.map((span) => span.decoded_text ?? span.text).join("")) &&
+            mainSpan(line).origin[1] > topBase + size * 0.2 && mainSpan(line).origin[1] < bottomBase - size * 0.2 &&
+            (line.bbox[0] >= bar[2] - 1 || line.bbox[2] <= bar[0] + 1)) &&
           line.bbox[1] < box[3] && line.bbox[3] > box[1] &&
           (line.bbox[2] - line.bbox[0]) < (bar[2] - bar[0]) + 4,
       )
@@ -323,20 +339,22 @@ function markersFirst(entries, width = null) {
     const line = entries[index][1];
     if (!isMarker(line, width)) continue;
     const { origin, size } = mainSpan(line);
+    // A smaller piece raised on the row (the exponent of "(a) Show that
+    // 2x² + …" beside the question's number) lies between the marker and
+    // the row's lines sorted before it: the search goes on past it.
     let at = index;
-    while (at > 0) {
-      const before = entries[at - 1][1];
-      if (
-        inset(before, width) <= inset(line, width) ||
-        // Right-to-left scripts sit on their own baseline beside a Latin "(c)":
-        // the marker shares the row when it lies within the line's height.
-        (width
-          ? Math.min(before.bbox[3], line.bbox[3]) - Math.max(before.bbox[1], line.bbox[1]) <
-            0.6 * Math.min(before.bbox[3] - before.bbox[1], line.bbox[3] - line.bbox[1])
-          : Math.abs(mainSpan(before).origin[1] - origin[1]) > size * 0.15)
-      )
-        break;
-      at--;
+    for (let probe = index; probe > 0; probe--) {
+      const before = entries[probe - 1][1];
+      if (inset(before, width) <= inset(line, width)) break;
+      // Right-to-left scripts sit on their own baseline beside a Latin "(c)":
+      // the marker shares the row when it lies within the line's height.
+      const same = width
+        ? Math.min(before.bbox[3], line.bbox[3]) - Math.max(before.bbox[1], line.bbox[1]) >=
+          0.6 * Math.min(before.bbox[3] - before.bbox[1], line.bbox[3] - line.bbox[1])
+        : Math.abs(mainSpan(before).origin[1] - origin[1]) <= size * 0.15;
+      const lift = origin[1] - mainSpan(before).origin[1];
+      if (same) at = probe - 1;
+      else if (width || mainSpan(before).size >= size * 0.85 || lift <= 0 || lift > size * 0.9) break;
     }
     if (at < index) entries.splice(at, 0, ...entries.splice(index, 1));
   }
@@ -394,6 +412,20 @@ function hangingPieces(entries) {
           grown = true;
         }
     }
+    // A column vector in the row's sentence ("then Ax = (−1; 0; φ) has no
+    // solution."): a pair of tall brackets set as lines of their own, their
+    // origins up to 2.2 em above the row, with a piece of the row between
+    // them. The brackets and the entries above the row between them are
+    // the row's.
+    const before = entries.slice(0, index).map(([, line]) => line)
+      .filter((line) => line.bbox[1] >= base - size * 3 && inset(line) > inset(marker) && drop(line) > 0.15 && drop(line) <= 2.2);
+    for (const open of before.filter((line) => normalize(line) === "(")) {
+      const close = before.filter((line) => normalize(line) === ")" && line.bbox[0] > open.bbox[2] && Math.abs(drop(line) - drop(open)) < 0.1)
+        .sort((a, b) => a.bbox[0] - b.bbox[0])[0];
+      if (!close || ![...claimed, ...row].some((line) => Math.abs(drop(line)) <= 0.15 && line.bbox[0] >= open.bbox[2] - 1 && line.bbox[2] <= close.bbox[0] + 1)) continue;
+      for (const line of before)
+        if (line === open || line === close || (line.bbox[0] >= open.bbox[2] - 1 && line.bbox[2] <= close.bbox[0] + 1)) claimed.add(line);
+    }
     if (!claimed.size) continue;
     const moved = entries.filter(([, line]) => claimed.has(line));
     for (let at = index - 1; at >= 0; at--) if (claimed.has(entries[at][1])) entries.splice(at, 1);
@@ -439,8 +471,9 @@ function glyphFragment(line, characters, text) {
   const token = compact(text);
   if (!characters?.length || !token) return line.bbox;
   const candidates = characters.filter((g) => g.c.trim());
+  // A label cut from the line's start leaves its end (the "(" of "(ii) (").
   const value = positionedText(line, candidates),
-    at = value.indexOf(token);
+    at = value.endsWith(token) ? value.length - token.length : value.indexOf(token);
   if (at < 0) return line.bbox;
   const start = Array.from(value.slice(0, at)).length;
   return union(

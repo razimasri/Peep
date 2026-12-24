@@ -31,9 +31,11 @@ function radicandOf(raw, foot, top, end, paths = []) {
     const under = chars.filter((char) => {
       const middle = (char.bbox[0] + char.bbox[2]) / 2;
       // Below the overbar by its middle: symbol fonts' boxes reach above it.
+      // A font's whole box (ascender to descender) may reach past a sign
+      // drawn just over its digits (√2): then its baseline is at the foot.
       return char.c.trim() && foot[0] < middle && middle <= bar.x1 &&
-        (char.bbox[1] + char.bbox[3]) / 2 > bar.y && char.bbox[1] >= bar.y - height * 0.25 &&
-        char.bbox[3] <= foot[1] + height * 0.3;
+        (char.bbox[1] + char.bbox[3]) / 2 > bar.y && ((char.bbox[1] >= bar.y - height * 0.25 &&
+        char.bbox[3] <= foot[1] + height * 0.3) || (Math.abs(char.origin[1] - foot[1]) <= 0.1 * char.size && char.size <= 1.5 * height));
     });
     if (under.length) found.push([line, under]);
   }
@@ -47,24 +49,37 @@ function radicandOf(raw, foot, top, end, paths = []) {
     // A fraction under the radical (√(gx sin θ / 2)): a bar within the
     // overbar's span with every character above or below it. Its key is null.
     const above = (char, box) => char.bbox[3] <= box[1] + 1, below = (char, box) => char.bbox[1] >= box[3] - 1;
-    const fraction = paths.some(({ bbox: box }) => box && box[3] - box[1] <= 1.2 && box[2] - box[0] >= 2 &&
+    const bars = paths.filter(({ bbox: box }) => box && box[3] - box[1] <= 1.2 && box[2] - box[0] >= 2 &&
       box[0] >= foot[0] - 1 && box[2] <= bar.x1 + 1 && box[1] > bar.y + 1 &&
-      all.every((char) => above(char, box) || below(char, box)) &&
       all.some((char) => above(char, box)) && all.some((char) => below(char, box)));
-    return fraction ? [null, all] : null;
+    const fraction = bars.some((box) => all.every((char) => above(char, box.bbox) || below(char, box.bbox)));
+    // Fractions in a row (√(s₁²/n₁ + s₂²/n₂)): bars on one level, every
+    // character over or under one of them, or beside them across that level
+    // (the "+" between them, tall brackets around them).
+    const level = bars[0] && (bars[0].bbox[1] + bars[0].bbox[3]) / 2,
+      within = (char) => bars.some(({ bbox: box }) => (char.bbox[0] + char.bbox[2]) / 2 >= box[0] && (char.bbox[0] + char.bbox[2]) / 2 <= box[2]);
+    // One fraction among terms on its level (√(x² + d²/4)) is such a row
+    // too; a term's script there stands off the level.
+    const row = bars.length >= 1 && bars.every(({ bbox: box }) => Math.abs((box[1] + box[3]) / 2 - level) <= 1) &&
+      all.every((char) => within(char)
+        ? bars.some(({ bbox: box }) => above(char, box) || below(char, box))
+        : (char.bbox[1] < level && char.bbox[3] > level) || (bars.length === 1 && char.size < size * 0.8));
+    return fraction || row ? [null, all] : null;
   }
   return [found.find(([, under]) => under.includes(all[0]))[0], all];
 }
 
 // A radical over a fraction is a line of its own, the sign alone: the
-// fraction is read from its parts and notation puts it under the sign.
-function placeRoot(evidence, radicand, left, top, foot) {
+// fraction is read from its parts and notation puts it under the sign. The
+// sign keeps the box its overbar covers, from the top of its rise to the
+// bar's end and down to its foot, as `radicand`.
+function placeRoot(evidence, radicand, left, top, foot, end) {
   const { raw, lines } = evidence.pageText,
     size = Math.max(...radicand.map((char) => char.size)),
     bbox = [left, top[1], foot[0], foot[1]],
     origin = [left, foot[1]],
     key = String(Math.max(0, ...Object.keys(lines).map(Number).filter(Number.isFinite)) + 1);
-  raw[key] = [{ c: "√", origin, bbox, font: "drawn outline", size }];
+  raw[key] = [{ c: "√", origin, bbox, font: "drawn outline", size, radicand: [top[0], top[1], end[0], foot[1]] }];
   lines[key] = {
     text: "√",
     bbox,
@@ -74,13 +89,27 @@ function placeRoot(evidence, radicand, left, top, foot) {
 }
 
 // "√" before the radicand, in its line's glyphs and spans.
-function placeSign(evidence, key, radicand, left, top, foot) {
-  if (key === null) return placeRoot(evidence, radicand, left, top, foot);
+function placeSign(evidence, key, radicand, left, top, foot, end) {
+  if (key === null) return placeRoot(evidence, radicand, left, top, foot, end);
   const chars = evidence.pageText.raw[key],
     size = Math.max(...radicand.map((char) => char.size)),
     main = radicand.reduce((p, q) => (q.size > p.size ? q : p)),
-    bbox = [left, top[1], foot[0], foot[1]],
+    // The sign's box runs to the top of its rise, as a font's √ does.
+    bbox = [left, top[1], top[0], foot[1]],
     sign = { c: "√", origin: [left, main.origin[1]], bbox, font: "drawn outline", size };
+  // A root's index: a small 3 or 4 alone on its line, set in the sign's
+  // crook above the baseline (the 3 of ∛343). The sign is then ∛ or ∜.
+  const index = Object.entries(evidence.pageText.raw).find(([id, list]) => {
+    const ink = id !== String(key) && list.filter((char) => char.c.trim()), digit = ink && ink.length === 1 ? ink[0] : null;
+    return digit && /^[34]$/.test(digit.c) && digit.bbox && digit.size < size * 0.85 &&
+      (digit.bbox[0] + digit.bbox[2]) / 2 >= left - size * 0.2 && (digit.bbox[0] + digit.bbox[2]) / 2 <= top[0] + size * 0.1 &&
+      main.origin[1] - digit.origin[1] >= size * 0.2 && main.origin[1] - digit.origin[1] <= size * 0.8;
+  });
+  if (index) {
+    sign.c = index[1].find((char) => char.c.trim()).c === "3" ? "∛" : "∜";
+    delete evidence.pageText.raw[index[0]];
+    delete evidence.pageText.lines[index[0]];
+  }
   for (const char of radicand) char.radical = true;
   chars.splice(chars.indexOf(radicand[0]), 0, sign);
   const line = evidence.pageText.lines[key];
@@ -88,7 +117,7 @@ function placeSign(evidence, key, radicand, left, top, foot) {
     // The sign goes before the span holding the radicand's first glyph, which
     // is cut there when that glyph is not its first (" α", "2πα").
     const first = radicand[0],
-      drawn = { text: "√", font: "drawn outline", font_id: "drawn", flags: 0, size, origin: sign.origin, bbox, drawn: true },
+      drawn = { text: sign.c, font: "drawn outline", font_id: "drawn", flags: 0, size, origin: sign.origin, bbox, drawn: true },
       // A glyph starts left of its span's end (the next span starts there).
       inside = (char, span) => char.font === span.font &&
         char.origin[0] >= span.bbox[0] - 0.1 && char.origin[0] < span.bbox[2] - 0.5,
@@ -186,7 +215,7 @@ export function readRadicals(evidence) {
     const shape = filledRadical(path);
     const found = shape && radicandOf(raw, shape.foot, shape.top, shape.end, evidence.paths);
     if (!found) continue;
-    placeSign(evidence, found[0], found[1], shape.left, shape.top, shape.foot);
+    placeSign(evidence, found[0], found[1], shape.left, shape.top, shape.foot, shape.end);
     filled.add(path);
   }
   if (filled.size) evidence.paths = evidence.paths.filter((path) => !filled.has(path));
@@ -212,7 +241,7 @@ export function readRadicals(evidence) {
     }
     for (const part of [piece, ...hook]) read.add(part);
     const left = Math.min(foot[0], ...hook.flatMap((part) => part.points.map(([x]) => x)));
-    placeSign(evidence, found[0], found[1], left, top, foot);
+    placeSign(evidence, found[0], found[1], left, top, foot, end);
   }
   if (!read.size) return;
   // Drop read strokes; a path keeps any strokes that were not read.

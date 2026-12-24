@@ -130,9 +130,26 @@ export function* nuclides(glyphs) {
             glyph.origin[0] - base.bbox[2] <= 0.15 * size,
         );
     const symbol = suffix.length === 1 ? [base, ...suffix] : [base];
-    const charges = charge(glyphs, symbol.at(-1), baseline, size);
     const name = symbol.map((glyph) => glyph.c).join(""),
       numeric = (value) => /^[+-]?\d+$/.test(value);
+    // No nuclide has a mass number below its atomic number: a smaller
+    // number over a larger one before an upright element symbol is the
+    // formula's fraction coefficient (½O₂), with the formula's subscript.
+    if (/^[A-Z]$/.test(base.c) && /^\d+$/.test(upper) && /^\d+$/.test(lower) && Number(upper) < Number(lower)) {
+      const count = [];
+      for (let last = symbol.at(-1), next; (next = glyphs.filter((glyph) => /^\d$/.test(glyph.c) && glyph.size < 0.85 * size &&
+          1.1 <= glyph.origin[1] - baseline && glyph.origin[1] - baseline <= 0.75 * size &&
+          -0.2 <= glyph.origin[0] - last.bbox[2] && glyph.origin[0] - last.bbox[2] <= (last === symbol.at(-1) ? 0.35 * size : 0.2 * glyph.size))).length === 1; last = next[0])
+        count.push(next[0]);
+      const digits = count.map((glyph) => glyph.c).join("");
+      yield {
+        group: new Set([...mass, ...number, ...symbol, ...count]),
+        text: upper + "/" + lower + name + subscript(digits),
+        latex: "\\ce{" + upper + "/" + lower + " " + name + digits + "}",
+      };
+      continue;
+    }
+    const charges = charge(glyphs, symbol.at(-1), baseline, size);
     let text =
       (numeric(upper) ? superscript(upper) : "^{" + upper + "}") +
       (numeric(lower) ? subscript(lower) : "_{" + lower + "}") +

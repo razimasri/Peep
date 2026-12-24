@@ -1,0 +1,147 @@
+// What the exam in the timeline is made of: source syllabus, Core or Extended,
+// the spread of correct answers, repeated questions, and what is unknown.
+// Facts come from the open library only; nothing is saved.
+import { element, syllabusLabel } from "./ui.js";
+
+// Difficulty is rated by question-difficulty.js when the library has it. The
+// balance works without it and says so, so each can ship alone.
+const rater = import("./question-difficulty.js").catch(() => null);
+
+const TIERS = { core: "Core", extended: "Extended", shared: "Core and Extended" };
+const UNKNOWN = "Unknown";
+const wording = text => (text ?? "").toLocaleLowerCase().replace(/\s+/g, " ").trim();
+
+function tally(values, order = []) {
+  const counts = new Map(order.map(key => [key, 0]));
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts].filter(([key, count]) => count || (order.includes(key) && key !== UNKNOWN));
+}
+
+// The answer letter of a multiple-choice item, from its linked mark-scheme entries.
+function answerLetter(item, detail) {
+  if (!detail) return null;
+  const answers = (detail.answers ?? []).filter(answer => !item.paths.length ||
+    item.paths.some(path => answer.part === path || answer.part?.startsWith(path + "/")));
+  const letters = new Set(answers.map(answer => (answer.text ?? "").trim()));
+  const [letter] = letters;
+  return letters.size === 1 && /^[A-H]$/.test(letter) ? letter : null;
+}
+
+// Pure. items: the exam's entries in order; details: Map of revision to the
+// question as readQuestion returns it (missing while loading or unavailable);
+// difficulty: the question-difficulty.js module or null.
+export function examBalance(items, details, difficulty) {
+  const rows = items.map((item, index) => {
+    const question = item.question;
+    const detail = question && details.get(question.revision);
+    const entries = question?.entries ?? [];
+    const tiers = [...new Set(entries.map(entry => TIERS[entry.tier]).filter(Boolean))];
+    const tier = tiers.length === 1 ? tiers[0] : tiers.length ? TIERS.shared : UNKNOWN;
+    const rated = detail && difficulty
+      ? difficulty.rateDifficulty(difficulty.difficultyEvidence(detail, tiers.length === 1 ? entries.find(entry => TIERS[entry.tier])?.tier : null))
+      : null;
+    return {
+      number: index + 1, source: item.source,
+      syllabus: entries.length ? [...new Set(entries.map(entry => syllabusLabel(entry.paper[0], entry.paper[1], entry.title)))].join(" / ") : UNKNOWN,
+      tier, answer: answerLetter(item, detail) ?? UNKNOWN,
+      difficulty: rated ? rated.rating[0].toUpperCase() + rated.rating.slice(1) : UNKNOWN,
+      reasons: rated?.reasons ?? [],
+      key: item.key, text: item.paths.length ? "" : wording(question?.text),
+    };
+  });
+  // The same question twice, or the same wording from two papers (a question
+  // set in both the Core and the Extended paper, or a twin syllabus).
+  const repeats = [];
+  const seen = new Map();
+  for (const row of rows) {
+    for (const mark of [row.key, row.text.length >= 20 ? "text:" + row.text : null]) {
+      if (!mark) continue;
+      const first = seen.get(mark);
+      if (!first) seen.set(mark, row);
+      else if (!repeats.some(([a, b]) => a === first && b === row)) repeats.push([first, row]);
+    }
+  }
+  return { rows, repeats };
+}
+
+function line(list, name, counts, note) {
+  list.append(element("dt", name));
+  const value = element("dd", counts.map(([key, count]) => `${key} ${count}`).join(" · "));
+  if (note) value.append(element("span", (counts.length ? " " : "") + note, counts.length ? "muted" : ""));
+  list.append(value);
+}
+
+// host: an empty <details>. read(revision) resolves to a question's content.
+export function createBalance(host, { read }) {
+  const summary = element("summary", "Balance");
+  const body = element("div", "", "exam-balance-body");
+  host.classList.add("exam-balance");
+  host.replaceChildren(summary, body);
+  const details = new Map(), failed = new Set();
+  let items = [], run = 0, shown = null;
+
+  async function draw() {
+    if (!host.open) return;
+    const current = ++run;
+    const difficulty = await rater;
+    const missing = [...new Set(items.map(item => item.question?.revision).filter(revision =>
+      revision != null && !details.has(revision) && !failed.has(revision)))];
+    if (missing.length) {
+      body.replaceChildren(element("p", `Reading ${missing.length} question${missing.length === 1 ? "" : "s"}…`, "muted"));
+      await Promise.all(missing.map(revision => read(revision).then(detail => details.set(revision, detail), () => failed.add(revision))));
+    }
+    if (current !== run) return;
+    if (!items.length) return body.replaceChildren(element("p", "Add questions to see the balance.", "muted"));
+
+    const { rows, repeats } = examBalance(items, details, difficulty);
+    const list = element("dl", "", "exam-balance-facts");
+    line(list, "Source syllabus", tally(rows.map(row => row.syllabus)));
+    line(list, "Core or Extended", tally(rows.map(row => row.tier), ["Core", "Extended", UNKNOWN]));
+    const letters = ["A", "B", "C", "D"];
+    line(list, "Correct answers", tally(rows.map(row => row.answer), [...letters, UNKNOWN]),
+      `In order: ${rows.map(row => row.answer === UNKNOWN ? "?" : row.answer).join(" ")}. From linked mark schemes; check each against its original.`);
+    line(list, "Repeated questions", [], repeats.map(([a, b]) =>
+      `Q${a.number} and Q${b.number}${a.key === b.key ? " (same question)" : " (same wording)"}`).join(" · ") || "None found.");
+    if (difficulty) line(list, "Difficulty", tally(rows.map(row => row.difficulty), ["Easy", "Medium", "Hard", UNKNOWN]),
+      `Not read: ${difficulty.NOT_ASSESSED.join(", ")}.`);
+    else line(list, "Difficulty", [], "Not rated yet.");
+    line(list, "Topic", [], "Not tagged yet: needs the syllabus and its topic links.");
+
+    const table = element("table", "", "exam-balance-table");
+    const head = table.createTHead().insertRow();
+    for (const name of ["", "Source", "Syllabus", "Core or Extended", "Answer", "Difficulty"]) head.append(element("th", name));
+    const tbody = table.createTBody();
+    for (const row of rows) {
+      const tr = tbody.insertRow();
+      for (const value of [`Q${row.number}`, row.source, row.syllabus, row.tier, row.answer, row.difficulty]) {
+        const cell = tr.insertCell();
+        cell.textContent = value;
+        if (value === UNKNOWN) cell.className = "exam-balance-unknown";
+      }
+      if (row.reasons.length) tr.lastChild.append(element("span", " " + row.reasons.join(" "), "muted"));
+    }
+    const unknown = rows.filter(row => [row.syllabus, row.tier, row.answer].includes(UNKNOWN) ||
+      (difficulty && row.difficulty === UNKNOWN)).length;
+    summary.textContent = `Balance · ${rows.length} question${rows.length === 1 ? "" : "s"}` +
+      (repeats.length ? ` · ${repeats.length} repeated` : "") + (unknown ? ` · ${unknown} with unknowns` : "");
+    body.replaceChildren(list, table);
+  }
+
+  host.addEventListener("toggle", () => void draw());
+  return {
+    update(list) {
+      // Redrawn only for a changed exam, so reading the panel is not interrupted.
+      const next = JSON.stringify(list.map(item => [item.id, item.question?.revision]));
+      if (next === shown) return;
+      shown = next;
+      items = [...list];
+      if (!host.open) summary.textContent = "Balance";
+      void draw();
+    },
+    clear() {
+      details.clear();
+      failed.clear();
+      shown = null;
+    },
+  };
+}

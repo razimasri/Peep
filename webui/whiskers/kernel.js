@@ -11,8 +11,11 @@ import {
   splitArithmetic,
   caseFractions,
   inlineRows,
+  mixedNumbers,
   inlineRowOrder,
   imageRules,
+  meanBars,
+  vectorArrows,
 } from "./written-math.js";
 import { resolveRoute } from "./identification.js";
 import {
@@ -43,7 +46,7 @@ import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts, writtenScriptRuns } from "./scripts.js";
-import { inlineNotation, inlineVariables, joinNuclides, joinNuclideEquations } from "./inline-math.js";
+import { inlineExpressions, inlineNotation, inlineVariables, joinNuclides, joinNuclideEquations } from "./inline-math.js";
 import { joinParagraphs } from "./paragraphs.js";
 import { captureTypography, textRuns } from "./text-styles.js";
 import { vectorAsset } from "./assets.js";
@@ -221,7 +224,7 @@ export async function reconstructDocument(
       if (route.path === "cambridge/written" || writtenBoard) {
         // Short horizontal rules: candidate bars of stacked fractions, never
         // rules of a ruled grid.
-        const gridRule = gridRuleTest(page.evidence.paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox));
+        const gridRule = gridRuleTest(page.evidence.paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox), 1, true);
         const bars = page.evidence.paths
           .filter(
             (path) =>
@@ -316,6 +319,10 @@ export async function reconstructDocument(
               data.raw,
               part.text_overrides,
               part.formulas,
+              // The question's text so far: a label of a numbered series
+              // (pin P₄ alone beside P₃) is known from its other labels.
+              parts.filter((other) => other.question === part.question)
+                .flatMap((other) => [...other.text_overrides.values()]).join("\n"),
             )
           )
             missing.add(
@@ -328,9 +335,14 @@ export async function reconstructDocument(
         for (const id of caseFractions(number, lines, parts, data.raw, paths, page.evidence.images, excluded))
           excludedPaints[number].push(id);
         inlineRows(number, lines, parts, data.raw, paths);
+        mixedNumbers(number, parts);
+        const means = meanBars(data.raw, page.evidence.paths, page.evidence.images), arrows = vectorArrows(data.raw, paths);
         for (const part of parts)
-          inlineVariables(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas);
+          inlineVariables(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means, arrows);
         inlineRowOrder(number, parts);
+        // Expressions in prose as one formula, on the text in its final order.
+        for (const part of parts)
+          inlineExpressions(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means, arrows);
         joinParagraphs(number, lines, parts);
         // Numeric axes of written graphs (native chart, partial when plotted).
         for (const part of parts) {

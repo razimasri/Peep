@@ -1,11 +1,21 @@
 # Peep roadmap
 
-**One roadmap · six areas · 30 independent thread briefs.** Pick a row and
+Peep is a recursive acronym: **PEEP** = Pedantic Exam Examining PEEP.
+
+**One roadmap · six areas · 37 independent thread briefs.** Pick a row and
 paste its quoted prompt into a new Claude or GPT thread in this repository.
 Use the ID as the thread title. The prompts are small assignments, not a request
 to implement an entire area.
 
-**Where to start:** [L1](roadmap/library.md#l1-library-size-and-opening)
+**Current priority (owner, 23 December 2026): [T0 · The science exam](roadmap/teaching.md#t0-the-science-exam).**
+A printed IGCSE multiple-choice exam covering units 1, 2 and 3 of all three
+sciences, ready for January or February 2027. Until it is printed, start other work
+only if it blocks that exam. It draws on 0654 and its sister syllabuses 0625, 0620, 0610
+and 0653, so importing and linking those is included. Other languages, other
+syllabuses and the new ideas
+(T6, T7, T8, remixing, L6) wait, whatever their Start column says.
+
+**After the exam, where to start:** [L1](roadmap/library.md#l1-library-size-and-opening)
 for the large bank, [M1](roadmap/materials.md#m1-supporting-document-identity)
 for supporting materials, and [N1](roadmap/native.md#n1-proof-bank) for
 the owner's proof-bank priority. These first assignments can run independently.
@@ -42,6 +52,7 @@ follow **L1 → C2**. Prove figures **before** starting export work.
 | [L3 · Unattended Hosted imports](roadmap/library.md#l3-unattended-hosted-imports) | Now · distinguish a silent worker from stalled work | GPT high |
 | [L4 · Web publication](roadmap/library.md#l4-web-publication) | Next · evaluate fewer folder rewrites | Claude high |
 | [L5 · Merge libraries](roadmap/library.md#l5-merge-libraries) | Later · settle what a merge held back | Claude high |
+| [L6 · Backup](roadmap/library.md#l6-backup) | Now · manual and periodic, checked and restorable | Claude high |
 
 ## 2. Supporting materials and intake
 
@@ -79,7 +90,7 @@ follow **L1 → C2**. Prove figures **before** starting export work.
 
 | Thread | Start | Suggested model |
 | --- | --- | --- |
-| [C1 · Catalogue and discovery](roadmap/discovery.md#c1-catalogue-and-discovery) | Now · expected versus observed coverage | Claude medium |
+| [C1 · Catalogue and discovery](roadmap/discovery.md#c1-catalogue-and-discovery) | Now · slow Catalogue opening, then expected versus observed coverage | Claude medium |
 | [C2 · Question bank search](roadmap/discovery.md#c2-question-bank-search) | Next · paged results with stable selection | GPT high |
 | [C3 · AI document review](roadmap/discovery.md#c3-ai-document-review) | Now · validated drafts, evidence and coverage | GPT high |
 | [C4 · Syllabus explorer](roadmap/discovery.md#c4-syllabus-explorer) | Next · edition-specific links and crosswalks | Claude high |
@@ -89,10 +100,15 @@ follow **L1 → C2**. Prove figures **before** starting export work.
 
 | Thread | Start | Suggested model |
 | --- | --- | --- |
+| [T0 · The science exam](roadmap/teaching.md#t0-the-science-exam) | **First** · print one three-science multiple-choice exam | GPT medium |
 | [T1 · Exam maker](roadmap/teaching.md#t1-exam-maker) | Now · complete one assembly workflow | GPT medium |
-| [T2 · Explainer and remixer](roadmap/teaching.md#t2-explainer-and-remixer) | Next · ground Suko in verified objects | Claude high |
+| [T2 · Explainer and remixer](roadmap/teaching.md#t2-explainer-and-remixer) | Next · ground Suko in verified objects; remix levels listed | Claude high |
 | [T3 · Answering questions](roadmap/teaching.md#t3-answering-questions) | Later · accessible responses, separate attempts | GPT high |
 | [T4 · Marking and feedback](roadmap/teaching.md#t4-marking-and-feedback) | Later · teacher review before scoring | Claude high |
+| [T5 · Page-aware exam layout](roadmap/teaching.md#t5-page-aware-exam-layout) | First version built · answer space, more styles, wording later | Claude high |
+| [T6 · Exam series](roadmap/teaching.md#t6-exam-series) | Next · design and balance a set of mocks together | Claude high |
+| [T7 · AI second opinion](roadmap/teaching.md#t7-ai-second-opinion) | Now · give the AI Peep's result and reasoning to improve on | Claude high |
+| [T8 · Question simulations](roadmap/teaching.md#t8-question-simulations) | Next · show the events of one particular question | Claude high |
 
 ## Previous roadmap links
 

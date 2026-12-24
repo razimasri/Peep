@@ -1,5 +1,7 @@
 # Peep Web UI
 
+Peep is a recursive acronym: **PEEP** = Pedantic Exam Examining PEEP.
+
 Open an existing Peep library or create one in an empty folder. Peep opens the
 Questions workspace for that folder. Browse questions in the Explorer, search within a
 branch or across the library, and select a result to see its preview, mark scheme
@@ -19,7 +21,26 @@ Dropping the same selection again moves it. Select a
 card to inspect the question without clearing your search. Move cards by dragging,
 with the arrow buttons or with Alt+Left/Right; remove with × or Delete.
 
+**Balance**, above the timeline (`exam-balance.js`), shows what the exam is made of: source
+syllabus, Core or Extended, how often each letter is the correct answer and the key in order,
+questions used twice or with the same wording, and each question's unknowns. Answers come from
+linked mark schemes and are not checked. Difficulty appears when `question-difficulty.js` is
+present; topic waits for syllabus tags. Nothing is saved.
+
 **Preview exam** shows the paper or linked mark-scheme entries in timeline order.
+The paper is laid out on real pages (`exam-pages.js`): breaks are chosen from measured
+heights so that a part keeps its marks and answer space, a figure its caption and a choice
+its stem; long paragraphs, tables and answer spaces split between lines, and spare room goes
+to the answer spaces of the page. The toolbar says how many pages there are and which are
+mostly empty. **Style** (`exam-style.js`) sets every question as Cambridge or IB papers do,
+or each as its own board does: number, part labels, option letters, where marks stand, and
+dotted lines, open working or a ruled answer box. It is visual only; wording, marks and order
+never change. **Answer space** is sized *As the original*: `exam-space.js` measures the lines
+and open working from the stored positions of the source's answer rows and text. Where the
+source shows none (a separate booklet) or the room is unclear, and with *From the marks*, it is
+estimated from the marks and wording. **Amount** scales either. These, text size, margins, paper
+and a new page for each question apply to the exam; the buttons in a question's margin set its own page break and answer space. These
+choices are saved with the draft. **Print or save as PDF** prints the same pages.
 Expand fills the window; Restore returns to the popup. Unknown marks are reported
 separately. Minutes are estimated per selection from its share of the source
 paper's marks and duration, then summed. Missing timings are flagged.
@@ -122,6 +143,22 @@ general document editing is provided.
 - **By year** puts year before exam board and syllabus.
 - **By component** groups first by component, then board, syllabus, year, session and variant.
 
+Versions of one paper (`paper-versions.js`, projected from stored identities with the index):
+
+- **Translations** hold the same questions, so the list shows each question once and
+  search covers every language. The list and preview use the language last chosen, else
+  the system's, else English. A language list beside the question title switches the
+  library's language. A question joins its translation only by a printed number unique in
+  both papers, with the same answer type and no disagreement in marks; others stay listed.
+  A translation printing no time zone joins the English paper whose questions print the
+  same numbers; without enough numbers (essay papers) it stays a paper of its own.
+- **IB regions, time zones, options and booklets** hold different questions and all stay
+  listed. A second list opens the same question number in another version. The version last
+  chosen for a subject's paper comes first in the tree; before that, the History region of
+  the system's time zone. IB time zones are not guessed.
+- A translation without linked answers shows the English mark scheme, and says so.
+- The experimental paged list (`?paged=1`) does not join versions.
+
 Select a branch label to browse all its questions. Preview shows the paper cover,
 linked syllabus or a branch summary until you select a question. The chevron opens or closes its
 children independently. In the tree, arrow keys move focus and expand or collapse
@@ -166,6 +203,7 @@ show how many questions in the scope and search would match, given the other fil
 Active filters show as chips. Select a chip to change it, or × to remove it. **Clear all** removes them all.
 Filters combine with AND. Options within a filter combine with OR. Paper filters (board,
 syllabus, year range, session, component, variant) must all hold for one placement.
+**Available in** names every language a question is held in, not only the one listed.
 **Right-to-left script** marks every question of a paper whose stored question text has
 Arabic, Hebrew, Syriac or Thaana letters (the test Whiskers uses in `bidi.js`).
 Question filters are type (multiple choice when lettered options are recorded), marks
@@ -207,6 +245,9 @@ positions. Both choices are remembered in this browser. A question with a chart 
 **Live**: Native with each chart built as a working chart (`native/live-chart.js`, Observable
 Plot from `vendor/`, loaded on first use) with hover and arrow-key read-outs in the printed
 units, a legend that shows or hides series, and **Show data**; sketches show their shape only.
+**Live** is also offered for a complete flow graph (flowcharts, food webs, cycles;
+`native/live-flow-graph.js`): select a box or name to mark its arrows, solid out and dashed in,
+and read what they join; **Show links** lists every arrow. The printed arrangement stays.
 
 When a question has more than one reading, the **Peep / LLM / Human** switch
 chooses between them. It opens the LLM reading first, then Peep's. Human is a

@@ -2,10 +2,10 @@
 // edits are prepared here and returned as changed pages for the host to save.
 import { fileSource, openSqlite } from "./sqlite.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestion, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
-import { readListing, saveListing, trackListing } from "./library-listing.js";
-import { glyphAssignments, recordFailure, revertedUpdate, scan } from "./whiskers/maintenance.js";
+import { changedDocuments, listingMark, readListing, saveListing, trackListing } from "./library-listing.js";
+import { assess, glyphAssignments, recordFailure, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
-import { addMissingTables } from "./whiskers/private-append.js";
+import { addMissingTables, syncIndexes } from "./whiskers/private-append.js";
 import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
 import { refiledPath } from "./whiskers/catalogue.js";
 import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
@@ -122,6 +122,9 @@ async function stageReader(file, read) {
     return result;
   } catch (error) { next.db.close(); throw error; }
 }
+
+// The last plan's assessments and the place in the library's saves they are from.
+let assessed;
 
 const operations = {
   // A full open uses the library's stored list when it is current.
@@ -240,7 +243,16 @@ const operations = {
   },
   async plan({ file, options }) {
     const opened = file && !sameFile(file, current.file) ? await openReader(file) : current;
-    try { return { reverted: revertedUpdate(opened.db), candidates: scan(opened.db, options) }; }
+    try {
+      const { db } = opened;
+      // Only documents saved since the last plan are assessed again.
+      const glyphs = JSON.stringify(glyphAssignments(db));
+      const changed = assessed?.glyphs === glyphs ? changedDocuments(db, assessed.mark) : null;
+      const mark = listingMark(db);
+      const assessments = assess(db, changed ? { documents: changed, previous: assessed.assessments } : {});
+      assessed = mark && { mark, glyphs, assessments };
+      return { reverted: revertedUpdate(assessments), candidates: scan(db, options, assessments) };
+    }
     finally { if (opened !== current) opened.db.close(); }
   },
   revert: ({ file, proof }) => edit(file, (db, listing) => {
@@ -367,6 +379,7 @@ const operations = {
           throw new Error("This original is already in the library.");
         if (rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [path]).length)
           throw new Error("Another original is already stored at " + path + ".");
+        if (kind === "mark_scheme") syncIndexes(db, reference);
         const [board, code, year, series, component, variant, language = ""] = paper;
         // A reissue with different bytes is held for review, not kept beside the first.
         if (threshold && source.identities.some(([b, c, y, s]) => rows(db, `SELECT 1 FROM document_identity i JOIN document d ON d.id=i.document_id
@@ -446,6 +459,7 @@ const operations = {
       return await edit(file, (db, listing) => {
         db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
         addMissingTables(db, reference);
+        syncIndexes(db, reference);
         if (!rows(db, `SELECT 1 FROM document d JOIN local_file f ON f.id=d.file_id
             WHERE d.id=? AND d.kind='mark_scheme' AND f.sha256=?`, [documentId, sha256]).length)
           throw new Error("This mark scheme is no longer in the library as it was.");

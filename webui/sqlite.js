@@ -212,18 +212,23 @@ async function load(wasm) {
       try {
         this.db = new sqlite.oo1.DB({ filename: this.name ?? ":memory:", flags: "c", vfs: this.name ? "peep-paged" : undefined });
         this.run("PRAGMA journal_mode=MEMORY; PRAGMA temp_store=MEMORY");
-      } catch (error) { this.close(); throw error; }
+      } catch (error) {
+        // Opening reads the header, so the file can change under it as well.
+        const failure = this.failure(error);
+        this.close();
+        throw failure;
+      }
+    }
+    // SQLite reports only a disk error; a failed read of the file is a changed library.
+    failure(error) {
+      const cause = this.file?.error;
+      if (!cause || error.name === "LibraryChanged") return error;
+      return Object.assign(new Error("The library file changed or could not be read. Try again.", { cause }), { name: "LibraryChanged" });
     }
     execute(options) {
       if (this.file) this.file.error = undefined;
       try { this.db.exec(options); }
-      catch (error) {
-        const cause = this.file?.error;
-        if (!cause) throw error;
-        const failure = new Error("The library file changed or could not be read. Try again.", { cause });
-        failure.name = "LibraryChanged";
-        throw failure;
-      }
+      catch (error) { throw this.failure(error); }
     }
     run(sql, params) {
       this.execute({ sql, bind: params?.length ? params : undefined });
