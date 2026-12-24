@@ -20,7 +20,7 @@ const pieceKinds = ["⎛⎜⎝", "⎞⎟⎠", "⎡⎢⎣", "⎤⎥⎦", "⎧⎨�
 const pieceChars = pieceKinds.join("") + extension;
 const delimiters = [["(", ")", "pmatrix"], ["[", "]", "bmatrix"], ["\\{", "\\}", "Bmatrix"]];
 const symbols = {
-  "×": "\\times ", "÷": "\\div ", "−": "-", "–": "-", "±": "\\pm ", "∓": "\\mp ", "≤": "\\le ", "≥": "\\ge ",
+  "×": "\\times ", "÷": "\\div ", "−": "-", "–": "-", "—": "-", "‒": "-", "±": "\\pm ", "∓": "\\mp ", "≤": "\\le ", "≥": "\\ge ",
   "⩽": "\\leqslant ", "⩾": "\\geqslant ", "≠": "\\neq ", "≈": "\\approx ", "≡": "\\equiv ", "→": "\\rightarrow ",
   "⇒": "\\Rightarrow ", "⇔": "\\Leftrightarrow ", "∞": "\\infty ", "°": "^{\\circ}", "′": "'", "∠": "\\angle ",
   "∑": "\\sum ", "∫": "\\int ", "√": "\\surd ", "∂": "\\partial ", "…": "\\ldots ", "·": "\\cdot ", "⋅": "\\cdot ",
@@ -98,7 +98,7 @@ export function bands(els, bars, radicals, size) {
     });
     return {
       top: band.top, bottom: band.bottom, els: own, bars: rules, radicals: roots,
-      structural: fraction || roots.length > 0 || own.some((el) => pieceChars.includes(el.c) || /^[∑∫∏⌠⌡]$/u.test(el.c)),
+      structural: fraction || roots.length > 0 || own.some((el) => el.stem || pieceChars.includes(el.c) || /^[∑∫∏⌠⌡]$/u.test(el.c)),
     };
   });
 }
@@ -107,6 +107,53 @@ export function bands(els, bars, radicals, size) {
 // stay. Null when a piece of structure has no certain reading.
 function structure(els, bars, radicals, size) {
   let rest = [...els], rules = [...bars], drawn = [...radicals];
+  // A circumflex set over a letter is its hat (angle AB̂C).
+  for (const hat of rest.filter((el) => !el.atom && /^[\u02c6\u0302^]$/u.test(el.c))) {
+    const under = rest.find((el) => el !== hat && !el.atom && !el.hat && el.c !== hat.c && /^\p{L}$/u.test(el.c) && middle(hat) > el.x0 - 1 && middle(hat) < el.x1 + 1 && hat.base <= el.base + 0.05 * size && el.base - hat.base < 0.6 * size);
+    if (!under) continue;
+    rest = rest.filter((el) => el !== hat && el !== under);
+    rest.push({ ...under, hat: true, count: (under.count ?? 1) + 1 });
+  }
+  // Two upright strokes drawn alike hold a determinant (rows between them)
+  // or a modulus (one row).
+  const stems = rest.filter((el) => el.stem).sort((a, b) => a.x0 - b.x0);
+  rest = rest.filter((el) => !el.stem);
+  if (stems.length % 2) return null;
+  const strokes2 = [];
+  for (let index = 0; index < stems.length; index += 2) {
+    const [start, end] = [stems[index], stems[index + 1]];
+    if (Math.abs(start.top - end.top) > 1.5 || Math.abs(start.bottom - end.bottom) > 1.5) return null;
+    strokes2.push([start, end]);
+  }
+  const fenced = [];
+  for (const [start, end] of strokes2) {
+    const inner = rest.filter((el) => middle(el) > start.x0 && middle(el) < end.x1 && (el.top + el.bottom) / 2 > start.top - 0.3 * size && (el.top + el.bottom) / 2 < start.bottom + 0.3 * size);
+    if (!inner.length) return null;
+    const inside = rules.filter((bar) => bar.x0 > start.x0 && bar.x1 < end.x1 + 1 && bar.y > start.top - 2 && bar.y < start.bottom + 2),
+      roots = drawn.filter((radical) => radical.left > start.x0 && radical.end < end.x1 + 1);
+    drawn = drawn.filter((radical) => !roots.includes(radical));
+    const rows = bands(inner, inside, roots, size);
+    let latex;
+    if (rows.length === 1) {
+      const whole = math(inner, inside, roots);
+      if (whole == null) return null;
+      latex = "\\left|" + whole + "\\right|";
+    } else {
+      const cells = rows.map((row) => {
+        const sorted = [...row.els].sort((a, b) => a.x0 - b.x0), groups = [[]];
+        for (const [at, el] of sorted.entries()) {
+          if (at && el.x0 - Math.max(...groups.at(-1).map((other) => other.x1)) > 0.55 * size) groups.push([]);
+          groups.at(-1).push(el);
+        }
+        return groups;
+      });
+      if (!cells.every((row) => row.length === cells[0].length)) return null;
+      const lines = cells.map((row, at) => row.map((group) => math(group, rows[at].bars.filter((bar) => group.some((el) => middle(el) > bar.x0 - 1 && middle(el) < bar.x1 + 1)), rows[at].radicals)));
+      if (lines.flat().includes(null)) return null;
+      latex = "\\begin{vmatrix}" + lines.map((row) => row.join(" & ")).join(" \\\\ ") + "\\end{vmatrix}";
+    }
+    fenced.push({ inner, inside, value: { latex, tall: true, around: [start, end], size, inner: dominant(inner), count: inner.reduce((n, el) => n + (el.count ?? 1), 0) } });
+  }
   const atomOf = (inner, value) => {
     const box = boxOf([...inner, ...(value.around ?? [])]);
     rest = rest.filter((el) => !inner.includes(el));
@@ -116,6 +163,7 @@ function structure(els, bars, radicals, size) {
     rest.push(atom);
     return atom;
   };
+  for (const { inner, value } of fenced) atomOf(inner, value);
   // Tall brackets set in pieces: columns, paired left to right, innermost first.
   const columns = [];
   for (const el of rest.filter((other) => !other.atom && pieceChars.includes(other.c))) {
@@ -210,7 +258,8 @@ function structure(els, bars, radicals, size) {
     // A root stands on its radicand's line: a fraction's bar when the
     // radicand is one, else the baseline most of its print stands on.
     const scale = dominant(inner), across = inside.find((bar) => bar.x1 - bar.x0 > 0.6 * (radical.end - radical.start));
-    atomOf(inner, { latex: "\\sqrt{" + value + "}", root: true, size: scale, ...(across ? { base: across.y + 0.27 * scale, axis: across.y } : { base: baseline(inner, scale) ?? -Infinity }),
+    const parts = across ? null : structure(inner, inside, nested, scale), foot = parts && lineBase(parts, scale);
+    atomOf(inner, { latex: "\\sqrt{" + value + "}", root: true, size: scale, ...(across ? { base: across.y + 0.27 * scale, axis: across.y } : { base: foot ?? -Infinity }),
       count: inner.reduce((n, el) => n + (el.count ?? 1), 0) + (radical.sign ? 1 : 0) });
     const atom = rest.at(-1);
     atom.x0 = Math.min(atom.x0, radical.left); atom.top = Math.min(atom.top, radical.top);
@@ -221,7 +270,22 @@ function structure(els, bars, radicals, size) {
   const used = new Set();
   for (const bar of [...rules].sort((a, b) => (b.x1 - b.x0) - (a.x1 - a.x0))) {
     if (used.has(bar) || !rules.includes(bar)) continue;
-    const over = rest.filter((el) => middle(el) > bar.x0 - 0.1 * size && middle(el) < bar.x1 + 0.1 * size);
+    const across = rest.filter((el) => middle(el) > bar.x0 - 0.1 * size && middle(el) < bar.x1 + 0.1 * size);
+    // What stands clear of the bar by a white gap is not the fraction's (a limit under a "¾π").
+    const reach = (list, side) => {
+      let edge = bar.y;
+      const kept = new Set();
+      for (const el of [...list].sort((p, q) => (side > 0 ? p.top - q.top : q.bottom - p.bottom))) {
+        const [from, to] = side > 0 ? [edge, el.top] : [el.bottom, edge];
+        // A bar of a fraction inside stands in the gap it makes.
+        if (to - from > 0.45 * (el.size ?? size) && !rules.some((other) => other !== bar && other.y > from - 1 && other.y < to + 1 && middle(el) > other.x0 - 1 && middle(el) < other.x1 + 1)) break;
+        kept.add(el);
+        edge = side > 0 ? Math.max(edge, el.bottom) : Math.min(edge, el.top);
+      }
+      return kept;
+    };
+    const lower = reach(across.filter((el) => (el.top + el.bottom) / 2 > bar.y), 1), upper = reach(across.filter((el) => (el.top + el.bottom) / 2 <= bar.y), -1);
+    const over = across.filter((el) => lower.has(el) || upper.has(el));
     const above = over.filter((el) => el.bottom <= bar.y + (el.atom ? 1.5 : 0.22 * el.size)), below = over.filter((el) => el.top >= bar.y - (el.atom ? 1.5 : 0.12 * el.size));
     if (above.length + below.length !== over.length) {
       // A rule through print: under a word it is an underline, and no part
@@ -250,18 +314,21 @@ function structure(els, bars, radicals, size) {
   return rest;
 }
 
+// The baseline of a line of glyphs and atoms: its full-size print's, else
+// its first atom's.
+function lineBase(els, size) {
+  if (els.some((el) => !el.atom && !el.big && el.size >= 0.85 * size)) return baseline(els, size);
+  const atom = els.find((el) => el.atom && el.base != null && !el.tall), tall = els.find((el) => el.tall);
+  return atom ? atom.base : tall ? (tall.top + tall.bottom) / 2 + 0.25 * size : null;
+}
+
 // One line of elements as nodes on its baseline, each with what is raised
 // and lowered against it. Null when an element is on no level.
 function line(els) {
   if (!els.length) return [];
-  const size = dominant(els.filter((el) => !el.tall)) || dominant(els);
-  const full = els.filter((el) => !el.atom && !el.big && el.size >= 0.85 * size);
-  let base = null;
-  if (full.length) base = baseline(els, size);
-  else {
-    const atom = els.find((el) => el.atom && el.base != null && !el.tall), tall = els.find((el) => el.tall);
-    base = atom ? atom.base : tall ? (tall.top + tall.bottom) / 2 + 0.25 * size : null;
-  }
+  // The line's size is its print's; beside a tall bracket alone, what the bracket holds.
+  const size = Math.max(dominant(els.filter((el) => !el.tall)) || dominant(els), ...els.filter((el) => el.tall && el.inner).map((el) => el.inner));
+  const base = lineBase(els, size);
   const nodes = [];
   let pending = null;
   // A summation sign takes what is set over and under it.
@@ -364,7 +431,8 @@ function render(nodes, size) {
       if (body == null) return null;
       if (el.bold && /^\p{L}$/u.test(el.c) && !/[\u0370-\u03ff]/u.test(el.c)) body = "\\mathbf{" + el.c + "}";
       if (el.over) body = "\\bar{" + body + "}";
-      count++;
+      if (el.hat) body = "\\hat{" + body + "}";
+      count += el.count ?? 1;
       if (sum) {
         const [over, under] = sum.map((list) => (list.length ? math(list, [], []) : ""));
         if (over == null || under == null) return null;
@@ -545,7 +613,7 @@ export function readBand(band, size) {
     }
     if (tail.length) { push({ text: text(tail) }, gapOf(tail[0])); count += tail.length; }
   }
-  if (count !== band.els.length) return null;
+  if (count !== band.els.reduce((n, el) => n + (el.count ?? 1), 0)) return null;
   return pieces;
 }
 

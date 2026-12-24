@@ -1389,7 +1389,12 @@ export const components = Object.freeze({
   // read from its glyphs as well. A small figure on or just under the line
   // is a subscript; a raised "o" after a figure is a degree sign; a raised
   // dot close between figures is a decimal point; "or ¹²C₄" keeps its "or".
-  scheme_notation: { version: 4, dependencies: ["scheme_layout", "written_notation"] },
+  // 5: more of a band is read: a determinant or modulus between two drawn
+  // upright strokes, a tall bracket with limits ("[tan⁻¹θ]" 0 to π), a
+  // circumflex over a letter (AB̂C), dashes used as minus signs. A fraction
+  // takes only what stands against its bar (a lower limit under "¾π" is not
+  // its denominator's); a root stands on its radicand's line.
+  scheme_notation: { version: 5, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).

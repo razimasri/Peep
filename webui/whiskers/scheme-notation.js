@@ -770,8 +770,16 @@ export function schemeCellRuns(evidence) {
         rules.push({ x0: bar[0], x1: bar[2], y: (bar[1] + bar[3]) / 2 });
       }
       const roots = radicalsOf(index).filter((radical) => inside(radical.left, radical.top, radical.end, radical.bottom));
-      const strips = bands(elements(glyphs), rules, roots, main), seen = new Map();
+      // Upright strokes drawn in pairs inside the cell (a determinant's or a modulus's).
+      const upright = pageAt(index).paths.map((path) => path.visibleBox ?? path.bbox)
+        .filter((box) => box && box[2] - box[0] <= 1.5 && box[3] - box[1] > 1.2 * main && box[0] >= cell[0] - 6 && box[2] <= cell[2] + 6 && box[1] >= cell[1] - 2 && box[3] <= cell[3] + 2);
+      const stems = upright.filter((box) => upright.filter((other) => Math.abs(other[1] - box[1]) < 1 && Math.abs(other[3] - box[3]) < 1).length === 2 &&
+        upright.some((other) => other !== box && Math.abs(other[1] - box[1]) < 1 && Math.abs(other[3] - box[3]) < 1 && Math.abs(other[0] - box[0]) > 2 &&
+          glyphs.some((glyph) => glyph.x0 > Math.min(box[0], other[0]) && glyph.x1 < Math.max(box[2], other[2]) && glyph.base > box[1] && glyph.base < box[3] + 2)))
+        .map((box) => ({ c: "|", stem: true, count: 0, x0: box[0], x1: box[2], top: box[1], bottom: box[3], base: box[3], size: main }));
+      const strips = bands([...elements(glyphs), ...stems], rules, roots, main), seen = new Map();
       for (const [at, strip] of strips.entries()) for (const el of strip.els) {
+        if (el.stem) continue;
         if (seen.has(el.item) && seen.get(el.item) !== at) return null;
         seen.set(el.item, at);
       }

@@ -10042,3 +10042,44 @@ Only explicit human review approves a snapshot.
   paper changed; golden 627/627.
 - **Remaining:** units inside such a row are set as letters ("1.74ms^{-1}");
   the unread bands of the entry above.
+
+### Mark scheme bands unread or misread: determinants, brackets with limits, a hat over a letter; a limit taken into a fraction (scheme_notation 5)
+
+- **Status:** sixth step, awaiting review (branch `night-scheme1`). Rendered
+  and compared by Claude on 2026-12-24.
+- **Category and first failing stage:** mark schemes; notation
+  (`scheme-blocks.js`). Unread: a determinant between drawn strokes, a tall
+  bracket with limits beside a small fraction, a circumflex over a letter, a
+  figure dash or em dash as minus. Misread in `scheme_notation` 3 and 4: a
+  lower limit standing under an upper limit "¾π" was taken into that
+  fraction's denominator; a root over a sum of a fraction and a bracket was
+  set as a superscript. The earlier row reading of the hat rows was also
+  wrong (roots dropped from "3/√10").
+- **Example found (PDF pages 1-based):** Cambridge 9231 s23 Paper 12 scheme
+  7(a), p15: "|i j k; 1 −1 1; 1 1 −1| = (0 2 2) ~ (0 1 1)"; 5(b), p10:
+  "½[tan⁻¹θ]" 0 to π; 9231 w24 Paper 12 scheme 7(d), p15–16: stored
+  `\int ^{\frac{3}{\varphi^{4}}\pi}` and `\int _{-\frac{\varphi_{1}}{4}\pi}`
+  for limits φ to ¾π and −¼π to φ; 9709 w21 Paper 12 scheme 7(a), p11: "sin
+  AB̂C = 3/√10"; 0580 m23 Paper 42 scheme 8(b), p12: "−13/4 ± √(85/2 +
+  (13/4)²)" with the root raised.
+- **Fix:** `scheme-notation.js` passes pairs of like upright strokes inside a
+  cell as stems; `scheme-blocks.js` reads rows between a pair as `vmatrix`,
+  one row as `\left| … \right|`; a circumflex joins the letter under it
+  (`\hat{B}`); a line beside a tall bracket takes the size of what the
+  bracket holds; a fraction takes what reaches its bar without a white gap
+  (a bar of a fraction inside counts as reach); a root's baseline is its
+  radicand's line. `scheme_notation` 5.
+- **Checked:** 18 schemes run, exit 0; brace balance and digit agreement
+  1,972 cells, 0 differ; old fields unchanged. 15 cells changed on four
+  schemes; rendered and compared: 9231 s23 7(a), 7(b); 9231 w24 7(d) seven
+  cells (p15–16); 9709 w21 7(a) three cells; 0580 m23 8(b) three cells: all
+  agree with the print. Question papers: run sch-c6 against int-80, no paper
+  changed; golden 627/627.
+- **Remaining unread bands in the 18:** two printed lines in one band (0606
+  s23 9, 7(c)(ii); 9709 s23 9(a)), vectors with a drawn arrow and "⎡AB =⎤"
+  (0606 s23 3(b)), a sum with long limits beside tall brackets (9231 s23
+  3(a)), 9231 s23 7(d) p16 (a fraction bar missing from the evidence), 0580
+  s20 4 p5 (two of three bars missing from the evidence), glyphs with no
+  Unicode (9709 m19 7), 9231 w19 11B (a table in a cell), 9702 w21 bullet
+  lists, a graph in a cell (0580 m23 p15), 0580 s23 3(b)(ii) (two glyphs
+  mapped to one character).
