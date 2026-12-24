@@ -1,6 +1,8 @@
 import { pipeline } from 'node:stream/promises';
 import { importWorker } from './import-worker.mjs';
 import { exporter } from './exporter.mjs';
+import { snapshots } from './snapshot.mjs';
+import { backups } from './backup.mjs';
 // Direct LAN UI: authenticated HTTPS and a confined filesystem adapter.
 import { createServer } from 'node:https';
 import { promises as fs, constants } from 'node:fs';
@@ -133,7 +135,7 @@ async function recoverIfNeeded(file) {
     catch (e) { if (e.code !== 'ENOENT') throw e; }
   }
   await nativeWrite(file, 'recover');
-  await exports.wrote(file);
+  await copies.wrote(file);
   // A cold or externally held journal is still a conflict.
   try { await fs.lstat(file + '-journal'); throw fail(409, "Close the other SQLite writer and reopen the library."); }
   catch (e) { if (e.code !== 'ENOENT') throw e; }
@@ -200,9 +202,16 @@ async function media(req, res, url) {
     await pipeline(h.createReadStream({ start, end, autoClose:false }), res);
   } finally { await h.close(); }
 }
+const copies = snapshots({ serial, stamp });
 // Exporting part of a library (exporter.mjs). Never through the write gate:
 // the export itself takes turns in it.
-const exports = await exporter({ area:join(config, 'exports'), schema:await fs.readFile(schema, 'utf8'), serial, stamp, fail });
+const exports = await exporter({ area:join(config, 'exports'), schema:await fs.readFile(schema, 'utf8'), snapshots:copies, fail });
+// Copies of a library's database (backup.mjs), made now or on a schedule. As
+// exports, never through the write gate.
+const backup = await backups({ config, root, snapshots:copies, serial, stamp, fail,
+  bank:rel => pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/')),
+  recover:file => recoverIfNeeded(file), busy:async () => Boolean(updater) || await updating(),
+  replaced(rel) { if (worker.job?.path === rel) worker.reopen('Hosted library restored from a backup; restarting the importer.'); } });
 async function exportFile(req, res, url) {
   // A download link cannot send Peep's headers: checked as media is.
   if (req.headers['sec-fetch-site'] !== 'same-origin') throw fail(403, 'Cross-site download refused.');
@@ -245,6 +254,10 @@ async function api(req, res, url) {
     if (req.method === 'POST') await exports.start(rel, await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/')), await pathFor(rel), JSON.parse((await body(req, 1024 * 1024)).toString()));
     else if (req.method === 'DELETE') await exports.clear();
     return json(res, exports.state(rel));
+  }
+  if (url.pathname === '/api/backups' && !req.worker) {
+    if (req.method === 'POST') await backup.act(rel, JSON.parse((await body(req, 4096)).toString()));
+    return json(res, await backup.state(rel));
   }
   // A copy of the library's database beside it, taken inside the write gate
   // before a merge (webui/merge-dialog.js).
@@ -383,8 +396,8 @@ async function api(req, res, url) {
       let timing;
       try { timing = await nativeWrite(file, baseline, data); }
       // Refused before anything was written (409), or unknown: an export copies again.
-      catch (error) { if (error.status !== 409) await exports.wrote(file); throw error; }
-      await exports.wrote(file, data);
+      catch (error) { if (error.status !== 409) await copies.wrote(file); throw error; }
+      await copies.wrote(file, data);
       worker.changed();
       res.setHeader('Server-Timing', timing);
       return json(res, {});
@@ -426,7 +439,7 @@ async function api(req, res, url) {
       if (await stamp(file) !== baseline) throw fail(409, 'File changed during publication.', 'LibraryChanged');
       claim(req);
       await fs.rename(tmp, file);
-      await exports.wrote(file);
+      await copies.wrote(file);
       if (req.worker && basename(file) === 'bank.sqlite') worker.changed();
       const dir = await fs.open(dirname(file), 'r'); try { await dir.sync(); } finally { await dir.close(); }
     } finally { await fs.unlink(tmp).catch(() => {}); }
@@ -458,7 +471,7 @@ async function serve(req, res) {
       const name = basename(url.searchParams.get('path') ?? '');
       const snapshot = writer && ((url.pathname === '/api/file' && name === 'bank.sqlite') ||
         (url.pathname === '/api/entries' && name === 'database'));
-      if ((req.method === 'GET' && !snapshot) || ['/api/heartbeat','/api/report','/api/export'].includes(url.pathname)) await api(req,res,url);
+      if ((req.method === 'GET' && !snapshot) || ['/api/heartbeat','/api/report','/api/export','/api/backups'].includes(url.pathname)) await api(req,res,url);
       else if (publishesBank(req, url)) await publication(req, res, url);
       else await serial(() => api(req,res,url));
       return;

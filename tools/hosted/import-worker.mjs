@@ -93,6 +93,8 @@ export function importWorker(serve) {
       reopenSince = value?.reopen ? reopenSince ?? Date.now() : undefined;
     },
     changed() { revision++; },
+    // The library was replaced under the importer: open it again.
+    reopen(message) { if (job) restart(message); },
     state(path) {
       if (!job || path !== job.path) return { inactive:true };
       return { ...status, revision, age:Date.now()-lastReport, requestedPause:job.paused,
