@@ -840,8 +840,12 @@ function withScripts(row, pieces, base, thin = []) {
     const stacked = (p) => p.tail && centre(script.box)[0] > p.tail[0] - 0.1 * em && centre(script.box)[0] < p.tail[2] + 0.1 * em;
     let host = terms.filter((p) => !p.latex && p.glyphs && (gap(p, script) >= -0.2 * em || stacked(p)) && gap(p, script) <= 0.25 * em)
       .sort((a, b) => b.box[2] - a.box[2])[0];
+    // (Or a script of the piece on the script's own baseline that it
+    // continues: the 1 of tan⁻¹, a line of its own after the "−" in "tan⁻ (".)
+    const led = (p) => p.glyphs.filter((g) => g.c.trim() && g.bbox[2] <= script.box[0] + 0.2 * em).sort((a, b) => b.bbox[2] - a.bbox[2])[0];
     const inner = !host && terms.find((p) => !p.latex && p.glyphs && p.box[0] < script.box[0] && p.box[2] > script.box[2] &&
-      before(p, script) && script.box[0] - before(p, script).bbox[2] <= 0.25 * em);
+      ((before(p, script) && script.box[0] - before(p, script).bbox[2] <= 0.25 * em) ||
+        (led(p) && led(p).size < em * 0.85 && Math.abs(led(p).origin[1] - script.base.origin[1]) <= 0.1 * em && script.box[0] - led(p).bbox[2] <= 0.25 * em)));
     host ??= inner;
     // Above 0.7 em only a closing bracket carries a script.
     if (!host || (Math.abs(script.base.origin[1] - base.origin[1]) > em * 0.7 && before(host, script)?.c !== ")" && !numerator(script))) continue;
@@ -1278,6 +1282,15 @@ function cases(pieces, bars, taken) {
 // labelOf(line): how many leading characters of a line are its question
 // number or part label ("1 (a) "). They stay out of the row's pieces and go
 // back in front of the display's text, where the layout reads them.
+// A span's origin is its first glyph's, which may be a space set on another
+// baseline (the " π" of ¼π after its raised 1): the span stands where its
+// ink does.
+const inkBase = (span, glyphs) => {
+  const ink = glyphs.filter((g) => g.c.trim() && Math.abs(g.size - span.size) < 0.01 && g.font === span.font &&
+    g.origin[0] >= span.bbox[0] - 0.1 && g.origin[0] < span.bbox[2]);
+  return ink.length && !ink.some((g) => Math.abs(g.origin[1] - ink[0].origin[1]) > 0.01) && Math.abs(ink[0].origin[1] - span.origin[1]) > 0.1 * span.size
+    ? { ...span, origin: [span.origin[0], ink[0].origin[1]] } : span;
+};
 // A table cell holding one built fraction and nothing else (the heading
 // (stem² − units²)/(stem − units)): its lines over and under a bar in the
 // cell, every glyph in one part or the other. Null otherwise.
@@ -1308,7 +1321,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     ![...rules(paths), ...imageRules(images)].some(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 4 && box[2] - box[0] <= 80)) return [];
   for (const [id, line] of entries) {
     if (!raw[id]?.length || tables.some((t) => within(t.bbox, line.bbox))) continue;
-    const base = line.spans.reduce((a, b) => a.size >= b.size ? a : b);
+    const base = inkBase(line.spans.reduce((a, b) => a.size >= b.size ? a : b), raw[id]);
     const label = labelOf(line);
     if (label) {
       const ink = raw[id].filter((g) => g.c.trim()), count = Array.from(compact(label)).length;

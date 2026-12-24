@@ -727,6 +727,7 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
     const [x0, top, x1, bottom] = bar.box,
       found = [[], []];
     let other = false;
+    const loose = [];
     // The row's text size, for digits set as lines of their own.
     const across = (top + bottom) / 2,
       rowMain = Math.max(
@@ -760,10 +761,47 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
             if (zone < 0) continue;
             if (/^\d$/.test(glyph.c) && size < main * 0.85) found[zone].push({ part, block, id, glyph });
             // Other ink over the bar's own span (not a comma beside it) is not a case fraction.
-            else if (x >= x0 && x <= x1) other = true;
+            else if (x >= x0 && x <= x1) {
+              other = true;
+              loose.push(glyph);
+            }
           }
         }
       }
+    // A small fraction alone beside a graph (an axis label ½): digits
+    // smaller than the page's text, each part a block of its own centred
+    // over or under the bar, no row of text beside them.
+    if (!rowMain && !found[0].length && !found[1].length) {
+      const sizes = new Map();
+      for (const id of parts.flatMap(textLines)) for (const span of lines[id]?.spans ?? [])
+        sizes.set(Math.round(span.size * 2) / 2, (sizes.get(Math.round(span.size * 2) / 2) ?? 0) + Array.from(span.text).length);
+      const body = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+      const halves = [0, 1].map((zone) => parts.flatMap((part) => (part.blocks.get(page) ?? []).flatMap((block) => {
+        if (block.kind !== "text" || block.lines.length !== 1 || part.formulas.get(block)?.length) return [];
+        const ink = inkOf(raw[block.lines[0]]), size = ink[0]?.size ?? 0, y = ink[0]?.origin[1], digits = ink.map((glyph) => glyph.c).join("");
+        if (!/^\d{1,3}$/.test(digits) || (part.text_overrides.get(block) ?? "").trim() !== digits || size >= body * 0.85 ||
+            ink.some((glyph) => glyph.size !== size || glyph.origin[1] !== y)) return [];
+        const middle = (ink[0].bbox[0] + ink.at(-1).bbox[2]) / 2, width = ink.at(-1).bbox[2] - ink[0].bbox[0];
+        if (Math.abs(middle - (x0 + x1) / 2) > size * 0.3 || x1 - x0 > width + size * 0.6 || x1 - x0 < width - size * 0.3) return [];
+        return (zone ? bottom + size * 0.3 <= y && y <= bottom + size * 1.2 : top - size * 0.7 <= y && y <= top + size * 0.1)
+          ? [{ part, block, ink, digits, size }] : [];
+      })));
+      const [[over], [under]] = halves;
+      if (halves.every((list) => list.length === 1) && over.part === under.part && over.block.owner === under.block.owner && over.size === under.size &&
+          loose.every((glyph) => over.ink.includes(glyph) || under.ink.includes(glyph))) {
+        const { part, block } = over, text = over.digits + "/" + under.digits;
+        part.text_overrides.set(block, text);
+        part.formulas.set(block, [{ start: 0, end: text.length, latex: "\\frac{" + over.digits + "}{" + under.digits + "}",
+          box: union([bar.box, ...over.ink.map((glyph) => glyph.bbox), ...under.ink.map((glyph) => glyph.bbox)]), font_family: over.ink[0].font,
+          font_size: over.size, bounds_evidence: "glyph_boxes", source_paths: [{ seqno: bar.seqno, role: "rule", box: bar.box }] }]);
+        block.lines.push(...under.block.lines);
+        block.box = union([block.box, under.block.box]);
+        removeBlocks(part, part.blocks.get(page), [under.block]);
+        excluded.add(bar.seqno);
+        consumed.push(bar.seqno);
+      }
+      continue;
+    }
     if (other || !found[0].length || !found[1].length) continue;
     // Each half is one run of consecutive glyphs in one line.
     const halves = found.map((items) => {

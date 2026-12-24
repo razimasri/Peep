@@ -574,6 +574,11 @@ export const components = Object.freeze({
   // fraction with a part under a drawn radical is left to the display route
   // (\frac{T}{\sqrt{d}}); a root over fractions alone stands on the
   // baseline under their bars, so its sentence's row reaches it.
+  // Also 81 (written-display.js displayRows, withScripts): a piece stands
+  // on its ink's baseline, not that of a space leading its largest span (the
+  // π of an axis label ¼π, read "1 π" / "4"); a script that continues a
+  // script written inside a piece joins it (the 1 of tan⁻¹ over "tan⁻ (", so
+  // p = ½ tan⁻¹(3/(2p)) is one formula).
   written_layout: { version: 81, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
@@ -948,6 +953,10 @@ export const components = Object.freeze({
   // digits that continue a script written in the run are one exponent with
   // them on the script's base (4e^{−2x}: "−" in the run, "2" and "x" lines
   // of their own; the x was left a stray line, the value read 4e⁻²).
+  // Also 62 (written-math.js caseFractions): a small fraction alone beside
+  // a graph, digits smaller than the page's text each a block of its own
+  // over and under a short bar with no row beside them, is one \frac (an
+  // axis label ½ read "1" before its figure and "2" after it).
   written_notation: { version: 62, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
