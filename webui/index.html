@@ -187,6 +187,9 @@
               <input id="exam-title" aria-label="Exam title" placeholder="Untitled exam" maxlength="160">
               <span id="exam-total" role="status"></span>
               <span id="exam-storage" class="muted"></span>
+              <button type="button" id="exam-load" title="Open an exam saved from Peep">Open file…</button>
+              <button type="button" id="exam-save" title="Keep this exam outside the browser, or move it to another" disabled>Save to file</button>
+              <input id="exam-file" type="file" accept=".json,application/json" hidden>
               <button type="button" id="exam-add" disabled>Add selected</button>
               <button type="button" id="exam-open" class="primary" disabled>Preview exam</button>
             </header>

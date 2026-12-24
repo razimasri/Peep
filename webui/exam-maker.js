@@ -2,6 +2,8 @@ import { createBalance } from "./exam-balance.js";
 import { createTimeline } from "./exam-timeline.js";
 import { createExamPreview, examTotals } from "./exam-preview.js";
 import { defaults } from "./exam-style.js";
+import { saveFile } from "./exam-files.js";
+import { examFile, matchRefs, readExamFile } from "./exam-save.js";
 import { partNames } from "./exam-parts.js";
 import { paperPace } from "./exam-timing.js";
 import { sharedMarks } from "./question-summary.js";
@@ -14,6 +16,7 @@ const itemId = (key, paths) => JSON.stringify([key, ...paths]);
 export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex }) {
   const title = $("exam-title"), add = $("exam-add"), open = $("exam-open");
   const track = $("exam-track"), storage = $("exam-storage");
+  const saveButton = $("exam-save"), loadButton = $("exam-load"), picker = $("exam-file");
   let settings = { ...defaults };
   const preview = createExamPreview({ changed: () => save() });
   const previewAdd = $("exam-preview-add");
@@ -47,10 +50,10 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
 
   // Drafts contain references only. Re-resolve against the open library after
   // each refresh, retaining the position of any question that disappeared.
-  function resolve({ id, key = id, reading, paths = [], marks, revision, layout }) {
+  function resolve({ id, key = id, reading, paths = [], marks, revision, layout, origin }) {
     const question = questions.get(key);
-    const item = { id: itemId(key, paths), key, reading, paths, question, revision, layout };
-    if (!question) return { ...item, source: "Unavailable", excerpt: "Question no longer in library" };
+    const item = { id: itemId(key, paths), key, reading, paths, question, revision, layout, origin };
+    if (!question) return { ...item, marks: null, source: origin?.source ? `Unavailable: ${origin.source}` : "Unavailable", excerpt: origin ? "Question not in this library" : "Question no longer in library" };
     const paper = question.name || paperLabel(question.entries[0]?.paper, question.entries[0]?.title) || "Unclassified";
     item.source = `Q${question.label}${partNames(paths)} · ${paper}`;
     item.excerpt = paths.length ? partNames(paths) : question.snippet;
@@ -69,7 +72,7 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
   function save() {
     if (!storageKey) return;
     try {
-      const refs = items.map(({ key, reading, paths, marks, revision, layout }) => ({ key, reading, paths, marks, revision, layout }));
+      const refs = items.map(({ key, reading, paths, marks, revision, layout, origin }) => ({ key, reading, paths, marks, revision, layout, origin }));
       localStorage.setItem(storageKey, JSON.stringify({ title: title.value, refs, settings }));
       storage.textContent = "Draft saved in this browser";
     } catch {
@@ -95,7 +98,7 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
     renderTotals();
     add.textContent = included ? "In exam" : "Add selected";
     add.disabled = previewAdd.disabled;
-    open.disabled = !items.length;
+    open.disabled = saveButton.disabled = !items.length;
     timeline.render(items, current);
     balance.update(items);
   }
@@ -143,6 +146,32 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
     const key = selected, selection = choice;
     if (bank()?.window && !await fullIndex()) return;
     if (key === selected && selection) insert(key, items.length, selection);
+  };
+  saveButton.onclick = () => {
+    const name = title.value.trim();
+    saveFile(examFile(name, items, settings), name || "Exam", "peep-exam.json");
+    storage.textContent = "File saved to your downloads";
+  };
+  loadButton.onclick = () => picker.click();
+  picker.onchange = async () => {
+    const [file] = picker.files, library = storageKey, source = bank();
+    picker.value = "";
+    if (!file) return;
+    try {
+      const exam = readExamFile(await file.text());
+      if (source?.window && !await fullIndex()) throw new Error("The library could not be read in full.");
+      if (library !== storageKey || !bank()) return;
+      if (items.length && !confirm(`Replace the exam in the planner (${items.length} question${items.length === 1 ? "" : "s"}) with ${file.name}?\n\nSave the current one to a file first if you want to keep it.`)) return;
+      title.value = exam.title;
+      settings = exam.settings;
+      items = matchRefs(exam.refs, questions).map(resolve);
+      update();
+      const missing = items.filter(item => !item.question).length, unmarked = items.filter(item => item.question && item.paths.length && item.marks == null).length;
+      storage.textContent = [`Opened ${file.name}`, missing && `${missing} not in this library`,
+        unmarked && `${unmarked} with parts to choose again for their marks`].filter(Boolean).join(" · ");
+    } catch (error) {
+      storage.textContent = `Could not open ${file.name}. ${error.message}`;
+    }
   };
   open.onclick = () => preview.open(title.value.trim(), items, renderItem, settings);
 
