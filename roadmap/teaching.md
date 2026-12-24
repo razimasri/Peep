@@ -102,7 +102,7 @@ Changing the import order was declined for now. Build only what this test uses.
 8. **Check every chosen question** against its original PDF: wording, options,
    figure and answer. Swap a faulty question unless there is no substitute.
 9. **Assemble and print.** Paper and answer key as PDFs, with a trial print. The
-   draft lives only in one browser, so keep the PDFs and the question list too. If
+   draft lives only in one browser, so use **Save to file** and keep the PDFs too. If
    students need an answer sheet, make a simple one outside Peep.
 
 **Still needed from the owner:** topics in each unit, Core or Extended, number of
@@ -124,8 +124,7 @@ the test case for the exam maker. That needs only five things:
 5. **Answer key on one page:** the mark scheme view gathers single-letter answers in one
    table with their sources. Built.
 
-Also worth having before real use: keep the exam safe outside one browser, by saving it
-to a file and opening it again. Steps 1 to 3 and the past-paper make-up in step 5 above
+The planner also saves the exam to a file and opens it again, in any browser. Steps 1 to 3 and the past-paper make-up in step 5 above
 can wait; until then, search words find the topics. Faults met while making the exam
 set what is built next.
 

@@ -1,0 +1,57 @@
+// An exam as a file: which questions, in what order, and its layout. It holds
+// references, not question text, so it needs a library that has the papers.
+import { defaults, fields, papers, styles } from "./exam-style.js";
+
+const FORMAT = "peep-exam", VERSION = 1;
+const text = value => typeof value === "string" ? value : "";
+const within = (value, low, high, otherwise) => Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : otherwise;
+
+// Keys and revisions belong to one library. The original PDF's hash and the
+// question number find the question in any other.
+export function examFile(title, items, settings) {
+  const questions = items.map(({ key, reading, paths, marks, revision, layout, question, source, origin }) => ({
+    key, reading, paths, marks, revision, layout,
+    ...(question ? { original: question.original, label: String(question.label), source } : origin),
+  }));
+  return new Blob([JSON.stringify({ format: FORMAT, version: VERSION, title, settings, questions }, null, 2)], { type: "application/json" });
+}
+
+export function readExamFile(content) {
+  let file;
+  try { file = JSON.parse(content); } catch { /* Reported below. */ }
+  if (file?.format !== FORMAT || !Array.isArray(file.questions)) throw new Error("This is not an exam saved by Peep.");
+  if (file.version !== VERSION) throw new Error("This exam was saved by a newer version of Peep.");
+  const given = file.settings ?? {}, settings = { ...defaults };
+  if (Object.hasOwn(styles, given.style)) settings.style = given.style;
+  if (Object.hasOwn(papers, given.paper)) settings.paper = given.paper;
+  if (given.basis === "marks") settings.basis = "marks";
+  if (given.reading === "easy") settings.reading = "easy";
+  settings.margin = within(given.margin, 12, 25, defaults.margin);
+  settings.text = within(given.text, 9, 24, defaults.text);
+  settings.space = within(given.space, 0, 1.5, defaults.space);
+  settings.newPage = given.newPage === true;
+  if (Array.isArray(given.fields)) settings.fields = Object.keys(fields).filter(name => given.fields.includes(name));
+  for (const name of ["time", "instructions", "school"]) if (typeof given[name] === "string") settings[name] = given[name];
+  const refs = file.questions.map(entry => {
+    if (typeof entry?.key !== "string" || !(entry.paths == null || (Array.isArray(entry.paths) && entry.paths.every(path => typeof path === "string"))))
+      throw new Error("This exam file is damaged.");
+    return { key: entry.key, reading: text(entry.reading) || undefined, paths: entry.paths ?? [],
+      marks: Number.isFinite(entry.marks) ? entry.marks : null, revision: Number.isSafeInteger(entry.revision) ? entry.revision : null,
+      layout: entry.layout ? { space: within(entry.layout.space, 0, 10, 1), page: entry.layout.page === true } : undefined,
+      origin: { original: text(entry.original) || undefined, label: text(entry.label), source: text(entry.source) } };
+  });
+  return { title: text(file.title).slice(0, 160), settings, refs };
+}
+
+// The file's questions as references into this library. One that is not here
+// gets a key no question has, so another question can never stand in for it.
+export function matchRefs(refs, questions) {
+  const same = (question, { original, label }) => question?.original === original && String(question?.label) === label;
+  return refs.map((ref, index) => {
+    const { origin } = ref, known = questions.get(ref.key);
+    // Without an original to compare, only the very same revision will do.
+    if (same(known, origin) && (origin.original || known.revision === ref.revision)) return ref;
+    const found = origin.original ? [...questions.values()].filter(question => same(question, origin)) : [];
+    return found.length === 1 ? { ...ref, key: found[0].key, revision: null } : { ...ref, key: `file:${origin.original ?? index}:${origin.label}`, revision: null };
+  });
+}

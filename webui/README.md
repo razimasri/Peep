@@ -60,6 +60,12 @@ A directly opened library has one draft in this browser (title,
 question IDs and reading preferences, not frozen content). A read-only folder
 copy keeps its draft only in this tab until you change libraries or reload.
 
+**Save to file** and **Open file** (`exam-save.js`) keep an exam outside the browser or move it
+to another. The file holds the title, layout and which questions, not their text. Each question
+is found by its original PDF's hash and its number, so the file also works in another library
+that has the paper; one that is not there stays in the timeline as unavailable. Marks of
+selected parts are kept only while the same revision is shown.
+
 ## Application architecture
 
 `index.html` hosts the shared navigation, toolbar and workspace regions. Hash links

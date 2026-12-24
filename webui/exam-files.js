@@ -16,9 +16,13 @@ export async function downloadExam(format, name, cover, sections, settings, sign
   const exam = await readExam(cover, sections, settings);
   if (signal.aborted) return;
   const file = await examFormats[format].write(exam);
+  saveFile(file, name, format);
+}
+
+export function saveFile(file, name, extension) {
   const link = document.createElement("a"), url = URL.createObjectURL(file);
   link.href = url;
-  link.download = `${name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").trim() || "Exam"}.${format}`;
+  link.download = `${name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").trim() || "Exam"}.${extension}`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
