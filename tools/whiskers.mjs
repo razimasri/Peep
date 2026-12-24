@@ -157,15 +157,15 @@ export function openFlags(bankPath) {
 }
 // Proof coverage, for a proof bank of fully read figures: every figure of each
 // question's shown revision, by kind, as Native draws it (native/chart.js,
-// native/flow-graph.js, native/circuit.js, native/logic.js, native/venn.js, native/tree.js, native/molecule.js, tables rebuilt from their cells; a figure with no
+// native/flow-graph.js, native/circuit.js, native/logic.js, native/venn.js, native/tree.js, native/molecule.js, native/electrons.js, tables rebuilt from their cells; a figure with no
 // native object is "not read"), and its question's proof: flagged (open
 // question_flag), checked on the active revision (question_check), changed
 // since checked (the check stands on a kept earlier revision, named in
 // checked_revision, that the active one differs from), checked on an older
 // revision no longer kept, or unchecked. One entry per question with a figure.
 export async function proofCoverage(bankPath) {
-  const [{ readQuestion }, { chartObject, drawableChart, readSomething }, { flowGraphObject }, { circuitObject }, { logicObject }, { vennObject }, { treeObject }, { moleculeObject }] = await Promise.all([
-    import("../webui/browse-questions.js"), import("../webui/native/chart.js"), import("../webui/native/flow-graph.js"), import("../webui/native/circuit.js"), import("../webui/native/logic.js"), import("../webui/native/venn.js"), import("../webui/native/tree.js"), import("../webui/native/molecule.js")]);
+  const [{ readQuestion }, { chartObject, drawableChart, readSomething }, { flowGraphObject }, { circuitObject }, { logicObject }, { vennObject }, { treeObject }, { moleculeObject }, { electronObject }] = await Promise.all([
+    import("../webui/browse-questions.js"), import("../webui/native/chart.js"), import("../webui/native/flow-graph.js"), import("../webui/native/circuit.js"), import("../webui/native/logic.js"), import("../webui/native/venn.js"), import("../webui/native/tree.js"), import("../webui/native/molecule.js"), import("../webui/native/electrons.js")]);
   const reading = (block) => {
     const native = block.native ?? [], chart = native.find((item) => item.format === "chart");
     if (chart) {
@@ -179,6 +179,7 @@ export async function proofCoverage(bankPath) {
     if (native.some((item) => item.format === "venn")) return { kind: "venn", drawn: vennObject(block) ? "fully_read" : "not_drawn" };
     if (native.some((item) => item.format === "tree")) return { kind: "tree", drawn: treeObject(block) ? "fully_read" : "not_drawn" };
     if (native.some((item) => item.format === "molecule")) return { kind: "molecule", drawn: moleculeObject(block) ? "fully_read" : "not_drawn" };
+    if (native.some((item) => item.format === "electron_diagram")) return { kind: "electrons", drawn: electronObject(block) ? "fully_read" : "not_drawn" };
     // A table is fully read only when its native object says so (records.js).
     if (block.kind === "table" || block.table) {
       const complete = native.some((item) => item.format === "table" && item.completeness === "complete");

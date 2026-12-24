@@ -274,7 +274,9 @@ export const components = Object.freeze({
   // question, bold or not; a number typed in two pieces ("1" | "2") is one.
   // mcq_layout 37 (scripts.js largest): enlarged brackets alone do not set
   // a line's full size (see written_layout 80).
-  mcq_layout: { version: 37, dependencies: ["page_text", "classification"] },
+  // mcq_layout 38: the crosses of a dot-and-cross drawing painted as one path
+  // are looked at stroke by stroke, so the drawing stays one figure.
+  mcq_layout: { version: 38, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -1355,6 +1357,9 @@ export const components = Object.freeze({
   // Displayed formulae (molecule), written and MCQ (molecule.js): atoms, bonds
   // and a SMILES string for each molecule.
   molecule_reading: { version: 1, dependencies: ["figure_capture"] },
+  // Electron diagrams (electron_diagram), written and MCQ (electrons.js): the
+  // electrons on each shell or beside each symbol, and those shared.
+  electron_reading: { version: 1, dependencies: ["figure_capture"] },
   // written_artwork 12: a one-line title centred just above a figure is its label.
   // 13: a titled caption ("Figure 3: …") is no label; records.js links it as
   // the figure's caption.
@@ -1384,18 +1389,18 @@ export const validators = Object.freeze({
   quantity: { version: 1 },
 });
 const pipelines = {
-  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading"],
-  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading"],
+  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading"],
+  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
   scheme: ["scheme_layout"],
   // IB runs are published but not maintained yet (maintenance skips them).
-  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading"],
+  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading"],
   ib_scheme: ["ib_scheme_layout"],
   ib_markscheme: ["ib_markscheme_layout"],
   ib_maths_markscheme: ["ib_maths_markscheme_layout"],
   ib_text_markscheme: ["ib_maths_markscheme_layout", "ib_text_markscheme_layout"],
   // No IB wording cues yet, so intent_cues is not part of it.
-  ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading"],
+  ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading"],
   // Capture only: examiner reports are read, not stored.
   report: ["examiner_report_layout"],
 };

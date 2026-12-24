@@ -26,6 +26,8 @@ import { treeObject, treePicture } from "./native/tree.js";
 import { enlivenTree, liveTreeObject } from "./native/live-tree.js";
 import { moleculeObject, moleculePicture } from "./native/molecule.js";
 import { enlivenMolecule, liveMoleculeObject } from "./native/live-molecule.js";
+import { electronObject, electronPicture } from "./native/electrons.js";
+import { enlivenElectrons, liveElectronObject } from "./native/live-electrons.js";
 import { enlivenFlowGraph, liveFlowGraphObject } from "./native/live-flow-graph.js";
 import { nativeRejected, nativeTypeTags, nativeVerdictPhrase } from "./native/type-tag.js";
 import { serialiseQuestion } from "./question-serialise.js";
@@ -119,12 +121,12 @@ async function renderReview() {
     box.append(list);
     return box;
   };
-  const circuits = queue.charts.filter(entry => /\b(?:circuit|logic|venn|tree|molecule)\b/.test(entry.kind));
-  const charts = queue.charts.filter(entry => entry.kind.split(",").some(kind => !["circuit", "logic", "venn", "tree", "molecule"].includes(kind)));
+  const circuits = queue.charts.filter(entry => /\b(?:circuit|logic|venn|tree|molecule|electrons)\b/.test(entry.kind));
+  const charts = queue.charts.filter(entry => entry.kind.split(",").some(kind => !["circuit", "logic", "venn", "tree", "molecule", "electrons"].includes(kind)));
   count.textContent = `${queue.charts.length} to judge`;
   lists.replaceChildren(
     section("Charts to judge", "Complete chart readings on the revision each question shows, not yet checked or flagged. Cambridge IGCSE and IB DP first, newest first.", charts, e => e.kind),
-    section("Diagrams to judge", "Complete circuit, logic gate, Venn diagram, probability tree and displayed formula readings, in the same order. Compare the symbols, lines, names and values with Paper.", circuits, e => /\bmolecule\b/.test(e.kind) ? "displayed formula" : /\btree\b/.test(e.kind) ? "probability tree" : /\bvenn\b/.test(e.kind) ? "Venn diagram" : /\blogic\b/.test(e.kind) ? "logic gates" : "circuit"),
+    section("Diagrams to judge", "Complete circuit, logic gate, Venn diagram, probability tree, displayed formula and electron diagram readings, in the same order. Compare the symbols, lines, names and values with Paper.", circuits, e => /\belectrons\b/.test(e.kind) ? "electron diagram" : /\bmolecule\b/.test(e.kind) ? "displayed formula" : /\btree\b/.test(e.kind) ? "probability tree" : /\bvenn\b/.test(e.kind) ? "Venn diagram" : /\blogic\b/.test(e.kind) ? "logic gates" : "circuit"),
     section("Flagged", "Open problem reports, newest first.", queue.flagged, e => e.note),
     section("Checked", "Standing checks: Native matched Paper on the checked revision.", queue.checked, e => e.created));
 }
@@ -1048,11 +1050,13 @@ const DRAWINGS = [
   [flowGraphObject, flowGraphPicture, liveFlowGraphObject, enlivenFlowGraph],
   [vennObject, vennPicture, liveVennObject, enlivenVenn],
   [treeObject, treePicture, liveTreeObject, enlivenTree],
+  [electronObject, electronPicture, liveElectronObject, enlivenElectrons],
   [moleculeObject, moleculePicture, liveMoleculeObject, enlivenMolecule],
   [logicObject, logicPicture, liveLogicObject, enlivenLogic],
   [circuitObject, circuitPicture, liveCircuitObject, enlivenCircuit],
 ];
-// The drawing of a complete flow graph, circuit, Venn diagram, tree or displayed formula: its object,
+// The drawing of a complete flow graph, circuit, Venn diagram, tree, displayed formula or
+// electron diagram: its object,
 // and its picture for the current sheet; or null.
 function nativeDrawing(block) {
   for (const [find, picture, live, enliven] of DRAWINGS) {
@@ -1193,7 +1197,7 @@ function renderViewSwitch(detail) {
     const choice = button(name, () => setNativeView(value));
     // Without a chart or flow graph to build, Live shows as Native.
     choice.setAttribute("aria-pressed", String(nativeView === value || (value === "native" && nativeView === "live" && !live)));
-    if (value === "live") choice.title = "Charts as working charts: hover or use the arrow keys to read values. Flowcharts and food webs: select a box or name to follow its arrows. Circuits: select a component to follow its wires. Logic circuits: switch the inputs between 0 and 1. Venn diagrams: select a region or a set. Probability trees: select an outcome to follow its path. Displayed formulae: select an atom to see its bonds. Other figures as in Native.";
+    if (value === "live") choice.title = "Charts as working charts: hover or use the arrow keys to read values. Flowcharts and food webs: select a box or name to follow its arrows. Circuits: select a component to follow its wires. Logic circuits: switch the inputs between 0 and 1. Venn diagrams: select a region or a set. Probability trees: select an outcome to follow its path. Displayed formulae: select an atom to see its bonds. Electron diagrams: select an atom to count its electrons. Other figures as in Native.";
     return choice;
   }));
   // The sheet changes only Native drawings, so it is offered in Native and Live.

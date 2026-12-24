@@ -714,11 +714,18 @@ function joinStackedLabels(layout, lines, keys, drawings = []) {
 // them AND above, below or outside them (the dots and crosses round the
 // symbols of a dot-and-cross diagram) are one drawing, not a sentence with an
 // inline symbol (R4): one figure holding every such mark, whatever its size,
-// with the pieces as its labels. A mark is small when neither side exceeds a
-// third of the text height (a printed dot or cross is about a fifth; a symbol
-// set in a sentence is half the height or more). Marks count as around a
-// piece within half its height of it.
-function markedDiagrams(lines, drawings, assigned, markerLines) {
+// with the pieces as its labels. A mark is small when neither side exceeds two
+// fifths of the text height (a printed dot or cross is a fifth to a third; a
+// symbol set in a sentence is half the height or more). Marks count as around a
+// piece within half its height of it. Crosses painted together as one path
+// (short strokes, each crossing another at its middle) are looked at one by one.
+function markedDiagrams(lines, painted, assigned, markerLines) {
+  const drawings = painted.flatMap((drawing) => {
+    const items = drawing.items ?? [];
+    const crossed = ([, a, b]) => items.some(([, c, d]) => c !== a && Math.hypot(a[0] + b[0] - c[0] - d[0], a[1] + b[1] - c[1] - d[1]) <= 1);
+    const apart = items.length >= 4 && items.every(([op, a, b]) => op === "l" && Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) <= 12) && items.every(crossed);
+    return apart ? items.map(([, a, b]) => ({ bbox: [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])], whole: drawing })) : [drawing];
+  });
   const rows = Object.entries(lines)
     .filter(([number]) => !assigned.has(number) && !markerLines.has(number))
     .map(([number, line]) => ({
@@ -734,7 +741,7 @@ function markedDiagrams(lines, drawings, assigned, markerLines) {
   const tick = ({ bbox: b }) => [0, 1].some((k) => thin(b, k) && rules.some(({ bbox: r }) => thin(r, 1 - k) &&
     r[k] - 0.5 <= b[k] && b[k + 2] <= r[k + 2] + 0.5 && [b[1 - k], b[3 - k]].some((end) => Math.abs(end - r[1 - k]) <= 0.5)));
   const small = (drawing, height) => !tick(drawing) &&
-    Math.max(drawing.bbox[2] - drawing.bbox[0], drawing.bbox[3] - drawing.bbox[1]) <= height / 3;
+    Math.max(drawing.bbox[2] - drawing.bbox[0], drawing.bbox[3] - drawing.bbox[1]) <= height * 0.4;
   const near = (drawing, box, height) =>
     Math.max(
       box[0] - drawing.bbox[2],
@@ -790,7 +797,7 @@ function markedDiagrams(lines, drawings, assigned, markerLines) {
       rasters: [],
       lines: [],
       owner: null,
-      paths,
+      paths: paths.map((drawing) => drawing.whole ?? drawing),
       pieces: pieces.map((piece) => piece.number),
     };
   });

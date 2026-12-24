@@ -130,6 +130,15 @@
   stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
 }
 
+/* Electron diagrams, as pictures too: electrons.js copies these rules. */
+.native-electrons :is(.shell, .bracket, .cross, .ring) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+}
+.native-electrons .dot { fill: var(--paper-ink); }
+.native-electrons .space { stroke: var(--paper-ink); stroke-width: 1; stroke-dasharray: 0 3; stroke-linecap: round; }
+
 /* Tables are rebuilt as HTML (question-layout.js nativeTable) and styled by the
    sheet as charts are: ink, font, rule weight and spacing, never the cells,
    their order or their spans. Text follows the sheet's text size relative to

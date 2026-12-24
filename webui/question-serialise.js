@@ -166,6 +166,21 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "molecule", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some atoms, bonds or names in this structure were not read; look at the picture or the original." });
     }
+    // Electron diagrams: the electrons on each atom and in each bond, as drawn.
+    const electrons = native(block, "electron_diagram");
+    if (electrons) {
+      const { style, atoms = [], bonds = [], unrepresented: missing } = electrons.value;
+      const tally = list => Object.fromEntries((list ?? []).map(({ mark, count }) => [mark, count]));
+      const label = (key, role) => electrons.links.filter(link => link.element_key === key && link.role === role).map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ");
+      item.electron_diagram = { style, atoms: atoms.map(({ key, symbol, shells, lone, nucleus, brackets, charge }) => ({ key, symbol, ...(label(key, "label") ? { name: label(key, "label") } : {}),
+        ...(shells ? { shells: shells.map(tally) } : { beside: (lone ?? []).map(({ mark, count, side }) => ({ side, [mark]: count })) }),
+        ...(nucleus ? { nucleus: true } : {}), ...(brackets ? { brackets: true } : {}), ...(charge ? { charge } : {}),
+        ...(electrons.links.some(link => link.element_key === key && link.role === "response") ? { charge_to_fill_in: true } : {}) })),
+      shared: bonds.map(({ between, shared }) => ({ between, ...tally(shared) })), completeness: electrons.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "electron_diagram", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some electrons, charges or names in this diagram were not read; look at the picture or the original." });
+    }
     // A blank number line is an answer space on the figure itself.
     const response = native(block, "response");
     if (response) item.response = { form: response.value.form, ...(response.value.expects ? { expects: response.value.expects } : {}) };

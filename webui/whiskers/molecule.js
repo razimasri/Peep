@@ -37,11 +37,24 @@ function tokens(text, [x0, y0, x1, y1]) {
 export const atomText = (value) => value.length <= 9 && Boolean(tokens(value, [0, 0, 1, 1])?.some(({ symbol }) => !SIGNS[symbol]));
 
 // A square bracket: an upright with a short tick at each end, on one side.
-function bracket(points) {
+export function bracket(points) {
   if (points.length !== 4) return null;
   const [a, b, c, d] = points, side = Math.sign(a[0] - b[0]);
   return Math.abs(b[0] - c[0]) <= 0.6 && Math.abs(b[1] - c[1]) >= 20 && Math.abs(a[1] - b[1]) <= 0.6 && Math.abs(c[1] - d[1]) <= 0.6 &&
-    side && side === Math.sign(d[0] - c[0]) && Math.abs(a[0] - b[0]) <= 12 ? { x: b[0], y0: Math.min(b[1], c[1]), y1: Math.max(b[1], c[1]), side, points } : null;
+    side && side === Math.sign(d[0] - c[0]) && Math.abs(a[0] - b[0]) <= Math.max(12, 0.2 * Math.abs(b[1] - c[1])) ? { x: b[0], y0: Math.min(b[1], c[1]), y1: Math.max(b[1], c[1]), side, points } : null;
+}
+
+// Which drawing each name belongs to: names stand on one side of their
+// drawings throughout, under them, over them or beside them, one each. The
+// drawings' indices in the order of the names, or null.
+export function namedBy(names, boxes) {
+  const sides = [([, y0], [, , , Y1]) => y0 - Y1, ([, , , y1], [, Y0]) => Y0 - y1, ([, , x1], [X0]) => X0 - x1, ([x0], [, , X1]) => x0 - X1];
+  return sides.map((gap, side) => names.map((name) => {
+    const across = side < 2 ? 0 : 1, c = centre(name)[across];
+    const [near] = boxes.map((box, i) => ({ i, box })).filter(({ box }) => gap(name, box) >= -6 && gap(name, box) <= 60 && c >= box[across] - 6 && c <= box[across + 2] + 6)
+      .sort((p, q) => gap(name, p.box) - gap(name, q.box));
+    return near?.i;
+  })).find((found) => found.every((i) => i !== undefined) && new Set(found).size === found.length) ?? null;
 }
 
 // One molecule in SMILES, hydrogens drawn as atoms written as [H], an open
@@ -218,15 +231,7 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
     if (repeat && /^n$/i.test(words) && Math.abs(b.box[0] - repeat[1].x) <= 14) { links.push({ role: "count", key: "molecule:1", block: b }); repeat.count = true; continue; }
     names.push(b);
   }
-  // Names stand on one side of their molecules throughout: under them, over
-  // them or beside them, one each.
-  const sides = [([, y0], [, , , Y1]) => y0 - Y1, ([, , , y1], [, Y0]) => Y0 - y1, ([, , x1], [X0]) => X0 - x1, ([x0], [, , X1]) => x0 - X1];
-  const placed = names.every((b) => !/[+→⟶⇌]/.test(printed(b)) && printed(b).length <= 40) && sides.map((gap, side) => names.map((b) => {
-    const across = side < 2 ? 0 : 1, c = centre(b.box)[across];
-    const [near] = whole.map((members, i) => ({ i, box: span(members) })).filter(({ box }) => gap(b.box, box) >= -6 && gap(b.box, box) <= 60 && c >= box[across] - 6 && c <= box[across + 2] + 6)
-      .sort((p, q) => gap(b.box, p.box) - gap(b.box, q.box));
-    return near?.i;
-  })).find((found) => found.every((i) => i !== undefined) && new Set(found).size === found.length);
+  const placed = names.every((b) => !/[+→⟶⇌]/.test(printed(b)) && printed(b).length <= 40) && namedBy(names.map((b) => b.box), whole.map(span));
   if (names.length && !placed) reasons.add("unlinked_label");
   names.forEach((b, i) => links.push({ role: "label", key: placed ? "molecule:" + (placed[i] + 1) : "", block: b }));
   if (repeat && !repeat.count) reasons.add("unread_mark");

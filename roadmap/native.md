@@ -182,6 +182,15 @@ loose beside it; they are now the figure's. Not opened in a browser or compared 
 paper by a person. Open: reactions (+ and →), longer groups ("CH₂OH"), structures the
 student completes, skeletal formulae (IB and A Level).
 
+**Electron diagrams (2026-12-24, `electron_reading` 1, `mcq_layout` 38).** Dot-and-cross
+and shell diagrams are read as `electron_diagram`
+([as implemented](../schema/native-formats.md#52-formats-in-detail)), drawn in Native and
+countable in Live. 57 papers of 2024 and 2025 (0971, 0654, 0653): 48 figures, all
+complete. 70 older ones (from 2017): 61, all complete. The printed and drawn marks agree.
+One multiple-choice question had each option cut into two overlapping figures; they are
+now one each. Not opened in a browser or compared with paper by a person. Open: triangles
+as marks, the octet check, other boards' drawings.
+
 ## N3: Tables
 
 > Read AGENTS.md and N3 in roadmap/native.md. Trace one partial table from
