@@ -9024,7 +9024,7 @@ Only explicit human review approves a snapshot.
 
 - **Checked:** each example against its printed text (rendered: 9702 s21
   Paper 35 (c), the two graph labels, both case functions, 9231 w21 Paper
-  12 Q3(a), the Nernst equation). Runs r6a-8 / held-r6a-8 against int-80 /
+  12 Q3(a), the Nernst equation). Runs r6a-9 / held-r6a-9 against int-80 /
   held-int80 (main 8596c2c), every changed line read. Golden: 627/627.
   - Corpus, twelve papers change: roots in fraction parts (0580 s25 Paper
     22, 0606 s18 Paper 11); "in the form $ax^{2}+bx+c$" on one line (0580
