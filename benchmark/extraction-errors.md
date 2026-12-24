@@ -9686,3 +9686,61 @@ Only explicit human review approves a snapshot.
     it had "(" and "$(\sqrt{3})\cos x+\sin x$". The three French IB
     papers fail as before.
   - Dev, 61 of 240 papers change.
+
+### Round of 2026-12-24 (branch `night-r8d`): the outline audit on 80 unseen papers; units, subscripts and a coefficient (glyphs 32, page_text 34, written_notation 68, mcq_notation 43)
+
+- **Status:** fixed, awaiting review (branch `night-r8d`). The seven
+  readings await the owner's confirmation.
+- **Audit on unseen papers:** 80 papers ($N/measure8/sample.tsv), 1094
+  distinct untrusted outlines. 628 have no reviewed entry behind their
+  reading; 606 of them (645,086 uses) were in the earlier review of 317
+  papers and 22 (39 uses, in 13 papers) were new. Four of the 22 read wrong
+  and have entries: a tall ")" printed "k" (9709 w24 Paper 21, PDF p4), "|"
+  printed "q" (0580 m25 Paper 22 p13), ∫ printed ";" (9709 s25 Paper 32
+  p16), ⋮ printed "h" (0607 s20 Paper 52 p6). A fifth, NewMathExtn's tall
+  root without text (9709 w20 Paper 22 p12), is identified but has no
+  entry: with it the root takes only the numerator of the fraction under
+  it and the fraction is lost.
+- **Missed by the earlier review, now entered:** MMVariableA's tall "(" and
+  ")" printed "a" and "k" (9231 w20 Papers 21 and 23, PDF p15
+  "\ln \coth a\frac{1}{2}xk"; seen once in 0606 w19 Paper 12 p8 and read as
+  letters there). The review can miss an outline whose one example sits
+  among letters; the bracket font's other sizes had entries.
+- **A hole in the audit:** fonts with trusted names were not audited, so a
+  glyph of theirs without text was not seen: Helvetica's ≈ (9702 m21 Paper
+  33, PDF p9 "≈ 1 cm" read "� 1 cm"). It has an entry; it was not applied
+  because a second Helvetica subset leaves the glyph empty and the two
+  disagreed. An empty subset no longer disputes a drawn glyph. Over all 397
+  papers the trusted-name fonts hold one more unread outline, a Times
+  italic dot leader that is dropped already.
+- **Examples and now:** 9231 w20 Paper 23 Q8, PDF p15
+  "$y=\ln \coth (\frac{1}{2}x)$"; 9709 w24 Paper 21 p4
+  "$f(x)=\tan ^{2}(\frac{1}{2}x)$", "$f'(\frac{2}{3}\pi)$"; 9709 w22 Paper
+  61 Q6, PDF p8 "$\operatorname{Var}(T)=\frac{1}{4}\operatorname{Var}(X)$"
+  (was "Var($T$)= $\ce{1/4 Va}$r($X$)"); 9709 s25 Paper 43 Q7, PDF p10
+  "$\pu{14.2 m s-1}$." (was "$\pu{14.2 ms}$ ⁻¹."); 9702 w20 Paper 33
+  Q1(c), PDF p4 "$5.0\,\pu{cm}\le p\le 45.0\,\pu{cm}$"; 0606 w20 Paper 23
+  Q9, PDF p12 "$BC=x\,\pu{m}$" (also 0607 m22 Paper 12 p8
+  "$AB=AC=x\,\pu{cm}$", 0607 s23 Paper 43 p18 "$AC=\sqrt{200}\,\pu{cm}$");
+  0625 s21 Paper 63 Q1(b), PDF p3 "$l_{0}=2.3$ cm" (was "$l0=2.3$ cm");
+  9701 m21 Paper 42 Q2, PDF p4 "$\Delta H_{\mathrm{latt}}$" (was
+  "$\Delta H$ latt").
+- **Checked:** runs r8d-1 / held-r8d-1 / dev-r8d-1 against r8d-base /
+  held-r8d-base / dev-r8d-base (main e7a29bb; dev is 320 papers). Golden
+  627/627. Corpus 0 of 77 and held-out 0 of 48 papers change (the three
+  French IB papers fail as before); development 16 of 320, every line read,
+  all for the better; no table cell changes.
+- **Not fixed (open):** 9709 w24 Paper 43 Q1, PDF p3 "$\pu{5 m}$ s⁻¹" and
+  Q5, PDF p7 "$\pu{0.2 m}$ s⁻²": MuPDF ends the line after "5 m" and the
+  "s" with its power starts another on the same baseline a thin space on;
+  rows of prose are not joined (page-text.js `continueRows`), and joining
+  every such pair broke "m s⁻¹" elsewhere in the paper ("m s⁻₁"). 0580 m22
+  Paper 32 Q1(a), PDF p2, tally cells: the strike of a five-bar gate is a
+  drawn stroke, so the cells read four bars a gate; the native table is
+  already marked partial with reason "picture". Cells hold text (and text
+  or LaTeX runs) only, so keeping the count needs a decision on the cell's
+  form. 0606 w19 Paper 12 Q6(a), PDF p8: the brackets now read but the
+  formula stays in pieces. From before: "vms⁻¹" (the italic v of a merged
+  font is not judged leaning), the θ₀ and "/scm–¹" labels, the antineutrino
+  bar, H⁺ over the arrow, the page number in 0625 s24 Paper 32 Q3(c)(ii).
+  0607 m22 Paper 12 Q20 reads as three sentences on main.

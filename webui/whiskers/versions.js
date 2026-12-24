@@ -117,7 +117,10 @@ export const components = Object.freeze({
   // a filled arrow is matched to a reviewed arrow shape within one rounding
   // step, its shaft any length, upright or mirrored (glyph-identity.js
   // reviewedArrow), where the exact path hash missed.
-  glyphs: { version: 31, dependencies: [] },
+  // glyphs 32 (mupdf-evidence.js identifyGlyphs; 31 is main's): a same-named
+  // subset that leaves a glyph empty does not dispute the subset that draws
+  // it (Helvetica's ≈ without text read "\ufffd": 9702 m21 Paper 33).
+  glyphs: { version: 32, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -227,7 +230,12 @@ export const components = Object.freeze({
   // the start of a row, joins the radicand's line; a glyph of a line split
   // at offset digits goes to one piece, by its middle (the c of √c − 1 was
   // in two).
-  page_text: { version: 33, dependencies: ["glyphs"] },
+  // page_text 34 (33 is main's): a raised minus that opens a line against a
+  // row ending in an upright letter continues it in an equation row too,
+  // neither holding the equals sign (page-text.js powerLed: "T = … is
+  // 14.2 ms" / "⁻¹." left the power outside its unit); the leaning-letter
+  // and empty-glyph rules of page_text 31 are measured for turned pages.
+  page_text: { version: 34, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -872,7 +880,9 @@ export const components = Object.freeze({
   // padding before a sign script), which MCQ text shares.
   // mcq_notation 42: see written_notation 66 (scripts.js scriptFragments,
   // inline-math.js lineScripts), which MCQ text shares.
-  mcq_notation: { version: 42, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 43: see written_notation 68 (inline-math.js, nuclides.js),
+  // which MCQ text shares.
+  mcq_notation: { version: 43, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1119,7 +1129,16 @@ export const components = Object.freeze({
   // or under it stays as it was. A run led by × or ÷ after a number, or by a
   // root sign, joins its row ("The 3" / "×3 matrix"); a radicand's rule is
   // no mean bar.
-  written_notation: { version: 67, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 68 (67 is main's): a digit lowered inside its italic
+  // letter's trailing space is its subscript (inline-math.js italicVariables:
+  // "l 0 = 2.3" read l0=2.3), and an item that opens a later source line is
+  // placed as one that opens the first (locateLineItems); a lowered word
+  // after a script-size blank is a subscript (lineScripts: ΔH_latt as a
+  // diagram label); units inside a formula piece and after a closing
+  // variable (written-display.js measuredExpression, algebraAt: "5.0 cm ⩽ p
+  // ⩽ 45.0 cm", "BC = x m"); a small fraction before a word that runs on is
+  // no formula coefficient (nuclides.js: ¼Var(X) read \ce{1/4 Va}).
+  written_notation: { version: 68, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
