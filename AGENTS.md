@@ -134,7 +134,7 @@ Report missing evidence explicitly. Never claim a skipped case passed.
   withhold splits/merges, approved/manual content and annotated questions for
   explicit review. Pin the visible question revision during background updates.
 - Persist results and failures in the library. Keep started and interrupted
-  notes in browser storage: each library save rewrites the whole file.
+  notes in browser storage: a transient note is not worth a library save.
   Deduplicate across tabs and do
   not automatically repeat a failed input/version signature. A version bump alone must never rewrite stored provenance.
 - Keep local PDFs, banks, generated reviews and user work out of commits.

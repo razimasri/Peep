@@ -99,7 +99,7 @@ maintenance.
   routing options.
 - `whiskers_job` (one row per document) records `failed` for a signature, which
   is then not retried automatically. Attempts in progress are noted in browser
-  storage, because each library save rewrites the whole file. Finishing, failing
+  storage, because a transient note is not worth a library save. Finishing, failing
   or stopping an attempt on purpose clears its note; two left behind by a closed
   or crashed tab stop automatic retries. Clearing browser data forgets them.
   `running` rows in older libraries are still honoured. A changed

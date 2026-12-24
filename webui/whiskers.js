@@ -6,8 +6,8 @@ import { activity as panel, openPdf } from './activity.js';
 import { verifiedPipeline, versions } from './whiskers/versions.js';
 import { noteViewed, readPriority, setUpdateFolders, viewedDocuments } from './intake-order.js';
 
-// Attempts in progress, per library. Saving these in the library would rewrite
-// the whole file each time. An entry left behind means the tab stopped mid-update.
+// Attempts in progress, per library. A transient note is not worth a library
+// save each time. An entry left behind means the tab stopped mid-update.
 const attemptKey = id => 'peep-whiskers-attempts:' + id;
 function readAttempts(id) {
   try { return JSON.parse(localStorage.getItem(attemptKey(id))) ?? {}; } catch { return {}; }
