@@ -67,7 +67,7 @@ allocations are never summed. Document `levels[]` hold `heading`, `scope`
 bands (`level`, `min`, `max`, `descriptor`, `regions`); tables continued onto
 the next page are joined. Levels-only documents use variant `level_descriptors`.
 
-### Cell runs (`scheme_notation` 11)
+### Cell runs (`scheme_notation` 12)
 
 Each point also carries `answer_runs` and `guidance_runs`: the whole cell in
 reading order as runs, `{"text": …}` and `{"latex": …}` pieces in the shape of

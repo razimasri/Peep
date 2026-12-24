@@ -10272,3 +10272,23 @@ Only explicit human review approves a snapshot.
   together where the row reader, not the band reader, reads the line
   (9231 w20/11 3(b)); a formula enlarged against its text with limits
   (9709 w24/62 6(b), 6(d)) now stays plain rows.
+
+### Mark scheme subscripts parted from their symbol; two statements read as one chain (scheme_notation 12)
+
+- **Status:** thirteenth step, awaiting review (branch `night-scheme1`).
+- **Category and first failing stage:** mark schemes; notation
+  (`scheme-notation.js` `banded`: which rows the band reader takes).
+- **Examples (PDF pages 1-based), wrong before this version:** 9702 w23
+  Paper 52 scheme 2(d)(i), p10: "I₀: A or …" stored "I : A or …" with "0"
+  on the row below; 0606 s23 Paper 22 6(b), p9: "⁸C₄" with the 4 below;
+  9231 w19 Paper 22 1, 5(i), 9(i), p5–12: "a_T", "I_C", "S_xx" parted;
+  9231 w20 Paper 11 3(b), p8: "α³+β³+γ³ = −3" and "α³β³+… = 3+c³" stored
+  as one chain "= −3α³β³ + …".
+- **Fix:** the band reader takes a row whose row reading leaves one or two
+  letters or figures on a row of their own, and a row with two operands set
+  more than 0.33 of the size apart with an "=" on each side (also where the
+  display reader had built it); statements are parted at 0.33 of the size.
+  Taking every scripted row was tried on 47 schemes and not kept: 423 cells
+  changed, and quantities with units lost their reading (`\pu{…}`).
+- **Verification:** 47 schemes rc 0; digits and braces sound; 34 cells
+  changed, read from the diff against their plain rows (not rendered).

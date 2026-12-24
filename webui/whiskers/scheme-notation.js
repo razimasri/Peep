@@ -832,10 +832,19 @@ export function schemeCellRuns(evidence) {
         const inset = list.some((item) => list.some((other) => other !== item && item.box[0] > other.box[0] + 1 && item.box[2] < other.box[2] - 1 && Math.abs(baselineOf(item) - baselineOf(other)) < 2));
         if (!inset && !strip.els.some((el) => el.size < 0.8 * sizeOf(strip) && /[\p{L}\p{N}]/u.test(el.c))) return false;
         if (inset && !displays.some(({ display }) => display.page === index && list.some((item) => display.ids.has(String(item.line))))) return true;
+        // (A row that holds two statements set apart: two operands with white between them wider than a product's, and an "=" on each side.)
+        {
+          const S = sizeOf(strip), row = strip.els.filter((el) => !el.stem).sort((p, q) => p.x0 - q.x0), operand = (el) => /^[\p{L}\p{N}]$/u.test(el.c);
+          const equals = row.filter((el) => el.c === "=");
+          if (row.some((el, at) => at && operand(el) && operand(row[at - 1]) && el.x0 - row[at - 1].x1 > 0.33 * S && Math.abs(el.base - row[at - 1].base) < 0.5 &&
+              equals.some((sign) => sign.x1 < row[at - 1].x0) && equals.some((sign) => sign.x0 > el.x1))) return true;
+        }
         if (displays.some(({ display }) => display.page === index && list.some((item) => display.ids.has(String(item.line))))) return false;
         // (Two formulas with the text's space between them are read here, where they are told apart.)
         if (strip.els.some((el) => el.spaced)) return true;
         const runs = compose(list, displays, [], null, true) ?? compose(list, displays, [], null, false);
+        // (Or leaves a small figure or letter as a row of its own: a subscript parted from its symbol.)
+        if (runs && /(?:^|\n)\s*[\p{L}\p{N}]{1,2}\s*(?:\n|$)/u.test(runs.map((run) => (run.latex != null ? "\u27e6" : run.text)).join(""))) return true;
         return !runs || runs.every((run) => run.latex == null && !/[\u00b2\u00b3\u00b9\u2070-\u209f]/.test(run.text));
       };
       // Slanted or curved ink that is no radical (a sign the reader does not

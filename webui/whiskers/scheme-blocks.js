@@ -405,7 +405,7 @@ function line(els) {
   }
   // A small figure or letter standing on the line, or just under it, is a
   // subscript set by its size (T₂ lowered a tenth of the line).
-  const small = (el) => !el.atom && el.size < 0.8 * size && nodes.length > 0 && !pending?.el?.fraction && (/[\p{L}\p{N}]/u.test(el.c) || pending?.down.length > 0);
+  const small = (el) => !el.atom && el.size < 0.8 * size && nodes.length > 0 && !pending?.el?.fraction && (/[\p{L}\p{N}([]/u.test(el.c) || pending?.down.length > 0);
   for (const el of [...els].sort((a, b) => a.x0 - b.x0)) {
     if (limits.has(el)) continue;
     // (An integral sign standing raised on the line is in a power: e^{−∫…}.)
@@ -702,7 +702,7 @@ export function readBand(band, size) {
     const comma = (node) => node.el && !node.el.atom && /^[,;]$/.test(node.el.c);
     let depth = 0;
     list.forEach((node, index) => {
-      const wide = index && !depth && (node.el?.x0 ?? node.x) - rightOf(list[index - 1]) > (node.el?.spaced ? 0.25 : 0.4) * size && !sign(node) && !sign(list[index - 1]) && !comma(node) && !comma(list[index - 1]);
+      const wide = index && !depth && (node.el?.x0 ?? node.x) - rightOf(list[index - 1]) > (node.el?.spaced ? 0.25 : 0.33) * size && !sign(node) && !sign(list[index - 1]) && !comma(node) && !comma(list[index - 1]);
       if (wide) parts.push([]);
       parts.at(-1).push(node);
       if (node.el && !node.el.atom) depth += "([{".includes(node.el.c) ? 1 : ")]}".includes(node.el.c) ? -1 : 0;

@@ -1424,7 +1424,11 @@ export const components = Object.freeze({
   // small fraction; a row whose pieces are set inside one another is read
   // from its glyphs in place; marks' codes and "Example 1:" are the
   // sentence's.
-  scheme_notation: { version: 11, dependencies: ["scheme_layout", "written_notation"] },
+  // 12: a row whose reading leaves a subscript on a row of its own, or that
+  // holds two statements set apart (white wider than a product's between two
+  // operands, "=" on each side), is read from its glyphs; a small opening
+  // bracket on the line opens a subscript (E₍P₎).
+  scheme_notation: { version: 12, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
