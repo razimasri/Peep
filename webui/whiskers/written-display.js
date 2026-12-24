@@ -2212,14 +2212,18 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       const factor = stack.rule ? row[row.indexOf(stack) + 1] : null,
         word = factor && !factor.latex && factor.glyphs && !inFormula.has(factor) && gap(stack, factor) > -0.1 * em && gap(stack, factor) < 0.3 * em ? (words(factor) ?? [])[0] : null;
       const symbol = (g) => /^[A-Za-z\u03b1-\u03c9]$/u.test(g.c) && (isItalic(g) || /[\u03b1-\u03c9]/u.test(g.c));
-      const product = word && !proseWord(word) && word.glyphs.length <= 6 && symbol(word.glyphs[0]) && word.glyphs[0].size >= 0.85 * em &&
-        Math.abs(word.glyphs[0].origin[1] - base.origin[1]) <= 0.1 * em &&
-        word.glyphs.every((g) => symbol(g) || (/^[\d+\-−–]$/.test(g.c) && g.size < 0.85 * em));
-      const tail = product ? [" " + word.text, word.text].map((t) => Array.from(t)).find((t) => t.every((c, k) => chars[from + k] === c)) : null;
-      const value = tail && !formulas.some((f) => from < f.end && from + tail.length > f.start) ? expression(word.glyphs, factor.base) : null;
+      // (Punctuation closing the word stays outside.)
+      let closing = 0;
+      while (word && closing < word.glyphs.length - 1 && /^[.,;:)\]]$/.test(word.glyphs.at(-1 - closing).c)) closing++;
+      const letters = word ? word.glyphs.slice(0, word.glyphs.length - closing) : [], lettered = word ? Array.from(word.text).slice(0, Array.from(word.text).length - closing).join("") : "";
+      const product = word && !proseWord(word) && letters.length <= 6 && symbol(letters[0]) && letters[0].size >= 0.85 * em &&
+        Math.abs(letters[0].origin[1] - base.origin[1]) <= 0.1 * em && Array.from(word.text).length === word.glyphs.length &&
+        letters.every((g) => symbol(g) || (/^[\d+\-−–]$/.test(g.c) && g.size < 0.85 * em));
+      const tail = product ? [" " + lettered, lettered].map((t) => Array.from(t)).find((t) => t.every((c, k) => chars[from + k] === c)) : null;
+      const value = tail && !formulas.some((f) => from < f.end && from + tail.length > f.start) ? expression(letters, factor.base) : null;
       if (value) from += tail.length;
       quantities.push({
-        start: at, end: from, latex: glue([stack.latex, ...(value ? [value.latex] : [])]), box: value ? union([stack.box, word.box]) : stack.box, font_family: base.font, font_size: em, bounds_evidence: "glyph_boxes",
+        start: at, end: from, latex: glue([stack.latex, ...(value ? [value.latex] : [])]), box: value ? union([stack.box, ...letters.map((g) => g.bbox)]) : stack.box, font_family: base.font, font_size: em, bounds_evidence: "glyph_boxes",
         source_paths: stack.rule ? [{ seqno: stack.rule.seqno, role: "rule", box: stack.rule.ink }] : [],
       });
     }
