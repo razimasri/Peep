@@ -86,7 +86,29 @@ export const components = Object.freeze({
   // like a drawn arrow; letters of Word's ToUnicode-less ArialMT subsets read
   // from reviewed shapes when no sibling on the page shows them (blankOutlines).
   // glyphs 24: AllAndNone's recurring-decimal dot (U+0307) by reviewed outline.
-  glyphs: { version: 24, dependencies: [] },
+  // glyphs 25: more MathMagic symbols by reviewed outline: ∩ (MMBinary "+" and
+  // "k"), ° (MMEtc "c"), ÷ (MMBinary "'"), the mapping colon, ↦ and ∈ of
+  // "f : x ↦ ..., x ∈ ℝ", AllAndNone's ellipsis ("f"), MathematicalPi-Two's ℰ;
+  // Times New Roman's full stop where ToUnicode maps it to U+FFFD
+  // (blankOutlines).
+  // glyphs 26 (mupdf-evidence.js): same-named subsets that number their
+  // glyphs differently and so disagree on a glyph id (one MMBinary holds only
+  // ∪ as ",", the other ∩ as "+" and ∪ as ",") are settled by the program
+  // that names the glyph for the character printed, so the ∪ of "A′ ∪ B′" is
+  // no longer left a comma.
+  // glyphs 27 (glyph-outlines.js): the merged AllAndNone font's ⩽ of the
+  // 2025 papers (printed "G"), by outline.
+  // Also 27: the same font's brace pieces ⎧ ⎨ ⎩ ⎪ (printed "Z", "[", "\",
+  // "]"), so a function defined by cases is built.
+  // glyphs 28 (glyph-identity.js mathName): the in-house extension font's
+  // bracket names with the size suffix "BB" ("lbraBB", the tall brace of a
+  // function defined by cases, printed U+FFFD).
+  // glyphs 29 (glyph-outlines.js, unicode-defaults.js): MMGreekItalic's ω
+  // (printed "~"), by outline. glyph-identity.js readDrawnGlyphs: two half
+  // arrows painted apart, → over ←, stacked and aligned, are one ⇌; an
+  // arrow goes to a full-size line, never into a script's line set beside
+  // it (the charge of NO₂⁻ before the sign).
+  glyphs: { version: 29, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -139,7 +161,27 @@ export const components = Object.freeze({
   // that line ("623°C").
   // page_text 23 (mupdf-evidence.js, unicode-defaults.js): a space set back
   // inside the ligature before it is no gap ("De\ufb01ne"); Wingdings bullets.
-  page_text: { version: 23, dependencies: ["glyphs"] },
+  // page_text 24 (radicals.js): a drawn radical over fractions in a row
+  // (√(s₁²/n₁ + s₂²/n₂): bars on one level, the ink between them across that
+  // level) is a sign of its own, like one over a fraction; such a sign keeps
+  // the box its overbar covers.
+  // page_text 25 (radicals.js): a glyph whose font box reaches past a sign
+  // drawn just over it is under the sign when its baseline is at the foot
+  // (√2); a sign placed in a line has a box to the top of its rise.
+  // page_text 26 (page-text.js marksOverGlyphs): combining marks that lead a
+  // line but are drawn over glyphs of another (the dots of a recurring
+  // decimal, "0.27" then "̇ ̇ as a fraction.") go after the glyphs they are
+  // over, and the rest of their line, set on from that line's end, joins it.
+  // page_text 27 (underlines.js): a rule under part of a word with one
+  // italic letter of the next line fitting under it is that letter's mean
+  // bar (X̄), not an underline, and stays a path for meanBars.
+  // page-text.js scriptLed: a lowered label under a raised sign set a
+  // little apart from its base (the cell of E⦵cell, the sign padded by a
+  // space) continues the row, also in a row that reaches an equals sign.
+  // greekWordGaps: a word set 0.15 em or more after a Greek letter or a
+  // closing bracket of another font, with no space character, is spaced
+  // from it ("μ has", "f(θ) is").
+  page_text: { version: 27, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -201,7 +243,9 @@ export const components = Object.freeze({
   // mcq_layout 36 (mcq-boundaries.js): question numbers printed off the standard
   // edge (43 to 57 pt, 2002-2004) are read when they carry on from the last
   // question, bold or not; a number typed in two pieces ("1" | "2") is one.
-  mcq_layout: { version: 36, dependencies: ["page_text", "classification"] },
+  // mcq_layout 37 (scripts.js largest): enlarged brackets alone do not set
+  // a line's full size (see written_layout 80).
+  mcq_layout: { version: 37, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -366,7 +410,154 @@ export const components = Object.freeze({
   // fraction's part into the term beside it (split at the bar); small
   // digits raised one over the other against a glyph are its exponent
   // fraction, (4-x)^{\frac{1}{2}}.
-  written_layout: { version: 63, dependencies: ["page_text", "classification"] },
+  // written_layout 64 (written-display.js, written-math.js meanBars): a
+  // short bar drawn or painted over one italic letter, with no numerator
+  // over it, is a mean's bar: \bar{x} (text x̄), and the bar is read.
+  // written_layout 65 (written-display.js): a drawn radical over more than a
+  // number in a line of prose is a term of its own, \sqrt{…} over exactly
+  // its marked radicand, which anchors a row as a vector does.
+  // written_layout 66 (written-display.js): a sum sign of the text's size
+  // with no limits (∑(x − x̄)²) is \sum in a formula.
+  // written_layout 67 (written-layout.js glyphFragment): text left at a
+  // line's end when a label is cut from its start takes the box of the
+  // glyphs there, not of the same characters in the label (the "(" after
+  // "(ii) ").
+  // written_layout 68 (written-display.js): a radical sign of its own over
+  // fractions in a row is \sqrt{…} of those fractions and the ink between
+  // them, and is one part of a fraction whose bar it is set under (the
+  // t-test's denominator); a script stacked on the other kind at its x (s₁²)
+  // is read, except after a function's name (tan ½θ); a fraction's drawn ink
+  // (a modulus, a mean's bar) is claimed.
+  // written_layout 69 (written-display.js): a fraction in a sentence without
+  // a relation splits a line run from its part into the row beside it
+  // (⁵⁵⁄₂₇i − 5j + ²²⁄₂₇k), as one in a relation's row does.
+  // written_layout 70 (written-display.js): a full-size line a line-space
+  // below a formula's row, with no bar over it, is the sentence after it,
+  // not unread ink of the formula (as one a line-space above already was).
+  // written_layout 71 (written-display.js): capitals under a vector arrow
+  // drawn as a path in a line of prose are a vector term of their own,
+  // \overrightarrow{OX}, as under an arrow of glyphs.
+  // written_layout 72 (written-display.js): prose beside a formula set in
+  // pieces of brackets, digits, signs and commas is joined without spaces
+  // inside a point ("at the point (-2, -1).").
+  // written_layout 73 (written-display.js, written-layout.js fractionPiece):
+  // a radical sign with no drawn bar covers only the digits set right after
+  // it at full size (√3, (√2)ⁿ⁻², 7√3 over 9); a word with a letter
+  // subscript is not prose ("1)Iₙ"), and a subscript letter is not one of
+  // three letters making a word ("nIₙ₋₁").
+  // written_layout 74 (written-display.js): an ellipsis is a character of a
+  // display row ("(r+1)(r+2)\ldots (r+9)" beside a sum with limits).
+  // written_layout 75 (written-display.js, written-layout.js stackFractions,
+  // written-tables.js fractionHeading): fractions set inside a sentence or a
+  // table heading. One line holding both parts of a small fraction is split
+  // into them ("p(21" of p(½ cosec θ)); a row whose line runs on past the bar
+  // hosts the fraction ("speed ½v in"); the bar of a fraction the row read
+  // does not make the next line a denominator; a drawn solidus between two
+  // fractions is their "/" ((1/Q)/(1/N)), a part that is one upright letter
+  // a symbol. A row's own line may touch the end of a full-size fraction's
+  // bar (f = uv/D.), a radical's vinculum excepted. A heading cell with a
+  // fraction beside its unit or across a solidus reads "1/I / A⁻¹".
+  // written_layout 76 (written-display.js; written-math.js imageRules):
+  // limits and scripts of a formula in a sentence. A word of italic letters
+  // with a differential's upright d is maths ("3xdx" ends ∫₁³ x² ln 3x dx);
+  // an integral limit's fraction takes a bar under 4pt and a numerator set
+  // close over it (∫ from ½ to 1); brackets alone, enlarged up to 0.3 em off
+  // the baseline, are in their row ("((" of ∑((α² + r)² + …)); a script's
+  // own script is nested (x^{w_{r+1}}); a sentence's line up to a quarter em
+  // off a formula's baseline is in its row, and the drawn bar of a case
+  // fraction the formula read from its digits (q^⅓) is read.
+  // written_layout 77 (written-display.js): a case fraction set as an
+  // exponent in a formula of a sentence. Its numerator, a line of its own up
+  // to 1.5 em over the baseline on a short rule, joins the row
+  // ((3x + 2)^{−⅓}); a script joined to its host is one piece with the line
+  // whose head it stands over ((5x − 1)^½ then "− 2 passes", no longer read
+  // as a power of 2); a raised sign leads the fraction, and script glyphs
+  // after it continue its script (e^{−½π}). Enlarged brackets around a row,
+  // the closing one with a script, stand on the row's baseline and anchor
+  // it ((1 + (px − 2x²))⁶). Also 77 (written-layout.js markersFirst): a
+  // question number comes before a part's line on its baseline that sorts
+  // first, past a raised script between them ("2" beside "(a) Show that
+  // 2x² + …"), so the part is the new question's.
+  // written_layout 78 (written-tables.js placeTables): a built fraction alone
+  // in a table cell, already read as one formula from all the cell's lines,
+  // is stored as read ("3/2") with its \frac in `cell_runs`, not "3\n2".
+  // written_layout 79 (written-display.js): a function name set in two
+  // pieces is one name, the longest that its touching upright letters spell
+  // ("cos" + "ec" is cosec x, not \cos ecx). An upright "l" alone between
+  // operators in a formula whose variables are italic is the digit 1 set
+  // with the letter's glyph ("l − x ln x" printed for 1 − x ln x).
+  // Also 79, and written_notation 60 (geometry.js gridRuleTest `junctions`,
+  // used by the written readers only): a rule that ends on an upright rule
+  // and runs on past it in another segment is a frame's, never a fraction
+  // bar (an open-sided stem-and-leaf frame, "1 | 7" over "2 |", read 1/2).
+  // Also 79 (written-display.js, fractions in a sentence): the row's line
+  // may begin or end with the fraction's part ("⅓ and the third coin …");
+  // a row line centred on the bar with a gap for the fraction is parted at
+  // the bar ("x > −" [⅓] " by"); a sign on the row right before the bar is
+  // maths evidence for a numeric fraction ("is −8/3."); an upright short
+  // word beside an operator stays a word ("is"), not a product.
+  // Also 79 (written-display.js): an integral later in a sentence no longer
+  // refuses the equation before it ("a graph of y = ln x to show … the
+  // true value of ∫₁⁴ ln x dx."), so both read; a sum or integral sign
+  // beside a fraction's bar is not the fraction's row (Σ (ln r)/r² at a
+  // sentence's end).
+  // Also 79 (radicals.js placeSign): a small 3 or 4 alone on its line in
+  // the crook of a drawn radical is the root's index: the sign reads ∛ or ∜
+  // (\sqrt[3]{…} in a formula) and the digit's line is gone ("3" /
+  // "√343 − √40.96"). written-display.js: ordinary brackets whose closing
+  // one carries a raised number, around digits and operators, anchor their
+  // row ((192 + 4 × 16)^1.25); a × or ÷ set smaller on the baseline is in
+  // its row.
+  // Also 79 (written-display.js expression, scripts.js functionLatex):
+  // upright Im and Re before an italic letter or a bracket are operator
+  // names, \operatorname{Im}z, not the product "Imz".
+  // Also 79 (radicals.js radicandOf, written-display.js): a drawn radical
+  // over one fraction among terms on its level, y = √(x² + d²/4), is a
+  // root of its own as for fractions in a row; a term's script stands off
+  // the level, and a line running on past the overbar's end (the full stop
+  // of ").") is parted there. written-math.js meanBars: a rule ending in a
+  // drawn arrowhead is a dimension line, not a mean's bar (a diagram's
+  // label x read \bar{x}).
+  // Also 79 (written-display.js cases): fractions are read from the top
+  // row down and a part one fraction took is not offered to the next (the
+  // 16 of 1/16 over the bar of 1/(k√x)). A sign that is itself a script is
+  // no evidence for a numeric fraction in a sentence (the −½ of
+  // (2x − 5)^{−½} stays an exponent).
+  // written_layout 80 (scripts.js largest, written-math.js rowOf): enlarged
+  // brackets alone do not set a line's full size, so the runs between them
+  // are no scripts ("tan(β − α/2)" read "tan(β⁻α₂)" with its words run
+  // together). written-math.js proseFraction: a sentence's line ending
+  // with a numerator (a number or one letter) over a bar, the next line
+  // beginning with the denominator, is one line with the fraction.
+  // written-display.js fraction: a part that is all prose words is \text
+  // with its spaces (density of the rock over density of water).
+  // written-display.js displayRows, fraction: a full-size fraction in a
+  // sentence's row may have its numerator 0.1 em over the bar, and a part's
+  // extent is its ink (a space set after the denominator on another baseline
+  // kept 1/I out of "values of 1/I / A⁻¹ in Fig. 2.3."); mathPiece: a
+  // solidus then an upright unit keeps the unit (/\pu{A-1}).
+  // cases: a small numerator may stand 0.1 em over its bar (3/4000).
+  // matrices: rows stand at least 0.8 em apart (the −e and its exponent
+  // −xₙ inside brackets were read as a two-row matrix). written-tables.js
+  // coordinateGrid: axes labelled Re and Im, the horizontal axis's label at
+  // the axis's own height, make a dashed grid a graph, not a table.
+  // summation, integral: a limit holding ¹ ² or ³ (N², outside the
+  // superscript block of the others) is read.
+  // written-layout.js hangingPieces: a pair of tall brackets set as lines
+  // of their own up to 2.2 em above a part's row, with a piece of the row
+  // between them, and the entries above the row between them, are the
+  // row's (a column vector in "(iv) … then Ax = (−1; 0; φ) has no
+  // solution." was filed under part (iii)). algebra: a row whose relation
+  // reads no formula is tried from its matrix. proseWord: a word with a
+  // raised smaller letter is maths (Aⁿ is no "An"). proseFraction: a
+  // numerator alone over a bar between the line that leads up to it and
+  // the line beginning with the denominator (sin⁻¹(z/w)).
+  // A row's line running on past a fraction of its relation's row is parted
+  // at the bar there too ("k ≠ −" [½] ", has distinct, real roots.").
+  // written_layout 81 (written-tables.js decodedCellText): digits set as
+  // lines of their own, each against the last, are one number in a cell
+  // ("30 < t ⩽ 35", never "3 5").
+  written_layout: { version: 81, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -526,7 +717,16 @@ export const components = Object.freeze({
   // quantities.
   // mcq_notation 37 / written_notation 38 (chemistry.js): plural abbreviations
   // ("CDs", "PCs") are not formulas.
-  mcq_notation: { version: 37, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 38 / written_notation 59 (chemistry.js): an R opening a
+  // formula is its alkyl group, so "RCOOH(aq) + NaOH(aq) → RCOONa(aq) +
+  // H₂O(l)" is one \ce equation and the drawn arrow between its halves is
+  // read (written-display.js). R formulas alone in prose stay as they were
+  // unless they carry a state symbol or a charge.
+  // mcq_notation 39, written_notation 61 (quantities.js, chemistry.js): see
+  // written_notation 61.
+  // mcq_notation 40: see written_notation 62 (quantities.js, nuclides.js,
+  // scripts.js lg).
+  mcq_notation: { version: 40, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -568,7 +768,166 @@ export const components = Object.freeze({
   // script, read by the display's case-fraction rule against the script
   // glyph before them, are a fraction in that script (e^{-\frac{1}{2}\pi});
   // raised Greek letters need not be italic.
-  written_notation: { version: 40, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 41 (written-math.js rowOf, inlineRows): a row's
+  // baseline is not taken from a span that begins with a space set on a
+  // script; a source line that begins with the script of the base before
+  // it, and a script run right after a formula ending in a script on that
+  // side, continue that script (u₁ = 1 and u_{n+1} = 2uₙ + 1).
+  // written_notation 42 (inline-math.js inlineExpressions; kernel.js): an
+  // expression in prose is one formula ($x^{2}-2x=6$, $y=3x-1$,
+  // $f(x)=2\ln (3x-4)$): the longest run of the block's italic symbols,
+  // numbers, signs and relations, balanced brackets, Unicode scripts and
+  // function names, with a symbol and an operator after its first term; a
+  // word, comma or full stop ends it, and a run touching what it cannot
+  // read (a built-up formula, a root over more than a number, a slash, a
+  // ratio's colon, a word set tight against it) is left as it was; groups
+  // of three digits keep their thin spaces (1\,560\,000); spans of one
+  // symbol and its scripts, \mathrm{e}^{rx} too, are taken in
+  // ($u_{r}=\mathrm{e}^{rx}(\mathrm{e}^{2x}-2\mathrm{e}^{x}+1)$). A
+  // letter inside a formula already set no longer joins a variable beside
+  // it to the expression (the t of \mathrm{G}_{X}(t) stays $t$). A Unicode
+  // script on a symbol that already has one of its kind (e^{x} then ²) is
+  // not read, and no formula with two superscripts or two subscripts on one
+  // symbol, or unbalanced braces, is set. A small digit inside a span taken
+  // in is that span's script, not a stacked number ($u_{n+1}=2u_{n}+1$).
+  // written_notation 43 (inline-math.js italicVariables, kernel.js): a lone
+  // italic letter under a mean's bar is \bar{x}, maths whatever the words
+  // beside it.
+  // written_notation 44 (written-math.js inlineRows): an operator sign set
+  // at 0.55–0.85 of the size on a row's baseline (a × of 9.5 pt in 11.5 pt
+  // text) is one of the row's runs, not a script: (4.5 × 10⁸⁵) × (3 × 10³⁶).
+  // written_notation 45 (written-math.js inkPlaces, inlineRows): digits of
+  // a script drawn inside a run, right after that run's own script in
+  // Unicode (the 1 of ⁻¹ drawn before its sign), continue it there: 16 ms⁻¹,
+  // f⁻¹ exists, $10^{-1}$; the gap they fill is no word space. A block's
+  // glyphs are matched to its text past a label cut from its line.
+  // written_notation 46 (inline-math.js inlineExpressions): a span built up
+  // from a fraction or a root inside an expression is one of its terms, kept
+  // as set, when a sign or relation joins it to the run (beside it or in it):
+  // $y=\frac{1}{3}x+1$, $v=\frac{\sqrt{2}}{5}u$, $y=18-\frac{3}{8}x^{\frac{5}{2}}$;
+  // a √ over the digits after it in a fraction's part is set as \sqrt.
+  // written_notation 47 (written-math.js glyphOrder, inlineRows,
+  // inlineRowOrder): interleaved source lines of a row are set in glyph order
+  // with their spans, and a script moves with them (the v drawn inside
+  // "ms⁻¹", the 2 of u_{2n} drawn after its n); scripts brought together
+  // after an italic letter are its script, and digits continuing a script
+  // go into its place there.
+  // written_notation 48 (written-math.js inlineRows, glyphOrder): a letter
+  // script after interleaved runs takes the last base in their glyph order,
+  // an upright function name too ($\log_{a}$ after "(log" whose "(" is a
+  // line of its own); a script digit or sign written plain after a
+  // full-size glyph of a run (its span's origin a space's on the baseline)
+  // is written in Unicode, unless a small glyph is drawn over or under it:
+  // ($\log_{a}$ 5)², and γ⁻ takes its 1 drawn before the sign (γ⁻¹); a
+  // sign on the space right before a Unicode script leads it (j⁻¹(x)).
+  // written_notation 49 (inline-math.js inlineExpressions): a drawn radical
+  // (radicals.js) covers exactly the characters it marks, so √5x in an
+  // expression is \sqrt{5}x.
+  // written_notation 50 (inline-math.js inlineExpressions): a symbol or
+  // symbol span applied to a bracket set tight after it is a function's
+  // value and needs no operator ($f(7)$, $\mathrm{G}_{X}(t)$, $P_{n}(x)$).
+  // value and needs no operator ($f^{-1}(x)$, $\mathrm{G}_{X}(t)$, $P_{n}(x)$).
+  // A block's symbols are located on its text as inline variables read it
+  // and carried through the row order ("Differentiate $3x-x^{3}$"), and an
+  // item is also found by the two characters on one side of it.
+  // A letter under a mean's bar keeps \bar in an expression
+  // ($\Sigma(t-\bar{t})^{2}=876$), and spans of one symbol set as \bar{x}
+  // or \mathbf{x} are taken in ($\bar{x}=6.246$).
+  // A lone bold upright lowercase letter in prose is a vector, \mathbf{p},
+  // as a variable or a symbol of an expression ($\mathbf{p}=2\mathbf{i}-5\mathbf{j}$),
+  // unless it is a bracketed label or beside a bold word.
+  // written_notation 51 (inline-math.js italicVariables, written-math.js
+  // vectorArrows): capitals that are exactly the letters under one drawn
+  // vector arrow, on a line no display takes, are a vector
+  // ("$\overrightarrow{CB}$ =", "(d) $\overrightarrow{QP}$").
+  // written_notation 52 (written-math.js inlineRowOrder): a row joined from
+  // several runs is read for quantities again (quantities.js), outside its
+  // spans, so a number and a unit in runs of their own, or a unit completed
+  // by a script drawn apart, are one \pu quantity: $\pu{24 m s-1}$. A unit
+  // with no number is a compound of two symbols or more (m s⁻¹): one symbol
+  // alone is a name (A⁻¹, g⁻¹).
+  // written_notation 53 (written-math.js inlineRows): the space before a
+  // script digit or sign written plain is no word gap when it is set at the
+  // script's size or the script is within 0.15 em of its base: f⁻¹, E(X²).
+  // written_notation 54 (inline-math.js italicVariables): a spacing macron
+  // (¯) printed just before a letter and set over it is a mean's bar,
+  // \bar{x} ("¯x = mean").
+  // written_notation 55 (inline-math.js inlineExpressions): a minus or ±
+  // set tight before an expression leads it after a word when an operator
+  // follows its first term ("the vector $-a\mathbf{i}+2\mathbf{j}+4\mathbf{k}$",
+  // "for $-\frac{1}{4}\pi<\theta<\frac{3}{4}\pi$").
+  // A symbol standing alone as a symbol at every such place on a block's
+  // source lines, and alone as often in its stored text, is a symbol at each
+  // of those places, so a row set from interleaved lines keeps its symbols.
+  // A drawn root over more than letters and digits whose radicand reads as
+  // an expression is one term and maths by itself ("$\sqrt{1+x^{2}}$").
+  // Upright Var set tight before its bracket heads it ("$\operatorname{Var}(X)$").
+  // written_notation 56 (written-math.js inlineRows, inline-math.js
+  // inlineExpressions): a printed radical sign set as a line of its own,
+  // raised up to an em, is a run of the row beside it ("3√(30)", "(2√6)i");
+  // a root alone in prose is a term of its own, \sqrt{3}, and a sign with no
+  // drawn bar before a term span takes only its number (\sqrt{3}W).
+  // written_notation 57 (inline-math.js): an ellipsis is a term of an inline
+  // expression ("$w_{r}=r(r+1)(r+2)\ldots (r+9)$").
+  // written_notation 58 (written-math.js inlineRows, glyphOrder): scripts
+  // set as lines of their own inside a run. Letters after a script written
+  // in Unicode continue it on its base (2^{4n} from "2⁴ +" and "n"); digits
+  // on the space after a variable standing alone are its index (Π₁, α³),
+  // and letters right after them one script with them (x^{2n}); digits after
+  // a script that opens a run continue it (f⁻¹). Runs that only touch are
+  // read in order ("a" and ")²" of (x + a)²), and a row joins on an
+  // interleaved or tucked maths run ("ti" / "+ and is parallel …" / "j").
+  // A sign alone between runs is no script; a script's own trailing space
+  // and the scripts of the row above do not keep it from its row.
+  // written_notation 59 (written-math.js inlineRows): a set sign (∪, ∩) makes
+  // runs side by side a formula's row and has a space before it however
+  // close it is set ("A′ ∪ B′", each glyph a line of its own).
+  // Also 59 (written-math.js inlineRows): a bracket opened at the end of one
+  // run and closed in the next joins their row ("in the form (" /
+  // "2x − 1)q(x)").
+  // Also 59 (chemistry.js): an R opening a formula is its alkyl group (see
+  // mcq_notation 38).
+  // written_notation 60: frame rules at a junction are no fraction bars (see
+  // written_layout 79).
+  // written_notation 61 (inline-math.js inlineQuantities, quantities.js,
+  // chemistry.js): a bold letter after a number that is not bold is a matrix
+  // it multiplies, not a unit (5A); a whole number before a lone capital
+  // counts letters where the same text counts another in the plural ("2 Os
+  // and at least 1 T"); a molecule's symbol numbered otherwise in the same
+  // text is a label of a series (pins P₃ and P₄), not chemistry.
+  // Also 61 (written-math.js caseFractions): a case fraction whose
+  // denominator is a line of its own, its numerator inside the row's line
+  // (under a drawn radical: √(4/3 ga)) or a line of its own over a gap the
+  // row leaves (sin⁻¹(4/5)), is read in the row. inlineRows: a formula
+  // already read in a run counts as one character of a short maths run.
+  // written-math.js mixedNumbers: a whole number right before a numeric
+  // fraction is its whole part (1\frac{1}{3}); written-display.js
+  // proseJoin: a degree sign set as its own piece stands against its
+  // number (cos 20°).
+  // inline-math.js inlineVariables: a script set in two runs on one side
+  // is one script (b^{-1}, never the invalid b^{-}^{1}); written-math.js
+  // scriptSpan merges likewise, and a script's later glyphs follow its
+  // first into Unicode ("sin–1(" is sin⁻¹().
+  // inline-math.js lineScripts: a raised small Greek letter against a
+  // letter is its exponent whatever the font's style (2e^α).
+  // written_notation 62. inline-math.js lineScripts: a lowered capital is
+  // its symbol's subscript across a space set under it (F_D), inside its
+  // base's wide font box (θ_R), after a Δ (Δθ_S) and on the last of two or
+  // three italic letters (BT_P); a Greek base is written bare.
+  // expressionSpans: a number before two or three italic letters is a
+  // product of symbols, no unit (5mg). standardStates: the sign's rise is
+  // read from its own glyph where its span opens with a space (S⦵, E⦵).
+  // inlineQuantities: a money amount takes its thousands groups
+  // (\$56\,000); a series label is known from the rest of its question
+  // (pin P₄ alone). written-math.js inlineRows: a digit drawn on the space
+  // after a script that opens its run as printed continues it ("f" / "- ."
+  // / "1" is f⁻¹); a digit with its decimal point after an enlarged bracket
+  // is no script ("(0.059"). scripts.js: lg is a function name.
+  // mcq_notation 40 / written_notation 62 (quantities.js): negative unit
+  // powers to ⁻¹² (mol² dm⁻⁶); nuclides.js: a smaller number over a larger
+  // before an upright element symbol is the formula's fraction coefficient
+  // (\ce{1/2 O2}), not isotope scripts.
+  written_notation: { version: 62, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

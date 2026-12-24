@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
+<meta name="description" content="PEEP: Pedantic Exam Examining PEEP. Build and browse a private, source-linked library of exam papers.">
 <title>Peep alpha · Questions</title>
   <link rel="icon" href="./assets/Peep.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./desk.css">
@@ -20,6 +21,7 @@
   <main id="bank-start" class="bank-start" aria-labelledby="bank-start-title">
     <img src="./assets/Peep-transparent.svg" alt="Peep" width="106" height="51">
     <span class="hosted-label">Hosted</span>
+    <p class="muted">Pedantic Exam Examining PEEP</p>
     <h1 id="bank-start-title" tabindex="-1">Open your library</h1>
     <p>Select an existing Peep library folder, or set up an empty folder for a new library.</p>
     <p>Peep alpha 0.6 · JavaScript extraction requires manual fidelity review. Standalone question papers, re-extraction with Revert and background updates of out-of-date extractions are available; IB markschemes are imported, Cambridge mark schemes wait in import/ until their pipeline exists, and review-required content is not replaced automatically. Local folder writes require a browser with directory access (desktop Chrome or Edge); other browsers can browse a folder copy.</p>
@@ -127,6 +129,8 @@
                   <div class="question-header-row">
                     <h2 id="question-title" tabindex="-1"></h2>
                     <p id="question-paper" class="muted"></p>
+                    <select id="question-language" class="paper-version" aria-label="Language" title="Read this question in another language" hidden></select>
+                    <select id="question-variant" class="paper-version" aria-label="Paper version" title="Open another version of this paper. Its questions differ." hidden></select>
                     <nav id="question-parts" aria-label="Question parts"></nav>
                   </div>
                   <p id="question-meta" class="muted"></p>
@@ -293,7 +297,7 @@
 <section class="settings-row"><div><h2>Extraction diagnostics</h2><p>Inspect JavaScript extraction component versions. Python is unavailable.</p></div><button type="button" id="check-runtime">Check runtime</button><p id="runtime-status" role="status"></p><pre id="runtime-versions" hidden></pre></section>
             <section class="settings-row" id="hosted-update" hidden><div><h2>Hosted server</h2><p>Fetch the latest Peep and restart the server. Imports pause after the current document and resume afterwards. Peep reloads when the server is back.</p></div><button type="button" id="hosted-update-start">Update and restart</button><p id="hosted-update-status" role="status"></p></section>
             <section class="settings-row" id="llm-settings"><div><h2>AI endpoints</h2><p>Connect a local model such as Ollama or an online provider that offers an OpenAI-compatible API. Details are stored in this browser only, not in the library, and nothing is sent until you start an AI-assisted task.</p><ul id="llm-endpoint-list" class="item-list" aria-label="AI endpoints"></ul><p id="llm-empty" class="muted">No endpoints yet.</p></div><button type="button" id="add-llm-endpoint">Add endpoint</button></section>
-            <section class="settings-row"><div><h2>About Peep</h2><p>Peep is an independent project. It is not affiliated with, endorsed by or sponsored by the International Baccalaureate Organization or Cambridge University Press &amp; Assessment. International Baccalaureate, IB, IB Diploma Programme and Cambridge are trademarks of their respective owners and are used only to identify the source of examination papers. <a href="./alpha-notices.html">Source and licences</a></p></div></section>
+            <section class="settings-row"><div><h2>About Peep</h2><p><strong>PEEP</strong>: Pedantic Exam Examining PEEP. The name is a recursive acronym.</p><p>Peep is an independent project. It is not affiliated with, endorsed by or sponsored by the International Baccalaureate Organization or Cambridge University Press &amp; Assessment. International Baccalaureate, IB, IB Diploma Programme and Cambridge are trademarks of their respective owners and are used only to identify the source of examination papers. <a href="./alpha-notices.html">Source and licences</a></p></div></section>
             <section class="settings-row"><div><h2>Developer mode</h2><p>Expose the interactive extraction debugger, correction drafts, verbose diagnostic exports and routing overrides. Changing this reloads Peep; finish imports and download correction drafts first.</p></div><label><input type="checkbox" id="developer-mode"> Enable developer mode</label></section>
             <section class="settings-row" id="developer-routing" hidden><div><h2>Developer routing</h2><p>Applies to new import reviews. Automatic routing uses the paper cover.</p></div><label>Router path<select id="router-path"><option value="auto">Automatic</option><option value="cambridge/mcq">Cambridge multiple choice</option><option value="cambridge/written">Cambridge written</option></select></label></section>
           </div>

@@ -196,7 +196,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if (!bank?.handle) return;
     try {
       const body = action === "priority" ? { action, priority:value } : action === "confirm" ? { action, recordings:value } : { action, paused:value };
-      const options = action ? { method:"POST", body:JSON.stringify(body) } : {};
+      // A status poll left unanswered (a connection lost while the computer
+      // slept) must fail, so the next one can succeed.
+      const options = action ? { method:"POST", body:JSON.stringify(body) } : { signal:AbortSignal.timeout(20000) };
       const state = await (await request("jobs",bank.handle.path,options)).json();
       if (sequence !== generation) return;
       if (state.inactive) state.error = "Hosted is not watching this library. Pause any other library, then refresh the import folder.";
@@ -1713,7 +1715,16 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     watch() {
       if (hostedViewer) {
         void remote("watch");
-        poll = setInterval(() => void remote(), 3000);
+        // A tick long overdue means the computer slept (a hidden tab's timers
+        // still run every minute). A library refresh cut off by the sleep may
+        // never settle: stop waiting for it, so this poll catches up at once.
+        let last = Date.now();
+        poll = setInterval(() => {
+          const now = Date.now();
+          if (now - last > 90000) { refreshing = false; lastRefresh = -Infinity; }
+          last = now;
+          void remote();
+        }, 3000);
         return;
       }
       scheduleCheck(0);

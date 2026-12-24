@@ -2,6 +2,7 @@
 import { createExamMaker } from "./exam-maker.js";
 import { createSourceDiscovery } from "./source-discovery.js";
 import { examParts, partPathName, partSelection } from "./exam-parts.js";
+import { measureSpace } from "./exam-space.js";
 import { renderScopePreview } from "./scope-preview.js";
 import { appendTextFlow } from "./text-flow.js?v=choice-columns";
 import { appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
@@ -15,11 +16,13 @@ import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQ
 import { singleRegion } from "./spatial.js";
 import { chartObject, chartObjects, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
 import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
+import { enlivenFlowGraph, liveFlowGraphObject } from "./native/live-flow-graph.js";
 import { nativeRejected, nativeTypeTags, nativeVerdictPhrase } from "./native/type-tag.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, applyNativeVerdicts, mergeCorrections } from "./human-hints.js";
 ﻿import { createQuestionExplorer, initialPage } from "./question-explorer.js";
 import { linkStudyAids } from "./question-filters.js";
+import { chooseLanguage, chooseVariant, languageOf, listVersions, placementsOf, translationsOf, variantName, variantsOf } from "./paper-versions.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal, importEntries } from "./peep-folders.js";
 import { activity } from "./activity.js";
@@ -36,7 +39,7 @@ import { busy, tick } from "./busy.js";
 import { trayAdd, trayRemove } from "./tray.js";
 import { createReportView } from "./report-view.js";
 import { createThresholdView } from "./threshold-view.js";
-import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel } from "./ui.js";
+import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, languageName, paperKey, paperLabel } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const hosted = document.documentElement.classList.contains("hosted");
@@ -50,6 +53,8 @@ let saved;
 let catalogue;
 let documents = [];
 let questions = [];
+// The questions the list shows: each once, whatever languages it is held in.
+let listed = [];
 let selected;
 let questionDetail;
 let focusedPart = "";
@@ -200,6 +205,7 @@ function rebuildBank() {
       ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper, entry.title)].filter(Boolean).join(" "))]
       .join(" ").toLocaleLowerCase();
   }
+  listed = saved.window ? questions : listVersions(questions);
   if (!saved.window) {
     linkStudyAids(questions, documents);
     exam.load(questions);
@@ -213,7 +219,7 @@ function rebuildBank() {
     : "This library is open for browsing. Open it with direct folder access to import questions.";
   $("question-workbench").hidden = $("layout-menu").hidden = !total;
   if (saved.window) explorer.loadPage(saved.window);
-  else explorer.load(questions);
+  else explorer.load(listed);
   if (!loaded && !total) $("question-count").textContent = "";
   if (!saved.window && !$("sources").hidden) renderSources();
   if (shownWorkspace === "reports" || shownWorkspace === "thresholds") renderSeriesView(shownWorkspace);
@@ -947,9 +953,10 @@ function humanSummary(chosen, hints) {
 // although stored partial (drawableChart in native/chart.js). A partial chart
 // too incomplete to draw keeps its picture and note.
 // Live (D11 level 3) is Native with each chart built as a working chart
-// (native/live-chart.js, Observable Plot, loaded when first needed); every
-// other figure and table is shown as in Native. It is offered only on a
-// question with a chart Live can build.
+// (native/live-chart.js, Observable Plot, loaded when first needed) and each
+// complete flow graph's arrows made selectable (native/live-flow-graph.js);
+// every other figure and table is shown as in Native. It is offered only on a
+// question with a chart or flow graph Live can build.
 const VIEW_KEY = "peep.questionView";
 let nativeView = "paper";
 try { const stored = localStorage.getItem(VIEW_KEY); if (["native", "live"].includes(stored)) nativeView = stored; } catch {}
@@ -1047,6 +1054,10 @@ function appendNativeFlowGraph(block, parent, context, sequence) {
     drawing.classList.add("native-flow-drawing");
   }
   if (artwork) nativeRedraws.push(() => artwork.setAttribute("href", flowGraphPicture(object, block.regions[0].box)));
+  if (nativeView === "live" && liveFlowGraphObject(block)) enlivenFlowGraph(parent.lastElementChild, object, block.regions[0].box, id => {
+    const label = context.blocks.get(id);
+    return label?.printed ?? (label?.runs ?? []).map(run => run.text ?? run.latex ?? "").join("");
+  });
   return true;
 }
 const hasViews = block => Boolean(block.table || block.asset || chartObject(block) || flowGraphObject(block) ||
@@ -1134,20 +1145,21 @@ $("print-partial-paper").onclick = () => { $("print-partial-dialog").close(); se
 // with the drawing Native would show (Live replaces that drawing).
 const liveChart = block => chartObjects(block).some(object => object.value?.kind !== "number_line" && !object.value?.measurable &&
   (drawableChart(object) || readSomething(object)));
-function hasLiveChart(parts) {
-  return (parts ?? []).some(part => (part.blocks ?? []).some(liveChart) ||
-    (part.choices ?? []).some(choice => (choice.blocks ?? []).some(liveChart)) || hasLiveChart(part.parts));
+const liveFigure = block => liveChart(block) || Boolean(liveFlowGraphObject(block));
+function hasLiveFigure(parts) {
+  return (parts ?? []).some(part => (part.blocks ?? []).some(liveFigure) ||
+    (part.choices ?? []).some(choice => (choice.blocks ?? []).some(liveFigure)) || hasLiveFigure(part.parts));
 }
 function renderViewSwitch(detail) {
   const bar = $("question-view");
   bar.hidden = !hasPaperAndNative(detail.parts);
-  const live = hasLiveChart(detail.parts);
+  const live = hasLiveFigure(detail.parts);
   const views = [["paper", "Paper"], ["native", "Native"], ...(live ? [["live", "Live"]] : [])];
   bar.replaceChildren(...views.map(([value, name]) => {
     const choice = button(name, () => setNativeView(value));
-    // Without a chart to build, Live shows as Native.
+    // Without a chart or flow graph to build, Live shows as Native.
     choice.setAttribute("aria-pressed", String(nativeView === value || (value === "native" && nativeView === "live" && !live)));
-    if (value === "live") choice.title = "Charts as working charts: hover or use the arrow keys to read values; other figures as in Native.";
+    if (value === "live") choice.title = "Charts as working charts: hover or use the arrow keys to read values. Flowcharts and food webs: select a box or name to follow its arrows. Other figures as in Native.";
     return choice;
   }));
   // The sheet changes only Native drawings, so it is offered in Native and Live.
@@ -1792,6 +1804,33 @@ async function preview(question) {
   }
 }
 
+// The other versions of the shown question's paper: its translations, and an IB
+// paper's regions, time zones, options or booklets. A list appears only for a choice.
+function renderPaperVersions(question) {
+  const picker = (id, options, change) => {
+    const select = $(id);
+    select.hidden = options.length < 2;
+    select.replaceChildren(...options.map(({ name, current }, index) => new Option(name, index, current, current)));
+    select.onchange = () => change(options[Number(select.value)]);
+  };
+  const indexed = !saved?.window;
+  picker("question-language", indexed ? translationsOf(question).map((other) => ({ other, name: languageName(languageOf(other)), current: other.key === question.key })) : [],
+    ({ other }) => {
+      chooseLanguage(languageOf(other));
+      // Preview it first: the list then keeps the selection while it changes language.
+      explorer.inspect(other);
+      listed = listVersions(questions);
+      explorer.load(listed);
+    });
+  picker("question-variant", indexed ? variantsOf(question, listed).map(({ paper, question: other }) => ({ paper, other, name: variantName(paper),
+    current: paper[5] === placementsOf(question)[0].paper[5] })) : [],
+    ({ paper, other }) => {
+      chooseVariant(paper);
+      explorer.openVersion(other);
+      explorer.load(listed);
+    });
+}
+
 async function renderPreview(question) {
   scopeWork?.abort();
   $("scope-preview").replaceChildren();
@@ -1805,6 +1844,7 @@ async function renderPreview(question) {
   selected = question.key;
   $("question-title").textContent = `Question ${question.label}`;
   $("question-paper").textContent = question.entries.map(({ paper, title }) => paperLabel(paper, title)).join(" / ") || question.name;
+  renderPaperVersions(question);
   $("question-meta").textContent = [
     question.entries[0]?.title, question.reviewState === "draft" ? "Draft" : question.reviewState === "approved" ? "Approved" : "",
     question.runState === "needs_review" ? "Extraction needs review" : "",
@@ -1862,7 +1902,11 @@ async function renderPreview(question) {
     if (sequence !== renderSequence || bank !== saved) return;
     humanNotes = placed;
     if (hints) content.append(humanSummary(chosen, hints));
-    questionDetail = { question, detail, chosen, versions, hints };
+    // A translation without linked answers shows those of the English question.
+    const english = detail.answers?.length || !languageOf(question) ? null : translationsOf(question).find((other) => !languageOf(other));
+    const borrowed = english?.revision == null ? null : (await bank.readQuestion(english.revision).catch(() => null))?.answers;
+    if (sequence !== renderSequence || bank !== saved) return;
+    questionDetail = { question, detail, chosen, versions, hints, borrowed };
     renderViewSwitch(detail);
     const shown = chosen?.revision ?? question.revision;
     $("question-check").hidden = !(bank.dbHandle && Number.isInteger(savedQuestionId(question)) &&
@@ -1917,6 +1961,8 @@ async function renderExamItem(item, target, scheme, signal) {
   const chosen = versions.find(version => version.kind === item.reading) ?? versions[0];
   const { detail } = await readReading(bank, question, chosen);
   if (signal.aborted) return;
+  // Before the unselected parts go: their positions bound the answer spaces.
+  measureSpace(detail.parts);
   detail.parts = examParts(detail.parts, item.paths);
   if (item.paths.length) detail.answers = (detail.answers ?? []).filter(answer =>
     item.paths.some(path => answer.part === path || answer.part?.startsWith(path + "/")));
@@ -1940,6 +1986,12 @@ async function renderExamItem(item, target, scheme, signal) {
     signal.addEventListener("abort", () => URL.revokeObjectURL(url), { once: true });
     return url;
   }, null, context);
+  (function mark(parts, trail) {
+    for (const [index, part] of parts.entries()) {
+      if (part.space) content.querySelector(`[data-part-key="${trail}/${index}"]`).dataset.space = JSON.stringify(part.space);
+      mark(part.parts, `${trail}/${index}`);
+    }
+  })(detail.parts, "");
   groupCodeParagraphs(content);
   setPreviewFont(content, previewFontSelection);
 }
@@ -2068,9 +2120,18 @@ function renderMaterial(kind) {
     }
     return;
   }
-  const schemes = documents.filter((source) => source.kind === "mark_scheme" && associated(source));
-  appendAnswers(detail, panel);
-  if (!detail.answers?.length) {
+  let schemes = documents.filter((source) => source.kind === "mark_scheme" && associated(source));
+  const originals = languageOf(question) ? placementsOf(question).map(({ paper }) => paperKey(paper.slice(0, 6))) : [];
+  const borrowed = questionDetail.borrowed ?? [];
+  if (originals.length && (borrowed.length || !schemes.length)) {
+    const english = documents.filter((source) => source.kind === "mark_scheme" && source.papers.some((key) => originals.includes(key)));
+    if (borrowed.length || english.length) {
+      panel.append(element("p", `This is the English mark scheme. The library has no ${languageName(question.entries[0].paper[6])} ${schemes.length ? "answers linked to this question" : "mark scheme for this paper"}.`, "borrowed-scheme"));
+      schemes = [...schemes, ...english];
+    }
+  }
+  appendAnswers(detail.answers?.length ? detail : { answers: borrowed }, panel);
+  if (!detail.answers?.length && !borrowed.length) {
     const message = schemes.some((source) => source.state === "failed") ? "Mark scheme extraction failed."
       : schemes.some((source) => ["succeeded", "needs_review"].includes(source.state)) ? "No extracted answer is linked to this question."
       : schemes.length ? "A source is available. Its answers have yet to be extracted for this question."

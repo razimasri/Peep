@@ -388,6 +388,8 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .question-title-control { min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; }
 .question-title-control:hover:not(:disabled) { background: transparent; border: 0; text-decoration: underline; text-underline-offset: .16em; }
 #question-paper { margin: 0; font-size: .86rem; }
+.paper-version { max-width: 100%; font-size: .8rem; padding: .1rem .5rem; border-radius: 999px; }
+.borrowed-scheme { margin: 0 0 .7rem; padding: .4rem .6rem; border-left: 3px solid var(--orange); background: var(--accent-wash); font-size: .86rem; }
 #question-parts { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: 0; }
 .part-control-group {
   display: inline-flex;

@@ -3918,8 +3918,11 @@ Only explicit human review approves a snapshot.
   could hold one region per session and language. Each region is now a variant
   ("EU", "EU TZ1"); 192 files change key and 40 markschemes that were held verify,
   all with their paper. A copy saved under the shared key would keep it and lose
-  its markscheme: none existed on 23 December 2026. November 2017 keeps the
-  shared key (seven files).
+  its markscheme: none existed on 23 December 2026. November 2017 is
+  told apart too since `ib_metadata` 18 (seven papers, four English markschemes;
+  its Spanish markscheme stays held). Its German Europe paper is held in
+  browsers only: PDF.js reads the cover's date letter by letter
+  ("1 3 . n o v ember 2 0 1 7"), so session and year are missing.
 - **Not verified:** publication, the PDF.js provider, the text of every page.
 
 ### Compound, signed and Ohm-sign units; orbitals and species read as quantities
@@ -6110,6 +6113,327 @@ Only explicit human review approves a snapshot.
 - **Remaining:** where the script has no base the fraction is written in
   Unicode, ¹⁄₂. The limits of that integral stay apart from it.
 
+### Script split across source lines: "is such that $u$" / "$1$ = 1 and $u_{n}$" / "1 ="
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 40 → 41)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `rowOf`, `inlineRows`)
+- **Source:** Cambridge 9231 s20 Paper 13 Q2, PDF page 3: "The sequence u₁,
+  u₂, u₃, … is such that u₁ = 1 and u_{n+1} = 2uₙ + 1 for n ⩾ 1."
+- **Symptoms and causes:** the row came out as "… is such that $u$" /
+  "$1$ = 1 and $u_{n}$" / "1 =" / "2$u_{n}$ +1 for $n$ ⩾ 1." / "+". The
+  source lines start with the script of the base at the end of the line
+  before (the 1 of u₁; the 1 of n + 1), and the n, + and 1 of n + 1 are
+  three runs in three fonts. A row's baseline was the origin of its first
+  full-size span, here " = ", whose leading space sits on the script's
+  baseline, so those lines were not on the row and its runs were not
+  joined.
+- **Rules:**
+  - A row's baseline is that of a full-size span that begins with ink; when
+    every one begins with a space, that of the first full-size glyph.
+  - A script run (0.12–0.9 em off the baseline) right after a formula that
+    ends in a script on the same side continues that script: u_{n} with +
+    and 1 is u_{n+1}.
+  - The script glyphs that begin a block on the row, against the run
+    before it, continue such a script; letters among them are a span on the
+    base before (u_{1}); digits and signs alone are written in Unicode.
+- **Checked:** whole night corpus against out/sf-2 (written_notation 40,
+  on main 7b9a220; run un-1): 9231 s20 Paper 13 Q2 reads "The sequence
+  $u_{1}$, $u_{2}$, $u_{3}$, … is such that $u_{1}$ = 1 and $u_{n+1}$ =
+  2$u_{n}$ +1 for $n$ ⩾ 1."; 9709 s25 Paper 12 Q8(a), PDF page 16,
+  "Express x² + 4x + 2 in the form (x + a)² + b" (was "Express $x$" / "2 +"
+  / "4x + 2 …"); 9231 s22 Paper 13, PDF page 10, "$\mathrm{A}^{n}$ = (" (was
+  "A" / "n = ("). Rows still wrong but now joined in order: 0606 s18 Paper
+  11 Q6(b), PDF page 8, "5)2 - 4 $\log_{a}$5 + 3 = 0"; 9231 s20 Paper 13
+  Q1, PDF page 2, "β⁻¹, γ- ." (the 1 of γ⁻¹ is drawn before its sign) and
+  Q9(c), PDF page 15, "position vector 55 i - 5j +" (its fractions 55/27
+  and 22/27 are not read). Each changed row was checked against its
+  rendered page. Held-out set against out/hsf-2 (run hun-1): no change.
+  Letters and digits are the same before and after; golden 627/627.
+- **Remaining:** u_{2n} in Q2(b), PDF page 3: the 2 is drawn after the n, in
+  another source line, and a group of several source lines holding a
+  formula is not put in glyph order, so it stays "Deduce that $u$ n" / "₂ is
+  divisible by …". The + 1 after 2u_{n} has no space before the 1 (the
+  sign's box reaches the digit).
+
+### Text left after a label takes the label's glyph box: "(" / "2 × $10^{n}$) + (2"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_layout 63 → 64)
+- **Category and first failing stage:** written layout (written-layout.js
+  `glyphFragment`)
+- **Source:** Cambridge 0607 w23 Paper 41 Q6(c)(ii), PDF page 10 (held
+  out): "(ii) (2 × 10ⁿ) + (2 × 10ⁿ⁻²)".
+- **Symptoms and causes:** the label and the first bracket are one source
+  line, "(ii) (". Once the label is cut, the "(" left is found in the
+  line's glyphs by its first occurrence, the label's own "(", so its block
+  lay 26 pt left of the "2" after it and the row was not joined there.
+- **Rules:** text that ends its line takes the glyphs at the line's end;
+  otherwise the first occurrence, as before.
+- **Checked:** whole night corpus against out/un-1 (written_notation 41,
+  ed1e3c5; run gf-1): no change. Held-out set against out/hun-1 (run
+  hgf-1): 0607 w23 Paper 41 Q6(c)(ii) "(2" joins; in 9709 s13 Paper 33
+  Q4(ii), PDF page 2, a "(" of an integrand's denominator, a display not
+  read, moves to the glyph after the large bracket and so to another place
+  in that display's pieces (neutral, rendered). Golden 627/627.
+- **Remaining:** the × of that row is set at 9.5 pt and keeps it apart (next
+  entry's work).
+
+### Operator sign set smaller left out of its row: "(4.5" / "×" / "$10^{85}$)"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 42 → 43)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`)
+- **Source:** the Remaining of "Decimal point drawn before its digit read
+  ".9 78"". Cambridge 0607 w23 Paper 41 Q6(c), PDF page 10, and 0580 w24
+  Paper 32 Q2(f), PDF page 5 (held out); 0580 s25 Paper 22 Q11(b), PDF page
+  8; 0580 s16 Paper 22 Q14, PDF page 4.
+- **Symptoms and causes:** the × of standard form is a 9.5 pt glyph in
+  11.5 pt text (0.83 of the size), on the row's baseline. Joining a row's
+  runs takes runs of 0.85 of the size or more, or scripts off the baseline,
+  so the × was neither and each piece stayed a block: "(4.5" / "×" /
+  "$10^{85}$)" / "×" / "(3" / ….
+- **Rules:** an operator sign (× ÷ · ± ∓ + − = < > ≤ ≥) alone in its run,
+  at 0.55–0.85 of the size of a run beside it (within 1 em) and on that
+  run's baseline (within 0.05 em), counts as a run of that size.
+- **Checked:** whole night corpus against out/gf-1 (written_layout 64; run
+  xs-1): 0580 s25 Paper 22 "(3.8 × $10^{22}$) + (3.8 × $10^{23}$)." and
+  0580 s16 Paper 22 "work out 2 $\frac{5}{8}$ × $\frac{3}{7}$.". Held-out
+  set against out/hgf-1 (run hxs-1): 0607 w23 Paper 41 "(4.5 × $10^{85}$)
+  × (3 × $10^{36}$)" and "(2 × $10^{n}$) + (2 × $10^{n-2}$)"; 0580 w24
+  Paper 32 "9.78 × $10^{8}$", "2.04 × $10^{9}$" and "Calculate    1.732 ×
+  $10^{3}$ ÷ 5.73 × $10^{-}$ .". Each was checked against its rendered page;
+  letters and digits are the same before and after; golden 627/627.
+- **Remaining:** the 1 of 10⁻¹ there is drawn before its sign and stays
+  apart (next entry).
+
+### Digit of a script drawn before its sign left apart: "ms⁻" / "1", "f⁻" / "1"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 43 → 44)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inkPlaces`, `inlineRows`)
+- **Source:** the Remaining of "Degree sign in a line of its own beside
+  "C"" and of "Operator sign set smaller left out of its row". Cambridge
+  9709 s24 Paper 42, PDF pages 2, 3, 5 and 8 (v m s⁻¹, 16 m s⁻¹, 24 m s⁻¹);
+  0606 s25 Paper 12 Q9, PDF page 11, "f⁻¹ exists"; 0580 w24 Paper 42 Q9,
+  PDF page 17, f⁻¹(x).
+- **Symptoms and causes:** the equation editor draws the 1 of ⁻¹ before its
+  sign. MuPDF keeps the sign in the line of the text after it, written
+  "⁻", and gives the 1 a line of its own inside that line's box, on the
+  space after the sign. Joining a row's runs takes scripts only in the gaps
+  between runs, and letters only (not digits) on a run's spaces, so the 1
+  stayed apart: "16 ms⁻ while" / "1"; "and that f⁻ exists." / "1". Where the
+  sign's line also held a part label ("(iii) f⁻ (x)."), the line's glyphs
+  did not match the block's text at all.
+- **Rules:**
+  - A smaller run of digits and signs, 0.12–0.9 em off the baseline, lying
+    on the place right after a Unicode script character of a run on its
+    side and baseline, continues that script there in Unicode (ms⁻¹, f⁻¹);
+    a formula ending in that script takes it into its script ($10^{-1}$).
+  - The space it lies on stays when a word gap remains after it (0.15 em or
+    more), and goes when it only held the digit ("f⁻¹(x)", "$10^{-1}$.").
+  - A block's glyphs are matched to its text from the end when its line
+    holds more glyphs than the text (a label cut from the line's start).
+- **Checked:** whole night corpus against out/xs-1 (the operator rule;
+  run ct-1): 9709 s24 Paper 42 "16 ms⁻¹", "24 ms⁻¹", "ms⁻¹." and "…has
+  velocity $v$ ms⁻¹, where v = 44t - 6t² - 36." (one paragraph again, so
+  the golden line ending "has velocity" changes with it); 0606 s25 Paper
+  12 "f⁻¹ exists"; 9231 s25 Paper 24 Q7(a), PDF page 12, "A⁶ = PDP⁻¹."; 0580 w24
+  Paper 42 "f⁻¹(x)." and "f⁻¹(x) =" (the x is now plain: inline variables
+  take ¹( as a sibling term); 9231 s24 Paper 23, PDF page 11, "z² ≠ z⁻²."
+  in an unread display. Through the label match: 0580 s21 Paper 41 Q6,
+  PDF page 9, "Find n(B ∪ S ∪ C)′."; 0580 s25 Paper 22 Q21(b)(i), PDF page 17,
+  "Differentiate 3x - x³."; 0606 s18 Paper 11 Q6(a), PDF page 8, "Write
+  (log₂p)(log₃2) + log₃q"; 9231 s24 Paper 23 Q8(d), PDF page 18, "Find a
+  matrix P … such that $\mathrm{A}^{n}$ = PDP⁻ , where …" joined (its ¹ is
+  missing before and after); 0606 s18 Paper 11 Q6(b) "(log5)2 - 4 …" in
+  order but still without its a and ². Held-out set against out/hxs-1 (run
+  hct-1): 0580 w24 Paper 32 "5.73 × $10^{-1}$."; 0606 w17 Paper 23, PDF page
+  8, "g⁻¹($x$) = g($x$).". Every changed row was checked against its
+  rendered page; letters and digits are the same before and after.
+- **Remaining:** 9709 s24 Paper 42 Q4, PDF page 5: the italic v of "v m
+  s⁻¹" is drawn inside the line's span and makes it a group of two source
+  lines with a formula, which is not put in glyph order, so that row keeps
+  "is ms⁻" / "$v$" / "1" (fixed: "Interleaved source lines holding a
+  formula left out of glyph order"). A number before such a unit is not
+  joined into its \pu quantity (16 ms⁻¹ stays text; fixed: "Quantity
+  completed by joining a row left as text").
+
+### Interleaved source lines holding a formula left out of glyph order: "Deduce that $u$ n" / "₂ is divisible by $u_{n}$"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 45 → 46)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `glyphOrder`, `inlineRows`, `inlineRowOrder`)
+- **Source:** the Remaining of "Digit of a script drawn before its sign
+  left apart". Cambridge 9231 s20 Paper 13 Q2(b), PDF page 3, "Deduce that
+  u₂ₙ is divisible by uₙ for n ⩾ 1."; 9709 s24 Paper 42 Q4, PDF page 5, "When
+  the speed of the car is v m s⁻¹".
+- **Symptoms and causes:** the equation editor draws a glyph inside the
+  span of the text after it: the 2 of u₂ₙ after its n, the italic v before
+  "ms" but after it in the stream. MuPDF gives the moved glyphs a line of
+  their own, or puts them at the start of the next line, so two source
+  lines overlap on one row. Such a group was put in glyph order only when
+  neither line held a formula and no script glyph changed places, so the
+  rows stayed apart: "Deduce that $u$ n" / "₂ is divisible by $u_{n}$ for
+  $n$" / "⩾ 1."; "1" / "$v$" / "A car has mass $\pu{1400 kg}$. When the
+  speed of the car is ms⁻ the …". Where a script's span began with a space,
+  its origin was the space's on the baseline, so the script digits were
+  written plain (0606 w17 Paper 23, "$v$ ms 1" / "- , $t$ s after").
+- **Rules:**
+  - Interleaved source lines of a row are set in glyph order with the
+    spans of each line; a row of only such lines is joined.
+  - Across interleaved lines a script glyph also changes places, unless it
+    changes places with a script on another level (stacked scripts keep
+    their order).
+  - Script glyphs that the order brings right after an italic letter, from
+    another line or out of their order, are that letter's script (u_{2n},
+    S_{-1}); spans inside it give way.
+  - A script digit or sign written plain in such a row is written in
+    Unicode on its side, unless another small glyph is drawn over or under
+    it within 1.2 em (55 over 27 of a case fraction).
+  - Digits continuing a script (the 1 of ⁻¹ drawn before its sign) go into
+    their place in such a row too.
+- **Checked:** whole night corpus against out/int-56 (main 767dd2f; run
+  go-3): 9231 s20 Paper 13 Q2(b) "Deduce that $u_{2n}$ is divisible by
+  $u_{n}$ for $n\geqslant 1$."; 9231 w23 Paper 12 Q4(c), PDF page 7, "Find
+  the values of $S_{-1}$ and $S_{-2}$." (was "$S$ 1" / "₋ and $S$ 2" / "₋
+  ."); 9709 s24 Paper 42 Q4, PDF page 5, "When the speed of the car is $v$ m
+  s⁻¹ the magnitude …" and Q6, PDF page 8, "with a speed of $v$ $\pu{m
+  s-1}$." (its v was a block of its own, which split the paragraph);
+  0606 w23 Paper 22 Q7(a), PDF page 9, "Find expressions for the velocity, $v$
+  $\pu{m s-1}$, and …". Held-out set against out/held-int56 (run hgo-3):
+  0606 w17 Paper 23 Q7, PDF page 9, "Its velocity, $v$ ms⁻¹, $t$ s after
+  passing through $O$, …". Every changed row was checked against its
+  rendered page; letters and digits are the same before and after, and
+  golden is 627/627.
+- **Remaining:** the a of the first log_a and the ² of (log_a 5)² in 0606
+  s18 Paper 11 Q6(b), PDF page 8, are still lost (fixed: "Script after
+  interleaved lines, and script digits written plain, lost").
+
+### Script after interleaved lines, and script digits written plain, lost: "(log5)2 - 4 $\log_{a}$5", "γ- ."
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 47 → 48)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`, `glyphOrder`)
+- **Source:** the Remaining of "Interleaved source lines holding a formula
+  left out of glyph order". Cambridge 0606 s18 Paper 11 Q6(b), PDF page 8,
+  "Given that (log_a 5)² − 4 log_a 5 + 3 = 0"; 9231 s20 Paper 13 Q1(a)–(c),
+  PDF page 2, "α⁻¹, β⁻¹, γ⁻¹".
+- **Symptoms and causes:** the "(" of (log_a 5)² is a line of its own in
+  the gap before "log", so "Given that log" and "(" are interleaved lines.
+  A letter script needs a base before it, and such lines gave none, so the
+  a stayed a block of its own: "Given that (log5)2 - 4 $\log_{a}$5 + 3 =
+  0," / "a". The ² is in the line ")2 -", whose last span begins with a
+  space set at the script's height: the scripts stage measures a script
+  from its span's origin, so the 2 and the "-" of γ⁻¹ had no shift and
+  stayed plain, and the 1 drawn before that sign was not taken in ("γ- ."
+  / "1"). In 0607 s24 Paper 42 Q9(b)(ii), PDF page 17, the sign of j⁻¹
+  is a line of its own over the space before the 1 ("Find j 1(x)." / "-").
+- **Rules:**
+  - The base of a letter script after interleaved lines is the last glyph
+    of their glyph order: an italic letter, or an upright function name
+    (log, sin). The script is set in that order, as that base's script.
+  - A digit or sign set as a script (smaller, 0.12–0.9 em off the row's
+    baseline, measured on its glyph) right after a full-size glyph of a
+    run, but written plain, is written in Unicode on its side. This does not
+    apply when another small glyph is drawn over or under it within 1.2 em
+    (a case fraction's digits).
+  - A sign alone on the space right before a Unicode script on its side,
+    touching it, leads that script (j⁻¹).
+  - No word space goes between a Unicode script and the bracket after it
+    in a short run (f²(−3), j⁻¹(x)), as after a digit.
+- **Checked:** whole night corpus against out/int-59 (main 84c68b0 with
+  the interleaved-lines fix; run gs-2): 0606 s18 Paper 11 Q6(b) "Given
+  that ($\log_{a}$ 5)² - 4 $\log_{a}$5 + 3 = 0,"; 9231 s20 Paper 13 Q1
+  "whose roots are α⁻¹, β⁻¹, γ⁻¹." and "Find the value of
+  $\alpha^{-2}+\beta^{-2}+\gamma^{-2}$." (and ⁻³); 0607 s24 Paper 42 Q9(b)(ii)
+  "Find j⁻¹($x$)." and "j⁻¹($x$) ="; 9709 s14 Paper 11 Q10(ii), (iii), PDF page 4,
+  "f −¹" now "f ⁻¹". Held-out set against out/held-int59 (run hgs-2):
+  0606 w17 Paper 23 Q6(i), PDF page 8, "f ²(-3)."; 9231 w12 Paper 12 Q11(ii),
+  PDF page 4, the display "α²(β³ + γ³ + δ³) + …" is now one formula (its γ³
+  and δ³ were "γ 3"); 9231 w21 Paper 43 Q2(c), (d), PDF page 5, "E($X$
+  ²)", "Var($X$ ²)". Every changed row was checked against its rendered
+  page; letters and digits are the same before and after (Greek letters
+  now written in LaTeX inside formulas), and golden is 627/627.
+- **Remaining:** a space stays between a base and a script that had its
+  span's space ("f ⁻¹", "$X$ ²"; fixed: "Space of a script's span left
+  before it"). The 1.15 pt gap after the first log_a is just over the 0.1
+  em word gap ("$\log_{a}$ 5").
+
+### Space of a script's span left before it: "f ⁻¹", "E($X$ ²)"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 52 → 53)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`)
+- **Source:** the Remaining of "Script after interleaved lines, and script
+  digits written plain, lost". Cambridge 9709 s14 Paper 11 Q10(ii), (iii),
+  PDF page 4, "y = f⁻¹(x)", "the function f⁻¹"; 9231 w21 Paper 43 Q2(c),
+  (d), PDF page 5, "E(X²)", "Var(X²)".
+- **Symptoms and causes:** the span of such a script begins with a space,
+  set at the script's size or as a kern of under 0.15 em, which the script
+  digits written plain kept as a word gap once they were written in
+  Unicode: "f ⁻¹($x$)", "E($X$ ²)", "f ²(-3)".
+- **Rules:**
+  - Spaces between a full-size glyph and a script digit or sign written in
+    Unicode there are removed when every one is set at the script's size
+    (smaller than 0.85 of the row's), or when the script starts within
+    0.15 em of that glyph. Spans after them move with the text.
+- **Checked:** whole night corpus against out/qu-2 (run sp-1): 9709 s14
+  Paper 11 "the graph of $y$ = f⁻¹($x$)." and "the function f⁻¹,".
+  Held-out set against out/hqu-2 (run hsp-1): 0606 w17 Paper 23 Q6(i)
+  "f²(-3)."; 9231 w21 Paper 43 "Find E($X^{2}$)." and "Var($X^{2}$)." (the
+  variable now takes its script). Every changed row was checked against
+  its rendered page; letters and digits are the same before and after, and
+  golden is as for qu-2.
+
+### Quantity completed by joining a row left as text: "speed of 24 ms⁻¹"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 51 → 52)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`, `inlineRowOrder`)
+- **Source:** the Remaining of "Digit of a script drawn before its sign
+  left apart". Cambridge 9709 s24 Paper 42 Q1, PDF page 2, "from 8 m s⁻¹ to
+  16 m s⁻¹"; Q4(a), PDF page 5, "a constant speed of 24 m s⁻¹".
+- **Symptoms and causes:** quantities are read (quantities.js, through
+  inline-math.js `inlineQuantities`) on each block before the runs of a
+  row are joined. Where the number and its unit are runs of their own
+  ("24" / "ms⁻ up a hill"), or the unit is completed only by a script
+  drawn apart (the 1 of ⁻¹), the quantity is not there to read, so it
+  stayed text after the join: "speed of 24 ms⁻¹", "to 16 ms⁻¹ while",
+  "velocity $v$ ms⁻¹,", "working at 54 kW".
+- **Rules:**
+  - A row joined from several runs is read for quantities again once its
+    text is in order, with the rules of quantities.js and outside its spans:
+    a number with its unit is one \pu quantity, and so is a unit alone with
+    a power.
+  - They are placed on the row's glyphs in x order, and only when its
+    characters outside spans are those glyphs one for one (past a label cut
+    from its start); otherwise the row gets none.
+  - A unit is upright: a quantity whose letters are italic is not one (the
+    m of "3m - 5n - 4m + 8n").
+  - A unit with no number is a compound of two symbols or more (m s⁻¹,
+    cm s⁻¹, kg m⁻³). One symbol alone, with or without a power, is a name
+    ("Find A⁻¹.", "the matrix A⁻¹ = (", "Find g⁻¹, stating its domain."
+    were read as \pu{A-1} and \pu{g-1} on an unseen set before this).
+- **Checked:** whole night corpus against out/int-61 (main 02eb5ea with the
+  script fix; run qu-2): 9709 s24 Paper 42 "from $\pu{8 m s-1}$ to $\pu{16
+  m s-1}$", "velocity $v$ $\pu{m s-1}$,", "speed of the car is $v$ $\pu{m
+  s-1}$", "a constant speed of $\pu{24 m s-1}$", "working at $\pu{54 kW}$",
+  "$\pu{m s-1}$." Held-out set against out/held-int61 (run hqu-2): 0606
+  w17 Paper 23 Q7 "Its velocity, $v$ $\pu{m s-1}$,". No physics paper of
+  either set changes (Cambridge 9702 and 0625, IB Physics). Every changed
+  row was checked against its rendered page; letters and digits are the
+  same before and after. Golden keeps all but the 9709 s24 Paper 42
+  "velocity $v$ ms⁻¹," line, which gains its \pu unit (and the two lines
+  main itself loses).
+
 ### Decimal point drawn before its digit read ".9 78"
 
 - **Status:** fixed, awaiting review (branch `night-glyphs4`, page_text
@@ -6273,7 +6597,8 @@ Only explicit human review approves a snapshot.
   placed ("(x) f = 2 ln(3x − 4)" before it reads f(x), 0606 s25 Paper 12,
   PDF page 10), the upright f stops the reading and f($x$) keeps its wrap.
   Expressions are left plain rather than built whole; that waits for the
-  maths rows.
+  maths rows (built in one source run since "Expressions in prose left as
+  plain text").
 
 ### Function names in stacked fraction parts written as letters
 
@@ -6622,6 +6947,1890 @@ Only explicit human review approves a snapshot.
 - **Remaining:** arrows drawn as paths over prose letters, and bars
   (overlines), are not handled here.
 
+### Expressions in prose left as plain text
+
+- **Status:** fixed, awaiting review (branch `night-vars2`)
+- **Category and first failing stage:** written notation (`inline-math.js`
+  `inlineExpressions`, after `inlineRowOrder` in `kernel.js`)
+- **Source:** night run 2026-12-23. Cambridge 9709 w22 Paper 12, PDF page 7
+  ("Hence solve the equation 4x² + 20x + 6 = 45."); 9709 s09 Paper 1, PDF
+  page 1 ("the line y = kx −4 intersects the curve y = x² −2x"); 0606 s18
+  Paper 11 ("8x - 4y - 5 = 0"); 9231 s16 Paper 11 ("x⁶ −21x⁴ + 35x² −7 =
+  0"); 0580 w24 Paper 42 ("3m - 5n - 4m + 8n").
+- **Symptoms and causes:** a lone italic letter is a variable, and since
+  "Terms of one expression wrapped one at a time" every term of an
+  expression is left plain. Nothing set the expression itself, so an
+  equation in a sentence was plain text while MathType rows beside it were
+  formulas.
+- **Rules:** on the stored text in its final order, a run is the longest
+  stretch of the block's symbols (italic letter runs and Greek letters of
+  its source lines, placed like the variables, and variables already set),
+  numbers, signs and relations, balanced brackets, Unicode scripts,
+  degrees, a letter before its bracket (f(x)), function names (sin, cot x
+  set tight as cotx) and a root over a number alone (√3). A word, a comma, a
+  full stop or a bracket left open ends it. It becomes one formula when it
+  holds a symbol and an operator after its first term, starts with a term,
+  a bracket, a function or (after punctuation) a sign, and ends with a term,
+  bracket or script. The join is not certain, and the run is left as it
+  was, when something it cannot read touches it: a built-up formula, a root
+  over more, a slash, a prime, a ratio's colon, a comma before a number, a
+  single upright letter (i, j, k), a word set tight against it (θfor,
+  gf(x)) except after its closing bracket, or a number set small as plain
+  text (the 9 of a stacked fraction; not the script digit of a span taken
+  in, the 1 of u_{n+1}). A span built up from a fraction or a root
+  (\frac, \sqrt, with only signs, relations, function names and Greek
+  letters besides) is a term of the run, kept as set, when a sign or
+  relation beside it or inside it joins it to the run ("$y=\frac{1}{3}x+1$",
+  "$5\frac{dx}{dt}=(20-x)(40-x)$", "$y = \frac{9}{4}x^{2}-12x+18$", 9709 w22
+  Paper 12); a √ over the digits after it inside the span becomes
+  \sqrt{…}, and one over more leaves the span unread. A minus or ± set tight
+  before a run leads it after a word too when an operator follows the
+  run's first term ("the vector $-a\mathbf{i}+2\mathbf{j}+4\mathbf{k}$",
+  9231 s18 Paper 12; "for $-\frac{1}{4}\pi<\theta<\frac{3}{4}\pi$", 9231
+  w12 Paper 12); a lone signed number after a word ("is −1.", "between -3
+  and 3") stays plain, and so does a sign after a word holding symbols
+  ("z² −2piz −q = 0", 9709 s21 Paper 31, whose run starts in z²). When
+  neither the stored text nor the carried text gives a symbol's place (a
+  row set in glyph order from interleaved source lines, whose letters have
+  no source neighbours left), a symbol whose letters stand alone as a symbol
+  at every such place on the block's source lines, and stand alone in the
+  stored text exactly as often, is a symbol at each of those places; a
+  letter also standing alone upright, or a symbol with differing LaTeX at
+  its places, is not placed this way. A symbol (or a span
+  of one symbol and its scripts) applied to a bracket set tight after it,
+  closing the run, is a function's value and needs no operator:
+  "$\mathrm{G}_{X}(t)$" (9231 w21 Paper 43 Q5), "$P_{n}(x)$" (9231 w24
+  Paper 13); a single letter before a bracket, with scripts between, may
+  head one when a symbol is inside ("$f^{-1}(x)$", 0580 w24 Paper 42 Q9),
+  and so may upright Var: "$\operatorname{Var}(W)$" (9709 s23 Paper 62),
+  "$\operatorname{Var}(X^{2})$" (9231 w21 Paper 43 Q2(d)); E(X) is a letter
+  before its bracket already ("$E(W)$").
+  Where the row order (written-math.js inlineRowOrder) moved characters
+  after inline variables ("x 3 - x³" stored as "3x - x³"), the block's
+  symbols are located on the text as the variables read it and carried to
+  the same occurrence of their letters ("Differentiate $3x-x^{3}$", 0580
+  s25 Paper 22 Q21(b)(i)); a letter whose count changed, or a symbol run
+  no longer side by side, is dropped. An item may also be found by the two
+  characters on one side of it (the x of "f⁻¹(x)", whose ¹ is a source line
+  of its own). A letter under a mean's bar (written-math.js meanBars)
+  keeps its LaTeX as a symbol of the run ("Σ(t − t̄)² = 876" is
+  $\Sigma(t-\bar{t})^{2}=876$), and a span of one symbol set as \bar{x} or
+  \mathbf{x} is taken in like any other ("$\bar{x}=6.246$"). Between two relations, terms side by
+  side across a space are two statements (y ⩽ 2x     3x + 4y ⩾ 12); two
+  numbers side by side across a space, or a number after a letter across
+  one (5y Y 60), end the run, except groups of three digits, which each keep
+  a thin space (1\,560\,000). A dash tight between
+  letters, a hyphen tight after a letter (I-123) or two letters joined by a
+  dash alone (the x – y plane) are not a formula. Scripts become ^{…}/_{…},
+  ° ^{\circ}, ≤ ≥ \le \ge, ⩽ ⩾ \leqslant \geqslant, function names
+  \sin and \operatorname{cosec}; spans of one symbol and its scripts
+  inside the run (variables, u_{r}, \mathrm{e}^{rx}) are taken into it
+  ("Let $u_{r}=\mathrm{e}^{rx}(\mathrm{e}^{2x}-2\mathrm{e}^{x}+1)$", 9231
+  s22 Paper 13 Q4). A Unicode script after such a span that already has
+  a script of its kind (printed e^{x²}, stored as $\mathrm{e}^{x}$²) is
+  not read, since whether it nests is not certain, so the run is left as it
+  was; a formula with two superscripts or two subscripts on one symbol, or
+  unbalanced braces, is never set. A drawn root whose overbar covers more
+  than letters and digits (radicals.js marks the characters under it) is
+  one term when what it covers reads as an expression (numbers, symbols,
+  signs between terms, balanced brackets, scripts on a term), and such a
+  root is maths by itself: "$\sqrt{1+x^{2}}$" (9231 s24 Paper 21 and 22
+  Q7(a), the denominator of a displayed integral, was "√1+x²"); an
+  upright word or a leading sign under it, or ink of another line under its
+  bar (the ² of √(x² + 16) set as a line of its own, 9231 w24 Paper 21 Q7),
+  leaves the root unread. In the variables' block-text check ("Terms of one expression
+  wrapped one at a time"), a letter inside a formula already set is that
+  formula's, so the t of $\mathrm{G}_{X}$(t) (9231 w21 Paper 43 Q5) is not
+  joined to its script X through the bracket.
+- **Checked:** whole night corpus against out/int-49 (run v3-r9, main
+  7b9a220): 39 papers, 206 lines change, 168 formulas added; every changed
+  line keeps its letters and digits (census with $, braces, ^, _, \,
+  spaces, operator commands and Greek spelling stripped, scripts
+  normalised), and no word of the old line is glued to another (words
+  compared with $ removed and \, read as a space). Golden 594/627: the 33
+  changes are the new formulas (listed for review). Held-out set against
+  out/held-int49 (run held-v3-r9): 24 papers, 142 lines, census and words
+  clean; the same three French papers fail in both runs. Built-up spans
+  taken in (run v4-r3 against out/int-56, main 767dd2f): 9 papers and 23
+  lines in the corpus, 5 papers and 10 lines held out, census and words
+  clean, golden 627/627. Functions applied to brackets, symbols carried
+  through the row order, mean bars and bold vectors (run v6-r1 against
+  out/int-59, main 3b06972): 21 papers and 56 lines in the corpus, 12
+  papers and 38 lines held out, census and words clean; golden 625/627, the
+  two changes "f($x$)" → "$f(x)$" (9709 s09 Paper 1) and "p($x$)" →
+  "$p(x)$" (9709 w11 Paper 32). No mean bar sits inside an expression in
+  these sets; the \bar rule was checked on the expression reader alone.
+  Leading signs after a word, lone symbols, drawn roots and upright Var
+  (run v9-r1 against out/int-69, main cad83ff): 3 papers and 6 lines in
+  the corpus, 2 papers and 2 lines held out, census and words clean;
+  golden 627/627. No row whose symbols lost
+  their source neighbours occurs in these sets (the lone-symbol rule
+  changes nothing there); an extra scan of 9231 Papers 21 and 41,
+  2022–2024, adds three drawn roots and three Var lines, rendered.
+- **Remaining:** rows whose runs are reordered after placement (f(x) = 2x −
+  5 g(x) = x² − 2x, 0580 w24 Paper 42, PDF page 17) have no located symbols
+  and stay plain; a root over more than a number is left as it was unless
+  it is drawn; a run before a comma and a number ("1 +
+  $\frac{1}{\alpha}$, 1 + …") is not certain; a misread
+  relation glyph read as a letter ("x + 5y Y 60", 0580 s10 Paper 41)
+  stays plain; "angle ABC = 58°" becomes $ABC=58^{\circ}$ without \angle.
+
+### Mean bars over letters lost (x̄ read as x)
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  63 → 64, written_notation 39 → 40). Rendered and compared by Claude on
+  2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js),
+  inline variables (inline-math.js `italicVariables`); the bar test is
+  written-math.js `meanBars`.
+- **Source:** the coordinator's unseen check ("Σ(t − t)² = 876" for
+  Σ(t − t̄)²). Cambridge 9231 w21 Paper 43 Q1, PDF page 3 (x̄ = 25.6, "where
+  x̄ is the sample mean"); extra archive papers, not in the night sets:
+  9231 s11 P22, s12 P21 (Σ(x − x̄)²), w08 P2, w14 P21, w15 P23, w16 P21,
+  s07 P2; 9709 m19 P72 PDF page 7 (P(X̄ > 5)), w11 P72, w23 P62 PDF page 7
+  (h̄, H̄), w24 P62 PDF page 5 (P(X̄ > 36), P(X̄ < a)).
+- **Symptoms and causes:** the bar of a sample mean is a short drawn rule or
+  a one-pixel image painted over the letter. No reader looked for it, so x̄
+  was read as x, both as a lone variable (`$x$`) and in displays
+  (`\Sigma(x-x)^{2}`); where the bar was a drawn path the display left the
+  row to the text route as unread ink.
+- **Rules:**
+  - A level rule or image bar 0.3–1.1 em wide over exactly one italic letter,
+    within a quarter em of its sides, its middle 0.45–1.05 em above the
+    letter's baseline, is that letter's bar, unless ink is set just over it
+    (a numerator: the bar is a fraction's, 1/n or the 1/x before d²y/dx²).
+    Only a line of text passing over the bar, which runs on letter by
+    letter beyond both of its ends, does not count; that run does not grow
+    through ink set just over another bar (the next fraction's numerator).
+  - A display reads the letter as `\bar{x}` (its text x̄) and counts the bar
+    as read; a lone italic variable is `\bar{x}` and is maths whatever the
+    words beside it.
+- **Checked:** night corpus (run bar-f1 against `out/int-49`): only 9700 w24
+  Paper 42, PDF page 12, changes: the two x̄ of the t-test formula's
+  numerator, still fragmented as before, now read `\bar{x}`. Held-out set
+  (run bar-h1 against `out/held-int49`): only 9231 w21 Paper 43 Q1, now
+  `\bar{x}=25.6` and "where $\bar{x}$ is the sample mean". Extra archive
+  scan (30 + 30 papers of 9709 P5/P6/P7 and 9231 P2/P4, runs barx-base and
+  barx-new1): 13 papers change, all to `\bar{…}` at bars rendered and
+  compared. The first rule (a numerator had to fit within the bar's span)
+  read the 1/x of a 9231 display row (1/x · d²y/dx² + …, the coordinator's
+  unseen check) as `\frac{1}{\bar{x}}`: its "1" ran on into the "d²y" of
+  the next numerator. With the both-ends rule, runs fx-f1, fx-h1 and fx-x1
+  match rt-f1, rt-h1 and barx-new1 exactly, and a bar scan of all 178
+  papers finds the same bars. A scan of the night sets also finds bars over v̄ₑ (antineutrino)
+  in IB Physics nov24 HP1 figure labels, which no text route reads. Golden
+  627/627 for bar-f1; after the golden set was re-golded against a newer
+  main, fx-f1 scores 594/627, losing exactly the lines `out/int-49` loses.
+- **Remaining:** "∑(x − x̄)² = 78.5" in 9231 w21 Paper 43 Q1 stayed text
+  (see the next-but-one entry, a sum sign with no limits). Σ(x − x̄)² with tall brackets set as lines of their own (9231 w16 P21,
+  PDF page 4) stays in pieces, and a table cell's x̄ (9231 s07 P2, PDF
+  page 4) is read as x. Bars over an upright letter (the anti-quark s̄)
+  and over several letters are not read.
+
+### A radical over an expression in a line of prose lost its extent
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  64 → 65). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+- **Source:** the coordinator's unseen check ("√1+tany" for √(1 + tan y)).
+  Cambridge 9231 s24 Paper 23, PDF page 5 ("the Maclaurin's series for
+  √(cosh 2t) up to and including the term in t²", read "√cosh t2"); extra
+  archive paper, not in the night sets: 9231 s21 P42, PDF page 6 ("Find
+  Var (√X)").
+- **Symptoms and causes:** radicals.js marks the radicand of a drawn radical
+  exactly (the glyphs under its overbar), and displays read it as
+  `\sqrt{…}`; but a radical in a line of prose has no relation to anchor a
+  display, so the line stayed text: "√" then the radicand's characters in
+  the source order, so its extent (and here the order of 2t) was lost.
+- **Rules:**
+  - In a piece that holds a prose word, a drawn "√" followed by marked
+    glyphs (with a script set on the last) over more than a number is split
+    out as a term of its own, `\sqrt{\cosh 2t}`, read from exactly those
+    glyphs. It anchors a row as a vector does, so the line becomes prose
+    around the formula.
+  - A radicand with marked glyphs in another piece (a script line under the
+    bar) leaves the radical to its row; a radical in a formula row is read
+    with that row as before.
+- **Checked:** night corpus (run rt-f1 against the mean-bar run bar-f1): only
+  9231 s24 Paper 23, PDF page 5, changes: "By finding the Maclaurin's
+  series for $\sqrt{\cosh 2t}$ up to and including the term in $t^{2}$,
+  deduce an approximation to $s$.", one paragraph again; rendered and
+  compared. Held-out set (run rt-h1 against bar-h1): unchanged. Extra
+  archive scan (barx-new1 against barx-base): 9231 s21 P42 "Find Var
+  $(\sqrt{X})$.", rendered. Golden 627/627.
+- **Remaining:** "y = x² + 2√5x − 20" (0606 s22 Paper 11 Q8(a), held-out,
+  PDF page 12) is right in extent (the radicand is 5) but its row is not
+  read as a formula. "Find E(√X)." on the same page as Var (√X) stays
+  text. A radical sign printed as a glyph with a separate drawn vinculum
+  was not found in the night sets or the extra scan.
+
+### A sum sign with no limits in a line of text stays text
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  65 → 66). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js
+  `expression`)
+- **Source:** Cambridge 9231 w21 Paper 43 Q1, PDF page 3 (held-out:
+  "∑(x − x̄)² = 78.5"); extra archive papers, not in the night sets: the
+  summary statistics "∑x = …, ∑x² = …" of 9231 s20 P41 (PDF page 6), s21
+  P42, s24 P43, w22 P43, w24 P42, w24 P43 and 9709 w24 P62.
+- **Symptoms and causes:** the n-ary sum sign "∑" set at the text's size with
+  no limits is not a character the display reader accepts, so the row
+  stayed text ("∑x = 375.2").
+- **Rules:**
+  - The display reader accepts "∑" at most a quarter larger than the row's
+    text and not as a script, and writes it `\sum`. A large sum with limits
+    is left to its own readers as before.
+- **Checked:** night corpus (run sm-f1 against rt-f1): unchanged. Held-out
+  set (run sm-h1 against rt-h1): only 9231 w21 Paper 43 Q1, now
+  `\sum (x-\bar{x})^{2}=78.5`. Extra archive scan (sm-x1 against
+  barx-new1): the summary statistics of the seven papers above become
+  formulas `\sum x=…`; 9231 s20 P41 PDF page 6 rendered and compared.
+  Golden 627/627 at the time (before the golden set was re-golded). These
+  runs predate the mean-bar both-ends fix, which changes nothing on any of
+  these sets (runs fx-f1, fx-h1, fx-x1).
+- **Remaining:** none found in these sets.
+
+### A built-up fraction with a root over fractions left in pieces
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, page_text
+  23 → 24, written_layout 66 → 68). Rendered and compared by Claude on
+  2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** radical detection (radicals.js
+  `radicandOf`), then written displays (written-display.js).
+- **Source:** the coordinator's request after the mean-bar fix. Cambridge
+  9700 w24 Paper 42 Q5(b)(ii), PDF page 12: the t-test formula
+  t = |x̄₁ − x̄₂| / √(s₁²/n₁ + s₂²/n₂), its modulus signs drawn as rules,
+  its radical drawn as strokes, tall brackets around the two fractions.
+- **Symptoms and causes:** the formula came out as some 25 one-glyph text
+  blocks and a figure cropped from its drawn ink.
+  - radicals.js read a radical over a fraction only when every character
+    under the overbar was over or under one bar. The "+" between the two
+    fractions and the brackets around them sit across the bars' level, so
+    the radical was not found and its strokes stayed as unread artwork.
+  - Nothing read a radical over fractions as one part of a larger fraction:
+    the main bar's reader looks for parts by their baselines, within
+    1.4 em of the bar.
+  - The display reader refused a script stacked on another of the other
+    kind at its x (s₁², the ₁ set under the ²), as glyphs out of order.
+- **Rules:**
+  - Under a drawn radical, fraction bars on one level, with every character
+    over or under one of them or set across that level beside them, make a
+    radical over fractions: a sign of its own, as over one fraction. Such a
+    sign keeps the box its overbar covers.
+  - In a display, such a sign is `\sqrt{…}` over the fractions on the bars
+    under it and the ink between them, read in order:
+    `\sqrt{(\frac{s^{2}_{1}}{n_{1}}+\frac{s^{2}_{2}}{n_{2}})}`. Any other ink
+    under the bar leaves it unread.
+  - A fraction takes such a root as one part when the root's box starts
+    within 0.6 em under (or ends within 0.6 em over) its bar.
+  - A script stacked on the other kind at its x is read (s^{2}_{1}), except
+    after a function's name: digits stacked there are a case fraction
+    (9231 s18 P12 PDF page 21, "= i tan ½θ").
+  - A fraction's drawn ink (a modulus, a mean's bar, the inner bars) is
+    claimed with the formula, so it is not cropped as a figure.
+- **Checked:**
+  - Night corpus, run tt-f2 against `out/m66-f1` (main 4655c38): only
+    9700 w24 Paper 42, PDF page 12, changes. It now reads
+    `t=\frac{|\bar{x}_{1}-\bar{x}_{2}|}{\sqrt{(\frac{s^{2}_{1}}{n_{1}}+\frac{s^{2}_{2}}{n_{2}})}}`,
+    one equation, and the figure cropped from the formula is gone.
+    Rendered and compared.
+  - The first run (tt-f1), without the function-name exception, read
+    9231 s18 P12 "tan ½θ" as `\tan ^{1}_{2}\theta`; tt-f2 matches the base
+    there.
+  - Held-out set (tt-h1 against `out/m66-h1`) and the 58 extra papers
+    (tt-x1 against `out/m66-x1`): unchanged.
+  - Golden: 626/627, losing the same line as the base run m66-f1.
+- **Remaining:** the key beside the formula, "x̄ = mean", is printed as a
+  spacing macron "¯" before the x and still reads "¯$x$ = mean".
+
+### A fraction in prose whose numerator's line runs into the row left unread
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  68 → 69). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js,
+  the stage for fractions in a sentence without a relation)
+- **Source:** the coordinator's request. Cambridge 9231 s20 Paper 13
+  Q7(c), PDF page 15 ("Show that P has position vector ⁵⁵⁄₂₇i − 5j + ²²⁄₂₇k
+  and state a vector equation for PQ."). Also found in the night corpus,
+  9231 s24 Paper 23 Q3(b), PDF page 7 ("Find the value of d²y/dx² at the
+  point (−2, −1)."), and an extra archive paper, 9231 w23 P23 Q5, PDF
+  page 9 ("for which d²y/dx² > 0").
+- **Symptoms and causes:**
+  - MuPDF gave the numerator "55" and the "−" after the fraction one
+    line ("55 −"), and the denominator's "²" and the prose after it one
+    line ("₂ at the point (").
+  - Fractions in a relation's row are split at the bar's ends first (see
+    `straddling`). Fractions in a sentence without a relation were not, so
+    the piece ran past the bar and the fraction was refused. The line was
+    left in pieces: "55 i - 5j +", then `\frac{22}{27}` alone, then
+    "k and …", then a stray "27".
+- **Rules:**
+  - Before reading a fraction in a sentence, a line run from one of its
+    parts into the row beside it is split at the bar's ends, as for a
+    fraction in a relation's row.
+- **Checked:**
+  - Night corpus, run vf-f1 against tt-f2 (both on main 766986a): only
+    9231 s20 P13 and 9231 s24 P23 change. They now read "Show that $P$ has
+    position vector $\frac{55}{27}\mathbf{i}-5\mathbf{j}+\frac{22}{27}\mathbf{k}$
+    and state a vector equation for PQ." and "Find the value of
+    $\frac{d^{2}y}{dx^{2}}$ at the point ( - 2 , - 1 ) ." Both rendered and
+    compared.
+  - Held-out set (vf-h1 against tt-h1): unchanged.
+  - The 58 extra papers (vf-x1 against tt-x1): only 9231 w23 P23, now
+    "Find the set of values of $t$ for which $\frac{d^{2}y}{dx^{2}}>0$."
+  - Golden: vf-f1 626/627, losing the same line as its base tt-f2 (the
+    9709 s24 P42 line, regolded for a later main).
+- **Remaining:** prose around a display formula is joined with a space
+  between every piece, so "(−2, −1)", printed as one-glyph lines, reads
+  "( - 2 , - 1 ) .".
+  - A join that left the space out wherever pieces touch was tried and
+    dropped: where the PDF's space is narrow it also ran words together
+    ("LetΠ₂", "planeΠ₁", "rate of40π").
+  - Addressed by the entry "Prose beside a formula spaced inside a point".
+
+### A formula row followed closely by the next line, and √5x, left as text
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  69 → 70, written_notation 47 → 48). Rendered and compared by Claude on
+  2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js,
+  the unread-ink check of a row), inline expressions (inline-math.js
+  `expressionSpans`).
+- **Source:** the coordinator's request; noted under Remaining of "A radical
+  over an expression in a line of prose lost its extent". Cambridge 0606
+  s22 Paper 11 Q8(a), held-out, PDF page 12: "Find the exact coordinates of
+  the points of intersection of the curve y = x² + 2√5x − 20 and the line
+  y = 3√5x + 10.", read as three text blocks with both formulas plain.
+- **Symptoms and causes:**
+  - The display reader leaves a row alone when unread ink touches it, so
+    that it does not read part of a formula. A full-size line a line-space
+    above was already excepted as the sentence before. The paragraph's next
+    line, set 1.13 em below, touches the row's band from beneath and
+    counted as such ink.
+  - The inline expression reader takes a "√" only over a number with
+    nothing after it ("any other extent is not certain"), so "√5x" was
+    unread. A drawn radical's extent is certain: radicals.js marks the
+    characters under its overbar.
+- **Rules:**
+  - A full-size piece whose baseline is at least an em below a row's, with
+    no bar over it between the row and its top (a denominator's), is the
+    sentence after the row, not unread ink of its formula.
+  - In an inline expression, a drawn "√" covers exactly the characters it
+    marks, and what follows it is the next term: `2\sqrt{5}x`.
+- **Checked:** runs t3-f1 / t3-h1 / t3-x1 against the coordinator's int-60
+  and held-int60 and my n02-x1, all on main 02eb5ea.
+  - Held-out:
+    - 0606 s22 P11, PDF page 12 (Q8(a)): now one paragraph, "… of the
+      curve $y=x^{2}+2\sqrt{5}x-20$ and the line $y=3\sqrt{5}x+10$.".
+    - The same paper, PDF page 6: "$y=|f(x)|$", and "sketch the graph of
+      $y=|2x+1|$ and the graph of $y=|4(x-1)|$, stating …", one paragraph
+      (was four blocks).
+    - 9231 w21 P43 Q1: "the null hypothesis $\mu=k$".
+    - All rendered and compared.
+  - Corpus:
+    - 0606 w23 P22: a tangent question is joined into one paragraph, and
+      "in the form $x=a\pm \sqrt{b}$".
+    - 0606 s18 P11, PDF page 13: "Show that 3⁰.⁵ ×( 2 )⁷ can be written in
+      the form a b, … $a>b$." is one block, where it was six fragments. Its
+      two radicals are missing in both runs: they are not read at all.
+    - The same paper, PDF page 6: the formula "$y=a+b\sin cx$", set apart
+      from its sentence in both runs, becomes an equation block.
+  - Extras:
+    - 9231 w23 P23: "$(z+5i)^{3}=4+4\sqrt{3}i$".
+    - 9231 s21 P42: "$\mu=8.22$" and "$\mu_{A}=\mu_{B}$".
+    - 9231 s20 P41, PDF page 4: the first case of a cases formula reads
+      `\frac{3}{16}(2-\sqrt{x})`, where it was two pieces. The cases stay
+      in pieces.
+    - 9231 s24 P21 and P22, PDF page 12: the denominator of
+      ∫ x/√(1 + x²) dx no longer reads as the wrong `\sqrt{1}+x^{2}`. The
+      radical covers "1+x", more than a symbol, so it is left as text
+      "√1+x²". Rendered.
+  - Golden: 627/627.
+- **Remaining:** a drawn radical over more than letters and digits (√(1 + x²))
+  stays unread in an inline expression. "μ < 8.22" in 9231 s21 P42 stays
+  plain. The radicals of 0606 s18 P11, PDF page 13, are not read.
+
+### Bold vector letters in prose left plain
+
+- **Status:** fixed, awaiting review (branch `night-vars4`)
+- **Category and first failing stage:** written notation (`inline-math.js`
+  `italicVariables`, then `inlineExpressions`)
+- **Source:** night run 2026-12-23. Cambridge 0606 s18 Paper 11, PDF page 9
+  ("Given that p = 2i - 5j and q = i - 3j"); 0580 s16 Paper 22, PDF page 10
+  ("in terms of a, b and c"); 9231 s18 Paper 12, PDF page 17 ("ai −j + k").
+- **Symptoms and causes:** a bold letter was never a variable, so vectors
+  printed bold upright stayed plain text and stopped the expressions around
+  them.
+- **Rules:** a lone bold upright lowercase letter at full size is a vector,
+  \mathbf{p}: a variable on its own ("in terms of $\mathbf{a}$,
+  $\mathbf{b}$ and $\mathbf{c}$", "$\mathbf{e}$ is an eigenvector"), and a
+  symbol of an expression ("$\mathbf{p}=2\mathbf{i}-5\mathbf{j}$",
+  "$a\mathbf{i}-\mathbf{j}+\mathbf{k}$"). Not a vector: an upright regular
+  or italic letter, a bold uppercase letter (in these papers mostly labels:
+  beakers, compounds, options A–D), a bracketed label ("(a)"), a letter
+  beside a bold word (a heading).
+- **Remaining:** bold matrices (M, A, I) stay plain; a bold
+  allele letter in biology (0654 s20 Paper 41, "recessive, b") is set as
+  $\mathbf{b}$, which matches its print.
+
+### Vectors under arrows drawn as paths left plain in prose
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  70 → 71). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+- **Source:** the coordinator's request, following the rule for arrows set as
+  a line of glyphs (−−→ over OA). Cambridge 0606 w17 Paper 23 Q5(i)–(iii),
+  held-out, PDF page 6 ("express OX in terms of λ, a and b", "Use your two
+  expressions for OX to find …"); night corpus: 0580 w24 Paper 42, PDF
+  page 12 ("Find |MN|."), 0606 s25 Paper 12, PDF page 14 ("Find OR in
+  terms of a, b and μ."), 0580 s16 Paper 22, PDF page 11 ("OA = a, OC = c
+  and AB = b").
+- **Symptoms and causes:**
+  - A vector arrow drawn as a filled path over capitals is found
+    (`overArrow`) and read as `\overrightarrow{…}` inside a formula row.
+  - In a line of prose nothing anchors a row, so the capitals stayed plain
+    ("OX") and the arrow was unread artwork. In 0580 w24 P42 it was
+    cropped as a figure.
+- **Rules:**
+  - In a piece holding a prose word, the capitals under one drawn arrow
+    become a vector term of their own, `\overrightarrow{OX}`, split from the
+    line. They must be exactly the arrow's glyphs, all in that piece, with
+    no letter either side.
+  - The term anchors a row as a vector stack does, so the line becomes prose
+    around the formula.
+- **Checked:** runs t4-f1 / t4-h1 / t4-x1 against t3-f1 / t3-h1 / t3-x1 (main
+  02eb5ea with the previous entry's change).
+  - Corpus: three papers change, each rendered and compared:
+    - 0580 s16 P22: "$\overrightarrow{OA}=\mathbf{a}$, $\overrightarrow{OC}=\mathbf{c}$
+      and $\overrightarrow{AB}=\mathbf{b}$". This needs the previous entry's
+      rule: the paragraph's next line had blocked the row.
+    - 0580 w24 P42: "Find $|\overrightarrow{MN}|$.", and its figure is gone.
+    - 0606 s25 P12: "Find $\overrightarrow{OR}$ in terms of a, b and μ."
+  - Held-out: 0606 w17 P23 only, three lines now reading
+    $\overrightarrow{OX}$; rendered.
+  - Extras: unchanged.
+  - Golden: 627/627.
+  - An earlier draft took the first piece holding any of an arrow's glyphs.
+    It read the OP of "$\overrightarrow{OP}=\frac{3}{4}\overrightarrow{OA}$"
+    (0606 s25 P12, whose O and P are separate lines) as
+    `\overrightarrow{O}\overrightarrow{P}`. Hence the rule that all the
+    arrow's glyphs lie in one piece.
+- **Remaining:** vectors under drawn arrows on lines without prose stay plain:
+  answer lines ("CB =", "PQ =" in 0580 s16 P22) and part lines holding only
+  the vector ("(a) AB", "(c) OP", "(d) QP" in 0580 w24 P42, PDF page 13).
+  Addressed by the next entry.
+
+### Vectors under drawn arrows on answer and part lines left plain
+
+- **Status:** fixed, awaiting review (branch `night-matrices`,
+  written_notation 50 → 51). Rendered and compared by Claude on 2026-12-23;
+  awaiting the owner's confirmation.
+- **Category and first failing stage:** inline notation (inline-math.js
+  `italicVariables`)
+- **Source:** the coordinator's request, after the previous entry. Night
+  corpus: Cambridge 0580 s16 Paper 22 Q24(a) and (c), PDF page 11 ("CB,",
+  "CB = ……", "PQ.", "PQ = ……"); 0580 w24 Paper 42 Q6(i)(a), (c)
+  and (d), PDF page 13 ("(a) AB", "(c) OP", "(d) QP").
+- **Symptoms and causes:**
+  - These lines hold no prose word, so the display rule of the previous
+    entry does not split the vector from them. A display there would also be
+    wrong: it pulled the label into the formula ("$(a)\overrightarrow{AB}$"),
+    and an answer line's dot leader stops the row's algebra.
+  - The Q of "(d) QP" has no italic evidence (its outline was not read, and
+    its span is upright), so the italic-letter route cannot see it either.
+- **Rules:**
+  - The drawn-arrow test moves from written-display.js into written-math.js
+    (`vectorArrows`); displays use it unchanged. The page's arrows, less the
+    paths displays took, go to the inline passes.
+  - On a text line, capitals that are exactly the letters under one drawn
+    arrow, side by side, with no letter touching them, are a lone term
+    `\overrightarrow{…}`. The line's glyphs must spell its text.
+  - It is a variable item: joined to another symbol by an operator, it is
+    left to the expression pass, as a lone letter is.
+- **Checked:** runs v1-f1 / v1-h1 / v1-x1 against int-64 / held-int64 / n89-x1
+  (main 894a3b0).
+  - Corpus: only the two papers change, each rendered and compared.
+    - 0580 s16 P22: "$\overrightarrow{CB}$,", "$\overrightarrow{CB}$ =",
+      "$\overrightarrow{PQ}$.", "$\overrightarrow{PQ}$ =".
+    - 0580 w24 P42: "(a) $\overrightarrow{AB}$", "(c) $\overrightarrow{OP}$",
+      "(d) $\overrightarrow{QP}$". The Q is italic in the rendering.
+  - Held-out: unchanged. Extras: unchanged. Golden: 627/627.
+- **Remaining:** 0580 w24 P42 Q6(i)(b), PDF page 13, sets C and B of "CB" as two
+  source lines, which read as "$C$" and "$B$" on lines of their own. The
+  arrow's glyphs span two lines, so neither rule takes them.
+
+### Prose beside a formula spaced inside a point
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  71 → 72). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js
+  `algebra`)
+- **Source:** the Remaining note of "A fraction in prose whose numerator's
+  line runs into the row left unread", and the coordinator's request for a
+  narrow rule. Night corpus: Cambridge 9231 s24 Paper 23 Q3(b), PDF page 7
+  ("at the point (−2, −1).", each glyph a line of its own).
+- **Symptoms and causes:** a line holding a display formula is rebuilt from
+  its pieces, and the prose before and after the formula joined every piece
+  with a space: "at the point ( - 2 , - 1 ) .".
+- **Rules:**
+  - Pieces are still joined with a space, except among pieces made only of
+    brackets, digits, signs, commas and full stops:
+    - no space before , . ) or ] after such a piece, also when the prose
+      that follows starts with one ("2), find");
+    - no space after ( or [ before such a piece;
+    - no space between a sign and its digit when the sign follows a bracket
+      or a comma.
+  - Words are never joined: the earlier gap-based join stays dropped.
+- **Checked:** runs v2-f1 / v2-h1 / v2-x1 against v1-f1 / v1-h1 / v1-x1
+  (main e79cbb8).
+  - Corpus: two papers change, rendered and compared.
+    - 9231 s24 P23: "at the point (-2, -1)."
+    - 0606 s18 P11, PDF page 6: "through the point $(\frac{\pi}{12}$, 2),
+      find …". PDF page 13: "3⁰.⁵ ×(2)⁷" (its √ is unread; a later entry).
+  - Held-out: unchanged. Extras: unchanged. Golden: 627/627.
+- **Remaining:** in 0606 s18 P11, PDF page 6, the formula still takes the
+  point's opening bracket, "$(\frac{\pi}{12}$".
+
+### A spacing macron over a letter left as "¯x"
+
+- **Status:** fixed, awaiting review (branch `night-matrices`,
+  written_notation 51 → 52). Rendered and compared by Claude on 2026-12-23;
+  awaiting the owner's confirmation.
+- **Category and first failing stage:** inline notation (inline-math.js
+  `italicVariables`)
+- **Source:** the coordinator's request. Night corpus: Cambridge 9700 w24
+  Paper 42 Q5(b)(ii), PDF page 12, the key under the t-test formula ("x̄ =
+  mean").
+- **Symptoms and causes:** the bar is the text character ¯ (U+00AF), set in
+  glyph order before the x and drawn over it: ¯ at x 250.7–256.2, x at
+  251.8–256.6. The x read as a lone variable and the macron stayed as text
+  before it: "¯$x$ = mean". The mean's-bar rule (written-math.js `meanBars`)
+  only knows bars drawn as rules or images.
+- **Rules:**
+  - A spacing macron printed just before a letter, whose box covers at least
+    half the letter's width, makes it `\bar{x}` as a drawn bar does.
+  - The item takes the macron's place in the text. A letter or digit
+    touching the macron still makes the letter part of a word.
+  - A combining macron (U+0304) appears in no baseline output, so there is
+    no rule for it.
+- **Checked:** runs v3-f1 / v3-h1 / v3-x1 against v2-f1 / v2-h1 / v2-x1 (main
+  e79cbb8 with the previous entry's change).
+  - Corpus: only 9700 w24 P42 changes, "$\bar{x}$ = mean"; rendered.
+  - Held-out: unchanged. Extras: unchanged.
+  - Golden: 626/627. The lost line is 9709 s24 P42's "$\pu{m s-1}$",
+    added to the golden file during the run for another change. v2-f1
+    loses it too, and the line is the same in both runs.
+
+### Radicals drawn just over tall font boxes left as figures
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, page_text
+  24 → 25). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** page text (radicals.js `radicandOf`)
+- **Source:** the coordinator's request. Night corpus: Cambridge 0606 s18
+  Paper 11 Q10(b), PDF page 13 ("3⁰.⁵ × (√2)⁷ … in the form a√b").
+- **Symptoms and causes:**
+  - Each radical is two stroked paths, a hook and a rise with its overbar,
+    which the stroke reader accepts. But the sign is only 9.4 pt tall over
+    11.5 pt Times digits, and each glyph's box runs from ascender to
+    descender (284.1–299.2 against a bar at 286.5 and a foot at 295.9).
+    `radicandOf` found no glyph under the bar, so the strokes stayed as
+    artwork and were cropped as figures. The text read "×(2)⁷" and "a b".
+  - The same happened on the rest of the page: Q(a) "(5 + 6√5)/(6 + √5)"
+    and Q(c) "x + √2 = 4/x" fell apart into pieces and figures.
+- **Rules:**
+  - A glyph is also under the sign when its baseline is within 0.1 em of the
+    foot and its size is at most 1.5 times the sign's height.
+  - A sign placed in a line now has a box to the top of its rise, where its
+    overbar starts, as a font's √ does. Its box used to end at the foot,
+    which left a gap that read as "√ 2". Signs set on lines of their own
+    (over fractions) are unchanged.
+- **Checked:** runs v4-f1 / v4-h1 / v4-x1 against int-69 / held-int69 /
+  n69-x1 (main cad83ff).
+  - Corpus: only 0606 s18 P11, PDF page 13, changes. Each line was rendered
+    and compared:
+    - Q(a): "$\frac{5+6√5}{6+√5}$.", which keeps √ raw inside the fraction
+      (written-layout.js `fractionPiece`, left to the surds work);
+    - Q(b): "3⁰.⁵ ×(√2)⁷ can be written in the form a √b". The space is the
+      PDF's own space glyph under the sign;
+    - Q(c): "Solve the equation $x+\sqrt{2}=\frac{4}{x}$";
+    - the three radicals' figures are gone.
+  - Held-out: only 0606 w17 P23 changes, rendered and compared:
+    - Q3, PDF page 4: "Find integers $p$ and $q$ such that
+      $\frac{p}{\sqrt{3}-1}+\frac{1}{\sqrt{3}+1}=q+3\sqrt{3}$." Before,
+      it was 15 pieces and two figures.
+    - Q10(b)(ii), PDF page 15: "$\cos (2z+\frac{\pi}{4})=-\frac{\sqrt{3}}{2}$ for
+      $0\leqslant z\leqslant \pi$ radians". Before, it was pieces and a
+      figure.
+  - Extras: unchanged. Golden: 627/627.
+- **Remaining:** "3⁰.⁵ ×(√2)⁷" and "a √b" stay as text: they hold no
+  operator after a symbol, so the inline expression pass does not take them.
+
+### Set signs, degree, ÷, ellipsis and full stops read as other characters (glyphs 25, written_layout 74, written_notation 57)
+
+- **Category and first failing stage:** glyph decoding; then display rows and
+  inline expressions for the ellipsis.
+- **Examples (PDF pages 1-based):**
+  - Cambridge 0607 w19 Paper 32 Q9(b), (d), p12: "n(B+C)" and "C′+ B" for
+    n(B ∩ C) and C′ ∩ B (MMBinary prints ∩ as "+").
+  - Cambridge 0606 s19 Paper 13 Q7, p8: "angle ABC = 90c" (MMEtc "c" is °);
+    Q8, p10: "f | x 7 e^3x for x d ℝ" for f : x ↦ e^3x, x ∈ ℝ.
+  - Cambridge 9231 s25 Paper 13 Q4, pp8-9: "(r+1)(r+2)f(r+9)" and
+    "v₁ + v₂ + v₃ + f" (AllAndNone's ellipsis keeps the code "f").
+  - Cambridge 0607 m24 Paper 62 Q1, p3: "'" for ÷.
+  - Cambridge 0580 m23 Paper 22, every sentence (Q12 p5, Q19 p8): "�" for the
+    full stop; Q3, p2: "A k B" for A ∩ B and "�" for ℰ.
+- **Cause:** custom-font codes. The Times New Roman subset's ToUnicode maps
+  code 2E to U+FFFD; on pages where a second subset of the same name leaves
+  that glyph empty, the two dictionaries agreed on "no reading" and the empty
+  one's record, without an outline, was kept.
+- **General rule:** reviewed outlines in `glyph-outlines.js` (each awaiting the
+  owner's confirmation): ∩ (two shapes), °, ÷, the mapping colon, ↦, ∈, the
+  merged font's ellipsis and MathematicalPi-Two's ℰ; the full stop in
+  `blankOutlines`, applied only to glyphs that carry no text. Of same-named
+  dictionaries that agree, the record with an outline is kept
+  (`mupdf-evidence.js`). An ellipsis is a term of an inline expression and a
+  character of a display row (`\ldots`), so a line holding one still reads as
+  maths.
+- **Must not change:** mapped glyphs of ordinary fonts; a letter f in the
+  merged font (a different outline; "find" stays).
+- **Checked:** each example rendered and compared. Runs sym-c2 / sym-h2
+  against int-72 / held-int72 (main 430da0f):
+  - Corpus: 0580 s21 Paper 41, PDF pp8-9: three "�" beside Venn diagrams read
+    ℰ (rendered p8) and leave the figures' artwork; 9231 s20 Paper 13 Q3,
+    PDF p4: 18 pieces become "Let $S_{n}=2^{2}+6^{2}+10^{2}+\ldots
+    +(4n-2)^{2}$." (rendered); 9231 s22 Paper 13, PDF p8: "u₁ + u₂ + u₃ + …"
+    becomes "$u_{1}+u_{2}+u_{3}+\ldots$" (not rendered).
+  - Held-out: 0606 w17 Paper 23, PDF p3: three "�" read ℰ (not rendered; the
+    same outline).
+  - Golden: 627/627.
+- **Remaining:** "n(B ∩ C)" and "C′∩ B" are text, not formulas: inline
+  expressions do not take ∩. 0606 s19 Paper 13 Q7(iii), p9: the ² of
+  "sec² ACB" is read as "2" but set as a line of its own (layout, not glyphs).
+  The mapping "f : x ↦ e^3x" of 0606 s19 Q8 still falls into pieces, now with
+  the right signs.
+
+### Small fractions inside a sentence, a unit or a table heading left in pieces (written_layout 75)
+
+- **Status:** fixed, awaiting review (branch `night-prosefrac`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js
+  `straddling`, the stage for fractions in a sentence, the unread-ink check
+  of a row), full-size line-pair fractions (written-layout.js
+  `stackFractions`), table headings (written-tables.js).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9709 w24 Paper 22 Q5(c), p9: "p(₂¹ cosec θ) = 0".
+  - Cambridge 9231 s23 Paper 31 Q5, p8: "speed¹ v in a horizontal / 2 /
+    circle … radius ³x. / 4"; Q4, p7: "sin θ =", `\frac{1}{6}` and "." as
+    three blocks; Q2, p3 likewise; Q1, p2: "a distance ³a below O. / 4".
+  - Cambridge 0625 s22 Paper 62 Q3(a)(iii), p9: "uv / f = / . / D".
+  - Cambridge 9702 w24 Paper 53 Q2(b), p6: "1 / Include the absolute
+    uncertainties in / . / I"; Table 2.1 heading "1 / A–1 I".
+  - Cambridge 0625 w17 Paper 61 Q4(b), p11: "against (x-axis)" with 1, 1, Q,
+    N apart; Table 4.1 heading "1 1 / Q N", p10.
+- **Causes:**
+  - One MuPDF line held both parts of a small fraction and the ink before
+    them ("p(21"); a line was split at a bar only when its glyphs over the
+    bar were all above or all below it.
+  - The row's line ran on past the bar (the "v" of "speed ½v" after a gap in
+    its line; the 3 of "radius ¾x." inside the line), so no piece stood
+    beside the bar and the fraction had no host.
+  - With lines 13 pt apart, the next sentence line lay under the fraction's
+    bar and was taken for an unread denominator, so the row was refused.
+  - `stackFractions` refused a full-size pair when another short line
+    overlapped the bar's span; a row's own line ending exactly at the bar
+    ("f =", the full stop) compared as overlapping by rounding.
+  - "1 1" over two bars was one line, 1/N has no italic, Greek or small
+    glyph, and the solidus between the fractions is a drawn stroke.
+  - A table cell with a bar and a unit beside it kept the detector's text.
+- **Rules:**
+  - A line is split at a bar's ends when its glyphs over the bar are each
+    above or below it; the two parts become pieces of their own. Glyphs
+    beside the bar may stand over or under another bar at the same level.
+  - A piece spanning the bar, with baseline ink beside the bar and none
+    under it, hosts the fraction and is split there once the fraction reads.
+  - Only bars the row did not read make the line below a denominator.
+  - A slanted stroke 0.8–2.5 em tall between two fractions read in a
+    sentence is their "/". A part that is one letter is maths evidence.
+  - In `stackFractions`, a line whose baseline runs between the parts and
+    which only touches the bar's end (within 1 pt) does not refuse the pair,
+    unless it holds a radical sign (the bar is then its vinculum:
+    9709 s21 Paper 31 Q3(a), p4, must stay unread rather than "3/3").
+  - A heading cell whose bars each take the full-size glyphs centred just
+    over and under them (or a fraction `stackFractions` already joined),
+    with every other glyph on one baseline between the parts or a drawn
+    solidus between two fractions, reads along its row: "1/I / A⁻¹",
+    "1/Q / 1/N". A fraction alone in a cell is left as it was.
+  - A space glyph set inside the glyph before it parts no word (9702 w10
+    Paper 36, "Include").
+- **Checked:** runs pf-3 / pf-h3 against int-73 / held-int73 (main 3765dcb).
+  - The five example papers (not in the corpus), rendered and compared:
+    "Solve the equation $p(\frac{1}{2}\operatorname{cosec}\theta)=0$ for …";
+    "speed $\frac{1}{2}v$ in a horizontal circle with centre $O$ and radius
+    $\frac{3}{4}x$."; "where $\sin \theta=\frac{1}{6}$."; "where
+    $\tan \theta=\frac{1}{2}$ (see diagram)."; "a distance $\frac{3}{4}a$
+    below $O$."; "$f=\frac{uv}{D}$."; "Include the absolute uncertainties in
+    $\frac{1}{I}$."; heading "1/I / A⁻¹"; "against
+    $\frac{1}{Q}/\frac{1}{N}$ ($x$-axis)."; heading "1/Q / 1/N".
+  - Corpus: three papers change. 0606 s18 Paper 11 Q12, PDF p16: "at the
+    point ($\frac{9}{2}$, $\frac{2}{3}$)," is one line (rendered). 0606 s25
+    Paper 12, PDF p16: `\frac{32}{5}` joins its ")." (not rendered; still
+    apart from "(2,"). 9231 s16 Paper 11, PDF p2: "$1+\frac{1}{\alpha}$,
+    $1+\frac{1}{\beta}$" (not rendered; the third root already read so).
+  - Held-out: 9702 s10 Paper 51, PDF p6: "$X_{\mathrm{c}}$ =
+    $\frac{1}{2�fC}$" (not rendered; its π is unread as before). 9702 w10
+    Paper 36, PDF p4: "values for θ and $\frac{1}{\tan \theta}$." and "Plot
+    a graph of $\frac{1}{\tan \theta}$ on the $y$-axis" (not rendered).
+  - Fourteen further papers of 2019–2024 (9709, 0580, 0625, 9702), main
+    against the branch: unchanged.
+  - Golden: 627/627.
+- **Remaining:**
+  - The unit N of 1/N is written inside the formula, `\frac{1}{N}`, so it
+    renders italic.
+  - 9231 s23 Paper 31 Q3, PDF p4, a root over ⅘ag: the fraction reads but
+    the root does not, so the line stays "√⁴ag. / 5", as on main.
+  - 0606 s25 Paper 12, PDF p16: "(2," and "32/5)." are still two blocks.
+  - A fraction alone in a table cell is not joined.
+  - "work out 1 5/6 ÷ 2/5" (a 0580 paper of 2016, not seen in these runs):
+    numeric fractions without maths evidence stay with the text route;
+    not examined.
+
+### Limits, nested scripts and enlarged brackets of a formula in a sentence left in pieces (written_layout 76)
+
+- **Status:** fixed, awaiting review (branch `night-limits`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js
+  `mathPiece`/`proseWord`, `integral`/`fraction`, `expression`, the row of an
+  anchor in `displayRows`); written-math.js `imageRules`.
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9709 w24 Paper 31 Q2, p4: "3 / Find the exact value of / ∫ /
+    x² ln 3xdx. Give your answer … / 1".
+  - Cambridge 9231 w19 Paper 12 Q3, p4: "1 / I_n = ∫ / x⁻ⁿ sin πx dx. / 1 /
+    2" (lower limit ½).
+  - Cambridge 9231 s25 Paper 13 Q3(c), p7: the sum of four squared brackets
+    in twenty-five blocks; Q4(c), p9: "w / − x^w, find … / Given that v_r = x
+    / r+1 / r".
+  - Cambridge 0606 s19 Paper 13 Q2, p3: a fraction of surds and powers equal
+    to 1/(p^a q^b r^c), in eleven blocks.
+- **Causes and rules (one per shape, none per paper):**
+  - "3xdx" was a prose word: three letters not all italic (the d of a
+    differential is upright), so the integrand lost its dx and the integral
+    was refused. An upright d before an italic letter, where the font tells
+    them apart, is not counted among a word's letters (`differentialD`), in
+    `proseWord` and in `mathPiece`'s three-letter test.
+  - The bar of a limit's ½ is an image mask 3.5 pt wide and its numerator's
+    baseline 0.12 of its size over the bar. `imageRules` takes a least width
+    (2 pt for the display's thin rules; 4 pt elsewhere, as before) and
+    `fraction` a clearance, 0.1 for a limit's fraction, 0.2 for a row's.
+  - Brackets enlarged to enclose scripts stand 0.14–0.24 em off the row's
+    baseline, and a line holding only brackets took its baseline from the
+    outermost: it was unread ink beside the row. A piece of brackets alone, at
+    the row's size, within 0.3 em of its baseline and not over 1.5 em tall, is
+    in the row (`delimiters`). A tall bracket (a matrix's, one glyph three
+    lines high) is not: 9231 w21 Paper 22 Q6, p10, must stay unread rather
+    than "P = (0".
+  - A script's own script (the r+1 of x^{w_{r+1}}) was read as more of the
+    script, and its letters made a three-letter word. `expression` nests a
+    glyph under 0.85 of the script's first glyph and 0.12 of its size off
+    its baseline; `subscriptLetters` counts a letter lowered against the
+    largest script letter.
+  - A formula set in a sentence as one object stood 0.182 em under the
+    sentence's baseline (sameRow allows 0.18), so the sentence's lines were
+    unread ink beside it. A line with a prose word of three letters or more,
+    at the row's size and within 0.25 em of its baseline, is in the row
+    (`sentence`). The bar of a case fraction read from its digits (q^⅓: small
+    digits the formula owns over and under a level rule under 1 em wide) no
+    longer counts as unread drawn ink.
+- **Checked:** runs lim-2 / held-lim2 against int-74 / held-int74 (main
+  7b05be3).
+  - The examples, rendered and compared: "Find the exact value of
+    $\int_{1}^{3}x^{2}\ln 3x\,dx$. Give your answer in the form
+    $a\ln b+c$, where …"; `I_{n}=\int_{\frac{1}{2}}^{1}x^{-n}\sin \pi x\,dx.`;
+    `\sum_{r=1}^{10}((\alpha^{2}+r)^{2}+(\beta^{2}+r)^{2}+(\gamma^{2}+r)^{2}+(\delta ^{2}+r)^{2}).`;
+    "Given that $v_{r}=x^{w_{r+1}}-x^{w_{r}}$, find the set of values …";
+    "Given that
+    $\frac{\sqrt{p}(qr)^{-2}}{p^{2}q^{\frac{1}{3}}r}=\frac{1}{p^{a}q^{b}r^{c}}$,
+    find the value of each of the constants $a$, $b$ and $c$."
+  - Corpus: two papers change, both rendered. 0606 w23 Paper 22, PDF p11:
+    `\int_{0}^{\frac{\pi}{6}}2x\cos 2x\,dx.` (was "π / ∫⁶ / 2x cos 2xdx. /
+    0"). 9709 s25 Paper 12 Q9, PDF p7: "The diagram shows the curve with
+    equation $y=\frac{9}{(5x+4)^{\frac{1}{2}}}$ and the line $y=6-3x$."
+    (was seven blocks).
+  - Held-out: 9231 s11 Paper 11, PDF p3, rendered:
+    `I_{n}=\int_{0}^{\frac{1}{2}\pi}\cos ^{n}x\,dx`, and
+    `m=3a\int_{0}^{\frac{1}{2}\pi}(\cos ^{4}t-\cos ^{6}t)\,dt.`
+  - Twenty-six further papers of 2019–2025 (9709, 9231, 0606), main against
+    the branch: one changes, 9709 w19 Paper 21, PDF p6: "It is given that
+    $\int_{0}^{a}(3x^{2}+4\cos 2x-\sin x)\,dx=2$, where a is a constant."
+    (not rendered). 9231 w21 Paper 22 showed the tall-bracket false positive
+    above before `delimiters` was limited to 1.5 em.
+  - Golden: 627/627.
+- **Remaining (not fixed here; the text route's inline rows, written-math.js
+  `inlineRows`, not the display reader):**
+  - 0606 s19 Paper 13 Q7(iii), PDF p9: "sec² ACB" keeps its ² on a line of
+    its own.
+  - 9709 s25 Paper 13 Q2, PDF p3: "4 / sin² θ, 8 sin³ θ," (the 4 standing
+    before the line's first run is a block of its own; the row has no
+    relation, so no display reads it).
+  - 9709 w13 Paper 11 Q4(ii): "4 sin² / (½θ / ) / …" not examined.
+  - 9231 s25 Paper 13 Q4(c), PDF p9: the displayed "v₁ + v₂ + v₃ + …" stays
+    plain text (no relation to anchor a row).
+
+### Recurring-decimal dots read with the text after them: "Write 0.27" / "̇ ̇ as a fraction." (page_text 26)
+
+- **Status:** fixed, awaiting review (branch `night-scripts`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** page text (mupdf-evidence.js line
+  assembly; new page-text.js `marksOverGlyphs`).
+- **Example (PDF pages 1-based):** Cambridge 0580 s22 Paper 42 Q1(d), p2.
+- **Cause:** the dots are combining marks (U+0307, MMEtc, read by outline)
+  drawn over the 2 and the 7. MuPDF ends the line at "0.27" and starts the
+  next with the two marks, followed by " as a fraction.".
+- **Rule:** combining marks (U+0300–U+036F) before a line's first glyph,
+  each with its origin inside the box of exactly one letter or digit of
+  another line, of its size and within half an em of its baseline, go into
+  that line after that glyph (all of the line's leading marks or none). What
+  is left of their line, when it starts within half an em after the end of
+  the line the marks went to, on its baseline and at its size, joins that
+  line. Left-to-right lines only; right-to-left marks keep their own rule.
+- **Checked:** "Write 0.2̇7̇ as a fraction." A further paper, 0580 s23 Paper
+  22, PDF p9: "Write 0.62̇1̇ as a fraction in its simplest form." (not
+  rendered). Corpus (77), held-out (46 of 49; the three French IB papers
+  fail as before) and golden 627/627: no other paper changes by this rule.
+
+### A fraction as an exponent read as a whole-number power, or left in pieces; enlarged brackets with a power left apart (written_layout 77)
+
+- **Status:** fixed, awaiting review (branch `night-scripts`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js
+  `withScripts`, `caseFractions`, `expression`, the row of an anchor in
+  `displayRows`).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9709 w19 Paper 11 Q9, p14: a stray "1", then
+    `\frac{dy}{dx}=(5x-1)^{2}-2`. Printed (5x − 1)^½ − 2: a wrong power,
+    silently.
+  - Cambridge 0606 s21 Paper 12 Q4, p6: "d² / y / −⅓ / A curve is such that
+    / = (3x + 2) / . The curve has gradient … / d / x²".
+  - Cambridge 9709 w19 Paper 13 Q1(ii), p2: "( / )₆ / In the expansion of /
+    $1+(px-2x^{2})$".
+- **Causes:**
+  - The denominator of the ½ starts the next MuPDF line ("2 − 2 passes
+    through …") only 0.22 em over the baseline, and the numerator is a line
+    of its own. The display joined the 1 to the bracket's line as a script
+    but left the two lines apart, refused the row (a case fraction outside
+    its formula), and the text route wrote the 2 as the power.
+  - The 1 of −⅓ stands 0.97 em over the baseline, past a script's reach
+    (0.9 em), so it was unread ink beside the row; a second script piece
+    stacked on the first had no host; the font boxes of the two digits
+    overlap by a quarter of their size, so they were not read as over and
+    under; a raised sign before the fraction was not part of it.
+  - Extension-font brackets (NewMathExtn) have their origin at their top,
+    0.75 em over the row; they were re-based only around a fraction, and a
+    row without a relation has no anchor.
+- **Rules:**
+  - `withScripts`: small digits up to 1.5 em over the baseline, standing on
+    a rule under an em wide, are a script piece (a numerator), whatever
+    glyph they follow; a script set over or under the last one joined has
+    the same host. The row is interleaved again after its scripts join.
+  - `caseFractions`: the digits of a numerator are on one baseline; a part
+    is under another when its baseline is 0.8 of its size lower, whatever
+    the font boxes; a raised sign right before a raised fraction leads it
+    (`sign`), and the glyph the fraction is set against is the one before
+    the sign. `expression` writes `^{-\frac{1}{3}}` and leaves the script
+    open for glyphs that continue it (e^{−½π}).
+  - A "(" and a ")" alone on their lines at one height, the ")" carrying a
+    script, 0.5–1 em over the baseline of the pieces between them and
+    touching them, stand on that baseline; the pair anchors its row
+    (`enclosure`), as a fraction or a vector does.
+  - Prose pieces of digits and a solidus beside brackets and commas are
+    joined without spaces ("($\frac{9}{2}$, $\frac{2}{3}$),").
+- **Checked:** runs sc-4 / held-sc4 against int-75 / held-int75 (main
+  d2e0fdb), with the other rules of this branch.
+  - The examples, rendered and compared: "A curve for which
+    $\frac{dy}{dx}=(5x-1)^{\frac{1}{2}}-2$ passes through the point (2, 3).";
+    "A curve is such that $\frac{d^{2}y}{dx^{2}}=(3x+2)^{-\frac{1}{3}}$. The
+    curve has gradient 4 at the point (2, 6.2). Find the equation of the
+    curve."; "In the expansion of $(1+(px-2x^{2}))^{6}$ the coefficient of
+    $x^{2}$ is 48. Find the value of the positive constant $p$."
+  - Corpus: 0606 s18 Paper 11, PDF p16:
+    "$\frac{d^{2}y}{dx^{2}}=(2x-5)^{-\frac{1}{2}}$. Given that the curve has
+    a gradient of 6 at the point ($\frac{9}{2}$, $\frac{2}{3}$)," (was nine
+    blocks; not rendered). 0606 s25 Paper 12 Q2, PDF p4, rendered: "Solve
+    the equation $x^{\frac{1}{3}}+1=\frac{6}{x^{\frac{1}{3}}}$." 9709 s25
+    Paper 12 Q4, PDF p5, rendered: "… the curve with equation
+    $y=ax^{\frac{3}{2}}-12x$ in such a way …". 9231 w23 Paper 12, PDF p10:
+    "… polar equation $r=e^{-\theta}-e^{-\frac{1}{2}\pi}$, where
+    $0\leqslant \theta\leqslant \frac{1}{2}\pi$." (one block; the display
+    writes the upright e plain, where the text route wrote `\mathrm{e}`).
+  - Held-out: 0606 s22 Paper 11, PDF p4: "$t$ seconds, $t\geqslant 0$, is
+    given by $s=(1+3t)^{-\frac{1}{2}}$." (not rendered). 9709 w11 Paper 23,
+    PDF p2: `x=2+6e^{-\frac{1}{2}x}.` is now a displayed equation with its
+    full stop (was text with `\mathrm{e}`).
+  - Twenty further papers of 2019–2024: 9709 w20 Paper 11, PDF p18:
+    `y=4x^{\frac{1}{2}}-2x` (was `y=4x^{1}` / "² −2x"); 9709 s22 Paper 31,
+    PDF p4: "Expand $(2-x^{2})^{-2}$ in ascending powers of $x$, …"; 9709
+    w24 Paper 12: "$x<\frac{1}{2}$." lost a space before its full stop.
+    None rendered.
+  - Golden: 627/627.
+- **Remaining:** the text route still reads a lone raised digit as a power
+  when the display refuses a row for another reason; no case seen in these
+  runs.
+
+### Part filed under the previous question when its line carries a raised script beside the question number (written_layout 77)
+
+- **Status:** fixed, awaiting review (branch `night-scripts`). Compared by
+  Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written structure (written-layout.js
+  `markersFirst`).
+- **Examples (PDF pages 1-based):** Cambridge 0606 w22 Paper 13 Q2(a), p4:
+  "(a) Show that x² + x −" was the last block of Q1(a), and Q2 began with
+  "2 / 15 / can be written …". Cambridge 0580 w13 Paper 41 Q8(a), p14
+  (held-out): "Solve the equation 8x² − 11x − 11 = 0." was under Q6(a).
+- **Cause:** a raised glyph makes a line's box start higher, so "(a) Show
+  that 2x² …" sorts before the question number on its own baseline.
+  `markersFirst` moves the number back over lines of its baseline, but
+  stopped at the first line of another baseline: here a small exponent, a
+  line of its own, sorted between the two.
+- **Rule:** the search goes on past a smaller line (under 0.85 of the
+  marker's size) raised up to 0.9 em over the marker's baseline; the marker
+  moves before the furthest line of its own baseline found. Left-to-right
+  pages only.
+- **Checked:** corpus and held-out as in the entry above: only 0580 w13
+  Paper 41 changes by this rule (the part now opens Q8; not rendered).
+  Golden 627/627.
+
+### Scripts set as lines of their own inside a run left apart: "n" / "2⁴ + 31ⁿ − 2", "Π contains … / 1", "ti / + and is parallel … / j" (written_notation 58)
+
+- **Status:** fixed, awaiting review (branch `night-scripts`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`: the `tucked` scripts, `script`, `build`,
+  the chain's test; `glyphOrder`).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9231 s21 Paper 12 Q1, p3: "n" / "… that 2⁴ + $31^{n}$ − 2 is
+    divisible …" (printed 2^{4n} + 31^n − 2). Q6, p12–13: "The plane / Π
+    contains $l_{1}$ … / 1"; "… position vector ti / + and is parallel to
+    the vector / j / −2i − j. The".
+  - Cambridge 0606 w22 Paper 13 Q2(a), p4: "2 / 15 / can be written in the
+    form / 2 / ( / x / + / a / )² / + b, where …".
+- **Causes:**
+  - A letter drawn on a run's space was a script only after a full-size
+    base; after a script digit written in Unicode ("2⁴ +") it had none.
+  - Digits on a run's space were taken only to continue a Unicode script,
+    so the 1 of Π₁, drawn on the space after Π, stayed apart.
+  - A row was joined only when one of its runs was short maths by itself;
+    "+ and is parallel to the vector" with "j" inside it, or "Π contains …"
+    with its 1, did not count, and a row of words stayed in blocks.
+  - Runs whose boxes overlap by a hair ("a" and ")²") make a group, which
+    `glyphOrder` returned unread when its glyphs were already in order, and
+    an unread group stops its row.
+- **Rules:**
+  - Letters on the space after a Unicode script on their side and baseline
+    continue it as a span on that script's base: `2^{4n}`. The word gap
+    after them stays when 0.15 em or more remains.
+  - Digits on the space right after an italic or Greek letter standing
+    alone (within 0.25 em, no other small glyph stacked on them) are its
+    index or power, written in Unicode: Π₁, α³. Letters right after such
+    digits on the same base make one script with them: `x^{2n}`.
+  - Digits tucked after a script that opens a run continue it where the run
+    joins the base before it ("Find f" / "⁻ and state …" / "1" is f⁻¹);
+    other tucked scripts of such a run keep their places.
+  - A group of runs already in glyph order is read as it stands.
+  - A row joins when a run is short maths, holds a tucked script, or is a
+    group with a short maths run in it.
+  - A sign alone between two runs is no script unless the next run opens
+    with its digits; a script's right edge is its ink's, not a space set
+    after it; a small run over or under a script blocks it only within
+    1.2 em of the row's baseline (not the scripts of the row above).
+- **Checked:** runs sc-4 / held-sc4 against int-75 / held-int75.
+  - The examples: "Prove by mathematical induction that $2^{4n}$ +
+    $31^{n}$ - 2 is divisible by 15 for all positive integers $n$."; "The
+    line $l_{1}$ passes through the point with position vector
+    $t\mathbf{i}+\mathbf{j}$ and is parallel to the vector
+    $-2\mathbf{i}-\mathbf{j}$. The line $l_{2}$ …"; "The plane Π₁ contains
+    $l_{1}$ and is parallel to $l_{2}$."; "Find the acute angle between Π₁
+    and Π₂."; also "roots are α³, β³, γ³, δ³" (p6) and "√x²+y²" (p11, was
+    "√x+y²" with a stray 2; the root is still flat). "Show that
+    $2x^{2}+x-15$ can be written in the form $2(x+a)^{2}+b$, where $a$ and
+    $b$ are exact constants to be found."
+  - Corpus: Π₁ and Π₂ in 9231 s22 Paper 13 (PDF p15, p16), 9231 s24 Paper
+    23 (p16, with "perpendicular to $\mathbf{i}+2\mathbf{j}+3\mathbf{k}$"
+    in one block), 9231 w23 Paper 12 (p8, p9), 9231 w24 Paper 13 (p14; "δ⁴"
+    p6); 9709 s24 Paper 52, PDF p9: "Find the value of
+    $\operatorname{Var}(X)$." None rendered.
+  - Held-out: 0606 s22 Paper 11, PDF p10: "… are lg 3, 3 lg 3, 5 lg 3."
+    (checked against the glyph positions: the 3 and the 5 stand before
+    their "lg"); p3: "(pq⁻¹)²r" (was "(pq⁻)²r" with a stray 1). 0607 w23
+    Paper 41, PDF p8: "Find h(2) - j(2)."
+  - Twenty further papers of 2019–2024, main against the branch, every
+    changed line read. Rendered: 9231 w20 Paper 12 Q3, PDF p5, x^{2n} (was
+    x^{n} with a stray 2); 0606 w20 Paper 11 Q3, PDF p4, "(q³p)⁻¹r³".
+    Not rendered: Π₁, Π₂ in 9231 s23 Papers 11 and 12; "α³, β³, γ³" in 9231
+    w20 Paper 11; "f′($x$)" in 0606 s23 Paper 22; "$p(x)-5$" in 0606 s24
+    Paper 11; "3 sin 2x, 5 sin 2x, 7 sin 2x" in 0606 s24 Paper 12; "Find
+    f⁻¹ and state its domain." in 0606 w20 Paper 11; "g(x) = √8x³+3" in 0606
+    s23 Paper 21 (the 3 stands after the x, by its glyphs); "($81x^{12}$)⁴."
+    in 0580 s23 Paper 21.
+  - Golden: 627/627.
+- **Remaining:**
+  - A row joined from a group of runs in order keeps its letters plain:
+    "ℰ = {x: 1 ⩽ x ⩽ 20}" (0580 s23 Paper 22, PDF p3) and "- (x cos x +
+    (2n - 1) sin x)." (9231 w20 Paper 11, PDF p10) were pieces with `$x$`
+    marked; they are one line now, without the italic spans.
+  - 9231 w20 Paper 12 Q3, PDF p5: the "+2" of x^{2n+2} is still a block of
+    its own beside "√$x^{2n}$+1"; the roots there are flat.
+  - "(pqr)⁻² r³" with its scripts in one line "−2 3" (0606 s21 Paper 12,
+    PDF p3) and an integral's limits beside a sentence (9709 s22 Paper 32,
+    PDF p13) stay in pieces, as on main.
+  - Nested roots, √(6+√(6+…)) (0607 s19 Paper 52, PDF p2 and p6), come out
+    flat, "√6+√6+√6": radicals.js marks the glyphs under a bar but keeps no
+    extent per sign, so no reader can nest them. Not attempted.
+
+### ∪ read as a comma where two same-named font subsets number their glyphs differently: "A" / "′" / "," / "B" / "′" (glyphs 26, written_notation 59)
+
+- **Status:** fixed, awaiting review (branch `night-tail`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** glyph decoding (`mupdf-evidence.js`
+  `identifyGlyphs`); then written notation, text route (written-math.js
+  `inlineRows`).
+- **Example (PDF pages 1-based):** Cambridge 0580 w21 Paper 22 Q19, p10:
+  five lines "$A$" / "′" / "," / "$B$" / "′" for the printed A′ ∪ B′, while
+  "(C ∪ D) ∩ E′" beside it read correctly.
+- **Causes:**
+  - The page has two MMBinary subsets of one name without ToUnicode: one
+    holds only ∪ (code ","), the other ∩ ("+") and ∪ (","). Glyph id 1 is ∪
+    in the first and ∩ in the second, with the same advance, so the two
+    dictionaries disagreed and the glyph kept its code's comma. No new
+    outline was needed: ∪ is the reviewed outline of 0580 s21 Paper 41.
+  - Runs side by side joined only when they held an operator of a short
+    list, a bracket or prose; a set sign was none, so the five glyph lines
+    stayed apart.
+- **Rules:**
+  - When same-named dictionaries disagree on a glyph id, those whose font
+    program names that glyph for the one character it is printed as settle
+    it, if they agree among themselves.
+  - ∪ and ∩ count as operators of a row, and have a word space before them
+    however close they are set.
+- **Must not change:** dictionaries that agree; a glyph printed as several
+  characters (no single code to go by).
+- **Checked:** runs tail-1 / held-tail1 against int-76 / held-int76 (main
+  da0a4a4), and thirteen further papers of 2020–2023 main against the
+  branch, every changed line read.
+  - The example: "$A$′ ∪ B′" (rendered).
+  - Corpus: 0580 s21 Paper 41, PDF p8: "shade the region $P$′∪" becomes
+    "$P$′ ∪" (the space; not rendered). Held-out: no change.
+  - Golden: 627/627.
+- **Remaining:** only the A carries its italic span; "∪ B′" is plain text,
+  as "(C ∪ D) ∩ E′" already was.
+
+### A built fraction alone in a table cell stored as two lines: "3\n2" (written_layout 78)
+
+- **Status:** fixed, awaiting review (branch `night-tail`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written tables (written-tables.js
+  `placeTables`).
+- **Example (PDF pages 1-based):** Cambridge 0580 w21 Paper 22 Q12, p6: the
+  sequence table's cells "3\n2", "4\n3", "5\n4", "6\n5", "1\n2", without
+  `cell_runs`, for the printed 3/2, 4/3, 5/4, 6/5, 1/2.
+- **Cause:** `stackedNumericFractions` had read each fraction (an equation
+  block "3/2" with `\frac{3}{2}`, its bar taken), but the table rebuilt its
+  cells from the page lines and the reading was dropped.
+- **Rule:** a cell whose lines are exactly those of one such equation block,
+  with one `\frac` formula over its whole text, takes the block's text and
+  its formula as the cell's runs. It is not reported as unread text.
+- **Must not change:** cells with scripts (`tableScripts`), fraction
+  headings (`fractionHeading`, `stackedHeading`), cells holding a fraction
+  beside other text.
+- **Checked:** the example: cells "3/2", "4/3", "5/4", "6/5", "1/2", each
+  with `[{"latex":"\\frac{3}{2}"}]` and so on; the table stays complete.
+  Runs tail-1 / held-tail1 against int-76 / held-int76 and thirteen further
+  papers: no other table changed. Golden: 627/627.
+- **Remaining:** a fraction with letters (n/2) is not read by
+  `stackedNumericFractions` and stays two lines; MCQ option tables
+  (mcq-tables.js) are untouched.
+
+### Reaction with an alkyl group R split at its drawn arrow, the arrow lost: "RCOOH(aq) + NaOH(aq)" / "RCOONa(aq) + H₂O(l)" (mcq_notation 38, written_notation 59)
+
+- **Status:** fixed, awaiting review (branch `night-tail`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** notation, chemistry (chemistry.js
+  `chemicalSpans`), both routes.
+- **Example (PDF pages 1-based):** Cambridge 9701 s20 Paper 33 Q2, p5:
+  "RCOOH(aq) + $\ce{NaOH(aq)}$" / "RCOONa(aq) + $\ce{H2O(l)}$" for the
+  printed RCOOH(aq) + NaOH(aq) → RCOONa(aq) + H₂O(l).
+- **Cause:** the arrow is one filled shape between two page lines.
+  written-display.js reads such a shape as the row's "→" only when the whole
+  row is then one `\ce` span; R is no element, so the formulas with R were
+  no chemistry, the reaction was refused and the arrow stayed a drawing.
+- **Rule:** an R opening a formula before a capital letter (after an optional
+  coefficient) is its alkyl group: the rest of the formula decides whether it
+  names real elements and whether it is clearly chemistry. No outline entry
+  was needed.
+- **Must not change:** R formulas alone in prose without a state symbol or
+  charge ("RCOOH", "RCl", "RBr", "RCHO" stay plain: R is not counted as a
+  symbol); "RNA", "RC", "RT" (not all elements, or not clearly chemistry);
+  R before a subscript or a lower-case letter.
+- **Checked:** the example: `$\ce{RCOOH(aq) + NaOH(aq) -> RCOONa(aq) +
+  H2O(l)}$`, one equation block (rendered). Runs tail-1 / held-tail1 against
+  int-76 / held-int76 and thirteen further papers (three 9701): no other
+  line changed by this rule. Golden: 627/627.
+- **Remaining:** same paper Q1, p3: "$\ce{C2H4Cl}$ COOH" for C₂H₄ClCOOH. The
+  PDF sets a space glyph there with the C drawn 1.3 pt after it (a 2 pt gap
+  after "Cl", 0.18 em); telling that from a word gap needs a spacing rule of
+  its own. Not attempted. An R inside a formula (CH₃COOR) is not covered.
+
+### A bracketed expression cut from its opening bracket: "in the form (" / "$2x-1$)q($x$)" (written_notation 59)
+
+- **Status:** fixed for the shape found, awaiting review (branch
+  `night-tail`). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`, the row's test).
+- **Reported (file not available to this work):** a 0606 paper of 2021:
+  "$10x-1$)⁶" for (10x − 1)⁶; "c(2" / "$x^{3}+5$)²" for c(2x³ + 5)²; "f⁻¹"
+  twice in a sentence, the second left "f⁻ .".
+- **Example found (PDF pages 1-based):** Cambridge 0606 m21 Paper 12 Q9(a),
+  p14: "Find $p(x)$" / "in the form (" / "$2x-1$)q($x$)" / ", where $q(x)$"
+  / "is a quadratic factor.", five page lines on one baseline.
+- **Cause:** a row of runs joins only when one of them is short maths (six
+  characters at most), holds a tucked script or is an interleaved group.
+  "2x − 1)q(x)" is longer and the runs beside it are prose, so the row
+  stayed in blocks, the bracket apart from what it encloses.
+- **Rule:** a run that leaves a round bracket open, followed by a run that
+  closes one it did not open, joins the row like a short maths run.
+- **Checked:** the example: "Find $p(x)$ in the form $(2x-1)q(x)$, where
+  $q(x)$ is a quadratic factor." (rendered). Runs tail-1 / held-tail1
+  against int-76 / held-int76 and thirteen further papers, every changed
+  line read; none rendered beyond the example:
+  - Corpus: 9231 s24 Paper 23, PDF p16: "… The line $l$ intersects Π₁ at the
+    point (1,6,0) and intersects Π₂ at the point (3, - 6,0)." (four blocks
+    before); 9231 w24 Paper 13, PDF p14: "The plane Π₂ contains $l_{2}$ and
+    the point with coordinates (2, - 1, 7)." (three blocks).
+  - Held-out: no change.
+  - Further papers: 0580 s22 Paper 21, PDF p9: "Simplify fully
+    ($216y^{216}$)³."; 0580 w21 Paper 42, PDF p8: "… centre (-5, - 2)."; 0606
+    s21 Paper 22, PDF p7: "The points $A$(5, -4) and $C$(11, 6) are …".
+  - Golden: 627/627.
+- **Remaining:** the three reported shapes were not reproduced: no paper of
+  the corpus, the held-out set or the thirteen further papers shows
+  "…$)⁶", "c(2" or "f⁻ .". "$10x-1$)⁶" has the shape fixed here if its "("
+  ends the run before it; "c(2" / "$x^{3}+5$)²" and the second "f⁻¹" are
+  unexplained and unverified.
+
+### A function name set in two pieces read as a shorter name: "= \cos ecx" for cosec x; a digit 1 set with the letter l's glyph (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js,
+  the terms of a row's formula; `expression`). Both read as plausible but
+  different maths.
+- **Examples (PDF pages 1-based):**
+  - Cambridge 0606 w19 Paper 23 Q2(i), p3: "(cosec x − cot x)/(1 − cos x) =
+    \cos ecx." for "= cosec x". The name is set as two lines, "cos" and "ec";
+    each term of a row is read alone, so "cos" was the cosine and "ec" two
+    letters. (The numerator read right: a fraction's part is read from all
+    its glyphs.)
+  - Cambridge 0606 m19 Paper 22 Q2(i), p3: "dy/dx = (l − x ln x)/(xe^x)" for
+    1 − x ln x. The PDF sets the digit with the upright letter l's glyph
+    (TimesNewRomanPSMT "l", 3.0 pt wide; a "1" is 5.5 pt), so no glyph
+    mapping or outline can tell: the outline is the letter's.
+- **Rules:**
+  - Two adjacent terms whose upright letters touch on one baseline (gap at
+    most 0.12 em) and together begin a longer function name than the first
+    term's own letters are one term, read by the longest name
+    (`mathFunctions` is ordered longest first: cosech, cosec, sinh … before
+    sin, cos).
+  - In `expression`, an upright, non-bold "l" on the baseline standing alone
+    between operators, brackets or the expression's ends, in an expression
+    with an italic letter, reads "1". A variable would be italic; a litre
+    follows its number, not an operator.
+- **Must not change:** "ln", "log", "lim" (their l touches letters); an
+  italic l; "5 l".
+- **Checked:** both examples rendered and compared; see the round's corpus
+  and held-out runs under the last entry of this round.
+
+### Stem-and-leaf frame read as a fraction: "1 | 7" over "2 |" became "7" and 1/2 (written_layout 79, written_notation 60)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** numeric fractions (written-math.js
+  `stackedNumericFractions` bars; the same test feeds written-display.js and the
+  kernel's bars for `stackFractions`).
+- **Example:** Cambridge 0580 s22 Paper 41 Q1(a)(i), PDF p2: the stems 1 and
+  2 of a stem-and-leaf frame, one above the other with the frame's row rule
+  between them, read as the equation `\frac{1}{2}`; the leaf "7" as text.
+- **Cause:** the frame is open at the left. Its row rule is drawn in segments;
+  the segment between the stems ends at the frame's upright rule on the
+  right and at nothing on the left, so `gridRuleTest`, which asked for both
+  ends to meet a rule, let it stand as a bar.
+- **General rule:** for the written readers (`junctions`), a horizontal rule
+  one of whose ends lies on an upright rule and is continued there by another
+  horizontal segment is a frame rule, whatever its other end meets. The MCQ
+  readers call the test as before.
+- **Now:** "1", "7", the frame as a figure, "2" (no fraction). The frame is
+  not read as a table.
+- **Must not change:** fraction bars, which end in the open.
+
+### ⩽ read as "G" in the merged font of a 2025 paper: "0 ° G x G 360 °" (glyphs 27)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** glyph decoding.
+- **Example:** Cambridge 0580 w25 Paper 23 Q17(a), PDF p11: "y = cos x for
+  0 ° G x G 360 °." for 0° ⩽ x ⩽ 360°. AllAndNone gid 282 keeps MMRelation's
+  code "G"; its outline differs from the two ⩽ shapes already reviewed.
+- **General rule:** one more reviewed outline in `glyph-outlines.js`
+  (awaiting the owner's confirmation).
+- **Now:** "$y=\cos x$ for $0^{\circ}\leqslant x\leqslant 360^{\circ}$."
+- **Remaining:** this font version's other relation signs (⩾ and the rest)
+  were not on the pages seen and may need entries of their own.
+
+### Fractions in a sentence still in pieces: at a line's start, or after a sign with the row's line running on past them (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js,
+  the stage for fractions in a sentence; extends "Small fractions inside a
+  sentence …", written_layout 75).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9231 w24 Paper 43 Q5, p10: "… a head is / ¹ and the third coin
+    … / 3" for ⅓ (the ⅕ later in the sentence read right). The line begins
+    with the numerator, so its box starts inside the bar's span, and a row
+    "running on past the bar" had to start left of it.
+  - Cambridge 0606 w22 Paper 21 Q9, p12: "for x >- by" and a separate
+    `\frac{1}{3}` for x > −⅓. The row's line "> − by" has a gap for the
+    full-size fraction and is centred on the bar, so `fraction` refused it
+    as a part reaching past the bar; the digits carry no italic, Greek or
+    small glyph, so the fraction had no maths evidence either.
+  - The same paper Q3(a), p5: "8 / is - . / 3" for "is −8/3."
+- **Rules:**
+  - A row's line with baseline ink beside the bar and none under it hosts
+    the fraction whether or not it reaches past both ends of the bar.
+  - When the fraction does not read and such a line is among the pieces, the
+    line is parted at the bar and the fraction read again.
+  - A relation or operator sign on the row's baseline within half an em
+    before the bar is maths evidence for the fraction.
+  - In `algebra`, a two-letter piece beside an operator is a product only
+    if it is not an upright short word ("is", "by", "of" …).
+- **Now:** "… obtaining a head is $\frac{1}{3}$ and the third coin …
+  $\frac{1}{5}$."; "for $x>-\frac{1}{3}$ by"; "is $-\frac{8}{3}$."
+- **Remaining:** "is −8/3." is a block of its own, not joined to the
+  sentence line before it.
+
+### An integral after an equation in the same sentence, and a sum of a fraction at a sentence's end, left in pieces (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js
+  `algebra`; the host of a fraction in a sentence). Extends "Limits, nested
+  scripts and enlarged brackets of a formula in a sentence" (written_layout
+  76).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9709 s22 Paper 22 Q4(b), p5: "4 / Use a graph of y = ln x to
+    show that ln 12 is an under-estimate of the true value of ∫ / ln x dx. /
+    1". Part (a) on the same page read right: its sentence holds no other
+    equation. In (b) the formula at the row's first relation, "y = ln x", was
+    tested for the integral's differential, which is not in it; it was
+    refused and the row with it.
+  - Cambridge 9231 w21 Paper 21 Q4(b), p7: "a lower bound for" with N, ln,
+    r, "=∑", a figure, ".", r², r, 1 apart, for Σ_{r=1}^{N} (ln r)/r². The
+    24 pt sum sign stood beside the fraction's bar and was taken as the
+    fraction's row, so the 11.5 pt parts were too small for it.
+- **Rules:**
+  - The differential test applies only when the integral is among the
+    formula's own terms.
+  - A piece that is a sum or an integral sign never hosts a fraction in a
+    sentence.
+- **Now:** "… the true value of $\int_{1}^{4}\ln x\,dx$."; "… a lower bound
+  for $\sum_{r=1}^{N}\frac{\ln r}{r^{2}}$."
+
+### A root's index left as a line of its own ("3" / "√343 − √40.96"); a bracketed sum to a power in pieces ("1.25" / "(" / 192 + 4 × 16 / ")") (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** drawn radicals (radicals.js
+  `placeSign`); written displays (written-display.js, the anchor and the
+  pieces of a row).
+- **Example:** Cambridge 0580 s24 Paper 11 Q19, PDF p8. (a) printed
+  ∛343 − √40.96: the index 3 is an 8 pt digit on a line of its own in the
+  crook of the drawn sign, and nothing read an index, so the cube root read
+  as a square root with a stray "3" before it. (b) printed
+  (192 + 4 × 16)^1.25: no relation, so no anchor; and the × is set at
+  9.5 pt in 12 pt text, more than the fifth of the size a row allows.
+- **Rules:**
+  - A digit 3 or 4 alone on its line, smaller than 0.85 of the radicand,
+    centred over the drawn sign and 0.2–0.8 em above the baseline, is the
+    root's index: the sign's glyph and span read "∛" or "∜" and the digit's
+    line is removed. `expression` writes `\sqrt[3]{…}`, `\sqrt[4]{…}`.
+  - A ")" alone in its piece followed by a small raised number, with a
+    piece ending "(" on the same baseline and at least three pieces of
+    digits and operators (one an operator) between, marks its "(" as an
+    `enclosure`, which anchors a row.
+  - A piece that is "×" or "÷" alone, on the row's baseline at 0.7–1 of
+    its size, is in the row.
+- **Now:** "∛343-√40.96" (text: the row has no relation and stays with the
+  text route); "$(192+4\times 16)^{1.25}$".
+- **Remaining:** other indices (5, n) are not read; no example was seen.
+  The `\sqrt[3]` path of `expression` has no example in the papers run.
+
+### Upright Im and Re read as products of letters: "Imz ⩾ 1" (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`).
+- **Category and first failing stage:** written displays (written-display.js
+  `expression`).
+- **Example:** Cambridge 9709 w22 Paper 33 Q5(a), PDF p6: "$Imz\ge 1$" for
+  Im z ⩾ 1.
+- **Rule:** upright "Im" or "Re", its two letters touching, not the end of a
+  longer word, before a bracket or (after a gap) an italic letter, is an
+  operator name: `\operatorname{Im}`, `\operatorname{Re}`.
+- **Now:** "$\operatorname{Im}z\ge 1$".
+- **Remaining:** the text route (inline-math.js) does not know the names; no
+  example was seen there.
+
+### A drawn root over a bracket holding one fraction taken as a figure: "y / = / [figure] / (x² + d²/4)."; a dimension line read as a mean's bar (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** drawn radicals (radicals.js
+  `radicandOf`), the root over fractions in a row (written-display.js);
+  mean bars (written-math.js `meanBars`).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9702 w25 Paper 36 Q2(c)(iii), p9: y = √(x² + d²/4). The
+    radicand is set on two rows with one fraction bar; a radical over
+    fractions "in a row" needed two bars, so the sign's strokes stayed
+    artwork and became a figure between "=" and the bracket.
+  - The same question, p8: the label x of Fig. 2.2 under a short dimension
+    line with an arrowhead at each end read `\bar{x}`.
+- **Rules:**
+  - One bar under the overbar with the other characters across its level
+    is such a row too; with one bar, a smaller character (a script) need
+    not cross the level.
+  - In the display stage a script of a term beside the fraction may stand
+    off the level; a piece running on past the overbar's end is parted there
+    so a sentence's full stop is not under the root.
+  - A mean's bar does not end in a painted shape taller than itself (an
+    arrowhead up to an em in size across either end).
+- **Now:** "$y=\sqrt{(x^{2}+\frac{d^{2}}{4})}.$"; the label reads "$x$".
+
+### A function defined by cases left as brace pieces "Z / ] / [ / \" in a 2025 paper (glyphs 27, written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** glyph decoding, then written displays
+  (written-display.js `cases`).
+- **Example:** Cambridge 9231 w25 Paper 43 Q5, PDF p6: f(x) = { (1/16)√x,
+  0 ⩽ x < 4; 1/(k√x), 4 ⩽ x ⩽ 9; 0, otherwise } came out as fourteen blocks
+  with "Z", "]", "[", "\" among them.
+- **Causes:**
+  - The merged AllAndNone font keeps MMVariable's codes for the brace pieces;
+    this paper's outlines (gids 227–230) differ from those reviewed.
+  - With the brace read, the second row's fraction 1/(k√x) did not read: the
+    denominator 16 of the row above lies within the 1.4 em a bar reaches for
+    its numerator, so the numerator was "16" and "1" on two baselines.
+- **Rules:** four more reviewed outlines (awaiting the owner's confirmation).
+  In `cases`, bars are read from the top down and the parts of a fraction
+  already read are not offered to the next bar.
+- **Now:** "$f(x)=\begin{cases}\frac{1}{16}\sqrt{x} & 0\leqslant x<4, \\
+  \frac{1}{k\sqrt{x}} & 4\leqslant x\leqslant 9, \\ 0 &
+  \text{otherwise},\end{cases}$".
+
+### Round of 2026-12-24 (branch `night-round4`): runs for the eight entries above
+
+- **Checked:** every example rendered and compared. Runs r4b / held-r4b
+  against int-77 / held-int77 (main d84eb4e; main was 18654dc, no engine
+  change between). Golden: 627/627.
+  - Corpus, ten papers change, all read as corrections: 9231 s16 Paper 11,
+    s20 Paper 13, s24 Paper 23, w21 Paper 11, w23 Paper 12, w24 Paper 13: a
+    sum of a fraction in a sentence, from pieces and a figure to one
+    formula ("Deduce the value of $\sum_{r=1}^{\infty }\frac{4}{r(r+1)(r+2)}$.");
+    9231 s18 Paper 12 p16: "∫sec²x tan²x dx" is `\int\sec ^{2}x\tan ^{2}x\,dx`;
+    9709 w24 Paper 32 p17: `\int_{\ln 3}^{\ln 5}f(x)\,dx` (its "u = eˣ"
+    is now `u=e^{x}`, no longer `\mathrm{e}`); 9709 s17 Paper 31 p18: an
+    axis label "1 / ₄π" is the equation `\frac{1}{4}\pi`; IB Chemistry HL
+    Paper 2 Nov 2024 p14: "SO2(g) + ½" and "O2(g) ⇌ SO3(g)" are one line.
+    None rendered except the examples.
+  - Held-out, five papers: 0580 w13 Paper 41 "$10\frac{1}{2}$ hours";
+    0580 w24 Paper 32 "∛157 464" (was "3" / "√157 464"); 9231 s11 Paper 11
+    and w21 Paper 13 sums as above; 9702 w10 Paper 36
+    "$\sin \theta=\frac{h_{1}-h_{2}}{l}.$". Not rendered.
+  - Fifteen further papers of 2019–2025 (0580, 0606, 9709, 9231, 9702),
+    main against the branch: four change, all the same corrections (0580
+    s24 Paper 21, 9231 w25 Paper 12, 9709 s23 Paper 12 axis labels
+    `\frac{3}{2}\pi`; 9231 s24 Paper 43 p8, a cases brace now read "{"
+    with one row's fraction, the cases still not built).
+- **Remaining:** 9231 s24 Paper 43 Q-cases (p8) is still in pieces.
+
+### A number before a label letter typed as a quantity, a numbered label as a molecule: "$\pu{5 A}$" for 5**A**, "$\pu{1 T}$" for one letter T, "$\ce{P4}$" for pin P₄ (written_notation 61, mcq_notation 39)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** inline notation (inline-math.js
+  `inlineQuantities`, quantities.js `quantitySpans`, chemistry.js
+  `chemicalSpans`).
+- **Examples:** Cambridge 0580 s19 Paper 23 Q21(a), PDF p12: "5**A**," (5
+  times the bold matrix A) read "$\pu{5 A}$,"; 9709 w19 Paper 62 Q7(iv),
+  p13: "at least 2 Os and at least 1 T" read "$\pu{1 T}$"; 0625 w25 Paper 61
+  Q3, p8–9: pins "P₃ and P₄" read "P₃ and $\ce{P4}$".
+- **Rule:** a lone bold letter after a full-size number that is not bold is
+  no unit (the existing matrix rule looked only at the text around, where a
+  bold part label hid it). A whole number of one or two digits before a
+  lone capital is a count of letters where the same text counts another
+  capital in the plural ("2 Os"). A lone molecule symbol (P₄, O₂) whose
+  element the same text also numbers as something that is no molecule (P₃)
+  is one of a series of labels.
+- **Now:** "5A,"; "at least 2 Os and at least 1 T."; "P₃ and P₄".
+- **Remaining:** 0625 w25 Paper 61 p8: the pin label "P₄" alone on its
+  figure is still "$\ce{P4}$" (nothing in its own text tells); the bold of
+  5**A** is not kept.
+
+### Enlarged brackets made a sentence's formula all scripts, its words run together: "Includevaluesoftan(β⁻α₂)inyourtable."; a fraction of words run together (written_layout 80, mcq_layout 37)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** line scripts (scripts.js, the line's
+  full-size span; written-math.js `rowOf`, `proseFraction`); written
+  displays (written-display.js `fraction`).
+- **Examples:** Cambridge 9702 s19 Paper 34 Q1(c), (d)(i), (e), PDF p4 and
+  p6: "Include values of tan(β − α/2) in your table." (brackets of 14.8 pt
+  around runs of 11 pt, α over 2 at full size with a drawn bar) read
+  "Includevaluesoftan(β⁻α₂)inyourtable."; Q2(f), p11:
+  "$k=\frac{densityoftherock}{densityofwater}.$".
+- **Rule:** a line's full-size span is its largest, spans of brackets alone
+  not counted when it has others (`largest`). A sentence's line that ends
+  with a number or one letter over a bar, where the next line begins with a
+  number under it, is one line with that fraction. A fraction's part that
+  is all prose words is `\text{…}` with its word spaces.
+- **Now:** "Include values of $\tan (\beta-\frac{\alpha}{2})$ in your
+  table."; "Plot a graph of $\tan (\beta-\frac{\alpha}{2})$ on the y-axis
+  against x on the x-axis."; "tan(β − $\frac{\alpha}{2}$) = Px + Q";
+  "$k=\frac{\text{density of the rock}}{\text{density of water}}.$".
+- **Remaining:** p6 "tan(β − α/2) = Px + Q" is text around its fraction,
+  not one formula.
+
+### A full-size fraction in a sentence filed after the sentence: "Calculate and record values of" / "/ A⁻¹ in Fig. 2.3." / 1/I (written_layout 80)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** written displays (written-display.js
+  `fraction`, `displayRows`, `mathPiece`).
+- **Example:** Cambridge 9702 s19 Paper 53 Q2(b), (c)(i), PDF p6: "Calculate
+  and record values of 1/I / A⁻¹ in Fig. 2.3." four times, each with its
+  fraction after the rest of the sentence. The 2024 shape (entry "Small
+  fractions inside a sentence") differs in two ways: the 1 stands 1.7 pt
+  (0.15 em) over the bar, under the 0.2 em a numerator had to clear, and
+  the denominator's line ends with a space set 3.5 pt lower, which widened
+  the fraction's box past the bar and over the "/" after it.
+- **Rule:** with a host row beside the bar the numerator clears 0.1 em; a
+  fraction part's extent, and the fraction's box, are those of its ink. A
+  piece that is a solidus then an upright unit is "/" and the unit.
+- **Now:** "Calculate and record values of $\frac{1}{I}/\pu{A-1}$ in Fig.
+  2.3."; "Include the absolute uncertainties in $\frac{1}{I}$."; "Plot a
+  graph of $\frac{1}{I}/\pu{A-1}$ against θ / °."; "Include error bars for
+  $\frac{1}{I}/\pu{A-1}$."; p7 axis label "$\frac{1}{I}/\pu{A-1}$".
+- **Remaining:** the table heading of Fig. 2.3 on p6 is still "$\frac{1}{I}$"
+  and "/ $\pu{A-1}$" as two lines, and the table itself is text and a figure.
+
+### A fraction after "≠ −" in a relation's row moved to the sentence's end: "where $k$ ≠- ,  has distinct, real roots. $\frac{1}{2}$" (written_layout 80)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** written displays (written-display.js
+  `displayRows`, fractions of a relation's row).
+- **Example:** Cambridge 0606 s22 Paper 23 Q4(b), PDF p4: "…= 0, where
+  k ≠ −½, has distinct, real roots."; one line holds "≠ −" and, after a gap
+  for the fraction, ", has distinct, real roots.".
+- **Rule:** the parting of a line that runs on past the bar (entry
+  "Fractions in a sentence still in pieces") was made only for a fraction
+  without a relation; a fraction read from a relation's row parts such a
+  line at its bar too.
+- **Now:** "Show that the equation $(2k+1)x^{2}-4kx+2k-1=0$, where
+  $k\neq -\frac{1}{2}$, has distinct, real roots."
+
+### A case fraction with a part set as a line of its own beside the row: "The speed of $P$ is √⁴ga." / "3"; "4" / "5" / "sin⁻¹( ) above the horizontal" (written_notation 61)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** inline notation (written-math.js
+  `caseFractions`).
+- **Examples:** Cambridge 9231 w21 Paper 33 Q1, PDF p3: √((4/3)ga) under a
+  drawn radical, the 4 inside the row's line and the 3 a line of its own
+  (the 4 was read as a raised script: silent); Q5, p8: sin⁻¹(4/5), both
+  digits lines of their own over the gap of "( )".
+- **Rule:** `caseFractions` joined a fraction only where one part ended a
+  block and the other began the next, or the numerator stood alone as an
+  exponent. A denominator alone, with the numerator inside a line, puts the
+  fraction at the numerator's place; both alone, between two full-size
+  glyphs of one line that stand right before and after the fraction on the
+  row's baseline. Under a drawn radical the formula is the root with the
+  glyphs under it.
+- **Now:** "… The speed of $P$ is $\sqrt{\frac{4}{3}ga}$."; "… its angle of
+  projection is sin⁻¹($\frac{4}{5}$) above the horizontal."
+- **Remaining:** "sin⁻¹(" and ")" stay text around the fraction.
+
+### A Greek exponent dropped to the baseline: "$\mathrm{e}^{2\alpha}$−2eα−1 = 0" (written_notation 61)
+
+- **Status:** fixed, awaiting review (branch `night-round5`); two displays
+  of the same paper are not fixed.
+- **Category and first failing stage:** inline notation (inline-math.js
+  `lineScripts`).
+- **Example:** Cambridge 9231 w19 Paper 11 Q11 OR (i), PDF p20: "Show that
+  e^{2α} − 2e^{α} − 1 = 0"; the second exponent is one Greek letter of a
+  symbol font, and a raised letter was an exponent only when italic.
+- **Rule:** one raised small Greek letter against a letter is its exponent.
+- **Now:** "Show that $\mathrm{e}^{2\alpha}-2\mathrm{e}^{\alpha}-1=0$. …";
+  the line above reads "C₁ : r = 2 $\mathrm{e}^{\theta}$+ $\mathrm{e}^{-\theta}$,".
+- **Remaining (not fixed):** p20 "C₁ : r = 2(e^θ + e^{−θ})": the enlarged
+  brackets are glyphs of the TeX extension font, drawn twice and with
+  boxes that do not cover their ink (the glyph hangs from its origin), and
+  stay "(" / ")" on lines above. p18 Q11 EITHER "tan y d²y/dx² + (dy/dx)²
+  + 2 tan y dy/dx = 1 + e^{−2x} sec y" is still in pieces for the same
+  reason: the brackets around dy/dx are not found on the row, so its bar
+  is not reached. p20 "value of αand": the word space after α is lost.
+
+### A function defined by cases in pieces with "�" for its brace, in the in-house fonts of 2020 (glyphs 28, written_layout 80)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** glyph identity (glyph-identity.js
+  `mathName`); written displays (written-display.js `cases`).
+- **Example:** Cambridge 9709 m20 Paper 62 Q5, PDF p6: f(x) = { (3/4000)(100
+  − x²), −10 ≤ x ≤ 10; 0 otherwise } read "3" / "$-10\le x\le 10$," / "�" /
+  "₄₀₀₀(100 −x²)" / "f($x$)=" / "0" / "otherwise.".
+- **Rule:** the brace is one glyph of NewMathExtn named "lbraBB"; the size
+  suffix "BB" was not among those read from the font's glyph names (no
+  outline entry was needed). In `cases` a fraction's numerator clears its
+  bar by 0.1 em (the 3 stands 1.2 pt over the bar at 9.1 pt).
+- **Now:** "$f(x)=\begin{cases}\frac{3}{4000}(100-x^{2}) & -10\le x\le 10, \\ 0 & \text{otherwise}.\end{cases}$"
+
+### Column vectors of an equation in a sentence left as loose brackets and entries, some under the previous part; invalid "$b^{-}^{1}$" (written_layout 80, written_notation 61)
+
+- **Status:** fixed, awaiting review (branch `night-round5`); the word
+  between two such equations is misplaced.
+- **Category and first failing stage:** part structure (written-layout.js
+  `hangingPieces`); written displays (written-display.js `algebra`,
+  `proseWord`); inline notation (inline-math.js `inlineVariables`).
+- **Examples:** Cambridge 9231 w19 Paper 11 Q10(iv), PDF p17: "(iv) Show
+  that if θ = −1 and φ ≠ −1 then Ax = (−1; 0; φ) has no solution." read
+  "(" / ")" / "−1" under part (iii), then "… then Ax =" / "0" / "has no
+  solution." / "φ". 9231 s19 Paper 13 Q11 EITHER (iii), p21: "Aⁿ(1;1;0) =
+  (4;4;0) and Aⁿ(−1;0;b) = (−1;0;b⁻¹)." read as sixteen pieces and
+  "$b^{-}^{1}$".
+- **Rule:** the brackets are glyphs of the in-house extension font with
+  their origin at the top, so they and the top entry sort before the
+  part's label: a pair of lone brackets up to 2.2 em above the label's row
+  with a piece of the row between them moves after the label with the
+  entries between them. A row whose relation reads no formula (prose is
+  split only from a formula of two pieces) is tried again from its matrix,
+  as it was from a vector. "Aⁿ" was the prose word "An": a word with a
+  raised smaller letter is maths. The invalid script came from
+  `inlineVariables`, which appended each small run after a letter as a
+  script of its own (the "−" and the "1" are in two fonts): runs on one
+  side are one script.
+- **Now:** "Show that if $\theta=-1$ and $\varphi\neq -1$ then
+  $\mathbf{A}\mathbf{x}=\begin{pmatrix}-1 \\ 0 \\ \varphi\end{pmatrix}$ has
+  no solution."; "$\mathbf{A}^{n}\begin{pmatrix}1 \\ 1 \\ 0\end{pmatrix}=\begin{pmatrix}4 \\ 4 \\ 0\end{pmatrix}$"
+  and "$\mathbf{A}^{n}\begin{pmatrix}-1 \\ 0 \\ b\end{pmatrix}=\begin{pmatrix}-1 \\ 0 \\ b^{-1}\end{pmatrix}.$".
+- **Remaining:** on p21 the two equations are two blocks and the "and"
+  between them (1.2 em from each, past the row's reach of 0.8 em) is a
+  block after both.
+
+### A numerator alone over a bar in a sentence dropped from its formula: "$\theta$ = sin⁻¹(w)." for sin⁻¹(z/w) (written_layout 80)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** inline notation (written-math.js
+  `proseFraction`, `inlineRows`).
+- **Example:** Cambridge 9702 w22 Paper 34 Q1, PDF p3 (found in the
+  held-out run): "θ = sin⁻¹(z/w).", z a line of its own over the bar, w
+  beginning the next line inside enlarged brackets; read "$z$" and
+  "$\theta$ = sin⁻¹(w)." (silent).
+- **Rule:** see written_layout 80: the numerator alone, the line that
+  leads up to the bar and the line beginning with the denominator are one
+  line. A row's test for runs off its baseline leaves out the parts of a
+  fraction already read; the text's "/" has no glyph and is passed over
+  when ink is matched to text.
+- **Now:** "$\theta$ = sin⁻¹($\frac{z}{w}$)."
+
+### A base and its exponent inside brackets read as a two-row matrix; an Argand diagram's grid read as a table (written_layout 80)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** written displays (written-display.js
+  `matrices`); tables (written-tables.js `coordinateGrid`).
+- **Examples:** Cambridge 9709 w25 Paper 31 Q9(c), PDF p15: x_{n+1} = ½
+  cos⁻¹(−e^{−xₙ}) read "$x_{n+1}$ =" / "$\frac{1}{2}$" /
+  "$\cos ^{-1}(-\mathrm{e}^{-x})$" / "$n$": "−e" and the smaller "−x" 0.45
+  em above it, between the brackets, passed as the two rows of a matrix,
+  which then stopped the row. Q5, p9: the dashed grid of an Argand diagram
+  became a table holding its tick labels.
+- **Rule:** a matrix's rows stand at least 0.8 em (of its largest entry)
+  apart. A sparse grid is a graph when its axes are labelled x and y or Re
+  and Im; the horizontal axis's label may stand right of the grid at the
+  axis's own height.
+- **Now:** "$x_{n+1}=\frac{1}{2}\cos ^{-1}(-e^{-x_{n}})$"; the diagram is a
+  graph with its labels as text ("−1", "1", "2", "3", "− i", "− 2i", …).
+  The same paper's Q4 (p6) now reads "the graph of $y=e^{\sin 2x}\cos 4x$
+  for $0\leqslant x\leqslant \frac{1}{4}\pi$" and Q7 (p12) "$y=-\frac{1}{2}$
+  when $x=1$" (was "$y$ =- when $x\frac{1}{2}=1$").
+- **Remaining:** the display's e is not `\mathrm{e}` (the merged font keeps
+  no style); the labels "− i" keep the space of their line.
+
+### A sum whose upper limit carries a power left in pieces: "$N^{2}$" / "$N$" / "Find the limit, as $N$ →∞, of" / "∑" (written_layout 80)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** written displays (written-display.js
+  `summation`, `integral`).
+- **Example:** Cambridge 9231 s19 Paper 13 Q4(ii), PDF p7: "Find the limit,
+  as N → ∞, of Σ_{r=N+1}^{N²} N/((3r+1)(3r−2))."
+- **Rule:** a limit's text was checked after replacing its script digits by
+  the range ⁰–⁹, which leaves out ¹ ² ³ (they sit in Latin-1): "N²" failed
+  the check. The three are named.
+- **Now:** "Find the limit, as $N$ → ∞, of
+  $\sum_{r=N+1}^{N^{2}}\frac{N}{(3r+1)(3r-2)}$."
+
+### A mixed number's whole part left outside its fraction: "÷ 1 $\frac{1}{3}$"; a space before a degree sign: "cos 20 ° cos 50 °" (written_notation 61, written_layout 80)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** inline notation (written-math.js
+  `mixedNumbers`, new); written displays (written-display.js `proseJoin`).
+- **Examples:** Cambridge 0580 w20 Paper 12 Q17, PDF p8: "5/6 ÷ 1⅓." read
+  "$\frac{5}{6}$ ÷ 1 $\frac{1}{3}$."; 9709 w24 Paper 23 Q7(c), p13: "cos 20°
+  cos 50° + cos 40° cos 70°" with a space before each °.
+- **Rule:** a whole number of up to three digits right before a numeric
+  fraction, one space at most between, not after a digit, a point, a
+  solidus or a letter, is the fraction's whole part. A degree sign set as
+  a piece of its own joins the number before it without a space.
+- **Now:** "$\frac{5}{6}$ ÷ $1\frac{1}{3}$."; "… cos 20° cos 50° + cos 40°
+  cos 70° is $\frac{1}{2}\sqrt{3}$."
+- **Remaining:** 9709 s23 Paper 41 Q1 (p3) "of masses mkg" and Q5 (p8) "the
+  forces are FN,": an italic symbol and its upright unit a thin space
+  (0.17 em) apart, which page text reads as no space. Not fixed.
+
+### Round of 2026-12-24 (branch `night-round5`): runs for the twelve entries above
+
+- **Checked:** the examples rendered and compared (the P₃/P₄, "5A," and
+  "2 Os" sentences, the 1/I labels, the e^{2α} line, the mixed number and
+  the degree signs against the printed text only). Runs r5d / held-r5d
+  against int-78 / held-int78 (main 30db669; main is now 424fde8, no
+  engine change between). Golden: 627/627.
+  - Corpus, ten papers change: 0580 s16 Paper 22 "$2\frac{5}{8}$ ×
+    $\frac{3}{7}$"; 9231 s16 Paper 11 "are cot($\frac{1}{14}$kπ" on one
+    line; 9231 s18 Paper 12 p21 "$\frac{z-1}{z+1}$ = i tan
+    $\frac{1}{2}\theta$." on one line; 9231 s24 Paper 23 p16
+    "$\frac{1}{2}x+\frac{1}{12}y=1$ and $z=0$." (rendered); 9231 w13
+    Paper 12 "$r=2\mathrm{e}^{\theta}$"; 9231 w24 Paper 13 p9 "Hence find
+    $\sum_{r=n}^{n^{2}}\frac{5k}{(5r+k)(5r+5+k)}$ in terms of $n$." (was
+    ten pieces and a figure); 9709 s14 Paper 11 "4, $\frac{2}{3}$" (its
+    tall brackets are still lines of their own); 9709 s25 Paper 12 p13
+    "where $\frac{dy}{dx}=-\frac{9}{4}$ and $x$ is positive"; 9709 w22
+    Paper 12 p7: a grid whose x label stands right of the axis is a graph
+    with its tick labels as text, no longer a table of ticks; 0580 w24
+    Paper 42 p4: a graph's crop only.
+  - Held-out, twelve papers: 0580 w13 Paper 41 "$\frac{n}{2}(n+1).$";
+    0606 s22 Paper 11 "for $x>-\frac{1}{2}$."; 0625 s17 Paper 63 and s21
+    Paper 52 "P₃ and P₄" (in s21 the later sentences of the paragraph
+    still read `\ce{P4}`); 9231 w13 Paper 23 a brace piece reads "{" (its
+    cases are still not built); 9701 w10 Paper 22 "(x +
+    $\frac{y}{4}$)O2→"; 9701 w21 Paper 51 "$t\frac{1}{2}=\frac{0.693}{k}$"
+    (t½: no better, no worse); 9702 s10 Paper 51
+    "$\frac{1}{f}/\pu{10^{-3} s}$"; 9702 w10 Paper 34 fractions in
+    sentences ("$A=\frac{\pi d^{2}}{4}.$", "$R=\frac{V}{t}$"); 9702 w22
+    Paper 34 "$\theta$ = sin⁻¹($\frac{z}{w}$)."; 0580 s10 Paper 41 and
+    w24 Paper 32: graph crops only. Not rendered. The three French IB
+    papers fail as before.
+  - Fifteen further papers of 2019–2025 (0580, 0606, 9231, 9702, 9709),
+    main against branch: eight unchanged; 0580 m22 Paper 12 and w24
+    Paper 11 mixed numbers; 0606 w22 Paper 12 p3 a trigonometric grid is a
+    graph with tick labels as text (rendered; "−π/2" is still in pieces);
+    9231 s22 Paper 23 "Find $\int\sin \theta\cos ^{n}\theta \,d\theta$,
+    where $n\neq -1$."; 9702 w22 Paper 51 "$\frac{1}{R}/\pu{10^{-3} Ω-1}$";
+    9709 s22 Paper 62 a cases formula built; 0580 s24 Paper 43 a graph's
+    crop only.
+
+### A mean's bar read as an underline of the line above: "the sample mean, $X$ , is found" for X̄ (page_text 27)
+
+- **Status:** fixed, awaiting review (branch `night-round6b`).
+- **Category and first failing stage:** page text (underlines.js
+  `readUnderlines`).
+- **Example:** Cambridge 9709 s25 Paper 61 Q2, PDF p3 (silent): the bar of
+  X̄ lies just under "le" of "variable" in the line above, so it was read
+  as an underline of those two letters and left the page's paths before
+  `meanBars` looked for it. Part (a) of the question, with nothing above
+  its bar, read `\bar{X}`.
+- **Rule:** a rule that would underline only part of a word, with one
+  italic letter of another line under it placed as a mean's bar is (0.45–
+  1.05 em above its baseline, 0.3–1.1 em wide, within a quarter em of its
+  sides), is not an underline.
+- **Now:** "… and the sample mean, $\bar{X}$ , is found."
+
+### A lowered capital after a symbol left on the line: "$T_{\mathrm{Q}}$ = A + BTP", "$F$ D = $v^{2}$Ak", "θR", "ΔθS" (written_notation 62)
+
+- **Status:** fixed, awaiting review (branch `night-round6b`).
+- **Category and first failing stage:** inline notation (inline-math.js
+  `lineScripts`).
+- **Examples (PDF pages 1-based):** Cambridge 9702 w25 Paper 37 Q1(d)(i),
+  p6 (silent): T_Q = A + BT_P; 9702 s20 Paper 22 Q1(b), p5: F_D = v²Ak;
+  0625 w23 Paper 62 Q3, p6–7: θ_R, Δθ_S, Δθ_T; 0625 w24 Paper 63 Q1(a)(i),
+  p2: θ_R.
+- **Causes:** the symbol had to follow no letter (the T of BT, the θ of
+  Δθ); a space character set under the script stood between it and its
+  base (F, space, D); the Symbol-font θ has a font box wider than its ink,
+  so the script overlapped it by more than 0.15 em.
+- **Rule:** a lowered small capital is the subscript of the letter before
+  it: across a space it overlaps; up to 0.3 em inside its base's box;
+  after a Δ, which is written with the symbol; and on the last of two or
+  three italic letters of one run (a product of symbols). A Greek base is
+  written bare (`\theta_{\mathrm{R}}`).
+- **Now:** "$T_{\mathrm{Q}}=A+BT_{\mathrm{P}}$"; "$F_{\mathrm{D}}=v^{2}Ak$";
+  "room temperature $\theta_{\mathrm{R}}$"; "$\Delta \theta_{\mathrm{S}}$ =".
+
+### A product of symbols after a number read as a unit by a reader: "modulus of elasticity 5 mg" (written_notation 62)
+
+- **Status:** fixed, awaiting review (branch `night-round6b`).
+- **Category and first failing stage:** inline notation (inline-math.js
+  `expressionSpans`).
+- **Examples:** Cambridge 9231 w23 Papers 31 and 33 Q4, PDF p8: "5mg" with
+  italic m and g (5 × m × g) was left as the plain text "5 mg", which reads
+  as five milligrams.
+- **Rule:** a number followed by two or three italic letters, with nothing
+  else in the run, is a formula.
+- **Now:** "… and modulus of elasticity $5mg$."
+
+### MathMagic's ω read "~": "angular velocity ~" (glyphs 29)
+
+- **Status:** fixed, awaiting review (branch `night-round6b`). Outline
+  rendered and compared by Claude on 2026-12-24; awaiting the owner's
+  confirmation.
+- **Category and first failing stage:** glyph identity (glyph-outlines.js,
+  unicode-defaults.js).
+- **Example:** Cambridge 9231 s22 Paper 32 Q5, PDF p8: "angular velocity
+  ω" and "kω"; MMGreekItalic prints ω under the code "~".
+- **Now:** "angular velocity ω."; "angular velocity kω." The 2024 version
+  of the font, whose shapes differ, was not seen with an ω.
+
+### An inverse function's ¹ a line of its own after a script that opens its run: "find an expression for f⁻ ." / "1" (written_notation 62)
+
+- **Status:** fixed, awaiting review (branch `night-round6b`).
+- **Category and first failing stage:** inline notation (written-math.js
+  `inlineRows`, tucked scripts).
+- **Example:** Cambridge 0606 m25 Paper 12 Q5(d), PDF p6: page lines "…
+  an expression for f", "- ." (the raised sign, a space and the full stop)
+  and "1" drawn on that space. The digit continued only a script already
+  written in Unicode; a script that opens its run is still as printed
+  when tucked scripts are sought. (The same shape was reported from a 0606
+  paper of 2021.)
+- **Rule:** a raised or lowered sign that opens a run counts as its script
+  for the digits drawn on the space after it.
+- **Now:** "Using this value of $p$, find an expression for f⁻¹ ." (the
+  space before the full stop is the printed space the digit stands on).
+
+### Chemistry set as text: ⇌ as two half arrows, the standard-state sign, a ½ coefficient read as isotope scripts (glyphs 29, page_text 27, written_notation 62)
+
+- **Status:** fixed except the Nernst equation's display, awaiting review
+  (branch `night-round6b`).
+- **Category and first failing stage:** drawn glyphs (glyph-identity.js
+  `readDrawnGlyphs`), inline notation (inline-math.js `standardStates`,
+  nuclides.js), page text (page-text.js `scriptLed`), quantities.js.
+- **Example:** Cambridge 9701 m24 Paper 42 Q2, PDF p8, p10 and p11.
+  - "– →" / "$\ce{H2O}$ + $\ce{NO2}$" / "← $\ce{HNO2}$ + $\ce{OH^{-}}$":
+    each harpoon of ⇌ is a path of its own, read → and ←, the upper one
+    placed in the line of the charge of NO₂⁻.
+  - "$\ce{^{1}_{2}O}$₂ + …": the stacked ½ before O₂ read as a mass number
+    1 over an atomic number 2 (silent).
+  - "$S$ o", "$E$ o" and "cell" on its own line: the sign's span opens
+    with a space at the script's size and takes the space's origin on the
+    baseline, so the sign did not look raised; "cell" starts 0.1 em left of
+    the sign, which stands 0.17 em from E.
+  - "/ $\pu{10^{-14} mol2}$ dm⁻⁶": unit powers stopped at ⁻⁴.
+  - "(⁰.059": the 0 after an enlarged bracket read as its script.
+- **Rules:** → over ←, stacked and aligned within 0.15 of their length, are
+  one ⇌; an arrow joins a full-size line where one fits, not a script's.
+  A smaller number over a larger before an upright element symbol is the
+  formula's fraction coefficient, written `\ce{1/2 O2}` with the formula's
+  subscript. The standard-state sign's rise is its own glyph's; a lowered
+  label may start 0.15 em left of the sign and the sign stand 0.2 em from
+  its base, also in a row with an equals sign. Negative unit powers run to
+  ⁻¹². A digit followed by its decimal point at its own size is no script.
+- **Now:** "$\ce{H2O + NO2^{-} <=> HNO2 + OH^{-}}$" (an equation block);
+  "$\ce{1/2 O2}$ + $\ce{H2O}$ + 2e⁻ ⇌ $\ce{2OH^{-}}$"; "$S^{\ominus}$";
+  "$E^{\ominus}$ = $\pu{-1.22 V}$"; "the standard cell potential,
+  $E^{\ominus}_{\text{cell}}$, of the zinc–air battery.";
+  "$E^{\ominus}_{\text{cell}}$ ="; "/ $\pu{10^{-14} mol2 dm-6}$".
+- **Remaining:** the Nernst equation is still two lines, "E = 0.40 –
+  (0.059" and "z ) log([$\ce{OH^{-}}$]²)": a fraction inside enlarged
+  brackets in a row with a concentration, a built display. The half
+  equation with ½O₂ is correct but in pieces, not one `\ce`.
+
+### A money amount cut at its thousands space: "$\$56$ 000"; a table cell's number with a space inside: "30 < t ⩽ 3 5" (written_notation 62, written_layout 81)
+
+- **Status:** fixed, awaiting review (branch `night-round6b`).
+- **Category and first failing stage:** inline notation (inline-math.js
+  `inlineQuantities`); written tables (written-tables.js
+  `decodedCellText`).
+- **Examples:** Cambridge 0580 s22 Paper 33 Q9, PDF p18–19: "$56 000",
+  "$320 600", "$8 000"; 0607 s25 Paper 43 Q18(b), PDF p12: "$20 000".
+  0580 s19 Paper 43 Q6, PDF p10, and 0607 s22 Paper 41 Q2(b), PDF p5: each
+  digit of a class boundary is a page line of its own and a cell's lines
+  were joined with spaces.
+- **Rule:** one to three digits after the currency sign take the groups of
+  three digits that follow across a space (`\$56\,000`). In a cell, a line
+  beginning with a digit set within 0.1 em of a line ending in one joins
+  it without a space.
+- **Now:** "Each year he earns $\$56\,000$ plus $3\%$ of the year’s
+  profit."; "30 < t ⩽ 35"; "20 < m ⩽ 30".
+
+### lg not a function name; a word run on after a Greek letter; a lone label of a numbered series read as a molecule (written_notation 62, page_text 27)
+
+- **Status:** fixed, awaiting review (branch `night-round6b`).
+- **Category and first failing stage:** inline notation (scripts.js
+  `mathFunctions`; chemistry.js `chemicalSpans`); page text (page-text.js
+  `greekWordGaps`).
+- **Examples:** Cambridge 0606 s23 Paper 13 Q3(a), PDF p5:
+  "$3+2lga-\frac{1}{2}$ lg(4b² )". 9709 w22 Paper 21 Q8, PDF p12: "θcos",
+  "αcorrect", "θsatisfying", "$f(\theta)$is"; 9709 s21 Paper 62 Q5, PDF
+  p7: "μhas": the word is set 0.18–0.28 em after a glyph of a maths font
+  and MuPDF gives no space there. 0625 s21 Paper 62 Q2, PDF p4–5, and
+  0625 w24 Paper 63, PDF p10: "$\ce{P4}$" where the block names only P₄.
+- **Rule:** lg is a function name like ln. A lowercase word of another
+  font beginning 0.15–0.8 em after a Greek letter or a closing bracket, on
+  its baseline at its size, with no space character between, is spaced
+  from it. A symbol numbered otherwise anywhere in its question's text is
+  a series label there too.
+- **Now:** "$3+2\lg a-\frac{1}{2}\lg (4b^{2})$, where …"; "The expression
+  $f(\theta)$ is deﬁned by $f(\theta)=12\sin \theta\cos
+  \theta+16\cos ^{2}\theta$."; "the value of α correct to"; "the value of
+  μ has been 42.4"; "Measure and record the distance $b$ from Y to P₄."
+
+### Round of 2026-12-24 (branch `night-round6b`): runs for the eight entries above
+
+- **Checked:** each example against a rendered crop or the printed text
+  named in its report (rendered: the X̄ line, the ω line, the 9701 m24
+  half equations and E⦵cell, the 0625 w23 Δθ_S line). Runs r6b-2 /
+  held-r6b2 against int-79 / held-int79 (main 409b9d1), every changed line
+  read, none beyond the examples rendered. Golden: 626/627; the line lost
+  is 9709 w19 Paper 33 p10 "… can be expressed as 2uw. …", now "… as
+  $2uw$. …" (italic u and w after a number: the product rule).
+  - Corpus, fifteen papers change: thousands groups inside money amounts
+    (0580 w24 Paper 42, 0607 s24 Paper 42, 9709 s24 Paper 52); a word
+    spaced from a Greek letter or a closing bracket of a maths font (9231
+    s16 Paper 11, s18 Paper 12, s19 Paper 21, w13 Paper 12; 9709 s14 Paper
+    11, s17 Paper 31, s23 Paper 62, w19 Paper 33, w22 Paper 12), which
+    also lets "$r^{2}=8\operatorname{cosec}2\theta$" and
+    "$…=4\tan \theta$" close; 9701 w24 Paper 42 "$E^{\ominus}_{\text{cell}}$
+    =" and "$\Delta H_{\mathrm{latt}}$", "$\Delta H_{\mathrm{sol}}$" (were
+    "ΔHlatt", "ΔHsol"); IB Chemistry HL Paper 2 TZ1 May 2025 p21
+    "$\Delta H^{\ominus}_{\text{f}}$ of" (was "$\Delta H^{\ominus}$" / "f
+    of"); IB Chemistry HL Paper 2 Nov 2024 "$\Delta H_{\mathrm{f}}$ of".
+  - Held-out, five papers: 0625 s17 Paper 63 and s21 Paper 52 "P₄" where
+    `\ce{P4}` stood; 9231 w12 Paper 12 "$\alpha^{n}$ + $\beta^{n}$" (were
+    `\mathrm{\alpha}^{n}`; "γ n + δ n" beside them is still unread); 9231
+    w13 Paper 23 "angle θ with"; 9709 s13 Paper 33 "$p(x)$ is". The three
+    French IB papers fail as before.
+  - Sixteen further papers of 2019–2025 (0580, 0606, 0607, 0625, 9231,
+    9701, 9702, 9709), main against branch: eleven unchanged; 0580 s21
+    Paper 32 money amounts; 9231 w22 Paper 31 "$4mg$"; 9701 w25 Paper 41
+    "$\Delta H_{\mathrm{hyd}}$", "$\Delta G^{\ominus}$", "$E^{\ominus}$"
+    and ⇌ in two table cells (were "→" / "←"); 9709 m19 Paper 42 "angle α
+    to"; 9709 w21 Paper 22 "$p(x)$ is".
+
 ### Covers refused though they name their paper
 
 - **Status:** Fixed on `cover-identity`; not browser-tested
@@ -6652,4 +8861,4 @@ Only explicit human review approves a snapshot.
   for 9700; one-page security notices. Later Punjabi papers stay refused: their
   font stores Latin letters ("natk"). Punjabi A1 papers are accepted, with that fault.
 - **Change:** `webui/whiskers/identification.js`, `webui/whiskers/ib-identification.js`;
-  `metadata` 9 to 10, `IB_IDENTIFICATION_REVISION` 17 to 18.
+  `metadata` 9 to 10, `IB_IDENTIFICATION_REVISION` 18 to 19.

@@ -8,7 +8,7 @@ export default {
   "SymbolEP": { ...symbolLatin, ...symbolPrivate },
   // MathMagic maths fonts print their symbols as Latin codes. Readings from
   // rendered 9231 papers (glyph-outlines.js lists the shapes and where).
-  "MMGreekItalic": { "a": "α", "b": "β", "c": "γ", "d": "δ", "i": "θ", "m": "λ", "n": "μ", "P": "Π", "z": "φ" },
+  "MMGreekItalic": { "a": "α", "b": "β", "c": "γ", "d": "δ", "i": "θ", "m": "λ", "n": "μ", "P": "Π", "z": "φ", "~": "ω" },
   "MMGreek": { "r": "π" },
   "MMRelation": { "G": "⩽", "H": "⩾", ".": "≈", "/": "≡" },
   "MMNegate": { "!": "≠" },

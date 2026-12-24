@@ -22,11 +22,12 @@ const power = "[" + superscripts + "]+",
   // Prefixed SI units, then units that take no prefix here.
   unitToken =
     "(?:(?:[pnµμmcdkMG])?(?:mol|Pa|Hz|eV|Wb|m|g|s|A|J|W|N|V|C|F|Ω|\u2126|l|L|T)|rad|min|h|K|°C|dB)",
-  tokenPower = "(?:⁻?[¹²³⁴])?",
+  // (Negative powers run on to ⁻¹²: the mol² dm⁻⁶ of an ionic product.)
+  tokenPower = "(?:⁻¹[⁰¹²]|⁻?[¹²³⁴]|⁻[⁵⁶⁷⁸⁹])?",
   // Later tokens after a space carry a power or are words (mol, kg), so a
   // single letter after a quantity ("2 m A") is not taken as part of its unit.
   laterToken =
-    "(?:" + unitToken + "⁻?[¹²³⁴]|(?:[pnµμmcdkMG])?(?:mol|Pa|Hz|eV|Wb)|rad" + tokenPower + "|[kcdmµμ][gmsAJWNVCF]" + tokenPower + ")",
+    "(?:" + unitToken + "(?:⁻¹[⁰¹²]|⁻?[¹²³⁴]|⁻[⁵⁶⁷⁸⁹])|(?:[pnµμmcdkMG])?(?:mol|Pa|Hz|eV|Wb)|rad" + tokenPower + "|[kcdmµμ][gmsAJWNVCF]" + tokenPower + ")",
   // A bare one-letter unit after a space is a factor of the compound when
   // another unit follows it ("kg m s⁻¹", "kg m / s"), or, for m, s and K, when
   // the text or clause ends after it ("2.6 N m", "6.3 × 10⁻²² N s.",
@@ -66,8 +67,12 @@ const orbital = new RegExp("^[1-7]s[" + superscripts.slice(0, 10) + "]*$", "u");
 const decade = /^(?:1\d|20)\d0s$/, code = /^0\d+\p{L}/u,
   tightLetter = /^\d{1,3}[A-Z]$/,
   reference = /(?<!\p{L})(?:Fig(?:ure)?|Table|Photo(?:graph)?|Map|Source|Question|Resource|Extract|Diagram|Chart|Item|Document|Text|Section)s?\.?\s+(?:\d{1,3}[A-Z]\s*(?:,|and|or|to|[&–-])\s*)*$/iu;
+// A whole number before a lone capital counts letters where the same text
+// counts another in the plural ("at least 2 Os and at least 1 T").
+const letterCount = /^\d{1,2} [A-Z]$/, counted = /(?<![\p{L}\p{N}.,])\d{1,2} [A-Z]s(?!\p{L})/u;
 const named = ({ 0: match, index, input }) => decade.test(match) || code.test(match) ||
-  (tightLetter.test(match) && reference.test(input.slice(0, index)));
+  (tightLetter.test(match) && reference.test(input.slice(0, index))) ||
+  (letterCount.test(match) && counted.test(input));
 // A unit printed alone ("speed / m s⁻¹", "cm³") is notation when it has a power;
 // one directly followed by a bracket is a function ("g⁻¹(x)", an inverse).
 const bareUnit = new RegExp(

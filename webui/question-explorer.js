@@ -1,12 +1,15 @@
 ﻿import { createQuestionIndex, hasChildren, hierarchies, paperScope, scopeKey } from "./question-hierarchy.js";
 import { createFilterBar } from "./question-filter-bar.js";
 import { filterById, filterDomains, matcher, validFilters } from "./question-filters.js";
+import { placementsOf, translationsOf } from "./paper-versions.js";
 import { busy } from "./busy.js";
 import { boardBadge, button, element, paperLabel, typeSlot } from "./ui.js";
 import { virtualList } from "./virtual-list.js";
 
 const $ = (id) => document.getElementById(id);
 const rootKey = scopeKey([]);
+// The listed question itself, or its translation, with this key.
+const withKey = (question, key) => question.key === key ? question : translationsOf(question).find((other) => other.key === key);
 const countLabel = (count) => count.toLocaleString() + (count === 1 ? " question" : " questions");
 const marksLabel = (marks) => marks === 1 ? " mark" : " marks";
 const rowHeights = { comfortable: 78, compact: 30 };
@@ -419,9 +422,9 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       resultItems.push(question);
     }
     const chosen = state.question ?? currentQuestion?.key;
-    resultIndex = resultItems.findIndex((item) => !item.breaker && item.key === chosen);
+    resultIndex = resultItems.findIndex((item) => !item.breaker && withKey(item, chosen));
     // A question in a collapsed section stays in the preview.
-    const hidden = resultIndex < 0 ? matches.find(({ key }) => key === chosen) : undefined;
+    const hidden = resultIndex < 0 ? matches.find((question) => withKey(question, chosen)) : undefined;
     if (resultIndex < 0 && !hidden && !waiting) state.question = null;
     const filtering = Object.keys(state.filters).length > 0;
     $("question-count").textContent = countLabel(matches.length);
@@ -440,7 +443,8 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       listWait = null;
     }
     resultWindow.set(resultItems, resultIndex, { start, reveal: reveal && resultIndex >= 0 });
-    changePreview(hidden ?? resultItems[resultIndex]);
+    const row = hidden ?? resultItems[resultIndex];
+    changePreview(row && withKey(row, chosen));
     filterBar.render();
   }
 
@@ -617,8 +621,17 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       resultWindow.set(resultItems, resultIndex);
     },
     inspect(question) {
-      const index = resultItems.findIndex(item => item.key === question.key);
-      if (index >= 0) return selectResult(index);
+      const index = resultItems.findIndex(item => !item.breaker && withKey(item, question.key));
+      if (index >= 0 && resultItems[index].key === question.key) return selectResult(index);
+      if (index >= 0) {
+        // A translation of a listed question: its row stays marked.
+        resultIndex = index;
+        state.question = question.key;
+        resultWindow.setActive(index, true);
+        changePreview(question);
+        remember();
+        return;
+      }
       // A planned question can be outside the current search. Keep the filters.
       resultIndex = -1;
       resultWindow.setActive(-1, false);
@@ -666,6 +679,12 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       renderBreadcrumbs();
       renderTree(selectedPath(!treeItems.length), { reveal: !treeItems.length });
       renderResults();
+    },
+    // Another version of the shown paper: follow it when the scope names one variant.
+    openVersion(question) {
+      const last = state.scope.at(-1), entry = placementsOf(question)[0];
+      if (last?.dimension === "variant" && last.value !== entry.paper[5]) selectScope(paperScope(entry, state.grouping), true);
+      this.inspect(question);
     },
     // A deferred fact changed without a reload (a saved debugger correction).
     forget(name) {

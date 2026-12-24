@@ -21,8 +21,16 @@ const normalize = (line) =>
     .map((span) => span.decoded_text ?? span.text)
     .join("")
     .trim();
+// A line's full-size span: its largest. Enlarged brackets alone are not
+// counted where the line holds a word ("(" at 14.8 pt in "values of tan(β −
+// α" of 11 pt, whose runs are no scripts); beside scripts only (")²") the
+// bracket is the full size.
+export function largest(spans) {
+  const lettered = spans.filter((span) => !/^[()[\]{}\s]*$/u.test(span.decoded_text ?? span.text));
+  return (lettered.some((span) => /\p{L}{3}/u.test(span.decoded_text ?? span.text)) ? lettered : spans).reduce((a, b) => (b.size > a.size ? b : a));
+}
 export function scriptFragments(line) {
-  const normal = line.spans.reduce((a, b) => (b.size > a.size ? b : a));
+  const normal = largest(line.spans);
   return line.spans.map((span) => {
     const source = span.decoded_text ?? span.text,
       // Papers print a script's minus as a hyphen, an en dash or a minus sign.
@@ -66,7 +74,7 @@ function scriptLPadding(spans, index) {
 }
 function markedScriptText(line) {
   const fragments = scriptFragments(line).map(([text]) => text),
-    normal = line.spans.reduce((a, b) => (b.size > a.size ? b : a));
+    normal = largest(line.spans);
   for (let index = 1; index < fragments.length; index++)
     if (scriptLPadding(line.spans, index)) fragments[index] = "\u0001".repeat(fragments[index].length);
   for (let index = 1; index < fragments.length; index++) {
@@ -97,9 +105,9 @@ export const chemicalLatex = (text) => mhchem(text);
 // Function names printed upright in mathematics, longest first so "sinh" is
 // not "sin" and "h". LaTeX lacks \sech, \cosech and \cosec.
 export const mathFunctions = ["arcsin", "arccos", "arctan", "cosech", "cosec", "sinh", "cosh", "tanh", "sech", "coth",
-  "sin", "cos", "tan", "sec", "cot", "exp", "log", "lim", "arg", "ln"];
+  "sin", "cos", "tan", "sec", "cot", "exp", "log", "lim", "arg", "ln", "lg"];
 export const functionLatex = (name) =>
-  ["cosech", "cosec", "sech"].includes(name) ? "\\operatorname{" + name + "}" : "\\" + name + " ";
+  ["cosech", "cosec", "sech", "Im", "Re"].includes(name) ? "\\operatorname{" + name + "}" : "\\" + name + " ";
 export function operatorLatex(text) {
   return text
     .replaceAll("×", "\\times ")
@@ -114,7 +122,7 @@ export function operatorLatex(text) {
 export function rowScripts(line) {
   const ink = line.spans.filter((span) => span.text.trim());
   if (!ink.length) return { endsRaised: false, endsLowered: false, startsRaised: false, lowered: false };
-  const main = ink.reduce((a, b) => (b.size > a.size ? b : a)),
+  const main = largest(ink),
     shift = (span) =>
       span.size < main.size * 0.85
         ? (span.origin[1] - main.origin[1]) / main.size
@@ -326,7 +334,7 @@ export function scriptLineLatex(line, { numbers = false } = {}) {
   const spans = line.spans.map((span) => ({ span, text: (span.decoded_text ?? span.text).replace(/\s+/g, " ") })),
     ink = spans.filter(({ text }) => text.trim());
   if (!ink.length) return null;
-  const normal = ink.reduce((a, b) => (b.span.size > a.span.size ? b : a)).span;
+  const normal = largest(ink.map(({ span }) => span));
   let letters = false, latex = "", base = "", upright = false;
   // In a fraction part each span is read by its own style: italic letters
   // are variables, upright words text, upright function names operators.
@@ -366,7 +374,7 @@ export function scriptClusters(line) {
   const text = (span) => span.decoded_text ?? span.text,
     ink = line.spans.filter((span) => text(span).trim());
   if (!ink.length) return [];
-  const normal = ink.reduce((a, b) => (b.size > a.size ? b : a)),
+  const normal = largest(ink),
     script = (span) =>
       Boolean(text(span).trim()) && span.size < normal.size * 0.85 && Math.abs(normal.origin[1] - span.origin[1]) >= 1.1,
     letters = (span) => script(span) && !/^[\d+\-–−]+$/.test(text(span).trim()),

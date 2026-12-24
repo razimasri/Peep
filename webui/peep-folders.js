@@ -97,14 +97,26 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   // A sync client, or a Hosted server's own importer publishing every few
   // seconds, can change the file between reads. Look again before failing:
   // soon, since a change has just landed and the next is likeliest later.
-  async function settled(operation) {
+  async function settled(operation, attempts = 12) {
     for (let attempt = 0; ; attempt++) {
       try { return await operation(); }
       catch (error) {
-        if (error.name !== "LibraryChanged" || !dbHandle || closed || attempt === 11) throw error;
+        if (error.name !== "LibraryChanged" || !dbHandle || closed || attempt === attempts - 1) throw error;
         await new Promise(resolve => setTimeout(resolve, Math.min(150 * (attempt + 1), 600)));
       }
     }
+  }
+  // After a view is accepted. A large library takes long enough to list that it
+  // may be saved again meanwhile: question reads then start from the newer file,
+  // as view does, while the list stays that of the file it was read from.
+  async function attach(file) {
+    let next = file;
+    await settled(async () => {
+      const latest = next ?? await dbHandle.getFile();
+      next = undefined;
+      await reader.ask("rebase", { file: latest });
+    });
+    current = file;
   }
   const view = (type, request) => settled(async () => {
     try { return await reader.ask(type, request); }
@@ -129,7 +141,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         : library.ask("open", { file: first }, progress);
     });
     await library.ask("accept", { snapshot: contents.window?.snapshot });
-    await follow(first);
+    await attach(first);
     if (handle && !paging) await identify();
     if (handle) removeStaleSwaps(dbDirectory, filename, id).catch(() => {});
     return {
@@ -160,7 +172,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         const pin = visible?.();
         if (pin && pin.bank !== this) throw new Error("The visible question revision no longer matches this library.");
         await library.ask("accept", { snapshot: contents.window?.snapshot, pin: pin && { key: pin.key, revision: pin.revision } });
-        await follow(opened);
+        await attach(opened);
         if (contents.scope) contents = mergeBank(this, contents);
         if (full) delete this.window;
         Object.assign(this, contents);
@@ -183,7 +195,11 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       // The pages that store this library's list (library-listing.js), or null.
       prepareListing: (file, schema) => library.ask("saveListing", { file, schema }),
       ...contents, files: bankFiles(handle, entries, path => closed ? null : view("asset", { path })),
-      assessVersions: async () => (await settled(() => library.ask("plan", {}))).candidates,
+      // Each attempt reads the library as it is now: the file on view may have
+      // been replaced since, and then never reads. Assessing takes long enough
+      // that a library saved throughout is left for the next refresh.
+      assessVersions: async () => (await settled(async () =>
+        library.ask("plan", { file: dbHandle && await dbHandle.getFile() }), 3)).candidates,
       plan(file, options) {
         let latest = file;
         return settled(async () => {

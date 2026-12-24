@@ -1,5 +1,6 @@
 ﻿// Dimensions are projections of stored placements. A question can contribute
 // multiple complete placements (for example, papers listed in two syllabuses).
+import { placementsOf, translationsOf, variantName, variantRank } from "./paper-versions.js";
 import { paperKey, sessionLabel, syllabusLabel } from "./ui.js";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -25,7 +26,7 @@ const dimensions = {
   year: { title: "Year", value: ({ paper }) => paper[2], sort: (a, b) => byLabel(b, a) },
   session: { title: "Session", value: ({ paper }) => paper[3], label: (code, { paper }) => sessionLabel(paper[0], code) },
   component: { title: "Component", value: ({ paper }) => paper[4], label: (code) => `Component ${code}` },
-  variant: { title: "Variant", value: ({ paper }) => paper[5], label: (code) => code === "" ? "No variant" : `Variant ${code}` },
+  variant: { title: "Variant", value: ({ paper }) => paper[5], label: (code, { paper }) => code === "" ? "No variant" : paper[0] === "IB" ? variantName(paper) : `Variant ${code}` },
 };
 
 export const hierarchies = {
@@ -57,13 +58,14 @@ export function createQuestionIndex(questions) {
   const descriptors = new WeakMap();
   const dimensionNames = Object.keys(dimensions);
   for (const [ordinal, question] of questions.entries()) {
-    for (const entry of question.entries.length ? question.entries : [null]) {
+    const entries = placementsOf(question);
+    for (const entry of entries.length ? entries : [null]) {
       let descriptor = entry && descriptors.get(entry);
       if (entry && !descriptor) {
         const fields = Object.fromEntries(dimensionNames.map((dimension) => [dimension, facet(dimension, entry)]));
         descriptor = { fields, key: scopeKey(Object.values(fields)) };
         descriptors.set(entry, descriptor);
-        const identity = paperKey(entry.paper);
+        const identity = paperKey(entry.paper.slice(0, 6));
         if (!papers.has(identity)) papers.set(identity, entry);
       }
       const key = descriptor?.key ?? "";
@@ -73,6 +75,11 @@ export function createQuestionIndex(questions) {
         placements.set(key, placement);
       }
       if (placement.ordinals.at(-1) !== ordinal) placement.ordinals.push(ordinal);
+    }
+    // A translation is found at its original's placement.
+    for (const { entries: [own] } of translationsOf(question)) {
+      const identity = paperKey(own.paper.slice(0, 6));
+      if (!papers.has(identity)) papers.set(identity, entries[0]);
     }
   }
   const all = [...placements.values()];
@@ -116,6 +123,15 @@ export function createQuestionIndex(questions) {
       else classified.push(child);
     }
     classified.sort(sort);
+    // An IB paper's version that suits the reader comes first (paper-versions.js).
+    if (dimension === "variant") {
+      const rank = new Map(classified.map((child) => {
+        const at = (name) => child.path.find((field) => field.dimension === name)?.value;
+        const [board] = String(at("board") ?? "").split(" ");
+        return [child, variantRank([board, at("syllabus"), at("year"), at("session"), at("component"), at("variant")])];
+      }));
+      classified.sort((a, b) => rank.get(a) - rank.get(b));
+    }
     node.children = other ? [...classified, other] : classified;
     return node.children;
   }
@@ -148,7 +164,7 @@ export function createQuestionIndex(questions) {
   }
 
   return { questions, root, children, findPath, members,
-    paper: (key) => papers.get(key) };
+    paper: (key) => key ? papers.get(paperKey(JSON.parse(key).slice(0, 6))) : undefined };
 }
 
 export function hasChildren(node, hierarchy) {
