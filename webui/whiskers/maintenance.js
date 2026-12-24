@@ -5,6 +5,7 @@ import { rows } from "./records.js";
 import { componentSnapshot, verifiedPipeline, versions } from "./versions.js";
 import { shippedReading } from "./glyph-identity.js";
 import { SCHEME_IMPORTER } from "./scheme-links.js";
+import { seriesRank } from "../intake-order.js";
 
 // Publisher behaviour, separate from component provenance. Changing this
 // permits one new attempt for replacements rejected by an older activator.
@@ -66,10 +67,13 @@ export function assess(db, { documents, previous } = {}) {
       FROM extraction_run WHERE document_id=? ORDER BY id DESC LIMIT 1`, [doc.id]);
     const found = doc.kind === "mark_scheme" ? assessScheme(db, doc, run, assignments) : assessPaper(doc, run, assignments);
     if (!found) continue;
-    const exam_year = rows(db, `SELECT max(exam_year) AS y FROM paper WHERE id IN
-      (SELECT paper_id FROM paper_document WHERE document_id=?)`, [doc.id])[0]?.y ?? 0;
+    // The newest series the document serves.
+    const [newest] = rows(db, `SELECT exam_year,series_code FROM paper WHERE id IN
+      (SELECT paper_id FROM paper_document WHERE document_id=?)`, [doc.id])
+      .map(p => ({ exam_year: p.exam_year, exam_series: seriesRank(p.series_code) }))
+      .sort((a, b) => b.exam_year - a.exam_year || b.exam_series - a.exam_series);
     assessments.set(doc.id, { document_id: doc.id, run_id: run?.id ?? null, kind: doc.kind, name: doc.name,
-      sha256: doc.sha256, path: doc.path, size: doc.size, exam_year, ...found });
+      sha256: doc.sha256, path: doc.path, size: doc.size, exam_year: 0, exam_series: 0, ...newest, ...found });
   }
   return assessments;
 }
@@ -102,7 +106,7 @@ function assessPaper(doc, run, assignments) {
     unknown, components, distance, engine: config.engine ?? "python", options, signature };
 }
 
-// Newest exam years first, then recent access, then document order.
+// Newest exam series first, then recent access, then document order.
 // requested: document IDs to include even when current (explicit re-extraction).
 // attempts: the host's unfinished attempts, by document ID. Older libraries may
 // also hold them as 'running' rows.
@@ -136,7 +140,7 @@ export function scan(db, { accessed = {}, requested = [], attempts = {}, priorit
     const seen = viewed.indexOf(c.sha256);
     return seen >= 0 ? seen - viewed.length : ranks.get(c.document_id) ?? priority.length;
   };
-  const order = (a, b) => rank(a) - rank(b) || b.exam_year - a.exam_year || recency(b) - recency(a) || a.document_id - b.document_id;
+  const order = (a, b) => rank(a) - rank(b) || b.exam_year - a.exam_year || b.exam_series - a.exam_series || recency(b) - recency(a) || a.document_id - b.document_id;
   // Mark schemes follow every question paper: a scheme links to its paper's
   // current parts, so it is read again after them.
   const papers = candidates.filter(c => c.kind !== "mark_scheme"), schemes = candidates.filter(c => c.kind === "mark_scheme");

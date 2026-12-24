@@ -9,8 +9,33 @@ export function intakeYear(entry) {
   return Math.max(0, ...[...path.matchAll(/(?:^|\D)((?:19|20)\d{2})(?=\D|$)/g)].map(match => Number(match[1])));
 }
 
+// Within a year, the later series is newer: October/November, then May/June,
+// then February/March. Codes as stored (Cambridge letters, IB months); others,
+// such as specimens (y), come after them.
+const seriesRanks = { w: 3, nov: 3, s: 2, may: 2, m: 1 };
+export const seriesRank = (code) => seriesRanks[code] ?? 0;
+
+function intakeSeries(entry) {
+  const verified = entry.classification?.paper?.[3];
+  if (verified) return seriesRank(verified);
+  const path = entry.path ?? entry.file?.name ?? '';
+  const code = path.split(/[\\/]/).at(-1).match(/^\d{4}_([smwy])\d{2}_/i);
+  if (code) return seriesRank(code[1].toLowerCase());
+  // The last month (or IB's M23, N23) named in the path, nearest the file.
+  const month = [...path.matchAll(/(?<![a-z])(?:(nov(?:ember)?|oct(?:ober)?)|(may|june?)|(mar(?:ch)?|feb(?:ruary)?))(?![a-z])/gi)].at(-1);
+  if (month) return month[1] ? 3 : month[2] ? 2 : 1;
+  const session = path.match(/(?<![A-Za-z\d])([MN])\d{2}(?!\d)/);
+  return session ? seriesRank(session[1] === 'N' ? 'nov' : 'may') : 0;
+}
+
+// One number that orders exam series; 0 when neither name nor path gives a year.
+export function examDate(entry) {
+  const year = intakeYear(entry);
+  return year && year * 10 + intakeSeries(entry);
+}
+
 export function newestFirst(a, b) {
-  return intakeYear(b) - intakeYear(a) || (a.path ?? a.file?.name ?? '').localeCompare(b.path ?? b.file?.name ?? '');
+  return examDate(b) - examDate(a) || (a.path ?? a.file?.name ?? '').localeCompare(b.path ?? b.file?.name ?? '');
 }
 
 // Priority is a scheduling hint only: import/-relative path prefixes (folders or

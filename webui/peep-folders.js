@@ -5,7 +5,7 @@ import { ExtractionClient } from "./extraction-client.js";
 import { LibraryClient } from "./library-client.js";
 import { checkSidecars, publishListing, refileOriginals, removeStaleSwaps } from "./library-storage.js";
 import { digest } from "./ui.js";
-import { newestFirst, readPriority, underPath } from "./intake-order.js";
+import { examDate, newestFirst, readPriority, underPath } from "./intake-order.js";
 
 const $ = (id) => document.getElementById(id);
 function settings(key, value) {
@@ -278,8 +278,11 @@ export async function findOriginal(bank, source) {
 
 // onSkip: called when an entry vanished mid-walk, so the listing is incomplete.
 // known: paths already discovered, skipped before they are opened.
-// first: names walked before the rest, such as small files a workspace needs.
-export async function* importEntries(bank, onSkip = () => {}, known = () => false, first) {
+// first: intake's order. Names matching it come before the rest, such as small
+// files a workspace needs, and each part runs newest exam first. That lists every
+// folder before the first file, by name only. Without it, files come as found.
+// stopped: ends an ordered listing early; the caller must discard the result.
+export async function* importEntries(bank, onSkip = () => {}, known = () => false, first, stopped = () => false) {
   let folder;
   try {
     folder = await bank.handle.getDirectoryHandle("import");
@@ -287,7 +290,6 @@ export async function* importEntries(bank, onSkip = () => {}, known = () => fals
     if (error.name === "NotFoundError") return;
     throw error;
   }
-  // Stream directory handles instead of sorting an entire flat archive first.
   // A sync client can move or replace entries mid-walk. Skip what has gone;
   // the next scan sees the folder as it then is.
   const gone = error => error?.name === "NotFoundError";
@@ -295,24 +297,35 @@ export async function* importEntries(bank, onSkip = () => {}, known = () => fals
   // normal walk then skips what they covered.
   const covered = [];
   const isCovered = path => covered.some(prefix => underPath(path, prefix));
-  const early = new Set();
-  async function* walk(directory, prefix, only) {
+  async function* walk(directory, prefix) {
     try {
       for await (const entry of directory.values()) {
+        if (stopped()) return;
         const path = prefix + entry.name;
         if (isCovered(path)) continue;
-        if (entry.kind === "directory") { yield* walk(entry, path + "/", only); continue; }
-        if (known(path) || early.has(path) || (only && !only.test(entry.name))) continue;
-        if (only) early.add(path);
-        let file;
-        // Hosted lists files without downloading them; their bytes are read when checked.
-        try { file = entry.lazyFile ? await entry.lazyFile() : await entry.getFile(); }
-        catch (error) { if (gone(error)) { onSkip(); continue; } throw error; }
-        yield { path, file };
+        if (entry.kind === "directory") { yield* walk(entry, path + "/"); continue; }
+        if (!known(path)) yield { path, entry };
       }
     } catch (error) {
       if (!gone(error)) throw error;
       onSkip();
+    }
+  }
+  async function* files(directory, prefix) {
+    let found = walk(directory, prefix);
+    if (first) {
+      const listed = [];
+      for await (const { path, entry } of found)
+        listed.push({ path, entry, early: first.test(entry.name), date: examDate({ path }) });
+      found = listed.sort((a, b) => b.early - a.early || b.date - a.date || a.path.localeCompare(b.path));
+    }
+    for await (const { path, entry } of found) {
+      if (stopped()) return;
+      let file;
+      // Hosted lists files without downloading them; their bytes are read when checked.
+      try { file = entry.lazyFile ? await entry.lazyFile() : await entry.getFile(); }
+      catch (error) { if (gone(error)) { onSkip(); continue; } throw error; }
+      yield { path, file };
     }
   }
   for (const prefix of readPriority(bank.id)) {
@@ -325,15 +338,14 @@ export async function* importEntries(bank, onSkip = () => {}, known = () => fals
       let child;
       try { child = await handle.getDirectoryHandle(last); }
       catch (error) { if (error.name !== "TypeMismatchError" && error.name !== "NotFoundError") throw error; }
-      if (child) yield* walk(child, prefix + "/");
+      if (child) yield* files(child, prefix + "/");
       else if (!known(prefix)) yield { path: prefix, file: await (await handle.getFileHandle(last)).getFile() };
     } catch (error) {
       if (!gone(error) && error.name !== "TypeMismatchError") throw error;
     }
     covered.push(prefix);
   }
-  if (first) yield* walk(folder, "import/", first);
-  yield* walk(folder, "import/");
+  yield* files(folder, "import/");
 }
 
 export async function copyToImport(bank, file, directories = []) {
