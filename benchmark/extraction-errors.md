@@ -9744,3 +9744,103 @@ Only explicit human review approves a snapshot.
   font is not judged leaning), the θ₀ and "/scm–¹" labels, the antineutrino
   bar, H⁺ over the arrow, the page number in 0625 s24 Paper 32 Q3(c)(ii).
   0607 m22 Paper 12 Q20 reads as three sentences on main.
+
+### A script attached without the rest of its level; small fractions in exponents (written_notation 68)
+
+- **Status:** fixed, awaiting review (branch `night-r8c`).
+- **Category and first failing stage:** inline rows (written-math.js
+  `looseFragments`, `scriptLevels` (new), `baseRange`; scripts.js
+  `scriptRuns`, `runLatex`). The last-resort placement of written_notation
+  67 could attach part of a raised level and leave the rest on the
+  baseline, which reads as plausible maths ("- 2 × 8⁻ = 1."; "e² x" for
+  e^{2x}); a script's own script was written flat ("e^{-x2}"); a small
+  fraction as an exponent stayed in pieces ("1" / "Expand (9 − 3x)" / "2").
+- **Examples:** Cambridge 9709 m23 Paper 32 Q5, PDF p6 (x = te^{2t});
+  9709 w21 Paper 21 Q4, PDF p6; 9709 s20 Paper 32, PDF p3 (y² = Ae^{kx});
+  9231 w20 Paper 23 Q1, PDF p2 (e^{−x²}); 0606 m23 Paper 12, PDF p8
+  (y = Ab^{x²}); 0580 w21 Paper 23, PDF p9 ((243y¹⁰)^{3/5}); 9709 w24
+  Paper 32 Q1, PDF p2 and 0606 s25 Paper 12, PDF p16 (the numerator over a
+  page's first line); 0606 w24 Paper 21, PDF p5 (8^{−1/x}); 0606 s22
+  Paper 21, PDF p12 (y = e^{x/2}); 0580 s24 Paper 22 Q19(a), PDF p8.
+- **Rule:** a loose piece is a script only with all of its level: not
+  while other small ink on its baseline beside it is not already a script
+  of the row, and never a sign alone. Small glyphs side by side on one
+  level, some written as scripts and some plain, are one script on the
+  glyph before them; an upright letter after an italic one is a symbol of
+  its own. A glyph smaller than its script and raised or lowered in it is
+  the script's own script. A lone small numerator over a bar over a raised
+  denominator that ends a run, or both parts loose over and under a short
+  bar after a full-size glyph (with a raised sign), is the exponent of the
+  glyph or bracket before; not when other raised ink stands beside the
+  stack, or when the bar reaches over the glyph before the script (1/r²).
+  The pass runs after `inlineRows` and again after `inlineRowOrder`.
+- **Now:** "$x=t\mathrm{e}^{2t}$,"; "By differentiating
+  $\mathrm{e}^{-x^{2}}$, …"; "$(243y^{10})^{\frac{3}{5}}$"; "Expand
+  $(9-3x)^{\frac{1}{2}}$ in ascending powers of $x$, …"; "$y$ is directly
+  proportional to $(x-1)^{2}$."
+- **Open:** 0606 w24 Paper 21, PDF p5: the first term 8^{1/x} stays "1" /
+  "$x$" / "8" (its base is itself a loose piece). 9231 s25 Paper 12
+  Q5(b), PDF p10 (e^{½π}) and 0606 m24 Paper 22 Q10(a), PDF p14
+  (a^{n/2 − 4}) stay in pieces: the exponent holds more than the stack.
+  0606 w19 Paper 11 Q3, PDF p4: "5⁵" / "$x$" for 5^{5x}, the x in another
+  block. 0606 s22 Paper 13, PDF p6 ("e⁴y"); 9709 w19 Paper 33, PDF p18
+  (e^{cos x}).
+
+### Sentence fractions with roots, a limit's power, tall modulus bars, a raised sign before an exponent fraction (written_layout 86)
+
+- **Status:** fixed, awaiting review (branch `night-r8c`).
+- **Category and first failing stage:** display reconstruction
+  (written-display.js `displayRows`, `integral`, `algebraAt`;
+  written-layout.js question opening).
+- **Examples:** Cambridge 0606 s23 Paper 11 Q5(b), PDF p9 (the numerator
+  alone as "$2+5\sqrt{5}$", its 4 a stray line); 0606 s20 Paper 23, PDF
+  p6; 0580 s23 Paper 32 Q1, PDF p2; 9709 w24 Paper 21 Q5, PDF p8
+  ("\int_{a}^{a3}"); 9709 w23 Paper 21 Q4(c), PDF p5 and 9709 s19 Paper
+  22, PDF p3 (modulus bars as loose lines); 9709 w24 Paper 42 Q6, PDF p10
+  ("-3t-\frac{1}{2}"); 9702 w24 Paper 35 Q1(d)(i), PDF p6; 9231 w23 Paper
+  31, PDF p12.
+- **Rule:** a fraction in or after a sentence with no relation is read
+  when a part holds a root sign or is worked (three glyphs with an inner
+  operator). A digit raised on the limit before it is that limit's power.
+  A tall "|" whose origin is above its row stands on the baseline of the
+  piece beside it. A term that opens with a raised small sign right after
+  the term before is that term's exponent. A span of spaces sets a line's
+  baseline only for smaller ink beside it. A short level rule over a
+  full-size letter that nothing read is unread ink (no example in the
+  development sets; not verified on a page). Small ink ending just above
+  a question's first line, right of its number, opens the question.
+- **Now:** "$\frac{2+5\sqrt{5}}{4}$,   find QR, …";
+  "$\int_{a}^{a^{3}}\frac{10}{2x+1}\,dx=7$"; "Hence solve the equation
+  $|3^{y+1}-5|=2\times 3^{y}+7$, giving …";
+  "$a=1.5t^{\frac{1}{2}}-3t^{-\frac{1}{2}}$";
+  "$\frac{s}{a}=\frac{P}{a}+Q$".
+- **Open:** a fraction whose root sign is an image (0607 s25 Paper 62
+  Q8(b), PDF p11: the numerator reads, the sign's image is a figure, "2" /
+  "a" loose; 9231 w25 Paper 23 Q8, PDF p15); 9709 w19 Paper 23 Q5(i), PDF
+  p6 (a cube root with a printed index over a bracket); 9231 s19 Paper 22
+  Q11, PDF p22; 0606 w20 Paper 21 Q11(b), PDF p13; 0606 w20 Paper 23 Q5,
+  PDF p6; 0606 s23 Paper 11 Q6(b), PDF p11 and Q7(b), PDF p12; 9231 s21
+  Paper 42 Q3, PDF p6; 9702 s21 Paper 41 Q3(b), PDF p8; 9709 w24 Paper 21
+  Q3(b), PDF p5; 9231 w24 Paper 22, PDF p12 and p14; 9702 w23 Paper 52,
+  PDF p5; 9702 s22 Paper 33 Q1; 0625 s20 Paper 61 Q1(b), PDF p3; 0607 s20
+  Paper 52 Q4(a), PDF p6; 0606 s22 Paper 21 Q5(a), PDF p5; 9231 w25 Paper
+  23 Q3, PDF p6; 9701 s22 Paper 53 Q2(e)(v), PDF p12.
+
+### Round of 2026-12-24 (branch `night-r8c`): runs for the two entries above
+
+- **Method:** the scratch detector of the round before, over 320 papers
+  (the 240 and 80 unseen ones). On main the unseen papers had 82
+  fragments inside another line's band (1.03 a paper) against 194 in the
+  240 (0.81): nearer the rate before any tuning (1.30). Of the rows no
+  display rule read there, the unread-ink veto (59 rows) and an unreadable
+  term (38) lead.
+- **Checked:** a sample of each cause against its rendered page. Runs
+  r8c-5 / held-r8c-5 / dev-r8c-5 against r8c-base / held-r8c-base /
+  dev-r8c-base (main 77024ae); every changed line read.
+  - Corpus, 3 of 77 papers change, for the better (0606 s18 Paper 11 p12
+    only changes kind, text to equation, with its full stop inside).
+    Golden: 627/627.
+  - Held-out, 1 of 48 papers changes, for the better (9709 s18 Paper 52
+    p12 "k$\mathrm{e}^{-t}$ N"). The three French IB papers fail as before.
+  - Dev, 35 of 320 papers change (12 of the 80 unseen). Fragments inside
+    another line's band: 194 to 174 in the 240, 82 to 72 in the 80.
