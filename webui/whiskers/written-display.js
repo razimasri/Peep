@@ -1227,6 +1227,16 @@ function cases(pieces, bars, taken) {
       for (let i = 1; i < items.length; i++) if (items[i].box[0] - boxOf(items.slice(0, i))[2] >= 1.5 * em) cuts.push(i);
       return cuts.length ? { expr: items.slice(0, cuts[0]), cond: items.slice(cuts[0], cuts[1] ?? items.length), rest: items.slice(cuts[1] ?? items.length) } : null;
     });
+    // A long expression may end under 1.5 em from its condition (3/16 (2 −
+    // √x), then 0 ⩽ x < 1): its condition starts where the other rows'
+    // conditions do, flush left, after a gap of 0.6 em or more.
+    const edges = split.flatMap((r) => r && !r.rest.length ? [r.cond[0].box[0]] : []);
+    if (edges.length && Math.max(...edges) - Math.min(...edges) <= 0.15 * em)
+      for (const [k, r] of split.entries()) {
+        if (r) continue;
+        const items = rows[k].items, i = items.findIndex((p, j) => j && Math.abs(p.box[0] - edges[0]) <= 0.15 * em && p.box[0] - boxOf(items.slice(0, j))[2] >= 0.6 * em);
+        if (i > 0) split[k] = { expr: items.slice(0, i), cond: items.slice(i), rest: [] };
+      }
     if (split.some((r) => !r || r.rest.length)) continue;
     // Conditions are set flush left or flush right.
     const flush = (edge) => Math.max(...edge) - Math.min(...edge) <= 1 * em;

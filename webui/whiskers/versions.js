@@ -108,6 +108,8 @@ export const components = Object.freeze({
   // arrows painted apart, → over ←, stacked and aligned, are one ⇌; an
   // arrow goes to a full-size line, never into a script's line set beside
   // it (the charge of NO₂⁻ before the sign).
+  // glyphs 29 (glyph-outlines.js): the merged AllAndNone font's whole tall
+  // brace of a 2024 paper (one glyph, printed "*"), by outline.
   glyphs: { version: 29, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
@@ -581,6 +583,9 @@ export const components = Object.freeze({
   // π of an axis label ¼π, read "1 π" / "4"); a script that continues a
   // script written inside a piece joins it (the 1 of tan⁻¹ over "tan⁻ (", so
   // p = ½ tan⁻¹(3/(2p)) is one formula).
+  // Also 81 (written-display.js cases): a row whose expression ends under
+  // 1.5 em from its condition is split where the other rows' conditions
+  // start, flush left (3/16 (2 − √x) then 0 ⩽ x < 1).
   written_layout: { version: 81, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

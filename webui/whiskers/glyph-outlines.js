@@ -89,6 +89,11 @@ export default Object.freeze({
   "baf9831d5553993090c182e0186bfc0f5826b39968b7a05355b504c3594be74b": "\u23a8", // ⎨ AllAndNone "[": Cambridge 9231 w25 Paper 43 Q5, PDF p6
   "a5fb42b0c2f24f9263422b4b20b3c309c43eb09e668fb4b86e4eb3d1e99c8a7e": "\u23a9", // ⎩ AllAndNone "\\": Cambridge 9231 w25 Paper 43 Q5, PDF p6
   "3280f71fe7bc29652b6f5d3a192cd8c556ebb996bc68a345120b63f4a2d691cf": "\u23aa", // ⎪ AllAndNone "]": Cambridge 9231 w25 Paper 43 Q5, PDF p6
+  // A whole tall brace as one glyph of the merged AllAndNone font of a 2024
+  // paper (gid 234, printed "*", drawn taller than wide over two rows of
+  // cases). Rendered and compared by Claude on 2026-12-24; awaiting the
+  // owner's confirmation.
+  "d63f4cedc4df99e165aad472a18cd707b9e81320d96d7e8622841a0b77d3e33b": "{", // { AllAndNone "*": Cambridge 9709 w24 Paper 63 Q4, PDF p6
   // More MathMagic symbols printed as Latin codes (MMBinary, MMRelation,
   // MMExtra, MMEtc, MMaFermat, MMaRelation, MMaVariable). Rendered and
   // compared by Claude on 2026-12-23; awaiting the owner's confirmation.
