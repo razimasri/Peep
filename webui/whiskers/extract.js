@@ -124,7 +124,7 @@ export async function extractDocument(
       throw new Error("Source identity does not match its cover.");
     const projectionStarted = performance.now();
     database = await adapters.createDatabase();
-    database.run(adapters.schema);
+    database.applySchema(adapters.schema);
     database.run("PRAGMA foreign_keys=ON");
     database.run("BEGIN");
     const projection = await projectRecords(
@@ -177,7 +177,9 @@ export async function extractDocument(
         ]),
       );
     }
-    const questions = questionViews(database, records);
+    // The display tree is for callers that show the result; publication
+    // reads the relational records and asks for none.
+    const questions = adapters.displayTree === false ? undefined : questionViews(database, records);
     Object.assign(result, {
       status: "succeeded",
       profile: model.route.profile_key,

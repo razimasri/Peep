@@ -196,6 +196,9 @@ async function load(wasm) {
   }) });
   const files = installPagedVfs(sqlite);
   let sequence = 0;
+  // The last schema applied to an empty private database, as that database's
+  // image: every extraction starts from the same empty tables.
+  let prepared;
   // source: nothing for an empty private database, bytes, { size, read }, or
   // { storage } for a new database kept outside memory (StoredFile).
   class Database {
@@ -232,6 +235,21 @@ async function load(wasm) {
     }
     run(sql, params) {
       this.execute({ sql, bind: params?.length ? params : undefined });
+      return this;
+    }
+    // Give a new, empty database its schema. A private in-memory database
+    // takes the image kept from the last time the same schema was run, which
+    // costs a copy; running a hundred CREATE statements costs far more.
+    applySchema(schema) {
+      if (this.file || prepared?.schema !== schema) {
+        this.run(schema);
+        if (!this.file) prepared = { schema, image: this.export() };
+        return this;
+      }
+      const { image } = prepared, { capi, wasm } = sqlite;
+      // SQLite owns and frees the copy, also when loading it fails.
+      this.db.checkRc(capi.sqlite3_deserialize(this.db.pointer, "main", wasm.allocFromTypedArray(image), image.length,
+        image.length, capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_RESIZEABLE));
       return this;
     }
     // One row in, its rowid out. The statement is compiled once for each

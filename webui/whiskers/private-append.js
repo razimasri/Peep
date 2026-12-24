@@ -506,6 +506,8 @@ function extractWithGlyphs(data, filename, adapters, options, glyphs) {
   return extractDocument(data, filename, {
     ...adapters,
     createDocument: (pdf) => adapters.createDocument(pdf, { glyphAssignments: glyphs }),
+    // Publication uses the relational records, not the duplicate display tree.
+    displayTree: false,
   }, options);
 }
 
@@ -513,8 +515,6 @@ function extractWithGlyphs(data, filename, adapters, options, glyphs) {
 // snapshot to prepareCandidate; no caller-provided records cross the boundary.
 export async function preExtractAppend(data, filename, adapters, options, glyphs, revision = false) {
   const snapshot = await extractWithGlyphs(data, filename, adapters, options, glyphs);
-  // Publication uses the relational records, not the duplicate display tree.
-  delete snapshot.questions;
   const hash = snapshot.source_sha256 ?? await digest(data);
   const inputs = JSON.stringify([filename, options, glyphs]);
   return (image, pdf, name, currentAdapters, settings) =>
