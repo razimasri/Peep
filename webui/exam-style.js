@@ -4,7 +4,10 @@
 import { element } from "./ui.js";
 
 export const styles = { own: "Each board's own", cambridge: "Cambridge", ib: "IB" };
-export const defaults = { style: "own", basis: "printed", paper: "A4", margin: 18, text: 11, space: 1, newPage: false };
+export const defaults = { style: "own", basis: "printed", paper: "A4", margin: 18, text: 11, space: 1, newPage: false,
+  reading: "standard", fields: [], time: "", instructions: "" };
+// Lines a student fills in at the top of the paper.
+export const fields = { name: "Name", class: "Class", date: "Date", mark: "Mark" };
 export const papers = { A4: [210, 297], Letter: [215.9, 279.4] };
 
 // The style an item is set in: the exam's, or that of the question's own board.

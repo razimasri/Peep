@@ -153,6 +153,10 @@
 /* Layout choices */
 .exam-preview-layout { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; padding: .45rem .9rem; border-bottom: 1px solid var(--line); font-size: .84rem; }
 .exam-preview-layout label { display: inline-flex; align-items: center; gap: .35rem; }
+.exam-preview-top { position: relative; }
+.exam-preview-top summary { cursor: pointer; }
+.exam-preview-top-fields { position: absolute; z-index: 3; top: calc(100% + .35rem); right: 0; display: grid; gap: .5rem; width: min(22rem, 80vw); padding: .75rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper, #fff); box-shadow: 0 4px 18px #2d211c33; }
+.exam-preview-top-fields label:not(.exam-preview-check) { display: grid; gap: .2rem; }
 .exam-preview-pages { margin: 0 0 0 auto; }
 
 /* Pages: one continuous flow over absolutely placed sheets (exam-pages.js) */
@@ -174,6 +178,16 @@
 .exam-paged .exam-preview-cover { border-color: #000; }
 .exam-paged .exam-preview-cover h3 { font-size: 1.5em; }
 .exam-paged :is(.exam-preview-document, .exam-preview-total) { color: #000; font-size: 1em; }
+.exam-paged .exam-preview-school { margin: 0 0 .4em; font-size: 1.15em; font-weight: 700; }
+.exam-preview-student { display: flex; flex-wrap: wrap; gap: .9em 1.2em; margin-top: 1.1em; }
+.exam-preview-student p { display: flex; flex: 1 1 9em; align-items: flex-end; gap: .5em; margin: 0; }
+.exam-preview-student .student-name { flex: 1 1 100%; }
+.exam-preview-student span { flex: 1; min-width: 3em; height: 1.5em; border-bottom: 1px solid #000; }
+.exam-preview-instructions { margin: 1em 0 0; padding-left: 1.2em; }
+/* Dyslexia-friendly: more room between letters, words and lines; plain sans serif. */
+.exam-paged[data-reading="easy"] { line-height: 1.65; letter-spacing: .035em; word-spacing: .14em; text-align: left; }
+.exam-paged[data-reading="easy"] .question-content { line-height: 1.75; }
+.exam-paged[data-reading="easy"] :is(svg, .math, pre, code) { letter-spacing: normal; word-spacing: normal; }
 .exam-paged .exam-preview-question { position: relative; display: block; padding-left: 2.2em; }
 .exam-paged .exam-preview-question + .exam-preview-question { margin-top: 1.9em; padding-top: 0; border: 0; }
 .exam-paged .exam-preview-number { position: absolute; left: 0; top: 0; font-size: 1em; font-weight: 700; }

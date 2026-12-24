@@ -29,7 +29,7 @@ units 1 to 3 only.
 | Syllabus | In the library | On disk |
 | --- | --- | --- |
 | 0654 | 1,556 questions with answer options, 1,158 with a linked scheme answer (not checked) | More papers in `import/` |
-| 0625 | 720 Paper 1 questions, 2002–2010, but no answer options recorded, so the Multiple choice filter misses them | More papers in `import/` |
+| 0625 | 720 Paper 1 questions, 2002–2010; 719 have answer options (rechecked 24 December 2026) | More papers in `import/` |
 | 0653 | No multiple-choice papers | Papers in `import/` |
 | 0610, 0620 | Nothing | **None found.** The 9–1 versions, 0970 and 0971, are in `import/` |
 
@@ -98,8 +98,7 @@ Changing the import order was declined for now. Build only what this test uses.
    correct answers over A to D. Name gaps and repeats, including the same question
    used in both Core and Extended papers. Suggest swaps; the teacher accepts them.
    The single-exam version of [T6](#t6-exam-series).
-7. **Papers.** Bring in more papers only where the balance shows a gap. Find out why
-   the 0625 questions have no options, because they cannot be used until that is fixed.
+7. **Papers.** Bring in more papers only where the balance shows a gap.
 8. **Check every chosen question** against its original PDF: wording, options,
    figure and answer. Swap a faulty question unless there is no substitute.
 9. **Assemble and print.** Paper and answer key as PDFs, with a trial print. The
@@ -232,12 +231,11 @@ not depend on the other threads.
 
 Remaining, in order of use to a teacher:
 
-- **Answer space from the original.** Space is estimated from the marks and
-  words such as "draw" or "complete". Use the printed response space where
-  the extraction records its size.
-- **More styles.** Subject differences within a board (IB mathematics puts one
-  box under all parts; long Cambridge essays use separate lined pages), a
-  school's own header and name fields, enlarged and dyslexia-friendly text.
+- **Answer space from the original.** Built 24 December 2026.
+- **More styles.** Built 24 December 2026: a paper heading with school, time,
+  instructions and student lines; large print; dyslexia-friendly spacing. Left:
+  subject differences within a board (IB mathematics puts one box under all parts;
+  long Cambridge essays use separate lined pages).
 - **Long formulas.** Break them at relations or operators when they are wider
   than the text. Keep line breaks that carry meaning in poetry, code and
   numbered source lines ([M4](materials.md)).

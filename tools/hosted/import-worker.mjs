@@ -22,6 +22,11 @@ export function importWorker(serve) {
   const token = randomUUID();
   const cookie = 'peepWorker=' + randomUUID();
   const failed = message => { status = { error: message }; };
+  // A stopped importer, or a page that cannot open the library, is started
+  // again by itself after these waits (minutes), then left for a person. Any
+  // save begins the count again, so one bad document cannot loop it for ever.
+  const RETRY = [1, 5, 15, 30, 60];
+  let failures = 0, failedAt;
   function stop() {
     listener?.close();
     if (child && child.exitCode === null) {
@@ -32,6 +37,7 @@ export function importWorker(serve) {
     if (!force && job && job.path === path && !status?.error && Date.now()-lastReport < 90000) return;
     if (job && job.path !== path && !status?.error && (!status?.paused || status.busy))
       throw Object.assign(new Error('Pause Hosted activity and wait for the current document before switching libraries.'), {status:409});
+    if (!force) { failures = 0; failedAt = undefined; }
     stop();
     // Reserve two logical CPUs for the host and one GiB per active PDF worker.
     const workers = Math.max(1, Math.min(availableParallelism() - 2, Math.floor(totalmem() / 2**30) - 2));
@@ -69,14 +75,23 @@ export function importWorker(serve) {
   // page that needs its library reopened (a publication it could not reload)
   // is restarted after a minute, which reopens it, at most every ten minutes.
   function restart(message) {
-    const { path, priority, paused, viewed } = job;
+    const { path, priority, paused, viewed, confirm } = job;
     console.error(message);
     lastRestart = Date.now();
-    start(path, true).then(() => { job.paused = paused; if (priority !== undefined) job.priority = priority; if (viewed) job.viewed = viewed; },
+    start(path, true).then(() => { job.paused = paused; if (priority !== undefined) job.priority = priority; if (viewed) job.viewed = viewed; if (confirm) job.confirm = confirm; },
       () => failed('Hosted worker is not responding and could not be restarted.'));
   }
   setInterval(() => {
-    if (!job || status?.error) return;
+    if (!job) return;
+    if (status?.error) {
+      failedAt ??= Date.now();
+      if (failures < RETRY.length && Date.now() - failedAt >= RETRY[failures] * 60000) {
+        failures++; failedAt = undefined;
+        restart(`Hosted importer failed (${status.error}) Restarting it, attempt ${failures} of ${RETRY.length}.`);
+      }
+      return;
+    }
+    failedAt = undefined;
     if (Date.now() - lastReport >= 300000) restart('Hosted importer stopped reporting; restarting it.');
     else if (reopenSince && Date.now() - reopenSince >= 60000 && Date.now() - lastRestart >= 600000)
       restart('Hosted importer needs its library reopened; restarting it.');
@@ -92,13 +107,15 @@ export function importWorker(serve) {
         console.error('Hosted importer stopped for a reopen: ' + String(value.reopenReason ?? 'no reason reported').slice(0, 2000));
       reopenSince = value?.reopen ? reopenSince ?? Date.now() : undefined;
     },
-    changed() { revision++; },
+    changed() { revision++; failures = 0; },
     // The library was replaced under the importer: open it again.
     reopen(message) { if (job) restart(message); },
     state(path) {
       if (!job || path !== job.path) return { inactive:true };
       return { ...status, revision, age:Date.now()-lastReport, requestedPause:job.paused,
-        ...(Date.now()-lastReport > 90000 ? { error:'Hosted worker is not responding. Check the server.' } : {}) };
+        ...(status?.error ? { error:status.error + (failures < RETRY.length ? ` Peep tries again by itself within ${RETRY[failures] + 1} minutes.`
+          : ` Peep tried ${RETRY.length} times and stopped.`) }
+          : Date.now()-lastReport > 90000 ? { error:'Hosted worker is not responding. Check the server.' } : {}) };
     }
   };
 }

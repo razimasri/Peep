@@ -38,6 +38,8 @@ export function documentStates(source, assessment) {
   return states;
 }
 
+const placementOrder = new Intl.Collator(undefined, {numeric: true});
+
 // Only observed placements and recorded paper entries define the corpus. Never
 // extrapolate components, sessions or expected resource types from neighbours.
 export function coverageRows(documents, identities = new Set(), assessments = new Map()) {
@@ -72,7 +74,7 @@ export function coverageRows(documents, identities = new Set(), assessments = ne
   }
   return [...rows.values()].sort((a, b) => {
     for (let i = 0; i < 7; i++) {
-      const order = String(a.placement[i] ?? '').localeCompare(String(b.placement[i] ?? ''), undefined, {numeric: true});
+      const order = placementOrder.compare(String(a.placement[i] ?? ''), String(b.placement[i] ?? ''));
       if (order) return i === 2 ? -order : order;
     }
     return 0;
@@ -1151,13 +1153,22 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     if (!listView && level !== 'syllabus') $('coverage-body').replaceChildren(...overview(level, visible));
     else if (!listView && shownView === 'boxes') $('coverage-body').replaceChildren(...yearBoxes(options));
     else if (!listView) renderMatrix(options);
-    $('source-list').replaceChildren(...[...matchingDocs].map(source => {
+    // Built only while it shows: thousands of rows, each needing its scope.
+    const rowOf = new Map(), duplicated = new Set();
+    if (listView) {
+      for (const { row, cells } of visible) for (const kind of cells) for (const source of row.cells.get(kind) ?? [])
+        if (source.kind === kind && !rowOf.has(source)) rowOf.set(source, row);
+      for (const row of rows) for (const [kind, sources] of row.cells) if (row.states.get(kind)?.includes('duplicated'))
+        for (const source of sources) if (source.kind === kind) duplicated.add(source);
+    }
+    $('source-list').replaceChildren(...[...(listView ? matchingDocs : [])].map(source => {
       const tr = element('tr'), name = element('th'); name.scope = 'row';
-      const row = visible.find(({row, cells}) => cells.includes(source.kind) && row.cells.get(source.kind)?.includes(source)).row;
+      const row = rowOf.get(source);
       name.append(button(source.name, () => inspect(row, source.kind)));
       const status = element('td');
-      for (const state of documentStates(source, assessments.get(source.id))) status.append(badge(state));
-      if (!documentStates(source, assessments.get(source.id)).includes('duplicated') && rows.some(r => r.cells.get(source.kind)?.includes(source) && r.states.get(source.kind)?.includes('duplicated'))) status.append(badge('duplicated'));
+      const states = documentStates(source, assessments.get(source.id));
+      for (const state of states) status.append(badge(state));
+      if (!states.includes('duplicated') && duplicated.has(source)) status.append(badge('duplicated'));
       const original = element('td'); original.append(sourceControl(source));
       const type = element('td', kinds.get(source.kind)); type.prepend(lead(source.kind));
       tr.append(name, type, status, original); return tr;

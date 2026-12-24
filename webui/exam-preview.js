@@ -1,6 +1,6 @@
 import { busy } from "./busy.js";
 import { paginate } from "./exam-pages.js";
-import { papers, styleOf, styleQuestion, styles } from "./exam-style.js";
+import { defaults, fields, papers, styleOf, styleQuestion, styles } from "./exam-style.js";
 import { mathSettled } from "./math.js";
 import { setPreviewFont } from "./preview-font.js";
 import { button, element, icon } from "./ui.js";
@@ -90,16 +90,46 @@ export function createExamPreview({ changed = () => {} } = {}) {
   choice("style", "Style", Object.entries(styles), String);
   choice("basis", "Answer space", [["printed", "As the original"], ["marks", "From the marks"]], String);
   choice("space", "Amount", [[0, "None"], [.6, "Less"], [1, "Normal"], [1.5, "More"]]);
-  choice("text", "Text size", [9, 10, 11, 12, 14, 18].map(size => [size, `${size} pt`]));
+  choice("text", "Text size", [9, 10, 11, 12, 14, 18, 24].map(size => [size, `${size} pt`]));
+  choice("reading", "Reading", [["standard", "Standard"], ["easy", "Dyslexia-friendly"]], String);
   choice("margin", "Margins", [[12, "Narrow"], [18, "Normal"], [25, "Wide"]]);
   choice("paper", "Paper", Object.keys(papers).map(name => [name, name]), String);
   const each = element("label", "", "exam-preview-check"), newPage = element("input");
   newPage.type = "checkbox";
   newPage.onchange = () => { exam.settings.newPage = newPage.checked; changed(); void arrange(); };
   each.append(newPage, "Each question on a new page");
+
+  // What stands above the questions. The school is remembered for later exams.
+  const SCHOOL = "peep-exam-school";
+  const top = element("details", "", "exam-preview-top"), topFields = element("div", "", "exam-preview-top-fields");
+  function text(name, label, kind, placeholder) {
+    const field = element("label", label), input = element(kind);
+    input.placeholder = placeholder;
+    input.onchange = () => {
+      exam.settings[name] = input.value.trim();
+      if (name === "school") try { localStorage.setItem(SCHOOL, exam.settings.school); } catch { /* Kept with this exam only. */ }
+      changed(); void arrange();
+    };
+    field.append(input);
+    topFields.append(field);
+    controls[name] = input;
+  }
+  text("school", "School", "input", "School or department");
+  text("time", "Time allowed", "input", "Estimated when empty");
+  text("instructions", "Instructions", "textarea", "One on each line");
+  const ticks = Object.entries(fields).map(([name, label]) => {
+    const field = element("label", "", "exam-preview-check"), input = element("input");
+    input.type = "checkbox";
+    input.value = name;
+    input.onchange = () => { exam.settings.fields = ticks.filter(tick => tick.checked).map(tick => tick.value); changed(); void arrange(); };
+    field.append(input, `${label} line`);
+    topFields.append(field);
+    return input;
+  });
+  top.append(element("summary", "Paper heading"), topFields);
   const pageCount = element("p", "", "exam-preview-pages muted");
   pageCount.setAttribute("role", "status");
-  layoutBar.append(each, pageCount);
+  layoutBar.append(each, top, pageCount);
 
   const status = element("p", "", "visually-hidden");
   status.setAttribute("role", "status");
@@ -132,7 +162,7 @@ export function createExamPreview({ changed = () => {} } = {}) {
     controller = new AbortController();
     status.textContent = "";
     const { signal } = controller;
-    const { title, items, renderItem } = exam;
+    const { items, renderItem } = exam;
     const label = showScheme ? "Mark scheme" : "Question paper";
     questions.setAttribute("aria-pressed", String(!showScheme));
     scheme.setAttribute("aria-pressed", String(showScheme));
@@ -145,8 +175,7 @@ export function createExamPreview({ changed = () => {} } = {}) {
     paper.removeAttribute("style");
 
     const cover = element("header", "", "exam-preview-cover");
-    cover.append(element("p", label, "exam-preview-document"), element("h3", title),
-      element("p", examTotals(items), "exam-preview-total"));
+    drawCover(cover);
     paper.replaceChildren(cover);
     scroll.scrollTop = 0;
     if (!items.length) {
@@ -203,6 +232,30 @@ export function createExamPreview({ changed = () => {} } = {}) {
   // The paper size and margins for print: the sheets carry their own margins.
   const pageRule = document.head.appendChild(element("style"));
 
+  const totals = () => exam.settings.time ? `${totalMarks(exam.items)} · Time: ${exam.settings.time}` : examTotals(exam.items);
+  function drawCover(cover) {
+    const { title, settings } = exam, nodes = [];
+    if (settings.school) nodes.push(element("p", settings.school, "exam-preview-school"));
+    nodes.push(element("p", showingScheme ? "Mark scheme" : "Question paper", "exam-preview-document"), element("h3", title), element("p", totals(), "exam-preview-total"));
+    if (!showingScheme && settings.fields.length) {
+      const lines = element("div", "", "exam-preview-student");
+      for (const name of Object.keys(fields)) if (settings.fields.includes(name)) {
+        const line = element("p", fields[name], `student-${name}`), total = exam.items.every(({ marks }) => hasMarks(marks)) && exam.items.reduce((sum, { marks }) => sum + marks, 0);
+        line.append(element("span"));
+        if (name === "mark" && total) line.append(`/ ${total}`);
+        lines.append(line);
+      }
+      nodes.push(lines);
+    }
+    const instructions = showingScheme ? [] : settings.instructions.split("\n").map(line => line.trim()).filter(Boolean);
+    if (instructions.length) {
+      const list = element("ul", "", "exam-preview-instructions");
+      list.append(...instructions.map(line => element("li", line)));
+      nodes.push(list);
+    }
+    cover.replaceChildren(...nodes);
+  }
+
   // Sets the drawn questions in the chosen style and lays them out on pages.
   async function arrange() {
     if (!drawn.length) return;
@@ -213,14 +266,19 @@ export function createExamPreview({ changed = () => {} } = {}) {
     paper.classList.add("exam-paged");
     paper.removeAttribute("style");
     paper.style.fontSize = settings.text + "pt";
+    paper.dataset.reading = settings.reading;
+    drawCover(cover);
     const sections = new Map(drawn.map(({ item, section }) => [section.cloneNode(true), item]));
     paper.replaceChildren(cover, ...sections.keys());
+    // Large print: figures grow with the text, as far as the page is wide.
+    if (settings.text > defaults.text) for (const drawing of paper.querySelectorAll("figure :is(svg, img)"))
+      if (/px$/.test(drawing.style.maxWidth)) drawing.style.maxWidth = parseFloat(drawing.style.maxWidth) * settings.text / defaults.text + "px";
     for (const [section, item] of sections) {
       const factor = settings.space * (item.layout?.space ?? 1);
       if (!showingScheme) styleQuestion(section, item, styleOf(settings, item), factor, settings.basis);
       else section.dataset.style = styleOf(settings, item);
       // Both boards now set their papers in a sans serif: one style, one font.
-      if (settings.style !== "own") for (const content of section.querySelectorAll(".question-content")) setPreviewFont(content, "sans-serif");
+      if (settings.style !== "own" || settings.reading === "easy") for (const content of section.querySelectorAll(".question-content")) setPreviewFont(content, "sans-serif");
     }
     await mathSettled();
     if (own !== arranging) return;
@@ -287,7 +345,9 @@ export function createExamPreview({ changed = () => {} } = {}) {
 
   function open(title, items, renderItem, settings) {
     exam = { title: title || "Untitled exam", items: [...items], renderItem, settings };
+    try { settings.school ??= localStorage.getItem(SCHOOL) ?? ""; } catch { settings.school ??= ""; }
     for (const [name, control] of Object.entries(controls)) control.value = settings[name];
+    for (const tick of ticks) tick.checked = settings.fields.includes(tick.value);
     newPage.checked = settings.newPage;
     showingScheme = undefined;
     setExpanded(false);
@@ -316,7 +376,7 @@ export function createExamPreview({ changed = () => {} } = {}) {
   });
   function refreshTotals() {
     const total = paper.querySelector(".exam-preview-total");
-    if (exam && total) total.textContent = examTotals(exam.items);
+    if (exam && total) total.textContent = totals();
   }
   return { open, close, refreshTotals };
 }

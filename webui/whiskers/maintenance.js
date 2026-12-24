@@ -55,27 +55,61 @@ export function revertedUpdate(assessments) {
 // document ID, compared with the current engine. It depends only on the
 // library's documents, runs and glyph assignments, so a host may keep it
 // between plans: previous with documents assesses only those again.
-export function assess(db, { documents, previous } = {}) {
+// listed: the sources of the library's stored list (browse-questions.js), which
+// already hold each document's latest run; the runs themselves lie scattered
+// through the file. With listed, documents are those the list is too old for.
+export function assess(db, { documents, previous, listed } = {}) {
   const assignments = glyphAssignments(db), assessments = new Map(previous);
   const only = documents?.map(Number).join(",");
   for (const id of documents ?? []) assessments.delete(id);
+  const whole = !documents || Boolean(listed), series = newestSeries(db, whole ? undefined : only), reviewed = reviewedRuns(db, whole);
+  const add = (doc, run) => {
+    const found = doc.kind === "mark_scheme" ? assessScheme(db, doc, run, assignments, reviewed) : assessPaper(doc, run, assignments);
+    if (found) assessments.set(doc.id, { document_id: doc.id, run_id: run?.id ?? null, kind: doc.kind, name: doc.name,
+      sha256: doc.sha256, path: doc.path, size: doc.size, exam_year: 0, exam_series: 0, ...series.get(doc.id), ...found });
+  };
+  if (listed) {
+    const stale = new Set(documents);
+    for (const { id, kind, name, sha256, path, size, media_type, runs } of listed) {
+      if (stale.has(id) || !["question_paper", "mark_scheme"].includes(kind) || media_type !== "application/pdf") continue;
+      const run = runs?.at(-1);
+      add({ id, kind, name, sha256, path, size }, run && { id: run.id, importer_name: run.importer, state: run.state,
+        components_json: JSON.stringify(run.components), configuration_json: JSON.stringify(run.configuration) });
+    }
+    if (!stale.size) return assessments;
+  }
   for (const doc of rows(db, `SELECT d.id,d.kind,d.original_filename AS name,f.sha256,f.relative_path AS path,f.byte_count AS size
       FROM document d JOIN local_file f ON f.id=d.file_id
       WHERE d.kind IN ('question_paper','mark_scheme') AND f.media_type='application/pdf'${documents ? ` AND d.id IN (${only})` : ""} ORDER BY d.id`)) {
     // Not diagnostics_json, which is long and unused here.
     const [run] = rows(db, `SELECT id,importer_name,components_json,configuration_json,state
       FROM extraction_run WHERE document_id=? ORDER BY id DESC LIMIT 1`, [doc.id]);
-    const found = doc.kind === "mark_scheme" ? assessScheme(db, doc, run, assignments) : assessPaper(doc, run, assignments);
-    if (!found) continue;
-    // The newest series the document serves.
-    const [newest] = rows(db, `SELECT exam_year,series_code FROM paper WHERE id IN
-      (SELECT paper_id FROM paper_document WHERE document_id=?)`, [doc.id])
-      .map(p => ({ exam_year: p.exam_year, exam_series: seriesRank(p.series_code) }))
-      .sort((a, b) => b.exam_year - a.exam_year || b.exam_series - a.exam_series);
-    assessments.set(doc.id, { document_id: doc.id, run_id: run?.id ?? null, kind: doc.kind, name: doc.name,
-      sha256: doc.sha256, path: doc.path, size: doc.size, exam_year: 0, exam_series: 0, ...newest, ...found });
+    add(doc, run);
   }
   return assessments;
+}
+
+// The newest series each document serves, by document ID.
+function newestSeries(db, only) {
+  const newest = new Map();
+  for (const { id, exam_year, series_code } of rows(db, `SELECT pd.document_id AS id,p.exam_year,p.series_code
+      FROM paper_document pd CROSS JOIN paper p ON p.id=pd.paper_id${only != null ? ` WHERE pd.document_id IN (${only})` : ""}`)) {
+    const exam_series = seriesRank(series_code), known = newest.get(id);
+    if (!known || exam_year > known.exam_year || (exam_year === known.exam_year && exam_series > known.exam_series)) newest.set(id, { exam_year, exam_series });
+  }
+  return newest;
+}
+
+const REVIEWED = `EXISTS (SELECT 1 FROM mark_scheme_alignment a WHERE a.scheme_id=ms.id) OR
+      EXISTS (SELECT 1 FROM part_mark_entry pm JOIN mark_entry m ON m.id=pm.entry_id
+        WHERE m.scheme_id=ms.id AND pm.review_state<>'proposed')`;
+// Whether a person has reviewed or aligned a scheme reading. For the whole
+// library the reviewed links are found in one pass.
+function reviewedRuns(db, whole) {
+  if (!whole) return id => rows(db, `SELECT 1 FROM mark_scheme ms WHERE ms.extraction_run_id=? AND (${REVIEWED}) LIMIT 1`, [id]).length > 0;
+  const runs = new Set(rows(db, `SELECT ms.extraction_run_id AS id FROM mark_scheme ms WHERE ms.id IN (SELECT scheme_id FROM mark_scheme_alignment
+    UNION SELECT m.scheme_id FROM part_mark_entry pm JOIN mark_entry m ON m.id=pm.entry_id WHERE pm.review_state<>'proposed')`).map(({ id }) => id));
+  return id => runs.has(id);
 }
 
 // due: automatic updates read it again; otherwise only an explicit request does.
@@ -174,7 +208,7 @@ function ibSchemeSnapshot(stored) {
 // pipeline, evidence provider or glyph assignments. Only this importer's own
 // readings are renewed, and never once a person has reviewed one of its links
 // or aligned it (saveSchemeEntries would refuse).
-function assessScheme(db, doc, latest, assignments) {
+function assessScheme(db, doc, latest, assignments, reviewed) {
   const engine = versions(), evidence = provider();
   // A Cambridge scheme saved as a source with nothing read (levels-only
   // schemes before levels were linked: 8670 P4) is read once like a stale one.
@@ -191,11 +225,7 @@ function assessScheme(db, doc, latest, assignments) {
     config.evidence_provider === evidence && !glyphChanges.length;
   // Newer engine code than this planner (see assessPaper) is not out of date.
   const newer = Object.entries(stored).some(([name, value]) => value?.version > (engine.components[name] ?? 0));
-  const reviewed = run.id != null && rows(db, `SELECT 1 FROM mark_scheme ms WHERE ms.extraction_run_id=? AND (
-      EXISTS (SELECT 1 FROM mark_scheme_alignment a WHERE a.scheme_id=ms.id) OR
-      EXISTS (SELECT 1 FROM part_mark_entry pm JOIN mark_entry m ON m.id=pm.entry_id
-        WHERE m.scheme_id=ms.id AND pm.review_state<>'proposed')) LIMIT 1`, [run.id]).length;
-  if (reviewed) return null;
+  if (run.id != null && reviewed(run.id)) return null;
   const signature = JSON.stringify([SCHEME_ACTIVATION_REVISION, doc.sha256, run.id, engine.engine,
     reader ?? Object.keys(stored), evidence,
     ...(glyphChanges.length ? [glyphChanges.map(key => [key, assignments[key] ?? null])] : [])]);

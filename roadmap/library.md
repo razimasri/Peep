@@ -90,8 +90,9 @@ protected revisions. Revalidate the selected job against the live bank before
 activation. Never queue patches against an old baseline. Coordinate with L1
 if changing the worker query API.
 
-The same scan also runs when the Catalogue first opens, and is the likely cause
-of its slow start: see [C1](discovery.md#catalogue-is-slow-to-open).
+The first plan after opening takes the latest runs from the stored list (24
+December 2026). The same scan serves the Catalogue:
+see [C1](discovery.md#catalogue-is-slow-to-open).
 
 **Next: narrower invalidation.** At ~20,000 questions any component bump
 queues the whole library (`metadata` 9, a transcript-only fix, re-extracts
@@ -103,13 +104,15 @@ versions or weakening provenance. This changes the versioning contract in
 it there first. Also open: the viewed-papers list is lost when the Hosted
 importer or server restarts (priority folders persist).
 
-**Re-extracting one paper is slow** (owner, 24 December 2026; not timed yet).
-The unit of work is a whole paper, even when one question needs the change.
+**Re-extracting one paper is slow** (owner, 24 December 2026). The unit of work is
+a whole paper, even when one question needs the change.
 
-1. Time one manual re-extraction by phase on a scratch library: reading the
-   PDF, extraction, checks, saving, refreshing the view. The phase times in
-   [the failure details](../webui/app.js) are a starting point. Fix the
-   largest cost first; saving or refreshing may outweigh extraction.
+1. Timed on Hosted with a 4.6 GB copy on a solid-state disk: extracting 4 to 9
+   seconds, saving 18, of which 16.5 went on copying the whole database. The wait
+   for the importer's current document comes on top. Only the importer may use the
+   writer that saves changed pages alone. Branch `viewer-page-saves` lets the
+   viewer that has the library open use it too (saving 1.3 seconds). **Owner to
+   decide**: the restriction was deliberate.
 2. Then assess re-extracting only the chosen question. Reading its pages alone
    may be unsafe: numbering, shared stems, question boundaries and font
    evidence can depend on the rest of the paper. A safer first step may be to
@@ -125,6 +128,10 @@ The unit of work is a whole paper, even when one question needs the change.
 > Identify one uncovered failure and implement bounded recovery or an explicit
 > actionable stop. Preserve pause, priority, the chosen bank and one writer.
 > Do not restart the live service. Report what is proved versus inferred.
+
+Built 24 December 2026: an importer that crashed or could not open the library is
+started again after 1, 5, 15, 30 and 60 minutes, then stops and says so. Any save
+resets the count.
 
 [Importer lifecycle](../tools/hosted/import-worker.mjs) already has a
 five-minute silence watchdog. Trace its error exclusions and
@@ -181,6 +188,10 @@ Open, and only worth doing once real merges need them:
 > a consistent copy is taken while an import runs, how it is checked, how many
 > are kept, and how it is restored. Use scratch libraries. Stop at the design
 > and name the smallest first slice.
+
+**Built for Hosted**, 24 December 2026: the database daily or on request, and the
+originals weekly without `import/`, each checked, with restore, under **Backups…**
+in the Catalogue. Web has none yet. The rest is the original idea.
 
 Owner idea, 23 December 2026: a backup function, both periodic and manual.
 Today the user [copies the closed folder by hand](../webui/README.md#save-reconnect-and-move);
