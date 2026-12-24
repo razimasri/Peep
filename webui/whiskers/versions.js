@@ -1455,7 +1455,12 @@ export const components = Object.freeze({
   // scheme_layout 10: a tall bracket set in pieces (a column vector, a
   // matrix) goes whole to one point: the print of every row between its top
   // and bottom piece goes where its middle goes.
-  scheme_layout: { version: 10, dependencies: ["page_text"] },
+  // scheme_layout 11: a ruled row that crosses the Marks column, or stands all
+  // in bold with no mark ("Method 2 – …", "Accuracy (Q) marks", "Special
+  // Case: …"), heads the mark below it, not the cell above; not where the
+  // mark below has no print of its own (a printed total) or an alternative's
+  // own heading comes first.
+  scheme_layout: { version: 11, dependencies: ["page_text"] },
   // Mark-scheme notation (scheme-notation.js). 1: each marking point carries
   // its answer and guidance cells whole as runs (`answer_runs`,
   // `guidance_runs`): every printed row in the order of the plain text, with
@@ -1570,7 +1575,21 @@ export const components = Object.freeze({
   // the text; MT Extra's ⋯, …, product dot and ∼ are read in the band
   // reader; one path's level strokes are each a rule (a mean's bar and two
   // fraction bars in one path); bold capitals set together are a product.
-  scheme_notation: { version: 18, dependencies: ["scheme_layout", "written_notation"] },
+  // scheme_notation 19: expressions printed side by side are formulas of
+  // their own, with a space of text between. The white between them decides
+  // (0.68 of the print's size; measured over 152 schemes, factors of one
+  // formula reach 0.66 and separate ones start at 0.69), less between two
+  // numbers, after "%" and before a condition ("k ≠ 9"), and an inner
+  // table's upright rule always divides; not beside a sign, a comma or a
+  // bracket that carries on ("[= …]", "(+ c)"). A row of plain numbers is
+  // text. A power over a letter's subscript is no second row of a fraction;
+  // small print on the line is a subscript only straight after a symbol; a
+  // word's underline and a cell's or inner table's border are no fraction
+  // bar; a short rule close over one letter is its bar (x̄); a root's own
+  // overbar needs no room above it; |OP⃗|, and determinants and matrices
+  // whose cells hold fractions and roots, are read whole; a picture may
+  // reach into the cell's padding (`answer_figure`).
+  scheme_notation: { version: 19, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).

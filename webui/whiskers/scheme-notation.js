@@ -433,6 +433,17 @@ export function schemeCellRuns(evidence) {
     }
     return found;
   }
+  // A condition printed a space after an expression ("k(3x − 5)²  k ≠ 9", one letter that is not some value) is no
+  // factor of it: a formula of its own.
+  function conditioned(pieces, display) {
+    return pieces?.flatMap((piece) => {
+      const [, head, condition] = piece.latex?.match(/^(.*[)}\]\d])\s*(\p{L}\\neq ?[-\d.]+)$/u) ?? [];
+      if (!head || /[=<>]|\\(?:le|ge|neq|approx|equiv)\b/.test(head)) return [piece];
+      const row = [...display.glyphs].sort((a, b) => a.origin[0] - b.origin[0]),
+        apart = row.some((glyph, at) => at > 1 && glyph.c === "≠" && row[at - 1].c === condition[0] && row[at - 1].bbox[0] - row[at - 2].bbox[2] > 0.25 * glyph.size);
+      return apart ? [{ latex: head }, { text: " " }, { latex: condition }] : [piece];
+    });
+  }
   // A display as pieces in order: its prose as text, its formulas as LaTeX,
   // scheme words taken out of the formulas. Null when a formula holds words
   // this reader cannot set.
@@ -808,6 +819,17 @@ export function schemeCellRuns(evidence) {
   // Level rules of a page, each stroke apart.
   const rules = new Map();
   const rulesOf = (index) => rules.get(index) ?? rules.set(index, pageAt(index).paths.flatMap(drawnRules)).get(index);
+  // Upright rules of a page: the sides of a table's cells.
+  const borders = new Map();
+  const bordersOf = (index) => borders.get(index) ?? borders.set(index, pageAt(index).paths.map((path) => path.visibleBox ?? path.bbox)
+    .filter((box) => box && box[2] - box[0] <= 1.5 && box[3] - box[1] > 6)).get(index);
+  // A rule close under upright words is their underline: a fraction's bar stands a third of the print's size and more
+  // under what it carries, an underline a sixth.
+  const underlines = (rule, glyphs) => {
+    const over = glyphs.filter((glyph) => !glyph.closed && (glyph.x0 + glyph.x1) / 2 > rule.x0 - 1 && (glyph.x0 + glyph.x1) / 2 < rule.x1 + 1 && glyph.base <= rule.y + 0.5 && rule.y - glyph.base < 0.24 * glyph.size)
+      .sort((p, q) => p.x0 - q.x0), print = over.map((glyph, at) => (at && (glyph.gap || glyph.x0 - over[at - 1].x1 > 0.14 * glyph.size) ? " " : "") + (glyph.italic ? "\u0001" : glyph.c)).join("");
+    return (print.match(/\p{L}{2,}/gu) ?? []).some((word) => !uprightNames.has(word) && (word.length > 2 || schemeWords.includes(word) || /^(?:if|of|is|in|at|on|by|no|as)$/.test(word)));
+  };
   // Drawn radical signs of a page, in reading coordinates.
   const radicals = new Map();
   const radicalsOf = (index) => radicals.get(index) ?? radicals.set(index, pageAt(index).paths.map(drawnRadical).filter(Boolean)
@@ -961,9 +983,24 @@ export function schemeCellRuns(evidence) {
       const rules = [];
       for (const bar of rulesOf(index)) {
         if (!inside(...bar) || rules.some((other) => Math.abs(other.x0 - bar[0]) < 0.6 && Math.abs(other.x1 - bar[2]) < 0.6 && Math.abs(other.y - (bar[1] + bar[3]) / 2) < 0.6)) continue;
-        rules.push({ x0: bar[0], x1: bar[2], y: (bar[1] + bar[3]) / 2 });
+        // (A rule that ends on an upright one is a table's border inside the cell, no fraction's bar.)
+        if (bordersOf(index).some((side) => side[1] <= bar[1] + 1 && side[3] >= bar[3] - 1 && [bar[0], bar[2]].some((x) => x > side[0] - 0.6 && x < side[2] + 0.6))) continue;
+        const rule = { x0: bar[0], x1: bar[2], y: (bar[1] + bar[3]) / 2 };
+        if (!underlines(rule, glyphs)) rules.push(rule);
       }
       const roots = radicalsOf(index).filter((radical) => inside(radical.left, radical.top, radical.end, radical.bottom));
+      // A short rule drawn close over one letter, with no print just over it, is that letter's bar (x̄), also in a sentence.
+      for (const rule of [...rules]) {
+        // (A root's overbar is the root's.)
+        if (roots.some((radical) => Math.abs(rule.y - radical.top) <= 1.5 && rule.x0 >= radical.start - 1.5 && rule.x1 <= radical.end + 1.5) ||
+          glyphs.some((glyph) => glyph.c === "√" && Math.abs(glyph.x1 - rule.x0) < 2.5 && rule.y < glyph.base && rule.y > glyph.base - 1.6 * glyph.size)) continue;
+        const under = glyphs.filter((glyph) => !glyph.closed && (glyph.x0 + glyph.x1) / 2 > rule.x0 - 1 && (glyph.x0 + glyph.x1) / 2 < rule.x1 + 1 && glyph.base > rule.y && glyph.base - rule.y < 1.2 * glyph.size),
+          [letter] = under, wide = rule.x1 - rule.x0;
+        if (under.length !== 1 || !/^\p{L}$/u.test(letter.c) || !letter.italic || wide > 0.9 * letter.size || Math.abs(rule.x0 + rule.x1 - letter.x0 - letter.x1) > 0.5 * letter.size || letter.base - rule.y < 0.5 * letter.size ||
+          glyphs.some((glyph) => glyph !== letter && glyph.x1 > rule.x0 - 0.5 && glyph.x0 < rule.x1 + 0.5 && glyph.base <= rule.y + 0.5 && rule.y - glyph.base < 0.8 * glyph.size)) continue;
+        letter.over = true;
+        rules.splice(rules.indexOf(rule), 1);
+      }
       // A filled radical arrives as a "√" glyph (radicals.js) and its path is
       // gone: over a fraction it carries the box its overbar covers, before
       // a plain radicand the glyphs under it are marked.
@@ -987,8 +1024,16 @@ export function schemeCellRuns(evidence) {
         });
       };
       const upright = pageAt(index).paths.flatMap(strokesOf)
-        .filter((box) => box && box[2] - box[0] <= 1.5 && box[3] - box[1] > 1.2 * main && box[0] >= cell[0] - 6 && box[2] <= cell[2] + 6 && box[1] >= cell[1] - 2 && box[3] <= cell[3] + 2);
-      const stems = upright.filter((box) => upright.filter((other) => Math.abs(other[1] - box[1]) < 1 && Math.abs(other[3] - box[3]) < 1).length === 2 &&
+        .filter((box) => box && box[2] - box[0] <= 1.5 && box[3] - box[1] > 1.2 * main && box[0] >= cell[0] - 6 && box[2] <= cell[2] + 6 && box[1] >= cell[1] - 0.4 * main && box[3] <= cell[3] + 0.4 * main);
+      // (A stroke that meets a level rule at its end is a side of a table's cell.)
+      const cornered = (box) => barsOf(index).some((bar) => bar[0] < box[2] + 1 && bar[2] > box[0] - 1 && [box[1], box[3]].some((y) => bar[1] < y + 1 && bar[3] > y - 1));
+      // What stands right of such a side starts the next entry of a table set inside the cell, whatever the white between.
+      const sides = bordersOf(index).filter((box) => box[0] > cell[0] && box[2] < cell[2] && cornered(box));
+      for (const glyph of sides.length ? glyphs : []) {
+        const wall = Math.max(...sides.filter((box) => box[2] < glyph.x0 + 1 && box[1] < glyph.base && box[3] > glyph.base - 0.7 * glyph.size).map((box) => box[2]));
+        if (Number.isFinite(wall)) glyph.wall = wall;
+      }
+      const stems = upright.filter((box) => !cornered(box) && upright.filter((other) => Math.abs(other[1] - box[1]) < 1 && Math.abs(other[3] - box[3]) < 1).length === 2 &&
         upright.some((other) => other !== box && Math.abs(other[1] - box[1]) < 1 && Math.abs(other[3] - box[3]) < 1 && Math.abs(other[0] - box[0]) > 2 &&
           glyphs.some((glyph) => glyph.x0 > Math.min(box[0], other[0]) && glyph.x1 < Math.max(box[2], other[2]) && glyph.base > box[1] && glyph.base < box[3] + 2) &&
           // (Each stroke hugs what the pair holds: a table's own rules stand off the print at one side at least.)
@@ -1156,10 +1201,11 @@ export function schemeCellRuns(evidence) {
     if (figures.has(key)) return figures.get(key);
     const page = pageAt(cell.page), [x0, y0, x1, y1] = cell.box,
       // (Inside the cell, and no border of it.)
-      within = (box) => box && box[0] >= x0 - 1 && box[2] <= x1 + 1 && box[1] >= y0 - 1 && box[3] <= y1 + 1 &&
+      // (The cell's sides are its print's column, inside the ruled border by the padding: a picture may fill that too.)
+      within = (box, pad = 1) => box && box[0] >= x0 - pad && box[2] <= x1 + pad && box[1] >= y0 - 1 && box[3] <= y1 + 1 &&
         !(box[3] - box[1] <= 1.5 && box[2] - box[0] > 0.95 * (x1 - x0)) && !(box[2] - box[0] <= 1.5 && box[3] - box[1] > 0.95 * (y1 - y0)),
       // (A picture standing where a small mask does is that mask's paint.)
-      found = (page.pictures ?? []).filter((box) => within(box) && box[2] - box[0] > 20 && box[3] - box[1] > 20 &&
+      found = (page.pictures ?? []).filter((box) => within(box, 6) && box[2] - box[0] > 20 && box[3] - box[1] > 20 &&
         !(page.inks ?? []).some((ink) => ink.box[0] >= box[0] - 1 && ink.box[2] <= box[2] + 1 && ink.box[1] >= box[1] - 1 && ink.box[3] <= box[3] + 1)),
       paths = page.paths.map((path) => ({ path, box: path.visibleBox ?? path.bbox })).filter(({ box }) => within(box)),
       roots = [...radicalsOf(cell.page).map((radical) => [radical.left, radical.top, radical.end, radical.bottom]),
@@ -1242,7 +1288,7 @@ export function schemeCellRuns(evidence) {
     const rows = fragmentRows(items);
     // A display stands for the rows whose every span it read; one that read
     // part of a row is not used, and its rows are read on their own.
-    let displays = cellDisplays(items).map((display) => ({ display, pieces: displayPieces(display) })).filter(({ pieces }) => pieces);
+    let displays = cellDisplays(items).map((display) => ({ display, pieces: conditioned(displayPieces(display), display) })).filter(({ pieces }) => pieces);
     const holders = (row) => row.map((item) => displays.find(({ display }) => display.page === item.page && display.ids.has(String(item.line))));
     for (let again = true; again;) {
       again = false;

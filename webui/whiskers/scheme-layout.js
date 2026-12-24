@@ -339,10 +339,30 @@ function markingPoints(cells, rules = []) {
     }
   }
   const levelOf = (name, item) => levels.get(item) ?? (item.box[1] + item.box[3]) / 2;
+  // A ruled row across the Marks column with no mark of its own ("Method 2 – …",
+  // "Accuracy (Q) marks") introduces the marks below it: it goes to the first of
+  // them, where there is one, and not to the mark above.
+  // (So does a ruled row all in bold with no mark, "Methods of data collection".)
+  const heading = (name, item) => name === "answer" && item.bold && (() => {
+    const ys = rules.filter((rule) => rule.columns.includes(name) && rule.columns.includes("marks")).map((rule) => rule.y), y = (item.box[1] + item.box[3]) / 2,
+      top = Math.max(-Infinity, ...ys.filter((bound) => bound < y)), bottom = Math.min(Infinity, ...ys.filter((bound) => bound >= y)),
+      row = (cells[name] ?? []).filter((other) => (other.box[1] + other.box[3]) / 2 > top && (other.box[1] + other.box[3]) / 2 <= bottom);
+    return row.every((other) => other.bold || !other.text.trim()) && /\p{L}{4,}/u.test(fragmentText(row)) && /\s/.test(fragmentText(row));
+  })();
+  const introduced = (name, y) => {
+    const ys = rules.filter((rule) => rule.columns.includes(name) && rule.columns.includes("marks")).map((rule) => rule.y),
+      top = Math.max(-Infinity, ...ys.filter((bound) => bound < y)), bottom = Math.min(Infinity, ...ys.filter((bound) => bound >= y));
+    if (!Number.isFinite(top) || !Number.isFinite(bottom) || points.some((p) => p.mid > top && p.mid <= bottom)) return null;
+    // (Not to a printed total, which has no print of its own beside it.)
+    // (Nor over an alternative's own heading, which introduces that mark: the row before it closes the route above.)
+    const next = points.find((p) => p.mid > bottom);
+    if (!next || alternatives.some((a) => a.y > bottom && a.y < next.mid)) return null;
+    return ["answer", "guidance"].some((column) => (cells[column] ?? []).some((item) => !item.across && !altItems.has(item) && pointFor(column, levelOf(column, item)) === next)) ? next : null;
+  };
   for (const name of ["answer", "guidance"])
     for (const item of cells[name] ?? []) {
       if (altItems.has(item)) continue;
-      const p = pointFor(name, levelOf(name, item));
+      const p = ((item.across || heading(name, item)) && introduced(name, levelOf(name, item))) || pointFor(name, levelOf(name, item));
       if (p) p[name].push(item);
     }
   // Text with no Marks line at all still belongs to the group.
@@ -433,6 +453,14 @@ function readTablePage(pageIndex, data, frame, items, edges, layout, limit = Inf
     const left = layout.columns[0].left, right = layout.columns.at(-1).right;
     if (item.box[2] < left - 2 || item.box[0] > right + 2) continue;
     for (const piece of splitMerged(item, layout)) body.push({ ...piece, column: piece.column ?? columnOf(layout, piece) });
+  }
+  // A row whose cells are merged across the Marks column (no upright rule at
+  // its left side there, which a page may draw a few points off the header's)
+  // carries no mark: a heading or a note.
+  const marksLeft = layout.ruled ? layout.columns.find((column) => column.name === "marks")?.left : null;
+  if (marksLeft != null) for (const item of body) {
+    const y = (item.box[1] + item.box[3]) / 2;
+    if (item.column !== "question" && !edges.some((b) => b.vertical && b[1] <= y && b[3] >= y && Math.abs((b[0] + b[2]) / 2 - marksLeft) <= 12)) item.across = true;
   }
   // Group starts: question-column rows whose text is a printed label.
   const labelRows = rowsOf(body.filter((i) => i.column === "question"))

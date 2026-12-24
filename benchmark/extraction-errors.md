@@ -10469,6 +10469,38 @@ Only explicit human review approves a snapshot.
   the figure flag of 0607_s25_ms_11 6; the remaining declined bands, each
   with its own cause (a full-size glyph off the line, unknown glyphs).
 
+### Mark scheme expressions printed side by side joined into one formula, and six smaller misreadings (scheme_notation 19, scheme_layout 11)
+
+- **Status:** fixed, awaiting review (branch `night-scheme2`).
+- **Component:** scheme_notation (scheme-blocks.js, scheme-notation.js),
+  scheme_layout.
+- **Examples (0-based pages):** 0580 s21 Paper 11 Q16 p4
+  "$\frac{11}{8}[-\frac{5}{6}]\frac{3}{8}+\frac{1}{6}$"; 0606 s19 Paper 23
+  6(i) p4 "$k(3x-5)^{2}k\neq 9$"; 9231 w20 Paper 43 Q4 p8 (H₀ and H₁ in one);
+  9702 s25 Paper 51 Q1 p7 "ff" and "K = …" in pieces; 9231 s25 Paper 42 Q1 p8
+  "${\frac{s_{x}}{120}}^{2}$"; 9231 s19 Paper 21 Q8 p12 (x̄ as x); 9702 s24
+  Paper 21 6(a) p12 (underlined words as a fraction); 9231 w21 Paper 42 2(a)
+  p6 "${}_{P}$"; 0580 w24 Paper 41 10(b)(ii) p10 (root unread); 9709 m24
+  Paper 52 6(c) p15 (heading on the cell above); 0606 w22 Paper 11 1(a) p3
+  (graph not flagged).
+- **Cause:** two formulas were parted only where each had a relation. The
+  rest are single tests that were too loose or too strict: any row over the
+  bar was a numerator, size alone made a subscript, any level rule was a
+  bar, a root's overbar needed the room of a fraction, and a picture had to
+  stay inside the column's print.
+- **Rule:** see the versions.js comments. The white was measured first, in
+  units of the print's size over 152 schemes: factors of one formula reach
+  0.66, separate expressions start at 0.69. The split is stored as two
+  `latex` runs with a text space between.
+- **Checked:** before and after over the 152 schemes (four blind samples
+  and the development list); every changed cell read, doubtful ones against
+  the page. None found worse. Flagged figures 116 to 119, all three right.
+- **Open:** expressions set closer than 0.68 with no other sign of a
+  division stay joined (9231 s19 Paper 12 11O(i), "$v_{1}'v_{2}'v_{3}'$").
+  9231 s25 Paper 33 Q4, first row "Areas", is still plain text with its
+  fractions unread. 9709 s24 Paper 12 8(a)(i): a small drawn triangle is not
+  flagged and its corner letters stand loose in the runs.
+
 ### Unread ink that refused a row: tall brackets, bracket halves, drawn modulus signs, limits, a fraction part's script (written_layout 87)
 
 - **Status:** fixed, awaiting review (branch `night-r9a`).

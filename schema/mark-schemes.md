@@ -76,7 +76,7 @@ Since `scheme_layout` 9, where one ruled answer cell stands beside several
 marks, the points without print carry the same `answer_runs` as the point
 that holds it, with `answer_shared: true`; their plain `answer` stays empty.
 
-### Cell runs (`scheme_notation` 18)
+### Cell runs (`scheme_notation` 19)
 
 Each point also carries `answer_runs` and `guidance_runs`: the whole cell in
 reading order as runs, `{"text": …}` and `{"latex": …}` pieces in the shape of
@@ -123,6 +123,12 @@ show is set where its ink is: what it covers becomes `\sqrt{…}` or
 ("s = 150" for s = √150). Only a sign whose covered print cannot be placed is
 left to the note at the end of the runs. Since `scheme_layout` 10 a column
 vector or matrix set in bracket pieces goes whole to one point.
+
+Since `scheme_notation` 19 expressions printed side by side are separate
+`latex` runs with the text run `" "` between them (H₀ and H₁, two ways of
+working, the cells of a small table), and a row of plain numbers is text with
+a space between each. Since `scheme_layout` 11 a heading row across the table
+("Method 2 – …") opens the `answer` of the mark below it.
 
 Since `scheme_notation` 14 and `scheme_layout` 7 a point carries
 `answer_figure: true` or `guidance_figure: true` when its ruled cell holds a

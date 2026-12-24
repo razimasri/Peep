@@ -84,7 +84,8 @@ export function elements(glyphs) {
 export function bands(els, bars, radicals, size) {
   const things = [
     ...els.map((el) => ({ top: el.top, bottom: el.bottom, el })),
-    ...bars.map((bar) => ({ top: bar.y - 0.35 * size, bottom: bar.y + 0.5 * size, bar })),
+    // (A root's own overbar needs no room over it: the line above comes close.)
+    ...bars.map((bar) => ({ top: bar.y - (radicals.some((radical) => Math.abs(bar.y - radical.top) <= 1.5 && bar.x0 >= radical.start - 1.5 && bar.x1 <= radical.end + 1.5) ? 0 : 0.35 * size), bottom: bar.y + 0.5 * size, bar })),
     ...radicals.map((radical) => ({ top: radical.top, bottom: radical.bottom, radical })),
   ].sort((a, b) => a.top - b.top);
   const found = [];
@@ -105,6 +106,18 @@ export function bands(els, bars, radicals, size) {
       structural: fraction || roots.length > 0 || own.some((el) => el.stem || el.arrow || pieceChars.includes(el.c) || /^[∑∫∏⌠⌡\uf075]$/u.test(el.c)),
     };
   });
+}
+
+// The entries of one printed row of a matrix or determinant, parted by white.
+// A drawn radical or a bar fills the space it covers.
+function gridCells(row, size) {
+  const spans = [...row.els.map((el) => [el.x0, el.x1]), ...row.bars.map((bar) => [bar.x0, bar.x1]), ...row.radicals.map((radical) => [radical.left, radical.end])]
+    .sort((a, b) => a[0] - b[0]), merged = [];
+  for (const [from, to] of spans) {
+    if (merged.length && from - merged.at(-1)[1] <= 0.55 * size) merged.at(-1)[1] = Math.max(merged.at(-1)[1], to);
+    else merged.push([from, to]);
+  }
+  return merged.map(([from, to]) => row.els.filter((el) => middle(el) >= from && middle(el) <= to)).filter((group) => group.length);
 }
 
 // Brackets, radicals and fractions of a region as atoms; the other elements
@@ -136,28 +149,36 @@ function structure(els, bars, radicals, size) {
     const inside = rules.filter((bar) => bar.x0 > start.x0 && bar.x1 < end.x1 + 1 && bar.y > start.top - 2 && bar.y < start.bottom + 2),
       roots = drawn.filter((radical) => radical.left > start.x0 && radical.end < end.x1 + 1);
     drawn = drawn.filter((radical) => !roots.includes(radical));
-    const rows = bands(inner, inside, roots, size);
+    // (A vector's arrow stands over its letters and is no row of its own: |OP| with its arrow.)
+    const crown = (el) => el.arrow || (!el.atom && ((el.extra && /^[\uf000-\uf0ff\ufffd]$/u.test(el.c)) || /^[\uf075\uf072]$/u.test(el.c)));
+    const rows = bands(inner.filter((el) => !crown(el)), inside, roots, size);
     let latex;
     if (rows.length === 1) {
       const whole = math(inner, inside, roots);
       if (whole == null) return null;
       latex = "\\left|" + whole + "\\right|";
     } else {
-      const cells = rows.map((row) => {
-        const sorted = [...row.els].sort((a, b) => a.x0 - b.x0), groups = [[]];
-        for (const [at, el] of sorted.entries()) {
-          if (at && el.x0 - Math.max(...groups.at(-1).map((other) => other.x1)) > 0.55 * size) groups.push([]);
-          groups.at(-1).push(el);
-        }
-        return groups;
-      });
+      const cells = rows.map((row) => gridCells(row, size));
       if (!cells.every((row) => row.length === cells[0].length)) return null;
-      const lines = cells.map((row, at) => row.map((group) => math(group, rows[at].bars.filter((bar) => group.some((el) => middle(el) > bar.x0 - 1 && middle(el) < bar.x1 + 1)), rows[at].radicals)));
+      const lines = cells.map((row, at) => row.map((group) => math(group, rows[at].bars.filter((bar) => group.some((el) => middle(el) > bar.x0 - 1 && middle(el) < bar.x1 + 1)),
+        rows[at].radicals.filter((radical) => group.some((el) => middle(el) > radical.left - 1 && middle(el) < radical.end + 1)))));
       if (lines.flat().includes(null)) return null;
       latex = "\\begin{vmatrix}" + lines.map((row) => row.join(" & ")).join(" \\\\ ") + "\\end{vmatrix}";
     }
     fenced.push({ inner, inside, value: { latex, tall: true, around: [start, end], size, inner: dominant(inner), count: inner.reduce((n, el) => n + (el.count ?? 1), 0) } });
   }
+  const atomOf = (inner, value) => {
+    const box = boxOf([...inner, ...(value.around ?? [])]);
+    rest = rest.filter((el) => !inner.includes(el));
+    rules = rules.filter((bar) => !(bar.x0 >= box.x0 - 1 && bar.x1 <= box.x1 + 1 && bar.y >= box.top - 1 && bar.y <= box.bottom + 1));
+    const atom = { atom: true, ...box, count: inner.reduce((n, el) => n + (el.count ?? 1), 0), ...value };
+    const walls = inner.map((el) => el.wall ?? -Infinity);
+    if (inner.length && Number.isFinite(Math.min(...walls))) atom.wall = Math.min(...walls);
+    delete atom.around;
+    rest.push(atom);
+    return atom;
+  };
+  for (const { inner, value } of fenced) atomOf(inner, value);
   // An arrow set in pieces of the equation editor's own font over letters is
   // a vector's (OP with an arrow over it).
   const shafts = rest.filter((el) => !el.atom && !el.arrow && ((el.extra && /^[\uf000-\uf0ff\ufffd]$/u.test(el.c)) || /^[\uf075\uf072]$/u.test(el.c))).sort((a, b) => a.x0 - b.x0), arrows = [];
@@ -184,16 +205,6 @@ function structure(els, bars, radicals, size) {
     rest = rest.filter((el) => !run.includes(el));
     crowned.push({ under, run });
   }
-  const atomOf = (inner, value) => {
-    const box = boxOf([...inner, ...(value.around ?? [])]);
-    rest = rest.filter((el) => !inner.includes(el));
-    rules = rules.filter((bar) => !(bar.x0 >= box.x0 - 1 && bar.x1 <= box.x1 + 1 && bar.y >= box.top - 1 && bar.y <= box.bottom + 1));
-    const atom = { atom: true, ...box, count: inner.reduce((n, el) => n + (el.count ?? 1), 0), ...value };
-    delete atom.around;
-    rest.push(atom);
-    return atom;
-  };
-  for (const { inner, value } of fenced) atomOf(inner, value);
   for (const { under, run } of crowned) {
     const sorted = [...under].sort((a, b) => a.x0 - b.x0), name = sorted.map((el) => (el.bold ? "\\mathbf{" + el.c + "}" : el.c)).join("");
     atomOf(under, { latex: "\\overrightarrow{" + name + "}", size: sorted[0].size, base: sorted[0].base, around: run, count: under.length + run.reduce((n, el) => n + (el.count ?? 1), 0) });
@@ -241,16 +252,7 @@ function structure(els, bars, radicals, size) {
     const stacked = rows.length > 1 && rows.every((row) => row.structural || row.els.some((el) => el.size >= 0.8 * size));
     const grid = () => {
       if (rows.length <= 1) return null;
-      const cells = rows.map((row) => {
-        // A drawn radical or a bar fills the space it covers.
-        const spans = [...row.els.map((el) => [el.x0, el.x1]), ...row.bars.map((bar) => [bar.x0, bar.x1]), ...row.radicals.map((radical) => [radical.left, radical.end])]
-          .sort((a, b) => a[0] - b[0]), merged = [];
-        for (const [from, to] of spans) {
-          if (merged.length && from - merged.at(-1)[1] <= 0.55 * size) merged.at(-1)[1] = Math.max(merged.at(-1)[1], to);
-          else merged.push([from, to]);
-        }
-        return merged.map(([from, to]) => row.els.filter((el) => middle(el) >= from && middle(el) <= to)).filter((group) => group.length);
-      });
+      const cells = rows.map((row) => gridCells(row, size));
       const even = cells.every((row) => row.length === cells[0].length);
       const lines = cells.map((row, index) => (even ? row : [row.flat()]).map((group) => math(group, rows[index].bars.filter((bar) => group.some((el) => middle(el) > bar.x0 - 1 && middle(el) < bar.x1 + 1)),
         rows[index].radicals.filter((radical) => group.some((el) => middle(el) > radical.left - 1 && middle(el) < radical.end + 1)))));
@@ -277,8 +279,13 @@ function structure(els, bars, radicals, size) {
     if (rows.length < 2) return null;
     const lines = rows.map((row) => {
       const sorted = [...row.els].sort((a, b) => a.x0 - b.x0);
-      let cut = 0, widest = 1.5 * size, reach = sorted[0].x1;
-      sorted.forEach((el, at) => { if (at && el.x0 - reach > widest) { widest = el.x0 - reach; cut = at; } reach = Math.max(reach, el.x1); });
+      let cut = 0, widest = 0.6 * size, reach = sorted[0].x1;
+      // (Less white than a line's own parts it where a condition stands behind it.)
+      const relation = (el) => !el.atom && /^[<>≤≥⩽⩾≠]$/u.test(el.c);
+      sorted.forEach((el, at) => {
+        if (at && el.x0 - reach > widest && (el.x0 - reach > 1.5 * size || (!relation(el) && !relation(sorted[at - 1]) && sorted.slice(at).some(relation)))) { widest = el.x0 - reach; cut = at; }
+        reach = Math.max(reach, el.x1);
+      });
       const own = (group) => math(group, row.bars.filter((bar) => group.some((el) => middle(el) > bar.x0 - 1 && middle(el) < bar.x1 + 1) || (group.some((el) => el.x0 < bar.x1) && group.some((el) => el.x1 > bar.x0))),
         row.radicals.filter((radical) => group.some((el) => middle(el) > radical.left - 1 && middle(el) < radical.end + 1)));
       return (cut ? [sorted.slice(0, cut), sorted.slice(cut)] : [sorted]).map(own);
@@ -371,7 +378,10 @@ function structure(els, bars, radicals, size) {
         if (to - from > (loose ? 0.8 : 0.45) * (el.size ?? size) && !rules.some((other) => other !== bar && other.y > from - 1 && other.y < to + 1 && middle(el) > other.x0 - 1 && middle(el) < other.x1 + 1)) break;
         // A second row of print no smaller under the first, with no bar between, is not the fraction's (the 0 under a limit π⁄4).
         const row = [...kept].find((other) => !other.atom && !el.atom && other.base != null && el.base != null && el.size >= 0.9 * other.size && el.x0 < other.x1 + 1 && el.x1 > other.x0 - 1 && side * (el.base - other.base) > 0.8 * el.size);
-        if (row && !rules.some((other) => other !== bar && other.y > Math.min(row.base, el.base) - el.size && other.y < Math.max(row.base, el.base) && [el, row].some((part) => middle(part) > other.x0 - 1 && middle(part) < other.x1 + 1))) break;
+        // (A power over the subscript of one letter is no second row: both stand against it, the letter's line between them.)
+        const paired = row && [...kept].some((other) => !other.atom && other.size > 1.2 * el.size && /^\p{L}$/u.test(other.c) && other.x1 <= Math.min(el.x0, row.x0) + 0.15 * other.size && Math.min(el.x0, row.x0) - other.x1 < 0.3 * other.size &&
+          other.base > Math.min(el.base, row.base) + 0.1 * other.size && other.base <= Math.max(el.base, row.base) + 0.01);
+        if (row && !paired && !rules.some((other) => other !== bar && other.y > Math.min(row.base, el.base) - el.size && other.y < Math.max(row.base, el.base) && [el, row].some((part) => middle(part) > other.x0 - 1 && middle(part) < other.x1 + 1))) break;
         if (loose) first.add(el);
         kept.add(el);
         edge = side > 0 ? Math.max(edge, el.bottom) : Math.min(edge, el.top);
@@ -438,7 +448,9 @@ function line(els) {
   }
   // A small figure or letter standing on the line, or just under it, is a
   // subscript set by its size (T₂ lowered a tenth of the line).
-  const small = (el) => !el.atom && el.size < 0.8 * size && nodes.length > 0 && !pending?.el?.fraction && (/[\p{L}\p{N}([]/u.test(el.c) || pending?.down.length > 0);
+  // (Its size alone does not make it one: it stands against a letter, a figure or a bracket, never after a sign or a space.)
+  const small = (el) => !el.atom && el.size < 0.8 * size && nodes.length > 0 && !pending?.el?.fraction &&
+    (pending?.down.length > 0 || (pending?.el && (pending.el.atom || pending.el.big || /^[\p{L}\p{N})\]}|'′’‘]$/u.test(pending.el.c)))) && (/[\p{L}\p{N}([]/u.test(el.c) || pending?.down.length > 0);
   for (const el of [...els].sort((a, b) => a.x0 - b.x0)) {
     if (limits.has(el)) continue;
     // (An integral sign standing raised on the line is in a power: e^{−∫…}.)
@@ -449,7 +461,7 @@ function line(els) {
     // A smaller bracketed group standing clear above the line is a power.
     const raised = el.tall && el.atom && pending && base != null && el.inner < 0.85 * size && el.bottom < base - 0.2 * size;
     // (Print of nearly the line's size set a little off its baseline is a formula in a smaller face, on the line: scripts are smaller.)
-    let level = raised ? -1 : big ? 0 : lift != null ? (Math.abs(lift) < (el.size >= 0.85 * size ? Infinity : 0.2) ? 0 : Math.sign(lift)) : el.atom ? (Math.abs(shift) < 0.3 && el.size >= 0.85 * size ? 0 : Math.sign(shift)) : Math.abs(shift) < (el.size >= 0.85 * size ? 0.25 : 0.12) ? (small(el) && base != null ? 1 : 0) : Math.sign(shift);
+    let level = raised ? -1 : big ? 0 : lift != null ? (Math.abs(lift) < (el.size >= 0.85 * size ? Infinity : 0.2) ? 0 : Math.sign(lift)) : el.atom ? (Math.abs(shift) < (el.size >= 0.85 * size ? 0.3 : 0.12) ? 0 : Math.sign(shift)) : Math.abs(shift) < (el.size >= 0.85 * size ? 0.25 : 0.12) ? (small(el) && base != null ? 1 : 0) : Math.sign(shift);
     // (A fraction that opens the line is no script of anything, however small its print: it is on the line.)
     if (level && !pending && el.fraction && Math.abs(lift ?? 0) < 0.4) level = 0;
     // Smaller print set a little lower beside an enlarged formula and opening with a relation ("= 1") carries the
@@ -606,6 +618,8 @@ function render(nodes, size) {
       if (!next || (!next.atom && !/[\p{L}\p{N}√∫∑(\[]/u.test(next.c)) || [...node.up, ...node.down].some((other) => !other.atom && /^[=<>]$/.test(other.c))) return null;
     }
     // A degree sign or a prime is already raised.
+    // (Two numbers printed apart in one formula are a product, no longer number: 0.7 0.3⁹.)
+    if (numberStarts(nodes, index, (node) => node.el?.x1 ?? node.x)) out += "\\;";
     out += (scripts.latex && /^\^\{\\circ\}$|^'$/.test(body) ? "{}" : "") + (scripts.latex && el?.fraction && node.down.length && !node.up.length && node.down.some((other) => other.c === "=") ? "\\left." + body + "\\right|" : scripts.latex && el?.atom && !el.tall && !el.root ? "{" + body + "}" : body) + scripts.latex;
     count += scripts.count;
   }
@@ -634,6 +648,81 @@ function math(els, bars, radicals) {
   const size = dominant(els), parts = structure(els, bars, radicals, size), nodes = parts && line(parts), value = nodes && render(nodes, size);
   const total = els.reduce((n, el) => n + (el.count ?? 1), 0);
   return value && value.count === total ? greekLatex(value.latex).replace(/\s+/g, " ").trim() : null;
+}
+
+// A row of plain numbers, some with a sign, as text; null for anything else. Two figures with white between them that
+// is no thousands' space are two numbers; a sign standing nearer the figure after it than the one before is that number's.
+const space = 0.14;
+const plainFigure = (node) => node?.el && !node.el.atom && !node.up.length && !node.down.length && /^\d$/.test(node.el.c);
+const whiteBefore = (list, index, rightOf) => (list[index].el?.x0 ?? list[index].x) - rightOf(list[index - 1]);
+// Where a second number starts straight after a first ("0.7  0.3"): not at a thousands' space ("36 515").
+function numberStarts(list, index, rightOf) {
+  if (!plainFigure(list[index]) || !index || !plainFigure(list[index - 1])) return false;
+  const size = list[index].el.size, white = whiteBefore(list, index, rightOf);
+  if (white < space * size) return false;
+  let end = index;
+  while (plainFigure(list[end]) && (end === index || whiteBefore(list, end, rightOf) < space * size)) end++;
+  return white >= 0.33 * size || end - index !== 3 || (list[end]?.el?.c === "." && plainFigure(list[end + 1]));
+}
+function numberRow(list, rightOf) {
+  if (!list.every((node) => plainFigure(node) || (node.el && !node.el.atom && !node.up.length && !node.down.length && /^[.\u22c5\u00b7−–-]$/.test(node.el.c)))) return null;
+  if (!list.some((node, index) => numberStarts(list, index, rightOf))) return null;
+  let text = "";
+  for (const [index, node] of list.entries()) {
+    const sign = /^[−–-]$/.test(node.el.c), own = sign && index && plainFigure(list[index + 1]) && whiteBefore(list, index, rightOf) > whiteBefore(list, index + 1, rightOf) + 0.03 * node.el.size;
+    if (sign && index && !own) return null;
+    text += (own || numberStarts(list, index, rightOf) ? " " : "") + (/^[\u22c5\u00b7]$/.test(node.el.c) ? "." : node.el.c);
+  }
+  return text;
+}
+
+// Expressions printed side by side with a wide white between them are separate ("11/8 [−5/6]      3/8 + 1/6").
+// Measured on 152 schemes, the white between two factors of one formula stays under 0.66 of the print's size; from
+// 0.68 on it parts two expressions, but where the next piece carries the first on ("[= 2.999]", "(+ c)", "(or …)"),
+// the first leads to it ("[y =]", "e²ˣ:"), or both are groups in braces that a mark is given for.
+const wideWhite = 0.68;
+// (A number alone before a letter or a vector is its factor, however loosely set: "…, ⅔ OQ".)
+function factorOf(own, node) {
+  const bare = (other) => (other?.el && !other.el.atom && !other.el.limits ? other.el.c : ""), from = own.findLastIndex((other) => /^[,;]$/.test(bare(other))) + 1;
+  return own.slice(from).length > 0 && own.slice(from).every((other) => plainFigure(other) || bare(other) === "." || (other.el?.fraction && /^\\frac\{[\d.]+\}\{[\d.]+\}$/.test(other.el.latex))) &&
+    (/^\p{L}$/u.test(bare(node)) || /^\\overrightarrow/.test(node.el?.atom ? node.el.latex : ""));
+}
+function statements(list, size, rightOf) {
+  const bare = (node) => (node?.el && !node.el.atom && !node.el.limits ? node.el.c : ""), latex = (node) => (node?.el?.atom ? node.el.latex : ""),
+    sign = (node) => /^[=+−–×÷±<>≤≥⩽⩾≠≈≡→⇒⇔∝∈]$/u.test(bare(node)),
+    leads = /(?:[=:]|\\(?:Rightarrow|rightarrow)|\\text\{[^{}]*\}) ?$/, follows = /^ ?(?:[=+\-<>]|\\(?:pm|times|div|Rightarrow|approx|text\{))/;
+  const opener = [], closes = new Map(), opens = new Map();
+  list.forEach((node, index) => {
+    if (/^[([{]$/.test(bare(node))) opener.push(index);
+    else if (/^[)\]}]$/.test(bare(node)) && opener.length) { const from = opener.pop(); closes.set(from, index); opens.set(index, from); }
+  });
+  const parts = [[]];
+  let depth = 0;
+  list.forEach((node, index) => {
+    const before = list[index - 1];
+    const cut = () => {
+      const white = whiteBefore(list, index, rightOf), a = bare(before), b = bare(node);
+      // (A figure or a per cent straight before a number: no product is set so.)
+      const least = numberStarts(list, index, rightOf) || (a === "%" && (node.el?.fraction || plainFigure(node))) ? 0.33 : wideWhite;
+      if (white < least * size || /^[,;:/_^]$/.test(a) && !/^[_^]$/.test(a) || /^[,;:/_^.'′’…]$/.test(b) || sign(before)) return false;
+      if (sign(node)) {
+        // (An inequality set against its value and far from what stands before it opens the next entry of a row: "… °C      < 5.5 °C".)
+        const next = list[index + 1];
+        return Boolean(next) && /^[<>≤≥⩽⩾]$/u.test(b) && white > 2 * size && whiteBefore(list, index + 1, rightOf) < 0.5 * size;
+      }
+      if (factorOf(parts.at(-1), node) && white < 1.1 * size) return false;
+      if (/^[∑∏∫√]$/u.test(a) || b === "{" || a === "}" || /^\\left\\\{/.test(latex(node)) || /\\right\\\}$/.test(latex(before))) return false;
+      if (/^\\left[([]/.test(latex(node)) && follows.test(latex(node).replace(/^\\left[([]/, ""))) return false;
+      if (/^[([]$/.test(b) && (sign(list[index + 1]) || !closes.has(index))) return false;
+      if (/\\right[)\]]$/.test(latex(before)) && leads.test(latex(before).replace(/\\right[)\]]$/, ""))) return false;
+      if (/^[)\]]$/.test(a) && opens.has(index - 1) && (sign(list[index - 2]) || leads.test(latex(list[index - 2])))) return false;
+      return true;
+    };
+    if (index && (node.el?.wall > rightOf(before) - 1 || (!depth && cut()))) parts.push([]);
+    parts.at(-1).push(node);
+    depth += /^[([{]$/.test(bare(node)) ? 1 : /^[)\]}]$/.test(bare(node)) ? -1 : 0;
+  });
+  return parts;
 }
 
 // One band as runs of text and LaTeX. Words printed upright are prose; what
@@ -777,20 +866,34 @@ export function readBand(band, size) {
       continue;
     }
     if (lead.length) { push({ text: text(lead) }, gapOf(lead[0])); count += lead.length; }
+    // A row of plain numbers ("0.9  0.4  0.5  −0.2") is a list, no product and no difference: text, each number apart.
+    const numbers = numberRow(list, rightOf);
+    if (numbers) {
+      push({ text: numbers }, gapOf(list[0]));
+      count += list.length;
+      if (tail.length) { push({ text: text(tail) }, gapOf(tail[0])); count += tail.length; }
+      continue;
+    }
     // Two statements set well apart ("x = 0.25    d²y/dx² = 256") are read apart;
     // less far where the text's own space stands between two formulas.
-    const parts = [[]];
-    const sign = (node) => node.el && !node.el.atom && reasons.test(node.el.c);
-    const comma = (node) => node.el && !node.el.atom && /^[,;]$/.test(node.el.c);
-    let depth = 0;
-    list.forEach((node, index) => {
-      const wide = index && !depth && (node.el?.x0 ?? node.x) - rightOf(list[index - 1]) > (node.el?.spaced ? 0.25 : 0.33) * size && !sign(node) && !sign(list[index - 1]) && !comma(node) && !comma(list[index - 1]);
-      if (wide) parts.push([]);
-      parts.at(-1).push(node);
-      if (node.el && !node.el.atom) depth += "([{".includes(node.el.c) ? 1 : ")]}".includes(node.el.c) ? -1 : 0;
-    });
     const relation = (node) => node.el && (node.el.atom ? node.el.tall && /[=<>]|\\(?:le|ge|neq|approx|equiv)/.test(node.el.latex) : /^[=<>≤≥⩽⩾≠≈≡]$/u.test(node.el.c));
-    const apart = parts.every((part) => part.some(relation) && part.some(operand)) ? parts : [list];
+    const apart = statements(list, size, rightOf).flatMap((whole) => {
+      const parts = [[]];
+      const sign = (node) => node.el && !node.el.atom && reasons.test(node.el.c);
+      const comma = (node) => node.el && !node.el.atom && /^[,;]$/.test(node.el.c);
+      let depth = 0;
+      whole.forEach((node, index) => {
+        const wide = index && !depth && (node.el?.x0 ?? node.x) - rightOf(whole[index - 1]) > (node.el?.spaced ? 0.25 : 0.33) * size && !sign(node) && !sign(whole[index - 1]) && !comma(node) && node.el?.c !== ":" && !comma(whole[index - 1]);
+        // (What a colon names without a relation of its own stays with it: "H₀: μ = 0.3".)
+        if (wide && !(whole[index - 1].el?.c === ":" && !parts.at(-1).some(relation)) && !factorOf(parts.at(-1), node)) parts.push([]);
+        parts.at(-1).push(node);
+        if (node.el && !node.el.atom) depth += "([{".includes(node.el.c) ? 1 : ")]}".includes(node.el.c) ? -1 : 0;
+      });
+      if (parts.every((part) => part.some(relation) && part.some(operand))) return parts;
+      // A condition after an expression ("k(3x − 5)²  k ≠ 9"): one letter that is not some value.
+      const last = parts.at(-1), condition = parts.length > 1 && /^\p{L}≠[−–-]?[\p{L}\d.]+$/u.test(last.map((node) => (node.el && !node.el.atom && !node.up.length && !node.down.length ? node.el.c : " ")).join(""));
+      return condition ? [parts.slice(0, -1).flat(), last] : [whole];
+    });
     for (const part of apart) {
       const value = render(part, size);
       if (!value) return null;
