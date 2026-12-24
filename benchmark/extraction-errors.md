@@ -9063,3 +9063,134 @@ Only explicit human review approves a snapshot.
     closed (0580 w24 Paper 41, 0606 w20 Paper 23); 0580 m21 Paper 42 a
     column vector with an unread entry is still in pieces, differently
     ("(-10" / ")." for "(" / ")." / "-10").
+
+### A root's extent lost; roots under roots; a coefficient left outside (page_text 29, written_layout 83, written_notation 64)
+
+- **Status:** fixed, awaiting review (branch `night-r7b`).
+- **Category and first failing stage:** radicals (radicals.js `placeSign`,
+  `nestSigns`, `glyphOrder`), inline maths (inline-math.js `expressionSpans`,
+  `alignGlyphs`, `rootEnd`), displays (written-display.js `expression`).
+- **Examples:** 9231 s23 Paper 32 Q6 (PDF p10) "6v √v+ 9" and "vms 1⁻";
+  0606 s21 Paper 23 Q10 (PDF p10) "sloping edge √x²+y²"; 0607 s19 Paper 62
+  Q4 (PDF p8–9) "x = \sqrt{a+}\sqrt{b+x}" for nested roots; 0580 s25 Paper
+  22, 0606 s18 Paper 11 "k√5", "a√b".
+- **Shared cause:** inline maths placed a block's text on its glyphs only
+  when the two matched exactly in one piece; a script stored as its own line
+  or spans in another order made the whole block decline. The sign kept no
+  record of where its overbar ends, and a sign under another bar was not
+  marked as under it.
+- **Rule:** the sign records its overbar's end; signs under a bar are marked
+  and nested; a root's text is aligned with its glyphs when exact placement
+  fails; the radicand runs to the bar's end; a root with terms tight against
+  it is maths without another operator. A sign over six times its line's
+  size is a drawn line (0580 w22 Paper 23 PDF p7, "0√15" on a graph).
+- **Now:** "$6v\sqrt{v+9}$", "$\sqrt{x^{2}+y^{2}}$", nested
+  `\sqrt{a+\sqrt{b+x}}`, "$k\sqrt{5}$", "$a\sqrt{b}$".
+- **Open:** 0580 w24 Paper 23 Q19 as far as its fraction (round 7A); 0606
+  s21 Paper 23 Q10 diagram label "√x+y²" with its "2" in another block;
+  Q9 (PDF p9) "g⁻¹(x)=-1 +√px+q" is one line now but not notation.
+
+### Maths above the first question dropped (written_layout 83)
+
+- **Status:** fixed, awaiting review (branch `night-r7b`).
+- **Example:** 0607 s19 Paper 62 (PDF p2) and 0607 s24 Paper 53: the
+  investigation's worked preamble before Question 1.
+- **Cause and rule:** section text keeps plain text only, so sentences with
+  "=" or displays were discarded. written-layout.js `claimOrphans` hands
+  such sentences (two or more, on the first question's page) to that question.
+
+### Merged-font glyphs read by code: a full stop as U+FFFD, σ as "v", ∩ as "+" (glyphs 31)
+
+- **Status:** fixed, awaiting review; outlines await the owner's confirmation.
+- **Examples:** 0580 w24 Paper 23 throughout (full stop of "AllAndNone2";
+  the unread stop also blocked the maths before it: "$\sqrt{x+2}$",
+  "$y=3$", "$AK:KB=2:1.$" are read now); 9709 m25 Paper 52 Q5 (PDF p11)
+  "standard deviation σ kg"; 0580 w24 Paper 23 Q21(b) (PDF p10) and 0580
+  w24 Paper 21 (PDF p9) "P ∩ Q ∩ R".
+- **Rule:** glyph-outlines.js entries by outline, never by code.
+- **Open:** an italic v of the merged font is not told from an upright one
+  by its outline (glyph-identity.js `outlineItalic`), so "vms⁻¹" in 9231
+  w25 Paper 33 Q3 (PDF p4) stays text.
+
+### Drawn bars on a line of text became a figure; a lone bar dropped (written_notation 64)
+
+- **Status:** fixed, awaiting review (branch `night-r7b`).
+- **Examples:** 0580 s20 Paper 42 Q2(a)(ii) (PDF p4) "Find |p|." (was
+  "Find p ." and a figure); 0607 m22 Paper 12 Q11 (PDF p5)
+  "{x | x is a positive integer …}".
+- **Cause and rule:** artwork took the bars before the text reader ran, and
+  bars were read only in pairs. written-math.js `textBarPaths` keeps bars
+  on a text line out of artwork (kernel.js); `drawnBars` reads an unpaired
+  bar with ink on both sides.
+
+### Filled arrow missed by its exact path hash (glyphs 31)
+
+- **Status:** fixed, awaiting review; shapes await the owner's confirmation.
+- **Examples:** 9702 s25 Paper 21 Q7(a) (PDF p16) "$\ce{^{12}_{7}N}$ →";
+  9701 s25 Paper 22 (PDF p10) "[H] →"; 9701 s18 Paper 42 (PDF p5) "first
+  step … → …"; 9701 m21 Paper 12 (PDF p11) "$\ce{CH3CHO ->[{NaBH4}] C2H6O}$".
+- **Cause and rule:** the fingerprint quantises to fiftieths of the height,
+  so rounding and the shaft's length changed the hash. glyph-identity.js
+  `reviewedArrow` matches two reviewed shapes within one step, any shaft
+  length, upright or mirrored.
+
+### Units set against a variable or an expression (written_layout 83, written_notation 64)
+
+- **Status:** fixed in part, awaiting review (branch `night-r7b`).
+- **Examples:** 9231 s21 Paper 33 (PDF p13) "$u=\sqrt{40}ms^{-1}$"; 0606
+  s19 Paper 11 Q5 (PDF p7) "…\end{pmatrix}ms^{-1}"; 9231 w25 Paper 33 Q3
+  (PDF p4) "(v^{2}+4)ms^{-2}"; 9231 s23 Paper 32 Q6 (PDF p10) and 9709
+  s22 Paper 43 (PDF p12) "velocity vms⁻¹".
+- **Cause:** unit readers wanted a number or a non-letter before the unit,
+  and a display wrote upright unit letters as italic products.
+- **Rule:** upright letters under a small raised negative power closing an
+  expression are `\pu` when they are two unit symbols or more (h⁻¹(x) and
+  g⁻¹ are functions); an italic letter tight before such a unit is a
+  variable: "$v\,\pu{m s-1}$".
+- **Now:** "$u=\sqrt{40}\,\pu{m s-1}$", "\end{pmatrix}\pu{m s-1}",
+  "$\frac{1}{2}(v^{2}+4)\pu{m s-2}$", "$v\,\pu{m s-1}$".
+- **Open:** 9231 w25 Paper 33 "vms⁻¹" (merged-font italic, above); "mkg",
+  "FN" (9709 s23 Paper 41) not examined; pre-existing "$\pu{g-1}$" for the
+  function g⁻¹ in 0606 w19 Paper 12 (PDF p7).
+
+### A sign script parted from its symbol by padding; a lowered ∞ (page_text 29, written_notation 64, mcq_notation 41)
+
+- **Status:** fixed, awaiting review (branch `night-r7b`).
+- **Examples:** 9702 s21 Paper 43 Q8 (PDF p19) "$V$ ⁺"; 9701 s25 Paper 53
+  Q1 (PDF p2) "… + Br}$ ⁻"; 0654 s20 Paper 41 (PDF p12) "2Cl ⁻"; 0606 w19
+  Paper 12 (PDF p7) "f ⁻¹"; 9701 s25 Paper 53 Q2 (PDF p8–10) "$V$∞".
+- **Cause and rule:** scripts.js `markedScriptText` closed padding before
+  digit scripts only. A space before a sign script is padding where the
+  sign starts inside it, or it is a hair space the sign touches. A lowered
+  ∞ is a subscript as a letter is (inline-math.js `lineScripts`).
+- **Now:** "$V^{+}$", "… + Br^{-}}$" (one equation), "$\ce{2Cl^{-}}$",
+  "f⁻¹", "$V_{\infty}$".
+- **Open (9701 s25 Paper 53):** "$\ce{H^{+}}$" over an arrow stays a block
+  of its own (PDF p6–7); "– $\pu{0.0312 min-1}$" keeps its spaced sign;
+  the table heading "(V∞ – Vt) / cm3" is plain.
+
+### Spare-page and next-page notices stored on the last question (written_layout 83)
+
+- **Status:** fixed, awaiting review (branch `night-r7b`).
+- **Examples:** "Additional Page" / "If you use the following lined page
+  to complete the answer(s) to any question(s), …" and its ruled lines on
+  9709 w21 Paper 63 Q7, 9231 s24 Paper 33 Q7, 9231 s20 Paper 11 Q7, 9709
+  w22 Paper 22 Q7, 9709 m23 Paper 62 Q6, 9231 w20 Paper 42 Q6, 9709 w20
+  Paper 41 Q7; "Question 12 is printed on the next page." on 0606 w24
+  Paper 21 Q11.
+- **Rule:** a page whose first body line is "Additional Page(s)" over the
+  "If you use the following" instruction gives no text to any question;
+  "Question(s) N … is/are printed on the next page." is page furniture.
+- **Open:** page number "5" in 0625 s24 Paper 32 Q3(c)(ii); the first two
+  stem lines swapped in 9709 m23 Paper 62 Q4 (PDF p9). Neither examined.
+
+### Round of 2026-12-24 (branch `night-r7b`): runs for the entries above
+
+- **Checked:** each fixed example against its rendered page. Runs r7b-4 /
+  held-r7b-4 / ms-r7b-4 against r7b-base / held-r7b-base / ms6 (main
+  c6a0b7e), every changed line read. Golden: 626/627 lines kept; the one
+  changed line is 9702 s23 Paper 12 "$\sqrt{2gx\sin  \theta}$", now with one
+  space ("\sin \theta"), the same formula.
+- Not an improvement, left: 0607 m22 Paper 12 Q20 (PDF p7) two sentences
+  printed on two lines of one paragraph are now one block; 0580 w24 Paper
+  23 the first "x =" of "x = … or x =" is plain text.

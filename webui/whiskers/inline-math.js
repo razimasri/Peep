@@ -6,7 +6,7 @@ import { nuclides, nuclearEquation } from "./nuclides.js";
 import { superscripts, subscripts, scriptText, scriptClusters, standardState, mathFunctions, functionLatex } from "./scripts.js";
 import { chemicalSpans, isElement, mhchem } from "./chemistry.js";
 import { textRuns, isItalic } from "./text-styles.js";
-import { quantitySpans, unitOnly } from "./quantities.js";
+import { quantitySpans, unitOnly, variablesBeforeUnits } from "./quantities.js";
 import { matchingBlocks } from "./sequence-matcher.js";
 
 // One spelling for scripts and for the dashes printed as minus signs.
@@ -239,7 +239,16 @@ const equationLatex = (text) =>
 export function inlineQuantities(value, glyphs, spans = [], context = "") {
   // Chemistry first, so a formula is never read as a quantity or a variable;
   // but a unit is not a formula: "1.105 GeV", "in GeV c⁻²", not \ce{GeV}.
-  const measured = quantitySpans(value),
+  // (An italic letter tight before a unit under a negative power is a
+  // variable: "vms⁻¹" is v and m s⁻¹.)
+  const tight = /\p{L}{2}⁻/u.test(value) ? placeGlyphs(value, glyphs) ?? (spans.length ? placeGlyphs(value, glyphs, spans) : null) : null,
+    variables = tight ? variablesBeforeUnits(value, (k) => (tight[k].glyph ? isItalic(tight[k].glyph) : null)) : new Set(),
+    // The variable and its unit are one formula: v\,\pu{m s-1}.
+    measured = quantitySpans(value, variables).map(([start, end, latex]) => {
+      let from = start;
+      while (variables.has(from - 1)) from--;
+      return from < start ? [from, end, Array.from(value).slice(from, start).join("") + "\\," + latex, start - from] : [start, end, latex, 0];
+    }),
     chemistry = chemicalSpans(value, context).filter(([a, b]) => !unitOnly(Array.from(value).slice(a, b).join("")) &&
       !measured.some(([c, d, latex]) => /^\\pu\{[-+]?\d/.test(latex) && c < a && b <= d));
   const matches = [
@@ -248,9 +257,9 @@ export function inlineQuantities(value, glyphs, spans = [], context = "") {
       (match[1] ? match[1] + " \\times " : "") + "10" + power(match[2]),
     ]),
     // A number with its unit is one \pu quantity (quantities.js).
-    ...measured.map(([start, end, latex]) => {
+    ...measured.map(([start, end, latex, lead]) => {
       const index = Array.from(value).slice(0, start).join("").length;
-      return [{ index, 0: Array.from(value).slice(start, end).join("") }, latex, true];
+      return [{ index, 0: Array.from(value).slice(start, end).join("") }, latex, true, lead];
     }),
     ...[...value.matchAll(money)].map((match) => [match, "\\$" + match[1].replace(/[ \u2009\u202f]/g, "\\,")]),
     ...[...value.matchAll(percent)].map((match) => [match, match[1] + "\\%"]),
@@ -290,10 +299,11 @@ export function inlineQuantities(value, glyphs, spans = [], context = "") {
       !(glyph.c === "l" && own[index - 1] && !isItalic(own[index - 1]) && isElement(own[index - 1].c + "l"));
     return own.length && !own.some(variable) ? [formulaSpan(start, end, latex, own)] : [];
   });
-  return formulas.concat(matches.flatMap(([match, latex, isUnit]) => {
+  return formulas.concat(matches.flatMap(([match, latex, isUnit, lead = 0]) => {
     const start = Array.from(value.slice(0, match.index)).length,
       end = start + Array.from(match[0]).length,
-      own = chars.slice(start, end).flatMap(({ glyph }) => glyph ?? []);
+      // (Without the variable set before the unit, which is italic.)
+      own = chars.slice(start + lead, end).flatMap(({ glyph }) => glyph ?? []);
     // Units are printed upright; an italic m or s is a variable. A lone bold
     // letter in text that is not bold names a matrix (A²), not a unit; a
     // bold unit after its number stays one (1944 km/h²), but a bold letter
@@ -332,7 +342,9 @@ function lineScripts(line, glyphs) {
     const power = base && /^\d{1,2}$/.test(script) && /bold/i.test(base.font ?? "") && /(?<!\p{L})[A-Z]$/u.test(before);
     // A raised Greek letter is an exponent whatever its font (the α of 2e^α).
     const greek = /^[\u03b1-\u03c9]$/u.test(script);
-    if (!base || !(power || greek || /^[A-Za-z]{1,8}$/.test(script))) continue;
+    // A lowered ∞ is a subscript as a letter is (the final titre V_∞).
+    const endless = script === "∞";
+    if (!base || !(power || greek || endless || /^[A-Za-z]{1,8}$/.test(script))) continue;
     const size = base.size,
       drop = (span.origin[1] - base.origin[1]) / size,
       gap = (span.bbox[0] - base.bbox[2]) / size;
@@ -353,7 +365,7 @@ function lineScripts(line, glyphs) {
       number =
         drop < 0 && !power ? spans[index - 1].match(/(?<![\d.])\d+$/)?.[0] : null;
     if (!symbol && !number) continue;
-    if (power ? drop > 0 : drop < 0 && !greek && (!italic(span) || script.length > 1)) continue;
+    if (power ? drop > 0 : endless ? drop < 0 : drop < 0 && !greek && (!italic(span) || script.length > 1)) continue;
     const printed = symbol ?? number,
       end = before.replace(/\s/gu, "").length;
     const baseGlyphs = glyphs.filter(
@@ -369,7 +381,7 @@ function lineScripts(line, glyphs) {
         (symbol ? (symbol.length > 1 ? "\\Delta " : "") + (/^[\u0391-\u03c9]$/u.test(symbol.at(-1)) ? symbol.at(-1) : letters(symbol.at(-1), base)) : number) +
         (drop > 0 ? "_" : "^") +
         "{" +
-        (power ? script : letters(script, span)) +
+        (power ? script : endless ? "\\infty" : letters(script, span)) +
         "}",
       box: union([
         ...(baseGlyphs.length

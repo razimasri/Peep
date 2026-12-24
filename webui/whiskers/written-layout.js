@@ -340,7 +340,7 @@ export function bodyLine(line) {
     box[2] > 44 &&
     box[0] < 553 &&
     !fullExaminer(text) &&
-    !/^(?:BLANK PAGE$|©|UCLES|Permission to reproduce|\[Turn over|Please turn over for Question \d+\.?$|Question \d+ starts on page \d+\.?$|END OF QUESTION \d+$|\d{4}\/\d{2}\/[A-Z]\/|[#*]\s*\d{4,})/i.test(
+    !/^(?:BLANK PAGE$|©|UCLES|Permission to reproduce|\[Turn over|Please turn over for Question \d+\.?$|Question \d+ starts on page \d+\.?$|\[?Questions? \d[\d\s(),a-z]{0,30} (?:is|are) printed on the next page\.?\]?$|END OF QUESTION \d+$|\d{4}\/\d{2}\/[A-Z]\/|[#*]\s*\d{4,})/i.test(
       text,
     )
   );
@@ -766,6 +766,12 @@ export class WrittenLayout {
         !edgeBarcode(line, data.height) &&
         bodyLine(this.shift ? { ...line, bbox: line.bbox.map((value) => value - this.shift) } : line),
     );
+    // A spare page for answers that ran over ("Additional Page" over "If you
+    // use the following lined page to complete the answer(s) to any
+    // question(s), …") belongs to no question: none of its text is read.
+    const top = body.reduce((a, b) => (!a || b[1].bbox[1] < a[1].bbox[1] ? b : a), null);
+    if (top && /^Additional pages?$/i.test(top[1].text.trim()) && body.some(([, line]) => /^If you use the following\b/.test(line.text.trim())))
+      body.length = 0;
     // Assemble displays before a short fraction or a part boundary can take
     // individual pieces. Collapse only the ordering view, never the evidence.
     // A marker line's number and label stay out of the formula and lead the

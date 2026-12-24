@@ -88,6 +88,18 @@ function markedScriptText(line) {
     if (before.bbox && span.bbox && before.size >= normal.size * 0.85 && span.bbox[0] >= before.bbox[2] - 0.1)
       fragments[index - 1] = fragments[index - 1].slice(0, -gap.length) + "\u0000".repeat(gap.length);
   }
+  // A charge or sign script after its symbol is set the same way: the
+  // space before it is padding where the sign starts inside it (an italic
+  // "V " span's own space under the ⁺ of V⁺), or where it is a hair space
+  // the sign touches (Br ⁻).
+  for (let index = 1; index < fragments.length; index++) {
+    const before = line.spans[index - 1], span = line.spans[index], space = fragments[index - 1];
+    if (!/^[⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉]*[⁺⁻₊₋]$/.test(fragments[index].trim()) || !before.bbox || !span.bbox) continue;
+    const gap = space.at(-1) ?? "", head = space.length > 1 ? space.slice(0, -1) : fragments[index - 2] ?? "";
+    if (!/^[ \u2009\u200a\u202f]$/.test(gap) || !/[\p{L})\]]$/u.test(head)) continue;
+    if (gap === " " ? span.bbox[0] <= before.bbox[2] - normal.size * 0.1 : span.bbox[0] - before.bbox[2] <= normal.size * 0.05)
+      fragments[index - 1] = space.slice(0, -1) + "\u0001";
+  }
   return fragments.join("").replace(/\s+(?=[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹])/g, (run) => "\u0001".repeat(run.length));
 }
 const unmark = (text) => text.replace(/\u0001/g, "").replace(/\u0000/g, " ");

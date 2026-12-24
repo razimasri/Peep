@@ -113,6 +113,10 @@ export const components = Object.freeze({
   // glyphs 31 (glyph-outlines.js blankOutlines): the full stop of a second
   // merged font that carries no ToUnicode ("AllAndNone2"), by outline; an
   // unread full stop also stopped the maths before it being read.
+  // Also 31: σ and ∩ of the merged font by outline (stored as "v" and "+");
+  // a filled arrow is matched to a reviewed arrow shape within one rounding
+  // step, its shaft any length, upright or mirrored (glyph-identity.js
+  // reviewedArrow), where the exact path hash missed.
   glyphs: { version: 31, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
@@ -196,6 +200,12 @@ export const components = Object.freeze({
   // where its overbar ends (`extent`), and a sign drawn under another
   // sign's overbar is marked `radical` like the characters there
   // (√(k + √(k + √k)) read as a sum of three roots).
+  // Also 29: a sign taller than six times its line's size is a drawn line,
+  // not a root (a graph's line read as "0√15"); a joined expression's spans
+  // follow its glyphs from left to right (radicals.js glyphOrder: "⁻¹" was
+  // stored "1⁻"). scripts.js markedScriptText: the space before a raised or
+  // lowered sign is padding where the sign starts inside it or it is a hair
+  // space the sign touches ("V ⁺", "Br ⁻").
   page_text: { version: 29, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
@@ -632,6 +642,12 @@ export const components = Object.freeze({
   // \sqrt{a+\sqrt{b+x}}). written-layout.js claimOrphans: sentences above
   // the first question on its page that hold worked maths ("=", displays),
   // which a section's plain text cannot keep, open that question.
+  // Also 83: a unit under a negative power closing a displayed expression
+  // is \pu, a thin space after what it measures (written-display.js
+  // rateUnit: \sqrt{40}\,\pu{m s-1}), two unit symbols or more (h⁻¹(x) is a
+  // function); a spare page headed "Additional Page" over "If you use the
+  // following …" is read into no question, and "Question 12 is printed on
+  // the next page." is page furniture (written-layout.js).
   written_layout: { version: 83, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
@@ -801,7 +817,9 @@ export const components = Object.freeze({
   // written_notation 61.
   // mcq_notation 40: see written_notation 62 (quantities.js, nuclides.js,
   // scripts.js lg).
-  mcq_notation: { version: 40, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 41: see page_text 29 (scripts.js markedScriptText, the
+  // padding before a sign script), which MCQ text shares.
+  mcq_notation: { version: 41, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1022,6 +1040,12 @@ export const components = Object.freeze({
   // on ("2.4494..."), and takes a script that could not be placed when the
   // script's glyph is marked under the bar; a root with terms against it is
   // maths with no other operator (6v√(v + 9), k√5), a numeric one too (√42).
+  // Also 64: drawn bars on a line of text stay out of artwork and a lone
+  // bar between ink is read (written-math.js textBarPaths, drawnBars:
+  // "|p|", "{x | x is …}"); an italic letter tight before upright unit
+  // letters under a negative power is a variable, one formula with its unit
+  // (quantities.js variablesBeforeUnits: "vms⁻¹" is v\,\pu{m s-1}); a
+  // lowered ∞ is a subscript (V_{\infty}).
   written_notation: { version: 64, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

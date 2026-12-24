@@ -111,8 +111,33 @@ export function unitOnly(text) {
   return unit && wholeUnit.test(unit) ? "\\pu{" + unitLatex(unit) + "}" : null;
 }
 
-// [start, end, latex] in code points for each quantity in text.
-export function quantitySpans(text) {
+// Where italic letters stand tight before upright letters that run on to a
+// negative power (the v of "vms⁻¹", printed v m s⁻¹ with a kern for its
+// space): variables, not letters of the unit. italic(index): whether the
+// character at a code-point index of text is an italic letter (null when
+// its glyph is not known). Returns the indexes of those variables.
+export function variablesBeforeUnits(text, italic) {
+  const chars = Array.from(text), found = new Set();
+  for (let a = 0; a < chars.length; a++) {
+    if (!/\p{L}/u.test(chars[a]) || /\p{L}/u.test(chars[a - 1] ?? "")) continue;
+    let b = a;
+    while (b < chars.length && /\p{L}/u.test(chars[b])) b++;
+    if (chars[b] !== "⁻" || b - a < 2) continue;
+    let s = a;
+    while (s < b && italic(s) === true) s++;
+    if (s === a || s === b) continue;
+    let upright = true;
+    for (let k = s; k < b; k++) upright &&= italic(k) === false;
+    if (upright && wholeUnit.test(chars.slice(s, b).join("") + "⁻¹")) for (let k = a; k < s; k++) found.add(k);
+  }
+  return found;
+}
+
+// [start, end, latex] in code points for each quantity in text. variables:
+// code-point indexes of letters that are no part of a unit
+// (variablesBeforeUnits); a unit may start right after one.
+export function quantitySpans(text, variables = null) {
+  if (variables?.size) text = Array.from(text, (c, i) => (variables.has(i) ? "\u0001" : c)).join("");
   const quantities = [...text.matchAll(pattern)].filter((match) => !orbital.test(match[0]) && !named(match)).map((match) => {
     const [, number, exponent, bare, unit] = match,
       value = number ? number.replace(/[ \u2009\u202f]/g, "").replace(/^(\(?)[–−]/, "$1-").replace("±", " \\pm ") + (exponent ? "E" + plain(exponent) : "") : "10^{" + plain(bare) + "}",

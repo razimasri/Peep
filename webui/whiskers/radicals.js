@@ -151,6 +151,42 @@ function placeSign(evidence, key, radicand, left, top, foot, end) {
   }
 }
 
+// The glyphs of lines being joined, left to right, with their spans cut to
+// follow them: {chars, spans}, or null when a line's glyphs are not its
+// spans' characters one for one.
+function glyphOrder(members) {
+  const placed = [];
+  for (const [line, chars] of members) {
+    const texts = line.spans.map((span) => Array.from(span.text));
+    if (texts.reduce((sum, text) => sum + text.length, 0) !== chars.length ||
+        line.spans.some((span, k) => span.decoded_text != null && Array.from(span.decoded_text).length !== texts[k].length)) return null;
+    let at = 0;
+    line.spans.forEach((span, n) => texts[n].forEach((_, k) => placed.push({ char: chars[at++], span, k })));
+  }
+  // A space another span's glyph is drawn over is no space (the space
+  // under the "−" of "ms⁻¹").
+  const covered = (space) => placed.some(({ char, span }) => span !== space.span && char.c.trim() &&
+    Math.abs(char.origin[1] - space.char.origin[1]) <= space.char.size &&
+    Math.min(char.bbox[2], space.char.bbox[2]) - Math.max(char.bbox[0], space.char.bbox[0]) > 0.5 * (space.char.bbox[2] - space.char.bbox[0]));
+  for (let i = placed.length - 1; i >= 0; i--) if (!placed[i].char.c.trim() && covered(placed[i])) placed.splice(i, 1);
+  placed.sort((p, q) => p.char.origin[0] - q.char.origin[0]);
+  const spans = [];
+  for (let i = 0; i < placed.length;) {
+    let j = i + 1;
+    while (j < placed.length && placed[j].span === placed[i].span && placed[j].k === placed[j - 1].k + 1) j++;
+    const { span, k } = placed[i], length = Array.from(span.text).length;
+    spans.push(j - i === length ? span : {
+      ...span,
+      text: Array.from(span.text).slice(k, k + j - i).join(""),
+      ...(span.decoded_text != null ? { decoded_text: Array.from(span.decoded_text).slice(k, k + j - i).join("") } : {}),
+      origin: placed[i].char.origin,
+      bbox: [placed[i].char.bbox[0], span.bbox[1], placed[j - 1].char.bbox[2], span.bbox[3]],
+    });
+    i = j;
+  }
+  return { chars: placed.map(({ char }) => char), spans };
+}
+
 // MuPDF may give the runs of one expression separate lines ("2", "I", "√2"
 // and "πα" of 2I√(2πα)). Lines on the radical's baseline that hold its
 // radicand or touch the expression (a gap under 0.3 em) join the sign's line.
@@ -176,11 +212,15 @@ function joinExpression(evidence, key, radicand) {
       if (!span || !(holds || (span[0] <= extent[1] + size * 0.3 && span[1] >= extent[0] - size * 0.3))) continue;
       const line = lines[key], joined = lines[other],
         union = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
-      line.spans = [...line.spans, ...joined.spans].sort((p, q) => p.bbox[0] - q.bbox[0]);
+      // The joined line's spans follow its glyphs left to right: a span is
+      // cut where a glyph of the other line stands inside it (the "−" set
+      // on the space of " 1" in "ms⁻¹" read "ms 1−" span by span).
+      const ordered = glyphOrder([[line, raw[key]], [joined, raw[other]]]);
+      line.spans = ordered?.spans ?? [...line.spans, ...joined.spans].sort((p, q) => p.bbox[0] - q.bbox[0]);
       line.text = line.spans.map((span) => span.text).join("").trim();
       line.bbox = union(line.bbox, joined.bbox);
       if (line.content_box) line.content_box = union(line.content_box, joined.content_box ?? joined.bbox);
-      raw[key] = [...raw[key], ...raw[other]].sort((p, q) => p.origin[0] - q.origin[0]);
+      raw[key] = ordered?.chars ?? [...raw[key], ...raw[other]].sort((p, q) => p.origin[0] - q.origin[0]);
       delete lines[other];
       delete raw[other];
       extent = [Math.min(extent[0], span[0]), Math.max(extent[1], span[1])];

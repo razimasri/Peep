@@ -100,8 +100,31 @@ export function caseFractions(glyphs, base) {
   return found;
 }
 
+// A unit under a negative power closing an expression: upright letters at
+// the row's size on its baseline, never bold (a matrix inverse A⁻¹), then
+// a small raised minus and digit (the "ms⁻¹" of √40 ms⁻¹ or of a column
+// vector's (8; 12) ms⁻¹). Returns {from, text, latex} or null.
+function rateUnit(ink, base) {
+  const raised = (g) => g && g.size < 0.85 * base.size && (base.origin[1] - g.origin[1]) / base.size >= 0.12;
+  const n = ink.length, digit = ink[n - 1], minus = ink[n - 2];
+  if (n < 3 || !raised(digit) || !/^[1-4]$/.test(digit.c) || !raised(minus) || !/^[-−–]$/.test(minus.c)) return null;
+  let from = n - 2;
+  while (from > 0 && /^\p{L}$/u.test(ink[from - 1].c) && !isItalic(ink[from - 1]) && !/bold/i.test(ink[from - 1].font ?? "") &&
+    ink[from - 1].size >= 0.85 * base.size && Math.abs(ink[from - 1].origin[1] - base.origin[1]) <= 0.12 * base.size &&
+    (from === n - 2 || (ink[from].bbox[0] - ink[from - 1].bbox[2]) / base.size <= 0.3)) from--;
+  if (from === n - 2 || /^\p{L}$/u.test(ink[from - 1]?.c ?? "") && !isItalic(ink[from - 1])) return null;
+  const text = ink.slice(from, n - 2).map((g) => g.c).join("") + "⁻" + superscript(digit.c), latex = unitOnly(text);
+  // (Two unit symbols or more: one alone is a name, h⁻¹(x), g⁻¹.)
+  return latex && latex.slice(4, -1).split(/[ /]+/).filter(Boolean).length >= 2 ? { from, text, latex } : null;
+}
 function expression(glyphs, base) {
   const ink = glyphs.filter((g) => g.c.trim()).sort((a, b) => a.origin[0] - b.origin[0]);
+  // (The unit stands a thin space after what it measures.)
+  const rate = rateUnit(ink, base);
+  if (rate) {
+    const head = rate.from ? expression(ink.slice(0, rate.from), base) : null;
+    return rate.from ? head && { text: head.text + rate.text, latex: head.latex + "\\," + rate.latex } : { text: rate.text, latex: rate.latex };
+  }
   const adjacent = (a, b) => (b.bbox[0] - a.bbox[2]) / base.size <= 0.12 &&
     Math.abs(a.origin[1] - b.origin[1]) <= base.size * 0.1 && /^[a-z]$/.test(a.c) && /^[a-z]$/.test(b.c);
   const names = new Map(), worded = new Set();

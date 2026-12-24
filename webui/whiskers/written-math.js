@@ -1,7 +1,7 @@
 // Numeric notation rules ported from written_notation.py at 1ba451e.
 // This is an executable subset, not a claim that page_notation is complete.
 import { centre, gridRuleTest, union, transformPoint, within } from "./geometry.js";
-import { quantitySpans } from "./quantities.js";
+import { variablesBeforeUnits, quantitySpans } from "./quantities.js";
 import { largest, superscripts as raised, subscripts as lowered, runLatex, mathFunctions, functionLatex } from "./scripts.js";
 import { greekLatex } from "./greek.js";
 import { isItalic } from "./text-styles.js";
@@ -2048,16 +2048,23 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
 // symbols or more (m s⁻¹, kg m⁻³): one symbol alone is a name (A⁻¹, g⁻¹).
 function rowQuantities(chars, spans, glyphs) {
   const compound = (latex) => /^\\pu\{(?:[-+(]?\d|10\^)/.test(latex) || latex.slice(4, -1).split(/[ /]+/).filter(Boolean).length >= 2;
-  const found = quantitySpans(chars.join("")).filter(([a, b, latex]) => compound(latex) && !spans.some((span) => span.start < b && a < span.end));
-  if (!found.length) return [];
   const printed = chars.flatMap((c, i) => (c.trim() && !spans.some((span) => span.start <= i && i < span.end) ? [i] : []));
   const ink = glyphs.filter((g) => g.c.trim() && !spans.some((span) => span.box && within(span.box, g.bbox)))
     .sort((a, b) => a.bbox[0] - b.bbox[0]).flatMap((g) => Array.from(g.c, (c) => [c, g])).slice(-printed.length);
   if (printed.length !== ink.length || printed.some((i, k) => plainChar(chars[i]) !== plainChar(ink[k][0]))) return [];
   const glyphAt = new Map(printed.map((i, k) => [i, ink[k][1]]));
+  // (An italic letter tight before the unit is a variable: v and m s⁻¹.)
+  const text = chars.join(""), variables = variablesBeforeUnits(text, (i) => (glyphAt.has(i) ? italicGlyph(glyphAt.get(i)) : null));
+  const found = quantitySpans(text, variables).filter(([a, b, latex]) => (compound(latex) || variables.has(a - 1)) && !spans.some((span) => span.start < b && a < span.end));
+  if (!found.length) return [];
   return found.flatMap(([start, end, latex]) => {
     const placed = [...new Set(printed.filter((i) => i >= start && i < end).map((i) => glyphAt.get(i)))];
-    return placed.some((g) => /\p{L}/u.test(g.c) && italicGlyph(g)) ? [] : [{ start, end, latex, box: union(placed.map((g) => g.bbox)),
+    if (placed.some((g) => /\p{L}/u.test(g.c) && italicGlyph(g))) return [];
+    // The variable and its unit are one formula: v\,\pu{m s-1}.
+    let from = start;
+    while (variables.has(from - 1) && !spans.some((span) => span.start < from && from - 1 < span.end)) from--;
+    const all = from < start ? [...new Set(printed.filter((i) => i >= from && i < start).map((i) => glyphAt.get(i))), ...placed] : placed;
+    return [{ start: from, end, latex: (from < start ? chars.slice(from, start).join("") + "\\," : "") + latex, box: union(all.map((g) => g.bbox)),
       font_family: placed.at(-1).font, font_size: Math.max(...placed.map((g) => g.size)), bounds_evidence: "glyph_boxes" }];
   });
 }
