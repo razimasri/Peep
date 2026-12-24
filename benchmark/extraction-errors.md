@@ -8157,7 +8157,7 @@ Only explicit human review approves a snapshot.
 - **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
   compared by Claude on 2026-12-24; awaiting the owner's confirmation.
 - **Category and first failing stage:** numeric fractions (written-math.js
-  `stackedFractions` bars; the same test feeds written-display.js and the
+  `stackedNumericFractions` bars; the same test feeds written-display.js and the
   kernel's bars for `stackFractions`).
 - **Example:** Cambridge 0580 s22 Paper 41 Q1(a)(i), PDF p2: the stems 1 and
   2 of a stem-and-leaf frame, one above the other with the frame's row rule
@@ -8336,3 +8336,29 @@ Only explicit human review approves a snapshot.
 - **Now:** "$f(x)=\begin{cases}\frac{1}{16}\sqrt{x} & 0\leqslant x<4, \\
   \frac{1}{k\sqrt{x}} & 4\leqslant x\leqslant 9, \\ 0 &
   \text{otherwise},\end{cases}$".
+
+### Round of 2026-12-24 (branch `night-round4`): runs for the eight entries above
+
+- **Checked:** every example rendered and compared. Runs r4b / held-r4b
+  against int-77 / held-int77 (main d84eb4e; main was 18654dc, no engine
+  change between). Golden: 627/627.
+  - Corpus, ten papers change, all read as corrections: 9231 s16 Paper 11,
+    s20 Paper 13, s24 Paper 23, w21 Paper 11, w23 Paper 12, w24 Paper 13: a
+    sum of a fraction in a sentence, from pieces and a figure to one
+    formula ("Deduce the value of $\sum_{r=1}^{\infty }\frac{4}{r(r+1)(r+2)}$.");
+    9231 s18 Paper 12 p16: "∫sec²x tan²x dx" is `\int\sec ^{2}x\tan ^{2}x\,dx`;
+    9709 w24 Paper 32 p17: `\int_{\ln 3}^{\ln 5}f(x)\,dx` (its "u = eˣ"
+    is now `u=e^{x}`, no longer `\mathrm{e}`); 9709 s17 Paper 31 p18: an
+    axis label "1 / ₄π" is the equation `\frac{1}{4}\pi`; IB Chemistry HL
+    Paper 2 Nov 2024 p14: "SO2(g) + ½" and "O2(g) ⇌ SO3(g)" are one line.
+    None rendered except the examples.
+  - Held-out, five papers: 0580 w13 Paper 41 "$10\frac{1}{2}$ hours";
+    0580 w24 Paper 32 "∛157 464" (was "3" / "√157 464"); 9231 s11 Paper 11
+    and w21 Paper 13 sums as above; 9702 w10 Paper 36
+    "$\sin \theta=\frac{h_{1}-h_{2}}{l}.$". Not rendered.
+  - Fifteen further papers of 2019–2025 (0580, 0606, 9709, 9231, 9702),
+    main against the branch: four change, all the same corrections (0580
+    s24 Paper 21, 9231 w25 Paper 12, 9709 s23 Paper 12 axis labels
+    `\frac{3}{2}\pi`; 9231 s24 Paper 43 p8, a cases brace now read "{"
+    with one row's fraction, the cases still not built).
+- **Remaining:** 9231 s24 Paper 43 Q-cases (p8) is still in pieces.
