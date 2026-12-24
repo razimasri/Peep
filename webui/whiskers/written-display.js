@@ -1560,7 +1560,11 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     });
     // A sign set on the row right before the bar (the "> −" of x > −⅓) is
     // maths evidence too: a numeric fraction after it is the sign's operand.
-    const signed = term && pieces.some((p) => p.glyphs && !p.latex && !term.members.includes(p) &&
+    // Not a sign that is itself a script of a larger row (the − of
+    // (2x − 5)^{−½}): that fraction is an exponent, read with its base.
+    const raised = pieces.some((p) => p.glyphs && p.base.size * 0.85 > base.size && Math.abs(p.base.origin[1] - base.origin[1]) <= p.base.size &&
+      p.box[2] > left - 2 * p.base.size && p.box[0] < right + 2 * p.base.size);
+    const signed = term && !raised && pieces.some((p) => p.glyphs && !p.latex && !term.members.includes(p) &&
       Math.abs(p.base.origin[1] - base.origin[1]) <= 0.1 * base.size && p.glyphs.some((g) => /^[=<>⩽⩾≤≥≠≈+×÷−–-]$/.test(g.c) &&
         Math.abs(g.origin[1] - base.origin[1]) <= 0.1 * base.size && left - g.bbox[2] > -0.1 * base.size && left - g.bbox[2] < 0.5 * base.size));
     if (term && (letter || signed || ink.some((g) => /[\u0391-\u03a9\u03b1-\u03c9]/u.test(g.c) || g.size < base.size * 0.85 ||
