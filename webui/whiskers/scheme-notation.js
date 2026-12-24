@@ -1028,8 +1028,11 @@ export function schemeCellRuns(evidence) {
       const dotted = drawnDots.filter((dot) => dot.n !== 2);
       // (Where the arrows are drawn, the shafts spelt in the text are the same arrows: the pictures are in place.)
       // (So are a private font's pieces printed on a drawn arrow's own level.)
-      const printed = drawnArrows.length ? glyphs.filter((glyph) => !/^[\uf075\uf072]$/u.test(glyph.c) &&
-        !(/^[\uf000-\uf8ff]$/u.test(glyph.c) && drawnArrows.some((arrow) => Math.abs(glyph.base - arrow.base) < 0.25 * main && glyph.x1 > arrow.x0 - main && glyph.x0 < arrow.x1 + 4 * main))) : glyphs;
+      // (And a private code printed where a small picture is drawn is that picture's place in the text.)
+      const placed = (glyph) => /^[\uf000-\uf8ff]$/u.test(glyph.c) && pictures.some((ink) => glyph.x0 < ink.box[2] + 1 && glyph.x1 > ink.box[0] - 1 && glyph.base > ink.box[1] - 0.2 * main && glyph.base - glyph.size < ink.box[3]);
+      const printed = (drawnArrows.length ? glyphs.filter((glyph) => !/^[\uf075\uf072]$/u.test(glyph.c) &&
+        !(/^[\uf000-\uf8ff]$/u.test(glyph.c) && drawnArrows.some((arrow) => Math.abs(glyph.base - arrow.base) < 0.25 * main && glyph.x1 > arrow.x0 - main && glyph.x0 < arrow.x1 + 4 * main))) : glyphs)
+        .filter((glyph) => !placed(glyph));
       const strips = bands([...elements([...printed, ...drawnArrows, ...dotted]), ...stems], rules, roots, main), seen = new Map();
       for (const [at, strip] of strips.entries()) for (const el of strip.els) {
         if (el.stem || el.arrow || el.drawn) continue;
