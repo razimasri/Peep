@@ -7,6 +7,7 @@ import { assess, glyphAssignments, recordFailure, revertedUpdate, scan } from ".
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables, syncIndexes } from "./whiskers/private-append.js";
 import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
+import { refiledPath } from "./whiskers/catalogue.js";
 import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
 import { projectSyllabus } from "./syllabus-projection.js";
@@ -420,6 +421,31 @@ const operations = {
         listing.append({ documents: [documentId] });
       }).then((changes) => Object.assign(changes, { summary, documentId, foreignKeyMs }));
     } finally { reference.close(); }
+  },
+  // Originals filed under the wrong qualification folder, whose place is free.
+  async misfiled({ file, limit }) {
+    const { db } = await openFile(file);
+    try {
+      return ["8", "9"].flatMap((lead) => rows(db, `SELECT id, relative_path, sha256 FROM local_file WHERE relative_path GLOB ? ORDER BY relative_path`,
+        [`Cambridge/IGCSE/${lead}*`]))
+        .map(([id, path, sha256]) => ({ id, path, sha256, to: refiledPath(path) }))
+        .filter(({ to }) => to && !rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [to]).length).slice(0, limit);
+    } finally { db.close(); }
+  },
+  // Their new paths, once the files are in place (library-storage.js refileOriginals).
+  refile({ file, moves }) {
+    let documents;
+    return edit(file, (db, listing) => {
+      db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+      for (const { id, path, sha256, to } of moves) {
+        if (!rows(db, "SELECT 1 FROM local_file WHERE id=? AND relative_path=? AND sha256=?", [id, path, sha256]).length)
+          throw new Error("The library changed while this was being prepared. Try again.");
+        db.run("UPDATE local_file SET relative_path=? WHERE id=?", [to, id]);
+      }
+      documents = rows(db, `SELECT id FROM document WHERE file_id IN (${moves.map(({ id }) => Number(id)).join(",")})`).map(([id]) => id);
+      db.run("COMMIT");
+      listing.append({ documents });
+    }).then((changes) => Object.assign(changes, { documents }));
   },
   // Read answers again for a mark scheme already in the library, replacing only
   // this importer's earlier reading of it.
