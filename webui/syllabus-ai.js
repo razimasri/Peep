@@ -28,10 +28,11 @@ export function loadContract() {
 
 // The manifest entry the contract tells the AI to copy, never to invent.
 export async function describeSource(file) {
-  const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer(), stopAtErrors: true }).promise;
+  const task = pdfjs.getDocument({ data: await file.arrayBuffer(), stopAtErrors: true });
+  const pdf = await task.promise;
   try {
     return { id: "syllabus", filename: file.name, sha256: await digest(file), page_count: pdf.numPages, document_kind: "syllabus" };
-  } finally { pdf.destroy(); }
+  } finally { await task.destroy(); }
 }
 
 // "12-20, 34" (PDF page numbers from 1) → zero-based page indexes; empty → all.
@@ -158,7 +159,8 @@ export async function readInBatches(endpoint, { file, source, pages, images, sig
   for (let i = 0; i < pages.length; i += BATCH_PAGES) queue.push(pages.slice(i, i + BATCH_PAGES));
   const failed = [];
   let batch = 0, done = 0;
-  const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer(), stopAtErrors: true }).promise;
+  const task = pdfjs.getDocument({ data: await file.arrayBuffer(), stopAtErrors: true });
+  const pdf = await task.promise;
   try {
     while (queue.length) {
       const range = queue.shift();
@@ -187,7 +189,7 @@ export async function readInBatches(endpoint, { file, source, pages, images, sig
       else mergeBatch(merged, response, batch);
       done += range.length;
     }
-  } finally { pdf.destroy(); }
+  } finally { await task.destroy(); }
   onProgress?.({ label: "", done, total: pages.length, characters: 0 });
   const requested = new Set(pages);
   const skipped = [...Array(source.page_count).keys()].filter((index) => !requested.has(index));
