@@ -1479,7 +1479,7 @@ export const components = Object.freeze({
   // letter a space after a number, or bracketed after a bracketed number, is
   // upright in maths; a line of working the row readers set half, with no
   // word, unit or chemical formula in it, is read whole as one formula.
-  // (Euclid Math Two's U+F084 as ⩽ is page_text 34, with the script R.)
+  // (Euclid Math Two's U+F084 as ⩽ is page_text 35, with the script R.)
   // scheme_notation 18 (third check): a root or a vector's arrow the runs do
   // not show is set where its ink is (what it covers, printed once in the
   // plain text or told by its turn, becomes `\sqrt{…}` or

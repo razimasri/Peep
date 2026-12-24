@@ -10377,7 +10377,7 @@ Only explicit human review approves a snapshot.
   9709_s23_ms_13 p11 rendered and agrees (the print is a script R, not a
   double-struck one). The plain guidance of that one entry gains the letter.
 
-### Mark scheme readings found wrong by a second independent check (scheme_notation 16, scheme_layout 9, page_text 34)
+### Mark scheme readings found wrong by a second independent check (scheme_notation 16, scheme_layout 9, page_text 35)
 
 - **Category:** scheme notation; scheme layout.
 - **Seen:** 9709_w19_ms_61 2(ii) ("1 – P(0) > 0.995" and "0.58ⁿ < 0.005"
@@ -10404,7 +10404,7 @@ Only explicit human review approves a snapshot.
   units as italic variables, half-typeset chemistry, a row printed as the
   next table row.
 
-### Mark scheme readings still wrong after the second check: piecewise, drawn signs, units, half-read lines (scheme_notation 17, page_text 34)
+### Mark scheme readings still wrong after the second check: piecewise, drawn signs, units, half-read lines (scheme_notation 17, page_text 35)
 
 - **Category:** scheme notation; page text (font table).
 - **Seen:** 9231_w25_ms_41 5(c) (piecewise G(y) as stacked rows) and 6(a)
@@ -10422,7 +10422,7 @@ Only explicit human review approves a snapshot.
   had no reading; subscripts printed on the baseline at a smaller size were
   level; the shared row readers know no unit after a tight number and set
   half a line, leaving the rest as text.
-- **Fix:** see versions.js scheme_notation 17 and page_text 34
+- **Fix:** see versions.js scheme_notation 17 and page_text 35
   (`scheme-blocks.js` cases, `topped`, `lower`, `limit`, unit letters;
   `scheme-notation.js` `rowScripts` pre-pass, `flat`, `unitTail`,
   `displayPieces`; `unicode-defaults.js` Euclid Math Two, awaiting the
