@@ -286,6 +286,9 @@ function fraction(rule, pieces, base, clear = 0.2, fullClear = clear) {
       : (piece.base.origin[1] - y) / em;
     if (x < left || x > right || (piece.radicand ? Math.abs(dy) > 0.6 : Math.abs(dy) > 1.4)) continue;
     const span = inked(piece);
+    // (A line of the sentence above, a line-space over the bar and wider
+    // than it, is none of the fraction: its numerator stands on the bar.)
+    if (!piece.radicand && dy < -0.9 && (span[0] < left - em * 0.2 || span[2] > right + em * 0.2)) continue;
     if (span[0] < left - em * 0.2 || span[2] > right + em * 0.2) return null;
     sides[dy < 0 ? 0 : 1].push(piece);
   }
@@ -511,7 +514,10 @@ function straddling(pieces, rule, base, others = []) {
     if (piece.latex || !piece.glyphs) return [piece];
     const ink = piece.glyphs.filter((g) => g.c.trim()), inside = ink.filter(over), outside = ink.filter((g) => !over(g));
     if (!inside.length || !outside.length ||
-        !outside.every((g) => Math.abs(g.origin[1] - row) <= em * 0.18 || apart(g)) ||
+        // (A script of the row set clear of the bar, in the part's line: the
+        // ² of ¼t², after the numerator 1.)
+        !outside.every((g) => Math.abs(g.origin[1] - row) <= em * 0.18 || apart(g) ||
+          (g.size < em * 0.85 && (g.bbox[0] - right >= em * 0.2 || left - g.bbox[2] >= em * 0.2))) ||
         !inside.every((g) => Math.abs(g.origin[1] - row) >= em * 0.2) ||
         !inside.every((g) => g.origin[1] < y || g.bbox[1] > y - em * 0.1)) return [piece];
     // One line may hold both parts ("p(21" of p(½ cosec θ)): each is a piece.
@@ -890,7 +896,11 @@ function runs(id, line, glyphs, base) {
     const ratio = g.size / part.lead.size,
       step = Math.abs(g.origin[1] - part.lead.origin[1]) / Math.max(g.size, part.lead.size);
     const similar = ratio >= 0.85 && ratio <= 1 / 0.85;
-    if (ratio >= 1.8 || ratio <= 1 / 1.8 || (similar && step >= 0.4) || g.c === "∫" || part.lead.c === "∫")
+    // A line that opens with a script of the line before it (the n of Sₙ
+    // in "n =") is parted after the script.
+    const opens = parts.length === 1 && ratio > 1 / 0.85 && step >= 0.12 && step <= 0.9 &&
+      part.glyphs.every((h) => !h.c.trim() || (h.size < 0.85 * g.size && Math.abs(h.origin[1] - part.lead.origin[1]) < 0.01));
+    if (ratio >= 1.8 || ratio <= 1 / 1.8 || (similar && step >= 0.4) || g.c === "∫" || part.lead.c === "∫" || opens)
       parts.push({ lead: g, glyphs: [g] });
     else {
       part.glyphs.push(g);
@@ -1878,7 +1888,10 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     const ids = [...new Set(idsOf(row))];
     // Only the row's first line may carry a label, which leads the display.
     const labelled = ids.filter((id) => labels.has(id));
-    if (labelled.length > 1 || (labelled.length && labelled[0] !== row[0].ids[0])) continue;
+    // (A piece of another line may stand between the label and its line's
+    // text: the 5 of "(b)  sin" before "sin". The label is left of it all.)
+    if (labelled.length > 1 || (labelled.length && labelled[0] !== row[0].ids[0] &&
+        !labels.get(labelled[0]).glyphs.every((g) => g.bbox[2] <= row[0].box[0] + 0.1 * em))) continue;
     const label = labels.get(labelled[0]), box = union([boxOf(row), ...(label?.glyphs ?? []).map((g) => g.bbox)]);
     // A line is claimed only when the row holds all its ink (every run).
     const held = new Set(row.flatMap((p) => [...(p.glyphs ?? []), ...(p.shadow ?? []),

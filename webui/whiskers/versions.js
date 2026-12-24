@@ -586,6 +586,15 @@ export const components = Object.freeze({
   // Also 81 (written-display.js cases): a row whose expression ends under
   // 1.5 em from its condition is split where the other rows' conditions
   // start, flush left (3/16 (2 − √x) then 0 ⩽ x < 1).
+  // Also 81 (written-display.js fraction, runs, straddling, displayRows):
+  // fractions in a sentence still in pieces. A line of the sentence above,
+  // a line-space over the bar and wider than it, is none of the fraction
+  // (200/x² − 100/x³). A line that opens with a script of the line before
+  // it is parted after the script ("n =" of Sₙ = ln((n+2)/(2(n+1)))). A
+  // script of the row set clear of the bar in a part's line is the row's
+  // (the ² of ¼ + ½t + ¼t², in the line of its numerator). A piece of
+  // another line may stand between a label and its line's text (the 5 of
+  // "(b) 5 sin(4B − π/8) + 2 = 0").
   written_layout: { version: 81, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
