@@ -557,6 +557,13 @@ export const components = Object.freeze({
   // written_layout 81 (written-tables.js decodedCellText): digits set as
   // lines of their own, each against the last, are one number in a cell
   // ("30 < t ⩽ 35", never "3 5").
+  // written_layout 81 (written-display.js displayRows, expression,
+  // cellFraction; written-tables.js placeTables): a fraction and "=" before
+  // an answer line of dots is the fraction, then "=" ("(stem² − units²)/(stem
+  // + units) = ……" was three lines reading as an equation); the dots are
+  // none of the row's ink. A word of four or more upright letters in a
+  // formula is \text{…}, not a product of letters. A built fraction of more
+  // than numbers alone in a table cell is read as a display's is.
   written_layout: { version: 81, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

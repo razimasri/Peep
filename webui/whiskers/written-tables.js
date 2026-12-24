@@ -6,6 +6,7 @@ import { tableInk } from "./tables.js";
 import { tableScripts } from "./inline-math.js";
 import { stackedHeading } from "./mcq-tables.js";
 import { superscript } from "./scripts.js";
+import { cellFraction } from "./written-display.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -450,10 +451,23 @@ export function placeTables(
       rows[i][j] = heading.text;
       headings.set(i + ":" + j, heading.bar);
     }));
+    // A built fraction of more than numbers alone in a cell (stem² − units²
+    // over stem − units, in a heading) is read as a display's is.
+    let cellRuns = scripts.runs;
+    table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
+      if (!cell || headings.has(i + ":" + j)) return;
+      const ids = Object.keys(lines).filter((id) => within(cell, lines[id].bbox) && normalize(lines[id]));
+      const inside = loose.filter((path) => within(cell, path.bbox) && path.bbox[3] - path.bbox[1] < 1);
+      const term = ids.length > 1 && inside.length ? cellFraction(ids.map((id) => [id, lines[id]]), raw, inside) : null;
+      if (!term || !/[A-Za-z]/.test(term.text)) return;
+      rows[i][j] = term.text;
+      headings.set(i + ":" + j, inside.filter((path) => path.seqno === term.rule.seqno));
+      cellRuns ??= rows.map((cells) => cells.map(() => null));
+      cellRuns[i][j] = textRuns(term.text, [{ start: 0, end: Array.from(term.text).length, latex: term.latex }]);
+    }));
     // A built fraction alone in a cell (3 over a bar over 2), already read
     // as one formula from all the cell's lines (stackedNumericFractions), is
     // stored as it was read: "3/2", with its formula in the cell's runs.
-    let cellRuns = scripts.runs;
     const equations = (part.blocks.get(page) ?? []).filter((b) => b.kind === "equation" && !b.owner);
     table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
       if (!cell || headings.has(i + ":" + j) || scripts.texts[i][j] != null) return;

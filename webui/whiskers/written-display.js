@@ -91,7 +91,7 @@ function expression(glyphs, base) {
   const ink = glyphs.filter((g) => g.c.trim()).sort((a, b) => a.origin[0] - b.origin[0]);
   const adjacent = (a, b) => (b.bbox[0] - a.bbox[2]) / base.size <= 0.12 &&
     Math.abs(a.origin[1] - b.origin[1]) <= base.size * 0.1 && /^[a-z]$/.test(a.c) && /^[a-z]$/.test(b.c);
-  const names = new Map();
+  const names = new Map(), worded = new Set();
   for (let i = 0; i < ink.length; i++) {
     if (!/^[a-z]$/.test(ink[i].c) || (i && adjacent(ink[i - 1], ink[i]))) continue;
     let word = ink[i].c;
@@ -100,6 +100,14 @@ function expression(glyphs, base) {
     const at = mathFunctions.some((f) => word.startsWith(f)) ? i : mathFunctions.includes(word.slice(1)) ? i + 1 : -1;
     const name = at < 0 ? null : mathFunctions.find((f) => word.slice(at - i).startsWith(f));
     if (name && !ink.slice(at, at + name.length).some(isItalic)) names.set(at, name);
+    // A word of four or more upright letters at the row's size, no
+    // function's name, is a word (the "stem" of stem² − units²), not a
+    // product of letters.
+    else if (!name && word.length >= 4 && !mathFunctions.some((f) => word.includes(f)) && ink[i].size >= 0.85 * base.size &&
+        Math.abs(ink[i].origin[1] - base.origin[1]) <= 0.18 * base.size && !ink.slice(i, i + word.length).some((g) => isItalic(g) || /bold/i.test(g.font ?? ""))) {
+      names.set(i, word);
+      worded.add(i);
+    }
   }
   // Upright Im and Re before their argument are the imaginary and real
   // parts (Im z ⩾ 1), not products of letters.
@@ -222,7 +230,7 @@ function expression(glyphs, base) {
     const name = names.get(i);
     if (name) {
       text += op ? Array.from(name, op === "_" ? subscript : superscript).join("") : name;
-      latex += functionLatex(name);
+      latex += worded.has(i) ? "\\text{" + name + "}" : functionLatex(name);
       previous = ink[i + name.length - 1];
       i += name.length - 1;
       continue;
@@ -1270,6 +1278,23 @@ function cases(pieces, bars, taken) {
 // labelOf(line): how many leading characters of a line are its question
 // number or part label ("1 (a) "). They stay out of the row's pieces and go
 // back in front of the display's text, where the layout reads them.
+// A table cell holding one built fraction and nothing else (the heading
+// (stem² − units²)/(stem − units)): its lines over and under a bar in the
+// cell, every glyph in one part or the other. Null otherwise.
+export function cellFraction(entries, raw, paths) {
+  const pieces = entries.flatMap(([id, line]) => {
+    if (!raw[id]?.length) return [];
+    const base = line.spans.reduce((a, b) => a.size >= b.size ? a : b);
+    return runs(id, line, raw[id], base) ?? [{ ids: [id], base, box: line.bbox, text: scriptText(line), glyphs: raw[id] }];
+  }).sort(byX);
+  if (pieces.length < 2) return null;
+  const main = pieces.reduce((a, b) => a.base.size >= b.base.size ? a : b).base;
+  for (const rule of rules(paths).filter(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 4)) {
+    const term = fraction(rule, pieces, { ...main, origin: [rule.box[0], rule.box[1] + 0.3 * main.size] });
+    if (term && pieces.every((p) => term.members.includes(p))) return term;
+  }
+  return null;
+}
 export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf = () => 0, images = []) {
   const pieces = [], displays = [], used = new Set(), labels = new Map();
   // A reaction arrow may be drawn (see below), not printed.
@@ -1754,6 +1779,8 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   const sentence = (p, base) => !p.latex && p.glyphs && Math.abs(p.base.size - base.size) <= base.size * 0.2 &&
     Math.abs(p.base.origin[1] - base.origin[1]) <= base.size * 0.25 &&
     (words(p) ?? []).some((w) => /\p{L}{3}/u.test(w.text) && proseWord(w));
+  // An answer line of dots after a formula ("… = ………") is none of its ink.
+  const leader = (p) => !p.latex && /^[.\u2026]{8,}$/.test(compact(p.text ?? ""));
   const stacked = new Set(stacks.flatMap((stack) => stack.members));
   const items = [...pieces.filter((p) => !stacked.has(p)), ...stacks].sort(byX);
   for (const anchor of items) {
@@ -1784,7 +1811,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       const own = new Set(row.flatMap((p) => [p.rule, ...(p.rules ?? []), ...(p.members ?? []).map((m) => m.rule)]));
       const after = (p) => p.base.origin[1] - y >= em &&
         !bars.some((bar) => !own.has(bar) && bar.box[0] < p.box[2] && bar.box[2] > p.box[0] && bar.box[1] > y - em && bar.box[3] < p.box[1] + 0.3 * em);
-      if (items.some((p) => available(p) && !p.ids.some((id) => ids.has(id)) && !signs.has(p.path) &&
+      if (items.some((p) => available(p) && !p.ids.some((id) => ids.has(id)) && !signs.has(p.path) && !leader(p) &&
           p.box[2] > x0 - em * 0.8 && p.box[0] < x1 + em * 0.8 &&
           p.box[3] > y - em && p.box[1] < y + em * 0.3 &&
           !(p.base?.size >= em * 0.85 && (y - p.base.origin[1] >= em || after(p)))))
@@ -1812,6 +1839,14 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     } else
       for (let rest = row, value; rest.some((p) => p.integral || p.bare || p.matrix || p.vector || p.root || p.enclosure || /∑/.test(p.text) || relations.test(p.text)) && (value = algebra(rest) ?? (rest.some((p) => p.vector || p.matrix) ? algebra(rest, true) : null)); rest = value.rest)
         segments.push(value);
+    // A statement to complete, a fraction and "=" before an answer line
+    // ("(stem² − units²)/(stem + units) = ………"): the fraction is the
+    // formula, its "=" the text after it.
+    if (!segments.length && row.length === 2 && row[0].rule && row[0].latex?.startsWith("\\frac") && !row[1].latex && compact(row[1].text) === "=" &&
+        items.some((p) => leader(p) && gap(row[1], p) > -0.1 * em && gap(row[1], p) < 2 * em && Math.abs(p.base.origin[1] - base.origin[1]) < em)) {
+      const value = algebra([{ ...row[0], bare: true }]);
+      if (value) segments.push({ ...value, suffix: "=" });
+    }
     if (!segments.length) continue;
     const ids = [...new Set(idsOf(row))];
     // Only the row's first line may carry a label, which leads the display.
@@ -1828,7 +1863,11 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       [...(t.glyphs ?? []), ...(t.members ?? []).flatMap((m) => m.glyphs ?? [])])));
     if (!reacting && row.some((p) => p.glyphs?.some((g) => !owned.has(g) && /[A-Za-z]/.test(g.c) && g.size < p.base.size * 0.85 &&
         Math.abs(g.origin[1] - p.base.origin[1]) >= p.base.size * 0.12))) continue;
-    if (ids.some((id) => (raw[id] ?? []).some((g) => g.c.trim() && !held.has(g)))) continue;
+    // (A dot of the answer line after the formula, set in the row's line,
+    // is the answer line's.)
+    const leading = (g) => g.c === "." && items.some((p) => leader(p) && Math.abs(p.base.origin[1] - g.origin[1]) < 0.1 * em &&
+      g.bbox[0] > p.box[0] - 0.5 * em && g.bbox[2] < p.box[2] + 0.5 * em);
+    if (ids.some((id) => (raw[id] ?? []).some((g) => g.c.trim() && !held.has(g) && !leading(g)))) continue;
     // A case fraction outside the formulas would be written as two scripts:
     // the row stays with the text route, which joins it as \frac.
     if (!reacting && caseFractions(row.flatMap((p) => p.members ? [] : p.glyphs ?? []), base)
