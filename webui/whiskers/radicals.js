@@ -300,6 +300,27 @@ function printedSigns(evidence) {
   const raw = evidence.pageText.raw, all = Object.values(raw).flat();
   const thin = evidence.paths.filter((path) => path.paint !== "endPath" && path.bbox && path.bbox[3] - path.bbox[1] < 1 && path.bbox[2] - path.bbox[0] >= 2);
   if (!thin.length) return;
+  // A tall sign from an extension font that maps to no character, alone on
+  // its line with a thin rule running right from its top (the sign of
+  // −√(5/(2 − a))), is read as a drawn one: by what stands under the rule.
+  for (const [id, chars] of Object.entries(raw)) {
+    const ink = chars.filter((char) => char.c.trim()), sign = ink.length === 1 && ink[0].c === "\ufffd" && ink[0].bbox ? ink[0] : null;
+    if (!sign) continue;
+    const em = sign.size, bar = thin.filter(({ bbox: [x0, y0, x1] }) => Math.abs(x0 - sign.bbox[2]) < 0.2 * em && x1 > sign.bbox[2] + 0.5 * em &&
+      Math.abs(y0 - sign.origin[1]) < 0.1 * em).sort((p, q) => q.bbox[2] - p.bbox[2])[0];
+    if (!bar) continue;
+    const [x0, y, x1] = bar.bbox, under = all.filter((char) => char !== sign && char.c.trim() && (char.bbox[0] + char.bbox[2]) / 2 > x0 - 0.5 &&
+      (char.bbox[0] + char.bbox[2]) / 2 < x1 + 0.5 && char.origin[1] > y + 0.3 * char.size && char.origin[1] < y + 3.5 * em);
+    if (!under.length) continue;
+    const foot = [(sign.bbox[0] + sign.bbox[2]) / 2, Math.max(...under.map((char) => char.origin[1] + 0.25 * char.size))], top = [x0, y], end = [x1, y];
+    // (A fraction bar under it may be an image one pixel tall.)
+    const masks = (evidence.images ?? []).map((image) => ({ bbox: image.visibleBox ?? image.bbox })).filter(({ bbox }) => bbox && bbox[3] - bbox[1] <= 1.2);
+    const found = radicandOf(raw, foot, top, end, [...evidence.paths, ...masks]);
+    if (!found) continue;
+    delete raw[id];
+    delete evidence.pageText.lines[id];
+    placeSign(evidence, found[0], found[1], sign.bbox[0], top, foot, end);
+  }
   for (const sign of all) {
     if (sign.c !== "√" || sign.font === "drawn outline" || sign.extent != null || !sign.bbox) continue;
     const em = sign.size;
@@ -324,6 +345,26 @@ function printedSigns(evidence) {
     // Its line then joins the line that opens with the radicand ("√" and
     // "3, find the speed …"), the joined line keeping that line's height.
     const baseline = full[0].origin[1], id = Object.keys(raw).find((key) => raw[key].includes(sign)), line = evidence.pageText.lines[id];
+    // A small 3 or 4 in the sign's own line, over its crook, is its index
+    // (the 3 of ∛(2 + 18 ln 3 − q)): the sign is ∛ or ∜ and the digit leaves.
+    const index = line && raw[id].find((char) => char !== sign && /^[34]$/.test(char.c) && char.size < 0.7 * em &&
+      char.bbox[0] >= sign.bbox[0] - 0.3 * em && char.bbox[2] <= sign.bbox[2] + 0.1 * em && char.origin[1] < baseline - 0.2 * em);
+    if (index && raw[id].every((char) => char === sign || char === index || !char.c.trim())) {
+      const texts = line.spans.map((span) => Array.from(span.text));
+      if (texts.reduce((sum, text) => sum + text.length, 0) === raw[id].length &&
+          line.spans.every((span, n) => span.decoded_text == null || Array.from(span.decoded_text).length === texts[n].length)) {
+        let at = 0;
+        const root = index.c === "3" ? "∛" : "∜";
+        line.spans = line.spans.flatMap((span, n) => {
+          const chars = raw[id].slice(at, at += texts[n].length), edit = (list) => list.map((c, k) => (chars[k] === sign ? root : c)).filter((_, k) => chars[k] !== index).join("");
+          const text = edit(texts[n]);
+          return text.length ? [{ ...span, text, ...(span.decoded_text != null ? { decoded_text: edit(Array.from(span.decoded_text)) } : {}) }] : [];
+        });
+        raw[id] = raw[id].filter((char) => char !== index);
+        sign.c = root;
+        line.text = line.spans.map((span) => span.text).join("").trim();
+      }
+    }
     if (!line || !raw[id].every((char) => char === sign || !char.c.trim())) continue;
     for (const span of line.spans) if (Math.abs(span.origin[1] - sign.origin[1]) < 0.01) span.origin = [span.origin[0], baseline];
     sign.origin = [sign.origin[0], baseline];
