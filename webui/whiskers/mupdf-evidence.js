@@ -763,14 +763,21 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
         }
         // The italic script l of Cl, Al or Tl is followed by a space that the
         // next glyph is set inside, or one under 0.16 em wide: padding, not a
-        // word gap ("NaCl O").
+        // word gap ("NaCl O"). A word gap keeps its room ("C–Cl bond").
         for (let at = chars.length - 2; at > 1; at--) {
           const space = chars[at], l = chars[at - 1], capital = chars[at - 2], next = chars[at + 1];
           if (!/^[ \u2009\u200a\u202f]$/.test(space.c) || l.c !== "l" || !/^[CAT]$/.test(capital.c) || !next.c.trim()) continue;
-          const span = owner.get(space), width = space.bbox[2] - space.bbox[0];
+          // Measured along the line: on a turned page (a landscape mark
+          // scheme) the text advances down the page's own axes.
+          const span = owner.get(space),
+            axis = Math.abs(line.direction[0]) >= Math.abs(line.direction[1]) ? 0 : 1,
+            sign = line.direction[axis] < 0 ? -1 : 1,
+            along = (point) => sign * point[axis],
+            width = space.bbox[axis + 2] - space.bbox[axis],
+            end = along(space.origin) + width;
           if (!(owner.get(l)?.flags & 2) || owner.get(capital)?.flags & 2 || owner.get(l) === owner.get(capital)) continue;
-          const room = next.origin[0] - space.origin[0];
-          if (width <= 0 || room < 0 || (space.bbox[2] - next.origin[0] <= width * 0.4 && room >= 0.16 * space.size)) continue;
+          const room = along(next.origin) - along(space.origin);
+          if (width <= 0 || room < 0 || (end - along(next.origin) <= width * 0.4 && room >= 0.16 * space.size)) continue;
           const own = chars.filter((char) => owner.get(char) === span);
           if (own.map((char) => char.c).join("") !== span.text) continue;
           const offset = own.slice(0, own.indexOf(space)).reduce((sum, char) => sum + char.c.length, 0);

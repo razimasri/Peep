@@ -218,7 +218,10 @@ export const components = Object.freeze({
   // left ("NaCl O", "Cl –", "LiAl H₄"); a single leaning letter drawn ahead
   // of a line that keeps a space at its origin takes that space's place
   // ("cosec t3" for cosec 3t).
-  page_text: { version: 31, dependencies: ["glyphs"] },
+  // page_text 32 (mupdf-evidence.js endLine; 31 is main's): the padding
+  // after an element's script l is measured along the line, so a word gap on
+  // a turned page stays (landscape mark schemes read "C–Clbond").
+  page_text: { version: 32, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.

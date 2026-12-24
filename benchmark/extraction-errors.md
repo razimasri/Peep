@@ -9468,6 +9468,14 @@ Only explicit human review approves a snapshot.
   dropped where the next glyph starts inside it or under 0.16 em is left;
   a single leaning letter drawn before a later line of its font and size
   that has a space at the letter's origin takes that space's place.
+- **Regression and correction (page_text 32, branch `night-r8b2`):** the
+  padding rule compared x positions only; on a turned page (a landscape
+  mark scheme) the text advances down the page's own y axis, every glyph of
+  a line shares its x, and the genuine word gap after Cl was dropped:
+  Cambridge 9701 s23 Paper 42 mark scheme, 5(d)(ii) and 8(a), "C–Clbond
+  strengthened", "on Clwill overlap", "C–Cl/ C–Br". The space's room and
+  overlap are now measured along the line's direction; the three read
+  "C–Cl bond strengthened", "on Cl will overlap", "C–Cl / C–Br" again.
 
 ### Round of 2026-12-24 (branch `night-r8b`): runs for the three entries above
 
