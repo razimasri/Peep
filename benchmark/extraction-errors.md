@@ -10011,3 +10011,34 @@ Only explicit human review approves a snapshot.
   power ("A = 106" for 10⁶, 0606/22 5(b); "2x2 = 282 – 202", 0580/42 10(a)).
   "When t = k s = …" (0606/22 9) is read as one relation where the gap is
   narrow.
+
+### Mark scheme rows stored with a power or subscript run into the line: "A = 106", "v2Y = 3.82 – …", "6S −12S" / "4 3" (scheme_notation 4)
+
+- **Status:** fifth step, awaiting review (branch `night-scheme1`). Rendered
+  and compared by Claude on 2026-12-24.
+- **Category and first failing stage:** mark schemes; notation. Where the row
+  reader declined a row, its small raised and lowered figures were stored in
+  line with the rest or on a stray row, which misstates the maths.
+- **Example found (PDF pages 1-based):** Cambridge 0606 s23 Paper 22 scheme
+  5(b), p8: "B2 for A = 106 oe isw" (10⁶); 0580 s23 Paper 42 scheme 10(a),
+  p11: "2x2 = 282 – 202"; 9702 w21 Paper 42 scheme 1(c), p7: "v2Y = 3.82 – 2
+  × 9.81 × 0.62"; 9231 w24 Paper 12 scheme 3(c)(i), p7: "6S −12S +3S …" over
+  "4 3 2 1 4".
+- **Fix:** `scheme-notation.js` `banded`: a band without built structure is
+  read by `scheme-blocks.js` when it prints figures or letters under 0.8 of
+  the cell's size and its row reading holds no script and no formula. In
+  `scheme-blocks.js`: a small glyph on or just under the line is a subscript;
+  a raised "o" after a figure is a degree sign; a raised dot close between two
+  figures is a decimal point; a script after a scheme word stands before what
+  follows ("or ¹²C₄"); one upright letter against a function name is its
+  factor ("Tsin60"); a word with a power is set upright (`\mathrm{ms}^{-1}`).
+  `scheme_notation` 4.
+- **Checked:** 18 schemes run, exit 0; brace balance and digit agreement
+  1,972 cells, 0 differ; old fields unchanged in every entry. 65 cells
+  changed on 13 schemes, all read as text against the plain cell; 11 of them
+  rendered and compared (0580 s23 6(b)(ii), 9(c), 10(a); 0625 s23 2(a); 9709
+  s23 10(c); 9231 w19 8 three cells; 9709 m19 3(i) two cells, 3(ii)), all
+  agree with the print. Question papers: run sch-c5 against int-80, no
+  paper changed; golden 627/627.
+- **Remaining:** units inside such a row are set as letters ("1.74ms^{-1}");
+  the unread bands of the entry above.

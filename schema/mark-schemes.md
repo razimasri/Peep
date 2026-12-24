@@ -67,7 +67,7 @@ allocations are never summed. Document `levels[]` hold `heading`, `scope`
 bands (`level`, `min`, `max`, `descriptor`, `regions`); tables continued onto
 the next page are joined. Levels-only documents use variant `level_descriptors`.
 
-### Cell runs (`scheme_notation` 3)
+### Cell runs (`scheme_notation` 4)
 
 Each point also carries `answer_runs` and `guidance_runs`: the whole cell in
 reading order as runs, `{"text": …}` and `{"latex": …}` pieces in the shape of
@@ -86,6 +86,9 @@ the scheme's own words ("their", "oe", "isw", "M1 for", bracketed optional
 working at a formula's ends) stay text. A band that cannot be read with every
 glyph accounted for keeps its earlier reading (stacked plain rows at worst),
 and the other bands of the cell are unaffected.
+Since `scheme_notation` 4 a band of plain rows is read the same way when it
+prints small raised or lowered figures and the row reading returns none of
+them (it would store "A = 106" for 10⁶).
 
 `scheme-notation.js` `readingEvidence` turns one page's lines, spans, raw
 glyphs and paths into the reading frame (most scheme pages are landscape

@@ -1384,7 +1384,12 @@ export const components = Object.freeze({
   // raised bracketed power, "dy/dx |x=…"), its upright words and the scheme's
   // own ("their", "oe", "M1 for") kept as text. Other bands keep their
   // reading; a band that cannot be read whole stays as it was.
-  scheme_notation: { version: 3, dependencies: ["scheme_layout", "written_notation"] },
+  // 4: a band of plain rows that prints small raised or lowered figures and
+  // whose row reading gives none back ("A = 106" for 10⁶, "v2Y" for v_Y²) is
+  // read from its glyphs as well. A small figure on or just under the line
+  // is a subscript; a raised "o" after a figure is a degree sign; a raised
+  // dot close between figures is a decimal point; "or ¹²C₄" keeps its "or".
+  scheme_notation: { version: 4, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).

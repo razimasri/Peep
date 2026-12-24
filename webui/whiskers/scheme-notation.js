@@ -777,8 +777,20 @@ export function schemeCellRuns(evidence) {
       }
       // A band is read when it holds structure; a display the display reader
       // built gives way only when every band it stands in was read.
-      const read = strips.map((strip) => {
-        const pieces = strip.structural && !strip.els.some((el) => el.closed) ? readBand(strip, main) : null;
+      // A band of plain rows is read this way too where its rows lose their
+      // scripts: it prints small raised or lowered figures and the row
+      // reading gives none back ("A = 106" for 10⁶).
+      const flat = (strip, at) => {
+        if (!strip.els.some((el) => el.size < 0.8 * main && /[\p{L}\p{N}]/u.test(el.c))) return false;
+        const list = own.filter((item) => seen.get(item) === at);
+        if (displays.some(({ display }) => display.page === index && list.some((item) => display.ids.has(String(item.line))))) return false;
+        const runs = compose(list, displays, [], null, true) ?? compose(list, displays, [], null, false);
+        return !runs || runs.every((run) => run.latex == null && !/[\u00b2\u00b3\u00b9\u2070-\u209f]/.test(run.text));
+      };
+      const read = strips.map((strip, at) => {
+        if (strip.els.some((el) => el.closed)) return null;
+        const scripted = !strip.structural && flat(strip, at), pieces = strip.structural || scripted ? readBand(strip, main) : null;
+        if (scripted && pieces?.some((piece) => piece.latex != null && /[\^_]\{[^{}]*\\text/.test(piece.latex))) return null;
         return pieces && !pieces.some((piece) => piece.latex != null && (!piece.latex || !sound(piece.latex))) ? pieces.filter((piece) => piece.latex != null || piece.text) : null;
       });
       const held = displays.filter(({ display }) => display.page === index).map((value) =>

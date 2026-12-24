@@ -272,6 +272,9 @@ function line(els) {
     for (const el of [...over, ...under]) limits.set(el, sum);
     sum.limits = [over, under];
   }
+  // A small figure or letter standing on the line, or just under it, is a
+  // subscript set by its size (T₂ lowered a tenth of the line).
+  const small = (el) => !el.atom && el.size < 0.8 * size && nodes.length > 0 && (/[\p{L}\p{N}]/u.test(el.c) || pending?.down.length > 0);
   for (const el of [...els].sort((a, b) => a.x0 - b.x0)) {
     if (limits.has(el)) continue;
     const big = el.tall || el.big || (!el.atom && /^[()[\]{}|]$/.test(el.c) && el.size > 1.15 * size);
@@ -280,7 +283,7 @@ function line(els) {
     const lift = el.axis != null && base != null ? (el.axis - (base - 0.26 * size)) / size : null;
     // A smaller bracketed group standing clear above the line is a power.
     const raised = el.tall && el.atom && pending && base != null && el.inner < 0.85 * size && el.bottom < base - 0.2 * size;
-    const level = raised ? -1 : big ? 0 : lift != null ? (Math.abs(lift) < 0.2 ? 0 : Math.sign(lift)) : el.atom ? (Math.abs(shift) < 0.3 && el.size >= 0.85 * size ? 0 : Math.sign(shift)) : Math.abs(shift) < 0.12 ? 0 : Math.sign(shift);
+    const level = raised ? -1 : big ? 0 : lift != null ? (Math.abs(lift) < 0.2 ? 0 : Math.sign(lift)) : el.atom ? (Math.abs(shift) < 0.3 && el.size >= 0.85 * size ? 0 : Math.sign(shift)) : Math.abs(shift) < 0.12 ? (small(el) && base != null ? 1 : 0) : Math.sign(shift);
     const scaled = level && !el.atom && el.size >= 0.95 * size && /^[()[\]{}|]$/.test(el.c);
     if (level && !scaled && !el.atom && el.size >= 0.95 * size) return null;
     if (!level || scaled) {
@@ -311,7 +314,10 @@ function letterRuns(nodes, size) {
     else if (list.length > 1 && (italic ? italicWords : words).has(text.toLowerCase())) kind = "word";
     else if (!italic && list.length > 1 && !list[0].el.bold) kind = /^\p{Lu}+$/u.test(text) && text.length <= 4 ? "label" : "word";
     else if (!italic && list.length > 1 && list[0].el.bold) kind = "word";
-    if (kind) runs.push([start, end, kind, text]);
+    // One letter set against a function's name is its factor (T sin 60).
+    const factor = !italic && /^\p{L}(?:sin|cos|tan|sec|cot|cosec|log|ln|lg)$/u.test(text);
+    if (factor) runs.push([start + 1, end, "name", text.slice(1)]);
+    else if (kind) runs.push([start, end, kind, text]);
     start = null;
   };
   nodes.forEach((node, index) => {
@@ -335,7 +341,9 @@ function render(nodes, size) {
     let body;
     if (run) {
       const [start, end, kind, text] = run, last = nodes[end - 1];
-      body = kind === "name" ? nameLatex(text) : kind === "their" ? "\\text{ their }" + text.slice(5) : kind === "label" ? "\\text{" + text + "}" : "\\text{ " + text + " }";
+      body = kind === "name" ? nameLatex(text) : kind === "their" ? "\\text{ their }" + text.slice(5) : kind === "label" ? "\\text{" + text + "}" :
+        // A word with a power is a unit (ms⁻¹, cm²).
+        (last.up.length || last.down.length) && /^[A-Za-z]{1,4}$/.test(text) ? "\\mathrm{" + text + "}" : "\\text{ " + text + " }";
       count += end - start;
       index = end - 1;
       const scripts = scriptLatex(last);
@@ -349,6 +357,10 @@ function render(nodes, size) {
     else {
       const sum = el.limits;
       body = escaped(el.c);
+      // A raised dot set close between two figures is a decimal point (0⋅01).
+      const digit = (other) => other?.el && !other.el.atom && /^\d$/.test(other.el.c);
+      if (/^[⋅·]$/u.test(el.c) && digit(nodes[index - 1]) && digit(nodes[index + 1]) && !nodes[index - 1].up.length && !nodes[index - 1].down.length &&
+        el.x0 - nodes[index - 1].el.x1 < 0.12 * size && nodes[index + 1].el.x0 - el.x1 < 0.12 * size) body = ".";
       if (body == null) return null;
       if (el.bold && /^\p{L}$/u.test(el.c) && !/[\u0370-\u03ff]/u.test(el.c)) body = "\\mathbf{" + el.c + "}";
       if (el.over) body = "\\bar{" + body + "}";
@@ -374,7 +386,9 @@ function scriptLatex(node) {
     if (!list.length) continue;
     const inner = line(list), value = inner && render(inner, dominant(list));
     if (!value) return null;
-    latex += mark + "{" + value.latex.trim() + "}";
+    // A raised "o" after a figure is a degree sign.
+    const degree = mark === "^" && list.length === 1 && list[0].c === "o" && node.el && !node.el.atom && /^\d$/.test(node.el.c);
+    latex += mark + "{" + (degree ? "\\circ" : value.latex.trim()) + "}";
     count += value.count;
   }
   return { latex, count };
@@ -395,6 +409,13 @@ function math(els, bars, radicals) {
 export function readBand(band, size) {
   const parts = structure(band.els, band.bars, band.radicals, size), nodes = parts && line(parts);
   if (!nodes) return null;
+  // A script after one of the scheme's words stands before what follows it ("or ¹²C₄").
+  for (const [, end, kind, text] of letterRuns(nodes, size).reverse()) {
+    const last = nodes[end - 1];
+    if (kind !== "word" || !words.has(text.toLowerCase()) || !(last.up.length || last.down.length)) continue;
+    nodes.splice(end, 0, { el: null, up: last.up, down: last.down, x: Math.min(...[...last.up, ...last.down].map((el) => el.x0)) });
+    last.up = []; last.down = [];
+  }
   const runs = letterRuns(nodes, size), prose = new Set();
   const reason = (node) => !node.el || node.el.atom || node.up.length || node.down.length || node.el.limits || node.el.over || reasons.test(node.el.c) ||
     (/^\p{L}$/u.test(node.el.c) && (node.el.italic || /[\u0370-\u03ff]/u.test(node.el.c)));
