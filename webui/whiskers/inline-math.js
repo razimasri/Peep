@@ -220,11 +220,11 @@ const equationLatex = (text) =>
     .replace(/\s+(?=\s)|\s+$/g, "");
 // Quantities already printed in order in their text: powers of ten, numbers
 // with units (with or without powers), money and percentages.
-export function inlineQuantities(value, glyphs, spans = []) {
+export function inlineQuantities(value, glyphs, spans = [], context = "") {
   // Chemistry first, so a formula is never read as a quantity or a variable;
   // but a unit is not a formula: "1.105 GeV", "in GeV c⁻²", not \ce{GeV}.
   const measured = quantitySpans(value),
-    chemistry = chemicalSpans(value).filter(([a, b]) => !unitOnly(Array.from(value).slice(a, b).join("")) &&
+    chemistry = chemicalSpans(value, context).filter(([a, b]) => !unitOnly(Array.from(value).slice(a, b).join("")) &&
       !measured.some(([c, d, latex]) => /^\\pu\{[-+]?\d/.test(latex) && c < a && b <= d));
   const matches = [
     ...[...value.matchAll(quantity)].map((match) => [
@@ -637,7 +637,7 @@ function addSpans(formulas, block, found) {
 }
 // Overlay notation that is already in its block's text. Returns how many
 // recognised variables could not be placed.
-export function inlineNotation(blocks, lines, raw, text, formulas) {
+export function inlineNotation(blocks, lines, raw, text, formulas, context = "") {
   let unplaced = 0;
   for (const block of blocks) {
     if (block.kind !== "text") continue;
@@ -648,6 +648,7 @@ export function inlineNotation(blocks, lines, raw, text, formulas) {
         text.get(block) ?? "",
         block.lines.flatMap((id) => raw[id] ?? []),
         formulas.get(block) ?? [],
+        context,
       ),
     );
     unplaced += placeLineItems(block, lines, raw, text, formulas,

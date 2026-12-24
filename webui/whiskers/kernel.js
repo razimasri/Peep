@@ -319,6 +319,10 @@ export async function reconstructDocument(
               data.raw,
               part.text_overrides,
               part.formulas,
+              // The question's text so far: a label of a numbered series
+              // (pin P₄ alone beside P₃) is known from its other labels.
+              parts.filter((other) => other.question === part.question)
+                .flatMap((other) => [...other.text_overrides.values()]).join("\n"),
             )
           )
             missing.add(

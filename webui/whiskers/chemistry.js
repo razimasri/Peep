@@ -92,16 +92,17 @@ function chemical(text) {
 // Chemistry in a line of prose: [start, end, latex] in code points. An equation
 // (formulas joined by + and an arrow, one of them clearly chemistry) is one span,
 // so Fe + S → FeS counts although Fe and S alone would not.
-export function chemicalSpans(value) {
+export function chemicalSpans(value, context = "") {
   const complexes = [...value.matchAll(complexIon)]
     .filter((m) => real(m[0].replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "")) &&
       (m[1] || neutral(m[0].slice(m[0].indexOf("[") + 1))))
     .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: true }));
-  // A molecule's symbol that the same text also numbers otherwise is one of a
-  // series of labels (pins P₁, P₂, P₃ and P₄), not phosphorus.
+  // A molecule's symbol that the same text, or the rest of its question
+  // (context), also numbers otherwise is one of a series of labels (pins P₁,
+  // P₂, P₃ and P₄), not phosphorus.
   const series = (text) => {
     const [, symbol, index] = text.match(/^([A-Z][a-z]?)([₀-₉]+)$/) ?? [];
-    return symbol !== undefined && [...value.matchAll(new RegExp("(?<![\\p{L}\\p{N}_])" + symbol + "([₀-₉]+)(?![\\p{L}\\p{N}_])", "gu"))]
+    return symbol !== undefined && [...(value + "\n" + context).matchAll(new RegExp("(?<![\\p{L}\\p{N}_])" + symbol + "([₀-₉]+)(?![\\p{L}\\p{N}_])", "gu"))]
       .some((m) => m[1] !== index && !MOLECULES.has(digits(symbol + m[1], SUB)));
   };
   const found = [...value.matchAll(token)].filter((m) => real(m[0].replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "")))
