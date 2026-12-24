@@ -1501,6 +1501,18 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   const caseRules = [...bars, ...strokes.filter(({ seqno }) => !bars.some((rule) => rule.seqno === seqno)).map((stroke) => ({ ...stroke, ink: stroke.box }))]
     .filter((rule) => !read.has(rule.seqno));
   stacks.push(...cases(pieces, caseRules, new Set()));
+  const runsPast = (p, left, right) => {
+    const em = p.base.size, on = p.glyphs.filter((g) => g.c.trim() && Math.abs(g.origin[1] - p.base.origin[1]) <= 0.18 * em);
+    return p.box[0] < right && p.box[2] > left && !on.some((g) => g.bbox[2] > left + 0.1 * em && g.bbox[0] < right - 0.1 * em) &&
+      on.some((g) => (g.bbox[2] <= left + 0.1 * em && left - g.bbox[2] < 0.8 * em) || (g.bbox[0] >= right - 0.1 * em && g.bbox[0] - right < 0.8 * em));
+  };
+  const partAt = (term, left, right) => {
+    for (const p of pieces.filter((p) => p.glyphs && !p.latex && !term.members.includes(p) && runsPast(p, left, right))) {
+      const sides = [p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] < left + right), p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] >= left + right)]
+        .filter((list) => list.some((g) => g.c.trim()));
+      if (sides.length > 1) pieces.splice(pieces.indexOf(p), 1, ...sides.map((list) => glyphPiece(p.ids[0], list, p.base)));
+    }
+  };
   // Fractions in a row: from its "=", or from an integral (the integrand).
   for (const piece of [...pieces, ...stacks.filter((s) => s.integral)]) {
     if (!(piece.integral || (relations.test(piece.text) && pieces.includes(piece)))) continue;
@@ -1521,6 +1533,9 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       const split = straddling(pieces, rule, base).sort(byX), term = fraction(rule, [...split, ...stacks.filter((s) => s.radicand)], base);
       if (!term) continue;
       if (split.length !== pieces.length || split.some((p, i) => p !== pieces[i])) pieces.splice(0, pieces.length, ...split);
+      // The row's line running on past the bar ("≠ −" [½] ", has distinct
+      // …" as one line) is the row before and after the fraction.
+      partAt(term, rule.box[0], rule.box[2]);
       stacks.push(term);
     }
   }
@@ -1535,11 +1550,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     // a gap in its line; "radius ¾x." with the 3 in the line): its ink on
     // the baseline stands beside the bar and none of it under the bar. The
     // line may begin or end with the fraction's part ("⅓ and the third …").
-    const around = (p) => {
-      const em = p.base.size, on = p.glyphs.filter((g) => g.c.trim() && Math.abs(g.origin[1] - p.base.origin[1]) <= 0.18 * em);
-      return p.box[0] < right && p.box[2] > left && !on.some((g) => g.bbox[2] > left + 0.1 * em && g.bbox[0] < right - 0.1 * em) &&
-        on.some((g) => (g.bbox[2] <= left + 0.1 * em && left - g.bbox[2] < 0.8 * em) || (g.bbox[0] >= right - 0.1 * em && g.bbox[0] - right < 0.8 * em));
-    };
+    const around = (p) => runsPast(p, left, right);
     // (A sum or integral sign beside the bar is no row: its size is its own.)
     const host = pieces.filter((p) => p.glyphs && !p.latex && p.text !== "∑" && !integralSign(p) && (p.base.origin[1] - y) / p.base.size >= 0.1 &&
       (p.base.origin[1] - y) / p.base.size <= 0.55 &&
@@ -1595,10 +1606,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
         (/[A-Za-z]/.test(g.c) && isItalic(g))))) {
       if (split.length !== pieces.length || split.some((p, i) => p !== pieces[i])) pieces.splice(0, pieces.length, ...split);
       // A line running on past the bar is the row before and after it.
-      for (const p of pieces.filter((p) => p.glyphs && !p.latex && !term.members.includes(p) && around(p))) {
-        const sides = [p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] < left + right), p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] >= left + right)];
-        pieces.splice(pieces.indexOf(p), 1, ...sides.filter((list) => list.some((g) => g.c.trim())).map((list) => glyphPiece(p.ids[0], list, p.base)));
-      }
+      partAt(term, left, right);
       stacks.push({ ...term, bare: true });
     }
   }

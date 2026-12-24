@@ -516,6 +516,8 @@ export const components = Object.freeze({
   // extent is its ink (a space set after the denominator on another baseline
   // kept 1/I out of "values of 1/I / A⁻¹ in Fig. 2.3."); mathPiece: a
   // solidus then an upright unit keeps the unit (/\pu{A-1}).
+  // A row's line running on past a fraction of its relation's row is parted
+  // at the bar there too ("k ≠ −" [½] ", has distinct, real roots.").
   written_layout: { version: 80, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

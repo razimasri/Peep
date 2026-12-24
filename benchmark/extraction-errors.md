@@ -8432,3 +8432,18 @@ Only explicit human review approves a snapshot.
   $\frac{1}{I}/\pu{A-1}$."; p7 axis label "$\frac{1}{I}/\pu{A-1}$".
 - **Remaining:** the table heading of Fig. 2.3 on p6 is still "$\frac{1}{I}$"
   and "/ $\pu{A-1}$" as two lines, and the table itself is text and a figure.
+
+### A fraction after "≠ −" in a relation's row moved to the sentence's end: "where $k$ ≠- ,  has distinct, real roots. $\frac{1}{2}$" (written_layout 80)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** written displays (written-display.js
+  `displayRows`, fractions of a relation's row).
+- **Example:** Cambridge 0606 s22 Paper 23 Q4(b), PDF p4: "…= 0, where
+  k ≠ −½, has distinct, real roots."; one line holds "≠ −" and, after a gap
+  for the fraction, ", has distinct, real roots.".
+- **Rule:** the parting of a line that runs on past the bar (entry
+  "Fractions in a sentence still in pieces") was made only for a fraction
+  without a relation; a fraction read from a relation's row parts such a
+  line at its bar too.
+- **Now:** "Show that the equation $(2k+1)x^{2}-4kx+2k-1=0$, where
+  $k\neq -\frac{1}{2}$, has distinct, real roots."
