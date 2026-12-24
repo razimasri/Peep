@@ -186,7 +186,19 @@ function upgradeSchema(db, reference) {
   if (rows(db, "PRAGMA integrity_check")[0]?.integrity_check !== "ok") hold("Could not upgrade the bank schema for figure captions.");
 }
 
+// The check is the same for every paper of an import, and its repairs read
+// through the library. Once it has passed and changed nothing, it is skipped
+// for as long as the same library (known by its first file) holds the same
+// definitions. A check that changed something runs again until its save lands.
+let passed;
+const checkedState = (db, schema) => JSON.stringify([schema, definitions(db),
+  rows(db, "SELECT sha256 FROM local_file ORDER BY id LIMIT 1")[0]?.sha256 ?? null]);
+const totalChanges = (db) => rows(db, "SELECT total_changes() AS n")[0].n;
+
 function requireSchema(db, SQL, schema) {
+  const before = checkedState(db, schema);
+  if (before === passed) return;
+  const changes = totalChanges(db);
   const reference = new SQL.Database();
   try {
     reference.run(schema);
@@ -202,6 +214,7 @@ function requireSchema(db, SQL, schema) {
     ) {
       hold("Unsupported or legacy bank schema. No migration was performed.");
     }
+    passed = totalChanges(db) === changes && checkedState(db, schema) === before ? before : undefined;
   } finally {
     reference.close();
   }
