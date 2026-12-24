@@ -825,20 +825,75 @@ export function schemeCellRuns(evidence) {
   function noted(items, runs) {
     if (!runs?.length) return runs;
     let roots = 0, arrows = 0, others = 0;
+    // (What each root's bar and each arrow covers, where that is print of one line.)
+    const covered = { roots: [], arrows: [] }, order = [];
     for (const index of new Set(items.map((item) => item.page))) {
-      const cell = union(items.filter((item) => item.page === index).map((item) => item.box)),
-        inside = (x0, y0, x1, y1) => x0 >= cell[0] - 8 && x1 <= cell[2] + 8 && y0 >= cell[1] - 2 && y1 <= cell[3] + 2;
-      roots += radicalsOf(index).filter((radical) => inside(radical.left, radical.top, radical.end, radical.bottom)).length;
-      for (const ink of (pageAt(index).inks ?? []).filter((value) => inside(value.box[0], value.box[1], value.box[2] - 2 * mainSize(items), value.box[3]))) { if (arrowed(ink)) arrows += 1; else others += 1; }
+      const own = items.filter((item) => item.page === index), cell = union(own.map((item) => item.box)),
+        inside = (x0, y0, x1, y1) => x0 >= cell[0] - 8 && x1 <= cell[2] + 8 && y0 >= cell[1] - 2 && y1 <= cell[3] + 2,
+        glyphs = own.flatMap((item) => (item.split ? [] : glyphsOf(item) ?? [])).filter((glyph) => glyph.c.trim()),
+        under = (x0, x1, y0, y1) => {
+          const list = glyphs.filter((glyph) => (glyph.bbox[0] + glyph.bbox[2]) / 2 > x0 && (glyph.bbox[0] + glyph.bbox[2]) / 2 < x1 && glyph.origin[1] > y0 && glyph.origin[1] < y1).sort((a, b) => a.bbox[0] - b.bbox[0]);
+          return list.length && list.every((glyph) => Math.abs(glyph.origin[1] - list[0].origin[1]) < 0.5 && Math.abs(glyph.size - list[0].size) < 0.5) ? { text: list.map((glyph) => glyph.c).join(""), first: list[0] } : null;
+        };
+      // (The cell's glyphs in reading order: row by row, each from left to right.)
+      for (const row of fragmentRows(own)) order.push(...row.flatMap((item) => (item.split ? [] : glyphsOf(item) ?? [])).filter((glyph) => glyph.c.trim()).sort((a, b) => a.bbox[0] - b.bbox[0]));
+      for (const radical of radicalsOf(index).filter((value) => inside(value.left, value.top, value.end, value.bottom))) {
+        roots += 1;
+        covered.roots.push(under(radical.start - 0.5, radical.end + 0.5, radical.top, radical.bottom + 0.35 * mainSize(items)));
+      }
+      for (const ink of (pageAt(index).inks ?? []).filter((value) => inside(value.box[0], value.box[1], value.box[2] - 2 * mainSize(items), value.box[3]))) {
+        if (!arrowed(ink)) { others += 1; continue; }
+        arrows += 1;
+        covered.arrows.push(under(ink.box[0] - 1, ink.box[2] + 1, ink.box[3], ink.box[3] + 1.2 * mainSize(items)));
+      }
     }
     if (!roots && !arrows && !others) return runs;
     const shown = (pattern) => runs.reduce((n, run) => n + ((run.latex ?? run.text).match(pattern)?.length ?? 0), 0);
-    const missing = [
-      [roots - shown(/\\sqrt|\\surd|[\u221a\u221b\u221c]/g), "root sign"], [arrows - taken.arrows, "arrow over letters"],
-      [others - taken.others, "small drawn mark"],
-    ].filter(([count]) => count > 0);
+    let lost = { roots: roots - shown(/\\sqrt|\\surd|[\u221a\u221b\u221c]/g), arrows: arrows - taken.arrows };
+    // A sign the runs do not show is set where its ink is: what it covers, printed once in the cell's plain text
+    // (or once for each such sign), is wrapped there, so that a plain row never reads as other maths
+    // ("s = 150" for s = √150). Only a sign with no such place is left to the note at the end.
+    const place = (kind, wrap) => {
+      const all = covered[kind];
+      if (lost[kind] !== all.length || !all.length) return;
+      for (const value of new Set(all.filter(Boolean).map((found) => found.text))) {
+        const escaped = Array.from(value, (char) => char.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&")).join("\\s*"),
+          edge = /^[\p{L}\p{N}]/u.test(value) ? "(?<![\\p{L}\\p{N}.])" : "", close = /[\p{L}\p{N}]$/u.test(value) ? "(?![\\p{L}\\p{N}]|\\.\\d)" : "",
+          pattern = new RegExp(edge + escaped + close, "gu"), same = all.filter((other) => other?.text === value), wanted = same.length,
+          printed = runs.reduce((n, run) => n + (run.latex == null ? run.text.match(pattern)?.length ?? 0 : 0), 0);
+        // (Printed more often than it is covered: the covered ones are told by their turn among the cell's glyphs, where the runs print them all.)
+        let turns = null;
+        if (printed !== wanted) {
+          const starts = [...order.map((glyph) => glyph.c).join("\u0001").matchAll(new RegExp(edge + Array.from(value, (char) => char.replace(/[.*+?^${}()|[\]\\\/]/g, "\\$&")).join("\u0001") + close, "gu"))]
+            .map((match) => match.index / 2);
+          if (starts.length !== printed || order.some((glyph) => Array.from(glyph.c).length !== 1)) continue;
+          turns = new Set(same.map((found) => starts.indexOf(order.indexOf(found.first))));
+          if (turns.has(-1) || turns.size !== wanted) continue;
+        }
+        let turn = -1;
+        runs = runs.flatMap((run) => {
+          if (run.latex != null) return [run];
+          const out = [];
+          let at = 0;
+          for (const match of run.text.matchAll(pattern)) {
+            turn += 1;
+            if (turns && !turns.has(turn)) continue;
+            if (match.index > at) out.push({ text: run.text.slice(at, match.index) });
+            out.push(wrap(match[0].replace(/\s+/g, "")));
+            at = match.index + match[0].length;
+          }
+          if (at < run.text.length) out.push({ text: run.text.slice(at) });
+          return out;
+        });
+        lost[kind] -= wanted;
+      }
+    };
+    const simple = (value) => /^[\p{L}\p{N}.+\-\u2212\u00d7 ]+$/u.test(value);
+    place("roots", (value) => (simple(value) ? { latex: "\\sqrt{" + value.replace(/\u2212/g, "-").replace(/\u00d7/g, "\\times ") + "}" } : { text: "\u221a(" + value + ")" }));
+    place("arrows", (value) => (/^[A-Za-z]{1,3}$/.test(value) ? { latex: "\\overrightarrow{" + value + "}" } : { text: "[arrow over: " + value + "]" }));
+    const missing = [[lost.roots, "root sign", "root signs"], [lost.arrows, "arrow over letters", "arrows over letters"], [others - taken.others, "small drawn mark", "small drawn marks"]].filter(([count]) => count > 0);
     if (!missing.length) return runs;
-    return [...runs, { text: " [not read here: " + missing.map(([count, name]) => (["a", "two", "three"][count - 1] ?? "several") + " " + name + (count > 1 ? "s" : "")).join(", ") + "]" }];
+    return [...runs, { text: " [not read here: " + missing.map(([count, one, many]) => (["a", "two", "three"][count - 1] ?? "several") + " " + (count > 1 ? many : one)).join(", ") + "]" }];
   }
   function banded(items, displays) {
     const main = mainSize(items), out = [], used = { arrows: 0, others: 0 };
