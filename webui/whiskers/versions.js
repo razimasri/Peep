@@ -1150,7 +1150,7 @@ export const components = Object.freeze({
   // variable (written-display.js measuredExpression, algebraAt: "5.0 cm ⩽ p
   // ⩽ 45.0 cm", "BC = x m"); a small fraction before a word that runs on is
   // no formula coefficient (nuclides.js: ¼Var(X) read \ce{1/4 Va}).
-  // written_notation 68 (written-math.js looseFragments, scriptLevels,
+  // written_notation 69 (written-math.js looseFragments, scriptLevels,
   // baseRange; scripts.js scriptRuns, runLatex; kernel.js): a script goes
   // with all of its level. A loose piece is no script while other small ink
   // of its level beside it is not one, and a sign alone is never one; small
@@ -1163,7 +1163,7 @@ export const components = Object.freeze({
   // parts loose after a full-size glyph, with a raised sign (8^{−1/x},
   // e^{x/2}), on a bracket with all it holds; never with other raised ink
   // beside the stack. The pass runs again once the rows are in glyph order.
-  written_notation: { version: 68, dependencies: ["written_layout", "glyphs"] },
+  written_notation: { version: 69, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
