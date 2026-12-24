@@ -1361,7 +1361,13 @@ export const components = Object.freeze({
   // (inline-math.js cellScripts, on evidence turned into the reading frame).
   // It depends on written_notation because it runs that component's code
   // (inline-math.js, scripts.js, quantities.js, chemistry.js).
-  scheme_notation: { version: 1, dependencies: ["scheme_layout", "written_notation"] },
+  // 2: built maths per cell. The display reader (written-display.js
+  // displayRows) runs on each cell's own lines, glyphs and paths; where it
+  // reads nothing, a stacked fraction on a drawn bar and tall brackets in
+  // pieces are composed into their row. Scheme words ("oe", "their", "isw")
+  // come out of formulas as text; a cell that cannot be composed keeps the
+  // version 1 reading. A unit product after a quantity stays whole ("N s").
+  scheme_notation: { version: 2, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).

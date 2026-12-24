@@ -67,7 +67,7 @@ allocations are never summed. Document `levels[]` hold `heading`, `scope`
 bands (`level`, `min`, `max`, `descriptor`, `regions`); tables continued onto
 the next page are joined. Levels-only documents use variant `level_descriptors`.
 
-### Cell runs (`scheme_notation` 1)
+### Cell runs (`scheme_notation` 2)
 
 Each point also carries `answer_runs` and `guidance_runs`: the whole cell in
 reading order as runs, `{"text": …}` and `{"latex": …}` pieces in the shape of
@@ -92,10 +92,28 @@ what the plain text spells, when a smaller glyph stands on or under a short rule
 follows a sign or comma, or when the row was cut out of a span shared with the
 next column. A quantity or chemical formula read over an italic letter is
 dropped (`4C` is four capacitances); a quantity needs a number, then a unit
-with a script or after a printed space, and no letters running on. Not read yet:
-built fractions, roots, integrals, brackets and matrices, whose rows stay in
-print order as in the plain text; letter scripts are set upright
+with a script or after a printed space, and no letters running on; a unit
+product stays whole (`\pu{3.2E7 N s}`). Letter scripts are set upright
 (`y^{\text{k}}`) whatever the print.
+
+Step 2 (version 2) reads built maths per cell. `displayRows`
+(`written-display.js`) is called on the cell's own lines, glyphs and paths; a
+display it builds (fraction, root, sum, integral, matrix) replaces the printed
+rows whose every item it read. Words of the scheme vocabulary ("oe", "isw",
+"cao", "their", "awrt", "FT", "or" …) are recognised inside a formula by their
+upright style (italic for "their") and returned to text, or to `\text{}`
+inside a group; an unknown upright word, two statements on one line, or an
+upright unit after a number reject the display. Rows no display took are
+composed: a stacked fraction on a drawn bar (its parts centred over and under
+the bar, one row each) is set into the row whose axis it stands on, tall
+brackets printed in pieces become one pair around what lies between them, and
+a small digit row above a tall bracket becomes its power. The composition is
+dropped for the whole cell (back to step 1) when a bar is one-sided, a part
+spans a bar end, a stray script stands by a bar, or a host row cannot be put
+in left-to-right order. Every latex run is checked for balanced groups and
+environments. Not read: roots, limits and integrals the display reader does
+not build, cases braces, and formulas wrapped over several lines; those rows
+stay as step 1 left them.
 
 ### Baseline (16 schemes, 2022–2025, A Level and IGCSE, 15 syllabuses)
 
@@ -109,11 +127,10 @@ scopes. No QP or scheme was changed to force agreement.
 
 ### Known limits and next steps
 
-1. **Notation** (`scheme_notation`): scripts are read per cell (see Cell
-   runs). Next: built fractions, roots, integrals and matrices keep source
-   glyph order (some private-use glyphs are blank); read them with the QP
-   display readers (`written-display.js`, `written-math.js`) per cell on
-   `readingEvidence`, rather than new rules.
+1. **Notation** (`scheme_notation`): scripts and built maths are read per
+   cell (see Cell runs). Next: sum and integral limits, roots and cases the
+   display reader leaves, units inside display formulas, and formula
+   boundaries that start mid-expression.
 2. Nested tables and level grids inside answer cells (9702 data tables, 9609 AO
    grids) are kept as answer text; read them with the QP table stage.
 3. Associate document level schemes with groups by scope and model; link

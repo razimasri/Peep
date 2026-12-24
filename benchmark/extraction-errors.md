@@ -9883,7 +9883,54 @@ Only explicit human review approves a snapshot.
   stay in print order as in the plain text (the next step); about a third of
   rows with smaller glyphs stay plain in the maths schemes for that reason. A
   fraction exponent whose bar is not a drawn path could still read as a
-  power (none seen). Letter scripts are set upright whatever the print. A
-  two-letter unit product with a space ("N s") after a power of ten is cut
-  after its first unit. Saving into a bank and the web view were not
-  exercised.
+  power (none seen). Letter scripts are set upright whatever the print.
+  Saving into a bank and the web view were not exercised. (The unit product
+  "N s" cut after its first unit was fixed in the following commit.)
+
+### Mark scheme cells with built fractions left as stacked rows: "dy" / "= 64x − …" / "dx" (scheme_notation 2)
+
+- **Status:** second step, awaiting review (branch `night-scheme1`). Rendered
+  and compared by Claude on 2026-12-24.
+- **Category and first failing stage:** mark schemes; notation. Step 1 read
+  each printed row by itself, so a fraction's numerator, bar row and
+  denominator stayed three rows of text.
+- **Example found (PDF pages 1-based):** Cambridge 0606 s23 Paper 22 scheme
+  2(a), p5: "dy 2x−3" / "= 64x − oe, isw" / "dx 8"; 0580 s23 Paper 42 scheme
+  1, p4: "37 000 × (1 + 3.2/100)" stacked; 9709 s23 Paper 12 scheme 10(a),
+  p18.
+- **Cause:** no display stage on the scheme route.
+- **Rule:** per cell, `displayRows` (written-display.js) on the cell's own
+  lines, glyphs and paths; a display stands for the rows whose every item it
+  read. Scheme words inside a formula are returned to text by their upright
+  style ("oe", "isw", italic "their"); an unknown upright word, two statements
+  on one line or an upright unit after a number reject the display. Rows left
+  over are composed: a stacked fraction on a drawn bar into the row whose axis
+  it stands on, tall brackets in pieces into one pair, a small digit row over
+  a tall bracket as its power; any doubt (one-sided bar, part across a bar
+  end, stray script by a bar, row order not recoverable) drops the
+  composition for the whole cell, which keeps the step 1 reading. A one-line
+  display over a row with a quantity or a letter subscript keeps the step 1
+  reading. Every latex run is checked for balanced groups.
+- **Checked:** the six June 2023 schemes and the twelve further schemes: no
+  errors, old fields byte-identical to main in all 18; digits of every cell's
+  runs equal the plain cell's (1,981 cells). Cells changed from step 1: 0580
+  28, 0606 36, 0625 1, 9231 40, 9702 5, 9709 54; the twelve 275 in all.
+  Changed cells compared with rendered pages, correct/wrong: 9709/12 18/0,
+  0580/42 15/0, 0606/22 19/1, 9231/12 18/1; of the twelve 61/3 on eight
+  schemes. Wrong: 9231 s23 Paper 12 scheme 3(c), p9 (the sums' limits left
+  on rows above and below the built fractions); 0606 s23 Paper 22 scheme
+  2(b), p6 (the derivative lines built, the two tall-bracket lines still
+  stacked, and "x = 0.25" run into the derivative's formula); 0580 s20
+  Paper 41 scheme 9(c)(ii), p8 (the root's extent not read: "√8² – their
+  radius²"); 9231 w24 Paper 12 scheme 6(b), p11 and 9709 m19 Paper 52 scheme
+  1, p6 (glyphs missing from the text layer: ⩾ and ⩽, a radical sign; the
+  plain text lacks them too). Question papers: run sch-c2 against int-78,
+  no paper changed; golden 627/627.
+- **Remaining:** sums, integrals and roots the display reader does not build
+  keep their limits and extents on separate rows; many cells are still partly
+  stacked (tall brackets with fractions inside, cases, formulas wrapped over
+  lines). A formula can begin mid-expression ("2sinθcos $\theta+…$").
+  Symbols inside a display formula that are units but not after a digit ("u"
+  for the atomic mass unit) are set as variables. The fraction and bracket
+  composition is scheme code: the question-paper stages in written-math.js
+  need part and block structures.
