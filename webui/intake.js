@@ -118,6 +118,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   let active;
   // The import batch in progress, for the folder tree's order of what comes next.
   let upcoming = [], batchAt = 0;
+  // Starts extracting the paper that will next use the slot of the job at this place.
+  let refill = () => {};
   let preferredScheme;
   let pendingCopy;
   let timer;
@@ -1253,8 +1255,53 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
   }
 
+  // Whether a queued job could be saved as a plain new paper: runJob's own
+  // conditions, also asked of the papers behind the one being saved.
+  async function plainPaper({ document, scheme }) {
+    if (scheme || supportedScheme(document) || supportedMaterial(document) || !supportedPaper(document)) return null;
+    const bank = await existing([document]);
+    if (sharedOriginal(document, bank)) return null;
+    const key = paperKey(document.classification.paper);
+    if (alreadyHasSource(document, bank) || (!document.provenanceOnly && document.classification.kind === "question_paper" && document.classification.route && bank.keys.has(key))) return null;
+    return key;
+  }
+
+  // The papers straight behind this one that are already extracted go into
+  // the same save (library-storage.js publishInitialJsAppend), one for each
+  // extraction worker at most. Two papers of one identity or one file never
+  // share a save: the second is judged against the library on its own turn.
+  async function followersOf(job, key) {
+    const followers = [], keys = new Set([key]), hashes = new Set([job.document.sha256]);
+    for (let at = batchAt + 1; at < upcoming.length && followers.length < Math.min(width, 8) - 1; at++) {
+      const next = upcoming[at];
+      if (next.state !== "queued" || !next.slot.prepared || next.document.record?.excluded) break;
+      const nextKey = await plainPaper(next);
+      if (nextKey == null || keys.has(nextKey) || hashes.has(next.document.sha256)) break;
+      keys.add(nextKey);
+      hashes.add(next.document.sha256);
+      // Its worker is free once it has joined: start the paper that follows in that slot.
+      followers.push({ job: next, client: next.slot.client, source: catalogueRecord(next.document), options: next.options,
+        joined: () => refill(at) });
+    }
+    return followers;
+  }
+
+  function applySaved(job, saved) {
+    job.appended = saved.reloaded;
+    job.state = saved.warning || saved.extractionStatus === "needs_review" ? "partial" : "saved";
+    job.message = `${saved.verification.questionCount} questions saved.` + (saved.warning ? " " + saved.warning : "");
+  }
+
   async function runJob(job) {
     const { document, scheme } = job;
+    // Saved already, with the paper before it; only its result is still to be recorded.
+    if (job.groupSaved || job.groupUnknown) {
+      job.began = true;
+      if (job.groupUnknown) throw job.groupUnknown;
+      applySaved(job, job.groupSaved);
+      if (!job.groupSaved.reloaded) stopForReopen(job);
+      return;
+    }
     if (supportedScheme(document) && !scheme) return runSchemeJob(job);
     if (supportedMaterial(document)) return runMaterialJob(job);
     if (!supportedPaper(document) || scheme) {
@@ -1276,11 +1323,19 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.began = true;
     job.message = "Extracting and saving";
     renderActivity();
+    // Chosen once this paper's own extraction is done, when more are ready.
+    let followers = [];
+    const gather = async () => (followers = await followersOf(job, key));
     try {
-      const saved = await publishInitialJsAppend(getBank(), source, job.options, appendController.signal, job.slot);
-      job.appended = saved.reloaded;
-      job.state = saved.warning || saved.extractionStatus === "needs_review" ? "partial" : "saved";
-      job.message = `${saved.verification.questionCount} questions saved.` + (saved.warning ? " " + saved.warning : "");
+      let saved;
+      try { saved = await publishInitialJsAppend(getBank(), source, job.options, appendController.signal, job.slot, gather); }
+      finally {
+        for (const follower of followers) {
+          follower.job.groupSaved = follower.saved;
+          follower.job.groupUnknown = follower.unknown;
+        }
+      }
+      applySaved(job, saved);
       if (!saved.reloaded) stopForReopen(job);
       else {
         try { stage("refresh"); await refresh(); }
@@ -1354,7 +1409,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     // independent snapshots; each slot is refilled after its turn to publish.
     const glyphs = width > 1 && batch.length > 1 ? await getBank().glyphAssignments().catch(() => null) : null;
     function prepareAhead(job) {
-      if (!job || interrupted) return;
+      // A slot refilled early, when its paper joined a save, is not filled twice.
+      if (!job || interrupted || job.slot.ready) return;
       const scheme = globalThis.PEEP_WORKER && supportedScheme(job.document) && !job.scheme;
       if (!scheme && (!glyphs || !supportedPaper(job.document))) return;
       const started = performance.now();
@@ -1380,13 +1436,19 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
     for (let i = 1; i < width; i++) prepareAhead(batch[i]);
     let seenPriority = priorityChanges();
+    refill = at => prepareAhead(batch[at + width]);
     for (const [index, job] of batch.entries()) {
-      if (interrupted) break;
+      // A paper saved with the one before it is recorded even after a pause.
+      const recorded = job.groupSaved || job.groupUnknown;
+      if (interrupted && !recorded) break;
       // A changed priority reorders only jobs not yet being prepared; the
       // positions keep their extraction slots.
       if (seenPriority !== priorityChanges()) {
         seenPriority = priorityChanges();
-        const from = index + width, tail = batch.slice(from);
+        // Slots refilled early (a paper that joined a save) are being prepared too.
+        let from = index + width;
+        while (batch[from]?.slot.ready) from++;
+        const tail = batch.slice(from);
         if (tail.length > 1) {
           const slots = tail.map(item => item.slot), order = prioritisedOrder(readPriority(getBank().id));
           const scheme = (item) => item.document.classification?.kind === "mark_scheme";
@@ -1408,7 +1470,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         }
         const waiting = performance.now();
         await navigator.locks.request("peep-whiskers:" + getBank().id, async () => {
-          if (interrupted) return;
+          if (interrupted && !recorded) return;
           beginJob(supportedScheme(job.document) ? "import scheme" : "import paper", job.document.file.name,
             { lock: performance.now() - waiting });
           try { await runJob(job); }

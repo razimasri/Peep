@@ -41,9 +41,17 @@ export function removeStaleSwaps(directory, name, id) {
   });
 }
 
-export async function publishInitialJsAppend(bank, source, options = {}, signal, slot = {}) {
+// followers: asked for once this paper is ready, the papers behind it in the
+// queue that are already extracted, each { client, source, options, joined() }.
+// They are prepared on this paper's pages and saved with it in one commit: a
+// commit costs the disk a visit to every table and index, whatever it
+// carries. A follower that cannot join is left as it was, for its own turn;
+// joined() is called once its worker has nothing more to do, and `saved` (or
+// `unknown`, an error) is set on those that were in the save.
+export async function publishInitialJsAppend(bank, source, options = {}, signal, slot = {}, followers) {
   const { client = new ExtractionClient(), ready } = slot;
-  const cancel = () => client.cancel();
+  let group = [];
+  const cancel = () => { for (const member of [{ client }, ...group]) member.client.cancel(); };
   signal?.addEventListener("abort", cancel, { once: true });
   try {
     // Don't open a baseline while a queued PDF is still extracting.
@@ -52,108 +60,171 @@ export async function publishInitialJsAppend(bank, source, options = {}, signal,
     if (slot.prepMs != null) detail({ ahead: slot.prepMs });
     stage("original");
     publicationStage = "Preparing import";
-    return await initialAppend(bank, client, source, options, signal);
+    if (followers) group = await followers();
+    signal?.throwIfAborted();
+    return await initialAppend(bank, [{ client, source, options }, ...group], signal);
   } finally {
     publicationStage = "";
     signal?.removeEventListener("abort", cancel);
   }
 }
 
-async function initialAppend(bank, client, source, options, signal) {
+// members[0] is the paper whose turn it is: whatever fails for it fails as it
+// would alone. The others only ever join or stay out.
+async function initialAppend(bank, members, signal) {
   signal?.throwIfAborted();
   const { dbHandle, dbDirectory, handle, id } = bank;
-  const { file, sha256, intake_path: intakePath } = source;
   const files = bank.files;
-  if (!dbHandle || !handle || !file || !sha256) throw new Error("Bank and identified original required.");
-  async function stagedOriginal() {
-    if (!intakePath.startsWith("import/")) throw new Error("Invalid intake path.");
-    const snapshot = await readFileSnapshot(() => files.read(intakePath), "intake PDF " + intakePath);
-    if (!snapshot) throw new Error("Intake PDF missing: " + intakePath);
-    if (await digest(snapshot) !== sha256) throw new Error("Intake PDF changed: " + intakePath);
-    return new File([snapshot], file.name, { type: snapshot.type });
-  }
   function sameBank() {
     return !bank.closed && bank.handle === handle && bank.dbHandle === dbHandle &&
       bank.dbDirectory === dbDirectory && bank.id === id && bank.files === files;
   }
-  function checkSelection() {
-    signal?.throwIfAborted();
-    if (!sameBank() || source.intake_path !== intakePath ||
-        source.file !== file || source.sha256 !== sha256) {
-      throw new Error("Selected library or original changed during preparation.");
+  // One paper's original and the checks that it is still the one chosen.
+  function original(member) {
+    const { source } = member;
+    const { file, sha256, intake_path: intakePath } = source;
+    if (!dbHandle || !handle || !file || !sha256) throw new Error("Bank and identified original required.");
+    async function stagedOriginal() {
+      if (!intakePath.startsWith("import/")) throw new Error("Invalid intake path.");
+      const snapshot = await readFileSnapshot(() => files.read(intakePath), "intake PDF " + intakePath);
+      if (!snapshot) throw new Error("Intake PDF missing: " + intakePath);
+      if (await digest(snapshot) !== sha256) throw new Error("Intake PDF changed: " + intakePath);
+      return new File([snapshot], file.name, { type: snapshot.type });
     }
+    function checkSelection() {
+      signal?.throwIfAborted();
+      if (!sameBank() || source.intake_path !== intakePath ||
+          source.file !== file || source.sha256 !== sha256) {
+        throw new Error("Selected library or original changed during preparation.");
+      }
+    }
+    async function recheck() {
+      checkSelection();
+      await checkSidecars(dbDirectory, dbHandle.name);
+      if (intakePath != null) await stagedOriginal();
+      else if (await digest(file) !== sha256) throw new Error("Original PDF changed during preparation.");
+      checkSelection();
+    }
+    return { member, file, sha256, intakePath, stagedOriginal, checkSelection, recheck };
   }
-  checkSelection();
+  const first = original(members[0]);
+  first.checkSelection();
   await checkSidecars(dbDirectory, dbHandle.name);
   const baseline = await dbHandle.getFile();
   signal?.throwIfAborted();
-  const input = intakePath != null ? await stagedOriginal() : file;
-  checkSelection();
-  stage("candidate");
-  publicationStage = "Building database candidate";
-  const candidate = await client.preparePrivateAppend(baseline, input, options);
-  detail(candidate.workerSteps);
-  signal?.throwIfAborted();
-  const proof = candidate.verification;
-  if (candidate.status !== "candidate" || candidate.publication?.eligible !== false ||
-      !proof || proof.sourceSha256 !== sha256 || proof.sourceSize !== input.size ||
-      proof.sourcePath !== candidate.paths[sha256] || !candidate.changes?.ranges.length) {
-    throw new Error("Candidate or original does not match the prepared append.");
+  // Each paper is prepared on the pages of those before it, in its own worker.
+  const accepted = [], steps = {};
+  let changes;
+  for (const member of members) {
+    let paper;
+    try {
+      paper = member === members[0] ? first : original(member);
+      paper.checkSelection();
+      paper.input = paper.intakePath != null ? await paper.stagedOriginal() : paper.file;
+      paper.checkSelection();
+      if (paper === first) {
+        stage("candidate");
+        publicationStage = "Building database candidate";
+      }
+      const candidate = await member.client.preparePrivateAppend(baseline, paper.input, member.options, changes);
+      for (const [name, value] of Object.entries(candidate.workerSteps ?? {}))
+        steps[name] = typeof value === "number" ? (steps[name] ?? 0) + value : steps[name] ?? value;
+      signal?.throwIfAborted();
+      const proof = candidate.verification;
+      if (candidate.status !== "candidate" || candidate.publication?.eligible !== false ||
+          !proof || proof.sourceSha256 !== paper.sha256 || proof.sourceSize !== paper.input.size ||
+          proof.sourcePath !== candidate.paths[paper.sha256] || !candidate.changes?.ranges.length) {
+        throw new Error("Candidate or original does not match the prepared append.");
+      }
+      Object.assign(paper, { candidate, proof });
+      changes = candidate.changes;
+      accepted.push(paper);
+      member.joined?.();
+    } catch (error) {
+      if (member === members[0] || signal?.aborted) throw error;
+    }
   }
-  async function recheck() {
-    checkSelection();
-    await checkSidecars(dbDirectory, dbHandle.name);
-    if (intakePath != null) await stagedOriginal();
-    else if (await digest(file) !== sha256) throw new Error("Original PDF changed during preparation.");
-    checkSelection();
-  }
+  detail(steps);
+  if (accepted.length > 1) detail({ papers: accepted.length });
   const lock = "peep-library:" + id;
   return navigator.locks.request(lock, signal ? { signal } : {}, async () => {
-    checkSelection();
+    first.checkSelection();
     const repository = await handle.getDirectoryHandle("repository");
-    const inspect = (required) => inspectOriginal(repository, proof.sourcePath, sha256, required);
-    const published = await commitLibrary(bank, baseline, candidate.changes, {
-      async before() {
-        await recheck();
-        if (await inspect(proof.existingSource) === "requires_copy") {
-          checkSelection();
-          await publish(repository, proof.sourcePath, input, sha256);
+    const inspect = (paper, required) => inspectOriginal(repository, paper.proof.sourcePath, paper.sha256, required);
+    // A follower that fails its last checks, before anything is written, is
+    // named by its place so the papers before it can be saved without it.
+    const each = async (step) => {
+      for (const [place, paper] of accepted.entries()) {
+        try { await step(paper); }
+        catch (error) {
+          if (place && error && typeof error === "object") error.follower = place;
+          throw error;
         }
-        checkSelection();
-        await publishFigures(repository, candidate.figures);
-      },
-      async after() {
-        await inspect(true);
-        await recheck();
-      },
-    });
+      }
+    };
+    let published;
+    for (;;) {
+      try {
+        published = await commitLibrary(bank, baseline, accepted.at(-1).candidate.changes, {
+          before: () => each(async (paper) => {
+            await paper.recheck();
+            if (await inspect(paper, paper.proof.existingSource) === "requires_copy") {
+              paper.checkSelection();
+              await publish(repository, paper.proof.sourcePath, paper.input, paper.sha256);
+            }
+            paper.checkSelection();
+            await publishFigures(repository, paper.candidate.figures);
+          }),
+          after: () => each(async (paper) => {
+            await inspect(paper, true);
+            await paper.recheck();
+          }),
+        });
+        break;
+      } catch (error) {
+        // Saved or not, nobody can tell: the same holds for every paper in it.
+        if (error?.name === "PublicationUnknown") for (const paper of accepted.slice(1)) paper.member.unknown = error;
+        if (!error?.follower || signal?.aborted) throw error;
+        accepted.length = error.follower;
+      }
+    }
     stage("reload");
     publicationStage = "Reloading library";
-    const saved = { status: "saved", documentId: candidate.documentId, extractionStatus: candidate.extractionStatus,
-      verification: proof, reloaded: false };
-    try {
-      // Each way the reload can be refused says which, for the reopen it causes.
-      if (!sameBank()) throw new Error("Reload skipped: the library was closed or switched before it.");
-      if (!await bank.reload(undefined, published,
-          Number.isSafeInteger(candidate.documentId) ? { documents: [candidate.documentId] } : undefined))
-        throw new Error("Reload did not apply: the library was closed or a newer reload superseded it.");
-      if (!sameBank()) throw new Error("Reload discarded: the library was closed or switched during it.");
-      saved.reloaded = true;
-      stage("cleanup");
-      publicationStage = "Checking stored PDF and cleaning up";
-      checkSelection();
-      const stored = await files.read("repository/" + proof.sourcePath);
-      if (!stored || await digest(stored) !== sha256) throw new Error("Stored PDF changed.");
-      checkSelection();
-      bank.matches.set(sha256, stored);
-      await cleanupSelectedIntake({ handle }, path => files.read("repository/" + path),
-        [{ sha256, intake_path: intakePath }], candidate.paths, checkSelection);
-    } catch (error) {
+    const results = accepted.map(({ candidate, proof }) => ({ status: "saved", documentId: candidate.documentId,
+      extractionStatus: candidate.extractionStatus, verification: proof, reloaded: false }));
+    const warn = (saved, error) => {
       saved.warning = "Library saved. " + (saved.reloaded ? "Intake cleanup incomplete: "
         : "Reopen the library to refresh the view. Reload failed: ") +
         (error?.name && error.name !== "Error" ? error.name + ": " : "") + (error?.message ?? String(error));
+    };
+    try {
+      // Each way the reload can be refused says which, for the reopen it causes.
+      if (!sameBank()) throw new Error("Reload skipped: the library was closed or switched before it.");
+      const documents = results.map(saved => saved.documentId);
+      if (!await bank.reload(undefined, published,
+          documents.every(Number.isSafeInteger) ? { documents } : undefined))
+        throw new Error("Reload did not apply: the library was closed or a newer reload superseded it.");
+      if (!sameBank()) throw new Error("Reload discarded: the library was closed or switched during it.");
+      for (const saved of results) saved.reloaded = true;
+      stage("cleanup");
+      publicationStage = "Checking stored PDF and cleaning up";
+    } catch (error) {
+      for (const saved of results) warn(saved, error);
     }
-    return saved;
+    for (const [place, paper] of accepted.entries()) {
+      const saved = results[place];
+      if (saved.reloaded) try {
+        paper.checkSelection();
+        const stored = await files.read("repository/" + paper.proof.sourcePath);
+        if (!stored || await digest(stored) !== paper.sha256) throw new Error("Stored PDF changed.");
+        paper.checkSelection();
+        bank.matches.set(paper.sha256, stored);
+        await cleanupSelectedIntake({ handle }, path => files.read("repository/" + path),
+          [{ sha256: paper.sha256, intake_path: paper.intakePath }], paper.candidate.paths, paper.checkSelection);
+      } catch (error) { warn(saved, error); }
+      if (place) paper.member.saved = saved;
+    }
+    return results[0];
   });
 }
 

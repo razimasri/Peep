@@ -81,7 +81,8 @@ Read [the Peep Web UI guide](webui/README.md) before changing the browser interf
   envelopes or manifests beside the database. Preserve legacy data compatibility.
 - Intake uses bounded pools for checking and private PDF extraction.
   Imports stream automatically from checked batches (pausable, no confirmation step); keep publication serialized and
-  recheck duplicates against the current library. Intake accepts verified
+  recheck duplicates against the current library. Papers already extracted may share one save: each is prepared
+  on the pages of those before it and reported only after that save is verified. Intake accepts verified
   standalone question papers and mark schemes; a scheme publishes after its
   question paper is in the library and otherwise waits in `import/` without a
   recorded failure. Archives are held until archive review exists.

@@ -90,8 +90,9 @@ export class ExtractionClient {
   preExtractRevision(file, filename, options, glyphs) {
     return this.request("pre_extract_revision", { file, filename, options, glyphs });
   }
-  preparePrivateAppend(library, file, options = {}) {
-    return this.preparePrivateCandidate("prepare_private_append", library, file, options);
+  // overlay: the changes of papers prepared earlier for the same save.
+  preparePrivateAppend(library, file, options = {}, overlay) {
+    return this.preparePrivateCandidate("prepare_private_append", library, file, options, false, overlay);
   }
   preparePrivateRevision(library, file, options = {}) {
     return this.preparePrivateCandidate("prepare_private_revision", library, file, options);
@@ -100,11 +101,11 @@ export class ExtractionClient {
     return this.preparePrivateCandidate("prepare_private_revision_activation", library, file, options, reviewed);
   }
   // library: the saved database File, which the worker reads in pieces.
-  async preparePrivateCandidate(type, library, file, options, reviewed = false) {
+  async preparePrivateCandidate(type, library, file, options, reviewed = false, overlay) {
     const generation = this.generation;
     const data = await file.arrayBuffer();
     if (generation !== this.generation) throw new Error("Operation cancelled.");
-    return this.request(type, { library, data, filename: file.name, options, reviewed, timing: !!globalThis.PEEP_WORKER }, [data]);
+    return this.request(type, { library, data, filename: file.name, options, reviewed, overlay, timing: !!globalThis.PEEP_WORKER }, [data]);
   }
   // kind: "grade_threshold" or "examiner_report".
   async readSeries(file, kind) {

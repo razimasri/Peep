@@ -8,7 +8,11 @@ const BLOCK = 65536;
 const AHEAD = 64;
 
 class PagedFile {
-  constructor({ size, read, nativeCommit }, cacheBytes) {
+  // overlay: the changes() of an earlier database opened on the same source,
+  // not yet saved. This one starts from the source with those pages, and its
+  // own changes() carry them too: several papers prepared one on another
+  // become one save.
+  constructor({ size, read, nativeCommit, overlay }, cacheBytes) {
     this.nativeCommit = nativeCommit;
     this.readSource = read;
     this.sourceSize = this.baseSize = this.size = size;
@@ -18,6 +22,17 @@ class PagedFile {
     this.pageSize = 0;
     this.ahead = 1;
     this.next = -1;
+    if (overlay) {
+      const step = overlay.pageSize;
+      if (!step || overlay.size % step) throw new Error("Unexpected earlier changes.");
+      for (const { offset, bytes } of overlay.ranges) {
+        if (offset % step || bytes.length % step) throw new Error("Unexpected earlier changes.");
+        for (let at = 0; at < bytes.length; at += step) this.pages.set(offset + at, bytes.slice(at, at + step));
+      }
+      this.pageSize = step;
+      this.baseSize = Math.min(size, overlay.size);
+      this.size = overlay.size;
+    }
   }
   block(index) {
     let block = this.blocks.get(index);
@@ -107,7 +122,7 @@ class PagedFile {
       header.setUint32(24, next);
       header.setUint32(92, next);
     }
-    return { size: this.size, ranges };
+    return { size: this.size, ranges, pageSize: this.pageSize };
   }
 }
 

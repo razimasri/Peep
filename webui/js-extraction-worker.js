@@ -137,7 +137,10 @@ self.onmessage = ({ data: request }) => {
               steps[name.replaceAll(" ", "_")] = ms;
               if (name === "pre-extracted" || name === "extraction") steps.mode = name === "pre-extracted" ? "reused" : "inline";
             };
-            result = await prepare(fileSource(request.library), new Uint8Array(request.data),
+            // Earlier papers of the same save, prepared but not yet saved.
+            const library = fileSource(request.library);
+            if (request.overlay) library.overlay = request.overlay;
+            result = await prepare(library, new Uint8Array(request.data),
               request.filename, adapters, request.options, request.reviewed);
             if (request.timing) result.workerSteps = steps;
           }
