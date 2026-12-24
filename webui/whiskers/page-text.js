@@ -701,6 +701,40 @@ export function marksOverGlyphs(lines, raw, read = (char) => char.c) {
   return emptied.size ? lines.filter((line) => !emptied.has(line)) : lines;
 }
 
+// A word set after a Greek letter or a closing bracket of another font with
+// a gap and no space character ("the value of μ" then "has", "f(θ)" then
+// "is", 0.15 em or more apart) is spaced from it: the gap is the word space
+// the typesetter left.
+export function greekWordGaps(lines, raw) {
+  for (const line of lines) {
+    const all = raw.get(line);
+    if (!all || line.direction[0] < 0.999 || line.spans.some((span) => span.decoded_text != null && Array.from(span.decoded_text).length !== Array.from(span.text).length)) continue;
+    const chars = spanChars(line, all);
+    if (!chars) continue;
+    let start = 0;
+    const added = [];
+    line.spans.forEach((span, index) => {
+      const end = (start += Array.from(span.text).length), last = chars[end - 1], next = chars[end], after = chars[end + 1];
+      if (!last || !next || !after || !line.spans[index + 1] || last.font === next.font) return;
+      const em = Math.max(last.size, next.size), gap = next.bbox[0] - last.bbox[2];
+      if (!/^[\u0391-\u03a9\u03b1-\u03c9)]$/u.test(last.decoded ?? last.c) || !/^\p{Ll}$/u.test(next.c) || !/^\p{Ll}$/u.test(after.c) ||
+          after.font !== next.font || Math.abs(next.origin[1] - last.origin[1]) > 0.05 * em || Math.min(last.size, next.size) < 0.85 * em ||
+          gap < 0.15 * em || gap > 0.8 * em) return;
+      added.push([span, last, { ...last, c: " ", origin: [last.bbox[2], last.origin[1]], bbox: [last.bbox[2], last.bbox[1], next.bbox[0], last.bbox[3]] }]);
+    });
+    if (!added.length) continue;
+    for (const [span, last, space] of added) {
+      delete space.decoded;
+      delete space.decoded_by;
+      span.text += " ";
+      if (span.decoded_text != null) span.decoded_text += " ";
+      all.splice(all.indexOf(last) + 1, 0, space);
+    }
+    line.text = line.spans.map((span) => span.text).join("").trim();
+  }
+  return lines;
+}
+
 export function singleSpaces(lines, raw) {
   for (const line of lines) {
     const all = raw.get(line);

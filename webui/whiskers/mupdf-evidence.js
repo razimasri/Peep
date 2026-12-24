@@ -11,7 +11,7 @@ import { fontProgram, readDrawnGlyphs, symbolFonts, undecodable } from "./glyph-
 import { blankOutlines } from "./glyph-outlines.js";
 import { readUnderlines } from "./underlines.js";
 import { readRadicals } from "./radicals.js";
-import { joinInterleavedLines, marksOverGlyphs, singleSpaces, stackedBrackets } from "./page-text.js";
+import { greekWordGaps, joinInterleavedLines, marksOverGlyphs, singleSpaces, stackedBrackets } from "./page-text.js";
 
 // Devanagari dependent vowel signs and nasal marks.
 const devanagariSign = /^[\u0900-\u0903\u093a-\u094c\u094e\u094f\u0955-\u0957\u0962\u0963]$/u;
@@ -407,7 +407,6 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
       const results = await Promise.all(
         readers.map((reader) => reader.identify(gid, font, assignments, { outlineOnly })),
       );
-      if (process.env.FPDBG) console.error("FP", font, gid, JSON.stringify(results.map((r) => [r.text, r.fingerprint])));
       if (outlineOnly && !results.some((result) => result.text)) continue;
       let texts = new Set(results.map((result) => result.text));
       // Same-named subsets that number their glyphs differently (one holds
@@ -786,7 +785,7 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
   } finally {
     structured.destroy();
   }
-  lines.splice(0, lines.length, ...joinInterleavedLines(singleSpaces(stackedBrackets(marksOverGlyphs(lines, raw, (char) => char.decoded ?? registry.normalise(char.c, char.font)), raw), raw), raw));
+  lines.splice(0, lines.length, ...joinInterleavedLines(greekWordGaps(singleSpaces(stackedBrackets(marksOverGlyphs(lines, raw, (char) => char.decoded ?? registry.normalise(char.c, char.font)), raw), raw), raw), raw));
   // Subset fonts often have opaque names (TTB70o00) and no bold flag or
   // weight. Their drawn advances still identify the weight.
   for (const id of weightFromAdvances(advances)) {
