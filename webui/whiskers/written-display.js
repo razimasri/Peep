@@ -285,7 +285,12 @@ function fraction(rule, pieces, base, clear = 0.2) {
         Math.abs(centre(box)[0] - (left + right) / 2) > em * 0.25 ||
         size > em * 1.25 || size < em * 0.6) return null;
     if (side.some((p) => p.radicand) && side.length > 1) return null;
-    const term = side[0].radicand ? side[0] : expression(side.flatMap((p) => p.glyphs), normal);
+    // A part that is all words of prose (density of the rock, over density
+    // of water) is text, its word spaces kept.
+    const worded = side.some((p) => p.radicand || p.latex || !p.text) ? [] : [...side].sort(byX).map((p) => words(p)),
+      prose = worded.length && worded.every((list) => list?.length && list.every(proseWord)) && worded.flat().some((w) => /\p{L}{3}/u.test(w.text))
+        ? worded.map(wordText).join(" ") : null;
+    const term = side[0].radicand ? side[0] : prose ? { text: prose, latex: "\\text{" + prose + "}" } : expression(side.flatMap((p) => p.glyphs), normal);
     if (!term || !/[A-Za-z0-9\u0391-\u03a9\u03b1-\u03c9]/u.test(term.text)) return null;
     terms.push(term);
     sizes.push(size);

@@ -223,7 +223,9 @@ export const components = Object.freeze({
   // mcq_layout 36 (mcq-boundaries.js): question numbers printed off the standard
   // edge (43 to 57 pt, 2002-2004) are read when they carry on from the last
   // question, bold or not; a number typed in two pieces ("1" | "2") is one.
-  mcq_layout: { version: 36, dependencies: ["page_text", "classification"] },
+  // mcq_layout 37 (scripts.js largest): enlarged brackets alone do not set
+  // a line's full size (see written_layout 80).
+  mcq_layout: { version: 37, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -501,7 +503,15 @@ export const components = Object.freeze({
   // 16 of 1/16 over the bar of 1/(k√x)). A sign that is itself a script is
   // no evidence for a numeric fraction in a sentence (the −½ of
   // (2x − 5)^{−½} stays an exponent).
-  written_layout: { version: 79, dependencies: ["page_text", "classification"] },
+  // written_layout 80 (scripts.js largest, written-math.js rowOf): enlarged
+  // brackets alone do not set a line's full size, so the runs between them
+  // are no scripts ("tan(β − α/2)" read "tan(β⁻α₂)" with its words run
+  // together). written-math.js proseFraction: a sentence's line ending
+  // with a numerator (a number or one letter) over a bar, the next line
+  // beginning with the denominator, is one line with the fraction.
+  // written-display.js fraction: a part that is all prose words is \text
+  // with its spaces (density of the rock over density of water).
+  written_layout: { version: 80, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

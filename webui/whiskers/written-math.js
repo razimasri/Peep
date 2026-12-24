@@ -2,7 +2,7 @@
 // This is an executable subset, not a claim that page_notation is complete.
 import { centre, gridRuleTest, union, transformPoint, within } from "./geometry.js";
 import { quantitySpans } from "./quantities.js";
-import { superscripts as raised, subscripts as lowered, runLatex, mathFunctions, functionLatex } from "./scripts.js";
+import { largest, superscripts as raised, subscripts as lowered, runLatex, mathFunctions, functionLatex } from "./scripts.js";
 import { greekLatex } from "./greek.js";
 import { isItalic } from "./text-styles.js";
 import { caseFractions as stackedDigits } from "./written-display.js";
@@ -348,7 +348,9 @@ export function columnArithmetic(page, lines, parts, paths, raw) {
 function proseFraction(parts, page, lines, path) {
   const bar = path.box;
   const above = [],
-    below = [];
+    below = [],
+    ends = [],
+    starts = [];
   for (const part of parts) {
     const blocks = part.blocks.get(page) ?? [];
     for (const block of blocks) {
@@ -368,21 +370,33 @@ function proseFraction(parts, page, lines, path) {
         [spans[0], spans[1]],
         [spans.at(-1), spans.at(-2)],
       ]) {
-        const digits = number.text.trim(),
-          box = number.bbox;
+        const digits = (number.decoded_text ?? number.text).trim(),
+          box = number.bbox,
+          // A letter's box runs wider than its ink (a symbol font's α).
+          slack = /^\d+$/.test(digits) ? 1 : number.size * 0.25;
         if (
-          !/^\d+$/.test(digits) ||
+          !/^(?:\d+|[\p{L}])$/u.test(digits) ||
           // Smaller digits, or full-size digits raised or lowered off the line.
           (number.size >= 0.85 * neighbour.size &&
             Math.abs(number.origin[1] - neighbour.origin[1]) <
               number.size * 0.3) ||
-          box[0] < bar[0] - 1 ||
+          box[0] < bar[0] - slack ||
           box[0] >= box[2] ||
-          box[2] > bar[2] + 1 ||
+          box[2] > bar[2] + slack ||
           Math.abs(centre(box)[0] - centre(bar)[0]) >= number.size * 0.25
         )
           continue;
         const y = number.origin[1];
+        // The other way round: the sentence's line ends with the numerator
+        // (a number or one letter: the α of "tan(β − α" over "2) in your
+        // table.") and the next begins with the denominator.
+        if (bar[1] - number.size < y && y < bar[1] && number === spans.at(-1) && spans.length > 1 && value.endsWith(digits) &&
+            /[^\p{L}\p{N}]$/u.test(value.slice(0, -digits.length)) && /\p{L}{2}/u.test(value))
+          ends.push({ part, block, number, digits, prefix: value.slice(0, -digits.length) });
+        if (bar[3] < y && y < bar[3] + number.size * 1.5 && number === spans[0] && /^\d+$/.test(digits) && value.startsWith(digits) &&
+            /^[^\p{L}\p{N}]/u.test(value.slice(digits.length)))
+          starts.push({ part, blocks, block, number, digits, rest: value.slice(digits.length) });
+        if (!/^\d+$/.test(digits)) continue;
         if (
           bar[1] - number.size < y &&
           y < bar[1] &&
@@ -416,6 +430,25 @@ function proseFraction(parts, page, lines, path) {
           });
       }
     }
+  }
+  if ((above.length !== 1 || below.length !== 1) && ends.length === 1 && starts.length === 1 && ends[0].block !== starts[0].block) {
+    const { part, block: base, number: top, digits: numerator, prefix } = ends[0],
+      { part: tailPart, blocks: tailBlocks, block: tail, number: bottom, digits: denominator, rest } = starts[0];
+    const fraction = numerator + "/" + denominator;
+    base.box = union([base.box, tail.box]);
+    base.lines.push(...tail.lines);
+    removeBlocks(tailPart, tailBlocks, [tail]);
+    part.text_overrides.set(base, prefix + fraction + rest);
+    part.formulas.set(base, [{
+      start: Array.from(prefix).length,
+      end: Array.from(prefix + fraction).length,
+      latex: greekLatex("\\frac{" + numerator + "}{" + denominator + "}"),
+      box: union([top.bbox, bottom.bbox, bar]),
+      font_family: top.font,
+      font_size: top.size,
+      source_paths: [ownedRule(path)],
+    }]);
+    return true;
   }
   if (above.length !== 1 || below.length !== 1) return false;
   const { part: tailPart, blocks: tailBlocks, block: tail, number: top } =
@@ -1111,7 +1144,9 @@ const pendingOrder = new WeakMap(), pendingBars = new WeakMap(), joinedRows = ne
 function rowOf(block, lines, raw) {
   const spans = block.lines.flatMap((id) => lines[id]?.spans ?? []).filter((span) => (span.decoded_text ?? span.text).trim());
   if (!spans.length) return null;
-  const main = spans.reduce((a, b) => (a.size >= b.size ? a : b)), size = main.size;
+  // Enlarged brackets alone ("(" at 14.8 pt around runs of 11 pt) do not set
+  // the row's size: its other runs would all read as scripts.
+  const main = largest(spans), size = main.size;
   // A full-size span may begin with a space set on the script before it
   // (the " =" after the 1 of u₁): the baseline is then a full-size glyph's.
   const plain = spans.find((span) => span.size >= size && /^\S/u.test(span.decoded_text ?? span.text));

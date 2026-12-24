@@ -8387,3 +8387,26 @@ Only explicit human review approves a snapshot.
 - **Remaining:** 0625 w25 Paper 61 p8: the pin label "P₄" alone on its
   figure is still "$\ce{P4}$" (nothing in its own text tells); the bold of
   5**A** is not kept.
+
+### Enlarged brackets made a sentence's formula all scripts, its words run together: "Includevaluesoftan(β⁻α₂)inyourtable."; a fraction of words run together (written_layout 80, mcq_layout 37)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** line scripts (scripts.js, the line's
+  full-size span; written-math.js `rowOf`, `proseFraction`); written
+  displays (written-display.js `fraction`).
+- **Examples:** Cambridge 9702 s19 Paper 34 Q1(c), (d)(i), (e), PDF p4 and
+  p6: "Include values of tan(β − α/2) in your table." (brackets of 14.8 pt
+  around runs of 11 pt, α over 2 at full size with a drawn bar) read
+  "Includevaluesoftan(β⁻α₂)inyourtable."; Q2(f), p11:
+  "$k=\frac{densityoftherock}{densityofwater}.$".
+- **Rule:** a line's full-size span is its largest, spans of brackets alone
+  not counted when it has others (`largest`). A sentence's line that ends
+  with a number or one letter over a bar, where the next line begins with a
+  number under it, is one line with that fraction. A fraction's part that
+  is all prose words is `\text{…}` with its word spaces.
+- **Now:** "Include values of $\tan (\beta-\frac{\alpha}{2})$ in your
+  table."; "Plot a graph of $\tan (\beta-\frac{\alpha}{2})$ on the y-axis
+  against x on the x-axis."; "tan(β − $\frac{\alpha}{2}$) = Px + Q";
+  "$k=\frac{\text{density of the rock}}{\text{density of water}}.$".
+- **Remaining:** p6 "tan(β − α/2) = Px + Q" is text around its fraction,
+  not one formula.
