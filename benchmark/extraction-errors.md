@@ -8872,7 +8872,7 @@ Only explicit human review approves a snapshot.
 - **Example:** Cambridge 9709 s25 Paper 22 Q4, PDF p5: "y = 4e⁻²ˣ".
 - **Rule:** letters set right after digits that continue a written script
   (not only index digits) are one exponent with them on the script's base.
-- **Now:** "… equations $y=4\mathrm{e}^{-2x}$ and".
+- **Now:** "… equations $y=4e^{-2x}$ and".
 
 ### A fraction of words on three lines, stacked without a bar in a table header; an upright word in a formula read as a product (written_layout 82)
 
