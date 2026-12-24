@@ -297,7 +297,10 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
             render();
             if (opinionYields()) checker.stop();
           });
-      } catch (error) { result = { error: error.message }; }
+      } catch (error) {
+        if (error.host) throw error;
+        result = { error: error.message };
+      }
       if (result === null) {
         opinionOff = 'Maths is not read a second time here: no reader model is installed.';
         checker.release();
@@ -310,8 +313,9 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         : { ...result, questions: result.questions.map(question => ({ ...question, revision: revisions.get(question.question) })) },
       opinionProvenance(candidate.signature)) });
       opinionsDone.add(candidate.document_id);
+      const marked = (result.questions ?? []).filter(question => question.flags.some(flag => flag.status !== 'slight')).length;
       panel.finish({ key: 'maths:' + candidate.document_id, name: candidate.name, note: result.error ? 'The maths could not be read a second time.'
-        : result.flagged ? `Maths to check in ${result.questions.filter(question => question.flags.some(flag => flag.status !== 'slight')).length} questions.` : 'Maths read the same a second time.' }, 'maths read again');
+        : marked ? `Maths to check in ${marked} ${marked === 1 ? 'question' : 'questions'}.` : 'Maths read the same a second time.' }, 'maths read again');
     } catch (error) {
       if (libraryBusy(error)) return;
       // The check is an extra: its failure never stops updates.

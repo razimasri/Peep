@@ -3,7 +3,6 @@
 // is fetched from the address the page gives (its own vendor/models folder
 // unless the owner set another); when it is not there the check is off.
 import * as ort from "./vendor/onnxruntime-web-1.31.1/ort.wasm.min.mjs";
-import { openMupdfEvidence } from "./whiskers/mupdf-evidence.js";
 import { secondOpinion } from "./whiskers/second-opinion.js";
 import { createFormulaReader, MODEL_FILES } from "./whiskers/formula-reader.js";
 
@@ -26,6 +25,10 @@ async function loadReader(base) {
   ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency ?? 2) - 1)) : 1;
   return (reader = await createFormulaReader(ort, files));
 }
+// A fault of this worker or its reader, not of the paper: never stored as the paper's result.
+const host = (work) => work.catch((error) => {
+  throw Object.assign(new Error(error?.message ?? String(error)), { host: true });
+});
 // Lets a "stop" message in between two formulas.
 const breath = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -40,16 +43,19 @@ self.onmessage = ({ data: request }) => {
     let document;
     try {
       stop = false;
-      if (!await loadReader(model)) return self.postMessage({ id, inactive: true });
+      if (!await host(loadReader(model))) return self.postMessage({ id, inactive: true });
+      // MuPDF starts with a top-level await, and a message that arrives while a
+      // worker's own modules wait is lost: so it is imported here, not above.
+      const { openMupdfEvidence } = await host(import("./whiskers/mupdf-evidence.js"));
       document = openMupdfEvidence(data);
-      const result = await secondOpinion({ questions, spans, document, read: reader.read, async progress(done, total) {
+      const result = await secondOpinion({ questions, spans, document, read: (picture) => host(reader.read(picture)), async progress(done, total) {
         self.postMessage({ id, progress: [done, total] });
         await breath();
         return !stop;
       } });
       self.postMessage({ id, result });
     } catch (error) {
-      self.postMessage({ id, error: error?.message ?? String(error) });
+      self.postMessage({ id, error: error?.message ?? String(error), host: error?.host });
     } finally {
       await document?.close();
     }
