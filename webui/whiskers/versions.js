@@ -927,6 +927,10 @@ export const components = Object.freeze({
   // powers to ⁻¹² (mol² dm⁻⁶); nuclides.js: a smaller number over a larger
   // before an upright element symbol is the formula's fraction coefficient
   // (\ce{1/2 O2}), not isotope scripts.
+  // written_notation 62 (written-math.js inlineRows): letters right after
+  // digits that continue a script written in the run are one exponent with
+  // them on the script's base (4e^{−2x}: "−" in the run, "2" and "x" lines
+  // of their own; the x was left a stray line, the value read 4e⁻²).
   written_notation: { version: 62, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

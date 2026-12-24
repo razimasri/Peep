@@ -1633,10 +1633,14 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
         const value = Array.from(stored.trim()), own = ownOf(block, leadOf(stored)), taken = (tucked.get(block) ?? []).flatMap((t) => t.pieces.map((piece) => piece.k));
         // Letters right after an index's digits on the same base are one
         // script with them (the 2 and the n of x^{2n}, each a line of its own).
-        const index = letters && pieces.length === 1 ? (tucked.get(block) ?? []).find((t) => t.up === up && t.pieces.length === 1 && t.pieces[0].index &&
+        // So are letters right after digits that continue a script written
+        // there (the − of e^{−2x} in the run, the 2 and the x lines of their
+        // own): the whole exponent on the script's base.
+        const index = letters && pieces.length === 1 ? (tucked.get(block) ?? []).find((t) => t.up === up && t.pieces.length === 1 &&
+          (t.pieces[0].index || (t.pieces[0].continues && !t.pieces[0].leads && !t.extra)) &&
           t.pieces[0].k === pieces[0].k && ink[0].bbox[0] - t.pieces[0].glyphs.at(-1).bbox[2] > -0.05 * em &&
           ink[0].bbox[0] - t.pieces[0].glyphs.at(-1).bbox[2] < 0.25 * em) : null;
-        const whole = index && baseRange(places, pieces[0].k);
+        const whole = index && (index.pieces[0].index ? baseRange(places, pieces[0].k) : scripted(pieces[0].k));
         if (whole && !own.some((span) => span.end > whole.place.index && span.start < (pieces[0].after?.index ?? value.length))) {
           Object.assign(index.pieces[0], { glyphs: [...index.pieces[0].glyphs, ...ink], base: whole, continues: false, index: false });
           index.extra = [...(index.extra ?? []), g];
