@@ -287,7 +287,7 @@ function structure(els, bars, radicals, size) {
     const value = math(inner, inside, nested);
     if (value == null) return null;
     // Its own overbar starts after the hook; a fraction's bar over a root in a denominator starts before it.
-    rules = rules.filter((bar) => bar !== radical.bar && !(Math.abs(bar.y - radical.top) <= 1.5 && bar.x0 >= radical.start - 1.5 && bar.x1 <= radical.end + 1.5));
+    rules = rules.filter((bar) => bar !== radical.bar && !inside.includes(bar) && !(Math.abs(bar.y - radical.top) <= 1.5 && bar.x0 >= radical.start - 1.5 && bar.x1 <= radical.end + 1.5));
     if (radical.sign) rest = rest.filter((el) => el !== radical.sign);
     // A small figure in the crook of the sign is the root's index (∛).
     const minor = rest.filter((el) => !el.atom && el !== radical.sign && el.size < 0.8 * dominant(inner) &&

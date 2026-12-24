@@ -10175,3 +10175,29 @@ Only explicit human review approves a snapshot.
   braces sound in all; 20 cells changed on five schemes, the 9231 p9 and
   0625 p16 cells compared with the rendered page and agree. The 18 schemes
   used earlier: no cell changed, old fields unchanged.
+
+### Mark scheme root over a fraction stored without its root (scheme_notation 9)
+
+- **Status:** tenth step, awaiting review (branch `night-scheme1`). Rendered
+  and compared by Claude on 2026-12-24.
+- **Category and first failing stage:** mark schemes; notation
+  (`scheme-notation.js` `banded`, `scheme-blocks.js`). The radical is a
+  filled outline with its overbar traced apart; `drawnRadical` did not know
+  the shape and the band was read without it. Since `radicals.js` reads that
+  outline (glyphs 28) the sign arrives as a "√" glyph and its path is gone.
+- **Example found (PDF pages 1-based):** 0580 s20 Paper 41 scheme 9(b)
+  guidance, p7: "M3 for √( (165⁄360 [×π] × 8²) ⁄ 4[×π] )" stored since
+  scheme_notation 3 as the fraction alone, without the root: wrong maths.
+- **Fix:** a "√" glyph of the drawn outline is a radical: over a fraction by
+  the box it carries (`radicand`), before a plain radicand by the glyphs
+  marked under it, unless a drawn radical already stands there. Bars inside a
+  root are the root's. A band that holds slanted or curved ink which is no
+  recognised radical, and which lies within the band, is not read (it stays
+  plain rows); ink reaching well beyond the band is a sketch beside labels.
+- **Verification:** the cell compared with the rendered page and agrees;
+  with the earlier `radicals.js` put back the cell stays plain rows (the
+  guard), not a fraction without its root. 18 + 14 schemes rc 0, digits and
+  braces sound in all cells with LaTeX; one other cell changed, from main's
+  spacing (9709 m19 Paper 52 7(ii): "Put v = 0 and t = 4" now plain text).
+- **Known limit:** rows left plain never show a drawn radical; that is the
+  older reading and is unchanged.

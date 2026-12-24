@@ -1408,7 +1408,11 @@ export const components = Object.freeze({
   // script before a symbol belongs to it and not to the sign before
   // ("+ ⁸C₁", a nuclide's numbers, a root's index after "="); capitals that
   // are not a scheme word are not prose ("SO₃²⁻").
-  scheme_notation: { version: 8, dependencies: ["scheme_layout", "written_notation"] },
+  // 9: a filled radical arrives as a "√" glyph (radicals.js) with the box
+  // its overbar covers, or with its radicand's glyphs marked: it is a root
+  // here too (a root over a fraction had been stored without its root); a
+  // band holding slanted or curved ink that is no radical is not read.
+  scheme_notation: { version: 9, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).

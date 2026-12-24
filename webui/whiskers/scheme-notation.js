@@ -50,7 +50,7 @@ export function readingEvidence({ pageText, paths = [] }) {
     spans: line.spans.map((span) => ({ ...span, bbox: box(span.bbox), ...(span.origin ? { origin: point(span.origin) } : {}) })),
   }]));
   const raw = Object.fromEntries(Object.entries(pageText.raw ?? {}).map(([id, glyphs]) =>
-    [id, glyphs.map((glyph) => ({ ...glyph, bbox: box(glyph.bbox), origin: point(glyph.origin) }))]));
+    [id, glyphs.map((glyph) => ({ ...glyph, bbox: box(glyph.bbox), origin: point(glyph.origin), ...(glyph.radicand ? { radicand: box(glyph.radicand) } : {}) }))]));
   const turned = paths.map((path) => {
     const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0];
     return {
@@ -762,7 +762,8 @@ export function schemeCellRuns(evidence) {
         for (const glyph of list) {
           if (!glyph.c.trim()) { gap = true; continue; }
           glyphs.push({ c: glyph.c, x0: glyph.bbox[0], x1: glyph.bbox[2], base: glyph.origin[1], size: glyph.size, italic: isItalic(glyph),
-            bold: /bold/i.test(glyph.font ?? ""), extra: /MT ?Extra/i.test(glyph.font ?? ""), box: glyph.bbox, gap, item });
+            bold: /bold/i.test(glyph.font ?? ""), extra: /MT ?Extra/i.test(glyph.font ?? ""), box: glyph.bbox, gap, item,
+            ...(glyph.font === "drawn outline" ? { sign: glyph.radicand ?? true } : {}), ...(glyph.radical ? { under: true } : {}) });
           gap = false;
         }
       }
@@ -773,6 +774,16 @@ export function schemeCellRuns(evidence) {
         rules.push({ x0: bar[0], x1: bar[2], y: (bar[1] + bar[3]) / 2 });
       }
       const roots = radicalsOf(index).filter((radical) => inside(radical.left, radical.top, radical.end, radical.bottom));
+      // A filled radical arrives as a "√" glyph (radicals.js) and its path is
+      // gone: over a fraction it carries the box its overbar covers, before
+      // a plain radicand the glyphs under it are marked.
+      for (const [at, glyph] of glyphs.entries()) {
+        if (!glyph.sign || glyph.c !== "√" || roots.some((radical) => (glyph.x0 + glyph.x1) / 2 > radical.left - 1 && (glyph.x0 + glyph.x1) / 2 < radical.start + 2 && radical.top < glyph.base && radical.bottom > glyph.base - glyph.size)) continue;
+        if (glyph.sign !== true) { roots.push({ left: glyph.box[0], start: glyph.sign[0], end: glyph.sign[2], top: glyph.sign[1], bottom: glyph.sign[3] }); continue; }
+        let last = at;
+        while (glyphs[last + 1]?.under && glyphs[last + 1].item.line === glyph.item.line) last += 1;
+        if (last > at) roots.push({ left: glyph.box[0], start: glyph.box[2], end: Math.max(...glyphs.slice(at + 1, last + 1).map((other) => other.x1)), top: glyph.box[1], bottom: glyph.box[3] });
+      }
       // Upright strokes drawn in pairs inside the cell (a determinant's or a modulus's).
       const upright = pageAt(index).paths.map((path) => path.visibleBox ?? path.bbox)
         .filter((box) => box && box[2] - box[0] <= 1.5 && box[3] - box[1] > 1.2 * main && box[0] >= cell[0] - 6 && box[2] <= cell[2] + 6 && box[1] >= cell[1] - 2 && box[3] <= cell[3] + 2);
@@ -803,8 +814,27 @@ export function schemeCellRuns(evidence) {
         const runs = compose(list, displays, [], null, true) ?? compose(list, displays, [], null, false);
         return !runs || runs.every((run) => run.latex == null && !/[\u00b2\u00b3\u00b9\u2070-\u209f]/.test(run.text));
       };
+      // Slanted or curved ink that is no radical (a sign the reader does not
+      // know, a sketch): a band it stands in is not read, or it would be lost.
+      const slanted = (path) => {
+        let last = null;
+        return (path.segments ?? []).some(([op, ...v]) => {
+          const from = last;
+          last = v.length >= 2 ? v.slice(-2) : last;
+          return op === "C" || op === "Q" || (op === "L" && from && Math.abs(v[0] - from[0]) > 0.5 && Math.abs(v[1] - from[1]) > 0.5);
+        });
+      };
+      const stray = pageAt(index).paths.filter(slanted).map((path) => path.visibleBox ?? path.bbox)
+        .filter((box) => box && box[3] - box[1] > 0.9 * main && inside(...box) &&
+          !roots.some((radical) => box[0] >= radical.left - 3 && box[2] <= radical.end + 3 && box[1] >= radical.top - 3 && box[3] <= radical.bottom + 3) &&
+          !upright.includes(box));
+      const marked = (strip) => {
+        const inked = strip.els.filter((el) => !el.stem), x0 = Math.min(...inked.map((el) => el.x0)), x1 = Math.max(...inked.map((el) => el.x1));
+        // (Ink reaching well beyond the band is a sketch beside its labels.)
+        return stray.some((box) => box[2] > x0 && box[0] < x1 && box[1] > strip.top - 0.5 * main && box[3] < strip.bottom + 0.5 * main);
+      };
       const read = strips.map((strip, at) => {
-        if (strip.els.some((el) => el.closed)) return null;
+        if (strip.els.some((el) => el.closed) || marked(strip)) return null;
         const scripted = !strip.structural && flat(strip, at), pieces = strip.structural || scripted ? readBand(strip, sizeOf(strip)) : null;
         if (scripted && pieces?.some((piece) => piece.latex != null && /[\^_]\{[^{}]*\\text/.test(piece.latex))) return null;
         return pieces && !pieces.some((piece) => piece.latex != null && (!piece.latex || !sound(piece.latex))) ? pieces.filter((piece) => piece.latex != null || piece.text) : null;
