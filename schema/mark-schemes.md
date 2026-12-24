@@ -67,7 +67,7 @@ allocations are never summed. Document `levels[]` hold `heading`, `scope`
 bands (`level`, `min`, `max`, `descriptor`, `regions`); tables continued onto
 the next page are joined. Levels-only documents use variant `level_descriptors`.
 
-### Cell runs (`scheme_notation` 12)
+### Cell runs (`scheme_notation` 13)
 
 Each point also carries `answer_runs` and `guidance_runs`: the whole cell in
 reading order as runs, `{"text": …}` and `{"latex": …}` pieces in the shape of
@@ -89,6 +89,18 @@ and the other bands of the cell are unaffected.
 Since `scheme_notation` 4 a band of plain rows is read the same way when it
 prints small raised or lowered figures and the row reading returns none of
 them (it would store "A = 106" for 10⁶).
+
+Since `scheme_notation` 13 signs drawn as small pictures are read. The MuPDF
+adapter gives the ink of each small image mask as `ink` on the image evidence
+(page-space boxes of its parts, each with twelve columns' top and bottom as
+fractions); the PDF.js adapter gives none. By shape (awaiting the owner's
+confirmation): a thin shaft with a head at its right end over letters is
+`\overrightarrow{…}`; a round dot over a letter is `\dot{…}`, at mid-height
+`\cdot`, on the line a stop, three in a row `\cdots` or `\ldots`; a wedge
+closing to a third of its height is `\geqslant` or `\leqslant`; a thin wave is
+`\sim`. A cell whose runs would still hide drawn ink ends with a text run
+` [not read here: a root sign, two arrows over letters, a small drawn mark]`
+(counts in words), so a plain row never passes for the whole cell.
 
 `scheme-notation.js` `readingEvidence` turns one page's lines, spans, raw
 glyphs and paths into the reading frame (most scheme pages are landscape

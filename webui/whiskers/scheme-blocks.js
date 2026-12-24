@@ -23,7 +23,7 @@ const symbols = {
   "×": "\\times ", "÷": "\\div ", "−": "-", "–": "-", "—": "-", "‒": "-", "±": "\\pm ", "∓": "\\mp ", "≤": "\\le ", "≥": "\\ge ",
   "⩽": "\\leqslant ", "⩾": "\\geqslant ", "≠": "\\neq ", "≈": "\\approx ", "≡": "\\equiv ", "→": "\\rightarrow ",
   "⇒": "\\Rightarrow ", "⇔": "\\Leftrightarrow ", "∞": "\\infty ", "°": "^{\\circ}", "′": "'", "∠": "\\angle ",
-  "∑": "\\sum ", "∫": "\\int ", "√": "\\surd ", "∂": "\\partial ", "…": "\\ldots ", "·": "\\cdot ", "⋅": "\\cdot ",
+  "∑": "\\sum ", "∫": "\\int ", "√": "\\surd ", "∂": "\\partial ", "…": "\\ldots ", "⋯": "\\cdots ", "·": "\\cdot ", "⋅": "\\cdot ",
   "∝": "\\propto ", "∈": "\\in ", "∪": "\\cup ", "∩": "\\cap ", "%": "\\%", "{": "\\{", "}": "\\}", "∆": "\\Delta ",
   "’": "'", "‘": "`", "∼": "\\sim ", "~": "\\sim ", "⟨": "\\langle ", "⟩": "\\rangle ", "〈": "\\langle ", "〉": "\\rangle ",
   "µ": "\\mu ", "½": "\\tfrac{1}{2}", "¼": "\\tfrac{1}{4}", "¾": "\\tfrac{3}{4}", "⅓": "\\tfrac{1}{3}", "⅔": "\\tfrac{2}{3}",
@@ -74,8 +74,8 @@ export function elements(glyphs) {
       ...glyph,
       ...(tall ? { big: true } : {}),
       // (A piece of a vector's arrow is drawn about its own line, close over the letters.)
-      top: piece ? glyph.box[1] : shaft ? glyph.base - 0.15 * glyph.size : glyph.base - (tall ? 0.95 : 0.7) * glyph.size,
-      bottom: piece ? glyph.box[3] : shaft ? glyph.base + 0.3 * glyph.size : glyph.base + (tall ? 0.3 : 0.15) * glyph.size,
+      top: piece || glyph.arrow ? glyph.box[1] : shaft ? glyph.base - 0.15 * glyph.size : glyph.base - (tall ? 0.95 : 0.7) * glyph.size,
+      bottom: glyph.arrow ? glyph.box[3] + 0.3 * glyph.size : piece ? glyph.box[3] : shaft ? glyph.base + 0.3 * glyph.size : glyph.base + (tall ? 0.3 : 0.15) * glyph.size,
     };
   });
 }
@@ -102,7 +102,7 @@ export function bands(els, bars, radicals, size) {
     });
     return {
       top: band.top, bottom: band.bottom, els: own, bars: rules, radicals: roots,
-      structural: fraction || roots.length > 0 || own.some((el) => el.stem || pieceChars.includes(el.c) || /^[∑∫∏⌠⌡\uf075]$/u.test(el.c)),
+      structural: fraction || roots.length > 0 || own.some((el) => el.stem || el.arrow || pieceChars.includes(el.c) || /^[∑∫∏⌠⌡\uf075]$/u.test(el.c)),
     };
   });
 }
@@ -160,18 +160,20 @@ function structure(els, bars, radicals, size) {
   }
   // An arrow set in pieces of the equation editor's own font over letters is
   // a vector's (OP with an arrow over it).
-  const shafts = rest.filter((el) => !el.atom && ((el.extra && /^[\uf000-\uf0ff\ufffd]$/u.test(el.c)) || /^[\uf075\uf072]$/u.test(el.c))).sort((a, b) => a.x0 - b.x0), arrows = [];
+  const shafts = rest.filter((el) => !el.atom && !el.arrow && ((el.extra && /^[\uf000-\uf0ff\ufffd]$/u.test(el.c)) || /^[\uf075\uf072]$/u.test(el.c))).sort((a, b) => a.x0 - b.x0), arrows = [];
   for (const el of shafts) {
     const run = arrows.at(-1);
     if (run && Math.abs(run[0].base - el.base) < 0.5 && el.x0 - run.at(-1).x1 < 1) run.push(el);
     else arrows.push([el]);
   }
   const crowned = [];
+  // (An arrow drawn as a picture is one piece, known by its shape.)
+  for (const el of rest) if (el.arrow) arrows.push([el]);
   for (const run of arrows) {
-    if (run.length < 2) continue;
+    if (run.length < 2 && !run[0].arrow) continue;
     // (Where the font is not the document's own, only its arrow as that font spells it: shafts and a head.)
-    if (!run.every((el) => el.extra) && !/^\uf075+\uf072?$/u.test(run.map((el) => el.c).join(""))) continue;
-    const under = rest.filter((el) => !el.atom && !el.extra && !run.includes(el) && /^\p{L}$/u.test(el.c) && middle(el) > run[0].x0 - 0.3 * size && middle(el) < run.at(-1).x1 + 0.3 * size &&
+    if (!run[0].arrow && !run.every((el) => el.extra) && !/^\uf075+\uf072?$/u.test(run.map((el) => el.c).join(""))) continue;
+    const under = rest.filter((el) => !el.atom && !el.extra && !el.arrow && !run.includes(el) && /^\p{L}$/u.test(el.c) && middle(el) > run[0].x0 - 0.3 * size && middle(el) < run.at(-1).x1 + 0.3 * size &&
       el.base - run[0].base > 0.4 * size && el.base - run[0].base < 1.3 * size);
     // (The letters under it are set alike: a word after them is not under the arrow.)
     under.sort((p, q) => p.x0 - q.x0);
@@ -194,7 +196,7 @@ function structure(els, bars, radicals, size) {
   for (const { inner, value } of fenced) atomOf(inner, value);
   for (const { under, run } of crowned) {
     const sorted = [...under].sort((a, b) => a.x0 - b.x0), name = sorted.map((el) => (el.bold ? "\\mathbf{" + el.c + "}" : el.c)).join("");
-    atomOf(under, { latex: "\\overrightarrow{" + name + "}", size: sorted[0].size, base: sorted[0].base, around: run, count: under.length + run.length });
+    atomOf(under, { latex: "\\overrightarrow{" + name + "}", size: sorted[0].size, base: sorted[0].base, around: run, count: under.length + run.reduce((n, el) => n + (el.count ?? 1), 0) });
     rest.at(-1).top = Math.min(...sorted.map((el) => el.top));
   }
   // Tall brackets set in pieces: columns, paired left to right, innermost first.
@@ -409,7 +411,7 @@ function line(els) {
   for (const el of [...els].sort((a, b) => a.x0 - b.x0)) {
     if (limits.has(el)) continue;
     // (An integral sign standing raised on the line is in a power: e^{−∫…}.)
-    const big = el.tall || (el.big && !(el.size < 1.3 * size && base != null && pending && el.base < base - 0.25 * size)) || (!el.atom && /^[()[\]{}|+−–=×÷±]$/u.test(el.c) && el.size > 1.15 * size);
+    const big = el.tall || el.drawn || (el.big && !(el.size < 1.3 * size && base != null && pending && el.base < base - 0.25 * size)) || (!el.atom && /^[()[\]{}|+−–=×÷±]$/u.test(el.c) && el.size > 1.15 * size);
     const shift = big || base == null || el.base == null ? 0 : (el.base - base) / size;
     // A fraction is on the line when its bar is on the line's axis, whatever its size.
     const lift = el.axis != null && base != null ? (el.axis - (base - 0.26 * size)) / size : null;
@@ -506,6 +508,7 @@ function render(nodes, size) {
       if (body == null) return null;
       if (el.bold && /^\p{L}$/u.test(el.c) && !/[\u0370-\u03ff]/u.test(el.c)) body = "\\mathbf{" + el.c + "}";
       if (el.over) body = "\\bar{" + body + "}";
+      if (el.dotted) body = (el.dotted > 1 ? "\\ddot{" : "\\dot{") + body + "}";
       if (el.hat) body = "\\hat{" + body + "}";
       count += el.count ?? 1;
       if (sum) {
@@ -569,7 +572,7 @@ export function readBand(band, size) {
     last.up = []; last.down = [];
   }
   const runs = letterRuns(nodes, size), prose = new Set();
-  const reason = (node) => !node.el || node.el.atom || node.up.length || node.down.length || node.el.limits || node.el.over || reasons.test(node.el.c) ||
+  const reason = (node) => !node.el || node.el.atom || node.up.length || node.down.length || node.el.limits || node.el.over || node.el.dotted || reasons.test(node.el.c) ||
     (/^\p{L}$/u.test(node.el.c) && (node.el.italic || /[\u0370-\u03ff]/u.test(node.el.c)));
   const operand = (node) => !node.el || node.el.atom || /[\p{L}\p{N}]/u.test(node.el.c);
   // A mark's code in bold ("M1 for") is the sentence's.

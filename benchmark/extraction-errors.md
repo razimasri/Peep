@@ -10292,3 +10292,24 @@ Only explicit human review approves a snapshot.
   changed, and quantities with units lost their reading (`\pu{…}`).
 - **Verification:** 47 schemes rc 0; digits and braces sound; 34 cells
   changed, read from the diff against their plain rows (not rendered).
+
+### Mark scheme signs drawn as pictures lost without a trace: vector arrows, dots, ⩽ ⩾, tilde (scheme_notation 13)
+
+- **Category:** scheme notation; evidence (image masks).
+- **Seen:** 9709_w22_ms_31 11(a)–(c), 9231_w22_ms_13 4(c), 0606_w25_ms_11 12
+  (arrows over AB as image masks: stored "AB" bare); 9231_s25_ms_21 4(a)
+  ("+ … +" stored "++"); 9231_w22_ms_21 3 (ẋ, ẏ stored x, y) and 6(a)
+  (vector ~ vector stored with nothing between); 9231_w24_ms_12 6(b) and
+  9709_w23_ms_13 8(a) (⩾, ⩽ stored as nothing: "n0").
+- **Cause:** Equation-editor output paints these signs as one-bit image masks;
+  page text holds nothing for them, and the image evidence gave only a box.
+- **Fix:** `mupdf-evidence.js` `maskInk` reads a small mask's ink (parts and a
+  column profile) into `ink`; `kernel.js` passes images to the scheme reader;
+  `scheme-notation.js` names an arrow, dots, ⩽/⩾ and ∼ by shape and place
+  (awaiting the owner's confirmation) and gives them to the band reader as
+  elements; `noted` ends a cell's runs with " [not read here: …]" when drawn
+  roots, arrows or other pictures outnumber what the runs show.
+- **Verification:** 47 schemes rc 0; digits and braces sound; rendered and
+  agreeing: 9231_w22_ms_21 p6, p7, p10; 9231_w24_ms_12 p11. Arrow cells
+  compared with the pages rendered for scheme_notation 11. Cells still
+  carrying the note hold roots on plain rows.

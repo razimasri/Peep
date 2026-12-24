@@ -1060,6 +1060,7 @@ function observe(list, evidence, fontNames = new Map()) {
               bbox: transformBox([0, 0, 1, 1], matrix),
               visibleBox: clipped(transformBox([0, 0, 1, 1], matrix), clip()),
               kind: name,
+              ...maskInk(name, image, width, height, matrix),
             });
           } else if (
             name === "fillText" ||
@@ -1131,6 +1132,49 @@ function observe(list, evidence, fontNames = new Map()) {
 }
 
 // glyphAssignments: confirmed human readings of glyphs, by assignment key.
+// A small image mask is a sign drawn as a picture (a vector's arrow set by an
+// equation editor whose font was not embedded). Each sign's ink is given as a
+// box in page space with twelve column profiles across it (top and bottom of the ink
+// in each, as fractions of the box's height; null where a column is blank),
+// enough to tell an arrow from a bar or a hat. Larger pictures carry none.
+function maskInk(kind, image, width, height, matrix) {
+  if (kind === "fillImage" || width * height > 400000) return {};
+  const [a, b, c, d, e, f] = matrix;
+  if (b || c || Math.abs(a) > 150 || Math.abs(d) > 40) return {};
+  let pixmap;
+  try { pixmap = image.toPixmap(); } catch { return {}; }
+  try {
+    const pixels = pixmap.getPixels(), stride = pixmap.getStride(), step = Math.round(stride / width);
+    if (step < 1 || pixmap.getWidth() !== width || pixmap.getHeight() !== height) return {};
+    const inked = (x, y) => pixels[y * stride + x * step + step - 1] > 127;
+    // Signs set side by side in one picture are apart by blank columns.
+    const filled = [];
+    for (let x = 0; x < width; x++) { let any = false; for (let y = 0; y < height && !any; y++) any = inked(x, y); filled.push(any); }
+    const spans = [];
+    for (let x = 0; x < width; x++) {
+      if (!filled[x]) continue;
+      const last = spans.at(-1);
+      if (last && x - last[1] <= 3) last[1] = x; else spans.push([x, x]);
+    }
+    if (!spans.length || spans.length > 6) return {};
+    const px = (x, y) => [a * (x / width) + e, d * (y / height) + f];
+    const ink = spans.map(([x0, x1]) => {
+      let y0 = height, y1 = -1;
+      for (let y = 0; y < height; y++) for (let x = x0; x <= x1; x++) if (inked(x, y)) { if (y < y0) y0 = y; if (y > y1) y1 = y; break; }
+      const columns = [];
+      for (let k = 0; k < 12; k++) {
+        const from = x0 + Math.floor(((x1 - x0 + 1) * k) / 12), to = Math.max(from + 1, x0 + Math.floor(((x1 - x0 + 1) * (k + 1)) / 12));
+        let top = null, bottom = null;
+        for (let y = y0; y <= y1; y++) for (let x = from; x < to && x <= x1; x++) if (inked(x, y)) { if (top === null) top = y; bottom = y; break; }
+        columns.push(top === null ? null : [(top - y0) / (y1 - y0 + 1), (bottom + 1 - y0) / (y1 - y0 + 1)]);
+      }
+      const [left, top] = px(x0, y0), [right, bottom] = px(x1 + 1, y1 + 1);
+      return { box: [Math.min(left, right), Math.min(top, bottom), Math.max(left, right), Math.max(top, bottom)], columns };
+    });
+    return { ink };
+  } finally { pixmap.destroy?.(); }
+}
+
 export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
   const pdf = mupdf.Document.openDocument(data, "application/pdf"),
     pages = new Map(),

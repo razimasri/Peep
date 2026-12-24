@@ -35,9 +35,11 @@ import { elements, bands, readBand, drawnRadical, drawnRules } from "./scheme-bl
 // are kept; boxes, origins, line directions and path matrices are turned.
 // Path segments stay in their own space: the matrix carries the turn. Clip
 // descriptions are left as they are. An upright page is returned as given.
-export function readingEvidence({ pageText, paths = [] }) {
+export function readingEvidence({ pageText, paths = [], images = [] }) {
   const frame = readingFrame(pageText), { rotation, point, box } = frame;
-  if (!rotation) return { ...frame, lines: pageText.lines, raw: pageText.raw ?? {}, paths };
+  // Signs drawn as small pictures (the adapter's `ink`), in reading coordinates.
+  const inks = images.flatMap((image) => image.ink ?? []).map((ink) => ({ ...ink, box: rotation ? box(ink.box) : ink.box, turned: Boolean(rotation) }));
+  if (!rotation) return { ...frame, lines: pageText.lines, raw: pageText.raw ?? {}, paths, inks };
   const [ox, oy] = point([0, 0]);
   const vector = ([x, y]) => {
     const [px, py] = point([x, y]);
@@ -60,7 +62,7 @@ export function readingEvidence({ pageText, paths = [] }) {
       ...(path.visibleBox ? { visibleBox: box(path.visibleBox) } : {}),
     };
   });
-  return { ...frame, lines, raw, paths: turned };
+  return { ...frame, lines, raw, paths: turned, inks };
 }
 
 const bare = (value) => value.replace(/\s+/g, "");
@@ -741,8 +743,53 @@ export function schemeCellRuns(evidence) {
   // The cell by its bands (scheme-blocks.js): a band of built maths is read
   // from its glyphs, every other band keeps the reading of its rows. Null
   // when no band was read that way.
+  const arrowed = (ink) => {
+    const heights = ink.columns.map((column) => (column ? column[1] - column[0] : 0)), shaft = heights.slice(0, 8);
+    return !ink.turned && ink.box[2] - ink.box[0] > 3 * (ink.box[3] - ink.box[1]) && shaft.every((height) => height > 0 && height <= 0.45) &&
+      Math.max(heights[10], heights[11]) >= 0.8;
+  };
+  // A relation sign drawn as a picture, known by its shape (awaiting the
+  // owner's confirmation): a wedge closing to a third of its height at one
+  // end is the slanted "at least" or "at most"; a thin wave, risen at the
+  // left and sunk at the right, is the tilde.
+  const drawnSign = (ink) => {
+    if (ink.turned || ink.columns.some((column) => !column)) return null;
+    const wide = ink.box[2] - ink.box[0], high = ink.box[3] - ink.box[1], heights = ink.columns.map(([top, bottom]) => bottom - top);
+    if (wide > 0.6 * high && wide < 1.1 * high && high > 5) {
+      const even = (list) => list.every((height, at) => !at || height <= list[at - 1] + 0.02) && list[0] >= 0.95 && list.at(-1) > 0.25 && list.at(-1) < 0.45 &&
+        ink.columns.every(([top, bottom]) => Math.abs(top + bottom - 1) < 0.08);
+      if (even(heights)) return "\u2a7e";
+      if (even([...heights].reverse())) return "\u2a7d";
+    }
+    if (wide > 3.5 * high && wide < 6 * high && wide > 3 && heights.reduce((sum, height) => sum + height, 0) <= 0.75 * heights.length &&
+        Math.max(...ink.columns.slice(2, 5).map((column) => column[1])) <= 0.65 && Math.min(...ink.columns.slice(7, 10).map((column) => column[0])) >= 0.35) return "\u223c";
+    return null;
+  };
+  // Drawn signs of a cell that its runs do not show: a plain row never shows
+  // a drawn root, arrow or other small picture, and silence would pass the
+  // row off as complete. The runs then end with a note in words.
+  // (The pictures the band reader gave a place in the cell it last read.)
+  let taken = { arrows: 0, others: 0 };
+  function noted(items, runs) {
+    if (!runs?.length) return runs;
+    let roots = 0, arrows = 0, others = 0;
+    for (const index of new Set(items.map((item) => item.page))) {
+      const cell = union(items.filter((item) => item.page === index).map((item) => item.box)),
+        inside = (x0, y0, x1, y1) => x0 >= cell[0] - 8 && x1 <= cell[2] + 8 && y0 >= cell[1] - 2 && y1 <= cell[3] + 2;
+      roots += radicalsOf(index).filter((radical) => inside(radical.left, radical.top, radical.end, radical.bottom)).length;
+      for (const ink of (pageAt(index).inks ?? []).filter((value) => inside(value.box[0], value.box[1], value.box[2] - 2 * mainSize(items), value.box[3]))) { if (arrowed(ink)) arrows += 1; else others += 1; }
+    }
+    if (!roots && !arrows && !others) return runs;
+    const shown = (pattern) => runs.reduce((n, run) => n + ((run.latex ?? run.text).match(pattern)?.length ?? 0), 0);
+    const missing = [
+      [roots - shown(/\\sqrt|\\surd|[\u221a\u221b\u221c]/g), "root sign"], [arrows - taken.arrows, "arrow over letters"],
+      [others - taken.others, "small drawn mark"],
+    ].filter(([count]) => count > 0);
+    if (!missing.length) return runs;
+    return [...runs, { text: " [not read here: " + missing.map(([count, name]) => (["a", "two", "three"][count - 1] ?? "several") + " " + name + (count > 1 ? "s" : "")).join(", ") + "]" }];
+  }
   function banded(items, displays) {
-    const main = mainSize(items), out = [];
+    const main = mainSize(items), out = [], used = { arrows: 0, others: 0 };
     let gained = false;
     for (const index of [...new Set(items.map((item) => item.page))].sort((a, b) => a - b)) {
       const own = items.filter((item) => item.page === index), glyphs = [];
@@ -809,9 +856,42 @@ export function schemeCellRuns(evidence) {
         upright.some((other) => other !== box && Math.abs(other[1] - box[1]) < 1 && Math.abs(other[3] - box[3]) < 1 && Math.abs(other[0] - box[0]) > 2 &&
           glyphs.some((glyph) => glyph.x0 > Math.min(box[0], other[0]) && glyph.x1 < Math.max(box[2], other[2]) && glyph.base > box[1] && glyph.base < box[3] + 2)))
         .map((box) => ({ c: "|", stem: true, count: 0, x0: box[0], x1: box[2], top: box[1], bottom: box[3], base: box[3], size: main }));
-      const strips = bands([...elements(glyphs), ...stems], rules, roots, main), seen = new Map();
+      // A vector's arrow drawn as a picture, known by its shape: a thin shaft
+      // with a head at its right end (awaiting the owner's confirmation).
+      // Any other small picture in the cell is drawn ink this reader cannot name.
+      // (A row's closing dots stand a little beyond its last letter.)
+      const pictures = (pageAt(index).inks ?? []).filter((ink) => inside(ink.box[0], ink.box[1], ink.box[2] - 2 * main, ink.box[3]));
+      const drawnArrows = pictures.filter(arrowed)
+        .map((ink) => ({ c: "\u2192", arrow: true, count: 0, x0: ink.box[0], x1: ink.box[2], base: ink.box[3], size: main, box: ink.box }));
+      // A dot drawn as a picture, by its place against the print beside it: over a letter it is the letter's
+      // (a rate, ẋ); at mid-height a product's, on the line a stop; three in a row are an ellipsis
+      // (awaiting the owner's confirmation).
+      const dots = [];
+      for (const ink of pictures.filter((value) => !arrowed(value) && !value.turned)) {
+        const [x0, y0, x1, y1] = ink.box, wide = x1 - x0, high = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        const sign = drawnSign(ink);
+        if (!sign && (wide > 0.35 * main || high > 0.35 * main || wide > 1.6 * high || high > 1.6 * wide)) continue;
+        const beside = glyphs.filter((glyph) => !glyph.closed && glyph.size >= 0.8 * main && cy > glyph.base - (sign ? 0.6 : 1.1) * glyph.size && cy < glyph.base + (sign ? -0.05 : 0.3) * glyph.size)
+          .sort((p, q) => Math.max(p.x0 - cx, cx - p.x1, 0) - Math.max(q.x0 - cx, cx - q.x1, 0))[0];
+        if (!beside || Math.max(beside.x0 - cx, cx - beside.x1, 0) > 1.5 * main) continue;
+        const rise = (beside.base - cy) / beside.size;
+        if (sign) { if (rise > 0.05 && rise < 0.6) dots.push({ ink, c: sign, whole: true, x0, x1, base: beside.base, size: beside.size }); continue; }
+        if (rise > 0.5 && cx > beside.x0 - 0.1 * beside.size && cx < beside.x1 + 0.25 * beside.size && /^\p{L}$/u.test(beside.c)) { beside.dotted = (beside.dotted ?? 0) + 1; dots.push({ ink, mark: true }); }
+        else if (rise <= 0.5) dots.push({ ink, c: rise < 0.12 ? "." : "\u22c5", x0, x1, base: beside.base, size: beside.size });
+      }
+      const drawnDots = [];
+      for (const dot of dots.filter((value) => !value.mark).sort((p, q) => p.x0 - q.x0)) {
+        const last = drawnDots.at(-1);
+        if (last && !dot.whole && last.like === dot.c && dot.x0 - last.x1 < 0.6 * main && last.n < 3) { last.x1 = dot.x1; last.n += 1; last.c = last.n === 3 ? (dot.c === "." ? "\u2026" : "\u22ef") : last.c; }
+        else drawnDots.push({ c: dot.c, like: dot.c, n: 1, drawn: true, count: 0, x0: dot.x0, x1: dot.x1, base: dot.base, size: dot.size, box: dot.ink.box });
+      }
+      // (Two dots in a row are no sign this reader knows: they stay unread.)
+      const dotted = drawnDots.filter((dot) => dot.n !== 2);
+      // (Where the arrows are drawn, the shafts spelt in the text are the same arrows: the pictures are in place.)
+      const printed = drawnArrows.length ? glyphs.filter((glyph) => !/^[\uf075\uf072]$/u.test(glyph.c)) : glyphs;
+      const strips = bands([...elements([...printed, ...drawnArrows, ...dotted]), ...stems], rules, roots, main), seen = new Map();
       for (const [at, strip] of strips.entries()) for (const el of strip.els) {
-        if (el.stem) continue;
+        if (el.stem || el.arrow || el.drawn) continue;
         if (seen.has(el.item) && seen.get(el.item) !== at) return null;
         seen.set(el.item, at);
       }
@@ -827,6 +907,8 @@ export function schemeCellRuns(evidence) {
       };
       const flat = (strip, at) => {
         const list = own.filter((item) => seen.get(item) === at);
+        // (A row with a drawn dot: only here does the dot have a place.)
+        if (strip.els.some((el) => el.dotted || el.drawn)) return true;
         // A piece of a line set inside another piece of it (a comma between two letters of one span): the row
         // reading puts it after that piece; here every glyph is in its place.
         const inset = list.some((item) => list.some((other) => other !== item && item.box[0] > other.box[0] + 1 && item.box[2] < other.box[2] - 1 && Math.abs(baselineOf(item) - baselineOf(other)) < 2));
@@ -893,11 +975,13 @@ export function schemeCellRuns(evidence) {
         if (!read[at]) { chunk.push(at); continue; }
         if (!flush()) return null;
         out.push(read[at]);
+        for (const el of strips[at].els) { if (el.arrow) used.arrows += 1; else if (el.drawn) used.others += el.n; else if (el.dotted) used.others += el.dotted; }
         gained = true;
       }
       if (!flush()) return null;
     }
     if (!gained) return null;
+    taken = used;
     const runs = [];
     out.forEach((line, index) => {
       for (const run of [...(index ? [{ text: "\n" }] : []), ...line]) {
@@ -935,7 +1019,8 @@ export function schemeCellRuns(evidence) {
       // Where brackets in pieces cannot be placed, what they hold stays plain.
       pieces = free.some((item) => /[\u239b-\u23ae\u2320\u2321]/.test(item.text));
     const read = (found, around) => compose(items, displays, found, around, true) ?? compose(items, displays, found, around, false);
-    return banded(items, displays) ?? (brackets?.columns.length ? read(fractions, brackets) : null) ??
-      (fractions?.length && !pieces ? read(fractions, null) : null) ?? read([], null);
+    taken = { arrows: 0, others: 0 };
+    return noted(items, banded(items, displays) ?? (brackets?.columns.length ? read(fractions, brackets) : null) ??
+      (fractions?.length && !pieces ? read(fractions, null) : null) ?? read([], null));
   };
 }

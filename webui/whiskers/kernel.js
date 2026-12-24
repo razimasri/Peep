@@ -166,7 +166,7 @@ export async function reconstructDocument(
       onProgress(number, document.pageCount);
       const page = await document.page(number);
       try {
-        evidence.push({ pageText: page.evidence.pageText, tables: page.tables(), paths: page.evidence.paths });
+        evidence.push({ pageText: page.evidence.pageText, tables: page.tables(), paths: page.evidence.paths, images: page.evidence.images });
         for (const issue of page.evidence.missing) missing.add(issue);
       } finally {
         document.release(number);

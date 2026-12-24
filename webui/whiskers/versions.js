@@ -1428,7 +1428,15 @@ export const components = Object.freeze({
   // holds two statements set apart (white wider than a product's between two
   // operands, "=" on each side), is read from its glyphs; a small opening
   // bracket on the line opens a subscript (E₍P₎).
-  scheme_notation: { version: 12, dependencies: ["scheme_layout", "written_notation"] },
+  // 13: signs drawn as small pictures. The MuPDF adapter gives each small
+  // image mask's ink as `ink` (boxes and a column profile; nothing else
+  // reads it, so it is counted here and question papers are unchanged). By
+  // shape, awaiting the owner's confirmation: an arrow over letters, a dot
+  // over a letter (ẋ), a product's dot, an ellipsis of three dots, the
+  // slanted ⩽ and ⩾, the tilde. A cell whose runs would hide a drawn root,
+  // arrow or other small picture ends with a note in words,
+  // " [not read here: a root sign, …]".
+  scheme_notation: { version: 13, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
