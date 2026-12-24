@@ -1104,7 +1104,14 @@ export const components = Object.freeze({
   // glyph (inline-math.js lineScripts: "$l$ max" is l_{\mathrm{max}}); a
   // script at the start of a line whose mark was cut from its end is placed
   // at the start (inline-math.js locateLineItems: "VL= 1.7").
-  written_notation: { version: 66, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 67 (written-math.js looseFragments, inlineRows,
+  // meanBars; 66 is main's): a short piece left inside a row's band is placed by its
+  // geometry, as a run of the row, a script on the glyph before it, the rest
+  // of a script, or a leading script; one with other small ink stacked over
+  // or under it stays as it was. A run led by × or ÷ after a number, or by a
+  // root sign, joins its row ("The 3" / "×3 matrix"); a radicand's rule is
+  // no mean bar.
+  written_notation: { version: 67, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

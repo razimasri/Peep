@@ -139,6 +139,8 @@ export function meanBars(raw = {}, paths = [], images = []) {
     const under = ink.filter((g) => middle(g) > x0 && middle(g) < x1 && g.origin[1] > y && g.origin[1] - y <= 1.4 * g.size);
     if (under.length !== 1) continue;
     const [g] = under, em = g.size, rise = (g.origin[1] - y) / em;
+    // (A letter under a radical's rule is its radicand: radicals.js.)
+    if (g.radical) continue;
     if (!/^\p{L}$/u.test(g.c) || !isItalic(g) || rise < 0.45 || rise > 1.05 || x1 - x0 < 0.3 * em || x1 - x0 > 1.1 * em ||
         x0 < g.bbox[0] - 0.25 * em || x1 > g.bbox[2] + 0.25 * em) continue;
     const above = (k, rule) => k.origin[1] <= (rule.box[1] + rule.box[3]) / 2 + 0.05 * em &&
@@ -1884,6 +1886,10 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
         // an² +" / "bn − 5.")
         : !chain.some((g, i) => maths(g) || g.members.some((m) => tucked.has(m)) || (i && cut(chain[i - 1], g)) ||
             (i && !chain[i - 1].bar && !g.bar && /[\p{L}\d)⁰¹²³⁴-⁹]\s*[+×÷=−]$/u.test(textOf(chain[i - 1])) && /^[\p{L}\d(]/u.test(textOf(g))) ||
+            // (… or opens with a multiplication sign after a number: "The 3" / "×3 matrix".)
+            (i && !chain[i - 1].bar && !g.bar && /\d$/.test(textOf(chain[i - 1])) && /^[×÷]\s*[\d(\p{L}]/u.test(textOf(g))) ||
+            // (… or with a root sign, which leads its radicand's line: "−1 +" / "√5i is a root".)
+            (i && !g.bar && /^[√∛∜]/.test(textOf(g))) ||
             (g.members.length > 1 && g.members.some((m) => maths({ members: [m] })))) || !(/[=+\-−–×÷<>≤≥⩽⩾()∪∩]/.test(whole) || proseRun(whole) || signs.length)) continue;
       // A group read out of order whose runs cannot be put in order stops it.
       if (chain.some((g, i) => g.members.length > 1 && !g.frac && !orders[i])) continue;
@@ -2042,6 +2048,204 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
     for (const edit of edits)
       if (edit.bar.key.every((bar) => placed.has(bar))) pendingBars.set(edit.block, [...(pendingBars.get(edit.block) ?? []), edit]);
     if (consumed.size) removeBlocks(part, blocks, [...consumed]);
+  }
+}
+// The last resort for a row of text (see the register, "A fragment inside
+// another line's band"): a short piece of maths that the rules above left a
+// block of its own, though it stands on the row of another block right
+// against its ink, is written where it stands. It is placed by geometry
+// alone: at the row's size on its baseline it is a run of the row; smaller
+// and raised or lowered it is a script of the glyph before it (digits and
+// signs in Unicode, letters as a span on their base), or, raised right
+// before a letter with a gap before itself, that letter's leading script
+// ({}^{n-1}C_{5}). Scripts side by side are one script. Nothing is guessed:
+// a piece that fits none of these stays a block. Stacked pieces (a
+// fraction's parts, a vector's entries) are the display rules'.
+export function looseFragments(page, lines, parts, raw) {
+  const pageInk = Object.values(raw).flat().filter((g) => g?.c?.trim());
+  // The page's text size: the one most of its ink is set in.
+  const sizes = new Map();
+  for (const g of pageInk) sizes.set(Math.round(g.size * 2) / 2, (sizes.get(Math.round(g.size * 2) / 2) ?? 0) + 1);
+  const body = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+  for (const part of parts) {
+    const blocks = part.blocks.get(page) ?? [], text = part.text_overrides, info = new Map();
+    for (const block of blocks) {
+      if (block.kind !== "text" || block.owner || !block.lines?.length || !block.box || !text.get(block)?.trim()) continue;
+      const stored = text.get(block), value = stored.trim(), places = inkPlaces(block, value, raw, true);
+      if (!places?.length || /(?:[.\u2026]\s*){5,}/.test(value)) continue;
+      const ink = places.map((place) => place.glyph), size = Math.max(...ink.map((g) => g.size)), levels = new Map();
+      for (const g of ink.filter((g) => g.size >= 0.85 * size)) levels.set(Math.round(g.origin[1] * 10), (levels.get(Math.round(g.origin[1] * 10)) ?? 0) + 1);
+      const baseline = [...levels].sort((a, b) => b[1] - a[1])[0][0] / 10, lead = Array.from(stored).length - Array.from(stored.trimStart()).length;
+      const own = (part.formulas.get(block) ?? []).map((span) => ({ ...span, start: span.start - lead, end: span.end - lead }));
+      const loose = ink.length <= 6 && own.every((span) => span.end - span.start === 1 && /^[A-Za-z]$/.test(span.latex)) && !/\p{L}{3}/u.test(value) && !/^\(?(?:[a-z]|[ivx]+)\)$|^\[\d+\]$/.test(value) &&
+        ink.every((g) => Math.abs(g.origin[1] - baseline) < 0.05 * size && g.size >= 0.85 * size);
+      info.set(block, { blocks: [block], chars: Array.from(value), places, size, baseline, own, loose, lead: stored.slice(0, stored.length - stored.trimStart().length), choice: block.choice, merged: false });
+    }
+    const boxOf = (item) => union(item.places.map((place) => place.glyph.bbox));
+    const side = (c) => (raised.includes(c) ? "^" : lowered.includes(c) ? "_" : "");
+    // Where a piece stands against a row: the row's glyphs right before and
+    // after it, none under or over it.
+    const against = (piece, row) => {
+      const em = row.size, [x0, , x1] = boxOf(piece), middle = (g) => (g.bbox[0] + g.bbox[2]) / 2;
+      const full = row.places.filter((place) => Math.abs(place.glyph.origin[1] - row.baseline) < 0.95 * em);
+      if (full.some((place) => middle(place.glyph) > x0 - 0.05 * em && middle(place.glyph) < x1 + 0.05 * em)) return null;
+      const left = full.filter((place) => middle(place.glyph) <= x0).sort((a, b) => b.glyph.bbox[2] - a.glyph.bbox[2])[0],
+        right = full.filter((place) => middle(place.glyph) >= x1).sort((a, b) => a.glyph.bbox[0] - b.glyph.bbox[0])[0];
+      return { left, right, before: left ? x0 - left.glyph.bbox[2] : Infinity, after: right ? right.glyph.bbox[0] - x1 : Infinity };
+    };
+    const insert = (row, at, added, piece) => {
+      const n = added.length;
+      row.chars.splice(at, 0, ...added);
+      for (const place of row.places) if (place.index >= at) place.index += n;
+      row.own = row.own.map((span) => (span.start >= at ? { ...span, start: span.start + n, end: span.end + n } : span));
+      let k = at;
+      for (const place of piece.places) {
+        while (k < at + n && !row.chars[k].trim()) k++;
+        row.places.push({ ...place, index: k, c: row.chars[k++] });
+      }
+      row.places.sort((a, b) => a.index - b.index);
+      row.blocks.push(...piece.blocks);
+      row.merged = true;
+      for (const block of piece.blocks) info.delete(block);
+    };
+    const crossing = (row, at) => row.own.some((span) => span.start < at && span.end > at);
+    const attach = (piece, row) => {
+      // (A row whose order or modulus signs are still to be written keeps its text.)
+      if ([...row.blocks, ...piece.blocks].some((block) => pendingOrder.has(block) || pendingBars.has(block))) return false;
+      const em = row.size, dy = row.baseline - piece.baseline, where = against(piece, row);
+      if (!where || piece.choice !== row.choice || row.size < 0.99 * piece.size) return false;
+      const { left, right, before, after } = where, glyphs = piece.places.map((place) => place.glyph);
+      if (piece.size >= 0.85 * em && piece.size <= 1.18 * em && Math.abs(dy) <= 0.1 * em) {
+        // A run of the row, a word space from its neighbour where the gap shows one.
+        // (Of a row of words or of maths: labels side by side on a diagram
+        // are no row.)
+        if (Math.min(before, after) >= 0.5 * em || Math.min(before, after) < -0.15 * em) return false;
+        if (!row.merged && !/\p{L}{3}|[=+×÷<>⩽⩾−-]/u.test(row.chars.join(""))) return false;
+        const at = before <= after ? left.index + 1 : right.index;
+        if (crossing(row, at)) return false;
+        const added = [...piece.chars], gapBefore = before <= after ? before : (left ? piece.places[0].glyph.bbox[0] - left.glyph.bbox[2] : Infinity),
+          gapAfter = right ? right.glyph.bbox[0] - boxOf(piece)[2] : Infinity;
+        if (at > 0 && row.chars[at - 1].trim() && gapBefore >= 0.15 * em && !/^[)\],.;:′]/.test(added[0]) && !/[([]/.test(row.chars[at - 1])) added.unshift(" ");
+        if (at < row.chars.length && row.chars[at].trim() && gapAfter >= 0.15 * em && !/^[)\],.;:′]/.test(row.chars[at]) && !/[([]$/.test(added.at(-1))) added.push(" ");
+        const shift = at + (added[0] === " " && piece.chars[0] !== " " ? 1 : 0), spans = piece.own.map((span) => ({ ...span, start: span.start + shift, end: span.end + shift }));
+        insert(row, at, added, piece);
+        row.own.push(...spans);
+        return true;
+      }
+      if (piece.size >= 0.85 * em || piece.size < 0.5 * em || !piece.chars.every((c) => /^[\p{Script=Latin}\p{Script=Greek}\d+\-−–]$/u.test(c))) return false;
+      // Small ink of the page set over or under the piece, in neither, makes
+      // it half of something stacked (the 2 of (9 − 3x)^½, its 1 cut off
+      // with the page's head): no script.
+      const [px0, , px1] = boxOf(piece), known = new Set([...glyphs, ...row.places.map((place) => place.glyph)]);
+      if (pageInk.some((g) => !known.has(g) && g.size < 0.85 * em && (g.bbox[0] + g.bbox[2]) / 2 > px0 - 0.15 * piece.size && (g.bbox[0] + g.bbox[2]) / 2 < px1 + 0.15 * piece.size &&
+          Math.abs(g.origin[1] - piece.baseline) > 0.2 * piece.size && Math.abs(g.origin[1] - piece.baseline) < 1.6 * em)) return false;
+      const up = dy > 0, plainText = piece.chars.map(plainChar), set = up ? raised : lowered,
+        written = plainText.map((c) => set["0123456789+-".indexOf(c)] ?? c), boxes = glyphs.map((g) => g.bbox);
+      if (!(up ? dy >= 0.12 * em && dy <= 0.9 * em : -dy >= 0.12 * em && -dy <= 0.6 * em)) return false;
+      const span = (base, start, end, latex) => ({ start, end, latex: greekLatex(latex), box: union([base.bbox, ...boxes]), font_family: base.font, font_size: em, bounds_evidence: "glyph_boxes" });
+      if (left && before > -0.2 * em && before < 0.3 * em && left.glyph.size >= 0.85 * em) {
+        const at = left.index + 1, tail = row.own.find((span) => span.end === at), k = row.places.indexOf(left);
+        if (crossing(row, at) || (row.chars[at] ?? " ").trim() && side(row.chars[at]) === (up ? "^" : "_")) return false;
+        if (tail) {
+          // (A span ending there takes the script, unless it has one on that side.)
+          if (scriptSide(tail.latex) === (up ? "^" : "_")) return false;
+          insert(row, at, written, piece);
+          Object.assign(tail, { end: at + written.length, latex: greekLatex(tail.latex + (up ? "^{" : "_{") + runLatex(glyphs) + "}"), box: union([tail.box, ...boxes]) });
+          return true;
+        }
+        if (!/^[\p{L}\d)\]]$/u.test(left.c)) return false;
+        if (plainText.every((c) => /[\d+-]/.test(c))) { insert(row, at, written, piece); return true; }
+        const base = baseRange(row.places, k);
+        if (!base || row.own.some((span) => span.end > base.place.index && span.start < at)) return false;
+        insert(row, at, written, piece);
+        row.own.push(span(left.glyph, base.place.index, at + written.length, base.latex + (up ? "^{" : "_{") + runLatex(glyphs) + "}"));
+        return true;
+      }
+      // A script going on after one written in Unicode on its level (the x
+      // of e^{1−x} after "e¹⁻"): digits and signs in Unicode, letters as a
+      // span of the whole script on its base.
+      if (left && before > -0.2 * em && before < 0.3 * em && left.glyph.size < 0.85 * em && set.includes(left.c) &&
+          Math.abs(left.glyph.origin[1] - piece.baseline) < 0.1 * em) {
+        const at = left.index + 1;
+        let k = row.places.indexOf(left), absorbed = "";
+        while (k >= 0 && set.includes(row.places[k].c) && (k === row.places.indexOf(left) || row.places[k].index === row.places[k + 1].index - 1)) absorbed = plainChar(row.places[k--].c) + absorbed;
+        if (crossing(row, at) || row.own.some((span) => span.end > at - absorbed.length && span.start < at)) return false;
+        if (plainText.every((c) => /[\d+-]/.test(c))) { insert(row, at, written, piece); return true; }
+        const base = k >= 0 && row.places[k].index === row.places[k + 1].index - 1 && row.places[k].glyph.size >= 0.85 * em ? baseRange(row.places, k) : null;
+        if (!base || row.own.some((span) => span.end > base.place.index && span.start < at)) return false;
+        const host = row.places[k].glyph;
+        insert(row, at, written, piece);
+        row.own.push(span(host, base.place.index, at + written.length, base.latex + (up ? "^{" : "_{") + absorbed + runLatex(glyphs) + "}"));
+        return true;
+      }
+      // A leading script: raised, right before a letter of the page's text
+      // size standing alone, clear of the glyph before itself.
+      if (up && em >= 0.85 * body && right && after > -0.15 * em && after < 0.2 * em && before >= 0.2 * em && right.glyph.size >= 0.85 * em && /^\p{L}$/u.test(right.c)) {
+        const at = right.index, k = row.places.indexOf(right), next = row.places[k + 1];
+        if (crossing(row, at) || row.own.some((span) => span.start <= at && span.end > at) ||
+            (next && next.index === at + 1 && /\p{L}/u.test(next.c))) return false;
+        let end = at + 1, sub = "";
+        while (end < row.chars.length && lowered.includes(row.chars[end])) sub += plainChar(row.chars[end++]);
+        if (row.own.some((span) => span.start < end && span.end > at)) return false;
+        insert(row, at, written, piece);
+        row.own.push(span(right.glyph, at, end + written.length, "{}^{" + runLatex(glyphs) + "}" + runLatex([right.glyph]) + (sub ? "_{" + sub + "}" : "")));
+        return true;
+      }
+      return false;
+    };
+    // Scripts side by side on one level are one piece.
+    const small = [...info.values()].filter((item) => item.loose).sort((a, b) => boxOf(a)[0] - boxOf(b)[0]);
+    for (const item of small) {
+      if (!info.has(item.blocks[0])) continue;
+      for (let grown = true; grown; ) {
+        grown = false;
+        const next = small.find((other) => other !== item && info.has(other.blocks[0]) && other.choice === item.choice &&
+          Math.abs(other.size - item.size) < 0.05 * item.size && Math.abs(other.baseline - item.baseline) < 0.05 * item.size &&
+          boxOf(other)[0] - boxOf(item)[2] > -0.1 * item.size && boxOf(other)[0] - boxOf(item)[2] < 0.25 * item.size &&
+          [...info.values()].some((row) => row.size > item.size / 0.85 && Math.abs(row.baseline - item.baseline) >= 0.12 * row.size && Math.abs(row.baseline - item.baseline) <= 0.9 * row.size));
+        if (!next) break;
+        const at = item.chars.length;
+        insert(item, at, [...next.chars], next);
+        item.merged = false;
+        grown = true;
+      }
+    }
+    for (let changed = true; changed; ) {
+      changed = false;
+      const pieces = [...info.values()].filter((item) => item.loose).sort((a, b) => boxOf(a)[0] - boxOf(b)[0]);
+      for (const piece of pieces) {
+        const rows = [...info.values()].filter((row) => row !== piece && (!row.loose || row.size > piece.size / 0.85 || row.merged))
+          .map((row) => ({ row, where: against(piece, row) })).filter(({ where }) => where)
+          .sort((a, b) => Math.min(a.where.before, a.where.after) - Math.min(b.where.before, b.where.after));
+        if (rows.slice(0, 2).some(({ row }) => attach(piece, row))) { changed = true; break; }
+      }
+      if (changed) continue;
+      // A row that took a piece goes on with the run right after it.
+      for (const row of [...info.values()].filter((item) => item.merged)) {
+        const next = [...info.values()].find((other) => other !== row && other.choice === row.choice && Math.abs(other.size - row.size) < 0.15 * row.size &&
+          Math.abs(other.baseline - row.baseline) <= 0.1 * row.size && boxOf(other)[0] - boxOf(row)[2] > -0.15 * row.size && boxOf(other)[0] - boxOf(row)[2] < 1.2 * row.size);
+        if (!next || [...row.blocks, ...next.blocks].some((block) => pendingOrder.has(block) || pendingBars.has(block))) continue;
+        // (A gap of several spaces is kept as the source lines keep it.)
+        const at = row.chars.length, gap = boxOf(next)[0] - boxOf(row)[2],
+          space = gap >= 0.6 * row.size ? "   " : gap >= 0.15 * row.size && !/^[)\],.;:′]/.test(next.chars[0]) ? " " : "", shift = at + space.length;
+        const spans = next.own.map((span) => ({ ...span, start: span.start + shift, end: span.end + shift }));
+        insert(row, at, [...space, ...next.chars], next);
+        row.own.push(...spans);
+        changed = true;
+        break;
+      }
+    }
+    const consumed = [];
+    for (const [block, row] of info) {
+      if (!row.merged || row.blocks[0] !== block) continue;
+      text.set(block, row.lead + row.chars.join(""));
+      const leadLength = Array.from(row.lead).length;
+      if (row.own.length) part.formulas.set(block, row.own.sort((a, b) => a.start - b.start).map((span) => ({ ...span, start: span.start + leadLength, end: span.end + leadLength })));
+      block.lines = row.blocks.flatMap((b) => b.lines);
+      block.box = union(row.blocks.map((b) => b.box));
+      consumed.push(...row.blocks.slice(1));
+    }
+    if (consumed.length) removeBlocks(part, blocks, consumed);
   }
 }
 // Quantities a row's join completes ("24" / "ms⁻" / "1" read as 24 ms⁻¹):

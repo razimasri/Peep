@@ -16,6 +16,7 @@ import {
   splitArithmetic,
   caseFractions,
   inlineRows,
+  looseFragments,
   textBarPaths,
   mixedNumbers,
   inlineRowOrder,
@@ -354,6 +355,7 @@ export async function reconstructDocument(
         for (const id of caseFractions(number, lines, parts, data.raw, paths, page.evidence.images, excluded))
           excludedPaints[number].push(id);
         inlineRows(number, lines, parts, data.raw, paths);
+        looseFragments(number, lines, parts, data.raw);
         mixedNumbers(number, parts);
         const means = meanBars(data.raw, page.evidence.paths, page.evidence.images), arrows = vectorArrows(data.raw, paths);
         for (const part of parts)
