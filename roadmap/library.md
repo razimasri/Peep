@@ -109,10 +109,9 @@ a whole paper, even when one question needs the change.
 
 1. Timed on Hosted with a 4.6 GB copy on a solid-state disk: extracting 4 to 9
    seconds, saving 18, of which 16.5 went on copying the whole database. The wait
-   for the importer's current document comes on top. Only the importer may use the
-   writer that saves changed pages alone. Branch `viewer-page-saves` lets the
-   viewer that has the library open use it too (saving 1.3 seconds). **Owner to
-   decide**: the restriction was deliberate.
+   for the importer's current document comes on top. Since 25
+   December 2026 the viewer that has the library open saves changed pages alone,
+   as the importer does: saving takes 1.3 seconds. Not timed on the hard disk.
 2. Then assess re-extracting only the chosen question. Reading its pages alone
    may be unsafe: numbering, shared stems, question boundaries and font
    evidence can depend on the rest of the paper. A safer first step may be to

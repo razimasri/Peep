@@ -29,7 +29,7 @@ export class ExtractionClient {
     const url = new URL("./js-extraction-bootstrap.js", import.meta.url);
     // Refresh the worker script when the client and worker message contract changes.
     url.searchParams.set("transport", "read-series");
-    if (globalThis.PEEP_WORKER?.nativeSQLite) url.searchParams.set("nativeCommit", "1");
+    if (globalThis.PEEP_NATIVE_SQLITE) url.searchParams.set("nativeCommit", "1");
     if (this.sourceHash) url.searchParams.set("source", this.sourceHash);
     this.worker = new Worker(url);
     this.worker.onmessage = ({ data }) => {

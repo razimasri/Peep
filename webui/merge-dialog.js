@@ -67,7 +67,9 @@ async function fromFolder(handle) {
 }
 
 function mergeWorker() {
-  const worker = new Worker(new URL("./library-merge-worker.js", import.meta.url), { type: "module" }), pending = new Map();
+  const url = new URL("./library-merge-worker.js", import.meta.url), pending = new Map();
+  if (globalThis.PEEP_NATIVE_SQLITE) url.searchParams.set("nativeCommit", "1");
+  const worker = new Worker(url, { type: "module" });
   let sequence = 0;
   const fail = (error) => { for (const { reject } of pending.values()) reject(error); pending.clear(); };
   worker.onmessage = ({ data }) => {

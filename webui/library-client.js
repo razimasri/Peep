@@ -4,7 +4,7 @@ export class LibraryClient {
     this.sequence = 0;
     this.pending = new Map();
     const url = new URL("./library-worker.js", import.meta.url);
-    if (globalThis.PEEP_WORKER?.nativeSQLite) url.searchParams.set("nativeCommit", "1");
+    if (globalThis.PEEP_NATIVE_SQLITE) url.searchParams.set("nativeCommit", "1");
     this.worker = new Worker(url, { type: "module" });
     this.worker.onmessage = ({ data }) => {
       const pending = this.pending.get(data.id);
