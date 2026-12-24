@@ -174,6 +174,57 @@ export default Object.freeze({
   "95767bbef8770834943cd7ef5513d07f512d50dcf0d77c08ff00249fcb822e1a": "\u21a6", // ↦ MMArrow "7": Cambridge 0606 s19 Paper 13 Q8, PDF p10; awaiting the owner's confirmation
   "8641bb0f4747d2edcad80e93bb104e704a99ad9426ab684dee2f2ae2b34fe252": "\u2208", // ∈ MMBinary "d": Cambridge 0606 s19 Paper 13 Q8, PDF p10 (x ∈ ℝ); awaiting the owner's confirmation
   "28009f89afed216235bfe3ba2d10d99b210be538431a4e101657fd7af6a2e01b": "\u2130", // ℰ (universal set) MathematicalPi-Two, no text: Cambridge 0580 m23 Paper 22 Q3, PDF p2; awaiting the owner's confirmation
+  // Audit of every glyph read from an untrusted font in 317 papers (2019+
+  // maths, physics and chemistry, and the night corpus): the outlines below
+  // had no reviewed entry and were read by their codes ("c" and "\u00e1" for
+  // \u2248, "m" for \u2033 and \u03bb, "r" for \u03c0, "J" to "P" for the pieces of a
+  // tall bracket). Each was rendered in context and identified by its shape
+  // by Claude on 2026-12-24, at the paper and PDF page (1-based) given.
+  "e2767204388e38d8b55065a0d048020111f160291c24dddc6731af6b24ee3439": "\u03b1", // α MMGreek "a": 9231_s23_qp_32 PDF p3; awaiting the owner's confirmation
+  "1435d830f99d8a9772aef072bc54653ec487b733c7b32601908a2beaaedcfc36": "\u2248", // ≈ AllAndNone "c": 9702_w24_qp_42 PDF p3; awaiting the owner's confirmation
+  "24a8fe4dffe4be346fbf90b57f3138b123f5674fc55316771ccf65f5fc6972b8": "\u2248", // ≈ AllAndNone "c": 9231_w25_qp_24 PDF p9; awaiting the owner's confirmation
+  "8c96b5576f439983ddecfb933c6656d7574698491157e3a38308a0ee9f8384d0": "\u0394", // Δ MMGreek "D": 9702_s23_qp_42 PDF p3; awaiting the owner's confirmation
+  "fc1e4c42ad466c5a49a7f8f05801864a09916e64d88d60ce7a735c0fc1cea646": "\u0394", // Δ AllAndNone "D": 9702_w24_qp_42 PDF p3; awaiting the owner's confirmation
+  "a40c62359b1efcb9d2e81832c60e3cde8d1ae2cd816afb329ef4034abd88d80a": "\u03b4", // δ MMGreek "d": 9701_m24_qp_42 PDF p25; awaiting the owner's confirmation
+  "62754532ef8e91642e4fcbc1e40dd84ff840e8e812ddbb3f8b4fc282f65610db": "\u03b5", // ε MMGreekItalic "f": 9702_s23_qp_42 PDF p2; awaiting the owner's confirmation
+  "3cfbf5f36516b917ddb739781a305d16167545099222c54b964a5bd38e51e5dd": "\u03b5", // ε AllAndNone "f": 9702_w24_qp_42 PDF p2; awaiting the owner's confirmation
+  "a077de9d697a646fa0ccd16d9f6c7db682d1a5580e0f13de3e2b129c89588f10": "\u239b", // ⎛ AllAndNone "J": 0606_s25_qp_12 PDF p2; awaiting the owner's confirmation
+  "c76b929e0ed4defa3fbbbc745ef24b8205bfcc1b5a9c7d2d858eaf46f8c8b467": "\u239c", // ⎜ AllAndNone "K": 0606_s25_qp_12 PDF p2; awaiting the owner's confirmation
+  "031fcdd2dd4dd6ebc8b06b3f4642f1fbc34c0459e8a24093b264e9840409863b": "\u239d", // ⎝ AllAndNone "L": 0606_s25_qp_12 PDF p2; awaiting the owner's confirmation
+  "ec9c5de905520a6808d4101c07045d17cd49c5fc82d0fd7710ffeedece45bc71": "\u239e", // ⎞ AllAndNone "N": 0606_s25_qp_12 PDF p2; awaiting the owner's confirmation
+  "d52ccefa844b857b0ca8385536d480a33a2edf0aeb353336bd1105e139f5fcc4": "\u239f", // ⎟ AllAndNone "O": 0606_s25_qp_12 PDF p2; awaiting the owner's confirmation
+  "9f894babe6769a87c33b912d8d153125b0dd9d61cc28ffa9f948b8cf87eacc50": "\u23a0", // ⎠ AllAndNone "P": 0606_s25_qp_12 PDF p2; awaiting the owner's confirmation
+  "cacb3500fefc41e3bf45cb57e3e7b8d48ddf5c1550f336866efa3402ea5838c1": "\u222a", // ∪ MMBinary "j": 0580_s19_qp_22 PDF p9; awaiting the owner's confirmation
+  "09db1ee46746ebdcf1b515f43a4145f3d3983a399386e7b8862cbbe34dead504": "\u2033", // ″ MMEtc "m": 0606_s22_qp_13 PDF p8; awaiting the owner's confirmation
+  "553aba8526300f85b58e9f251bfdaa8a58ec51b3359cca4a803daf2e9a398d8b": "\u03bb", // λ MMGreek "m": 0606_m22_qp_22 PDF p12; awaiting the owner's confirmation
+  "79af227db778437406e25cec05be0f277b1544a2251564f0e13631922f3c38db": "\u0307", // recurring-decimal dot (combining dot above) MMEtcBold "o": 0580_w22_qp_23 PDF p6; awaiting the owner's confirmation
+  "5de2f1b1e2eebf58e0c9291b8822264531f71e303126e03230613aaf41819d33": "\u2205", // ∅ MMEtc "Q": 0606_s19_qp_11 PDF p3; awaiting the owner's confirmation
+  "3d9cf8753e4b644ea054958bf5a65d718222150168630f152066c4763767aa59": "|", // | MMVariable "q": 0580_s23_qp_13 PDF p3; awaiting the owner's confirmation
+  "64c2259b29639c1e12e79efa600146e7ea49b34876ff112df8643ad1a9ddec05": "\u211d", // ℝ AllAndNone "R": 0606_s25_qp_23 PDF p4; awaiting the owner's confirmation
+  "1207252dc1fde0403848156139b6d2cbedebc86e5cb8849f02eea01536dd1d1c": "\u2211", // ∑ AllAndNone "R": 9709_s25_qp_62 PDF p4; awaiting the owner's confirmation
+  "c93821ae85c2cffd7572c0b3654519666064b40acc9e79319f911a4b7b2f14e2": "\u03c0", // π AllAndNone "r": 0580_w25_qp_42 PDF p2; awaiting the owner's confirmation
+  "3842118ee464d9b323a36f47be4c8a8068f96b278c47fe253595aacc325eb05c": "\u03c0", // π AllAndNone "r": 9709_s25_qp_12 PDF p6; awaiting the owner's confirmation
+  "7d5d5781a72b9ef67256a25131b3d452fa789d648d0b018fdfaf12e607a32c09": "\u0394", // Δ AllAndNone "T": 0606_m25_qp_12 PDF p2; awaiting the owner's confirmation
+  "9156e95e3524df91a9f85c72591db7dae8ef125aa7e814b46d4392f5143e1d86": "\u222b", // ∫ AllAndNone "y": 9231_w25_qp_21 PDF p6; awaiting the owner's confirmation
+  "5c696a629853a5a3e5817c5e5b0de307bb00a3127a8ebfe7c597895d0c095301": "\u2282", // ⊂ MMRelation "1": 0606_s19_qp_11 PDF p3; awaiting the owner's confirmation
+  "1600f9d648684d015093df13f2805071d8173df2475ca1411147b2393a7d41b0": "\u2208", // ∈ AllAndNone "!": 0606_s25_qp_23 PDF p4; awaiting the owner's confirmation
+  "2808b4cfda4b023ff8487316c667a8593bcadb4478ef7a270db18a7dc19c42e4": "{", // { MMVariableA "#": 0606_s20_qp_12 PDF p2; awaiting the owner's confirmation
+  "351903cb93cf3a4dcd3c14862f1408d91cd619bce88cedc5d099259293a56e3a": "}", // } MMVariableA "-": 0606_s20_qp_12 PDF p2; awaiting the owner's confirmation
+  "efd6e8093f2342bde8aa74bc5e3dc9bad8d76dccdccb047abbfeade386303da6": "\u2130", // ℰ AllAndNone "%": 0580_w25_qp_21 PDF p6; awaiting the owner's confirmation
+  "d319f5ce0e17e82a56241530b0e8a7b74cbc2d3b6166a3f5a4be2f957181243a": "{", // { AllAndNone ")": 9709_s25_qp_61 PDF p10; awaiting the owner's confirmation
+  "44c49d43c05bd87bac807eb5f42d32b941c25447df694882e9acee8ba45eed53": "~", // ~ AllAndNone "+": 9709_s25_qp_62 PDF p7; awaiting the owner's confirmation
+  "12865a1bdc16ac769dc1efa98953056f7bb0cb4bcd77a25826db6c9c87b44160": "\u222a", // ∪ AllAndNone ",": 0580_w24_qp_21 PDF p9; awaiting the owner's confirmation
+  "48ec95f69f6af3bc4d8385273220691a085522927a35ef33b73ffa44f83e57f0": "\u03c9", // ω AllAndNone "~": 9231_w25_qp_33 PDF p3; awaiting the owner's confirmation
+  "4b0ab1ae0a370f9ad39a3c398bf8423f0b1a995d0622dd18299f12b697003123": "\u03c9", // ω AllAndNone "~": 9231_w25_qp_32 PDF p3; awaiting the owner's confirmation
+  "3c4acc42cfa2d94357077568bee3b1b4741b0477f18de60b7a99966cd496047c": "\u2248", // ≈ MMRelation "á": 9702_s23_qp_42 PDF p3; awaiting the owner's confirmation
+  "5fabe4c2d58e38b124d0114ea54ee662c47a9a02eb9eaf7f7f70952c6136cbaf": "\u2248", // ≈ AllAndNone "á": 9702_w24_qp_42 PDF p3; awaiting the owner's confirmation
+  "28d6b7cec96aff4e4a63ef9eeab23daaecd4e29e2472b564426d2864e13db77f": "z", // z AllAndNone "ᴢ": 9231_w25_qp_21 PDF p16; awaiting the owner's confirmation
+  "ef383bc7daffe73fbea53b7aeae2af80049dbdb0026c857b6ac1bc4a352b193d": "\u00b0", // ° MathSymb "◦": 9709_s09_qp_1 PDF p3; awaiting the owner's confirmation
+  "dd9cbac20dae931bb9b2aea55bbd10633ad171f49c15bae2f0aef294e4bd8d66": ".", // . AllAndNone no text: 0607_s24_qp_12 PDF p4; awaiting the owner's confirmation
+  "726ac6b02e13dad58ce5ceb14a9adc30c5e33e70016945e45ce199f62968968b": "\u221a", // √ NewMathExtn no text: 9709_s22_qp_13 PDF p7; awaiting the owner's confirmation
+  "595a681efec13e07887e5e3c2b6802194f561c243f3c53f8d203f95c902e042d": "\u221a", // √ NewMathExtn no text: 9709_w22_qp_21 PDF p6; awaiting the owner's confirmation
+  "48a9ebb4dac050106fb48af2d43e034c3035266476361010f0b1e964bf7f48c8": "\u2130", // ℰ MathematicalPi-Two no text: 0580_s24_qp_23 PDF p5; awaiting the owner's confirmation
+  "9a324f275ea9e3a50f89f2189504ce77f8a7548df672056a9c448b87d72bd70c": "\u0394", // Δ MathematicalPi-One no text: 9702_w11_qp_21 PDF p3; awaiting the owner's confirmation
   // Monotype Sorts check mark and ballot X (TrueType subset without cmap or
   // glyph names). Rendered and confirmed in Cambridge 0654_m24_qp_12 Q21.
   "0ba6876cc599df904f7e5f08a18d3fffa1367677ead6e605ba1db6b62dde8a6b": "\u2713",
