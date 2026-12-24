@@ -10377,7 +10377,7 @@ Only explicit human review approves a snapshot.
   9709_s23_ms_13 p11 rendered and agrees (the print is a script R, not a
   double-struck one). The plain guidance of that one entry gains the letter.
 
-### Mark scheme readings found wrong by a second independent check (scheme_notation 16, scheme_layout 9, page_text 31)
+### Mark scheme readings found wrong by a second independent check (scheme_notation 16, scheme_layout 9, page_text 32)
 
 - **Category:** scheme notation; scheme layout.
 - **Seen:** 9709_w19_ms_61 2(ii) ("1 – P(0) > 0.995" and "0.58ⁿ < 0.005"
@@ -10403,3 +10403,37 @@ Only explicit human review approves a snapshot.
   5(c) (piecewise), 9231_w19_ms_23 8, 9702_m24_ms_52 1, 9701_w25_ms_41 1(d),
   units as italic variables, half-typeset chemistry, a row printed as the
   next table row.
+
+### Mark scheme readings still wrong after the second check: piecewise, drawn signs, units, half-read lines (scheme_notation 17, page_text 32)
+
+- **Category:** scheme notation; page text (font table).
+- **Seen:** 9231_w25_ms_41 5(c) (piecewise G(y) as stacked rows) and 6(a)
+  (a value over a root); 9702_m24_ms_52 1 D4 and 9709_w24_ms_62 6(b), 6(d)
+  (fractions and limits left in loose lines); 9231_s24_ms_43 6(a) ("⩽" of
+  Euclid Math Two lost); 9231_w19_ms_23 8 (overbars lost) and 11B(ii)
+  (`1⋅6⁵ ⟦e^{-1⋅6}⟧ /5!`); 9701_w25_ms_41 1(d) (flat subscripts, "mol–1");
+  0625_s20_ms_43 2(b)(i) (`39m`), 9702_w25_ms_42 9(b) (`(u)`, `0.025601u`);
+  0606_m19_ms_22 6(i) (`\text{Ab}^{\text{x}}`); 9231_s25_ms_21 3 (word tails
+  in maths).
+- **Cause:** the band reader had no reading for one unpaired brace; a
+  radical's overbar took the bar of the fraction over it; smaller print after
+  an enlarged formula was a script; table rules beside print were a
+  determinant's stems; the font's private codes and the Symbol overline piece
+  had no reading; subscripts printed on the baseline at a smaller size were
+  level; the shared row readers know no unit after a tight number and set
+  half a line, leaving the rest as text.
+- **Fix:** see versions.js scheme_notation 17 and page_text 32
+  (`scheme-blocks.js` cases, `topped`, `lower`, `limit`, unit letters;
+  `scheme-notation.js` `rowScripts` pre-pass, `flat`, `unitTail`,
+  `displayPieces`; `unicode-defaults.js` Euclid Math Two, awaiting the
+  owner's confirmation).
+- **Verification:** 47 schemes and 11 of the second check's rc 0, digits and
+  braces sound outside figure and shared cells, old fields unchanged; changed
+  cells read from the diffs, not rendered, except the pages rendered while
+  finding each cause. Not done: 9709_w24_ms_62 p10 "[−1/x]" line and p11 two
+  bands; 9231_w25_ms_41 5(c) cases with roots; a nested table in an answer
+  cell (9231_w20_ms_31 4(a)); 9231_s25_ms_33 6(b) "sinθtanθ" tail;
+  bold matrices read as `\pu{5 A2}` by the shared cell-scripts reader
+  (9231_w22_ms_21 6(b), 9231_s25_ms_21 8(d)); 9709_w22_ms_31 8(a) and
+  9709_w22_ms_51 2(a) (shared written-display.js, untouched); a row printed
+  as the next table row stays in the point above's guidance on its own line.

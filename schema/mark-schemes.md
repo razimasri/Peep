@@ -76,7 +76,7 @@ Since `scheme_layout` 9, where one ruled answer cell stands beside several
 marks, the points without print carry the same `answer_runs` as the point
 that holds it, with `answer_shared: true`; their plain `answer` stays empty.
 
-### Cell runs (`scheme_notation` 16)
+### Cell runs (`scheme_notation` 17)
 
 Each point also carries `answer_runs` and `guidance_runs`: the whole cell in
 reading order as runs, `{"text": …}` and `{"latex": …}` pieces in the shape of
@@ -110,6 +110,12 @@ closing to a third of its height is `\geqslant` or `\leqslant`; a thin wave is
 `\sim`. A cell whose runs would still hide drawn ink ends with a text run
 ` [not read here: a root sign, two arrows over letters, a small drawn mark]`
 (counts in words), so a plain row never passes for the whole cell.
+
+Since `scheme_notation` 17 a piecewise definition (rows after one unpaired
+brace) is a `cases` environment, a unit letter after a number inside maths is
+upright (`\,\mathrm{m}`), and a line of working that the row readers would
+set half as maths and half as text, with no word, unit or chemical formula in
+it, is read whole as one formula.
 
 Since `scheme_notation` 14 and `scheme_layout` 7 a point carries
 `answer_figure: true` or `guidance_figure: true` when its ruled cell holds a

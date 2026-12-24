@@ -236,8 +236,8 @@ export const components = Object.freeze({
   // 14.2 ms" / "⁻¹." left the power outside its unit); the leaning-letter
   // and empty-glyph rules of page_text 31 are measured for turned pages.
   // page_text 35 (unicode-defaults.js; 34 is main's): Euclid Math One's private-use codes
-  // U+F052 (the script R, ℛ) and U+F0A0 (a blank) are read; they were
-  // dropped. No paper of the review corpus changed.
+  // U+F052 (the script R, ℛ) and U+F0A0 (a blank) are read, and Euclid Math
+  // Two's U+F084 (⩽); they were dropped. No paper of the review corpus changed.
   page_text: { version: 35, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
@@ -1466,7 +1466,18 @@ export const components = Object.freeze({
   // degree sign; "In2" is ln 2 in the runs; a small figure dash is a script
   // minus; a curve drawn in touching pieces is a figure, and the parts of a
   // fraction in a line beside a figure are not its labels.
-  scheme_notation: { version: 16, dependencies: ["scheme_layout", "written_notation"] },
+  // scheme_notation 17 (scheme-blocks.js, scheme-notation.js): a column of
+  // rows after an unpaired brace is `cases` (value & condition); a value set
+  // over a root keeps its bar; smaller print carrying on an enlarged formula
+  // stays on the line; limits after a tall "]"; table rules are no
+  // determinant; the Symbol overline piece is `\bar`; a small figure or
+  // letter printed on the baseline after a symbol is its subscript, and a
+  // padding blank before a script is dropped (ΔH_sol, mol⁻¹, Cl⁻); a unit
+  // letter a space after a number, or bracketed after a bracketed number, is
+  // upright in maths; a line of working the row readers set half, with no
+  // word, unit or chemical formula in it, is read whole as one formula.
+  // (Euclid Math Two's U+F084 as ⩽ is page_text 34, with the script R.)
+  scheme_notation: { version: 17, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
