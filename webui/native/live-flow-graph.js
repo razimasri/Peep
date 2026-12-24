@@ -35,7 +35,7 @@ export function flowLinks(object, textOf) {
 }
 
 const NS = "http://www.w3.org/2000/svg";
-const shape = (tag, attributes) => {
+export const shape = (tag, attributes) => {
   const node = document.createElementNS(NS, tag);
   for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
   return node;
@@ -46,41 +46,36 @@ const html = (tag, className, text = "") => {
   node.textContent = text;
   return node;
 };
+export const pointList = points => points.map(([x, y]) => `${x},${y}`).join(" ");
 
-// Makes a composited Native drawing workable, in place. figure holds the
-// drawing; box is the figure's source region in page points.
-export function enlivenFlowGraph(figure, object, box, textOf) {
+// Makes a composited Native drawing workable, in place; shared with
+// live-circuit.js. figure holds the drawing; box is the figure's source region
+// in page points. targets: what can be selected ({ key, box, label });
+// about(key): its read-out and marks ({ text, marks }); summary and items: the
+// full list in words; hint and legend: the notes under the drawing.
+export function enlivenDrawing(figure, box, { targets, about, hint, legend, summary, items }) {
   const svg = figure.querySelector("svg"), artwork = svg?.querySelector(":scope > image");
   if (!artwork) return false;
-  const { layout } = object.value, links = flowLinks(object, textOf);
   // The compositor's origin can lie outside the region when a label does.
   const move = `translate(${Number(artwork.getAttribute("x")) - box[0]} ${Number(artwork.getAttribute("y")) - box[1]})`;
-  const list = points => points.map(([x, y]) => `${x},${y}`).join(" ");
   const marks = shape("g", { class: "live-flow-marks", transform: move, "aria-hidden": "true" });
   artwork.after(marks);
   const readout = html("p", "live-readout muted");
   readout.setAttribute("aria-live", "polite");
-  const hint = "Select a box or name to follow its arrows.";
   readout.textContent = hint;
 
   let chosen = null;
-  const targets = new Map(), layer = shape("g", { transform: move });
+  const buttons = new Map(), layer = shape("g", { transform: move });
   const choose = key => {
     chosen = key === chosen ? null : key;
-    for (const [name, target] of targets) target.setAttribute("aria-pressed", String(name === chosen));
-    marks.replaceChildren();
-    if (!chosen) { readout.textContent = hint; return; }
-    const { out, into, text } = links.about(chosen);
-    for (const [edges, way] of [[into, "in"], [out, "out"]]) for (const { key: edge } of edges) {
-      for (const i of layout.edges[edge].wires) marks.append(shape("polyline", { class: `live-flow-${way}`, points: list(layout.wires[i].points) }));
-      for (const i of layout.edges[edge].heads) marks.append(shape("polygon", { class: "live-flow-head", points: list(layout.heads[i]) }));
-    }
-    readout.textContent = text;
+    for (const [name, target] of buttons) target.setAttribute("aria-pressed", String(name === chosen));
+    const found = chosen && about(chosen);
+    marks.replaceChildren(...(found ? found.marks : []));
+    readout.textContent = found ? found.text : hint;
   };
-  for (const { key } of object.value.nodes) {
-    const [x0, y0, x1, y1] = layout.nodes[key].box;
+  for (const { key, box: [x0, y0, x1, y1], label } of targets) {
     const target = shape("rect", { class: "live-flow-node", x: x0 - 2, y: y0 - 2, width: x1 - x0 + 4, height: y1 - y0 + 4, rx: 2,
-      tabindex: 0, role: "button", "aria-pressed": "false", "aria-label": links.names.get(key) });
+      tabindex: 0, role: "button", "aria-pressed": "false", "aria-label": label });
     target.addEventListener("click", () => choose(key));
     target.addEventListener("keydown", event => {
       if (event.key === "Escape" && chosen) { event.preventDefault(); choose(chosen); }
@@ -88,17 +83,33 @@ export function enlivenFlowGraph(figure, object, box, textOf) {
       event.preventDefault();
       choose(key);
     });
-    targets.set(key, target);
+    buttons.set(key, target);
     layer.append(target);
   }
   svg.append(layer);
 
   const details = html("details", "live-data"), all = html("ul", "");
-  details.append(html("summary", "", "Show links"), all);
-  for (const edge of links.edges) all.append(html("li", "", links.say(edge)));
+  details.append(html("summary", "", summary), all);
+  for (const item of items) all.append(html("li", "", item));
   const panel = html("div", "live-flow-panel");
-  panel.append(readout, html("p", "live-flow-key muted", "Solid: arrows out. Dashed: arrows in."), details);
+  panel.append(readout, html("p", "live-flow-key muted", legend), details);
   figure.append(panel);
   figure.classList.add("live-flow");
   return true;
+}
+
+export function enlivenFlowGraph(figure, object, box, textOf) {
+  const { layout, nodes } = object.value, links = flowLinks(object, textOf);
+  return enlivenDrawing(figure, box, {
+    targets: nodes.map(({ key }) => ({ key, box: layout.nodes[key].box, label: links.names.get(key) })),
+    about: key => {
+      const { out, into, text } = links.about(key);
+      return { text, marks: [[into, "in"], [out, "out"]].flatMap(([edges, way]) => edges.flatMap(({ key: edge }) => [
+        ...layout.edges[edge].wires.map(i => shape("polyline", { class: `live-flow-${way}`, points: pointList(layout.wires[i].points) })),
+        ...layout.edges[edge].heads.map(i => shape("polygon", { class: "live-flow-head", points: pointList(layout.heads[i]) }))])) };
+    },
+    hint: "Select a box or name to follow its arrows.",
+    legend: "Solid: arrows out. Dashed: arrows in.",
+    summary: "Show links", items: links.edges.map(links.say),
+  });
 }

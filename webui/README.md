@@ -248,6 +248,9 @@ units, a legend that shows or hides series, and **Show data**; sketches show the
 **Live** is also offered for a complete flow graph (flowcharts, food webs, cycles;
 `native/live-flow-graph.js`): select a box or name to mark its arrows, solid out and dashed in,
 and read what they join; **Show links** lists every arrow. The printed arrangement stays.
+A complete circuit is worked the same way (`native/live-circuit.js`): select a component to
+mark the wires on each side and read what it joins and what is in series or parallel with it;
+**Show connections** lists every joined point.
 
 When a question has more than one reading, the **Peep / LLM / Human** switch
 chooses between them. It opens the LLM reading first, then Peep's. Human is a

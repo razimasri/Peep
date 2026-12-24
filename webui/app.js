@@ -17,6 +17,7 @@ import { singleRegion } from "./spatial.js";
 import { chartObject, chartObjects, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
 import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
 import { circuitObject, circuitPicture } from "./native/circuit.js";
+import { enlivenCircuit, liveCircuitObject } from "./native/live-circuit.js";
 import { enlivenFlowGraph, liveFlowGraphObject } from "./native/live-flow-graph.js";
 import { nativeRejected, nativeTypeTags, nativeVerdictPhrase } from "./native/type-tag.js";
 import { serialiseQuestion } from "./question-serialise.js";
@@ -958,9 +959,10 @@ function humanSummary(chosen, hints) {
 // too incomplete to draw keeps its picture and note.
 // Live (D11 level 3) is Native with each chart built as a working chart
 // (native/live-chart.js, Observable Plot, loaded when first needed) and each
-// complete flow graph's arrows made selectable (native/live-flow-graph.js);
-// every other figure and table is shown as in Native. It is offered only on a
-// question with a chart or flow graph Live can build.
+// complete flow graph's arrows, or circuit's wires, made selectable
+// (native/live-flow-graph.js, native/live-circuit.js); every other figure and
+// table is shown as in Native. It is offered only on a question with a chart,
+// flow graph or circuit Live can build.
 const VIEW_KEY = "peep.questionView";
 let nativeView = "paper";
 try { const stored = localStorage.getItem(VIEW_KEY); if (["native", "live"].includes(stored)) nativeView = stored; } catch {}
@@ -1064,7 +1066,8 @@ function appendNativeDrawing(block, parent, context, sequence) {
     drawing.classList.add("native-flow-drawing");
   }
   if (artwork) nativeRedraws.push(() => artwork.setAttribute("href", drawn.picture()));
-  if (nativeView === "live" && liveFlowGraphObject(block)) enlivenFlowGraph(parent.lastElementChild, object, block.regions[0].box, id => {
+  const enliven = drawn.flow ? liveFlowGraphObject(block) && enlivenFlowGraph : liveCircuitObject(block) && enlivenCircuit;
+  if (nativeView === "live" && enliven) enliven(parent.lastElementChild, object, block.regions[0].box, id => {
     const label = context.blocks.get(id);
     return label?.printed ?? (label?.runs ?? []).map(run => run.text ?? run.latex ?? "").join("");
   });
@@ -1155,7 +1158,7 @@ $("print-partial-paper").onclick = () => { $("print-partial-dialog").close(); se
 // with the drawing Native would show (Live replaces that drawing).
 const liveChart = block => chartObjects(block).some(object => object.value?.kind !== "number_line" && !object.value?.measurable &&
   (drawableChart(object) || readSomething(object)));
-const liveFigure = block => liveChart(block) || Boolean(liveFlowGraphObject(block));
+const liveFigure = block => liveChart(block) || Boolean(liveFlowGraphObject(block) ?? liveCircuitObject(block));
 function hasLiveFigure(parts) {
   return (parts ?? []).some(part => (part.blocks ?? []).some(liveFigure) ||
     (part.choices ?? []).some(choice => (choice.blocks ?? []).some(liveFigure)) || hasLiveFigure(part.parts));
@@ -1169,7 +1172,7 @@ function renderViewSwitch(detail) {
     const choice = button(name, () => setNativeView(value));
     // Without a chart or flow graph to build, Live shows as Native.
     choice.setAttribute("aria-pressed", String(nativeView === value || (value === "native" && nativeView === "live" && !live)));
-    if (value === "live") choice.title = "Charts as working charts: hover or use the arrow keys to read values. Flowcharts and food webs: select a box or name to follow its arrows. Other figures as in Native.";
+    if (value === "live") choice.title = "Charts as working charts: hover or use the arrow keys to read values. Flowcharts and food webs: select a box or name to follow its arrows. Circuits: select a component to follow its wires. Other figures as in Native.";
     return choice;
   }));
   // The sheet changes only Native drawings, so it is offered in Native and Live.

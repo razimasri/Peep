@@ -762,7 +762,10 @@ that nothing claims has an empty element key. Beyond the list above:
   relays, two-way switches, capacitors, bells, inline symbols. There is no
   validator yet.
 - **Native** draws a complete circuit with our own symbols (`webui/native/circuit.js`,
-  §8.3); a partial one keeps the Paper picture.
+  §8.3); a partial one keeps the Paper picture. **Live**
+  (`webui/native/live-circuit.js`) makes its components selectable: the wires on
+  each side, what they join, and what is in series or parallel, all from the
+  netlist. No current is worked out and switches stay as printed.
 
 **Logic circuits.** Format `netlist.logic`: gates (AND, OR, NOT, NAND, NOR, XOR,
 XNOR) with input and output nets, named inputs and outputs, and

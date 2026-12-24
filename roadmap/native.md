@@ -138,7 +138,9 @@ four circuits whose measuring data lacked their wires. That measure found
 heaters drawn as one ruled box, first read as resistors. Not opened in a browser,
 and no person has compared a circuit with its paper: Review now lists them under
 **Circuits to judge**.
-Next: that review, then Live. Open: transformers and coils, "G" rings, gaps the
+Live makes their components selectable (`webui/native/live-circuit.js`), also not
+opened in a browser.
+Next: that review. Open: transformers and coils, "G" rings, gaps the
 student fills, two circuits in one figure, the stepped sign in a motor
 (0625_s25_qp_32), partial circuits in Native.
 
