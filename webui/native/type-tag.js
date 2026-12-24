@@ -23,6 +23,8 @@ export function nativeTypeTags(block) {
     return [`Flow graph${value.kind ? ` · ${value.kind.replace(/_/g, " ")}` : ""}` +
       ` · ${count(value.nodes?.length ?? 0, "node")}, ${count(value.edges?.length ?? 0, "arrow")}${partial(flow)}`];
   }
+  const circuit = find("netlist.electric");
+  if (circuit) return [`Circuit · ${count((circuit.value?.components ?? []).filter(c => c.type !== "terminal").length, "component")}${partial(circuit)}`];
   const table = find("table");
   if (table) return [`Table${partial(table)}`];
   if (find("labelled_figure")) return ["Labelled figure"];
@@ -43,7 +45,7 @@ export function nativeAssigned(block) {
   const native = block?.native ?? [];
   const charts = native.filter(item => item.format === "chart");
   if (charts.length) return [...new Set(charts.map(formatKey))].join("+");
-  for (const format of ["flow_graph", "table", "labelled_figure"]) {
+  for (const format of ["flow_graph", "netlist.electric", "table", "labelled_figure"]) {
     const item = native.find(item => item.format === format);
     if (item) return formatKey(item);
   }
@@ -52,14 +54,15 @@ export function nativeAssigned(block) {
 }
 // What a misidentified figure should have been.
 export const NATIVE_TYPES = [["sketch_graph", "Sketch graph"], ["scaled_graph", "Scaled graph"], ["bar_chart", "Bar chart"],
-  ["histogram", "Histogram"], ["number_line", "Number line"], ["flow_diagram", "Flow diagram"], ["table", "Table"],
+  ["histogram", "Histogram"], ["number_line", "Number line"], ["flow_diagram", "Flow diagram"], ["circuit", "Circuit"], ["table", "Table"],
   ["labelled_figure", "Labelled figure"], ["picture", "Picture"]];
 // What is wrong in a reading of the right type.
 export const NATIVE_FAULTS = [["axis", "Axis"], ["scale_values", "Scale values"], ["line_or_points", "Line or points"],
-  ["missing_line", "Missing line"], ["labels", "Labels"], ["arrows", "Arrows"], ["cells", "Cells"]];
+  ["missing_line", "Missing line"], ["labels", "Labels"], ["arrows", "Arrows"], ["cells", "Cells"], ["components", "Components"], ["wires", "Wires"]];
 const FAMILIES = {
   chart: { noun: "chart", faults: ["axis", "scale_values", "line_or_points", "missing_line", "labels"] },
   flow_graph: { noun: "flow diagram", faults: ["arrows", "missing_line", "labels"] },
+  "netlist.electric": { noun: "circuit", faults: ["components", "wires", "labels"] },
   table: { noun: "table", faults: ["cells", "labels"] },
   labelled_figure: { noun: "labelled figure", faults: ["labels", "arrows"] },
 };

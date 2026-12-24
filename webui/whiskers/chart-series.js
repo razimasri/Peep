@@ -64,6 +64,7 @@ export function subpaths(path) {
     if (op === "M") out.push((current = [at(values)]));
     else if (op === "L" && current) current.push(at(values));
     else if (op === "C" && current) {
+      current.curved = true;
       const p0 = current.at(-1), [p1, p2, p3] = [values.slice(0, 2), values.slice(2, 4), values.slice(4, 6)].map(at);
       const steps = Math.max(2, Math.min(16, Math.ceil(distance(p0, p3) / 4)));
       // dy/dt = 0: (a − 2b + c)t² + 2(b − a)t + a, from the control steps in y.

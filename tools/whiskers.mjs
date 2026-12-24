@@ -174,6 +174,8 @@ export async function proofCoverage(bankPath) {
       return { kind: chart.value?.kind ?? "chart", drawn };
     }
     if (native.some((item) => item.format === "flow_graph")) return { kind: "flow_graph", drawn: flowGraphObject(block) ? "fully_read" : "not_drawn" };
+    // Read, but Native has no circuit drawing yet: it shows the picture.
+    if (native.some((item) => item.format === "netlist.electric")) return { kind: "circuit", drawn: "not_drawn" };
     // A table is fully read only when its native object says so (records.js).
     if (block.kind === "table" || block.table) {
       const complete = native.some((item) => item.format === "table" && item.completeness === "complete");

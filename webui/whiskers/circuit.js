@@ -1,0 +1,532 @@
+// Native electrical circuits (schema/native-formats.md §5 "Circuits: netlist"):
+// the components of a circuit diagram and the nets that join them, read from a
+// figure's strokes and labels. The symbols are the IEC 60617 school set as
+// Cambridge draws it (0625 papers from 2024 and 2025); another board's drawing
+// is a variant to add from its own papers (D12).
+// Pure: geometry in, a "netlist.electric" value out, or null when the figure
+// is not a circuit. Ink, wires and labels that cannot be explained are listed
+// under `unrepresented`, never guessed. White paint matters: symbols are drawn
+// over a whole wire loop, and a white stroke or fill hides the wire under them.
+import { subpaths, white } from "./chart-series.js";
+
+const TOUCH = 1.6; // points between ends that meet
+const r1 = (value) => Math.round(value * 10) / 10;
+const point = (p) => [r1(p[0]), r1(p[1])];
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+const centre = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+const boxOf = (points) => [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])),
+  Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))];
+const pointBox = (p, b) => Math.hypot(Math.max(b[0] - p[0], 0, p[0] - b[2]), Math.max(b[1] - p[1], 0, p[1] - b[3]));
+const boxBox = (a, b) => Math.hypot(Math.max(a[0] - b[2], 0, b[0] - a[2]), Math.max(a[1] - b[3], 0, b[1] - a[3]));
+function segDist(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+  const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
+  return dist(p, [a[0] + t * dx, a[1] + t * dy]);
+}
+// 0 along x, 1 along y, null when oblique.
+const axisOf = (a, b) => (Math.abs(a[1] - b[1]) <= 0.6 ? 0 : Math.abs(a[0] - b[0]) <= 0.6 ? 1 : null);
+// Corners of a closed outline: repeats and points along a straight side dropped.
+function corners(points) {
+  const out = points.filter((p, i) => i === 0 || dist(p, points[i - 1]) > 0.3);
+  if (out.length > 1 && dist(out[0], out.at(-1)) <= 0.5) out.pop();
+  return out.filter((p, i) => {
+    const a = out[(i + out.length - 1) % out.length], b = out[(i + 1) % out.length];
+    return Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) > 0.3 * dist(a, b);
+  });
+}
+// An open line without repeats and points along its straight pieces.
+function plain(points) {
+  const out = points.filter((p, i) => i === 0 || dist(p, points[i - 1]) > 0.3);
+  return out.filter((p, i) => i === 0 || i === out.length - 1 || segDist(p, out[i - 1], out[i + 1]) > 0.2);
+}
+const area = (points) => points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
+// The points where a curved outline turns sharply.
+function turns(points) {
+  const out = points.filter((p, i) => i === 0 || dist(p, points[i - 1]) > 0.1);
+  if (dist(out[0], out.at(-1)) <= 0.1) out.pop();
+  return out.filter((p, i) => {
+    const a = out[(i + out.length - 1) % out.length], b = out[(i + 1) % out.length];
+    return ((p[0] - a[0]) * (b[0] - p[0]) + (p[1] - a[1]) * (b[1] - p[1])) / (dist(a, p) * dist(p, b)) < 0.6;
+  });
+}
+// A small triangle's tip (its corner furthest from the opposite side's middle
+// relative to that side), base middle and direction.
+function pointer(points) {
+  const [tip, a, b] = points.map((p, i) => [p, points[(i + 1) % 3], points[(i + 2) % 3]])
+    .sort((s, t) => Math.abs(dist(s[0], s[1]) - dist(s[0], s[2])) - Math.abs(dist(t[0], t[1]) - dist(t[0], t[2])))[0];
+  const base = mid(a, b), length = dist(tip, base) || 1;
+  return { tip, base, length, width: dist(a, b), way: [(tip[0] - base[0]) / length, (tip[1] - base[1]) / length], points };
+}
+
+// 1. The figure's ink as primitives: circles, boxes, triangles, arrowheads,
+// open strokes, and the white paint over them.
+function primitives(paths, excluded, around) {
+  const got = { rings: [], dots: [], terminals: [], boxes: [], units: [], triangles: [], heads: [], strokes: [], covers: [], tildes: [], bars: [], odd: [], outside: 0 };
+  const seen = new Set();
+  for (const path of paths) {
+    if (excluded.has(path.seqno) || path.paint === "endPath" || !path.bbox || boxBox(path.bbox, around) > 0) continue;
+    const blank = white(path), stroked = /stroke/i.test(path.paint), seq = path.seqno;
+    const width = stroked ? (path.lineWidth || 1) * Math.sqrt(Math.abs(path.matrix[0] * path.matrix[3] - path.matrix[1] * path.matrix[2])) : 0;
+    for (const points of subpaths(path)) {
+      const box = boxOf(points), w = box[2] - box[0], h = box[3] - box[1];
+      if (boxBox(box, around) > 0) continue;
+      if (blank) {
+        if (stroked || (w > 1 && h > 1)) got.covers.push({ seq, box });
+        continue;
+      }
+      if (box[0] < around[0] || box[1] < around[1] || box[2] > around[2] || box[3] > around[3]) { got.outside++; continue; }
+      const key = [stroked ? "s" : "f", ...points.map((p) => p.map((v) => Math.round(v * 2)).join())].join(" ");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const closed = points.closed || (points.length > 3 && dist(points[0], points.at(-1)) <= 0.5);
+      if (points.curved) {
+        const c = centre(box), r = (w + h) / 4;
+        const round = closed && Math.abs(w - h) <= 0.08 * Math.max(w, h) && points.every((p) => Math.abs(dist(p, c) - r) <= 0.08 * r + 0.3);
+        if (round && w < 8) (stroked ? got.terminals : got.dots).push({ seq, box, c, r });
+        else if (round && stroked && w >= 14 && w <= 32) got.rings.push({ seq, box, c, r });
+        else if (!closed && w <= 16 && h <= 8) got.tildes.push({ box, c });
+        else if (!stroked && closed && w <= 14 && h <= 14) {
+          const sharp = turns(points), p = sharp.length === 3 ? pointer(sharp) : null;
+          if (p && p.length >= 4 && p.length <= 14) got.heads.push(p);
+          else got.odd.push(box);
+        } else got.odd.push(box);
+        continue;
+      }
+      const shape = closed ? corners(points) : points;
+      if (closed && shape.length === 4 && shape.every((p, i) => axisOf(p, shape[(i + 1) % 4]) !== null)) {
+        const small = Math.min(w, h), large = Math.max(w, h);
+        // A long thin bar on a wire is a length of resistance wire.
+        if (small <= 5 && large >= 30) got.bars.push({ seq, box, axis: w > h ? 0 : 1 });
+        else if (!stroked) got.odd.push(box);
+        else if (small >= 7 && small <= 17 && large <= 70 && large >= 2 * small) got.boxes.push({ seq, box, axis: w > h ? 0 : 1 });
+        else if (small >= 5 && large <= 16) got.units.push({ seq, box });
+        else if (small >= 18) got.strokes.push({ seq, width, points: [...shape, shape[0]] });
+        else got.odd.push(box);
+      } else if (closed && shape.length === 3) {
+        const p = pointer(shape);
+        if (!stroked && p.length >= 4 && p.length <= 14) got.heads.push(p);
+        else if (stroked && p.length >= 6 && p.length <= 20) got.triangles.push({ ...p, box });
+        else got.odd.push(box);
+      } else if (closed || !stroked) {
+        // A closed stroke of no area is a line; a fill of no area paints nothing.
+        if (stroked && shape.length >= 2 && Math.min(w, h) >= 18) got.strokes.push({ seq, width, points: [...shape, shape[0]] });
+        else if (Math.abs(area(shape)) > 0.5) got.odd.push(box);
+      } else got.strokes.push({ seq, width, points: plain(points) });
+    }
+  }
+  got.terminals = got.terminals.filter((t) => !got.dots.some((d) => dist(d.c, t.c) <= 1.5));
+  // An open arrowhead: two equal short strokes meeting at its tip.
+  got.strokes = got.strokes.filter(({ points }) => {
+    if (points.length !== 3) return points.length > 1;
+    const [a, tip, b] = points, l = dist(a, tip), base = mid(a, b), length = dist(tip, base);
+    if (l < 4 || l > 12 || Math.abs(l - dist(b, tip)) > 0.5 || dist(a, b) > 1.4 * l || length < 3) return true;
+    got.heads.push({ tip, base, length, width: dist(a, b), way: [(tip[0] - base[0]) / length, (tip[1] - base[1]) / length], points });
+    return false;
+  });
+  return got;
+}
+
+// 2. Cells: a long and a short plate square to one axis. Cells joined by
+// dashes along it are a battery. The long plate is the positive terminal.
+function cells(strokes) {
+  const plates = strokes.filter(({ points }) => points.length === 2 && axisOf(...points) !== null)
+    .map((stroke) => ({ stroke, along: 1 - axisOf(...stroke.points), length: dist(...stroke.points), c: mid(...stroke.points) }));
+  const used = new Set(), found = [];
+  const shorts = plates.filter((p) => p.length >= 9 && p.length <= 20);
+  const mates = (short) => plates.filter((p) => p !== short && !used.has(p) && p.along === short.along && p.length >= 24 && p.length <= 42 &&
+      short.length / p.length >= 0.3 && short.length / p.length <= 0.6 && Math.abs(p.c[1 - p.along] - short.c[1 - p.along]) <= 1.5)
+      .map((p) => ({ p, gap: Math.abs(p.c[p.along] - short.c[p.along]) })).filter(({ gap }) => gap >= 2 && gap <= 9)
+      .sort((a, b) => a.gap - b.gap).map(({ p }) => p);
+  // Plates in an even row: the short plate with the least choice goes first.
+  while (shorts.length) {
+    shorts.sort((a, b) => mates(b).length - mates(a).length);
+    const short = shorts.pop(), [long] = mates(short);
+    if (!long) continue;
+    used.add(long).add(short);
+    found.push({ type: "cell", axis: long.along, plus: long.c, minus: short.c, strokes: [long.stroke, short.stroke], count: 1, half: long.length / 2 });
+  }
+  const span = (cell) => [cell.plus[cell.axis], cell.minus[cell.axis]].sort((a, b) => a - b);
+  for (const axis of [0, 1]) {
+    const row = found.filter((cell) => cell.axis === axis).sort((a, b) => span(a)[0] - span(b)[0]);
+    for (const cell of row) {
+      const next = row.find((other) => other !== cell && !other.joined && span(other)[0] > span(cell)[0] &&
+        Math.abs(other.plus[1 - axis] - cell.plus[1 - axis]) <= 1.5 &&
+        Math.sign(other.plus[axis] - other.minus[axis]) === Math.sign(cell.plus[axis] - cell.minus[axis]));
+      if (!next || cell.joined) continue;
+      const from = span(cell)[1], to = span(next)[0], forward = cell.plus[axis] > cell.minus[axis];
+      const dashes = strokes.filter(({ points }) => points.length === 2 && axisOf(...points) === axis && dist(...points) <= 7 &&
+        points.every((p) => p[axis] >= from - 0.6 && p[axis] <= to + 0.6 && Math.abs(p[1 - axis] - cell.plus[1 - axis]) <= 1.5));
+      // Cells drawn plate to plate are a battery of that many cells.
+      if (to - from <= 9 && !dashes.length) next.count += cell.count;
+      else if (to - from > 60 || dashes.length < 2) continue;
+      else next.count = 0;
+      cell.joined = true;
+      Object.assign(next, { type: "battery", strokes: [...cell.strokes, ...next.strokes, ...dashes], [forward ? "minus" : "plus"]: forward ? cell.minus : cell.plus });
+    }
+  }
+  return found.filter((cell) => !cell.joined);
+}
+
+const METERS = { A: "ammeter", mA: "ammeter", V: "voltmeter", mV: "voltmeter", M: "motor" };
+const RATED = [[/Ω/, ["resistor", "variable_resistor", "thermistor", "ldr", "heater", "lamp"]],
+  [/\d\s*m?A\b/, ["arrow", "ammeter", "fuse"]], [/\d\s*k?V\b/, ["cell", "battery", "power_supply", "voltmeter", "lamp", "span"]]];
+
+// block: a figure that is neither a chart nor a flow graph; owned: the labels
+// it owns; text: their printed text; paths: the page's vector paths; images:
+// its raster images; others: the page's text blocks the figure does not own.
+export function circuit(block, page, owned, text, paths, excluded, images = [], others = []) {
+  const [bx0, by0, bx1, by1] = block.box, around = [bx0 - 3, by0 - 3, bx1 + 3, by1 + 3];
+  const got = primitives(paths, excluded, around);
+  if (got.boxes.length + got.rings.length + got.units.length < 1 || !got.strokes.length) return null;
+  const printed = (b) => String(text.get(b) ?? "").trim();
+  const labels = owned.filter((b) => b.box && printed(b)).map((b) => ({ block: b, text: printed(b), box: b.box }));
+  const loose = others.filter((b) => b.box && !b.owner && printed(b) && printed(b).length <= 3 && boxBox(b.box, around) === 0)
+    .map((b) => ({ block: b, text: printed(b), box: b.box }));
+  // Rows of close parallel strokes are a coil: transformers are not read yet.
+  const thin = got.strokes.filter((s) => s.points.length === 2 && axisOf(...s.points) !== null && s.width < 0.6);
+  if (thin.filter((s) => thin.some((o) => o !== s && dist(mid(...o.points), mid(...s.points)) <= 3)).length >= 12) return null;
+  const odd = [...got.odd], reasons = new Set(), parts = [], links = [], usedLabel = new Set(), used = new Set();
+  const headAt = (p, reach = 3) => got.heads.find((h) => !used.has(h) && Math.min(dist(h.base, p), dist(h.tip, p)) <= reach);
+
+  // Thin strokes beside heavier wires lead from a label to what it names.
+  const usual = got.strokes.map((s) => s.width).sort((a, b) => a - b)[Math.floor(got.strokes.length / 2)];
+  const leaders = got.strokes.filter((s) => s.width <= 0.6 * usual && s.points.length === 2).map((s) => {
+    const [near] = labels.flatMap((l) => s.points.map((p, k) => ({ l, tip: s.points[1 - k], d: pointBox(p, l.box) }))).sort((a, b) => a.d - b.d);
+    return near?.d <= 8 && { s, label: near.l, tip: near.tip };
+  }).filter(Boolean);
+  for (const { s } of leaders) used.add(s);
+
+  // 3. Symbols. Each has a body, which hides the wire under it, and its
+  // terminal points, or for a ring any two places on it.
+  for (const cell of cells(got.strokes.filter((s) => !used.has(s)))) {
+    for (const stroke of cell.strokes) used.add(stroke);
+    const box = boxOf([cell.plus, cell.minus]);
+    box[1 - cell.axis] -= 4, box[3 - cell.axis] += 4;
+    const drawn = [...box];
+    drawn[1 - cell.axis] -= cell.half - 4, drawn[3 - cell.axis] += cell.half - 4;
+    parts.push({ type: cell.type, body: box, box: drawn, ends: { "+": cell.plus, "-": cell.minus }, ...(cell.type === "battery" && cell.count ? { cells: cell.count } : {}) });
+  }
+  const oblique = got.strokes.filter((s) => !used.has(s) && s.points.length <= 3 && s.points.some((p, i, all) => i && axisOf(all[i - 1], p) === null));
+  // A ring with a letter is a meter or motor; a cross corner to corner, a lamp.
+  for (const ring of got.rings) {
+    const inner = [...labels, ...loose].find((l) => dist(centre(l.box), ring.c) <= 0.45 * ring.r + 1);
+    const cross = oblique.filter((s) => s.points.length === 2 && !used.has(s) && dist(mid(...s.points), ring.c) <= 1.5 && dist(...s.points) >= 1.5 * ring.r);
+    const part = { type: "unknown", body: ring.box, box: ring.box, ring };
+    if (inner && Object.hasOwn(METERS, inner.text)) {
+      part.type = METERS[inner.text];
+      part.symbol = inner;
+      usedLabel.add(inner);
+      const wave = part.type === "motor" && got.tildes.find((s) => pointBox(s.c, ring.box) === 0);
+      if (wave) { used.add(wave); part.kind = "ac"; }
+    } else if (!inner && cross.length === 2) {
+      part.type = "lamp";
+      cross.forEach((s) => used.add(s));
+    } else reasons.add("unknown_symbol");
+    parts.push(part);
+  }
+  // Short arrows (light): an oblique stroke of 6 to 16 points with a head.
+  const rays = oblique.filter((s) => s.points.length === 2 && !used.has(s) && dist(...s.points) <= 16)
+    .map((s) => ({ s, head: headAt(s.points[1]) ?? headAt(s.points[0]) })).filter(({ head }) => head);
+  const lit = (c) => rays.filter(({ s, head }) => !used.has(s) && dist(head.tip, c) <= 40)
+    .map((ray) => ({ ...ray, toward: (c[0] - ray.head.tip[0]) * ray.head.way[0] + (c[1] - ray.head.tip[1]) * ray.head.way[1] > 0 }));
+  // Four or so equal boxes side by side are a heater.
+  const units = [...got.units].sort((a, b) => a.box[0] - b.box[0] || a.box[1] - b.box[1]);
+  while (units.length) {
+    const run = [units.shift()];
+    for (let next; (next = units.findIndex((u) => [0, 1].some((k) => Math.abs(u.box[k] - run.at(-1).box[k + 2]) <= 0.6 && Math.abs(u.box[1 - k] - run[0].box[1 - k]) <= 0.6))) >= 0;)
+      run.push(...units.splice(next, 1));
+    const box = boxOf(run.flatMap(({ box: b }) => [[b[0], b[1]], [b[2], b[3]]]));
+    if (run.length < 3) odd.push(box);
+    else got.boxes.push({ seq: run[0].seq, box, axis: box[2] - box[0] > box[3] - box[1] ? 0 : 1, heater: true });
+  }
+  const covered = (seq, box) => got.covers.some((c) => c.seq > seq && pointBox(centre(box), c.box) === 0 && c.box[2] - c.box[0] > 4 && c.box[3] - c.box[1] > 4);
+  for (const { box, axis, heater } of got.boxes) {
+    const c = centre(box), end = (k) => axis ? [c[0], box[k ? 3 : 1]] : [box[k ? 2 : 0], c[1]];
+    const part = { type: heater ? "heater" : "resistor", body: box, box, axis, ends: { a: end(0), b: end(1) } };
+    if (!heater) {
+      // A stroke across the box: with an arrowhead, variable; with a foot, a
+      // thermistor.
+      const across = oblique.filter((s) => !used.has(s) && dist(s.points[0], s.points.at(-1)) >= 0.5 * (box[2 + axis] - box[axis]) &&
+        s.points.some((p, i, all) => i && axisOf(all[i - 1], p) === null && segDist(c, all[i - 1], p) <= 5) &&
+        [s.points[0], s.points.at(-1)].every((p) => pointBox(p, box) > 0.5));
+      const through = got.strokes.some((s) => !used.has(s) && !covered(s.seq, box) && s.points.some((p, i, all) => {
+        const a = all[i - 1];
+        return i && axisOf(a, p) === axis && Math.abs(p[1 - axis] - c[1 - axis]) <= 1.5 &&
+          Math.min(a[axis], p[axis]) <= box[axis] + 1 && Math.max(a[axis], p[axis]) >= box[2 + axis] - 1;
+      }));
+      if (across.length === 1) {
+        const [s] = across, tip = headAt(s.points.at(-1)) ?? headAt(s.points[0]);
+        used.add(s);
+        if (tip) used.add(tip);
+        if (tip && s.points.length === 2) part.type = "variable_resistor";
+        else if (!tip && s.points.length === 3) part.type = "thermistor";
+        else { part.type = "unknown"; reasons.add("unknown_symbol"); }
+      } else if (across.length) { part.type = "unknown"; reasons.add("unknown_symbol"); }
+      else if (through) part.type = "fuse";
+      // An arrow square to a long side is a sliding contact.
+      const slider = got.heads.find((h) => !used.has(h) && Math.abs(h.way[1 - axis]) > 0.95 && pointBox(h.tip, box) <= 2.5 &&
+        h.tip[axis] > box[axis] + 2 && h.tip[axis] < box[2 + axis] - 2 && Math.sign(c[1 - axis] - h.tip[1 - axis]) === Math.sign(h.way[1 - axis]));
+      if (slider && part.type === "resistor") {
+        used.add(slider);
+        part.type = "potentiometer";
+        part.ends.slider = slider.base;
+      }
+    }
+    parts.push(part);
+  }
+  // So does a stroke twice as heavy as the wires.
+  for (const s of got.strokes) if (!used.has(s) && s.width >= 1.8 * usual && s.points.length === 2 && axisOf(...s.points) !== null && dist(...s.points) >= 30) {
+    used.add(s);
+    const axis = axisOf(...s.points), box = boxOf(s.points);
+    box[1 - axis] -= s.width / 2, box[3 - axis] += s.width / 2;
+    got.bars.push({ seq: s.seq, box, axis });
+  }
+  const bars = got.bars.filter(({ box }, i) => !got.bars.slice(0, i).some((o) => boxBox(o.box, box) === 0));
+  if (bars.length > 2) odd.push(...bars.splice(0).map(({ box }) => box));
+  for (const { box, axis } of bars) {
+    const c = centre(box);
+    parts.push({ type: "resistance_wire", body: box, box, ends: axis ? { a: [c[0], box[1]], b: [c[0], box[3]] } : { a: [box[0], c[1]], b: [box[2], c[1]] } });
+  }
+  // A triangle on the wire against a bar is a diode.
+  for (const t of got.triangles) {
+    const bar = got.strokes.find((s) => !used.has(s) && s.points.length === 2 && dist(...s.points) >= 8 && dist(...s.points) <= 24 &&
+      dist(mid(...s.points), t.tip) <= 1.5 && Math.abs((s.points[1][0] - s.points[0][0]) * t.way[0] + (s.points[1][1] - s.points[0][1]) * t.way[1]) <= 1);
+    if (!bar) { odd.push(t.box); continue; }
+    used.add(bar);
+    parts.push({ type: "diode", body: t.box, box: t.box, ends: { anode: t.base, cathode: t.tip }, triangle: t });
+  }
+  // Two light arrows belong to the nearest box they point at, or diode they
+  // leave.
+  for (const part of parts.filter((p) => p.type === "resistor" || p.type === "diode")) {
+    const mine = lit(centre(part.box)).filter(({ s, toward }) => toward === (part.type === "resistor") &&
+      parts.filter((p) => ["resistor", "ldr", "diode", "led"].includes(p.type) || p === part)
+        .every((p) => p === part || boxBox(boxOf(s.points), part.box) <= boxBox(boxOf(s.points), p.box)) &&
+      boxBox(boxOf(s.points), part.box) <= 20);
+    if (mine.length !== 2) continue;
+    part.type = part.type === "resistor" ? "ldr" : "led";
+    for (const { s, head } of mine) used.add(s).add(head);
+  }
+
+  // 4. Wires: the straight strokes left, less what symbols and white paint hide.
+  const runs = [], arms = [];
+  for (const { seq, points } of got.strokes.filter((s) => !used.has(s)))
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i], axis = axisOf(a, b);
+      if (axis === null) { arms.push({ a, b, length: dist(a, b) }); continue; }
+      const [lo, hi] = [a[axis], b[axis]].sort((p, q) => p - q), at = (a[1 - axis] + b[1 - axis]) / 2;
+      const hidden = [...got.covers.filter((c) => c.seq > seq).map((c) => c.box), ...parts.map((p) => p.body)]
+        .filter((box) => at >= box[1 - axis] - 0.8 && at <= box[3 - axis] + 0.8 && box[2 + axis] - box[axis] > 2)
+        .map((box) => [box[axis], box[2 + axis]]).sort((p, q) => p[0] - q[0]);
+      let from = lo;
+      const put = (p, q) => {
+        if (q - p <= 0.4) return;
+        const ends = [p, q].map((v) => (axis ? [at, v] : [v, at]));
+        runs.push({ axis, at, ends, id: runs.length });
+      };
+      for (const [p, q] of hidden) {
+        if (p > from) put(from, Math.min(p, hi));
+        from = Math.max(from, q);
+        if (from >= hi) break;
+      }
+      if (from < hi) put(from, hi);
+    }
+  // A line with a head at each end marks a potential difference, not a wire.
+  const spans = [];
+  for (const run of [...runs]) {
+    const heads = run.ends.map((p) => headAt(p, 3.5));
+    if (!heads[0] || !heads[1] || heads[0] === heads[1] || heads.some((h, k) => dist(h.tip, run.ends[k]) < dist(h.base, run.ends[k]))) continue;
+    heads.forEach((h) => used.add(h));
+    runs.splice(runs.indexOf(run), 1);
+    spans.push({ type: "span", box: boxOf(heads.map((h) => h.tip)), tips: heads.map((h) => h.tip) });
+  }
+
+  // 5. Nets: wires that meet end to end, end to side, or at a printed dot.
+  // Wires that cross without a dot do not join.
+  const parent = [], add = () => parent.push(parent.length) - 1;
+  const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const join = (i, j) => { parent[find(i)] = find(j); };
+  runs.forEach(add);
+  const reach = (p, run) => segDist(p, ...run.ends);
+  for (const a of runs) for (const b of runs) if (a.id < b.id &&
+    (a.ends.some((p) => reach(p, b) <= TOUCH) || b.ends.some((p) => reach(p, a) <= TOUCH))) join(a.id, b.id);
+  for (const dot of got.dots) {
+    const at = runs.filter((run) => reach(dot.c, run) <= TOUCH || run.ends.some((p) => dist(p, dot.c) <= dot.r + 0.5));
+    dot.run = at[0];
+    if (!at.length) odd.push(dot.box);
+    at.slice(1).forEach((run) => join(at[0].id, run.id));
+  }
+  const pins = []; // { part, name, p, node }
+  const pin = (part, name, p, near = TOUCH) => {
+    const node = add(), at = runs.filter((run) => reach(p, run) <= near), other = pins.filter((q) => q.part !== part && dist(q.p, p) <= near);
+    at.forEach((run) => join(run.id, node));
+    other.forEach((q) => join(q.node, node));
+    pins.push({ part, name, p, node, near, met: at.length + other.length > 0 });
+    other.forEach((q) => { q.met = true; });
+  };
+  for (const part of parts) {
+    if (part.ends) { for (const [name, p] of Object.entries(part.ends)) pin(part, name, p); continue; }
+    // A ring's wires arrive at two places on it.
+    const places = [];
+    for (const run of runs) for (const p of run.ends)
+      if (Math.abs(dist(p, part.ring.c) - part.ring.r) <= TOUCH && !places.some((q) => dist(p, q) <= 3)) places.push(p);
+    if (places.length !== 2) reasons.add("unconnected_component");
+    places.sort((p, q) => p[0] - q[0] || p[1] - q[1]).slice(0, 2).forEach((p, k) => pin(part, k ? "b" : "a", p));
+  }
+  // Printed terminals: a pair marked + and −, ~, or with a voltage is a supply.
+  const all = [...labels, ...loose], sign = { "+": "+", "–": "-", "−": "-", "-": "-" };
+  const terminals = [...got.terminals,
+    // A dot where one wire stops marks a point to connect to.
+    ...got.dots.filter((d) => d.run && runs.filter((run) => reach(d.c, run) <= d.r + 0.5).length === 1 && d.run.ends.some((p) => dist(p, d.c) <= d.r + 0.5) &&
+      !pins.some((q) => dist(q.p, d.c) <= d.r + q.near))].map((t) => ({ ...t }));
+  for (const t of terminals) {
+    if (t.paired) continue;
+    const other = terminals.filter((o) => o !== t && !o.paired && axisOf(o.c, t.c) !== null && dist(o.c, t.c) >= 10 && dist(o.c, t.c) <= 45 &&
+      !runs.some((run) => run.ends.every((p) => segDist(p, o.c, t.c) <= 1)))
+      .sort((a, b) => dist(a.c, t.c) - dist(b.c, t.c))[0];
+    if (!other) continue;
+    const box = boxOf([[t.box[0], t.box[1]], [t.box[2], t.box[3]], [other.box[0], other.box[1]], [other.box[2], other.box[3]]]);
+    const wave = got.tildes.find((s) => !used.has(s) && boxBox(s.box, box) <= 4);
+    const signs = [t, other].map((o) => all.filter((l) => !usedLabel.has(l) && Object.hasOwn(sign, l.text) && boxBox(l.box, o.box) <= 12)
+      .sort((a, b) => dist(centre(a.box), o.c) - dist(centre(b.box), o.c))[0]);
+    const both = all.find((l) => /^\+\s*[–−-]$/.test(l.text) && boxBox(l.box, box) <= 12);
+    const polar = signs[0] !== signs[1] && (!signs[0] || !signs[1] || sign[signs[0].text] !== sign[signs[1].text]);
+    const volts = all.some((l) => /\d\s*k?V\b|supply/i.test(l.text) && boxBox(l.box, box) <= 18);
+    if (!wave && !polar && !both && !volts) continue;
+    const names = polar ? signs.map((l, k) => (l ? sign[l.text] : sign[signs[1 - k].text] === "+" ? "-" : "+")) : both && t.c[0] !== other.c[0] ? (t.c[0] < other.c[0] ? ["+", "-"] : ["-", "+"]) : ["a", "b"];
+    const part = { type: "power_supply", kind: wave ? "ac" : polar || both ? "dc" : undefined, box, signs: polar ? signs.filter(Boolean) : both ? [both] : [] };
+    if (wave) used.add(wave);
+    part.signs.forEach((l) => usedLabel.add(l));
+    t.paired = other.paired = true;
+    parts.push(part);
+    pin(part, names[0], t.c, t.r + TOUCH), pin(part, names[1], other.c, other.r + TOUCH);
+  }
+  for (const t of terminals) if (!t.paired) {
+    const part = { type: "terminal", box: t.box };
+    parts.push(part);
+    pin(part, "a", t.c, t.r + TOUCH);
+  }
+  for (const wave of got.tildes) if (!used.has(wave)) odd.push(wave.box);
+
+  // 6. Switches: an arm leaving one wire's end towards, but not reaching, the
+  // end of the next wire in line.
+  const met = (p, except = () => false) => runs.some((run) => !except(run) && reach(p, run) <= TOUCH) || pins.some((q) => dist(q.p, p) <= q.near) || got.dots.some((d) => d.run && dist(p, d.c) <= d.r + 0.5);
+  for (const arm of arms) {
+    let found = null;
+    if (arm.length >= 12 && arm.length <= 36) for (const [p, q] of [[arm.a, arm.b], [arm.b, arm.a]]) {
+      if (found || !runs.some((run) => run.ends.some((e) => dist(e, p) <= TOUCH)) || met(q)) continue;
+      found = runs.flatMap((run) => run.ends.map((e) => ({ run, e }))).filter(({ run, e }) => {
+        const d = dist(e, p), cos = ((e[0] - p[0]) * (q[0] - p[0]) + (e[1] - p[1]) * (q[1] - p[1])) / (d * arm.length);
+        return d >= 0.7 * arm.length && d <= 1.4 * arm.length && axisOf(e, p) !== null && cos <= 0.99 && cos >= 0.6 && run.axis === axisOf(e, p) &&
+          !met(e, (o) => o.axis === run.axis && o.ends.every((x) => (x[run.axis] - e[run.axis]) * (p[run.axis] - e[run.axis]) <= d));
+      }).map(({ e }) => ({ p, e, q })).sort((a, b) => dist(a.e, a.p) - dist(b.e, b.p))[0] ?? null;
+    }
+    if (!found) { odd.push(boxOf([arm.a, arm.b])); continue; }
+    const part = { type: "switch", state: "open", box: boxOf([found.p, found.e, found.q]), arm: [found.p, found.q] };
+    parts.push(part);
+    pin(part, "a", found.p), pin(part, "b", found.e);
+  }
+
+  // 7. Arrows on a wire show a current.
+  const arrows = [];
+  for (const head of got.heads) {
+    if (used.has(head)) continue;
+    if (runs.some((run) => reach(mid(head.tip, head.base), run) <= TOUCH && Math.abs(head.way[run.axis]) > 0.95))
+      arrows.push({ type: "arrow", box: boxOf(head.points), at: head.tip, way: head.way });
+    else odd.push(boxOf(head.points));
+  }
+
+  // Is it a circuit? Two symbols in the wiring, most of them wired at both
+  // ends, and little ink beside them.
+  const symbols = parts.filter((part) => !["terminal", "unknown", "resistance_wire"].includes(part.type));
+  const wired = symbols.filter((part) => pins.filter((q) => q.part === part && q.met).length === 2);
+  if (wired.length < 2 || wired.length < 0.6 * symbols.length || odd.length > symbols.length + 1) return null;
+
+  if (pins.some((q) => !q.met)) reasons.add("unconnected_component");
+  // Both ends on one net: a wire was drawn or read past the symbol.
+  if (symbols.some((part) => { const mine = pins.filter((q) => q.part === part); return mine.length === 2 && find(mine[0].node) === find(mine[1].node); })) reasons.add("shorted_component");
+  if (odd.length) reasons.add("unread_mark");
+  if (got.outside) reasons.add("outside_ink");
+  if (images.some((image) => image.bbox && boxBox(image.bbox, block.box) === 0)) reasons.add("picture");
+  // A wire that stops: at the figure's edge it is the end of a part circuit.
+  const inked = boxOf([...runs.flatMap((run) => run.ends), ...parts.flatMap((p) => [[p.box[0], p.box[1]], [p.box[2], p.box[3]]])]);
+  const open = [];
+  for (const run of runs) for (const p of run.ends) {
+    if (met(p, (o) => o === run)) continue;
+    const edge = [0, 1].some((k) => run.axis === k && (Math.abs(p[k] - inked[k]) <= 1 || Math.abs(p[k] - inked[k + 2]) <= 1));
+    if (edge) open.push({ type: "open", box: [...p, ...p], node: run.id });
+    else reasons.add("loose_wire");
+  }
+
+  // 8. Labels: a rating goes to the nearest symbol that can have it, a name to
+  // the nearest of anything; two equally near leave it unread.
+  parts.forEach((part, i) => { part.key = "component:" + (i + 1); });
+  arrows.forEach((arrow, i) => { arrow.key = "arrow:" + (i + 1); });
+  spans.forEach((span, i) => { span.key = "span:" + (i + 1); });
+  const netOf = new Map(), net = (i) => {
+    const root = find(i);
+    if (!netOf.has(root)) netOf.set(root, "net:" + (netOf.size + 1));
+    return netOf.get(root);
+  };
+  for (const part of parts) {
+    if (part.symbol) links.push({ role: "symbol", key: part.key, block: part.symbol.block });
+    for (const l of part.signs ?? []) links.push({ role: "polarity", key: part.key, block: l.block });
+  }
+  const spots = [...open.map((o) => ({ ...o, key: net(o.node) })), ...got.dots.filter((d) => !parts.some((p) => p.type === "terminal" && dist(centre(p.box), d.c) <= 0.1)).map((d) => ({ type: "junction", box: d.box,
+    key: d.run && net(d.run.id) })),
+    ...runs.map((run) => ({ type: "wire", box: boxOf(run.ends), key: net(run.id), away: 3 }))];
+  for (const { label, tip, s } of leaders) {
+    const [near] = usedLabel.has(label) ? [] : [...parts, ...arrows, ...runs.map((run) => ({ box: boxOf(run.ends), key: net(run.id), away: 1 }))]
+      .map((t) => ({ t, d: pointBox(tip, t.box) + (t.away ?? 0) })).sort((a, b) => a.d - b.d);
+    if (!(near?.d <= 5)) { odd.push(boxOf(s.points)); reasons.add("unread_mark"); continue; }
+    usedLabel.add(label);
+    links.push({ role: "label", key: near.t.key, block: label.block });
+  }
+  const far = [];
+  for (const label of labels) {
+    if (usedLabel.has(label)) continue;
+    if (/^(circuit|fig)/i.test(label.text)) { reasons.add("unlinked_label"); continue; }
+    const kinds = RATED.find(([rated]) => rated.test(label.text))?.[1];
+    const near = [...parts, ...arrows, ...spans, ...(kinds ? [] : spots)].filter((t) => t.key && (!kinds || kinds.includes(t.type)))
+      .map((t) => ({ t, d: boxBox(label.box, t.box) + (t.away ?? 0) })).filter(({ d }) => d <= 18).sort((a, b) => a.d - b.d);
+    if (!near.length && !kinds) { far.push(label); continue; }
+    if (!near.length || (near[1] && near[1].t.key !== near[0].t.key && near[1].d - near[0].d < 1)) { reasons.add("unlinked_label"); continue; }
+    links.push({ role: kinds ? "value" : "label", key: near[0].t.key, block: label.block });
+  }
+  // A line of a longer name, above or below the line that reached its symbol.
+  while (far.length) {
+    const found = far.flatMap((label) => links.filter((l) => l.role === "label" && !/^\S?$/.test(printed(l.block)) &&
+      boxBox(l.block.box, label.box) <= 4 && Math.min(l.block.box[2], label.box[2]) > Math.max(l.block.box[0], label.box[0])).map((l) => ({ label, key: l.key })))[0];
+    if (!found) { reasons.add("unlinked_label"); break; }
+    links.push({ role: "label", key: found.key, block: found.label.block });
+    far.splice(far.indexOf(found.label), 1);
+  }
+
+  // A label nothing claimed stays with the circuit as a whole.
+  for (const { block: b } of labels) if (!links.some((l) => l.block === b)) links.push({ role: "label", key: "", block: b });
+
+  const nets = parts.map((part) => Object.fromEntries(pins.filter((q) => q.part === part).map((q) => [q.name, net(q.node)])));
+  const value = {
+    components: parts.map((part, i) => ({ key: part.key, type: part.type, ...(part.kind ? { supply: part.kind } : {}),
+      ...(part.cells ? { cells: part.cells } : {}), ...(part.state ? { state: part.state } : {}), terminals: nets[i] })),
+    ...(open.length ? { open: [...new Set(open.map((o) => net(o.node)))] } : {}),
+    ...(arrows.length ? { arrows: arrows.map((a) => ({ key: a.key, net: net(runs.find((run) => reach(mid(a.at, centre(a.box)), run) <= 3).id) })) } : {}),
+    ...(spans.length ? { spans: spans.map((s) => ({ key: s.key, between: s.tips.map((tip) => {
+      const to = pins.map((q) => ({ q, d: dist(q.p, tip) })).sort((a, b) => a.d - b.d)[0];
+      return to?.d <= 12 ? net(to.q.node) : null;
+    }) })) } : {}),
+    ...(reasons.size ? { unrepresented: [{ key: "circuit", reasons: [...reasons] }] } : {}),
+    layout: {
+      page,
+      box: block.box.map(r1),
+      components: Object.fromEntries(parts.map((part) => [part.key, { box: part.box.map(r1),
+        pins: Object.fromEntries(pins.filter((q) => q.part === part).map((q) => [q.name, point(q.p)])),
+        ...(part.arm ? { arm: part.arm.map(point) } : {}) }])),
+      wires: runs.map((run) => ({ net: net(run.id), points: run.ends.map(point) })),
+      junctions: got.dots.map((d) => point(d.c)),
+      ...(arrows.length ? { arrows: Object.fromEntries(arrows.map((a) => [a.key, { at: point(a.at), way: a.way.map((v) => Math.round(v)) }])) } : {}),
+      ...(spans.length ? { spans: Object.fromEntries(spans.map((s) => [s.key, s.tips.map(point)])) } : {}),
+    },
+  };
+  return { value, links, completeness: reasons.size ? "partial" : "complete" };
+}

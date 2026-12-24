@@ -2,6 +2,7 @@ import { gridRuleTest, registrationMarks, union } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock, chartRows, onRows } from "./chart-axes.js";
 import { chartSeries } from "./chart-series.js";
+import { circuit } from "./circuit.js";
 import { flowGraph } from "./flow-graph.js";
 import { claimSplitTitles, mcqChart, mcqFlow } from "./mcq-chart.js";
 import { placeArtwork } from "./written-artwork.js";
@@ -386,6 +387,11 @@ export async function reconstructDocument(
               const spaces = (part.blocks.get(number) ?? []).filter((other) => other.kind === "response_space");
               const flow = flowGraph(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
               if (flow) block.flow = flow;
+              // Electrical circuits (netlist.electric) in figures that are neither.
+              else {
+                const read = circuit(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others);
+                if (read) block.circuit = read;
+              }
             }
           }
         }
@@ -561,6 +567,13 @@ export async function reconstructDocument(
               else if (block.kind === "figure") {
                 const flow = mcqFlow(block, number, blocks, text, drawings.paths, page.evidence.images);
                 if (flow) block.flow = flow;
+                // Electrical circuits (netlist.electric) in figures that are neither.
+                else {
+                  const owned = blocks.filter((other) => other.owner === block);
+                  const others = blocks.filter((other) => other.kind === "text" && other.owner !== block);
+                  const read = circuit(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others);
+                  if (read) block.circuit = read;
+                }
               }
             }
           layouts.push({

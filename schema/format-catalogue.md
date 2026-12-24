@@ -189,7 +189,9 @@ Meaning to keep: a netlist (components with type, label and value, and the
 nodes they join), meter placement, switch states, and the drawing's layout so
 it can be redrawn as printed.
 Status: format named (netlist and inline symbols, native-formats.md §5.1
-rank 9). No reader.
+rank 9). Read as `netlist.electric` in written and MCQ figures
+(`circuit_reading`, native-formats.md §5.2), learned from the 0625 papers of 2024
+and 2025; no coils, validator or Native drawing yet.
 
 ### Logic-gate circuits and truth tables
 Kind: both

@@ -126,6 +126,17 @@ legend toggles, Show data table, the partial-chart banner, and that Native
 stays when the vendored Plot/d3 cannot load. A scratch library in browser
 storage avoids opening a real library (which starts maintenance).
 
+**Circuit reader (2026-12-24, `circuit_reading` 1).** Electrical circuits are read as
+`netlist.electric` ([as implemented](../schema/native-formats.md#52-formats-in-detail)),
+learned from the 0625 papers of 2024 and 2025. In those 56 papers: 106 circuits,
+98 complete, 8 partial. A sample of 12 older 0625 papers (2013 to 2015): 38, 21
+complete. Eight IB Physics papers: 6, 4 complete. 25 papers of other subjects: one, a
+real circuit. Netlists were compared with the page geometry for a part of these,
+not all, and nobody has checked them against the printed paper.
+Next: a Native drawing with our own symbols, then review, then Live. Open:
+transformers and coils, "G" rings, gaps the student fills, two circuits in one
+figure.
+
 ## N3: Tables
 
 > Read AGENTS.md and N3 in roadmap/native.md. Trace one partial table from

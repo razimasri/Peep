@@ -1289,20 +1289,14 @@ export class WrittenLayout {
         ]),
       );
       for (const [block, copy] of copies) {
-        if (block.chart)
-          copy.chart = {
-            ...block.chart,
-            links: block.chart.links
-              .filter((link) => copies.has(link.block))
-              .map((link) => ({ ...link, block: copies.get(link.block) })),
-          };
-        if (block.flow)
-          copy.flow = {
-            ...block.flow,
-            links: block.flow.links
-              .filter((link) => copies.has(link.block))
-              .map((link) => ({ ...link, block: copies.get(link.block) })),
-          };
+        for (const reading of ["chart", "flow", "circuit"])
+          if (block[reading])
+            copy[reading] = {
+              ...block[reading],
+              links: block[reading].links
+                .filter((link) => copies.has(link.block))
+                .map((link) => ({ ...link, block: copies.get(link.block) })),
+            };
         if (block.owner) {
           if (!copies.has(block.owner))
             throw new Error("Written figure owner is outside its part.");

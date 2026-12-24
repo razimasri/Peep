@@ -99,11 +99,11 @@ function addNativeObjects(database, document, page, blocks, stored) {
   };
   const labels = new Map();
   // A chart's tick labels and captions are linked to its axes, and a flow
-  // graph's labels to its nodes and edges, not left as
-  // plain figure labels.
+  // graph's labels to its nodes and edges, and a circuit's to its components
+  // and nets, not left as plain figure labels.
   // A figure printing two graphs has a chart for each (block.charts).
   const chartsOf = (block) => block.charts ?? (block.chart ? [block.chart] : []);
-  const charted = new Set(blocks.flatMap((block) => [...chartsOf(block).flatMap((chart) => chart.links), ...(block.flow?.links ?? [])]
+  const charted = new Set(blocks.flatMap((block) => [...chartsOf(block).flatMap((chart) => chart.links), ...(block.flow?.links ?? []), ...(block.circuit?.links ?? [])]
     .map((link) => link.block)));
   for (const block of blocks) {
     // Typed dot leaders carry no shape: they are a line.
@@ -138,6 +138,8 @@ function addNativeObjects(database, document, page, blocks, stored) {
         completeness: block.flow.completeness,
         evidence: { paints: block.flow.paints },
       });
+    if (block.circuit)
+      object(block, "netlist.electric", block.circuit.value, block.circuit.links, { completeness: block.circuit.completeness });
     // A number line with nothing on it is where the student draws (a printed
     // scale is read, not drawn on).
     if (block.chart?.value.kind === "number_line" && !block.chart.value.scale && !block.chart.value.series && !block.chart.value.unrepresented)

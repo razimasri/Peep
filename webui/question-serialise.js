@@ -93,6 +93,23 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "flow_graph", figure: block.asset.path, reasons: missing.reasons,
           note: "Some arrows, labels or pictures in this diagram were not read; look at the picture or the original." });
     }
+    // A circuit: components and the nets they join; names and values are the printed labels.
+    const circuit = native(block, "netlist.electric");
+    if (circuit) {
+      const { components = [], arrows, spans, open, unrepresented: missing } = circuit.value;
+      const named = entry => {
+        const printed = role => circuit.links.filter(link => link.element_key === entry.key && link.role === role)
+          .map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ");
+        const label = printed("label"), value = printed("value");
+        return { ...entry, ...(label ? { label } : {}), ...(value ? { value } : {}) };
+      };
+      const nets = [...new Set(components.flatMap(({ terminals }) => Object.values(terminals)))].map(key => named({ key })).filter(net => net.label);
+      item.circuit = { components: components.map(named), ...(nets.length ? { nets } : {}), ...(open ? { open } : {}),
+        ...(arrows ? { arrows: arrows.map(named) } : {}), ...(spans ? { spans: spans.map(named) } : {}), completeness: circuit.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "circuit", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some symbols, wires or labels in this circuit were not read; look at the picture or the original." });
+    }
     // A blank number line is an answer space on the figure itself.
     const response = native(block, "response");
     if (response) item.response = { form: response.value.form, ...(response.value.expects ? { expects: response.value.expects } : {}) };

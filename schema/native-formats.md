@@ -734,6 +734,32 @@ There is no permissive browser library that lays out schematics; Falstad
 CircuitJS is GPL-2.0 and should not be bundled. Until the renderer exists, the
 Native view shows the Paper picture.
 
+*As implemented (`netlist.electric` v1, `webui/whiskers/circuit.js`, written
+and MCQ figures, 2026-12-24).* Learned from the 0625 papers of 2024 and 2025
+(D12); other boards' symbols are variants to add. Keys are `component:n`,
+`net:n`, `arrow:n` and `span:n`. Label text is never copied: a `native_link` has
+role `symbol` (the letter in a meter), `label`, `value` or `polarity`; a label
+that nothing claims has an empty element key. Beyond the list above:
+- **Types** `terminal` (a printed connection point) and `resistance_wire` (the
+  thick test wire of practical papers); `unknown` for a ring or box whose
+  symbol is not recognised (a "G" ring stays unknown: generator or galvanometer).
+- **Fields** `supply: "ac"|"dc"` on a power supply or motor, `cells` on a battery
+  whose cells are all drawn, `potentiometer` with a third terminal `slider`.
+  Diodes and LEDs use `anode` and `cathode`. A meter's two terminals are `a` and
+  `b`; Cambridge prints no meter polarity.
+- **`open`**: nets whose wire ends at the figure's edge (part of a circuit).
+  **`arrows`**: currents, by net; `layout.arrows` says where, since the branches
+  of one net can carry different currents. **`spans`**: potential-difference
+  arrows between two nets.
+- **`layout`** holds the page, each component's box and pins, wires, junctions,
+  arrows and spans.
+- **`partial`** with reasons `unknown_symbol`, `unconnected_component`,
+  `shorted_component`, `loose_wire` (including a gap left for the student),
+  `unread_mark`, `outside_ink`, `picture` or `unlinked_label`.
+- **Not read:** transformers and other coils (the figure stays a picture),
+  relays, two-way switches, capacitors, bells, inline symbols. There is no
+  validator and no Native drawing yet; Native shows the Paper picture.
+
 **Logic circuits.** Format `netlist.logic`: gates (AND, OR, NOT, NAND, NOR, XOR,
 XNOR) with input and output nets, named inputs and outputs, and
 `layout.style: "ansi"|"iec"` for distinctive versus rectangular shapes.
@@ -1074,7 +1100,8 @@ part of one, registered in `versions.js`. Suggested mapping:
 | `column_arithmetic` | `written_notation` (bump) |
 | wording-cue intent | a new `intent_cues` component depending on layout and notation; it is separate because its rules are board- and language-specific, which the generalisation standard says to keep in named data |
 | `flow_graph`, written | `flow_graph` (depends on `written_artwork`; reads its owned labels and the page paths) |
-| `netlist.*` | a new component (`circuit_reading`) when built, depending on `figure_capture` and its pipeline's artwork |
+| `netlist.electric`, written and MCQ | `circuit_reading` (depends on `figure_capture`, so one component serves both pipelines; it runs where no chart and no flow graph was read) |
+| `netlist.logic` | a new component when built |
 
 Adding a component to a pipeline changes `componentSnapshot`, so every run
 becomes non-current and maintenance re-extracts the library in the background,
