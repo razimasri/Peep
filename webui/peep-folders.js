@@ -106,6 +106,18 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       }
     }
   }
+  // After a view is accepted. A large library takes long enough to list that it
+  // may be saved again meanwhile: question reads then start from the newer file,
+  // as view does, while the list stays that of the file it was read from.
+  async function attach(file) {
+    let next = file;
+    await settled(async () => {
+      const latest = next ?? await dbHandle.getFile();
+      next = undefined;
+      await reader.ask("rebase", { file: latest });
+    });
+    current = file;
+  }
   const view = (type, request) => settled(async () => {
     try { return await reader.ask(type, request); }
     catch (error) {
@@ -129,7 +141,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         : library.ask("open", { file: first }, progress);
     });
     await library.ask("accept", { snapshot: contents.window?.snapshot });
-    await follow(first);
+    await attach(first);
     if (handle && !paging) await identify();
     if (handle) removeStaleSwaps(dbDirectory, filename, id).catch(() => {});
     return {
@@ -160,7 +172,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         const pin = visible?.();
         if (pin && pin.bank !== this) throw new Error("The visible question revision no longer matches this library.");
         await library.ask("accept", { snapshot: contents.window?.snapshot, pin: pin && { key: pin.key, revision: pin.revision } });
-        await follow(opened);
+        await attach(opened);
         if (contents.scope) contents = mergeBank(this, contents);
         if (full) delete this.window;
         Object.assign(this, contents);
