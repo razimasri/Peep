@@ -9497,3 +9497,173 @@ Only explicit human review approves a snapshot.
   min-1}$" and H⁺ over an arrow; 0625 s24 Paper 32 page number; 0607 m22
   Paper 12 Q20: not examined. 9702 w23 Paper 52, PDF p6 axis label
   "In (V / V)" is as the PDF prints it (a capital I in ArialMT).
+
+### A power on a tall bracket, a leading script, a second relation in the sentence: formulas left as fragments (written_layout 85)
+
+- **Status:** fixed, awaiting review (branch `night-r8a`).
+- **Category and first failing stage:** written displays (written-display.js
+  `withScripts`, `expression`, `algebra`, `matrices`, `reach`,
+  `relationEvidence`, `displayRows`). Found by counting fragment signatures
+  over 240 papers (a short block inside another line's band): the row's
+  formula was refused for one unread piece and every piece went to the
+  text route alone.
+- **Examples:** Cambridge 0606 s18 Paper 11 Q9, PDF p12 ("(2x −" / "16x)" /
+  "8" / "1"); 0580 s24 Paper 41 Q3, PDF p7 ("(y⁸/16x¹⁶)^{−}" / "¾");
+  0606 s25 Paper 23 Q11, PDF p13 ("n+1" / "P" / "5" / "=" / "P₃, use …" /
+  "437"); 9709 w23 Paper 12 Q10, PDF p16 (the second relation of "… the
+  equation y = f(x), where f(x) = (4x − 3)^{5/3} − (20/3)x"); 9231 w25
+  Paper 21 Q6, PDF p13 (three column vectors, the middle one's "2a" with
+  its 2 in the bracket's line); 0580 s19 Paper 31 Q7(c), PDF p13 (a
+  one-digit column vector); 0580 w20 Paper 11 Q4, PDF p2 (√(1/0.01 − 8²));
+  9709 w21 Paper 21 Q1, PDF p3 (∫ with limits, the integrand in raised
+  brackets, on four lines); 9231 s22 Paper 22 Q8(a), PDF p14 (a system of
+  three equations, "=" in one column); 9709 s20 Paper 33 Q8, PDF p12
+  ("and" after the last of three vectors); 9709 s25 Paper 63 Q2, PDF p4
+  (100 < n < 120 in 2025's merged font); 0606 s25 Paper 22 Q10, PDF p16
+  ("(3x² − a)ⁿ(1 + 1/x²)²", the outer 2 a line of its own stored at the
+  end of Q9) and 0606 s25 Paper 11 Q6, PDF p8 (((x² − 1)/(x² + 1))⁴ was
+  written without its 4): the brackets are glyphs with a letter's box.
+- **Rule:** a power on a closing bracket 1.5 em tall or more (by its glyph
+  or by the built fraction it closes) may stand up to half that height
+  plus 0.3 em over the baseline, and the digits of a fraction after its
+  sign there belong to it; a raised script right before a letter, clear
+  of the piece before itself, leads that letter (`{}^{n}\mathrm{C}_{5}`);
+  each relation word of a sentence line is tried as the formula's
+  relation, not only the first; raised brackets around a row need no
+  script on the closing one; a bracket may stand 0.3 em off a column, and
+  full-size ink in a bracket's own line inside the grid is in its row; a
+  root over fractions takes the base of the row's largest piece; a
+  relation in one column with the relation of the row above or below may
+  stand three em off its sides; a word of two to five letters between two
+  formulas of a row, up to 1.5 em off each, is in the row; italic is told
+  by the glyph (`isItalic`), since the merged fonts of 2024–25 carry no
+  style in their names. Against wrong joins: small ink beside a row,
+  higher than a script and below the row's top, counts as unread; a
+  script under or over a full-size glyph of a line is not set in that
+  line (the ² of the next line's σ² under the "l" of "interval").
+- **Now:** "… in the expansion of $(2x-\frac{1}{16x})^{8}$ in descending
+  powers of $x$."; "$(\frac{y^{8}}{16x^{16}})^{-\frac{3}{4}}$";
+  "$\frac{{}^{n+1}\mathrm{P}_{5}}{437}={}^{n}\mathrm{P}_{3}$, use an
+  algebraic method …"; "… where
+  $f(x)=(4x-3)^{\frac{5}{3}}-\frac{20}{3}x$."; "$\begin{pmatrix}a \\ 0 \\
+  0\end{pmatrix}$, $\begin{pmatrix}1 \\ 2a \\ 0\end{pmatrix}$,
+  $\begin{pmatrix}1 \\ -1 \\ -3a\end{pmatrix}$,"; "… by the vector
+  $\begin{pmatrix}3 \\ 1\end{pmatrix}$."; "$\sqrt{\frac{1}{0.01}-8^{2}}$";
+  "Find the exact value of
+  $\int_{-1}^{2}(4\mathrm{e}^{2x}-2\mathrm{e}^{-x})\,dx$."; "$3x+ay=0$,
+  $5x-y=0$," / "$x+3y+2z=0$,"; "$\overrightarrow{OB}=2\mathbf{i}+5\mathbf{j}+3\mathbf{k}$
+  and $\overrightarrow{OD}=3\mathbf{i}+2\mathbf{k}$.";
+  "$(3x^{2}-a)^{n}(1+\frac{1}{x^{2}})^{2}$ can be"; "A curve has equation
+  $y=(\frac{x^{2}-1}{x^{2}+1})^{4}$.".
+- **Remaining, open:** 9231 w24 Paper 22 Q6, PDF p12 and p14
+  (U_n = (e − 1)/(n(1 − e^{−1/n})) and lim_{n→∞}: a letter fraction in an
+  exponent inside a denominator); 9702 w23 Paper 52 Q2, PDF p5
+  (V = I₀R e^{−t/CR}, the same); 0606 w24 Paper 21 Q3(a), PDF p5
+  (8^{1/x} − 2 × 8^{−1/x}); 0580 s23 Paper 32 Q1(d)(iii), PDF p2
+  ((5 sin 30 − 8)/11) and 0580 w21 Paper 23 Q21, PDF p9 ((243y¹⁰)^{3/5}),
+  rows with no relation; 9231 s22 Paper 22 Q8(a) writes the first two
+  equations of the system in one paragraph.
+
+### A printed root sign with a drawn rule: "the form b/" / "√" / "c − 1" (page_text 32, written_notation 67)
+
+- **Status:** fixed, awaiting review (branch `night-r8a`).
+- **Category and first failing stage:** evidence (radicals.js; mupdf-evidence.js
+  and page-text.js `splitOffsetDigits`). A "√" printed as a glyph with its
+  vinculum drawn as a thin rule had no radicand marked, stood on its own
+  line with its origin at its top, and the glyph after it was in two
+  pieces of the split line.
+- **Examples:** Cambridge 9709 w23 Paper 12 Q5(b), PDF p7; 9709 s21 Paper 31
+  Q3(a), PDF p4 and Q7, PDF p10; 9709 s22 Paper 13 Q5, PDF p8.
+- **Rule:** `printedSigns`: a printed "√" with a thin rule starting within
+  0.2 em of its right edge, at its top or its origin, marks the full-size
+  glyphs of one baseline under the rule (with their scripts) as its
+  radicand and records the rule's end as its extent; a sign alone on its
+  line stands on the radicand's baseline, and joins the line that opens
+  with the radicand unless a line of that baseline ends within half an em
+  before it (the row's own joining orders "−1 +" / "√" / "5i is a root").
+  A glyph of a line split at offset digits goes to the piece its middle
+  is in. A radicand's rule is no mean bar (`meanBars`).
+- **Now:** "… the form $\frac{b}{\sqrt{c}-1}$, where $b$ and $c$ are
+  integers to be found."; "… show that
+  $\tan x=\frac{2-\sqrt{3}}{1-2\sqrt{3}}$."; "… the curve
+  $y=\frac{\tan ^{-1}x}{\sqrt{x}}$ and its maximum point $M$ where
+  $x=a$."; "$6\sqrt{\tan x}+\frac{2}{\sqrt{\tan x}}-7=0$".
+
+### A short piece left inside its row's band: a last-resort placement by geometry (written_notation 67)
+
+- **Status:** fixed, awaiting review (branch `night-r8a`).
+- **Category and first failing stage:** inline rows (written-math.js
+  `looseFragments`, new, after `inlineRows`; `inlineRows`). Where no rule
+  read a row, a script or a one-token run of it stayed a block of its own
+  ("5⁰ − 5" / "−1"; "The 3" / "×3 matrix A has …").
+- **Examples:** Cambridge 0580 s23 Paper 32 Q1(d)(ii), PDF p2; 9231 w25
+  Paper 21 Q6, PDF p13 and Q7(b), PDF p14 ("when x =" / "½" / ". Give
+  …"); 9231 w24 Paper 22 Q6, PDF p12 ("y = e¹⁻" / "x"); 0606 s25 Paper 11
+  Q12, PDF p16 ("n" / "n−1" / "n−1" / "… C₅ −" / "C" / "can be written
+  as" / "C" / "." / "5" / "4"); 0606 s21 Paper 23 Q1, PDF p4 ("× y" /
+  "c"); 9231 w22 Paper 12 Q7, PDF p13 ("Π" / "1").
+- **Rule:** a text block of at most six glyphs on one baseline, with no
+  word of three letters and no formula but single variables, is set
+  against the rows it overlaps in height, by its glyph boxes: at the
+  row's size and baseline within half an em of a neighbour it is a run of
+  the row (a row of words or of maths, not labels side by side); smaller
+  and raised or lowered 0.12–0.9 em right after a full-size glyph it is
+  that glyph's script (digits and signs in Unicode, letters as a formula
+  on the base); after a Unicode script on its own level it continues that
+  script; raised right before a lone letter of the page's text size it
+  leads the letter. A row that took a piece goes on with the run after it
+  on its baseline (within 1.2 em). It stays as it was when other small
+  ink of the page stands over or under it (half of a stacked fraction:
+  the 2 of (9 − 3x)^{1/2}, whose 1 was cut with the page's head, 9709 w24
+  Paper 32 Q1, PDF p2; 8^{1/x}, 0606 w24 Paper 21 PDF p5), when a row
+  glyph stands over or under it, or when the row's order or modulus signs
+  are still to be written. A run led by × or ÷ after a number joins its
+  row in `inlineRows`.
+- **Now:** "5⁰ - 5⁻¹"; "The 3 ×3 matrix A has eigenvalues 1, 2, 3 with
+  corresponding eigenvectors"; "for $0<x<1$, given that $y=0$ when
+  $x=\frac{1}{2}$. Give your answer in an exact form."; "… with equation
+  $y=\mathrm{e}^{1-x}$ for $0\leqslant x\leqslant 1$, …"; "Use an
+  algebraic method to show that ${}^{n}\mathrm{C}_{5}$ -
+  ${}^{n-1}\mathrm{C}_{5}$ can be written as ${}^{n-1}\mathrm{C}_{4}$.";
+  "… × $y^{c}$ where $a$, $b$ and $c$ are constants."; "Π₁ contains PQ
+  and $l_{1}$.".
+- **Decision (the invariant asked for):** the pass does not build stacked
+  maths. A fraction, limits or a matrix left in pieces stays in pieces
+  (visibly broken, in page order) rather than being guessed; only a run
+  on the row's level and a script on one glyph are placed. A blanket rule
+  "never emit a fragment inside another line's band" was not adopted:
+  with half a fraction missing it writes a wrong power.
+- **Remaining, open:** a case fraction whose numerator is cut with the
+  page's head (9709 w24 Paper 32 Q1, PDF p2; 0606 s25 Paper 12 Q12, PDF
+  p16 "(5x − 2)" / "3" / "." for (5x − 2)^{1/3}); 0606 m23 Paper 12 Q5,
+  PDF p8 ("$Ab^{x}$²" for Ab^{x²}: a script on a script); 9709 s19 Paper
+  13 Q11, PDF p16 (the diagram label "$y=(3x+4)^{1}$" / "2", from before
+  this round); 0580 s24 Paper 22 Q19(a), PDF p8 ("(x − 1)²" keeps its 2
+  apart: the row's order is pending when the pass runs).
+
+### Round of 2026-12-24 (branch `night-r8a`): runs for the three entries above
+
+- **Method:** a scratch detector over the dumps of 240 papers counted
+  fragment signatures (a short block inside another line's band, a line
+  ending in an operator, a lone script, an empty bracket pair); the causes
+  were fixed by frequency. Hits fell from 931 to 762, fragments inside
+  another line's band from 311 to 207 (0606: 223 to 132 hits). Many of
+  the rest are answer spaces ("AB = ( )"), table cells and diagram labels.
+- **Checked:** a sample of each cause against its rendered page, before
+  and after. Runs r8a-6 / held-r8a-6 / dev-r8a-6 against r8a-base /
+  held-r8a-base / dev-r8a-base (main 36ba42b); every changed line read on
+  the corpus and the held-out set, the dev set read run by run.
+  - Corpus, 9 of 77 papers change, all for the better. Golden: 626/627;
+    the one line changed for the better: 0606 s18 Paper 11 p12 "Hence find
+    the coefficient of $x^{4}$ in the expansion of
+    $(2x-\frac{1}{16x})^{8}(\frac{1}{x^{2}}+1)^{2}$." (was without both
+    powers).
+  - Held-out, 7 of 48 papers change: six for the better (0580 s10 Paper
+    41 p5 two matrices and their product; 0607 w23 Paper 41 p4
+    "$\frac{1}{\sin x^{\circ}}=5\sin (\frac{x}{2})^{\circ}$"; 9231 w21
+    Paper 13 p5 "$a_{n+1}=(a_{n}+\frac{1}{a_{n}})^{3}.$"). 9709 s13 Paper
+    33 Q4(ii), PDF p2, a fraction under an integral that was and is in
+    pieces, now has its denominator as plain "((√3) cos x + sin x" where
+    it had "(" and "$(\sqrt{3})\cos x+\sin x$". The three French IB
+    papers fail as before.
+  - Dev, 61 of 240 papers change.
