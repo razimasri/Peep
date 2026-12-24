@@ -226,6 +226,13 @@ export default Object.freeze({
   "48a9ebb4dac050106fb48af2d43e034c3035266476361010f0b1e964bf7f48c8": "\u2130", // ℰ MathematicalPi-Two no text: 0580_s24_qp_23 PDF p5; awaiting the owner's confirmation
   "9a324f275ea9e3a50f89f2189504ce77f8a7548df672056a9c448b87d72bd70c": "\u0394", // Δ MathematicalPi-One no text: 9702_w11_qp_21 PDF p3; awaiting the owner's confirmation
   "e87b46b901d8ef284c1836ad241be1c3cd246039acd1963f4cb8dc86320dc26c": "\u2a7d", // ⩽ MathematicalPi-One "Ğ": 0580_w13_qp_41 PDF p10; awaiting the owner's confirmation
+  "a6392a43a3b9ef9efae157d07c1eeeb19a3c5b5d4d19d7889494ee2a9fd7345c": "(", // ( MMVariableA "a" (AllAndNone: 9709_w24_qp_21 PDF p4): 9231_w20_qp_23 PDF p15; awaiting the owner's confirmation
+  "d495e63df125e1f732aba1e9d679d385aaf27f802091f53100d7050599b697ba": ")", // ) MMVariableA "k": 9231_w20_qp_23 PDF p15; awaiting the owner's confirmation
+  "06bf6bd8180c4e6e0f911db68febc51292df6f3eba7a469adb3ed377da55a013": ")", // ) AllAndNone "k": 9709_w24_qp_21 PDF p4; awaiting the owner's confirmation
+  "1563a9f6cdc2dc4b59d3b855b233a314760c875697635128fcadb6af63ec7446": "|", // | AllAndNone "q": 0580_m25_qp_22 PDF p13; awaiting the owner's confirmation
+  "af4d44f27c58d117e2e0684a911b59b85f4ddbd9f3ca30ccdb94160f8e7b4571": "\u222b", // ∫ AllAndNone ";": 9709_s25_qp_32 PDF p16; awaiting the owner's confirmation
+  "fdd9f20f27e9f0981cde6076ebbc9ee122099b28cfb3f3d8043161dff36fb4ae": "\u22ee", // ⋮ MMEtc "h": 0607_s20_qp_52 PDF p6; awaiting the owner's confirmation
+  "0e3dbf92ce54881994511ca2c6c0baf17e51eca19dd147959a839fa945ab97f6": "\u2248", // ≈ Helvetica no text: 9702_m21_qp_33 PDF p9; awaiting the owner's confirmation
   // Monotype Sorts check mark and ballot X (TrueType subset without cmap or
   // glyph names). Rendered and confirmed in Cambridge 0654_m24_qp_12 Q21.
   "0ba6876cc599df904f7e5f08a18d3fffa1367677ead6e605ba1db6b62dde8a6b": "\u2713",

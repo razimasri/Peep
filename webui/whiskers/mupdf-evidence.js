@@ -408,6 +408,13 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
         readers.map((reader) => reader.identify(gid, font, assignments, { outlineOnly })),
       );
       if (outlineOnly && !results.some((result) => result.text)) continue;
+      // A same-named subset that leaves the glyph empty has no reading to
+      // set against the one whose program draws it.
+      let drawing = readers;
+      if (results.some((result) => result.text) && results.some((result) => !result.text && result.empty)) {
+        drawing = readers.filter((_, i) => results[i].text || !results[i].empty);
+        results.splice(0, results.length, ...results.filter((result) => result.text || !result.empty));
+      }
       let texts = new Set(results.map((result) => result.text));
       // Same-named subsets that number their glyphs differently (one holds
       // only ∪ as ",", the other ∩ as "+" and ∪ as ",") disagree on a glyph
@@ -415,7 +422,7 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
       // for the character printed.
       if (texts.size > 1 && printed.has(id + ":" + gid)) {
         const text = printed.get(id + ":" + gid);
-        const named = results.filter((_, i) => text && readers[i].advance?.encode?.(text) === gid);
+        const named = results.filter((_, i) => text && drawing[i].advance?.encode?.(text) === gid);
         if (named.length && new Set(named.map((result) => result.text)).size === 1) {
           results.splice(0, results.length, ...named);
           texts = new Set(results.map((result) => result.text));
