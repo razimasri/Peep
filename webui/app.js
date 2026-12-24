@@ -33,6 +33,7 @@ import { installLlmSettings } from "./llm-settings.js";
 import { installSyllabusDialog } from "./syllabus-dialog.js";
 import { installExportDialog } from "./export-dialog.js";
 import { installMergeDialog } from "./merge-dialog.js";
+import { installBackupDialog } from "./backup-dialog.js";
 import { createSuko } from "./suko-tutor.js";
 import { createDock, pruneLayout, sameShape } from "./dock.js";
 import { developerMode } from "./development-engine.js";
@@ -2358,6 +2359,7 @@ installLlmSettings();
 installHostedUpdate();
 installSyllabusDialog(() => saved, () => catalogue?.refresh());
 installExportDialog(() => saved);
+const showBackups = installBackupDialog(() => saved, notify);
 installMergeDialog(() => saved, async () => {
   await publishChange();
   if (!$("sources").hidden) renderSources(true);
@@ -2408,6 +2410,7 @@ manageSavedBank({
     $("add-syllabus").hidden = !bank.handle;
     $("export-library").hidden = !bank.handle;
     $("merge-library").hidden = !bank.dbHandle;
+    if (!keepSelection) void showBackups(bank);
     rebuildBank();
     if (bank.storageIssue) notify(bank.storageIssue);
   },

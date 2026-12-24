@@ -439,6 +439,28 @@ library** to reconnect. If direct access is blocked, a folder snapshot supports
 read-only browsing. Use **Locate PDF** or **Find missing originals** to match files
 by checksum. To import again, reopen the folder and grant write permission.
 
+### Backups (Hosted)
+
+**Backups…** in the Catalogue copies the library's database, now or every 6
+hours, day or week, and keeps the last few. The server does it
+(`tools/hosted/backup.mjs`) with no browser open and without stopping imports,
+and skips it when nothing was saved since. `backup-dialog.js` owns the dialog.
+
+- The folder is set on the server: the path of an existing folder, best on
+  another drive, in `~/.config/peep-hosted/backup-root`. Each library gets its
+  own folder in it, with a `bank <UTC date>.sqlite` and a small `.json` record per
+  backup. The schedule is in `backups.json` beside that setting.
+- A copy (`snapshot.mjs`, shared with exports) equals one saved version. It counts
+  only after SQLite's full integrity check; older ones are removed after that.
+  A damaged library therefore never pushes out a good backup. A failed backup is
+  shown when the library opens, and a scheduled one is tried again after an hour.
+- **Restore…** checks the backup's checksum, keeps the present database beside it
+  as `bank before restore ….sqlite` and swaps the backup in. Papers imported since
+  then keep their files in `repository/` but are no longer listed.
+- By hand: close Peep, stop Hosted and copy the backup over `database/bank.sqlite`.
+- Not copied: originals, Suko conversations and exam drafts. Web has no backup of
+  its own yet; copy the closed folder.
+
 ### Export part of a library
 
 **Export part of this library…** in the Catalogue saves chosen syllabuses, and
@@ -446,7 +468,7 @@ optionally a range of exam years, as a ZIP of an ordinary library folder, with
 or without the originals. `export-dialog.js` owns the dialog, `library-export.js`
 copies the rows chosen by `library-rows.js`, and `zip-writer.js` streams the ZIP. In Web,
 `library-export-worker.js` works in browser-private storage and needs Chrome or
-Edge. In Hosted, `tools/hosted/exporter.mjs` copies the database between saves
+Edge. In Hosted, `tools/hosted/exporter.mjs` copies the database between saves (`snapshot.mjs`)
 and offers a download. What is copied and left out is in the
 [export contract](../schema/library.md#partial-exports).
 
