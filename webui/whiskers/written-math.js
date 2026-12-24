@@ -1559,6 +1559,18 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
         Math.min(Math.abs(other.box[0] - block.box[2]), Math.abs(block.box[0] - other.box[2])) < 0.5 * r.size);
       if (host) rows.set(block, { size: host[1].size, baseline: host[1].baseline });
     }
+    // A tall bracket of an extension font set as a line of its own (its
+    // origin at its top, its box down past the row: the ")" closing
+    // "(⅑π, ⅙π" before the full stop) is a run of the row its box crosses.
+    for (const [block, row] of rows) {
+      const ink = inkOfBlock(block, raw), g = ink.length && /^[()[\]]$/.test(ink[0].c) && text.get(block).trim() === ink[0].c ? ink[0] : null;
+      if (!g || g.bbox[3] - g.bbox[1] < 1.5 * g.size) continue;
+      const host = [...rows].find(([other, r]) => other !== block && other.choice === block.choice && row.size >= 0.85 * r.size &&
+        row.size <= 1.15 * r.size && r.baseline - row.baseline >= 0.3 * r.size && r.baseline - row.baseline <= r.size &&
+        g.bbox[1] < r.baseline - 0.5 * r.size && g.bbox[3] > r.baseline &&
+        Math.min(Math.abs(other.box[0] - g.bbox[2]), Math.abs(g.bbox[0] - other.box[2])) < 0.5 * r.size);
+      if (host) rows.set(block, { size: host[1].size, baseline: host[1].baseline });
+    }
     // A script digit or sign after a full-size glyph of a run, written plain
     // (")2 -" of (log_a 5)², "γ-" of γ⁻¹: its span's origin a space's on the
     // baseline), is written in Unicode on its side, unless a small glyph is
