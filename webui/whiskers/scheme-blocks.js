@@ -323,8 +323,13 @@ function structure(els, bars, radicals, size) {
       const kept = new Set();
       for (const el of [...list].sort((p, q) => (side > 0 ? p.top - q.top : q.bottom - p.bottom))) {
         const [from, to] = side > 0 ? [edge, el.top] : [el.bottom, edge];
+        // A sign much larger than the bar is wide is not in its fraction (the ∫ under a limit π⁄4).
+        if (el.big && bar.x1 - bar.x0 < 2 * (el.x1 - el.x0)) break;
         // A bar of a fraction inside stands in the gap it makes.
         if (to - from > 0.45 * (el.size ?? size) && !rules.some((other) => other !== bar && other.y > from - 1 && other.y < to + 1 && middle(el) > other.x0 - 1 && middle(el) < other.x1 + 1)) break;
+        // A second row of like print with no bar between is not the fraction's (the 0 under a limit π⁄4).
+        const row = [...kept].find((other) => !other.atom && !el.atom && other.base != null && el.base != null && other.size >= 0.9 * el.size && el.size >= 0.9 * other.size && side * (el.base - other.base) > 0.8 * el.size);
+        if (row && !rules.some((other) => other !== bar && other.y > Math.min(row.base, el.base) - el.size && other.y < Math.max(row.base, el.base) && [el, row].some((part) => middle(part) > other.x0 - 1 && middle(part) < other.x1 + 1))) break;
         kept.add(el);
         edge = side > 0 ? Math.max(edge, el.bottom) : Math.min(edge, el.top);
       }

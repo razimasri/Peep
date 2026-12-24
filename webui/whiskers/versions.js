@@ -1412,7 +1412,11 @@ export const components = Object.freeze({
   // its overbar covers, or with its radicand's glyphs marked: it is a root
   // here too (a root over a fraction had been stored without its root); a
   // band holding slanted or curved ink that is no radical is not read.
-  scheme_notation: { version: 9, dependencies: ["scheme_layout", "written_notation"] },
+  // 10: two upright strokes drawn as one path are a determinant's or a
+  // modulus's; an integral sign under a small limit fraction is not in the
+  // fraction, nor is a second row of like print with no bar between (the 0
+  // under a limit π⁄4).
+  scheme_notation: { version: 10, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).

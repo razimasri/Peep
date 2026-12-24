@@ -10201,3 +10201,24 @@ Only explicit human review approves a snapshot.
   spacing (9709 m19 Paper 52 7(ii): "Put v = 0 and t = 4" now plain text).
 - **Known limit:** rows left plain never show a drawn radical; that is the
   older reading and is unchanged.
+
+### Mark scheme determinants and moduli drawn as one path; integrals with limits set over and under the sign (scheme_notation 10)
+
+- **Status:** eleventh step, awaiting review (branch `night-scheme1`).
+  Rendered and compared by Claude on 2026-12-24.
+- **Category and first failing stage:** mark schemes; notation
+  (`scheme-notation.js` `banded`, `scheme-blocks.js`).
+- **Examples found (PDF pages 1-based):** 9231 s19 Paper 12 scheme 9(ii),
+  p14: "e₂ = |i j k; −n 1 3; 0 0 n| = …" stored as
+  `\mathbf{e}_{2}=-{}_{0}^{\mathbf{i}}n` … (wrong maths, since
+  scheme_notation 7), its neighbours and 3, p7 left stacked; 8(ii), p13:
+  "|z| < 1" stored as `z<1` (the strokes are drawn, and were not seen);
+  11E(iv), p19: three cells of integrals and square brackets with the limits
+  π⁄4 and 0 left stacked.
+- **Fix:** a stroked path of several separate straight strokes is taken
+  stroke by stroke when looking for paired upright strokes. A fraction does
+  not take a sign much larger than its bar is wide, nor a second row of like
+  print beyond its first with no bar between.
+- **Verification:** 9231 s19: nine cells changed, all compared with the
+  rendered pages (p7, p13, p14, p19) and agree. The other 31 schemes: no
+  cell changed; digits and braces sound in all cells with LaTeX.

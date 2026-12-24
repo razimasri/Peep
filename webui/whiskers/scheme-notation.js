@@ -785,7 +785,18 @@ export function schemeCellRuns(evidence) {
         if (last > at) roots.push({ left: glyph.box[0], start: glyph.box[2], end: Math.max(...glyphs.slice(at + 1, last + 1).map((other) => other.x1)), top: glyph.box[1], bottom: glyph.box[3] });
       }
       // Upright strokes drawn in pairs inside the cell (a determinant's or a modulus's).
-      const upright = pageAt(index).paths.map((path) => path.visibleBox ?? path.bbox)
+      // (Two strokes drawn as one path are two.)
+      const strokesOf = (path) => {
+        const moves = (path.segments ?? []).filter(([op]) => op === "M").length;
+        if (path.paint !== "stroke" || moves < 2 || path.segments.length !== 2 * moves || path.segments.some(([op], at) => op !== "ML"[at % 2])) return [path.visibleBox ?? path.bbox];
+        const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0], at = ([, x, y]) => [a * x + c * y + e, b * x + d * y + f];
+        return path.segments.flatMap((segment, k) => {
+          if (k % 2) return [];
+          const [x0, y0] = at(segment), [x1, y1] = at(path.segments[k + 1]);
+          return [[Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)]];
+        });
+      };
+      const upright = pageAt(index).paths.flatMap(strokesOf)
         .filter((box) => box && box[2] - box[0] <= 1.5 && box[3] - box[1] > 1.2 * main && box[0] >= cell[0] - 6 && box[2] <= cell[2] + 6 && box[1] >= cell[1] - 2 && box[3] <= cell[3] + 2);
       const stems = upright.filter((box) => upright.filter((other) => Math.abs(other[1] - box[1]) < 1 && Math.abs(other[3] - box[3]) < 1).length === 2 &&
         upright.some((other) => other !== box && Math.abs(other[1] - box[1]) < 1 && Math.abs(other[3] - box[3]) < 1 && Math.abs(other[0] - box[0]) > 2 &&
