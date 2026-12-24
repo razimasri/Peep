@@ -1416,7 +1416,15 @@ export const components = Object.freeze({
   // modulus's; an integral sign under a small limit fraction is not in the
   // fraction, nor is a second row of like print with no bar between (the 0
   // under a limit π⁄4).
-  scheme_notation: { version: 10, dependencies: ["scheme_layout", "written_notation"] },
+  // 11: from an independent check of 30 schemes: a fraction whose print
+  // stands off its bar loosely is a fraction (not prescripts), and one of the
+  // line's size is on the line; a fraction's subscript is only an
+  // evaluation's; smaller print beside an enlarged formula is not a script;
+  // a vector's arrow spelt in a font that is not embedded; limits under a
+  // small fraction; a row whose pieces are set inside one another is read
+  // from its glyphs in place; marks' codes and "Example 1:" are the
+  // sentence's.
+  scheme_notation: { version: 11, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).

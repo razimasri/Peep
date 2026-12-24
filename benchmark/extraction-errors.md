@@ -10222,3 +10222,53 @@ Only explicit human review approves a snapshot.
 - **Verification:** 9231 s19: nine cells changed, all compared with the
   rendered pages (p7, p13, p14, p19) and agree. The other 31 schemes: no
   cell changed; digits and braces sound in all cells with LaTeX.
+
+### Mark scheme readings found wrong by an independent check: loose fractions, scripts that are not scripts, arrows, interleaved rows (scheme_notation 11)
+
+- **Status:** twelfth step, awaiting review (branch `night-scheme1`).
+  Compared with rendered pages by Claude on 2026-12-24 where stated.
+- **Category and first failing stage:** mark schemes; notation
+  (`scheme-blocks.js`, `scheme-notation.js` `banded`). The examples come
+  from the coordinator's blind check of 30 schemes at scheme_notation 9.
+- **Examples (PDF pages 1-based), wrong before this version:**
+  0580 w25 Paper 32 scheme 22(b), p8: "10 × 16 − ½ × their (a)" stored
+  `10\times 16-{}_{2}^{1}\times …`; 9709 w22 Paper 31 7(a), p12: the second
+  "dy/dx =" stored `{}_{dx}^{dy}=`; 9709 w24 Paper 62 2(b), 4(a), 5(c), p6–9:
+  a fraction of the line's size stored raised (`\sigma={}^{\frac{…}{…}}`);
+  0580 w21 Paper 42 7(a)(i), p6: "5⅓π" stored
+  `5\left.\frac{1}{3}\right|_{\pi}`; same paper 9(b)(ii)(a), p9: lines of
+  vector equations beside text interleaved into scripts; 9231 w22 Paper 13
+  6(c), p13: the limits ±π⁄4 of a bracket stacked; 0606 w25 Paper 11 12,
+  p12 and 0606 s22 Paper 23 9(b)(ii), p7 and 9231 w20 Paper 11 4(a), p9:
+  vectors stored without their arrows; 9231 w22 Paper 13 1(b), p6: "α, γ in
+  terms of b" stored "αγ, in terms of b"; 9709 s23 Paper 13 10(a), p14:
+  "= 0 M0A0" with the codes in the maths; 9709 w25 Paper 21 7(c), p14:
+  "Example 2:" with "2:" in the maths.
+- **Fix:** the print nearest a fraction's bar, and its row, may stand off the
+  bar by up to 0.8 of its size; a bar with print close over and under it
+  that it did not take leaves the band unread. A fraction of at least 0.85
+  of the line's size is on the line. A fraction takes a subscript only as an
+  evaluation (with "="); a small letter after a fraction is on the line.
+  Numbers set before a symbol must stand before a letter, figure, root, sum
+  or bracket and hold no relation sign; no script opens with a relation
+  sign; words off the line at 0.75 of its size or more, and a vector's arrow
+  in a script, leave the band unread. Signs set larger than the line are on
+  it. An arrow spelt U+F075… (the equation editor's shafts, in a font that
+  is not embedded) over letters set alike is `\overrightarrow`; its pieces
+  stand close over the letters, and an arrow much longer than its letters is
+  not read. A second row of print under a fraction's first row, no smaller
+  and with no bar between, is not the fraction's. A row with a piece set
+  inside another piece of it, or with the text's space between two formulas,
+  is read from its glyphs. Codes of marks set together in plain type and a
+  number with a colon after a word are text. "‘" is kept.
+- **Verification:** 47 schemes (18 + 14 + 15 from the check) rc 0; 3,431
+  cells with LaTeX on 33 of them, digits and braces sound in all; old
+  `answer` and `guidance` fields unchanged on those 33. Rendered and agree:
+  9709 w24/62 p8 and p10, 9709 w22/31 p17, 0580 w21/42 p9 (answer cell),
+  0606 w25/11 p12. The other changed cells were read from the diff against
+  their plain rows, not rendered.
+- **Not fixed (reported):** arrows drawn as image masks (9709 w22/31 11(a),
+  9231 w22/13 4(c)): the evidence holds no shape for them; two formulas run
+  together where the row reader, not the band reader, reads the line
+  (9231 w20/11 3(b)); a formula enlarged against its text with limits
+  (9709 w24/62 6(b), 6(d)) now stays plain rows.

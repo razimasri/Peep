@@ -767,6 +767,13 @@ export function schemeCellRuns(evidence) {
           gap = false;
         }
       }
+      // A space of the running text standing just before a glyph of another line (two formulas set in a sentence).
+      const blanks = Object.entries(pageAt(index).raw).flatMap(([id, list]) => list.filter((glyph) => !glyph.c.trim() && glyph.bbox).map((glyph) => ({ id, glyph })));
+      for (const glyph of glyphs) {
+        if (glyph.closed) continue;
+        glyph.spaced = blanks.some((blank) => blank.id !== String(glyph.item.line) && Math.abs(blank.glyph.origin[1] - glyph.base) < 2 &&
+          blank.glyph.bbox[2] > glyph.x0 - 2 && blank.glyph.bbox[2] < glyph.x0 + 1.5 && blank.glyph.bbox[0] < glyph.x0 - 1.5);
+      }
       const cell = union(glyphs.map((glyph) => glyph.box)), inside = (x0, y0, x1, y1) => x0 >= cell[0] - 8 && x1 <= cell[2] + 8 && y0 >= cell[1] - 2 && y1 <= cell[3] + 2;
       const rules = [];
       for (const bar of rulesOf(index)) {
@@ -819,9 +826,15 @@ export function schemeCellRuns(evidence) {
         return main < 0.8 * top ? top : main;
       };
       const flat = (strip, at) => {
-        if (!strip.els.some((el) => el.size < 0.8 * sizeOf(strip) && /[\p{L}\p{N}]/u.test(el.c))) return false;
         const list = own.filter((item) => seen.get(item) === at);
+        // A piece of a line set inside another piece of it (a comma between two letters of one span): the row
+        // reading puts it after that piece; here every glyph is in its place.
+        const inset = list.some((item) => list.some((other) => other !== item && item.box[0] > other.box[0] + 1 && item.box[2] < other.box[2] - 1 && Math.abs(baselineOf(item) - baselineOf(other)) < 2));
+        if (!inset && !strip.els.some((el) => el.size < 0.8 * sizeOf(strip) && /[\p{L}\p{N}]/u.test(el.c))) return false;
+        if (inset && !displays.some(({ display }) => display.page === index && list.some((item) => display.ids.has(String(item.line))))) return true;
         if (displays.some(({ display }) => display.page === index && list.some((item) => display.ids.has(String(item.line))))) return false;
+        // (Two formulas with the text's space between them are read here, where they are told apart.)
+        if (strip.els.some((el) => el.spaced)) return true;
         const runs = compose(list, displays, [], null, true) ?? compose(list, displays, [], null, false);
         return !runs || runs.every((run) => run.latex == null && !/[\u00b2\u00b3\u00b9\u2070-\u209f]/.test(run.text));
       };

@@ -25,7 +25,7 @@ const symbols = {
   "⇒": "\\Rightarrow ", "⇔": "\\Leftrightarrow ", "∞": "\\infty ", "°": "^{\\circ}", "′": "'", "∠": "\\angle ",
   "∑": "\\sum ", "∫": "\\int ", "√": "\\surd ", "∂": "\\partial ", "…": "\\ldots ", "·": "\\cdot ", "⋅": "\\cdot ",
   "∝": "\\propto ", "∈": "\\in ", "∪": "\\cup ", "∩": "\\cap ", "%": "\\%", "{": "\\{", "}": "\\}", "∆": "\\Delta ",
-  "’": "'", "∼": "\\sim ", "~": "\\sim ", "⟨": "\\langle ", "⟩": "\\rangle ", "〈": "\\langle ", "〉": "\\rangle ",
+  "’": "'", "‘": "`", "∼": "\\sim ", "~": "\\sim ", "⟨": "\\langle ", "⟩": "\\rangle ", "〈": "\\langle ", "〉": "\\rangle ",
   "µ": "\\mu ", "½": "\\tfrac{1}{2}", "¼": "\\tfrac{1}{4}", "¾": "\\tfrac{3}{4}", "⅓": "\\tfrac{1}{3}", "⅔": "\\tfrac{2}{3}",
 };
 const plain = /^[A-Za-z0-9+\-=<>()[\],.;:!/|'*\u0370-\u03ff]$/u;
@@ -69,12 +69,13 @@ function baseline(list, size) {
 // Glyphs as elements with a nominal ink height (a glyph's box is its font's).
 export function elements(glyphs) {
   return glyphs.map((glyph) => {
-    const piece = pieceChars.includes(glyph.c), tall = /^[∑∫∏⌠⌡⎮]$/u.test(glyph.c);
+    const piece = pieceChars.includes(glyph.c), tall = /^[∑∫∏⌠⌡⎮]$/u.test(glyph.c), shaft = /^[\uf075\uf072]$/u.test(glyph.c);
     return {
       ...glyph,
       ...(tall ? { big: true } : {}),
-      top: piece ? glyph.box[1] : glyph.base - (tall ? 0.95 : 0.7) * glyph.size,
-      bottom: piece ? glyph.box[3] : glyph.base + (tall ? 0.3 : 0.15) * glyph.size,
+      // (A piece of a vector's arrow is drawn about its own line, close over the letters.)
+      top: piece ? glyph.box[1] : shaft ? glyph.base - 0.15 * glyph.size : glyph.base - (tall ? 0.95 : 0.7) * glyph.size,
+      bottom: piece ? glyph.box[3] : shaft ? glyph.base + 0.3 * glyph.size : glyph.base + (tall ? 0.3 : 0.15) * glyph.size,
     };
   });
 }
@@ -101,7 +102,7 @@ export function bands(els, bars, radicals, size) {
     });
     return {
       top: band.top, bottom: band.bottom, els: own, bars: rules, radicals: roots,
-      structural: fraction || roots.length > 0 || own.some((el) => el.stem || pieceChars.includes(el.c) || /^[∑∫∏⌠⌡]$/u.test(el.c)),
+      structural: fraction || roots.length > 0 || own.some((el) => el.stem || pieceChars.includes(el.c) || /^[∑∫∏⌠⌡\uf075]$/u.test(el.c)),
     };
   });
 }
@@ -159,7 +160,7 @@ function structure(els, bars, radicals, size) {
   }
   // An arrow set in pieces of the equation editor's own font over letters is
   // a vector's (OP with an arrow over it).
-  const shafts = rest.filter((el) => !el.atom && el.extra && /^[\uf000-\uf0ff\ufffd]$/u.test(el.c)).sort((a, b) => a.x0 - b.x0), arrows = [];
+  const shafts = rest.filter((el) => !el.atom && ((el.extra && /^[\uf000-\uf0ff\ufffd]$/u.test(el.c)) || /^[\uf075\uf072]$/u.test(el.c))).sort((a, b) => a.x0 - b.x0), arrows = [];
   for (const el of shafts) {
     const run = arrows.at(-1);
     if (run && Math.abs(run[0].base - el.base) < 0.5 && el.x0 - run.at(-1).x1 < 1) run.push(el);
@@ -168,9 +169,16 @@ function structure(els, bars, radicals, size) {
   const crowned = [];
   for (const run of arrows) {
     if (run.length < 2) continue;
-    const under = rest.filter((el) => !el.atom && !el.extra && /^\p{L}$/u.test(el.c) && middle(el) > run[0].x0 - 1.5 && middle(el) < run.at(-1).x1 + 1.5 &&
+    // (Where the font is not the document's own, only its arrow as that font spells it: shafts and a head.)
+    if (!run.every((el) => el.extra) && !/^\uf075+\uf072?$/u.test(run.map((el) => el.c).join(""))) continue;
+    const under = rest.filter((el) => !el.atom && !el.extra && !run.includes(el) && /^\p{L}$/u.test(el.c) && middle(el) > run[0].x0 - 0.3 * size && middle(el) < run.at(-1).x1 + 0.3 * size &&
       el.base - run[0].base > 0.4 * size && el.base - run[0].base < 1.3 * size);
-    if (!under.length || under.length > 3) continue;
+    // (The letters under it are set alike: a word after them is not under the arrow.)
+    under.sort((p, q) => p.x0 - q.x0);
+    const apart = under.findIndex((el, at) => at > 0 && (el.italic !== under[0].italic || el.bold !== under[0].bold || Math.abs(el.size - under[0].size) > 0.5));
+    if (apart > 0) under.length = apart;
+    // (An arrow much longer than its letters is more than one arrow: not read.)
+    if (!under.length || under.length > 3 || run.at(-1).x1 - run[0].x0 > under.at(-1).x1 - under[0].x0 + 1.2 * size) continue;
     rest = rest.filter((el) => !run.includes(el));
     crowned.push({ under, run });
   }
@@ -320,16 +328,19 @@ function structure(els, bars, radicals, size) {
     // What stands clear of the bar by a white gap is not the fraction's (a limit under a "¾π").
     const reach = (list, side) => {
       let edge = bar.y;
-      const kept = new Set();
+      const kept = new Set(), first = new Set();
       for (const el of [...list].sort((p, q) => (side > 0 ? p.top - q.top : q.bottom - p.bottom))) {
         const [from, to] = side > 0 ? [edge, el.top] : [el.bottom, edge];
         // A sign much larger than the bar is wide is not in its fraction (the ∫ under a limit π⁄4).
         if (el.big && bar.x1 - bar.x0 < 2 * (el.x1 - el.x0)) break;
         // A bar of a fraction inside stands in the gap it makes.
-        if (to - from > 0.45 * (el.size ?? size) && !rules.some((other) => other !== bar && other.y > from - 1 && other.y < to + 1 && middle(el) > other.x0 - 1 && middle(el) < other.x1 + 1)) break;
-        // A second row of like print with no bar between is not the fraction's (the 0 under a limit π⁄4).
-        const row = [...kept].find((other) => !other.atom && !el.atom && other.base != null && el.base != null && other.size >= 0.9 * el.size && el.size >= 0.9 * other.size && side * (el.base - other.base) > 0.8 * el.size);
+        // (The print nearest the bar may stand off it more loosely, and its row with it.)
+        const loose = !kept.size || [...kept].some((other) => other.base != null && el.base != null && Math.abs(other.base - el.base) < 0.3 * (el.size ?? size) && first.has(other));
+        if (to - from > (loose ? 0.8 : 0.45) * (el.size ?? size) && !rules.some((other) => other !== bar && other.y > from - 1 && other.y < to + 1 && middle(el) > other.x0 - 1 && middle(el) < other.x1 + 1)) break;
+        // A second row of print no smaller under the first, with no bar between, is not the fraction's (the 0 under a limit π⁄4).
+        const row = [...kept].find((other) => !other.atom && !el.atom && other.base != null && el.base != null && el.size >= 0.9 * other.size && el.x0 < other.x1 + 1 && el.x1 > other.x0 - 1 && side * (el.base - other.base) > 0.8 * el.size);
         if (row && !rules.some((other) => other !== bar && other.y > Math.min(row.base, el.base) - el.size && other.y < Math.max(row.base, el.base) && [el, row].some((part) => middle(part) > other.x0 - 1 && middle(part) < other.x1 + 1))) break;
+        if (loose) first.add(el);
         kept.add(el);
         edge = side > 0 ? Math.max(edge, el.bottom) : Math.min(edge, el.top);
       }
@@ -346,7 +357,9 @@ function structure(els, bars, radicals, size) {
     }
     if (!above.length || !below.length) {
       // An underline or a rule on its own.
-      if (!over.length || (above.length && above.every((el) => bar.y - el.bottom < 0.5 * size))) continue;
+// (A bar with print close over and under it that it did not take is not read.)
+      if (!over.length && across.some((el) => el.bottom <= bar.y + 1.5 && bar.y - el.bottom < 1.2 * size) && across.some((el) => el.top >= bar.y - 1.5 && el.top - bar.y < 1.2 * size)) return null;
+            if (!over.length || (above.length && above.every((el) => bar.y - el.bottom < 0.5 * size))) continue;
       // A bar over one letter is its mean.
       if (below.length === 1 && !below[0].atom && /^\p{L}$/u.test(below[0].c) && bar.x1 - bar.x0 < 1.6 * size) { below[0].over = true; continue; }
       return null;
@@ -392,19 +405,22 @@ function line(els) {
   }
   // A small figure or letter standing on the line, or just under it, is a
   // subscript set by its size (T₂ lowered a tenth of the line).
-  const small = (el) => !el.atom && el.size < 0.8 * size && nodes.length > 0 && (/[\p{L}\p{N}]/u.test(el.c) || pending?.down.length > 0);
+  const small = (el) => !el.atom && el.size < 0.8 * size && nodes.length > 0 && !pending?.el?.fraction && (/[\p{L}\p{N}]/u.test(el.c) || pending?.down.length > 0);
   for (const el of [...els].sort((a, b) => a.x0 - b.x0)) {
     if (limits.has(el)) continue;
     // (An integral sign standing raised on the line is in a power: e^{−∫…}.)
-    const big = el.tall || (el.big && !(el.size < 1.3 * size && base != null && pending && el.base < base - 0.25 * size)) || (!el.atom && /^[()[\]{}|]$/.test(el.c) && el.size > 1.15 * size);
+    const big = el.tall || (el.big && !(el.size < 1.3 * size && base != null && pending && el.base < base - 0.25 * size)) || (!el.atom && /^[()[\]{}|+−–=×÷±]$/u.test(el.c) && el.size > 1.15 * size);
     const shift = big || base == null || el.base == null ? 0 : (el.base - base) / size;
     // A fraction is on the line when its bar is on the line's axis, whatever its size.
     const lift = el.axis != null && base != null ? (el.axis - (base - 0.26 * size)) / size : null;
     // A smaller bracketed group standing clear above the line is a power.
     const raised = el.tall && el.atom && pending && base != null && el.inner < 0.85 * size && el.bottom < base - 0.2 * size;
-    const level = raised ? -1 : big ? 0 : lift != null ? (Math.abs(lift) < 0.2 ? 0 : Math.sign(lift)) : el.atom ? (Math.abs(shift) < 0.3 && el.size >= 0.85 * size ? 0 : Math.sign(shift)) : Math.abs(shift) < 0.12 ? (small(el) && base != null ? 1 : 0) : Math.sign(shift);
+    const level = raised ? -1 : big ? 0 : lift != null ? (Math.abs(lift) < (el.size >= 0.85 * size ? Infinity : 0.2) ? 0 : Math.sign(lift)) : el.atom ? (Math.abs(shift) < 0.3 && el.size >= 0.85 * size ? 0 : Math.sign(shift)) : Math.abs(shift) < 0.12 ? (small(el) && base != null ? 1 : 0) : Math.sign(shift);
     const scaled = level && !el.atom && el.size >= 0.95 * size && /^[()[\]{}|]$/.test(el.c);
     if (level && !scaled && !el.atom && !el.big && el.size >= 0.95 * size) return null;
+    // Words off the line at more than a script's size are another line's print (text beside an enlarged formula).
+    if (level && !el.atom && el.size >= 0.75 * size && /\p{L}/u.test(el.c) && els.some((other) => other !== el && !other.atom && /\p{L}/u.test(other.c) && other.size === el.size &&
+      Math.abs(other.base - el.base) < 0.5 && Math.min(Math.abs(other.x0 - el.x1), Math.abs(el.x0 - other.x1)) < 0.25 * el.size)) return null;
     if (!level || scaled) {
       nodes.push({ el, up: [], down: [] });
       pending = nodes.at(-1);
@@ -412,6 +428,8 @@ function line(els) {
     }
     // A script stands on no sign: after one it is set before what follows (= ³√…).
     if (!pending || (pending.el && !pending.el.atom && !pending.up.length && !pending.down.length && /^[=+−–×÷±<>≤≥⩽⩾≠≈→⇒,;:/]$/u.test(pending.el.c))) { nodes.push({ el: null, up: [], down: [], x: el.x0 }); pending = nodes.at(-1); }
+    // No script opens with a relation sign (smaller print set lower beside an enlarged formula is not its subscript).
+    if (!el.atom && /^[=<>≤≥⩽⩾≠≈]$/u.test(el.c) && !(level < 0 ? pending.up : pending.down).length) return null;
     const reach = Math.max(pending.el?.x1 ?? pending.x, ...pending.up.map((other) => other.x1), ...pending.down.map((other) => other.x1));
     if (el.x0 - reach > 1.1 * size) return null;
     (level < 0 ? pending.up : pending.down).push(el);
@@ -499,8 +517,15 @@ function render(nodes, size) {
     }
     const scripts = scriptLatex(node);
     if (scripts == null) return null;
+    // A fraction's subscript is an evaluation's (x = …); numbers set before a symbol stand before a symbol.
+    // Anything else of the kind is smaller print beside the maths, not a script.
+    if (el?.fraction && node.down.length && !node.down.some((other) => other.c === "=")) return null;
+    if (!el && scripts.latex) {
+      const next = nodes[index + 1]?.el;
+      if (!next || (!next.atom && !/[\p{L}\p{N}√∫∑(\[]/u.test(next.c)) || [...node.up, ...node.down].some((other) => !other.atom && /^[=<>]$/.test(other.c))) return null;
+    }
     // A degree sign or a prime is already raised.
-    out += (scripts.latex && /^\^\{\\circ\}$|^'$/.test(body) ? "{}" : "") + (scripts.latex && el?.fraction && node.down.length && !node.up.length ? "\\left." + body + "\\right|" : scripts.latex && el?.atom && !el.tall && !el.root ? "{" + body + "}" : body) + scripts.latex;
+    out += (scripts.latex && /^\^\{\\circ\}$|^'$/.test(body) ? "{}" : "") + (scripts.latex && el?.fraction && node.down.length && !node.up.length && node.down.some((other) => other.c === "=") ? "\\left." + body + "\\right|" : scripts.latex && el?.atom && !el.tall && !el.root ? "{" + body + "}" : body) + scripts.latex;
     count += scripts.count;
   }
   return { latex: out.replace(/ \}\\text\{ /g, " "), count };
@@ -511,6 +536,8 @@ function scriptLatex(node) {
     if (!list.length) continue;
     const inner = line(list), value = inner && render(inner, dominant(list));
     if (!value) return null;
+    // A vector's arrow in a script is another line's print, not a script.
+    if (/\\overrightarrow/.test(value.latex)) return null;
     // A raised "o" after a figure is a degree sign.
     const degree = mark === "^" && list.length === 1 && list[0].c === "o" && node.el && !node.el.atom && /^\d$/.test(node.el.c);
     latex += mark + "{" + (degree ? "\\circ" : value.latex.trim()) + "}";
@@ -566,6 +593,23 @@ export function readBand(band, size) {
     // A word with a script is a unit with its power (cm²): maths.
     if (nodes[end - 1].up.length || nodes[end - 1].down.length) continue;
     for (let index = start; index < end; index++) prose.add(index);
+  }
+  // Marks' codes set together in plain type after the maths ("… = 0 M0A0") are the sentence's.
+  {
+    const plainNode = (other) => other?.el && !other.el.atom && !other.el.italic && !other.up.length && !other.down.length;
+    for (let index = 0; index < nodes.length; index++) {
+      if (!plainNode(nodes[index]) || !/^[MABCE]$/.test(nodes[index].el.c) || !(index === 0 || nodes[index].el.gap)) continue;
+      let end = index;
+      while (plainNode(nodes[end]) && /^[MABCE]$/.test(nodes[end].el.c) && plainNode(nodes[end + 1]) && /^\d$/.test(nodes[end + 1].el.c) && !nodes[end + 1].el.gap && (end === index || !nodes[end].el.gap)) end += 2;
+      if (end - index >= 4 && (!nodes[end] || nodes[end].el?.gap || (plainNode(nodes[end]) && /^[.,;)]$/.test(nodes[end].el.c)))) for (let k = index; k < end; k++) prose.add(k);
+    }
+    // A number and a colon after a word are its label ("Example 1: …").
+    for (const [, end, kind] of runs) {
+      if (kind !== "word" || !prose.has(end - 1)) continue;
+      let at = end;
+      while (plainNode(nodes[at]) && /^\d$/.test(nodes[at].el.c)) at++;
+      if (at > end && plainNode(nodes[at]) && nodes[at].el.c === ":") for (let k = end; k <= at; k++) prose.add(k);
+    }
   }
   const before = new Map();
   nodes.forEach((node, index) => before.set(node, nodes[index - 1]));
@@ -651,13 +695,14 @@ export function readBand(band, size) {
       continue;
     }
     if (lead.length) { push({ text: text(lead) }, gapOf(lead[0])); count += lead.length; }
-    // Two statements set well apart ("x = 0.25    d²y/dx² = 256") are read apart.
+    // Two statements set well apart ("x = 0.25    d²y/dx² = 256") are read apart;
+    // less far where the text's own space stands between two formulas.
     const parts = [[]];
     const sign = (node) => node.el && !node.el.atom && reasons.test(node.el.c);
     const comma = (node) => node.el && !node.el.atom && /^[,;]$/.test(node.el.c);
     let depth = 0;
     list.forEach((node, index) => {
-      const wide = index && !depth && (node.el?.x0 ?? node.x) - rightOf(list[index - 1]) > 0.4 * size && !sign(node) && !sign(list[index - 1]) && !comma(node) && !comma(list[index - 1]);
+      const wide = index && !depth && (node.el?.x0 ?? node.x) - rightOf(list[index - 1]) > (node.el?.spaced ? 0.25 : 0.4) * size && !sign(node) && !sign(list[index - 1]) && !comma(node) && !comma(list[index - 1]);
       if (wide) parts.push([]);
       parts.at(-1).push(node);
       if (node.el && !node.el.atom) depth += "([{".includes(node.el.c) ? 1 : ")]}".includes(node.el.c) ? -1 : 0;
