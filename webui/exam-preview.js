@@ -46,6 +46,27 @@ async function settled(root, signal) {
   }
 }
 
+// The answer letter of a multiple-choice question, when its scheme entries agree.
+function answerLetter(section) {
+  const letters = new Set([...section.querySelectorAll(".answer-entry")].map(entry => entry.querySelector("p")?.textContent.trim()));
+  const [letter] = letters;
+  return letters.size === 1 && /^[A-H]$/.test(letter) ? letter : null;
+}
+// One table for the letters, read down its columns, then where each question is from.
+function answerKey(answers) {
+  const key = element("div", "", "exam-key"), table = element("table"), columns = 5, rows = Math.ceil(answers.length / columns);
+  for (let at = 0; at < rows; at++) {
+    const row = table.insertRow();
+    for (let column = 0; column < columns; column++) {
+      const answer = answers[column * rows + at];
+      row.append(element("th", answer?.number ?? ""), element("td", answer?.letter ?? ""));
+    }
+  }
+  key.append(table, element("p", "From the linked mark schemes; check each against its original.", "muted"),
+    element("p", "Sources: " + answers.map(({ number, source }) => `${number}: ${source}`).join("; "), "exam-key-sources"));
+  return key;
+}
+
 // changed(): a layout choice was made, so the draft should be saved.
 export function createExamPreview({ changed = () => {} } = {}) {
   const dialog = element("dialog", "", "exam-preview");
@@ -284,6 +305,13 @@ export function createExamPreview({ changed = () => {} } = {}) {
     paper.dataset.reading = settings.reading;
     drawCover(cover);
     const sections = new Map(drawn.map(({ item, section }) => [section.cloneNode(true), item]));
+    if (showingScheme) {
+      const answers = [...sections].map(([section, item]) => ({ section, letter: answerLetter(section), source: item.source, number: String(exam.items.indexOf(item) + 1) })).filter(({ letter }) => letter);
+      if (answers.length > 1) {
+        for (const { section } of answers) sections.delete(section);
+        cover.append(answerKey(answers));
+      }
+    }
     paper.replaceChildren(cover, ...sections.keys());
     // Large print: figures grow with the text, as far as the page is wide.
     if (settings.text > defaults.text) for (const drawing of paper.querySelectorAll("figure :is(svg, img)"))

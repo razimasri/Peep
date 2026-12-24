@@ -52,6 +52,7 @@ with the preview; the program that opens the file chooses its own page breaks. S
 become text, others Word or Writer equations (`exam-math.js`); LaTeX keeps the stored source.
 Figures and tables shown as on the paper are pictures at 300 dpi. `exam-flow.js` holds the
 paragraphs and tab stops Word and OpenDocument share.
+In the mark scheme, two or more questions whose linked answer is one letter share a single answer key.
 Expand fills the window; Restore returns to the popup. Unknown marks are reported
 separately. Minutes are estimated per selection from its share of the source
 paper's marks and duration, then summed. Missing timings are flagged.

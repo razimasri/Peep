@@ -89,7 +89,7 @@ export function examFlow(exam) {
     if (flow[0]) { flow[0].before = Math.max(flow[0].before ?? 0, exam.text * 1.8); flow[0].page = index > 0 && question.newPage; }
     return flow;
   });
-  return { flow: [...cover, ...body], page: { width: paperWidth, height: paperHeight, margin }, text: exam.text, font: exam.serif ? "Times New Roman" : "Arial",
+  return { flow: [...cover, ...flowOf(exam.key, 0, width, false), ...body], page: { width: paperWidth, height: paperHeight, margin }, text: exam.text, font: exam.serif ? "Times New Roman" : "Arial",
     easy, leading: easy ? 1.5 : 1.15, title: exam.title };
 }
 

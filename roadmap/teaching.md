@@ -121,8 +121,8 @@ the test case for the exam maker. That needs only five things:
    come from linked mark schemes and must be checked.
 4. **Correct and print:** a paper that can be edited when an extraction fault gets
    through. Built with **Download** ([T5](#t5-page-aware-exam-layout)) and print.
-5. **Answer key on one page:** the mark scheme now takes a few lines for each question.
-   Not built.
+5. **Answer key on one page:** the mark scheme view gathers single-letter answers in one
+   table with their sources. Built.
 
 Also worth having before real use: keep the exam safe outside one browser, by saving it
 to a file and opening it again. Steps 1 to 3 and the past-paper make-up in step 5 above
