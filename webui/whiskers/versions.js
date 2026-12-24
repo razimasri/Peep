@@ -524,6 +524,8 @@ export const components = Object.freeze({
   // −xₙ inside brackets were read as a two-row matrix). written-tables.js
   // coordinateGrid: axes labelled Re and Im, the horizontal axis's label at
   // the axis's own height, make a dashed grid a graph, not a table.
+  // summation, integral: a limit holding ¹ ² or ³ (N², outside the
+  // superscript block of the others) is read.
   // written-layout.js hangingPieces: a pair of tall brackets set as lines
   // of their own up to 2.2 em above a part's row, with a piece of the row
   // between them, and the entries above the row between them, are the

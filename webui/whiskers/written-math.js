@@ -1263,7 +1263,7 @@ const plainChar = (c) => {
   const index = Math.max(raised.indexOf(c), lowered.indexOf(c));
   return index < 0 ? c.replace(/[–−]/, "-") : "0123456789+-"[index];
 };
-function inkPlaces(block, value, raw) {
+function inkPlaces(block, value, raw, slashes = false) {
   const places = Array.from(value).flatMap((c, index) => (c.trim() ? [{ index, c }] : []));
   // A label cut from the start of the block's line leaves its glyphs first.
   const ink = block.lines.flatMap((id) => (raw[id] ?? []).filter((g) => g.c.trim())),
@@ -1272,7 +1272,7 @@ function inkPlaces(block, value, raw) {
       glyphs.some((g, k) => Array.from(g.c).length !== 1 || plainChar(g.c) !== plainChar(places[k].c))) {
     // The "/" of a fraction already read into the text has no glyph: the
     // rest is matched around it, from the end (a cut label leads the ink).
-    if (!places.some((place) => place.c === "/")) return null;
+    if (!slashes || !places.some((place) => place.c === "/")) return null;
     const matched = [];
     let k = ink.length - 1;
     for (let j = places.length - 1; j >= 0; j--) {
@@ -1529,7 +1529,7 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
     // ("X ²" is X², "f −¹" is f⁻¹).
     for (const [block, { size, baseline }] of rows) {
       const stored = text.get(block), lead = Array.from(stored).length - Array.from(stored.trimStart()).length;
-      const places = inkPlaces(block, stored.trim(), raw);
+      const places = inkPlaces(block, stored.trim(), raw, true);
       if (!places) continue;
       const chars = Array.from(stored), line = block.lines.flatMap((id) => raw[id] ?? []);
       let own = part.formulas.get(block) ?? [];

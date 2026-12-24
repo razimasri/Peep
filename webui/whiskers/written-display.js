@@ -330,7 +330,7 @@ function summation(sign, pieces) {
     if (list.some((p) => Math.abs(p.base.origin[1] - lead.origin[1]) > lead.size * 0.3) ||
         Math.abs(centre(boxOf(list))[0] - x) > 0.2 * em) return null;
     const value = expression(list.flatMap((p) => p.glyphs), lead);
-    return value && /^[A-Za-z0-9=+\-∞]+$/.test(value.text.replace(/[₀-₉⁰-⁹]/g, "0")) ? { ...value, list } : null;
+    return value && /^[A-Za-z0-9=+\-∞]+$/.test(value.text.replace(/[₀-₉⁰-⁹¹²³]/g, "0")) ? { ...value, list } : null;
   };
   const top = limit(near.filter((p) => p.base.origin[1] < y)), bottom = limit(near.filter((p) => p.base.origin[1] > y));
   if (!top || !bottom) return null;
@@ -417,7 +417,7 @@ function integral(sign, pieces, bars) {
     const values = list.map((item) => item.latex ? item : expression(item.glyphs, item.base));
     if (!values.every(Boolean)) return undefined;
     const text = values.map((v) => v.text).join("");
-    if (!/^[A-Za-z0-9\u03c0√∞+\-−./]+$/u.test(text.replace(/[₀-₉⁰-⁹]/g, "0"))) return undefined;
+    if (!/^[A-Za-z0-9\u03c0√∞+\-−./]+$/u.test(text.replace(/[₀-₉⁰-⁹¹²³]/g, "0"))) return undefined;
     return { list, text, latex: glue(values.map((v) => v.latex)) };
   };
   const top = limit(true), bottom = limit(false);

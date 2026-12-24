@@ -8572,3 +8572,16 @@ Only explicit human review approves a snapshot.
   when $x=1$" (was "$y$ =- when $x\frac{1}{2}=1$").
 - **Remaining:** the display's e is not `\mathrm{e}` (the merged font keeps
   no style); the labels "− i" keep the space of their line.
+
+### A sum whose upper limit carries a power left in pieces: "$N^{2}$" / "$N$" / "Find the limit, as $N$ →∞, of" / "∑" (written_layout 80)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** written displays (written-display.js
+  `summation`, `integral`).
+- **Example:** Cambridge 9231 s19 Paper 13 Q4(ii), PDF p7: "Find the limit,
+  as N → ∞, of Σ_{r=N+1}^{N²} N/((3r+1)(3r−2))."
+- **Rule:** a limit's text was checked after replacing its script digits by
+  the range ⁰–⁹, which leaves out ¹ ² ³ (they sit in Latin-1): "N²" failed
+  the check. The three are named.
+- **Now:** "Find the limit, as $N$ → ∞, of
+  $\sum_{r=N+1}^{N^{2}}\frac{N}{(3r+1)(3r-2)}$."
