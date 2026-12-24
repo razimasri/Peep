@@ -8644,3 +8644,157 @@ Only explicit human review approves a snapshot.
     where $n\neq -1$."; 9702 w22 Paper 51 "$\frac{1}{R}/\pu{10^{-3} Ω-1}$";
     9709 s22 Paper 62 a cases formula built; 0580 s24 Paper 43 a graph's
     crop only.
+
+### A mean's bar read as an underline of the line above: "the sample mean, $X$ , is found" for X̄ (page_text 27)
+
+- **Status:** fixed, awaiting review (branch `night-round6b`).
+- **Category and first failing stage:** page text (underlines.js
+  `readUnderlines`).
+- **Example:** Cambridge 9709 s25 Paper 61 Q2, PDF p3 (silent): the bar of
+  X̄ lies just under "le" of "variable" in the line above, so it was read
+  as an underline of those two letters and left the page's paths before
+  `meanBars` looked for it. Part (a) of the question, with nothing above
+  its bar, read `\bar{X}`.
+- **Rule:** a rule that would underline only part of a word, with one
+  italic letter of another line under it placed as a mean's bar is (0.45–
+  1.05 em above its baseline, 0.3–1.1 em wide, within a quarter em of its
+  sides), is not an underline.
+- **Now:** "… and the sample mean, $\bar{X}$ , is found."
+
+### A lowered capital after a symbol left on the line: "$T_{\mathrm{Q}}$ = A + BTP", "$F$ D = $v^{2}$Ak", "θR", "ΔθS" (written_notation 62)
+
+- **Status:** fixed, awaiting review (branch `night-round6b`).
+- **Category and first failing stage:** inline notation (inline-math.js
+  `lineScripts`).
+- **Examples (PDF pages 1-based):** Cambridge 9702 w25 Paper 37 Q1(d)(i),
+  p6 (silent): T_Q = A + BT_P; 9702 s20 Paper 22 Q1(b), p5: F_D = v²Ak;
+  0625 w23 Paper 62 Q3, p6–7: θ_R, Δθ_S, Δθ_T; 0625 w24 Paper 63 Q1(a)(i),
+  p2: θ_R.
+- **Causes:** the symbol had to follow no letter (the T of BT, the θ of
+  Δθ); a space character set under the script stood between it and its
+  base (F, space, D); the Symbol-font θ has a font box wider than its ink,
+  so the script overlapped it by more than 0.15 em.
+- **Rule:** a lowered small capital is the subscript of the letter before
+  it: across a space it overlaps; up to 0.3 em inside its base's box;
+  after a Δ, which is written with the symbol; and on the last of two or
+  three italic letters of one run (a product of symbols). A Greek base is
+  written bare (`\theta_{\mathrm{R}}`).
+- **Now:** "$T_{\mathrm{Q}}=A+BT_{\mathrm{P}}$"; "$F_{\mathrm{D}}=v^{2}Ak$";
+  "room temperature $\theta_{\mathrm{R}}$"; "$\Delta \theta_{\mathrm{S}}$ =".
+
+### A product of symbols after a number read as a unit by a reader: "modulus of elasticity 5 mg" (written_notation 62)
+
+- **Status:** fixed, awaiting review (branch `night-round6b`).
+- **Category and first failing stage:** inline notation (inline-math.js
+  `expressionSpans`).
+- **Examples:** Cambridge 9231 w23 Papers 31 and 33 Q4, PDF p8: "5mg" with
+  italic m and g (5 × m × g) was left as the plain text "5 mg", which reads
+  as five milligrams.
+- **Rule:** a number followed by two or three italic letters, with nothing
+  else in the run, is a formula.
+- **Now:** "… and modulus of elasticity $5mg$."
+
+### MathMagic's ω read "~": "angular velocity ~" (glyphs 29)
+
+- **Status:** fixed, awaiting review (branch `night-round6b`). Outline
+  rendered and compared by Claude on 2026-12-24; awaiting the owner's
+  confirmation.
+- **Category and first failing stage:** glyph identity (glyph-outlines.js,
+  unicode-defaults.js).
+- **Example:** Cambridge 9231 s22 Paper 32 Q5, PDF p8: "angular velocity
+  ω" and "kω"; MMGreekItalic prints ω under the code "~".
+- **Now:** "angular velocity ω."; "angular velocity kω." The 2024 version
+  of the font, whose shapes differ, was not seen with an ω.
+
+### An inverse function's ¹ a line of its own after a script that opens its run: "find an expression for f⁻ ." / "1" (written_notation 62)
+
+- **Status:** fixed, awaiting review (branch `night-round6b`).
+- **Category and first failing stage:** inline notation (written-math.js
+  `inlineRows`, tucked scripts).
+- **Example:** Cambridge 0606 m25 Paper 12 Q5(d), PDF p6: page lines "…
+  an expression for f", "- ." (the raised sign, a space and the full stop)
+  and "1" drawn on that space. The digit continued only a script already
+  written in Unicode; a script that opens its run is still as printed
+  when tucked scripts are sought. (The same shape was reported from a 0606
+  paper of 2021.)
+- **Rule:** a raised or lowered sign that opens a run counts as its script
+  for the digits drawn on the space after it.
+- **Now:** "Using this value of $p$, find an expression for f⁻¹ ." (the
+  space before the full stop is the printed space the digit stands on).
+
+### Chemistry set as text: ⇌ as two half arrows, the standard-state sign, a ½ coefficient read as isotope scripts (glyphs 29, page_text 27, written_notation 62)
+
+- **Status:** fixed except the Nernst equation's display, awaiting review
+  (branch `night-round6b`).
+- **Category and first failing stage:** drawn glyphs (glyph-identity.js
+  `readDrawnGlyphs`), inline notation (inline-math.js `standardStates`,
+  nuclides.js), page text (page-text.js `scriptLed`), quantities.js.
+- **Example:** Cambridge 9701 m24 Paper 42 Q2, PDF p8, p10 and p11.
+  - "– →" / "$\ce{H2O}$ + $\ce{NO2}$" / "← $\ce{HNO2}$ + $\ce{OH^{-}}$":
+    each harpoon of ⇌ is a path of its own, read → and ←, the upper one
+    placed in the line of the charge of NO₂⁻.
+  - "$\ce{^{1}_{2}O}$₂ + …": the stacked ½ before O₂ read as a mass number
+    1 over an atomic number 2 (silent).
+  - "$S$ o", "$E$ o" and "cell" on its own line: the sign's span opens
+    with a space at the script's size and takes the space's origin on the
+    baseline, so the sign did not look raised; "cell" starts 0.1 em left of
+    the sign, which stands 0.17 em from E.
+  - "/ $\pu{10^{-14} mol2}$ dm⁻⁶": unit powers stopped at ⁻⁴.
+  - "(⁰.059": the 0 after an enlarged bracket read as its script.
+- **Rules:** → over ←, stacked and aligned within 0.15 of their length, are
+  one ⇌; an arrow joins a full-size line where one fits, not a script's.
+  A smaller number over a larger before an upright element symbol is the
+  formula's fraction coefficient, written `\ce{1/2 O2}` with the formula's
+  subscript. The standard-state sign's rise is its own glyph's; a lowered
+  label may start 0.15 em left of the sign and the sign stand 0.2 em from
+  its base, also in a row with an equals sign. Negative unit powers run to
+  ⁻¹². A digit followed by its decimal point at its own size is no script.
+- **Now:** "$\ce{H2O + NO2^{-} <=> HNO2 + OH^{-}}$" (an equation block);
+  "$\ce{1/2 O2}$ + $\ce{H2O}$ + 2e⁻ ⇌ $\ce{2OH^{-}}$"; "$S^{\ominus}$";
+  "$E^{\ominus}$ = $\pu{-1.22 V}$"; "the standard cell potential,
+  $E^{\ominus}_{\text{cell}}$, of the zinc–air battery.";
+  "$E^{\ominus}_{\text{cell}}$ ="; "/ $\pu{10^{-14} mol2 dm-6}$".
+- **Remaining:** the Nernst equation is still two lines, "E = 0.40 –
+  (0.059" and "z ) log([$\ce{OH^{-}}$]²)": a fraction inside enlarged
+  brackets in a row with a concentration, a built display. The half
+  equation with ½O₂ is correct but in pieces, not one `\ce`.
+
+### A money amount cut at its thousands space: "$\$56$ 000"; a table cell's number with a space inside: "30 < t ⩽ 3 5" (written_notation 62, written_layout 81)
+
+- **Status:** fixed, awaiting review (branch `night-round6b`).
+- **Category and first failing stage:** inline notation (inline-math.js
+  `inlineQuantities`); written tables (written-tables.js
+  `decodedCellText`).
+- **Examples:** Cambridge 0580 s22 Paper 33 Q9, PDF p18–19: "$56 000",
+  "$320 600", "$8 000"; 0607 s25 Paper 43 Q18(b), PDF p12: "$20 000".
+  0580 s19 Paper 43 Q6, PDF p10, and 0607 s22 Paper 41 Q2(b), PDF p5: each
+  digit of a class boundary is a page line of its own and a cell's lines
+  were joined with spaces.
+- **Rule:** one to three digits after the currency sign take the groups of
+  three digits that follow across a space (`\$56\,000`). In a cell, a line
+  beginning with a digit set within 0.1 em of a line ending in one joins
+  it without a space.
+- **Now:** "Each year he earns $\$56\,000$ plus $3\%$ of the year’s
+  profit."; "30 < t ⩽ 35"; "20 < m ⩽ 30".
+
+### lg not a function name; a word run on after a Greek letter; a lone label of a numbered series read as a molecule (written_notation 62, page_text 27)
+
+- **Status:** fixed, awaiting review (branch `night-round6b`).
+- **Category and first failing stage:** inline notation (scripts.js
+  `mathFunctions`; chemistry.js `chemicalSpans`); page text (page-text.js
+  `greekWordGaps`).
+- **Examples:** Cambridge 0606 s23 Paper 13 Q3(a), PDF p5:
+  "$3+2lga-\frac{1}{2}$ lg(4b² )". 9709 w22 Paper 21 Q8, PDF p12: "θcos",
+  "αcorrect", "θsatisfying", "$f(\theta)$is"; 9709 s21 Paper 62 Q5, PDF
+  p7: "μhas": the word is set 0.18–0.28 em after a glyph of a maths font
+  and MuPDF gives no space there. 0625 s21 Paper 62 Q2, PDF p4–5, and
+  0625 w24 Paper 63, PDF p10: "$\ce{P4}$" where the block names only P₄.
+- **Rule:** lg is a function name like ln. A lowercase word of another
+  font beginning 0.15–0.8 em after a Greek letter or a closing bracket, on
+  its baseline at its size, with no space character between, is spaced
+  from it. A symbol numbered otherwise anywhere in its question's text is
+  a series label there too.
+- **Now:** "$3+2\lg a-\frac{1}{2}\lg (4b^{2})$, where …"; "The expression
+  $f(\theta)$ is deﬁned by $f(\theta)=12\sin \theta\cos
+  \theta+16\cos ^{2}\theta$."; "the value of α correct to"; "the value of
+  μ has been 42.4"; "Measure and record the distance $b$ from Y to P₄."

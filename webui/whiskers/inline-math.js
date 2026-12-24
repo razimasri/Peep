@@ -350,7 +350,7 @@ function lineScripts(line, glyphs) {
       start: end - printed.length,
       end: end + script.length,
       latex:
-        (symbol ? (/^[\u0391-\u03c9]+$/u.test(symbol) ? symbol : letters(symbol, base)) : number) +
+        (symbol ? (symbol.length > 1 ? "\\Delta " : "") + (/^[\u0391-\u03c9]$/u.test(symbol.at(-1)) ? symbol.at(-1) : letters(symbol.at(-1), base)) : number) +
         (drop > 0 ? "_" : "^") +
         "{" +
         (power ? script : letters(script, span)) +

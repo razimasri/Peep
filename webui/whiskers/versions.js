@@ -100,7 +100,12 @@ export const components = Object.freeze({
   // glyphs 28 (glyph-identity.js mathName): the in-house extension font's
   // bracket names with the size suffix "BB" ("lbraBB", the tall brace of a
   // function defined by cases, printed U+FFFD).
-  glyphs: { version: 28, dependencies: [] },
+  // glyphs 29 (glyph-outlines.js, unicode-defaults.js): MMGreekItalic's ω
+  // (printed "~"), by outline. glyph-identity.js readDrawnGlyphs: two half
+  // arrows painted apart, → over ←, stacked and aligned, are one ⇌; an
+  // arrow goes to a full-size line, never into a script's line set beside
+  // it (the charge of NO₂⁻ before the sign).
+  glyphs: { version: 29, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -164,7 +169,16 @@ export const components = Object.freeze({
   // line but are drawn over glyphs of another (the dots of a recurring
   // decimal, "0.27" then "̇ ̇ as a fraction.") go after the glyphs they are
   // over, and the rest of their line, set on from that line's end, joins it.
-  page_text: { version: 26, dependencies: ["glyphs"] },
+  // page_text 27 (underlines.js): a rule under part of a word with one
+  // italic letter of the next line fitting under it is that letter's mean
+  // bar (X̄), not an underline, and stays a path for meanBars.
+  // page-text.js scriptLed: a lowered label under a raised sign set a
+  // little apart from its base (the cell of E⦵cell, the sign padded by a
+  // space) continues the row, also in a row that reaches an equals sign.
+  // greekWordGaps: a word set 0.15 em or more after a Greek letter or a
+  // closing bracket of another font, with no space character, is spaced
+  // from it ("μ has", "f(θ) is").
+  page_text: { version: 27, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -537,7 +551,10 @@ export const components = Object.freeze({
   // the line beginning with the denominator (sin⁻¹(z/w)).
   // A row's line running on past a fraction of its relation's row is parted
   // at the bar there too ("k ≠ −" [½] ", has distinct, real roots.").
-  written_layout: { version: 80, dependencies: ["page_text", "classification"] },
+  // written_layout 81 (written-tables.js decodedCellText): digits set as
+  // lines of their own, each against the last, are one number in a cell
+  // ("30 < t ⩽ 35", never "3 5").
+  written_layout: { version: 81, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -704,7 +721,9 @@ export const components = Object.freeze({
   // unless they carry a state symbol or a charge.
   // mcq_notation 39, written_notation 61 (quantities.js, chemistry.js): see
   // written_notation 61.
-  mcq_notation: { version: 39, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 40: see written_notation 62 (quantities.js, nuclides.js,
+  // scripts.js lg).
+  mcq_notation: { version: 40, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -888,7 +907,24 @@ export const components = Object.freeze({
   // first into Unicode ("sin–1(" is sin⁻¹().
   // inline-math.js lineScripts: a raised small Greek letter against a
   // letter is its exponent whatever the font's style (2e^α).
-  written_notation: { version: 61, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 62. inline-math.js lineScripts: a lowered capital is
+  // its symbol's subscript across a space set under it (F_D), inside its
+  // base's wide font box (θ_R), after a Δ (Δθ_S) and on the last of two or
+  // three italic letters (BT_P); a Greek base is written bare.
+  // expressionSpans: a number before two or three italic letters is a
+  // product of symbols, no unit (5mg). standardStates: the sign's rise is
+  // read from its own glyph where its span opens with a space (S⦵, E⦵).
+  // inlineQuantities: a money amount takes its thousands groups
+  // (\$56\,000); a series label is known from the rest of its question
+  // (pin P₄ alone). written-math.js inlineRows: a digit drawn on the space
+  // after a script that opens its run as printed continues it ("f" / "- ."
+  // / "1" is f⁻¹); a digit with its decimal point after an enlarged bracket
+  // is no script ("(0.059"). scripts.js: lg is a function name.
+  // mcq_notation 40 / written_notation 62 (quantities.js): negative unit
+  // powers to ⁻¹² (mol² dm⁻⁶); nuclides.js: a smaller number over a larger
+  // before an upright element symbol is the formula's fraction coefficient
+  // (\ce{1/2 O2}), not isotope scripts.
+  written_notation: { version: 62, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
