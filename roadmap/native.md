@@ -126,16 +126,21 @@ legend toggles, Show data table, the partial-chart banner, and that Native
 stays when the vendored Plot/d3 cannot load. A scratch library in browser
 storage avoids opening a real library (which starts maintenance).
 
-**Circuit reader (2026-12-24, `circuit_reading` 1).** Electrical circuits are read as
+**Circuits (2026-12-24, `circuit_reading` 2).** Electrical circuits are read as
 `netlist.electric` ([as implemented](../schema/native-formats.md#52-formats-in-detail)),
-learned from the 0625 papers of 2024 and 2025. In those 56 papers: 106 circuits,
-98 complete, 8 partial. A sample of 12 older 0625 papers (2013 to 2015): 38, 21
-complete. Eight IB Physics papers: 6, 4 complete. 25 papers of other subjects: one, a
-real circuit. Netlists were compared with the page geometry for a part of these,
-not all, and nobody has checked them against the printed paper.
-Next: a Native drawing with our own symbols, then review, then Live. Open:
-transformers and coils, "G" rings, gaps the student fills, two circuits in one
-figure.
+learned from the 0625 papers of 2024 and 2025, and complete ones are drawn in Native
+(`webui/native/circuit.js`). In those 56 papers: 106 circuits, 96 complete, 10
+partial. Twelve older 0625 papers (2013 to 2015): 36, 19 complete. Eight IB
+Physics papers: 6, 4 complete. 25 papers of other subjects: one, a real circuit.
+The 96 drawings were measured against the printed ink (within 1.5 pt): 98.8% of
+drawn points lie on it and 99.6% of printed points are drawn, the rest mostly
+four circuits whose measuring data lacked their wires. That measure found
+heaters drawn as one ruled box, first read as resistors. Not opened in a browser,
+and no person has compared a circuit with its paper: Review now lists them under
+**Circuits to judge**.
+Next: that review, then Live. Open: transformers and coils, "G" rings, gaps the
+student fills, two circuits in one figure, the stepped sign in a motor
+(0625_s25_qp_32), partial circuits in Native.
 
 ## N3: Tables
 

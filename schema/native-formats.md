@@ -752,13 +752,17 @@ that nothing claims has an empty element key. Beyond the list above:
   of one net can carry different currents. **`spans`**: potential-difference
   arrows between two nets.
 - **`layout`** holds the page, each component's box and pins, wires, junctions,
-  arrows and spans.
+  arrows and spans; since `circuit_reading` 2 also a switch's `arm`, the slanted
+  `mark` of a variable resistor or thermistor, the `light` arrows of an LDR or LED,
+  and the `leaders` that join labels to symbols.
 - **`partial`** with reasons `unknown_symbol`, `unconnected_component`,
   `shorted_component`, `loose_wire` (including a gap left for the student),
   `unread_mark`, `outside_ink`, `picture` or `unlinked_label`.
 - **Not read:** transformers and other coils (the figure stays a picture),
   relays, two-way switches, capacitors, bells, inline symbols. There is no
-  validator and no Native drawing yet; Native shows the Paper picture.
+  validator yet.
+- **Native** draws a complete circuit with our own symbols (`webui/native/circuit.js`,
+  §8.3); a partial one keeps the Paper picture.
 
 **Logic circuits.** Format `netlist.logic`: gates (AND, OR, NOT, NAND, NOR, XOR,
 XNOR) with input and output nets, named inputs and outputs, and
@@ -1267,7 +1271,9 @@ native output, so the two must coexist.
   and title. A `complete` flow graph (`webui/native/flow-graph.js`) is drawn
   from its layout (outlines, wires, dashed wires and arrowheads as SVG) with
   its owned labels composited over it as in Paper; partial flow graphs stay
-  Paper. Both renderers take their look from the paper sheet (D6, below).
+  Paper. A `complete` circuit (`webui/native/circuit.js`) is drawn the same way,
+  its symbols redrawn from type, box and pins (classes `native-circuit`, `wire`,
+  `symbol`, `junction`, `resistance-wire`, `leader`). The renderers take their look from the paper sheet (D6, below).
 - **Live (D11 level 3, 2026-12-22).** A third position, Paper | Native |
   Live, offered only on a question with a chart Live can build (any chart
   Native draws, except number lines and `measurable` charts) and remembered

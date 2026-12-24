@@ -16,6 +16,7 @@ import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQ
 import { singleRegion } from "./spatial.js";
 import { chartObject, chartObjects, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
 import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
+import { circuitObject, circuitPicture } from "./native/circuit.js";
 import { enlivenFlowGraph, liveFlowGraphObject } from "./native/live-flow-graph.js";
 import { nativeRejected, nativeTypeTags, nativeVerdictPhrase } from "./native/type-tag.js";
 import { serialiseQuestion } from "./question-serialise.js";
@@ -108,9 +109,12 @@ async function renderReview() {
     box.append(list);
     return box;
   };
+  const circuits = queue.charts.filter(entry => entry.kind.split(",").includes("circuit"));
+  const charts = queue.charts.filter(entry => entry.kind !== "circuit");
   count.textContent = `${queue.charts.length} to judge`;
   lists.replaceChildren(
-    section("Charts to judge", "Complete chart readings on the revision each question shows, not yet checked or flagged. Cambridge IGCSE and IB DP first, newest first.", queue.charts, e => e.kind),
+    section("Charts to judge", "Complete chart readings on the revision each question shows, not yet checked or flagged. Cambridge IGCSE and IB DP first, newest first.", charts, e => e.kind),
+    section("Circuits to judge", "Complete circuit readings, in the same order. Compare the symbols, wires and values with Paper.", circuits, () => ""),
     section("Flagged", "Open problem reports, newest first.", queue.flagged, e => e.note),
     section("Checked", "Standing checks: Native matched Paper on the checked revision.", queue.checked, e => e.created));
 }
@@ -1027,23 +1031,29 @@ function appendNativeChart(block, parent, blocks) {
   applyPreviewFont();
   return true;
 }
-// Node text a flow graph links but its figure does not own (text inside a
-// box that layout left as question text): Native draws it in its box.
+// The drawing of a complete flow graph or circuit: its object, and its picture
+// for the current sheet; or null.
+function nativeDrawing(block) {
+  const flow = flowGraphObject(block), object = flow ?? circuitObject(block);
+  return object && { object, flow: Boolean(flow), picture: () => (flow ? flowGraphPicture : circuitPicture)(object, block.regions[0].box) };
+}
+// Text a flow graph or circuit links but its figure does not own (text inside a
+// box or a meter that layout left as question text): Native draws it in place.
 function boxText(block, blocks) {
-  const owned = new Set((block.components ?? []).map(c => c.block_id));
-  return (flowGraphObject(block)?.links ?? [])
-    .filter(link => link.role === "node_text" && !owned.has(link.block_id) && blocks.get(link.block_id)?.regions?.length === 1)
+  const owned = new Set((block.components ?? []).map(c => c.block_id)), drawing = nativeDrawing(block);
+  return (drawing?.object.links ?? [])
+    .filter(link => (!drawing.flow || link.role === "node_text") && !owned.has(link.block_id) && blocks.get(link.block_id)?.regions?.length === 1)
     .map(link => link.block_id);
 }
-// A complete flow graph: its outlines, connectors and arrowheads drawn from
-// the object, its own labels and box text composited over them as in Paper.
-function appendNativeFlowGraph(block, parent, context, sequence) {
-  const object = flowGraphObject(block);
-  if (!object) return false;
-  const url = flowGraphPicture(object, block.regions[0].box);
+// A complete flow graph or circuit: its lines and symbols drawn from the
+// object, its own labels and box text composited over them as in Paper.
+function appendNativeDrawing(block, parent, context, sequence) {
+  const drawn = nativeDrawing(block);
+  if (!drawn) return false;
+  const { object } = drawn, url = drawn.picture();
   const boxed = boxText(block, context.blocks).map(id => ({ kind: "label", block_id: id, region: context.blocks.get(id).regions[0] }));
   const composed = boxed.length ? { ...block, components: [...(block.components ?? []), ...boxed] } : block;
-  if (!compositeFigure(composed, parent, context.blocks, () => Promise.resolve(url), () => !stale(sequence))) return false;
+  if (!compositeFigure(composed, parent, context.blocks, () => Promise.resolve(url), () => !stale(sequence), true)) return false;
   // The compositor's figure is the last appended; its artwork is the picture.
   // As for charts, the sheet sizes the whole drawing, labels included
   // (--paper-px-per-pt, page points wide), and inks its labels.
@@ -1053,14 +1063,14 @@ function appendNativeFlowGraph(block, parent, context, sequence) {
     drawing.style.color = "var(--paper-ink)";
     drawing.classList.add("native-flow-drawing");
   }
-  if (artwork) nativeRedraws.push(() => artwork.setAttribute("href", flowGraphPicture(object, block.regions[0].box)));
+  if (artwork) nativeRedraws.push(() => artwork.setAttribute("href", drawn.picture()));
   if (nativeView === "live" && liveFlowGraphObject(block)) enlivenFlowGraph(parent.lastElementChild, object, block.regions[0].box, id => {
     const label = context.blocks.get(id);
     return label?.printed ?? (label?.runs ?? []).map(run => run.text ?? run.latex ?? "").join("");
   });
   return true;
 }
-const hasViews = block => Boolean(block.table || block.asset || chartObject(block) || flowGraphObject(block) ||
+const hasViews = block => Boolean(block.table || block.asset || chartObject(block) || flowGraphObject(block) || circuitObject(block) ||
   ["figure", "graph", "table"].includes(block.kind));
 function hasPaperAndNative(parts) {
   return (parts ?? []).some(part => (part.blocks ?? []).some(hasViews) ||
@@ -1218,7 +1228,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
     const fellBack = outcome => { if (nativeOn()) for (const tag of tags) tag.textContent += " — " + outcome; };
     if (rejected && !block.table) fellBack(block.asset ? "showing the picture" : "no picture to show");
     if (!context.exam && nativeOn() && !block.table && !rejected && (appendNativeChart(block, parent, context.blocks) ||
-      appendNativeFlowGraph(block, parent, context, sequence))) continue;
+      appendNativeDrawing(block, parent, context, sequence))) continue;
     const pending = !context.exam && nativeOn() && !block.table && !rejected;
     if (!block.table && compositeFigure(block, parent, context.blocks, image, () => !stale(sequence))) {
       if (pending) parent.append(notReadYet());
@@ -1269,7 +1279,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
 function renderParts(parts, parent, image, sequence, context, trail = "") {
   if (!context) {
     context = compositionContext(parts, safeImages);
-    // In Native, box text is drawn in its flow graph, not as question text.
+    // In Native, box text is drawn in its flow graph or circuit, not as question text.
     if (nativeOn())
       for (const block of context.blocks.values())
         if (!nativeRejected(block.native_verdict)) for (const id of boxText(block, context.blocks)) context.hidden.add(id);

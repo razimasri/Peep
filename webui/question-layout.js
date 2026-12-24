@@ -148,13 +148,14 @@ export function labelFontSize(lineHeight, spans = []) {
   return sourceSize ?? lineHeight / 1.25;
 }
 
-export function compositeFigure(block, parent, blocks, image, current) {
+// unlabelled: compose a figure with no labels too (a native drawing has no other way in).
+export function compositeFigure(block, parent, blocks, image, current, unlabelled = false) {
   const region = singleRegion(block);
   if (!block.asset || !region) return false;
   const labels = (block.components ?? []).filter(c => c.kind === "label" &&
     samePage(c.region, region) &&
     singleRegion({regions:[c.region]}) && blocks.has(c.block_id));
-  if (!labels.length) return false;
+  if (!labels.length && !unlabelled) return false;
   // Retained SVG already contains the ordered vector/raster paints. Its viewport
   // is the owner's source region, not the bounds of the vector component.
   const [x0, y0, x1, y1] = region.box;

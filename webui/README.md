@@ -235,7 +235,7 @@ look. Paper (the default) is the printed look: figure pictures, and each table a
 its printed region drawn from the original's page by PDF.js (`page-picture.js`;
 the rebuilt table stands in if the page cannot be drawn), drawn again at a higher
 resolution when zoom or a denser screen outgrows it, so it stays sharp. Native rebuilds tables
-and draws complete charts and flow graphs from their native objects; any other
+and draws complete charts, flow graphs and circuits from their native objects; any other
 figure, including a partial chart, keeps its picture with a muted "Not read yet"
 note and never has read marks drawn over it. In Native, a
 sheet select beside them chooses Paper style, Large print or High contrast
@@ -594,7 +594,8 @@ In developer mode the navigation has **Review**: the questions waiting for a
 person to compare Paper and Native (proof bank, `roadmap/native.md` N1).
 **Charts to judge** lists complete chart readings on each question's shown
 revision with no standing check or open flag, Cambridge IGCSE and IB DP first,
-newest first, translations left out; then **Flagged** and **Checked**.
+newest first, translations left out; **Circuits to judge** lists complete circuit
+readings the same way; then **Flagged** and **Checked**.
 Selecting one opens it in the Questions preview; check or flag it in the
 debugger. The list is read from the library (`reviewQueue` in
 `library-worker.js`) each time the workspace opens.

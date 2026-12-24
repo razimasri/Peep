@@ -1,5 +1,5 @@
 /* Paper style sheet for native renderings (schema/native-formats.md §8.3, D6).
-   The renderers (chart.js, flow-graph.js) emit structure and the values the
+   The renderers (chart.js, flow-graph.js, circuit.js) emit structure and the values the
    paper measures: positions, scales and spacing as geometry, printed stroke
    widths and bar paints as --printed-width and --printed-fill on the element.
    Everything else about the look is here. This default sheet evokes the exam
@@ -74,7 +74,7 @@
 /* Flow graphs are drawn as pictures: flow-graph.js copies these rules, and
    the custom properties they use, into the picture. The composited figure
    (picture and labels) is sized by --paper-px-per-pt and its labels inked by
-   --paper-ink, as charts are (app.js appendNativeFlowGraph). */
+   --paper-ink, as charts are (app.js appendNativeDrawing). */
 .native-flow-graph :is(.node, .edge) {
   fill: none;
   stroke: var(--paper-ink);
@@ -85,6 +85,17 @@
 :is(.native-chart, .native-flow-graph) .dashed { stroke-dasharray: var(--paper-dash); }
 .native-chart .dotted { stroke-dasharray: var(--paper-dot); stroke-linecap: round; }
 .native-chart :is(.gridline-minor, .gridline-major).dashed { stroke-dasharray: var(--paper-grid-dash); }
+
+/* Circuits are drawn as pictures too: circuit.js copies these rules. */
+.native-circuit :is(.wire, .symbol, .leader) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+  stroke-linejoin: miter;
+}
+.native-circuit .leader { stroke-width: calc(.5px * var(--paper-stroke-scale)); }
+.native-circuit .battery-dashes { stroke-dasharray: 3.5; }
+.native-circuit :is(.arrowhead, .junction, .resistance-wire) { fill: var(--paper-ink); }
 
 /* Tables are rebuilt as HTML (question-layout.js nativeTable) and styled by the
    sheet as charts are: ink, font, rule weight and spacing, never the cells,

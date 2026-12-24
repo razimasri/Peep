@@ -157,15 +157,15 @@ export function openFlags(bankPath) {
 }
 // Proof coverage, for a proof bank of fully read figures: every figure of each
 // question's shown revision, by kind, as Native draws it (native/chart.js,
-// native/flow-graph.js, tables rebuilt from their cells; a figure with no
+// native/flow-graph.js, native/circuit.js, tables rebuilt from their cells; a figure with no
 // native object is "not read"), and its question's proof: flagged (open
 // question_flag), checked on the active revision (question_check), changed
 // since checked (the check stands on a kept earlier revision, named in
 // checked_revision, that the active one differs from), checked on an older
 // revision no longer kept, or unchecked. One entry per question with a figure.
 export async function proofCoverage(bankPath) {
-  const [{ readQuestion }, { chartObject, drawableChart, readSomething }, { flowGraphObject }] = await Promise.all([
-    import("../webui/browse-questions.js"), import("../webui/native/chart.js"), import("../webui/native/flow-graph.js")]);
+  const [{ readQuestion }, { chartObject, drawableChart, readSomething }, { flowGraphObject }, { circuitObject }] = await Promise.all([
+    import("../webui/browse-questions.js"), import("../webui/native/chart.js"), import("../webui/native/flow-graph.js"), import("../webui/native/circuit.js")]);
   const reading = (block) => {
     const native = block.native ?? [], chart = native.find((item) => item.format === "chart");
     if (chart) {
@@ -174,8 +174,7 @@ export async function proofCoverage(bankPath) {
       return { kind: chart.value?.kind ?? "chart", drawn };
     }
     if (native.some((item) => item.format === "flow_graph")) return { kind: "flow_graph", drawn: flowGraphObject(block) ? "fully_read" : "not_drawn" };
-    // Read, but Native has no circuit drawing yet: it shows the picture.
-    if (native.some((item) => item.format === "netlist.electric")) return { kind: "circuit", drawn: "not_drawn" };
+    if (native.some((item) => item.format === "netlist.electric")) return { kind: "circuit", drawn: circuitObject(block) ? "fully_read" : "not_drawn" };
     // A table is fully read only when its native object says so (records.js).
     if (block.kind === "table" || block.table) {
       const complete = native.some((item) => item.format === "table" && item.completeness === "complete");

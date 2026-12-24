@@ -26,16 +26,16 @@ export function flowGraphObject(block) {
 }
 
 // The drawing is shown as a picture, which the page's style sheets do not
-// reach, so it carries its own copy of their native-flow-graph rules (the
-// paper sheet's and any sheet's over it) and of the custom properties those
-// use, resolved on the page.
-function sheetStyle() {
+// reach, so it carries its own copy of their rules for its class (the paper
+// sheet's and any sheet's over it) and of the custom properties those use,
+// resolved on the page. Shared with circuit.js.
+export function sheetStyle(name) {
   if (typeof document === "undefined") return "";
   const rules = [];
   for (const sheet of document.styleSheets) {
     let list;
     try { list = sheet.cssRules; } catch { continue; }
-    for (const rule of list) if (rule.selectorText?.includes(".native-flow-graph")) rules.push(rule.cssText);
+    for (const rule of list) if (rule.selectorText?.includes("." + name)) rules.push(rule.cssText);
   }
   const root = getComputedStyle(document.documentElement);
   const values = [...new Set(rules.join("").match(/--[\w-]+/g) ?? [])]
@@ -56,7 +56,7 @@ export function flowGraphSvg(object, box) {
   const heads = layout.heads.filter(head => points(head) && head.length >= 3)
     .map(head => `<polygon class="arrowhead" points="${list(head)}"/>`);
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-flow-graph" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
-    `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle()}${[...shapes, ...wires, ...heads].join("")}</svg>`;
+    `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-flow-graph")}${[...shapes, ...wires, ...heads].join("")}</svg>`;
 }
 
 // The drawing as a URL for the figure compositor's picture.

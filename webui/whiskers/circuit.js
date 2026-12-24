@@ -79,6 +79,8 @@ function primitives(paths, excluded, around) {
       const key = [stroked ? "s" : "f", ...points.map((p) => p.map((v) => Math.round(v * 2)).join())].join(" ");
       if (seen.has(key)) continue;
       seen.add(key);
+      // A dashed line is an enclosure or a guide, never a wire.
+      if (stroked && path.dash?.length) { got.odd.push(box); continue; }
       const closed = points.closed || (points.length > 3 && dist(points[0], points.at(-1)) <= 0.5);
       if (points.curved) {
         const c = centre(box), r = (w + h) / 4;
@@ -241,7 +243,14 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
     else got.boxes.push({ seq: run[0].seq, box, axis: box[2] - box[0] > box[3] - box[1] ? 0 : 1, heater: true });
   }
   const covered = (seq, box) => got.covers.some((c) => c.seq > seq && pointBox(centre(box), c.box) === 0 && c.box[2] - c.box[0] > 4 && c.box[3] - c.box[1] > 4);
-  for (const { box, axis, heater } of got.boxes) {
+  for (const drawn of got.boxes) {
+    const { box, axis } = drawn;
+    // Or one box ruled across at even steps.
+    const rules = got.strokes.filter((s) => !used.has(s) && s.points.length === 2 && axisOf(...s.points) === 1 - axis &&
+      s.points.every((p) => pointBox(p, box) <= 0.6) && dist(...s.points) >= 0.8 * (box[3 - axis] - box[1 - axis]));
+    const steps = [box[axis], ...rules.map((s) => s.points[0][axis]).sort((p, q) => p - q), box[2 + axis]].map((v, i, all) => (i ? v - all[i - 1] : 0)).slice(1);
+    const heater = drawn.heater || (rules.length >= 2 && Math.max(...steps) - Math.min(...steps) <= 1.5);
+    if (heater) rules.forEach((s) => used.add(s));
     const c = centre(box), end = (k) => axis ? [c[0], box[k ? 3 : 1]] : [box[k ? 2 : 0], c[1]];
     const part = { type: heater ? "heater" : "resistor", body: box, box, axis, ends: { a: end(0), b: end(1) } };
     if (!heater) {
@@ -259,6 +268,9 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
         const [s] = across, tip = headAt(s.points.at(-1)) ?? headAt(s.points[0]);
         used.add(s);
         if (tip) used.add(tip);
+        // As printed: a variable resistor's arrow from tail to tip, a thermistor's stroke with its foot.
+        const [p, q] = [s.points[0], s.points.at(-1)];
+        part.mark = !tip ? s.points : dist(p, tip.tip) > dist(q, tip.tip) ? [p, tip.tip] : [q, tip.tip];
         if (tip && s.points.length === 2) part.type = "variable_resistor";
         else if (!tip && s.points.length === 3) part.type = "thermistor";
         else { part.type = "unknown"; reasons.add("unknown_symbol"); }
@@ -306,11 +318,15 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
     if (mine.length !== 2) continue;
     part.type = part.type === "resistor" ? "ldr" : "led";
     for (const { s, head } of mine) used.add(s).add(head);
+    part.light = mine.map(({ s, head }) => [[...s.points].sort((a, b) => dist(b, head.tip) - dist(a, head.tip))[0], head.tip]);
   }
 
   // 4. Wires: the straight strokes left, less what symbols and white paint hide.
   const runs = [], arms = [];
-  for (const { seq, points } of got.strokes.filter((s) => !used.has(s)))
+  for (const { seq, points } of got.strokes.filter((s) => !used.has(s))) {
+    // A mark inside a symbol that did not make the symbol is not read.
+    if (parts.some(({ type, body }) => type !== "fuse" && points.every((p) => pointBox(p, body) <= 0.6)) &&
+      !got.covers.some((c) => c.seq > seq && points.every((p) => pointBox(p, c.box) === 0))) { odd.push(boxOf(points)); continue; }
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1], b = points[i], axis = axisOf(a, b);
       if (axis === null) { arms.push({ a, b, length: dist(a, b) }); continue; }
@@ -331,6 +347,7 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
       }
       if (from < hi) put(from, hi);
     }
+  }
   // A line with a head at each end marks a potential difference, not a wire.
   const spans = [];
   for (const run of [...runs]) {
@@ -521,9 +538,11 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
       box: block.box.map(r1),
       components: Object.fromEntries(parts.map((part) => [part.key, { box: part.box.map(r1),
         pins: Object.fromEntries(pins.filter((q) => q.part === part).map((q) => [q.name, point(q.p)])),
-        ...(part.arm ? { arm: part.arm.map(point) } : {}) }])),
+        ...(part.arm ? { arm: part.arm.map(point) } : {}), ...(part.mark ? { mark: part.mark.map(point) } : {}),
+        ...(part.light ? { light: part.light.map((ray) => ray.map(point)) } : {}) }])),
       wires: runs.map((run) => ({ net: net(run.id), points: run.ends.map(point) })),
       junctions: got.dots.map((d) => point(d.c)),
+      ...(leaders.length ? { leaders: leaders.map(({ s }) => s.points.map(point)) } : {}),
       ...(arrows.length ? { arrows: Object.fromEntries(arrows.map((a) => [a.key, { at: point(a.at), way: a.way.map((v) => Math.round(v)) }])) } : {}),
       ...(spans.length ? { spans: Object.fromEntries(spans.map((s) => [s.key, s.tips.map(point)])) } : {}),
     },
