@@ -147,6 +147,16 @@
 }
 .native-pedigree .shaded { fill: var(--paper-ink); fill-opacity: .35; }
 
+/* Ray diagrams, as pictures too: optics.js copies these rules. */
+.native-optics :is(.surface, .ray, .fine) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+}
+.native-optics .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .6); }
+.native-optics .dashed { stroke-dasharray: 4 3; }
+.native-optics .tip { fill: var(--paper-ink); stroke: none; }
+
 /* Tables are rebuilt as HTML (question-layout.js nativeTable) and styled by the
    sheet as charts are: ink, font, rule weight and spacing, never the cells,
    their order or their spans. Text follows the sheet's text size relative to

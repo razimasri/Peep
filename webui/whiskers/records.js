@@ -103,7 +103,7 @@ function addNativeObjects(database, document, page, blocks, stored) {
   // and nets, not left as plain figure labels.
   // A figure printing two graphs has a chart for each (block.charts).
   const chartsOf = (block) => block.charts ?? (block.chart ? [block.chart] : []);
-  const charted = new Set(blocks.flatMap((block) => [...chartsOf(block).flatMap((chart) => chart.links), ...(block.flow?.links ?? []), ...(block.circuit?.links ?? []), ...(block.logic?.links ?? []), ...(block.venn?.links ?? []), ...(block.tree?.links ?? []), ...(block.molecule?.links ?? []), ...(block.electrons?.links ?? []), ...(block.pedigree?.links ?? [])]
+  const charted = new Set(blocks.flatMap((block) => [...chartsOf(block).flatMap((chart) => chart.links), ...(block.flow?.links ?? []), ...(block.circuit?.links ?? []), ...(block.logic?.links ?? []), ...(block.venn?.links ?? []), ...(block.tree?.links ?? []), ...(block.molecule?.links ?? []), ...(block.electrons?.links ?? []), ...(block.pedigree?.links ?? []), ...(block.optics?.links ?? [])]
     .map((link) => link.block)));
   for (const block of blocks) {
     // Typed dot leaders carry no shape: they are a line.
@@ -152,6 +152,8 @@ function addNativeObjects(database, document, page, blocks, stored) {
       object(block, "electron_diagram", block.electrons.value, block.electrons.links, { completeness: block.electrons.completeness });
     if (block.pedigree)
       object(block, "pedigree", block.pedigree.value, block.pedigree.links, { completeness: block.pedigree.completeness });
+    if (block.optics)
+      object(block, "optics", block.optics.value, block.optics.links, { completeness: block.optics.completeness });
     // A number line with nothing on it is where the student draws (a printed
     // scale is read, not drawn on).
     if (block.chart?.value.kind === "number_line" && !block.chart.value.scale && !block.chart.value.series && !block.chart.value.unrepresented)

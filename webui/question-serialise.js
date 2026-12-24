@@ -181,6 +181,19 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "electron_diagram", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some electrons, charges or names in this diagram were not read; look at the picture or the original." });
     }
+    // Ray diagrams: the printed rays, right or wrong, and what each meets.
+    const optics = native(block, "optics");
+    if (optics) {
+      const { unrepresented: missing, layout: _, ...value } = optics.value;
+      const named = list => list.map(one => {
+        const label = optics.links.filter(link => link.element_key === one.key && link.role !== "response").map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
+        return label ? { ...one, label } : one;
+      });
+      item.ray_diagram = { ...Object.fromEntries(Object.entries(value).filter(([, list]) => Array.isArray(list) && list.length).map(([name, list]) => [name, named(list)])), completeness: optics.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "ray_diagram", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some rays, surfaces, angles or labels in this ray diagram were not read; look at the picture or the original." });
+    }
     // Pedigrees: who is whose child, and what each symbol means by the key.
     const pedigree = native(block, "pedigree");
     if (pedigree) {

@@ -29,10 +29,9 @@ export const FORMATS = Object.freeze({
   electron_diagram: { version: 1, status: "active", content: "electron diagram: atoms, shells and shared electrons", storage: "native_object; native_link: atom, charge, response, label by element_key" },
   pedigree: { version: 1, status: "active", content: "family diagram: individuals, couples, children and key", storage: "native_object; native_link: label, generation, key, response by element_key" },
   reaction: { version: 1, status: "planned", content: "reaction scheme: reaction SMILES" },
-  optics: { version: 1, status: "planned", content: "ray diagram" },
+  optics: { version: 1, status: "active", content: "ray diagram: surfaces, rays, normals, angles and media, as printed", storage: "native_object; native_link: label, angle, medium, note, response by element_key" },
   forces: { version: 1, status: "planned", content: "force diagram" },
   geometry: { version: 1, status: "planned", content: "geometry construction" },
-  pedigree: { version: 1, status: "planned", content: "pedigree chart" },
 });
 
 // The format of a content_math span, by its canonical marker. A span that is

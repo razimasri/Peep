@@ -199,6 +199,15 @@ figures, 27 complete. No line or symbol was drawn that the paper does not print.
 opened in a browser or compared with paper by a person. Open: half-shaded symbols,
 twins, a box round one person, hatching cut out by a clip.
 
+**Ray diagrams (2026-12-24, `optics_reading` 1).** Mirrors, blocks, prisms and lenses with
+their rays, normals and angles are read as `optics`
+([as implemented](../schema/native-formats.md#52-formats-in-detail)) and drawn in Native.
+Live has no view of its own for them (owner, 24 December 2026). 131 papers (0625, 0654,
+0653; 2022 to 2025) that print the words of optics: 196 figures, 154 complete. Every
+printed stroke of the complete ones is drawn. Rays are drawn as printed, right or wrong.
+Not opened in a browser or compared with paper by a person. Open: spectra drawn as
+several bands, mirrors shaded with image tiles, eyes and cameras, distances beside a lens, force diagrams (`forces`), IB.
+
 ## N3: Tables
 
 > Read AGENTS.md and N3 in roadmap/native.md. Trace one partial table from

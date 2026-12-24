@@ -852,6 +852,23 @@ tension, drag, thrust, upthrust, magnetic, electric) and a magnitude quantity.
 media, rays through the focus, and the resultant force. Exams draw wrong rays on
 purpose, so the same printed / validity / intent split applies. Later stage.
 
+*As implemented (`optics` v1, `webui/whiskers/optics.js`, component `optics_reading`,
+written and MCQ figures, 2026-12-24), ray diagrams as Cambridge IGCSE prints them:*
+`elements` (`element:n`, `kind` `surface`, `mirror` (hatched), `block` or `lens`, a
+block's `shape`), `rays` (`ray:n`, one straight piece each: `from` and `to` a point,
+`through` the elements it crosses without a bend, `undirected` with no arrow,
+`unmarked` where the direction follows from the next ray), `points` (`point:n`, where
+rays meet an element, `on`), `lines` (`normal`, `axis`, `plane`, `extension`,
+`construction`, `distance`), `angles` (`between` two of these, `at` a point, `right`),
+`arrows` (objects and images), `marks` (places on the axis) and `media` (`of` an element,
+`where`). A ray that bends is two rays sharing a point; reflection or refraction is not
+named, and nothing is measured, corrected or judged: wrong rays are drawn as printed.
+Links: `label`, `angle`, `medium`, `note`, `response`. `layout`: page, box and the drawn
+lines of each. `partial` with reasons `unread_line`, `unread_shape`, `unread_angle`,
+`unlinked_label` or `picture`. Figures that name other apparatus (magnets, circuits,
+waves, forces) are refused. Native only: `webui/native/optics.js`. No Live view (owner,
+2026-12-24); no validators yet.
+
 **Labelled diagrams.** Format `labelled_figure`: the figure's named elements,
 each with a key, an optional controlled-vocabulary `type` (apparatus: beaker,
 burette, thermometer…; biology: stamen…) and an evidence region. Each label is a
@@ -1221,6 +1238,7 @@ part of one, registered in `versions.js`. Suggested mapping:
 | `molecule`, written and MCQ | `molecule_reading` (depends on `figure_capture`; tried after `electron_reading`) |
 | `electron_diagram`, written and MCQ | `electron_reading` (depends on `figure_capture`; tried after `venn_reading`) |
 | `pedigree`, written and MCQ | `pedigree_reading` (depends on `figure_capture`; tried after `tree_reading`) |
+| `optics`, written and MCQ | `optics_reading` (depends on `figure_capture`; tried after `molecule_reading`) |
 
 Adding a component to a pipeline changes `componentSnapshot`, so every run
 becomes non-current and maintenance re-extracts the library in the background,
@@ -1395,8 +1413,10 @@ native output, so the two must coexist.
   (`webui/native/tree.js`; classes `native-tree`, `branch`, `space`), displayed
   formula (`webui/native/molecule.js`; classes `native-molecule`, `bond`, `bracket`),
   electron diagram (`webui/native/electrons.js`; classes `native-electrons`, `shell`,
-  `dot`, `cross`, `ring`, `bracket`, `space`) and pedigree (`webui/native/pedigree.js`;
-  classes `native-pedigree`, `symbol`, `shaded`, `line`). The renderers take their look from the paper sheet (D6, below).
+  `dot`, `cross`, `ring`, `bracket`, `space`), pedigree (`webui/native/pedigree.js`;
+  classes `native-pedigree`, `symbol`, `shaded`, `line`) and ray diagram
+  (`webui/native/optics.js`; classes `native-optics`, `surface`, `ray`, `fine`,
+  `dashed`, `tip`). The renderers take their look from the paper sheet (D6, below).
 - **Live (D11 level 3, 2026-12-22).** A third position, Paper | Native |
   Live, offered only on a question with a chart Live can build (any chart
   Native draws, except number lines and `measurable` charts) and remembered
