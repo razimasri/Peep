@@ -151,20 +151,27 @@ function inkCrop(image, box, pad = 1.5) {
 const SCRIPTS = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎", PLAIN = "0123456789+-=()n0123456789+-=()";
 const plain = (character) => PLAIN[SCRIPTS.indexOf(character)] ?? ({ "−": "-", "–": "-", "‐": "-" })[character] ?? character;
 
-/** The printed characters of a page, in drawing order: [{ c, box, size }]. */
+/**
+ * The printed characters of a page, in drawing order: [{ c, box, size }]. A
+ * box is the character's width on its own line: from its baseline up 0.8 of
+ * its size and down a quarter. Font boxes can be several lines tall (bracket
+ * and extension fonts), which would bring the next line into a crop.
+ */
 export function pageCharacters(evidence) {
   return evidence.textRuns.flatMap((run) => run.glyphs.flatMap((glyph) => {
     const c = Array.from(glyph.text ?? "")[0];
-    return c?.trim() && glyph.bbox ? [{ c: plain(c), box: glyph.bbox, size: run.size }] : [];
+    return c?.trim() && glyph.bbox ? [{ c: plain(c), size: run.size,
+      box: [glyph.bbox[0], glyph.origin[1] - 0.8 * run.size, glyph.bbox[2], glyph.origin[1] + 0.25 * run.size] }] : [];
   }));
 }
 
 // Where a span is printed. Its stored region can cover only some of its
 // characters (the italic ones), so the span is found among the page's
 // characters: the gap between the prose before and after it on its line, else
-// the characters aligned with it. null when it cannot be placed.
+// the characters aligned with it, at the height of its stored region. null
+// when it cannot be placed.
 function spanBox(check, characters) {
-  if (check.alone) return check.within;
+  if (check.alone) return { box: check.within };
   const [bx0, by0, bx1, by1] = check.within, [from, to] = check.span, printed = Array.from(check.printed);
   const middle = ({ box }) => [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
   const here = characters.filter((character) => {
@@ -187,44 +194,58 @@ function spanBox(check, characters) {
   const places = printed.flatMap((character, index) => character.trim() ? [index] : []), found = new Map();
   for (const { a, b, size } of matchingBlocks(places.map((index) => plain(printed[index])), here.map((character) => character.c)))
     for (let k = 0; k < size; k++) found.set(places[a + k], here[b + k]);
+  // The stored region says which line (or fraction rows) the span is on, but
+  // it can take in the line above or below as well (a bracket font's boxes
+  // are tall). A character the alignment gives to other text of the block is
+  // never the span's; one it gives to nothing may be (a numerator, an index).
+  const elsewhere = new Set([...found].filter(([index]) => index < from || index >= to).map(([, character]) => character));
+  const level = (character) => character && !elsewhere.has(character) &&
+    middle(character)[1] > check.box[1] - 1 && middle(character)[1] < check.box[3] + 1;
   const hit = [], bounds = (list) => union(list.map((character) => character.box));
-  for (let index = from; index < to; index++) if (found.has(index)) hit.push(found.get(index));
+  for (let index = from; index < to; index++) if (level(found.get(index))) hit.push(found.get(index));
+  const own = places.filter((index) => index >= from && index < to).length;
   let before, after;
   for (let index = from - 1; index > Math.max(-1, from - 4) && !before; index--) before = found.get(index);
   for (let index = to; index < Math.min(printed.length, to + 3) && !after; index++) after = found.get(index);
-  const anchors = hit.length ? hit : [before, after].filter(Boolean);
-  if (anchors.length && (before || from === 0) && (after || to >= check.printed.trimEnd().length)) {
-    const size = Math.max(...anchors.map((character) => character.size));
-    const height = anchors.map((character) => middle(character)[1]).sort((a, b) => a - b)[anchors.length >> 1];
+  const beside = (character) => !character || (middle(character)[1] > check.box[1] - 1 && middle(character)[1] < check.box[3] + 1);
+  // A tall region also reaches lines of other blocks, whose characters match
+  // nothing here. A line the span is not on, which carries on just past the
+  // span's width, is running text; a numerator or a limit stops with the span.
+  const ownLines = new Set([...hit, before, after].filter(Boolean).map((character) => lines.get(character)));
+  const within = (left, right) => {
+    const running = new Set(here.filter((character) => {
+      const [x] = middle(character);
+      return !ownLines.has(lines.get(character)) && ((x < left && x > left - 0.6 * em) || (x > right && x < right + 0.6 * em));
+    }).map((character) => lines.get(character)));
+    return here.filter((character) => level(character) && !running.has(lines.get(character)) &&
+      middle(character)[0] >= left - 0.5 && middle(character)[0] <= right + 0.5);
+  };
+  if (beside(before) && beside(after) && (hit.length || before || after) &&
+      (before || from === 0) && (after || to >= check.printed.trimEnd().length)) {
     const left = before ? before.box[2] : bx0 - 1, right = after ? after.box[0] : bx1 + 1;
-    const level = (character) => Math.abs(middle(character)[1] - height) < 0.5 * size;
-    if ((!before || level(before)) && (!after || level(after)) && right > left) {
-      const chosen = here.filter((character) => {
-        const [x, y] = middle(character);
-        return x >= left - 0.5 && x <= right + 0.5 && Math.abs(y - height) < 1.1 * size;
-      });
-      if (chosen.length) return bounds(chosen);
-    }
+    const chosen = right > left ? within(left, right) : [];
+    // Between its neighbours the span's width is known exactly.
+    if (chosen.length) return { box: bounds(chosen), exact: Boolean(before && after) };
   }
-  const wanted = places.filter((index) => index >= from && index < to).length;
-  if (!hit.length || hit.length < 0.4 * wanted) return null;
-  const box = bounds(hit);
-  for (const character of here) {
-    const [x, y] = middle(character);
-    if (x >= box[0] - 1 && x <= box[2] + 1 && y >= box[1] - 3 && y <= box[3] + 3) box.splice(0, 4, ...union([box, character.box]));
-  }
-  return box;
+  if (!hit.length || hit.length < 0.4 * own) return null;
+  const [left, , right] = bounds(hit);
+  return { box: bounds([...hit, ...within(left - 0.5, right + 0.5)]) };
 }
 
 /** The picture a check is read from, and the page region it covers. */
 export async function cropCheck(document, check, characters) {
   let box = check.box;
   if (check.kind === "span") {
-    // The stored region has the span's full height (a fraction's two rows);
-    // the characters give its full width.
+    // The characters give the span's lines. Its stored region can be several
+    // lines tall, and helps only with the width: all of it when the width is
+    // not known exactly, else no more than a drawn bar or bracket at an end
+    // (a modulus bar is a line, not a character).
     const placed = spanBox(check, characters);
     if (!placed) return null;
-    box = overlaps(placed, check.box) ? union([placed, check.box]) : placed;
+    const reach = placed.exact ? 8 : Infinity;
+    const left = placed.box[0] - check.box[0], right = check.box[2] - placed.box[2];
+    box = check.alone ? placed.box : [placed.box[0] - (left > 0 && left <= reach ? left : 0), placed.box[1],
+      placed.box[2] + (right > 0 && right <= reach ? right : 0), placed.box[3]];
   }
   const [growX, growY] = check.grow, [x0, y0, x1, y1] = box;
   const image = await document.renderRegion(check.page + 1, [Math.max(0, x0 - growX), Math.max(0, y0 - growY), x1 + growX, y1 + growY], SCALE);
@@ -264,6 +285,7 @@ export function compare(check, vision) {
  * @param spans [{ block, start, latex, page, box }]: the formula spans with their source regions
  * @param document an evidence document with renderRegion (mupdf-evidence.js)
  * @param read (picture) => { latex, capped }: the picture reader
+ * @param progress (done, total) => false to stop early; the result then has stopped: true
  * @returns per question, the flagged items; agreeing items are counted only.
  */
 export async function secondOpinion({ questions, spans, document, read, progress = () => {} }) {
@@ -276,7 +298,11 @@ export async function secondOpinion({ questions, spans, document, read, progress
   const result = { model: SECOND_OPINION_MODEL, checked: 0, agreed: 0, unread: 0, flagged: 0, questions: [] };
   let reading = 0, held = null, characters = [];
   for (const [done, check] of checks.entries()) {
-    progress(done, checks.length);
+    // The host may stop the check here (a person asked for something else).
+    if (await progress(done, checks.length) === false) {
+      result.stopped = true;
+      break;
+    }
     if (held !== check.page) {
       if (held != null) document.release(held + 1);
       held = check.page;
@@ -307,4 +333,21 @@ export async function secondOpinion({ questions, spans, document, read, progress
   }
   result.reading_seconds = Math.round(reading) / 1000;
   return result;
+}
+
+/**
+ * The run diagnostic a second opinion is stored as: one entry of the checked
+ * run's diagnostics, replaced when the check is made again. result is
+ * secondOpinion's (its questions carrying their revision), or { error }.
+ */
+export function opinionDiagnostic(result, provenance) {
+  const { error, questions = [], reading_seconds, ...counts } = result;
+  return {
+    reason: error ? "The maths could not be read a second time: " + error
+      : counts.flagged ? `Maths to check: ${counts.flagged} of ${counts.checked} formulas read differently from the page picture.`
+        : `The maths read the same a second time (${counts.checked} formulas).`,
+    second_opinion: { ...provenance, state: error ? "failed" : "checked", ...counts,
+      // Only questions with something to check are kept; the rest are counted above.
+      questions: questions.filter((question) => question.flags.length) },
+  };
 }

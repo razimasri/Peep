@@ -43,7 +43,7 @@ const SKIPARG = set("hspace vspace phantom hphantom vphantom label tag kern mker
 const WRAP = set(`mathrm text textrm mathit textit operatorname mathsf textsf mathnormal textnormal mbox mathup
   textup rm it mathtt texttt emph pmb mathbf textbf boldsymbol bm bf mathbfit boldmath mathop`);
 const FUNCS = new Set(`sin cos tan sec csc cosec cot sinh cosh tanh sech csch cosech coth arcsin arccos arctan ln log
-  exp lim max min det arsinh arcosh artanh`.split(/\s+/));
+  exp lim max min det arsinh arcosh artanh lg`.split(/\s+/));
 const TWOARG = set("frac binom overset underset stackrel");
 const ONEARG = set(`sqrt overline underline overrightarrow vec hat bar dot ddot tilde widehat widetilde boxed
   textcircled mathbb mathcal mathring`);
@@ -142,7 +142,9 @@ export function tokens(source) {
   // A picture reader's other spellings: \root 3 \of{x}, \operatorname*{lim},
   // and a limit set under its name with \underset.
   s = s.replace(/\\root\s*(\{[^{}]*\}|[^\s\\{}]+)\s*\\of(?![a-zA-Z])/g, (_, index) => `\\sqrt[${index.replace(/^\{|\}$/g, "")}]`)
-    .replace(/\\operatorname\s*\*/g, "\\operatorname");
+    .replace(/\\operatorname\s*\*/g, "\\operatorname")
+    // a script set twice over (x_{_{n}}) and an empty script
+    .replace(/([_^])\s*\{\s*\1\s*\{([^{}]*)\}\s*\}/g, "$1{$2}").replace(/[_^]\s*\{\s*\}/g, "");
   for (let from = 0, found; (found = /\\underset\s*\{/.exec(s.slice(from)));) {
     const at = from + found.index, open = at + found[0].length - 1, under = braceEnd(s, open);
     const next = under + 1 + /^\s*/.exec(s.slice(under + 1))[0].length, named = s[next] === "{" ? braceEnd(s, next) : -1;
