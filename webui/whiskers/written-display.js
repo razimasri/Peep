@@ -970,10 +970,11 @@ function runs(id, line, glyphs, base) {
     // A line that opens with a script of the line before it (the n of Sₙ
     // in "n =", of Aⁿ in "n = (", the 1 of a₁ in "1 = 1 and") is parted
     // after the script. (Not after a sign, a charge "2– + 4H+": a
-    // reaction's line is the chemistry route's whole. Nor when only
-    // punctuation follows, a case fraction's denominator: "24.".)
+    // reaction's line is the chemistry route's whole. Nor one with only
+    // punctuation set against it, a case fraction's denominator, "24.":
+    // a full stop spaced from it is the row's, "2 ." after "… − T_V".)
     const opens = parts.length === 1 && ratio > 1 / 0.85 && step >= 0.12 && step <= 0.9 &&
-      ink.slice(ink.indexOf(g)).some((h) => !/^[.,;:]$/.test(h.c)) &&
+      (part.glyphs.some((h) => !h.c.trim()) || ink.slice(ink.indexOf(g)).some((h) => !/^[.,;:]$/.test(h.c))) &&
       part.glyphs.every((h) => !h.c.trim() || /[\p{L}\d]/u.test(h.c)) &&
       part.glyphs.every((h) => !h.c.trim() || (h.size < 0.85 * g.size && Math.abs(h.origin[1] - part.lead.origin[1]) < 0.01));
     // An enlarged bracket that leads a part (the ")" of "(0.059/z) log …",

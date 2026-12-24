@@ -612,7 +612,8 @@ export const components = Object.freeze({
   // holds a built part or no prose (a sentence's "t = ⅙π" stays the text
   // route's); a script with a sign opening a line does not part it (a charge
   // "2– + 4H+" leaves the reaction's line whole), nor one with only
-  // punctuation after it (a denominator "24." stays its case fraction's); no space
+  // punctuation set against it (a denominator "24." stays its case
+  // fraction's; a spaced "2 ." is parted); no space
   // before a comma after a subscript.
   // Also 82 (written-display.js runs, enlarged, expression, proseWord): a
   // fraction inside brackets set half as large again is in its row (the

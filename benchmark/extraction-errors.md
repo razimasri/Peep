@@ -8951,8 +8951,9 @@ Only explicit human review approves a snapshot.
 - **Rule:** a line of the sentence a line-space over a bar and wider than
   it is none of the fraction. A line that opens with a letter or digit
   script of the line before is parted after the script (not a charge with
-  its sign, a reaction's line staying whole; not when only punctuation
-  follows, a case fraction's denominator "24."). A small script clear of the bar in a part's
+  its sign, a reaction's line staying whole; not one with only punctuation
+  set against it, a case fraction's denominator "24."; a spaced "2 ." is
+  parted). A small script clear of the bar in a part's
   line is the row's. A script continuing a script inside a piece (tan⁻¹)
   joins it. A label may stand left of another line's piece. No space
   before a comma or full stop after a letter, number, script or bracket.
