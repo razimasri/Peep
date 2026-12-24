@@ -332,8 +332,12 @@ function lineScripts(line, glyphs) {
   for (let index = 0; index < spans.length; before += spans[index++]) {
     // A space set under the script (F D for F_D) is padding: the base is the
     // span before it.
-    const padded = index > 1 && !spans[index - 1].trim() && /^[A-Z]$/.test(spans[index].trimEnd()) &&
-        line.spans[index].bbox[0] < line.spans[index - 1].bbox[2] - 0.1 * line.spans[index - 1].size,
+    // So is a blank set at script size before the script (ΔH, a small
+    // space, a lowered "latt").
+    const blank = index > 1 && !spans[index - 1].trim() && spans[index - 2].trim() ? line.spans[index - 1] : null,
+      padded = Boolean(blank) && (/^[A-Z]$/.test(spans[index].trimEnd())
+        ? line.spans[index].bbox[0] < blank.bbox[2] - 0.1 * blank.size
+        : blank.size < 0.85 * line.spans[index - 2].size && line.spans[index].bbox[0] < blank.bbox[2] + 0.05 * blank.size),
       base = line.spans[index - (padded ? 2 : 1)],
       span = line.spans[index],
       script = spans[index].trimEnd();
