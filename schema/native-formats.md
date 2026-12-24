@@ -1064,7 +1064,21 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   meaning. When it is not printed and the question says "measure", the figure is
   `measurable` and the Paper picture is authoritative.
 - **Pedigrees:** format `pedigree`; individuals (sex, affected), matings and
-  generations.
+  generations. *As implemented (v1, `webui/whiskers/pedigree.js`, component
+  `pedigree_reading`, written and MCQ figures, 2026-12-24):* squares and circles joined
+  by straight lines, as Cambridge IGCSE and IB Biology print them. `individuals`
+  (`person:n` by row, then left to right; `shape` `square` or `circle`, `shaded`,
+  `generation` = the printed row, and `meaning` in the key's own words), `unions`
+  (`union:n`, `parents`, `children`; no parents where brothers and sisters are drawn
+  without them) and `key` (`shape`, `shaded`, `meaning`). A square is not called male,
+  nor a shaded symbol affected, unless the key says so; the key may stand outside the
+  figure, on the same page. Links: `label` (a number, name or letter at a person),
+  `generation`, `key` and `response`. `layout`: page, box, `individuals`, `unions`
+  (lines), `key`, `strokes` and `key_strokes` (hatching) and `frames` (a box round the
+  key). `partial` with reasons `unread_line`, `unread_symbol` (half shaded, for one),
+  `loose_symbol`, `unread_key`, `unlinked_label` or `picture`. Twins are not read.
+  Native: `webui/native/pedigree.js`; Live (`webui/native/live-pedigree.js`) marks a
+  chosen person's parents, partner and children.
 - **Micrographs, photographs and maps:** stay raster. A scale bar is a link with
   role `scale` and a quantity, so magnification questions work.
 - **Dot-and-cross and shell diagrams:** format `electron_diagram`, described
@@ -1206,6 +1220,7 @@ part of one, registered in `versions.js`. Suggested mapping:
 | `tree`, written and MCQ | `tree_reading` (depends on `figure_capture`; tried before `venn_reading`) |
 | `molecule`, written and MCQ | `molecule_reading` (depends on `figure_capture`; tried after `electron_reading`) |
 | `electron_diagram`, written and MCQ | `electron_reading` (depends on `figure_capture`; tried after `venn_reading`) |
+| `pedigree`, written and MCQ | `pedigree_reading` (depends on `figure_capture`; tried after `tree_reading`) |
 
 Adding a component to a pipeline changes `componentSnapshot`, so every run
 becomes non-current and maintenance re-extracts the library in the background,
@@ -1378,9 +1393,10 @@ native output, so the two must coexist.
   `junction`, `frame`), and a `complete` Venn diagram (`webui/native/venn.js`;
   classes `native-venn`, `outline`, `shaded`, `space`) and probability tree
   (`webui/native/tree.js`; classes `native-tree`, `branch`, `space`), displayed
-  formula (`webui/native/molecule.js`; classes `native-molecule`, `bond`, `bracket`) and
+  formula (`webui/native/molecule.js`; classes `native-molecule`, `bond`, `bracket`),
   electron diagram (`webui/native/electrons.js`; classes `native-electrons`, `shell`,
-  `dot`, `cross`, `ring`, `bracket`, `space`). The renderers take their look from the paper sheet (D6, below).
+  `dot`, `cross`, `ring`, `bracket`, `space`) and pedigree (`webui/native/pedigree.js`;
+  classes `native-pedigree`, `symbol`, `shaded`, `line`). The renderers take their look from the paper sheet (D6, below).
 - **Live (D11 level 3, 2026-12-22).** A third position, Paper | Native |
   Live, offered only on a question with a chart Live can build (any chart
   Native draws, except number lines and `measurable` charts) and remembered

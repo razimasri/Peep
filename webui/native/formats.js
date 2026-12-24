@@ -27,6 +27,7 @@ export const FORMATS = Object.freeze({
   tree: { version: 1, status: "active", content: "Probability tree", storage: "native_object; native_link: outcome, probability, response, label by element_key" },
   molecule: { version: 1, status: "active", content: "molecular structure: atoms, bonds and SMILES", storage: "native_object; native_link: atom, label, count by element_key" },
   electron_diagram: { version: 1, status: "active", content: "electron diagram: atoms, shells and shared electrons", storage: "native_object; native_link: atom, charge, response, label by element_key" },
+  pedigree: { version: 1, status: "active", content: "family diagram: individuals, couples, children and key", storage: "native_object; native_link: label, generation, key, response by element_key" },
   reaction: { version: 1, status: "planned", content: "reaction scheme: reaction SMILES" },
   optics: { version: 1, status: "planned", content: "ray diagram" },
   forces: { version: 1, status: "planned", content: "force diagram" },

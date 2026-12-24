@@ -181,6 +181,18 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "electron_diagram", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some electrons, charges or names in this diagram were not read; look at the picture or the original." });
     }
+    // Pedigrees: who is whose child, and what each symbol means by the key.
+    const pedigree = native(block, "pedigree");
+    if (pedigree) {
+      const { individuals = [], unions = [], key = [], unrepresented: missing } = pedigree.value;
+      const name = id => pedigree.links.filter(link => link.element_key === id && link.role === "label").map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ");
+      item.pedigree = { individuals: individuals.map(({ key: id, shape, shaded, generation, meaning }) => ({ key: id, ...(name(id) ? { label: name(id) } : {}), symbol: `${shaded ? "shaded" : "open"} ${shape}`, ...(meaning ? { meaning } : {}), generation })),
+        couples: unions.map(({ parents, children }) => ({ parents, children })),
+        ...(key.length ? { key: key.map(({ shape, shaded, meaning }) => ({ symbol: `${shaded ? "shaded" : "open"} ${shape}`, meaning })) } : {}), completeness: pedigree.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "pedigree", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some symbols, lines or labels in this family diagram were not read; look at the picture or the original." });
+    }
     // A blank number line is an answer space on the figure itself.
     const response = native(block, "response");
     if (response) item.response = { form: response.value.form, ...(response.value.expects ? { expects: response.value.expects } : {}) };

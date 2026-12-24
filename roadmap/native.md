@@ -191,6 +191,14 @@ One multiple-choice question had each option cut into two overlapping figures; t
 now one each. Not opened in a browser or compared with paper by a person. Open: triangles
 as marks, the octet check, other boards' drawings.
 
+**Pedigrees (2026-12-24, `pedigree_reading` 1).** Family diagrams are read as `pedigree`
+([as implemented](../schema/native-formats.md#52-formats-in-detail)), drawn in Native and
+selectable in Live. Every page of 475 biology and combined science papers (0970, 0654,
+0653, 0973, 9700 and IB Biology) that prints the words of a pedigree was tried: 31
+figures, 27 complete. No line or symbol was drawn that the paper does not print. Not
+opened in a browser or compared with paper by a person. Open: half-shaded symbols,
+twins, a box round one person, hatching cut out by a clip.
+
 ## N3: Tables
 
 > Read AGENTS.md and N3 in roadmap/native.md. Trace one partial table from

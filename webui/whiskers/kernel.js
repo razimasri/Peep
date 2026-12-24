@@ -6,6 +6,7 @@ import { circuit } from "./circuit.js";
 import { electronDiagram } from "./electrons.js";
 import { logic } from "./logic.js";
 import { molecule } from "./molecule.js";
+import { pedigree } from "./pedigree.js";
 import { tree } from "./tree.js";
 import { venn } from "./venn.js";
 import { flowGraph } from "./flow-graph.js";
@@ -68,11 +69,11 @@ import { coverMarks } from "./cover-marks.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
-// Figures that are neither charts nor flow graphs: probability trees, Venn
+// Figures that are neither charts nor flow graphs: probability trees, pedigrees, Venn
 // diagrams, electron diagrams, displayed formulae (molecule), logic gates (netlist.logic), then electrical circuits (netlist.electric). The first
 // reader to know the drawing keeps it.
 function readDrawing(block, ...page) {
-  for (const [name, read] of [["tree", tree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["logic", logic], ["circuit", circuit]]) {
+  for (const [name, read] of [["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["logic", logic], ["circuit", circuit]]) {
     const found = read(block, ...page);
     if (found) { block[name] = found; return; }
   }
