@@ -1353,7 +1353,17 @@ export const components = Object.freeze({
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
   // levels-only scheme; the cover's paper total is kept.
   // scheme_layout 5: rules painted as images (see mcq_layout 29).
-  scheme_layout: { version: 5, dependencies: ["page_text"] },
+  // scheme_layout 6: marking points follow the ruled rows. A ruled cell with
+  // one mark beside it belongs to that point whole (a tall fraction starts
+  // above its mark); a cell merged across several marked rows stays whole on
+  // the first. Wrapped allocations are one mark ("B2, 1," over "0"; "DB" over
+  // "2,1,0", lower values kept as `partial`); "(M1)" is a code (`bracketed`),
+  // "B1 FT", "(A1) dep", "B1*", "2dep" and run-on codes ("M1A1") are parsed;
+  // a bold "or" row between two marked routes is an alternative separator;
+  // labels such as "11B(i)" start entries; a span that crosses the Marks
+  // rule is cut after "(M2)" or "B1dep", and a span's leading space no
+  // longer pulls guidance words into the Marks column.
+  scheme_layout: { version: 6, dependencies: ["page_text"] },
   // Mark-scheme notation (scheme-notation.js). 1: each marking point carries
   // its answer and guidance cells whole as runs (`answer_runs`,
   // `guidance_runs`): every printed row in the order of the plain text, with

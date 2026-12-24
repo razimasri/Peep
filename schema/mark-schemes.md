@@ -34,7 +34,7 @@ subject and question type, on both qualifications:
 
 | Model | Seen in | Shape |
 | --- | --- | --- |
-| `point` | maths (9709, 9231), sciences (9700–9702), CS (9618, 0478), accounting, geography | One anchor per Marks-column line: codes (`M1`, `A1`, `B1`, `*M1`, `DM1`, `B1FT`, `SC1`) or scalars. Answer and guidance text join the anchor at or above them. Bold "Alternative method…" headings start numbered alternatives. A trailing bare scalar with no text is the printed total. |
+| `point` | maths (9709, 9231), sciences (9700–9702), CS (9618, 0478), accounting, geography | One anchor per Marks-column line: codes (`M1`, `A1`, `B1`, `*M1`, `DM1`, `B1FT`, `B1 FT`, `B1dep`, `B1*`, `SC1`, run-on `M1A1`) or scalars (`2`, `2dep`). A code in round brackets, `(M1)`, is a mark of an alternative route (`bracketed`). A wrapped allocation is one anchor: `B2, 1,` over `0` and `DB` over `2,1,0` give one token with `partial: [1, 0]`. Points follow the ruled rows: a ruled cell with one anchor beside it belongs to that point whole; a cell merged across several marked rows stays whole on the first; in a row with several anchors, or without rules, text joins the anchor at or above it. Bold "Alternative method…" headings, and a bold "or" row between two marked routes, start numbered alternatives. A trailing bare scalar with no text is the printed total. Labels may carry a capital for a lettered alternative question (`11B(i)`). |
 | `levels` | history (9489, 0470), business (9609, 0450), English (9093) | One cap (e.g. 30) with indicative content, marked against level bands: document-wide AO tables, per-question tables, or AO grids nested inside the answer cell (9609). |
 | `choice` | MCQ keys (9708 P1, 0455 P1) | One-mark A–D rows. |
 

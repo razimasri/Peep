@@ -26,10 +26,16 @@ const headerNames = [
   ["marks", /^Marks?$/i],
   ["guidance", /^(Guidance|Notes?|Partial Marks|Additional [Gg]uidance|Marking guidance|Comments?|Rationale)$/i],
 ];
-const labelPattern = /^\d{1,2}(?:\s*\([a-z]{1,4}\))*$/i;
-// One allocation token: M1, A1, B2, *M1, DM1, B1FT, A1ft, SC1, C1, 1, 2, [1], 1–3.
-const codePattern = /^\[?(\*?D?)([MABCSE]|SC)(\d+)(FT|ft|f\.t\.|dep)?\]?$/;
-const scalarPattern = /^\[?(\d{1,2})\]?$/;
+// A printed label: 3, 1(a), 2(b)(ii), and 11B(i) where a question has lettered
+// alternatives.
+const labelPattern = /^\d{1,2}[A-Z]?(?:\s*\([a-z]{1,4}\))*$/;
+// One allocation token: M1, A1, B2, *M1, DM1, B1FT, A1ft, B1dep, B1*, SC1, C1,
+// 1, 2, [1], 1–3; a code in round brackets, (M1), is a mark of an alternative
+// route or one implied by later working, and codes can run on (M1A1).
+const codeSource = "(\\*?D?)(SC|[MABCSE])(\\d+)(FT|ft|f\\.t\\.|dep)?(\\*?)";
+const codePattern = new RegExp(`^[\\[(]?(?:${codeSource})+[\\])]?$`);
+const modifierPattern = /^\(?(FT|ft|f\.t\.|dep)\)?$/;
+const scalarPattern = /^\[?(\d{1,2})(dep)?\]?$/;
 const rangePattern = /^(\d{1,2})\s*[–-]\s*(\d{1,2})$/;
 
 // Reading-orientation mapping for one page. Evidence coordinates are unrotated
@@ -52,11 +58,18 @@ export function readingFrame(data) {
 function fragments(data, frame) {
   const result = [];
   for (const [line, value] of Object.entries(data.lines)) {
+    // A span's box includes its leading space, which can reach back across a
+    // column rule ("B1" then " OE SOI"): `left` is where its print starts.
+    const glyphs = data.raw?.[line] ?? [], counted = value.spans.reduce((n, span) => n + [...(span.text ?? "")].length, 0) === glyphs.length;
+    let offset = 0;
     value.spans.forEach((span, index) => {
       const text = (span.decoded_text ?? span.text ?? "").replace(/\s+/g, " ");
+      const own = glyphs.slice(offset, offset + [...(span.text ?? "")].length);
+      offset += [...(span.text ?? "")].length;
       if (!text.trim()) return;
+      const first = counted && /^\s/.test(span.text ?? "") ? own.find((glyph) => glyph.c.trim()) : null;
       result.push({
-        line, span: index, text, raw: span.bbox, box: frame.box(span.bbox),
+        line, span: index, text, raw: span.bbox, box: frame.box(span.bbox), ...(first ? { left: frame.box(first.bbox)[0] } : {}),
         size: span.size ?? 10, bold: /bold|black|heavy/i.test(span.font ?? ""),
       });
     });
@@ -153,7 +166,8 @@ function gridBottom(layout, edges, frame) {
 }
 
 function columnOf(layout, item) {
-  const x = item.box[0] + Math.min(4, (item.box[2] - item.box[0]) / 2);
+  const left = Math.max(item.box[0], item.left ?? item.box[0]);
+  const x = left + Math.min(4, (item.box[2] - left) / 2);
   const inside = layout.columns.find((c) => x >= c.left - 1 && x < c.right);
   if (inside) return inside.name;
   return layout.columns.reduce((best, c) =>
@@ -161,26 +175,52 @@ function columnOf(layout, item) {
   ).name;
 }
 
-// Parse one Marks-column line into allocation tokens.
+// Parse one Marks-column line into allocation tokens. A wrapped allocation
+// arrives joined ("B2, 1, 0"; "DB2,1,0"): the lower values a mark can also earn
+// stay on its token as `partial`. "FT" or "dep" printed after a code belongs
+// to that code ("B1 FT", "(A1) dep").
 export function parseAllocation(text) {
-  const tokens = text.trim().split(/[\s,]+/).filter(Boolean);
-  const parsed = tokens.map((token) => {
-    let m = token.match(codePattern);
-    if (m) {
-      const code = m[2];
-      return {
-        text: token, kind: code === "SC" ? "special_case" : { M: "method", A: "accuracy", B: "independent", C: "communication", S: "special_case", E: "explanation" }[code],
-        code, value: Number(m[3]),
-        dependent: m[1].includes("D") || m[1].includes("*") || m[4] === "dep", star: m[1].includes("*"),
-        follow_through: !!m[4] && m[4] !== "dep",
-      };
+  const words = text.trim().replace(/\b(D?(?:SC|[MABCSE]))\s+(?=\d)/g, "$1").replace(/\s*,\s*/g, ", ").split(/\s+/).filter(Boolean);
+  const parsed = [];
+  let listed = false;
+  for (const word of words) {
+    const token = word.replace(/,+$/, ""), afterComma = listed;
+    listed = word.endsWith(",");
+    if (!token) continue;
+    const before = parsed.at(-1), bracketed = /^\(|\)$/.test(token);
+    // Words after the allocation are a note, whatever they spell ("Dep on M1M1B1").
+    if (before?.kind === "text") { parsed.push({ text: token, kind: "text" }); continue; }
+    if (codePattern.test(token)) {
+      for (const m of token.matchAll(new RegExp(codeSource, "g"))) {
+        const code = m[2];
+        parsed.push({
+          text: m[0] === token.replace(/^[[(]|[\])]$/g, "") ? token : m[0],
+          kind: code === "SC" ? "special_case" : { M: "method", A: "accuracy", B: "independent", C: "communication", S: "special_case", E: "explanation" }[code],
+          code, value: Number(m[3]),
+          dependent: m[1].includes("D") || m[1].includes("*") || m[4] === "dep", star: m[1].includes("*") || !!m[5],
+          follow_through: !!m[4] && m[4] !== "dep",
+          ...(bracketed ? { bracketed: true } : {}),
+        });
+      }
+      continue;
+    }
+    let m = token.match(modifierPattern);
+    if (m && before?.code) {
+      before.text += " " + token;
+      if (m[1] === "dep") before.dependent = true; else before.follow_through = true;
+      continue;
     }
     m = token.match(scalarPattern);
-    if (m) return { text: token, kind: "scalar", value: Number(m[1]) };
+    // "B2, 1, 0": the values below a code, down to nought.
+    if (m && before?.code && afterComma && Number(m[1]) < (before.partial?.at(-1) ?? before.value)) {
+      (before.partial ??= []).push(Number(m[1])); before.text += "," + token;
+      continue;
+    }
+    if (m) { parsed.push({ text: token, kind: "scalar", value: Number(m[1]), ...(m[2] ? { dependent: true } : {}) }); continue; }
     m = token.match(rangePattern);
-    if (m) return { text: token, kind: "range", min: Number(m[1]), max: Number(m[2]) };
-    return { text: token, kind: "text" };
-  });
+    if (m) { parsed.push({ text: token, kind: "range", min: Number(m[1]), max: Number(m[2]) }); continue; }
+    parsed.push({ text: token, kind: "text" });
+  }
   return parsed.some((t) => t.kind !== "text") ? parsed : [{ text: text.trim(), kind: "text" }];
 }
 
@@ -189,7 +229,7 @@ export function parseAllocation(text) {
 function splitMerged(item, layout) {
   const marks = layout.columns.find((c) => c.name === "marks");
   if (!marks || item.box[2] <= marks.right + 4 || columnOf(layout, item) !== "marks") return [item];
-  const m = item.text.match(/^\s*((?:\*?D?[MABC]\d+(?:FT|ft)?|SC\d+|\d{1,2})(?:\s+(?:\*?D?[MABC]\d+(?:FT|ft)?|\d{1,2}))*)\s+(\S.*)$/);
+  const m = item.text.match(/^\s*((?:\(?\*?D?[MABC]\d+(?:FT|ft|dep)?\*?\)?|SC\d+|\d{1,2}(?:dep)?)(?:\s+(?:\*?D?[MABC]\d+(?:FT|ft)?|\d{1,2}))*)\s+(\S.*)$/);
   if (!m) return [item];
   const share = m[1].length / item.text.length, w = item.box[2] - item.box[0];
   const cut = item.box[0] + Math.max(w * share, marks.right - item.box[0] - 1);
@@ -201,26 +241,59 @@ function splitMerged(item, layout) {
 
 const alternativePattern = /^(Alternative|Alt\.?|Method \d|Way \d|OR\b.*method)/i;
 
-// Marking points: one anchor per Marks-column line; answer and guidance text
-// joins the last anchor at or above it (text above the first anchor joins it).
-function markingPoints(cells) {
+// Marking points: one anchor per Marks-column line, a wrapped allocation
+// ("B2, 1," over "0"; "DB" over "2,1,0") being one line. `rules` are the
+// ruled row boundaries, each with the columns it crosses. A ruled cell with
+// one anchor beside it is that point's: all its text belongs to the point,
+// wherever the mark stands in the row (a tall fraction starts above it). A
+// cell merged across several marked rows (one guidance note beside two marks)
+// stays whole on the first of them. In a row with several anchors, text joins
+// the last one at or above it; text in a row without a mark joins the point
+// above.
+function markingPoints(cells, rules = []) {
+  const bounds = rules.filter((rule) => rule.columns.includes("marks")).map((rule) => rule.y);
+  const band = (y) => bounds.filter((bound) => bound < y).length;
   const anchors = [];
-  for (const row of rowsOf(cells.marks)) anchors.push({ y: row.top, items: row.items, allocation: parseAllocation(fragmentText(row.items)) });
+  for (const row of rowsOf(cells.marks)) {
+    const text = fragmentText(row.items), before = anchors.at(-1);
+    if (before && before.band === band(row.mid) && row.top - before.bottom < 1.5 * row.items[0].size &&
+        (/,\s*$/.test(before.text) || (/^\*?D?(?:SC|[MABCSE])$/.test(before.text) && /^\d/.test(text))) && /^\d+(?:\s*,\s*\d+)*,?$/.test(text)) {
+      before.text += (/,\s*$/.test(before.text) ? " " : "") + text;
+      before.items.push(...row.items); before.bottom = Math.max(...row.items.map((i) => i.box[3]));
+      continue;
+    }
+    anchors.push({ y: row.top, mid: row.mid, band: band(row.mid), bottom: Math.max(...row.items.map((i) => i.box[3])), items: [...row.items], text });
+  }
+  for (const anchor of anchors) anchor.allocation = parseAllocation(anchor.text);
+  const answerRows = rowsOf(cells.answer);
   const alternatives = [];
-  for (const row of rowsOf(cells.answer))
-    if (row.items.every((i) => i.bold) && alternativePattern.test(fragmentText(row.items)))
-      alternatives.push({ y: row.top, text: fragmentText(row.items), items: row.items });
+  answerRows.forEach((row, index) => {
+    if (!row.items.every((i) => i.bold)) return;
+    const text = fragmentText(row.items);
+    if (alternativePattern.test(text)) alternatives.push({ y: row.top, text, items: row.items });
+    // A bold "or" between two marked routes: the next answer row starts at
+    // the next mark, and a mark stands above.
+    else if (/^or$/i.test(text)) {
+      const next = answerRows[index + 1], below = anchors.find((anchor) => anchor.y > row.mid);
+      if (below && anchors.some((anchor) => anchor.y < row.top) && (!next || next.mid >= below.y - 3) && below.y - row.mid < 4 * row.items[0].size)
+        alternatives.push({ y: row.top, text, items: row.items });
+    }
+  });
   const points = anchors.map((a) => ({ ...a, answer: [], guidance: [] }));
   const altItems = new Set(alternatives.flatMap((a) => a.items));
-  const pointFor = (y) => {
-    let chosen = points[0];
-    for (const p of points) if (p.y <= y + 3) chosen = p;
+  const pointFor = (name, y) => {
+    const ys = rules.filter((rule) => rule.columns.includes(name)).map((rule) => rule.y);
+    const top = Math.max(-Infinity, ...ys.filter((bound) => bound < y)), bottom = Math.min(Infinity, ...ys.filter((bound) => bound >= y));
+    const inRow = points.filter((p) => p.mid > top && p.mid <= bottom);
+    if (inRow.length === 1 || (inRow.length && inRow.some((p) => p.band !== inRow[0].band))) return inRow[0];
+    let chosen = inRow[0] ?? points[0];
+    for (const p of inRow.length ? inRow : points) if (p.y <= y + 3) chosen = p;
     return chosen;
   };
   for (const name of ["answer", "guidance"])
     for (const item of cells[name] ?? []) {
       if (altItems.has(item)) continue;
-      const p = pointFor((item.box[1] + item.box[3]) / 2);
+      const p = pointFor(name, (item.box[1] + item.box[3]) / 2);
       if (p) p[name].push(item);
     }
   // Text with no Marks line at all still belongs to the group.
@@ -231,7 +304,7 @@ function markingPoints(cells) {
   return {
     points: points.map((p) => ({
       allocation: p.allocation,
-      allocation_text: fragmentText(p.items),
+      allocation_text: p.text ?? "",
       answer: fragmentText(p.answer),
       guidance: fragmentText(p.guidance),
       alternative: alternatives.filter((a) => a.y < p.y).length,
@@ -324,6 +397,10 @@ function readTablePage(pageIndex, data, frame, items, edges, layout, limit = Inf
     for (const item of content) (cells[item.column] ??= []).push(item);
     groups.push({ page_index: pageIndex, label: band.label, continuation: !band.label, cells, labelItems: band.labelItems ?? [], items: band.items });
   }
+  // Ruled row boundaries, each with the columns it crosses.
+  const rules = edges.filter((b) => !b.vertical && b[1] > layout.top - 1 && b[1] <= bottom)
+    .map((b) => ({ y: (b[1] + b[3]) / 2, columns: layout.columns.filter((c) => b[0] <= c.left + 3 && b[2] >= c.right - 3).map((c) => c.name) }));
+  for (const group of groups) group.rules = rules;
   return { groups, owned: body, bottom };
 }
 
@@ -467,7 +544,8 @@ export function readSchemeLayout(evidence, cellRuns = null) {
   const entries = merged.map(({ label, parts }) => {
     const cells = {};
     for (const part of parts) for (const [name, list] of Object.entries(part.cells)) (cells[name] ??= []).push(...list.map((i) => ({ ...i, box: [i.box[0], i.box[1] + 10000 * (part.page_index - parts[0].page_index), i.box[2], i.box[3] + 10000 * (part.page_index - parts[0].page_index)], page: part.page_index })));
-    const { points, alternatives } = markingPoints(cells);
+    const rules = parts.flatMap((part) => (part.rules ?? []).map((rule) => ({ ...rule, y: rule.y + 10000 * (part.page_index - parts[0].page_index) })));
+    const { points, alternatives } = markingPoints(cells, rules);
     const verdict = interpret({ points });
     const text = points.map((p) => p.answer + "\n" + p.guidance).join("\n");
     // Levels-marked: an uncoded cap of 6+ whose text or document uses levels.

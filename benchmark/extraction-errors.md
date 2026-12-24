@@ -9934,3 +9934,40 @@ Only explicit human review approves a snapshot.
   for the atomic mass unit) are set as variables. The fraction and bracket
   composition is scheme code: the question-paper stages in written-math.js
   need part and block structures.
+
+### Mark scheme points split across their ruled rows, wrapped and bracketed allocations unread: "DB" / "2,1,0", "(M1)", "11B(i)" (scheme_layout 6)
+
+- **Status:** third step, awaiting review (branch `night-scheme1`). Rendered
+  and compared by Claude on 2026-12-24.
+- **Category and first failing stage:** mark schemes; layout
+  (scheme-layout.js `markingPoints`, `parseAllocation`, `splitMerged`,
+  `labelPattern`).
+- **Examples found (PDF pages 1-based):** Cambridge 9709 s23 Paper 12 scheme
+  3(a), p7 (one guidance note beside two B1 rows was cut in the middle of its
+  tall bracket); 7(a)(i), p10 ("DB" over "2,1,0" read as two points); 8(d),
+  p15 ("B2, 1," over "0"); 9(b), p17 ("B1 OE SOI": the guidance words in the
+  Marks cell); 0580 s23 Paper 42 scheme 4(d)(i), p7 ("2dep B1dep", the
+  second being the guidance column's first word); 0606 s23 Paper 22 scheme
+  7(b), p10 ("(M1) FT", "(A1) dep": FT and dep are guidance words); 9702 s23
+  Paper 42 scheme 1(b), p6 (a bold "or" row between two routes, then "(M1)",
+  "(A1)"); 9231 w19 Paper 22 scheme 11A and 11B, p14 and p15 (seven entries
+  folded into 10(iii)).
+- **Cause:** text joined the last mark at or above it whatever the rules
+  said; each Marks line was its own point; a code in brackets, a trailing
+  star, run-on codes and "FT"/"dep" as a word were not tokens; a span's box
+  includes its leading space, which reached back over the Marks rule; a
+  label with a capital was not a label.
+- **Rule:** see `scheme_layout` 6 in versions.js. Words after an unparsed
+  word in a Marks line stay text.
+- **Checked:** every changed entry on the six June 2023 schemes against the
+  rendered page, 17 entries, all agree with the print: 0580/42 1(d), 4(d)(i),
+  4(d)(ii); 0606/22 5(c), 7(b); 0625/42 none; 9231/12 1(a), 5(a), 7(b);
+  9702/42 1(b), 2(b)(iii), 5(b)(ii); 9709/12 3(a), 7(a)(i), 8(c), 8(d), 9(b),
+  11(a). The twelve further schemes: 25 entries changed or new on four
+  schemes (9231 w19 11, 9231 w24 4, 9702 w21 3, 9709 w21 7), read as text
+  only, not rendered. No unparsed allocation is left in the 18. Question
+  papers: run sch-c3 against int-79, no paper changed; golden 627/627.
+- **Remaining:** a heading row across the columns ("{ } indicates different
+  elements throughout", 9709 s23 8(d)) joins the first point's answer. A
+  diagram cell beside two marks gives its labels to the first.
+
