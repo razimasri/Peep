@@ -994,8 +994,10 @@ export function schemeCellRuns(evidence) {
         // (Or sets upright letters with their power as words ("Ab" to the x), or reads half a line of working and leaves
         // the rest as text beside it, with no word, unit or chemical formula in the line: the line is one formula, read here.)
         if (runs && runs.some((run) => run.latex != null && /\\text\{[^}]*\}\^\{\\text/.test(run.latex))) return true;
-        if (runs && runs.some((run) => run.latex != null) && runs.some((run) => run.latex == null && /[=\u00d7\/+]/.test(run.text) && /\d/.test(run.text)) &&
-            !runs.some((run) => (run.latex == null ? /\p{L}{3,}|\[\s*\p{L}/u.test(run.text) : /^\\(?:pu|ce)\{/.test(run.latex)))) return true;
+        // (A function's name and a Greek letter are no word.)
+        const bare = (text) => text.replace(/(?:cosec|sinh|cosh|tanh|sin|cos|tan|sec|cot|log|exp|ln)(?![a-z])|[\u0370-\u03ff]/g, " ");
+        if (runs && runs.some((run) => run.latex != null) && runs.some((run) => run.latex == null && (/[=\u00d7\/+]/.test(run.text) && /\d/.test(run.text) || bare(run.text) !== run.text)) &&
+            !runs.some((run) => (run.latex == null ? /\p{L}{3,}|\[\s*\p{L}/u.test(bare(run.text)) : /^\\(?:pu|ce)\{/.test(run.latex)))) return true;
         return !runs || runs.every((run) => run.latex == null && !/[\u00b2\u00b3\u00b9\u2070-\u209f]/.test(run.text));
       };
       // Slanted or curved ink that is no radical (a sign the reader does not
