@@ -302,9 +302,14 @@ function lineScripts(line, glyphs) {
     found = [];
   let before = "";
   for (let index = 0; index < spans.length; before += spans[index++]) {
-    const base = line.spans[index - 1],
+    // A space set under the script (F D for F_D) is padding: the base is the
+    // span before it.
+    const padded = index > 1 && !spans[index - 1].trim() && /^[A-Z]$/.test(spans[index].trimEnd()) &&
+        line.spans[index].bbox[0] < line.spans[index - 1].bbox[2] - 0.1 * line.spans[index - 1].size,
+      base = line.spans[index - (padded ? 2 : 1)],
       span = line.spans[index],
       script = spans[index].trimEnd();
+    if (padded) before = before.trimEnd();
     // A raised number on a bold capital is a matrix power (A², B⁴).
     const power = base && /^\d{1,2}$/.test(script) && /bold/i.test(base.font ?? "") && /(?<!\p{L})[A-Z]$/u.test(before);
     // A raised Greek letter is an exponent whatever its font (the α of 2e^α).
@@ -315,12 +320,18 @@ function lineScripts(line, glyphs) {
       gap = (span.bbox[0] - base.bbox[2]) / size;
     if (
       !(span.size >= size * 0.5 && span.size < size * 0.85) ||
-      Math.abs(gap) > 0.15 ||
+      gap > 0.15 ||
+      // A lowered capital may stand inside its base's wide font box (θ_R).
+      gap < (drop > 0 && /^[A-Z]$/.test(script) ? -0.3 : -0.15) ||
       Math.abs(drop) < 0.12 ||
       Math.abs(drop) > 0.6
     )
       continue;
-    const symbol = before.match(/(?<!\p{L})[A-Za-z\u0391-\u03c9]$/u)?.[0],
+    // The symbol: a letter that ends no word, with its Δ (Δθ_S); or the last
+    // of two or three italic letters, a product of symbols, before a lowered
+    // capital (BT_P).
+    const symbol = before.match(/(?<!\p{L})Δ?[A-Za-z\u0391-\u03c9]$/u)?.[0] ??
+        (drop > 0 && /^[A-Z]$/.test(script) && italic(base) && /(?<!\p{L})[A-Za-z]{2,3}$/.test(spans[index - 1]) ? before.at(-1) : undefined),
       number =
         drop < 0 && !power ? spans[index - 1].match(/(?<![\d.])\d+$/)?.[0] : null;
     if (!symbol && !number) continue;
@@ -337,7 +348,7 @@ function lineScripts(line, glyphs) {
       start: end - printed.length,
       end: end + script.length,
       latex:
-        (symbol ? letters(symbol, base) : number) +
+        (symbol ? (/^[\u0391-\u03c9]+$/u.test(symbol) ? symbol : letters(symbol, base)) : number) +
         (drop > 0 ? "_" : "^") +
         "{" +
         (power ? script : letters(script, span)) +
