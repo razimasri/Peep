@@ -129,8 +129,12 @@ export function imageRules(images = [], least = 4) {
 // Returns letter glyph → { seqno, box }.
 export function meanBars(raw = {}, paths = [], images = []) {
   const ink = Object.values(raw).flat().filter((g) => g?.bbox && g.c?.trim()), found = new Map();
+  // (A bar painted as another kind of path, a stroke of several segments or
+  // a shape that is no plain rectangle, counts by its box.)
+  const ruled = rules(paths), plain = new Set(ruled.map((rule) => rule.seqno));
   const candidates = [
-    ...rules(paths).map((rule) => ({ seqno: rule.seqno, box: rule.ink ?? rule.box })),
+    ...ruled.map((rule) => ({ seqno: rule.seqno, box: rule.ink ?? rule.box })),
+    ...paths.filter((path) => path.paint !== "endPath" && path.bbox && !plain.has(path.seqno)).map((path) => ({ seqno: path.seqno, box: path.bbox })),
     ...images.filter((image) => image.kind !== "clipImageMask" && image.bbox).map((image) => ({ seqno: image.seqno, box: image.visibleBox ?? image.bbox })),
   ].filter(({ box }) => box[3] - box[1] <= 1.5 && box[2] - box[0] >= 1.5 && box[2] - box[0] >= 3 * (box[3] - box[1]));
   const middle = (g) => (g.bbox[0] + g.bbox[2]) / 2;
@@ -632,6 +636,11 @@ export function stackedNumericFractions(page, lines, parts, paths, raw = {}) {
         rows[row].push(block);
       }
       if (letters) continue;
+      // A larger number standing half its size or more over a small
+      // numerator is the row above (the 0 of a case over the 1 of ¹⁄₈₁x²).
+      const set = (block) => lines[block.lines[0]].spans[0];
+      const close = [...rows[0]].sort((p, q) => set(q).origin[1] - set(p).origin[1])[0];
+      if (close) rows[0] = rows[0].filter((block) => !(set(block).size >= 1.2 * set(close).size && set(close).origin[1] - set(block).origin[1] > 0.5 * set(block).size));
       // Drawn ink among the parts (a radical drawn as strokes, another
       // radical's vinculum, a bracket) is structure no numeric fraction holds:
       // (5 + 6√5)/(6 + √5) read 5+65 over 6+5.
@@ -2199,21 +2208,34 @@ export function looseFragments(page, lines, parts, raw, paths = []) {
       const left = Math.min(x0, boxOf(under)[0], bar[0]);
       const sign = [...info.values()].find((item) => item.loose && item !== over && item !== under && item.chars.length === 1 && /^[+\-−–]$/.test(item.chars[0]) &&
         item.size < 0.85 * em && left - boxOf(item)[2] > -0.1 * em && left - boxOf(item)[2] < 0.3 * em && row.baseline - item.baseline >= 0.12 * em && row.baseline - item.baseline <= 0.9 * em);
-      const edge = sign ? boxOf(sign)[0] : left;
+      // (Or the sign already written as the row's script, alone after its
+      // glyph: the ⁻ of (1 − 2x)⁻ before a loose 3 over 2.)
+      const mark = sign ? null : row.places.find((place) => /^[⁻⁺]$/.test(place.c) && left - place.glyph.bbox[2] > -0.1 * em && left - place.glyph.bbox[2] < 0.3 * em &&
+        !raised.includes(row.chars[place.index + 1] ?? " ") && !raised.includes(row.chars[place.index - 1] ?? " ") && !row.own.some((span) => span.start <= place.index && span.end > place.index));
+      const edge = sign ? boxOf(sign)[0] : mark ? mark.glyph.bbox[0] : left;
       const k = row.places.findIndex((place) => place.glyph.size >= 0.85 * em && Math.abs(place.glyph.origin[1] - row.baseline) < 0.1 * em &&
         edge - place.glyph.bbox[2] > -0.15 * em && edge - place.glyph.bbox[2] < 0.3 * em), host = row.places[k];
-      const base = host && powerBase(row, k, host.index + 1);
+      if (mark && host?.index !== mark.index - 1) return false;
+      const base = host && powerBase(row, k, host.index + 1), after = host ? host.index + (mark ? 2 : 1) : 0;
       if (!base || crossing(row, host.index + 1) ||
-          (row.chars[host.index + 1] ?? " ").trim() && (raised.includes(row.chars[host.index + 1]) || row.places.some((place) => place.index === host.index + 1 && place.glyph.bbox[0] < Math.max(x1, boxOf(under)[2])))) return false;
+          (row.chars[after] ?? " ").trim() && (raised.includes(row.chars[after]) || row.places.some((place) => place.index === after && place.glyph.bbox[0] < Math.max(x1, boxOf(under)[2])))) return false;
       const top = over.places.map((place) => place.glyph), bottom = under.places.map((place) => place.glyph);
       if (levelBeside(row, union([bar, ...top.map((g) => g.bbox), ...bottom.map((g) => g.bbox), ...(sign ? [boxOf(sign)] : [])]),
-        new Set([...top, ...bottom, ...(sign?.places ?? []).map((place) => place.glyph)]))) return false;
-      const added = Array.from((sign ? "-" : "") + over.chars.join("") + "/" + under.chars.join("")), at = host.index + 1;
+        new Set([...top, ...bottom, ...(sign?.places ?? []).map((place) => place.glyph), ...(mark ? [mark.glyph] : [])]))) return false;
+      if (mark) {
+        // The written sign leaves the row; the exponent brings its own.
+        row.places = row.places.filter((place) => place !== mark);
+        row.chars.splice(mark.index, 1);
+        for (const place of row.places) if (place.index > mark.index) place.index--;
+        row.own = row.own.map((span) => (span.start > mark.index ? { ...span, start: span.start - 1, end: span.end - 1 } : span));
+      }
+      const minus = sign || mark?.c === "⁻";
+      const added = Array.from((minus ? "-" : "") + over.chars.join("") + "/" + under.chars.join("")), at = host.index + 1;
       const boxes = [bar, host.glyph.bbox, ...top.map((g) => g.bbox), ...bottom.map((g) => g.bbox), ...(sign ? [boxOf(sign)] : [])];
       const all = { ...over, places: [...(sign?.places ?? []), ...over.places], blocks: [...(sign?.blocks ?? []), ...over.blocks, ...under.blocks] };
       insert(row, at, added, all);
       row.own = row.own.filter((span) => !base.inside.includes(span));
-      row.own.push({ start: base.start, end: at + added.length, latex: greekLatex(base.latex + "^{" + (sign ? "-" : "") + "\\frac{" + runLatex(top) + "}{" + runLatex(bottom) + "}}"),
+      row.own.push({ start: base.start, end: at + added.length, latex: greekLatex(base.latex + "^{" + (minus ? "-" : "") + "\\frac{" + runLatex(top) + "}{" + runLatex(bottom) + "}}"),
         box: union(boxes), font_family: host.glyph.font, font_size: em, bounds_evidence: "glyph_boxes" });
       return true;
     };

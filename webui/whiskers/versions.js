@@ -238,7 +238,12 @@ export const components = Object.freeze({
   // page_text 35 (unicode-defaults.js; 34 is main's): Euclid Math One's private-use codes
   // U+F052 (the script R, ℛ) and U+F0A0 (a blank) are read, and Euclid Math
   // Two's U+F084 (⩽); they were dropped. No paper of the review corpus changed.
-  page_text: { version: 35, dependencies: ["glyphs"] },
+  // page_text 36 (radicals.js printedSigns): a small 3 or 4 in a printed
+  // root sign's own line, over its crook, is its index (∛(2 + 18 ln 3 − q));
+  // a tall sign from an extension font that maps to no character, alone on
+  // its line with a thin rule running right from its top, is read as a
+  // drawn one, a fraction bar under it an image or a path (−√(5/(2 − a))).
+  page_text: { version: 36, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -722,7 +727,25 @@ export const components = Object.freeze({
   // above a question's first line, right of its number, opens the question
   // with it (the 1 of (9 − 3x)^½ on a page's first line). A span of spaces
   // sets no baseline for ink of its own size beside it (the s of s/a).
-  written_layout: { version: 86, dependencies: ["page_text", "classification"] },
+  // written_layout 87 (written-display.js): unread ink read instead of
+  // refusing the row. Brackets around a fraction: printed tall across the
+  // bar in a part's line ((V₂/V₁)d), in a line of their own beside it
+  // (p(½), with the tall pair as the fraction's evidence), or in two
+  // halves no matrix took (⎛ over ⎝: a = −(2k/m)x); a bracket set large in
+  // a line of words sets no size for the line. A prime that opens a line
+  // right after a letter is that letter's (p″(½)), and a prime follows a
+  // prime. A fraction exponent on a tall closing bracket stands a script's
+  // line higher than a power ((x²/4)^{3/2}); a bracket set off the baseline
+  // carries a power up to 1.2 em up ((1 + x²)ⁿ). A drawn modulus sign
+  // joined into a line of the row is read with it (y = |(x² − 4)(x − 2)|).
+  // An integral sign whose box is a letter's is as tall as its limits show.
+  // A script that is a line of its own inside a fraction part's run goes
+  // where it stands, and ± is an operator (the quadratic formula). A larger
+  // piece half its size over a small numerator is the row above. A formula
+  // that opens or closes a bracket of the sentence leaves it to the
+  // sentence (a coordinate pair). A short level rule or image over any
+  // letter of the row's lines that nothing read is unread ink.
+  written_layout: { version: 87, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -1166,7 +1189,13 @@ export const components = Object.freeze({
   // parts loose after a full-size glyph, with a raised sign (8^{−1/x},
   // e^{x/2}), on a bracket with all it holds; never with other raised ink
   // beside the stack. The pass runs again once the rows are in glyph order.
-  written_notation: { version: 69, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 70 (written-math.js looseFragments, meanBars,
+  // stackedNumericFractions): a loose fraction after a sign already written
+  // as the row's script is that sign's exponent ((1 − 2x)^{−3/2}, the lone
+  // ⁻ leaves); a mean's bar painted as any kind of path counts by its box;
+  // a larger number half its size over a small numerator is the row above
+  // (the 0 of a case over ¹⁄₈₁, not "01/81").
+  written_notation: { version: 70, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
