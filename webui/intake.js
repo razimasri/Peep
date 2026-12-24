@@ -164,7 +164,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     reportActivity();
   }
 
-  let poll, generation = 0, revision, refreshing = false, remoteState, lastRefresh = -Infinity;
+  let poll, generation = 0, revision, refreshing = false, remoteState, lastRefresh = -Infinity, refreshCost = 0;
   // Hosted: the importer reports its priority and waiting folders; choices are sent back to it.
   function showRemote() {
     if (!remoteState) return;
@@ -214,7 +214,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       if (revision !== undefined && (document.hidden || !$("settings").hidden)) return;
       // Activity remains live. Coalesce expensive viewer downloads during a
       // burst, then catch up on the first idle report, including after pause.
-      if (state.busy && !state.requestedPause && performance.now() - lastRefresh < 30000) return;
+      // Reading a large library again takes half a minute and holds up the
+      // importer's save meanwhile, so wait ten times as long as the last one took.
+      if (state.busy && !state.requestedPause && performance.now() - lastRefresh < Math.max(30000, 10 * refreshCost)) return;
       if (state.revision !== undefined && revision !== state.revision && !refreshing) {
         const previous = revision;
         revision = state.revision;
@@ -225,6 +227,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
             if (await reload() === false) revision = previous;
             else {
               lastRefresh = performance.now();
+              refreshCost = lastRefresh - started;
               console.info(`[Peep timing] viewer refresh | ms: total=${Math.round(lastRefresh - started)}`);
             }
           } finally { refreshing = false; }
