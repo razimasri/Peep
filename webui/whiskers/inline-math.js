@@ -531,14 +531,18 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
     while (m < texts.length && skip(texts[m])) m++;
     if (!barred && !vector && (word(k) || word(m))) continue;
     // Scripts set against it: digits and signs, smaller, raised or lowered.
-    let latex = barred ? "\\bar{" + value + "}" : vector ? "\\mathbf{" + value + "}" : value, scripts = "", last = index;
+    let latex = barred ? "\\bar{" + value + "}" : vector ? "\\mathbf{" + value + "}" : value, scripts = "", last = index, sided = "";
     for (let next = index + 1; printed.length === 1 && next < texts.length; next++) {
       const script = line.spans[next], piece = texts[next].trim();
       const shift = (span.origin[1] - script.origin[1]) / span.size;
       if (!/^[0-9+\-–−]+$/.test(piece) || /\s$/.test(texts[next - 1]) || script.size >= span.size * 0.85 ||
           Math.abs(shift) < 0.12 || Math.abs(shift) > 0.6 || script.bbox[0] - line.spans[next - 1].bbox[2] > span.size * 0.15)
         break;
-      latex += (shift > 0 ? "^{" : "_{") + piece.replace(/[–−]/g, "-") + "}";
+      // A script set in two runs on one side (the "−" and the "1" of b⁻¹,
+      // in two fonts) is one script: never b^{-}^{1}.
+      const side = shift > 0 ? "^{" : "_{";
+      latex = last > index && side === sided ? latex.slice(0, -1) + piece.replace(/[–−]/g, "-") + "}" : latex + side + piece.replace(/[–−]/g, "-") + "}";
+      sided = side;
       scripts += piece;
       last = next;
     }

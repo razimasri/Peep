@@ -520,6 +520,15 @@ export const components = Object.freeze({
   // kept 1/I out of "values of 1/I / A⁻¹ in Fig. 2.3."); mathPiece: a
   // solidus then an upright unit keeps the unit (/\pu{A-1}).
   // cases: a small numerator may stand 0.1 em over its bar (3/4000).
+  // written-layout.js hangingPieces: a pair of tall brackets set as lines
+  // of their own up to 2.2 em above a part's row, with a piece of the row
+  // between them, and the entries above the row between them, are the
+  // row's (a column vector in "(iv) … then Ax = (−1; 0; φ) has no
+  // solution." was filed under part (iii)). algebra: a row whose relation
+  // reads no formula is tried from its matrix. proseWord: a word with a
+  // raised smaller letter is maths (Aⁿ is no "An"). proseFraction: a
+  // numerator alone over a bar between the line that leads up to it and
+  // the line beginning with the denominator (sin⁻¹(z/w)).
   // A row's line running on past a fraction of its relation's row is parted
   // at the bar there too ("k ≠ −" [½] ", has distinct, real roots.").
   written_layout: { version: 80, dependencies: ["page_text", "classification"] },
@@ -863,6 +872,10 @@ export const components = Object.freeze({
   // (under a drawn radical: √(4/3 ga)) or a line of its own over a gap the
   // row leaves (sin⁻¹(4/5)), is read in the row. inlineRows: a formula
   // already read in a run counts as one character of a short maths run.
+  // inline-math.js inlineVariables: a script set in two runs on one side
+  // is one script (b^{-1}, never the invalid b^{-}^{1}); written-math.js
+  // scriptSpan merges likewise, and a script's later glyphs follow its
+  // first into Unicode ("sin–1(" is sin⁻¹().
   // inline-math.js lineScripts: a raised small Greek letter against a
   // letter is its exponent whatever the font's style (2e^α).
   written_notation: { version: 61, dependencies: ["written_layout", "glyphs"] },

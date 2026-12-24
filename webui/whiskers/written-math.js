@@ -1477,7 +1477,10 @@ function scriptBase(block, value, raw, up, size, spans) {
 const scriptSpan = (base, up, absorbed, script, boxes, start, end, size) => ({
   start,
   end,
-  latex: greekLatex(base.latex + (up ? "^{" : "_{") + absorbed + script + "}"),
+  // A base that already ends with a script on this side takes the rest
+  // into it (b^{-} and 1 are b^{-1}, never the invalid b^{-}^{1}).
+  latex: greekLatex(scriptSide(base.latex) === (up ? "^" : "_") ? base.latex.slice(0, -1) + absorbed + script + "}"
+    : base.latex + (up ? "^{" : "_{") + absorbed + script + "}"),
   box: union([base.glyph.bbox, ...boxes]),
   font_family: base.glyph.font,
   font_size: size,

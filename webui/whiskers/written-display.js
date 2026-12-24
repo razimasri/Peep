@@ -588,6 +588,9 @@ const proseWord = ({ text, glyphs }) => {
   if (/[⁰-⁹⁺⁻₀-₉₊₋]/.test(text)) return false;
   // So is one with a letter subscript (the Iₙ of "1)In").
   if (subscriptLetters(glyphs).size) return false;
+  // Or a letter exponent (Aⁿ is no "An").
+  const lettered = glyphs.filter((g) => /\p{L}/u.test(g.c)), main = lettered.reduce((a, b) => (b.size > a.size ? b : a), lettered[0]);
+  if (main && lettered.some((g) => g.size < 0.8 * main.size && main.origin[1] - g.origin[1] >= 0.12 * main.size)) return false;
   // A ligature is its letters ("ﬁnd" is a word of four).
   const letters = text.normalize("NFKC").replace(/[^A-Za-z]/g, "");
   // A function name set against its argument ("2sinx", "sinθ"): a number
@@ -614,7 +617,7 @@ const piecePart = (piece, list) => ({
 // row holds before it.
 function algebra(row, vector = false) {
   const single = row.length === 1;
-  let anchor = vector ? row.findIndex((p) => p.vector) : row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral || relations.test(p.text));
+  let anchor = vector ? row.findIndex((p) => p.vector || p.matrix) : row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral || relations.test(p.text));
   // A fraction or a matrix alone in a sentence anchors only a row without a
   // relation ("Translate triangle T by the vector (0; −2).").
   if (anchor < 0) anchor = row.findIndex((p) => p.bare || p.matrix || p.vector || p.root || p.enclosure);
@@ -1802,7 +1805,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       const value = reaction(row, next);
       if (value) segments.push({ ...value, prefix: "", suffix: "" });
     } else
-      for (let rest = row, value; rest.some((p) => p.integral || p.bare || p.matrix || p.vector || p.root || p.enclosure || /∑/.test(p.text) || relations.test(p.text)) && (value = algebra(rest) ?? (rest.some((p) => p.vector) ? algebra(rest, true) : null)); rest = value.rest)
+      for (let rest = row, value; rest.some((p) => p.integral || p.bare || p.matrix || p.vector || p.root || p.enclosure || /∑/.test(p.text) || relations.test(p.text)) && (value = algebra(rest) ?? (rest.some((p) => p.vector || p.matrix) ? algebra(rest, true) : null)); rest = value.rest)
         segments.push(value);
     if (!segments.length) continue;
     const ids = [...new Set(idsOf(row))];

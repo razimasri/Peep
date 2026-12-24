@@ -8501,3 +8501,51 @@ Only explicit human review approves a snapshot.
   outline entry was needed). In `cases` a fraction's numerator clears its
   bar by 0.1 em (the 3 stands 1.2 pt over the bar at 9.1 pt).
 - **Now:** "$f(x)=\begin{cases}\frac{3}{4000}(100-x^{2}) & -10\le x\le 10, \\ 0 & \text{otherwise}.\end{cases}$"
+
+### Column vectors of an equation in a sentence left as loose brackets and entries, some under the previous part; invalid "$b^{-}^{1}$" (written_layout 80, written_notation 61)
+
+- **Status:** fixed, awaiting review (branch `night-round5`); the word
+  between two such equations is misplaced.
+- **Category and first failing stage:** part structure (written-layout.js
+  `hangingPieces`); written displays (written-display.js `algebra`,
+  `proseWord`); inline notation (inline-math.js `inlineVariables`).
+- **Examples:** Cambridge 9231 w19 Paper 11 Q10(iv), PDF p17: "(iv) Show
+  that if θ = −1 and φ ≠ −1 then Ax = (−1; 0; φ) has no solution." read
+  "(" / ")" / "−1" under part (iii), then "… then Ax =" / "0" / "has no
+  solution." / "φ". 9231 s19 Paper 13 Q11 EITHER (iii), p21: "Aⁿ(1;1;0) =
+  (4;4;0) and Aⁿ(−1;0;b) = (−1;0;b⁻¹)." read as sixteen pieces and
+  "$b^{-}^{1}$".
+- **Rule:** the brackets are glyphs of the in-house extension font with
+  their origin at the top, so they and the top entry sort before the
+  part's label: a pair of lone brackets up to 2.2 em above the label's row
+  with a piece of the row between them moves after the label with the
+  entries between them. A row whose relation reads no formula (prose is
+  split only from a formula of two pieces) is tried again from its matrix,
+  as it was from a vector. "Aⁿ" was the prose word "An": a word with a
+  raised smaller letter is maths. The invalid script came from
+  `inlineVariables`, which appended each small run after a letter as a
+  script of its own (the "−" and the "1" are in two fonts): runs on one
+  side are one script.
+- **Now:** "Show that if $\theta=-1$ and $\varphi\neq -1$ then
+  $\mathbf{A}\mathbf{x}=\begin{pmatrix}-1 \\ 0 \\ \varphi\end{pmatrix}$ has
+  no solution."; "$\mathbf{A}^{n}\begin{pmatrix}1 \\ 1 \\ 0\end{pmatrix}=\begin{pmatrix}4 \\ 4 \\ 0\end{pmatrix}$"
+  and "$\mathbf{A}^{n}\begin{pmatrix}-1 \\ 0 \\ b\end{pmatrix}=\begin{pmatrix}-1 \\ 0 \\ b^{-1}\end{pmatrix}.$".
+- **Remaining:** on p21 the two equations are two blocks and the "and"
+  between them (1.2 em from each, past the row's reach of 0.8 em) is a
+  block after both.
+
+### A numerator alone over a bar in a sentence dropped from its formula: "$\theta$ = sin⁻¹(w)." for sin⁻¹(z/w) (written_layout 80)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** inline notation (written-math.js
+  `proseFraction`, `inlineRows`).
+- **Example:** Cambridge 9702 w22 Paper 34 Q1, PDF p3 (found in the
+  held-out run): "θ = sin⁻¹(z/w).", z a line of its own over the bar, w
+  beginning the next line inside enlarged brackets; read "$z$" and
+  "$\theta$ = sin⁻¹(w)." (silent).
+- **Rule:** see written_layout 80: the numerator alone, the line that
+  leads up to the bar and the line beginning with the denominator are one
+  line. A row's test for runs off its baseline leaves out the parts of a
+  fraction already read; the text's "/" has no glyph and is passed over
+  when ink is matched to text.
+- **Now:** "$\theta$ = sin⁻¹($\frac{z}{w}$)."
