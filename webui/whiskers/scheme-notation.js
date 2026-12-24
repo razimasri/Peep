@@ -171,6 +171,16 @@ export function schemeCellRuns(evidence) {
       const printedAs = slice(start, end);
       return /^\\pu\{\d/.test(latex) && (scripted.test(printedAs) || /\d\s+\p{L}/u.test(printedAs)) && !/^\.?\p{L}/u.test(slice(end));
     });
+    // A product of units is one unit: a lone upright m, s or K printed a
+    // space after a quantity ("3.2 × 10⁷ N s or …") belongs to it. The
+    // question-paper reader waits for a clause end there, since in a sentence
+    // the letter may be a label; in a scheme's working it is the unit.
+    read.formulas = read.formulas.map((formula) => {
+      const [start, end, latex] = formula, more = latex.startsWith("\\pu{") && slice(end).match(/^ ([msK])(?![\p{L}\p{N}(])/u),
+        glyph = more && ink[places.indexOf(end + 1)];
+      return more && glyph && !(glyph.flags & 2) && !new RegExp("^[" + superscripts + subscripts + "]").test(slice(end + 2))
+        ? [start, end + 2, latex.slice(0, -1) + " " + more[1] + "}"] : formula;
+    });
     // A number printed in groups of three ("33 000 × 10³") is one number: a
     // formula that opens on its last group takes the groups before it.
     const characters = Array.from(read.text);
