@@ -9201,9 +9201,9 @@ Only explicit human review approves a snapshot.
 - **Category and first failing stage:** written displays (written-display.js
   `displayRows`, `matrices`, `cases`, `withScripts`). The row's stacks were
   built, then the whole row was abandoned and the text route saw loose lines.
-- **Examples:** Cambridge 0606 m22 Paper 12 Q7, PDF p8 (the digits of the
+- **Examples:** Cambridge 0606 m22 Paper 12 Q7, PDF p9 (the digits of the
   exponent −⅓ on lines of their own; the fraction bar of the line below
-  taken as an unread main bar); 9709 s19 Paper 22 Q5(ii), PDF p6 (the word
+  taken as an unread main bar); 9709 s19 Paper 22 Q5(ii), PDF p7 (the word
   "ln(keᵃ)" with a letter script stopped the row); 0580 w22 Paper 31
   Q2(b)(ii), PDF p3 (the comma of the line above taken as a third matrix
   row); 9231 s22 Paper 43 Q4, PDF p6 (the "[3]" of the next part taken as
