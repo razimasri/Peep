@@ -103,7 +103,7 @@ function addNativeObjects(database, document, page, blocks, stored) {
   // and nets, not left as plain figure labels.
   // A figure printing two graphs has a chart for each (block.charts).
   const chartsOf = (block) => block.charts ?? (block.chart ? [block.chart] : []);
-  const charted = new Set(blocks.flatMap((block) => [...chartsOf(block).flatMap((chart) => chart.links), ...(block.flow?.links ?? []), ...(block.circuit?.links ?? []), ...(block.logic?.links ?? []), ...(block.venn?.links ?? []), ...(block.tree?.links ?? [])]
+  const charted = new Set(blocks.flatMap((block) => [...chartsOf(block).flatMap((chart) => chart.links), ...(block.flow?.links ?? []), ...(block.circuit?.links ?? []), ...(block.logic?.links ?? []), ...(block.venn?.links ?? []), ...(block.tree?.links ?? []), ...(block.molecule?.links ?? [])]
     .map((link) => link.block)));
   for (const block of blocks) {
     // Typed dot leaders carry no shape: they are a line.
@@ -146,6 +146,8 @@ function addNativeObjects(database, document, page, blocks, stored) {
       object(block, "venn", block.venn.value, block.venn.links, { completeness: block.venn.completeness });
     if (block.tree)
       object(block, "tree", block.tree.value, block.tree.links, { completeness: block.tree.completeness });
+    if (block.molecule)
+      object(block, "molecule", block.molecule.value, block.molecule.links, { completeness: block.molecule.completeness });
     // A number line with nothing on it is where the student draws (a printed
     // scale is read, not drawn on).
     if (block.chart?.value.kind === "number_line" && !block.chart.value.scale && !block.chart.value.series && !block.chart.value.unrepresented)

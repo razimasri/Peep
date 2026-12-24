@@ -224,6 +224,23 @@ alternative. SmilesDrawer (MIT) draws but does not validate. *Recommendation:*
 RDKit.js, lazy-loaded. Measure its size before adopting it. **chemfig** (a LaTeX
 package; MathJax cannot render it) is only a generated output for print export.
 
+*As implemented (v1, `webui/whiskers/molecule.js`, component `molecule_reading`,
+written and MCQ figures, 2026-12-24):* displayed formulae only, as Cambridge IGCSE
+and A Level chemistry print them: element symbols and short groups (CH₃, OH, NH₂,
+COOH and the like, one atom each here) joined by straight strokes, or by a typed
+"=" between letters. `molecules` (`molecule:n`, with `smiles`, `atoms` and `repeat`
+for a bracketed repeat unit), `atoms` (`atom:n`, `symbol` as printed, `*` for an open
+end of a chain) and `bonds` (`bond:n`, `between`, `order`). Links: `atom` (a letter
+or group), `label` to a molecule (its name, number or letter) and `count` (the n of a
+repeat unit). `layout`: page, box, `atoms` (boxes), `bonds` (each stroke's two ends)
+and `brackets`. An atom printed with too many bonds is kept and bracketed in the
+SMILES. `partial` with reasons `few_bonds` (a stroke may be missing), `open_bond`,
+`loose_atom`, `unread_mark`, `unread_group`, `unlinked_label` (also + and → in a
+reaction) or `picture`. Skeletal, ball-and-stick, dot-and-cross and longer condensed
+groups are not read. No RDKit: Native draws the bonds itself
+(`webui/native/molecule.js`), and Live (`webui/native/live-molecule.js`) names a
+chosen atom's bonds and counts each molecule's formula.
+
 **Reaction schemes: reaction SMILES.** Format `reaction`:
 `{"v":1,"smiles":"CC=C.O>[H+]>CC(O)C","conditions":[{"text":"…","math_ref":…}]}`.
 Rule: if any species is drawn as a structure, use reaction SMILES. If every
@@ -1170,6 +1187,7 @@ part of one, registered in `versions.js`. Suggested mapping:
 | `netlist.logic`, written and MCQ | `logic_reading` (depends on `figure_capture`; tried before `circuit_reading` where no chart and no flow graph was read) |
 | `venn`, written and MCQ | `venn_reading` (depends on `figure_capture`; tried before `logic_reading`) |
 | `tree`, written and MCQ | `tree_reading` (depends on `figure_capture`; tried before `venn_reading`) |
+| `molecule`, written and MCQ | `molecule_reading` (depends on `figure_capture`; tried after `venn_reading`) |
 
 Adding a component to a pipeline changes `componentSnapshot`, so every run
 becomes non-current and maintenance re-extracts the library in the background,
@@ -1341,7 +1359,8 @@ native output, so the two must coexist.
   circuit (`webui/native/logic.js`; classes `native-logic`, `wire`, `gate`,
   `junction`, `frame`), and a `complete` Venn diagram (`webui/native/venn.js`;
   classes `native-venn`, `outline`, `shaded`, `space`) and probability tree
-  (`webui/native/tree.js`; classes `native-tree`, `branch`, `space`). The renderers take their look from the paper sheet (D6, below).
+  (`webui/native/tree.js`; classes `native-tree`, `branch`, `space`) and displayed
+  formula (`webui/native/molecule.js`; classes `native-molecule`, `bond`, `bracket`). The renderers take their look from the paper sheet (D6, below).
 - **Live (D11 level 3, 2026-12-22).** A third position, Paper | Native |
   Live, offered only on a question with a chart Live can build (any chart
   Native draws, except number lines and `measurable` charts) and remembered

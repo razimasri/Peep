@@ -154,6 +154,18 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "tree", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some outcomes, probabilities or branches in this tree diagram were not read; look at the picture or the original." });
     }
+    // Displayed formulae: a SMILES string for each molecule, as printed.
+    const molecule = native(block, "molecule");
+    if (molecule) {
+      const { molecules = [], unrepresented: missing } = molecule.value;
+      item.molecules = { list: molecules.map(({ key, smiles, repeat }) => {
+        const name = molecule.links.filter(link => link.element_key === key && link.role === "label").map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ");
+        return { ...(name ? { name } : {}), ...(smiles ? { smiles } : {}), ...(repeat ? { repeat_unit: true } : {}) };
+      }), completeness: molecule.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "molecule", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some atoms, bonds or names in this structure were not read; look at the picture or the original." });
+    }
     // A blank number line is an answer space on the figure itself.
     const response = native(block, "response");
     if (response) item.response = { form: response.value.form, ...(response.value.expects ? { expects: response.value.expects } : {}) };

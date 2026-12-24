@@ -2512,6 +2512,25 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   `placeArtwork`; written_artwork 18 → 19, tree_reading 1.
 - **Not verified:** a browser; the PDF.js adapter; other boards' trees.
 
+### Outer letters of a displayed formula loose beside it
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** label ownership; `written_artwork`.
+- **Source:** Cambridge 0971_w20_qp_42, PDF page 9, SHA-256
+  93b0a425256ba144e1f24bb6ce640ef319e4d03eec5db57b2432edadfa6e3c12; also 0971_s20_qp_31 p14, 0971_w22_qp_32 p13 and 0971_s21_qp_31 p6.
+- **Symptom:** "H" and "O" at the ends of the outer bonds stayed question text.
+- **Expected:** the figure owns every letter of its structure.
+- **Cause:** a figure's box holds its strokes only, and it takes text up to 4 pt past
+  them; a letter's box centre lies about 8 pt past its bond's end.
+- **General rule:** an element symbol or group at the end of a stroke belongs to the
+  figure that already owns two of its atoms.
+- **Must not change:** 40 papers of 2024 and 2025 (no figure changed) and 40 0580 papers
+  (one, a triangle's vertex "S" that joined its triangle).
+- **Scope checked:** 69 papers of 0971 and 0654 from 2018: 40 figures gain letters, none
+  loses one, no box moves.
+- **Change:** `bondedAtoms` in `webui/whiskers/written-artwork.js`; written_artwork 19 → 20.
+- **Not verified:** a browser; the PDF.js adapter.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,

@@ -12,6 +12,8 @@ import { ruleImage } from "./tables.js";
 import { isPromptText } from "./written-layout.js";
 import { answerUnit } from "./quantities.js";
 import { probabilityTrees, treeArea } from "./tree.js";
+import { atomText } from "./molecule.js";
+import { subpaths } from "./chart-series.js";
 const gaps = (a, b) => [
   Math.max(a[0] - b[2], b[0] - a[2], 0),
   Math.max(a[1] - b[3], b[1] - a[3], 0),
@@ -562,6 +564,22 @@ function answerBoxes(page, paths, images, boundaries, tables, excluded) {
     excluded.add(item.path.seqno);
   }
 }
+// The outer letters of a displayed formula: an element symbol or group ("H",
+// "CH₃") at the end of a bond, past the box of the figure's strokes, belongs to
+// the figure that already owns two of its atoms.
+function bondedAtoms(blocks, text, paths, excluded) {
+  const atoms = blocks.filter((block) => block.kind === "text" && atomText((text.get(block) ?? "").trim()));
+  const loose = atoms.filter((block) => !block.owner);
+  if (!loose.length) return;
+  for (const figure of blocks.filter((block) => block.kind === "figure" && atoms.filter((atom) => atom.owner === block).length >= 2)) {
+    const ends = paths.filter((path) => path.paint === "stroke" && path.bbox && !excluded.has(path.seqno))
+      .flatMap(subpaths).filter((points) => points.length === 2 && points.every((p) => within(figure.box, [...p, ...p], 1))).flat();
+    for (const block of loose) {
+      const [x0, y0, x1, y1] = block.box;
+      if (!block.owner && ends.some(([x, y]) => x >= x0 - 4 && x <= x1 + 4 && y >= y0 - 4 && y <= y1 + 4)) block.owner = figure;
+    }
+  }
+}
 export function placeArtwork(
   page,
   evidence,
@@ -874,6 +892,8 @@ export function placeArtwork(
       storeGroup(part, page, box, members, "figure", leaders.get(part));
     }
   }
+  for (const part of parts)
+    bondedAtoms(part.blocks.get(page), part.text_overrides, evidence.paths, excluded);
   for (const part of parts)
     linkScaleNotes(part.blocks.get(page), part.text_overrides);
 }

@@ -172,6 +172,16 @@ fractions left loose under them; each is now one figure. 17 of the same 160 math
 papers print "tree diagram", and all 17 trees are complete. Not opened in a browser or
 compared with paper by a person. Open: other boards' trees, trees with a single stage.
 
+**Displayed formulae (2026-12-24, `molecule_reading` 1, `written_artwork` 20).** Read as
+`molecule` ([as implemented](../schema/native-formats.md#52-formats-in-detail)) with a SMILES
+string for each molecule, drawn in Native and selectable in Live. 40 recent papers (0971 of
+2024 and 2025, 0654 of 2025): 71 figures, 67 complete. 69 older ones (from 2018): 145,
+118 complete. The printed and drawn strokes are the same in all 185, and every SMILES
+string gives back its reading. Letters at the edge of a written structure used to sit
+loose beside it; they are now the figure's. Not opened in a browser or compared with
+paper by a person. Open: reactions (+ and →), longer groups ("CH₂OH"), structures the
+student completes, skeletal formulae (IB and A Level).
+
 ## N3: Tables
 
 > Read AGENTS.md and N3 in roadmap/native.md. Trace one partial table from
