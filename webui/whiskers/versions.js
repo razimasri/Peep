@@ -511,6 +511,11 @@ export const components = Object.freeze({
   // beginning with the denominator, is one line with the fraction.
   // written-display.js fraction: a part that is all prose words is \text
   // with its spaces (density of the rock over density of water).
+  // written-display.js displayRows, fraction: a full-size fraction in a
+  // sentence's row may have its numerator 0.1 em over the bar, and a part's
+  // extent is its ink (a space set after the denominator on another baseline
+  // kept 1/I out of "values of 1/I / A⁻¹ in Fig. 2.3."); mathPiece: a
+  // solidus then an upright unit keeps the unit (/\pu{A-1}).
   written_layout: { version: 80, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

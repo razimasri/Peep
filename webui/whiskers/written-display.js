@@ -6,7 +6,7 @@ import { rules, imageRules, meanBars, vectorArrows } from "./written-math.js";
 import { scriptText, subscript, superscript, operatorLatex, mathFunctions, functionLatex } from "./scripts.js";
 import { isItalic } from "./text-styles.js";
 import { chemicalSpans } from "./chemistry.js";
-import { quantitySpans } from "./quantities.js";
+import { quantitySpans, unitOnly } from "./quantities.js";
 import { greekLatex } from "./greek.js";
 import { inlineQuantities } from "./inline-math.js";
 
@@ -259,6 +259,12 @@ function expression(glyphs, base) {
 
 // Both sides must be centred on the same thin rule, and the wider must
 // fill it. Judge the baseline of each side independently of small scripts.
+// A piece's box by its ink: a space set after a fraction's part, on
+// another baseline (the "I " of 1/I), is none of it.
+const inked = (piece) => {
+  const ink = !piece.latex && !piece.radicand ? (piece.glyphs ?? []).filter((g) => g.c.trim()) : [];
+  return ink.length ? union(ink.map((g) => g.bbox)) : piece.box;
+};
 function fraction(rule, pieces, base, clear = 0.2) {
   const [left, y, right] = rule.box, em = base.size, width = right - left;
   const sides = [[], []];
@@ -271,7 +277,8 @@ function fraction(rule, pieces, base, clear = 0.2) {
       ? piece.box[1] >= y ? (piece.box[1] - y) / em : piece.box[3] <= y ? (piece.box[3] - y) / em : Infinity
       : (piece.base.origin[1] - y) / em;
     if (x < left || x > right || (piece.radicand ? Math.abs(dy) > 0.6 : Math.abs(dy) > 1.4)) continue;
-    if (piece.box[0] < left - em * 0.2 || piece.box[2] > right + em * 0.2) return null;
+    const span = inked(piece);
+    if (span[0] < left - em * 0.2 || span[2] > right + em * 0.2) return null;
     sides[dy < 0 ? 0 : 1].push(piece);
   }
   const terms = [], sizes = [];
@@ -296,7 +303,7 @@ function fraction(rule, pieces, base, clear = 0.2) {
     sizes.push(size);
   }
   if (Math.abs(sizes[0] - sizes[1]) > 0.2 * Math.max(...sizes)) return null;
-  const all = sides.flat(), box = boxOf(all);
+  const all = sides.flat(), box = union(all.map(inked));
   if (box[2] - box[0] < width - em * 0.6) return null;
   const roots = all.filter((p) => p.radicand), members = all.flatMap((p) => p.radicand ? p.members : [p]);
   return {
@@ -527,6 +534,10 @@ function mathPiece(piece, afterNumber = true) {
       if (value) return { text, latex: value.latex + unit[2] };
     }
   }
+  // A solidus then an upright unit is the quantity/unit convention's
+  // ("1/I / A⁻¹", a quantity over its unit): the unit stays a unit.
+  const per = /^\/\s*(\S.*)$/.exec(text.trim()), perUnit = per && unitOnly(per[1]);
+  if (perUnit && !glyphs.some((g) => /\p{L}/u.test(g.c) && isItalic(g))) return { text, latex: "/" + perUnit };
   // Bold capitals are matrices however many stand together (CAB).
   const matrices = glyphs.filter((g) => /[A-Za-z]/.test(g.c)).every((g) => /[A-Z]/.test(g.c) && /bold/i.test(g.font ?? ""));
   // Three letters together are a word; a subscript letter among them (the n
@@ -1548,15 +1559,18 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     const base = host?.base ?? { ...over.base, origin: [left, y + 0.3 * over.base.size] };
     // A line run from a part into the row beside it ("55 −" of ⁵⁵⁄₂₇i − 5j)
     // is split at the bar's ends, as for a fraction in a relation's row.
+    // In a sentence's row a full-size fraction is set tight: its numerator
+    // may stand 0.1 em over the bar (the 1 of 1/I, 1.7 pt over it at 11 pt).
+    const clear = host ? 0.1 : 0.2;
     let split = straddling(pieces, rule, base, bars.filter((bar) => bar !== rule)).sort(byX),
-      term = fraction(rule, [...split, ...stacks.filter((s) => s.radicand)], base);
+      term = fraction(rule, [...split, ...stacks.filter((s) => s.radicand)], base, clear);
     // The row's line centred on the bar with a gap for the fraction
     // ("> −" [⅓] " by" as one line) is first parted at the bar.
     if (!term && split.some((p) => p.glyphs && !p.latex && around(p))) {
       const parted = split.flatMap((p) => !(p.glyphs && !p.latex && around(p)) ? [p]
         : [p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] < left + right), p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] >= left + right)]
           .filter((list) => list.some((g) => g.c.trim())).map((list) => glyphPiece(p.ids[0], list, p.base))).sort(byX);
-      term = fraction(rule, [...parted, ...stacks.filter((s) => s.radicand)], base);
+      term = fraction(rule, [...parted, ...stacks.filter((s) => s.radicand)], base, clear);
       if (term) split = parted;
     }
     const ink = term?.members.flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim()) ?? [];

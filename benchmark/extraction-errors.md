@@ -8410,3 +8410,25 @@ Only explicit human review approves a snapshot.
   "$k=\frac{\text{density of the rock}}{\text{density of water}}.$".
 - **Remaining:** p6 "tan(β − α/2) = Px + Q" is text around its fraction,
   not one formula.
+
+### A full-size fraction in a sentence filed after the sentence: "Calculate and record values of" / "/ A⁻¹ in Fig. 2.3." / 1/I (written_layout 80)
+
+- **Status:** fixed, awaiting review (branch `night-round5`).
+- **Category and first failing stage:** written displays (written-display.js
+  `fraction`, `displayRows`, `mathPiece`).
+- **Example:** Cambridge 9702 s19 Paper 53 Q2(b), (c)(i), PDF p6: "Calculate
+  and record values of 1/I / A⁻¹ in Fig. 2.3." four times, each with its
+  fraction after the rest of the sentence. The 2024 shape (entry "Small
+  fractions inside a sentence") differs in two ways: the 1 stands 1.7 pt
+  (0.15 em) over the bar, under the 0.2 em a numerator had to clear, and
+  the denominator's line ends with a space set 3.5 pt lower, which widened
+  the fraction's box past the bar and over the "/" after it.
+- **Rule:** with a host row beside the bar the numerator clears 0.1 em; a
+  fraction part's extent, and the fraction's box, are those of its ink. A
+  piece that is a solidus then an upright unit is "/" and the unit.
+- **Now:** "Calculate and record values of $\frac{1}{I}/\pu{A-1}$ in Fig.
+  2.3."; "Include the absolute uncertainties in $\frac{1}{I}$."; "Plot a
+  graph of $\frac{1}{I}/\pu{A-1}$ against θ / °."; "Include error bars for
+  $\frac{1}{I}/\pu{A-1}$."; p7 axis label "$\frac{1}{I}/\pu{A-1}$".
+- **Remaining:** the table heading of Fig. 2.3 on p6 is still "$\frac{1}{I}$"
+  and "/ $\pu{A-1}$" as two lines, and the table itself is text and a figure.

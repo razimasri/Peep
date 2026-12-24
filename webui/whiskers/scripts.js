@@ -21,11 +21,13 @@ const normalize = (line) =>
     .map((span) => span.decoded_text ?? span.text)
     .join("")
     .trim();
-// A line's full-size span: its largest, enlarged brackets alone not counted
-// ("(" at 14.8 pt around a formula of 11 pt, whose runs are no scripts).
+// A line's full-size span: its largest. Enlarged brackets alone are not
+// counted where the line holds a word ("(" at 14.8 pt in "values of tan(β −
+// α" of 11 pt, whose runs are no scripts); beside scripts only (")²") the
+// bracket is the full size.
 export function largest(spans) {
   const lettered = spans.filter((span) => !/^[()[\]{}\s]*$/u.test(span.decoded_text ?? span.text));
-  return (lettered.length ? lettered : spans).reduce((a, b) => (b.size > a.size ? b : a));
+  return (lettered.some((span) => /\p{L}{3}/u.test(span.decoded_text ?? span.text)) ? lettered : spans).reduce((a, b) => (b.size > a.size ? b : a));
 }
 export function scriptFragments(line) {
   const normal = largest(line.spans);
