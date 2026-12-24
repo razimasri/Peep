@@ -307,7 +307,9 @@ function lineScripts(line, glyphs) {
       script = spans[index].trimEnd();
     // A raised number on a bold capital is a matrix power (A², B⁴).
     const power = base && /^\d{1,2}$/.test(script) && /bold/i.test(base.font ?? "") && /(?<!\p{L})[A-Z]$/u.test(before);
-    if (!base || !(power || /^[A-Za-z]{1,8}$/.test(script))) continue;
+    // A raised Greek letter is an exponent whatever its font (the α of 2e^α).
+    const greek = /^[\u03b1-\u03c9]$/u.test(script);
+    if (!base || !(power || greek || /^[A-Za-z]{1,8}$/.test(script))) continue;
     const size = base.size,
       drop = (span.origin[1] - base.origin[1]) / size,
       gap = (span.bbox[0] - base.bbox[2]) / size;
@@ -322,7 +324,7 @@ function lineScripts(line, glyphs) {
       number =
         drop < 0 && !power ? spans[index - 1].match(/(?<![\d.])\d+$/)?.[0] : null;
     if (!symbol && !number) continue;
-    if (power ? drop > 0 : drop < 0 && (!italic(span) || script.length > 1)) continue;
+    if (power ? drop > 0 : drop < 0 && !greek && (!italic(span) || script.length > 1)) continue;
     const printed = symbol ?? number,
       end = before.replace(/\s/gu, "").length;
     const baseGlyphs = glyphs.filter(

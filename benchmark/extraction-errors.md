@@ -8467,3 +8467,23 @@ Only explicit human review approves a snapshot.
 - **Now:** "… The speed of $P$ is $\sqrt{\frac{4}{3}ga}$."; "… its angle of
   projection is sin⁻¹($\frac{4}{5}$) above the horizontal."
 - **Remaining:** "sin⁻¹(" and ")" stay text around the fraction.
+
+### A Greek exponent dropped to the baseline: "$\mathrm{e}^{2\alpha}$−2eα−1 = 0" (written_notation 61)
+
+- **Status:** fixed, awaiting review (branch `night-round5`); two displays
+  of the same paper are not fixed.
+- **Category and first failing stage:** inline notation (inline-math.js
+  `lineScripts`).
+- **Example:** Cambridge 9231 w19 Paper 11 Q11 OR (i), PDF p20: "Show that
+  e^{2α} − 2e^{α} − 1 = 0"; the second exponent is one Greek letter of a
+  symbol font, and a raised letter was an exponent only when italic.
+- **Rule:** one raised small Greek letter against a letter is its exponent.
+- **Now:** "Show that $\mathrm{e}^{2\alpha}-2\mathrm{e}^{\alpha}-1=0$. …";
+  the line above reads "C₁ : r = 2 $\mathrm{e}^{\theta}$+ $\mathrm{e}^{-\theta}$,".
+- **Remaining (not fixed):** p20 "C₁ : r = 2(e^θ + e^{−θ})": the enlarged
+  brackets are glyphs of the TeX extension font, drawn twice and with
+  boxes that do not cover their ink (the glyph hangs from its origin), and
+  stay "(" / ")" on lines above. p18 Q11 EITHER "tan y d²y/dx² + (dy/dx)²
+  + 2 tan y dy/dx = 1 + e^{−2x} sec y" is still in pieces for the same
+  reason: the brackets around dy/dx are not found on the row, so its bar
+  is not reached. p20 "value of αand": the word space after α is lost.
