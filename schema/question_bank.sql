@@ -651,6 +651,95 @@ CREATE TABLE syllabus_node_projection (
 ) STRICT;
 CREATE INDEX syllabus_projection_node ON syllabus_node_projection(node_id);
 
+-- Exam make-up of a syllabus edition, projected from a reviewed syllabus
+-- reading (schema/ai-document). Rows are kept by their key, so a later reading
+-- of the same edition updates them in place; batch_id is the reading that last
+-- wrote the row. details_json holds what the reading gave beyond the columns.
+
+-- One examined paper as the syllabus defines it. component_code matches
+-- paper_entry.component_code, linking the library's papers to their make-up.
+CREATE TABLE syllabus_component (
+    id INTEGER PRIMARY KEY,
+    edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
+    component_code TEXT NOT NULL,
+    printed_label TEXT,
+    title TEXT NOT NULL,
+    method TEXT,
+    duration_minutes REAL CHECK (duration_minutes IS NULL OR duration_minutes >= 0),
+    maximum_marks INTEGER CHECK (maximum_marks IS NULL OR maximum_marks >= 0),
+    question_count INTEGER CHECK (question_count IS NULL OR question_count >= 0),
+    question_format TEXT,
+    content_sets_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(content_sets_json)),
+    grade_range TEXT,
+    details_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(details_json)),
+    batch_id INTEGER NOT NULL REFERENCES document_import_batch(id),
+    UNIQUE (edition_id, component_code)
+) STRICT;
+
+-- An entry route: the papers one candidate takes (0654 Core, Extended).
+CREATE TABLE syllabus_route (
+    id INTEGER PRIMARY KEY,
+    edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
+    route_key TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT,
+    grade_range TEXT,
+    content_sets_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(content_sets_json)),
+    details_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(details_json)),
+    batch_id INTEGER NOT NULL REFERENCES document_import_batch(id),
+    UNIQUE (edition_id, route_key)
+) STRICT;
+
+-- Papers of a route. Papers sharing a non-empty choice_group are alternatives
+-- of which the candidate takes one (Paper 5 or Paper 6).
+CREATE TABLE syllabus_route_component (
+    route_id INTEGER NOT NULL REFERENCES syllabus_route(id),
+    component_id INTEGER NOT NULL REFERENCES syllabus_component(id),
+    choice_group TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (route_id, component_id)
+) STRICT;
+
+-- A printed weighting, in per cent: a paper's share of the qualification
+-- (component only), an assessment objective's share of the qualification
+-- (objective only), or an objective's share of one paper (both).
+CREATE TABLE syllabus_weighting (
+    id INTEGER PRIMARY KEY,
+    edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
+    component_id INTEGER REFERENCES syllabus_component(id),
+    objective_node_id INTEGER REFERENCES syllabus_node(id),
+    percentage REAL NOT NULL CHECK (percentage >= 0 AND percentage <= 100),
+    approximate INTEGER NOT NULL DEFAULT 0 CHECK (approximate IN (0, 1)),
+    batch_id INTEGER NOT NULL REFERENCES document_import_batch(id),
+    CHECK (component_id IS NOT NULL OR objective_node_id IS NOT NULL)
+) STRICT;
+CREATE UNIQUE INDEX syllabus_weighting_one ON syllabus_weighting(
+    edition_id, coalesce(component_id, 0), coalesce(objective_node_id, 0));
+
+-- Syllabus content with no table of its own yet: command words, mathematical
+-- requirements, guidance, rules, resources, and anything a reader marked
+-- "other" as important. category is the reading's own kind or label, kept as
+-- given. Rows wait here, unreconciled, until a later schema gives them a home.
+CREATE TABLE syllabus_other (
+    id INTEGER PRIMARY KEY,
+    edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
+    item_key TEXT NOT NULL,
+    category TEXT NOT NULL,
+    parent_node_id INTEGER REFERENCES syllabus_node(id),
+    parent_other_id INTEGER REFERENCES syllabus_other(id),
+    position INTEGER NOT NULL DEFAULT 0 CHECK (position >= 0),
+    printed_label TEXT,
+    title TEXT NOT NULL,
+    content_text TEXT,
+    reason TEXT,
+    data_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(data_json)),
+    reconciliation_state TEXT NOT NULL DEFAULT 'unreconciled'
+        CHECK (reconciliation_state IN ('unreconciled', 'reconciled', 'dismissed')),
+    reconciliation_note TEXT,
+    batch_id INTEGER NOT NULL REFERENCES document_import_batch(id),
+    UNIQUE (edition_id, item_key)
+) STRICT;
+CREATE INDEX syllabus_other_category ON syllabus_other(edition_id, category, reconciliation_state);
+
 CREATE TABLE exemplar_target (
     part_id INTEGER NOT NULL REFERENCES question_part(id),
     concept_id INTEGER NOT NULL REFERENCES concept(id),

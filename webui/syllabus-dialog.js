@@ -24,7 +24,8 @@ export function installSyllabusDialog(currentBank, onSaved) {
     const missing = plan ? plan.sources.filter((source) => !verified[source.key]) : [];
     $("syllabus-pdf-row").hidden = !plan || !missing.length;
     if (missing.length) $("syllabus-pdf-label").firstChild.textContent = `Choose ${missing.map((s) => s.filename).join(", ")} `;
-    $("syllabus-accept").disabled = !plan || Boolean(missing.length) || !plan.nodes.length;
+    $("syllabus-accept").disabled = !plan || Boolean(missing.length) ||
+      !(plan.nodes.length || plan.makeup.components.length || plan.makeup.routes.length || plan.makeup.other.length);
   };
 
   function reset() {
@@ -54,7 +55,7 @@ export function installSyllabusDialog(currentBank, onSaved) {
   }
 
   function render(warnings) {
-    const { identity, sources, nodes, kept, issues, producer } = plan;
+    const { identity, sources, nodes, makeup, issues, producer } = plan;
     const review = $("syllabus-review");
     const list = (items) => { const ul = element("ul"); for (const item of items) ul.append(element("li", item)); return ul; };
     review.replaceChildren(
@@ -63,15 +64,62 @@ export function installSyllabusDialog(currentBank, onSaved) {
         `Read by ${producer.mode.replace("_", " ")}${producer.model ? " (" + producer.model + ")" : ", model unknown"}.`, "muted"),
       element("p", sources.map((s) => `${s.filename}: ${verified[s.key] ? "matches the original" : "original not checked yet"}`).join(" · ")),
     );
-    const keptText = Object.entries(kept).map(([kind, count]) => `${count} ${kind.replaceAll("_", " ")}`).join(", ");
-    review.append(element("p", `${nodes.length} syllabus node(s) will be saved.` +
-      (keptText ? ` Kept in the reading only, not yet shown in Peep: ${keptText}.` : "") +
+    review.append(element("p", `Will be saved: ${nodes.length} syllabus node(s), ${makeup.components.length} paper(s), ${makeup.routes.length} entry route(s), ` +
+      `${makeup.weightings.length} weighting(s) and ${makeup.other.length} other item(s).` +
       (issues ? ` The reader recorded ${issues} issue(s).` : "")));
     if (warnings.length) {
       const details = element("details");
       details.open = true;
       details.append(element("summary", "Coverage and warnings"), list(warnings));
       review.append(details);
+    }
+    // Exam make-up as it will be saved, for checking against the assessment pages.
+    const percent = (code, objective) => makeup.weightings.find((w) => w.code === code && w.objective === objective)?.percentage;
+    const objectives = nodes.filter((node) => node.kind === "assessment_objective");
+    if (makeup.components.length || makeup.routes.length) {
+      const block = element("details");
+      block.open = true;
+      block.append(element("summary", "Papers, routes and weightings to save"));
+      if (makeup.components.length) {
+        const table = element("table"), head = element("tr");
+        for (const name of ["Paper", "Type", "Time", "Marks", "Questions", "Content", "Grades", "Share", ...objectives.map((o) => o.label ?? o.title)])
+          { const th = element("th", name); th.scope = "col"; head.append(th); }
+        table.append(head);
+        for (const paper of makeup.components) {
+          const row = element("tr"), name = element("th", `${paper.label ?? "Paper " + paper.code} ${paper.title}`); name.scope = "row";
+          const show = (value, unit = "") => value == null || value === "" ? "not given" : value + unit;
+          row.append(name, ...[show(paper.method?.replaceAll("_", " ")), show(paper.duration, " min"), show(paper.marks),
+            paper.questionCount == null && !paper.questionFormat ? "not given" : [paper.questionCount, paper.questionFormat].filter((v) => v != null).join(" "),
+            paper.sets.join(" + ") || "not given", show(paper.gradeRange), show(percent(paper.code, null), "%"),
+            ...objectives.map((o) => show(percent(paper.code, o.key), "%"))].map((text) => element("td", text)));
+          table.append(row);
+        }
+        const scroll = element("div", "", "table-scroll"); scroll.append(table); block.append(scroll);
+      }
+      const overall = objectives.filter((o) => percent(null, o.key) != null).map((o) => `${o.label ?? o.title} ${percent(null, o.key)}%`);
+      if (overall.length) block.append(element("p", `Assessment objectives in the whole qualification: ${overall.join(", ")}.`));
+      for (const route of makeup.routes) {
+        const groups = new Map();
+        for (const member of route.members) groups.set(member.group, [...(groups.get(member.group) ?? []), "Paper " + member.code]);
+        const papers = [...groups].map(([group, list]) => group ? `one of ${list.join(" or ")}` : list.join(", ")).join(", ");
+        block.append(element("p", `Route: ${route.title}${route.gradeRange ? " (grades " + route.gradeRange + ")" : ""}. Papers: ${papers || "none named"}.`));
+      }
+      review.append(block);
+    }
+    // Content with no table of its own, kept under its own label for later.
+    if (makeup.other.length) {
+      const block = element("details");
+      const categories = new Map();
+      for (const item of makeup.other) categories.set(item.category, [...(categories.get(item.category) ?? []), item]);
+      block.append(element("summary", `Other content to save (${makeup.other.length}), kept for later reconciliation`));
+      for (const [category, items] of categories) {
+        const line = element("li");
+        line.append(element("strong", `${category.replaceAll("_", " ")} (${items.length})`), " " + items.slice(0, 6).map((item) => item.title).join("; ") + (items.length > 6 ? "; …" : ""));
+        const why = items.find((item) => item.reason)?.reason;
+        if (why) line.append(element("span", " " + why, "muted"));
+        block.append(line);
+      }
+      review.append(block);
     }
     // The tree as it will be saved, for checking against the syllabus.
     const tree = element("details");
@@ -143,6 +191,8 @@ export function installSyllabusDialog(currentBank, onSaved) {
       say(summary.already ? `This reading is already saved in the library (${edition}).`
         : `Saved to ${summary.newEdition ? "a new edition, " : ""}${edition}: ${summary.added} node(s) added, ${summary.updated} updated` +
           (summary.untouched ? `, ${summary.untouched} from earlier readings kept` : "") +
+          `; ${summary.makeup.components} paper(s), ${summary.makeup.routes} route(s), ${summary.makeup.weightings} weighting(s), ${summary.makeup.other} other item(s)` +
+          (summary.makeup.unplaced ? ` (${summary.makeup.unplaced} weighting(s) name a paper or objective not saved yet, so they were left out)` : "") +
           `. ${summary.papers} question paper(s) in the library use this edition.`);
       plan = null;
       ready();

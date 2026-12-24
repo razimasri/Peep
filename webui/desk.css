@@ -838,6 +838,9 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 #syllabus-status:empty { display: none; }
 #syllabus-review h3 { margin: 0; font-size: 1rem; }
 #syllabus-review p { margin: .2rem 0; overflow-wrap: anywhere; }
+#syllabus-review table, .syllabus-makeup table { font-size: .8rem; }
+.syllabus-makeup { font-size: .85rem; }
+.syllabus-makeup p { margin: .2rem 0; }
 .syllabus-tree, .syllabus-tree ul { margin: .25rem 0; padding-inline-start: 1.1rem; }
 .syllabus-tree div { white-space: pre-wrap; font-size: .9rem; }
 .import-row { padding: .45rem 0; border-top: 1px solid var(--line); }

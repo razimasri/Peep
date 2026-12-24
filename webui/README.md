@@ -742,8 +742,12 @@ the endpoint's host, model and prompt hash as provenance, not the model's own
 claims. Readings come as JSON files; there is no paste box. See
 [Syllabus projection](../schema/ai-document/README.md#syllabus-projection-first-slice).
 Saved readings are listed under **Saved syllabus readings**, one entry per
-edition; choose one to see its tree in the inspector. Only the projected kinds
-(disciplines, topics, outcomes, assessment objectives, skills) are shown.
+edition; choose one to see its papers (time, marks, questions, content, grades,
+share and assessment-objective weightings), entry routes and topic tree in the
+inspector, with a count of other saved content by category. The review before
+saving shows the same paper table and lists the other content; anything a
+reading holds that has no table of its own is saved under Other for later
+reconciliation, never dropped.
 
 Select a cell to inspect originals, associated resources at their actual scopes,
 extractor versions, diagnostics and run history. The Whiskers maintenance planner

@@ -609,6 +609,43 @@ function syllabusTree(nodes) {
   return branch(null);
 }
 
+// Papers, routes, weightings and other saved content of an edition.
+function syllabusMakeup(edition) {
+  const makeup = edition.makeup;
+  if (!makeup || !(makeup.components.length || makeup.routes.length || makeup.other.length)) return [];
+  const block = element('section', '', 'syllabus-makeup');
+  const objectives = edition.nodes.filter(node => node.kind === 'assessment_objective');
+  const percent = (component, objective) => makeup.weightings.find(w => w.component === component && w.objective === objective)?.percentage;
+  const show = (value, unit = '') => value == null || value === '' ? '—' : value + unit;
+  if (makeup.components.length) {
+    const table = element('table'), head = element('tr');
+    for (const name of ['Paper', 'Time', 'Marks', 'Questions', 'Content', 'Grades', 'Share', ...objectives.map(o => o.label ?? o.title)]) {
+      const th = element('th', name); th.scope = 'col'; head.append(th);
+    }
+    table.append(head);
+    for (const paper of makeup.components) {
+      const row = element('tr'), name = element('th', `${paper.label ?? 'Paper ' + paper.code} ${paper.title}`); name.scope = 'row';
+      row.append(name, ...[show(paper.duration, ' min'), show(paper.marks), show([paper.questionCount, paper.questionFormat].filter(v => v != null).join(' ')),
+        show(paper.sets.join(' + ')), show(paper.gradeRange), show(percent(paper.id, null), '%'),
+        ...objectives.map(o => show(percent(paper.id, o.id), '%'))].map(text => element('td', text)));
+      table.append(row);
+    }
+    const scroll = element('div', '', 'table-scroll'); scroll.append(table);
+    block.append(element('h3', 'Papers'), scroll);
+  }
+  const overall = objectives.filter(o => percent(null, o.id) != null).map(o => `${o.label ?? o.title} ${percent(null, o.id)}%`);
+  if (overall.length) block.append(element('p', `Assessment objectives in the whole qualification: ${overall.join(', ')}.`));
+  for (const route of makeup.routes) {
+    const groups = new Map();
+    for (const member of route.members) groups.set(member.group, [...(groups.get(member.group) ?? []), 'Paper ' + member.code]);
+    const papers = [...groups].map(([group, list]) => group ? `one of ${list.join(' or ')}` : list.join(', ')).join(', ');
+    block.append(element('p', `Route: ${route.title}${route.gradeRange ? ` (grades ${route.gradeRange})` : ''}. Papers: ${papers || 'none named'}.`));
+  }
+  if (makeup.other.length) block.append(element('p', 'Other saved content, waiting for a home: ' +
+    makeup.other.map(o => `${o.category.replaceAll('_', ' ')} (${o.count})`).join(', ') + '.', 'muted'));
+  return [block];
+}
+
 export function createCatalogue({ getBank, getDocuments, sourceControl, discoveryControl, showPaper, hasPaper, getReferences, extractionControl, getComponentVersions, removeDuplicates }) {
   let references = new Map();
   let timetables = {};
@@ -886,7 +923,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     panel.replaceChildren(header,
       element('p', [edition.qualification, edition.title].filter(Boolean).join(' · ')),
       element('p', `Saved from syllabus readings: ${counts.join(', ')}.`),
-      element('p', 'Shows disciplines, topics, outcomes, assessment objectives and skills. Components, routes, guidance and other content stay in the stored reading.', 'muted'),
+      ...syllabusMakeup(edition),
       syllabusTree(edition.nodes));
     heading.focus();
   }

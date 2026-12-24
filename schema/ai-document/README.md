@@ -179,11 +179,10 @@ scratch in-memory banks only, not yet in a browser or on a real library.
   version)`, otherwise created. Years must be continuous; a missing publication
   version is refused rather than filled in. A placeholder syllabus title
   (title = code) is replaced; a qualification mismatch is refused.
-- **Nodes:** only `discipline`, `topic`, `outcome`, `assessment_objective` and
-  `skill` are projected, with their printed label, title, position and block
-  text (`outcome_text`: prose, with LaTeX kept inside `\(…\)`). Other kinds
-  (components, routes, choice groups, guidance, clauses, rules, …) and anything
-  beneath them stay only in the stored reading, and the dialog says so. Tier is
+- **Nodes:** `discipline`, `topic`, `outcome`, `assessment_objective` and
+  `skill` are projected into `syllabus_node`, with their printed label, title,
+  position and block text (`outcome_text`: prose, with LaTeX kept inside
+  `\(…\)`). Tier is
   set only for 0654-style `core`/`supplement` sets (`shared` for both); other
   sets leave it null. Source regions are not created: syllabus PDFs are not
   catalogued as documents, so evidence stays in the stored reading.
@@ -193,6 +192,31 @@ scratch in-memory banks only, not yet in a browser or on a real library.
   same edition updates nodes with the same key in place (IDs, and so tags,
   concepts and crosswalks, are kept), adds new ones and leaves unmentioned nodes
   alone, so partial and chunked readings accumulate. Nothing is deleted.
+- **Exam make-up (2026-12-24, designed from 0654 2028–2029):** the conventions
+  are in `prompt.txt`. A `component` node with a `component_code` becomes a
+  `syllabus_component` row (method, duration, marks, question count and format,
+  content sets, grade range; the rest of `peep.assessment.v1` in
+  `details_json`); `component_code` matches `paper_entry.component_code`. A
+  paper described twice is one row, the later description filling gaps. A
+  `route` node becomes `syllabus_route`, its papers (`includes` relations, and
+  `option` relations through a `choice_group`) `syllabus_route_component`; a
+  reading that names a route's papers restates them whole. `syllabus_weighting`
+  holds a paper's share of the qualification (`weight_percent`), an objective's
+  share of it (`peep.objective.v1`) and an objective's share of a paper (a
+  `weighting` relation with `peep.weight.v1`). Rows are kept by key like nodes.
+  The review warns when a route's papers, the objectives overall or the
+  objectives within a paper do not add up to 100%.
+- **Other:** every node with no home above, of any kind, becomes a
+  `syllabus_other` row with `category` = its kind, or for kind `other` the
+  reader's own `peep.other.v1.category` and `reason`. The row keeps its text,
+  its parent (a syllabus node or another such row) and the whole node (content
+  sets, attributes, blocks, evidence) in `data_json`. Rows start
+  `unreconciled`; a later schema that gives a category a home reconciles them.
+  A restated row keeps its reconciliation state. Nothing in a reading is now
+  left only in the stored JSON except relations other than those above.
+- **Contract additions (still version 1, all optional):** `peep.assessment.v1`
+  gains `question_count`, `question_format`, `grade_range`, `weight_percent`
+  and `weight_approximate`; new `peep.objective.v1` and `peep.other.v1`.
 
 Getting a reading (2026-12-22): the dialog builds the AI's instructions from
 `prompt.txt`, a source manifest for the chosen PDF (filename, SHA-256, page count)
@@ -217,8 +241,11 @@ Remaining steps, in order:
    deterministic syllabus component, so proposals should come from an AI route
    (`origin = 'ai'` with a derivation run) or a person, and be reviewed. The
    contract has no tagging profile yet.
-5. Schema extensions for the kinds not projected (above, item 3 of the storage
-   proposal) and a way to retire nodes a corrected reading drops.
+5. Reconcile `syllabus_other` categories into tables of their own as uses
+   appear (command words, mathematical requirements, rubrics), and a way to
+   retire nodes a corrected reading drops.
+6. Carry the exam make-up and other tables through library export and merge
+   (`library-rows.js`); today only the stored reading travels.
 
 ## Storage proposal against the existing bank
 

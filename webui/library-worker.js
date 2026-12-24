@@ -202,8 +202,23 @@ const operations = {
       FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id
       WHERE EXISTS (SELECT 1 FROM syllabus_node n WHERE n.edition_id=e.id)
       ORDER BY s.awarding_body, s.code, e.first_exam_year DESC, e.id`);
+    // Exam make-up tables arrive with the first save after they were added.
+    const has = (table) => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [table]).length > 0;
+    const makeup = (id) => !has("syllabus_component") || !has("syllabus_other") ? null : {
+      components: rows(db, `SELECT id, component_code, printed_label, title, method, duration_minutes, maximum_marks, question_count, question_format,
+          content_sets_json, grade_range FROM syllabus_component WHERE edition_id=? ORDER BY component_code`, [id])
+        .map(([id, code, label, title, method, duration, marks, questionCount, questionFormat, sets, gradeRange]) =>
+          ({ id, code, label, title, method, duration, marks, questionCount, questionFormat, sets: JSON.parse(sets), gradeRange })),
+      routes: rows(db, "SELECT id, title, grade_range FROM syllabus_route WHERE edition_id=? ORDER BY id", [id]).map(([route, title, gradeRange]) => ({
+        title, gradeRange, members: rows(db, `SELECT c.component_code, rc.choice_group FROM syllabus_route_component rc
+          JOIN syllabus_component c ON c.id=rc.component_id WHERE rc.route_id=? ORDER BY c.component_code`, [route]).map(([code, group]) => ({ code, group })) })),
+      weightings: rows(db, "SELECT component_id, objective_node_id, percentage FROM syllabus_weighting WHERE edition_id=?", [id])
+        .map(([component, objective, percentage]) => ({ component, objective, percentage })),
+      other: rows(db, `SELECT category, count(*), sum(reconciliation_state='unreconciled') FROM syllabus_other WHERE edition_id=?
+        GROUP BY category ORDER BY category`, [id]).map(([category, count, waiting]) => ({ category, count, waiting })),
+    };
     return editions.map(([id, board, code, qualification, title, first, last, version]) => ({
-      id, board, code, qualification, title, first, last, version,
+      id, board, code, qualification, title, first, last, version, makeup: makeup(id),
       nodes: rows(db, `SELECT id, parent_id, printed_label, kind, tier, title, outcome_text
         FROM syllabus_node WHERE edition_id=? ORDER BY position, id`, [id])
         .map(([id, parent, label, kind, tier, title, text]) => ({ id, parent, label, kind, tier, title, text })),

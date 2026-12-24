@@ -33,6 +33,40 @@ weightings and exclusions, resources, rubrics and administrative rules are nodes
 and relationships, not learning outcomes. Retain unknown attributes in clearly
 named attributes namespaces (e.g. peep.assessment.v1), not invented columns.
 
+Exam make-up is stored in Peep's tables only when written exactly this way:
+- Each examined paper is one node of kind "component" with peep.assessment.v1:
+  component_code is the paper number alone ("1", not "Paper 1"); method;
+  duration_minutes; maximum_marks; question_count and question_format when
+  printed ("40", "four-option multiple-choice"); grade_range as printed
+  ("CC to GG"); weight_percent, the paper's share of the whole qualification,
+  with weight_approximate. content_sets lists the content the paper examines.
+  Give null for anything not printed. Never work a value out from another.
+- Each entry route (which papers one candidate takes, such as Core or Extended)
+  is one node of kind "route": title, its rules as text blocks, content_sets,
+  and peep.assessment.v1.grade_range. Add a relation with predicate "includes"
+  from the route to each paper every candidate on it takes. Where candidates
+  take one of several papers, add a node of kind "choice_group", an "includes"
+  relation from the route to it, and an "option" relation from it to each paper.
+- Each assessment objective is a node of kind "assessment_objective" with
+  peep.objective.v1.weight_percent, its share of the whole qualification. Its
+  share of one paper is a relation with predicate "weighting" from the objective
+  to that paper's component node, carrying peep.weight.v1. A table column headed
+  "Papers 1 and 2" gives one relation to each paper.
+
+Subject content is a tree: kind "discipline" for a science or section, "topic"
+for each numbered topic and subtopic, "outcome" for each numbered statement,
+with the content sets its column or marking shows.
+
+Everything else that matters to a teacher or an examiner must still be
+recorded. Use a descriptive kind where one fits (command_word, guidance,
+example, rule, resource, mathematical_requirement, practical_skill, change,
+rubric, rubric_band, availability). When something important has no fitting
+kind, use kind "other" with peep.other.v1: category is your own short label for
+what it is, reason says why it matters. Peep keeps all of these for later
+reconciliation, so prefer recording a thing as "other" to leaving it out or
+forcing it into a topic or outcome. Do not record marketing text, forewords,
+contact details or page furniture.
+
 Every node and relationship needs page evidence. Mark relationships explicit only
 when stated in the source; otherwise inferred. Do not assert equivalence between
 editions merely because labels match. Cross-edition mappings need separate review.

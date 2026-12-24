@@ -292,6 +292,39 @@
                     "string",
                     "null"
                   ]
+                },
+                "question_count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "question_format": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "grade_range": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "weight_percent": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "weight_approximate": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
                 }
               },
               "additionalProperties": false
@@ -351,6 +384,45 @@
                 }
               },
               "additionalProperties": false
+            },
+            "peep.objective.v1": {
+              "type": "object",
+              "properties": {
+                "weight_percent": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "weight_approximate": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "peep.other.v1": {
+              "type": "object",
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "category"
+              ],
+              "additionalProperties": true
             }
           },
           "additionalProperties": true
