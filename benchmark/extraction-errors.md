@@ -9194,3 +9194,141 @@ Only explicit human review approves a snapshot.
 - Not an improvement, left: 0607 m22 Paper 12 Q20 (PDF p7) two sentences
   printed on two lines of one paragraph are now one block; 0580 w24 Paper
   23 the first "x =" of "x = … or x =" is plain text.
+
+### A formula in a sentence dropped whole for a neighbouring line: "d²y/dx² = (2 − 3x)^(−1/3)", "∫₀³ … dx", a column vector, a cases function (written_layout 84)
+
+- **Status:** fixed, awaiting review (branch `night-r7a`).
+- **Category and first failing stage:** written displays (written-display.js
+  `displayRows`, `matrices`, `cases`, `withScripts`). The row's stacks were
+  built, then the whole row was abandoned and the text route saw loose lines.
+- **Examples:** Cambridge 0606 m22 Paper 12 Q7, PDF p8 (the digits of the
+  exponent −⅓ on lines of their own; the fraction bar of the line below
+  taken as an unread main bar); 9709 s19 Paper 22 Q5(ii), PDF p6 (the word
+  "ln(keᵃ)" with a letter script stopped the row); 0580 w22 Paper 31
+  Q2(b)(ii), PDF p3 (the comma of the line above taken as a third matrix
+  row); 9231 s22 Paper 43 Q4, PDF p6 (the "[3]" of the next part taken as
+  a cases row).
+- **Rule:** bars of stacks already built are not "unread main bars"; rows
+  outside a bracket's or brace's box are kept only where they continue the
+  pitch (within 15%) of two or more rows inside it; the digits of a
+  sign-led stacked case fraction join the piece holding the raised sign; a
+  word of prose with a letter script that reads as an expression is a
+  formula span of the sentence.
+- **Now:** "… is such that $\frac{d^{2}y}{dx^{2}}=(2-3x)^{-\frac{1}{3}}$.
+  The curve passes …"; "Hence ﬁnd the exact value of
+  $\int_{0}^{3}\frac{2x^{3}+x^{2}-8x}{2x+1}\,dx$, giving the answer in the
+  form $\ln (k\mathrm{e}^{a})$ where"; "translate triangle $A$ by the vector
+  $\begin{pmatrix}-7 \\ 1\end{pmatrix}$."; "[equation]
+  $f(x)=\begin{cases}\frac{3}{8}(1+\frac{1}{x^{2}}) & 1\leqslant x\leqslant 3, \\ 0 & \text{otherwise}.\end{cases}$".
+- **Remaining:** 0606 m22 Paper 12 Q7 writes "( -2, 10.2)" with a space;
+  the f of 9231 s22 Paper 43 is printed upright and written italic.
+
+### A numeric fraction beside a root, a vector or a product of letters left apart: "½√3", "3/2 a", "½V", "⅓πr²h", "k√(a/g)" (written_layout 84, page_text 30)
+
+- **Status:** fixed, awaiting review (branch `night-r7a`).
+- **Category and first failing stage:** written displays (written-display.js
+  `displayRows` bare-fraction loop and stack-in-prose loop, `runs`,
+  `expression`); radicals (radicals.js `radicandOf`, `rootIndex`).
+- **Examples:** Cambridge 9709 w20 Paper 41 Q7(a), PDF p10 ("μ = ½√3":
+  the numeric fraction was left to the text route, the printed √ has its
+  origin at its top); 9231 s24 Paper 33 Q4, PDF p6 ("OB = 3/2 a", "½V",
+  "OC = ¾a"); 9231 s24 Paper 31 Q7(c), PDF p15 ("k√(a/g)") and p10
+  ("⅖√(g/a)"); 0606 s21 Paper 23 Q10, PDF p10 ("⅓πr²h"); 9702 s21 Paper 31
+  Q2(e), PDF p10 ("Δθ = k/√(hC)": the root's own vinculum counted as an
+  unread rule); 0580 w24 Paper 23 Q12, PDF p6 (the cube root of x/y read
+  as a square root: the index was read for one-line radicands only).
+- **Rule:** a numeric fraction right against a root, a vector stack or a
+  piece that begins with an italic or Greek letter is its coefficient, its
+  small numerator cleared at 0.1 em; the first word after a fraction is its
+  factor when it is a product of italic or Greek letters with their scripts
+  (closing punctuation left outside); a printed √ whose origin is up to an
+  em above the baseline stays with its radicand; a rule running on from a
+  printed √ is read; a fraction's part under a root is also told where its
+  glyph starts within half an em of the bar with its baseline 0.45 em
+  below; a root's index is read for a fraction radicand.
+- **Now:** "Given that $\mu=\frac{1}{2}\sqrt{3}$, ﬁnd the speed of the
+  particle at $C$."; "… where $OB=\frac{3}{2}a$. The speed of the particle
+  is $\frac{1}{2}V$ when … where $OC=\frac{3}{4}a$."; "form
+  $k\sqrt{\frac{a}{g}}$, stating"; "… are $\frac{1}{3}\pi r^{2}h$ and πrl
+  respectively."; "[equation] $\Delta \theta=\frac{k}{\sqrt{(hC)}}$";
+  "[equation] $V=\sqrt[3]{\frac{x}{y}}$".
+- **Remaining:** the diagram labels "3/2 a" and "3/4 a" of 9231 s24 Paper
+  33 are still a fraction and a letter apart; "πrl" beside the formula is
+  plain text; 9231 s24 Paper 31 Q6, PDF p12 "$\frac{1}{10}$ (2 v - 1)²
+  $\mathrm{e}^{-t}$ N" is on one line but not one formula.
+
+### Narrow guards on a sentence's formula: "G_Y(t) = atᵐ(b + ct)ⁿ", "R_S = V₂/I₂.", a full stop ending the sentence begun above (written_layout 84)
+
+- **Status:** fixed, awaiting review (branch `night-r7a`).
+- **Category and first failing stage:** written displays (written-display.js
+  `mathPiece`, `algebra`, `expression`, `glyphPiece`, `displayRows`).
+- **Examples:** Cambridge 9231 w25 Paper 44 Q4(b), PDF p8 ("atᵐ" was three
+  letters, so a word; term boxes that include trailing spaces overlapped);
+  0625 s21 Paper 51 Q2(b), (c), PDF p4–5 ("R_S = V₂/I₂." with an upright S).
+- **Rule:** a raised letter makes no word; term overlap is tested on ink;
+  an upright letter among italic ones is `\mathrm` when it is a script,
+  sits under a subscript, or is "e" under an exponent, as the text route
+  writes it; a script's minus is the script hyphen, so "s⁻²" reads as a
+  unit; a formula that fills its line and ends with the full stop of the
+  sentence begun on the line above (same left edge, no sentence end there)
+  is a text block with the full stop outside.
+- **Now:** "$G_{Y}(t)=at^{m}(b+ct)^{n}$, where $a$, $b$, $c$, $m$ and $n$
+  are constants to be determined."; "… using the equation
+  $R_{\mathrm{S}}=\frac{V_{2}}{I_{2}}$.".
+- **Remaining:** the G of G_Y is printed upright and written italic.
+
+### "45 m s⁻¹, find …" in four pieces where the mark was cut from the line's end (written_notation 65)
+
+- **Status:** fixed, awaiting review (branch `night-r7a`).
+- **Category and first failing stage:** inline rows (written-math.js
+  `inkPlaces`): the line's text was matched to its glyphs from the end only
+  (a cut label leads the ink); with the mark "[3]" cut from the end no
+  glyph matched and the row could not be put in glyph order.
+- **Example:** Cambridge 9709 w24 Paper 41 Q7(a)(ii), PDF p10.
+- **Rule:** where the match from the end fails and the unmatched glyphs
+  all lie at least 0.3 em to the right of the rest, the text is matched
+  from the line's start.
+- **Now:** "At an instant when its speed is 45 m s⁻¹, find the greatest
+  possible acceleration of the car." (was "At an instant when its speed
+  is" / "45" / "m" / "s¹" / "- , find …").
+- **Remaining, same family, open:** 9231 s23 Paper 32 Q6, PDF p10 "vms 1⁻"
+  and "ms 2⁻": MuPDF ends one line at "… v m s 1" and begins the next with
+  the "−" drawn after the 1 in the space set before it; `scriptLed`
+  (page-text.js) wants a line's leading script at or after the row's last
+  script, so the lines are not joined in glyph order. Letting such a script
+  stand between the base and the last script fixed the order here but
+  broke the unit reading of 9709 w24 Paper 41 ("8 m $\pu{s-1}$"), so it was
+  not kept. The same draw order inside one line ("g 1( )x" for g⁻¹(x), 0606
+  s21 Paper 23 PDF p9; ".ȳ" for "ȳ.", 9231 s23 Paper 32 PDF p6) is open too.
+
+### Round of 2026-12-24 (branch `night-r7a`): runs for the four entries above
+
+- **Checked:** each example against its rendered page. Runs r7a-7 /
+  held-r7a-7 against r7a-base / held-r7a-base (main c6a0b7e), every changed
+  line read. Golden: 623/627 of the lines as they stood at the end of the
+  round. Three changed for the better: 8780 w17 Paper 3 p6
+  "\Delta H_{\mathrm{f}}" (f printed upright), 9231 s25 Paper 24 p5
+  "(t+1)\mathrm{e}^{t}" (e printed upright), 9231 s22 Paper 13 p13
+  "[text] $\lambda^{2}-5\lambda+4=0$." (the wrapped end of "… show that",
+  was an equation block with the full stop inside). The fourth (9702 s23
+  Paper 12 p8 "\sin \theta" with one space) was regolded by another round
+  during this one; the baseline lacks it too.
+  - Corpus, 18 of 77 papers change, among them 9231 s18 Paper 12
+    "Let $I_{n}=\int_{0}^{\frac{1}{2}\pi}\cos ^{n}x\sin ^{2}x\,dx$", 9231
+    w23 Paper 12
+    "$\sum_{n=1}^{\infty }k^{n}(\mathbf{A}^{n}-k\mathbf{A}^{n+1})=k\mathbf{A}.$",
+    upright e and subscripts as `\mathrm` (9709 s17 Paper 31, 9709 w11
+    Paper 32, 9702 s25 Paper 22). 9709 s14 Paper 11 writes "(4,
+    $\frac{2}{3})$." with the closing bracket inside the formula; 9701 s18
+    Paper 42 writes "\Delta S^{\mathrm{o}}" for "^{o}".
+  - Held-out, 11 of 48 papers change, all for the better (9709 w18 Paper 53
+    "$\frac{1}{3}\pi r^{2}h$" and "$\frac{2}{3}\pi r^{3}$"). The three
+    French IB papers fail as before.
+- **Not fixed (open):** 0580 s23 Paper 32 Q1(d), PDF p2 ("5⁰ − 5⁻¹" and
+  "(5 sin 30 − 8)/11") and 0580 w21 Paper 23 Q21, PDF p9 ("(243y¹⁰)^(3/5)"):
+  `displayRows` leaves a row without a relation or a bar early, so a row
+  that holds only scripts or a numeric fraction goes to the text route in
+  pieces. 9709 s19 Paper 13 Q3, PDF p4 (the label "⅕π rad"); 9702 s20
+  Paper 34 Q1(d)(i), PDF p4 ("$t$ ²"); 9231 w21 Paper 32 Q6, PDF p10
+  ("(8 x - $\frac{128}{x^{3}}$ ) N"); 9231 s20 Paper 22 Q8(a), PDF p14
+  (three displayed equations, the first two run together).

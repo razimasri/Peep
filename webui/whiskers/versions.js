@@ -206,7 +206,11 @@ export const components = Object.freeze({
   // stored "1⁻"). scripts.js markedScriptText: the space before a raised or
   // lowered sign is padding where the sign starts inside it or it is a hair
   // space the sign touches ("V ⁺", "Br ⁻").
-  page_text: { version: 29, dependencies: ["glyphs"] },
+  // page_text 30 (radicals.js; 29 is main's): a fraction's part under a
+  // root is also told where its glyph starts within half an em of the bar
+  // and its baseline is 0.45 em below it; a root's index is read for a
+  // fraction radicand too (the cube root of x/y read as a square root).
+  page_text: { version: 30, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -648,7 +652,22 @@ export const components = Object.freeze({
   // function); a spare page headed "Additional Page" over "If you use the
   // following …" is read into no question, and "Question 12 is printed on
   // the next page." is page furniture (written-layout.js).
-  written_layout: { version: 83, dependencies: ["page_text", "classification"] },
+  // written_layout 84 (written-display.js; 83 is main's): formulas in a
+  // sentence. A row is no longer dropped whole for a neighbouring line (the
+  // next line's small fraction bar taken as an unread main bar, the line
+  // above or the next part's mark taken as a matrix or cases row: rows
+  // outside a bracket's box must continue the pitch of those inside), for a
+  // word with a letter script it could read (ln(ke^a)), for a root's own
+  // vinculum, a printed root sign set from its top, or the digits of a
+  // sign-led case fraction on a line of their own ((2 − 3x)^(−1/3)). A
+  // numeric fraction right against a root, a vector or a product of italic
+  // letters is its coefficient (½√3, ⅔a, ⅓πr²h), closing punctuation left
+  // outside; a letter exponent is no word (at^m); box overlap is tested on
+  // ink, not on trailing spaces; a formula that fills its line and ends the
+  // sentence begun above keeps its full stop outside. Upright letters among
+  // italic ones are \mathrm as scripts, under a subscript, or as e under an
+  // exponent, as the text route writes them.
+  written_layout: { version: 84, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -1046,7 +1065,10 @@ export const components = Object.freeze({
   // letters under a negative power is a variable, one formula with its unit
   // (quantities.js variablesBeforeUnits: "vms⁻¹" is v\,\pu{m s-1}); a
   // lowered ∞ is a subscript (V_{\infty}).
-  written_notation: { version: 64, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 65 (written-math.js inkPlaces; 64 is main's): a line
+  // whose mark was cut from its end is matched to its glyphs from the start
+  // ("45 m s⁻¹, find …" stayed in four pieces).
+  written_notation: { version: 65, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
