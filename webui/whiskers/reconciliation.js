@@ -68,13 +68,22 @@ export function revisionTarget(db, hash, filename) {
   // pruneRevisions instead. Check all history, not just the displayed draft.
   if (rows(db, `SELECT 1 FROM question q JOIN question_revision r ON r.question_id=q.id
     LEFT JOIN question_part p ON p.revision_id=r.id WHERE q.paper_id=? AND (
-      EXISTS (SELECT 1 FROM mark_scheme WHERE authored_revision_id=r.id) OR
+      EXISTS (SELECT 1 FROM mark_scheme WHERE ${authoredOnly(db)}authored_revision_id=r.id) OR
       EXISTS (SELECT 1 FROM part_syllabus_tag WHERE part_id=p.id) OR
       EXISTS (SELECT 1 FROM exemplar_target WHERE part_id=p.id) OR
       EXISTS (SELECT 1 FROM part_mark_entry WHERE part_id=p.id AND review_state='approved'))
     LIMIT 1`, [paperId]).length)
     hold("Annotation or approved scheme mapping requires review.");
   return { documentId, paperId, questions };
+}
+
+// mark_scheme has no index on authored_revision_id, and reading the table for
+// it costs hundreds of library reads. Its CHECK makes an authored scheme one
+// without a run, which the run index finds. A library whose table was made
+// without that CHECK still reads the table.
+function authoredOnly(db) {
+  return rows(db, `SELECT 1 FROM main.sqlite_schema WHERE type='table' AND name='mark_scheme'
+    AND instr(sql, '(extraction_run_id IS NULL) <> (authored_revision_id IS NULL)')`).length ? "extraction_run_id IS NULL AND " : "";
 }
 
 // Undo one replacement in an open private image. Only pointers move: both
@@ -152,15 +161,16 @@ export function pruneRevisions(db, proof) {
     const unused = (parent, outer, skip = "") => references(parent).filter(([name]) => name !== skip)
       .map(([name, from]) => ` AND NOT EXISTS (SELECT 1 FROM main."${name}" WHERE "${from}"=${outer}.id)`).join("");
     db.run("DELETE FROM source_region WHERE id IN (SELECT id FROM old_region)" + unused("source_region", "source_region"));
-    // Only captured figures; never originals or other repository files.
-    db.run(`DELETE FROM old_file WHERE id NOT IN (SELECT id FROM local_file
-        WHERE media_type LIKE 'image/%' AND relative_path LIKE 'assets/figures/%');
+    // Only captured figures; never originals or other repository files. Each
+    // is looked up by its ID: the list of all figures reads every file row.
+    db.run(`DELETE FROM old_file WHERE id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM local_file f
+        WHERE f.id=old_file.id AND f.media_type LIKE 'image/%' AND f.relative_path LIKE 'assets/figures/%');
       DELETE FROM old_file WHERE NOT (1${unused("local_file", "old_file", "file_content")})`);
     figures = rows(db, `SELECT relative_path AS path FROM local_file WHERE id IN (SELECT id FROM old_file)
       AND NOT EXISTS (SELECT 1 FROM file_content WHERE file_id=local_file.id)`).map(row => row.path);
     for (const [parent, deleted] of [["question_revision", "old_revision"], ["question_part", "old_part"], ["content_block", "old_block"]])
       for (const [name, from] of references(parent))
-        if (rows(db, `SELECT 1 FROM main."${name}" WHERE "${from}" IN (SELECT id FROM ${deleted}) LIMIT 1`).length)
+        if (rows(db, `SELECT 1 FROM main."${name}" WHERE ${name === "mark_scheme" && from === "authored_revision_id" ? authoredOnly(db) : ""}"${from}" IN (SELECT id FROM ${deleted}) LIMIT 1`).length)
           throw new Error(`Removing old revisions would leave ${name}.${from} pointing at deleted rows.`);
     db.run("DELETE FROM file_content WHERE file_id IN (SELECT id FROM old_file)");
     if (db.getRowsModified()) figuresRemoved.add(db);
