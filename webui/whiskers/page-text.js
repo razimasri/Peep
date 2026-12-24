@@ -58,8 +58,8 @@ export function pageText(evidence, registry) {
           complete
             ? glyphs.filter(
                 (g) =>
-                  g.origin[0] >= fragment.bbox[0] - 0.1 &&
-                  g.origin[0] <= fragment.bbox[2] + 0.1,
+                  (g.bbox ? (g.bbox[0] + g.bbox[2]) / 2 : g.origin[0]) >= fragment.bbox[0] - 0.1 &&
+                  (g.bbox ? (g.bbox[0] + g.bbox[2]) / 2 : g.origin[0]) <= fragment.bbox[2] + 0.1,
               )
             : [],
         );

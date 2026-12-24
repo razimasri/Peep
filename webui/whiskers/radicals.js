@@ -290,6 +290,57 @@ function nestSigns(raw) {
   }
 }
 
+// A printed radical sign whose font draws no overbar (an in-house maths
+// font's surd, its origin at its top) has the bar drawn as a thin rule
+// running on from the top of the sign. The characters under the rule, on
+// one baseline with their scripts, are its radicand: marked `radical`, the
+// sign told where the bar ends (`extent`), as for a drawn sign. A radicand
+// on two rows (a fraction) is left to the display rules.
+function printedSigns(evidence) {
+  const raw = evidence.pageText.raw, all = Object.values(raw).flat();
+  const thin = evidence.paths.filter((path) => path.paint !== "endPath" && path.bbox && path.bbox[3] - path.bbox[1] < 1 && path.bbox[2] - path.bbox[0] >= 2);
+  if (!thin.length) return;
+  for (const sign of all) {
+    if (sign.c !== "√" || sign.font === "drawn outline" || sign.extent != null || !sign.bbox) continue;
+    const em = sign.size;
+    const bar = thin.filter(({ bbox: [x0, y0, x1] }) => Math.abs(x0 - sign.bbox[2]) < 0.2 * em && x1 > sign.bbox[2] + 0.2 * em &&
+      (Math.abs(y0 - sign.bbox[1]) < 0.25 * em || Math.abs(y0 - sign.origin[1]) < 0.1 * em))
+      .sort((p, q) => q.bbox[2] - p.bbox[2])[0];
+    if (!bar) continue;
+    const [x0, y, x1] = bar.bbox;
+    const under = all.filter((char) => {
+      const middle = (char.bbox[0] + char.bbox[2]) / 2;
+      return char !== sign && char.c.trim() && middle > x0 - 0.5 && middle < x1 + 0.5 && char.origin[1] > y + 0.3 * char.size &&
+        char.origin[1] < y + 1.3 * em && char.size <= 1.25 * em;
+    });
+    const full = under.filter((char) => char.size >= 0.8 * em);
+    if (!full.length || full.some((char) => Math.abs(char.origin[1] - full[0].origin[1]) > 0.25 * em)) continue;
+    // (Scripts stand on the row's glyphs: within 0.9 em of its baseline.)
+    const radicand = under.filter((char) => Math.abs(char.origin[1] - full[0].origin[1]) <= 0.9 * em);
+    for (const char of radicand) char.radical = true;
+    sign.extent = x1;
+    // The sign stands on its radicand's baseline, as a drawn one does (a
+    // sign alone on its line is then a run of the radicand's row).
+    // Its line then joins the line that opens with the radicand ("√" and
+    // "3, find the speed …"), the joined line keeping that line's height.
+    const baseline = full[0].origin[1], id = Object.keys(raw).find((key) => raw[key].includes(sign)), line = evidence.pageText.lines[id];
+    if (!line || !raw[id].every((char) => char === sign || !char.c.trim())) continue;
+    for (const span of line.spans) if (Math.abs(span.origin[1] - sign.origin[1]) < 0.01) span.origin = [span.origin[0], baseline];
+    sign.origin = [sign.origin[0], baseline];
+    const first = radicand.reduce((p, q) => (q.bbox[0] < p.bbox[0] ? q : p)),
+      key = Object.keys(raw).find((other) => raw[other].find((char) => char.c.trim()) === first), host = evidence.pageText.lines[key];
+    if (!host || key === id) continue;
+    const ordered = glyphOrder([[line, raw[id]], [host, raw[key]]]);
+    if (!ordered) continue;
+    host.spans = ordered.spans;
+    host.text = host.spans.map((span) => span.text).join("").trim();
+    host.bbox = [Math.min(host.bbox[0], sign.bbox[0]), host.bbox[1], host.bbox[2], host.bbox[3]];
+    raw[key] = ordered.chars;
+    delete evidence.pageText.lines[id];
+    delete raw[id];
+  }
+}
+
 export function readRadicals(evidence) {
   const raw = evidence.pageText?.raw;
   if (!raw) return;
@@ -332,6 +383,7 @@ export function readRadicals(evidence) {
     placeSign(evidence, found[0], found[1], left, top, foot, end);
   }
   nestSigns(raw);
+  printedSigns(evidence);
   if (!read.size) return;
   // Drop read strokes; a path keeps any strokes that were not read.
   const byPath = new Map();

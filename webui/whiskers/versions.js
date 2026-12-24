@@ -221,6 +221,12 @@ export const components = Object.freeze({
   // page_text 32 (mupdf-evidence.js endLine; 31 is main's): the padding
   // after an element's script l is measured along the line, so a word gap on
   // a turned page stays (landscape mark schemes read "C–Clbond").
+  // page_text 32 (radicals.js printedSigns; 31 is main's, mupdf-evidence.js, page-text.js
+  // splitOffsetDigits): a printed root sign with a drawn rule marks its
+  // radicand, stands on the radicand's baseline and, alone on its line at
+  // the start of a row, joins the radicand's line; a glyph of a line split
+  // at offset digits goes to one piece, by its middle (the c of √c − 1 was
+  // in two).
   page_text: { version: 32, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the

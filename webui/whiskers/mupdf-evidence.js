@@ -828,9 +828,11 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
           raw.set(
             fragment,
             chars.filter(
+              // (By its middle: a glyph that starts where the fragment
+              // before it ends belongs to its own fragment only.)
               (char) =>
-                char.origin[0] >= fragment.bbox[0] - 0.1 &&
-                char.origin[0] <= fragment.bbox[2] + 0.1,
+                (char.bbox[0] + char.bbox[2]) / 2 >= fragment.bbox[0] - 0.1 &&
+                (char.bbox[0] + char.bbox[2]) / 2 <= fragment.bbox[2] + 0.1,
             ),
           );
         }
