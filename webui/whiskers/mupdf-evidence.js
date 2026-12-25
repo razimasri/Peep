@@ -1336,6 +1336,12 @@ export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
           glyphAssignments,
           symbols,
         );
+        // Tables are read from the drawn glyphs: an unread symbol goes with its own.
+        for (const run of evidence.textRuns)
+          for (const glyph of run.glyphs) {
+            const identity = identities.get(run.font + ":" + glyph.gid);
+            if (identity?.rule === "unread-symbol") glyph.unread = identity.text;
+          }
         textEvidence(list, evidence, registry, identities, italic);
         await readDrawnGlyphs(evidence);
         readUnderlines(evidence);

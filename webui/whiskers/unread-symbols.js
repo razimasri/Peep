@@ -18,22 +18,22 @@ export const codedMathsFont = (name) => /^MM[A-Z]|^MMa[A-Z]/.test(name) || merge
 /** Whether a merged font's program holds maths symbols: a reviewed outline read as one. */
 export const holdsMaths = (readings) => readings.some((text) => /[\p{Sm}\p{Script=Greek}]/u.test(text));
 /**
- * Glyphs of a merged font that its page shows to be text: figures (a clock's,
- * a handwritten answer's) and letters inside a word. runs: [[{ gid, text }]].
+ * Glyphs of a merged font that its page shows to be text: letters inside a
+ * word, figures of a longer number. runs: [[{ gid, text }]].
  */
 export function plainlyText(runs) {
   const found = new Set();
-  for (const glyphs of runs) {
-    let word = [];
-    for (const glyph of [...glyphs, {}]) {
-      if (/^\d$/.test(glyph.text ?? "")) found.add(glyph.gid);
-      if (/^\p{L}+$/u.test(glyph.text ?? "")) word.push(glyph.gid);
-      else {
-        if (word.length > 2) for (const gid of word) found.add(gid);
-        word = [];
+  for (const glyphs of runs)
+    for (const [kind, least] of [[/^\p{L}+$/u, 3], [/^\d$/, 2]]) {
+      let together = [];
+      for (const glyph of [...glyphs, {}]) {
+        if (kind.test(glyph.text ?? "")) together.push(glyph.gid);
+        else {
+          if (together.length >= least) for (const gid of together) found.add(gid);
+          together = [];
+        }
       }
     }
-  }
   return found;
 }
 // What else a merged font's code may rightly draw: the letter's small capital,

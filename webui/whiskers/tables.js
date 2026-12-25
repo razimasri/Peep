@@ -337,7 +337,7 @@ export function tableInputs(evidence) {
   const laid = new Map(raw.filter(char => char.origin && char.bbox).map(char => [at(char.c, char.origin), char.bbox]));
   for (const run of evidence.textRuns) {
     for (const glyph of run.glyphs) {
-      const { text } = glyph;
+      const text = glyph.unread ?? glyph.text;
       const key = !glyph.bbox && text && glyph.origin ? at(text, glyph.origin) : null;
       const box = glyph.bbox ?? (key ? laid.get(key) : null);
       if (key) laid.delete(key);

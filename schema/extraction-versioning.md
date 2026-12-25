@@ -87,7 +87,7 @@ unlike its code's character in all nine built-in faces
 (`webui/whiskers/unread-symbols.js`). `AllAndNone` also merges handwriting,
 small capitals, music and Arabic figures, which are unlike those faces and
 still correctly coded, so there it must also: have a reviewed maths symbol in
-its program, not be a figure, not stand inside a word, and not be the small
+its program, not stand inside a word or a longer number, and not be the small
 capital or mirrored bracket of its code. Anything else keeps its code's
 character, as before.
 
