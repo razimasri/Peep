@@ -234,6 +234,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       syllabusEditions: () => view("syllabusEditions", {}),
       syllabusEdition: (request) => view("syllabusEdition", request),
       syllabusList: () => view("syllabusList", {}),
+      savedReadings: (digests) => view("savedReadings", { digests }),
       contentFacts: (revisions) => view("contentFacts", { revisions }),
       humanReadings: (revisions) => view("humanReadings", { revisions }),
       correction: (ids) => view("correction", { ids }),
@@ -281,8 +282,12 @@ export async function findOriginal(bank, source) {
   return bank.matches.get(source.sha256);
 }
 
+// A listed file. Hosted lists files without downloading them; their bytes are read when checked.
+export const openEntry = (entry) => entry.lazyFile ? entry.lazyFile() : entry.getFile();
+
 // onSkip: called when an entry vanished mid-walk, so the listing is incomplete.
-// known: paths already discovered, skipped before they are opened.
+// known: paths already discovered, skipped before they are opened. It is asked
+// about every file, with its entry.
 // first: intake's order. Names matching it come before the rest, such as small
 // files a workspace needs, and each part runs newest exam first. That lists every
 // folder before the first file, by name only. Without it, files come as found.
@@ -309,7 +314,7 @@ export async function* importEntries(bank, onSkip = () => {}, known = () => fals
         const path = prefix + entry.name;
         if (isCovered(path)) continue;
         if (entry.kind === "directory") { yield* walk(entry, path + "/"); continue; }
-        if (!known(path)) yield { path, entry };
+        if (!known(path, entry)) yield { path, entry };
       }
     } catch (error) {
       if (!gone(error)) throw error;
@@ -327,8 +332,7 @@ export async function* importEntries(bank, onSkip = () => {}, known = () => fals
     for await (const { path, entry } of found) {
       if (stopped()) return;
       let file;
-      // Hosted lists files without downloading them; their bytes are read when checked.
-      try { file = entry.lazyFile ? await entry.lazyFile() : await entry.getFile(); }
+      try { file = await openEntry(entry); }
       catch (error) { if (gone(error)) { onSkip(); continue; } throw error; }
       yield { path, file };
     }
@@ -344,7 +348,10 @@ export async function* importEntries(bank, onSkip = () => {}, known = () => fals
       try { child = await handle.getDirectoryHandle(last); }
       catch (error) { if (error.name !== "TypeMismatchError" && error.name !== "NotFoundError") throw error; }
       if (child) yield* files(child, prefix + "/");
-      else if (!known(prefix)) yield { path: prefix, file: await (await handle.getFileHandle(last)).getFile() };
+      else {
+        const entry = await handle.getFileHandle(last);
+        if (!known(prefix, entry)) yield { path: prefix, file: await entry.getFile() };
+      }
     } catch (error) {
       if (!gone(error) && error.name !== "TypeMismatchError") throw error;
     }

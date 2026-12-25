@@ -2388,7 +2388,7 @@ const intake = installImport({ existing, openActivity: setActivity, showPaper, s
     if (refreshed && !$("sources").hidden) renderSources(true);
     return refreshed;
   },
-  maintenanceActive: () => whiskers.isBusy() });
+  maintenanceActive: () => whiskers.isBusy(), readingSaved: () => syllabusView.reload() });
 const sourceDiscovery = createSourceDiscovery({ getBank: () => saved, staged: () => intake.watch() });
 $("developer-mode").checked = developerMode;
 $("developer-routing").hidden = !developerMode;

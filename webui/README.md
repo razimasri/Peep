@@ -473,6 +473,17 @@ Recognising another kind does not automatically enable publication. See
 Associated PDFs appear next to the question when the library has a matching
 paper or series link.
 
+A file named `….peep-reading.json` anywhere under `import/` is a syllabus reading
+(see **Add a syllabus…** below) and is saved without the dialog
+(`syllabus-intake.js`). Keep the PDFs it was made from in `import/` too: they are found
+by name and checked by SHA-256. It is saved under the suggested edition, and its record
+says that no person checked it. Papers come first: readings are saved one after another
+once the folder has no paper left, or one a minute during a long import. Update notices
+follow the syllabuses, and one whose syllabus is not saved yet waits without a failure.
+The files stay where they are; Peep knows a saved one by its digest. A reading that
+cannot be saved is under **Needs attention** with the reason, and is tried again only
+when it, its PDFs or Peep's code change, or with **Try again**.
+
 ## Save, reconnect and move
 
 After **Saved to library**, the complete folder can be reopened by Peep.

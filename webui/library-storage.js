@@ -342,7 +342,7 @@ async function savedChanges(dbHandle, { size, ranges }) {
 // prepared, and reads of the old file then fail. Prepare again from the new
 // file. A busy library (LibraryBusy) saved nothing either. Once committed, or
 // when the outcome is unknown, the save is never repeated.
-const changedUnderneath = error => ["LibraryChanged", "NotReadableError"].includes(error?.name)
+export const changedUnderneath = error => ["LibraryChanged", "NotReadableError"].includes(error?.name)
   || /SQLITE_IOERR|library (file )?changed/i.test(error?.message ?? "");
 // A person's action goes before background work, and the newest of them first:
 // saves waiting in this tab are taken last in, first out. After one save has
@@ -725,18 +725,19 @@ export async function publishSchemeExtraction(bank, source, file, slot) {
   });
 }
 
-// Save a syllabus reading the person has reviewed (syllabus-dialog.js).
+// Save a syllabus reading: one the person has reviewed (syllabus-dialog.js), or
+// one from the import folder, whose reviewer says so (syllabus-intake.js).
 // verified: source key -> SHA-256 of the original PDF that was checked.
 // Imports and updates keep saving, so this waits its turn and prepares again
 // on the library as it then is.
-export async function publishSyllabusReading(bank, text, verified, identity, onRetry) {
+export async function publishSyllabusReading(bank, text, verified, identity, { reviewer = "library user", attempts = 20, onRetry } = {}) {
   const { dbHandle, dbDirectory } = bank;
   if (!dbHandle || !bank.handle) throw new Error("Open the library folder with write access to save a syllabus.");
   const payloadSha256 = await digest(new TextEncoder().encode(text));
   const changes = await personalSave(bank, async (baseline, schema) => {
     await checkSidecars(dbDirectory, dbHandle.name);
-    return bank.prepareSyllabus(baseline, schema, { text, payloadSha256, verified, identity, reviewer: "library user" });
-  }, { attempts: 20, onRetry });
+    return bank.prepareSyllabus(baseline, schema, { text, payloadSha256, verified, identity, reviewer });
+  }, { attempts, onRetry });
   return changes.summary;
 }
 

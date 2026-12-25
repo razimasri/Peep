@@ -205,6 +205,12 @@ Only the contract (schema, example, prompt, docs) exists.
   warnings and what will be saved. **Accept and save** is the review: the batch is
   stored `approved` with `reviewed_by = 'library user'`, and only then projected.
   Nothing is uploaded.
+- **From the folder:** a reading named `….peep-reading.json` anywhere
+  under a library's `import/`, with its PDFs anywhere under it too, is saved by the
+  import that runs there (`webui/syllabus-intake.js`): the same checks, the suggested
+  edition when it lacks nothing, and
+  `reviewed_by = 'imported from the folder, not checked by a person in the dialog'`.
+  Update notices come after the others and wait for the edition they are about.
 - **Write:** library worker operation `importSyllabus` → `projectSyllabus`, in
   one transaction with foreign keys on. It stores the whole response
   (`document_import_batch`, whose payload never changes), the source binding
