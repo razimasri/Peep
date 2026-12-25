@@ -121,6 +121,8 @@ function fractionPiece(line, glyphs = []) {
     while (ink[end]?.radical) end++;
     return [end - i - 1];
   });
+  // (An index standing before its sign, ⁶√x, is read by the row alone.)
+  if (ink.some((g) => g.rootIndex)) return ["", ""];
   let text = "", latex = "", sign = null, under = 0;
   for (const span of line.spans) {
     const value = (span.decoded_text ?? span.text).trim();

@@ -159,6 +159,7 @@
 }
 .native-optics .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .6); }
 .native-optics .dashed { stroke-dasharray: 4 3; }
+.native-optics .rule { fill: none; stroke: var(--paper-ink); stroke-width: .5px; }
 .native-optics .grid { fill: none; stroke: var(--paper-ink); stroke-width: .3px; stroke-opacity: .35; }
 .native-optics .tip { fill: var(--paper-ink); stroke: none; }
 

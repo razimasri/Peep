@@ -38,6 +38,30 @@ function tokens(text, [x0, y0, x1, y1]) {
 // Text that can stand in a displayed formula: "H", "CH₃", "C=".
 export const atomText = (value) => value.length <= 9 && Boolean(tokens(value, [0, 0, 1, 1])?.some(({ symbol }) => !SIGNS[symbol]));
 
+// An equation of displayed formulae (N₂H₄ + O=O → N≡N + 2H–O–H) is one figure,
+// though its signs stand between drawings too far apart to be found as one. A
+// drawing's box grows sideways over what stands next to it on its row, formula
+// text and other drawings, when that holds a "+" or an arrow, letters and more
+// drawings. words: { box, text }; drawings: { box, ... }. The row's box and what
+// was found, or null.
+export function equationRow(start, words, drawings) {
+  const formula = (text) => { const rest = text.replace(/\((?:s|l|g|aq)\)|[+→⟶⇌\d₀-₉\s]/g, ""); return text && (!rest || atomText(rest)); };
+  const items = [...words.filter(({ text }) => formula(text)), ...drawings], found = new Set();
+  let box = start;
+  for (let grown = true; grown; ) {
+    grown = false;
+    for (const item of items) {
+      const [, y] = centre(item.box);
+      if (found.has(item) || y < start[1] || y > start[3] || item.box[0] > box[2] + 20 || item.box[2] < box[0] - 20) continue;
+      found.add(item);
+      box = [Math.min(box[0], item.box[0]), Math.min(box[1], item.box[1]), Math.max(box[2], item.box[2]), Math.max(box[3], item.box[3])];
+      grown = true;
+    }
+  }
+  const beyond = [...found].filter((item) => item.box[0] >= start[2] || item.box[2] <= start[0]), said = beyond.map(({ text }) => text ?? "").join(" ");
+  return /[+→⟶⇌]/.test(said) && /[A-Z]/.test(said) && beyond.some(({ text }) => text === undefined) ? { box, found: [...found] } : null;
+}
+
 // The signs of a chemical equation, and the parts of a label that holds some
 // ("O=O → N", "+ 2", "N +"): signs, coefficients, formulae and atoms, each with
 // its share of the label's box; null when anything else is in it.

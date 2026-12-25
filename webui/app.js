@@ -7,12 +7,13 @@ import { measureSpace } from "./exam-space.js";
 import { renderScopePreview } from "./scope-preview.js";
 import { appendTextFlow } from "./text-flow.js?v=choice-columns";
 import { appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
-import { appendBlockRuns, groupCodeParagraphs } from "./question-typography.js";
+import { appendBlockRuns, groupCodeParagraphs, markSecondReadings } from "./question-typography.js";
+import { laySecondReadings, mathsFlags, secondLatex } from "./second-reading.js";
 import { hostedViewer, withHostedWriter, installHostedUpdate, serverFiles, serverMediaURL } from "./server-files.js";
 import { setPreviewFont } from "./preview-font.js";
 import { appendFigureRow } from "./figure-flow.js";
 import { compositionContext, planContent } from "./question-composition.js";
-import { installMathCopy, mathElement, setMathFont } from "./math.js";
+import { installMathCopy, mathElement, mathML, setMathFont } from "./math.js";
 import { textWithSymbols } from "./unread-symbol.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 import { singleRegion } from "./spatial.js";
@@ -1619,20 +1620,32 @@ function checkWording(checks, revision, unchecked = "Looks right in Native ✓")
 // Maths to check: formulas of the shown reading that Peep's second reading,
 // from the page picture, read differently (the run diagnostic written by
 // whiskers/second-opinion.js). A quiet marker in the meta line opens the list;
-// a check that the question reads right (question_check) clears it.
+// a check that the question reads right (question_check) clears it. Where Peep
+// had left a formula in pieces the question shows the second reading
+// (layOver, second-reading.js), unless the person chose the pieces there.
 function mathsToCheck(revision) {
   const { question, detail } = questionDetail ?? {};
-  if (!Number.isInteger(revision) || question?.key !== selected || !detail?.run?.diagnostics_json) return [];
-  try {
-    const opinion = JSON.parse(detail.run.diagnostics_json).find(entry => entry?.second_opinion)?.second_opinion;
-    // Slight differences are stored for the record but are not something to check.
-    return (opinion?.questions?.find(entry => entry.question === savedQuestionId(question) && entry.revision === revision)?.flags ?? [])
-      .filter(flag => flag.status !== "slight");
-  } catch { return []; }
+  return question?.key === selected ? mathsFlags(detail?.run, savedQuestionId(question), revision) : [];
+}
+// The second readings laid over a question's reading, and the LaTeX of each by
+// flag: able could be shown, laid are. A reading that does not typeset is neither.
+async function layOver(detail, question, revision, hints) {
+  const flags = [];
+  for (const flag of mathsFlags(detail.run, savedQuestionId(question), revision))
+    if (flag.pieces && await mathML(secondLatex(flag)).then(() => true, () => false)) flags.push(flag);
+  if (!flags.length) return detail;
+  // What a person corrected or noted on a block stands on Peep's own text.
+  const held = new Set((hints ?? []).map(hint => hint.block));
+  const able = laySecondReadings(detail.parts, flags, held).laid;
+  const { parts, laid } = laySecondReadings(detail.parts, flags.filter(flag => able.has(flag) && flag.choice !== "pieces"), held);
+  // Flags are read again from the run each time: known by what they cover.
+  const known = readings => new Map([...readings].map(([flag, latex]) => [JSON.stringify(flag.pieces), latex]));
+  return { ...detail, parts, second: { able: known(able), laid: known(laid) } };
 }
 function showMathsFlags(revision, checked) {
   const meta = $("question-meta");
   meta.querySelector(".question-maths")?.remove();
+  markSecondReadings($("question-content"), checked);
   const flags = checked ? [] : mathsToCheck(revision);
   if (!flags.length) return;
   const mark = element("span", meta.textContent ? " · " : "", "question-maths");
@@ -1653,16 +1666,13 @@ function openMathsFlags(flags, revision) {
     try { return mathElement(latex, { display, symbols }); }
     catch { return element("code", latex); }
   };
-  // The second reader writes some text commands that the typesetter lacks.
-  const spelled = (latex) => latex.replace(/\\(sl|lefteqn|ensuremath)(?![a-zA-Z])/g, "").replace(/\\fbox(?![a-zA-Z])/g, "\\boxed")
-    .replace(/\\underbar(?![a-zA-Z])/g, "\\underline").replace(/\\pounds(?![a-zA-Z])/g, "£").replace(/\\slash(?![a-zA-Z])/g, "/");
   // Where each flagged block stands: its part's full name (c/i, not i) and the block.
   const places = new Map();
   const place = (parts) => parts.forEach((part) => {
     const path = part.path ? partPathName(part.path) : "", name = path && !path.startsWith("Part ") ? `Part ${path}` : path;
-    for (const block of part.blocks) places.set(block.id, { name, block });
-    for (const choice of part.choices) for (const block of choice.blocks)
-      places.set(block.id, { name: `${name ? `${name} · ` : ""}choice ${choice.label}`, block });
+    for (const block of part.blocks) for (const id of [block.id, ...block.covers ?? []]) places.set(id, { name, block });
+    for (const choice of part.choices) for (const block of choice.blocks) for (const id of [block.id, ...block.covers ?? []])
+      places.set(id, { name: `${name ? `${name} · ` : ""}choice ${choice.label}`, block });
     place(part.parts);
   });
   place(questionDetail?.detail?.parts ?? []);
@@ -1682,6 +1692,43 @@ function openMathsFlags(flags, revision) {
       .map((piece, index) => index % 2 ? mathElement(piece) : piece));
     return shown;
   };
+  // Which of the two a formula left in pieces shows in the question.
+  const readingChoice = (flag) => {
+    if (!flag.pieces) return null;
+    const { able, laid } = questionDetail?.detail?.second ?? {}, cover = JSON.stringify(flag.pieces);
+    const line = element("div", "", "maths-choice"), shown = laid?.has(cover);
+    line.append(element("span", shown ? "The question now shows the second reading." : able?.has(cover) ? "The question now shows Peep’s pieces."
+      : "The question shows Peep’s pieces: the second reading does not match them closely enough to stand in for them."));
+    if (!able?.has(cover) || !bank?.dbHandle) return line;
+    const tabs = element("div", "", "tabs");
+    tabs.setAttribute("role", "group");
+    tabs.setAttribute("aria-label", "Show in the question");
+    tabs.append(...[["second", "Second reading"], ["pieces", "Peep’s pieces"]].map(([choice, name]) => {
+      const control = button(name, () => void choose(flag, choice, control));
+      control.setAttribute("aria-pressed", String(shown === (choice === "second")));
+      return control;
+    }));
+    line.append(tabs);
+    return line;
+  };
+  async function choose(flag, choice, control) {
+    if (control.getAttribute("aria-pressed") === "true") return;
+    const at = [...list.children].indexOf(control.closest("article"));
+    for (const each of list.querySelectorAll(".maths-choice button")) each.disabled = true;
+    $("maths-status").textContent = "Saving…";
+    try {
+      const { publishReadingChoice } = await import("./library-storage.js");
+      await publishReadingChoice(bank, { question: savedQuestionId(question), revision, flag: { page: flag.page, box: flag.box }, choice });
+      if (bank !== saved || questionDetail?.question.key !== question.key) return;
+      await preview(question);
+      if (bank !== saved || questionDetail?.question.key !== question.key || !$("maths-dialog").open) return;
+      openMathsFlags(mathsToCheck(revision), revision);
+      list.children[at]?.querySelector('.maths-choice [aria-pressed="true"]')?.focus();
+    } catch (error) {
+      $("maths-status").textContent = "Could not save the choice. " + error.message;
+      for (const each of list.querySelectorAll(".maths-choice button")) each.disabled = false;
+    }
+  }
   list.replaceChildren(...flags.map(flag => {
     const row = element("article");
     const printed = element("span", source?.path ? "Loading…" : "The original isn’t included in this library.", "muted");
@@ -1690,7 +1737,10 @@ function openMathsFlags(flags, revision) {
       : flag.status === "minor" ? "the readings differ slightly" : "the readings differ"}`, "muted"),
     cell("Printed", printed),
     cell(flag.kind === "lead" ? "Peep’s reading (the pieces)" : "Peep’s reading", flag.runs || flag.kind === "text" ? plainText(flag) : flag.kind === "span" ? formula(flag.whiskers) : element("span", flag.whiskers)),
-    cell("Second reading (may be wrong)", formula(spelled(flag.vision))));
+    // As the question shows it, or would.
+    cell("Second reading (may be wrong)", formula(questionDetail?.detail?.second?.able.get(JSON.stringify(flag.pieces)) ?? secondLatex(flag))));
+    const choice = readingChoice(flag);
+    if (choice) row.append(choice);
     // The stored box ends at the ink: a little paper round it keeps the picture's frame off the formula.
     if (source?.path) import("./page-picture.js")
       .then(({ regionPicture }) => regionPicture(source.sha256, () => bank.files.repositoryFile(source.path), flag.page - 1,
@@ -1717,7 +1767,7 @@ function openMathsFlags(flags, revision) {
     } catch (error) { $("maths-status").textContent = "Could not save the check. " + error.message; }
     finally { control.disabled = false; }
   };
-  $("maths-dialog").showModal();
+  if (!$("maths-dialog").open) $("maths-dialog").showModal();
 }
 function showChecks(checks, revision) {
   const control = $("question-check"), meta = $("question-meta");
@@ -1799,7 +1849,9 @@ $("question-copy-html").addEventListener("click", async () => {
   if (!questionDetail?.detail?.parts?.length) return;
   try {
     const copy = source.cloneNode(true);
-    const overlays = [...copy.querySelectorAll(".math-source")];
+    const overlays = [...copy.querySelectorAll(".math-source, .second-reading-note")];
+    // Copies carry no note that a second reading is unchecked, as print and files do not.
+    copy.querySelectorAll(".second-reading").forEach(mark => mark.removeAttribute("title"));
     inlineComputedStyles(source, copy);
     // The transparent LaTeX over each formula serves selection only.
     overlays.forEach(overlay => overlay.remove());
@@ -2098,6 +2150,10 @@ async function renderPreview(question) {
 // shown; ones made on an older extraction wait for a fresh judgement. An LLM's
 // reading is never marked. `versions` is given by the question view only.
 async function readReading(bank, question, chosen, versions = []) {
+  const { detail, hints } = await readDetail(bank, question, chosen, versions);
+  return { detail: await layOver(detail, question, chosen?.revision ?? question.revision, hints), hints };
+}
+async function readDetail(bank, question, chosen, versions) {
   const detail = spatialQuestion(await bank.readQuestion(chosen?.revision ?? question.revision));
   if (chosen?.kind === "peep") {
     const human = versions.find(version => version.kind === "human" && version.revision === chosen.revision);
@@ -2157,6 +2213,10 @@ async function renderExamItem(item, target, scheme, signal, number) {
   renumber();
   groupCodeParagraphs(content);
   setPreviewFont(content, previewFontSelection);
+  if (detail.second?.laid.size) {
+    const checks = await bank.questionChecks(savedQuestionId(question)).catch(() => []);
+    markSecondReadings(content, checks.some(check => check.revision === (chosen?.revision ?? question.revision)));
+  }
 }
 
 function appendAnswers(detail, panel) {

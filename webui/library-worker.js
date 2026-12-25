@@ -4,6 +4,7 @@ import { fileSource, openSqlite } from "./sqlite.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestion, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { changedDocuments, listingMark, readListing, saveListing, trackListing } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan } from "./whiskers/maintenance.js";
+import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables, syncIndexes, upkeepSchema } from "./whiskers/private-append.js";
 import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
@@ -382,6 +383,13 @@ const operations = {
   opinionSave: ({ file, entries }) => edit(file, (db, listing) => {
     db.run("BEGIN IMMEDIATE");
     recordOpinions(db, entries);
+    db.run("COMMIT");
+    listing.keep();
+  }),
+  // A person's choice between Peep's pieces and the second reading of a formula.
+  chooseReading: ({ file, choice }) => edit(file, (db, listing) => {
+    db.run("BEGIN IMMEDIATE");
+    chooseReading(db, choice);
     db.run("COMMIT");
     listing.keep();
   }),

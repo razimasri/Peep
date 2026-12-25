@@ -60,6 +60,7 @@ export function opticsSvg(object, box) {
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-optics" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-optics")}${[
       ...graph(layout.grid),
+      ...(layout.rules ?? []).map(l => polyline("rule", l)),
       ...(layout.hatch ?? []).map(l => polyline("fine", l)),
       ...elements.flatMap(({ key }) => back(layout.elements[key], layout.backs?.[key])),
       ...elements.map(({ key }) => polyline("surface", layout.elements[key])),

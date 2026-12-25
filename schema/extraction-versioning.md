@@ -204,7 +204,8 @@ extraction pipeline, no component depends on it, and a change to it never makes
 a paper due for re-extraction. It reads the printed picture of each risky
 formula with a formula model (`webui/whiskers/formula-reader.js`) and compares
 that reading with what Whiskers extracted (`webui/whiskers/second-opinion.js`,
-`latex-compare.js`). It never changes extracted content.
+`latex-compare.js`). It never changes extracted content; where Whiskers left a
+formula in pieces, the question shows the second reading over them ([below](#second-readings-shown-in-the-question)).
 
 One check is one printed formula, whatever Whiskers made of it
 (`webui/whiskers/formula-regions.js`). The page's characters and its patches of
@@ -228,7 +229,8 @@ run; a paper is read again only when one of those changes, and a failed reading
 is stored under the same signature so it is not repeated. Each flag carries the
 block (the first, when the formula lies in several), page, box, Whiskers' text,
 the model's reading, their similarity, where Whiskers wrote more than one formula
-there its text as `runs` (`{ text }` or `{ latex }`; absent before version 4), with the shapes of unread symbols as `symbols`, and a
+there its text as `runs` (`{ text }` or `{ latex }`; absent before version 4), with the shapes of unread symbols as `symbols`, for a
+formula left in pieces what it covers as `pieces` (from version 5), and a
 status: `disagree`; `lead` for loose fragments the model reads as one formula;
 `minor` for a small difference where Whiskers' text is visibly unfinished or the
 picture has something inside the formula that the text lacks (a lost exponent,
@@ -246,6 +248,13 @@ be a piece of it. One holding an unread symbol (U+FFFD) is always read, however
 short, and any other reading of it is `minor` at least. Table
 cells are not read: they have no boxes of their own to crop.
 
+`pieces` lists `{ block, start, end }` in code points of the block's stored
+text (`content_block.plain_text`), in reading order: every stretch that belongs to
+the formula, its stop included, and the whole block where the block says
+nothing else. Signs whose glyphs the page calls by other names (∫, ×, a tall
+bracket) count too: a block of them inside the formula, or the one a line of the
+sentence begins or ends with where the formula has a glyph no block accounts for.
+
 Some things are not put to the reader because it reads them wrongly too often
 to tell anything: money amounts, percentages and nuclides with stacked
 numbers. The picture the reader sees is the formula's own ink: other lines'
@@ -255,6 +264,48 @@ under a sum, a column vector as a binomial or aligned rows, one row as an array,
 a vector arrow read as a bar, Σ for a sum sign), and font, spacing and layout
 commands. Those are also taken out of the reading that is stored, with any
 sentence word at its ends, so that it can be typeset.
+
+### Second readings shown in the question
+
+`webui/second-reading.js` lays the stored readings over the parts a question is
+read into, for display only: `readReading` in `webui/app.js` is the one place
+that calls it, so the question, the exam preview, print and the exported files
+agree. The pieces go and the reading stands once: in the sentence when a piece
+is part of one, otherwise as a displayed formula where its longest piece was.
+Only flags of kind `lead` are laid over, and only when
+
+- they carry `pieces`, each is found in the shown revision, and together they
+  spell the text the check compared (`whiskers`);
+- nothing else of the question stands inside the formula's box (a fraction bar
+  that was extracted as a picture goes with the pieces);
+- the reading typesets;
+- its symbols are those of the pieces, each as often, and so are its decimal
+  points. What pieces lose (an integral, a sum, a root, a bracket, a bar, ×, ∞)
+  may be extra, and an unread symbol is one of those; but none that the pieces
+  have may be missing, brackets of each kind, nor one half of a pair of brackets
+  whose other half they have. Anything else extra (a stroke, a prime, an arrow,
+  rows that no bracket holds together) is the reader's slip;
+- the fractions, roots and matrices the pieces have stand in it, longer only by
+  what other pieces hold. A root sign left as a plain character with more after
+  it than one number, letter or bracket settles nothing: only the bar in the
+  print says how far it reaches;
+- the pieces are no figure's labels, or all are labels of one figure that no
+  other native reading uses, and the reading makes a formula of them (a
+  fraction, a script or a root they lack). A reading that only sets them in a
+  row, apart from each other, is not shown, in a figure or out of one;
+- no person has corrected or noted one of the pieces.
+
+The reader sees bold too often. Where the fonts of the pieces have names and
+none is bold, the reading is shown without it.
+
+Otherwise the pieces and the marker stay as they were. A person can choose
+between the two in the "Maths to check" list: the flag then has `choice`
+(`second` or `pieces`). `webui/whiskers/opinion-decisions.js` keeps what a person
+decided through background writes: a new check of the run keeps the choice for
+the same formula (the same place on the page); a question checked right goes on
+showing what it showed; and a new extraction that reads the same takes the
+decided flags with it (`state: "carried"`, until the new run is checked). One that
+reads differently starts afresh, as its check does.
 
 The model (about 120 MB) is not in the repository. The browser looks for it in
 `webui/vendor/models/pix2text-mfr-1.5/` (or the address in
