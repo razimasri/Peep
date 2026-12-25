@@ -7,6 +7,7 @@ import { rows, projectRecords } from "./records.js";
 import { versions } from "./versions.js";
 import { readQuestion } from "../browse-questions.js";
 import { textRuns } from "./text-styles.js";
+import { placeSymbols } from "./unread-symbols.js";
 
 // Reuse the bank reader for hierarchy, assets and regions. API v1 differs
 // from the UI view: choice IDs, prose soft breaks and label-only source spans.
@@ -48,10 +49,9 @@ function questionViews(database, records) {
         const spans = (formulas.get(block.id) ?? []).sort(
           (a, b) => a.start - b.start,
         );
-        block.runs = textRuns(
-          source.plain_text ?? "",
-          spans,
-          block.kind === "text",
+        block.runs = placeSymbols(
+          textRuns(source.plain_text ?? "", spans, block.kind === "text"),
+          JSON.parse(source.payload_json).symbols,
         );
         if (!block.spatial_runs) delete block.source_spans;
         if (block.table)

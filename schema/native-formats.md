@@ -888,7 +888,8 @@ is bold; Native draws exactly those cells bold and no others.
 `payload_json.cell_runs` (mcq_layout 27, written_layout 24), when present, is
 the first form of rich cells: a matrix aligned with `cells`, null where the
 plain cell text is enough, otherwise the cell as runs `[{"text":…},{"latex":…}]`
-(the `textRuns` shape a block's text and `content_math` spans make). A cell set
+(the `textRuns` shape a block's text and `content_math` spans make; a run with
+an [unread symbol](extraction-versioning.md#unread-symbols) also has `symbols`). A cell set
 in more than one size is read from its glyphs: a smaller glyph raised against
 its row's baseline is a superscript, lowered a subscript. Its `cells` string
 keeps digit and sign scripts as Unicode ("4.87 × 10²⁴", "C₂H₄", "⁷⁹Br",

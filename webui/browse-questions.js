@@ -1,6 +1,7 @@
 ﻿import { questionMarks, sharedMarks } from "./question-summary.js";
 import { assessmentType, paperKey, seriesKey } from "./ui.js";
 import { hasRightToLeft } from "./whiskers/bidi.js";
+import { placeSymbols } from "./whiskers/unread-symbols.js";
 
 function rows(database, sql, params = []) {
   return database.exec(sql, params)[0]?.values ?? [];
@@ -579,12 +580,12 @@ export function readQuestion(database, revision, debugDocument = null) {
     }
   }
   for (const [id, part, choice, kind, text, payload, path, media_type] of blockRows) {
-    const block = { id, kind, runs: textRuns(text ?? "", math.get(id) ?? []) };
+    const parsedPayload = JSON.parse(payload);
+    const block = { id, kind, runs: placeSymbols(textRuns(text ?? "", math.get(id) ?? []), parsedPayload.symbols) };
     // The printed characters and the spans read as notation, for serialising
     // what is printed apart from how it is read (question-serialise.js).
     block.printed = text ?? "";
     if (math.has(id)) block.math_spans = math.get(id);
-    const parsedPayload = JSON.parse(payload);
     if (debugDocument != null && parsedPayload.choice_marker === true) block.choice_marker = true;
     if (debugDocument != null && Array.isArray(parsedPayload.math_sources)) block.math_sources = parsedPayload.math_sources;
     const typography = parsedPayload.typography;
@@ -666,10 +667,11 @@ export function readQuestion(database, revision, debugDocument = null) {
   }
 
   question.answers = rows(database, `
-    SELECT DISTINCT p.part_path, m.answer_text, m.guidance_text, m.maximum_marks, l.review_state
+    SELECT DISTINCT p.part_path, m.answer_text, m.guidance_text, m.maximum_marks, l.review_state, json_extract(m.rules_json, '$.symbols')
     FROM part_mark_entry l JOIN question_part p ON p.id = l.part_id JOIN mark_entry m ON m.id = l.entry_id
     WHERE p.revision_id = ? AND l.review_state IN ('approved', 'proposed') ORDER BY p.part_path, m.position
-  `, [revision]).map(([part, text, guidance, marks, review]) => ({ part, text, guidance, marks, review }));
+  `, [revision]).map(([part, text, guidance, marks, review, symbols]) => ({ part, text, guidance, marks, review,
+    ...(symbols ? { symbols: JSON.parse(symbols) } : {}) }));
   question.page = rows(database, `
     SELECT sr.page_index + 1 FROM part_source ps JOIN source_region sr ON sr.id = ps.region_id
     JOIN question_part p ON p.id = ps.part_id JOIN document d ON d.id = sr.document_id

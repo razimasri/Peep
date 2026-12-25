@@ -84,7 +84,9 @@ question-paper blocks and table `cell_runs`, so the runs alone reproduce the
 cell. `null` only for an empty cell. The plain `answer` and `guidance` (and
 `answer_text`, `guidance_text`) are unchanged beside them. Saved points keep
 the runs in `mark_entry.rules_json` when a cell has them; older readings have
-none, which means not read, not plain.
+none, which means not read, not plain. A run holding a symbol Whiskers could
+not read (U+FFFD) carries its shape in `symbols`, see
+[unread symbols](extraction-versioning.md#unread-symbols).
 
 Since `scheme_notation` 3 a cell is first cut into bands of print
 (`scheme-blocks.js`). A band holding built maths (a fraction bar with print

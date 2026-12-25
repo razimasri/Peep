@@ -426,6 +426,8 @@ function schemePayload(capture) {
       ...entry.rules,
       maximum_origin: entry.maximum_origin ?? null,
       printed_total: entry.printed_total ?? null,
+      // Shapes of the unread symbols of the answer and guidance (unread-symbols.js).
+      ...(entry.symbols ? { symbols: entry.symbols } : {}),
       // Runs (scheme_notation) are kept only for the cells that have them.
       points: entry.points?.map(({ allocation_text, answer, guidance, alternative, answer_runs, guidance_runs, answer_figure, guidance_figure, answer_shared }) => ({
         allocation_text, answer, guidance, alternative,
