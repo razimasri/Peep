@@ -11054,3 +11054,59 @@ Only explicit human review approves a snapshot.
     and this scheme were run again.
 - **Open:** 0606 s21 Paper 23 Q3(a) keeps "Write" as a line of its own: it
   stands just over 0.8 em from the formula, the most a row is reached across.
+
+### Inline formulas whose small parts came loose (page_text 39, written_layout 92, written_notation 75, mcq_notation 46)
+
+- **Status:** fixed, awaiting review (branch `night-r10b`).
+- **Component:** page_text (page-text.js partedScripts, radicals.js
+  otherIndex); written_layout (written-display.js algebraAt, withScripts, the
+  exponent rule); written_notation (written-math.js caseFractions,
+  looseFragments, scriptLevels; inline-math.js joinNuclides, expressionSpans).
+- **Examples:** a fraction as a power: 0580 s22 Paper 12 Q13, Q16; 0580 s25
+  Paper 42 Q21(b); 9709 s23 Paper 43 Q5; 9709 s19 Paper 23 Q6(ii); 9231 s25
+  Paper 23 Q1, whose x was lost ("1/+2"). A power loose or on the wrong
+  letter: 0580 w21 Paper 21 Q22(c); 0580 s20 Paper 22 Q16; 0607 s24 Paper 23
+  Q7; 0607 m25 Paper 42 Q5 (7⁰ then ".3"). A root's index lost: 0580 s20 Paper
+  22 Q26 (⁶√x read √x). ⅓**a** − **b**: 0607 m25 Paper 42 Q4(a). Subscripts of
+  a line's name: 9709 w25 Paper 35 Q9. Axis labels: 9709 s21 Paper 11 Q4.
+- **Cause:** MuPDF gives two scripts of a row as one line ("4 3" over
+  a²b⁴c³), or leaves the first letter of a raised denominator on the
+  sentence's line; the case-fraction reader took only a letter as the base,
+  and refused a numerator that had gone to the part before; the bar of ½e was
+  not looked at, so ½ before e was an electron's two numbers; a decimal point
+  is no script digit; only the indices 3 and 4 have a sign of their own; an
+  axis label had to be digits alone; a subscript right over another line's
+  subscript was that line's ink.
+- **Rule:** see the versions.js comments for the four revisions. An index
+  stands before its sign as a raised character of its own, marked
+  `rootIndex`; where ink touches the sign it would read as that ink's power,
+  and the index stays loose.
+- **Now:** "$6789^{\frac{1}{3}}$"; "$(64u^{36})^{\frac{5}{6}}$";
+  "$a=kt^{\frac{1}{2}}$"; "$t_{n+1}= \frac{1}{2}\mathrm{e}^{\frac{1}{2}t_{n}}$";
+  "$\mathrm{e}^{(\frac{1}{x+2})}$"; "$3^{3x}\times (\frac{1}{9})^{4-3x}=3$";
+  "$(3\times 10^{-3})^{3}$"; "$V=a^{2}b^{4}c^{3}$"; "$\sqrt{25-7^{0.3}\times 1.5}$";
+  "$\sqrt[3]{y^{2}}=\sqrt[6]{x}$ and $y=\sqrt[n]{x}$"; "$\frac{1}{3}a-b$";
+  "$l_{1}$: r = …"; "$-\frac{1}{4}\pi$".
+- **Open:** the vectors of 0607 m25 Paper 42 Q4 are not bold: their merged
+  font names no weight. An index over a root that covers a fraction, other
+  than 3 or 4, stays loose.
+
+### Round of 2026-12-25 (branch `night-r10b`): runs for the entry above
+
+- **Checked:** the changed lines against main 848618b, the doubtful ones
+  against their rendered page. The last two edits only refuse more than the
+  code the large sets ran on, so after them the corpus, the case papers and
+  the papers that had changed were run again, not the whole of the sets.
+  - Corpus (77): seven papers change: 125^{⅔} (0580 s25 Paper 22), 3^{0.5}
+    (0606 s18 Paper 11), labels ½π, −³⁄₂π, ⅔π, ⁵⁄₂a (9709 s14 Paper 11, w19
+    Paper 33, w22 Paper 12; 9231 s19 Paper 21), and a loose "3 2" in two lines
+    (Chemistry HL Paper 1 M11 TZ2 Q31, in pieces before too). Golden: 627/627.
+  - Held-out (48): one changes, a cube root.
+  - The blind sample of round 10 (80): 13 change, 11 of them the cases.
+  - Dev (400): 31 change, none for the worse; 0606 w21 Paper 11 Q4 read
+    "3 = p^a q^b r^c" for a fraction with a cube root and (pq)⁻³.
+  - Mark schemes (53 of mathematics): the formulas of one change (P(X ≤ 4),
+    9231 w25 Paper 42); in the plain text of others a bracket now opens before
+    what it holds ("4(10 + 2√5)" for "4 10( + 2√5)").
+- **Still open:** 0607 w24 Paper 21 Q2 and 0580 s19 Paper 43 Q4 have the right
+  powers but no single formula; 9231 s25 Paper 14 Q2, dⁿ/dxⁿ, stays in pieces.

@@ -264,7 +264,12 @@ export const components = Object.freeze({
   // it closes is read after it (page-text.js: "π/4 + h, where"); an integral
   // sign printed in pieces (⌠ ⎮ ⌡ of reviewed outlines) is one ∫, as a
   // bracket's pieces are one bracket.
-  page_text: { version: 38, dependencies: ["glyphs"] },
+  // page_text 39 (page-text.js partedScripts, radicals.js otherIndex): scripts
+  // of two glyphs of a row read as one line ("4 3" of a²b⁴c³) are lines of
+  // their own, and so is the start of a raised fraction's part that ends a
+  // full-size line (the x of e^{1/(x + 2)}); a root's index other than 3 or 4
+  // stands before its sign (⁶√x, ⁿ√x).
+  page_text: { version: 39, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -833,6 +838,13 @@ export const components = Object.freeze({
   // sentence is parted from it; square brackets around an equation in words,
   // and a unit in brackets after a fraction's word; a matrix's entries take
   // their size from what is not a fraction's digits (½√2).
+  // written_layout 92 also (written-display.js, inline powers): a power on a tall bracket runs on
+  // over several pieces ((1/9)^{4 − 3x}); a small piece that is the script of
+  // the line below is no unread ink of the row; brackets opened at the end of
+  // a line of words are a formula; a fraction set against a letter that is
+  // bold or that an operator follows is its coefficient (⅓a − b); a bracketed
+  // fraction is the power of the letter that ends a sentence's line
+  // (e^{(1/(x + 2))}); a root's index printed before its sign.
   written_layout: { version: 92, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
@@ -1010,7 +1022,8 @@ export const components = Object.freeze({
   // which MCQ text shares.
   // mcq_notation 44: see written_notation 72 (scripts.js), shared.
   // mcq_notation 45: see written_notation 74 (scripts.js, quantities.js), shared.
-  mcq_notation: { version: 45, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 46: see written_notation 75 (inline-math.js), shared.
+  mcq_notation: { version: 46, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1307,7 +1320,15 @@ export const components = Object.freeze({
   // placed ("10⁻⁴ F" read "10⁻" and "4 F"). quantities.js: a number under a
   // root is no part of the unit after it (40√2 m s⁻¹); one capital to the
   // power −1 after a word is as printed ("Find A⁻¹"), not a unit.
-  written_notation: { version: 74, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 75 (written-math.js, inline-math.js): a case fraction is
+  // the power of a number, of a product's last letter or of a bracket, also
+  // when its numerator went to the part before (6789^{⅓}, kt^{½}); a decimal
+  // point inside a power (7^{0.3}); a subscript over the next line's subscript
+  // joins its letter (l₁ over l₂); two numbers with a bar between them are no
+  // nuclide's (½e); formulas already read stand under a drawn root; cube and
+  // other indexed roots are read in a run; an axis label may have a sign and a
+  // letter beside its fraction (−¼π).
+  written_notation: { version: 75, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
