@@ -13,7 +13,9 @@
 //   answer   { start, before, after, above, marks }   "tension = ........ N"
 //   box      { blocks }                               a ruled answer box
 // Runs: text { text, bold, italic, underline, sub, sup, mono }, break,
-//   math { latex, source, display, tree, text }, blank { width }, image.
+//   math { latex, source, display, tree, text }, blank { width },
+//   image { image, drop }: drop is how far below the baseline it ends (px),
+//   for a printed symbol Peep could not name or a formula holding one.
 import { mathML } from "./math.js";
 import { mathText, mathTree } from "./exam-math.js";
 
@@ -135,6 +137,13 @@ export async function readExam(cover, sections, settings) {
     return holder;
   }
 
+  // A drawing that stands on the line of its text.
+  function inlinePicture(svg, alt) {
+    const run = { kind: "image", drop: -parseFloat(getComputedStyle(svg).verticalAlign) || 0 };
+    work.push(async () => { run.image = await picture(svg); if (run.image) run.image.alt = alt; });
+    return run;
+  }
+
   function runsOf(root, base = {}) {
     const runs = [];
     let marks = null;
@@ -154,7 +163,11 @@ export async function readExam(cover, sections, settings) {
       if (node.matches(".part-marks")) { marks = node.textContent.trim(); return; }
       if (node.matches(skipped)) return;
       if (node.localName === "br") return void runs.push({ kind: "break" });
+      if (node.matches(".unread-symbol")) return void runs.push(inlinePicture(node.querySelector("svg"), node.getAttribute("aria-label")));
       if (node.matches(".math")) {
+        // A formula with such a symbol goes in as it is drawn.
+        const lines = node.querySelector(".unread-symbol") ? [...node.querySelectorAll("mjx-container > svg")] : [];
+        if (lines.length) return void runs.push(...lines.map(svg => inlinePicture(svg, node.dataset.latex)));
         const run = { kind: "math", latex: node.dataset.latex, display: "display" in node.dataset };
         maths.push(run);
         return void runs.push(run);

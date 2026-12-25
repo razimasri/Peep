@@ -3,6 +3,8 @@
 // serif text and Fira beside sans-serif text. MathJax computes every position
 // itself, so a formula draws the same in every browser. All files are served
 // from vendor/mathjax-4.1.3; nothing is fetched from elsewhere.
+import { drawSymbols, latexWithSymbols } from "./unread-symbol.js";
+
 const ROOT = new URL("./vendor/mathjax-4.1.3", import.meta.url).href;
 // x-heights (em) of the page text fonts: STIX Two Text and Peep Exam Sans.
 // Giving MathJax the surrounding ex makes 1em of maths equal 1em of text.
@@ -92,15 +94,23 @@ const pending = new Set(), outcomes = new WeakMap(), tickets = new WeakMap();
 // request for a span is applied.
 function typeset(span, family) {
   const latex = span.dataset.latex, display = span.hasAttribute("data-display"), ticket = {};
+  const symbols = span.dataset.symbols ? JSON.parse(span.dataset.symbols) : null;
   tickets.set(span, ticket);
   const ex = 16 * (X_HEIGHT[family] ?? X_HEIGHT.serif);
   const job = loadEngine()
     // The micro sign (U+00B5) has no upright glyph in the maths fonts, so a unit
     // prefix (\pu{5 µg} → \mathrm{µg}) drew slanted. Draw it as the Greek mu,
     // which \mathrm keeps upright; the stored LaTeX keeps the micro sign.
-    .then(({ retry, ...documents }) => retry(() => documents[family].convert(latex.replace(/\u00b5/g, "\u03bc"), { display, em: 16, ex })))
+    // Symbols Peep could not name are drawn as printed (unread-symbol.js),
+    // where the formula leaves room for them.
+    .then(({ retry, ...documents }) => {
+      const convert = text => retry(() => documents[family].convert(text.replace(/\u00b5/g, "\u03bc"), { display, em: 16, ex }));
+      const drawn = latexWithSymbols(latex, symbols);
+      return drawn ? convert(drawn).catch(() => convert(latexWithSymbols(latex, symbols, true))).catch(() => convert(latex)) : convert(latex);
+    })
     .then(node => {
       if (tickets.get(span) !== ticket) return true;
+      if (symbols) drawSymbols(node, symbols);
       overlaySource(node, latex, display);
       span.replaceChildren(node);
       span.classList.remove("math-unavailable");
@@ -157,11 +167,13 @@ export async function mathSettled() {
 }
 
 // LaTeX remains canonical. Typeset only explicit math runs; never scan prose.
-export function mathElement(latex, { display = false, sourceSpans = [] } = {}) {
+// symbols: the shapes of its U+FFFD characters, in order.
+export function mathElement(latex, { display = false, sourceSpans = [], symbols = null } = {}) {
   const span = document.createElement("span");
   span.className = "math";
   span.dataset.latex = latex;
   if (display) span.dataset.display = "";
+  if (symbols?.length) span.dataset.symbols = JSON.stringify(symbols);
   // Preserve source evidence per formula; a preview override can change it later.
   // The family most of its letters and digits are printed in: a paper may set
   // one letter, such as the l of Cl, in another font.

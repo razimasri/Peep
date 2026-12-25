@@ -1,6 +1,6 @@
 // An OpenDocument text of an exam (exam-flow.js), for LibreOffice Writer.
 import { escapeXml as x, plainMathML } from "./exam-math.js";
-import { asText, dots, imageSize } from "./exam-flow.js";
+import { asText, dots, imageSize, PT } from "./exam-flow.js";
 import { zipFiles } from "./zip-writer.js";
 
 const pt = points => `${Math.round(points * 100) / 100}pt`;
@@ -38,7 +38,7 @@ export function openDocument({ flow, page, text, font, easy, leading, title }) {
       const path = `Pictures/figure-${++images}.png`, [width, height] = imageSize(item);
       files[path] = item.image.png;
       parts.push([path, "image/png"]);
-      return `<draw:frame draw:name="Figure ${images}" draw:style-name="Picture" text:anchor-type="as-char" svg:width="${pt(width)}" svg:height="${pt(height)}"><draw:image xlink:href="${path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${item.image.alt ? `<svg:desc>${x(item.image.alt)}</svg:desc>` : ""}</draw:frame>`;
+      return `<draw:frame draw:name="Figure ${images}" draw:style-name="${item.drop == null ? "Picture" : "Symbol"}" text:anchor-type="as-char"${item.drop == null ? "" : ` svg:y="${pt(item.drop * PT - height)}"`} svg:width="${pt(width)}" svg:height="${pt(height)}"><draw:image xlink:href="${path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${item.image.alt ? `<svg:desc>${x(item.image.alt)}</svg:desc>` : ""}</draw:frame>`;
     }
     const look = (item.bold ? ' fo:font-weight="bold"' : "") + (item.italic ? ' fo:font-style="italic"' : "") + (item.mono ? ' style:font-name="Courier New" fo:font-family="Courier New"' : "") +
       (item.underline ? ' style:text-underline-style="solid" style:text-underline-width="auto"' : "") + (item.sub ? ' style:text-position="sub 58%"' : item.sup ? ' style:text-position="super 58%"' : "") + (block.size ? ` fo:font-size="${pt(size)}"` : "");
@@ -81,6 +81,7 @@ export function openDocument({ flow, page, text, font, easy, leading, title }) {
   const body = stream(flow);
   const automatic = [...styles.values()].map(({ name, family, inner, attributes }) => `<style:style style:name="${name}" style:family="${family}"${attributes}>${inner}</style:style>`).join("");
   const graphic = '<style:style style:name="Picture" style:family="graphic"><style:graphic-properties style:vertical-pos="top" style:vertical-rel="baseline" fo:border="none" fo:padding="0pt"/></style:style>' +
+    '<style:style style:name="Symbol" style:family="graphic"><style:graphic-properties style:vertical-pos="from-top" style:vertical-rel="baseline" fo:border="none" fo:padding="0pt"/></style:style>' +
     '<style:style style:name="Formula" style:family="graphic"><style:graphic-properties style:vertical-pos="middle" style:vertical-rel="text" fo:border="none" fo:padding="0pt"/></style:style>';
   parts.push(["content.xml", "text/xml"], ["styles.xml", "text/xml"], ["meta.xml", "text/xml"]);
   const type = "application/vnd.oasis.opendocument.text";

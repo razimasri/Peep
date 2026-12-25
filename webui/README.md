@@ -50,7 +50,9 @@ OpenDocument (`exam-odt.js`) or LaTeX with its figures (`exam-latex.js`). `exam-
 the styled questions before their page breaks, so wording, numbers, marks and answer space agree
 with the preview; the program that opens the file chooses its own page breaks. Simple formulas
 become text, others Word or Writer equations (`exam-math.js`); LaTeX keeps the stored source.
-Figures and tables shown as on the paper are pictures at 300 dpi. `exam-flow.js` holds the
+Figures and tables shown as on the paper are pictures at 300 dpi. A symbol Whiskers could not read is drawn
+from its stored shape (`unread-symbol.js`) wherever its text or formula appears, and is a small picture on the
+baseline in these files. `exam-flow.js` holds the
 paragraphs and tab stops Word and OpenDocument share.
 In the mark scheme, two or more questions whose linked answer is one letter share a single answer key.
 Expand fills the window; Restore returns to the popup. Unknown marks are reported

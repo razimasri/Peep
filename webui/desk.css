@@ -485,6 +485,9 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .math mjx-container > svg { user-select: none; }
 .math-source { display: inline-block; overflow: hidden; white-space: pre; text-align: left; color: transparent; }
 .math-source::selection { color: transparent; background: color-mix(in srgb, Highlight 35%, transparent); }
+/* A printed symbol Peep could not name (unread-symbol.js). */
+.unread-symbol { white-space: nowrap; }
+.unread-symbol > svg { display: inline-block; max-width: none; overflow: visible; user-select: none; }
 .math-unavailable { font-family: ui-monospace, Consolas, monospace; font-size: .93em; }
 .choice-list { list-style: none; padding: 0; margin-block: .65rem; }
 .choice-list li { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); align-items: baseline; gap: .45rem; padding: .2rem 0; }

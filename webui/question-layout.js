@@ -2,6 +2,7 @@ import { element } from "./ui.js";
 import { appendBlockRuns } from "./question-typography.js";
 import { samePage, singleRegion } from './spatial.js';
 import { mathSettled, setMathFont } from "./math.js";
+import { placeSymbols } from "./whiskers/unread-symbols.js";
 
 // Figure labels remain semantic choices, but their visible content is already
 // composed into the figure. Keep partially represented choices in the list.
@@ -88,7 +89,7 @@ export function nativeTable(model) {
         const th = element("th", headerRuns ? "" : cell?.text ?? "");
         // Header text wraps as one paragraph, as plain header text does.
         if (headerRuns) appendBlockRuns(th, {kind: "text"},
-          {runs: headerRuns.map(run => run.text != null ? {text: run.text.replace(/\n/g, " ")} : run)});
+          {runs: headerRuns.map(run => run.text != null ? {...run, text: run.text.replace(/\n/g, " ")} : run)});
         th.colSpan = cell?.colspan ?? 1;
         th.rowSpan = cell?.rowspan ?? 1;
         th.scope = th.colSpan > 1 ? "colgroup" : "col";
@@ -181,9 +182,11 @@ export function compositeFigure(block, parent, blocks, image, current, unlabelle
     const lines = [[]];
     for (const run of label.spatial_runs ?? label.runs ?? []) {
       if (run.text == null) { lines.at(-1).push(run); continue; }
+      let symbols = run.symbols;
       run.text.split("\n").forEach((piece, i) => {
         if (i) lines.push([]);
-        if (piece) lines.at(-1).push({...run, text: piece});
+        if (piece) lines.at(-1).push({...run, text: piece, symbols});
+        symbols = symbols?.slice(piece.split("\ufffd").length - 1);
       });
     }
     const rows = [];
@@ -340,7 +343,8 @@ export function spatialQuestion(question, records) {
   for (const components of grouped.values()) for (const c of components) {
     const block=blocks.get(c.label_block_id), source=sourceBlocks.get(c.label_block_id);
     if (!block || !source || block.spatial_runs) continue;
-    try { block.source_spans = JSON.parse(source.payload_json ?? "{}").source_spans; } catch { /* Legacy payload. */ }
+    let symbols = null;
+    try { ({ source_spans: block.source_spans, symbols } = JSON.parse(source.payload_json ?? "{}")); } catch { /* Legacy payload. */ }
     const characters=Array.from(source.plain_text ?? ''), runs=[];
     let position=0;
     for (const m of (records.content_math ?? []).filter(m=>m.block_id===block.id).sort((a,b)=>a.char_start-b.char_start)) {
@@ -348,7 +352,7 @@ export function spatialQuestion(question, records) {
       runs.push({latex:m.latex}); position=m.char_end;
     }
     if(position<characters.length) runs.push({text:characters.slice(position).join('')});
-    block.spatial_runs=runs;
+    block.spatial_runs=placeSymbols(runs, symbols);
   }
   return result;
 }

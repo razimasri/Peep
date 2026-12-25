@@ -1,16 +1,17 @@
 import { mathElement } from './math.js';
+import { textWithSymbols } from './unread-symbol.js';
 
 // Apply styles while the original block identity is still available.
 export function appendBlockRuns(parent, block, {runs = block.runs ?? [], inline = true, codeLines = true} = {}) {
   for (const run of runs) {
     if (run.latex != null) {
-      parent.append(mathElement(run.latex, {display: !inline && block.kind === 'equation', sourceSpans: block.source_spans}));
+      parent.append(mathElement(run.latex, {display: !inline && block.kind === 'equation', sourceSpans: block.source_spans, symbols: run.symbols}));
       continue;
     }
     const value = run.text ?? '';
     const matches = (block.typography ?? []).filter(style => style.text === value);
     const style = matches.length && matches.every(item => JSON.stringify(item.runs) === JSON.stringify(matches[0].runs)) ? matches[0] : null;
-    if (!style && !/ {2,}|\t|\n/.test(value)) { parent.append(document.createTextNode(value)); continue; }
+    if (!style && !/ {2,}|\t|\n/.test(value)) { parent.append(textWithSymbols(value, run.symbols)); continue; }
     const wrapper = document.createElement('span');
     wrapper.className = style ? 'question-typography' : 'question-spaced';
     if (/ {2,}|\t|\n/.test(value)) wrapper.classList.add('question-spaced');
@@ -20,8 +21,10 @@ export function appendBlockRuns(parent, block, {runs = block.runs ?? [], inline 
       const previous = [...parent.querySelectorAll('.question-code-line')].at(-1);
       if (previous && previous.dataset.codeGroup !== wrapper.dataset.codeGroup) parent.append(document.createElement('br'));
     }
+    let symbols = run.symbols;
     for (const piece of style?.runs ?? [{text:value}]) {
-      let node = document.createTextNode(piece.text);
+      let node = textWithSymbols(piece.text, symbols);
+      symbols = symbols?.slice(piece.text.split('\ufffd').length - 1);
       if (['serif', 'sans-serif', 'monospace'].includes(piece.font_family)) {
         const family = document.createElement('span'); family.className = `question-font-${piece.font_family}`;
         family.append(node); node = family;

@@ -2,7 +2,7 @@
 // Numbers, labels and answer lines are ordinary paragraphs with tab stops, so
 // everything can be edited; formulas are Word equations where text is not enough.
 import { escapeXml as x, officeMath } from "./exam-math.js";
-import { asText, dots, imageSize } from "./exam-flow.js";
+import { asText, dots, imageSize, PT } from "./exam-flow.js";
 import { zipFiles } from "./zip-writer.js";
 
 const twips = points => Math.round(points * 20), emu = points => Math.round(points * 12700);
@@ -25,7 +25,7 @@ export function wordFile({ flow, page, text, font, easy, leading, title }) {
     if (item.kind === "image") {
       if (!item.image) return "";
       const id = images.push(item.image), [width, height] = imageSize(item), extent = `cx="${emu(width)}" cy="${emu(height)}"`;
-      return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent ${extent}/><wp:docPr id="${id}" name="Figure ${id}" descr="${x(item.image.alt)}"/>` +
+      return `<w:r>${item.drop ? `<w:rPr><w:position w:val="${-Math.round(item.drop * PT * 2)}"/></w:rPr>` : ""}<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent ${extent}/><wp:docPr id="${id}" name="Figure ${id}" descr="${x(item.image.alt)}"/>` +
         '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr>' +
         `<pic:cNvPr id="${id}" name="figure-${id}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="image${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
         `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${extent}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;

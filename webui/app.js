@@ -12,6 +12,7 @@ import { setPreviewFont } from "./preview-font.js";
 import { appendFigureRow } from "./figure-flow.js";
 import { compositionContext, planContent } from "./question-composition.js";
 import { installMathCopy, mathElement, setMathFont } from "./math.js";
+import { textWithSymbols } from "./unread-symbol.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 import { singleRegion } from "./spatial.js";
 import { chartObject, chartObjects, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
@@ -2141,8 +2142,12 @@ function appendAnswers(detail, panel) {
   for (const answer of detail.answers ?? []) {
     const section = element("section", "", "answer-entry");
     if (answer.part) section.append(element("h3", partPathName(answer.part)));
-    if (answer.text) section.append(element("p", answer.text));
-    if (answer.guidance) section.append(element("p", answer.guidance));
+    for (const side of ["text", "guidance"]) {
+      if (!answer[side]) continue;
+      const paragraph = element("p");
+      paragraph.append(textWithSymbols(answer[side], answer.symbols?.[side === "text" ? "answer" : side]));
+      section.append(paragraph);
+    }
     if (answer.marks != null) section.append(element("p", `${answer.marks} ${answer.marks === 1 ? "mark" : "marks"}`, "muted"));
     if (answer.review === "proposed") section.append(element("p", "Proposed answer link", "muted"));
     panel.append(section);

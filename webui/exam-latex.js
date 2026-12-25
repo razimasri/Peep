@@ -31,7 +31,7 @@ export function latexFile(exam) {
       if (run.kind === "break") return "\\newline ";
       if (run.kind === "math") return run.display ? `$\\displaystyle ${run.source}$` : `$${run.source}$`;
       if (run.kind === "blank") return `\\answerblank{${points(run.width)}}`;
-      if (run.kind === "image") return run.image ? `\\raisebox{-0.3\\height}{${include(run.image)}}` : "";
+      if (run.kind === "image") return run.image ? `\\raisebox{${run.drop == null ? "-0.3\\height" : points(-run.drop)}}{${include(run.image)}}` : "";
       const [, before, body, after] = /^(\s*)([^]*?)(\s*)$/.exec(run.text);
       if (!body) return run.text;
       let text = escape(body);

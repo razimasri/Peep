@@ -7,7 +7,8 @@
 // Runs gain: tab.
 import { papers } from "./exam-style.js";
 
-const PT = 72 / 96, MM = 72 / 25.4;
+export const PT = 72 / 96;
+const MM = 72 / 25.4;
 const long = 500;
 
 export function examFlow(exam) {
