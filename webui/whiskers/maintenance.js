@@ -6,6 +6,7 @@ import { checks, componentSnapshot, verifiedPipeline, versions } from "./version
 import { SECOND_OPINION_MODEL } from "./second-opinion.js";
 import { readQuestion } from "../browse-questions.js";
 import { shippedReading } from "./glyph-identity.js";
+import { keepDecisions, storedOpinion } from "./opinion-decisions.js";
 import { SCHEME_IMPORTER } from "./scheme-links.js";
 import { seriesRank } from "../intake-order.js";
 
@@ -264,7 +265,6 @@ export const SECOND_OPINION = "maths_second_opinion";
 export const opinionProvenance = (signature) => ({ component: SECOND_OPINION, version: checks[SECOND_OPINION].version,
   model: SECOND_OPINION_MODEL, components: componentSnapshot("second_opinion"), signature });
 const opinionSignature = (sha256, run) => JSON.stringify([SECOND_OPINION, checks[SECOND_OPINION].version, SECOND_OPINION_MODEL, sha256, run]);
-const storedOpinion = (diagnostics) => JSON.parse(diagnostics || "[]").find((entry) => entry?.second_opinion)?.second_opinion;
 
 // Newest exam series first. { candidates: the first `limit`, remaining: all still to check }.
 export function opinionScan(db, assessments = assess(db), limit = 12) {
@@ -308,6 +308,7 @@ export function opinionInput(db, candidate) {
 
 // Stores second opinions in an open, writable image: entries [{ run_id, signature, diagnostic }].
 // A run that has gone, or is no longer its document's latest, is passed over.
+// What a person decided about the earlier check of the run is kept (keepDecisions).
 export function recordOpinions(db, entries) {
   let stored = 0;
   for (const { run_id, diagnostic } of entries) {
@@ -317,7 +318,8 @@ export function recordOpinions(db, entries) {
     // The entry names the paper it read: never stored against another paper's run.
     if (!run || JSON.parse(diagnostic?.second_opinion?.signature ?? "[]")[3] !== run.sha256) continue;
     const diagnostics = JSON.parse(run.diagnostics_json || "[]").filter((entry) => !entry?.second_opinion);
-    db.run("UPDATE extraction_run SET diagnostics_json=? WHERE id=?", [JSON.stringify([...diagnostics, diagnostic]), run_id]);
+    const kept = keepDecisions(db, diagnostic, storedOpinion(run.diagnostics_json));
+    db.run("UPDATE extraction_run SET diagnostics_json=? WHERE id=?", [JSON.stringify([...diagnostics, kept]), run_id]);
     stored++;
   }
   return stored;

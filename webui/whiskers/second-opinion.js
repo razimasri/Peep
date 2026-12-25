@@ -2,7 +2,8 @@
 // Whiskers stays the source of truth. A picture reader (formula-reader.js)
 // reads the same printed region independently, and each place where the two
 // differ is listed for a person to check. Nothing here changes extracted
-// content, and the second reading is never offered as the answer.
+// content. Over a formula left in pieces the question shows the second reading,
+// marked as unchecked (../second-reading.js); pieces says what it covers.
 //
 // One check is one whole printed formula (formula-regions.js), compared with
 // everything Whiskers wrote in that place. A formula is worth a check for:
@@ -230,7 +231,27 @@ function writtenIn(region, block, spans, found) {
       if (symbols.length) runs.at(-1).symbols = [...(runs.at(-1).symbols ?? []), ...symbols];
     }
   }
-  return { block, runs, printed: printed.slice(atoms[first].start, atoms[to].end).join("").trim() };
+  let start = atoms[first].start, end = atoms[to].end;
+  // Blanks round the stretch are nobody's: a piece that is all its block says is the whole block.
+  if (!printed.slice(0, start).join("").trim() && !printed.slice(end).join("").trim()) start = 0, end = printed.length;
+  return { block, runs, start, end, printed: printed.slice(start, end).join("").trim() };
+}
+// Signs of the region (∫, ×, a tall bracket) that could not be placed: fonts
+// call such glyphs by other names. Either a block of signs alone inside the
+// region, or the sign a line of the sentence begins or ends with, when the
+// region has a character there that no block accounts for (claimed: those some do).
+function signIn(region, block, found, claimed) {
+  if (!written(block)) return null;
+  const printed = Array.from(block.printed ?? ""), text = printed.join("").trim();
+  const sign = (text) => text && text.length <= TINY && !/[\p{L}\p{N}\ufffd]/u.test(text);
+  if (!found.size && sign(text)) return holds(region.box, centre(boxOf(block)), 1) ? { block, runs: [{ text }], start: 0, end: printed.length, printed: text } : null;
+  if (![...region.characters].some((character) => !claimed.has(character) && holds(boxOf(block), centre(character.box), 2))) return null;
+  const [, lead, first] = /^(\s*)(\S*)/u.exec(printed.join("")), [, last, tail] = /(\S*)(\s*)$/u.exec(printed.join(""));
+  for (const [word, start] of [[first, lead.length], [last, printed.length - tail.length - Array.from(last).length]]) {
+    const end = start + Array.from(word).length;
+    if (sign(word) && /[^.,;:]/.test(word) && ![...Array(end - start).keys()].some((k) => found.has(start + k))) return { block, runs: [{ text: word }], start, end, printed: word };
+  }
+  return null;
 }
 function wordAt(atoms, at, printed) {
   let from = at, to = at;
@@ -299,8 +320,10 @@ function planPage(page, seeds, spans, lists, regions) {
     const kinds = new Set(seeds.map(({ kind }) => kind));
     const wrote = (region) => {
       // A formula's pieces may have gone to different parts: it is the part's that has most of it.
-      const pieces = lists.filter((list) => seeds.some((seed) => seed.list === list)).flatMap((list) => list.blocks.filter((block) => boxOf(block) && pageOf(block) === page && overlaps(boxOf(block), region.box))
-        .flatMap((block) => writtenIn(region, block, spans.get(block.id) ?? [], align(block)) ?? []).map((piece) => ({ ...piece, list })));
+      const near = lists.filter((list) => seeds.some((seed) => seed.list === list)).map((list) => ({ list, blocks: list.blocks.filter((block) => boxOf(block) && pageOf(block) === page && overlaps(boxOf(block), region.box)) }));
+      const claimed = new Set(near.flatMap(({ blocks }) => blocks.flatMap((block) => [...align(block).values()])));
+      const pieces = near.flatMap(({ list, blocks }) => blocks.flatMap((block) => writtenIn(region, block, spans.get(block.id) ?? [], align(block)) ?? signIn(region, block, align(block), claimed) ?? [])
+        .map((piece) => ({ ...piece, list })));
       if (!pieces.length) return null;
       // The sentence's stop or comma after it is not the formula's.
       const ending = pieces.at(-1).runs, last = ending.at(-1);
@@ -312,6 +335,7 @@ function planPage(page, seeds, spans, lists, regions) {
       const kind = pieces.filter(({ printed }) => /[^\s.,;:]/.test(printed)).length > 1 && !frame ? "lead"
         : formulas.length === 1 && !/[\p{L}\p{N}=√+\-−–⁰¹²³⁴-⁹⁺⁻⁼ⁿ₀-₉]/u.test(loose) ? "span" : "text";
       return { kind, region, text, index: list.index, part: list.part, block: pieces.find((piece) => piece.list === list).block.id,
+        pieces: kind === "lead" ? pieces.map(({ block, start, end }) => ({ block: block.id, start, end })) : null,
         whiskers: kind === "lead" ? pieces.map(({ printed }) => printed).join(" | ").slice(0, 240) : kind === "span" ? formulas[0].latex : joined(runs),
         runs: kind === "span" && !formulas[0].symbols ? null : pieces.flatMap(({ runs }, k) => k ? [{ text: " | " }, ...runs] : runs) };
     };
@@ -494,7 +518,7 @@ export async function secondOpinion({ questions, spans, document, read, progress
       const { box, vision, status, similarity } = seen;
       if (status === "agree") entry.agreed++;
       else entry.flags.push({ kind: check.kind, status, part: check.part, block: check.block, page: page + 1, box,
-        whiskers: check.whiskers, vision, similarity: Math.round(similarity * 1000) / 1000, ...(check.runs ? { runs: check.runs } : {}) });
+        whiskers: check.whiskers, vision, similarity: Math.round(similarity * 1000) / 1000, ...(check.runs ? { runs: check.runs } : {}), ...(check.pieces ? { pieces: check.pieces } : {}) });
     }
     document.release(page + 1);
   }

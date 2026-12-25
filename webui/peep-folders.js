@@ -222,6 +222,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       prepareQuestionFlag: (file, schema, flag) => library.ask("flagQuestion", { file, schema, flag }),
       prepareQuestionCheck: (file, schema, check) => library.ask("checkQuestion", { file, schema, check }),
       glyphAssignments: () => view("glyphAssignments", {}),
+      prepareReadingChoice: (file, choice) => library.ask("chooseReading", { file, choice }),
       questionFlags: (question) => view("questionFlags", { question }),
       questionChecks: (question) => view("questionChecks", { question }),
       reviewQueue: () => view("reviewQueue", {}),

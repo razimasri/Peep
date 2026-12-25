@@ -896,7 +896,8 @@ waves, forces) are refused. Native only: `webui/native/optics.js`. No Live view 
 circle; `dashed` for an image), `ranges` (`range:n`, a name for what lies `between` two
 rays, such as a spectrum), `grid` (graph paper, apart from the drawing), mirrors by
 name or hatching (one element; `layout.backs` says which side is hatched), and dashed
-rays behind a mirror as `extension` lines.
+rays behind a mirror as `extension` lines. Since 3: `layout.rules`, the table whose cells
+hold the drawings, with links `option` (a row's letter) and `heading` (a column's words).
 
 **Labelled diagrams.** Format `labelled_figure`: the figure's named elements,
 each with a key, an optional controlled-vocabulary `type` (apparatus: beaker,
@@ -1704,7 +1705,8 @@ question**, not a transcription of any paper.
 What a consumer can rely on:
 
 - `printed` is always the paper's own text. `native.value`, `latex` and
-  `notation` spans are readings of it. Today's serialiser emits flat items
+  `notation` spans are readings of it. A span with `by: "second_reading"` is the
+  maths second opinion's, over pieces the paper's text was left in. Today's serialiser emits flat items
   (tables: `cells`, `cell_roles`, `column_quantities`; responses: `form`,
   `prompt`, `unit`; figures: `labels` with `anchor`); the example below shows
   the intended richer shape, and the code is authoritative where they differ.

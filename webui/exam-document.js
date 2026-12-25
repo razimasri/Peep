@@ -76,7 +76,7 @@ async function drawing(svg) {
     copies[at].setAttribute("style", names.filter(name => html || !["width", "height", "left", "top", "right", "bottom"].includes(name))
       .map(name => [name, style.getPropertyValue(name)]).filter(([, value]) => value && value !== "auto").map(([name, value]) => `${name}:${value}`).join(";"));
   });
-  copy.querySelectorAll(".math-source").forEach(node => node.remove());
+  copy.querySelectorAll(".math-source, .second-reading-note").forEach(node => node.remove());
   for (const image of copy.querySelectorAll("image, img")) for (const name of ["href", "xlink:href", "src"]) {
     const url = image.getAttribute(name);
     if (url && !url.startsWith("data:")) image.setAttribute(name, await dataUrl(url));

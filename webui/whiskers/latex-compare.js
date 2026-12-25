@@ -16,8 +16,8 @@ const UNI = {
   Θ: "\\Theta", Π: "\\Pi", Ψ: "\\Psi", µ: "\\mu", ϕ: "\\phi", ϑ: "\\theta",
   "−": "-", "–": "-", "‐": "-", "\u2011": "-", "×": "\\times", "÷": "\\div", "·": "\\cdot", "∙": "\\cdot", "⋅": "\\cdot",
   "≤": "\\leq", "⩽": "\\leq", "≥": "\\geq", "⩾": "\\geq", "≠": "\\neq", "≈": "\\approx", "±": "\\pm",
-  "∓": "\\mp", "→": "\\rightarrow", "⇌": "\\rightleftharpoons", "⇋": "\\rightleftharpoons", "∞": "\\infty",
-  "√": "\\sqrt", "∑": "\\sum", "∫": "\\int", "∂": "\\partial", "⦵": "\\ominus", "⊖": "\\ominus", "°": "^\\circ",
+  "∓": "\\mp", "→": "\\rightarrow", "↦": "\\mapsto", "⇌": "\\rightleftharpoons", "⇋": "\\rightleftharpoons", "∞": "\\infty",
+  "√": "\\sqrt", "∑": "\\sum", "∫": "\\int", "∂": "\\partial", "⦵": "\\ominus", "⊖": "\\ominus", "⊙": "\\odot", "°": "^\\circ",
   "′": "'", "″": "''", "∈": "\\in", "∝": "\\propto", "⟶": "\\rightarrow", "…": "\\ldots", "∆": "\\Delta",
   ℓ: "l", "½": "\\frac{1}{2}", "¼": "\\frac{1}{4}", "¾": "\\frac{3}{4}", "⁻": "^-", "⁺": "^+",
   "∩": "\\cap", "∪": "\\cup", "∅": "\\emptyset", "⊂": "\\subset", "⊆": "\\subseteq", "∉": "\\notin", "≡": "\\equiv", "∠": "\\angle",
@@ -38,7 +38,7 @@ const ALIAS = {
   "\\langle": "<", "\\rangle": ">", "\\lbrack": "[", "\\rbrack": "]", "\\colon": ":", "\\varnothing": "\\emptyset", "\\pounds": "£", "\\textsterling": "£", "\\neg": "-",
 };
 const set = (text) => new Set(text.trim().split(/\s+/).map((name) => "\\" + name));
-const DROP = new Set([...set(`left right big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr middle displaystyle textstyle
+const DROP = new Set([...set(`left right big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr Biggl Biggr middle displaystyle textstyle
   scriptstyle limits nolimits quad qquad enspace thinspace space nonumber tiny small normalsize large Large
   scriptsize footnotesize hfill protect relax phantom smash allowbreak mathopen mathclose mathord mathbin mathrel mathpunct`), "\\,", "\\;", "\\:", "\\!", "\\ "]);
 const SKIPARG = set("hspace vspace phantom hphantom vphantom label tag kern mkern");

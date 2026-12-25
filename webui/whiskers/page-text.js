@@ -1025,3 +1025,80 @@ export function joinInterleavedLines(lines, raw) {
   });
   return result;
 }
+
+// Scripts of two glyphs of a row read as one line, a space between them
+// where a full-size glyph of the row stands (the "4 3" of a²b⁴c³ over its c,
+// the "3 3" of (3 × 10⁻³)³ over its bracket): each is a line of its own, as
+// where MuPDF parts them itself. The line's ink is of one size and level,
+// raised or lowered against the glyph in its gap. So is the start of a raised
+// fraction's part that ends a full-size line while the rest of the part is a
+// line of its own (the x of e^{1/(x + 2)}): the last glyph after a space,
+// small and raised, run on by a line of its size and level, with ink of its
+// size over the middle of the two.
+export function partedScripts(lines, raw) {
+  const infos = lines.map((line) => lineGlyphs(line, raw.get(line))), out = [];
+  for (const [n, line] of lines.entries()) {
+    const info = infos[n], ink = info?.ink ?? [], tail = ink.length > 2 && ink.at(-1).size < 0.85 * info.full ? ink.at(-1) : null;
+    if (tail && info.glyphs[info.glyphs.indexOf(tail) - 1]?.ink === false && info.baseline - tail.y >= 0.12 * info.full) {
+      const level = (g) => Math.abs(g.size - tail.size) <= 0.05 * tail.size, rest = infos.find((other, k) => other && k !== n && other.ink.length &&
+        other.ink.every((g) => level(g) && Math.abs(g.y - tail.y) <= 0.02 * tail.size) && other.ink[0].x0 - tail.x1 > -0.1 * tail.size && other.ink[0].x0 - tail.x1 < 0.5 * tail.size);
+      const middle = rest && infos.some((other, k) => other && k !== n && other !== rest && other.ink.length && other.ink.every((g) => level(g) && tail.y - g.y >= 0.8 * tail.size && tail.y - g.y <= 1.6 * tail.size) &&
+        other.ink[0].x0 > tail.x0 && other.ink[0].x0 < rest.ink.at(-1).x1 + 2 * tail.size);
+      if (middle) {
+        const at = info.glyphs.indexOf(tail);
+        out.push(...piecesOf(line, raw, [info.glyphs.slice(0, at), [tail]]));
+        continue;
+      }
+    }
+    if (ink.length < 2 || ink.length > 8 || ink.some((g) => g.size !== info.full || Math.abs(g.y - info.baseline) > 0.02 * info.full)) {
+      out.push(line);
+      continue;
+    }
+    // (Against an enlarged bracket the row's own "+ −" is small too: there a
+    // letter or digit of the row must be full-size beside it.)
+    const beside = (h, left, right) => !/^[()[\]{}|]$/.test(h.decoded ?? h.char.c) || infos.some((other, k) => other && k !== n && other.ink.some((g) =>
+      info.full < 0.85 * g.size && /[\p{L}\d]/u.test(g.decoded ?? g.char.c) && Math.abs(g.y - h.y) <= 0.6 * h.size && g.x1 > left.x0 - 3 * h.size && g.x0 < right.x1 + 3 * h.size));
+    const between = (left, right) => infos.some((other, k) => other && k !== n && other.baseline !== info.baseline && other.ink.some((h) =>
+      info.full < 0.85 * h.size && beside(h, left, right) && (h.x0 + h.x1) / 2 > left.x1 && (h.x0 + h.x1) / 2 < right.x0 &&
+      Math.min(h.x1, right.x0) - Math.max(h.x0, left.x1) > 0.7 * width(h) &&
+      // (Lowered no further than a subscript: the next line's power, close
+      // under this row's letters, is none of its scripts.)
+      ((h.y - info.baseline >= 0.12 * h.size && h.y - info.baseline <= 0.9 * h.size) || (info.baseline - h.y >= 0.12 * h.size && info.baseline - h.y <= 0.45 * h.size))));
+    const { glyphs } = info, groups = [[]];
+    for (const [k, g] of glyphs.entries()) {
+      const before = glyphs.slice(0, k).findLast((h) => h.ink);
+      if (g.ink && before && !glyphs[k - 1].ink && g.x0 - before.x1 > 0.2 * info.full && between(before, g)) groups.push([]);
+      groups.at(-1).push(g);
+    }
+    if (groups.length < 2) {
+      out.push(line);
+      continue;
+    }
+    out.push(...piecesOf(line, raw, groups));
+  }
+  return out;
+}
+
+// A line cut into the given runs of its glyphs, each a line of its own.
+function piecesOf(line, raw, groups) {
+  return groups.map((group) => {
+    while (!group.at(-1).ink) group.pop();
+    while (!group[0].ink) group.shift();
+    const spans = [];
+    for (const g of group) {
+      const last = spans.at(-1);
+      if (last?.source === g.span) last.list.push(g);
+      else spans.push({ source: g.span, list: [g] });
+    }
+    const made = spans.map(({ source, list }) => ({
+      ...source,
+      text: list.map((g) => g.char.c).join(""),
+      ...(source.decoded_text != null ? { decoded_text: list.map((g) => g.decoded).join("") } : {}),
+      origin: list[0].char.origin,
+      bbox: [list[0].x0, source.bbox[1], list.at(-1).x1, source.bbox[3]],
+    }));
+    const part = { ...line, text: made.map((span) => span.text).join("").trim(), bbox: union(made.map((span) => span.bbox)), spans: made };
+    raw.set(part, group.map((g) => g.char));
+    return part;
+  });
+}

@@ -13,7 +13,7 @@ import { alsoDrawnAs, checkedCode, codedMathsFont, glyphShape, holdsMaths, merge
   unlikeEvery } from "./unread-symbols.js";
 import { readUnderlines } from "./underlines.js";
 import { readRadicals } from "./radicals.js";
-import { greekWordGaps, joinInterleavedLines, marksOverGlyphs, singleSpaces, stackedBrackets } from "./page-text.js";
+import { greekWordGaps, joinInterleavedLines, partedScripts, marksOverGlyphs, singleSpaces, stackedBrackets } from "./page-text.js";
 
 // Devanagari dependent vowel signs and nasal marks.
 const devanagariSign = /^[\u0900-\u0903\u093a-\u094c\u094e\u094f\u0955-\u0957\u0962\u0963]$/u;
@@ -938,7 +938,7 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
     for (const char of fragment)
       if (char.glyph_key)
         inputs[char.glyph_key] = ["assignment", "glyph-outline"].includes(char.decoded_by) ? char.decoded : null;
-  lines.splice(0, lines.length, ...joinInterleavedLines(greekWordGaps(singleSpaces(stackedBrackets(marksOverGlyphs(lines, raw, (char) => char.decoded ?? registry.normalise(char.c, char.font)), raw), raw), raw), raw));
+  lines.splice(0, lines.length, ...partedScripts(joinInterleavedLines(greekWordGaps(singleSpaces(stackedBrackets(marksOverGlyphs(lines, raw, (char) => char.decoded ?? registry.normalise(char.c, char.font)), raw), raw), raw), raw), raw));
   // Subset fonts often have opaque names (TTB70o00) and no bold flag or
   // weight. Their drawn advances still identify the weight.
   for (const id of weightFromAdvances(advances)) {

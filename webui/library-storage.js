@@ -413,6 +413,10 @@ export const publishQuestionFlag = (bank, flag) =>
 export const publishQuestionCheck = (bank, check) =>
   personalSave(bank, (baseline, schema) => bank.prepareQuestionCheck(baseline, schema, check));
 
+// A person's choice between Peep's pieces and the second reading of a formula.
+export const publishReadingChoice = (bank, choice) =>
+  personalSave(bank, (baseline) => bank.prepareReadingChoice(baseline, choice));
+
 // What is saved from a scheme capture (whiskers/mark-scheme.js readScheme):
 // one entry per printed marking group with its points, plus a compact
 // structure. Page evidence and regions stay in the original PDF.

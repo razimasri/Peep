@@ -373,11 +373,20 @@ export function createExamPreview({ changed = () => {} } = {}) {
     const number = section => items.indexOf(sections.get(section)) + 1;
     pageCount.textContent = [`${result.pages} page${result.pages === 1 ? "" : "s"}`,
       ...result.gaps.slice(0, 2).map(({ page, share, item }) => `page ${page} is ${Math.round(share * 100)}% empty${item ? ` before Question ${number(item)}` : ""}`),
+      ...secondReadings(),
       ...drawn.flatMap(({ section, item }) => {
         const left = section.querySelector("[data-figures]")?.dataset.figures;
         return left ? [`Question ${items.indexOf(item) + 1} keeps the printed ${left}: not among its figures`] : [];
       }),
       ...result.tall.slice(0, 2).map(page => `page ${page} holds something taller than the page`)].join(" · ");
+  }
+
+  // How many formulas are a second reading nobody has checked, and where: said
+  // here only, for print and the files carry no mark.
+  function secondReadings() {
+    const found = drawn.map(({ section, item }) => [section.querySelectorAll(".question-content:not(.maths-checked) .second-reading").length, exam.items.indexOf(item) + 1]).filter(([count]) => count);
+    const count = found.reduce((sum, [count]) => sum + count, 0), numbers = found.map(([, number]) => number);
+    return count ? [`${count} ${count === 1 ? "formula is a second reading" : "formulas are second readings"} nobody has checked (Question${numbers.length === 1 ? "" : "s"} ${numbers.join(", ")})`] : [];
   }
 
   // The choices for one question, beside it in the margin; never printed.

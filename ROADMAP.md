@@ -36,9 +36,9 @@ before the MVP. Most raise an extraction version, which has stored papers
 
 | Parked work | Where it stands | First step on resuming |
 | --- | --- | --- |
-| Maths symbols of custom fonts ([E5](roadmap/extraction.md#e5-formula-fidelity)) | `night-r9d` (23e1cd1): 273 shapes; more work in its worktree not committed on 25 December | Owner confirms the shapes; commit or drop the rest |
-| Unread symbols drawn as printed ([E5](roadmap/extraction.md#e5-formula-fidelity)) | `night-symbol` (cfd6a3c), committed; also reaches exams and their Word files | Merge after `night-r9d`; both take `glyphs` 34 |
-| Maths second opinion ([T7](roadmap/teaching.md#t7-ai-second-opinion)) | On main. Next version in the `night-crops` worktree, not committed on 25 December | Commit it, then compare its false alarms with version 2 |
+| Maths symbols of custom fonts ([E5](roadmap/extraction.md#e5-formula-fidelity)) | On main since 25 December, at the owner's request: 273 shapes | Owner confirms the shapes |
+| Unread symbols drawn as printed ([E5](roadmap/extraction.md#e5-formula-fidelity)) | On main since 25 December, at the owner's request; also reaches exams and their Word files | None |
+| Maths second opinion ([T7](roadmap/teaching.md#t7-ai-second-opinion)) | On main, version 5: a question shows the second reading, marked as unchecked, where Peep left a formula in pieces | Off until its model files (about 120 MB) are beside the app; Hosted has none |
 | Arabic, Urdu and Tamil letter shapes ([E4](roadmap/extraction.md#e4-scans-and-independent-readings)) | `readers-glyphs` (191675f) | Owner confirms the glyph sheets |
 | Literature Either/Or, questions numbered in words, one-task papers ([E1](roadmap/extraction.md#e1-cambridge-papers)) | `attention-written` (b9ffecf) | Take new `written_layout` and `page_text` numbers; main has 90 and 37 |
 | Papers stopped by heavy artwork, a digit on the cover or two graphs in one figure ([E1](roadmap/extraction.md#e1-cambridge-papers)) | `attention-mcq` (b3fed2d). Its known papers are IB Biology, PE and Economics. Merge early only if a paper the MVP needs stops this way | Take a new `mcq_layout` number; main has 40 |
