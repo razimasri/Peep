@@ -1548,7 +1548,10 @@ export const components = Object.freeze({
   // Case: …"), heads the mark below it, not the cell above; not where the
   // mark below has no print of its own (a printed total) or an alternative's
   // own heading comes first.
-  scheme_layout: { version: 11, dependencies: ["page_text"] },
+  // scheme_layout 12: a marks heading on two lines ("Partial" over "Marks") and
+  // "Question Answer" set as one string are headings too; such schemes had no
+  // table and were not read at all.
+  scheme_layout: { version: 12, dependencies: ["page_text"] },
   // Mark-scheme notation (scheme-notation.js). 1: each marking point carries
   // its answer and guidance cells whole as runs (`answer_runs`,
   // `guidance_runs`): every printed row in the order of the plain text, with

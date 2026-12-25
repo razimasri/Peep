@@ -11121,3 +11121,19 @@ Only explicit human review approves a snapshot.
     what it holds ("4(10 + 2√5)" for "4 10( + 2√5)").
 - **Still open:** 0607 w24 Paper 21 Q2 and 0580 s19 Paper 43 Q4 have the right
   powers but no single formula; 9231 s25 Paper 14 Q2, dⁿ/dxⁿ, stays in pieces.
+
+### Mark schemes with an unusual heading row were not read at all (scheme_layout 12)
+
+- **Reference:** 9231 s23 Paper 23, all pages (19 parts); 9702 s21 Paper 23,
+  all pages (32 parts).
+- **Before:** "No supported mark-scheme layout": no part, answer or mark.
+- **Cause:** the table is found by "Question", "Answer" and "Marks" on one
+  line. The first prints "Partial" over "Marks", so "Marks" is half a line
+  low; the second's left-aligned "Question Answer" is one string.
+- **Rule:** "Partial", "Max" or "Total" just over "Marks" makes one heading,
+  level with "Question" by either line or their middle, and the first of its
+  lines closes the table above it; a string of just those two words is two
+  headings, each with its own letters' place.
+- **Now:** both are read as ruled tables, with their typeset maths.
+- **Not a fault:** the archive's 0580 s21 Paper 33 scheme is refused because
+  the file holds Paper 31's (its cover says 0580/31).
