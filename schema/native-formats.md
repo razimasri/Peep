@@ -798,7 +798,14 @@ that nothing claims has an empty element key. Beyond the list above:
   `mark` of a variable resistor or thermistor, the `light` arrows of an LDR or LED,
   and the `leaders` that join labels to symbols; since 3 a transformer's `window`
   and `coils`, and the two ends of each gap; since 4 `tips`, the printed
-  arrowheads (`points`, the tip in the middle; `open` for one of two strokes).
+  arrowheads (`points`, the tip in the middle; `open` for one of two strokes),
+  a sliding contact's `flex` and the line `under` a motor's letter.
+- **Wrong symbols** (version 4): papers offer symbols that do not exist as wrong
+  answers. Each known one has a type of its own with `nonstandard: true`
+  (`light_emitting_resistor`), so it is never taken for a real component.
+  `arrangement: "separate"` is a set of symbols to choose from, not a circuit.
+- **Titles and notes**: a link of role `title` ("Circuit A") or `note` ("NOT TO
+  SCALE") has no element: it belongs to the whole figure.
 - **`partial`** with reasons `unknown_symbol`, `unconnected_component`,
   `shorted_component`, `loose_wire`, `unread_mark`, `outside_ink`, `picture` or `unlinked_label`.
 - **Not read:** other coils, and transformers drawn with curved windings or in
@@ -868,7 +875,11 @@ Links: `label`, `angle`, `medium`, `note`, `response`. `layout`: page, box and t
 lines of each. `partial` with reasons `unread_line`, `unread_shape`, `unread_angle`,
 `unlinked_label` or `picture`. Figures that name other apparatus (magnets, circuits,
 waves, forces) are refused. Native only: `webui/native/optics.js`. No Live view (owner,
-2026-12-24); no validators yet.
+2026-12-24); no validators yet. Since `optics_reading` 2: `objects` (`object:n`, a
+circle; `dashed` for an image), `ranges` (`range:n`, a name for what lies `between` two
+rays, such as a spectrum), `grid` (graph paper, apart from the drawing), mirrors by
+name or hatching (one element; `layout.backs` says which side is hatched), and dashed
+rays behind a mirror as `extension` lines.
 
 **Labelled diagrams.** Format `labelled_figure`: the figure's named elements,
 each with a key, an optional controlled-vocabulary `type` (apparatus: beaker,
@@ -1096,6 +1107,8 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   (lines), `key`, `strokes` and `key_strokes` (hatching) and `frames` (a box round the
   key). `partial` with reasons `unread_line`, `unread_symbol` (half shaded, for one),
   `loose_symbol`, `unread_key`, `unlinked_label` or `picture`. Twins are not read.
+  Since `pedigree_reading` 3: `half` for a half filled symbol, and `boxes` (`box:n`,
+  `around` individuals): what a question points out, drawn over the pedigree.
   Native: `webui/native/pedigree.js`; Live (`webui/native/live-pedigree.js`) marks a
   chosen person's parents, partner and children.
 - **Micrographs, photographs and maps:** stay raster. A scale bar is a link with

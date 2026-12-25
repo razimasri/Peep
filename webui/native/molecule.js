@@ -28,6 +28,7 @@ export function moleculeSvg(object, box) {
   const { bonds, layout } = object.value, [x0, y0, x1, y1] = box;
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-molecule" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-molecule")}${[
+      ...(layout.rules ?? []).filter(line).map(l => `<polyline class="rule" points="${points(l)}"/>`),
       ...bonds.flatMap(({ key }) => layout.bonds[key].map(l => `<polyline class="bond" points="${points(l)}"/>`)),
       ...(layout.brackets ?? []).filter(line).map(l => `<polyline class="bracket" points="${points(l)}"/>`)].join("")}</svg>`;
 }

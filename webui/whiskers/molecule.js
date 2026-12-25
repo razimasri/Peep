@@ -127,7 +127,7 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
     const [a, b] = atoms.map((atom) => ({ atom, d: pointBox(p, atom.box) })).filter(({ d }) => d <= 5).sort((s, t) => s.d - t.d || dist(p, centre(s.atom.box)) - dist(p, centre(t.atom.box)));
     return a && !(b && b.d - a.d < 0.3 && Math.abs(dist(p, centre(a.atom.box)) - dist(p, centre(b.atom.box))) < 1) ? a.atom : null;
   };
-  const strokes = [], brackets = [];
+  const strokes = [], brackets = [], rules = [];
   let marks = 0;
   for (const path of ink) {
     if (path.paint !== "stroke" || path.dash?.length) { if (within(path.bbox, frame)) marks += 1; continue; }
@@ -136,6 +136,8 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
       if (raw.curved) return null;
       const points = plain(raw), found = bracket(points);
       if (found) { if (!brackets.some((b) => Math.abs(b.x - found.x) < 1)) brackets.push(found); continue; }
+      // The rules of a table the structures stand in, far longer than a bond.
+      if (points.every((p, i) => !i || Math.min(Math.abs(p[0] - points[i - 1][0]), Math.abs(p[1] - points[i - 1][1])) <= 0.6) && points.some((p, i) => i && dist(p, points[i - 1]) >= 80)) { rules.push(points); continue; }
       if (points.length !== 2) { marks += 1; continue; }
       const [a, b] = points;
       if (!strokes.some((s) => Math.min(Math.max(dist(s.a, a), dist(s.b, b)), Math.max(dist(s.a, b), dist(s.b, a))) < 0.4)) strokes.push({ a, b, ends: [nearest(a), nearest(b)] });
@@ -195,7 +197,7 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
   // a person looks. Too many (a wrong option) can only be printed that way.
   if (kept.some(({ symbol, bonds: own }) => {
     const usual = symbol === "*" ? [1] : GROUPS[symbol] ? [GROUPS[symbol][1]] : VALENCE[symbol], sum = own.reduce((total, { order }) => total + order, 0);
-    return !usual.includes(sum) && sum < Math.max(...usual);
+    return !usual.includes(sum) && sum < (symbol === "N" ? 3 : Math.max(...usual));
   })) reasons.add("few_bonds");
   for (const atom of kept) if (!atom.molecule) {
     const members = [atom];
@@ -229,6 +231,11 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
   for (const b of new Set(notes)) {
     const words = printed(b);
     if (repeat && /^n$/i.test(words) && Math.abs(b.box[0] - repeat[1].x) <= 14) { links.push({ role: "count", key: "molecule:1", block: b }); repeat.count = true; continue; }
+    // In a table: the letters of its rows and the headings of its columns.
+    if (rules.length >= 3) {
+      if (/^[A-Z]$/.test(words)) { links.push({ role: "option", key: "", block: b }); continue; }
+      if (whole.every((members) => b.box[3] <= span(members)[1] + 2)) { links.push({ role: "heading", key: "", block: b }); continue; }
+    }
     names.push(b);
   }
   const placed = names.every((b) => !/[+→⟶⇌]/.test(printed(b)) && printed(b).length <= 40) && namedBy(names.map((b) => b.box), whole.map(span));
@@ -254,6 +261,7 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
       box: block.box.map(r1),
       atoms: Object.fromEntries(kept.map(({ key, box }) => [key, box.map(r1)])),
       bonds: Object.fromEntries(bonds.map(({ lines }, i) => ["bond:" + (i + 1), lines.map(([a, b]) => [point(a), point(b)])])),
+      ...(rules.length ? { rules: rules.map((l) => l.map(point)) } : {}),
       ...(repeat ? { brackets: repeat.map(({ points }) => points.map(point)) } : {}),
     },
   };

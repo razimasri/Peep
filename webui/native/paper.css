@@ -130,6 +130,8 @@
   stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
 }
 
+.native-molecule .rule { fill: none; stroke: var(--paper-ink); stroke-width: .5px; }
+
 /* Electron diagrams, as pictures too: electrons.js copies these rules. */
 .native-electrons :is(.shell, .bracket, .cross, .ring) {
   fill: none;
@@ -145,6 +147,7 @@
   stroke: var(--paper-ink);
   stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
 }
+.native-pedigree .half { fill: var(--paper-ink); fill-opacity: .35; }
 .native-pedigree .shaded { fill: var(--paper-ink); fill-opacity: .35; }
 
 /* Ray diagrams, as pictures too: optics.js copies these rules. */

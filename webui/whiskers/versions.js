@@ -1739,14 +1739,16 @@ export const components = Object.freeze({
   tree_reading: { version: 1, dependencies: ["figure_capture"] },
   // Displayed formulae (molecule), written and MCQ (molecule.js): atoms, bonds
   // and a SMILES string for each molecule.
-  molecule_reading: { version: 1, dependencies: ["figure_capture"] },
+  // Structures in the cells of a ruled table: its rules, headings and letters.
+  molecule_reading: { version: 2, dependencies: ["figure_capture"] },
   // Electron diagrams (electron_diagram), written and MCQ (electrons.js): the
   // electrons on each shell or beside each symbol, and those shared.
   electron_reading: { version: 1, dependencies: ["figure_capture"] },
   // Pedigrees (pedigree), written and MCQ (pedigree.js): individuals, couples,
   // their children and the key.
   // 2: the words of a key past the edge of the figure are linked too.
-  pedigree_reading: { version: 2, dependencies: ["figure_capture"] },
+  // 3: hatching cut to its symbol, half filled symbols, a box round individuals.
+  pedigree_reading: { version: 3, dependencies: ["figure_capture"] },
   // Ray diagrams (optics), written and MCQ (optics.js): surfaces, blocks and
   // lenses, rays and where they meet them, normals, angles and media.
   // 2: objects drawn as circles, graph paper, measured distances on one line,

@@ -621,7 +621,7 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
     const kinds = RATED.find(([rated]) => rated.test(label.text))?.[1];
     const near = [...coils, ...parts, ...arrows, ...spans, ...gaps, ...(kinds ? [] : spots)].filter((t) => t.key && (!kinds || kinds.includes(t.type)))
       .map((t) => ({ t, d: boxBox(label.box, t.box) + (t.away ?? 0) })).filter(({ d }) => d <= 18).sort((a, b) => a.d - b.d);
-    if (!near.length && !kinds) { far.push(label); continue; }
+    if (!near.length) { far.push(label); continue; }
     // Of two equally near, the one the label stands straight over or beside.
     const level = ({ t }) => t.box[0] < label.box[2] && label.box[0] < t.box[2] || t.box[1] < label.box[3] && label.box[1] < t.box[3];
     const tied = near.filter(({ d }) => d - near[0]?.d < 1), square = tied.filter(level);

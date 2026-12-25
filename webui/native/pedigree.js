@@ -25,11 +25,12 @@ export function pedigreeObject(block) {
     unions.every(({ key }) => layout.unions?.[key]?.every(line)) ? object : null;
 }
 
-// One symbol; a hatched one is shaded by its own strokes.
-function symbol({ shape, shaded }, [x0, y0, x1, y1], strokes) {
-  const look = `class="symbol${shaded && !strokes ? " shaded" : ""}"`;
+// One symbol; a hatched one is shaded by its own strokes, one half filled by
+// the half printed.
+function symbol({ shape, shaded }, [x0, y0, x1, y1], strokes, half) {
+  const look = `class="symbol${shaded && !strokes && !half ? " shaded" : ""}"`;
   return (shape === "circle" ? `<circle ${look} cx="${n((x0 + x1) / 2)}" cy="${n((y0 + y1) / 2)}" r="${n((x1 - x0) / 2)}"/>`
-    : `<rect ${look} x="${x0}" y="${y0}" width="${n(x1 - x0)}" height="${n(y1 - y0)}"/>`) + polylines(strokes ?? []);
+    : `<rect ${look} x="${x0}" y="${y0}" width="${n(x1 - x0)}" height="${n(y1 - y0)}"/>`) + polylines(strokes ?? []) + (line(half) ? `<polygon class="half" points="${points(half)}"/>` : "");
 }
 const polylines = all => all.filter(line).map(l => `<polyline class="line" points="${points(l)}"/>`).join("");
 
@@ -40,8 +41,10 @@ export function pedigreeSvg(object, box) {
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-pedigree")}${[
       polylines(layout.frames ?? []),
       ...unions.map(({ key: id }) => polylines(layout.unions[id])),
-      ...individuals.map(one => symbol(one, layout.individuals[one.key], layout.strokes?.[one.key])),
-      ...key.filter(one => area(layout.key?.[one.key])).map(one => symbol(one, layout.key[one.key], layout.key_strokes?.[one.key]))].join("")}</svg>`;
+      ...individuals.map(one => symbol(one, layout.individuals[one.key], layout.strokes?.[one.key], layout.halves?.[one.key])),
+      ...key.filter(one => area(layout.key?.[one.key])).map(one => symbol(one, layout.key[one.key], layout.key_strokes?.[one.key], layout.halves?.[one.key])),
+      // What points individuals out lies over the drawing.
+      ...Object.values(layout.boxes ?? {}).filter(area).map(b => symbol({ shape: "square" }, b))].join("")}</svg>`;
 }
 
 // The drawing as a URL for the figure compositor's picture.

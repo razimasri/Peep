@@ -36,7 +36,7 @@ export function pedigree(block, page, owned, text, paths, excluded, images = [],
   const reasons = new Set(), printed = (b) => String(text.get(b) ?? "").replace(/\s+/g, " ").trim();
 
   // 1. Symbols, with the last paint each was given, and lines.
-  const symbols = [], lines = [], slants = [];
+  const symbols = [], lines = [], slants = [], halves = [], tiles = [], rects = [];
   for (const path of paths) {
     if (excluded.has(path.seqno) || path.paint === "endPath" || !path.bbox || boxBox(path.bbox, beside) !== 0) continue;
     const fill = path.paint !== "stroke", pale = white(path), found = [];
@@ -44,7 +44,13 @@ export function pedigree(block, page, owned, text, paths, excluded, images = [],
       if (points.length < 2) continue;
       const box = boxOf(points), symbol = symbolOf(points);
       if (symbol) { found.push(symbol); continue; }
+      // Hatching cut to its symbol by a clip: what shows says which symbol.
+      if (!pale && !fill && points.length === 2 && path.visibleBox && Math.min(Math.abs(points[0][0] - points[1][0]), Math.abs(points[0][1] - points[1][1])) > 1 && (path.visibleBox[2] - path.visibleBox[0]) + (path.visibleBox[3] - path.visibleBox[1]) < (path.bbox[2] - path.bbox[0]) + (path.bbox[3] - path.bbox[1]) - 0.5) { tiles.push(path.visibleBox); continue; }
+      if (path.visibleBox === null) continue;
+      // Half of a symbol painted, corner to corner or side to side.
+      if (!pale && fill && Math.min(box[2] - box[0], box[3] - box[1]) > 3) { halves.push({ points, box, paint: (path.color ?? []).map((v) => Math.round(v * 20)).join("/") }); continue; }
       if (pale || !inside(box, frame)) continue;
+      if (!fill && points.length === 5 && dist(points[0], points[4]) <= 0.6 && box[2] - box[0] > 8 && box[3] - box[1] > 8 && points.every((p) => Math.min(Math.abs(p[0] - box[0]), Math.abs(p[0] - box[2])) <= 0.6 && Math.min(Math.abs(p[1] - box[1]), Math.abs(p[1] - box[3])) <= 0.6)) { rects.push({ box, points }); continue; }
       const [x0, y0, x1, y1] = box;
       // A rule can be painted as a thin box.
       if (fill && Math.min(x1 - x0, y1 - y0) <= 1.6) lines.push(x1 - x0 > y1 - y0 ? [[x0, (y0 + y1) / 2], [x1, (y0 + y1) / 2]] : [[(x0 + x1) / 2, y0], [(x0 + x1) / 2, y1]]);
@@ -66,6 +72,22 @@ export function pedigree(block, page, owned, text, paths, excluded, images = [],
   }
   const people = symbols.filter(({ box }) => inside(box, frame));
   if (people.length < 3) return null;
+  // A box drawn round one or a few individuals points them out for the question:
+  // it lies over the pedigree and is no line of it.
+  const boxes = [];
+  for (const { box, points } of rects) {
+    const around = people.filter((one) => holds(box, centre(one.box)));
+    if (around.length && around.length <= Math.max(1, people.length / 3) && !people.some((one) => around.includes(one) !== (boxBox(one.box, box) === 0))) boxes.push({ box, around });
+    else points.slice(1).forEach((p, i) => { if (dist(points[i], p) >= 1) lines.push([points[i], p]); });
+  }
+  for (const { points, box, paint } of halves) {
+    const on = symbols.find((one) => inside(box, [one.box[0] - 1, one.box[1] - 1, one.box[2] + 1, one.box[3] + 1]));
+    if (on) { on.half = points; on.shade = "half:" + paint; } else if (inside(box, frame)) slants.push([[box[0], box[1]], [box[2], box[3]]]);
+  }
+  for (const tile of tiles) {
+    const on = symbols.find(({ box }) => holds(box, centre(tile), 0.5) && inside(tile, [box[0] - 1.5, box[1] - 1.5, box[2] + 1.5, box[3] + 1.5]));
+    if (on && !on.shade) on.shade = "hatched";
+  }
   // Hatching, or one stroke across it, shades an open symbol; a symbol both
   // painted and struck (half shaded) and other slanting lines are not read.
   const hatched = new Map();
@@ -167,6 +189,8 @@ export function pedigree(block, page, owned, text, paths, excluded, images = [],
       if (row < 0 && !/^generations?$/i.test(said) && said.split(" ").length !== rows.length) reasons.add("unlinked_label");
       continue;
     }
+    const framed = own && boxes.findIndex(({ box }) => boxBox(box, b.box) <= 3 && !order.some((one) => boxBox(one.box, b.box) <= 3));
+    if (own && framed >= 0) { links.push({ role: "label", key: "box:" + (framed + 1), block: b }); continue; }
     const within = order.find(({ box }) => holds(box, at));
     const [first, second] = order.map((one) => ({ one, d: boxBox(one.box, b.box), c: dist(centre(one.box), at) })).sort((p, q) => p.d - q.d || p.c - q.c);
     const one = within ?? (said.length <= 30 && first.d <= 16 && (!second || second.d - first.d >= 2) ? first.one : null);
@@ -189,19 +213,22 @@ export function pedigree(block, page, owned, text, paths, excluded, images = [],
   if (key.length && order.some((one) => !meaning(one))) reasons.add("unread_key");
   const strokes = (symbol) => symbol.strokes.map((l) => l.map((p) => p.map(r1))).filter((l, i, all) => all.findIndex((other) => String(other) === String(l)) === i);
   const value = {
-    individuals: order.map((one) => ({ key: one.key, shape: one.shape, shaded: Boolean(one.shade), generation: one.generation, ...(meaning(one) ? { meaning: meaning(one) } : {}) })),
+    individuals: order.map((one) => ({ key: one.key, shape: one.shape, shaded: Boolean(one.shade), ...(one.half ? { half: true } : {}), generation: one.generation, ...(meaning(one) ? { meaning: meaning(one) } : {}) })),
     unions: families.map(({ parents, children }, i) => ({ key: "union:" + (i + 1), parents, children })),
-    ...(key.length ? { key: key.map(({ shape, shade, meaning: said }, i) => ({ key: "key:" + (i + 1), shape, shaded: Boolean(shade), meaning: said })) } : {}),
+    ...(key.length ? { key: key.map(({ symbol, shape, shade, meaning: said }, i) => ({ key: "key:" + (i + 1), shape, shaded: Boolean(shade), ...(symbol.half ? { half: true } : {}), meaning: said })) } : {}),
+    ...(boxes.length ? { boxes: boxes.map(({ around }, i) => ({ key: "box:" + (i + 1), around: place(around) })) } : {}),
     ...(reasons.size ? { unrepresented: [{ key: "pedigree", reasons: [...reasons] }] } : {}),
     layout: {
       page,
       box: box4(block.box),
       individuals: Object.fromEntries(order.map((one) => [one.key, box4(one.box)])),
-      ...(order.some(({ shade }) => shade === "hatched") ? { strokes: Object.fromEntries(order.filter(({ shade }) => shade === "hatched").map((one) => [one.key, strokes(one)])) } : {}),
+      ...(order.some((one) => one.shade === "hatched" && one.strokes) ? { strokes: Object.fromEntries(order.filter((one) => one.shade === "hatched" && one.strokes).map((one) => [one.key, strokes(one)])) } : {}),
+      ...(symbols.some(({ half }) => half) ? { halves: Object.fromEntries([...order.map((one) => [one.key, one]), ...key.filter(({ own }) => own).map((entry) => [entry.key, entry.symbol])].filter(([, one]) => one.half).map(([id, one]) => [id, one.half.map((p) => p.map(r1))])) } : {}),
+      ...(boxes.length ? { boxes: Object.fromEntries(boxes.map(({ box }, i) => ["box:" + (i + 1), box4(box)])) } : {}),
       unions: Object.fromEntries(families.map(({ wires: all }, i) => ["union:" + (i + 1), all.map(([a, b]) => [a.map(r1), b.map(r1)])])),
       ...([...nets.values()].some(frames) ? { frames: [...nets.values()].filter(frames).flatMap((net) => net.wires.map((l) => l.map((p) => p.map(r1)))) } : {}),
       ...(key.some(({ own }) => own) ? { key: Object.fromEntries(key.flatMap((entry) => (entry.own ? [[entry.key, box4(entry.box)]] : []))) } : {}),
-      ...(key.some(({ own, shade }) => own && shade === "hatched") ? { key_strokes: Object.fromEntries(key.flatMap((entry) => (entry.own && entry.shade === "hatched" ? [[entry.key, strokes(entry.symbol)]] : []))) } : {}),
+      ...(key.some(({ own, shade, symbol }) => own && shade === "hatched" && symbol.strokes) ? { key_strokes: Object.fromEntries(key.flatMap((entry) => (entry.own && entry.shade === "hatched" && entry.symbol.strokes ? [[entry.key, strokes(entry.symbol)]] : []))) } : {}),
     },
   };
   return { value, links, completeness: reasons.size ? "partial" : "complete" };
