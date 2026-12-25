@@ -36,8 +36,8 @@ export function currentRun(source) {
 // activation. A separate named lock prevents two tabs maintaining a library.
 // busy(manual): maintenance yields (imports have work). turn: during imports,
 // due() says one maintenance job may run between import documents; take()
-// spends it.
-export function installWhiskers({ busy, refresh, pool, visible = () => null, turn = { due: () => false, take() {} } }) {
+// spends it. importing(): documents are being imported, not only looked for.
+export function installWhiskers({ busy, importing, refresh, pool, visible = () => null, turn = { due: () => false, take() {} } }) {
   let bank, timer, running = false, paused = false;
   // Set after an infrastructure failure, until someone chooses to continue.
   let stalled = false;
@@ -253,8 +253,10 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     return planned.candidates;
   }
   // Anything a person asked for, an import with work, or a pause ends the
-  // second reading after its current formula; the paper stays waiting.
-  const opinionYields = () => held() || !!interruption || queuedRequests().length > 0 || busy(false);
+  // second reading within a moment; the paper stays waiting.
+  // The import folder's regular check, every ten seconds, does not: a paper
+  // read for minutes would begin again each time.
+  const opinionYields = () => held() || !!interruption || queuedRequests().length > 0 || importing();
   async function saveOpinions() {
     if (!unsavedOpinions.length) return false;
     const entries = unsavedOpinions.slice();
@@ -290,14 +292,22 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       const file = await bank.files.repositoryFile(candidate.path);
       const input = await bank.opinionInput(await bank.dbHandle.getFile(), candidate);
       let result;
+      // Watched by the clock, not by the formula: one can take many seconds. A job
+      // that waits for this library's lock (a merge, another tab) goes ahead as well.
+      const watch = setInterval(async () => {
+        const { pending } = await navigator.locks.query();
+        if (opinionYields() || pending.some(lock => lock.name === 'peep-whiskers:' + library.id)) checker.stop();
+      }, 250);
       try {
         result = await checker.check({ data: new Uint8Array(await file.arrayBuffer()), questions: input.questions, spans: input.spans },
           (done, total) => {
             phaseLabel = `Reading the maths a second time (${done + 1} of ${total})`;
             render();
-            if (opinionYields()) checker.stop();
           });
-      } catch (error) { result = { error: error.message }; }
+      } catch (error) {
+        if (error.host) throw error;
+        result = { error: error.message };
+      } finally { clearInterval(watch); }
       if (result === null) {
         opinionOff = 'Maths is not read a second time here: no reader model is installed.';
         checker.release();
@@ -310,8 +320,9 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         : { ...result, questions: result.questions.map(question => ({ ...question, revision: revisions.get(question.question) })) },
       opinionProvenance(candidate.signature)) });
       opinionsDone.add(candidate.document_id);
+      const marked = (result.questions ?? []).filter(question => question.flags.some(flag => flag.status !== 'slight')).length;
       panel.finish({ key: 'maths:' + candidate.document_id, name: candidate.name, note: result.error ? 'The maths could not be read a second time.'
-        : result.flagged ? `Maths to check in ${result.questions.filter(question => question.flags.some(flag => flag.status !== 'slight')).length} questions.` : 'Maths read the same a second time.' }, 'maths read again');
+        : marked ? `Maths to check in ${marked} ${marked === 1 ? 'question' : 'questions'}.` : 'Maths read the same a second time.' }, 'maths read again');
     } catch (error) {
       if (libraryBusy(error)) return;
       // The check is an extra: its failure never stops updates.

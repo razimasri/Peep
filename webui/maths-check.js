@@ -20,11 +20,11 @@ export function createMathsChecker() {
       if (!job) return;
       if (data.progress) return job.progress(...data.progress);
       pending.delete(data.id);
-      if (data.error) job.reject(new Error(data.error));
+      if (data.error) job.reject(Object.assign(new Error(data.error), { host: data.host }));
       else job.resolve(data.inactive ? null : data.result);
     };
     worker.onerror = (event) => {
-      for (const job of pending.values()) job.reject(new Error(event.message || "The maths reader stopped."));
+      for (const job of pending.values()) job.reject(Object.assign(new Error(event.message || "The maths reader stopped."), { host: true }));
       pending.clear();
       worker.terminate();
       worker = undefined;
@@ -32,7 +32,7 @@ export function createMathsChecker() {
   }
   return {
     // input: { data, questions, spans }. Resolves to the result, or null when
-    // no reader model is installed.
+    // no reader model is installed. An error marked host is the reader's own, not the paper's.
     check(input, progress = () => {}) {
       if (!worker) start();
       return new Promise((resolve, reject) => {

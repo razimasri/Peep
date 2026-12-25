@@ -1644,16 +1644,42 @@ function openMathsFlags(flags, revision) {
     try { return mathElement(latex, { display: true }); }
     catch { return element("code", latex); }
   };
+  // The second reader writes some text commands that the typesetter lacks.
+  const spelled = (latex) => latex.replace(/\\(sl|lefteqn|ensuremath)(?![a-zA-Z])/g, "").replace(/\\fbox(?![a-zA-Z])/g, "\\boxed")
+    .replace(/\\underbar(?![a-zA-Z])/g, "\\underline").replace(/\\pounds(?![a-zA-Z])/g, "£").replace(/\\slash(?![a-zA-Z])/g, "/");
+  // Where each flagged block stands: its part's full name (c/i, not i) and the block.
+  const places = new Map();
+  const place = (parts) => parts.forEach((part) => {
+    const path = part.path ? partPathName(part.path) : "", name = path && !path.startsWith("Part ") ? `Part ${path}` : path;
+    for (const block of part.blocks) places.set(block.id, { name, block });
+    for (const choice of part.choices) for (const block of choice.blocks)
+      places.set(block.id, { name: `${name ? `${name} · ` : ""}choice ${choice.label}`, block });
+    place(part.parts);
+  });
+  place(questionDetail?.detail?.parts ?? []);
+  // Maths left as text holds the block's own formulas as LaTeX between spaces:
+  // those are typeset, and the rest stands as Peep has it.
+  const plainText = ({ whiskers, block }) => {
+    const known = [...new Set((places.get(block)?.block.runs ?? []).flatMap((run) => run.latex ?? []))].sort((a, b) => b.length - a.length)
+      .map((latex) => latex.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&"));
+    const shown = element("span");
+    shown.append(...(known.length ? whiskers.split(new RegExp(`(?<=^|\\s)(${known.join("|")})(?=\\s|$)`)) : [whiskers])
+      .map((piece, index) => index % 2 ? mathElement(piece) : piece));
+    return shown;
+  };
   list.replaceChildren(...flags.map(flag => {
     const row = element("article");
     const printed = element("span", source?.path ? "Loading…" : "The original isn’t included in this library.", "muted");
-    row.append(element("p", `${flag.part ? `Part ${flag.part} · ` : ""}page ${flag.page} · ${flag.kind === "lead" ? "a formula left in pieces" : flag.kind === "text" ? "maths left as plain text"
+    const part = places.has(flag.block) ? places.get(flag.block).name : flag.part ? `Part ${flag.part}` : "";
+    row.append(element("p", `${part ? `${part} · page` : "Page"} ${flag.page} · ${flag.kind === "lead" ? "a formula left in pieces" : flag.kind === "text" ? "maths left as plain text"
       : flag.status === "minor" ? "the readings differ slightly" : "the readings differ"}`, "muted"),
     cell("Printed", printed),
-    cell(flag.kind === "lead" ? "Peep’s reading (the pieces)" : "Peep’s reading", flag.kind === "span" ? formula(flag.whiskers) : element("span", flag.whiskers)),
-    cell("Second reading (may be wrong)", formula(flag.vision)));
+    cell(flag.kind === "lead" ? "Peep’s reading (the pieces)" : "Peep’s reading", flag.kind === "span" ? formula(flag.whiskers) : flag.kind === "text" ? plainText(flag) : element("span", flag.whiskers)),
+    cell("Second reading (may be wrong)", formula(spelled(flag.vision))));
+    // The stored box ends at the ink: a little paper round it keeps the picture's frame off the formula.
     if (source?.path) import("./page-picture.js")
-      .then(({ regionPicture }) => regionPicture(source.sha256, () => bank.files.repositoryFile(source.path), flag.page - 1, flag.box))
+      .then(({ regionPicture }) => regionPicture(source.sha256, () => bank.files.repositoryFile(source.path), flag.page - 1,
+        flag.box.map((edge, index) => index < 2 ? edge - 2 : edge + 2)))
       .then(picture => {
         picture.setAttribute("role", "img");
         picture.setAttribute("aria-label", "The formula as printed");
@@ -1671,6 +1697,8 @@ function openMathsFlags(flags, revision) {
       await publishQuestionCheck(bank, { question: savedQuestionId(question), revision, withdraw: false });
       await refreshChecks(bank, question, revision);
       $("maths-dialog").close();
+      // The marker that opened the list is gone: focus stays in the question.
+      $("question-title").querySelector("button")?.focus();
     } catch (error) { $("maths-status").textContent = "Could not save the check. " + error.message; }
     finally { control.disabled = false; }
   };
@@ -2472,7 +2500,7 @@ let maintenanceTurnAt = 0;
 const visibleQuestion = () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
   revision: questionDetail.question.revision } : null;
 const whiskers = installWhiskers({
-  busy: manual => (!manual && intake.hasWork()), refresh: publishChange, pool: intake.maintenancePool,
+  busy: manual => (!manual && intake.hasWork()), importing: intake.isForegroundBusy, refresh: publishChange, pool: intake.maintenancePool,
   turn: { due: () => intake.hasWork() && intake.documentsFinished() - maintenanceTurnAt >= MAINTENANCE_TURN,
     take: () => { maintenanceTurnAt = intake.documentsFinished(); } },
   visible: visibleQuestion,

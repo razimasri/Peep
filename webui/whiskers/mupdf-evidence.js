@@ -848,6 +848,15 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
   } finally {
     structured.destroy();
   }
+  // The assignment keys this page looked up (the text applied, assigned or
+  // shipped, or null), taken before bracket pieces are joined: a joined
+  // bracket's text is not its first piece's reading, and maintenance would see
+  // a changed reading and read the paper again without end.
+  const inputs = {};
+  for (const fragment of raw.values())
+    for (const char of fragment)
+      if (char.glyph_key)
+        inputs[char.glyph_key] = ["assignment", "glyph-outline"].includes(char.decoded_by) ? char.decoded : null;
   lines.splice(0, lines.length, ...joinInterleavedLines(greekWordGaps(singleSpaces(stackedBrackets(marksOverGlyphs(lines, raw, (char) => char.decoded ?? registry.normalise(char.c, char.font)), raw), raw), raw), raw));
   // Subset fonts often have opaque names (TTB70o00) and no bold flag or
   // weight. Their drawn advances still identify the weight.
@@ -887,14 +896,8 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
     ),
     missing: [],
   };
-  // Glyphs left raw, once per font and glyph on the page, and the assignment
-  // keys this page looked up (the text applied, assigned or shipped, or null).
-  const unresolvedGlyphs = new Map(),
-    inputs = {};
-  for (const fragment of raw.values())
-    for (const char of fragment)
-      if (char.glyph_key)
-        inputs[char.glyph_key] = ["assignment", "glyph-outline"].includes(char.decoded_by) ? char.decoded : null;
+  // Glyphs left raw, once per font and glyph on the page.
+  const unresolvedGlyphs = new Map();
   for (const [char, { id, gid, identity }] of unresolved) {
     const font = evidence.fonts[id]?.name ?? id,
       group = id + ":" + gid;
