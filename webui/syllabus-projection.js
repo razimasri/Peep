@@ -280,9 +280,13 @@ function makeup(response, byId, entries, saved, board, warnings) {
     const { id, node, above, address, kind, position, label, title, text } = entry;
     const [end, key] = refs.get(above?.id) ?? [], under = (table) => end === table ? key : null;
     refs.set(id, ["other", address]);
-    return { localId: id, key: address, saved: entry.saved?.id ?? null, category: kind, parentNodeKey: under("node"), parentOtherKey: under("other"),
+    const attributes = node && attributesOf(node), about = attributes?.["peep.change.v1"];
+    // Restated without points, as a notice often does, a change keeps those it has and their links.
+    const keeps = kind === "change" && !about?.points?.length;
+    if (keeps && entry.saved?.names?.length) attributes["peep.change.v1"] = { ...about, points: entry.saved.names };
+    return { localId: id, key: address, saved: entry.saved?.id ?? null, keeps, category: kind, parentNodeKey: under("node"), parentOtherKey: under("other"),
       parentComponentCode: under("component"), parentRouteKey: under("route"), position, label, title, text, reason: node?.attributes?.["peep.other.v1"]?.reason ?? null,
-      data: node ? { content_sets: node.content_sets ?? [], attributes: attributesOf(node), blocks: node.blocks ?? [], evidence: node.evidence ?? [] } : {} };
+      data: node ? { content_sets: node.content_sets ?? [], attributes, blocks: node.blocks ?? [], evidence: node.evidence ?? [] } : {} };
   });
 
   // Links between whatever each end was saved as. Route membership and
@@ -445,9 +449,12 @@ function savedRows(db, edition) {
     points: rows(db, "SELECT id, parent_id, node_key, kind, printed_label, title, outcome_text FROM syllabus_node WHERE edition_id=?", [edition])
       .map(([id, parent, key, kind, label, title, text]) => ({ id, parent, key, kind, label, title, text })),
     others: rows(db, `SELECT o.id, coalesce('node ' || o.parent_node_id, 'other ' || o.parent_other_id, 'component ' || c.component_code, 'route ' || r.route_key, ''),
-        o.item_key, o.category, o.printed_label, o.title, o.content_text, json_extract(o.data_json, '$.attributes."peep.change.v1".version')
+        o.item_key, o.category, o.printed_label, o.title, o.content_text, json_extract(o.data_json, '$.attributes."peep.change.v1"')
       FROM syllabus_other o LEFT JOIN syllabus_component c ON c.id=o.parent_component_id LEFT JOIN syllabus_route r ON r.id=o.parent_route_id WHERE o.edition_id=?`, [edition])
-      .map(([id, below, key, kind, label, title, text, version]) => ({ id, below, key, kind, label, title, text, version })),
+      .map(([id, below, key, kind, label, title, text, about]) => {
+        const { version, points: names } = JSON.parse(about ?? "{}");
+        return { id, below, key, kind, label, title, text, version, names };
+      }),
   };
 }
 
@@ -464,8 +471,9 @@ function removeUnstated(db, edition, batch, sha256) {
   const old = (table, and = "") => list(`SELECT id FROM ${table} WHERE edition_id=? AND batch_id<>?${and}`, edition, batch);
   const other = old("syllabus_other", ` AND id NOT IN ${kept}`), component = old("syllabus_component"), route = old("syllabus_route");
   const weighting = old("syllabus_weighting"), track = old("syllabus_track");
-  db.run(`DELETE FROM syllabus_relation WHERE id IN ${old("syllabus_relation", ` AND (from_other_id IS NULL OR from_other_id NOT IN ${kept}
-    OR to_other_id IN ${other} OR to_component_id IN ${component} OR to_route_id IN ${route})`)}`);
+  // Links to what goes go too, even new ones: a change may name a paper that is no more.
+  db.run(`DELETE FROM syllabus_relation WHERE edition_id=? AND (to_other_id IN ${other} OR to_component_id IN ${component} OR to_route_id IN ${route}
+    OR (batch_id<>? AND (from_other_id IS NULL OR from_other_id NOT IN ${kept})))`, [edition, batch]);
   db.run(`DELETE FROM syllabus_weighting_objective WHERE weighting_id IN ${weighting}`);
   db.run(`DELETE FROM syllabus_weighting WHERE id IN ${weighting}`);
   db.run(`DELETE FROM syllabus_route_component WHERE route_id IN ${route} OR component_id IN ${component}`);
@@ -695,9 +703,12 @@ export function projectSyllabus(db, { text, payloadSha256, verified, receivedAt,
       ["edition_id", "predicate", ...columns, "basis", "data_json", "batch_id"], [edition, predicate, ...cells, basis, json(data), batch]);
     links++;
   };
-  // A change is linked to the points and papers it names, by printed code or name; restated, it names them afresh.
-  const changes = other.filter((item) => item.category === "change").map((item) => ({ id: otherIds.get(item.key), names: item.data.attributes?.["peep.change.v1"]?.points ?? [] }));
-  if (changes.length) db.run(`DELETE FROM syllabus_relation WHERE edition_id=? AND predicate='revises' AND batch_id<>? AND from_other_id IN (${changes.map(({ id }) => id).join(",")})`, [edition, batch]);
+  // A change is linked to the points and papers it names, by printed code or
+  // name. Restated with points it is linked afresh; without, it keeps its links.
+  const changes = other.filter((item) => item.category === "change").map((item) => ({ id: otherIds.get(item.key), keeps: item.keeps, names: item.data.attributes?.["peep.change.v1"]?.points ?? [] }));
+  const linksOf = (list) => `edition_id=? AND predicate='revises' AND from_other_id IN (${list.map(({ id }) => id).join(",")})`;
+  db.run(`UPDATE syllabus_relation SET batch_id=? WHERE ${linksOf(changes.filter(({ keeps }) => keeps))}`, [batch, edition]);
+  db.run(`DELETE FROM syllabus_relation WHERE ${linksOf(changes)} AND batch_id<>?`, [edition, batch]);
   if (changes.some(({ names }) => names.length)) {
     const points = rows(db, "SELECT id, node_key, printed_label, title FROM syllabus_node WHERE edition_id=?", [edition]).map(([id, key, label, title]) => ({ id, key, label, title }));
     const papers = rows(db, "SELECT id, printed_label, title, 'Paper ' || component_code, 'Component ' || component_code FROM syllabus_component WHERE edition_id=?", [edition]);

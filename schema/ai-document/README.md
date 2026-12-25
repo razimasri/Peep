@@ -133,6 +133,17 @@ unanticipated details. Known attribute namespaces already have typed shapes:
 | `peep.formula.v1` | provided/recall-required/not-stated status and applicable component-node IDs |
 | `peep.other.v1` | `category`, the reader's own label, and why it matters |
 
+Finished readings also use these. They have no typed shape and nothing reads them yet;
+they are kept with their row:
+
+| Namespace | Fields / meaning |
+| --- | --- |
+| `peep.reference.v1` | `printed`: on a relation, the words of the printed reference, with its `level` where it names one; on a question, the words it stands beside |
+| `peep.set_text.v1` | the `author` of a set text, null for an anthology |
+| `peep.subjects.v1` | `entries` of `names`, `link` and `wording`: subjects a guide names under an area or theme of knowledge, and how it brings them in |
+| `peep.command.v1` | `objective`: the number of the objective printed beside a command word |
+| `peep.shared_hours.v1` (relation) | `hours` the target shares with the nodes in `joint_with` |
+
 New namespaces should be documented and versioned, not silently interpreted by
 the UI. These types are not a completed assessment-rule evaluator: exclusions and
 exceptional rules remain evidenced rule nodes until a typed representation can
@@ -259,7 +270,8 @@ Only the contract (schema, example, prompt, docs) exists.
   that holds only `change` nodes. It never touches points, papers or the version
   held. A change is one `syllabus_other` row however often it is printed, met by its
   wording, version and numbers, with a `revises` link to each point or paper it
-  names by printed code or name. It is **outstanding** while its version is later than
+  names by printed code or name. Restated without points, as notices do with older
+  changes, it keeps those it has. It is **outstanding** while its version is later than
   the version held; that is compared when shown (`editionChanges`), never stored, so
   saving that version settles it.
 - **Exam make-up (designed from 0654 2028–2029):** the conventions
