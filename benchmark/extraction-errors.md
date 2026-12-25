@@ -11275,3 +11275,50 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
   before.
 - **Not run:** dev 400, older papers; no page was rendered for these runs
   (lines read against the earlier reading only).
+
+### Sentences cut in two where the printed line ends (written_layout 94, mcq_layout 43)
+
+- **Status:** fixed in part, awaiting review (branch `night-r11n`).
+- **Component:** written_layout, mcq_layout (paragraphs.js).
+- **Examples:** 9709 w16 Paper 13 Q10, PDF p4; 9709 s11 Paper 71 Q1, p2; 9231
+  w10 Paper 1 Q1, p2 and Q7, p3; 0625 w10 Paper 62 Q3(a), p6; 9701 s12 Paper 42
+  Q6(d), p13; 9701 w18 Paper 33 Q2, p6–7 and Q3(d)(i), p11; 0607 w17 Paper 63
+  Q1(b)(ii), p3; 0580 s06 Paper 3 Q3(c)(i), p4; 9702 w13 Paper 42 Q4(b)(ii), p9.
+- **Cause:** the join asked for one size, one pitch, a line that reaches the
+  page's widest line and nothing on either line's row. One larger span ("(II)"
+  at 12 pt in an 11 pt line) changed the size; a fraction pushed the next line
+  further down; a figure whose box lay across the whole page counted as beside
+  every line; a paragraph beside a figure or tick box, or set narrower than the
+  page, never reached the edge; a wide space after a sentence cut a justified
+  line into two blocks; the second line of a bulleted item hangs under the
+  words, not under the bullet.
+- **Rule:** lines are alike in size when the size most of each is set in
+  agrees; a line more than 1.6 sizes tall may stand up to 2.5 sizes from its
+  neighbour when their boxes touch (both only where the sentence is unfinished).
+  A figure or graph whose box covers more than half of both lines is not beside
+  them. One figure, graph, table or answer space to the right of both lines,
+  sharing both rows, narrows the column: the lines join where the first has
+  three words or more, ends in a letter, digit or bracket and the next begins
+  in lower case. With nothing beside, the same test joins a line of six words
+  or more that fills four fifths of the way to the page's edge. A block on the
+  same baseline within 1.2 sizes after a finished sentence, beginning with a
+  capital and reaching the edge, is the rest of that line. The line after a
+  bulleted line may begin under its words. A bullet alone in a block joins the
+  words on its line; a full stop or comma alone in a block joins the block it
+  stands against (within half its height, on the same line). Text or another
+  answer line beside a line, a comma at the line's end, a list numeral and an
+  equation on its own keep the lines apart, as before.
+- **Now:** "A curve is such that dy/dx = …, where a is a positive constant. The
+  point A (a², 3) lies on the curve. Find, in terms of a,"; "On average, 2
+  people in every 10 000 in the UK have a particular gene. A random sample of
+  6000 people in the UK is chosen. …"; "Write down an expression in terms of j
+  and k for the perimeter of the kite."; "● Weigh a clean, dry plastic cup and
+  record the mass."; "The temperature rise would be approximately half that for
+  the first experiment."
+- **Open:** 0580 s06 Paper 3 Q2(a) ("Calculate, correct to the nearest cubic
+  centimetre," ends in a comma beside a figure, as the lines of a list do);
+  9231 w18 Paper 21 Q3, p5 (a loose "√(" beside the line, and the data of (ii)
+  stored in (i)); 9702 w13 Paper 42 Q4(b)(ii), third line (owned by the graph
+  below it); the rule at the end of each question of 0580 s13 Paper 31, still a
+  line of underscores; a sentence that runs into a displayed formula and goes
+  on after it; a stop after an unbuilt fraction in words.
