@@ -547,8 +547,11 @@ function markingPoints(pages, entries, totals, strays) {
         size = height(line.row), items = [...held.items, ...pieces.spans.map(toItems)], next = rowsOf[at][index + 1];
       own(page, line.row.spans);
       labelItems.push(...pieces.labels.map(toItems));
+      // (A numerator of the next row: the bar is drawn between the two.)
+      const numerator = !pieces.code && next && next.page_index === page && next.row.y > line.row.y && next.row.y - line.row.y < 1.6 * size && barred(page, line.row.y, next.row.y + 2, line.row);
       if (!pieces.code && !pieces.labels.length && next && next.page_index === page &&
-          next.row.y > line.row.y && next.row.y - line.row.y < (size < 0.8 * height(next.row) ? 0.75 : 0.5) * height(next.row) && !(last && !open && y - last.y < next.row.y - line.row.y)) {
+          next.row.y > line.row.y && (numerator || next.row.y - line.row.y < (size < 0.8 * height(next.row) ? 0.75 : 0.5) * height(next.row)) &&
+          !(last && !open && y - last.tail < next.row.y - line.row.y)) {
         held = { items, lines: [...held.lines, pieces.answer], sure: held.sure && pieces.sure };
         continue;
       }
@@ -573,18 +576,19 @@ function markingPoints(pages, entries, totals, strays) {
       note = null;
       // The lower half of the built formula of the coded row above.
       // So are the rows of a tall bracket set in pieces, down to its foot.
-      // (A denominator: the bar is drawn between the coded row and it. A numerator of the next row is not one.)
-      const numerator = next && next.page_index === page && next.row.y - line.row.y < 1.6 * size && barred(page, line.row.y, next.row.y, line.row);
-      const under = !pieces.code && !open && last && y > last.y && !numerator && (y - last.y < (size < 0.8 * last.size ? 1.1 : 0.85) * last.size ||
-        (last.page === page && y - last.y < 1.6 * last.size && barred(page, last.y - 10000 * (page - first) - 2, line.row.y, line.row)) || (last.tall > 0 && last.under < 8 && y - last.y < 5 * last.size));
+      // An example printed under a coded row ("evidence of choosing sine rule (M1)", then "e.g. …" or "eg …": Mathematics SL) is that point's.
+      const example = lines.some((text) => /^e\.?\s?g\.?(?:\s|$)/.test(text)) && last?.page === page && y - last.tail < 3.5 * last.size;
+      // (A denominator: the bar is drawn between the row above and it.)
+      const under = !pieces.code && !open && last && y > last.tail && (example || y - last.tail < (size < 0.8 * last.size ? 1.1 : 0.85) * last.size ||
+        (last.page === page && y - last.tail < 1.6 * last.size && barred(page, last.tail - 10000 * (page - first) - 2, line.row.y, line.row)) || (last.tall > 0 && last.under < 8 && y - last.tail < 5 * last.size));
       const point = under ? last : open ?? start();
-      if (under) point.under++;
+      if (under) point.under++, point.tail = y;
       point.tall += (lines.join("").match(bracketTops) ?? []).length - (lines.join("").match(bracketFeet) ?? []).length;
       point.answer.push(...items);
       point.lines.push(...lines);
       point.sure &&= sure;
       if (pieces.code) {
-        point.code = pieces.code; point.marks = pieces.marks.map(toItems); point.y = y; point.size = size; point.page = page;
+        point.code = pieces.code; point.marks = pieces.marks.map(toItems); point.y = y; point.tail = y; point.size = size; point.page = page;
         last = point; open = null;
       }
     }
@@ -598,6 +602,10 @@ function markingPoints(pages, entries, totals, strays) {
       let read = null;
       try { read = cellRuns?.(items) ?? null; } catch { read = null; }
       if (!read || read.some(misread)) return plain(text);
+      // Signs drawn as small pictures that the reader could not name (May 2010: every "=", "+" and "−"): a formula
+      // set without them would read as another one, so the point stays in pieces, with the reader's note.
+      const unread = read.map((run) => run.latex == null && /\[not read here: [^\]]*\]/.exec(run.text)?.[0]).find(Boolean);
+      if (unread) return [...plain(text), { text: " " + unread }];
       // (A degree sign raised twice, by its size and by its place, is one degree sign.)
       return read.map((run) => (run.latex?.includes("^{^{\\circ}}") ? { ...run, latex: run.latex.replaceAll("^{^{\\circ}}", "^{\\circ}") } : run));
     };
