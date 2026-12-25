@@ -10757,3 +10757,71 @@ Only explicit human review approves a snapshot.
     alternative under EITHER, and p2 a fraction with case fractions in its
     numerator ("4 sin(n −¹) sin 1"); 0580 s19 Paper 33 p1, two list values on
     one line; 9709 m22 Paper 12 p6, "for x ∈ ℝ" before its function.
+
+### Listening papers headed "Question 3" with picture options: no questions found (mcq_layout 39)
+
+- **Status:** fixed, awaiting review (branch `listening-mcq`).
+- **Component:** mcq_layout (mcq-labelled.js, mcq-boundaries.js, mcq-layout.js,
+  mcq-sections.js, kernel.js); records.js stores the printed marks and the
+  shared option lists.
+- **Scope:** English listening, Paper 2 from 2024 (0510, 0511, 0991, 0993): 36
+  papers that failed with "No multiple-choice questions found.", and any MCQ
+  paper whose questions are headed "Question N".
+- **Examples:** 0510 w25 Paper 21 (SHA-256
+  `fd0772d00d8e9c9c27bdc6f26c4f75f6ba1c15191c822edc5694431df7c470ed`), 0510 w25
+  Paper 22 (`40116ba92931ece377d42a779ae467a2344c9b150776527aafe54fa1ac0baed6`),
+  0510 w24 Paper 21, 0510 m24 Paper 22.
+- **Cause:** a question began only at a bare number at the margin, and every
+  question had to have four options, A to D. These papers print "Question 3",
+  three options with tick boxes from Q9, options that are framed pictures
+  (Q1–8), and one list A to H for Q27–32.
+- **Rule:** headings "Question N" at the margin, in sequence, are the markers
+  when they outnumber the bare numbers; a question's labels are the ones
+  printed; tick boxes, "[1]" and totals are answer furniture ("[1]" gives the
+  mark); a framed picture beside a label is that option's, with all that is
+  drawn in or over its frame; bold prose above a question, a section's
+  picture and a list of options belong to every question they head.
+- **Now:** all 36 papers import on an empty in-memory library with 40
+  questions each (26 of three options, 8 of four, 6 of eight), 40 marks,
+  every picture stored, and five "Exercise" sections.
+- **Unchanged:** output identical to main on eight MCQ papers (0653 w24 11,
+  0625 w15 13 and w03 1, 9702 s23 12, 9701 w23 13, 0455 m24 12, 8780 w11 1,
+  IB Physics Nov 2010 SP1).
+- **Open:** the tick in some instructions reads "(3)" for "(✓)" (ITC Zapf
+  Dingbats mapped to "3"; needs a `glyphs` change, best taken with the next
+  one). Words printed inside an option's picture ("3:00pm") are not text.
+  The pictures were checked by their boxes against the page, not by viewing
+  the stored SVG. Mark-scheme alignment and the PDF.js provider were not
+  checked.
+
+### Right-to-left papers of lettered choices without question numbers: no questions found (written_layout 90)
+
+- **Status:** fixed, awaiting review (branch `listening-mcq`).
+- **Component:** written_layout (written-layout.js, kernel.js).
+- **Scope:** Arabic writing, 0508 Paper 2, 2020–2025: 12 papers that failed
+  with "No written questions found."; labels with a space inside the bracket
+  on any right-to-left page.
+- **Examples:** 0508 s23 Paper 2 (SHA-256
+  `b84368026ff68ddeba1dd5641998330264d4bd0bdcfec741cae0030ddd4fccf7`), 0508 w25
+  Paper 2 (`b013bc7fb84a0a7cfeef9de523e1f5877391983ec594599059e21720f962c730`),
+  0508 w20 Paper 2; 8680 w16 Paper 21 Q5 and 9680 w24 Paper 42 Q3–6 (labels).
+- **Cause:** nothing on the page is a question number: "القسم 1" heads four
+  choices (a) to (d) with "أو:" between them. The labels' brackets are runs
+  of their own, so a label reads "(a (" or "(a )" and matched no part.
+- **Rule:** a section heading over an "(a)", or an "أو:" between two choices,
+  says the page holds lettered choices; each section is then one question,
+  opened at its (a). Parts of one question have neither (0508 Paper 1). A
+  line at the labels' edge set clear of the last choice is the question's. A
+  picture or table across two or more choices is left out, with a diagnostic.
+- **Now:** all 12 papers import on an empty in-memory library with two
+  questions, choices (a) to (d) with their text, and 25 marks each. 8680 w16
+  Paper 21 Q5(a) and 9680 w24 Paper 42 Q3–6 have the parts they had lost.
+- **Unchanged:** of 47 papers compared with main (32 Cambridge right-to-left,
+  4 IB Arabic, the rest left to right or MCQ), only those two
+  change.
+- **Open:** where headings are printed as a picture over the page (most of
+  2020–2022, w23, s24, w24, w25) their words are not read: w25 has no "القسم 1", its
+  page instructions stand in question 1 and one picture remains there. w24
+  and both 2025 papers keep some unread glyphs ("الذ�"); "وإايجابيات" has a
+  doubled alef. Dots inside a quotation are read as an answer space (w23 and
+  w25 Q2(c)).

@@ -693,6 +693,7 @@ export async function projectRecords(
         printed_label: question.label,
         position: 0,
         response_kind: "single_choice",
+        ...(question.marks == null ? {} : { maximum_marks: question.marks }),
       });
       partIds.set(JSON.stringify([question.label, ""]), part);
       const choices = new Map(
@@ -707,7 +708,7 @@ export async function projectRecords(
             }),
           ]),
       );
-      if (choices.size !== 4)
+      if (choices.size !== (question.labels ?? "ABCD").length)
         diagnostics.push({
           question: question.label,
           reason: "incomplete choice markers",
@@ -727,9 +728,10 @@ export async function projectRecords(
         ),
       });
       const positions = new Map();
-      // Figures printed once for several questions head each of them.
-      for (const { page, blocks } of question.shared ?? [])
-        storeBlocks(database, document, part, page - 1, blocks, new Map(), assets, positions, null);
+      // Figures printed once for several questions head each of them. A list of
+      // options printed once for them gives each its choices.
+      for (const { page, blocks, choices: listed } of question.shared ?? [])
+        storeBlocks(database, document, part, page - 1, blocks, listed ? choices : new Map(), assets, positions, listed ?? null);
       storeBlocks(
         database,
         document,

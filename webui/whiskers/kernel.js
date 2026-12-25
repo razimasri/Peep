@@ -1,4 +1,4 @@
-import { gridRuleTest, registrationMarks, union } from "./geometry.js";
+import { gridRuleTest, registrationMarks, union, within } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock, chartRows, onRows } from "./chart-axes.js";
 import { chartSeries } from "./chart-series.js";
@@ -34,7 +34,7 @@ import {
   referencePage,
   responseKind,
 } from "./written-layout.js";
-import { joinNumbers, questionMarkers, runningMarkers } from "./mcq-boundaries.js";
+import { choiceMarkers, joinNumbers, questionMarkers, runningMarkers } from "./mcq-boundaries.js";
 import * as ibMcq from "./boards/ib/mcq.js";
 import * as ibWritten from "./boards/ib/written.js";
 
@@ -66,6 +66,7 @@ import { readScheme } from "./mark-scheme.js";
 import { readExaminerReport } from "./boards/cambridge/examiner-report.js";
 import { mcqExpressions } from "./mcq-math.js";
 import { sectionPreamble } from "./mcq-sections.js";
+import { answerFurniture, isFrame, labelledMarkers, framedPictures, labelledPage, optionLabels, outsidePictures, sectionPicture, tickBoxes } from "./mcq-labelled.js";
 import { greekLatex } from "./greek.js";
 import { coverMarks } from "./cover-marks.js";
 
@@ -190,6 +191,8 @@ export async function reconstructDocument(
   let versionPages = 0, repeated = false;
   // Shared material still running when a page ends.
   let openStem = null;
+  // Labelled questions: the section picture, introduction and option list now in force.
+  let introduction = null, optionList = null, picture = null;
   for (let number = 1; number <= document.pageCount; number++) {
     onProgress(number, document.pageCount);
     const evidenceStarted = performance.now();
@@ -273,6 +276,9 @@ export async function reconstructDocument(
           ...new Set(boundaries.map(([, part]) => part).filter(Boolean)),
         ];
         const paths = page.evidence.paths.filter((path) => !displayPaints.has(path.seqno));
+        const across = written.acrossChoices(number),
+          overlaid = page.evidence.images.filter((image) => across(image.bbox));
+        if (overlaid.length) missing.add(`A picture laid over the choices on page ${number} was left out; words printed in it were not read`);
         const excluded = columnArithmetic(
           number,
           lines,
@@ -281,6 +287,7 @@ export async function reconstructDocument(
           data.raw,
         );
         for (const paint of displayPaints) excluded.add(paint);
+        for (const path of paths) if (across(path.bbox)) excluded.add(path.seqno);
         if (languagePaper)
           for (const path of paths) if (writtenBoard.tracedText(path, data.lines)) excluded.add(path.seqno);
         for (const id of stackedNumericFractions(
@@ -312,7 +319,7 @@ export async function reconstructDocument(
           number,
           boundaries,
           lines,
-          tables,
+          tables.filter((table) => !across(table.bbox)),
           page.evidence.paths,
           excluded,
           null,
@@ -327,7 +334,7 @@ export async function reconstructDocument(
         }));
         placeArtwork(
           number,
-          page.evidence,
+          overlaid.length ? { ...page.evidence, images: page.evidence.images.filter((image) => !overlaid.includes(image)) } : page.evidence,
           boundaries,
           placedTables,
           excluded,
@@ -436,19 +443,28 @@ export async function reconstructDocument(
         const shift = board ? board.pageShift(data.width) : 0;
         const standard = board ? board.questionMarkers(lines, shift) : questionMarkers(lines);
         const running = board ? [] : runningMarkers(lines, Number(questions.at(-1)?.label ?? 0));
-        const markers = (running.length > standard.length ? running : standard)
+        const labelled = board ? [] : labelledMarkers(lines, Number(questions.at(-1)?.label ?? 0));
+        const headed = labelled.length > Math.max(running.length, standard.length);
+        const markers = (headed ? labelled : running.length > standard.length ? running : standard)
           .filter((marker) => marker.bbox[1] < end);
-        const preamble = sectionPreamble(lines, markers.length ? markers[0].bbox[1] : Infinity);
-        if (preamble?.heading)
+        const shared = headed ? labelledPage(lines, markers) : null,
+          roles = shared ? [...shared.introductions, ...(shared.options ? [shared.options] : [])] : [],
+          claimed = new Set(roles.flatMap((role) => role.lines));
+        const preamble = sectionPreamble(
+          claimed.size ? Object.fromEntries(Object.entries(lines).filter(([, line]) => !claimed.has(line))) : lines,
+          markers.length ? markers[0].bbox[1] : Infinity, headed);
+        if (preamble?.heading) {
+          introduction = optionList = picture = null;
           mcqSections.push({
             label: preamble.heading,
-            title: null,
+            title: preamble.title ?? null,
             instruction: preamble.instruction,
             page: number,
             box: preamble.box,
             key: preamble.key,
             questions: [],
           });
+        }
         const marks = registrationMarks(
           page.evidence.paths,
           data.width,
@@ -464,6 +480,11 @@ export async function reconstructDocument(
           outer[1] <= inner[1] &&
           inner[2] <= outer[2] &&
           inner[3] <= outer[3];
+        if (headed && preamble?.heading) {
+          const drawn = sectionPicture(drawings.paths, drawings.images, preamble.headingBox,
+            Math.min(markers[0].bbox[1], ...roles.map((role) => role.line.bbox[1])));
+          if (drawn) roles.push(drawn);
+        }
         // Shared material (a board's sharedStems) runs from its first line to the
         // next question, from the top of the page where it continues.
         const opened = (board?.sharedStems(lines, markers, Number(questions.at(-1)?.label ?? 0), shift) ?? [])
@@ -471,7 +492,7 @@ export async function reconstructDocument(
         stems.push(...opened);
         const starts = [
           ...(openStem ? [{ stem: openStem, top: 66 + shift }] : []),
-          ...[...markers.map((marker) => ({ marker, top: marker.bbox[1] })), ...opened.map((stem) => ({ stem, top: stem.line.bbox[1] }))]
+          ...[...markers.map((marker) => ({ marker, top: marker.bbox[1] })), ...[...opened, ...roles].map((stem) => ({ stem, top: stem.line.bbox[1] }))]
             .filter(({ top }) => top < end)
             .sort((a, b) => a.top - b.top),
         ];
@@ -487,14 +508,48 @@ export async function reconstructDocument(
               ? Math.min(790 + shift, end - 5)
               : Math.round(starts[index + 1].top) - 15,
           ];
-          const selected = questionLines(lines, box, marker, data.raw, board?.furniture);
+          // Labelled questions follow one another without the usual gap.
+          if (headed) {
+            box[1] = top - 3;
+            // The last mark of a full page is printed close above the imprint.
+            box[3] = index + 1 < starts.length ? starts[index + 1].top - 2
+              : Math.max(box[3], ...Object.values(lines).filter((line) => line.text.trim().startsWith("©")).map((line) => line.bbox[1]));
+          }
+          let selected = questionLines(lines, box, marker, data.raw, board?.furniture),
+            paths = drawings.paths.filter((path) => contains(box, path.bbox)),
+            images = drawings.images.filter((image) => contains(box, image.bbox)),
+            printedMarks = null, labels = "ABCD", pictures = [];
+          if (stem?.role === "picture") {
+            pictures = [{ kind: "figure", box: stem.box, choice: null, lines: [], owner: null,
+              rasters: images.filter((image) => contains(stem.box, image.bbox)) }];
+            selected = {};
+            paths = images = [];
+          } else if (headed) {
+            ({ lines: selected, marks: printedMarks } = answerFurniture(selected));
+            labels = stem?.labels ?? optionLabels(selected);
+            const letters = choiceMarkers(selected, labels),
+              answered = stem ? paths.filter(isFrame) : tickBoxes(paths, selected, letters);
+            paths = paths.filter((path) => !answered.includes(path));
+            const framed = stem ? null : framedPictures(paths, letters);
+            if (framed) {
+              const pictured = ({ bbox }) => framed.some(({ frame }) => within(frame, bbox));
+              pictures = framed.map(({ choice, box }) => ({ kind: "figure", box, choice, lines: [], owner: null,
+                rasters: images.filter((image) => contains(box, image.bbox)) }));
+              const outside = new Set(outsidePictures([...paths, ...images], framed));
+              paths = paths.filter((path) => outside.has(path));
+              images = images.filter((image) => outside.has(image));
+              selected = Object.fromEntries(Object.entries(selected).filter(([, line]) => !pictured(line)));
+            }
+          }
           const result = questionLayout(
             box,
             selected,
-            drawings.paths.filter((path) => contains(box, path.bbox)),
-            drawings.images.filter((image) => contains(box, image.bbox)),
+            paths,
+            images,
             tables.filter((table) => contains(box, table.bbox)),
             data.raw,
+            labels,
+            pictures,
           );
           // A nuclide printed inside a stem sentence ("An oxygen nucleus, ¹⁶₈O, is")
           // is typeset in place, as in written papers.
@@ -523,7 +578,7 @@ export async function reconstructDocument(
             result.blocks,
             result.lines,
             data.raw,
-            drawings.paths.filter((path) => contains(box, path.bbox)),
+            paths,
           );
           const text = new Map(
             math.blocks.map((block) => [
@@ -605,6 +660,12 @@ export async function reconstructDocument(
             formulas,
             excluded: [],
           });
+          if (stem?.role) {
+            if (stem.role === "options") optionList = { page: number, blocks, choices: result.markers, labels };
+            else if (stem.role === "picture") picture = { page: number, blocks };
+            else introduction = { page: number, blocks };
+            continue;
+          }
           if (stem) {
             if (blocks.length) stem.pages.push({ page: number, box: union(blocks.map((block) => block.box)), blocks });
             openStem = stem;
@@ -613,8 +674,10 @@ export async function reconstructDocument(
           openStem = null;
           // In a multiple-completion section the key defines choices A–D.
           const section = mcqSections.at(-1),
-            keyed = !Object.keys(result.markers).length && section?.key;
-          const label = board ? board.label(marker.text) : marker.text.trim();
+            unlettered = !Object.keys(result.markers).length,
+            keyed = unlettered && section?.key,
+            listed = headed && unlettered ? optionList : null;
+          const label = board ? board.label(marker.text) : marker.label ?? marker.text.trim();
           section?.questions.push(label);
           questions.push({
             label,
@@ -623,8 +686,13 @@ export async function reconstructDocument(
             marker_box: [...marker.bbox],
             choices: keyed
               ? Object.fromEntries(section.key.choices.map(({ label, box: cell }) => [label, [null, cell]]))
-              : result.markers,
+              : listed?.choices ?? result.markers,
             blocks,
+            ...(headed ? {
+              labels: listed?.labels ?? labels,
+              marks: printedMarks,
+              shared: [picture, introduction, listed].filter(Boolean),
+            } : {}),
           });
         }
       }

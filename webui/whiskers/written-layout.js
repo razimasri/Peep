@@ -1,6 +1,6 @@
 // Written hierarchy and text/response blocks ported from written_layout.py,
 // layout_common.py and pdf_structure.content_lines at 1ba451e.
-import { centre, union } from "./geometry.js";
+import { centre, union, within } from "./geometry.js";
 import { displayRows } from "./written-display.js";
 import { answerUnit } from "./quantities.js";
 import { functionLatex, mathFunctions } from "./scripts.js";
@@ -56,6 +56,14 @@ const drawnTotalPattern = /^\s*\[\s*(\d{1,2})\s*[:：][^\]\d]*\]/;
 // A Latin part label set in a right-to-left run keeps its logical brackets in
 // mirrored places: ")a(" is part (a).
 const mirroredLabel = /^(\s*)\)([a-z]|[ivx]{2,4}|\d{1,2})\(/;
+// A bold label whose brackets are runs apart from its letter: "(a (" is part (a).
+const splitLabel = /^(\s*)\(([a-z]|[ivx]{2,4})(?:\s*\(|\s+\))\s*/;
+const readLabel = (text) => text.replace(mirroredLabel, "$1($2)").replace(splitLabel, "$1($2) ");
+// Right-to-left papers without question numbers (0508 Paper 2: one composition
+// from each section's lettered choices): the section heading, and the "or"
+// between two choices, each alone on its line.
+const mirroredSection = /^(القسم\s+[1-9])$/;
+const mirroredConnector = /^أو\s*:?$/;
 const dotsPattern = /(?:[.\u2026]\s*){5,}/g;
 const examiner = /\bFor\s+Examiner['’]s\s+Use\b\s*:?/i;
 const copyright =
@@ -358,10 +366,14 @@ const inset = (line, width = null) => (width ? width - line.bbox[2] : line.bbox[
 // A raised character makes its line's box start higher. A question or part
 // marker still comes before the text after it on the same baseline.
 const isMarker = (line, width = null) => {
-  const text = width ? normalize(line).replace(mirroredLabel, "$1($2)") : normalize(line);
+  const text = width ? readLabel(normalize(line)) : normalize(line);
   return inset(line, width) < 105 &&
     (partPattern.test(text) || (inset(line, width) <= 53 && questionPattern.test(text)));
 };
+// The first part label or question number at the margin below a line.
+const firstMarker = (entries, top, width) => entries
+  .filter(([, line]) => line.bbox[1] > top + 2 && isMarker(line, width))
+  .map(([, line]) => readLabel(normalize(line)).trim().match(/^\(?([a-z]+|\d+)/)?.[1])[0] ?? null;
 function markersFirst(entries, width = null) {
   for (let index = 1; index < entries.length; index++) {
     const line = entries[index][1];
@@ -636,6 +648,11 @@ export class WrittenLayout {
     // Offset of the text block from the standard 49.6 pt edge (see page()).
     this.indent = 0;
     this.rightToLeft = false;
+    // Right-to-left sections of lettered choices are being read (their heading
+    // or the "or" between two choices says so: parts of one question have
+    // neither), and how far from the margin their labels stand.
+    this.choiceSections = false;
+    this.choiceEdge = null;
     // Horizontal offset of a text block centred on a page wider than A4 (a
     // board sets it per page); the body's right bound moves with it.
     this.shift = 0;
@@ -655,6 +672,15 @@ export class WrittenLayout {
     this.heldMark = null;
     // The first question after the last total or section heading.
     this.groupStart = 1;
+  }
+  // Among lettered choices (choiceSections), what lies across two or more of
+  // their labels on a page is the page's (a white frame behind the text, a
+  // picture of other lines laid over it), never one choice's.
+  acrossChoices(number) {
+    if (!this.choiceSections) return () => false;
+    const labels = [...this.parts.values()].filter((part) => part.path && !part.path.includes("/"))
+      .flatMap((part) => part.printed_at.filter(([page]) => page === number).map(([, box]) => box));
+    return (box) => Boolean(box) && labels.filter((label) => within(box, label)).length > 1;
   }
   addText(number, key, line, text, characters, rawText) {
     for (const [block, value] of lineBlocks(
@@ -816,6 +842,8 @@ export class WrittenLayout {
     const mirror = this.rightToLeft ? data.width : null;
     // Lines after EITHER/OR on this page, kept for the question they introduce.
     const pending = [], orphans = [];
+    // The top of the last line read among lettered choices.
+    let choiceTop = -Infinity;
     // The top of the last heading that introduces a question (line.introduces).
     let introduced = null, holds = Infinity;
     // A topic title stands alone on its row (in touching fragments where a
@@ -901,7 +929,33 @@ export class WrittenLayout {
       let text = normalize(line)
         .replace(unreadableLeader, " .......... ")
         .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
-      if (mirror) text = text.replace(mirroredLabel, "$1($2)");
+      if (mirror) text = readLabel(text);
+      // Such a section holds one question, opened at its part (a) below.
+      const choices = mirror && (this.lastQuestion === 0 || this.choiceSections) && left < this.partMargin
+        ? text.trim().match(mirroredSection) : null;
+      if (choices && firstMarker(ordered, top, mirror) === "a") {
+        if (this.question !== null) boundaries.push([top, null]);
+        this.choiceSections = true;
+        this.section = this.heading = { label: choices[1], title: "", instruction: [], page: number, box: [...box], questions: [] };
+        this.sections.push(this.section);
+        this.question = null;
+        this.path = "";
+        this.preface = false;
+        orphans.length = pending.length = 0;
+        continue;
+      }
+      if (mirror && this.choiceEdge !== null && this.question !== null) {
+        if (mirroredConnector.test(text.trim())) {
+          this.choiceSections = true;
+          choiceTop = top;
+          continue;
+        }
+        // A line at the labels' own edge, set clear of the last choice, follows
+        // the choices ("Write here the letter you choose").
+        if (this.choiceSections && this.path && !partPattern.test(text) && Math.abs(left - this.choiceEdge) <= 3 && text.trim() &&
+          top - choiceTop > mainSpan(line).size * 2.2) this.path = "";
+        choiceTop = top;
+      }
       const centred =
         left >= 105 && Math.abs(centre(box)[0] - data.width / 2) < data.width * 0.1;
       // A board may mark a heading itself (IB listening: "Texte B"). It opens a
@@ -988,6 +1042,8 @@ export class WrittenLayout {
       if (opens) {
         const [printed, label] = headed ? ["", headed] : root ?? [lettered[0], lettered[1] + lettered[2]];
         this.lastQuestion++;
+        this.choiceSections = false;
+        this.choiceEdge = null;
         this.question = label;
         this.headed = Boolean(headed);
         this.path = "";
@@ -1031,14 +1087,21 @@ export class WrittenLayout {
       // (a) and (b)) opens question 1 at its first part; the page's lines
       // before it are the question's text. A paper with neither numbers nor
       // parts (unnumbered) opens it at its first line.
-      if (this.question === null && this.lastQuestion === 0 && (!this.heading || this.heading.continued) &&
+      // Each section of lettered choices (choiceSections) opens the next one so.
+      const chosen = mirror && this.question === null && left < this.partMargin && /^\s*\(a\)/.test(text) &&
+        (this.lastQuestion === 0 || this.choiceSections);
+      if (chosen) {
+        this.choiceEdge = left;
+        if (this.choiceSections) this.heading = null;
+      }
+      if (this.question === null && (this.lastQuestion === 0 || chosen) && (!this.heading || this.heading.continued) &&
           (this.unnumbered || (left < this.partMargin && /^\s*\(a\)/.test(text)))) {
-        this.lastQuestion = 1;
-        this.question = "1";
+        this.lastQuestion++;
+        this.question = String(this.lastQuestion);
         this.path = "";
         this.division = null;
         this.openSources(number, []);
-        this.section?.questions.push("1");
+        this.section?.questions.push(this.question);
         this.part("");
         this.preface = false;
         const held = [...orphans.splice(0), ...pending.splice(0)].sort((a, b) => a.top - b.top);

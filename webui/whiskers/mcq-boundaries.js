@@ -35,20 +35,24 @@ export function runningMarkers(lines, last) {
   for (const span of leads) if (Number(span.text) === last + found.length + 1) found.push(span);
   return found;
 }
-export function regularChoices(markers) {
-  if (Object.keys(markers).sort().join("") !== "ABCD") return false;
-  const [a, b, c, d] = Array.from("ABCD", (label) => centre(markers[label][1]));
+// labels: the letters a question's options carry (mcq-labelled.js reads sets of
+// three and shared lists; every other paper prints A–D).
+export function regularChoices(markers, labels = "ABCD") {
+  if (Object.keys(markers).sort().join("") !== labels) return false;
+  const points = Array.from(labels, (label) => centre(markers[label][1])),
+    [a, b, c, d] = points;
   const row = (left, right) =>
     Math.abs(left[1] - right[1]) < 4 && left[0] < right[0];
   const column = (top, bottom) =>
     Math.abs(top[0] - bottom[0]) < 5 && top[1] < bottom[1];
+  const all = (test) => points.slice(1).every((point, index) => test(points[index], point));
   return (
-    (row(a, b) && row(b, c) && row(c, d)) ||
-    (column(a, b) && column(b, c) && column(c, d)) ||
-    (row(a, b) && row(c, d) && column(a, c) && column(b, d))
+    all(row) ||
+    all(column) ||
+    (points.length === 4 && row(a, b) && row(c, d) && column(a, c) && column(b, d))
   );
 }
-export function uniqueChoiceLines(lines) {
+export function uniqueChoiceLines(lines, labels = "ABCD") {
   const seen = [],
     unique = {};
   for (const [number, line] of Object.entries(lines)) {
@@ -57,7 +61,7 @@ export function uniqueChoiceLines(lines) {
     if (
       lead &&
       lead.flags & 16 &&
-      "ABCD".includes(value) &&
+      labels.includes(value) &&
       value.length === 1 &&
       line.text.trim() === value
     ) {
@@ -75,12 +79,12 @@ export function uniqueChoiceLines(lines) {
   }
   return unique;
 }
-export function choiceMarkers(source) {
+export function choiceMarkers(source, labels = "ABCD") {
   const options = Object.fromEntries(
-    Array.from("ABCD", (label) => [label, []]),
+    Array.from(labels, (label) => [label, []]),
   );
-  const bold = Object.fromEntries(Array.from("ABCD", (label) => [label, []]));
-  for (const [number, line] of Object.entries(uniqueChoiceLines(source))) {
+  const bold = Object.fromEntries(Array.from(labels, (label) => [label, []]));
+  for (const [number, line] of Object.entries(uniqueChoiceLines(source, labels))) {
     const lead = line.spans.find((span) => span.text.trim()),
       label = lead?.text.trim();
     if (!label || !options[label]) continue;
@@ -93,8 +97,8 @@ export function choiceMarkers(source) {
       .filter(([, entries]) => entries.length === 1)
       .map(([label, entries]) => [label, entries[0]]),
   );
-  if (Object.keys(markers).length === 4) return markers;
-  const lines = uniqueChoiceLines(source);
+  if (Object.keys(markers).length === labels.length) return markers;
+  const lines = uniqueChoiceLines(source, labels);
   // A printed label is never touching text before it. A unit such as "C"
   // (coulomb) follows its value's exponent on the same row.
   const glued = ([number]) => {
@@ -113,14 +117,9 @@ export function choiceMarkers(source) {
     1,
   );
   if (combinations && combinations <= 4096) {
-    const aligned = [];
-    for (const a of options.A)
-      for (const b of options.B)
-        for (const c of options.C)
-          for (const d of options.D) {
-            const candidate = { A: a, B: b, C: c, D: d };
-            if (regularChoices(candidate)) aligned.push(candidate);
-          }
+    const aligned = Array.from(labels)
+      .reduce((sets, label) => sets.flatMap((set) => options[label].map((entry) => ({ ...set, [label]: entry }))), [{}])
+      .filter((candidate) => regularChoices(candidate, labels));
     if (aligned.length === 1) return aligned[0];
     const separate = aligned.filter(
       (candidate) => !Object.values(candidate).some(glued),

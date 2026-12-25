@@ -50,18 +50,27 @@ function responseKey(lines) {
 
 // The section heading, instructions and key printed above a page's first
 // question (lines: the page's content lines; top: the first marker's top).
-export function sectionPreamble(lines, top) {
+// labelled: a paper of labelled questions (mcq-labelled.js) also names its
+// sections "Exercise 2", prints its instructions in separate paragraphs, and
+// may end them with a centred bold title.
+export function sectionPreamble(lines, top, labelled = false) {
   const above = Object.values(lines)
     .filter((line) => line.bbox[3] <= top - 2 && text(line))
     .sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
-  const heading = above.find((line) => /^Section [A-Z]$/.test(text(line)));
+  const heading = above.find((line) => (labelled ? /^(?:Section [A-Z]|Exercise \d+)$/ : /^Section [A-Z]$/).test(text(line)));
   const key = responseKey(above);
   if (!heading) return key ? { heading: null, key } : null;
   const body = above.filter((line) => line.bbox[1] > heading.bbox[1] && !/^\d+$/.test(text(line)));
   const instruction = [],
     keyLines = key?.lines ?? new Set();
-  let keyed = false;
+  let keyed = false, title = null, previous = null;
+  const last = body.at(-1);
+  if (labelled && last && last.bbox[0] > Math.min(...body.map((line) => line.bbox[0])) + 20 &&
+    last.spans.every((span) => !span.text.trim() || span.flags & 16)) title = text(last);
   for (const line of body) {
+    if (title && line === last) continue;
+    if (labelled && previous && line.bbox[1] - previous.bbox[3] > (line.bbox[3] - line.bbox[1]) * 0.3) instruction.push("\n");
+    previous = line;
     if (keyLines.has(line)) {
       // One line per response, "A<tab>1, 2 and 3 only are correct": readable as
       // text, and drawn as the printed key table by the viewer.
@@ -71,6 +80,8 @@ export function sectionPreamble(lines, top) {
   }
   return {
     heading: text(heading),
+    headingBox: heading.bbox,
+    title,
     instruction,
     key,
     box: union([heading.bbox, ...body.map((line) => line.bbox)]),

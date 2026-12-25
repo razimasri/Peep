@@ -99,10 +99,13 @@ export function questionLayout(
   initialImages,
   tables,
   raw = {},
+  labels = "ABCD",
+  // Figure blocks already told apart by their printed frames (mcq-labelled.js).
+  pictures = [],
 ) {
-  const lines = uniqueChoiceLines(source),
-    printed = choiceMarkers(lines),
-    regular = regularChoices(printed);
+  const lines = uniqueChoiceLines(source, labels),
+    printed = choiceMarkers(lines, labels),
+    regular = regularChoices(printed, labels);
   // A line with a filled shape over its glyphs (an operator drawn, not
   // typed) keeps its span box: its glyphs do not cover all its ink.
   const rawOf = new Map(Object.entries(lines).map(([number, line]) => [line, raw[number]])),
@@ -126,7 +129,7 @@ export function questionLayout(
   const markerLines = new Map(
     Object.entries(markers).map(([key, [number]]) => [number, key]),
   );
-  const layout = [],
+  const layout = [...pictures],
     assigned = new Set();
   let available = [...drawings],
     images = [...initialImages];

@@ -314,7 +314,12 @@ export const components = Object.freeze({
   // a line's full size (see written_layout 80).
   // mcq_layout 38: the crosses of a dot-and-cross drawing painted as one path
   // are looked at stroke by stroke, so the drawing stays one figure.
-  mcq_layout: { version: 38, dependencies: ["page_text", "classification"] },
+  // mcq_layout 39 (mcq-labelled.js): questions headed "Question N"; three
+  // options (A–C) or one list (A–H) shared by several questions; option
+  // pictures by their printed frames; tick boxes, dotted answer lines and
+  // printed marks are not content (the mark is stored); "Exercise N" sections
+  // with their title and picture, and the bold line introducing questions.
+  mcq_layout: { version: 39, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -775,7 +780,12 @@ export const components = Object.freeze({
   // little smaller makes no cell of mixed sizes, a sign alone in its line
   // reads as the page reads it (× for "#"), and a fraction of Greek letters
   // or roots alone in a cell is built as one of Latin letters is.
-  written_layout: { version: 89, dependencies: ["page_text", "classification"] },
+  // written_layout 90 (written-layout.js; kernel.js): right-to-left papers of
+  // lettered choices without question numbers (Arabic 0508 P2): each section
+  // is a question opened at its (a); the "or" between choices is no text of
+  // theirs, and a picture or table lying across several choices is left out.
+  // A label parted by a space, "(a )", or a turned bracket, "(a (", is a label.
+  written_layout: { version: 90, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
