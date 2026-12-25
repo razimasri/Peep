@@ -139,6 +139,8 @@ CREATE TABLE syllabus_node (
     CHECK (parent_id IS NULL OR parent_id <> id),
     FOREIGN KEY (edition_id, parent_id) REFERENCES syllabus_node(edition_id, id)
 ) STRICT;
+-- For the list of syllabuses: how many topics each edition has.
+CREATE INDEX syllabus_node_topic ON syllabus_node(edition_id) WHERE kind='topic';
 
 CREATE TABLE concept (
     id INTEGER PRIMARY KEY,
@@ -843,6 +845,8 @@ CREATE TABLE syllabus_other (
 ) STRICT;
 CREATE INDEX syllabus_other_category ON syllabus_other(edition_id, category, reconciliation_state);
 CREATE INDEX syllabus_other_parent ON syllabus_other(parent_other_id) WHERE parent_other_id IS NOT NULL;
+-- For the same list: the versions each edition's changes name.
+CREATE INDEX syllabus_other_change ON syllabus_other(edition_id, json_extract(data_json, '$.attributes."peep.change.v1".version')) WHERE category='change';
 
 -- A link a reading states between two things of one edition: guidance for an
 -- outcome, a linking question's target, what a paper assesses, a change to an
