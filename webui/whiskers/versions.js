@@ -1362,7 +1362,8 @@ export const components = Object.freeze({
   // schemes do: the print up to each tick is one point worth one mark, with
   // `answer_runs` / `guidance_runs` from scheme_notation (a built formula keeps
   // its rows together); the notes stand on the first point, or on the point a
-  // paragraph names ("MP2 …"). Labels, maxima and plain texts are as before.
+  // paragraph names ("MP2 …"). In a cell without ticks a ";" at a line's end
+  // closes a point (Biology from N20). Labels, maxima and plain texts are as before.
   // `unassigned` lists every line with print no row took. A sentence in the
   // question column no longer stalls the label pattern (Biology P3 N20 HL).
   // Landscape pages set through /Rotate (Chemistry M17, M18; Biology N16, N18),

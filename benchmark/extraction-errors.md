@@ -11135,9 +11135,10 @@ Only explicit human review approves a snapshot.
   Cambridge shape. A point is the print up to its tick (U+2713/2714, or a
   Wingdings sign decoded to one), `allocation_text` "1"; the cell is cut into
   bands first (rows of full-size print closer than a text line, small print to
-  the nearest row), so a fraction stays with the tick on its main line. Print
-  after the last tick, and a cell without ticks (Biology's ";" lists), is one
-  point with no mark of its own. Notes go to the first point, or to the point
+  the nearest row), so a fraction stays with the tick on its main line. In a
+  cell without ticks a ";" at a line's end closes a point, unless "OR" follows
+  (Biology from N20: "a. …; b. …;"). Print after the last tick or ";", and a
+  cell with neither, is one point with no mark of its own. Notes go to the first point, or to the point
   a paragraph names ("MP2 …", "For MP2 …") where the cell has no ALTERNATIVE
   headings; `alternative` counts those headings. Runs come from
   `schemeCellRuns`; a cell it cannot read keeps its plain text as one run.

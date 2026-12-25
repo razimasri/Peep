@@ -78,8 +78,8 @@ that holds it, with `answer_shared: true`; their plain `answer` stays empty.
 
 Since `ib_markscheme_layout` 8 the IB science tables ("Question | Answers |
 Notes | Total", variant `ib_markscheme_table`) carry the same `points[]`: one
-point for the print up to each tick, `allocation_text` "1" (empty for print
-without a tick), the notes as `guidance` of the first point or of the point a
+point for the print up to each tick (in a cell without ticks, up to each ";"
+that ends a line), `allocation_text` "1" (empty for print without either), the notes as `guidance` of the first point or of the point a
 paragraph names ("MP2 …"), `alternative` counting the ALTERNATIVE headings
 above, `answer_runs` / `guidance_runs` as below, and `unassigned` lines. The
 IB running-text readers (mathematics, and sciences to 2015) have no points.

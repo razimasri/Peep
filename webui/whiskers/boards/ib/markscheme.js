@@ -108,6 +108,19 @@ function answerPoints(items) {
   });
   const points = [];
   let open = [];
+  // A cell without ticks whose lines end with ";" (Biology from N20): each ";" at a line's end closes a point,
+  // but an "OR" below it carries the same point on.
+  const texts = bands.map((band) => fragmentText(band.flatMap((row) => row.items)));
+  if (!items.some((item) => tick.test(item.text)) && texts.some((text) => /;$/.test(text))) {
+    bands.forEach((band, at) => {
+      open.push(...band.flatMap((row) => row.items));
+      const closed = /;$/.test(texts[at]) && !/^OR\b/.test(texts[at + 1] ?? "");
+      if (!closed && at < bands.length - 1) return;
+      points.push({ items: open, marked: closed });
+      open = [];
+    });
+    return points;
+  }
   for (const band of bands) {
     const ends = band.flatMap((row) => row.items.filter((item) => tick.test(item.text) && (tickOnly.test(item.text) || /[\u2713\u2714]\s*$/.test(item.text))).map((item) => ({ row, item })))
       .sort((a, b) => a.row.y - b.row.y || a.item.box[0] - b.item.box[0]);
