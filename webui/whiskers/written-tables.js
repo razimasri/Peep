@@ -348,6 +348,25 @@ function fractionHeading(cell, drawings, lines, raw) {
   if (items[0].text === "/" || items.at(-1).text === "/" || items.some((item, k) => k && fraction(item) && fraction(items[k - 1]))) return null;
   return { text: items.map((item) => item.text).join(" "), bar: [...bars, ...strokes] };
 }
+// A mixed number alone in a cell (7½: a whole number, then small digits over
+// and under a short bar): every glyph of the cell is one of the three parts.
+function mixedNumber(glyphs, drawings) {
+  const ink = glyphs.filter((glyph) => glyph.c.trim()), em = Math.max(0, ...ink.map((glyph) => glyph.size));
+  if (ink.length < 3 || !ink.every((glyph) => /^\d$/.test(glyph.c))) return null;
+  for (const bar of drawings) {
+    const [x0, y0, x1] = bar.bbox, inside = (glyph) => (glyph.bbox[0] + glyph.bbox[2]) / 2 > x0 && (glyph.bbox[0] + glyph.bbox[2]) / 2 < x1;
+    const whole = ink.filter((glyph) => glyph.size >= 0.85 * em && !inside(glyph)),
+      over = ink.filter((glyph) => inside(glyph) && glyph.origin[1] < y0), under = ink.filter((glyph) => inside(glyph) && glyph.origin[1] > y0);
+    if (x1 - x0 > 2 * em || !whole.length || !over.length || !under.length || whole.length + over.length + under.length !== ink.length) continue;
+    const level = (list) => list.every((glyph) => Math.abs(glyph.origin[1] - list[0].origin[1]) < 0.1 * em), rise = (whole[0].origin[1] - y0) / em;
+    if (![whole, over, under].every(level) || rise < 0.1 || rise > 0.55 || whole.some((glyph) => glyph.bbox[2] > x0 + 0.1 * em) ||
+        x0 - Math.max(...whole.map((glyph) => glyph.bbox[2])) > 0.4 * em) continue;
+    const digits = (list) => list.sort((a, b) => a.origin[0] - b.origin[0]).map((glyph) => glyph.c).join("");
+    const [n, a, b] = [whole, over, under].map(digits);
+    return { bar, text: n + " " + a + "/" + b, latex: n + "\\frac{" + a + "}{" + b + "}" };
+  }
+  return null;
+}
 // Why a ruled table's cells may not be the whole printed table (native table
 // completeness): a merged or unruled cell, ink that is not ruling, text outside
 // every cell, a cell whose detector text differs from its decoded lines (a
@@ -428,6 +447,16 @@ export function placeTables(
       const text = cell && decodedCellText(cell, pageLines);
       if (text != null) rows[i][j] = text;
     }));
+    // Text printed at a place the ruling leaves open (the "Total number of
+    // hours open" before the last row's one ruled cell) is that place's: its
+    // column's width by its row's height, no ruled cell holding it.
+    const ruled = table.cell_boxes.flat().filter(Boolean),
+      unclaimed = pageLines.filter((line) => normalize(line) && within(table.bbox, line.bbox) && !ruled.some((cell) => cell[0] < line.bbox[2] - 1 && cell[2] > line.bbox[0] + 1 && cell[1] < line.bbox[3] - 1 && cell[3] > line.bbox[1] + 1));
+    if (unclaimed.length) table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
+      const column = !cell && !String(rows[i][j] ?? "").trim() && table.cell_boxes.map((other) => other[j]).find(Boolean), across = column && row.find(Boolean);
+      const place = across && [column[0], across[1], column[2], across[3]], text = place && decodedCellText(place, unclaimed);
+      if (text) rows[i][j] = text;
+    }));
     // Cells in more than one size: their scripts, read from the glyphs.
     const scripts = tableScripts(
       table.cell_boxes.map((row) => row.map((cell) => {
@@ -458,6 +487,14 @@ export function placeTables(
       const ids = Object.keys(lines).filter((id) => within(cell, lines[id].bbox) && normalize(lines[id]));
       const inside = loose.filter((path) => within(cell, path.bbox) && path.bbox[3] - path.bbox[1] < 1);
       const term = ids.length > 1 && inside.length ? cellFraction(ids.map((id) => [id, lines[id]]), raw, inside) : null;
+      const mixed = !term && ids.length > 1 ? mixedNumber(ids.flatMap((id) => raw[id] ?? []), inside) : null;
+      if (mixed) {
+        rows[i][j] = mixed.text;
+        headings.set(i + ":" + j, [mixed.bar]);
+        cellRuns ??= rows.map((cells) => cells.map(() => null));
+        cellRuns[i][j] = textRuns(mixed.text, [{ start: 0, end: Array.from(mixed.text).length, latex: mixed.latex }]);
+        return;
+      }
       if (!term || !/[A-Za-z\u0391-\u03a9\u03b1-\u03c9√]/u.test(term.text)) return;
       rows[i][j] = term.text;
       headings.set(i + ":" + j, inside.filter((path) => path.seqno === term.rule.seqno));

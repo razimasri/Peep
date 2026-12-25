@@ -169,6 +169,11 @@ export function meanBars(raw = {}, paths = [], images = []) {
     // the rule, across its end) is a dimension line over a diagram's label.
     if (paths.some(({ paint, bbox: b, seqno }) => b && paint !== "endPath" && seqno !== bar.seqno && b[3] - b[1] > 1.5 && b[3] - b[1] <= em &&
         b[2] - b[0] <= em && b[1] < y && b[3] > y && [x0, x1].some((end) => b[0] <= end + 0.5 && b[2] >= end - 0.5))) continue;
+    // So is one that ends at a corner of a larger drawn shape: the last dash
+    // of the line that runs on from a trapezium's side, over its label A.
+    if (paths.some(({ paint, bbox: b, seqno, segments, matrix }) => b && paint !== "endPath" && seqno !== bar.seqno && segments && matrix &&
+        b[3] - b[1] > 2 * em && b[2] - b[0] > 2 * em && segments.some(([op, ...at]) => /^[ML]$/.test(op) &&
+          (([px, py]) => Math.abs(py - y) <= 0.5 && [x0, x1].some((end) => Math.abs(px - end) <= 0.5))(transformPoint(at, matrix))))) continue;
     found.set(g, bar);
   }
   return found;

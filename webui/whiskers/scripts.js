@@ -74,7 +74,9 @@ function scriptLPadding(spans, index) {
   return space.size < l.size * 0.85 || space.bbox[2] - next.bbox[0] > width * 0.4;
 }
 function markedScriptText(line) {
-  const fragments = scriptFragments(line).map(([text]) => text),
+  // (The hair space dropped between a script's sign and its digits keeps its place.)
+  const fragments = scriptFragments(line).map(([text], index) =>
+      Array.from(line.spans[index].decoded_text ?? line.spans[index].text).length === Array.from(text).length + 1 ? text.replace(/^(\s*[⁺⁻₊₋])/, "$1\u0001") : text),
     normal = largest(line.spans);
   for (let index = 1; index < fragments.length; index++)
     if (scriptLPadding(line.spans, index)) fragments[index] = "\u0001".repeat(fragments[index].length);
@@ -102,7 +104,7 @@ function markedScriptText(line) {
       fragments[index - 1] = space.slice(0, -1) + "\u0001";
   }
   // (So is one between a number and its signed power, the thin space of 10 ⁻²³.)
-  return fragments.join("").replace(/\s+(?=[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹])|(?<=\d)\s(?=[⁺⁻][⁰¹²³⁴⁵⁶⁷⁸⁹])/g, (run) => "\u0001".repeat(run.length));
+  return fragments.join("").replace(/\s+(?=[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹])|(?<=\d)\s(?=[⁺⁻]\u0001?[⁰¹²³⁴⁵⁶⁷⁸⁹])/g, (run) => "\u0001".repeat(run.length));
 }
 const unmark = (text) => text.replace(/\u0001/g, "").replace(/\u0000/g, " ");
 export function scriptText(line) {

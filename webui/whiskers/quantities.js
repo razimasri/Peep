@@ -142,6 +142,9 @@ export function quantitySpans(text, variables = null) {
     const [, number, exponent, bare, unit] = match,
       value = number ? number.replace(/[ \u2009\u202f]/g, "").replace(/^(\(?)[–−]/, "$1-").replace("±", " \\pm ") + (exponent ? "E" + plain(exponent) : "") : "10^{" + plain(bare) + "}",
       start = Array.from(text.slice(0, match.index)).length;
+    // (A number under a root is the root's, not the unit's: 40√2 m s⁻¹.)
+    if (/[√∛∜]$/.test(text.slice(0, match.index)))
+      return [start + Array.from(match[0]).length - Array.from(unit).length, start + Array.from(match[0]).length, "\\pu{" + unitLatex(unit) + "}"];
     return [start, start + Array.from(match[0]).length, "\\pu{" + value + " " + unitLatex(unit) + "}"];
   });
   const units = [...text.matchAll(bareUnit)].flatMap((match) => {

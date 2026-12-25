@@ -536,7 +536,7 @@ function rebuild(members, order, union, moved = new Set()) {
 // ("2.5  A", "+87  cm³"). Spaces apart from each other keep their count.
 // A formula editor may build a tall bracket or brace from pieces stacked at
 // one x, each piece a run of its own (MathMagic: ⎛ ⎜ ⎝ for "(", ⎧ ⎪ ⎨ ⎪ ⎩
-// for "{"). A whole stack, top to bottom with its pieces touching, whose
+// for "{", ⌠ ⎮ ⌡ for "∫"). A whole stack, top to bottom with its pieces touching, whose
 // runs hold nothing else, is one bracket glyph, as an editor's single tall
 // glyph is: the stack's box, its baseline a quarter em below the middle.
 // Only pieces read from reviewed outlines (an editor's font printing them as
@@ -544,11 +544,11 @@ function rebuild(members, order, union, moved = new Set()) {
 // which the multiple-choice layout assembles itself (mcq-math.js).
 const bracketPieces = [
   ["⎛", "⎜", "⎝", "("], ["⎞", "⎟", "⎠", ")"], ["⎡", "⎢", "⎣", "["], ["⎤", "⎥", "⎦", "]"],
-  ["⎧", "⎪", "⎩", "{", "⎨"], ["⎫", "⎪", "⎭", "}", "⎬"],
+  ["⎧", "⎪", "⎩", "{", "⎨"], ["⎫", "⎪", "⎭", "}", "⎬"], ["⌠", "⎮", "⌡", "∫"],
 ];
 export function stackedBrackets(lines, raw) {
   const shown = (char) => char.decoded ?? char.c,
-    piece = (char) => char.decoded_by === "glyph-outline" && /^[\u239b-\u23ad]$/u.test(shown(char)),
+    piece = (char) => char.decoded_by === "glyph-outline" && /^[\u239b-\u23ae\u2320\u2321]$/u.test(shown(char)),
     holder = new Map();
   for (const line of lines) {
     const chars = raw.get(line) ?? [];
@@ -610,6 +610,9 @@ export function stackedBrackets(lines, raw) {
   const result = lines.filter((line) => !gone.has(line));
   for (const { stack, bracket } of stacks) {
     const first = stack[0], { line, run } = holder.get(first), box = union(stack.map((char) => char.bbox));
+    // (An integral's boxes are its font's, not its ink: it runs from 0.7 em
+    // over its first piece's origin to its last piece's.)
+    if (bracket === "∫") [box[1], box[3]] = [first.origin[1] - 0.7 * first.size, stack.at(-1).origin[1]];
     const char = {
       ...first,
       origin: [first.origin[0], (box[1] + box[3]) / 2 + 0.25 * first.size],
@@ -743,6 +746,22 @@ export function singleSpaces(lines, raw) {
     if (!chars) continue;
     if (line.spans.some((span) => span.decoded_text != null && Array.from(span.decoded_text).length !== Array.from(span.text).length))
       continue;
+    // A comma or full stop painted before the word it closes ("," then "h",
+    // drawn "h,") is read after it.
+    let from = 0;
+    for (let k = 0; k + 1 < line.spans.length; k++) {
+      const [mark, word] = [line.spans[k], line.spans[k + 1]], n = Array.from(mark.text).length, m = Array.from(word.text).length;
+      const [own, after] = [chars.slice(from, from + n), chars.slice(from + n, from + n + m)];
+      const at = own.length === 1 && /^[,.;]$/.test(own[0].c) ? own[0] : null, end = Math.max(...after.map((char) => char.bbox[2]));
+      if (at && after.length && after.every((char) => char.c.trim() && Math.abs(char.origin[1] - at.origin[1]) < 0.05 * at.size && char.origin[0] < at.origin[0]) &&
+          Math.abs(at.bbox[0] - end) < 0.2 * at.size && all[all.indexOf(at) + 1] === after[0]) {
+        line.spans.splice(k, 2, word, mark);
+        chars.splice(from, 1 + m, ...after, at);
+        all.splice(all.indexOf(at), 1 + m, ...after, at);
+        line.text = line.spans.map((span) => span.text).join("").trim();
+        from += m;
+      } else from += n;
+    }
     const drop = new Set();
     // A control character the pen does not move on (InDesign's "indent to
     // here", U+0007, after "step 2" and its tab) prints nothing.

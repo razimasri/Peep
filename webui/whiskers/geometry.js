@@ -48,9 +48,11 @@ export function gridRuleTest(boxes, tolerance = 1, junctions = false) {
     // With `junctions` (the written readers), a rule that ends on an upright
     // rule and runs on past it in another segment is a frame's (an
     // open-sided stem-and-leaf frame), whatever its other end meets.
+    // (Each segment may stop short of the upright, on its own side of it.)
     const crosses = (end, side) => junctions &&
-      upright.some((v) => Math.abs(x(v) - end) <= tolerance) &&
-      horizontal.some((h) => Math.abs((h[1] + h[3]) / 2 - y) <= tolerance && Math.abs((side ? h[0] : h[2]) - end) <= tolerance);
+      upright.some((v) => Math.abs(x(v) - end) <= tolerance &&
+        horizontal.some((h) => Math.abs((h[1] + h[3]) / 2 - y) <= tolerance &&
+          Math.min(Math.abs((side ? h[0] : h[2]) - end), Math.abs((side ? h[0] : h[2]) - x(v))) <= tolerance));
     return (meets(box[0], 0) && meets(box[2], 1)) || crosses(box[0], 0) || crosses(box[2], 1) ||
       upright.some((v) => box[0] + tolerance < x(v) && x(v) < box[2] - tolerance);
   };

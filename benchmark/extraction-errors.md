@@ -10910,7 +10910,55 @@ Only explicit human review approves a snapshot.
   Extra's arrow head and shaft over vectors (85 schemes; the scheme reader
   joins them by their codes), the bar of a mean, a printed under-bracket (four
   0607 papers), raised answer dots in an exponent (0607 s22 Paper 61 p11), the
-  foot of ↦. A dot over a letter reads after it ("x˙"). An integral sign in
-  three pieces (0606 s24 Paper 11 p8, 9709 w24 Paper 33 p15) reads ⌠⎮⌡, still
-  in pieces; √(2a/g) without a bar over its radicand (9231 w19 Paper 23 p11)
-  stays in pieces.
+  foot of ↦. A dot over a letter reads after it ("x˙"). √(2a/g) without a bar
+  over its radicand (9231 w19 Paper 23 p11) stays in pieces.
+
+### Fractions, roots and scripts refused by size, overhang or order; table cells and small ink (written_layout 91, page_text 38)
+
+- **Status:** fixed, awaiting review (branch `night-r9d`).
+- **Component:** written_layout (written-display.js, written-math.js meanBars,
+  geometry.js gridRuleTest, written-tables.js, inline-math.js cellScripts,
+  written-artwork.js); page_text (radicals.js, page-text.js singleSpaces).
+- **Examples:** 0580 w21 Paper 21 p2 "-0.2 +³ √0.729"; 9702 s23 Paper 53 p2
+  "AH sinθ" / "2d/t² = –" / "KA/(A+B)" and p5 "ln (V₀) = – T" / "CR"; 9702 w22
+  Paper 31 p8 "R = √(¹ – pl₂²)"; 9701 m20 Paper 22 p3 "p_C l₂"; 9701 w21 Paper
+  22 p3 "p_H I(g)"; 9231 s20 Papers 21/22 "z³₁ᵏ"; 0625 s25 Paper 62 p14, rate
+  of cooling in words; 9231 s19 Paper 12 p3 "4 sin(n −¹) sin 1"; 0607 w24 Paper
+  31 p4, stem-and-leaf rows read as fractions "2/3", "4/5"; 0580 s25 Paper 42
+  p4, label A with a mean bar; 9702 s22 Paper 41, cells "1n\n0"; 0580 m23
+  Paper 32, cell "71\n2" (7½) and an empty heading; 9231 s20 Paper 33 p12, an
+  arrow missing from its figure; 0606 s20 Paper 22 "$\frac{\pi}{4}$ +,h where".
+  An integral sign in three pieces: 0606 s24 Paper 11 p8, 0606 w24 Paper 12
+  p8, 9709 w24 Paper 33 p15.
+- **Cause:** one gate each: a root's index was looked for alone on its line;
+  a part might overhang its bar by 0.2 em, and an italic letter's box does by
+  more; brackets of 1.9 times the row were over the 1.8 allowed, and set the
+  size and baseline of a root over them; a statement to complete held one
+  fraction only; scripts printed low and high in turn were one kind too many;
+  a word equation was no formula; an extension font's bracket has a box of
+  one em whatever it draws; a frame's row rules had to touch its upright; a
+  dash of a larger shape was a mean's bar; nuclides with both numbers were an
+  unsure run of scripts; ink under 8 pt high is no figure of its own.
+- **Rule:** see the versions.js comments for written_layout 91 and
+  page_text 38. A figure's flat arrow needs a filled head and stands within
+  30 pt over or under the figure.
+- **Now:** "$\frac{4.87-2.7}{-0.2+\sqrt[3]{0.729}}$"; "$\frac{2d}{t^{2}}=-\frac{AH\sin \theta}{(A+B)}-\frac{KA}{(A+B)}$";
+  "$\ln (\frac{V}{V_{0}})=-\frac{T}{CR}$"; "$R=\sqrt{(1-\frac{p^{2}}{l^{2}})}$";
+  "$K_{\mathrm{p}}=\frac{p_{\mathrm{O}_{2}}}{p_{\mathrm{Cl}_{2}}^{2}}$"; "$z_{1}^{3k}$";
+  "$\frac{\text{decrease in temperature}}{\text{time taken}}$"; cells "$\ce{^{1}_{0}n}$",
+  "$7\frac{1}{2}$".
+  "Find $\int_{2}^{4}(\frac{2}{2x-3}-\frac{3}{(3x-5)^{2}})\,dx$, giving your answer in exact form."
+- **Open:** a unit in a fraction's part is written as letters
+  ("$\frac{V}{8.0V}$", 9702 w23 Paper 42 p15).
+
+### A script's sign spaced from its digit; a number under a root taken with the unit (written_notation 74, mcq_notation 45)
+
+- **Status:** fixed, awaiting review (branch `night-r9d`).
+- **Component:** written_notation, mcq_notation (scripts.js markedScriptText;
+  quantities.js quantitySpans).
+- **Examples:** 9702 s23 Paper 53 p5 "10⁻ $\pu{4 F}$"; 9231 w23 Paper 32 p12
+  "40√$\pu{2 m s-1}$"; 9231 s21 Paper 33 p3; 0607 s23 Paper 43 p18.
+- **Cause:** a hair space inside "⁻⁴" made the line's characters outnumber the
+  text read, so none of its scripts was placed; a unit took the number before
+  it, whatever stood before that.
+- **Now:** "$C$ / $\pu{10^{-4} F}$"; "40√2$\pu{m s-1}$".

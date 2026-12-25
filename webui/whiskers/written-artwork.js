@@ -883,7 +883,22 @@ export function placeArtwork(
       for (const block of part.blocks.get(page))
         if (block.kind === "equation" && !block.owner && within(area, block.box)) block.owner = owner;
     }
-    for (const [box, members] of visualGroups(items)) {
+    const groups = visualGroups(items).map(([box, members]) => [[...box], members]);
+    // An arrow drawn just over or under a figure (a velocity's, whose label
+    // is read as text) is part of it, too flat to be a figure of its own.
+    for (const small of [...groups]) {
+      const [x0, y0, x1, y1] = small[0], mid = (y0 + y1) / 2;
+      if (y1 - y0 >= 8 || x1 - x0 < 12 || inlineArtwork(small[0], part.blocks.get(page)) || !evidence.paths.some((path) => /fill/i.test(path.paint ?? "") && path.bbox &&
+          within(small[0], path.bbox, 1) && path.bbox[3] - path.bbox[1] >= 2 && path.bbox[2] - path.bbox[0] <= 10 && Math.abs((path.bbox[1] + path.bbox[3]) / 2 - mid) < 1 &&
+          (path.bbox[0] - x0 < 1.5 || x1 - path.bbox[2] < 1.5))) continue;
+      const host = groups.filter(([box]) => box !== small[0] && box[3] - box[1] >= 8 && box[0] <= x0 && x1 <= box[2] && Math.max(box[1] - y1, y0 - box[3]) <= 30)
+        .sort(([a], [b]) => Math.max(a[1] - y1, y0 - a[3]) - Math.max(b[1] - y1, y0 - b[3]))[0];
+      if (!host) continue;
+      host[0] = union([host[0], small[0]]);
+      host[1] = [...host[1], ...small[1]];
+      groups.splice(groups.indexOf(small), 1);
+    }
+    for (const [box, members] of groups) {
       if (
         box[2] - box[0] < 12 ||
         (box[3] - box[1] < 8 && !inlineArtwork(box, part.blocks.get(page)))

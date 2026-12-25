@@ -1389,7 +1389,8 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
 export function cellScripts(ids, lines, raw, { shift: least = null } = {}) {
   const unsure = { sure: false },
     glyphs = ids.flatMap((id) => (raw[id] ?? []).map((glyph, index) => ({ ...glyph, line: id, index }))),
-    ink = glyphs.filter((glyph) => glyph.c.trim() && glyph.size > 0);
+    all = glyphs.filter((glyph) => glyph.c.trim() && glyph.size > 0);
+  let ink = all;
   if (!ink.length) return null;
   const main = Math.max(...ink.map((glyph) => glyph.size));
   if (Math.min(...ink.map((glyph) => glyph.size)) >= 0.85 * main) return null;
@@ -1398,6 +1399,18 @@ export function cellScripts(ids, lines, raw, { shift: least = null } = {}) {
   if (ids.some((id) => bare((raw[id] ?? []).map((glyph) => glyph.c).join("")) !==
       bare(lines[id].spans.map((span) => span.decoded_text ?? span.text).join(""))))
     return unsure;
+  // A nuclide with both its numbers (¹₀n, ²₁H) is one symbol of its row.
+  const whole = [];
+  for (const { group, text, latex } of nuclides(ink)) {
+    const members = [...group], base = members.reduce((a, b) => (b.size > a.size ? b : a));
+    if (!latex.startsWith("\\ce{^") || !members.every((glyph) => ink.includes(glyph))) continue;
+    const box = members.map((glyph) => glyph.bbox);
+    const symbol = { ...base, c: text, latex, origin: [Math.min(...members.map((glyph) => glyph.origin[0])), base.origin[1]],
+      bbox: [Math.min(...box.map((b) => b[0])), base.bbox[1], Math.max(...box.map((b) => b[2])), base.bbox[3]] };
+    ink = [...ink.filter((glyph) => !group.has(glyph)), symbol];
+    whole.push(symbol);
+  }
+  const symbols = [];
   const rows = [];
   for (const glyph of ink.filter((g) => g.size >= 0.85 * main).sort((a, b) => a.origin[1] - b.origin[1])) {
     const row = rows.at(-1);
@@ -1456,6 +1469,13 @@ export function cellScripts(ids, lines, raw, { shift: least = null } = {}) {
       value = scriptText(line),
       offset = Array.from(texts.join("\n")).length + (texts.length ? 1 : 0);
     let from = 0;
+    for (const { c, latex } of sorted.filter((glyph) => whole.includes(glyph))) {
+      const at = value.indexOf(c, from);
+      if (at < 0) return unsure;
+      symbols.push([offset + Array.from(value.slice(0, at)).length, offset + Array.from(value.slice(0, at) + c).length, latex]);
+      from = at + c.length;
+    }
+    from = 0;
     for (const [printed, latex] of scriptClusters(line)) {
       const at = value.indexOf(printed, from);
       if (at < 0) continue;
@@ -1473,9 +1493,10 @@ export function cellScripts(ids, lines, raw, { shift: least = null } = {}) {
     formulas.push([start, end, latex]);
     return true;
   };
-  let nuclides = 0;
+  symbols.forEach(add);
+  let masses = 0;
   for (const match of text.matchAll(new RegExp("(?<![\\p{L}\\p{N}])[" + superscripts.slice(0, 10) + "]+([A-Z][a-z]?)(?:[" + superscripts.slice(0, 10) + "]*[⁺⁻])?(?![\\p{Ll}" + superscripts + "])", "gu")))
-    if (isElement(match[1]) && add([at(match.index), at(match.index) + Array.from(match[0]).length, mhchem(match[0])])) nuclides++;
+    if (isElement(match[1]) && add([at(match.index), at(match.index) + Array.from(match[0]).length, mhchem(match[0])])) masses++;
   chemicalSpans(text).forEach(add);
   const units = quantitySpans(text);
   units.forEach(add);
@@ -1488,7 +1509,7 @@ export function cellScripts(ids, lines, raw, { shift: least = null } = {}) {
   for (const item of found)
     if (add(item) || formulas.some(([a, b]) => a <= item[0] && item[1] <= b)) covered++;
   formulas.sort((a, b) => a[0] - b[0]);
-  return { text, formulas, sure: covered >= letters && nuclides >= prescripts && found.length >= letters };
+  return { text, formulas, sure: covered >= letters && masses >= prescripts && found.length >= letters };
 }
 // cellScripts for every cell of a table, from a matrix of the line ids of the
 // cells set in more than one size (empty for the others):

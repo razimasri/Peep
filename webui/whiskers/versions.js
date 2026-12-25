@@ -257,7 +257,14 @@ export const components = Object.freeze({
   // page_text 37 (page-text.js singleSpaces): a control character the pen does
   // not move on (InDesign's "indent to here", U+0007, after "step 2" and its
   // tab) prints nothing and is dropped: its line's scripts were not placed.
-  page_text: { version: 37, dependencies: ["glyphs"] },
+  // page_text 38: a root's index in the sign's own line (the 3 of "−0.2 +
+  // ∛0.729") makes it ∛ or ∜ as one alone on its line does, and a root over
+  // brackets enlarged around a fraction (√(1 − p²/l²)) stands on the row the
+  // brackets hold (radicals.js); a comma or full stop painted before the word
+  // it closes is read after it (page-text.js: "π/4 + h, where"); an integral
+  // sign printed in pieces (⌠ ⎮ ⌡ of reviewed outlines) is one ∫, as a
+  // bracket's pieces are one bracket.
+  page_text: { version: 38, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -795,7 +802,22 @@ export const components = Object.freeze({
   // is a question opened at its (a); the "or" between choices is no text of
   // theirs, and a picture or table lying across several choices is left out.
   // A label parted by a space, "(a )", or a turned bracket, "(a (", is a label.
-  written_layout: { version: 90, dependencies: ["page_text", "classification"] },
+  // written_layout 91 (written-display.js): a fraction's part may overhang its
+  // bar by 0.3 em (an italic letter's box); brackets up to 2.4 times the row's
+  // size stand around its fraction (ln(V/V₀)), and a root is parted from the
+  // line it ends ("R = √" of R = √(1 − p²/l²)); a script far off its part's row
+  // goes to the part it is set against; scripts of both kinds on one base read
+  // lower then upper (p²_{Cl₂}), a script's own script with them; a formula
+  // before "=" and an answer line may hold more than its fraction; an equation
+  // in words keeps its fraction ("rate of cooling = …"); an extension font's
+  // brackets stand in a numerator (4 sin(n − ½) sin ½); a sentence's "(see
+  // diagram)" holds no stack. written-math.js meanBars: a dash that ends at a
+  // corner of a larger shape is no mean's bar; geometry.js gridRuleTest: row
+  // rules that stop short of their upright are still a frame's. Tables
+  // (written-tables.js, inline-math.js cellScripts): nuclides, a mixed number
+  // alone in a cell, and text where the ruling is left open. A flat arrow over
+  // or under a figure is part of it (written-artwork.js).
+  written_layout: { version: 91, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -971,7 +993,8 @@ export const components = Object.freeze({
   // mcq_notation 43: see written_notation 68 (inline-math.js, nuclides.js),
   // which MCQ text shares.
   // mcq_notation 44: see written_notation 72 (scripts.js), shared.
-  mcq_notation: { version: 44, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 45: see written_notation 74 (scripts.js, quantities.js), shared.
+  mcq_notation: { version: 45, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1263,7 +1286,11 @@ export const components = Object.freeze({
   // its signed power is padding (10⁻²³).
   // written_notation 73 (inline-math.js, written-display.js): an unread symbol
   // stands as a term of its formula, as an ellipsis does.
-  written_notation: { version: 73, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 74 (scripts.js markedScriptText): a hair space between a
+  // script's sign and its digit no longer keeps the line's scripts from being
+  // placed ("10⁻⁴ F" read "10⁻" and "4 F"). quantities.js: a number under a
+  // root is no part of the unit after it (40√2 m s⁻¹).
+  written_notation: { version: 74, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

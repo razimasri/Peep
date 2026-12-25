@@ -111,18 +111,46 @@ function rootIndex(evidence, key, size, left, top, level) {
     return digit && /^[34]$/.test(digit.c) && digit.bbox && digit.size < size * 0.85 &&
       (digit.bbox[0] + digit.bbox[2]) / 2 >= left - size * 0.2 && (digit.bbox[0] + digit.bbox[2]) / 2 <= top[0] + size * 0.1 && level(digit);
   });
-  if (!index) return null;
+  if (!index) return key === null ? null : ownIndex(evidence.pageText, key, size, left, top, level);
   delete evidence.pageText.raw[index[0]];
   delete evidence.pageText.lines[index[0]];
   return index[1].find((char) => char.c.trim()).c === "3" ? "∛" : "∜";
 }
 
+// The same index in the sign's own line (the 3 of "−0.2 + ∛0.729"): a span of
+// its own, its middle inside the sign (an exponent before a root ends where
+// the sign begins). The span and its glyphs leave the line.
+function ownIndex({ raw, lines }, key, size, left, top, level) {
+  const line = lines[key], lengths = line?.spans.map((span) => Array.from(span.text).length) ?? [];
+  if (!line || lengths.reduce((sum, length) => sum + length, 0) !== raw[key].length) return null;
+  let at = 0;
+  for (const [n, span] of line.spans.entries()) {
+    const list = raw[key].slice(at, at + lengths[n]), ink = list.filter((char) => char.c.trim()), digit = ink.length === 1 ? ink[0] : null;
+    if (digit && /^[34]$/.test(digit.c) && digit.size < size * 0.85 && (digit.bbox[0] + digit.bbox[2]) / 2 >= left &&
+        (digit.bbox[0] + digit.bbox[2]) / 2 <= top[0] + size * 0.1 && level(digit)) {
+      raw[key].splice(at, lengths[n]);
+      line.spans.splice(n, 1);
+      line.text = line.spans.map((s) => s.text).join("").trim();
+      return digit.c === "3" ? "∛" : "∜";
+    }
+    at += lengths[n];
+  }
+  return null;
+}
+
 // "√" before the radicand, in its line's glyphs and spans.
 function placeSign(evidence, key, radicand, left, top, foot, end) {
   if (key === null) return placeRoot(evidence, radicand, left, top, foot, end);
+  // (Brackets enlarged around a fraction, twice the size of the text they
+  // hold and lower, set neither the sign's size nor its baseline: the root
+  // of √(1 − p²/l²) stands on the row its brackets are centred on.)
   const chars = evidence.pageText.raw[key],
-    size = Math.max(...radicand.map((char) => char.size)),
-    main = radicand.reduce((p, q) => (q.size > p.size ? q : p)),
+    inside = radicand.filter((char) => char.c.trim() && !/^[()[\]]$/.test(char.c)),
+    body = Math.max(0, ...inside.map((char) => char.size)), large = body && radicand.find((char) => /^[()[\]]$/.test(char.c) && char.size > 1.25 * body),
+    size = large ? body : Math.max(...radicand.map((char) => char.size)),
+    axis = large && (large.bbox[1] + large.bbox[3]) / 2 + 0.3 * size,
+    main = large ? inside.filter((char) => char.size >= 0.85 * size).reduce((p, q) => (Math.abs(q.origin[1] - axis) < Math.abs(p.origin[1] - axis) ? q : p))
+      : radicand.reduce((p, q) => (q.size > p.size ? q : p)),
     // The sign's box runs to the top of its rise, as a font's √ does.
     bbox = [left, top[1], top[0], foot[1]],
     // `extent` is where its overbar ends: what it covers lies left of that.
@@ -313,8 +341,9 @@ function printedSigns(evidence) {
     const [x0, y, x1] = bar.bbox, under = all.filter((char) => char !== sign && char.c.trim() && (char.bbox[0] + char.bbox[2]) / 2 > x0 - 0.5 &&
       (char.bbox[0] + char.bbox[2]) / 2 < x1 + 0.5 && char.origin[1] > y + 0.3 * char.size && char.origin[1] < y + 3.5 * em);
     if (!under.length) continue;
-    // (A mapped sign over a single row is read below, on that row.)
-    const full = under.filter((char) => char.size >= 0.8 * em);
+    // (A mapped sign over a single row is read below, on that row, and one
+    // over a case fraction by the display rules.)
+    const full = under.filter((char) => char.size >= 0.9 * em);
     if (sign.c === "√" && full.every((char) => Math.abs(char.origin[1] - full[0].origin[1]) <= 0.25 * em)) continue;
     const foot = [(sign.bbox[0] + sign.bbox[2]) / 2, Math.max(...under.map((char) => char.origin[1] + 0.25 * char.size))], top = [x0, y], end = [x1, y];
     // (A fraction bar under it may be an image one pixel tall.)
