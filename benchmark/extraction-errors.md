@@ -11275,3 +11275,35 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
   before.
 - **Not run:** dev 400, older papers; no page was rendered for these runs
   (lines read against the earlier reading only).
+
+### Older papers: relation signs read as letters, pi-font signs unread (glyphs 36)
+
+- **Status:** fixed, awaiting review (branch `night-r11m`); every new outline
+  awaits the owner's confirmation.
+- **Component:** glyphs (glyph-outlines.js, glyph-identity.js, mupdf-evidence.js).
+- **Examples:** 0580 w10 Paper 43 Q10(b), PDF p16 ("50 < m Y 80" in a table) and
+  Q6, PDF p10 ("–4 Y x Y=3"); 0606 s10 Paper 22 Q2, PDF p3 (C′ stored U+FFFD);
+  0606 w04 Paper 1 throughout ("sin² x # 3 cos² x ! 4 sin x", "3 0 41x");
+  9709 s10 Paper 11 Q9, PDF p4 ("f : x �→ 2x² − 12x + 7"); 9231 w12 Paper 21
+  Q6, PDF p3 (a brace stored U+FFFD, the function by cases left in six lines).
+- **Cause:** nobody had looked at papers before 2019. Their signs sit in fonts
+  the outline table did not know: Word's unnamed subsets, where ⩽, ⩾ and < are
+  filed under "Y", "[" and "I" and so read as those letters; the typesetter's pi
+  fonts (MathematicalPi-One to -Six, MathPiLogic, MathPiOpen, MathBest), without
+  Unicode or with ASCII codes ("!" for +, "0" for −, "#" for =); and the names of
+  the older in-house maths fonts ("mapsto", "braceleftbigg", "radicalBig").
+- **Rule:** 37 outlines, each rendered once at the place its entry names; the
+  glyph names; ↦ printed as a widthless bar under an arrow is one ↦, "=" with
+  a widthless stroke through it is ≠; a blank glyph filed under a sign in such
+  a subset is a space, a blank glyph without text under a tenth of an em is
+  nothing.
+- **Now:** "50 < m ⩽ 80"; `$-4\leqslant x\leqslant 3$`; "A ∪ (B ∩ C′)";
+  `$\sin ^{2}x=3\cos ^{2}x+4\sin x$`; "f : x ↦2x² −12x + 7";
+  `$f(x)=\begin{cases}\frac{2}{15}x & 1\le x\le 4, \\ 0 & \text{otherwise}.\end{cases}$`.
+  Of 90 older papers 26 changed, each line a correction; six functions by cases
+  in five papers are whole for the first time, because their brace is read.
+- **Open:** the lunate ϵ of MathematicalPi-One is stored as printed (ϵ), also
+  where the paper means ∈ ("x ϵ ℝ", 0606 w08 Paper 1); Helvetica-Fraction's
+  numerator and denominator digits (the ½ of the 9702 formula pages) and the
+  pi-font signs of 0606 w09 Paper 2, whose font program gives no outline, are
+  still unread; 0580 w13 Paper 43 keeps "Y" for ⩽ for the same reason.

@@ -485,6 +485,13 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
         readers.map((reader) => reader.identify(gid, font, assignments, { outlineOnly })),
       );
       if (outlineOnly && !results.some((result) => result.text)) {
+        // A sign that draws nothing: Word's converted symbol subsets set a
+        // blank glyph under "=" beside their ⩽ ("x ⩽ 3"). It is a space.
+        if (results.length && results.every((result) => result.empty) && unstyled.has(id) &&
+            /^[^\p{L}\p{N}\s]$/u.test(printed.get(id + ":" + gid) ?? "")) {
+          identities.set(id + ":" + gid, { text: " ", rule: "empty-glyph" });
+          continue;
+        }
         const unread = await unreadSymbol(id, gid, readers, results);
         if (unread) identities.set(id + ":" + gid, unread);
         continue;
@@ -722,9 +729,30 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
             : null;
         // A glyph without Unicode that draws nothing and takes no room (no
         // width, or the next glyph is drawn at its origin) is not text: an
-        // empty glyph set at the start of every paragraph.
+        // empty glyph set at the start of every paragraph. Nor is one under
+        // a tenth of an em wide (a typesetter's "vthinspace" around scripts).
         if (gid != null && identities.get(id + ":" + gid)?.empty && undecodable(registry.normalise(c, info.name)) &&
-            (Math.min(bbox[2] - bbox[0], bbox[3] - bbox[1]) < 0.05 || positioned.some((glyph) => glyph.text !== c && glyph.text?.trim()))) {
+            (Math.min(bbox[2] - bbox[0], bbox[3] - bbox[1]) < 0.05 || bbox[2] - bbox[0] < 0.1 * size || positioned.some((glyph) => glyph.text !== c && glyph.text?.trim()))) {
+          font.destroy();
+          return;
+        }
+        // The older maths fonts print ↦ as TeX does: a widthless bar (named
+        // "mapsto") and the arrow drawn next at its origin. The bar reads ↦
+        // and takes the arrow's room; the arrow is no second character.
+        const bar = chars.at(-1), struck = bar && Math.abs(origin[0] - bar.origin[0]) < 0.05 && Math.abs(origin[1] - bar.origin[1]) < 0.05;
+        if (struck && bar.decoded === "\u21a6" && bar.decoded_by === "glyph-name" && bar.bbox[2] - bar.bbox[0] < 0.05 &&
+            registry.normalise(c, info.name) === "\u2192") {
+          bar.bbox = union([bar.bbox, bbox]);
+          if (previous) previous.bbox = union([previous.bbox, bbox]);
+          font.destroy();
+          return;
+        }
+        // Likewise a widthless stroke (read ≠ by its outline) struck through
+        // the "=" printed just before it at its origin: the "=" reads ≠.
+        if (struck && bbox[2] - bbox[0] < 0.05 && gid != null && identities.get(id + ":" + gid)?.text === "\u2260" &&
+            (bar.decoded ?? registry.normalise(bar.c, bar.font)) === "=") {
+          bar.decoded = "\u2260";
+          bar.decoded_by = "glyph-outline";
           font.destroy();
           return;
         }

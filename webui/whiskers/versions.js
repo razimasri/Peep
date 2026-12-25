@@ -131,7 +131,16 @@ export const components = Object.freeze({
   // one-piece brackets and integral pieces of the merged and MathMagic fonts,
   // MathType's MT Extra and Euclid fonts, and letters drawn without any text;
   // Wingdings' arrows by their private-use codes (unicode-defaults.js).
-  glyphs: { version: 35, dependencies: [] },
+  // glyphs 36: the older papers (2004–2018). glyph-outlines.js: 37 outlines of
+  // their pi fonts (′ ″ ℝ ↦ ∈ ∫ θ, tall bars and brackets, "!" printed for +,
+  // "0" for −) and of the relation signs in Word's unnamed subsets ("Y" for
+  // ⩽, "[" for ⩾, "I" for <). glyph-identity.js mathName: MathSymb's "mapsto"
+  // and MathExtn's TeX-named brackets, braces and roots ("braceleftbigg").
+  // mupdf-evidence.js: the widthless bar of ↦ and the arrow drawn on it are
+  // one ↦; a widthless stroke through "=" makes it ≠; a blank glyph mapped to
+  // a sign in such a subset is a space ("⩽=3"); a blank glyph without text
+  // under a tenth of an em (a typesetter's thin space) is no character.
+  glyphs: { version: 36, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
