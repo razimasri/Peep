@@ -1850,6 +1850,8 @@ $("question-copy-html").addEventListener("click", async () => {
   try {
     const copy = source.cloneNode(true);
     const overlays = [...copy.querySelectorAll(".math-source, .second-reading-note")];
+    // Copies carry no note that a second reading is unchecked, as print and files do not.
+    copy.querySelectorAll(".second-reading").forEach(mark => mark.removeAttribute("title"));
     inlineComputedStyles(source, copy);
     // The transparent LaTeX over each formula serves selection only.
     overlays.forEach(overlay => overlay.remove());
