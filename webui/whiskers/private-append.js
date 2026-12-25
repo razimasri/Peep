@@ -155,6 +155,7 @@ function addLanguageColumns(db, reference) {
 // its definition: now, before. All but the tags only allow more, or gain
 // columns at the end, so their stored definition is rewritten and their rows
 // stay as they are; nothing here reads through the library.
+const RELATIONS = ["'primary', 'supporting', 'alternative', 'combination'", "'primary', 'supporting'"];
 const REVISED = {
   derivation_run: [["('human', 'ai', 'rule')", "('human', 'ai')"]],
   syllabus_node: [["(kind <> '')", `(kind IN (
@@ -166,6 +167,7 @@ const REVISED = {
   syllabus_weighting: [[`
     route_id INTEGER REFERENCES syllabus_route(id),`, ""]],
   part_syllabus_tag: [
+    RELATIONS,
     [`question_id INTEGER NOT NULL REFERENCES question(id),
     part_path TEXT NOT NULL DEFAULT '',`, "part_id INTEGER NOT NULL REFERENCES question_part(id),"],
     ["'ai', 'rule', 'crosswalk'", "'ai', 'crosswalk'"],
@@ -174,14 +176,18 @@ const REVISED = {
     ["origin NOT IN ('ai', 'rule')", "origin <> 'ai'"],
   ],
 };
+// Tags that already name the question and gained relations since: more is
+// allowed, so the definition alone is rewritten.
+const WIDENED = { part_syllabus_tag: [RELATIONS] };
 function reviseSyllabusTables(db, reference) {
   // Only the exact earlier definition is changed; anything else stays unsupported.
-  const due = Object.entries(REVISED).filter(([name, pieces]) => {
+  const earlier = (revisions) => Object.entries(revisions).filter(([name, pieces]) => {
     const current = definition(db, name), wanted = definition(reference, name);
     return current && wanted && current !== wanted && current === pieces.reduce((sql, [now, before]) => sql.replace(now, before), wanted);
   }).map(([name]) => name);
+  const widened = earlier(WIDENED), due = [...earlier(REVISED), ...widened];
   if (!due.length) return;
-  const kept = due.filter((name) => name !== "part_syllabus_tag");
+  const kept = due.filter((name) => name !== "part_syllabus_tag" || widened.includes(name));
   if (kept.length) redefine(db, reference, kept);
   if (kept.length < due.length) moveTags(db, reference);
   for (const name of due) {

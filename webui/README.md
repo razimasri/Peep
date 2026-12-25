@@ -484,6 +484,13 @@ The files stay where they are; Peep knows a saved one by its digest. A reading t
 cannot be saved is under **Needs attention** with the reason, and is tried again only
 when it, its PDFs or Peep's code change, or with **Try again**.
 
+A file named `….peep-tags.json` under `import/` holds syllabus tags
+([format](../schema/ai-document/README.md#syllabus-projection), `syllabus-tags.js`) and
+takes the same turns, after the readings. It waits for the syllabus editions it names.
+Each tag that can be placed is saved as a proposal, in one save for the file; a tag
+already in the library is left alone. Tags that cannot be placed are listed with their
+reasons under **Needs attention**, and the others are saved all the same.
+
 ## Save, reconnect and move
 
 After **Saved to library**, the complete folder can be reopened by Peep.

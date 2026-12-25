@@ -219,6 +219,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       prepareSource: (file, schema, source, overlay) => library.ask("catalogueSource", { file, schema, source, overlay }),
       prepareSchemeExtraction: (file, schema, request) => library.ask("extractScheme", { file, schema, ...request }),
       prepareSyllabus: (file, schema, request) => library.ask("importSyllabus", { file, schema, ...request }),
+      prepareSyllabusTags: (file, schema, request) => library.ask("importSyllabusTags", { file, schema, ...request }),
       prepareQuestionFlag: (file, schema, flag) => library.ask("flagQuestion", { file, schema, flag }),
       prepareQuestionCheck: (file, schema, check) => library.ask("checkQuestion", { file, schema, check }),
       glyphAssignments: () => view("glyphAssignments", {}),

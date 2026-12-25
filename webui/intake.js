@@ -13,7 +13,7 @@ import { activity, openPdf, pdfNameLink } from "./activity.js";
 import { versions } from "./whiskers/versions.js";
 import { boardIdentificationStamp } from "./whiskers/board-identification.js";
 import { cambridgeMaterialTypes } from "./whiskers/identification.js";
-import { isReading, readingIntake } from "./syllabus-intake.js";
+import { isReading, isTags, readingIntake } from "./syllabus-intake.js";
 import { button, digest, documentTypes, element, paperKey, seriesKey } from "./ui.js";
 // Cambridge documents that serve a whole series, kept by intake without being read.
 const seriesKinds = ["examiner_report", "grade_threshold"];
@@ -1594,7 +1594,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     for (const reading of readings.waiting()) {
       if (readingsTold.has(reading.path)) continue;
       readingsTold.add(reading.path);
-      finishJob({ document: reading, state: "held", waiting: true, message: "Waiting for the syllabus it updates to be saved." });
+      finishJob({ document: reading, state: "held", waiting: true, message: isTags(reading.path) ? "Waiting for the syllabus its tags name to be saved." : "Waiting for the syllabus it updates to be saved." });
     }
     renderReview();
   }
@@ -1613,7 +1613,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       await navigator.locks.request("peep-whiskers:" + getBank().id, async () => {
         if (interrupted) return;
         job.began = true;
-        job.message = "Checking and saving a syllabus reading";
+        job.message = isTags(reading.path) ? "Checking and saving syllabus tags" : "Checking and saving a syllabus reading";
         renderActivity();
         beginJob("import reading", reading.file.name, { lock: performance.now() - waiting });
         try {

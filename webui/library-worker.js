@@ -13,6 +13,7 @@ import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
 import { isLater } from "./syllabus-identity.js";
+import { placeTags, readTagFile, savedTagFiles, saveTags } from "./syllabus-tags.js";
 import { blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -235,11 +236,12 @@ const operations = {
     return rows(db, "SELECT id, awarding_body, code, qualification, title FROM syllabus ORDER BY awarding_body, code")
       .map(([id, board, code, qualification, title]) => ({ board, code, qualification, title, editions: saved.get(id) ?? [] }));
   },
-  // Which of these document readings, by the digest of their text, are saved.
+  // Which of these document readings and tag files, by the digest of their text, are saved.
   savedReadings({ digests }) {
-    if (!rows(current.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='document_import_batch'").length) return [];
-    return rows(current.db, "SELECT payload_sha256 FROM document_import_batch WHERE payload_sha256 IN (SELECT value FROM json_each(?))",
-      [JSON.stringify(digests)]).map(([sha256]) => sha256);
+    const tags = savedTagFiles(current.db, digests);
+    if (!rows(current.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='document_import_batch'").length) return tags;
+    return [...tags, ...rows(current.db, "SELECT payload_sha256 FROM document_import_batch WHERE payload_sha256 IN (SELECT value FROM json_each(?))",
+      [JSON.stringify(digests)]).map(([sha256]) => sha256)];
   },
   // Saved syllabus editions, newest first, without their content: what each is,
   // the version held (editionChanges), how many topics it has, those since
@@ -647,6 +649,34 @@ const operations = {
         [identity.board, identity.code]).map(([id]) => id) });
       }).then((changes) => Object.assign(changes, { summary }));
     } finally { reference.close(); }
+  },
+  // A file of syllabus tags (syllabus-tags.js): those that can be placed are
+  // saved as proposals, the others are told in the summary. The words each was
+  // judged on are fingerprinted between the reading and the write, which the
+  // one holder of the file makes on the same pages.
+  async importSyllabusTags({ file, schema, text, payloadSha256 }) {
+    if (!/^[0-9a-f]{64}$/.test(payloadSha256 ?? "")) throw new Error("Invalid tags file digest.");
+    const tagFile = readTagFile(text);
+    const { Database } = await openSqlite();
+    const reference = new Database();
+    const { db } = await openFile(file);
+    try {
+      reference.run(schema);
+      const listing = trackListing(db);
+      const { placed, unplaced } = placeTags(db, tagFile);
+      const fingerprints = new Map();
+      for (const { words } of placed)
+        if (!fingerprints.has(words)) fingerprints.set(words, Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(words))),
+          (byte) => byte.toString(16).padStart(2, "0")).join(""));
+      db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+      addMissingTables(db, reference);
+      syncIndexes(db, reference);
+      const summary = saveTags(db, { file: tagFile, sha256: payloadSha256, placed, unplaced, fingerprints, createdAt: timestamp() });
+      db.run("COMMIT");
+      // Nothing the library's list shows.
+      listing.keep();
+      return Object.assign(db.changes(), { summary });
+    } finally { db.close(); reference.close(); }
   },
   // Confirmed glyph readings, by assignment key.
   glyphAssignments: () => glyphAssignments(current.db),

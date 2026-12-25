@@ -741,6 +741,19 @@ export async function publishSyllabusReading(bank, text, verified, identity, { r
   return changes.summary;
 }
 
+// Save a file of syllabus tags from the import folder (syllabus-intake.js), by
+// the same route. Resolves to { added, present, unplaced, already }.
+export async function publishSyllabusTags(bank, text, { attempts = 2 } = {}) {
+  const { dbHandle, dbDirectory } = bank;
+  if (!dbHandle || !bank.handle) throw new Error("Open the library folder with write access to save syllabus tags.");
+  const payloadSha256 = await digest(new TextEncoder().encode(text));
+  const changes = await personalSave(bank, async (baseline, schema) => {
+    await checkSidecars(dbDirectory, dbHandle.name);
+    return bank.prepareSyllabusTags(baseline, schema, { text, payloadSha256 });
+  }, { attempts });
+  return changes.summary;
+}
+
 // Store the list the library opens with (library-listing.js) when it holds none
 // that is current, or to fold a long tail of additions into it. Nothing on view
 // changes. Takes the document lock as imports and maintenance do, so none of

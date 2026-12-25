@@ -2,16 +2,20 @@
 // named <anything>.peep-reading.json. Each is checked against its original PDFs as
 // the dialog does (syllabus-dialog.js) and saved under the suggested edition when
 // nothing of that is missing. intake.js decides when: this module only looks at the
-// folder and saves one reading at a time.
+// folder and saves one reading at a time. Files of syllabus tags
+// (<anything>.peep-tags.json, syllabus-tags.js) take the same turns, after the
+// readings: a tags file waits for the editions it names.
 import { digest, syllabusLabel } from "./ui.js";
 import { importEntries, openEntry } from "./peep-folders.js";
-import { changedUnderneath, publishSyllabusReading } from "./library-storage.js";
+import { changedUnderneath, publishSyllabusReading, publishSyllabusTags } from "./library-storage.js";
 import { stage } from "./hosted-performance.js";
 import { readSyllabusReading } from "./syllabus-projection.js";
 import { suggestIdentity } from "./syllabus-identity.js";
+import { readTagFile, tagEditions } from "./syllabus-tags.js";
 
 const REVIEWER = "imported from the folder, not checked by a person in the dialog";
-export const isReading = (path) => /\.peep-reading\.json$/i.test(path);
+export const isTags = (path) => /\.peep-tags\.json$/i.test(path);
+export const isReading = (path) => /\.peep-reading\.json$/i.test(path) || isTags(path);
 const fileName = (path) => path.slice(path.lastIndexOf("/") + 1);
 const stamp = (file) => JSON.stringify([file.size, file.lastModified]);
 
@@ -50,7 +54,7 @@ async function currentRules() {
       const imported = new URL(path, url).href;
       if (!urls.includes(imported)) urls.push(imported);
     }
-  for (const name of ["./syllabus-intake.js", "./question_bank.sql"]) await read(new URL(name, import.meta.url));
+  for (const name of ["./syllabus-intake.js", "./syllabus-tags.js", "./question_bank.sql"]) await read(new URL(name, import.meta.url));
   return rules = await digest(new TextEncoder().encode(texts.join("\n")));
 }
 
@@ -60,6 +64,10 @@ async function currentRules() {
 async function describe(path, file) {
   const text = (await file.text()).trim();
   const record = { path, key: stamp(file), sha256: await digest(new TextEncoder().encode(text)), names: [] };
+  if (isTags(path)) {
+    try { record.editions = tagEditions(readTagFile(text)); } catch { /* Its turn says what is wrong with it. */ }
+    return record;
+  }
   try {
     const { sources, syllabus, nodes } = JSON.parse(text);
     record.names = sources.map(({ filename }) => filename);
@@ -78,11 +86,12 @@ export function readingIntake({ getBank, rows, remember, looked }) {
   const unsaved = () => [...found.values()].filter(({ record }) => !saved.has(record.sha256));
   // An update notice is saved onto the edition it is about, so it waits for that.
   // One that does not say which edition has its turn, which names what is missing.
+  const has = (board, code, first) => known.some((syllabus) => syllabus.board === board && syllabus.code === code && syllabus.editions.includes(first));
   function waits({ record }) {
+    if (record.editions) return !record.editions.every(({ board, code, first }) => has(board, code, first));
     if (!record.notice) return false;
     const { board, code, first } = suggestIdentity(record.notice, known).values;
-    return Boolean(board && code && first) && !known.some((syllabus) =>
-      syllabus.board === board && syllabus.code === code && syllabus.editions.includes(first));
+    return Boolean(board && code && first) && !has(board, code, first);
   }
   const ready = () => unsaved().filter((reading) => !reading.record.failure && !waits(reading));
 
@@ -159,7 +168,7 @@ export function readingIntake({ getBank, rows, remember, looked }) {
     // look. It is off the list until it is refused or the folder is looked at again.
     take() {
       const [reading] = looking ? [] : ready().sort((a, b) =>
-        Boolean(a.record.notice) - Boolean(b.record.notice) || a.path.localeCompare(b.path));
+        isTags(a.path) - isTags(b.path) || Boolean(a.record.notice) - Boolean(b.record.notice) || a.path.localeCompare(b.path));
       if (reading) found.delete(reading.path);
       return reading;
     },
@@ -170,6 +179,17 @@ export function readingIntake({ getBank, rows, remember, looked }) {
       try {
         stage("original");
         const text = (await file.text()).trim();
+        if (isTags(path)) {
+          readTagFile(text);
+          stage("syllabus");
+          const { added, present, unplaced } = await publishSyllabusTags(bank, text);
+          const count = (n) => `${n} tag${n === 1 ? "" : "s"}`;
+          const done = `${count(added)} saved as proposed` + (present ? `, ${present} already in the library` : "") + ".";
+          if (!unplaced.length) { saved.add(record.sha256); return "Syllabus tags: " + done; }
+          // The others are saved; these are told like a refusal, until the file or Peep changes.
+          throw new Error(`${count(unplaced.length)} could not be placed (${done}) ` + unplaced.slice(0, 8).map(({ tag, name, reason }) =>
+            `Tag ${tag}${name ? ` (${name})` : ""}: ${reason}`).join(" ") + (unplaced.length > 8 ? ` (${unplaced.length - 8} more)` : ""));
+        }
         const { plan, errors, suggested, problems } = readSyllabusReading(text, { known });
         if (!plan) throw new Error(unusable(errors));
         if (!hasContent(plan)) throw new Error("This reading holds nothing that can be saved.");

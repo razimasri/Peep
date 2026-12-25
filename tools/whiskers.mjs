@@ -150,7 +150,7 @@ export async function secondOpinionDocument(data, filename, { reader, ...options
 // A library opened read-only and in pieces, for fn(db); never changed. An open
 // library rewrites the file in place when it saves, so a read that overlaps a
 // save sees mixed pages: it is retried, and refused if the file keeps changing.
-async function readLibrary(bankPath, fn) {
+export async function readLibrary(bankPath, fn) {
   const { Database } = await sqliteModule();
   for (let attempt = 1; ; attempt++) {
     const handle = openSync(bankPath, "r");

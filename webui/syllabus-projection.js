@@ -430,18 +430,18 @@ const lastId = (db) => one(db, "SELECT last_insert_rowid()")[0];
 // exam year its span covers and no later saved edition's does. Returns
 // { total, codes: { component code: papers } }.
 export function editionPapers(db, edition) {
-  const span = one(db, `SELECT e.syllabus_id, s.first_exam_year, s.last_exam_year FROM syllabus_edition_span s
-    JOIN syllabus_edition e ON e.id=s.edition_id WHERE s.edition_id=?`, [edition]);
-  if (!span) return { total: 0, codes: {} };
-  const [syllabus, first, last] = span;
-  const found = rows(db, `SELECT pe.component_code, count(DISTINCT pe.paper_id) FROM paper_entry pe JOIN syllabus_edition own ON own.id=pe.edition_id
-    WHERE own.syllabus_id=? AND pe.exam_year>=? AND pe.exam_year<=?
-      AND NOT EXISTS (SELECT 1 FROM syllabus_edition_span later JOIN syllabus_edition le ON le.id=later.edition_id
-        WHERE le.syllabus_id=own.syllabus_id AND later.first_exam_year>? AND later.first_exam_year<=pe.exam_year
-          AND (later.last_exam_year IS NULL OR pe.exam_year<=later.last_exam_year))
-    GROUP BY pe.component_code`, [syllabus, first, last ?? 9999, first]);
+  const found = rows(db, `SELECT component_code, count(DISTINCT paper_id) FROM (${COVERED}) GROUP BY component_code`, [edition]);
   return { total: found.reduce((sum, [, count]) => sum + count, 0), codes: Object.fromEntries(found) };
 }
+const COVERED = `SELECT pe.* FROM syllabus_edition_span s JOIN syllabus_edition e ON e.id=s.edition_id
+  JOIN syllabus_edition own ON own.syllabus_id=e.syllabus_id JOIN paper_entry pe ON pe.edition_id=own.id
+  WHERE s.edition_id=? AND pe.exam_year>=s.first_exam_year AND pe.exam_year<=coalesce(s.last_exam_year, 9999)
+    AND NOT EXISTS (SELECT 1 FROM syllabus_edition_span later JOIN syllabus_edition le ON le.id=later.edition_id
+      WHERE le.syllabus_id=own.syllabus_id AND later.first_exam_year>s.first_exam_year AND later.first_exam_year<=pe.exam_year
+        AND (later.last_exam_year IS NULL OR pe.exam_year<=later.last_exam_year))`;
+// The entries of those papers, one per paper: [paper, year, series, component, variant, language].
+export const editionPaperEntries = (db, edition) => rows(db, `SELECT paper_id, exam_year, series_code, component_code, variant_code, language
+  FROM (${COVERED}) GROUP BY paper_id ORDER BY exam_year, series_code, component_code, variant_code, language`, [edition]);
 
 // What an edition holds, for a later reading to meet (syllabus-points.js).
 function savedRows(db, edition) {
