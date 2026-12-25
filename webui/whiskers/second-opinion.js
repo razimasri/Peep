@@ -9,8 +9,10 @@
 //    region. Bare quantities and formulas of fewer than three tokens are not
 //    checked: they were never wrong in the trial that chose this reader. Nor
 //    are money amounts, percentages and nuclides, which the reader misreads.
-//  - text: maths Whiskers left as plain text (an equals sign, a root or a
-//    raised or lowered character among short words), cropped where that
+//    One holding a symbol Whiskers could not read (U+FFFD) always is, and any
+//    other reading of it is something to check.
+//  - text: maths Whiskers left as plain text (an equals sign, a root, a
+//    raised or lowered character, an unread symbol), cropped where that
 //    text stands in its line and compared like a span.
 //  - lead: pieces of a formula left as separate tiny blocks (a display broken
 //    up, a stray denominator, loose modulus bars), read as one crop and
@@ -39,8 +41,10 @@ const round = (box) => box.map((value) => Math.round(value * 100) / 100);
 const amount = (latex) => /^(\\\$|[$£€])?\d[\d.,]*(\\%|%)?$/.test(latex.replace(/\\[,;:! ]|\s/g, ""));
 const nuclide = (latex) => /\\ce\s*\{/.test(latex) && /\^\{\d+\}\s*_\{-?\d+\}|_\{-?\d+\}\s*\^\{\d+\}/.test(latex);
 
-/** A formula worth a second reading: not a bare quantity, amount or nuclide, at least three tokens. */
-export const riskySpan = (latex) => !/^\\pu\{[^{}]*\}$/.test(latex.trim()) && !amount(latex) && !nuclide(latex) && tokens(latex).length >= 3;
+const UNREAD = "\ufffd";
+
+/** A formula worth a second reading: an unread symbol, or not a bare quantity, amount or nuclide and at least three tokens. */
+export const riskySpan = (latex) => latex.includes(UNREAD) || !/^\\pu\{[^{}]*\}$/.test(latex.trim()) && !amount(latex) && !nuclide(latex) && tokens(latex).length >= 3;
 
 /** The formula spans of an extraction snapshot's records, as the checks take them. */
 export function mathSpans(records) {
@@ -64,10 +68,10 @@ function piece(block) {
 }
 
 // Maths left as plain text in a block: [{ start, end, text }]. A word with an
-// equals sign, a root, or a raised or lowered character is the seed; it
+// equals sign, a root, a raised or lowered character, or an unread symbol is the seed; it
 // takes in the short words, numbers and formulas beside it and stops at
 // ordinary words. What Whiskers already reads as one formula is a span's.
-const SEED = /[=√^_⁰¹²³⁴-⁹⁺⁻⁼ⁿ₀-₉]/u;
+const SEED = /[=√^_⁰¹²³⁴-⁹⁺⁻⁼ⁿ₀-₉\ufffd]/u;
 // A unit or an ion with its index on the line (cm3, dm–3, Fe2+): a script that was flattened.
 const FLAT = /^\(?[A-Za-z]{1,2}[–−-]?\d[+–−-]?[).,;]?$/u;
 // Plain text as LaTeX would write it: raised and lowered characters as scripts.
@@ -108,7 +112,7 @@ function plainMaths(block, spans) {
     }
     loose += printed.slice(at, end);
     // Punctuation alone outside the formulas is no maths left as text.
-    return /[\p{L}\p{N}=√⁰¹²³⁴-⁹⁺⁻⁼ⁿ₀-₉]/u.test(loose) ? { start, end, text: (text + printed.slice(at, end)).trim() } : null;
+    return /[\p{L}\p{N}=√⁰¹²³⁴-⁹⁺⁻⁼ⁿ₀-₉\ufffd]/u.test(loose) ? { start, end, text: (text + printed.slice(at, end)).trim() } : null;
   }).filter(Boolean);
 }
 
@@ -475,7 +479,7 @@ export function compare(check, vision) {
   // the reading lacks (a lost exponent, sign or bracket). Any other small
   // difference is far more often the reader's own slip (one glyph for
   // another, a neighbour at the crop's edge): it is kept, but not counted.
-  return { status: unfinished(ours) || lacking(ours, theirs) ? "minor" : "slight", similarity };
+  return { status: check.whiskers.includes(UNREAD) || unfinished(ours) || lacking(ours, theirs) ? "minor" : "slight", similarity };
 }
 // A reading with a bracket left open, an empty pair of brackets, or an operator at its end.
 function unfinished(list) {

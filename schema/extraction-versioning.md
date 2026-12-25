@@ -17,7 +17,7 @@ engine (tag `python-final`).
 | --- | --- |
 | metadata | `identification.js`, `catalogue.js`: filename/cover checks and exam metadata |
 | classification | `identification.js`: profiles, routing, paper identity and format |
-| glyphs | `unicode.js`, `unicode-defaults.js`, `glyph-identity.js`, `glyph-names.js`, `glyph-outlines.js`, `typography.js`: Unicode and glyph interpretation, including glyph identity from embedded font programs |
+| glyphs | `unicode.js`, `unicode-defaults.js`, `glyph-identity.js`, `glyph-names.js`, `glyph-outlines.js`, `unread-symbols.js`, `typography.js`: Unicode and glyph interpretation, including glyph identity from embedded font programs |
 | page_text | `mupdf-evidence.js`, `page-text.js`, `text-evidence.js`, `underlines.js`: lines, geometry, measured advances, drawn underlines |
 | mcq_layout | `mcq-boundaries.js`, `mcq-layout.js`, `mcq-labelled.js` (questions headed "Question N"), `mcq-sections.js`, `mcq-tables.js`, `mcq-graphics.js`, `mcq-labels.js` |
 | written_layout | `written-layout.js`, `written-display.js` (row grouping), `written-tables.js`, `paragraphs.js` |
@@ -76,6 +76,45 @@ component snapshot. Runs from any other engine, including Python runs in
 existing banks, have **unknown** provenance. Never stamp current versions onto
 existing runs, and keep `components_json` intact through copying, export and
 reconciliation. A version bump alone never rewrites stored provenance.
+
+## Unread symbols
+
+Cambridge's maths fonts (MathMagic's `MM…`, and the distributor's `AllAndNone`
+that merges them with a paper's other fonts) print symbols under private codes:
+"g" prints ⋯. A glyph of such a font is an **unread symbol** when no font
+default, reviewed outline or library assignment names it and its drawing is
+unlike its code's character in all nine built-in faces
+(`webui/whiskers/unread-symbols.js`). `AllAndNone` also merges handwriting,
+small capitals, music and Arabic figures, which are unlike those faces and
+still correctly coded, so there it must also: have a reviewed maths symbol in
+its program, not be a figure, not stand inside a word, and not be the small
+capital or mirrored bracket of its code. Anything else keeps its code's
+character, as before.
+
+An unread symbol is stored as U+FFFD, so text-only readers see "unread" and not
+a wrong letter, with its drawn shape in the run's JSON (no schema column):
+
+`{ "path": "M12 -430L…Z", "box": [x0, top, x1, bottom], "advance": 512 }`
+
+in thousandths of an em from the glyph's origin on the baseline, y down; `path`
+uses only absolute `M`, `L`, `Q`, `C` and `Z` with whole numbers. Shapes are
+listed in the order of the U+FFFD characters they belong to, `null` for one
+that has none:
+
+- `content_block.payload_json.symbols`: the characters of the block's runs in
+  reading order (`readQuestion` hands each run its own as `run.symbols`);
+- `symbols` on a run of `payload_json.cell_runs` and of a mark-scheme point's
+  `answer_runs` and `guidance_runs`; a cell whose plain text holds one has runs;
+- `mark_entry.rules_json.symbols`: `{ answer, guidance }`, those of
+  `answer_text` and `guidance_text`.
+
+A list whose length does not match its text is ignored, and content without
+the field reads as it always has. The field is untrusted input to a reader:
+`webui/unread-symbol.js` checks the path against a strict pattern and builds
+the picture through the DOM. A document keeps 32 different shapes; further ones
+are U+FFFD alone. Unread symbols are listed with the undecoded glyphs in the
+run diagnostics, so a reading can be assigned in the debugger or added to
+`glyph-outlines.js`. The PDF.js provider identifies no glyphs and finds none.
 
 ## Automatic maintenance
 
@@ -184,7 +223,9 @@ formulas are only counted.
 A flag's `kind` says what was read: `span` (a formula Whiskers wrote), `lead`
 (loose fragments) or `text` (maths left as plain text in a line: a word with
 an equals sign, a root, a raised or lowered character, or a unit or ion whose
-index sits on the line, with the short words and formulas beside it). Table
+index sits on the line, or an unread symbol, with the short words and formulas
+beside it). A formula or stretch holding an unread symbol (U+FFFD) is always
+read, however short, and any other reading of it is `minor` at least. Table
 cells are not read: they have no boxes of their own to crop.
 
 Some things are not put to the reader because it reads them wrongly too often

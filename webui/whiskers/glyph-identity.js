@@ -544,6 +544,15 @@ export function fontProgram({ kind, bytes, symbolic }) {
     return { identify: async () => ({ text: null, reason: "unreadable font program" }) };
   }
   return {
+    // A glyph's outline, or null when it is empty or cannot be read.
+    outline(gid) {
+      try {
+        const outline = kind === "truetype" ? trueTypeOutline(bytes, tables, gid) : charstrings?.(gid) ?? null;
+        return outline?.empty ? null : outline;
+      } catch {
+        return null;
+      }
+    },
     // Whether a glyph's outline is drawn italic (outlineItalic), or null.
     italic(gid, shape = null) {
       let outline = null;

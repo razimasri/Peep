@@ -250,7 +250,7 @@ function expression(glyphs, base) {
     // up to half the bracket's height on one around a fraction, (dy/dx)².
     if (op && op !== script) lift = previous?.c === ")" ? Math.max(0.9, (previous.bbox[3] - previous.bbox[1]) / (2 * base.size)) : 0.7;
     const reach = op ? (script === op ? Math.max(0.9, lift) : lift) : 0.7;
-    if (!(/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷±/−–∞|⩽⩾≤≥<>≠≈≡°:′″∑…↦!-]$/u.test(c) || (/^[[\]]$/.test(c) && species.has(g))) ||
+    if (!(/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷±/−–∞|⩽⩾≤≥<>≠≈≡°:′″∑…↦!\ufdd0-\ufdef-]$/u.test(c) || (/^[[\]]$/.test(c) && species.has(g))) ||
         // A sum sign of the text's size, without limits (∑(x − x̄)²), is \sum.
         (c === "∑" && (op || g.size > 1.25 * base.size)) ||
         // A prime follows its function's letter or bracket (p′(x), (f g)′);

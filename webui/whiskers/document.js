@@ -52,6 +52,8 @@ export function evidenceDocument(provider) {
   return {
     pageCount: provider.pageCount,
     page,
+    // The shapes of symbols read as internal characters (unread-symbols.js).
+    symbols: () => provider.symbols?.() ?? null,
     async capturePage(number, box, options) {
       if (!provider.capturePage)
         throw new Error(

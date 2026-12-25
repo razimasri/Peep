@@ -7,8 +7,10 @@ import { fixedPitchEvidence, splitOffsetDigits } from "./typography.js";
 import { hasRightToLeft, logicalOrder } from "./bidi.js";
 import { unicodeRegistry } from "./unicode.js";
 import unicodeDefaults from "./unicode-defaults.js";
-import { fontProgram, readDrawnGlyphs, symbolFonts, undecodable } from "./glyph-identity.js";
+import { fontProgram, outlineFingerprint, readDrawnGlyphs, shippedReading, symbolFonts, undecodable } from "./glyph-identity.js";
 import { blankOutlines } from "./glyph-outlines.js";
+import { alsoDrawnAs, checkedCode, codedMathsFont, glyphShape, holdsMaths, mergedFont, pictureShape, plainlyText, symbolCharacter,
+  unlikeEvery } from "./unread-symbols.js";
 import { readUnderlines } from "./underlines.js";
 import { readRadicals } from "./radicals.js";
 import { greekWordGaps, joinInterleavedLines, marksOverGlyphs, singleSpaces, stackedBrackets } from "./page-text.js";
@@ -303,13 +305,59 @@ function placedAsMarks(runs) {
   });
   return placed;
 }
+// A character as MuPDF's built-in faces draw it, one face at a time, for
+// telling a letter from a symbol under its code (unread-symbols.js).
+const ordinaryFaces = ["Times-Roman", "Helvetica", "Times-Italic", "Times-Bold", "Helvetica-Bold", "Helvetica-Oblique",
+  "Times-BoldItalic", "Helvetica-BoldOblique", "Courier"];
+const faceShapes = new Map();
+function* facesOf(text) {
+  const em = 100, size = 200, origin = [50, 125], code = text.codePointAt(0);
+  for (const face of ordinaryFaces) {
+    const key = face + text;
+    if (!faceShapes.has(key)) {
+      const font = new mupdf.Font(face), gid = font.encodeCharacter(code);
+      let shape = null;
+      if (gid > 0) {
+        const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceGray, [0, 0, size, size], false),
+          device = new mupdf.DrawDevice(mupdf.Matrix.identity, pixmap), drawn = new mupdf.Text();
+        try {
+          pixmap.clear(255);
+          drawn.showGlyph(font, [em, 0, 0, em, 0, 0], gid, code, 0);
+          device.fillText(drawn, [1, 0, 0, -1, ...origin], mupdf.ColorSpace.DeviceGray, [0], 1);
+          device.close();
+          const pixels = pixmap.getPixels(), stride = pixmap.getStride();
+          shape = pictureShape({ width: size, height: size, em, origin, dark: (x, y) => pixels[y * stride + x] < 128 });
+        } finally {
+          drawn.destroy();
+          device.destroy();
+          pixmap.destroy();
+        }
+      }
+      font.destroy();
+      faceShapes.set(key, shape);
+    }
+    yield faceShapes.get(key);
+  }
+}
+// Whether a merged font's program holds maths symbols (unread-symbols.js),
+// looked up once for each program.
+function mathsProgram(reader) {
+  return (reader.maths ??= (async () => {
+    const readings = [];
+    for (let gid = 1; reader.outline && gid < 2000; gid++) {
+      const outline = reader.outline(gid);
+      readings.push(outline ? (shippedReading("outline:" + await outlineFingerprint(outline)) ?? "") : "");
+    }
+    return holdsMaths(readings);
+  })());
+}
 // Identify drawn glyphs whose text no reader can show, or that are placed like
 // marks, from confirmed human assignments and their embedded font programs.
 // A glyph in a font that strays from the page's bulk font is also checked
 // against reviewed outlines: a custom font can map a symbol to any code ("À"
 // for ⦵ in ChemTimes), so its text, code and glyph name prove nothing; its
 // outline does. Keyed "font id:gid"; dictionaries sharing a name must agree.
-async function identifyGlyphs(evidence, fontNames, pageObject, registry, programs, assignments) {
+async function identifyGlyphs(evidence, fontNames, pageObject, registry, programs, assignments, symbols) {
   const wanted = new Map(), trusted = new Set(), blank = new Set();
   const suspect = placedAsMarks(evidence.textRuns);
   const counts = new Map();
@@ -334,7 +382,7 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
       if (!(glyph.gid > 0)) continue;
       // A Symbol font subset's own glyph names outrank its text (symbolFonts).
       const odd = undecodable(registry.normalise(text, name)) || suspect.has(glyph) || symbolFonts.has(name);
-      if (!odd && run.font === bulk && !merged.has(run.font)) continue;
+      if (!odd && run.font === bulk && !merged.has(run.font) && !codedMathsFont(name)) continue;
       if (!wanted.has(run.font)) wanted.set(run.font, new Set());
       wanted.get(run.font).add(glyph.gid);
       if (odd) trusted.add(run.font + ":" + glyph.gid);
@@ -399,6 +447,35 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
     }
     return { full, readers };
   }
+  // A maths font's private code read as text although no outline names the
+  // glyph and it is drawn unlike that character in any ordinary face: an
+  // unread symbol, kept with its shape (unread-symbols.js).
+  const words = new Map();
+  async function unreadSymbol(id, gid, readers, results) {
+    const text = printed.get(id + ":" + gid), font = evidence.fonts[id].name, merged = mergedFont(font);
+    if (!codedMathsFont(font) || !checkedCode(text) || registry.normalise(text, font) !== text) return null;
+    if (merged) {
+      if (!words.has(id)) words.set(id, plainlyText(evidence.textRuns.filter((run) => run.font === id).map((run) => run.glyphs)));
+      if (words.get(id).has(gid)) return null;
+    }
+    let drawn = results.map((result, i) => ({ ...result, reader: readers[i] })).filter((result) => result.fingerprint);
+    // Same-named subsets numbered differently: the one that names this glyph
+    // for the character (see below).
+    if (new Set(drawn.map((result) => result.fingerprint)).size > 1)
+      drawn = drawn.filter((result) => result.reader.advance?.encode?.(text) === gid);
+    if (new Set(drawn.map((result) => result.fingerprint)).size !== 1) return null;
+    const [{ fingerprint, key, reader }] = drawn, known = fingerprint + text;
+    if (!symbols.checked.has(known)) {
+      const shape = glyphShape(reader.outline(gid), advances.get(id)?.get(gid));
+      const strange = shape && unlikeEvery(shape, facesOf(text)) &&
+        (!merged || (alsoDrawnAs(text).every((other) => unlikeEvery(shape, facesOf(other))) && await mathsProgram(reader)));
+      symbols.checked.set(known, strange ? shape.symbol : null);
+    }
+    const symbol = symbols.checked.get(known);
+    if (!symbol) return null;
+    if (!symbols.shapes.has(fingerprint)) symbols.shapes.set(fingerprint, [symbolCharacter(symbols.shapes.size), symbol]);
+    return { text: symbols.shapes.get(fingerprint)[0], rule: "unread-symbol", fingerprint, key, reason: "unlike the character of its code" };
+  }
   for (const [id, gids] of wanted) {
     const { full, readers } = readersFor(id, gids);
     for (const gid of gids) {
@@ -407,7 +484,11 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
       const results = await Promise.all(
         readers.map((reader) => reader.identify(gid, font, assignments, { outlineOnly })),
       );
-      if (outlineOnly && !results.some((result) => result.text)) continue;
+      if (outlineOnly && !results.some((result) => result.text)) {
+        const unread = await unreadSymbol(id, gid, readers, results);
+        if (unread) identities.set(id + ":" + gid, unread);
+        continue;
+      }
       // A same-named subset that leaves the glyph empty has no reading to
       // set against the one whose program draws it.
       let drawing = readers;
@@ -693,7 +774,7 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
         // a ligature's text (bidi.js ligatureTails).
         if (bbox[2] - bbox[0] < 0.05 && !positioned.some((glyph) => glyph.gid >= 0 && glyph.text === c && Math.abs(glyph.intrinsicAdvance ?? 0) < 0.001))
           expanded.add(char);
-        if (odd && !identity?.text && gid > 0 && !identity?.empty)
+        if ((odd && !identity?.text && gid > 0 && !identity?.empty) || identity?.rule === "unread-symbol")
           unresolved.set(char, { id, gid, identity });
         chars.push(char);
         font.destroy();
@@ -1183,7 +1264,10 @@ export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
     pages = new Map(),
     rotations = new Map();
   const registry = unicodeRegistry(unicodeDefaults),
-    programs = new Map();
+    programs = new Map(),
+    // Unread symbols of this document: outlines compared with their code's
+    // character, and the internal character and shape of each unread one.
+    symbols = { checked: new Map(), shapes: new Map() };
   if (pdf.needsPassword() || !pdf.countPages()) {
     pdf.destroy();
     throw new Error("PDF is empty or requires a password.");
@@ -1197,6 +1281,7 @@ export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
     }
   }
   return evidenceDocument({
+    symbols: () => new Map([...symbols.shapes.values()].filter(([char]) => char !== "\ufffd")),
     pageCount: pdf.countPages(),
     async readPage(number) {
       const started = performance.now();
@@ -1249,6 +1334,7 @@ export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
           registry,
           programs,
           glyphAssignments,
+          symbols,
         );
         textEvidence(list, evidence, registry, identities, italic);
         await readDrawnGlyphs(evidence);

@@ -58,6 +58,7 @@ import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts, writtenScriptRuns } from "./scripts.js";
 import { inlineExpressions, inlineNotation, inlineVariables, joinNuclides, joinNuclideEquations } from "./inline-math.js";
 import { joinParagraphs } from "./paragraphs.js";
+import { settleSymbols } from "./unread-symbols.js";
 import { captureTypography, textRuns } from "./text-styles.js";
 import { vectorAsset } from "./assets.js";
 // Blocks shown as captured artwork rather than as text.
@@ -82,7 +83,10 @@ function readDrawing(block, ...page) {
   }
 }
 
-export async function reconstructDocument(
+export async function reconstructDocument(document, ...rest) {
+  return settleSymbols(await reconstruct(document, ...rest), document.symbols?.());
+}
+async function reconstruct(
   document,
   filename,
   onProgress = () => {},
@@ -823,13 +827,13 @@ export async function reconstructDocument(
   // words; a task's passage runs to hundreds) still finds no questions.
   if (writtenBoard && !options.unnumbered && !parts.some((part) => !part.path) && !written.numbered && !choice && !languagePaper &&
       !removedContent && bodyLetters >= 200)
-    return reconstructDocument(document, filename, onProgress, { ...options, unnumbered: true });
+    return reconstruct(document, filename, onProgress, { ...options, unnumbered: true });
   // A total printed before its question ended ("Part A … [Total: 5]", then a
   // Part B with marks and no new number), or a question only its heading
   // numbers: read again with those known.
   written.closeGroup();
   if (!options.resumed && (written.unclaimed.size || written.unnumberedHeads.size))
-    return reconstructDocument(document, filename, onProgress, { ...options, resumed: [...written.unclaimed], headless: [...written.unnumberedHeads] });
+    return reconstruct(document, filename, onProgress, { ...options, resumed: [...written.unclaimed], headless: [...written.unnumberedHeads] });
   if (options.unnumbered) {
     const root = parts.find((part) => !part.path);
     if (root && taskMark != null && parts.every((part) => part.marks == null)) root.marks = taskMark;

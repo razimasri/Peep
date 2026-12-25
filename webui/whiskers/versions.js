@@ -122,7 +122,11 @@ export const components = Object.freeze({
   // it (Helvetica's ≈ without text read "\ufffd": 9702 m21 Paper 33).
   // glyphs 33 (glyph-outlines.js): two pairs of tall round brackets that carry
   // no readable text (a merged AllAndNone font's, MathematicalPi-Three's).
-  glyphs: { version: 33, dependencies: [] },
+  // glyphs 34 (unread-symbols.js, mupdf-evidence.js): a maths font's private
+  // code that no reviewed outline names, drawn unlike its character in every
+  // ordinary face, is an unread symbol: U+FFFD with its shape, not the code's
+  // letter (MathMagic's "g" printing ⋯).
+  glyphs: { version: 34, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -1252,7 +1256,9 @@ export const components = Object.freeze({
   // no script (M⁻¹); a row read from interleaved lines finds its glyphs from
   // left to right (e^{−x}). scripts.js: the thin space between a number and
   // its signed power is padding (10⁻²³).
-  written_notation: { version: 72, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 73 (inline-math.js, written-display.js): an unread symbol
+  // stands as a term of its formula, as an ellipsis does.
+  written_notation: { version: 73, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
@@ -1745,8 +1751,10 @@ export const validators = Object.freeze({
 // maths_second_opinion (second-opinion.js, latex-compare.js, formula-reader.js):
 // formulas of three or more tokens and formula pieces left as tiny blocks, read
 // again from the page picture and compared with the extracted notation.
+// maths_second_opinion 3: a formula or plain text holding an unread symbol
+// (U+FFFD) is always read, however short, and never only "slight".
 export const checks = Object.freeze({
-  maths_second_opinion: { version: 2, dependencies: ["mcq_notation", "written_notation"] },
+  maths_second_opinion: { version: 3, dependencies: ["mcq_notation", "written_notation"] },
 });
 const registry = { ...components, ...checks };
 const pipelines = {
