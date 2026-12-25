@@ -696,7 +696,8 @@ function answerPoints(points, text) {
   const runs = (runs, text) => runs ?? (text ? [{ text }] : []), print = point => JSON.stringify(point.answer_runs);
   return points.map(({ answer, guidance, ...point }, at) => {
     const before = points[at - 1];
-    return { ...point, answer_runs: runs(point.answer_runs, answer), guidance_runs: runs(point.guidance_runs, guidance),
+    return { ...point, allocation_text: point.allocation_text ?? "",
+      answer_runs: runs(point.answer_runs, answer), guidance_runs: runs(point.guidance_runs, guidance),
       answer_shared: Boolean(before && (point.answer_shared || before.answer_shared) && print(point) === print(before)) };
   });
 }

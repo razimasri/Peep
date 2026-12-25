@@ -2242,8 +2242,8 @@ function appendAnswers(detail, panel) {
 
 // Each printed mark with the answer that earns it, formulas typeset, and the examiner's guidance under it.
 function appendPoints({ points, alternatives, marks }, section) {
-  // One mark that is the whole of the answer's is said below it, not beside it.
-  const coded = points.length > 1 || points[0].allocation_text !== String(marks);
+  // No column without codes, nor for one mark that is the whole of the answer's: it is said below.
+  const coded = points.some(point => point.allocation_text) && !(points.length === 1 && points[0].allocation_text.replace(/[[\]()]/g, "") === String(marks));
   for (const [at, point] of points.entries()) {
     for (const heading of alternatives.slice(points[at - 1]?.alternative ?? 0, point.alternative ?? 0)) section.append(element("h4", heading));
     const host = coded ? element("div", "", "question-part labelled-part answer-point") : section;

@@ -590,10 +590,12 @@ h1:focus, h2:focus, main:focus { outline: none; }
    A formula too wide for the box scrolls by itself. */
 .material-content .answer-entry p { overflow: auto hidden; }
 .answer-entry h4 { margin: .5rem 0 .2rem; font-size: inherit; }
-.answer-point.labelled-part { min-height: 1.5em; padding-left: calc(.8em * var(--code) + .4em); }
+.answer-point.labelled-part { display: flow-root; min-height: 1.5em; padding-left: calc(.8em * var(--code) + .4em); }
 .answer-point + .answer-point { margin-top: .3rem; }
-.answer-point > .part-label { width: calc(.8em * var(--code)); overflow-wrap: normal; }
+.answer-point > .part-label { position: static; float: left; width: calc(.8em * var(--code)); margin-left: calc(-.8em * var(--code) - .4em); overflow-wrap: anywhere; }
 .answer-guidance { color: var(--muted); font-size: .93em; }
+/* Lines of tall formulas stand clear of each other. */
+.answer-entry .math mjx-container > svg { margin-top: .15em; }
 
 .source-tools { margin-bottom: .65rem; }
 /* Source tools: one even row of buttons; any notes share one line beneath. */
