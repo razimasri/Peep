@@ -11003,3 +11003,54 @@ Only explicit human review approves a snapshot.
   0653, 0625, 0970, 0972), old engine against new: only this question changes.
 - **Still open:** the written engine still splits such an equation at its
   arrow (0971 w22 Paper 42 Q5, PDF page 11). An equation whose bonds are all flat makes no figure yet.
+
+### Integrals, sums, tall fractions, roots without a bar and a matrix of roots left in pieces (written_layout 92)
+
+- **Status:** fixed, awaiting review (branch `night-r10a`). The owner
+  confirmed each formula against its page.
+- **Component:** written_layout (written-display.js).
+- **Examples:** 0606 s20 Paper 22 Q7, PDF p7 (two integrals); 9231 s20 Papers
+  21 and 22 Q6, PDF p10; 9709 s19 Papers 22 and 23 Q4, PDF p5; 9709 s25 Paper
+  21 Q7, PDF p13; 9709 w25 Paper 35 Q7, PDF p8; 9231 s21 Paper 11 Q2, PDF p5
+  (two sums); 9709 s19 Paper 11 Q11, PDF p20 (twice); 9702 s23 Paper 22 Q1,
+  PDF p3; 0580 s22 Paper 11 Q22, PDF p10; 0625 m20 Paper 52 Q3, PDF p9; 0580
+  w21 Paper 21 Q22, PDF p12; 9231 s23 Paper 23 Q7, PDF p12; 9231 w22 Paper 11
+  Q5, PDF p8; 0606 s21 Paper 23 Q3, PDF p4.
+- **Cause:** one gate each. An integral sign took its row from loose text
+  beside it, never from a built fraction; "dx." drawn as "d", ".", "x" was
+  read in that order; the "=" of a sum's r = 1 shared a line with the bracket
+  of its term, and an answer line's dots, centred under the sum, were taken
+  for a limit; the n of an exponent −½n on a tall bracket stood too high and
+  too far from it; a root sign without a bar had no radicand but digits; a
+  root over a row was read only when its sign was alone on its line and the
+  row had no scripts; a bar 0.9 em longer than its parts was no fraction's; a
+  denominator x^{8/3} stood 1.43 em under its bar (1.4 allowed), and the 3 of
+  its exponent stood too near the baseline to count as raised; the printed "/"
+  between 1/I and 1/A shared a line with the I; square brackets around an
+  equation in words stopped its row; the tall ")" closing d/dx(…) opened the
+  line ", or otherwise"; a matrix of ½√2 took its size from the digits of ½.
+- **Rule:** see the versions.js comment for written_layout 92. A root sign
+  without a bar covers the brackets set against it and nothing more. A line
+  of words keeps the order its glyphs are drawn in.
+- **Now:** "$\int_{0}^{4}\frac{10}{5x+2}\,dx$,"; "$I_{n}=\int_{0}^{\frac{1}{2}}(1-x^{2})^{-\frac{1}{2}n}\,dx$";
+  "$\int_{2}^{8}\sqrt{(\ln (1+x))}\,dx$"; "$\int_{-\frac{1}{3}\pi}^{\frac{1}{3}\pi}\sqrt{\sin ^{2}t+4\cos ^{2}(\frac{1}{2}t)\cos t}\,dt$";
+  "$\sum_{r=1}^{n}\frac{1-r-r^{2}}{(r^{2}+2r+2)(r^{2}+1)}$"; "$y=\frac{3}{\sqrt{(1+4x)}}$";
+  "[Population density = $\frac{\text{population}}{\text{area}\,(\pu{km2})}$]"; "$\frac{1}{I}/\frac{1}{A}$";
+  "$\frac{x^{\frac{2}{3}}}{x^{\frac{8}{3}}}$"; "$\frac{d}{dx}(x(1+x^{2})^{\frac{1}{2}n})$";
+  "$\mathbf{M}=\begin{pmatrix}\frac{1}{2}\sqrt{2} & -\frac{1}{2}\sqrt{2} \\ \frac{1}{2}\sqrt{2} & \frac{1}{2}\sqrt{2}\end{pmatrix}\begin{pmatrix}1 & k \\ 0 & 1\end{pmatrix}$".
+- **Checked:** each of the 17 formulas against its rendered crop and the
+  owner's key; every changed line of the runs with suffix `2` (r10a-int2,
+  -held2, -ms2, -dev2) against main 848618b.
+  - Corpus (77): no paper changes. Golden: 627/627.
+  - Held-out (48): none changes. The three French IB papers fail as before.
+  - The blind sample of round 10 (80), which holds the cases: 13 change, all
+    of them case papers.
+  - Dev (400): three change, for the better (9231 s20 Paper 22, 9709 s19
+    Paper 22 and 0606 s21 Paper 23, the examples above). No table changes.
+  - Mark schemes: 89 read, one changed for the worse (9702 w22 Paper 43
+    3(b)(ii), "x₀" under a root without a bar written "x0") and is mended; a
+    root without a bar is not read over a script that hardly leaves the
+    baseline. After that last change only the case papers, 9709 s19 Paper 22
+    and this scheme were run again.
+- **Open:** 0606 s21 Paper 23 Q3(a) keeps "Write" as a line of its own: it
+  stands just over 0.8 em from the formula, the most a row is reached across.

@@ -212,10 +212,11 @@ function expression(glyphs, base) {
       Math.abs(ink[j].origin[1] - base.origin[1]) <= 0.1 * base.size && (ink[j].bbox[0] - ink[j - 1].bbox[2]) / base.size <= 0.12) j++;
     if (!(ink[j]?.c === "." && /^\d$/.test(ink[j + 1]?.c ?? ""))) ink.slice(i + 1, j).forEach((h) => under.add(h));
     // (Or the bracketed terms set right after it, to the bracket's partner:
-    // the (1 + 4x) of 3/√(1 + 4x).)
+    // the (1 + 4x) of 3/√(1 + 4x). Not with a small glyph hardly off the
+    // baseline there, a script this reading would write on it: x₀.)
     if (ink[i + 1]?.c === "(" && g.extent == null && (ink[i + 1].bbox[0] - g.bbox[2]) / base.size <= 0.12) {
       const end = bracketEnd(ink, i + 1);
-      if (end > i + 2) ink.slice(i + 1, end + 1).forEach((h) => under.add(h));
+      if (end > i + 2 && ink.slice(i + 1, end + 1).every((h) => h.size >= 0.85 * base.size || Math.abs(h.origin[1] - base.origin[1]) >= 0.12 * base.size)) ink.slice(i + 1, end + 1).forEach((h) => under.add(h));
     }
   }
   const radical = (g) => Boolean(g?.radical || under.has(g));
