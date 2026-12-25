@@ -447,7 +447,7 @@ export function readMathsMarkscheme(pages, subject = null) {
 // of each page that no point, heading, label or total holds.
 // Pieces of a tall bracket (Symbol's private-use codes and their Unicode forms): its top and its foot.
 const bracketTops = /[\uf0e6\uf0f6\uf0e9\uf0f9\uf0ec\uf0fc\u239b\u239e\u23a1\u23a4\u23a7\u23ab]/g, bracketFeet = /[\uf0e8\uf0f8\uf0eb\uf0fb\uf0ee\uf0fe\u239d\u23a0\u23a3\u23a6\u23a9\u23ad]/g;
-const carriedOver = /^(?:continued\s*(?:…|\.{2,})?|Question\s+\d{1,2}\s+continued\.?)$/i;
+const carriedOver = /^(?:continued\s*(?:…|\.{2,})?|Question\s+\d{1,2}\s+continued\.?|SECTION [AB])$/i;
 const markCode = /^(?:\(?(?:[MARNGC]\d|AG|ft|AP|UP|FP)\)?\s*)+$/;
 const labelSpan = /^(?:[A-K]?\d{1,2}[.)]|(?:\(?[a-z]{1,4}\)\.?|&|and|\s)+)$/;
 const methodHeading = /^(?:(?:METHOD|Method)\s*\d+(?:\s*\(.*\))?|EITHER|OR|THEN|AND)\s*:?$/;
@@ -493,17 +493,19 @@ function markingPoints(pages, entries, totals, strays) {
   const framesOf = (index) => {
     if (frames.has(index)) return frames.get(index);
     const boxes = (pages[index].paths ?? []).map((path) => path.visibleBox ?? path.bbox).filter(Boolean);
-    const whole = boxes.filter((box) => box[2] - box[0] > 100 && box[3] - box[1] > 10 && box[3] - box[1] < 400);
+    // (A filled box is a line's background, no frame.)
+    const whole = (pages[index].paths ?? []).filter((path) => path.paint === "stroke").map((path) => path.visibleBox ?? path.bbox)
+      .filter((box) => box && box[2] - box[0] > 100 && box[3] - box[1] > 10 && box[3] - box[1] < 400);
     const rules = boxes.filter((box) => box[2] - box[0] > 100 && box[3] - box[1] <= 1.5).sort((a, b) => a[1] - b[1]);
     return frames.set(index, { whole, rules }).get(index);
   };
   const frameAt = (index, span) => {
     const { whole, rules } = framesOf(index), x = span.box[0], y = (span.box[1] + span.box[3]) / 2;
-    const inside = whole.filter((box) => box[0] < x && x < box[2] && box[1] < y && y < box[3]).sort((a, b) => (a[3] - a[1]) - (b[3] - b[1]))[0];
-    if (inside) return [inside[1], inside[3]];
     const across = rules.filter((box) => box[0] - 2 < x && x < box[2]);
     const top = across.filter((box) => box[1] < y && y - box[1] < 20).at(-1), bottom = top && across.find((box) => box[1] > y && Math.abs(box[0] - top[0]) < 2 && Math.abs(box[2] - top[2]) < 2);
-    return top && bottom ? [top[1], bottom[3]] : null;
+    if (top && bottom) return [top[1], bottom[3]];
+    const inside = whole.filter((box) => box[0] < x && x < box[2] && box[1] < y && y < box[3]).sort((a, b) => (a[3] - a[1]) - (b[3] - b[1]))[0];
+    return inside ? [inside[1], inside[3]] : null;
   };
   // A fraction's drawn bar between two heights of a page, over or under this row's print.
   const barsOf = new Map();
@@ -614,7 +616,13 @@ function markingPoints(pages, entries, totals, strays) {
     // A printed row left as plain text although it holds small print (a power, an index) reads "4k" for 4 to the k:
     // the runs say so after it, as the notation reader does for what it leaves out.
     const flattened = { text: " [not read here: raised or lowered print]" };
-    const small = (row) => { const main = Math.max(...row.map((value) => value.size)); return row.some((value) => value.size < 0.8 * main && /[\p{L}\p{N}]/u.test(value.text)); };
+    // (Against the size most of the row is set in: an enlarged bracket makes no letter small.)
+    const small = (row) => {
+      const sizes = new Map();
+      for (const value of row) sizes.set(Math.round(value.size), (sizes.get(Math.round(value.size)) ?? 0) + value.text.trim().length);
+      const main = [...sizes].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
+      return row.some((value) => value.size < 0.8 * main && /[\p{L}\p{N}]/u.test(value.text));
+    };
     const flat = (items, read) => {
       const rows = fragmentRows(items).filter(small);
       if (!rows.length) return false;
@@ -637,7 +645,7 @@ function markingPoints(pages, entries, totals, strays) {
       return read.flatMap((run) => {
         if (run.latex == null) return [run];
         let latex = run.latex.replaceAll("^{^{\\circ}}", "^{\\circ}");
-        const lead = /^(?:e\.g\.|eg|i\.e\.|ie)(?![A-Za-z])\s*/.exec(latex);
+        const lead = /^(?:(?:e\.g\.|i\.e\.)|(?:eg|ie)(?![A-Za-z]))\s*/.exec(latex);
         if (lead) latex = latex.slice(lead[0].length);
         latex = latex.split(/(\\text\{[^{}]*\})/).map((piece, index) => (index % 2 ? piece
           : piece.replace(/(?<![\\A-Za-z{])[a-z]{5,}(?![A-Za-z}])/g, (word) => (/[aeiou]/.test(word) ? "\\text{" + word + "}" : word)))).join("");
