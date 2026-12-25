@@ -196,6 +196,9 @@
 .exam-paged .exam-preview-marks { display: none; }
 .exam-paged .question-content { font-size: 1em; }
 .exam-paged .question-part + .question-part, .exam-paged .question-part > .question-part { margin-top: 1em; }
+.exam-paged .answer-point + .answer-point { margin-top: .35em; }
+/* In print and in the files, which have no quieter ink, guidance is told by its slope. */
+.exam-paged .answer-guidance { font-style: italic; }
 .exam-paged [data-style="cambridge"] .part-label { font-weight: 700; }
 .exam-paged [data-style="ib"] .part-label { font-weight: 400; }
 .exam-paged [data-style="ib"] .choice-label { font-weight: 400; text-align: start; }

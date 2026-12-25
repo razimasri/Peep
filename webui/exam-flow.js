@@ -28,7 +28,7 @@ export function examFlow(exam) {
     blocks.forEach((block, index) => {
       const next = blocks[index + 1], before = index && block.type === "part" ? gap : 0;
       if (block.type === "part") {
-        const inner = flowOf(block.blocks, indent + step, right, ib, [...labels(), { at: indent, text: block.label, bold: !ib }]);
+        const inner = flowOf(block.blocks, indent + (block.room ? block.room * PT : step), right, ib, [...labels(), { at: indent, text: block.label, bold: !ib }]);
         if (inner[0]) inner[0].before = Math.max(inner[0].before ?? 0, before);
         flow.push(...inner);
       } else if (block.type === "para") {
@@ -36,7 +36,7 @@ export function examFlow(exam) {
         const runs = block.bold ? block.runs.map(run => ({ ...run, bold: true })) : block.runs;
         const letters = block.runs.reduce((sum, run) => sum + (run.text?.length ?? 5), 0);
         flow.push({ type: "p", ...rest, before: flow.at(-1)?.exact ? gap : 0, align: block.marks ? "left" : block.align, tabs: block.marks ? [...tabs, { at: right, align: "right" }] : tabs,
-          runs: [...lead, ...runs, ...block.marks ? [tab, text(block.marks, { bold: !ib })] : []], after: gap, keep: Boolean(next) && next.type !== "part" && letters < long });
+          runs: [...lead, ...runs, ...block.marks ? [tab, text(block.marks, { bold: !ib })] : []], after: gap, keep: Boolean(next) && (block.bold || next.type !== "part") && letters < long });
       } else if (block.type === "choices") {
         labelled();
         block.items.forEach((item, at) => {

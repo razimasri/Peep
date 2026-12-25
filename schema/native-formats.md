@@ -1717,6 +1717,12 @@ What a consumer can rely on:
   `0.25 A` and recomputes, without touching symbols.
 - `unrepresented` lists what exists only as a picture, so the consumer knows to
   look at the PDF or picture instead of assuming nothing is there.
+- `mark_scheme` lists the linked answers by part. `text` and `guidance` are the
+  cells' plain print; `points`, where the reading kept them, are the printed
+  marks in order, each with `answer_runs` and `guidance_runs`: `{"text"}` and
+  `{"latex"}` pieces that reproduce the cell with its formulas typeset
+  (`schema/mark-schemes.md`, "Cell runs"). `answer_shared` marks a point whose
+  answer is the one printed beside the mark before it.
 - `alternatives` lists other interpretations, so a tool can ask for them. Human
   hints are offered as hints with their base, not as an answer key.
 

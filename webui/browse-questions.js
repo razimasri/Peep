@@ -666,18 +666,40 @@ export function readQuestion(database, revision, debugDocument = null) {
     }
   }
 
-  question.answers = rows(database, `
-    SELECT DISTINCT p.part_path, m.answer_text, m.guidance_text, m.maximum_marks, l.review_state, json_extract(m.rules_json, '$.symbols')
+  const answers = new Map();
+  for (const [part, text, guidance, marks, review, rules] of rows(database, `
+    SELECT p.part_path, m.answer_text, m.guidance_text, m.maximum_marks, l.review_state, m.rules_json
     FROM part_mark_entry l JOIN question_part p ON p.id = l.part_id JOIN mark_entry m ON m.id = l.entry_id
     WHERE p.revision_id = ? AND l.review_state IN ('approved', 'proposed') ORDER BY p.part_path, m.position
-  `, [revision]).map(([part, text, guidance, marks, review, symbols]) => ({ part, text, guidance, marks, review,
-    ...(symbols ? { symbols: JSON.parse(symbols) } : {}) }));
+  `, [revision])) {
+    const { symbols, points, alternatives = [] } = JSON.parse(rules);
+    const answer = { part, text, guidance, marks, review, ...(symbols ? { symbols } : {}) };
+    // Two readings of the same print are one answer, with its points where either has them.
+    const key = JSON.stringify(answer), printed = answers.get(key)?.points ? null : answerPoints(points, text);
+    if (printed || !answers.has(key)) answers.set(key, { ...answer, ...(printed && { points: printed, alternatives }) });
+  }
+  question.answers = [...answers.values()];
   question.page = rows(database, `
     SELECT sr.page_index + 1 FROM part_source ps JOIN source_region sr ON sr.id = ps.region_id
     JOIN question_part p ON p.id = ps.part_id JOIN document d ON d.id = sr.document_id
     WHERE p.revision_id = ? AND d.kind = 'question_paper' ORDER BY sr.page_index LIMIT 1
   `, [revision])[0]?.[0] ?? null;
   return question;
+}
+
+// The printed marks of a scheme entry with the runs of their cells (schema/mark-schemes.md, "Cell runs").
+// Null where the reading kept no runs (older readings, IB) or the answer is one letter: the plain text
+// then serves. One answer printed beside several marks stands on the first of them, wherever the reading
+// put it; the others are `answer_shared`.
+function answerPoints(points, text) {
+  if (!points?.some(point => point.answer_runs || point.guidance_runs) || /^[A-H]$/.test(text?.trim())) return null;
+  const runs = (runs, text) => runs ?? (text ? [{ text }] : []), print = point => JSON.stringify(point.answer_runs);
+  return points.map(({ answer, guidance, ...point }, at) => {
+    const before = points[at - 1];
+    return { ...point, allocation_text: point.allocation_text ?? "",
+      answer_runs: runs(point.answer_runs, answer), guidance_runs: runs(point.guidance_runs, guidance),
+      answer_shared: Boolean(before && (point.answer_shared || before.answer_shared) && print(point) === print(before)) };
+  });
 }
 
 export function textRuns(text, spans) {
