@@ -11,6 +11,11 @@ const questionPattern = /^([1-9]\d?)(?=\s|\(|$)/;
 // Left edge of the standard text block, where question numbers stand.
 const textEdge = 49.6;
 const labelledQuestionPattern = /^(?:Question|もんだい)\s*([1-9]\d?)$/u;
+// The same in a second reading (`named`): "Pregunta 1" (0502), "Task 1" (9626
+// practicals), and a number with its part, "Question 1(a)" (0500 from 2027).
+const namedQuestionPattern = /^(?:Question|Pregunta|Task)\s*([1-9]\d?)(?=$|\s*\([a-z]\)$)/u;
+const spanishInstruction = /^(?:responda|conteste|escriba|elija)\b/i;
+const spanishSection = /^(sección\s+[A-Z])\s*[:.\u2013\u2014-]\s*(\p{L}.*)$/iu;
 // A question labelled by its section's letter: "A1." under "SECTION A" or
 // "Option A — …", numbered afresh in each section (IB to 2015). Read only for a
 // board that asks for it (letteredQuestions).
@@ -605,8 +610,12 @@ export class WrittenLayout {
   // as a section (IB Psychology P3, Global politics P1); a section's own text
   // may run on to the next page (Anthropology P1); and a title stands over a
   // question only when that question's number is still to come.
-  constructor({ partMargin = 105, markEdge = null, joinedReferences = false, letteredQuestions = false, unnumbered = false, sourceText = false, groups = false, resumed = [], headless = [] } = {}) {
+  constructor({ partMargin = 105, markEdge = null, joinedReferences = false, letteredQuestions = false, unnumbered = false, sourceText = false, groups = false, named = false, resumed = [], headless = [] } = {}) {
     this.groups = groups;
+    // A second reading for a paper whose numbers the first did not find
+    // (choice-layout.js namedLines).
+    this.named = named;
+    this.tasks = false;
     this.resumed = new Set(resumed);
     this.headless = new Set(headless);
     // What a first reading finds for a second: questions whose total was
@@ -774,7 +783,8 @@ export class WrittenLayout {
     // use the following lined page to complete the answer(s) to any
     // question(s), …") belongs to no question: none of its text is read.
     const top = body.reduce((a, b) => (!a || b[1].bbox[1] < a[1].bbox[1] ? b : a), null);
-    if (top && /^Additional pages?$/i.test(top[1].text.trim()) && body.some(([, line]) => /^If you use the following\b/.test(line.text.trim())))
+    if (top && /^Additional pages?$/i.test(top[1].text.trim()) && body.some(([, line]) => /^If you use the following\b/.test(line.text.trim())) ||
+        this.named && top && /^Hojas adicionales$/.test(top[1].text.trim()))
       body.length = 0;
     // Assemble displays before a short fraction or a part boundary can take
     // individual pieces. Collapse only the ordering view, never the evidence.
@@ -906,6 +916,8 @@ export class WrittenLayout {
         .replace(unreadableLeader, " .......... ")
         .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
       if (mirror) text = text.replace(mirroredLabel, "$1($2)");
+      // A right-to-left line may leave either bracket of its label: "(a (", "(b )".
+      if (mirror && this.named) text = text.replace(/^\s*\(([a-z])\s*[()]\s*/, "($1) ");
       const centred =
         left >= 105 && Math.abs(centre(box)[0] - data.width / 2) < data.width * 0.1;
       // A board may mark a heading itself (IB listening: "Texte B"). It opens a
@@ -920,6 +932,8 @@ export class WrittenLayout {
       let section = marked ? [text, null, text.slice(line.textHeading.length).replace(/^\s*—\s*/, "")] : centred && !line.textNumber ? text.match(sectionPattern) : null;
       const study = !marked && !section && this.groups && centred && !line.textNumber ? text.match(studyPattern) : null;
       if (study) section = [text, study[1], study[2]];
+      const spanish = this.named && !section && centred ? text.match(spanishSection) : null;
+      if (spanish) section = [text, spanish[1], spanish[2]];
       // A title may hold its years ("Section B: The USA, 1944–92").
       const titled = study || (section && !marked && this.groups && /^\S+\s+\S+?\s*[:\u2013\u2014]\s*\p{L}/u.test(text) && !/\b(?:questions?|pages?)\b/i.test(text));
       // "Section 1" is read where groups are; elsewhere a board marks its own.
@@ -928,7 +942,7 @@ export class WrittenLayout {
       if (section && !marked) section[2] = section[2].replace(/\s*\[\s*\d{1,3}\s*marks?\s*\]\s*$/i, "");
       if (section) this.closeGroup();
       if (section && (titled || !/\d|\b(?:starts?|begins?|continue[sd]?)\b/i.test(section[2]))) {
-        const label = marked ? line.textHeading : study ? study[1] : "Section " + section[1].toUpperCase();
+        const label = marked ? line.textHeading : study ? study[1] : spanish ? spanish[1] : "Section " + section[1].toUpperCase();
         // A repeated heading on a continuation page is a running header.
         if (this.section?.label === label || (study && this.section?.study === label)) continue;
         orphans.length = 0;
@@ -956,6 +970,7 @@ export class WrittenLayout {
         else {
           if (this.question !== null) boundaries.push([top, null]);
           this.openGroup(line.textGroup, number, box);
+          this.section.instruction.push(...orphans.splice(0).map(({ text: [, , value] }) => value));
         }
         continue;
       }
@@ -984,8 +999,12 @@ export class WrittenLayout {
         }
         continue;
       }
-      const connector = left <= 60 ? text.match(connectorPattern) : null;
-      if (connector && (connector[1] === "EITHER" || this.optional)) {
+      if (line.wholeQuestion) this.path = "";
+      // "Question 1(b)" goes on with the open question at its part.
+      const numbered = this.named && left <= 53 && text.match(namedQuestionPattern);
+      if (numbered && numbered[1] === this.question && numbered[0].length < text.length) text = text.slice(numbered[0].length).trimStart();
+      const connector = left <= 60 ? text.match(connectorPattern) ?? (this.named ? text.match(/^(Ó)$/) : null) : null;
+      if (connector && (["EITHER", "Ó"].includes(connector[1]) || this.optional)) {
         this.optional = true;
         this.heading = null;
         text = text.slice(connector[0].length);
@@ -994,7 +1013,7 @@ export class WrittenLayout {
       }
       const root =
         (48 <= left && left <= 53) || connector || line.choice
-          ? line.bare || wrappedRange.test(text.trim()) ? null : text.match(questionPattern) ?? text.trim().match(labelledQuestionPattern)
+          ? line.bare || wrappedRange.test(text.trim()) ? null : text.match(questionPattern) ?? text.trim().match(this.named ? namedQuestionPattern : labelledQuestionPattern)
           : null;
       const characters = source.raw?.[key];
       // A board may number a question by its heading (IB Language A: "Teks 1"
@@ -1015,6 +1034,10 @@ export class WrittenLayout {
         this.lastQuestion++;
         this.question = label;
         this.headed = Boolean(headed);
+        this.tasks ||= this.named && /^Task\b/.test(printed);
+        // One of the question's parts is answered ("القسم 1", topics (a) to (d)).
+        this.choosesPart = Boolean(line.choosesPart);
+        if (this.choosesPart) this.alternatives.set(label, new Set());
         this.path = "";
         this.division = null;
         this.romanParts = false;
@@ -1105,7 +1128,7 @@ export class WrittenLayout {
             text = text.slice(0, held.index).trimEnd();
             if (!text) continue;
           }
-          if (!heading.group && !heading.instruction.length && centred && !sectionInstruction.test(text))
+          if (!heading.group && !heading.instruction.length && centred && !sectionInstruction.test(text) && !(this.named && spanishInstruction.test(text)))
             heading.title = [heading.title, text].filter(Boolean).join(" ");
           else if (!heading.group || (!heading.group.text.includes(text) && !/^\p{L}$/u.test(text))) heading.instruction.push(text);
           // The total of a question only its heading names.
@@ -1163,6 +1186,7 @@ export class WrittenLayout {
             number,
             glyphFragment(line, characters, "(" + label + ")"),
           ]);
+          if (this.choosesPart && !this.path.includes("/")) this.alternatives.get(this.question).add(this.path);
           boundaries.push([top, this.current()]);
           text = text.slice(marker[0].length).trimStart();
         }

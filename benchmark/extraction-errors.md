@@ -10779,3 +10779,44 @@ Only explicit human review approves a snapshot.
 - **Open:** the line numbers of a passage (5, 10, …) stay blocks of their own
   between its lines. The marks are the cover's equal share, not printed beside
   the questions.
+
+### Question numbers named in words or another language (written_layout 91)
+
+- **Status:** fixed, awaiting review (branch `attention-written`).
+- **Component:** written_layout (choice-layout.js namedLines, written-layout.js,
+  kernel.js); page_text 38 for the doubled letters.
+- **Examples:** 0502 s24 Paper 22 p5 "Pregunta 1", "Ó" over 3; 0509 s25 Paper 21
+  p7 "選擇 5", "或者 6"; 0508 w25 and 7184 s24 Paper 2 p2, p7 "القسم 1"; 0500
+  2027 specimen Paper 2 "Question 1(a)"; 9626 w23 Paper 4 "Task 1".
+- **Cause:** only a bare number, "Question 1" or a heading a board marks opened
+  a question.
+- **Rule:** when a Cambridge written paper opens no question, it is read a second
+  time with these forms. Papers that open one are never read so.
+  - Arabic: "القسم 1" opens question 1; its topics (a) to (d) are its parts, one
+    of which is answered. If the heading is only drawn, the first topic of a
+    page with "أو:" between topics opens the next question. Ink on these pages is
+    the text drawn again or a watermark, never a figure.
+  - Chinese: text struck twice for weight reads once; answer grids and the
+    repeat in the other script are skipped.
+  - Marks come from the cover's equal share where the questions print none.
+- **Also:** a lam-alef read whole from its outline, whose alef the text layer
+  lists too, reads once ("العلاقات", was "العلااقات").
+- **Open:** drawn headings ("النقاش والجدال", "اختر:") are not read on scanned-in
+  pages (the missing note says so); a few Arabic shapes have no reviewed reading
+  (0508 s25, w24, w25: "الذ�").
+
+### Papers of one task without a number (written_layout 91)
+
+- **Status:** fixed, awaiting review (branch `attention-written`).
+- **Component:** written_layout (choice-layout.js oneTask, kernel.js).
+- **Examples:** 9676, 9687, 9689 Paper 5 ("Translate the passage overleaf");
+  0400, 0989 2028 specimen Paper 2 (one theme).
+- **Rule:** when the cover sets one task and no number opens a question, the
+  paper is question 1 with the cover's total.
+
+### Files that hold no readable question (written_layout 91)
+
+- **Status:** reported, not readable.
+- **Examples:** 0445 Paper 5, 0979 Paper 5 (the file is only the cover of
+  separate pre-printed sheets); 9676, 9686 Paper 4 (the Urdu is pictures).
+- **Rule:** they fail with that reason instead of "No written questions found."

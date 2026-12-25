@@ -248,7 +248,10 @@ export const components = Object.freeze({
   // page_text 37 (page-text.js singleSpaces): a control character the pen does
   // not move on (InDesign's "indent to here", U+0007, after "step 2" and its
   // tab) prints nothing and is dropped: its line's scripts were not placed.
-  page_text: { version: 37, dependencies: ["glyphs"] },
+  // page_text 38 (mupdf-evidence.js endLine): an Arabic ligature read whole
+  // from its outline reads once when the text layer lists its other letters
+  // too ("العلاقات", not "العلااقات").
+  page_text: { version: 38, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -782,7 +785,14 @@ export const components = Object.freeze({
   // choice ("Either 1(a) Or 1(b)"). Each alternative takes the cover's mark
   // ("Each question is worth 25 marks" too). A "CONTENTS" page is skipped, and
   // a box over withheld text is no figure and the text under it is not read.
-  written_layout: { version: 90, dependencies: ["page_text", "classification"] },
+  // written_layout 91: a Cambridge written paper in which no question opened
+  // is read a second time (choice-layout.js namedLines): "Pregunta 1", "Task
+  // 1" and "Question 1(a)" number a question; so do "選擇 1", "或者 2" under
+  // "第一部分", and "القسم 1" over topics (a) to (d). A paper that is one task
+  // (a passage to translate, one theme) is one question with the cover's
+  // total. A file that holds only its cover, or whose questions are pictures
+  // of text, fails with that reason.
+  written_layout: { version: 91, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
