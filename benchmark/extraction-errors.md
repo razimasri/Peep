@@ -11121,3 +11121,27 @@ Only explicit human review approves a snapshot.
     what it holds ("4(10 + 2√5)" for "4 10( + 2√5)").
 - **Still open:** 0607 w24 Paper 21 Q2 and 0580 s19 Paper 43 Q4 have the right
   powers but no single formula; 9231 s25 Paper 14 Q2, dⁿ/dxⁿ, stays in pieces.
+
+### Round of 2026-12-25 (branch `night-r11l`): older mark schemes printed as outlines
+
+- **Fault:** the unruled mark schemes of 2002–2016 (sciences: 9702, 0625,
+  0653, 0654, 9700) fell to the plain fallback: one lump of text a part, no
+  marking points, formulas flattened ("5n2", a fraction in three lines).
+- **Now (`scheme_layout` 12, `scheme-outline.js`):** read into the modern
+  shape, variant `outline_points`: a point for each printed mark (B1, M1,
+  "[1]"), labels carried down ("3(b)(ii)"), totals, cell runs from the scheme
+  notation reader. Each printed line is read by itself; a fraction built on a
+  drawn bar is one formula with its line; statements set side by side stay
+  apart (four blanks); a word raised as a power is kept as text in the power.
+  A document it cannot follow goes to the fallback as before.
+- **Checked:** 60 sample schemes: 40 are taken, 15 are answer keys, 2 stay
+  indented outlines and 3 (9701 practical papers of 2007–2014) stay
+  unresolved. Pages compared with their reading: 9702 w07 Paper 4 Q7, 9702
+  w08 Paper 2 Q7–8, 0654 s14 Paper 23 Q1–2. The 391 modern schemes of
+  round 10 read the same, entry for entry.
+- **Open:** an "=" set in a subset font whose code is "R" reads "R" (0654 s14
+  Paper 23 1(d)(iii), PDF p2: "resistance R voltage/current"). "±2°" set as
+  an underlined + reads "+2°"; "(a) – (e)" loses "(a)"; 9702 s12 Paper 31
+  2(f) is one lump. Two columns of working beside each other can run
+  together where one holds a fraction (9702 w08 Paper 2 7(b)(ii)). 9701
+  ruled practical schemes are not read.

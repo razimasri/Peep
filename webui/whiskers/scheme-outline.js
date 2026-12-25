@@ -23,6 +23,8 @@ const codes = `${code}(?:\\s*(?:[,;/&+]|or|and)?\\s*${code})*`;
 const markPattern = new RegExp(`^(?:(${codes})\\s*(${bracket})?|(${bracket}))$`);
 const totalPattern = /^[[(]?\s*(?:question\s*)?total\s*(?:for question\s*\d+)?\s*(?:marks?)?\s*[:=\u2013-]?\s*[[(]?\s*(\d{1,3})\s*(?:marks?)?\s*[\])]*$/i;
 const leader = /(?:\.\s?){5,}|(?:\u2026\s?){2,}/;
+// A word in italics set before a formula: no product of its letters.
+const wordPattern = /^\s*(?:either|or|and|so|hence|thus|then|where|giving|allow|not|with|also)[:,]?$/i;
 // A line about the point above it, not the start of the next one.
 const notePattern = /^\s*[[(]?\s*(?:allow|accept|do not|don.t|not\b|ignore|reject|no (?:credit|mark|e\.?c\.?f)|award|penali[sz]e|credit|max(?:imum)?\b|if\b|e\.?c\.?f|n\.?b\.?\b|note\b|treat|condone|\u2013\s?1|-\s?1)/i;
 
@@ -72,10 +74,19 @@ function cutPage(page, sheet) {
       if (number) at.add(number);
     }
     for (const found of text.matchAll(new RegExp(leader, "g"))) { at.add(found.index); at.add(found.index + found[0].length); }
-    const close = text.match(new RegExp(`(?:^|\\s{2,}|\\.)\\s*((?:${codes})?\\s*(?:${bracket})?)\\s*$`));
+    let begun = 0;
+    for (const span of line.spans) {
+      const word = (span.flags & 2 || /ital|obli/i.test(span.font ?? "")) && (span.text ?? "").match(/^\s*[A-Za-z]+[:,]?\s+(?=\S)/)?.[0];
+      if (word && wordPattern.test(word.trimEnd())) at.add(begun + word.length);
+      begun += (span.text ?? "").length;
+    }
+    const close = text.match(new RegExp(`(?:^|\\s{2,}|[.\\u2026])\\s*((?:${codes})?\\s*(?:${bracket})?)\\s*$`));
     if (close?.[1]?.trim()) {
       const from = text.lastIndexOf(close[1]), glyph = glyphs[from + (close[1].length - close[1].trimStart().length)];
-      if (glyph && glyph.bbox[0] > zone && !(from && /\S/.test(text[from - 1]) && text[from - 1] !== ".")) at.add(from);
+      if (glyph && glyph.bbox[0] > zone && !(from && /\S/.test(text[from - 1]) && !/[.\u2026]/.test(text[from - 1]))) {
+        at.add(from);
+        at.add(from - (text.slice(0, from).match(/[.\u2026]{2,}\s*$/)?.[0].length ?? 0));
+      }
     }
     const marks = [...at].filter((index) => index > 0 && index < chars.length).sort((a, b) => a - b);
     if (!marks.length) continue;
@@ -105,7 +116,9 @@ const middleSize = (items) => {
 
 // The printed rows of a page's items: full-size print by its baseline, small
 // print (scripts) with the row it hangs on.
-function printedRows(items, main) {
+// The parts of a built fraction (print over and under a drawn bar, and no wider)
+// go with the row at the bar's own height.
+function printedRows(items, main, bars = []) {
   const base = (item) => item.box[3] - (item.drop ?? 0.21 * item.size), rows = [];
   const large = items.filter((item) => item.size >= 0.8 * main).sort((a, b) => base(a) - base(b));
   for (const item of large) {
@@ -117,12 +130,23 @@ function printedRows(items, main) {
       held = rows.filter((row) => base(item) - row.base > -0.8 * main && base(item) - row.base < 0.5 * main).sort((a, b) => near(a) - near(b) || Math.abs(base(item) - a.base) - Math.abs(base(item) - b.base))[0];
     if (held) held.items.push(item); else rows.push({ base: base(item), items: [item] });
   }
+  const parts = new Set();
+  for (const bar of bars) {
+    const beside = bars.filter((other) => Math.abs(other.y - bar.y) < 1.5), free = rows.filter((row) => !parts.has(row)),
+      inside = (row) => row.items.every((item) => !item.text.trim() || beside.some((other) => item.box[0] >= other.x0 - 0.4 * main && item.box[2] <= other.x1 + 0.7 * main)),
+      over = free.filter((row) => bar.y - row.base > 0.12 * main && bar.y - row.base < main && inside(row)).at(-1),
+      under = free.find((row) => row.base - bar.y > 0.55 * main && row.base - bar.y < 1.4 * main && inside(row));
+    if (!over || !under || over === under) continue;
+    const axis = free.find((row) => row !== over && row !== under && row.base - bar.y > 0.08 * main && row.base - bar.y < 0.55 * main) ?? over;
+    for (const row of [over, under]) if (row !== axis) { (axis.wings ??= []).push(...row.items, ...(row.wings ?? [])); parts.add(row); }
+  }
   for (const row of rows) {
     row.items.sort((a, b) => a.box[0] - b.box[0]);
-    row.top = Math.min(...row.items.map((item) => item.box[1]));
-    row.bottom = Math.max(...row.items.map((item) => item.box[3]));
+    const all = [...row.items, ...(row.wings ?? [])];
+    row.top = Math.min(...all.map((item) => item.box[1]));
+    row.bottom = Math.max(...all.map((item) => item.box[3]));
   }
-  return rows.sort((a, b) => a.base - b.base);
+  return rows.filter((row) => !parts.has(row)).sort((a, b) => a.base - b.base);
 }
 
 // The marks at a row's right end, taken off the row.
@@ -132,7 +156,7 @@ function rowMarks(row, sheet, main) {
   for (let at = list.length - 1; at >= 0 && list[at].box[0] > zone; at--) {
     const own = list.slice(at), text = fragmentText(own).replace(/\n/g, " "), before = list[at - 1];
     if (!markPattern.test(text) && !totalPattern.test(text)) continue;
-    if (before && !before.leader && list[at].box[0] - before.box[2] < 0.7 * main && !/^\[/.test(text)) continue;
+    if (before && !before.leader && list[at].box[0] - before.box[2] < 0.7 * main && !/^\[/.test(text) && !/[.\u2026]{2}\s*$/.test(before.text)) continue;
     found = { at, text, items: own };
   }
   if (!found) return null;
@@ -150,8 +174,11 @@ function bodyTables(page, sheet, items) {
   const outer = list.filter(({ box }) => !list.some((other) => other.box !== box && other.box[0] <= box[0] + 1 && other.box[1] <= box[1] + 1 && other.box[2] >= box[2] - 1 && other.box[3] >= box[3] - 1));
   return outer.map((table) => {
     const inside = items.filter((item) => { const x = (item.box[0] + item.box[2]) / 2, y = (item.box[1] + item.box[3]) / 2; return x > table.box[0] && x < table.box[2] && y > table.box[1] && y < table.box[3]; });
+    // (A shaded cell drawn in strips gives cells inside the cell: the outer one counts.)
+    const area = (cell) => (cell[2] - cell[0]) * (cell[3] - cell[1]), cells = table.cells.filter((cell) => !table.cells.some((other) => other !== cell && area(other) > area(cell) &&
+      other[0] <= cell[0] + 1.5 && other[1] <= cell[1] + 1.5 && other[2] >= cell[2] - 1.5 && other[3] >= cell[3] - 1.5));
     const rows = [];
-    for (const cell of [...table.cells].sort((a, b) => a[1] - b[1] || a[0] - b[0])) {
+    for (const cell of cells.sort((a, b) => a[1] - b[1] || a[0] - b[0])) {
       const row = rows.find((other) => Math.abs(other[0][1] - cell[1]) < 2);
       if (row) row.push(cell); else rows.push([cell]);
     }
@@ -179,11 +206,14 @@ export function readSchemeOutline(source, layout) {
   let labels = 0, bold = 0;
   for (const [index, sheet] of sheets.entries()) {
     if (!sheet) continue;
-    const { frame } = sheet, items = fragments(pages[index].pageText, frame).map((item) => ({ ...item, page: index, leader: new RegExp(`^\\s*(?:${leader.source})\\s*$`).test(item.text) }))
+    const { frame } = sheet, items = fragments(pages[index].pageText, frame).map((item) => ({ ...item, page: index, leader: /^\s*(?:[.\u2026]\s?){2,}\s*$/.test(item.text) }))
       .filter((item) => (item.box[1] + item.box[3]) / 2 > sheet.top && !furniture(item, frame));
     if (items.some((item) => /^(?:Key|Question Number)$/i.test(item.text.trim()))) return null;
     const main = middleSize(items), tables = bodyTables(pages[index], sheet, items), held = new Set(tables.flatMap((table) => table.items));
-    const rows = printedRows(items.filter((item) => !held.has(item)), main);
+    const bars = (pages[index].tables?.edges ?? []).map((edge) => frame.box([edge.x0, edge.top, edge.x1, edge.bottom]))
+      .filter((box) => box[3] - box[1] < 2 && box[2] - box[0] > 3 && box[2] - box[0] < 0.6 * (sheet.right - sheet.left) && box[1] > sheet.top)
+      .map((box) => ({ x0: box[0], x1: box[2], y: (box[1] + box[3]) / 2 }));
+    const rows = printedRows(items.filter((item) => !held.has(item)), main, bars);
     for (const row of rows) for (const item of row.items)
       if (labelRun.test(item.text.trim()) && item.box[0] < sheet.left + 5.5 * main && row.items[0].box[0] >= item.box[0] - 60) { labels += 1; if (item.bold) bold += 1; }
     body.push({ index, sheet, main, rows, tables });
@@ -226,7 +256,9 @@ export function readSchemeOutline(source, layout) {
     return current;
   };
   for (const { index, sheet, main, rows, tables } of body) {
-    const blocks = [...rows.map((row) => ({ row, y: row.base })), ...tables.map((table) => ({ table, y: table.box[1] }))].sort((a, b) => a.y - b.y);
+    // (A table set beside its label starts a little above the label's line.)
+    const starts = (table) => rows.find((row) => row.base > table.box[1] && row.base < Math.min(table.box[3], table.box[1] + 3.5 * main) && row.items[0]?.box[0] < sheet.left + 5.5 * main && row.items[0].box[2] < table.box[0] + 2)?.base;
+    const blocks = [...rows.map((row) => ({ row, y: row.base })), ...tables.map((table) => ({ table, y: (starts(table) ?? table.box[1] - 0.2) + 0.1 }))].sort((a, b) => a.y - b.y);
     for (const { row, table } of blocks) {
       if (table) {
         const columns = gridColumns(table) ?? (grid && table.rows.some((cells) => cells.length === grid.length && cells.every((cell, at) => Math.abs(cell[0] - grid[at].left) < 8)) ? grid : null);
@@ -267,13 +299,13 @@ export function readSchemeOutline(source, layout) {
       if (marks?.total != null) {
         const last = current ?? entries.at(-1);
         if (last) { last.question_total = { value: marks.total, text: marks.text }; last.totalItems = marks.items; }
-        if (row.items.length && current) current.rows.push({ page: index, items: row.items, marks: null, top: row.top, bottom: row.bottom, base: row.base, main });
+        if (row.items.length && current) current.rows.push({ page: index, items: [...row.items, ...(row.wings ?? [])], built: Boolean(row.wings), marks: null, top: row.top, bottom: row.bottom, base: row.base, main });
         closed = true;
         continue;
       }
       // Print after a question's total and before the next label is no part's.
       if (!current || (closed && !found)) { if (!marks) continue; if (!current) continue; }
-      current.rows.push({ page: index, items: row.items, marks, top: row.top, bottom: row.bottom, base: row.base, main });
+      current.rows.push({ page: index, items: [...row.items, ...(row.wings ?? [])], built: Boolean(row.wings), marks, top: row.top, bottom: row.bottom, base: row.base, main });
     }
   }
 
@@ -332,7 +364,7 @@ export function readSchemeOutline(source, layout) {
   function paragraphs(rows) {
     const result = [];
     for (const row of rows) {
-      const before = result.at(-1)?.at(-1), apart = !before || before.page !== row.page || row.table || before.table || row.base - before.base > 1.55 * 1.15 * row.main;
+      const before = result.at(-1)?.at(-1), apart = !before || before.page !== row.page || row.table || before.table || row.top - before.bottom > 0.62 * row.main;
       // A mark alone on its line closes the lines above it.
       const lone = before && row.marks && !row.items.length && !row.table && !result.at(-1).some((other) => other.marks) && before.page === row.page;
       if (apart && !lone) result.push([row]); else result.at(-1).push(row);
@@ -387,8 +419,9 @@ export function readSchemeOutline(source, layout) {
         const items = group.rows.flatMap((row) => row.items).filter((item) => !item.leader), sheet = sheetFor(group.page), last = group.rows.at(-1),
           next = Math.min(sheet.frame.height * 0.92, ...(tops.find(([index]) => index === group.page)?.[1] ?? []).filter((top) => top > last.top + 2)),
           cell = { page: group.page, box: [sheet.left + 1.5 * last.main, group.rows[0].top - 2, sheet.right + 4, Math.max(last.bottom, next - 1)] };
-        if (cellRuns.figure(cell)) figure = true;
-        add(cellRuns(items, cell), fragmentText(items));
+        const drawn = cellRuns.figure(cell);
+        if (drawn) figure = true;
+        add(drawn ? cellRuns(items, cell) : bandRuns(group.rows), fragmentText(items));
       }
       return { point, allocation_text, allocation, answer: answer.join("\n"), answer_runs: merge(runs), figure };
     });
@@ -436,6 +469,62 @@ export function readSchemeOutline(source, layout) {
       diagnostics,
       ...(entry.question_total ? { question_total_text: entry.question_total.text } : {}),
     };
+  }
+  // Each printed line read by itself (lines that built maths ties together as
+  // one), its pieces set far apart kept apart: two statements side by side are
+  // no one formula.
+  function bandRuns(rows) {
+    const bands = [];
+    for (const row of rows) {
+      const items = row.items.filter((item) => !item.leader), before = bands.at(-1);
+      if (!items.length) continue;
+      const tied = before && row.base - before.base < 0.92 * row.main;
+      if (tied) { before.items.push(...items); before.base = row.base; before.tied = true; }
+      else bands.push({ items: [...items], base: row.base, main: row.main, tied: row.built });
+    }
+    const runs = [];
+    for (const band of bands) {
+      if (runs.length) runs.push({ text: "\n" });
+      if (band.tied) { runs.push(...(cellRuns(band.items) ?? [])); continue; }
+      // (Raised and lowered print is put on its line's own row, wherever its box stands.)
+      const large = band.items.filter((item) => item.size >= 0.8 * band.main), box = large.length ? union(large.map((item) => item.box)) : null, segments = [];
+      const items = band.items.map((item) => (box && item.size < 0.8 * band.main ? { ...item, box: [item.box[0], box[1] + 0.5, item.box[2], box[3] - 0.5] } : item)).sort((a, b) => a.box[0] - b.box[0]);
+      let reach = null;
+      for (const item of items) {
+        if (reach === null || inkLeft(item) - reach > 2 * band.main) segments.push([]);
+        segments.at(-1).push(item);
+        reach = Math.max(reach ?? -Infinity, inkRight(item));
+      }
+      segments.forEach((segment, at) => {
+        // (A lone "or" at the margin is a word before its statement, no second statement.)
+        if (at) runs.push({ text: wordPattern.test(segments[at - 1].map((item) => item.text).join("")) ? " " : "    " });
+        while (segment.length > 1 && wordPattern.test(segment[0].text)) runs.push({ text: segment.shift().text.trim() + " " });
+        runs.push(...raisedWords(segment, band));
+      });
+    }
+    return runs;
+  }
+  // (A span's box holds the blanks at its ends.)
+  function inkLeft(item) { return item.left ?? item.box[0]; }
+  function inkRight(item) {
+    const blank = item.text.match(/\s*$/)[0].length, length = [...item.text].length;
+    return blank && length > blank ? item.box[2] - (blank * Math.min(0.28 * item.size, (item.box[2] - item.box[0]) / length)) : item.box[2];
+  }
+  // A power in words ("10" with "y-intercept" raised), which no reader of
+  // scripts takes: set as one; the print before and after is read as usual.
+  function raisedWords(segment, band) {
+    const at = segment.findIndex((item) => item.size < 0.8 * band.main && band.base - (item.raw[3] - (item.drop ?? 0)) > 0.2 * band.main && /\p{L}{4,}/u.test(item.text));
+    if (at < 1) return cellRuns(segment) ?? [];
+    let end = at;
+    while (segment[end + 1] && segment[end + 1].size < 0.8 * band.main && band.base - (segment[end + 1].raw[3] - (segment[end + 1].drop ?? 0)) > 0.2 * band.main) end += 1;
+    let from = at;
+    while (from > 1 && segment[from - 1].size < 0.8 * band.main) from -= 1;
+    const before = cellRuns(segment.slice(0, from)) ?? [], last = before.at(-1), base = last?.latex == null ? last?.text.match(/(?:\d+|\p{L})\s*$/u)?.[0] : null;
+    if (!base) return cellRuns(segment) ?? [];
+    last.text = last.text.slice(0, -base.length);
+    const word = segment.slice(from, end + 1).map((item) => item.text).join("").replace(/\s+/g, " ").trim();
+    if (/[\\{}$%#&_^~]/.test(word)) return cellRuns(segment) ?? [];
+    return [...before, { latex: base.trim() + "^{\\text{" + word + "}}" }, ...(segment.length > end + 1 ? [{ text: " " }, ...raisedWords(segment.slice(end + 1), band)] : [])];
   }
   function allocationOf(marks) {
     if (marks.code) return parseAllocation(marks.code.replace(/([MABCS])\s(?=\d)/g, "$1").replace(/[;/&+]|\bor\b|\band\b/g, " "));
