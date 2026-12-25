@@ -8,7 +8,7 @@
 // entries have the shared scheme-entry shape. Evidence:
 // benchmark/ib-development.md.
 import { componentSnapshot } from "../../versions.js";
-import { parseAllocation } from "../../scheme-layout.js";
+import { parseAllocation, fragmentRows, rowText } from "../../scheme-layout.js";
 import { schemeCellRuns } from "../../scheme-notation.js";
 import { symbolPrivate } from "../../glyph-names.js";
 
@@ -506,10 +506,19 @@ function markingPoints(pages, entries, totals, strays) {
     return top && bottom ? [top[1], bottom[3]] : null;
   };
   // A fraction's drawn bar between two heights of a page, over or under this row's print.
+  const barsOf = new Map();
+  const bars = (index) => {
+    if (barsOf.has(index)) return barsOf.get(index);
+    const boxes = (pages[index].paths ?? []).map((path) => path.visibleBox ?? path.bbox).filter(Boolean);
+    const uprights = boxes.filter((box) => box[2] - box[0] <= 1.5 && box[3] - box[1] >= 3);
+    // (A rule with an upright at its end is an edge of a note's frame, no fraction bar.)
+    return barsOf.set(index, boxes.filter((box) => box[3] - box[1] <= 1.5 && box[2] - box[0] > 2 && box[2] - box[0] < 250 &&
+      !uprights.some((side) => (Math.abs(side[0] - box[0]) < 2 || Math.abs(side[2] - box[2]) < 2) && side[1] < box[3] + 2 && side[3] > box[1] - 2))).get(index);
+  };
   const barred = (index, top, bottom, row) => {
     const left = Math.min(...row.spans.map((span) => span.box[0])), right = Math.max(...row.spans.map((span) => span.box[2]));
-    return (pages[index].paths ?? []).map((path) => path.visibleBox ?? path.bbox).some((box) => box && box[3] - box[1] <= 1.5 && box[2] - box[0] > 2 && box[2] - box[0] < 250 &&
-      (box[1] + box[3]) / 2 > top && (box[1] + box[3]) / 2 < bottom && (box[0] + box[2]) / 2 > left - 3 && (box[0] + box[2]) / 2 < right + 3 && box[2] - box[0] <= right - left + 8);
+    return bars(index).some((box) => (box[1] + box[3]) / 2 > top && (box[1] + box[3]) / 2 < bottom &&
+      (((box[0] + box[2]) / 2 > left - 3 && (box[0] + box[2]) / 2 < right + 3) || ((left + right) / 2 > box[0] && (left + right) / 2 < box[2])));
   };
   const item = (page, first) => (span) => {
     const shift = 10000 * (page - first), raw = span.box;
@@ -526,10 +535,13 @@ function markingPoints(pages, entries, totals, strays) {
     const head = entry.rows[0];
     if (!head?.labelled) return;
     const reach = 2.5 * height(head.row), over = (line) => line.page_index === head.page_index && line.row.y < head.row.y && head.row.y - line.row.y < reach;
+    // (Each such row stands within a line's height of the one under it; a note is no part of a formula.)
     const before = at ? rowsOf[at - 1] : [], closed = at ? entries[at - 1].closed_at : null, moved = [];
-    while (before.length && before.at(-1) !== head && over(before.at(-1)) && !rowPieces(before.at(-1)).code &&
-      (closed != null ? entries[at - 1].rows.indexOf(before.at(-1)) >= closed : head.row.y - before.at(-1).row.y < height(head.row))) moved.unshift(before.pop());
-    rowsOf[at] = [...moved, ...strays.filter((line) => over(line) && !carriedOver.test(line.text)), ...rowsOf[at]];
+    const part = (line) => over(line) && (moved[0] ?? head).row.y - line.row.y < height(head.row) && !noteStart.test(line.text) && !carriedOver.test(line.text);
+    while (before.length && before.at(-1) !== head && part(before.at(-1)) && !rowPieces(before.at(-1)).code &&
+      (closed == null || entries[at - 1].rows.indexOf(before.at(-1)) >= closed)) moved.unshift(before.pop());
+    if (!moved.length) for (const line of strays.filter(over).reverse()) if (part(line)) moved.unshift(line);
+    rowsOf[at] = [...moved, ...rowsOf[at]];
   });
   entries.forEach((entry, at) => {
     const first = Math.min(entry.page_index, ...rowsOf[at].map((line) => line.page_index)), points = [], alternatives = [], labelItems = [];
@@ -548,7 +560,7 @@ function markingPoints(pages, entries, totals, strays) {
       own(page, line.row.spans);
       labelItems.push(...pieces.labels.map(toItems));
       // (A numerator of the next row: the bar is drawn between the two.)
-      const numerator = !pieces.code && next && next.page_index === page && next.row.y > line.row.y && next.row.y - line.row.y < 1.6 * size && barred(page, line.row.y, next.row.y + 2, line.row);
+      const numerator = !pieces.code && next && next.page_index === page && next.row.y > line.row.y && next.row.y - line.row.y < 1.6 * size && barred(page, line.row.y + 0.35 * size, next.row.y + 2, line.row) && !noteStart.test(pieces.answer);
       if (!pieces.code && !pieces.labels.length && next && next.page_index === page &&
           next.row.y > line.row.y && (numerator || next.row.y - line.row.y < (size < 0.8 * height(next.row) ? 0.75 : 0.5) * height(next.row)) &&
           !(last && !open && y - last.tail < next.row.y - line.row.y)) {
@@ -557,12 +569,12 @@ function markingPoints(pages, entries, totals, strays) {
       }
       const lines = [...held.lines, pieces.answer].filter(Boolean), sure = held.sure && pieces.sure;
       held = { items: [], lines: [], sure: true };
-      if (!pieces.code && methodHeading.test(pieces.answer)) {
+      if (!pieces.code && lines.length === 1 && methodHeading.test(pieces.answer)) {
         alternatives.push({ text: pieces.answer, regions: regions(items) });
         open = null; note = null;
         continue;
       }
-      if (!pieces.code && noteStart.test(pieces.answer) && pieces.spans.length) {
+      if (!pieces.code && lines.some((text) => noteStart.test(text)) && pieces.spans.length) {
         const target = open?.answer.length ? open : last ?? open ?? start(), frame = frameAt(page, pieces.spans[0]);
         note = { target, y, size, page, frame };
       }
@@ -580,7 +592,7 @@ function markingPoints(pages, entries, totals, strays) {
       const example = lines.some((text) => /^e\.?\s?g\.?(?:\s|$)/.test(text)) && last?.page === page && y - last.tail < 3.5 * last.size;
       // (A denominator: the bar is drawn between the row above and it.)
       const under = !pieces.code && !open && last && y > last.tail && (example || y - last.tail < (size < 0.8 * last.size ? 1.1 : 0.85) * last.size ||
-        (last.page === page && y - last.tail < 1.6 * last.size && barred(page, last.tail - 10000 * (page - first) - 2, line.row.y, line.row)) || (last.tall > 0 && last.under < 8 && y - last.tail < 5 * last.size));
+        (last.page === page && y - last.tail < 1.6 * last.size && barred(page, last.tail - 10000 * (page - first) - 2, line.row.y - 0.35 * size, line.row)) || (last.tall > 0 && last.under < 8 && y - last.tail < 5 * last.size));
       const point = under ? last : open ?? start();
       if (under) point.under++, point.tail = y;
       point.tall += (lines.join("").match(bracketTops) ?? []).length - (lines.join("").match(bracketFeet) ?? []).length;
@@ -596,25 +608,48 @@ function markingPoints(pages, entries, totals, strays) {
     const plain = (text) => [{ text: text.replace(/[\uf000-\uf8ff]/g, (char) => symbolPrivate[char] ?? char) }];
     // A reading that set an arrow as a script (a vector's arrow over its two letters, the "x → 0" under "lim")
     // or kept a private-use code is not the printed formula: the point stays plain.
-    const misread = (run) => run.latex != null && /[\^_]\{\\rightarrow\}|[\uf000-\uf8ff]/.test(run.latex);
+    // So is one that set words of the sentence as a script ("N" with "ote: Award …" under it), an integral's
+    // upper limit before its sign, or a script after a script.
+    const misread = (run) => run.latex != null && /[\^_]\{\\rightarrow\}|[\uf000-\uf8ff]|[\^_]\{\\text\{ |\{\}\^\{.*?\}\\int|\}\s+\^\{/.test(run.latex);
+    // A printed row left as plain text although it holds small print (a power, an index) reads "4k" for 4 to the k:
+    // the runs say so after it, as the notation reader does for what it leaves out.
+    const flattened = { text: " [not read here: raised or lowered print]" };
+    const small = (row) => { const main = Math.max(...row.map((value) => value.size)); return row.some((value) => value.size < 0.8 * main && /[\p{L}\p{N}]/u.test(value.text)); };
+    const flat = (items, read) => {
+      const rows = fragmentRows(items).filter(small);
+      if (!rows.length) return false;
+      if (!read) return true;
+      const lines = new Set(read.map((run) => (run.latex != null ? "\u0000" : run.text)).join("").split("\n").map(tight));
+      return rows.some((row) => lines.has(tight(rowText(row))));
+    };
     const runs = (items, text) => {
       if (!items.length) return null;
       let read = null;
       try { read = cellRuns?.(items) ?? null; } catch { read = null; }
-      if (!read || read.some(misread)) return plain(text);
+      if (!read || read.some(misread)) return [...plain(text), ...(flat(items, null) ? [flattened] : [])];
+      if (flat(items, read)) read = [...read, flattened];
       // Signs drawn as small pictures that the reader could not name (May 2010: every "=", "+" and "−"): a formula
       // set without them would read as another one, so the point stays in pieces, with the reader's note.
       const unread = read.map((run) => run.latex == null && /\[not read here: [^\]]*\]/.exec(run.text)?.[0]).find(Boolean);
       if (unread) return [...plain(text), { text: " " + unread }];
       // (A degree sign raised twice, by its size and by its place, is one degree sign.)
-      return read.map((run) => (run.latex?.includes("^{^{\\circ}}") ? { ...run, latex: run.latex.replaceAll("^{^{\\circ}}", "^{\\circ}") } : run));
+      // An italic word is no product of letters: "eg" and "e.g." before a formula are text, a longer word inside one is set as a word.
+      return read.flatMap((run) => {
+        if (run.latex == null) return [run];
+        let latex = run.latex.replaceAll("^{^{\\circ}}", "^{\\circ}");
+        const lead = /^(?:e\.g\.|eg|i\.e\.|ie)(?![A-Za-z])\s*/.exec(latex);
+        if (lead) latex = latex.slice(lead[0].length);
+        latex = latex.split(/(\\text\{[^{}]*\})/).map((piece, index) => (index % 2 ? piece
+          : piece.replace(/(?<![\\A-Za-z{])[a-z]{5,}(?![A-Za-z}])/g, (word) => (/[aeiou]/.test(word) ? "\\text{" + word + "}" : word)))).join("");
+        return [...(lead ? [{ ...run, latex: undefined, text: lead[0].trim() + " " }] : []), ...(latex ? [{ ...run, latex }] : [])].map((value) => (value.latex === undefined ? { text: value.text } : value));
+      });
     };
     entry.points = points.map((point) => {
       const answer = point.lines.join("\n"), guidance = point.notes.join("\n") || null;
       return {
         allocation_text: point.code, allocation: point.code ? parseAllocation(point.code) : [], answer, guidance, alternative: point.alternative,
-        answer_runs: point.sure ? runs(point.answer, answer) : point.answer.length ? plain(answer) : null,
-        guidance_runs: point.sure ? runs(point.guidance, guidance) : point.guidance.length ? plain(guidance) : null,
+        answer_runs: point.sure ? runs(point.answer, answer) : point.answer.length ? [...plain(answer), ...(flat(point.answer, null) ? [flattened] : [])] : null,
+        guidance_runs: point.sure ? runs(point.guidance, guidance) : point.guidance.length ? [...plain(guidance), ...(flat(point.guidance, null) ? [flattened] : [])] : null,
         regions: { marks: regions(point.marks), answer: regions(point.answer), guidance: regions(point.guidance) },
       };
     });
