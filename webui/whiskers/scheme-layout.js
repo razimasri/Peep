@@ -55,7 +55,7 @@ export function readingFrame(data) {
 }
 
 // Non-blank spans in reading coordinates, each remembering its source.
-function fragments(data, frame) {
+export function fragments(data, frame) {
   const result = [];
   for (const [line, value] of Object.entries(data.lines)) {
     // A span's box includes its leading space, which can reach back across a
@@ -396,7 +396,7 @@ function rowsOf(items = []) {
   return rows.sort((a, b) => a.mid - b.mid);
 }
 
-function regionsOf(items, page) {
+export function regionsOf(items, page) {
   const byLine = new Map();
   for (const item of items) {
     const key = item.line;

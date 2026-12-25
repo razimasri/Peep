@@ -1548,7 +1548,12 @@ export const components = Object.freeze({
   // Case: …"), heads the mark below it, not the cell above; not where the
   // mark below has no print of its own (a printed total) or an alternative's
   // own heading comes first.
-  scheme_layout: { version: 11, dependencies: ["page_text"] },
+  // scheme_layout 12 (scheme-ruled.js): the older ruled tables of 2002-2016,
+  // mostly mathematics, give entries with marking points and typeset runs as the
+  // modern grid does, no longer one plain text per part: columns from the ruled
+  // uprights and what stands in them, labels from their column or the head of
+  // an answer's line, each mark with the lines it stands beside, printed totals.
+  scheme_layout: { version: 12, dependencies: ["page_text"] },
   // Mark-scheme notation (scheme-notation.js). 1: each marking point carries
   // its answer and guidance cells whole as runs (`answer_runs`,
   // `guidance_runs`): every printed row in the order of the plain text, with

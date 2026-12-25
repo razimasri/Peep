@@ -28,7 +28,7 @@ engine (tag `python-final`).
 | mcq_artwork / written_artwork | `mcq-graphics.js`, `written-artwork.js`: figure grouping and label ownership |
 | mcq_chart | `mcq-chart.js`: MCQ chart axes and series; `chart-axes.js` and `chart-series.js` (shared with `written_chart` and `chart_series`) also feed it |
 | circuit_reading | `circuit.js`: electrical circuits as `netlist.electric`, written and MCQ; uses `subpaths()` and `white()` of `chart-series.js` |
-| scheme_layout | `scheme-layout.js`, `mark-scheme.js` (with the ported `scheme-*.js` fallbacks): ruled-grid mark-scheme reading, marking points, level descriptors |
+| scheme_layout | `scheme-layout.js`, `scheme-ruled.js` (the older ruled tables of 2002–2016), `mark-scheme.js` (with the ported fallbacks `scheme-fallbacks.js`, `scheme-structure.js`, `scheme-semantics.js`): ruled-grid mark-scheme reading, marking points, level descriptors |
 | scheme_notation | `scheme-notation.js`, `scheme-blocks.js` (bands of built maths read from glyphs): mark-scheme cells as runs; turns page evidence into the reading frame and runs the `written_notation` cell readers on it |
 
 The registry covers Cambridge and IB question papers and scheme readers.
