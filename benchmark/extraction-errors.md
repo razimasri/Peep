@@ -11337,3 +11337,26 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
   widest sentence of the page became the edge and the line after it joined it
   (0580 w13 Paper 43 Q1, a list of three lines).
 - **Now:** the questions end with their last answer line.
+
+### Round of 2026-12-25 (branch `night-r11n`): runs of the paragraph join
+
+Against the joined round 11 engine (b31e931), every changed text line read; two
+crops rendered (9709 s11 Paper 71 Q1, 9701 w18 Paper 33 Q2(c)), the rest not.
+
+- **77 papers:** 46 changed, 376 text lines now 182; each change a sentence made
+  whole or a bullet joined to its words. Golden lines 616 of 627: the 11 lost
+  are lines now inside their sentence or carrying their bullet (0580 w24 P42,
+  0625 s25 P42, 9231 s16 P11, 9700 w24 P42 twice, 9702 w11 P21 twice, 9709 s17
+  P31, 9709 s24 P52, IB Biology May 25 HP1B TZ2, IB Physics May 25 HP1A TZ1);
+  the golden files are not edited.
+- **Held-out 48:** 26 changed, 374 text lines now 179 (10 of them the closing
+  rule of 0580 w13 P41). The three French IB papers fail as before.
+- **90 older papers:** 35 changed, 241 text lines now 101 (28 of them closing
+  rules of 0580 s14 P43, w13 P43, w15 P41). 0580 w07 P1 and w08 P01 fail as
+  before.
+- **Left:** text blocks that begin in lower case after a text or equation block
+  of the same page without closing punctuation: 293, 134 and 282 before; 200,
+  101 and 234 now. Most of those left are table cells, labels and words after a
+  displayed formula. A full stop or comma alone in a block: 4, 3 and 42 before;
+  4, 3 and 38 now.
+- **Not run:** dev 400; mark schemes; no browser.
