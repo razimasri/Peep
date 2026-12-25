@@ -2323,7 +2323,11 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       (p.box[2] <= left + 0.1 * over.base.size || p.box[0] >= right - 0.1 * over.base.size) &&
       Math.min(Math.abs(left - p.box[2]), Math.abs(p.box[0] - right)) < 2 * over.base.size);
     if (!host && !alone) continue;
-    const base = host?.base ?? { ...over.base, origin: [left, y + 0.3 * over.base.size] };
+    // (A × or ÷ set small beside the bar, 9.5 pt in a row of 11.5 pt, stands
+    // on the row's baseline; the numerator tells its size.)
+    const large = host && /^[×÷]$/.test(compact(host.text)) ? pieces.filter((p) => p.glyphs && !p.latex && p.base.size > host.base.size && p.base.size < 1.3 * host.base.size &&
+      centre(inked(p))[0] > left && centre(inked(p))[0] < right && p.base.origin[1] < y && y - p.base.origin[1] < 1.4 * p.base.size)[0] : null;
+    const base = large ? { ...host.base, size: large.base.size } : host?.base ?? { ...over.base, origin: [left, y + 0.3 * over.base.size] };
     // A line run from a part into the row beside it ("55 −" of ⁵⁵⁄₂₇i − 5j)
     // is split at the bar's ends, as for a fraction in a relation's row.
     // In a sentence's row a full-size fraction is set tight: its numerator
@@ -2350,8 +2354,13 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       return part.length >= 3 && part.slice(1, -1).some((g) => /^[+−–×÷-]$/.test(g.c));
     });
     // (A sum over one digit, (5x − 2)/3, is no axis label either.)
-    if (alone && (ink.length < (worked ? 4 : 5) || !term || term.members.length < 2 || /[A-Za-z]{4}/.test(term.latex.replace(/\\[A-Za-z]+/g, "")) ||
-        (!worked && [0, 1].some((side) => partInk(side).length < 2))))
+    // (Nor is one with a root or a script in a part, 9/√3 or y⁵/y², where
+    // nothing else is drawn beside it: an axis or its tick.)
+    const near = 0.8 * base.size, marked = alone && term && ink.some((g) => g.c === "√" || (/[\p{L}\d]/u.test(g.c) && g.size < 0.85 * base.size)) &&
+      !drawn.some(({ seqno, bbox: b }) => seqno !== rule.seqno && b[0] < term.box[2] + near && b[2] > term.box[0] - near && b[1] < term.box[3] + near && b[3] > term.box[1] - near &&
+        !within(term.box, b));
+    if (alone && (ink.length < (marked ? 3 : worked ? 4 : 5) || !term || term.members.length < 2 || /[A-Za-z]{4}/.test(term.latex.replace(/\\[A-Za-z]+/g, "")) ||
+        (!worked && !marked && [0, 1].some((side) => partInk(side).length < 2))))
       continue;
     // A part that is one letter is a symbol, upright in some papers (1/I).
     const letter = term && [0, 1].some((side) => {

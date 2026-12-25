@@ -11159,3 +11159,24 @@ Only explicit human review approves a snapshot.
   "$\sum_{r=1}^{n}r^{2}=\frac{1}{6}n(n+1)(2n+1).$"; "$\sum_{r=1}^{N}\tanh r>\ln (\cosh N).$";
   "$\frac{d^{n}}{dx^{n}}(x\ln x)=(-1)^{n}(n-2)!x^{1-n}.$"; "$y=x\mathrm{e}^{3x+2}$";
   "$y=10^{ax+b}$"; "$a^{2y}=\mathrm{e}^{3x+k}$"; "$f(x)=3\mathrm{e}^{2x}+1$".
+### Fractions alone on a line, or beside a small ×, left as two lines (written_layout 93)
+
+- **Status:** fixed, awaiting review (branch `night-r11d`).
+- **Component:** written_layout (written-display.js, the fraction in a
+  sentence without a relation).
+- **Examples:** 0580 s25 Paper 22 Q18(a); 0580 w25 Paper 21 Q21(b); 0580 w20
+  Paper 23 Q2; 0580 w25 Paper 43 Q6(a), and the pairs of its PDF p7; 0580 w24
+  Paper 43 Q6(a), PDF p11; 0607 s20 Paper 32 Q8(b)(i).
+- **Cause:** a fraction alone on its line needs five glyphs, or four with a
+  sum in a part, so that no axis tick passes: 9/√3 and y⁵/y² have three and
+  four. A × is set at 9.5 pt in these papers' rows of 11.5 pt: as the
+  fraction's only neighbour it gave the row its size, and the parts were then
+  too large for that row.
+- **Rule:** see the versions.js comment for written_layout 93. A root or a
+  script in a part stands for the missing glyphs, but not where anything else
+  is drawn within 0.8 em: p₀/2 under a graph's axis stays its label (9702 s21
+  Papers 41 and 43).
+- **Now:** "$\frac{9}{\sqrt{3}}$"; "$\frac{6}{\sqrt{2}}$";
+  "$\frac{4}{\sqrt{0.0025}}$"; "$\frac{y^{5}}{y^{2}}$";
+  "$\frac{24u}{5y}\times \frac{10}{3u}.$"; "$\frac{2x}{7}\times \frac{3}{4}$";
+  "$\frac{1}{n}\times \frac{13}{5}$".

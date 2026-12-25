@@ -851,6 +851,10 @@ export const components = Object.freeze({
   // beside it, is centred over it too); a raised sign that opens a line goes
   // on with the exponent the term before it ends in (10^{ax + b}, x^{1 − n});
   // the next line's own brackets refuse no row above it; "ln(cosh" is maths.
+  // written_layout 93 (written-display.js): a fraction alone on its line with a
+  // root or a script in a part (9/√3, y⁵/y²) is one, where nothing else is drawn
+  // beside it; a × or ÷ set smaller than its row beside a bar stands on the
+  // row's baseline (24u/5y × 10/3u, n × 5/13).
   written_layout: { version: 93, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
