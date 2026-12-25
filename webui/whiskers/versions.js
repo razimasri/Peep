@@ -347,7 +347,8 @@ export const components = Object.freeze({
   // mcq_layout 41 (mcq-graphics.js displayedEquations): an equation of
   // displayed formulae is one figure, its flat bonds, signs and letters included.
   // mcq_layout 42 (molecule.js equationRow): the same with wider spaces in it.
-  mcq_layout: { version: 42, dependencies: ["page_text", "classification"] },
+  // mcq_layout 43 (paragraphs.js): as written_layout 94.
+  mcq_layout: { version: 43, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -865,7 +866,15 @@ export const components = Object.freeze({
   // prime and the older copyright notices are no text of a question; EITHER and
   // OR, each alone on its line in a question of two alternatives, are its
   // divisions, each with its own stem, parts and marks.
-  written_layout: { version: 93, dependencies: ["page_text", "classification"] },
+  // written_layout 94 (paragraphs.js): lines of one sentence are one paragraph
+  // also where one span is larger ("(II)"), a fraction makes the line tall, a
+  // figure or answer box beside both lines narrows the column, the paragraph is
+  // set narrower than the page, a wide space cut a justified line in two, or
+  // the line hangs under a bullet's words; a figure box lying across the lines
+  // is not beside them. A bullet, and a stop after a formula, left as blocks of
+  // their own join their line. The rule of underscores that closes a question
+  // is no text.
+  written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

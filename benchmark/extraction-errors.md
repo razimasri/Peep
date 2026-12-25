@@ -11282,3 +11282,88 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
   now with "BLANK PAGE" in it. Two papers fail as before.
 - **Not run:** dev 400; no page was rendered for these runs
   (lines read against the earlier reading only).
+
+### Sentences cut in two where the printed line ends (written_layout 94, mcq_layout 43)
+
+- **Status:** fixed in part, awaiting review (branch `night-r11n`).
+- **Component:** written_layout, mcq_layout (paragraphs.js).
+- **Examples:** 9709 w16 Paper 13 Q10, PDF p4; 9709 s11 Paper 71 Q1, p2; 9231
+  w10 Paper 1 Q1, p2 and Q7, p3; 0625 w10 Paper 62 Q3(a), p6; 9701 s12 Paper 42
+  Q6(d), p13; 9701 w18 Paper 33 Q2, p6–7 and Q3(d)(i), p11; 0607 w17 Paper 63
+  Q1(b)(ii), p3; 0580 s06 Paper 3 Q3(c)(i), p4; 9702 w13 Paper 42 Q4(b)(ii), p9.
+- **Cause:** the join asked for one size, one pitch, a line that reaches the
+  page's widest line and nothing on either line's row. One larger span ("(II)"
+  at 12 pt in an 11 pt line) changed the size; a fraction pushed the next line
+  further down; a figure whose box lay across the whole page counted as beside
+  every line; a paragraph beside a figure or tick box, or set narrower than the
+  page, never reached the edge; a wide space after a sentence cut a justified
+  line into two blocks; the second line of a bulleted item hangs under the
+  words, not under the bullet.
+- **Rule:** lines are alike in size when the size most of each is set in
+  agrees; a line more than 1.6 sizes tall may stand up to 2.5 sizes from its
+  neighbour when their boxes touch (both only where the sentence is unfinished).
+  A figure or graph whose box covers more than a quarter of both lines is not
+  beside them, nor is a text line from the same left edge (tall boxes overlap).
+  One figure, graph, table or answer space to the right of both lines,
+  sharing both rows, narrows the column: the lines join where the first has
+  three words or more, ends in a letter, digit or bracket and the next begins
+  in lower case. With nothing beside, the same test joins a line of six words
+  or more that fills four fifths of the way to the page's edge. A block on the
+  same baseline within 1.2 sizes after a finished sentence, beginning with a
+  capital and reaching the edge, is the rest of that line. The line after a
+  bulleted line may begin under its words. A bullet alone in a block joins the
+  words on its line; a full stop or comma alone in a block joins the block it
+  stands against (within half its height, on the same line). Text or another
+  answer line beside a line, a comma at the line's end, a list numeral and an
+  equation on its own keep the lines apart, as before.
+- **Now:** "A curve is such that dy/dx = …, where a is a positive constant. The
+  point A (a², 3) lies on the curve. Find, in terms of a,"; "On average, 2
+  people in every 10 000 in the UK have a particular gene. A random sample of
+  6000 people in the UK is chosen. …"; "Write down an expression in terms of j
+  and k for the perimeter of the kite."; "● Weigh a clean, dry plastic cup and
+  record the mass."; "The temperature rise would be approximately half that for
+  the first experiment."
+- **Open:** 0580 s06 Paper 3 Q2(a) ("Calculate, correct to the nearest cubic
+  centimetre," ends in a comma beside a figure, as the lines of a list do);
+  9231 w18 Paper 21 Q3, p5 (a loose "√(" beside the line, and the data of (ii)
+  stored in (i)); 9702 w13 Paper 42 Q4(b)(ii), third line (owned by the graph
+  below it); a sentence that runs into a displayed formula and goes on after
+  it; a stop after an unbuilt fraction in words.
+
+### The rule that closes a question stored as a line of underscores (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11n`).
+- **Component:** written_layout (paragraphs.js).
+- **Examples:** 0580 s13 Paper 31, the end of every question (PDF p3, p5, …);
+  0580 w13 Papers 41 and 43, s14 Paper 43, w15 Paper 41.
+- **Cause:** the rule is set as 85 to 90 underscore characters, which read as
+  the last text of the question.
+- **Rule:** a line of 60 or more underscores and nothing else, starting left of
+  60 pt and more than 400 pt wide, is no text. It is dropped where paragraphs
+  are joined, after it has marked the column's right edge: dropped earlier, the
+  widest sentence of the page became the edge and the line after it joined it
+  (0580 w13 Paper 43 Q1, a list of three lines).
+- **Now:** the questions end with their last answer line.
+
+### Round of 2026-12-25 (branch `night-r11n`): runs of the paragraph join
+
+Against the joined round 11 engine (b31e931), every changed text line read; two
+crops rendered (9709 s11 Paper 71 Q1, 9701 w18 Paper 33 Q2(c)), the rest not.
+
+- **77 papers:** 46 changed, 376 text lines now 182; each change a sentence made
+  whole or a bullet joined to its words. Golden lines 616 of 627: the 11 lost
+  are lines now inside their sentence or carrying their bullet (0580 w24 P42,
+  0625 s25 P42, 9231 s16 P11, 9700 w24 P42 twice, 9702 w11 P21 twice, 9709 s17
+  P31, 9709 s24 P52, IB Biology May 25 HP1B TZ2, IB Physics May 25 HP1A TZ1);
+  the golden files are not edited.
+- **Held-out 48:** 26 changed, 374 text lines now 179 (10 of them the closing
+  rule of 0580 w13 P41). The three French IB papers fail as before.
+- **90 older papers:** 35 changed, 241 text lines now 101 (28 of them closing
+  rules of 0580 s14 P43, w13 P43, w15 P41). 0580 w07 P1 and w08 P01 fail as
+  before.
+- **Left:** text blocks that begin in lower case after a text or equation block
+  of the same page without closing punctuation: 293, 134 and 282 before; 200,
+  101 and 234 now. Most of those left are table cells, labels and words after a
+  displayed formula. A full stop or comma alone in a block: 4, 3 and 42 before;
+  4, 3 and 38 now.
+- **Not run:** dev 400; mark schemes; no browser.
