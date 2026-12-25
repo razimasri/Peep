@@ -11001,5 +11001,11 @@ Only explicit human review approves a snapshot.
   of them are labels and strokes of the one figure.
 - **Checked:** 50 multiple-choice papers of 2024 and 2025 (0971, 0973, 0654,
   0653, 0625, 0970, 0972), old engine against new: only this question changes.
-- **Still open:** the written engine still splits such an equation at its
-  arrow (0971 w22 Paper 42 Q5, PDF page 11). An equation whose bonds are all flat makes no figure yet.
+- **Still open:** an equation whose bonds are all flat makes no figure yet.
+- **Written papers (written_artwork 21, mcq_layout 42):** 0971 w22 Paper 42 Q5
+  (PDF page 11), C₂H₆ + Cl₂ → C₂H₅Cl + HCl, was a figure each side of its typed
+  arrow, 67 pt apart where strokes join within 20 pt. Both engines now grow a
+  drawing along its row by the same rule (molecule.js equationRow); a written
+  figure only across an arrow. **Checked:** 50 written papers of 2022 to 2026
+  (0971, 0973, 0654, 0653, 9701) unchanged; the 50 multiple-choice papers above
+  unchanged; of 157 diagrams in 47 papers, only this one.

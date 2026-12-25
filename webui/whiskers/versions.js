@@ -338,7 +338,8 @@ export const components = Object.freeze({
   // mcq_layout 40: a drawing wholly inside another figure is part of it.
   // mcq_layout 41 (mcq-graphics.js displayedEquations): an equation of
   // displayed formulae is one figure, its flat bonds, signs and letters included.
-  mcq_layout: { version: 41, dependencies: ["page_text", "classification"] },
+  // mcq_layout 42 (molecule.js equationRow): the same with wider spaces in it.
+  mcq_layout: { version: 42, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -1775,8 +1776,10 @@ export const components = Object.freeze({
   // stroke passing behind a fraction is not the fraction's bar.
   // 20: the outer letters of a displayed formula, at the ends of its bonds,
   // are the figure's (molecule.js atomText).
+  // 21: an equation of displayed formulae is one figure, not one each side of
+  // its arrow (molecule.js equationRow).
   written_artwork: {
-    version: 20,
+    version: 21,
     dependencies: ["written_notation", "figure_capture"],
   },
 });

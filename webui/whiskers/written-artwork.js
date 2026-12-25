@@ -12,7 +12,7 @@ import { ruleImage } from "./tables.js";
 import { isPromptText } from "./written-layout.js";
 import { answerUnit } from "./quantities.js";
 import { probabilityTrees, treeArea } from "./tree.js";
-import { atomText } from "./molecule.js";
+import { atomText, equationRow } from "./molecule.js";
 import { subpaths } from "./chart-series.js";
 const gaps = (a, b) => [
   Math.max(a[0] - b[2], b[0] - a[2], 0),
@@ -897,6 +897,15 @@ export function placeArtwork(
       host[0] = union([host[0], small[0]]);
       host[1] = [...host[1], ...small[1]];
       groups.splice(groups.indexOf(small), 1);
+    }
+    // The two sides of an equation of displayed formulae, either side of its arrow.
+    const pictured = ([, members]) => members.some(Boolean);
+    for (const group of groups.filter((one) => !pictured(one) && one[0][3] - one[0][1] >= 8)) {
+      if (!groups.includes(group)) continue;
+      const row = equationRow(group[0], loose(), groups.filter((one) => one !== group && !pictured(one)).map((one) => ({ group: one, box: one[0] })));
+      if (!row?.found.some(({ text }) => /[→⟶⇌]/.test(text ?? ""))) continue;
+      group[0] = row.box;
+      for (const { group: other } of row.found) if (other) { group[1] = [...group[1], ...other[1]]; groups.splice(groups.indexOf(other), 1); }
     }
     for (const [box, members] of groups) {
       if (
