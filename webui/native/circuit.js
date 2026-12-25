@@ -21,11 +21,20 @@ function from(a, b, along, aside = 0) {
   const d = distance(a, b) || 1, x = (b[0] - a[0]) / d, y = (b[1] - a[1]) / d;
   return [a[0] + x * along - y * aside, a[1] + y * along + x * aside];
 }
-// A filled arrowhead with its tip at `tip`, pointing away from `tail`; and a
-// line that stops inside it.
-const head = (tail, tip, length = 7, width = 5) =>
-  shape([tip, from(tip, tail, length, width / 2), from(tip, tail, length, -width / 2)], "arrowhead");
-const arrow = (tail, tip, length, width) => line([tail, from(tip, tail, 3)], "symbol") + head(tail, tip, length, width);
+// The arrowhead at `tip`, pointing away from `tail`: the printed one of the
+// layout's `tips` (solid or open), or Cambridge's usual slim one. An arrow's
+// line stops inside a solid head, so that the head keeps its point.
+const printed = (tip, tips) => (Array.isArray(tips) ? tips : []).find(one => points(one?.points) && one.points.length === 3 && distance(one.points[1], tip) <= 0.6);
+const head = (tail, tip, tips, length = 9) => {
+  const own = printed(tip, tips);
+  return own ? (own.open ? line(own.points, "symbol") : shape(own.points, "arrowhead"))
+    : shape([tip, from(tip, tail, length, length / 4), from(tip, tail, length, -length / 4)], "arrowhead");
+};
+const inside = (tail, tip, tips, length = 9) => {
+  const own = printed(tip, tips);
+  return own?.open ? tip : from(tip, tail, (own ? distance(tip, own.points[0]) : length) / 2);
+};
+const arrow = (tail, tip, tips, length) => line([tail, inside(tail, tip, tips, length)], "symbol") + head(tail, tip, tips, length);
 // An alternating-current sign centred on c.
 const wave = ([x, y], w = 10) => `<path class="symbol" d="M${n(x - w / 2)},${n(y)}q${n(w / 4)},${n(-w / 2)} ${n(w / 2)},0t${n(w / 2)},0"/>`;
 
@@ -51,7 +60,7 @@ function diode({ box, pins: { anode, cathode } }) {
   const length = distance(anode, cathode), half = (Math.abs(anode[0] - cathode[0]) > Math.abs(anode[1] - cathode[1]) ? box[3] - box[1] : box[2] - box[0]) / 2;
   return shape([cathode, from(anode, cathode, 0, half), from(anode, cathode, 0, -half)]) + line([from(anode, cathode, length, half), from(anode, cathode, length, -half)], "symbol");
 }
-const light = part => part.light.map(([tail, tip]) => arrow(tail, tip, 6, 4.5)).join("");
+const light = part => part.light.map(([tail, tip]) => arrow(tail, tip, part.tips)).join("");
 const rays = part => Array.isArray(part.light) && part.light.length > 0 && part.light.every(points);
 const SYMBOLS = {
   cell: part => cells(part, 1),
@@ -64,7 +73,7 @@ const SYMBOLS = {
     return ring(part, line([[x - d, y - d], [x + d, y + d]], "symbol") + line([[x - d, y + d], [x + d, y - d]], "symbol"));
   },
   resistor: outline,
-  variable_resistor: part => points(part.mark) && outline(part) + arrow(part.mark[0], part.mark[1]),
+  variable_resistor: part => points(part.mark) && outline(part) + arrow(part.mark[0], part.mark[1], part.tips),
   thermistor: part => points(part.mark) && outline(part) + line(part.mark, "symbol"),
   ldr: part => rays(part) && outline(part) + light(part),
   potentiometer: part => {
@@ -72,7 +81,7 @@ const SYMBOLS = {
     const { box, pins: { slider } } = part;
     if (!point(slider)) return null;
     const tip = across(part) ? [slider[0], slider[1] > box[3] ? box[3] : box[1]] : [slider[0] > box[2] ? box[2] : box[0], slider[1]];
-    return outline(part) + arrow(slider, tip, distance(slider, tip));
+    return outline(part) + arrow(slider, tip, part.tips, distance(slider, tip));
   },
   fuse: part => outline(part) + line([part.pins.a, part.pins.b]),
   heater: part => {
@@ -103,7 +112,7 @@ const SYMBOLS = {
 const drawn = (component, layout) => {
   const part = layout.components?.[component.key];
   if (part?.box?.length !== 4 || !part.box.every(Number.isFinite) || !Object.keys(component.terminals ?? {}).every(name => point(part.pins?.[name]))) return null;
-  return Object.hasOwn(SYMBOLS, component.type) ? SYMBOLS[component.type](part, component, layout.junctions ?? []) || (component.type === "terminal" ? "" : null) : null;
+  return Object.hasOwn(SYMBOLS, component.type) ? SYMBOLS[component.type]({ ...part, tips: layout.tips }, component, layout.junctions ?? []) || (component.type === "terminal" ? "" : null) : null;
 };
 
 // The block's drawable circuit, or null: complete, every symbol known, with a
@@ -138,9 +147,9 @@ export function circuitSvg(object, box) {
     return near && near.d > 0.3 && near.d <= 2.5 ? line([p, near.q]) : "";
   }));
   const arrows = Object.values(layout.arrows ?? {}).filter(({ at, way }) => point(at) && point(way))
-    .map(({ at, way }) => head([at[0] - way[0], at[1] - way[1]], at));
+    .map(({ at, way }) => head([at[0] - way[0], at[1] - way[1]], at, layout.tips));
   const spans = Object.values(layout.spans ?? {}).filter(points)
-    .map(([a, b]) => line([from(a, b, 3), from(b, a, 3)], "symbol") + head(b, a) + head(a, b));
+    .map(([a, b]) => line([inside(b, a, layout.tips, 5.6), inside(a, b, layout.tips, 5.6)], "symbol") + head(b, a, layout.tips, 5.6) + head(a, b, layout.tips, 5.6));
   const leaders = (layout.leaders ?? []).filter(points).map(ends => line(ends, "leader"));
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-circuit" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-circuit")}${[...wires, ...leads,

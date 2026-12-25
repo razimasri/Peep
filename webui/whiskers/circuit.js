@@ -123,7 +123,7 @@ function primitives(paths, excluded, around) {
     if (points.length !== 3) return points.length > 1;
     const [a, tip, b] = points, l = dist(a, tip), base = mid(a, b), length = dist(tip, base);
     if (l < 4 || l > 12 || Math.abs(l - dist(b, tip)) > 0.5 || dist(a, b) > 1.4 * l || length < 3) return true;
-    got.heads.push({ tip, base, length, width: dist(a, b), way: [(tip[0] - base[0]) / length, (tip[1] - base[1]) / length], points });
+    got.heads.push({ tip, base, length, width: dist(a, b), way: [(tip[0] - base[0]) / length, (tip[1] - base[1]) / length], points, open: true });
     return false;
   });
   return got;
@@ -507,9 +507,10 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
   for (const head of got.heads) {
     if (used.has(head)) continue;
     if (runs.some((run) => reach(mid(head.tip, head.base), run) <= TOUCH && Math.abs(head.way[run.axis]) > 0.95))
-      arrows.push({ type: "arrow", box: boxOf(head.points), at: head.tip, way: head.way });
+      used.add(head), arrows.push({ type: "arrow", box: boxOf(head.points), at: head.tip, way: head.way });
     else odd.push(boxOf(head.points));
   }
+  const tips = got.heads.filter((head) => used.has(head) && head.points.length === 3);
 
   // Is it a circuit? Two symbols in the wiring, most of them wired at both
   // ends, and little ink beside them.
@@ -624,6 +625,8 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
         ...(part.light ? { light: part.light.map((ray) => ray.map(point)) } : {}) }])),
       wires: runs.map((run) => ({ net: net(run.id), points: run.ends.map(point) })),
       junctions: got.dots.map((d) => point(d.c)),
+      // The printed heads, tip in the middle: solid, or open (two strokes).
+      ...(tips.length ? { tips: tips.map((h) => ({ points: [...h.points.filter((p) => p !== h.tip).slice(0, 1), h.tip, ...h.points.filter((p) => p !== h.tip).slice(1)].map(point), ...(h.open ? { open: true } : {}) })) } : {}),
       ...(leaders.length ? { leaders: leaders.map(({ s }) => s.points.map(point)) } : {}),
       ...(arrows.length ? { arrows: Object.fromEntries(arrows.map((a) => [a.key, { at: point(a.at), way: a.way.map((v) => Math.round(v)) }])) } : {}),
       ...(gaps.length ? { gaps: Object.fromEntries(gaps.map((gap) => [gap.key, gap.ends.map(point)])) } : {}),

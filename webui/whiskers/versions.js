@@ -1685,7 +1685,8 @@ export const components = Object.freeze({
   // that are no chart and no flow graph; symbols as Cambridge prints them in 2024–2025.
   // v2: the layout keeps slanted strokes, light arrows and label leaders; a dashed line is no wire.
   // v3: transformers with two coils on a core; gaps left in a circuit to fill.
-  circuit_reading: { version: 3, dependencies: ["figure_capture"] },
+  // v4: the layout keeps the printed arrowheads, solid or open.
+  circuit_reading: { version: 4, dependencies: ["figure_capture"] },
   // Logic gates (netlist.logic), written and MCQ (logic.js): the distinctive
   // shapes of 0478 and 9618, read before a figure is tried as an electrical circuit.
   logic_reading: { version: 1, dependencies: ["figure_capture"] },

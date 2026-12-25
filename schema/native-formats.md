@@ -797,7 +797,8 @@ that nothing claims has an empty element key. Beyond the list above:
   arrows and spans; since `circuit_reading` 2 also a switch's `arm`, the slanted
   `mark` of a variable resistor or thermistor, the `light` arrows of an LDR or LED,
   and the `leaders` that join labels to symbols; since 3 a transformer's `window`
-  and `coils`, and the two ends of each gap.
+  and `coils`, and the two ends of each gap; since 4 `tips`, the printed
+  arrowheads (`points`, the tip in the middle; `open` for one of two strokes).
 - **`partial`** with reasons `unknown_symbol`, `unconnected_component`,
   `shorted_component`, `loose_wire`, `unread_mark`, `outside_ink`, `picture` or `unlinked_label`.
 - **Not read:** other coils, and transformers drawn with curved windings or in
