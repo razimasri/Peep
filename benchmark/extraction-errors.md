@@ -11121,3 +11121,38 @@ Only explicit human review approves a snapshot.
     what it holds ("4(10 + 2√5)" for "4 10( + 2√5)").
 - **Still open:** 0607 w24 Paper 21 Q2 and 0580 s19 Paper 43 Q4 have the right
   powers but no single formula; 9231 s25 Paper 14 Q2, dⁿ/dxⁿ, stays in pieces.
+
+
+### Round of 2026-12-25 (branch `night-r11p`): IB science markschemes had no marking points
+
+- **Was:** the ruled IB tables (Physics, Chemistry, Biology Papers 2 and 3,
+  2016 on) gave each row one plain `answer_text`, so a built formula came out
+  as stacked pieces ("sin71° / =×8× / v2.010") and the ticks that end the
+  marking points were lost in the text.
+- **Cause:** `boards/ib/markscheme.js` joined the spans of a column by rows
+  and never used the notation reader the Cambridge schemes have.
+- **Now (`ib_markscheme_layout` 8):** each row also carries `points[]` in the
+  Cambridge shape. A point is the print up to its tick (U+2713/2714, or a
+  Wingdings sign decoded to one), `allocation_text` "1"; the cell is cut into
+  bands first (rows of full-size print closer than a text line, small print to
+  the nearest row), so a fraction stays with the tick on its main line. Print
+  after the last tick, and a cell without ticks (Biology's ";" lists), is one
+  point with no mark of its own. Notes go to the first point, or to the point
+  a paragraph names ("MP2 …", "For MP2 …") where the cell has no ALTERNATIVE
+  headings; `alternative` counts those headings. Runs come from
+  `schemeCellRuns`; a cell it cannot read keeps its plain text as one run.
+  `unassigned` lists the lines no row took. Labels, `maximum_marks`,
+  `answer_text`, `guidance_text` and `rules` are untouched.
+- **Also:** a page whose own header is not read left answers in the question
+  column, and the label pattern did not finish on such a sentence (Biology
+  P3 N20 HL, page 8: the reading never returned). A label longer than 30
+  characters is now refused before the pattern.
+- **Open:** Word equations set in Cambria Math (Physics N24, M25; Chemistry
+  M22, N22) arrive from `page_text` with each letter doubled as a Hangul
+  syllable ("푇푇 = 150 ≪푠푠≫", Physics P2 N24 HL 1(b)) and runs of letters
+  collapsed to the first; plain text and runs both show it. A fraction with
+  guillemets inside ("I «= 8.5×10³/240» = 35 «A»", Physics P2 M17 TZ1 HL
+  4(a)(i)) stays in rows. A table inside the answers cell is read row by row
+  (Chemistry P2 M22 TZ1 HL 1(g)). Print of a row continued above a page's
+  table is not in any row (Physics P2 N24 HL page 7, 3(c)): it is listed in
+  `unassigned`. The running-text schemes to 2015 have no points yet.

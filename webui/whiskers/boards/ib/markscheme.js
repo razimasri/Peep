@@ -5,6 +5,8 @@
 // mark-scheme.js. Evidence: benchmark/ib-development.md.
 import { componentSnapshot } from "../../versions.js";
 import { readTextMarkscheme } from "./maths-markscheme.js";
+import { readingFrame, fragments, fragmentText, parseAllocation } from "../../scheme-layout.js";
+import { schemeCellRuns } from "../../scheme-notation.js";
 
 // Subjects whose written markschemes use the table (Paper 1 of these is
 // multiple choice, read by scheme.js).
@@ -51,6 +53,9 @@ const romans = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
 function rowLabel(spans, previous) {
   // A stray guillemet from the answer column: "1.(d)(vii) «" (Chemistry N22).
   const text = [...spans].sort((a, b) => a.box[0] - b.box[0]).map((span) => span.text).join(" ").replace(/[«»]/g, "").trim();
+  // (A label is short. Answers that stand in the question column, where a page's own header was not read, are none:
+  // the pattern below would not finish on a long sentence. Biology P3 N20 HL page 8.)
+  if (text.length > 30) return null;
   const match = /^([1-9]\d?)\.?((?:\s*\(?[a-z]{1,4}\)?\.?)*)$/.exec(text);
   if (match) return match[1] + [...match[2].matchAll(/\(?([a-z]{1,4})\)?\.?/g)].map((part) => "(" + part[1] + ")").join("");
   const last = /^(\d+)(?:\(([a-z])\))?(?:\(([ivx]+)\))?$/.exec(previous ?? "");
@@ -69,15 +74,132 @@ function rowLabel(spans, previous) {
   return null;
 }
 
-// pages: [{ pageText, tables }]. Each table row is one entry; a row whose
+// Marking points of one row (ib_markscheme_layout 8). In the answers cell each
+// point ends with a tick; the print up to it is the point, worth one mark. A
+// built formula stands on several baselines with its tick on the main one, so
+// the cell is first cut into bands: rows of full-size print whose baselines
+// are closer than a line of text is to the next, with small print (scripts,
+// the parts of a small fraction) going to the nearest row. Print after the
+// last tick, or a cell without ticks, is a point without a mark of its own.
+const tick = /[\u2713\u2714]/, tickOnly = /^[\u2713\u2714\s]+$/;
+const baseline = (item) => item.box[3] - (item.drop ?? 0.22 * item.size);
+function answerPoints(items) {
+  if (!items.length) return [];
+  const sizes = new Map();
+  for (const item of items) sizes.set(item.size, (sizes.get(item.size) ?? 0) + item.text.length);
+  const main = [...sizes].sort((a, b) => b[1] - a[1])[0][0];
+  const rows = [];
+  for (const item of [...items].filter((item) => item.size >= 0.85 * main || tick.test(item.text)).sort((a, b) => baseline(a) - baseline(b))) {
+    const row = rows.find((value) => Math.abs(value.y - baseline(item)) < 2.5);
+    if (row) row.items.push(item);
+    else rows.push({ y: baseline(item), size: item.size, items: [item] });
+  }
+  if (!rows.length) rows.push({ y: baseline(items[0]), size: main, items: [] });
+  for (const item of items) {
+    if (rows.some((row) => row.items.includes(item))) continue;
+    rows.reduce((best, row) => (Math.abs(row.y - baseline(item)) < Math.abs(best.y - baseline(item)) ? row : best)).items.push(item);
+  }
+  for (const row of rows) row.size = Math.max(main, ...row.items.filter((item) => !tick.test(item.text)).map((item) => item.size));
+  const bands = [];
+  rows.forEach((row, at) => {
+    const before = rows[at - 1];
+    if (before && row.y - before.y < 0.85 * Math.max(row.size, before.size)) bands.at(-1).push(row);
+    else bands.push([row]);
+  });
+  const points = [];
+  let open = [];
+  for (const band of bands) {
+    const ends = band.flatMap((row) => row.items.filter((item) => tick.test(item.text) && (tickOnly.test(item.text) || /[\u2713\u2714]\s*$/.test(item.text))).map((item) => ({ row, item })))
+      .sort((a, b) => a.row.y - b.row.y || a.item.box[0] - b.item.box[0]);
+    if (!ends.length) { open.push(...band.flatMap((row) => row.items)); continue; }
+    const parts = ends.map(() => []), after = [];
+    for (const row of band) {
+      // (The ticks of the nearest baseline; on it, the first tick at or after the print.)
+      const y = ends.reduce((best, end) => (Math.abs(end.row.y - row.y) < Math.abs(best - row.y) ? end.row.y : best), ends[0].row.y);
+      const level = ends.map((end, index) => ({ end, index })).filter(({ end }) => end.row.y === y);
+      for (const item of row.items) {
+        const at = level.find(({ end }) => item === end.item || item.box[0] < end.item.box[0]);
+        if (at) parts[at.index].push(item);
+        else after.push(item);
+      }
+    }
+    parts.forEach((part, index) => {
+      points.push({ items: [...(index ? [] : open), ...part], marked: true });
+      if (!index) open = [];
+    });
+    open = after;
+  }
+  // Print after the last tick: closing marks belong to the point before; anything else is a point of its own.
+  if (open.length && points.length && /^[\s»«>)\].,;]*$/.test(open.map((item) => item.text).join(""))) points.at(-1).items.push(...open);
+  else if (open.length) points.push({ items: open, marked: false });
+  return points;
+}
+
+// Notes of one row in paragraphs (a gap of more than a line between rows).
+function noteParagraphs(items) {
+  const sorted = [...items].sort((a, b) => baseline(a) - baseline(b)), groups = [];
+  let last = null;
+  for (const item of sorted) {
+    if (last == null || baseline(item) - last > 1.6 * item.size) groups.push([]);
+    groups.at(-1).push(item);
+    last = baseline(item);
+  }
+  return groups;
+}
+
+const union = (boxes) => [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
+const regionsOf = (items) => [...new Set(items.map((item) => item.page))].map((page) => ({ page, box: union(items.filter((item) => item.page === page).map((item) => item.raw)) }));
+
+// The row's points with their runs (scheme-notation.js, as the ruled Cambridge
+// schemes have them). The ticks themselves are not print of the answer: each
+// is its point's one mark. The notes stand on the first point, but a paragraph
+// that begins with one point's number ("MP2 …", "For MP2 …") stands on that
+// point where the cell has no alternative routes. A cell the notation reader
+// cannot read keeps its plain text as its one run.
+function entryPoints(cells, cellRuns) {
+  const runs = (items) => {
+    if (!items.length) return null;
+    let read = null;
+    try { read = cellRuns(items, null); } catch { read = null; }
+    return read ?? [{ text: fragmentText(items) }];
+  };
+  const headings = (items) => fragmentText(items).split("\n").filter((row) => /^ALTERNATIVE\b/i.test(row.trim())).length;
+  let routes = 0;
+  const points = answerPoints(cells.answers).map(({ items, marked }) => {
+    const print = items.filter((item) => !tickOnly.test(item.text));
+    routes += headings(print);
+    return { print, marked, alternative: routes, notes: [] };
+  });
+  if (cells.notes.length && !points.length) points.push({ print: [], marked: false, alternative: 0, notes: [] });
+  for (const paragraph of noteParagraphs(cells.notes)) {
+    const text = fragmentText(paragraph), named = /^(?:For\s+)?MP\s?(\d)\b/.exec(text), others = [...text.matchAll(/\bMP\s?(\d)\b/g)].map((m) => m[1]);
+    const at = named && !routes && others.every((n) => n === named[1]) && points[Number(named[1]) - 1] ? Number(named[1]) - 1 : 0;
+    points[at].notes.push(...paragraph);
+  }
+  return points.map(({ print, marked, alternative, notes }) => ({
+    allocation_text: marked ? "1" : "",
+    allocation: marked ? parseAllocation("1") : [],
+    answer: fragmentText(print),
+    guidance: fragmentText(notes) || null,
+    alternative,
+    answer_runs: runs(print),
+    guidance_runs: runs(notes),
+    regions: { marks: [], answer: regionsOf(print), guidance: regionsOf(notes) },
+  }));
+}
+
+// pages: [{ pageText, tables, paths, images }]. Each table row is one entry; a row whose
 // question cell is empty continues the previous entry (across a page break).
 export function readMarkscheme(pages) {
   const entries = [], issues = [];
+  const cellRuns = schemeCellRuns(pages), cellsOf = new Map();
   let current = null, frame = null;
   pages.forEach(({ pageText, tables }, page_index) => {
-    const spans = Object.values(pageText.lines).flatMap((line) => line.spans)
-      .filter((span) => clean(span.text).trim())
-      .map((span) => ({ text: clean(span.text), box: span.bbox, y: (span.bbox[1] + span.bbox[3]) / 2 }));
+    // (Each span's fragment for the notation reader, in reading coordinates.)
+    const items = new Map(fragments(pageText, readingFrame(pageText)).map((item) => [item.line + ":" + item.span, { ...item, page: page_index }]));
+    const spans = Object.entries(pageText.lines).flatMap(([line, value]) => value.spans.map((span, index) => ({ span, key: line + ":" + index })))
+      .filter(({ span }) => clean(span.text).trim())
+      .map(({ span, key }) => ({ text: clean(span.text), box: span.bbox, y: (span.bbox[1] + span.bbox[3]) / 2, key, item: items.get(key) }));
     const used = new Set();
     for (const table of tables?.tables ?? []) {
       const header = headerFrame(table, spans);
@@ -103,6 +225,13 @@ export function readMarkscheme(pages) {
         // A part split by a page break ("continued …") reprints its label with no
         // mark of its own (Sports science P2 M14 4(c)).
         const continued = label && !marks && label === current?.printed_label && !current.pages.includes(page_index);
+        // (A later page's print stands below the first page's, as in scheme-layout.js.)
+        const keep = (entry) => {
+          const cells = cellsOf.get(entry) ?? cellsOf.set(entry, { answers: [], notes: [], keys: [] }).get(entry), down = 10000 * (page_index - entry.page_index);
+          for (const name of ["answers", "notes"])
+            cells[name].push(...column[name].filter((span) => span.item).map(({ item }) => ({ ...item, box: [item.box[0], item.box[1] + down, item.box[2], item.box[3] + down] })));
+          cells.keys.push(...inside.map((span) => page_index + ":" + span.key));
+        };
         if (label && !continued) {
           current = {
             printed_label: label,
@@ -114,6 +243,7 @@ export function readMarkscheme(pages) {
             pages: [page_index],
           };
           entries.push(current);
+          keep(current);
         } else if (current && (continued || !column.question.length) && (answer || guidance || printed)) {
           if (answer) current.answer_text = [current.answer_text, answer].filter(Boolean).join("\n");
           if (guidance) current.guidance_text = [current.guidance_text, guidance].filter(Boolean).join("\n");
@@ -122,6 +252,7 @@ export function readMarkscheme(pages) {
             current.printed_total = printed;
           }
           if (!current.pages.includes(page_index)) current.pages.push(page_index);
+          keep(current);
         } else if (column.question.length)
           issues.push({ reason: "Unreadable question label", page_index, text: columnText(column.question) });
       }
@@ -131,7 +262,11 @@ export function readMarkscheme(pages) {
   // Sports science); the answers begin with question 1.
   const first = entries.findIndex((entry) => /^1(?:\(|$)/.test(entry.printed_label));
   if (first > 0) entries.splice(0, first);
+  const owned = new Set();
   for (const entry of entries) {
+    const cells = cellsOf.get(entry);
+    entry.points = entryPoints(cells, cellRuns);
+    for (const key of cells.keys) owned.add(key);
     const unresolved = entry.maximum_marks == null ? ["non_scalar_or_missing_mark_allocation"] : [];
     entry.rules = {
       schema_version: 2,
@@ -150,8 +285,15 @@ export function readMarkscheme(pages) {
   if (!entries.length) issues.push({ reason: "No IB markscheme table found" });
   if (entries.some((entry) => entry.rules.unresolved.length))
     issues.push({ reason: "Some rows have no readable total" });
+  // Every printed line with print no row took (covers, headings, running heads).
+  const unassigned = pages.map(({ pageText }, page_index) => ({
+    page_index,
+    line_ids: Object.entries(pageText.lines)
+      .filter(([id, line]) => line.spans.some((span, index) => (span.decoded_text ?? span.text ?? "").trim() && !owned.has(page_index + ":" + id + ":" + index)))
+      .map(([id]) => id),
+  }));
   return { schema_version: 2, variant: "ib_markscheme_table", route: "ib/scheme",
-    components: componentSnapshot("ib_markscheme"), entries, levels: [], page_kinds: [], issues };
+    components: componentSnapshot("ib_markscheme"), entries, levels: [], page_kinds: [], unassigned, issues };
 }
 
 // Science markschemes to 2015 print no table (it starts with Sports science
