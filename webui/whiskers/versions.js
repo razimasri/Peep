@@ -1289,7 +1289,8 @@ export const components = Object.freeze({
   // written_notation 74 (scripts.js markedScriptText): a hair space between a
   // script's sign and its digit no longer keeps the line's scripts from being
   // placed ("10⁻⁴ F" read "10⁻" and "4 F"). quantities.js: a number under a
-  // root is no part of the unit after it (40√2 m s⁻¹).
+  // root is no part of the unit after it (40√2 m s⁻¹); one capital to the
+  // power −1 after a word is as printed ("Find A⁻¹"), not a unit.
   written_notation: { version: 74, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

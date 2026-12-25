@@ -80,6 +80,9 @@ const bareUnit = new RegExp(
     "(?![\\p{L}\\p{N}(" + superscripts + "])",
   "gu",
 );
+// After a word, one capital to the power −1 is as printed ("Find A⁻¹", a
+// matrix's inverse), not a unit as it is after a solidus ("1/I / A⁻¹").
+const inverse = /^[A-Z]⁻¹$/u;
 // Unit symbols printed together before a negative power are a compound by
 // convention: "kmh⁻¹" is km h⁻¹, and "ms⁻¹" is m s⁻¹ (a rate per millisecond
 // is not written ms⁻¹; the space is often only a kern, or not set at all).
@@ -151,6 +154,7 @@ export function quantitySpans(text, variables = null) {
     const start = Array.from(text.slice(0, match.index)).length,
       end = start + Array.from(match[0]).length;
     return new RegExp("[" + superscripts + "]").test(match[0]) &&
+      !(inverse.test(match[0]) && /\p{L}{2}\s+$/u.test(text.slice(0, match.index))) &&
       !quantities.some(([a, b]) => start < b && a < end)
       ? [[start, end, "\\pu{" + unitLatex(match[0]) + "}"]]
       : [];
