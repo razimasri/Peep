@@ -95,8 +95,10 @@ about 4 are drawn as line shapes; 66 read normally once put in reading order. So
 means OCR" rule: use stored text where it is good; where a page is mostly pictures or the
 text has many gaps, keep the paper, show the page as printed, label it "text not readable
 yet" and list it for OCR, never as a success with garbled text; reject only damaged files.
-Try an OCR reader on a few Nastaliq pages before choosing one. Small related fault: Urdu A
-Literature Paper 2, May 2024, has a blank glyph mapped to U+FFFD and digits mapped to tabs.
+Try an OCR reader on a few Nastaliq pages before choosing one. Separate fault: in Urdu A
+Literature Paper 2, May 2024, a ligature gives only its last letters; the earlier ones are
+ActualText on a blank glyph mapped to U+FFFD, so that glyph must not be dropped. Word
+spacing and overlapping letters are wrong too, and digits are mapped to tabs.
 
 ## E5: Formula fidelity
 
