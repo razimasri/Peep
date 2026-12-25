@@ -1,9 +1,10 @@
 // The Syllabuses page: the library's syllabuses, one syllabus (topics, papers,
 // exam make-up) and one topic. Content comes from saved syllabus readings
-// (schema/ai-document/README.md); papers and question counts come from the
-// explorer's index. Every level has an address, so Back works:
-//   #syllabus, #syllabus/<board>/<code>, …/papers, …/make-up, …/topic/<node id>
-import { HEADINGS } from './syllabus-points.js';
+// (schema/ai-document/README.md), one edition at a time; papers and question
+// counts come from the explorer's index. Every level has an address, so Back works:
+//   #syllabus, #syllabus/<board>/<code>, …/papers, …/make-up, …/topic/<node id>,
+//   …/<group> (GROUPS)
+import { isLater } from './syllabus-identity.js';
 import { objectiveGroups, paperName, paperTitle, shareText } from './syllabus-projection.js';
 import { boardLabel, boardValue } from './question-hierarchy.js';
 import { boardMark, hidden, pins, syllabusMark, toggleHidden, togglePin } from './syllabus-marks.js';
@@ -13,12 +14,42 @@ import { button, element, syllabusLabel } from './ui.js';
 import { mathElement } from './math.js';
 
 const $ = id => document.getElementById(id);
-const tierLabels = { core: 'Core', supplement: 'Supplement', shared: 'Core and Supplement' };
+const tierLabels = { core: 'Core', supplement: 'Supplement' };
 const editionYears = e => e.last == null ? `from ${e.first}` : e.first === e.last ? String(e.first) : `${e.first}–${e.last}`;
 const plural = (count, one, many = one + 's') => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 const words = category => category.replaceAll('_', ' ');
-// Entries with a page of their own; the rest is read on the page above them.
-const hasPage = node => HEADINGS.includes(node.kind);
+const joined = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list.join('');
+const versionName = version => /^\d/.test(version) ? `version ${version}` : `the version of ${version}`;
+// Points with a page of their own, as long as nothing else stands above them;
+// the rest is read on the page above.
+const PAGES = ['discipline', 'topic', 'knowledge_area', 'knowledge_theme', 'knowledge_heading'];
+// Points that hang from no such heading, each group a page after the topics.
+// Under a heading its kinds stand together below the group's name.
+const GROUPS = [
+  { key: 'set-texts', label: 'Set texts', kinds: ['set_text'] },
+  { key: 'skills', label: 'Skills', kinds: ['skill', 'practical_skill', 'mathematical_requirement'] },
+  { key: 'language', label: 'Language', kinds: ['language_item'] },
+  { key: 'formulas', label: 'Formulas', kinds: ['formula'] },
+  { key: 'key-concepts', label: 'Key concepts', kinds: ['key_concept'] },
+  { key: 'conceptual-understandings', label: 'Conceptual understandings', kinds: ['conceptual_understanding'] },
+  { key: 'nature-of-science', label: 'Nature of science', kinds: ['nature_of_science_aspect'] },
+  { key: 'command-words', label: 'Command words', kinds: ['command_word'] },
+  { key: 'knowledge-questions', label: 'Knowledge questions', kinds: ['knowledge_question'] },
+  { key: 'other', label: 'Other content', kinds: [] },
+];
+const groupOf = kind => GROUPS.find(group => group.kinds.includes(kind)) ?? GROUPS.at(-1);
+const OBJECTIVES = { key: 'make-up', label: 'Assessment objectives' };
+// What a list of points of one kind is headed.
+const kindNames = { skill: 'Skills', practical_skill: 'Practical skills', mathematical_requirement: 'Mathematical requirements',
+  example_topic: 'Sub-topics (examples only)', assessment_objective: OBJECTIVES.label };
+const headingOf = kind => kindNames[kind] ?? (groupOf(kind).kinds.length ? groupOf(kind).label : 'What students must know');
+// A point without a title of its own is titled by its label or by the start of its text.
+const plain = text => (text ?? '').replace(/\s+/g, ' ').trim();
+function ownTitle({ kind, label, title, text }) {
+  const own = plain(title), first = plain((text ?? '').split('\n')[0]);
+  const derived = own === plain(label) || first === own || first.startsWith(own.replace(/\s*…$/, '')) && (own.endsWith('…') || own.length > 190);
+  return derived || kind === 'set_text' && first.includes(own) ? '' : title;
+}
 // Projected text keeps LaTeX inside \(…\); only those runs are typeset.
 function withMath(node, text) {
   text.split(/\\\(([\s\S]*?)\\\)/).forEach((part, i) => {
@@ -33,43 +64,84 @@ function link(label, route, className = '') {
 }
 const routeTo = (syllabus, ...rest) => ['syllabus', syllabus.board, syllabus.code, ...rest].map(part => encodeURIComponent(part)).join('/');
 
+const row = (tag, cells) => {
+  const tr = element('tr');
+  tr.append(...cells.map((cell, index) => {
+    const made = element(tag === 'th' || !index ? 'th' : 'td');
+    made.append(cell);
+    if (made.tagName === 'TH') made.scope = tag === 'th' ? 'col' : 'row';
+    return made;
+  }));
+  return tr;
+};
+// A table without the columns that nothing fills. columns: [heading, cell of a row or null].
+// What a paper lacks is a dash; its sections are left blank.
+function tableOf(columns, rows) {
+  const filled = columns.filter(([, cell], index) => !index || rows.some(item => cell(item) != null));
+  const table = element('table'), scroll = element('div', '', 'table-scroll');
+  table.append(row('th', filled.map(([heading]) => heading)), ...rows.map(item => row('td', filled.map(([, cell]) => cell(item) ?? (item.depth ? '' : '—')))));
+  scroll.append(table);
+  return scroll;
+}
+const duration = minutes => minutes == null ? null : minutes < 240 ? `${minutes} min` : `${+(minutes / 60).toFixed(1)} hours`;
+
 // Papers, routes, weightings and other saved content of an edition.
-function syllabusMakeup(edition) {
-  const makeup = edition.makeup;
+function syllabusMakeup(content) {
+  const makeup = content.makeup;
   if (!makeup || !(makeup.components.length || makeup.routes.length || makeup.other.length)) return [];
   const block = element('section', '', 'syllabus-makeup');
-  const byId = new Map(edition.nodes.map(node => [node.id, node]));
+  const byId = new Map(content.nodes.map(node => [node.id, node]));
   const groups = objectiveGroups(makeup.weightings, id => byId.get(id)?.label ?? byId.get(id)?.title ?? '?');
-  const percent = (component, key) => shareText(makeup.weightings.filter(w => w.component === component), key, id => makeup.routes.find(route => route.id === id)?.title);
-  const show = (value, unit = '') => value == null || value === '' ? '—' : value + unit;
-  if (makeup.components.length) {
-    const table = element('table'), head = element('tr');
-    for (const name of ['Paper', 'Time', 'Marks', 'Questions', 'Content', 'Grades', 'Share', ...groups.map(group => group.label), 'In the library']) {
-      const th = element('th', name); th.scope = 'col'; head.append(th);
-    }
-    table.append(head);
-    for (const paper of makeup.components) {
-      const row = element('tr'), name = element('th', (paper.parent ? '– ' : '') + paperTitle(paper)); name.scope = 'row';
-      row.append(name, ...[show(paper.duration, ' min'), show(paper.marks), show([paper.questionCount, paper.questionFormat].filter(v => v != null).join(' ')),
-        show(paper.sets.join(' + ')), show(paper.gradeRange), show(percent(paper.id, '')),
-        ...groups.map(group => show(percent(paper.id, group.key))), paper.papers ? `${paper.papers} paper(s)` : '—'].map(text => element('td', text)));
-      table.append(row);
-    }
-    const scroll = element('div', '', 'table-scroll'); scroll.append(table);
-    block.append(element('h2', 'Papers'), scroll);
-  }
-  const overall = groups.filter(group => percent(null, group.key) != null).map(group => `${group.label} ${percent(null, group.key)}`);
+  const routeName = id => makeup.routes.find(route => route.id === id)?.title;
+  const percent = (component, key, weightings = makeup.weightings) => shareText(weightings.filter(w => w.component === component), key, routeName);
+  // Content by the level that takes all of it, or else by its parts.
+  const takes = sets => makeup.tracks.find(track => track.sets.length === sets.length && track.sets.every(set => sets.includes(set)))?.label
+    ?? sets.map(set => makeup.sets.find(({ key }) => key === set)?.label ?? set).join(' + ');
+  // Each paper is followed by its sections.
+  const inOrder = (above, depth) => makeup.components.filter(paper => paper.parent === (above?.id ?? null))
+    .flatMap(paper => [{ ...paper, depth, content: paper.sets.join() === above?.sets.join() ? null : takes(paper.sets) || null }, ...inOrder(paper, depth + 1)]);
+  const papers = inOrder(null, 0), routed = makeup.routes.length > 1;
+  if (papers.length) block.append(element('h2', 'Papers'), tableOf([
+    ['Paper', paper => '– '.repeat(paper.depth) + paperTitle(paper)],
+    ['Time', paper => duration(paper.duration)],
+    ['Marks', paper => paper.marks],
+    ['Questions', paper => [paper.questionCount, paper.questionFormat].filter(value => value != null && value !== '').join(' ') || null],
+    ['Content', paper => paper.content],
+    ['Grades', paper => paper.gradeRange],
+    ...(routed ? [] : [['Share', paper => percent(paper.id, '')]]),
+    ...groups.map(group => [group.label, paper => percent(paper.id, group.key)]),
+    ['In the library', paper => paper.papers ? plural(paper.papers, 'paper') : null],
+  ], papers));
+  // Which papers each route takes and what they count for. A share printed for
+  // the route comes before the paper's own, which holds whatever the route.
+  const nameOf = code => { const paper = papers.find(item => item.code === code); return paper?.label ?? paper?.title ?? paperName(code); };
+  const choices = route => {
+    const members = new Map();
+    for (const { code, group } of route.members) if (group) members.set(group, [...(members.get(group) ?? []), nameOf(code)]);
+    return [...members.values()].map(list => `one of ${list.join(' or ')}`);
+  };
+  const about = route => [route.gradeRange && `grades ${route.gradeRange}`, ...(routed ? choices(route) : [])].filter(Boolean).join('; ');
+  if (routed) {
+    const share = (route, component, key) => {
+      const own = makeup.weightings.filter(w => w.component === component && w.objectives.join('\n') === key), exact = own.filter(w => w.route === route.id);
+      return shareText((exact.length ? exact : own.filter(w => w.route == null)).map(w => ({ ...w, route: null })), key);
+    };
+    const depends = groups.filter(group => makeup.weightings.some(w => w.component == null && w.route != null && w.objectives.join('\n') === group.key));
+    block.append(element('h2', 'Routes'), tableOf([
+      ['Route', route => { const cell = element('span', route.title), note = about(route); if (note) cell.append(element('small', note, 'muted')); return cell; }],
+      ...papers.filter(paper => makeup.routes.some(route => route.members.some(({ code }) => code === paper.code))).map(paper =>
+        [paperTitle(paper), route => route.members.some(({ code }) => code === paper.code) ? share(route, paper.id, '') ?? 'yes' : null]),
+      ...depends.map(group => [group.label, route => share(route, null, group.key)]),
+    ], makeup.routes));
+  } else for (const route of makeup.routes) block.append(element('p', `Route: ${route.title}${about(route) ? ` (${about(route)})` : ''}. Papers: ` +
+    `${[...route.members.filter(({ group }) => !group).map(({ code }) => nameOf(code)), ...choices(route)].join(', ') || 'none named'}.`));
+  const general = makeup.weightings.filter(w => !routed || w.route == null);
+  const overall = groups.filter(group => percent(null, group.key, general) != null).map(group => `${group.label} ${percent(null, group.key, general)}`);
   if (overall.length) block.append(element('p', `Assessment objectives in the whole qualification: ${overall.join(', ')}.`));
-  for (const route of makeup.routes) {
-    const choices = new Map();
-    for (const member of route.members) choices.set(member.group, [...(choices.get(member.group) ?? []), paperName(member.code)]);
-    const papers = [...choices].map(([group, list]) => group ? `one of ${list.join(' or ')}` : list.join(', ')).join(', ');
-    block.append(element('p', `Route: ${route.title}${route.gradeRange ? ` (grades ${route.gradeRange})` : ''}. Papers: ${papers || 'none named'}.`));
-  }
   if (makeup.other.length) block.append(element('p', 'Also saved from the guide: ' +
-    makeup.other.map(o => `${o.category.replaceAll('_', ' ')} (${o.count})`).join(', ') + '.', 'muted'));
+    makeup.other.map(o => `${words(o.category)} (${o.count})`).join(', ') + '.', 'muted'));
   if (makeup.links.length) block.append(element('p', 'Links saved: ' +
-    makeup.links.map(link => `${link.predicate.replaceAll('_', ' ')} (${link.count})`).join(', ') + '.', 'muted'));
+    makeup.links.map(link => `${words(link.predicate)} (${link.count})`).join(', ') + '.', 'muted'));
   return [block];
 }
 
@@ -87,8 +159,14 @@ try { if (localStorage.getItem(ARRANGE_KEY) === 'group') arrange = 'group'; } ca
 // and marksChanged(). openQuestions: shows the Questions workspace.
 export function createSyllabusView({ getBank, explorer, openQuestions }) {
   const view = $('syllabus-body');
-  let bank, editions = [], error = '', loading = null, stale = true, route = 'syllabus', term = '';
+  let bank, editions = [], error = '', loading = null, listedFrom, route = 'syllabus', term = '';
+  // The content of the editions opened so far, by id, kept until another reading
+  // is saved; points that are in none of a syllabus's editions; requests under
+  // way; why the last one failed, until the next page is opened.
+  const contents = new Map(), nowhere = new Set(), asked = new Set();
+  let reading, failure = '';
   const chosen = new Map();
+  const forget = () => { contents.clear(); nowhere.clear(); asked.clear(); };
 
   // Syllabuses with questions, with saved content, or both.
   function syllabuses() {
@@ -102,24 +180,48 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
     return [...found.values()];
   }
 
-  // The saved content is read once per library and again after a syllabus is saved.
+  // The list of editions, without their content. It is read once for each saved
+  // state of the library, when a page of this workspace is opened.
   async function load() {
     const current = getBank();
-    if (bank !== current) { bank = current; editions = []; error = ''; stale = true; loading = null; chosen.clear(); term = ''; }
-    if (!stale || loading) return loading;
+    if (bank !== current) { bank = current; editions = []; error = ''; listedFrom = loading = null; chosen.clear(); term = ''; reading = undefined; forget(); }
+    const from = current?.loadedFile;
+    if (loading || !current?.syllabusEditions || from === listedFrom) return loading;
     const work = busy(view, { label: 'Reading saved syllabuses…' });
     const mine = loading = (async () => {
-      let read = [], problem = '';
-      try { read = await current?.syllabusTrees?.() ?? []; }
-      catch (cause) { problem = `The saved syllabus content could not be read: ${cause.message}`; }
+      let read = null, problem = '';
+      try { read = await current.syllabusEditions(); }
+      catch (cause) { problem = `The saved syllabuses could not be read: ${cause.message}`; }
       work.done();
       if (loading !== mine) return;
-      loading = null; stale = false; editions = read; error = problem;
+      loading = null; listedFrom = from;
+      if (read && read.reading === reading && !error) return;
+      if (read) { ({ reading, editions } = read); forget(); }
+      error = problem;
       const typing = document.activeElement?.id === 'syllabus-search';
       render();
       if (typing) $('syllabus-search')?.focus();
     })();
     return mine;
+  }
+  // The content of the edition a page is about: at once if it was opened before;
+  // otherwise null, and the page is drawn again when it has arrived. The edition
+  // that has the point comes before the chosen one.
+  function contentOf(syllabus, edition, point, page) {
+    const ids = [edition, ...syllabus.editions].map(({ id }) => id), key = JSON.stringify([ids, point]);
+    const holds = id => contents.get(id)?.nodes.some(node => node.id === point);
+    const id = point == null || nowhere.has(point) ? edition.id : ids.find(holds);
+    if (contents.has(id)) return contents.get(id);
+    if (asked.has(key) || failure) return null;
+    asked.add(key);
+    const current = bank, before = reading, work = busy(view, { label: 'Reading the saved syllabus…', skeleton: page && { into: page, kind: 'text' } });
+    current.syllabusEdition({ editions: ids, point }).then(content => {
+      if (bank !== current || reading !== before) return;
+      contents.set(content.id, content);
+      if (point != null && !content.nodes.some(node => node.id === point)) nowhere.add(point);
+    }, cause => { if (bank === current) failure = `The saved content of this syllabus could not be read: ${cause.message}`; })
+      .finally(() => { work.done(); if (bank === current && reading === before) { asked.delete(key); if (route !== 'syllabus') render(); } });
+    return null;
   }
 
   function render() {
@@ -131,15 +233,13 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
     if (syllabus) renderSyllabus(syllabus, tab, id);
     else if (code) view.replaceChildren(element('p', loading ? '' : 'This library has no such syllabus.', 'empty-state'));
     else renderHome();
-    if (error) view.prepend(element('p', error, 'notice'));
+    for (const problem of [error, failure]) if (problem) view.prepend(element('p', problem, 'notice'));
   }
 
   // ---- The library's syllabuses ----
-  const content = syllabus => {
-    const topics = newest(syllabus)?.nodes.filter(node => node.kind === 'topic' && !node.withdrawn).length;
-    return topics ? plural(topics, 'topic') : syllabus.editions.length ? 'content saved' : 'no topics yet';
-  };
-  const facts = syllabus => `${syllabus.questions ? plural(syllabus.questions, 'question') : 'No questions'} · ${content(syllabus)}`;
+  const content = editions => !editions.length ? 'no topics yet'
+    : (editions[0].topics ? plural(editions[0].topics, 'topic') : 'content saved') + (editions.some(edition => edition.outstanding) ? ' · a newer version exists' : '');
+  const facts = syllabus => `${syllabus.questions ? plural(syllabus.questions, 'question') : 'No questions'} · ${content(syllabus.editions)}`;
   function marks(syllabus) {
     const pinned = pins.has(syllabus.key), isHidden = hidden.has(syllabus.key);
     const change = action => () => { action(syllabus.key); explorer.marksChanged(); render(); };
@@ -152,7 +252,7 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
     hide.setAttribute('aria-label', `${isHidden ? 'Show' : 'Hide'} ${syllabus.label}`);
     return pinned ? [pin] : [pin, hide];
   }
-  function row(syllabus) {
+  function rowOf(syllabus) {
     const item = element('li', '', 'syllabus-row');
     item.append(link(syllabus.label, routeTo(syllabus)), element('span', facts(syllabus), 'muted'), ...marks(syllabus));
     return item;
@@ -166,7 +266,7 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
   }
   function rowsOf(members) {
     const rows = element('ul', '', 'syllabus-rows');
-    rows.append(...members.map(row));
+    rows.append(...members.map(rowOf));
     return rows;
   }
   // A board's syllabuses under its own subject groups; one that counts in two is under both.
@@ -226,16 +326,16 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
   }
 
   // ---- One syllabus ----
-  const newest = syllabus => syllabus.editions[0];
   function renderSyllabus(syllabus, tab, id) {
     if (syllabus.path) $('syllabus-actions').append(button('Browse its questions', () => { explorer.openScope(syllabus.path); openQuestions(); }));
-    const topic = tab === 'topic' ? Number(id) : null;
-    const edition = syllabus.editions.find(e => topic != null && e.nodes.some(node => node.id === topic))
-      ?? syllabus.editions.find(e => e.id === chosen.get(syllabus.key)) ?? newest(syllabus);
+    const here = tab === 'papers' || tab === 'make-up' ? tab : 'topics', point = tab === 'topic' ? Number(id) : null, page = element('div');
+    let edition = syllabus.editions.find(e => e.id === chosen.get(syllabus.key)) ?? syllabus.editions[0];
+    // The papers' own page needs no more than the edition's years.
+    const content = edition && (here !== 'papers' || edition.outstanding) ? contentOf(syllabus, edition, point, here === 'papers' ? null : page) : null;
+    if (content) edition = syllabus.editions.find(e => e.id === content.id);
     if (edition) chosen.set(syllabus.key, edition.id);
     const tabs = element('nav', '', 'syllabus-tabs');
     tabs.setAttribute('aria-label', 'Syllabus sections');
-    const here = tab === 'papers' || tab === 'make-up' ? tab : 'topics';
     for (const [name, label, target] of [['topics', 'Topics', []], ['papers', 'Papers', ['papers']], ['make-up', 'Exam make-up', ['make-up']]]) {
       const a = link(label, routeTo(syllabus, ...target));
       if (name === here) a.setAttribute('aria-current', 'page');
@@ -250,141 +350,281 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
       const label = element('label', 'Edition '); label.append(choice);
       about.append(label);
     } else if (edition) about.append(element('span', `Examinations ${editionYears(edition)} · version ${edition.version}`));
-    const page = element('div');
-    view.replaceChildren(about, tabs, page);
+    const ctx = content && context(syllabus, content), scrolled = view.querySelector('.syllabus-contents')?.scrollTop;
+    view.replaceChildren(about, ...(ctx ? outstanding(ctx, edition, tab == null) : []), tabs, page);
     if (here === 'papers') renderPapers(page, syllabus, edition);
     else if (!edition) page.append(element('p', loading ? 'Reading saved syllabuses…'
       : 'No syllabus content is saved for this subject yet. Use Add a syllabus to save its topics and exam make-up.', 'empty-state'));
-    else if (here === 'make-up') {
-      const parts = [...syllabusMakeup(edition), ...objectives(edition)];
+    else if (ctx && here === 'make-up') {
+      const parts = [...syllabusMakeup(content), ...objectives(ctx)];
       page.append(...(parts.length ? parts : [element('p', 'The saved reading does not describe the exam.', 'empty-state')]));
-    } else renderTopics(page, about, syllabus, edition, topic);
+    } else if (ctx) renderTopics(page, about, ctx, tab, point, scrolled);
   }
 
-  function objectives(edition) {
-    const list = edition.nodes.filter(node => node.kind === 'assessment_objective' && !node.withdrawn && !edition.nodes.some(other => other.id === node.parent && other.kind === 'assessment_objective'));
-    return list.length ? [element('h2', 'Assessment objectives'), entries(context(edition), list)] : [];
+  // A later version of the syllabus is known from its update notice, while what
+  // is saved still follows the version held.
+  function outstanding(ctx, edition, open) {
+    const changes = ctx.content.changes.filter(change => change.outstanding);
+    if (!changes.length) return [];
+    const newest = changes.reduce((one, other) => isLater(other.version, one.version) ? other : one);
+    const box = element('section', '', 'notice syllabus-newer'), first = element('p'), details = element('details'), list = element('ul');
+    first.append(element('strong', `A newer version of this syllabus exists: ${versionName(newest.version)}${newest.published ? `, published ${newest.published}` : ''}.`),
+      ` What is saved here is ${versionName(edition.version)}. Fetch the newer PDF and have it read (Add a syllabus…) to bring it up to date.`);
+    for (const change of changes) {
+      const line = withMath(element('li', '', 'syllabus-text'), (change.version === newest.version ? '' : `In ${versionName(change.version)}: `) + (change.text ?? change.title));
+      const places = [...new Set(change.points.map(ctx.placeOf))].filter(Boolean);
+      places.forEach((place, index) => line.append(index ? ', ' : ' → ', placeLink(ctx, place)));
+      if (!places.length && change.names.length) line.append(` (${change.names.join(', ')})`);
+      list.append(line);
+    }
+    details.open = open;
+    details.append(element('summary', `What changed (${changes.length})`), list);
+    box.append(first, details);
+    return [box];
   }
 
-  // What the entries of an edition need to be shown: its tree, the chosen level
-  // and the names of its content sets. Withdrawn points are left out.
-  function context(edition, track, syllabus) {
-    const nodes = edition.nodes.filter(node => !node.withdrawn);
-    const byId = new Map(nodes.map(node => [node.id, node])), children = new Map();
-    for (const node of nodes) children.set(node.parent, [...(children.get(node.parent) ?? []), node]);
-    const names = new Map([...(edition.makeup?.sets ?? []), ...(edition.makeup?.tracks ?? [])].map(item => [item.key, item.label]));
-    return { edition, byId, names, syllabus, track, children: id => children.get(id) ?? [],
-      shown: node => !track || !node.sets.length || node.sets.some(set => track.sets.includes(set)) };
+  // What the pages of an edition need to show its points: the tree without the
+  // points the syllabus no longer has, the chosen level, where each point is read.
+  function context(syllabus, content) {
+    const nodes = content.nodes.filter(node => !node.withdrawn), { sets = [], tracks = [], components = [] } = content.makeup ?? {};
+    const byId = new Map(nodes.map(node => [node.id, node])), children = new Map(), pages = new Map();
+    const track = tracks.find(item => item.key === levels[syllabus.key]);
+    const up = node => byId.get(node.parent), below = node => children.get(node?.id) ?? [];
+    for (const node of nodes) { const above = up(node)?.id; children.get(above)?.push(node) ?? children.set(above, [node]); }
+    const isPage = node => {
+      if (!pages.has(node.id)) pages.set(node.id, PAGES.includes(node.kind) && (!up(node) || isPage(up(node))));
+      return pages.get(node.id);
+    };
+    // A heading without a printed label or headings of its own ("Focus points",
+    // "Scope") is read on the page of what it belongs to.
+    const isSection = node => isPage(node) && !node.label && Boolean(up(node)) && (Boolean(up(node).label) || node.facet !== 'content') && !below(node).some(isPage);
+    const shown = node => !track || !node.sets.length || node.sets.some(set => track.sets.includes(set));
+    const loose = below().filter(node => !isPage(node) && node.kind !== 'assessment_objective' && shown(node));
+    const groups = GROUPS.map(group => ({ ...group, points: loose.filter(node => groupOf(node.kind) === group) })).filter(group => group.points.length);
+    const placeOf = id => {
+      let node = byId.get(id), top = node;
+      while (node && !isPage(node)) { top = node; node = up(node); }
+      return node ?? groups.find(group => group.points.includes(top)) ?? (top?.kind === 'assessment_objective' ? OBJECTIVES : undefined);
+    };
+    return { syllabus, content, nodes, components, tracks, track, up, below, isPage, isSection, shown, groups, placeOf,
+      names: new Map([...sets, ...tracks].map(item => [item.key, item.label])),
+      changed: new Map(content.changes.filter(change => change.outstanding).flatMap(change => change.points.map(id => [id, change.version]))) };
   }
-  const pageOf = (ctx, id) => { let node = ctx.byId.get(id); while (node && !hasPage(node)) node = ctx.byId.get(node.parent); return node; };
   const name = node => [node.label, node.title].filter(Boolean).join(' ');
-  // Level, tier and hours. A level is said only for content that not every level takes.
-  function notes(ctx, node) {
-    const list = [];
-    if (node.tier) list.push(tierLabels[node.tier]);
-    else if (node.sets.length && !(ctx.edition.makeup?.tracks ?? []).every(track => node.sets.some(set => track.sets.includes(set)))) list.push(node.sets.map(set => ctx.names.get(set) ?? set).join(' + '));
-    for (const entry of node.hours) if (!ctx.track || !entry.for || ctx.track.sets.includes(entry.for)) list.push(`${entry.hours} hours${entry.for ? ` (${ctx.names.get(entry.for) ?? entry.for})` : ''}`);
-    return list.join(' · ');
+  // An address is Peep's own and never looks printed: it is said on pointing at a line.
+  const addressed = (line, node) => { if (node.address) line.title = `Address in Peep: ${node.address}`; return line; };
+  const placeLink = (ctx, place) => place.key ? link(place.label, routeTo(ctx.syllabus, place.key))
+    : addressed(withMath(link('', routeTo(ctx.syllabus, 'topic', place.id)), name(place)), place);
+  const paperOf = (ctx, code) => { const paper = ctx.components.find(item => item.code === code); return paper ? paper.label ?? paper.title : paperName(code); };
+  // The level a point is for: only where not every level takes it, and neither
+  // its own words nor what stands above it say so.
+  function levelOf(ctx, node) {
+    const above = ctx.up(node);
+    if (above && above.tier === node.tier && above.sets.join() === node.sets.join()) return '';
+    const every = !node.sets.length || ctx.tracks.every(track => node.sets.some(set => track.sets.includes(set)));
+    const level = node.tier ? tierLabels[node.tier] ?? '' : every ? '' : node.sets.map(set => ctx.names.get(set) ?? set).join(' + ');
+    return plain(`${node.title} ${node.text}`).includes(level) ? '' : level;
   }
-  const pageLink = (ctx, node) => withMath(link('', routeTo(ctx.syllabus, 'topic', node.id)), name(node));
+  // Level, teaching hours and when it is examined.
+  function notes(ctx, node, level = levelOf(ctx, node)) {
+    const list = [level], dates = new Map();
+    for (const entry of node.hours) if (!ctx.track || !entry.for || ctx.track.sets.includes(entry.for)) list.push(`${plural(entry.hours, 'hour')}${entry.for ? ` (${ctx.names.get(entry.for) ?? entry.for})` : ''}`);
+    if (node.kind !== 'set_text') for (const { exam_years, series, components } of node.availability ?? []) {
+      const papers = components ? joined(components.map(code => paperOf(ctx, code))) : '';
+      dates.set(papers, [...(dates.get(papers) ?? []), [series && joined(series), exam_years && joined(exam_years)].filter(Boolean).join(' ')].filter(Boolean));
+    }
+    for (const [papers, when] of dates) list.push([papers, when.join(', ')].filter(Boolean).join(': '));
+    return list.filter(Boolean).join(' · ');
+  }
+  // What is said beside a point, and a mark where a later version changed it.
+  function marksOf(ctx, node, said = notes(ctx, node)) {
+    return [...(said ? [' ', element('span', said, 'syllabus-tier muted')] : []),
+      ...(ctx.changed.has(node.id) ? [' ', element('span', `changed in ${versionName(ctx.changed.get(node.id))}`, 'syllabus-changed')] : [])];
+  }
 
-  // What the syllabus attaches to an entry, with links to the other topics each item concerns.
-  function attached(ctx, node, open) {
-    const groups = new Map(), here = pageOf(ctx, node.id);
-    for (const item of node.links) groups.set(item.category, [...(groups.get(item.category) ?? []), item]);
-    return [...groups].map(([category, items]) => {
+  // What the syllabus attaches to a point, with links to the other topics each item concerns.
+  function attached(ctx, items, node, open = false) {
+    const groups = new Map(), here = ctx.placeOf(node.id);
+    for (const item of items) groups.set(item.category, [...(groups.get(item.category) ?? []), item]);
+    return [...groups].map(([category, members]) => {
       const details = element('details', '', 'syllabus-links');
       details.open = open;
-      details.append(element('summary', `${words(category)} (${items.length})`));
+      details.append(element('summary', `${words(category)} (${members.length})`));
       const list = element('ul');
-      for (const item of items) {
+      for (const item of members) {
         const line = withMath(element('li', '', 'syllabus-text'), item.text || item.title);
-        const others = ctx.syllabus ? [...new Set(item.about.map(id => pageOf(ctx, id)))].filter(other => other && other !== here) : [];
-        others.forEach((other, index) => line.append(index ? ', ' : ' → ', pageLink(ctx, other)));
+        const others = [...new Set(item.about.map(ctx.placeOf))].filter(other => other && other !== here);
+        others.forEach((other, index) => line.append(index ? ', ' : ' → ', placeLink(ctx, other)));
         list.append(line);
       }
       details.append(list);
       return details;
     });
   }
-  function entries(ctx, nodes) {
+  // Points as lines, their parts nested below them. What the syllabus attaches to
+  // every one of them is said once, above.
+  function entries(ctx, nodes, options) {
+    const shared = nodes.length > 1 ? nodes[0].links.filter(item => nodes.every(node => node.links.some(({ id }) => id === item.id))) : [];
     const list = element('ul', '', 'syllabus-tree');
-    for (const node of nodes) {
-      const item = element('li');
-      if (hasPage(node) && ctx.syllabus) { item.append(pageLink(ctx, node)); list.append(item); continue; }
-      const line = element('div', '', 'syllabus-line');
-      if (node.label) line.append(element('strong', node.label), ' ');
-      // An outcome without its own title is titled by its text's start, cut with "…".
-      const plain = text => (text ?? '').replace(/\s+/g, ' ').trim();
-      const ownTitle = node.title && !plain(node.text).startsWith(plain(node.title).replace(/\s*…$/, ''));
-      if (ownTitle || !node.text) withMath(line, node.title || '');
-      if (node.text) line.append(ownTitle ? '\n' : '', withMath(element('span', '', 'syllabus-text'), node.text));
-      const said = notes(ctx, node);
-      if (said) line.append(' ', element('span', said, 'syllabus-tier muted'));
-      const below = ctx.children(node.id).filter(ctx.shown);
-      item.append(line, ...attached(ctx, node, false), ...(below.length ? [entries(ctx, below)] : []));
-      list.append(item);
+    list.append(...nodes.map(node => entry(ctx, node, node.links.filter(item => !shared.includes(item) && !shared.some(({ id }) => id === item.id)), options)));
+    return [...attached(ctx, shared, nodes[0]), list];
+  }
+  // level: said above the list. folded: what is below the line opens on request.
+  // note: said beside the line.
+  function entry(ctx, node, links, { level, folded = false, note = () => '' } = {}) {
+    const item = element('li'), above = ctx.up(node), title = ownTitle(node), below = ctx.below(node), parts = [];
+    // Text that is printed after a list stays there.
+    const pieces = [...(node.pieces ?? [{ text: node.text }])], text = pieces[0].items ? null : pieces.shift().text;
+    let next = 0;
+    const list = nodes => { const shown = nodes.filter(ctx.shown); if (shown.length) parts.push(...entries(ctx, shown)); };
+    for (const piece of pieces) if (piece.items) list(below.slice(next, next += piece.items)); else parts.push(withMath(element('div', '', 'syllabus-text'), piece.text));
+    list(below.slice(next));
+    parts.push(...attached(ctx, links, node));
+    const open = folded && parts.length > 0, line = addressed(element(open ? 'span' : 'div', '', 'syllabus-line'), node);
+    if (node.label) line.append(element('strong', node.label), ' ');
+    if (title) line.append(withMath(element('strong'), title), !text ? '' : open ? ' ' : '\n');
+    if (text) line.append(withMath(element('span', '', 'syllabus-text'), text));
+    // A part of another kind says which, unless it is printed ("Diagram: …").
+    const kind = words(node.kind), foreign = above && !ctx.isPage(above) && ![above.kind, 'item', 'outcome'].includes(node.kind)
+      && !plain(text).toLowerCase().startsWith(kind.split(' ').at(-1));
+    line.append(...marksOf(ctx, node, [foreign && kind, notes(ctx, node, level == null ? undefined : ''), note(node)].filter(Boolean).join(' · ')));
+    if (open) {
+      const details = element('details'), summary = element('summary');
+      summary.append(line); details.append(summary, ...parts); item.append(details);
+    } else {
+      if (!node.label && !title) item.className = 'syllabus-bullet';
+      item.append(line, ...parts);
     }
-    return list;
+    return item;
+  }
+  // Points under a heading. Content for one level stands together under its name,
+  // as printed, unless the levels are mixed; then each line says its own.
+  function listing(ctx, nodes) {
+    const runs = [];
+    for (const node of nodes) {
+      const level = levelOf(ctx, node);
+      if (runs.at(-1)?.level !== level) runs.push({ level, nodes: [] });
+      runs.at(-1).nodes.push(node);
+    }
+    const apart = new Set(runs.map(run => run.level)).size === runs.length && !runs.slice(1).some(run => !run.level);
+    return (apart ? runs : [{ nodes }]).flatMap(({ level, nodes: list }) => [...(level ? [element('h4', level)] : []), ...entries(ctx, list, { level })]);
+  }
+  function objectives(ctx) {
+    const list = ctx.nodes.filter(node => node.kind === 'assessment_objective' && ctx.up(node)?.kind !== 'assessment_objective');
+    return list.length ? [element('h2', OBJECTIVES.label), ...entries(ctx, list)] : [];
   }
 
   // ---- Topics ----
-  function renderTopics(page, about, syllabus, edition, topic) {
-    const tracks = edition.makeup?.tracks ?? [];
-    const track = tracks.find(item => item.key === levels[syllabus.key]);
-    if (tracks.length > 1) {
+  function renderTopics(page, about, ctx, tab, point, scrolled) {
+    if (ctx.tracks.length > 1) {
       const choice = element('select');
-      choice.append(new Option('All content', ''), ...tracks.map(item => new Option(item.label, item.key, false, item === track)));
+      choice.append(new Option('All content', ''), ...ctx.tracks.map(item => new Option(item.label, item.key, false, item === ctx.track)));
       choice.onchange = () => {
-        levels[syllabus.key] = choice.value || undefined;
+        levels[ctx.syllabus.key] = choice.value || undefined;
         try { localStorage.setItem(LEVELS_KEY, JSON.stringify(levels)); } catch {}
         render();
       };
       const label = element('label', 'Level '); label.append(choice);
       about.append(label);
     }
-    const ctx = context(edition, track, syllabus);
-    const selected = ctx.byId.get(topic);
+    const listed = nodes => nodes.filter(node => ctx.isPage(node) && !ctx.isSection(node) && ctx.shown(node)), topics = listed(ctx.below());
+    // An address that names no topic opens the first one there is something to read about.
+    const place = point != null ? ctx.placeOf(point) : tab != null ? ctx.groups.find(group => group.key === tab)
+      : topics.find(node => node.text || node.links.length || ctx.below(node).some(ctx.shown)) ?? ctx.groups[0] ?? topics[0];
+    let here = place;
+    while (here && !here.key && ctx.isSection(here)) here = ctx.up(here);
     const contents = element('nav', '', 'syllabus-contents');
     contents.setAttribute('aria-label', 'Topics');
-    const branch = nodes => {
+    const branch = places => {
       const list = element('ul');
-      for (const node of nodes) {
-        const item = element('li'), a = pageLink(ctx, node), below = ctx.children(node.id).filter(child => hasPage(child) && ctx.shown(child));
-        if (node === selected) a.setAttribute('aria-current', 'page');
-        item.append(a);
-        if (below.length) item.append(branch(below));
-        list.append(item);
+      for (const item of places) {
+        const line = element('li'), a = placeLink(ctx, item), below = item.key ? [] : listed(ctx.below(item));
+        if (item === here) a.setAttribute('aria-current', 'page');
+        line.append(a, ...(below.length ? [branch(below)] : []));
+        list.append(line);
       }
       return list;
     };
-    contents.append(branch(ctx.children(null).filter(node => hasPage(node) && ctx.shown(node))));
+    contents.append(...[topics, ctx.groups].filter(list => list.length).map(list => branch(list)));
     const body = element('article', '', 'syllabus-topic');
-    if (selected) renderTopic(body, ctx, selected, track);
-    else {
-      const loose = ctx.children(null).filter(node => node.kind === 'outcome' && ctx.shown(node));
-      body.append(element('p', topic == null ? 'Choose a topic to see what students must know and what it links to.' : 'This topic is not in the saved syllabus.', 'empty-state'));
-      if (loose.length) body.append(entries(ctx, loose));
-    }
+    if (place?.points) renderGroup(body, ctx, place);
+    else if (place === OBJECTIVES) body.append(...objectives(ctx));
+    else if (place) renderTopic(body, ctx, place);
+    else body.append(element('p', point != null || tab != null ? 'This is not in the saved syllabus.' : 'The saved reading has no topics.', 'empty-state'));
     const columns = element('div', '', 'syllabus-columns');
     columns.append(contents, body);
     page.append(columns);
-    contents.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+    // The list stays where it was, unless the topic being read is out of sight.
+    contents.scrollTop = scrolled ?? 0;
+    const current = contents.querySelector('[aria-current]')?.getBoundingClientRect(), box = contents.getBoundingClientRect();
+    if (current && (current.top < box.top || current.bottom > box.bottom)) contents.scrollTop += current.top - box.top - box.height / 3;
   }
-  function renderTopic(body, ctx, node, track) {
-    const above = ctx.byId.get(node.parent);
-    if (above && hasPage(above)) { const up = element('p', '', 'muted'); up.append(pageLink(ctx, above)); body.append(up); }
-    body.append(withMath(element('h2'), name(node)));
-    const said = notes(ctx, node);
-    if (said) body.append(element('p', said, 'muted'));
-    if (!ctx.shown(node)) body.append(element('p', `This topic is not part of ${track.label}.`, 'notice'));
+  // The printed rule for choosing among several, without the list of what there is to choose.
+  const ruleOf = choice => (choice.text ?? choice.title).split('\n')[0];
+  function renderTopic(body, ctx, node) {
+    const above = ctx.up(node);
+    if (above) { const line = element('p', '', 'muted'); line.append(placeLink(ctx, above)); body.append(line); }
+    const heading = addressed(withMath(element('h2'), name(node)), node);
+    heading.append(...marksOf(ctx, node, ''));
+    body.append(heading);
+    for (const said of [notes(ctx, node), ...ctx.content.choices.filter(choice => choice.options.includes(node.id)).map(ruleOf)]) if (said) body.append(element('p', said, 'muted'));
+    if (!ctx.shown(node)) body.append(element('p', `This topic is not part of ${ctx.track.label}.`, 'notice'));
     if (node.text) body.append(withMath(element('p', '', 'syllabus-text'), node.text));
-    const below = ctx.children(node.id).filter(ctx.shown), topics = below.filter(hasPage), rest = below.filter(child => !hasPage(child));
-    if (topics.length) body.append(element('h3', 'Topics'), entries(ctx, topics));
-    if (rest.length) body.append(element('h3', 'What students must know'), entries(ctx, rest));
-    const extra = attached(ctx, node, true);
+    // What stands below it in printed order: its sections, and the rest with each
+    // kind under its own name.
+    const parts = new Map();
+    for (const child of ctx.below(node).filter(ctx.shown)) {
+      const part = ctx.isSection(child) ? child : ctx.isPage(child) ? 'Topics' : headingOf(child.kind);
+      parts.set(part, [...(parts.get(part) ?? []), ...(part === child ? ctx.below(child).filter(ctx.shown) : [child])]);
+    }
+    for (const [part, points] of parts) {
+      const title = element('h3');
+      title.append(...(part.id ? [placeLink(ctx, part), ...marksOf(ctx, part)] : [part]));
+      body.append(title);
+      if (part.text) body.append(withMath(element('p', '', 'syllabus-text'), part.text));
+      if (part === 'Topics') {
+        const list = element('ul', '', 'syllabus-tree');
+        for (const point of points) { const item = element('li'); item.append(placeLink(ctx, point), ...marksOf(ctx, point)); list.append(item); }
+        body.append(list);
+      } else body.append(...listing(ctx, points));
+      body.append(...attached(ctx, part.links ?? [], part));
+    }
+    const extra = attached(ctx, node.links, node, true);
     if (extra.length) body.append(element('h3', 'From the syllabus'), ...extra);
     body.append(element('h3', 'Questions'), element('p', 'No questions are matched to syllabus topics yet. Browse its questions shows all of this subject.', 'muted'));
+  }
+  function renderGroup(body, ctx, group) {
+    body.append(element('h2', group.label));
+    if (group.key === 'set-texts') { body.append(...setTexts(ctx, group.points)); return; }
+    const titles = [...new Set(group.points.map(node => headingOf(node.kind)))];
+    for (const title of titles) {
+      if (titles.length > 1) body.append(element('h3', title));
+      body.append(...listing(ctx, group.points.filter(node => headingOf(node.kind) === title)));
+    }
+  }
+  // Set texts by examination year, then by paper and section, each list under the
+  // printed rule for choosing from it. Years with the same lists stand together.
+  function setTexts(ctx, nodes) {
+    const years = [...new Set(nodes.flatMap(node => (node.availability ?? []).flatMap(entry => entry.exam_years ?? [])))].sort();
+    const fits = (entry, year, code) => (year == null || !entry.exam_years || entry.exam_years.includes(year)) && (code == null || !entry.components || entry.components.includes(code));
+    const order = code => ctx.components.findIndex(paper => paper.code === code);
+    const same = new Map();
+    for (const year of years.length ? years : [null]) {
+      const papers = new Map();
+      for (const node of nodes) for (const entry of node.availability ?? [{}]) if (fits(entry, year)) for (const code of entry.components ?? [null]) {
+        if (!papers.has(code)) papers.set(code, new Map());
+        papers.get(code).set(node, entry.series ? joined(entry.series) : '');
+      }
+      const lists = [...papers].sort(([a], [b]) => order(a) - order(b)).map(([code, texts]) => ({ code, texts, rules: ctx.content.choices
+        .filter(choice => choice.options.some(id => [...texts.keys()].some(node => node.id === id)) && (choice.availability ?? [{}]).some(entry => fits(entry, year, code))).map(ruleOf) }));
+      const key = JSON.stringify(lists.map(({ code, texts, rules }) => [code, [...texts].map(([node, series]) => [node.id, series]), rules]));
+      same.get(key)?.years.push(year) ?? same.set(key, { years: [year], lists });
+    }
+    return [...same.values()].flatMap(({ years, lists }) => [...(years[0] == null ? [] : [element('h3', `Examinations in ${joined(years)}`)]), ...lists.flatMap(({ code, texts, rules }) => {
+      const paper = ctx.components.find(item => item.code === code), whole = ctx.components.find(item => item.id === paper?.parent);
+      return [...(code == null ? [] : [element('h4', [whole, paper ?? { code }].filter(Boolean).map(paperTitle).join(' · '))]),
+        ...rules.map(rule => element('p', rule, 'muted')), ...entries(ctx, [...texts.keys()], { folded: true, note: node => texts.get(node) })];
+    })]);
   }
 
   // ---- Papers ----
@@ -427,17 +667,17 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
     // route: the address without its #.
     open(next) {
       const moved = next !== route;
-      route = next;
+      route = next; failure = '';
       void load();
       render();
       if (moved) $('syllabus-view').scrollIntoView({ block: 'start' });
     },
-    // A syllabus was saved: read the content again.
-    reload() { stale = true; loading = null; if (!$('syllabus-view').hidden) void load(); },
+    // A syllabus was saved: read the list again, and with it the content.
+    reload() { listedFrom = loading = null; if (!$('syllabus-view').hidden) void load(); },
     // The library's questions changed: only lists of them can differ.
     questionsChanged() {
       if (bank !== getBank()) { void load(); render(); return; }
-      if (!route.includes('/topic/') && !view.contains(document.activeElement)) render();
+      if (/^syllabus(\/[^/]*\/[^/]*\/papers)?$/.test(route) && !view.contains(document.activeElement)) render();
     },
   };
 }

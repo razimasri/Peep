@@ -873,6 +873,8 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 #syllabus-review table, .syllabus-makeup table { font-size: .8rem; }
 .syllabus-makeup { font-size: .85rem; }
 .syllabus-makeup p { margin: .2rem 0; }
+.syllabus-makeup small { display: block; font-weight: 400; }
+.syllabus-makeup :is(th, td) { overflow-wrap: normal; }
 #syllabus-review :is(.syllabus-tree, .syllabus-tree ul) { margin: .25rem 0; padding-inline-start: 1.1rem; }
 #syllabus-review .syllabus-tree div { white-space: pre-wrap; font-size: .9rem; }
 .import-row { padding: .45rem 0; border-top: 1px solid var(--line); }
@@ -1098,7 +1100,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .completion-card { display: grid; justify-content: stretch; align-content: start; gap: .3rem; height: auto; font-weight: 400; padding: .55rem .65rem; text-align: start; font-size: .8rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
 .completion-card:hover { background: var(--warm); }
 .completion-card-title { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; font-size: .86rem; }
-.completion-tier { flex: none; padding: 0 .4rem; border-radius: 999px; background: var(--accent-wash); color: var(--orange-dark); font-size: .72rem; font-weight: 700; }
+.completion-tier, .syllabus-changed { flex: none; padding: 0 .4rem; border-radius: 999px; background: var(--accent-wash); color: var(--orange-dark); font-size: .72rem; font-weight: 700; }
 .completion-meter { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); align-items: center; gap: .4rem; }
 .completion-bar { height: .4rem; border-radius: .2rem; background: #ebe6dd; overflow: hidden; }
 .completion-bar span { display: block; height: 100%; background: var(--orange); }
@@ -1138,6 +1140,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .syllabus-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .6rem; padding-block: .2rem; border-bottom: 1px solid var(--line); font-size: .9rem; }
 .syllabus-row > a { flex: 1 1 14rem; }
 .syllabus-about { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; color: var(--muted); font-size: .88rem; }
+.syllabus-newer { margin-top: .6rem; border-radius: var(--radius); font-size: .9rem; }
+.syllabus-newer :is(p, ul) { margin: .2rem 0; }
+.syllabus-newer summary { cursor: pointer; }
 .syllabus-tabs { display: flex; gap: 1.2rem; margin: .6rem 0 .8rem; border-bottom: 1px solid var(--line); }
 .syllabus-tabs a { padding: .3rem .1rem; margin-bottom: -1px; border-bottom: 2px solid transparent; text-decoration: none; }
 .syllabus-tabs a[aria-current] { border-color: var(--orange); font-weight: 700; }
@@ -1148,11 +1153,16 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .syllabus-contents a { display: block; padding: .18rem .4rem; border-radius: var(--radius); text-decoration: none; }
 .syllabus-contents a:hover, .syllabus-contents a[aria-current] { background: var(--accent-wash); }
 .syllabus-contents > ul > li > a { font-weight: 700; }
+.syllabus-contents > ul + ul { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--line); }
 .syllabus-topic { max-width: 52rem; }
 #syllabus-body .syllabus-topic > h2 { margin-top: 0; }
 #syllabus-body .syllabus-tree { list-style: none; margin: .2rem 0 0; padding-left: 1rem; }
-#syllabus-body .syllabus-topic > .syllabus-tree { padding-left: 0; }
+#syllabus-body :is(.syllabus-topic, #syllabus-body > div) > .syllabus-tree { padding-left: 0; }
 #syllabus-body .syllabus-tree li { margin-block: .45rem; }
+#syllabus-body .syllabus-tree:has(> .syllabus-bullet) { padding-left: 1.2rem; }
+.syllabus-bullet { list-style: disc; }
+.syllabus-tree:has(> .syllabus-bullet) > li > details:not(.syllabus-links) { margin-left: -1.1rem; }
+.syllabus-changed { white-space: nowrap; }
 .syllabus-line { white-space: pre-line; }
 #syllabus-body table { border-collapse: collapse; font-size: .85rem; }
 #syllabus-body :is(th, td) { padding: .28rem .6rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }

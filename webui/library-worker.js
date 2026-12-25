@@ -11,13 +11,32 @@ import { refiledPath } from "./whiskers/catalogue.js";
 import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
-import { facetsOf, isAddress } from "./syllabus-points.js";
+import { isLater } from "./syllabus-identity.js";
+import { blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 
 let current, staged;
 const sameFile = (a, b) => a.size === b.size && a.lastModified === b.lastModified;
 const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
+// The syllabus tables arrive, or change, with the first save after an update; a
+// library saved before the current ones shows its syllabuses' trees alone.
+const syllabusTables = (db) => rows(db, "SELECT 1 FROM pragma_table_info('syllabus_edition_span') WHERE name='batch_id'").length > 0;
+// The order of a point's text and lists as printed, where text follows a list:
+// { text } or { items }, how many of the rows below it that list is. Null where
+// the rows simply follow the text.
+function textPieces(blocks) {
+  const pieces = [];
+  for (const block of blocks ?? []) {
+    const items = block.kind === "list" && block.data?.items, last = pieces.at(-1), text = items ? null : blockText([block]);
+    if (Array.isArray(items)) {
+      const levels = block.data.levels ?? [], first = Math.min(...items.map((_, i) => levels[i] ?? 0));
+      pieces.push({ items: items.filter((_, i) => (levels[i] ?? 0) === first).length });
+    } else if (text) last?.text ? last.text += "\n" + text : pieces.push({ text });
+  }
+  const list = pieces.findIndex((piece) => piece.items);
+  return list >= 0 && pieces.slice(list).some((piece) => piece.text) ? pieces : null;
+}
 
 // Debugger corrections as JSON (v4): only the fields hints need. The large
 // originalEvidence and pageCaptures stay in the database.
@@ -210,33 +229,50 @@ const operations = {
     return rows(current.db, "SELECT awarding_body, code, qualification, title FROM syllabus ORDER BY awarding_body, code")
       .map(([board, code, qualification, title]) => ({ board, code, qualification, title }));
   },
-  // Saved syllabus editions that have nodes, newest first, each with its points
-  // (syllabus-points.js) in tree order: their address, what a tag on them is
-  // about and whether the syllabus still has them. version is the one the
-  // content follows; changes are those recorded for the edition (editionChanges).
-  syllabusTrees() {
-    const db = current.db;
-    const editions = rows(db, `SELECT e.id, s.awarding_body, s.code, s.qualification, s.title,
-        e.first_exam_year, e.last_exam_year, e.publication_version
-      FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id
-      WHERE EXISTS (SELECT 1 FROM syllabus_node n WHERE n.edition_id=e.id)
-      ORDER BY s.awarding_body, s.code, e.first_exam_year DESC, e.id`);
-    // The syllabus tables arrive, or change, with the first save after an update;
-    // a library saved before the current ones shows its tree alone.
-    const full = rows(db, "SELECT 1 FROM pragma_table_info('syllabus_edition_span') WHERE name='batch_id'").length > 0;
-    const makeup = (id) => {
+  // Saved syllabus editions, newest first, without their content: what each is,
+  // the version held (editionChanges), how many topics it has, those since
+  // withdrawn included, and whether a later version is known. There may be
+  // hundreds, so each question is asked once for all of them. reading: the last
+  // reading saved; while it stays the same, so does every edition's content.
+  syllabusEditions() {
+    const db = current.db, full = syllabusTables(db);
+    const topics = new Map(rows(db, "SELECT edition_id, count(*) FROM syllabus_node WHERE kind='topic' GROUP BY edition_id"));
+    const versions = new Map();
+    if (full) for (const [edition, version] of rows(db, `SELECT DISTINCT edition_id, json_extract(data_json, '$.attributes."peep.change.v1".version')
+      FROM syllabus_other WHERE category='change'`)) versions.set(edition, [...(versions.get(edition) ?? []), version]);
+    const editions = rows(db, full ? `SELECT e.id, s.awarding_body, s.code, s.qualification, s.title, e.first_exam_year,
+          CASE WHEN p.edition_id IS NULL THEN e.last_exam_year ELSE p.last_exam_year END, coalesce(p.publication_version, e.publication_version)
+        FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id LEFT JOIN syllabus_edition_span p ON p.edition_id=e.id
+        WHERE p.edition_id IS NOT NULL OR e.id IN (SELECT value FROM json_each(?)) ORDER BY 2, 3, 6 DESC, 1`
+      : `SELECT e.id, s.awarding_body, s.code, s.qualification, s.title, e.first_exam_year, e.last_exam_year, e.publication_version
+        FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id WHERE e.id IN (SELECT value FROM json_each(?)) ORDER BY 2, 3, 6 DESC, 1`,
+      [JSON.stringify([...topics.keys()])]);
+    return { reading: JSON.stringify([full, rows(db, "SELECT max(id) FROM document_import_batch")[0][0]]), editions: editions.map(([id, board, code, qualification, title, first, last, version]) =>
+      ({ id, board, code, qualification, title, first, last, version, topics: topics.get(id) ?? 0,
+        outstanding: (versions.get(id) ?? []).some((other) => isLater(other, version)) })) };
+  },
+  // The content of one saved edition: its points (syllabus-points.js) in tree
+  // order, each with its address, what a tag on it is about and whether the
+  // syllabus still has it; the changes recorded for it (editionChanges); its
+  // choices of content; its exam make-up. Of several editions, the one that has
+  // the given point, or else the first.
+  syllabusEdition({ editions, point = null }) {
+    const db = current.db, full = syllabusTables(db);
+    const holder = rows(db, "SELECT edition_id FROM syllabus_node WHERE id=?", [point])[0]?.[0];
+    const id = editions.includes(holder) ? holder : editions[0];
+    const makeup = () => {
       const weightings = rows(db, "SELECT id, component_id, route_id, percentage, approximate FROM syllabus_weighting WHERE edition_id=? ORDER BY id", [id])
         .map(([weighting, component, route, percentage, approximate]) => ({ component, route, percentage, approximate: Boolean(approximate),
           objectives: rows(db, "SELECT node_id FROM syllabus_weighting_objective WHERE weighting_id=? ORDER BY node_id", [weighting]).map(([node]) => node) }));
       const papers = editionPapers(db, id);
       return {
         components: rows(db, `SELECT id, component_code, parent_component_id, printed_label, title, method, duration_minutes, maximum_marks, question_count,
-            question_format, content_sets_json, grade_range FROM syllabus_component WHERE edition_id=? ORDER BY component_code`, [id])
+            question_format, content_sets_json, grade_range FROM syllabus_component WHERE edition_id=? ORDER BY id`, [id])
           .map(([id, code, parent, label, title, method, duration, marks, questionCount, questionFormat, sets, gradeRange]) =>
             ({ id, code, parent, label, title, method, duration, marks, questionCount, questionFormat, sets: JSON.parse(sets), gradeRange, papers: papers.codes[code] ?? 0 })),
         routes: rows(db, "SELECT id, title, grade_range FROM syllabus_route WHERE edition_id=? ORDER BY id", [id]).map(([route, title, gradeRange]) => ({
           id: route, title, gradeRange, members: rows(db, `SELECT c.component_code, rc.choice_group FROM syllabus_route_component rc
-            JOIN syllabus_component c ON c.id=rc.component_id WHERE rc.route_id=? ORDER BY c.component_code`, [route]).map(([code, group]) => ({ code, group })) })),
+            JOIN syllabus_component c ON c.id=rc.component_id WHERE rc.route_id=? ORDER BY c.id`, [route]).map(([code, group]) => ({ code, group })) })),
         weightings, papers: papers.total,
         other: rows(db, `SELECT category, count(*), sum(reconciliation_state='unreconciled') FROM syllabus_other WHERE edition_id=? AND category<>'item'
           GROUP BY category ORDER BY category`, [id]).map(([category, count, waiting]) => ({ category, count, waiting })),
@@ -247,45 +283,44 @@ const operations = {
           sets: rows(db, `SELECT s.set_key FROM syllabus_track_content_set t JOIN syllabus_content_set s ON s.id=t.content_set_id WHERE t.track_id=?`, [track]).map(([key]) => key) })),
       };
     };
-    // Each node's content sets, teaching hours, whether it is withdrawn and what
-    // the reading attaches to it, by node: items printed under it (guiding and linking questions) and
-    // items that name it (guidance, changes). about: the other nodes such an
-    // item is printed under, names, or shares with its counterpart elsewhere.
-    const extras = (id) => {
-      const sets = new Map(), hours = new Map(), links = new Map();
-      const add = (map, node, value) => map.set(node, [...(map.get(node) ?? []), value]);
+    // Each point's content sets, details and what the reading attaches to it, by
+    // point: items printed under it (guiding and linking questions) and items
+    // that name it (guidance). about: the other points such an item is printed
+    // under, names, or shares with its counterpart elsewhere. Changes and choices
+    // are told apart from these.
+    const add = (map, node, value) => map.set(node, [...(map.get(node) ?? []), value]);
+    const sets = new Map(), links = new Map(), details = new Map(), options = new Map();
+    if (full) {
       for (const [node, key] of rows(db, `SELECT ns.node_id, s.set_key FROM syllabus_node_content_set ns JOIN syllabus_content_set s ON s.id=ns.content_set_id
         WHERE s.edition_id=? ORDER BY s.position, s.id`, [id])) add(sets, node, key);
-      for (const [node, entries] of rows(db, `SELECT d.node_id, json_extract(d.data_json, '$.attributes."peep.teaching_hours.v1".entries') FROM syllabus_node_detail d
-        JOIN syllabus_node n ON n.id=d.node_id WHERE n.edition_id=? AND json_extract(d.data_json, '$.attributes."peep.teaching_hours.v1".entries') IS NOT NULL`, [id]))
-        hours.set(node, JSON.parse(entries));
-      const withdrawn = new Set(rows(db, `SELECT d.node_id FROM syllabus_node n JOIN syllabus_node_detail d ON d.node_id=n.id
-        JOIN syllabus_edition_span s ON s.edition_id=n.edition_id WHERE n.edition_id=? AND d.batch_id<s.batch_id`, [id]).map(([node]) => node));
+      for (const [node, withdrawn, hours, availability, blocks] of rows(db, `SELECT d.node_id, d.batch_id<s.batch_id,
+          json_extract(d.data_json, '$.attributes."peep.teaching_hours.v1".entries'), json_extract(d.data_json, '$.attributes."peep.availability.v1".entries'),
+          json_extract(d.data_json, '$.blocks')
+        FROM syllabus_node n JOIN syllabus_node_detail d ON d.node_id=n.id JOIN syllabus_edition_span s ON s.edition_id=n.edition_id WHERE n.edition_id=?`, [id]))
+        details.set(node, { withdrawn: Boolean(withdrawn), hours: JSON.parse(hours) ?? [], availability: JSON.parse(availability), pieces: textPieces(JSON.parse(blocks)) });
       const items = new Map(rows(db, `SELECT id, parent_node_id, category, printed_label, title, content_text FROM syllabus_other
-        WHERE edition_id=? AND category<>'item' ORDER BY position, id`, [id]).map(([item, parent, category, label, title, text]) =>
-        [item, { parent, category, label, title, text, on: new Set(parent == null ? [] : [parent]), about: new Set(parent == null ? [] : [parent]) }]));
-      for (const [from, node, other] of rows(db, `SELECT from_other_id, to_node_id, to_other_id FROM syllabus_relation
+        WHERE edition_id=? AND category NOT IN ('item','change','choice_group') ORDER BY position, id`, [id]).map(([item, parent, category, label, title, text]) =>
+        [item, { id: item, category, label, title, text, parent, on: new Set(parent == null ? [] : [parent]), about: new Set(parent == null ? [] : [parent]) }]));
+      for (const [from, node, other, predicate] of rows(db, `SELECT from_other_id, to_node_id, to_other_id, predicate FROM syllabus_relation
         WHERE edition_id=? AND from_other_id IS NOT NULL AND (to_node_id IS NOT NULL OR to_other_id IS NOT NULL)`, [id])) {
         const item = items.get(from), counterpart = items.get(other);
-        if (node != null) { item?.on.add(node); item?.about.add(node); }
+        if (node != null) { item?.on.add(node); item?.about.add(node); if (predicate === "option") add(options, from, node); }
         else if (item?.parent != null && counterpart?.parent != null) { item.about.add(counterpart.parent); counterpart.about.add(item.parent); }
       }
-      for (const { category, label, title, text, on, about } of items.values())
-        for (const node of on) add(links, node, { category, label, title, text, about: [...about].filter((other) => other !== node) });
-      return { sets, hours, withdrawn, links };
-    };
-    return editions.map(([id, board, code, qualification, title, first, last, version]) => {
-      const extra = full ? extras(id) : null;
-      const span = full ? rows(db, "SELECT last_exam_year FROM syllabus_edition_span WHERE edition_id=?", [id])[0] : null;
-      const { held, changes } = full ? editionChanges(db, id) : { held: version, changes: [] };
-      const nodes = rows(db, `SELECT id, parent_id, node_key, printed_label, kind, tier, title, outcome_text
-        FROM syllabus_node WHERE edition_id=? ORDER BY position, id`, [id])
-        .map(([id, parent, key, label, kind, tier, title, text]) => ({ id, parent, address: isAddress(key) ? key : null, label, kind, tier, title, text, withdrawn: Boolean(extra?.withdrawn.has(id)),
-          sets: extra?.sets.get(id) ?? [], hours: extra?.hours.get(id) ?? [], links: extra?.links.get(id) ?? [] }));
-      const facets = facetsOf(nodes);
-      for (const node of nodes) node.facet = facets.get(node.id);
-      return { id, board, code, qualification, title, first, last: span ? span[0] : last, version: held, changes, makeup: full ? makeup(id) : null, nodes };
-    });
+      for (const { id, category, label, title, text, on, about } of items.values())
+        for (const node of on) add(links, node, { id, category, label, title, text, about: [...about].filter((other) => other !== node) });
+    }
+    const nodes = rows(db, `SELECT id, parent_id, node_key, printed_label, kind, tier, title, outcome_text
+      FROM syllabus_node WHERE edition_id=? ORDER BY position, id`, [id])
+      .map(([id, parent, key, label, kind, tier, title, text]) => ({ id, parent, address: isAddress(key) ? key : null, label, kind, tier, title, text,
+        withdrawn: false, hours: [], ...details.get(id), sets: sets.get(id) ?? [], links: links.get(id) ?? [] }));
+    const facets = facetsOf(nodes);
+    for (const node of nodes) node.facet = facets.get(node.id);
+    return { id, nodes, changes: full ? editionChanges(db, id).changes : [], makeup: full ? makeup() : null,
+      choices: full ? rows(db, `SELECT id, title, content_text, json_extract(data_json, '$.attributes."peep.availability.v1".entries') FROM syllabus_other
+        WHERE edition_id=? AND category='choice_group' ORDER BY position, id`, [id])
+        .map(([choice, title, text, availability]) => ({ title, text, availability: JSON.parse(availability), options: options.get(choice) ?? [] }))
+        .filter((choice) => choice.options.length) : [] };
   },
   // Syllabuses with examiner reports or grade threshold sheets, by code.
   seriesSubjects() {
