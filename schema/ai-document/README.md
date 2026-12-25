@@ -87,7 +87,9 @@ fictional miniature, not a transcription of any attached PDF. Contract v1 has:
   basis. A syllabus uses `includes`, `option` and `weighting` for its exam make-up;
   `assesses` (paper, section or question group → objective or content), `depth`
   (statement → the objective printed beside it), `classified_under` (command word →
-  objective), `guidance_for`, `applies_to`, `see_also` and `revises`.
+  objective), `guidance_for`, `applies_to`, `see_also`, `revises` and `requires` (a paper, unit or
+  statement → the content it assumes; `peep.requires.v1` names a `part` when only part is
+  assumed). A route sat over two years gives each `includes` a `peep.stage.v1` (`year`, `label`).
 - **Coverage:** semantic scope AND pages, state, extracted node IDs and reason.
   `present`, `partial`, `absent`, `not_extracted` (left out on purpose) and
   `failed` (should have been read and was not, or did not fit) are distinct. A

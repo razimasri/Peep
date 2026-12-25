@@ -140,7 +140,8 @@ announces, and its nodes are its changes and nothing else.
 Besides includes, option and weighting, relations use these predicates: assesses (a
 paper, section or group of questions to the objective or content it examines); depth
 (a statement to the objective printed beside it); classified_under (a command word
-to its objective); guidance_for; applies_to; see_also (a cross-reference that names
+to its objective); guidance_for; applies_to; requires (a paper, unit or statement to the content it
+assumes); see_also (a cross-reference that names
 its target, such as a linking question or "see 4.2", with its own wording kept in
 the node it is printed in).
 

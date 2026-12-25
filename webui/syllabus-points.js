@@ -146,9 +146,12 @@ function proposePoint(entry, free, codes) {
     const name = token && /\d|^.$/.test(token) ? token : dashed(node?.title || label).toLowerCase().split("-").slice(0, 6).join("-");
     if (name) return free(again(join(base, name)));
   } else if (token) return codes.has(token) ? free(again(token), token) : free(again(join(base, token)));
-  // A heading without a label takes the initials of its title: "Focus points" is OA.1.FP.
-  const initials = HEADINGS.includes(kind) && plain(node?.title).match(/[A-Za-z0-9]+/g)?.slice(0, 4).map((word) => word[0].toUpperCase()).join("");
-  return free(initials ? (n) => join(base, initials + (n > 1 ? n : "")) : (n) => join(base, step(base, n)));
+  // A heading without a label takes the initials of its title: "Focus points" is
+  // OA.1.FP. A single word whose letter is taken gives more of its own: Poetry P, Prose PR.
+  const title = (HEADINGS.includes(kind) && plain(node?.title).match(/[A-Za-z0-9]+/g)) || [];
+  const initials = (n) => title.length === 1 && n <= Math.min(title[0].length, 4) ? title[0].slice(0, n).toUpperCase()
+    : title.slice(0, 4).map((word) => word[0].toUpperCase()).join("") + (n > 1 ? n : "");
+  return free((n) => join(base, title.length ? initials(n) : step(base, n)));
 }
 // Other content: what it is printed under, its category and a number
 // (A1.1.2:guidance.1); below another such row, and for an entry of a list, a
