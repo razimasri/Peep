@@ -292,8 +292,10 @@ export const components = Object.freeze({
   // Also 41 (radicals.js printedSigns): the older papers' root without an
   // overbar, a tall sign before tall brackets of its own font around a
   // fraction (√(2g/5a)), is the root of what the brackets hold; the brackets
-  // go with the sign. A page without drawn rules is read too (its fraction
-  // bars are one-pixel images).
+  // go with the sign. Around one row the brackets stay and the sign, a line
+  // of its own height, stands before them in their line (∫ √(4 + x²) dx is
+  // then one row). A page without drawn rules is read too (its fraction bars
+  // are one-pixel images).
   page_text: { version: 41, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the

@@ -380,24 +380,43 @@ function printedSigns(evidence) {
       }
     }
     if (!bar) continue;
-    const [x0, y, x1] = bar.bbox, under = all.filter((char) => char !== sign && char.c.trim() && (char.bbox[0] + char.bbox[2]) / 2 > x0 - 0.5 &&
+    const [x0, y, x1] = bar.bbox;
+    let under = all.filter((char) => char !== sign && char.c.trim() && (char.bbox[0] + char.bbox[2]) / 2 > x0 - 0.5 &&
       (char.bbox[0] + char.bbox[2]) / 2 < x1 + 0.5 && char.origin[1] > y + 0.3 * char.size && char.origin[1] < y + 3.5 * em);
+    // (Brackets end where no rule does: the rows between them stand within
+    // an em and a half of each other, the next line of text further down.)
+    if (fence) {
+      const rows = under.filter((char) => char.size >= 0.8 * em).map((char) => char.origin[1]).sort((p, q) => p - q),
+        gap = rows.findIndex((row, k) => k && row - rows[k - 1] > 1.5 * em);
+      if (gap > 0) under = under.filter((char) => char.origin[1] < rows[gap] - 0.5 * em);
+    }
     if (!under.length) continue;
     // (A mapped sign over a single row is read below, on that row, and one
     // over a case fraction by the display rules.)
     const full = under.filter((char) => char.size >= 0.9 * em);
-    if (sign.c === "√" && full.every((char) => Math.abs(char.origin[1] - full[0].origin[1]) <= 0.25 * em)) continue;
+    if (!fence && sign.c === "√" && full.every((char) => Math.abs(char.origin[1] - full[0].origin[1]) <= 0.25 * em)) continue;
     const foot = [(sign.bbox[0] + sign.bbox[2]) / 2, Math.max(...under.map((char) => char.origin[1] + 0.25 * char.size))], top = [x0, y], end = [x1, y];
     // (A fraction bar under it may be an image one pixel tall.)
     const masks = (evidence.images ?? []).map((image) => ({ bbox: image.visibleBox ?? image.bbox })).filter(({ bbox }) => bbox && bbox[3] - bbox[1] <= 1.2);
     const found = radicandOf(raw, foot, top, end, [...evidence.paths, ...masks]);
     if (!found) continue;
     if (fence) {
-      // (Only a radicand on two rows, a fraction: a single row keeps its
-      // brackets and its sign as printed.) The sign and its brackets leave
-      // their lines, which must be their spans' characters one for one.
+      // Brackets around one row (∫ √(4 + x²) dx) stay, in their row's line:
+      // the sign, alone on a line of its own height, stands before them.
+      if (found[0] !== null) {
+        const row = raw[found[0]];
+        if (ink.length !== 1 || row.indexOf(fence[0]) < 0 || row.indexOf(fence[1]) < row.indexOf(fence[0])) continue;
+        delete raw[id];
+        delete evidence.pageText.lines[id];
+        // (Everything the line holds between them: a sign whose font box
+        // is taller than the row's, a script.)
+        placeSign(evidence, found[0], row.slice(row.indexOf(fence[0]), row.indexOf(fence[1]) + 1), sign.bbox[0], [fence[0].bbox[0], y], foot, [fence[1].bbox[2], y]);
+        continue;
+      }
+      // Around a fraction the sign and its brackets leave their lines,
+      // which must be their spans' characters one for one.
       const gone = [sign, ...fence], holders = Object.keys(raw).filter((key) => raw[key].some((char) => gone.includes(char)));
-      if (found[0] !== null || holders.some((key) => {
+      if (holders.some((key) => {
         const line = evidence.pageText.lines[key];
         return !line || line.spans.reduce((sum, span) => sum + Array.from(span.text).length, 0) !== raw[key].length ||
           line.spans.some((span) => span.decoded_text != null && Array.from(span.decoded_text).length !== Array.from(span.text).length);

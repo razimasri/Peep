@@ -11363,7 +11363,13 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
 - **Now:** `$\sqrt{\frac{2g}{5a}}.$`; "is `$2\pi\sqrt{\frac{d}{g}}$`.";
   `$\pi\sqrt{\frac{a}{2g}}$`; `$I=\int_{\frac{1}{4}}^{\frac{3}{4}}\sqrt{\frac{x}{1-x}}\,dx$`;
   `$\frac{1}{3}$ × area of base × perpendicular height.`
+  Around one row the brackets stay under the sign, which joins their line:
+  `$\int_{0}^{12}\sqrt{(4+x^{2})}\,dx$,` (9709 s14 Paper 22 Q3(b), PDF p2, which
+  was four lines: "12", "∫", "√(4 + x²)dx,", "0"); `$\frac{dx}{dt}=t\sqrt{(t^{2}+4)}$`
+  (9231 s10 Paper 11); `$W\sqrt{(65)}$` (9231 w16 Paper 21).
 - **Open:** in 9231 s11 Paper 23 Q10 the second root, after "(√3 + ⅔π)", is
   read (√, then d/g) but as lines of their own before their sentence, not
-  joined to it; a root before tall brackets around one row stays as printed.
-  Only 9231 w18 Paper 21 and 9231 w11 Paper 12 were rendered.
+  joined to it. What the brackets hold ends at the first gap of more than 1.5
+  em between rows: a taller radicand (a fraction over a fraction) is not
+  tried. Only 9231 w18 Paper 21, 9231 w11 Paper 12 and 9709 s14 Paper 22 were
+  compared with the print.
