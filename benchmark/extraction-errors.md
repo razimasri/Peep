@@ -11307,3 +11307,35 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
   numerator and denominator digits (the ½ of the 9702 formula pages) and the
   pi-font signs of 0606 w09 Paper 2, whose font program gives no outline, are
   still unread; 0580 w13 Paper 43 keeps "Y" for ⩽ for the same reason.
+
+### Older papers: tall brackets and braces printed in pieces left as private-use characters (glyphs 36, page_text 41, written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11m`).
+- **Component:** glyphs (glyph-identity.js glyphNameText), page_text
+  (page-text.js stackedBrackets), written_layout (written-display.js cases).
+- **Examples:** 9231 s05 Paper 2 Q10, PDF p4 (f(x) and F(x) by cases, one piece
+  per line, the brace as U+F8F1 to U+F8F4); 9231 w07 Paper 1 Q8, PDF p4 (column
+  vectors b₁ to b₄, their entries one per line beside "⎛⎜⎜⎝"); 9231 s04 Paper 1
+  Q11, PDF p4 (a 4 by 4 matrix); 0580 s06 Paper 2 Q21, PDF p11 (|a – b| without
+  its bars).
+- **Cause:** the older in-house extension font (MathExtn) and Word's subsets
+  print a tall bracket as Adobe's pieces, whose codes are private use; only
+  SymbolMT's were mapped. Pieces that were read stayed pieces unless an outline
+  had named them. In cases(), the brace took the rightmost "f(x) =" on the page
+  whatever its height, and the "[3]" after the last row refused the rows.
+- **Rule:** the pieces are read by their glyph names; pieces so read, or
+  printed by the extension font, stack as outline-read pieces do; a lone
+  extension piece of a round bracket is "|"; the brace takes the relation level
+  with it; a marks bracket is not part of a row.
+- **Now:** `$f(x)=\begin{cases}1+x & -1\le x\le 0, \\ 1-x & 0<x\le 1, \\ 0 & \text{otherwise}.\end{cases}$`
+  and `$F(x)=\begin{cases}0 & x<-1, \\ \frac{1}{2}(1+x)^{2} & -1\le x\le 0, \\ 1-\frac{1}{2}(1-x)^{2} & 0<x\le 1, \\ 1 & x>1.\end{cases}$`
+  (rendered and compared); `$\mathbf{b}_{1}=\begin{pmatrix}1 \\ 0 \\ 0 \\ 0\end{pmatrix}$`;
+  "Write down the value of |a – b|."
+- **Open:** the function by cases of 9231 s05 Paper 2 Q8 (an exponent that is
+  a fraction, e^(−x/θ)) stays in pieces; brackets around a column of letters
+  (T : (x y z t) ↦ A(x y z t), 9231 s04 Paper 1) and B = (2 7) as a column in
+  0580 w10 Paper 43 Q4 are a "(" and a ")" beside loose entries; in the
+  multiple-choice paper 9702 s17 Paper 12 Q16 the brackets of m(g − v²/2h),
+  lost before, are read but the row is in three pieces. Not from this change
+  and still wrong: the row vector C = (1 2) of 0580 w10 Paper 43 Q4 reads
+  `$C=(12)$`.

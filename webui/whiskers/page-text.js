@@ -540,15 +540,17 @@ function rebuild(members, order, union, moved = new Set()) {
 // runs hold nothing else, is one bracket glyph, as an editor's single tall
 // glyph is: the stack's box, its baseline a quarter em below the middle.
 // Only pieces read from reviewed outlines (an editor's font printing them as
-// letters) are joined; Symbol-font pieces, a known encoding, stay pieces,
-// which the multiple-choice layout assembles itself (mcq-math.js).
+// letters), from their glyph names or in the in-house maths extension font
+// are joined; Symbol-font pieces, a known encoding, stay pieces, which the
+// multiple-choice layout assembles itself (mcq-math.js).
 const bracketPieces = [
   ["⎛", "⎜", "⎝", "("], ["⎞", "⎟", "⎠", ")"], ["⎡", "⎢", "⎣", "["], ["⎤", "⎥", "⎦", "]"],
   ["⎧", "⎪", "⎩", "{", "⎨"], ["⎫", "⎪", "⎭", "}", "⎬"], ["⌠", "⎮", "⌡", "∫"],
 ];
 export function stackedBrackets(lines, raw) {
   const shown = (char) => char.decoded ?? char.c,
-    piece = (char) => char.decoded_by === "glyph-outline" && /^[\u239b-\u23ae\u2320\u2321]$/u.test(shown(char)),
+    piece = (char) => (["glyph-outline", "glyph-name"].includes(char.decoded_by) || /^(?:New)?MathExtn$/.test(char.font ?? "")) &&
+      /^[\u239b-\u23ae\u2320\u2321]$/u.test(shown(char)),
     holder = new Map();
   for (const line of lines) {
     const chars = raw.get(line) ?? [];
@@ -573,9 +575,10 @@ export function stackedBrackets(lines, raw) {
       while (shown(stack.at(-1)) !== bottom) {
         const last = stack.at(-1);
         const next = [...holder.keys()]
-          .filter((char) => !taken.has(char) && Math.abs(char.bbox[0] - last.bbox[0]) < 0.5 &&
-            Math.abs(char.size - last.size) < 0.01 && char.origin[1] > last.origin[1] && char.bbox[1] <= last.bbox[3] + 0.3 * last.size)
-          .sort((a, b) => a.origin[1] - b.origin[1])[0];
+          .filter((char) => !taken.has(char) && !stack.includes(char) && Math.abs(char.bbox[0] - last.bbox[0]) < 0.5 &&
+            Math.abs(char.size - last.size) < 0.01 && char.origin[1] >= last.origin[1] && char.bbox[1] <= last.bbox[3] + 0.3 * last.size)
+          // (The last extension may be printed over the bottom piece.)
+          .sort((a, b) => a.origin[1] - b.origin[1] || (shown(a) === bottom) - (shown(b) === bottom))[0];
         if (!next || ![extension, bottom, middle].includes(shown(next))) break;
         stack.push(next);
       }
@@ -591,6 +594,18 @@ export function stackedBrackets(lines, raw) {
     const partial = new Set([...holder].filter(([char]) => !used.has(char)).map(([, { run }]) => run));
     const kept = stacks.filter(({ stack }) => !stack.some((char) => partial.has(holder.get(char).run)));
     if (kept.length !== stacks.length) [stacks, changed] = [kept, true];
+  }
+  // A round bracket's extension piece with no other piece over or under it
+  // is a plain upright bar: the modulus signs of |a – b| are set with it.
+  {
+    const used = new Set(stacks.flatMap(({ stack }) => stack)), all = [...holder.keys()];
+    for (const run of new Set([...holder.values()].map(({ run }) => run))) {
+      const ink = run.own.filter((char) => char.c.trim());
+      if (!ink.every((char) => /^[⎜⎟]$/.test(shown(char)) && char.decoded_by === "glyph-name" && !used.has(char) &&
+          !all.some((other) => other !== char && Math.abs(other.bbox[0] - char.bbox[0]) < 0.5 && Math.abs(other.origin[1] - char.origin[1]) < 3 * char.size))) continue;
+      for (const char of ink) char.decoded = "|";
+      run.span.decoded_text = run.own.map(shown).join("");
+    }
   }
   if (!stacks.length) return lines;
   const out = new Set(stacks.flatMap(({ stack }) => stack.map((char) => holder.get(char).run)));

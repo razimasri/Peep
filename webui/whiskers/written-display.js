@@ -1712,9 +1712,12 @@ function cases(pieces, bars, taken) {
     // The relation it is set after, on whose baseline the cases stand.
     // (It may be set in the brace's own line: "= {".)
     const marked = new Set(brace.marks), local = pieces.flatMap((p) => brace.holders.includes(p) ? splitMarks(p, (g) => marked.has(g) ? 1 : 0) : [p]);
+    // (Of two on the page, the one level with the brace: a second "f(x) ="
+    // set at the same x further up is another function's.)
+    const off = (p) => Math.max(0, brace.bbox[1] - p.base.origin[1], p.base.origin[1] - brace.bbox[3]) > p.base.size ? 1 : 0;
     const host = local.filter((p) => !p.latex && p.glyphs && !p.glyphs.some((g) => marked.has(g)) && /[=⩽⩾≤≥<>≠≈≡]\s*$/.test(p.text) &&
       brace.bbox[0] - p.box[2] > -0.2 * p.base.size && brace.bbox[0] - p.box[2] < 1.5 * p.base.size)
-      .sort((a, b) => b.box[2] - a.box[2])[0];
+      .sort((a, b) => off(a) - off(b) || b.box[2] - a.box[2])[0];
     if (!host) continue;
     const em = host.base.size, y = host.base.origin[1], left = brace.bbox[2] - 0.2 * em;
     if (pieces.some((p) => !p.latex && ink(p).some((g) => g.c === "}" && g.bbox[0] > left && Math.abs(g.origin[1] - brace.origin[1]) < 0.3 * em))) continue;
@@ -1774,7 +1777,8 @@ function cases(pieces, bars, taken) {
     // Each row: its expression, a gap of 1.5 em or more, its condition; what
     // follows a second such gap (a mark) is not the row's.
     const split = rows.map((r) => {
-      const items = r.items.sort(byX), cuts = [];
+      // (The marks printed at the end of the last row, "[3]", are no part of it.)
+      const items = r.items.filter((p) => p.latex || !/^\[\d+\]$/.test((p.text ?? "").trim())).sort(byX), cuts = [];
       for (let i = 1; i < items.length; i++) if (items[i].box[0] - boxOf(items.slice(0, i))[2] >= 1.5 * em) cuts.push(i);
       return cuts.length ? { expr: items.slice(0, cuts[0]), cond: items.slice(cuts[0], cuts[1] ?? items.length), rest: items.slice(cuts[1] ?? items.length) } : null;
     });

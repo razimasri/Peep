@@ -498,9 +498,17 @@ export const shippedReading = (key) =>
 // Unicode for a glyph name: uniXXXX, uXXXX[XX] or an ITC Zapf Dingbats name.
 // Zapf names (a1...a191) are trusted only in fonts flagged symbolic, because
 // some producers name ordinary glyphs "a" plus their character code.
+const pieceNames = {
+  parenlefttp: "⎛", parenleftex: "⎜", parenleftbt: "⎝", parenrighttp: "⎞", parenrightex: "⎟", parenrightbt: "⎠",
+  bracketlefttp: "⎡", bracketleftex: "⎢", bracketleftbt: "⎣", bracketrighttp: "⎤", bracketrightex: "⎥", bracketrightbt: "⎦",
+  bracelefttp: "⎧", braceleftmid: "⎨", braceleftbt: "⎩", bracerighttp: "⎫", bracerightmid: "⎬", bracerightbt: "⎭", braceex: "⎪",
+};
 export function glyphNameText(name, symbolic) {
   if (!name) return null;
   const base = name.split(".")[0];
+  // Adobe's names of the pieces of a tall bracket (Symbol's, kept by the
+  // older maths fonts and by Word's subsets, whose codes are private use).
+  if (Object.hasOwn(pieceNames, base)) return pieceNames[base];
   let match = /^uni([0-9A-F]{4})$/.exec(base) ?? /^u([0-9A-F]{4,6})$/.exec(base);
   const code = match
     ? Number.parseInt(match[1], 16)

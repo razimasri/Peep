@@ -140,6 +140,9 @@ export const components = Object.freeze({
   // one ↦; a widthless stroke through "=" makes it ≠; a blank glyph mapped to
   // a sign in such a subset is a space ("⩽=3"); a blank glyph without text
   // under a tenth of an em (a typesetter's thin space) is no character.
+  // Also 36 (glyph-identity.js glyphNameText): Adobe's names of the pieces of
+  // a tall bracket ("parenlefttp", "braceleftmid") read as those pieces in any
+  // font; they carried private-use codes.
   glyphs: { version: 36, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
@@ -281,7 +284,12 @@ export const components = Object.freeze({
   // page_text 40 (underlines.js): the foot of a tall bracket beside a fraction,
   // set on the denominator's baseline, does not make the fraction's bar an
   // underline of its numerator (½(3π/16) lost both bars).
-  page_text: { version: 40, dependencies: ["glyphs"] },
+  // page_text 41 (page-text.js stackedBrackets): pieces read by their glyph
+  // names, or printed by the in-house maths extension font, stack into one
+  // bracket as pieces read by outline do; the last extension piece may be
+  // printed over the bottom piece; a round bracket's extension piece with no
+  // other piece over or under it is an upright bar (|a – b|).
+  page_text: { version: 41, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -874,7 +882,10 @@ export const components = Object.freeze({
   // prime and the older copyright notices are no text of a question; EITHER and
   // OR, each alone on its line in a question of two alternatives, are its
   // divisions, each with its own stem, parts and marks.
-  written_layout: { version: 93, dependencies: ["page_text", "classification"] },
+  // written_layout 94 (written-display.js cases): of two "f(x) =" at one x on a
+  // page, a brace takes the one level with it; the marks printed after the
+  // last row ("[3]") are not part of that row.
+  written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
