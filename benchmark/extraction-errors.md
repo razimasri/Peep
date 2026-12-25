@@ -11009,3 +11009,115 @@ Only explicit human review approves a snapshot.
   figure only across an arrow. **Checked:** 50 written papers of 2022 to 2026
   (0971, 0973, 0654, 0653, 9701) unchanged; the 50 multiple-choice papers above
   unchanged; of 157 diagrams in 47 papers, only this one.
+
+### Integrals, sums, tall fractions, roots without a bar and a matrix of roots left in pieces (written_layout 92)
+
+- **Status:** fixed, awaiting review (branch `night-r10a`). The owner
+  confirmed each formula against its page.
+- **Component:** written_layout (written-display.js).
+- **Examples:** 0606 s20 Paper 22 Q7, PDF p7 (two integrals); 9231 s20 Papers
+  21 and 22 Q6, PDF p10; 9709 s19 Papers 22 and 23 Q4, PDF p5; 9709 s25 Paper
+  21 Q7, PDF p13; 9709 w25 Paper 35 Q7, PDF p8; 9231 s21 Paper 11 Q2, PDF p5
+  (two sums); 9709 s19 Paper 11 Q11, PDF p20 (twice); 9702 s23 Paper 22 Q1,
+  PDF p3; 0580 s22 Paper 11 Q22, PDF p10; 0625 m20 Paper 52 Q3, PDF p9; 0580
+  w21 Paper 21 Q22, PDF p12; 9231 s23 Paper 23 Q7, PDF p12; 9231 w22 Paper 11
+  Q5, PDF p8; 0606 s21 Paper 23 Q3, PDF p4.
+- **Cause:** one gate each. An integral sign took its row from loose text
+  beside it, never from a built fraction; "dx." drawn as "d", ".", "x" was
+  read in that order; the "=" of a sum's r = 1 shared a line with the bracket
+  of its term, and an answer line's dots, centred under the sum, were taken
+  for a limit; the n of an exponent −½n on a tall bracket stood too high and
+  too far from it; a root sign without a bar had no radicand but digits; a
+  root over a row was read only when its sign was alone on its line and the
+  row had no scripts; a bar 0.9 em longer than its parts was no fraction's; a
+  denominator x^{8/3} stood 1.43 em under its bar (1.4 allowed), and the 3 of
+  its exponent stood too near the baseline to count as raised; the printed "/"
+  between 1/I and 1/A shared a line with the I; square brackets around an
+  equation in words stopped its row; the tall ")" closing d/dx(…) opened the
+  line ", or otherwise"; a matrix of ½√2 took its size from the digits of ½.
+- **Rule:** see the versions.js comment for written_layout 92. A root sign
+  without a bar covers the brackets set against it and nothing more. A line
+  of words keeps the order its glyphs are drawn in.
+- **Now:** "$\int_{0}^{4}\frac{10}{5x+2}\,dx$,"; "$I_{n}=\int_{0}^{\frac{1}{2}}(1-x^{2})^{-\frac{1}{2}n}\,dx$";
+  "$\int_{2}^{8}\sqrt{(\ln (1+x))}\,dx$"; "$\int_{-\frac{1}{3}\pi}^{\frac{1}{3}\pi}\sqrt{\sin ^{2}t+4\cos ^{2}(\frac{1}{2}t)\cos t}\,dt$";
+  "$\sum_{r=1}^{n}\frac{1-r-r^{2}}{(r^{2}+2r+2)(r^{2}+1)}$"; "$y=\frac{3}{\sqrt{(1+4x)}}$";
+  "[Population density = $\frac{\text{population}}{\text{area}\,(\pu{km2})}$]"; "$\frac{1}{I}/\frac{1}{A}$";
+  "$\frac{x^{\frac{2}{3}}}{x^{\frac{8}{3}}}$"; "$\frac{d}{dx}(x(1+x^{2})^{\frac{1}{2}n})$";
+  "$\mathbf{M}=\begin{pmatrix}\frac{1}{2}\sqrt{2} & -\frac{1}{2}\sqrt{2} \\ \frac{1}{2}\sqrt{2} & \frac{1}{2}\sqrt{2}\end{pmatrix}\begin{pmatrix}1 & k \\ 0 & 1\end{pmatrix}$".
+- **Checked:** each of the 17 formulas against its rendered crop and the
+  owner's key; every changed line of the runs with suffix `2` (r10a-int2,
+  -held2, -ms2, -dev2) against main 848618b.
+  - Corpus (77): no paper changes. Golden: 627/627.
+  - Held-out (48): none changes. The three French IB papers fail as before.
+  - The blind sample of round 10 (80), which holds the cases: 13 change, all
+    of them case papers.
+  - Dev (400): three change, for the better (9231 s20 Paper 22, 9709 s19
+    Paper 22 and 0606 s21 Paper 23, the examples above). No table changes.
+  - Mark schemes: 89 read, one changed for the worse (9702 w22 Paper 43
+    3(b)(ii), "x₀" under a root without a bar written "x0") and is mended; a
+    root without a bar is not read over a script that hardly leaves the
+    baseline. After that last change only the case papers, 9709 s19 Paper 22
+    and this scheme were run again.
+- **Open:** 0606 s21 Paper 23 Q3(a) keeps "Write" as a line of its own: it
+  stands just over 0.8 em from the formula, the most a row is reached across.
+
+### Inline formulas whose small parts came loose (page_text 39, written_layout 92, written_notation 75, mcq_notation 46)
+
+- **Status:** fixed, awaiting review (branch `night-r10b`).
+- **Component:** page_text (page-text.js partedScripts, radicals.js
+  otherIndex); written_layout (written-display.js algebraAt, withScripts, the
+  exponent rule); written_notation (written-math.js caseFractions,
+  looseFragments, scriptLevels; inline-math.js joinNuclides, expressionSpans).
+- **Examples:** a fraction as a power: 0580 s22 Paper 12 Q13, Q16; 0580 s25
+  Paper 42 Q21(b); 9709 s23 Paper 43 Q5; 9709 s19 Paper 23 Q6(ii); 9231 s25
+  Paper 23 Q1, whose x was lost ("1/+2"). A power loose or on the wrong
+  letter: 0580 w21 Paper 21 Q22(c); 0580 s20 Paper 22 Q16; 0607 s24 Paper 23
+  Q7; 0607 m25 Paper 42 Q5 (7⁰ then ".3"). A root's index lost: 0580 s20 Paper
+  22 Q26 (⁶√x read √x). ⅓**a** − **b**: 0607 m25 Paper 42 Q4(a). Subscripts of
+  a line's name: 9709 w25 Paper 35 Q9. Axis labels: 9709 s21 Paper 11 Q4.
+- **Cause:** MuPDF gives two scripts of a row as one line ("4 3" over
+  a²b⁴c³), or leaves the first letter of a raised denominator on the
+  sentence's line; the case-fraction reader took only a letter as the base,
+  and refused a numerator that had gone to the part before; the bar of ½e was
+  not looked at, so ½ before e was an electron's two numbers; a decimal point
+  is no script digit; only the indices 3 and 4 have a sign of their own; an
+  axis label had to be digits alone; a subscript right over another line's
+  subscript was that line's ink.
+- **Rule:** see the versions.js comments for the four revisions. An index
+  stands before its sign as a raised character of its own, marked
+  `rootIndex`; where ink touches the sign it would read as that ink's power,
+  and the index stays loose.
+- **Now:** "$6789^{\frac{1}{3}}$"; "$(64u^{36})^{\frac{5}{6}}$";
+  "$a=kt^{\frac{1}{2}}$"; "$t_{n+1}= \frac{1}{2}\mathrm{e}^{\frac{1}{2}t_{n}}$";
+  "$\mathrm{e}^{(\frac{1}{x+2})}$"; "$3^{3x}\times (\frac{1}{9})^{4-3x}=3$";
+  "$(3\times 10^{-3})^{3}$"; "$V=a^{2}b^{4}c^{3}$"; "$\sqrt{25-7^{0.3}\times 1.5}$";
+  "$\sqrt[3]{y^{2}}=\sqrt[6]{x}$ and $y=\sqrt[n]{x}$"; "$\frac{1}{3}a-b$";
+  "$l_{1}$: r = …"; "$-\frac{1}{4}\pi$".
+- **Mended before merging:** in mark schemes the split also took the row's own
+  "+ −" for scripts beside an enlarged bracket ("(cot²θ + 1)⁻5", 0606 w24
+  Paper 11 12(a), PDF p8; 5**A**³ as amperes, 9231 w22 Paper 21 6(b), PDF
+  p10). Against a bracket a full-size letter or digit of the row is now asked
+  for. A prime alone as a script is written ' (9709 w22 Paper 13, f′(x)).
+- **Open:** the vectors of 0607 m25 Paper 42 Q4 are not bold: their merged
+  font names no weight. An index over a root that covers a fraction, other
+  than 3 or 4, stays loose.
+
+### Round of 2026-12-25 (branch `night-r10b`): runs for the entry above
+
+- **Checked:** the changed lines against main 848618b, the doubtful ones
+  against their rendered page. The last two edits only refuse more than the
+  code the large sets ran on, so after them the corpus, the case papers and
+  the papers that had changed were run again, not the whole of the sets.
+  - Corpus (77): seven papers change: 125^{⅔} (0580 s25 Paper 22), 3^{0.5}
+    (0606 s18 Paper 11), labels ½π, −³⁄₂π, ⅔π, ⁵⁄₂a (9709 s14 Paper 11, w19
+    Paper 33, w22 Paper 12; 9231 s19 Paper 21), and a loose "3 2" in two lines
+    (Chemistry HL Paper 1 M11 TZ2 Q31, in pieces before too). Golden: 627/627.
+  - Held-out (48): one changes, a cube root.
+  - The blind sample of round 10 (80): 13 change, 11 of them the cases.
+  - Dev (400): 31 change, none for the worse; 0606 w21 Paper 11 Q4 read
+    "3 = p^a q^b r^c" for a fraction with a cube root and (pq)⁻³.
+  - Mark schemes (53 of mathematics): the formulas of one change (P(X ≤ 4),
+    9231 w25 Paper 42); in the plain text of others a bracket now opens before
+    what it holds ("4(10 + 2√5)" for "4 10( + 2√5)").
+- **Still open:** 0607 w24 Paper 21 Q2 and 0580 s19 Paper 43 Q4 have the right
+  powers but no single formula; 9231 s25 Paper 14 Q2, dⁿ/dxⁿ, stays in pieces.

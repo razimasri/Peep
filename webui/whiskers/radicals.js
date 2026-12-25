@@ -117,6 +117,25 @@ function rootIndex(evidence, key, size, left, top, level) {
   return index[1].find((char) => char.c.trim()).c === "3" ? "∛" : "∜";
 }
 
+// An index with no sign of its own (the 6 of ⁶√x, the n of ⁿ√x), alone on
+// its line in the crook of the sign: the raised character, or null when a
+// character set tight before the sign would take it for its power.
+function otherIndex(evidence, key, size, left, top, main) {
+  const { raw, lines } = evidence.pageText;
+  const found = Object.entries(raw).find(([id, list]) => {
+    const ink = id !== String(key) && list.filter((char) => char.c.trim()), mark = ink && ink.length === 1 ? ink[0] : null, rise = mark && main.origin[1] - mark.origin[1];
+    return mark && /^[5-9n]$/.test(mark.c) && mark.bbox && mark.size < size * 0.85 && rise >= size * 0.2 && rise <= size * 0.8 &&
+      (mark.bbox[0] + mark.bbox[2]) / 2 >= left - size * 0.2 && (mark.bbox[0] + mark.bbox[2]) / 2 <= top[0] + size * 0.1;
+  });
+  if (!found) return null;
+  const mark = found[1].find((char) => char.c.trim());
+  if (Object.entries(raw).some(([id, list]) => id !== found[0] && list.some((char) => char.c.trim() && Math.abs(char.origin[1] - main.origin[1]) <= size * 0.5 &&
+      char.bbox[0] < left && left - char.bbox[2] < size * 0.15))) return null;
+  delete raw[found[0]];
+  delete lines[found[0]];
+  return { c: "⁵⁶⁷⁸⁹ⁿ"["56789n".indexOf(mark.c)], origin: [left - 0.02, main.origin[1]], bbox: [left - 0.02, top[1], left - 0.01, main.origin[1]], font: "drawn outline", size, rootIndex: true };
+}
+
 // The same index in the sign's own line (the 3 of "−0.2 + ∛0.729"): a span of
 // its own, its middle inside the sign (an exponent before a root ends where
 // the sign begins). The span and its glyphs leave the line.
@@ -160,6 +179,10 @@ function placeSign(evidence, key, radicand, left, top, foot, end) {
   sign.c = rootIndex(evidence, key, size, left, top, (digit) => main.origin[1] - digit.origin[1] >= size * 0.2 && main.origin[1] - digit.origin[1] <= size * 0.8) ?? sign.c;
   for (const char of radicand) char.radical = true;
   chars.splice(chars.indexOf(radicand[0]), 0, sign);
+  // Any other index has no sign with it in one character: it stands before
+  // the sign as a raised character of its own, marked `rootIndex` (⁶√x, ⁿ√x).
+  const index = sign.c === "√" ? otherIndex(evidence, key, size, left, top, main) : null;
+  if (index) chars.splice(chars.indexOf(sign), 0, index);
   const line = evidence.pageText.lines[key];
   if (line) {
     // The sign goes before the span holding the radicand's first glyph, which
@@ -185,6 +208,7 @@ function placeSign(evidence, key, radicand, left, top, foot, end) {
       });
       line.spans.splice(at, 1, piece(0, cut), drawn, piece(cut, own.length));
     } else line.spans.splice(at, 0, drawn);
+    if (index) line.spans.splice(line.spans.indexOf(drawn), 0, { ...drawn, text: index.c, origin: index.origin, bbox: index.bbox });
     line.text = line.spans.map((span) => span.text).join("").trim();
     line.bbox = [Math.min(line.bbox[0], left), Math.min(line.bbox[1], top[1]), line.bbox[2], line.bbox[3]];
     joinExpression(evidence, key, radicand);

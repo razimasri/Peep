@@ -24,6 +24,7 @@ import {
   mixedNumbers,
   inlineRowOrder,
   imageRules,
+  rules,
   meanBars,
   vectorArrows,
 } from "./written-math.js";
@@ -313,7 +314,7 @@ async function reconstruct(
         for (const id of textBarPaths(paths, data.raw)) excluded.add(id);
         splitArithmetic(number, lines, parts, data.raw);
         applyWrittenScripts(number, lines, data.raw, parts);
-        joinNuclides(number, data.raw, parts);
+        joinNuclides(number, data.raw, parts, [...rules(paths), ...imageRules(page.evidence.images, 2)].map((rule) => rule.ink));
         joinNuclideEquations(number, data.raw, parts);
         excludedPaints[number] = [...excluded];
         const windows = new Map(
