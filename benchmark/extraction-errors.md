@@ -11683,3 +11683,29 @@ crops rendered (9709 s11 Paper 71 Q1, 9701 w18 Paper 33 Q2(c)), the rest not.
   Paper 1 6(i)). A notes box under the last question joins it (0606 w07
   Paper 1). Older schemes with a modern heading stay with the grid reader,
   some badly (0580 w15 Paper 42: two entries).
+
+### Round of 2026-12-25 (branch `night-r11-all`): runs of everything joined
+
+`night-r11` (c, d, e, h) with i, k, l, m, n, o and p merged. Two conflicts by
+hand: a glyph that draws nothing (l's rule and m's rule both kept, m's first);
+`readScheme` tries the modern grid, then the ruled tables (`scheme-ruled.js`),
+then the outlines (`scheme-outline.js`), then the legacy fallback.
+
+- **The 77, held-out 48, older 90:** every line stands in the output of
+  `night-r11`, of m or of n, but for six lines where m's sign and n's join meet
+  in one line. Failures as before (three French IB papers; 0580 w07 P1, w08
+  P01). Golden 616 of 627: the eleven lines of n's entry, each now inside its
+  whole sentence or with its bullet; to be confirmed again before a merge.
+- **391 modern schemes:** identical to `night-r11`.
+- **Older schemes:** l's 60 samples: 40 outlines as before, and 9701 w14 P42
+  (unread before) goes to the ruled reader with 49 entries, not looked at; 12
+  entries differ from l alone: ⩽ where "Y" stood (0625 s14 P32 6(a), from m)
+  and plain statements typeset by e's band rule, which also parts "v = 0 + at"
+  into `v=0+` and "at" (9702 s16 P22 1(b)(i)) and sets a unit as letters
+  (`(9.8\pm 0.4)ms^{-2}`, 9702 w09 P22 1(c)(ii)): the open fault of the entry
+  "runs of the joined engine". k's 80 samples: 48 ruled as before, 13 modern,
+  9 of those k left to the fallback are taken as outlines (not looked at), 4
+  are refused by the cover check of the command line, as in k's baseline.
+- **Not run:** dev 400, the IB scheme samples of o and p on the joined engine
+  (their code is untouched by the others, but `glyphs`, `page_text` and
+  `scheme_notation` beneath them changed), a browser.
