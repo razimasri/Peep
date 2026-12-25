@@ -11087,6 +11087,11 @@ Only explicit human review approves a snapshot.
   "$(3\times 10^{-3})^{3}$"; "$V=a^{2}b^{4}c^{3}$"; "$\sqrt{25-7^{0.3}\times 1.5}$";
   "$\sqrt[3]{y^{2}}=\sqrt[6]{x}$ and $y=\sqrt[n]{x}$"; "$\frac{1}{3}a-b$";
   "$l_{1}$: r = …"; "$-\frac{1}{4}\pi$".
+- **Mended before merging:** in mark schemes the split also took the row's own
+  "+ −" for scripts beside an enlarged bracket ("(cot²θ + 1)⁻5", 0606 w24
+  Paper 11 12(a), PDF p8; 5**A**³ as amperes, 9231 w22 Paper 21 6(b), PDF
+  p10). Against a bracket a full-size letter or digit of the row is now asked
+  for. A prime alone as a script is written ' (9709 w22 Paper 13, f′(x)).
 - **Open:** the vectors of 0607 m25 Paper 42 Q4 are not bold: their merged
   font names no weight. An index over a root that covers a fraction, other
   than 3 or 4, stays loose.

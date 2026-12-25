@@ -1054,8 +1054,12 @@ export function partedScripts(lines, raw) {
       out.push(line);
       continue;
     }
+    // (Against an enlarged bracket the row's own "+ −" is small too: there a
+    // letter or digit of the row must be full-size beside it.)
+    const beside = (h, left, right) => !/^[()[\]{}|]$/.test(h.decoded ?? h.char.c) || infos.some((other, k) => other && k !== n && other.ink.some((g) =>
+      info.full < 0.85 * g.size && /[\p{L}\d]/u.test(g.decoded ?? g.char.c) && Math.abs(g.y - h.y) <= 0.6 * h.size && g.x1 > left.x0 - 3 * h.size && g.x0 < right.x1 + 3 * h.size));
     const between = (left, right) => infos.some((other, k) => other && k !== n && other.baseline !== info.baseline && other.ink.some((h) =>
-      info.full < 0.85 * h.size && (h.x0 + h.x1) / 2 > left.x1 && (h.x0 + h.x1) / 2 < right.x0 &&
+      info.full < 0.85 * h.size && beside(h, left, right) && (h.x0 + h.x1) / 2 > left.x1 && (h.x0 + h.x1) / 2 < right.x0 &&
       Math.min(h.x1, right.x0) - Math.max(h.x0, left.x1) > 0.7 * width(h) &&
       // (Lowered no further than a subscript: the next line's power, close
       // under this row's letters, is none of its scripts.)

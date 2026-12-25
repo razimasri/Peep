@@ -390,7 +390,9 @@ function expression(glyphs, base) {
   if (root?.sign === previous) return null;
   // Other Greek letters (θ, now read from MathMagic) become commands here.
   // (A degree sign set as a script of its own is the one script.)
-  return text ? { text, latex: greekLatex(latex + shut() + (root ? "}".repeat(outer.length + 1) : "")).replace(/\^\{\^\{\\circ\}\}/g, "^{\\circ}") } : null;
+  return text ? { text, latex: greekLatex(latex + shut() + (root ? "}".repeat(outer.length + 1) : "")).replace(/\^\{\^\{\\circ\}\}/g, "^{\\circ}")
+    // (So is a prime: e′, not a prime on a script.)
+    .replace(/\^\{('+)\}/g, "$1") } : null;
 }
 
 // Both sides must be centred on the same thin rule, and the wider must
