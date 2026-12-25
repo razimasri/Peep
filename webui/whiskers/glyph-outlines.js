@@ -182,6 +182,11 @@ export default Object.freeze({
   "95767bbef8770834943cd7ef5513d07f512d50dcf0d77c08ff00249fcb822e1a": "\u21a6", // ↦ MMArrow "7": Cambridge 0606 s19 Paper 13 Q8, PDF p10; awaiting the owner's confirmation
   "8641bb0f4747d2edcad80e93bb104e704a99ad9426ab684dee2f2ae2b34fe252": "\u2208", // ∈ MMBinary "d": Cambridge 0606 s19 Paper 13 Q8, PDF p10 (x ∈ ℝ); awaiting the owner's confirmation
   "28009f89afed216235bfe3ba2d10d99b210be538431a4e101657fd7af6a2e01b": "\u2130", // ℰ (universal set) MathematicalPi-Two, no text: Cambridge 0580 m23 Paper 22 Q3, PDF p2; awaiting the owner's confirmation
+  // Word's converted TrueType subset of an equation ("TT2B54Co00", WinAnsi, no
+  // ToUnicode) whose code "R" draws the equals sign. PDF pages are 1-based.
+  // Rendered and compared by Claude on 2026-12-25; awaiting the owner's
+  // confirmation.
+  "3eb4b5c27eea4feb0dc2ea5ca4a157ec939f051c1ab30581f0d061e325cd16b3": "=", // = TT…o00 "R": Cambridge 0654 s14 MS Paper 23 1(d)(iii), PDF p2 (resistance = voltage/current), 5(c), PDF p4; awaiting the owner's confirmation
   // Audit of every glyph read from an untrusted font in 317 papers (2019+
   // maths, physics and chemistry, and the night corpus): the outlines below
   // had no reviewed entry and were read by their codes ("c" and "\u00e1" for

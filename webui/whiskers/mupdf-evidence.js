@@ -476,6 +476,7 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
     if (!symbols.shapes.has(fingerprint)) symbols.shapes.set(fingerprint, [symbolCharacter(symbols.shapes.size), symbol]);
     return { text: symbols.shapes.get(fingerprint)[0], rule: "unread-symbol", fingerprint, key, reason: "unlike the character of its code" };
   }
+  const hollow = [];
   for (const [id, gids] of wanted) {
     const { full, readers } = readersFor(id, gids);
     for (const gid of gids) {
@@ -492,6 +493,7 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
           identities.set(id + ":" + gid, { text: " ", rule: "empty-glyph" });
           continue;
         }
+        if (results.length && results.every((result) => result.blank)) { hollow.push([id, gid]); continue; }
         const unread = await unreadSymbol(id, gid, readers, results);
         if (unread) identities.set(id + ":" + gid, unread);
         continue;
@@ -528,6 +530,13 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
             : { text: null, reason: "font dictionaries disagree" },
       );
     }
+  }
+  // A font that a reviewed outline shows to print another character than its
+  // code ("R" for an equation's "=") proves nothing by its codes: a glyph of
+  // it that draws nothing is a blank, whatever its code says ("=").
+  for (const [id, gid] of hollow) {
+    const lies = [...identities].some(([key, result]) => key.startsWith(id + ":") && result.rule === "glyph-outline" && printed.get(key) && result.text !== printed.get(key));
+    if (lies && printed.get(id + ":" + gid)?.trim()) identities.set(id + ":" + gid, { text: " ", rule: "empty-outline" });
   }
   // A glyph without Unicode in a font that shares its name with another font
   // on the page reads as that font's drawn glyph of identical outline: Word

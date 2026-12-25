@@ -11617,3 +11617,33 @@ crops rendered (9709 s11 Paper 71 Q1, 9701 w18 Paper 33 Q2(c)), the rest not.
   them before the table is read. Ticks set on a drawing give points without
   print and without a figure note (Chemistry P2 M18 TZ1 HL 1(e)(ii)). Loose
   subscripts stay loose where the row is not read ("«K =» 2 × 10⁻⁹ / c").
+### Round of 2026-12-25 (branch `night-r11l`): older mark schemes printed as outlines
+
+- **Fault:** the unruled mark schemes of 2002–2016 (sciences: 9702, 0625,
+  0653, 0654, 9700) fell to the plain fallback: one lump of text a part, no
+  marking points, formulas flattened ("5n2", a fraction in three lines).
+- **Now (`scheme_layout` 12, `scheme-outline.js`):** read into the modern
+  shape, variant `outline_points`: a point for each printed mark (B1, M1,
+  "[1]"), labels carried down ("3(b)(ii)"), totals, cell runs from the scheme
+  notation reader. Each printed line is read by itself; a fraction built on a
+  drawn bar is one formula with its line; statements set side by side stay
+  apart (four blanks); a word raised as a power is kept as text in the power.
+  A document it cannot follow goes to the fallback as before.
+- **Checked:** 60 sample schemes: 40 are taken, 15 are answer keys, 2 stay
+  indented outlines and 3 (9701 practical papers of 2007–2014) stay
+  unresolved. Pages compared with their reading: 9702 w07 Paper 4 Q7, 9702
+  w08 Paper 2 Q7–8, 0654 s14 Paper 23 Q1–2. The 391 modern schemes of
+  round 10 read the same, entry for entry.
+- **Mended (`glyphs` 36):** an equation font whose code "R" draws "=" and
+  whose code "=" draws nothing read "resistance R voltage/current" and
+  "==R12/80R0.15" (0654 s14 Paper 23 1(d)(iii), PDF p2; 5(c), PDF p4). The
+  shape is a reviewed outline (awaiting the owner's confirmation); in a font
+  a reviewed outline shows to print other than its codes, a glyph that draws
+  nothing is a blank. Now "resistance $=\frac{\text{voltage}}{\text{current}}$ ;
+  $=\frac{12}{80}=0.15$". In the 77 papers and the 60 older schemes only that
+  scheme uses either; golden 627/627.
+- **Open:** "±2°" set as
+  an underlined + reads "+2°"; "(a) – (e)" loses "(a)"; 9702 s12 Paper 31
+  2(f) is one lump. Two columns of working beside each other can run
+  together where one holds a fraction (9702 w08 Paper 2 7(b)(ii)). 9701
+  ruled practical schemes are not read.

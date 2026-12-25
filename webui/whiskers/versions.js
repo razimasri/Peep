@@ -143,6 +143,9 @@ export const components = Object.freeze({
   // Also 36 (glyph-identity.js glyphNameText): Adobe's names of the pieces of
   // a tall bracket ("parenlefttp", "braceleftmid") read as those pieces in any
   // font; they carried private-use codes.
+  // glyphs 36 (glyph-outlines.js, mupdf-evidence.js): an equation font whose
+  // code "R" draws "=" reads "="; in a font so shown to print other than its
+  // codes, a glyph that draws nothing is a blank (0654 s14 MS Paper 23).
   glyphs: { version: 36, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
@@ -1631,6 +1634,11 @@ export const components = Object.freeze({
   // table and were not read at all.
   // scheme_layout 12: a label printed with its letter ("Q6(i)") is a label:
   // its rows had gone to the question above.
+  // scheme_layout 12 (scheme-outline.js): the unruled outlines of 2002-2016, mostly
+  // science, give entries with marking points and typeset runs as the modern grid
+  // does, no longer one plain text per part; question numbers from 10 on, "(ii)"
+  // under a letter carried down, the part's "[2]" and "[Total: 10]" are read, and
+  // the ruled tables inside such a scheme (Physics Papers 3 and 5) go row by row.
   scheme_layout: { version: 12, dependencies: ["page_text"] },
   // Mark-scheme notation (scheme-notation.js). 1: each marking point carries
   // its answer and guidance cells whole as runs (`answer_runs`,

@@ -411,7 +411,7 @@ function rowsOf(items = []) {
   return rows.sort((a, b) => a.mid - b.mid);
 }
 
-function regionsOf(items, page) {
+export function regionsOf(items, page) {
   const byLine = new Map();
   for (const item of items) {
     const key = item.line;
