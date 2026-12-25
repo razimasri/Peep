@@ -7,27 +7,28 @@ paste its quoted prompt into a new Claude or GPT thread in this repository.
 Use the ID as the thread title. The prompts are small assignments, not a request
 to implement an entire area.
 
-**Current priority (owner, 23 December 2026): [T0 · The science exam](roadmap/teaching.md#t0-the-science-exam).**
-A printed IGCSE multiple-choice exam covering units 1, 2 and 3 of all three
-sciences, ready for January or February 2027. Until it is printed, start other work
-only if it blocks that exam. It draws on 0654 and its sister syllabuses 0625, 0620, 0610
-and 0653, so importing and linking those is included. Other languages, other
-syllabuses and the new ideas
+**Current priority (owner, 25 December 2026): [T0 · Exam builder MVP](roadmap/teaching.md#t0-exam-builder-mvp).**
+Take the exam builder to a minimum viable product: a teacher picks topics from a syllabus,
+gets reviewed questions from it and its linked syllabuses, balances them, and prints the
+paper with its answer key. **Next step, in its own thread: syllabuses and the mapping
+between them** (T0 steps 1 to 3). The first case is IGCSE science multiple choice: 0654,
+with 0625, 0970 and 0971 (for 0610 and 0620) and 0653. Until the MVP works, start other
+work only if it blocks it. Other languages, other syllabuses and the new ideas
 (T6, T7, T8, remixing, L6) wait, whatever their Start column says.
 
-**After the exam, where to start:** [L1](roadmap/library.md#l1-library-size-and-opening)
+**After the MVP, where to start:** [L1](roadmap/library.md#l1-library-size-and-opening)
 for the large bank, [M1](roadmap/materials.md#m1-supporting-document-identity)
 for supporting materials, and [N1](roadmap/native.md#n1-proof-bank) for
 the owner's proof-bank priority. These first assignments can run independently.
 For the first listening workflow, follow **M1 → M2**. For responsive browsing,
 follow **L1 → C2**. Prove figures **before** starting export work.
 
-## Parked until the science exam is printed
+## Parked until the exam builder MVP
 
 Checked 25 December 2026: none of the work below helps T0. No science
 multiple-choice paper is on the import's "Needs attention" list, and a faulty
 question is swapped, not fixed. Branches are kept as they are; do not merge them
-before the exam. Most raise an extraction version, which has stored papers
+before the MVP. Most raise an extraction version, which has stored papers
 (for `glyphs`, all of them) read again while questions are being chosen.
 
 | Parked work | Where it stands | First step on resuming |
@@ -37,7 +38,7 @@ before the exam. Most raise an extraction version, which has stored papers
 | Maths second opinion ([T7](roadmap/teaching.md#t7-ai-second-opinion)) | On main. Next version in the `night-crops` worktree, not committed on 25 December | Commit it, then compare its false alarms with version 2 |
 | Arabic, Urdu and Tamil letter shapes ([E4](roadmap/extraction.md#e4-scans-and-independent-readings)) | `readers-glyphs` (191675f) | Owner confirms the glyph sheets |
 | Literature Either/Or, questions numbered in words, one-task papers ([E1](roadmap/extraction.md#e1-cambridge-papers)) | `attention-written` (b9ffecf) | Take new `written_layout` and `page_text` numbers; main has 90 and 37 |
-| Papers stopped by heavy artwork, a digit on the cover or two graphs in one figure ([E1](roadmap/extraction.md#e1-cambridge-papers)) | `attention-mcq` (b3fed2d). Its known papers are IB Biology, PE and Economics. Merge early only if a paper wanted for the exam stops this way | Take a new `mcq_layout` number; main has 40 |
+| Papers stopped by heavy artwork, a digit on the cover or two graphs in one figure ([E1](roadmap/extraction.md#e1-cambridge-papers)) | `attention-mcq` (b3fed2d). Its known papers are IB Biology, PE and Economics. Merge early only if a paper the MVP needs stops this way | Take a new `mcq_layout` number; main has 40 |
 | IB listening and reading as separate papers ([E2](roadmap/extraction.md#e2-ib-papers)) | `attention-dec25` (d8eed7a) | Review and merge |
 | Fraction bars that are not figures ([E5](roadmap/extraction.md#e5-formula-fidelity)) | `whiskers-maths-out-of-figures` (d1bf81a), older than main's radical reader | Do not merge alone; see E5 |
 | English listening, Paper 2 from 2024 ([E1](roadmap/extraction.md#e1-cambridge-papers), [M2](roadmap/materials.md#m2-listening-and-video)) | On main; 36 papers read and match their mark schemes | Look at the pictures of Q1–8 in one paper; read the tick, now "(3)", with the next `glyphs` change; try the PDF.js reader |
@@ -124,7 +125,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 
 | Thread | Start | Suggested model |
 | --- | --- | --- |
-| [T0 · The science exam](roadmap/teaching.md#t0-the-science-exam) | **First** · print one three-science multiple-choice exam | GPT medium |
+| [T0 · Exam builder MVP](roadmap/teaching.md#t0-exam-builder-mvp) | **First** · syllabuses and their mapping, then topics in the builder | GPT medium |
 | [T1 · Exam maker](roadmap/teaching.md#t1-exam-maker) | Now · complete one assembly workflow | GPT medium |
 | [T2 · Explainer and remixer](roadmap/teaching.md#t2-explainer-and-remixer) | Next · ground Suko in verified objects; remix levels listed | Claude high |
 | [T3 · Answering questions](roadmap/teaching.md#t3-answering-questions) | Later · accessible responses, separate attempts | GPT high |

@@ -63,7 +63,7 @@ independent evidence. Preserve reviewed links and holds across re-extraction;
 a scheme awaiting its paper stays in intake without failure. Older benchmark
 sessions are examples, not commands for the retired engine.
 
-**A scheme on the wrong paper** (25 December 2026, after the science exam). Peep does
+**A scheme on the wrong paper** (25 December 2026, after the exam builder MVP). Peep does
 not notice a scheme filed on another paper, and nobody can move or detach one. Wanted: a
 specific warning when the cover's examination, total marks or question labels disagree
 with the paper ("Reading" on a listening paper, 40 marks against 25), and **Move to the
@@ -88,7 +88,7 @@ agreement is not approval. C3 owns draft validation, not this diagnosis.
 Open: mupdf-wasm logs a "JPX numcomps" warning on some JPEG 2000 images;
 cause and effect on captured figures are unknown.
 
-**Decide per page, not per language** (25 December 2026, after the science exam). Of 288
+**Decide per page, not per language** (25 December 2026, after the exam builder MVP). Of 288
 Urdu files (Cambridge and IB), about 200 have the Urdu as pictures, mostly to 2021; about
 17 have a font that does not name its letters, including most 2024–2025 reading papers;
 about 4 are drawn as line shapes; 66 read normally once put in reading order. So no "Urdu

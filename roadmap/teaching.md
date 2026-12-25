@@ -7,22 +7,21 @@ The bank contains source-backed exam material. Draft exams, explanations,
 remixes, learner responses and teacher judgements must remain distinct from
 that evidence. Agree storage, access and privacy before retaining student work.
 
-## T0: The science exam
+## T0: Exam builder MVP
 
 > Read AGENTS.md and T0 in roadmap/teaching.md. Do the first unfinished step
-> below, and nothing beyond it. Fix a fault only if it affects a question chosen
-> for this exam or stops it being printed. Do not change the live library
+> below, and nothing beyond it. Fix a fault only if it blocks the exam builder
+> or affects a question chosen in a trial exam. Do not change the live library
 > without the owner's approval.
 
-Owner priority, 23 December 2026: one multiple-choice exam for IGCSE students in
-January or February 2027, covering what they did in units 1, 2 and 3 of biology,
-chemistry and physics. Other languages and unrelated syllabuses are out of scope.
+Owner priority, 25 December 2026: take the exam builder to a minimum viable product. This
+replaces the earlier aim of printing one January exam; no exam date drives it. The next
+step is syllabuses and the mapping between them, done properly, in its own thread.
 
-Students take Co-ordinated Sciences (0654). The exam deliberately also draws on
-Physics (0625), Chemistry (0620), Biology (0610) and Combined Science (0653), so
-that they meet unfamiliar questions and keep trying (owner, 23 December 2026).
-Syllabus import and links between these syllabuses are therefore part of T0, for
-units 1 to 3 only.
+The first case is IGCSE science multiple choice: Co-ordinated Sciences (0654), drawing
+also on Physics (0625), Chemistry (0620), Biology (0610) and Combined Science (0653),
+because the owner's students take 0654 and should also meet unfamiliar questions. Other
+languages and unrelated syllabuses wait.
 
 **What exists** (read-only look at the main library, 23 December 2026):
 
@@ -39,12 +38,12 @@ those folders hold only their own papers. The saved source links now
 give "not found", while 0970, 0971 and 0625 still open, so another source is needed.
 The owner confirms that 0970 and 0971 are the 9–1 versions of 0610 and 0620 with
 identical papers (23 December 2026), so they stand in for them from 2018. Only the
-older 0610 and 0620 papers are missing, and this exam does not need them. For the same
-reason, do not also import 0972 (0625) or 0973 (0654) for this exam: their questions
+older 0610 and 0620 papers are missing, and the MVP does not need them. For the same
+reason, do not also import 0972 (0625) or 0973 (0654) for the MVP: their questions
 would appear twice. Treat each pair's syllabus topics as the same when linking.
 Checked on one pair, 0620/11 and 0971/11 June 2026: all 40 questions are the same, and
 only the cover, code, barcode and footer differ. The files therefore have different
-checksums, so Peep's exact-duplicate check cannot spot such twins. After the exam,
+checksums, so Peep's exact-duplicate check cannot spot such twins. After the MVP,
 store twins as one paper listed under both codes, as already decided for papers whose
 cover prints two codes, once their questions are confirmed to match.
 
@@ -60,22 +59,22 @@ review or search them yet.
 
 Owner direction, 23 December 2026: the point is to make Peep viable for at least one
 real test, so the syllabus, difficulty and balance are built, not worked around.
-Changing the import order was declined for now. Build only what this test uses.
+Changing the import order was declined for now. Build only what the MVP uses.
 
-1. **Syllabus.** Get the 0654 edition the students are examined on, read it with
+1. **Syllabus (next).** Get the current 0654 edition, read it with
    AI under **Add a syllabus reading**, review it and save it. Then the sister syllabuses
-   0625, 0970, 0971 and 0653, only for the topics in units 1 to 3. The import exists
+   0625, 0970, 0971 and 0653. The import exists
    but has not been tried on a real library: use a scratch library first.
    Findings from the syllabus session, 23 December 2026: saving a small hand-made 0654
    reading worked in an in-memory library, but the dialog is untried in a browser and
    no full reading exists. Cambridge publishes the 2025–2027 and 2028–2029 editions;
-   the students' exam year decides which. Read page **pictures** with a vision
+   the thread proposes which to read. Read page **pictures** with a vision
    model: text only loses which column, Core or Supplement, a point is in.
-2. **Units and links.** Record which 0654 topics make up units 1, 2 and 3 in each
-   science (owner supplies this). Link sister topics to them as equivalent, broader,
-   narrower or overlapping. AI may propose; the teacher approves.
+2. **Mapping.** Link the sister syllabuses' topics to the 0654 topics as equivalent,
+   broader, narrower or overlapping. AI may propose; the teacher approves. A teacher's own
+   teaching units, as groups of topics, can come later.
 3. **Tag and find.** Propose topics for multiple-choice questions, review them, and
-   filter questions by unit and 0654 topic, linked syllabuses included. Show which
+   filter questions by 0654 topic, linked syllabuses included. Show which
    syllabus each question came from and whether its content is taught in 0654 or is a
    deliberate stretch. First slice of [C4](discovery.md#c4-syllabus-explorer).
 4. **Difficulty.** Give each candidate easy, medium or hard with its reasons, never a
@@ -90,14 +89,14 @@ Changing the import order was declined for now. Build only what this test uses.
    what past papers **show** (questions per science and topic, order, difficulty from
    start to end, share with calculations, diagrams or tables, answer spread). Show
    how many papers each observed figure comes from and how much they vary; untagged
-   questions count as unknown. For this test: 0654 multiple-choice papers only, with the
-   target cut down to units 1 to 3.
+   questions count as unknown. For the MVP: 0654 multiple-choice papers only, with the
+   target cut down to the topics chosen.
    A reading can hold papers, routes and weights, but they reach no table. Using them
    needs new tables for components, routes and objective weights: **schema change,
    owner approval needed**. Component details per edition already exist in
    `webui/whiskers/cambridge_syllabi.json`, without weights.
 6. **Balance.** Show the exam's spread against that make-up, or targets the teacher sets: science,
-   unit and topic (area of knowledge), assessment objective (knowledge, or handling
+   topic (area of knowledge), assessment objective (knowledge, or handling
    information and problem solving), difficulty, source syllabus, and the spread of
    correct answers over A to D. Name gaps and repeats, including the same question
    used in both Core and Extended papers. Suggest swaps; the teacher accepts them.
@@ -109,21 +108,14 @@ Changing the import order was declined for now. Build only what this test uses.
    draft lives only in one browser, so use **Save to file** and keep the PDFs too. If
    students need an answer sheet, make a simple one outside Peep.
 
-**Still needed from the owner:** topics in each unit, Core or Extended, number of
-questions, length, exam date, and the rough share from outside 0654.
-
 **Hosted lacks the newest exam tools** (25 December 2026). The one-page answer key, the
 Word download and saving an exam to a file are on main, but not in the copy Hosted runs
 (5c331fc). Updating Hosted also brings new extraction versions, so stored papers are
-read again. Update once, before choosing questions, and then not again until the exam is
-printed. Owner approval needed.
+read again. Update before a trial exam is chosen, not while one is being made. Owner
+approval needed.
 
-**Safety net.** The exam date wins. Two weeks before it, choose with whatever works
-and fill the rest by hand: search words, a plain list of units, the teacher's own
-difficulty rating.
-
-**Minimum to start** (25 December 2026). The owner makes this exam by hand in Peep, as
-the test case for the exam maker. That needs only five things:
+**Built so far** (25 December 2026): enough to make an exam by hand, finding topics with
+search words.
 
 1. **Find:** search and filters for multiple-choice questions by syllabus. Built.
 2. **Choose:** the timeline, difficulty with reasons, and Balance. Built.
@@ -134,11 +126,12 @@ the test case for the exam maker. That needs only five things:
 5. **Answer key on one page:** the mark scheme view gathers single-letter answers in one
    table with their sources. Built.
 
-The planner also saves the exam to a file and opens it again, in any browser. Steps 1 to 3 and the past-paper make-up in step 5 above
-can wait; until then, search words find the topics. Faults met while making the exam
-set what is built next.
+The planner also saves the exam to a file and opens it again, in any browser. What the MVP
+lacks is steps 1 to 3: choosing by topic instead of search words. Faults met while making a
+trial exam set what is built after that.
 
-**Done when** the teacher holds a checked, balanced paper and answer key made in Peep.
+**Done when** a teacher can pick a 0654 topic in the exam builder, get reviewed questions
+from it and its linked syllabuses, balance them, and print a checked paper and answer key.
 Grade boundaries, timing advice, series planning and other subjects are not needed.
 
 ## T1: Exam maker
@@ -301,7 +294,7 @@ first needs several named papers kept together. In order:
   option takes, their marks, time and weightings, what each paper tests (such as
   multiple choice, theory or practical skills), and how topics and assessment
   objectives are shared among them. Take the rules from the syllabus and the patterns
-  from complete past series, using the paper make-up in [T0](#t0-the-science-exam).
+  from complete past series, using the paper make-up in [T0](#t0-exam-builder-mvp).
   Compare papers one candidate would sit together; variants are alternatives, not
   extra papers. Say when a past series is incomplete in the library.
 - **Balance across papers.** Show which topics, question types, assessment
