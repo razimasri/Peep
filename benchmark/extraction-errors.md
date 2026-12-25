@@ -10986,3 +10986,21 @@ Only explicit human review approves a snapshot.
   pp8-9, a power in 0607 s22 Paper 61 p11, MathMagic's under-bracket (0607
   w19 Papers 51-53 and 61 p4), tall brackets in 9693 w25 Paper 23, a tick in
   9702 w25 Paper 22 p4 and modulus bars in 9709 s25 Paper 35 p7.
+
+### Equation of displayed formulae cut off after its first structure (mcq_layout 41)
+
+- **Status:** fixed, awaiting review (branch `arrowheads`).
+- **Component:** mcq_layout (mcq-graphics.js displayedEquations).
+- **Example:** 0971 w25 Paper 22 Q14 (PDF page 6), N₂H₄ + O=O → N≡N + 2H–O–H:
+  the figure held N₂H₄ only; the other letters were loose text and their bonds
+  were lost.
+- **Cause:** artwork is grouped by its strokes. The bonds after the first "+"
+  are flat, too short to be a figure and too far from the first structure.
+- **Now:** a stem drawing grows along its row over element letters, signs, bonds
+  and other drawings next to each other, when they hold a "+" or an arrow. All
+  of them are labels and strokes of the one figure.
+- **Checked:** 50 multiple-choice papers of 2024 and 2025 (0971, 0973, 0654,
+  0653, 0625, 0970, 0972), old engine against new: only this question changes.
+- **Still open:** the figure's Native reading stays partial (its signs and
+  coefficients belong to the `reaction` format, not built), so the printed
+  picture is shown. An equation whose bonds are all flat makes no figure yet.

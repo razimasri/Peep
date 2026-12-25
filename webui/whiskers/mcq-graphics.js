@@ -2,6 +2,7 @@
 import { centre, union, within } from "./geometry.js";
 import { choiceFor } from "./mcq-boundaries.js";
 import { leaderOwner } from "./mcq-labels.js";
+import { atomText } from "./molecule.js";
 const block = (box, choice = null, rasters = []) => ({
   kind: "figure",
   box,
@@ -308,6 +309,42 @@ export function graphicBlocks(bounds, paths, images, markers, regular, lead = fa
     }
   }
   return figures;
+}
+// An equation of displayed formulae (N₂H₄ + O=O → N≡N + 2H–O–H) is one figure.
+// Bonds along the row are flat strokes too short and too far apart to be found
+// as artwork, so a drawing in the stem grows sideways over what stands next to
+// it on its row, element letters, signs, bonds and other drawings, when that
+// holds a "+" or an arrow and more bonds or drawings.
+export function displayedEquations(figures, lines, paths, assigned) {
+  const said = (line) => line.spans.map((span) => span.decoded_text ?? span.text).join("").replace(/\s+/g, " ").trim();
+  const words = Object.entries(lines).filter(([number]) => !assigned.has(number)).map(([, line]) => ({ text: said(line), box: line.content_box ?? line.bbox }))
+    .filter(({ text }) => {
+      const rest = text.replace(/\((?:s|l|g|aq)\)|[+→⟶⇌\d₀-₉\s]/g, "");
+      return text && (!rest || atomText(rest));
+    });
+  const bonds = paths.flatMap(optionStrokeBoxes).filter((box) => box[3] - box[1] <= 6 && box[2] - box[0] >= 5 && box[2] - box[0] <= 40).map((box) => ({ bond: true, box }));
+  for (let at = 0; at < figures.length; at++) {
+    const figure = figures[at];
+    if (figure.choice !== null || figure.rasters.length || figure.labelled) continue;
+    const others = figures.filter((other) => other !== figure && other.choice === null && !other.rasters.length && !other.labelled).map((other) => ({ figure: other, box: other.box }));
+    const found = new Set(), items = [...words, ...bonds, ...others];
+    let box = figure.box;
+    for (let grown = true; grown; ) {
+      grown = false;
+      for (const item of items) {
+        const y = centre(item.box)[1];
+        if (found.has(item) || y < figure.box[1] || y > figure.box[3] || item.box[0] > box[2] + 14 || item.box[2] < box[0] - 14) continue;
+        found.add(item);
+        box = union([box, item.box]);
+        grown = true;
+      }
+    }
+    const beyond = [...found].filter((item) => item.box[0] >= figure.box[2] || item.box[2] <= figure.box[0]);
+    if (!beyond.some(({ text }) => /[+→⟶⇌]/.test(text ?? "")) || !beyond.some((item) => item.bond || item.figure) || !beyond.some(({ text }) => /[A-Z]/.test(text ?? ""))) continue;
+    figure.box = box;
+    for (const { figure: other } of found) if (other) figures.splice(figures.indexOf(other), 1);
+    at = figures.indexOf(figure);
+  }
 }
 // Choice letters printed beneath what they name (R1): the letters stand alone
 // on their rows, nothing but margin lines is printed below the last row, and

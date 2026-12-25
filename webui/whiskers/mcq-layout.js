@@ -17,6 +17,7 @@ import {
 } from "./mcq-tables.js";
 import {
   graphicBlocks,
+  displayedEquations,
   choiceCaptions,
   choiceConnectors,
   intersection,
@@ -254,6 +255,7 @@ export function questionLayout(
     }
   }
   const figures = graphicBlocks(bounds, available, images, markers, regular, lettersLead);
+  displayedEquations(figures, lines, available, assigned);
   // Each marked diagram is one figure of its own; its text pieces are its labels.
   const diagramPieces = new Map();
   for (const diagram of diagrams) {

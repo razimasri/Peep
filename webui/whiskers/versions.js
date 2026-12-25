@@ -336,7 +336,9 @@ export const components = Object.freeze({
   // printed marks are not content (the mark is stored); "Exercise N" sections
   // with their title and picture, and the bold line introducing questions.
   // mcq_layout 40: a drawing wholly inside another figure is part of it.
-  mcq_layout: { version: 40, dependencies: ["page_text", "classification"] },
+  // mcq_layout 41 (mcq-graphics.js displayedEquations): an equation of
+  // displayed formulae is one figure, its flat bonds, signs and letters included.
+  mcq_layout: { version: 41, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
