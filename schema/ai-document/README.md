@@ -1,16 +1,14 @@
 # AI-assisted document interpretation: storage contract
 
-The JSON contract, prompt and validator are usable. **Syllabus readings can now
-be reviewed and saved into a library** (first slice, 2026-12-20; see
-[Syllabus projection](#syllabus-projection-first-slice)). Question-paper
+The JSON contract and prompt are in use: **syllabus readings are reviewed and saved
+into a library** (see [Syllabus projection](#syllabus-projection)). Question-paper
 readings are not projected yet.
 
-Whiskers is Peep's extraction engine. An **alternative AI-assisted
-interpretation route** can accept structured results from a user's external AI,
-and later an API provider. Both routes should eventually share the same review
-and persistence adapters. There is no need to write a bespoke PDF syllabus parser
-first. Any document can use the generic route; richer document profiles are
-added only as their meaning and storage needs become clear.
+Whiskers is Peep's extraction engine. This is an **alternative AI-assisted
+interpretation route**: structured results from a user's external AI or from an AI
+endpoint set up in Peep. Any document can use the generic route; richer document
+profiles are added only as their meaning and storage needs become clear. There is
+no bespoke PDF syllabus parser, and none is needed.
 
 ## Evidence reviewed and priorities
 
@@ -65,7 +63,7 @@ fictional miniature, not a transcription of any attached PDF. Contract v1 has:
 
 - **Sources:** local IDs, original filenames, SHA-256 and page count. The host
   supplies hashes; the AI must not calculate or invent unavailable metadata.
-- **Producer:** external AI, future API AI or human; nullable provider/model,
+- **Producer:** external AI, AI endpoint or human; nullable provider/model,
   prompt identity/fingerprint and timestamp. Unknown remains unknown. External
   AI does not inherit the current versions of Peep's heuristic components.
 - **Profile:** `generic_document`, `syllabus` or `question_paper` (below), independently versioned from the
@@ -73,40 +71,72 @@ fictional miniature, not a transcription of any attached PDF. Contract v1 has:
   version and publication-date text with page evidence. Years need not form a
   continuous interval, and version numbers are not ordered across editions.
 - **Nodes:** local IDs, parent/position, printed label, kind, title, content-set
-  memberships, ordered rich blocks and evidence. Kinds are extensible: topic,
-  outcome, clause, guidance, example, assessment_objective, component, route,
-  choice_group, rubric, rubric_band, resource, rule, command_word, change, etc.
-  Stable Peep IDs are assigned at reviewed persistence, not invented by the AI.
+  memberships, ordered rich blocks and evidence. The kinds are below. Peep gives
+  each one its row and address when a reviewed reading is saved; the AI invents
+  neither, nor a label that is not printed.
 - **Blocks:** text, LaTeX, tables, code, lists, figures and other content. Keep
   prose separate from LaTeX; write chemistry (formulas, ions, equations, nuclides)
   in mhchem, `\ce{H2SO4}`, `\ce{2H2 + O2 -> 2H2O}`, never as plain maths such as
   `\mathrm{H}_2\mathrm{O}`; preserve code whitespace; table `data` can retain
   cells/spans; figures can retain source-region references until asset generation.
+  A list has no text of its own: `data.items` holds its entries without bullets,
+  `data.levels` how deep each is (0 first), `data.labels` the printed "(a)" or
+  null. The last two may be left out when every value would be 0 or null.
   Never run code or fetch external asset URLs contained in an AI response.
 - **Relations:** node endpoints, predicate, evidence and an explicit/inferred
-  basis. Examples: `guidance_for`, `assesses`, `requires`, `option_of`,
-  `weighted_in`, `exception_to`, `provided_in`, `revises`, `see_also`.
+  basis. A syllabus uses `includes`, `option` and `weighting` for its exam make-up;
+  `assesses` (paper, section or question group → objective or content), `depth`
+  (statement → the objective printed beside it), `classified_under` (command word →
+  objective), `guidance_for`, `applies_to`, `see_also` and `revises`.
 - **Coverage:** semantic scope AND pages, state, extracted node IDs and reason.
-  `present`, `partial`, `absent`, `not_extracted` and `failed` are distinct.
+  `present`, `partial`, `absent`, `not_extracted` (left out on purpose) and
+  `failed` (should have been read and was not, or did not fit) are distinct. A
+  syllabus reading whose coverage accounts for every page replaces the last one.
   Visiting every page does not prove that every scope was extracted completely.
 - **Issues:** uncertainties, missing evidence and unreadable elements, tied to
   nodes/regions when possible. No AI confidence number substitutes for review.
+
+A syllabus uses these kinds; `prompt.txt` says when to use which. Those with a facet
+are its **points**, what a question can be tagged with; the facet is what such a tag is
+about (`webui/syllabus-points.js`):
+
+| Facet, or use | Kinds |
+| --- | --- |
+| `content` | `discipline`, `topic`, `example_topic`, `outcome`, `formula`, `required_diagram`, `required_calculation` |
+| `objective` | `assessment_objective` |
+| `command_term` | `command_word` |
+| `skill` | `skill`, `practical_skill`, `mathematical_requirement` |
+| `nature_of_science` | `nature_of_science_aspect` |
+| `knowledge` | `knowledge_area`, `knowledge_theme`, `knowledge_heading`, `knowledge_question` |
+| `concept` | `key_concept`, `conceptual_understanding` |
+| `text` | `set_text` |
+| `language` | `language_item` |
+| Exam make-up | `component`, `route`, `choice_group` (of papers) |
+| Other content | `aim`, `rule`, `guidance`, `example`, `resource`, `rubric`, `rubric_band`, `guiding_question`, `linking_question`, `change`, `choice_group` (of content) |
+
+Any other kind is kept as other content under its own name; `other` with
+`peep.other.v1` names a thing that has no kind.
 
 Strict envelope fields catch typos; flexible `attributes`/block `data` preserve
 unanticipated details. Known attribute namespaces already have typed shapes:
 
 | Namespace | Fields / meaning |
 | --- | --- |
-| `peep.assessment.v1` | component code, method, minutes, maximum marks, overall-grade vs separate-endorsement contribution, calculator policy and reporting scale |
+| `peep.assessment.v1` | component code, method, minutes, maximum marks, question count and format, grade range, share of the qualification, overall-grade vs separate-endorsement contribution, calculator policy and reporting scale |
 | `peep.route.v1` | `all_of` or `choose`, with `choose_count`; use relations to component/choice-group nodes |
-| `peep.weight.v1` (relation) | percentage, approximate flag; weight belongs to a route or objective context, not globally to a component |
+| `peep.objective.v1` | an assessment objective's share of the qualification |
+| `peep.weight.v1` (relation) | percentage, approximate flag, `joint_with` (objectives that share the figure). On `weighting`: an objective's share of a paper, or of the qualification on one route. On `includes` or `option`: a paper's share on that route |
+| `peep.teaching_hours.v1` | `entries` of `hours` and `for`, a content set or track, or null for all |
+| `peep.availability.v1` | `entries` of `exam_years`, `series` and `component_ids`: when and in which papers a set text, topic or paper is set; null means every one |
+| `peep.change.v1` | the `version` that made a change, its `published` date, the `area` (heading) it is printed under and the printed codes or names of the `points` it changes |
 | `peep.rubric.v1` | minimum/maximum marks and strand; retain band descriptors in rich blocks |
 | `peep.formula.v1` | provided/recall-required/not-stated status and applicable component-node IDs |
+| `peep.other.v1` | `category`, the reader's own label, and why it matters |
 
 New namespaces should be documented and versioned, not silently interpreted by
-the UI. These initial types are not a completed assessment-rule evaluator.
-Availability, exclusions and exceptional rules can remain evidenced rule nodes
-until a typed representation can express them faithfully.
+the UI. These types are not a completed assessment-rule evaluator: exclusions and
+exceptional rules remain evidenced rule nodes until a typed representation can
+express them faithfully.
 
 For 0654, define `core` and `supplement` content sets, with Extended including
 both, according to the source. For 0580, preserve separate `core` and `extended`
@@ -155,107 +185,138 @@ validator for this profile and no writer of AI revisions; both wait for the
 paste/review screen (the syllabus dialog is the pattern to follow).
 Only the contract (schema, example, prompt, docs) exists.
 
-## Syllabus projection (first slice)
-
-Status, 2026-12-20: built on branch `syllabus-mapping`; checked in Node against
-scratch in-memory banks only, not yet in a browser or on a real library.
+## Syllabus projection
 
 - **Entry point:** Catalogue → **Add a syllabus…** (writable libraries
-  only). The dialog takes a `syllabus` reading as a JSON file or pasted text,
-  runs the structural checks in `webui/syllabus-projection.js`, finds each
-  source PDF by filename in `import/` (or asks for it) and binds it by SHA-256.
-  It shows identity, coverage, warnings and the node tree that will be saved.
-  **Accept and save** is the review: the batch is stored `approved` with
-  `reviewed_by = 'library user'`, and only then projected. Nothing is uploaded.
+  only). The dialog takes a `syllabus` reading as a JSON file, runs the structural
+  checks in `webui/syllabus-projection.js`, finds each source PDF by filename in
+  `import/` (or asks for it) and binds it by SHA-256. It shows identity, coverage,
+  warnings and what will be saved. **Accept and save** is the review: the batch is
+  stored `approved` with `reviewed_by = 'library user'`, and only then projected.
+  Nothing is uploaded.
 - **Write:** library worker operation `importSyllabus` → `projectSyllabus`, in
   one transaction with foreign keys on. It stores the whole response
-  (`document_import_batch`), the source binding (`document_import_source`), a
-  `derivation_run` (`purpose = 'syllabus-reading'`; missing model or prompt hash
-  stored as `unknown` with `last_identified_model`, per native-formats D4; the
-  producer's own `component_versions` only, never Peep's), the syllabus and
-  edition, and the nodes, with `syllabus_node_projection` mapping each batch
-  node ID to its row.
-- **Identity (2026-12-24):** what a guide does not print is confirmed by the person,
-  never refused or written into the reading. `webui/syllabus-identity.js` suggests
+  (`document_import_batch`, whose payload never changes), the source binding
+  (`document_import_source`), a `derivation_run` (`purpose = 'syllabus-reading'`;
+  missing model or prompt hash stored as `unknown` with `last_identified_model`, per
+  native-formats D4; the producer's own `component_versions` only, never Peep's) and
+  the content, with `syllabus_node_projection` mapping each batch node ID to its
+  row. An identical reading (same digest) changes nothing.
+- **Identity:** what a guide does not print is confirmed by the person, never
+  refused or written into the reading. `webui/syllabus-identity.js` suggests
   values; `projectSyllabus` requires the confirmed edition and keeps it as
-  `confirmed_edition` in the derivation run's `configuration_json`.
-- **Edition:** matched on `(syllabus, first year, publication version)`,
-  otherwise created. The last year may be left empty while the syllabus is
-  current: `syllabus_edition_span` holds the years a saved edition applies to
-  (`last_exam_year` NULL = open) and a later save that gives a last year closes
-  it. A library paper falls under the saved edition of its syllabus with the
-  latest first year that still covers its exam year (`editionPapers`), joined to
-  its make-up by `component_code`; `paper_entry.edition_id` is not rewritten. A
-  missing publication version must be entered on review. A placeholder syllabus title
-  (title = code) is replaced; a qualification mismatch is refused.
-- **Nodes:** `discipline`, `topic`, `outcome`, `assessment_objective` and
-  `skill` are projected into `syllabus_node`, with their printed label, title,
-  position and block text (`outcome_text`: prose, with LaTeX kept inside
-  `\(…\)`). Tier is
-  set only for 0654-style `core`/`supplement` sets (`shared` for both); other
-  sets leave it null. Source regions are not created: syllabus PDFs are not
-  catalogued as documents, so evidence stays in the stored reading.
-- **Levels (2026-12-24):** content sets and tracks are saved under the
-  reading's own names (`syllabus_content_set`, `syllabus_track`,
-  `syllabus_track_content_set`), and each node's sets in
-  `syllabus_node_content_set`, so IB "Additional higher level" content is told
-  from standard level without being forced into Core/Supplement. The Catalogue
-  can show one track's content. `syllabus_node_detail` keeps each node's
-  attributes (`peep.teaching_hours.v1`), page evidence and any blocks holding
-  more than text (tables, LaTeX).
-- **Idempotence:** `node_key` is the path of printed labels (or titles) from the
-  root, prefixed with content sets for outcomes, e.g. `Biology/B2/B2.2/core:1`.
-  An identical reading (same digest) changes nothing. A different reading of the
-  same edition updates nodes with the same key in place (IDs, and so tags,
-  concepts and crosswalks, are kept), adds new ones and leaves unmentioned nodes
-  alone, so partial and chunked readings accumulate. Nothing is deleted.
-- **Exam make-up (2026-12-24, designed from 0654 2028–2029):** the conventions
+  `confirmed_edition` in the derivation run's `configuration_json`. A placeholder
+  syllabus title (title = code) is replaced; a qualification mismatch is refused.
+- **Edition:** a syllabus and its first exam year, whatever the version. The years
+  and version of a `syllabus_edition` row are what papers are filed by and are
+  never changed; `syllabus_edition_span` says what the edition holds: its years
+  (`last_exam_year` NULL = open; a later save that gives one closes it), the
+  version, and the reading its content follows. A library paper falls under the
+  saved edition of its syllabus with the latest first year that still covers its
+  exam year (`editionPapers`), joined to its make-up by `component_code`;
+  `paper_entry.edition_id` is not rewritten.
+- **Points:** every kind with a facet above is a `syllabus_node`, with its printed
+  label, title, position and own words (`outcome_text`: prose, with LaTeX kept
+  inside `\(…\)`). Each entry of its lists is a point of kind `item` below it, so
+  that the last level of every list can be tagged; an `outcome` printed under
+  anything but a heading is stored as an `item` too. An item, and a topic under a
+  point that is not content ("Scope" under an area of knowledge), has the facet of
+  the point above it. A point printed under a paper or other content hangs from
+  the nearest point above and has a `part_of` link to what it is printed under.
+  `syllabus_node_detail` keeps attributes, page evidence and any blocks holding
+  more than text; source regions are not created, because syllabus PDFs are not
+  catalogued as documents.
+- **Addresses:** `node_key` is a point's address, unique in its edition and never
+  shown as if printed. A printed label that is a whole code and occurs once is the
+  address (`A1.1.1`, `AO1`); any other label follows the address above it
+  (`C11.7.6.a`). Command words, concepts, skills, texts, formulas and the like are
+  named (`CT.describe`, `KC.scarcity`, `SK.T1`), so that a term has one address in
+  every syllabus. A heading without a label takes its initials (`OA.1.FP`), anything
+  else the next letter, then roman numerals one level down (`A.1.1.1.d.ii.a`). Once
+  given, an address stays: a later reading meets the saved points by label with
+  alike wording, by the same wording, then by close wording, never by place, and
+  what it meets keeps its row, its address and so its tags, concepts and
+  crosswalks. An address is never given to another point.
+- **Levels:** content sets and tracks are saved under the reading's own names
+  (`syllabus_content_set`, `syllabus_track`, `syllabus_track_content_set`), and each
+  point's sets in `syllabus_node_content_set`, so IB "Additional higher level"
+  content is told from standard level without being forced into Core/Supplement.
+  An item has its statement's sets unless it states its own. `tier` is set only for
+  0654-style `core`/`supplement` sets (`shared` for both).
+- **Whole and partial readings:** a reading is whole when its coverage accounts for
+  every page of its first source, pages left out on purpose included, but not
+  `failed` ones. A whole reading takes the edition over: it sets the version held,
+  removes papers, routes, shares, tracks, links and other content it does not state, and
+  leaves points it does not state **withdrawn**, with their address, tags and
+  crosswalks (`syllabus_node_detail.batch_id` older than
+  `syllabus_edition_span.batch_id`). It keeps other content a person has
+  reconciled or dismissed, and changes unless they came from an earlier reading of
+  the same PDF. A whole reading of an earlier version than the one held is refused.
+  Any other reading adds and updates, so partial and chunked readings accumulate in
+  the edition's order.
+- **Update notices:** a notice is a reading of its own, saved onto the edition it is
+  about, which must exist: `document_kind` `syllabus_update`, or simply a reading
+  that holds only `change` nodes. It never touches points, papers or the version
+  held. A change is one `syllabus_other` row however often it is printed, met by its
+  wording, version and numbers, with a `revises` link to each point or paper it
+  names by printed code or name. It is **outstanding** while its version is later than
+  the version held; that is compared when shown (`editionChanges`), never stored, so
+  saving that version settles it.
+- **Exam make-up (designed from 0654 2028–2029):** the conventions
   are in `prompt.txt`. A `component` node with a `component_code` becomes a
   `syllabus_component` row (method, duration, marks, question count and format,
-  content sets, grade range; the rest of `peep.assessment.v1` in
+  content sets, grade range; the rest of `peep.assessment.v1` and any availability in
   `details_json`); `component_code` matches `paper_entry.component_code`. A
   paper described twice is one row, the later description filling gaps. A
   `route` node becomes `syllabus_route`, its papers (`includes` relations, and
   `option` relations through a `choice_group`) `syllabus_route_component`; a
   reading that names a route's papers restates them whole. `syllabus_weighting`
-  holds a paper's share of the qualification (`weight_percent`), an objective's
-  share of it (`peep.objective.v1`) and an objective's share of a paper (a
-  `weighting` relation with `peep.weight.v1`). One figure printed for several
-  objectives ("AO1 + AO2 50%") is one row naming them all
-  (`peep.weight.v1.joint_with`, `syllabus_weighting_objective`); it is never
-  split. Rows are kept by key like nodes.
-  The review warns when a route's papers, the objectives overall or the
-  objectives within a paper do not add up to 100%.
+  holds a paper's share of the qualification, an objective's share of it and an
+  objective's share of a paper, for every route or, with `route_id`, for one ("60% of
+  the AS Level, 30% of the A Level"). One figure printed for several objectives
+  ("AO1 + AO2 50%") is one row naming them all (`syllabus_weighting_objective`); it is
+  never split. Rows are kept by key. The review warns when a route's papers, the
+  objectives overall or the objectives within a paper do not add up to 100%.
 - **Paper codes:** `component_code` in a reading is the printed number. Levels can
   set different papers under one number, so IB papers are stored under the library's
   codes, level then number (`HP1A`), taken from the route that includes them;
   elsewhere descriptions of one number that disagree between routes are kept apart by
-  route. A component without a number that a route includes (internal assessment) is
-  stored under its printed label; an unnumbered part of a paper (Section A) under its
-  paper's code and its label. Booklets and sections point at their paper
-  (`parent_component_id`).
+  route, unless they differ only in their share. A component without a number that a
+  route includes (internal assessment) is stored under its printed label; an
+  unnumbered part of a paper (Section A) under its paper's code and its label.
+  Booklets and sections point at their paper (`parent_component_id`). Where a reading
+  names papers by node ID (availability, formulas), these codes are saved, as
+  `components`.
 - **Other:** every node with no home above, of any kind, becomes a
   `syllabus_other` row with `category` = its kind, or for kind `other` the
   reader's own `peep.other.v1.category` and `reason`. The row keeps its text,
-  its parent (a syllabus node, another such row, a paper or a route) and the whole node (content
-  sets, attributes, blocks, evidence) in `data_json`. Rows start
+  its parent (a syllabus node, another such row, a paper or a route) and the whole node
+  (content sets, attributes, blocks, evidence) in `data_json`. The entries of its
+  lists, and of a paper's or route's, are rows of category `item` below it. `item_key`
+  is an address too (`A1.1.2:guidance.1`, `rule.4.b`, `paper-1.a`). Rows start
   `unreconciled`; a later schema that gives a category a home reconciles them.
   A restated row keeps its reconciliation state.
-- **Links (2026-12-24):** every other relation (guidance for an outcome, a
+- **Links:** every other relation (guidance for an outcome, a
   linking question's target, what a paper assesses, a change to an entry) is a
   `syllabus_relation` row between whatever each end was saved as: a node, an
   other row, a paper or a route, with the reading's predicate, basis, attributes
   and evidence. Only a relation to a choice of papers, which has no row, is
   left in the stored JSON, and the review says so.
-- **Contract additions (still version 1, all optional):** `peep.assessment.v1`
-  gains `question_count`, `question_format`, `grade_range`, `weight_percent`
-  and `weight_approximate`; new `peep.objective.v1` and `peep.other.v1`;
-  `peep.weight.v1.joint_with`; `peep.teaching_hours.v1` (`entries` of `for`, a
-  content set or track id, and `hours`).
-- **Export and merge** leave the make-up, level, detail and link tables behind
-  for now (`LEFT_OUT` in `webui/library-rows.js`); syllabus nodes still travel.
+- **Tags:** `part_syllabus_tag` names a question, a part path (`''` = the whole
+  question) and a point, of any edition, so it outlives a re-extraction and does not
+  hold one back. `read_sha256` fingerprints the words it was judged on. A tag by
+  `rule` (a command term found in the words) or `ai` needs a derivation run. Peep has no
+  deterministic signal for content, and policy forbids inventing a deterministic
+  syllabus component, so content tags come from an AI route or a person, and are
+  reviewed. Nothing writes tags yet, and the contract has no tagging profile.
+- **Existing libraries** get these definitions when they are next written to
+  (`webui/whiskers/private-append.js`), without a scan of a large table.
+- **Export and merge** copy the points and their tags. The make-up, level, detail, link
+  and other tables stay behind for now (`LEFT_OUT` in `webui/library-rows.js`), so a
+  copy cannot tell a withdrawn point from a current one. A merge carries a tag to a
+  point with the same address only if the label agrees too, or without one the wording.
 
-Getting a reading (2026-12-22): the dialog builds the AI's instructions from
+Getting a reading: the dialog builds the AI's instructions from
 `prompt.txt`, a source manifest for the chosen PDF (filename, SHA-256, page count)
 and `response.schema.json`, to copy into a chat AI or send to the default AI
 endpoint (`webui/syllabus-ai.js`). An endpoint reading sends three pages per
@@ -264,106 +325,33 @@ so far, renames each request's node IDs (`b<n>.<id>`), drops repeats of earlier
 nodes, renumbers positions and combines the replies into one reading. Its producer
 is set by the host: `api_ai`, endpoint host, model, prompt template and prompt hash.
 
-Remaining steps, in order:
+Still open:
 
-1. Browser check of the dialog on a scratch library; then a complete 0654
-   2028–2029 reading (the local draft has four content nodes).
-2. Show saved syllabus trees. Done on the **Syllabuses** page
-   (`webui/syllabus-view.js`, library worker `syllabusTrees`). An explorer dimension waits for question tags.
-3. Catalogue syllabus PDFs as documents so evidence can become `source_region`
+1. Catalogue syllabus PDFs as documents, so that evidence can become `source_region`
    rows and `syllabus_edition.document_id` can be set.
-4. Question-part tags (`part_syllabus_tag`, `review_state = 'proposed'`). Peep
-   has no deterministic signal for this, and policy forbids inventing a
-   deterministic syllabus component, so proposals should come from an AI route
-   (`origin = 'ai'` with a derivation run) or a person, and be reviewed. The
-   contract has no tagging profile yet.
-5. Reconcile `syllabus_other` categories into tables of their own as uses
-   appear (command words, mathematical requirements, rubrics), and a way to
-   retire nodes a corrected reading drops.
-6. Carry the exam make-up and other tables through library export and merge
-   (`library-rows.js`); today only the stored reading travels.
-
-## Storage proposal against the existing bank
-
-Keep `document`, `document_page`, `source_region`, `syllabus`, `syllabus_edition`,
-`syllabus_node`, concepts, question tags and reviewed crosswalks. Do not replace
-working structures with an unqueryable JSON-only syllabus store.
-
-1. **Immutable staging (in `question_bank.sql` since the first syllabus slice):**
-   `document_import_batch` (whole response + payload digest + contract/profile
-   versions + review state + derivation run; payload columns immutable by trigger)
-   and `document_import_source` (batch source key → exact original SHA-256 and
-   filename, plus the library document when the original is catalogued).
-   Multiple attempts/revisions are separate batches. Duplicate detection uses
-   the response digest, never globally unique filenames.
-2. **Reviewed curriculum projection:** syllabus identity → existing syllabus and
-   edition; topic/outcome/skill/objective nodes → existing syllabus_node where
-   semantics fit; regions → source_region. Keep a projection map from each batch
-   node ID to its database record so provenance is not lost. Add revision/snapshot
-   ownership before replacing any existing projected syllabus tree.
-3. **Necessary future extensions:** many evidence regions per syllabus node;
-   ordered rich node blocks; content-set/track membership; typed assessment
-   components/routes/weights; rubric bands; resource/rule nodes and relations;
-   revision/projection provenance. The current five node kinds, single region,
-   plain outcome text and `core/supplement/shared` tier cannot faithfully store
-   all four subjects. Do not force new kinds into `topic` or `outcome`.
-4. **Historical identity:** `(board, qualification, code)` identifies a course;
-   exam-year applicability + publisher version + exact source hash identify a
-   document-backed snapshot. Existing `syllabus` uniqueness omits qualification,
-   and `syllabus_edition` has only one document: evaluate additive snapshot/source
-   associations before broad multi-board imports. Unknown publisher versions in
-   old material must not be filled with a fabricated `1`.
-
-The staging proposal intentionally does not claim semantic validation through SQL.
-An eventual importer must recompute the response digest, match envelope/profile
-columns to the payload, bind local source hashes, check references/coordinates,
-reconcile against the applicable edition and present changes for review. SQL
-approval alone does not project data or validate a syllabus. Review/source-link
-immutability, transaction boundaries and identifier reconciliation still need a
-service implementation before live use.
+2. Tag questions, with a profile for it in this contract; then an explorer dimension.
+3. Reconcile `syllabus_other` categories into tables of their own as uses appear
+   (rubrics, rules).
+4. Carry the exam make-up and other tables through library export and merge.
+5. `syllabus` is unique by board and code and leaves out the qualification, and
+   `syllabus_edition` has one document: look at both before broad multi-board imports.
 
 ## External AI workflow and validation
 
-1. Select local PDF(s). Peep should export their manifest, the prompt and schema.
-   Uploading to an external AI remains an explicit user action; no upload happens
-   here. A future API adapter uses the same contract and source-selection policy.
-2. Give `prompt.txt`, `response.schema.json`, the manifest and selected PDFs to
-   the external AI. Start with the local 0654 2028–2029 document, then 2025–2027,
-   then older editions as needed. Request bounded scopes for long documents.
-3. Receive complete, valid JSON even for partial output. Batches retain local
-   IDs in their own namespace; a future merger must scope IDs by batch and must
-   not assume chunks are complete or automatically compatible.
-4. Validate syntax/schema/references and source anchors. Review source wording,
-   mathematical meaning, tier membership, completeness, routes and exceptions.
-   Keep source PDF fallback access throughout. Never auto-approve imported AI.
-5. Store the immutable draft and later project accepted information transactionally,
-   preserving existing editions, annotations and independently reviewed mappings.
+1. Select local PDF(s) and copy the prompt, schema and manifest from the dialog.
+   Uploading to an external AI remains an explicit user action.
+2. Receive complete, valid JSON even for partial output, with the pages that remain in
+   its coverage as failed. Local IDs mean nothing outside their own reading.
+3. Review source wording, mathematical meaning, tier membership, completeness, routes
+   and exceptions against the PDF. Never auto-approve imported AI.
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-validation.txt
-.\.venv\Scripts\python.exe tools/validate_ai_document.py schema/ai-document/example.json
-```
-
-Optionally supply `--source "doc1=C:\path\to\original.pdf"` for each source to
-check actual PDF hash, page count and box bounds. A null hash is permitted in an
-unbound draft, but rejected when checking a real source; the host must establish
-the binding before acceptance. Filename/page count alone are not identity.
-The validator checks structure, references, duplicate IDs, parent cycles, content
-sets, evidence ranges and coverage consistency. It does **not** prove correct
+The dialog's checks are structural: references, duplicate IDs, parent cycles, content
+sets of tracks, evidence pages and the source's hash. They do **not** prove correct
 transcription, inferred relationships, legal routes, complete scope or matching
-syllabus identity. It writes no database and makes no network requests.
+syllabus identity. `response.schema.json` is the full shape; any JSON Schema validator
+can check a reading against it. A null source hash is permitted in an unbound draft and
+refused on saving. Filename/page count alone are not identity.
 
-This tooling dependency is separate from the browser extraction distribution.
-If validation moves into the browser, evaluate jsonschema and its rpds dependency
-against the pinned Pyodide runtime or use a compatible schema validator at the
-UI boundary. Never introduce alternative browser extraction heuristics.
-
-Next implementation work: source-manifest export, domain-aware review (the
-syllabus dialog is a first, structural one), chunk reconciliation beyond keyed
-syllabus nodes, normalized schema migrations and
-atomic persistence adapters. A provider/API-key integration is optional and can
-follow later. Endpoint configuration (local Ollama or any OpenAI-compatible API) now
-exists in Settings (see the Web UI guide), but no AI route calls it yet. A full dedicated syllabus extractor is not a prerequisite.
 External-AI work cannot be silently rerun by background maintenance: a replacement
 requires another user-submitted batch, or a configured and authorised API route.
 Changed source/model/prompt inputs produce new provenance rather than overwriting

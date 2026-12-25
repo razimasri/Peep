@@ -239,10 +239,12 @@ export function addressOthers(entries, saved = []) {
   address(entries, saved, { propose: proposeOther, isPath: ({ key, kind }) => key.startsWith(kind + ":"), codeOf: () => undefined });
 }
 
-// The one point, of { key, label, title }, that a printed code or name means: by address, then label, then title.
+// The one point, of { key, label, title }, that a printed code or name means: by
+// address or label where one is printed, then by title. "Paper 2" is no code P2.
 export function pointNamed(points, name) {
+  if (/^(paper|component)\b/i.test(name)) return null;
   const code = compact(name), title = phrase(name);
-  for (const fits of [({ key }) => key === code || key === name, ({ label }) => label && compact(label) === code, (point) => phrase(point.title) === title]) {
+  for (const fits of [({ key, label }) => label && key === code, ({ label }) => label && compact(label) === code, (point) => phrase(point.title) === title]) {
     const found = points.filter(fits);
     if (found.length === 1) return found[0];
   }
