@@ -896,7 +896,8 @@ waves, forces) are refused. Native only: `webui/native/optics.js`. No Live view 
 circle; `dashed` for an image), `ranges` (`range:n`, a name for what lies `between` two
 rays, such as a spectrum), `grid` (graph paper, apart from the drawing), mirrors by
 name or hatching (one element; `layout.backs` says which side is hatched), and dashed
-rays behind a mirror as `extension` lines.
+rays behind a mirror as `extension` lines. Since 3: `layout.rules`, the table whose cells
+hold the drawings, with links `option` (a row's letter) and `heading` (a column's words).
 
 **Labelled diagrams.** Format `labelled_figure`: the figure's named elements,
 each with a key, an optional controlled-vocabulary `type` (apparatus: beaker,

@@ -1793,7 +1793,10 @@ export const components = Object.freeze({
   // lenses, rays and where they meet them, normals, angles and media.
   // 2: objects drawn as circles, graph paper, measured distances on one line,
   // dashed rays behind a mirror, mirrors by name, a ray along a surface, ranges.
-  optics_reading: { version: 2, dependencies: ["figure_capture"] },
+  // 3: drawings in the cells of a ruled table, square corners drawn with three
+  // sides, an image's arrow of any length, hatching painted as pictures, a
+  // letter beside a dot; seismic waves are refused.
+  optics_reading: { version: 3, dependencies: ["figure_capture"] },
   // written_artwork 12: a one-line title centred just above a figure is its label.
   // 13: a titled caption ("Figure 3: …") is no label; records.js links it as
   // the figure's caption.
