@@ -48,6 +48,10 @@ checksums, so Peep's exact-duplicate check cannot spot such twins. After the exa
 store twins as one paper listed under both codes, as already decided for papers whose
 cover prints two codes, once their questions are confirmed to match.
 
+Update, 25 December 2026: the library folder now holds Paper 1 and 2 files of 0654 (95),
+0653 (36), 0625 (170), 0970 (52) and 0971 (46), counted by file name; their questions
+were not checked. More of 0654, 0653 and 0625 wait in `import/`.
+
 No science syllabus content has been imported and no question is tagged. A
 syllabus PDF can already be read with AI and reviewed under **Add a syllabus
 reading** in the [Catalogue](../webui/README.md#catalogue-coverage). The schema has
@@ -107,6 +111,12 @@ Changing the import order was declined for now. Build only what this test uses.
 
 **Still needed from the owner:** topics in each unit, Core or Extended, number of
 questions, length, exam date, and the rough share from outside 0654.
+
+**Hosted lacks the newest exam tools** (25 December 2026). The one-page answer key, the
+Word download and saving an exam to a file are on main, but not in the copy Hosted runs
+(5c331fc). Updating Hosted also brings new extraction versions, so stored papers are
+read again. Update once, before choosing questions, and then not again until the exam is
+printed. Owner approval needed.
 
 **Safety net.** The exam date wins. Two weeks before it, choose with whatever works
 and fill the rest by hand: search words, a plain list of units, the teacher's own

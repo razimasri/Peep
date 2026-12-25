@@ -22,6 +22,30 @@ the owner's proof-bank priority. These first assignments can run independently.
 For the first listening workflow, follow **M1 → M2**. For responsive browsing,
 follow **L1 → C2**. Prove figures **before** starting export work.
 
+## Parked until the science exam is printed
+
+Checked 25 December 2026: none of the work below helps T0. No science
+multiple-choice paper is on the import's "Needs attention" list, and a faulty
+question is swapped, not fixed. Branches are kept as they are; do not merge them
+before the exam. Most raise an extraction version, which has stored papers
+(for `glyphs`, all of them) read again while questions are being chosen.
+
+| Parked work | Where it stands | First step on resuming |
+| --- | --- | --- |
+| Maths symbols of custom fonts ([E5](roadmap/extraction.md#e5-formula-fidelity)) | `night-r9d` (23e1cd1): 273 shapes; more work in its worktree not committed on 25 December | Owner confirms the shapes; commit or drop the rest |
+| Unread symbols drawn as printed ([E5](roadmap/extraction.md#e5-formula-fidelity)) | `night-symbol` (cfd6a3c), committed; also reaches exams and their Word files | Merge after `night-r9d`; both take `glyphs` 34 |
+| Maths second opinion ([T7](roadmap/teaching.md#t7-ai-second-opinion)) | On main. Next version in the `night-crops` worktree, not committed on 25 December | Commit it, then compare its false alarms with version 2 |
+| Arabic, Urdu and Tamil letter shapes ([E4](roadmap/extraction.md#e4-scans-and-independent-readings)) | `readers-glyphs` (191675f) | Owner confirms the glyph sheets |
+| Literature Either/Or, questions numbered in words, one-task papers ([E1](roadmap/extraction.md#e1-cambridge-papers)) | `attention-written` (b9ffecf) | Take new `written_layout` and `page_text` numbers; main has 90 and 37 |
+| Papers stopped by heavy artwork, a digit on the cover or two graphs in one figure ([E1](roadmap/extraction.md#e1-cambridge-papers)) | `attention-mcq` (b3fed2d). Its known papers are IB Biology, PE and Economics. Merge early only if a paper wanted for the exam stops this way | Take a new `mcq_layout` number; main has 40 |
+| IB listening and reading as separate papers ([E2](roadmap/extraction.md#e2-ib-papers)) | `attention-dec25` (d8eed7a) | Review and merge |
+| Fraction bars that are not figures ([E5](roadmap/extraction.md#e5-formula-fidelity)) | `whiskers-maths-out-of-figures` (d1bf81a), older than main's radical reader | Do not merge alone; see E5 |
+| English listening, Paper 2 from 2024 ([E1](roadmap/extraction.md#e1-cambridge-papers), [M2](roadmap/materials.md#m2-listening-and-video)) | On main; 36 papers read and match their mark schemes | Look at the pictures of Q1–8 in one paper; read the tick, now "(3)", with the next `glyphs` change; try the PDF.js reader |
+| Arabic writing, 0508 Paper 2 ([E1](roadmap/extraction.md#e1-cambridge-papers)) | On main; 12 papers read | Check their mark schemes; headings printed as pictures; unread letters in w24, s25 and w25 |
+| Schemes on the wrong paper; Urdu pages without readable text | Described in [E3](roadmap/extraction.md#e3-mark-schemes) and [E4](roadmap/extraction.md#e4-scans-and-independent-readings) | As written there |
+
+The [error register](benchmark/extraction-errors.md) on each branch holds its cases and limits.
+
 ## Running a thread
 
 - The model column is a suggested starting point, not a capability requirement.
