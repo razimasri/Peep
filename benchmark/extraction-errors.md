@@ -10843,3 +10843,41 @@ Only explicit human review approves a snapshot.
   and both 2025 papers keep some unread glyphs ("الذ�"); "وإايجابيات" has a
   doubled alef. Dots inside a quotation are read as an answer space (w23 and
   w25 Q2(c)).
+
+### A maths font's symbol shown as its code's letter; now unread, with its shape (glyphs 34, written_notation 73, maths_second_opinion 3)
+
+- **Status:** fixed, awaiting review (branch `night-symbol`).
+- **Component:** glyphs (unread-symbols.js, mupdf-evidence.js identifyGlyphs);
+  written_notation (inline-math.js, written-display.js take it as a term);
+  table cells (tables.js); the second opinion.
+- **Examples:** 9231 w25 Paper 41 Q7 (PDF p11) "X₁ + X₂ + X₃ + ⋯ + X₁₀" read
+  "+g+", and p3 "χ²-test" read "|"; 9231 w24 Paper 33 Q6 (PDF pp10-11) ω read
+  "~"; 0607 m21 Paper 32 p12 "5 ∉" read "5 g", a quantity; 9702 s19 Paper 41 p8
+  density ρ read "t"; 0580 s25 Paper 43 p17 "0 < d" read "0 1 d"; 9709 s24 Paper 62 p3 "Σx = 610" read "Rx = 610"; 9693
+  w25 Paper 23 p15, a table heading's tall brackets read "`" and "j".
+- **Cause:** a glyph whose outline is not in `glyph-outlines.js` kept its
+  code's character, though MathMagic's codes are private.
+- **Rule:** see "Unread symbols" in `schema/extraction-versioning.md`. A glyph
+  is unread only when its drawing is unlike its code's character in all nine
+  built-in faces, and in the merged `AllAndNone` font only beside a reviewed
+  maths symbol: without that, handwriting (0697 s25 Paper 23), slab and small
+  capitals (0525 w24/w25 Paper 22), Arabic figures (0508), clock figures (0973
+  w24 Paper 61) and mirrored brackets were taken for symbols.
+- **Now:** U+FFFD with the outline, drawn in its place wherever the text or
+  formula is shown.
+- **Checked:** every flagged shape against its drawing, 65 shapes and 207
+  characters in 61 of 1,725 papers and schemes (2019-2025 maths and science
+  papers with these fonts, and 702 of all subjects from w24 to w25): all are
+  symbols, none the letter of its code.
+  Every changed line of those 61 papers was read against main (f482a98).
+  Corpus and held-out: no paper changes; golden 627/627. Dev: 4 of 400, the
+  80 of measure10: 5, all for the better. Mark schemes: none of 59 changes.
+- **Worse:** 0607 w25 Paper 32 p11 "5000 × [1 + 8/100]", one wrong line
+  before, is now in pieces; 0607 m24 Paper 42 p12's tall brackets stand on
+  lines of their own; 0607 w23 Papers 12/13 p5 lose the space in "= {x".
+  Reviewed outlines for those brackets would mend the first two.
+- **Open:** a symbol that resembles its code's letter keeps the letter ("a"
+  for α, "R" for ℝ, "%" for ℰ, "Q" for ∅), as does one `AllAndNone` also
+  prints on the page inside a word or a longer number, fonts of other families and fonts whose outlines
+  cannot be read. MathMagic's under-bracket (0607 w19 Papers 51-53 and 61 p4)
+  and the pieces of its integral signs are shown piece by piece.
