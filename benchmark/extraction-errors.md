@@ -11244,3 +11244,28 @@ Only explicit human review approves a snapshot.
   all copyright holders…", 0606 w04) no longer ends the last part.
 - **Open:** the mark schemes label these entries 11E(i) and 11O(i);
   scheme-links.js labelPath knows neither, so they are still not linked.
+
+### Round of 2026-12-25 (branch `night-r11`): runs of the joined engine
+
+The six entries above joined on one branch (31ead22 with the finished commits
+of r11c, r11d, r11e, r11h; their unfinished last commits left out).
+
+- **77 papers** against the starting engine: 8 changed, each a correction (the
+  sums of 9231 s24 P23 and s25 P24 whole, 9/√3 of 0580 s25 P22, EITHER/OR with
+  their own parts in 9231 s16 P11, s18 P12, s19 P21, w13 P12, page numbers gone
+  from 0653 s24 P42). Golden lines 627 of 627 kept.
+- **391 modern schemes** against round 10: 306 the same, 85 changed. 9231 s23
+  P23 (19 entries, 75 marks) and 9702 s21 P23 (32 entries, 59 points, codes but
+  no maxima) are read for the first time. Nearly every other changed line is a
+  plain statement now typeset (`W = mg`, `x = 16 or y = 64`), a script restored
+  (H₀, T₁, μ_A, **A**², s⁴) or working built whole (0606 m22 P22 4, 0606 s21
+  P21 9).
+- **Worse, open:** a row with two "=" and a word space between two operands now
+  goes to the band reader, which also takes rows of words: a list numeral joins
+  the formula ("1. a = gradient" reads `1.a=`, 9702 s19 P22 2(b)(ii)); a unit
+  and the note after it join it ("0.0116 min 2sf" reads `\operatorname{min}2`
+  then "sf", 9701 w25 P41 3(c)(ii)); a line of SQL has its "= 0" typeset (0478
+  w24 P23 11(b)(i)); "x = 0(x − 0)" (9709 s23 P13 9(b)) and "XZ" parted from
+  "/1.2 = …" (9702 s23 P22 7(b)(i)).
+- **Not run:** held-out 48, dev 400, older papers; no page was rendered for
+  these runs (lines read against the earlier reading only).
