@@ -11204,3 +11204,23 @@ Only explicit human review approves a snapshot.
   x=2\lg 3$"; "$H_{0}:\mu_{A}=\mu_{B}$ $H_{1}:\mu_{A}\neq \mu_{B}$"; "Var
   $(1.5X_{1}-X_{2})=1.5^{2}\times 1050+1050$"; "$\mp ku\cos u\pm \int k\cos udu$";
   "$a\geqslant \frac{5}{4}$"; "$x\in \mathbb{R}$"; "$0.045\dot{4}\dot{5}$".
+### Lettered parts of a numeral filed beside it; page numbers and "continues" notes stored as text (written_layout 93)
+
+- **Status:** fixed, awaiting review (branch `night-r11h`).
+- **Component:** written_layout (written-layout.js).
+- **Examples:** 9231 w19 Paper 13 Q10, PDF pp16-17: (i) empty with (a) and (b)
+  beside it, and (ii), (iii), (iv) under (b); the same in 9231 s18 Paper 12
+  Q10, 9709 s19 Papers 13 Q9, 41 Q6 and 62 Q6, 9231 s19 Paper 12 Q11. Page
+  numbers in the text of a question that runs over a page: 9702 s24 Paper 22
+  (seven), 9701 s24 Paper 22 (seven), 0653 s24 Paper 42, 0625 s24 Papers 32
+  and 52. "Question 2 continues on the next page.": 9701 w21 Paper 52 Q2(f),
+  PDF p7; 9709 s19 Paper 41 Q6. "For Examiner′s Use" on every page of 0580 w13
+  Paper 41.
+- **Cause:** a letter always opened a part of the first level. Page numbers
+  were kept out by their height alone (above 48 pt), and the papers of June 2024
+  print them at 48.4. The heading was known with a straight or curly
+  apostrophe, not a prime.
+- **Rule:** where numerals open the question, a letter on the numeral's line
+  or more than 10 pt further in is a part of the numeral. A line that is only
+  the page's number, over the middle of the page and above 52 pt, is no text.
+- **Now:** Q10 (i)(a), (i)(b), (ii), (iii), (iv) with their marks.

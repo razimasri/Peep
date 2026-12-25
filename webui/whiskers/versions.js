@@ -858,6 +858,11 @@ export const components = Object.freeze({
   // root or a script in a part (9/√3, y⁵/y²) is one, where nothing else is drawn
   // beside it; a × or ÷ set smaller than its row beside a bar stands on the
   // row's baseline (24u/5y × 10/3u, n × 5/13).
+  // written_layout 93: a letter printed beside a numeral that opens the
+  // question, or further in, is a part of that numeral (10 (i) (a), (b), then
+  // (ii)); the page's number set just inside the text block (June 2024),
+  // "Question 2 continues on the next page." and "For Examiner′s Use" typed
+  // with a prime are no text of a question.
   written_layout: { version: 93, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
