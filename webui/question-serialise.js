@@ -166,6 +166,18 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "molecule", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some atoms, bonds or names in this structure were not read; look at the picture or the original." });
     }
+    // Chemical equations of drawn structures: each species with its number, by side.
+    const reaction = native(block, "reaction");
+    if (reaction) {
+      const { smiles, arrow, species = [], molecules = [], unrepresented: missing } = reaction.value, drawn = new Map(molecules.map(one => [one.key, one.smiles]));
+      const printed = role => reaction.links.filter(link => link.role === role).map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ");
+      const side = name => species.filter(one => one.side === name).map(({ count, formula, molecules: own }) => ({ count, ...(formula ? { formula } : { smiles: drawn.get(own[0]) }) }));
+      item.reaction = { ...(smiles ? { smiles } : {}), arrow, reactants: side("reactant"), products: side("product"),
+        ...(printed("condition") ? { conditions: printed("condition") } : {}), ...(printed("energy") ? { energy_change: printed("energy") } : {}), completeness: reaction.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "reaction", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some atoms, bonds or labels in this equation were not read; look at the picture or the original." });
+    }
     // Electron diagrams: the electrons on each atom and in each bond, as drawn.
     const electrons = native(block, "electron_diagram");
     if (electrons) {

@@ -7,6 +7,8 @@
 // Pure: geometry in, a "molecule" value out, or null when the figure is not one.
 // What cannot be explained is listed under `unrepresented`, never guessed; a
 // structure that breaks the usual valencies is kept as it is printed.
+// Structures either side of an arrow are a chemical equation, a "reaction"
+// value: the same atoms and bonds, with the species of each side.
 import { subpaths, white } from "./chart-series.js";
 import { boxBox, boxOf, centre, dist, plain, point, pointBox, r1 } from "./circuit.js";
 
@@ -35,6 +37,46 @@ function tokens(text, [x0, y0, x1, y1]) {
 
 // Text that can stand in a displayed formula: "H", "CH₃", "C=".
 export const atomText = (value) => value.length <= 9 && Boolean(tokens(value, [0, 0, 1, 1])?.some(({ symbol }) => !SIGNS[symbol]));
+
+// The signs of a chemical equation, and the parts of a label that holds some
+// ("O=O → N", "+ 2", "N +"): signs, coefficients, formulae and atoms, each with
+// its share of the label's box; null when anything else is in it.
+const ARROWS = { "→": "forward", "⟶": "forward", "⇌": "equilibrium" };
+const FORMULA = /^(?:[A-Z][a-z]?[₀-₉\d]*|\((?:[A-Z][a-z]?[₀-₉\d]*)+\)[₀-₉\d]*)+(?:\s*\((?:s|l|g|aq)\))?$/;
+function equationParts(text, [x0, y0, x1, y1]) {
+  const out = [], wide = (x1 - x0) / text.length, high = [y0, y1];
+  for (const { 0: piece, index } of text.matchAll(/[+→⟶⇌]|[^+→⟶⇌]+/g)) {
+    const add = (part, from, length) => out.push({ ...part, box: [x0 + from * wide, high[0], x0 + (from + length) * wide, high[1]] });
+    if (/[+→⟶⇌]/.test(piece)) { add({ sign: piece }, index, 1); continue; }
+    const [, blank, count, gap, rest] = piece.match(/^(\s*)(\d*)(\s*)(.*?)\s*$/s);
+    if (count) add({ count: Number(count) }, index + blank.length, count.length);
+    if (!rest) continue;
+    const from = index + blank.length + count.length + gap.length, box = [x0 + from * wide, y0, x0 + (from + rest.length) * wide, y1];
+    const found = tokens(rest, box);
+    if (found?.some(({ symbol }) => !SIGNS[symbol])) out.push({ tokens: found });
+    else if (FORMULA.test(rest)) add({ formula: rest }, from, rest.length);
+    else return null;
+  }
+  return out;
+}
+
+// The two sides of an equation printed on one row: between its signs stands one
+// species each, a structure, a formula, or the same structure several times.
+// signs, counts: its signs and coefficients; found: structures and formulae,
+// { box, same, ... }. Null when anything does not fit.
+function equation(signs, counts, found) {
+  const arrows = signs.filter(({ sign }) => ARROWS[sign]), y = arrows.length === 1 && centre(arrows[0].box)[1];
+  if (y === false || [...signs, ...counts].some(({ box }) => Math.abs(centre(box)[1] - y) > 6)) return null;
+  const x = ({ box }) => centre(box)[0], cuts = [...signs].sort((p, q) => x(p) - x(q)), out = [];
+  for (let i = 0; i <= cuts.length; i++) {
+    const inside = (item) => x(item) > (i ? x(cuts[i - 1]) : -Infinity) && x(item) < (i < cuts.length ? x(cuts[i]) : Infinity);
+    const own = found.filter(inside), number = counts.filter(inside), box = own.length && boxOf(own.flatMap(({ box: [a, b, c, d] }) => [[a, b], [c, d]]));
+    if (!own.length || own.some(({ same }) => same !== own[0].same) || number.length > 1 || (number.length && x(number[0]) > box[0]) || box[1] > y || box[3] < y ||
+      (i && box[0] < x(cuts[i - 1])) || (i < cuts.length && box[2] > x(cuts[i]))) return null;
+    out.push({ side: i <= cuts.indexOf(arrows[0]) ? "reactant" : "product", count: own.length * (number[0]?.count ?? 1), own, number: number[0], box });
+  }
+  return { species: out, cuts, arrow: arrows[0] };
+}
 
 // A square bracket: an upright with a short tick at each end, on one side.
 export function bracket(points) {
@@ -110,8 +152,20 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
 
   // 1. Atoms: labels made of element symbols and groups, with typed bonds.
   const labels = [...owned, ...others.filter((b) => !b.owner && within(b.box))].filter((b) => b.box && printed(b)), atoms = [], typed = [], notes = [];
+  // An equation's arrow, typed or drawn: a level line into a solid head.
+  const heads = ink.filter((path) => path.paint === "fill").flatMap((path) => subpaths(path).map((points) => ({ path, points: plain(points).filter((p, i, all) => all.findIndex((q) => dist(p, q) < 0.3) === i) })))
+    .filter(({ points }) => points.length === 3 && Math.max(...points.map(([x]) => x)) - Math.min(...points.map(([x]) => x)) <= 14);
+  const shaft = ink.filter((path) => path.paint === "stroke" && !path.dash?.length).flatMap(subpaths).map(plain).filter((points) => points.length === 2 && Math.abs(points[0][1] - points[1][1]) <= 0.6)
+    .map((points) => [...points].sort((p, q) => p[0] - q[0]))
+    .flatMap((line) => heads.filter(({ points }) => { const tip = [...points].sort((p, q) => q[0] - p[0])[0]; return Math.abs(tip[1] - line[1][1]) <= 1 && line[0][0] < Math.min(...points.map(([x]) => x)) && pointBox(line[1], boxOf(points)) <= 1.5; }).map((head) => ({ line, head })));
+  const drawnArrow = shaft.length === 1 ? shaft[0] : null, reacts = drawnArrow || labels.some((b) => /[→⟶⇌]/.test(printed(b)));
+  const signs = [], counts = [], formulae = [];
+  if (drawnArrow) signs.push({ sign: "→", box: boxOf([...drawnArrow.line, ...drawnArrow.head.points]) });
   for (const b of labels) {
-    const found = tokens(printed(b), b.box), row = [];
+    const parts = reacts && /[+→⟶⇌]|^\d+(?:\s|[A-Z]|$)|^[A-Z][A-Za-z]*[₀-₉]/.test(printed(b)) ? equationParts(printed(b), b.box) : null;
+    for (const part of parts ?? []) if (!part.tokens) (part.sign ? signs : part.count ? counts : formulae).push({ ...part, block: b });
+    if (parts && !parts.some((part) => part.tokens)) continue;
+    const found = parts ? parts.flatMap((part) => part.tokens ?? []) : tokens(printed(b), b.box), row = [];
     if (!found?.some(({ symbol }) => !SIGNS[symbol])) { notes.push(b); continue; }
     for (const { symbol, box } of found) {
       if (SIGNS[symbol]) { typed.push({ order: SIGNS[symbol], box, block: b }); continue; }
@@ -130,6 +184,7 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
   const strokes = [], brackets = [], rules = [];
   let marks = 0;
   for (const path of ink) {
+    if (path === drawnArrow?.head.path) continue;
     if (path.paint !== "stroke" || path.dash?.length) { if (within(path.bbox, frame)) marks += 1; continue; }
     for (const raw of subpaths(path)) {
       if (!raw.length || !within(boxOf(raw), frame)) continue;
@@ -140,6 +195,7 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
       if (points.every((p, i) => !i || Math.min(Math.abs(p[0] - points[i - 1][0]), Math.abs(p[1] - points[i - 1][1])) <= 0.6) && points.some((p, i) => i && dist(p, points[i - 1]) >= 80)) { rules.push(points); continue; }
       if (points.length !== 2) { marks += 1; continue; }
       const [a, b] = points;
+      if (drawnArrow && drawnArrow.line.every((p) => points.some((q) => dist(p, q) < 0.4))) continue;
       if (!strokes.some((s) => Math.min(Math.max(dist(s.a, a), dist(s.b, b)), Math.max(dist(s.a, b), dist(s.b, a))) < 0.4)) strokes.push({ a, b, ends: [nearest(a), nearest(b)] });
     }
   }
@@ -188,7 +244,12 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
   // whose bond was not read.
   const letters = notes.some((b) => /^[A-Z]$/.test(printed(b)));
   for (const atom of atoms.filter(({ bonds: own }) => !own.length)) {
-    const alone = !atoms.some((other) => other !== atom && other.block === atom.block);
+    const mates = atoms.filter((other) => other.block === atom.block), alone = mates.length === 1;
+    // A formula typed in an equation ("HCl"), not atoms whose bonds are lost.
+    if (reacts && !alone && !typed.some((sign) => sign.block === atom.block) && mates.every(({ bonds: own }) => !own.length) && FORMULA.test(printed(atom.block))) {
+      if (mates[0] === atom) formulae.push({ formula: printed(atom.block), box: atom.block.box, block: atom.block });
+      continue;
+    }
     if (letters && alone && /^[A-Z]$/.test(printed(atom.block))) notes.push(atom.block);
     else { reasons.add("loose_atom"); links.push({ role: "label", key: "", block: atom.block }); }
   }
@@ -225,11 +286,33 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
   const bondList = bonds.map(({ ends, order }, i) => ({ key: "bond:" + (i + 1), between: [...ends].sort((p, q) => number(p) - number(q)).map(({ key }) => key), order: Math.min(order, 3) }));
   for (const atom of [...kept].sort((p, q) => number(p) - number(q))) if (atom.block) links.push({ role: "atom", key: atom.key, block: atom.block });
 
+  // An equation: its species, side by side with its signs.
+  const lines = new Map(whole.map((members, i) => {
+    const keys = new Set(members.map(({ key }) => key));
+    return [members, { key: "molecule:" + (i + 1), smiles: smiles(atomList.filter(({ key }) => keys.has(key)), bondList.filter(({ between }) => keys.has(between[0]))) }];
+  }));
+  const equated = reacts && !repeat && equation(signs, counts, [...whole.map((members) => ({ members, box: span(members), same: lines.get(members).smiles })), ...formulae.map((item) => ({ ...item, same: "formula " + item.formula }))]);
+  if (equated) {
+    let plus = 0;
+    for (const cut of equated.cuts) {
+      cut.key = cut === equated.arrow ? "arrow" : "plus:" + (plus += 1);
+      if (cut.block) links.push({ role: "sign", key: cut.key, block: cut.block });
+    }
+    equated.species.forEach((one, i) => {
+      one.key = "species:" + (i + 1);
+      if (one.number) links.push({ role: "count", key: one.key, block: one.number.block });
+      for (const { formula, block: b } of one.own) if (formula) links.push({ role: "formula", key: one.key, block: b });
+    });
+  } else for (const { block: b } of [...signs, ...counts, ...formulae]) b ? notes.push(b) : reasons.add("unread_mark");
+
   // 5. Other text: the n of a repeat unit, and a name, number or letter for
   // the molecule it stands by.
   const names = [];
   for (const b of new Set(notes)) {
     const words = printed(b);
+    // The energy change of an equation, and the conditions over its arrow.
+    if (equated && /^[ΔΔ∆]\s*H/.test(words)) { links.push({ role: "energy", key: "reaction", block: b }); continue; }
+    if (equated && centre(b.box)[0] > equated.arrow.box[0] - 6 && centre(b.box)[0] < equated.arrow.box[2] + 6 && boxBox(b.box, equated.arrow.box) <= 24) { links.push({ role: "condition", key: "arrow", block: b }); continue; }
     if (repeat && /^n$/i.test(words) && Math.abs(b.box[0] - repeat[1].x) <= 14) { links.push({ role: "count", key: "molecule:1", block: b }); repeat.count = true; continue; }
     // In a table: the letters of its rows and the headings of its columns.
     if (rules.length >= 3) {
@@ -245,25 +328,36 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
   if (images.some((image) => image.bbox && boxBox(image.bbox, block.box) === 0)) reasons.add("picture");
 
   const list = whole.map((members, i) => {
-    const keys = new Set(members.map(({ key }) => key)), own = atomList.filter(({ key }) => keys.has(key));
-    const line = smiles(own, bondList.filter(({ between }) => keys.has(between[0])));
+    const keys = new Set(members.map(({ key }) => key)), own = atomList.filter(({ key }) => keys.has(key)), line = lines.get(members).smiles;
     if (!line) reasons.add("unread_group");
     return { key: "molecule:" + (i + 1), ...(line ? { smiles: line } : {}), atoms: own.map(({ key }) => key), ...(repeat ? { repeat: true } : {}) };
   });
+  const side = (name) => equated.species.filter((one) => one.side === name).flatMap((one) => Array(one.count).fill(one.own[0].same)).join(".");
   const value = {
+    // Reaction SMILES say nothing for a species printed as a formula.
+    ...(equated && !formulae.length && list.every((one) => one.smiles) ? { smiles: `${side("reactant")}>>${side("product")}` } : {}),
     depiction: "displayed",
+    ...(equated ? {
+      arrow: ARROWS[equated.arrow.sign],
+      species: equated.species.map(({ key, side: where, count: number, own }) => ({ key, side: where, count: number, ...(own[0].formula ? { formula: own[0].formula } : { molecules: own.map(({ members }) => lines.get(members).key) }) })),
+    } : {}),
     molecules: list,
     atoms: atomList,
     bonds: bondList,
-    ...(reasons.size ? { unrepresented: [{ key: "molecule", reasons: [...reasons] }] } : {}),
+    ...(reasons.size ? { unrepresented: [{ key: equated ? "reaction" : "molecule", reasons: [...reasons] }] } : {}),
     layout: {
       page,
       box: block.box.map(r1),
       atoms: Object.fromEntries(kept.map(({ key, box }) => [key, box.map(r1)])),
       bonds: Object.fromEntries(bonds.map(({ lines }, i) => ["bond:" + (i + 1), lines.map(([a, b]) => [point(a), point(b)])])),
+      ...(equated ? {
+        signs: Object.fromEntries(equated.cuts.map(({ key, box }) => [key, box.map(r1)])),
+        species: Object.fromEntries(equated.species.map(({ key, box }) => [key, box.map(r1)])),
+        ...(drawnArrow ? { arrow: { line: drawnArrow.line.map(point), head: drawnArrow.head.points.map(point) } } : {}),
+      } : {}),
       ...(rules.length ? { rules: rules.map((l) => l.map(point)) } : {}),
       ...(repeat ? { brackets: repeat.map(({ points }) => points.map(point)) } : {}),
     },
   };
-  return { value, links, completeness: reasons.size ? "partial" : "complete" };
+  return { ...(equated ? { format: "reaction" } : {}), value, links, completeness: reasons.size ? "partial" : "complete" };
 }

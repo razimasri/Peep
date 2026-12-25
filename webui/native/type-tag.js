@@ -33,6 +33,8 @@ export function nativeTypeTags(block) {
   if (tree) return [`Probability tree · ${count((tree.value?.branches ?? []).length, "branch", "branches")}${partial(tree)}`];
   const molecule = find("molecule");
   if (molecule) return [`Displayed formula · ${count((molecule.value?.molecules ?? []).length, "molecule")}${partial(molecule)}`];
+  const reaction = find("reaction");
+  if (reaction) return [`Reaction · ${count((reaction.value?.species ?? []).length, "species", "species")}${partial(reaction)}`];
   const electrons = find("electron_diagram");
   if (electrons) return [`Electron diagram · ${count((electrons.value?.atoms ?? []).length, "atom")}${partial(electrons)}`];
   const optics = find("optics");
@@ -59,7 +61,7 @@ export function nativeAssigned(block) {
   const native = block?.native ?? [];
   const charts = native.filter(item => item.format === "chart");
   if (charts.length) return [...new Set(charts.map(formatKey))].join("+");
-  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "tree", "molecule", "electron_diagram", "pedigree", "optics", "table", "labelled_figure"]) {
+  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "tree", "molecule", "reaction", "electron_diagram", "pedigree", "optics", "table", "labelled_figure"]) {
     const item = native.find(item => item.format === format);
     if (item) return formatKey(item);
   }
@@ -68,7 +70,7 @@ export function nativeAssigned(block) {
 }
 // What a misidentified figure should have been.
 export const NATIVE_TYPES = [["sketch_graph", "Sketch graph"], ["scaled_graph", "Scaled graph"], ["bar_chart", "Bar chart"],
-  ["histogram", "Histogram"], ["number_line", "Number line"], ["flow_diagram", "Flow diagram"], ["circuit", "Circuit"], ["logic_circuit", "Logic circuit"], ["venn_diagram", "Venn diagram"], ["probability_tree", "Probability tree"], ["displayed_formula", "Displayed formula"], ["electron_diagram", "Electron diagram"], ["pedigree", "Pedigree"], ["ray_diagram", "Ray diagram"], ["table", "Table"],
+  ["histogram", "Histogram"], ["number_line", "Number line"], ["flow_diagram", "Flow diagram"], ["circuit", "Circuit"], ["logic_circuit", "Logic circuit"], ["venn_diagram", "Venn diagram"], ["probability_tree", "Probability tree"], ["displayed_formula", "Displayed formula"], ["reaction", "Reaction"], ["electron_diagram", "Electron diagram"], ["pedigree", "Pedigree"], ["ray_diagram", "Ray diagram"], ["table", "Table"],
   ["labelled_figure", "Labelled figure"], ["picture", "Picture"]];
 // What is wrong in a reading of the right type.
 export const NATIVE_FAULTS = [["axis", "Axis"], ["scale_values", "Scale values"], ["line_or_points", "Line or points"],
@@ -81,6 +83,7 @@ const FAMILIES = {
   venn: { noun: "Venn diagram", faults: ["labels", "missing_line"] },
   tree: { noun: "probability tree", faults: ["labels", "missing_line"] },
   molecule: { noun: "displayed formula", faults: ["labels", "missing_line"] },
+  reaction: { noun: "reaction", faults: ["labels", "missing_line"] },
   electron_diagram: { noun: "electron diagram", faults: ["labels", "missing_line"] },
   pedigree: { noun: "pedigree", faults: ["labels", "missing_line"] },
   optics: { noun: "ray diagram", faults: ["labels", "missing_line"] },

@@ -147,7 +147,7 @@ function addNativeObjects(database, document, page, blocks, stored) {
     if (block.tree)
       object(block, "tree", block.tree.value, block.tree.links, { completeness: block.tree.completeness });
     if (block.molecule)
-      object(block, "molecule", block.molecule.value, block.molecule.links, { completeness: block.molecule.completeness });
+      object(block, block.molecule.format ?? "molecule", block.molecule.value, block.molecule.links, { completeness: block.molecule.completeness });
     if (block.electrons)
       object(block, "electron_diagram", block.electrons.value, block.electrons.links, { completeness: block.electrons.completeness });
     if (block.pedigree)

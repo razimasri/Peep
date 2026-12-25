@@ -4,7 +4,8 @@
 // SVG picture in the paper's page points. Element letters, groups and names are
 // the figure's own label blocks, composited over the picture as in Paper; a
 // bond typed in a label ("C=C") stays in it. The look comes from
-// webui/native/paper.css (D6).
+// webui/native/paper.css (D6). A chemical equation of such structures (`reaction`)
+// is drawn the same way; its signs are labels too, unless its arrow was drawn.
 import { singleRegion } from "../spatial.js";
 import { sheetStyle } from "./flow-graph.js";
 
@@ -14,7 +15,7 @@ const points = l => l.map(([x, y]) => `${x},${y}`).join(" ");
 // The block's drawable structure, or null: complete, with a layout on the page
 // of the block's single source region.
 export function moleculeObject(block) {
-  const object = (block?.native ?? []).find(item => item.format === "molecule");
+  const object = (block?.native ?? []).find(item => item.format === "molecule" || item.format === "reaction");
   const layout = object?.value?.layout, region = singleRegion(block);
   if (object?.completeness !== "complete" || !layout || !region || !block.asset) return null;
   // layout.page is the page number; a region's page is its index.
@@ -30,6 +31,7 @@ export function moleculeSvg(object, box) {
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-molecule")}${[
       ...(layout.rules ?? []).filter(line).map(l => `<polyline class="rule" points="${points(l)}"/>`),
       ...bonds.flatMap(({ key }) => layout.bonds[key].map(l => `<polyline class="bond" points="${points(l)}"/>`)),
+      ...(line(layout.arrow?.line) && line(layout.arrow.head) ? [`<polyline class="bond" points="${points(layout.arrow.line)}"/><polygon class="tip" points="${points(layout.arrow.head)}"/>`] : []),
       ...(layout.brackets ?? []).filter(line).map(l => `<polyline class="bracket" points="${points(l)}"/>`)].join("")}</svg>`;
 }
 

@@ -235,8 +235,8 @@ or group), `label` to a molecule (its name, number or letter) and `count` (the n
 repeat unit). `layout`: page, box, `atoms` (boxes), `bonds` (each stroke's two ends)
 and `brackets`. An atom printed with too many bonds is kept and bracketed in the
 SMILES. `partial` with reasons `few_bonds` (a stroke may be missing), `open_bond`,
-`loose_atom`, `unread_mark`, `unread_group`, `unlinked_label` (also + and → in a
-reaction) or `picture`. Skeletal, ball-and-stick, dot-and-cross and longer condensed
+`loose_atom`, `unread_mark`, `unread_group`, `unlinked_label` (also + and → that make
+no `reaction`) or `picture`. Skeletal, ball-and-stick, dot-and-cross and longer condensed
 groups are not read. No RDKit: Native draws the bonds itself
 (`webui/native/molecule.js`), and Live (`webui/native/live-molecule.js`) names a
 chosen atom's bonds and counts each molecule's formula.
@@ -247,6 +247,23 @@ Rule: if any species is drawn as a structure, use reaction SMILES. If every
 species is a formula, use `\ce{}`. Conditions printed over the arrow (temperature,
 catalyst) are linked text blocks, because they are prose or quantities.
 **Validator:** atom balance.
+
+*As implemented (v1, `webui/whiskers/molecule.js`, component `molecule_reading` 3,
+written and MCQ figures, 2026-12-25):* equations of displayed formulae on one row, with
+one arrow, typed (→, ⇌) or drawn as a level line with a solid head. The value has
+everything a `molecule` value has, and `arrow` (`forward` or `equilibrium`), `species`
+(`species:n`, `side` `reactant` or `product`, `count`, and `molecules` or the `formula`
+typed for it) and `smiles`, the reaction SMILES with each species as many times as its
+count; none when a species is only a formula. The same structure drawn several times
+between two signs is one species: `count` is the drawings times the printed coefficient.
+Links: `atom`, `sign` (`plus:n`, `arrow`), `count` and `formula` (`species:n`),
+`condition` (text over or under the arrow), `energy` (a ΔH beside the equation, key
+`reaction`) and `label`. `layout` adds `signs` and `species` (boxes) and `arrow` (a drawn
+one's `line` and `head`). When anything between the signs does not fit, the figure
+stays a partial `molecule`. The atom balance is not checked or stored: an equation is
+kept as printed. Drawn by `webui/native/molecule.js`; Live lists the species by side.
+Not read: harpoons drawn as lines, state symbols apart from their formula, several rows
+or steps.
 
 **Dot-and-cross and electron-shell diagrams: own description.** *Wanted; priority
 not set (owner asked, 2026-12-21).* No existing format fits. SMILES, Molfile and
@@ -1250,7 +1267,7 @@ part of one, registered in `versions.js`. Suggested mapping:
 | `netlist.logic`, written and MCQ | `logic_reading` (depends on `figure_capture`; tried before `circuit_reading` where no chart and no flow graph was read) |
 | `venn`, written and MCQ | `venn_reading` (depends on `figure_capture`; tried before `logic_reading`) |
 | `tree`, written and MCQ | `tree_reading` (depends on `figure_capture`; tried before `venn_reading`) |
-| `molecule`, written and MCQ | `molecule_reading` (depends on `figure_capture`; tried after `electron_reading`) |
+| `molecule` and `reaction`, written and MCQ | `molecule_reading` (depends on `figure_capture`; tried after `electron_reading`) |
 | `electron_diagram`, written and MCQ | `electron_reading` (depends on `figure_capture`; tried after `venn_reading`) |
 | `pedigree`, written and MCQ | `pedigree_reading` (depends on `figure_capture`; tried after `tree_reading`) |
 | `optics`, written and MCQ | `optics_reading` (depends on `figure_capture`; tried after `molecule_reading`) |

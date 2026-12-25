@@ -1742,7 +1742,9 @@ export const components = Object.freeze({
   // Displayed formulae (molecule), written and MCQ (molecule.js): atoms, bonds
   // and a SMILES string for each molecule.
   // Structures in the cells of a ruled table: its rules, headings and letters.
-  molecule_reading: { version: 2, dependencies: ["figure_capture"] },
+  // molecule_reading 3: structures either side of an arrow are a chemical
+  // equation, a `reaction` object with the species of each side.
+  molecule_reading: { version: 3, dependencies: ["figure_capture"] },
   // Electron diagrams (electron_diagram), written and MCQ (electrons.js): the
   // electrons on each shell or beside each symbol, and those shared.
   electron_reading: { version: 1, dependencies: ["figure_capture"] },

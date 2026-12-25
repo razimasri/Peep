@@ -130,6 +130,7 @@
   stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
 }
 
+.native-molecule .tip { fill: var(--paper-ink); }
 .native-molecule .rule { fill: none; stroke: var(--paper-ink); stroke-width: .5px; }
 
 /* Electron diagrams, as pictures too: electrons.js copies these rules. */

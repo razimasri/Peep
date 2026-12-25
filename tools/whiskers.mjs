@@ -227,6 +227,7 @@ export async function proofCoverage(bankPath) {
     if (native.some((item) => item.format === "venn")) return { kind: "venn", drawn: vennObject(block) ? "fully_read" : "not_drawn" };
     if (native.some((item) => item.format === "tree")) return { kind: "tree", drawn: treeObject(block) ? "fully_read" : "not_drawn" };
     if (native.some((item) => item.format === "molecule")) return { kind: "molecule", drawn: moleculeObject(block) ? "fully_read" : "not_drawn" };
+    if (native.some((item) => item.format === "reaction")) return { kind: "reaction", drawn: moleculeObject(block) ? "fully_read" : "not_drawn" };
     if (native.some((item) => item.format === "electron_diagram")) return { kind: "electrons", drawn: electronObject(block) ? "fully_read" : "not_drawn" };
     if (native.some((item) => item.format === "optics")) return { kind: "ray_diagram", drawn: opticsObject(block) ? "fully_read" : "not_drawn" };
     if (native.some((item) => item.format === "pedigree")) return { kind: "pedigree", drawn: pedigreeObject(block) ? "fully_read" : "not_drawn" };

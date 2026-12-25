@@ -11001,6 +11001,5 @@ Only explicit human review approves a snapshot.
   of them are labels and strokes of the one figure.
 - **Checked:** 50 multiple-choice papers of 2024 and 2025 (0971, 0973, 0654,
   0653, 0625, 0970, 0972), old engine against new: only this question changes.
-- **Still open:** the figure's Native reading stays partial (its signs and
-  coefficients belong to the `reaction` format, not built), so the printed
-  picture is shown. An equation whose bonds are all flat makes no figure yet.
+- **Still open:** the written engine still splits such an equation at its
+  arrow (0971 w22 Paper 42 Q5, PDF page 11). An equation whose bonds are all flat makes no figure yet.

@@ -31,12 +31,13 @@ export function moleculeWords(object, textOf) {
     const name = what(symbols.get(key));
     return `${name[0].toUpperCase()}${name.slice(1)}: ${and(said)}.`;
   };
-  // Carbon, hydrogen, then the rest by letter, as formulae are written.
+  // As formulae are written: carbon, hydrogen, then the rest by letter; without
+  // carbon NH₃, H₂O, HCl.
   const formula = ({ atoms: keys }) => {
     const counts = new Map();
     for (const key of keys) if (symbols.get(key) !== "*")
       for (const [, element, count] of symbols.get(key).matchAll(/([A-Z][a-z]?)(\d*)/g)) counts.set(element, (counts.get(element) ?? 0) + (Number(count) || 1));
-    const rank = element => counts.has("C") ? { C: "0", H: "1" }[element] ?? element : element;
+    const rank = element => counts.has("C") ? { C: "0", H: "1" }[element] ?? element : String.fromCharCode(65 + ["Si", "B", "P", "N", "H", "S", "O", "F", "Cl", "Br", "I"].indexOf(element));
     return [...counts].sort(([a], [b]) => rank(a) < rank(b) ? -1 : 1).map(([element, count]) => element + small(count)).join("");
   };
   const name = key => (object.links ?? []).filter(link => link.role === "label" && link.element_key === key)
@@ -53,12 +54,14 @@ export function moleculeWords(object, textOf) {
 // Makes a composited Native structure selectable, in place. box is the
 // figure's source region in page points.
 export function enlivenMolecule(figure, object, box, textOf) {
-  const { atoms, molecules, layout } = object.value, words = moleculeWords(object, textOf);
+  const { atoms, molecules, species, layout } = object.value, words = moleculeWords(object, textOf);
+  // An equation's structures by side, each with its number.
+  const listed = species?.map(({ side, count, formula, molecules: keys }) => `${side === "reactant" ? "Reactant" : "Product"}: ${count > 1 ? `${count} × ` : ""}${formula ?? words.say(molecules.find(({ key }) => key === keys[0]))}`);
   return enlivenDrawing(figure, box, {
     targets: atoms.filter(({ key, symbol }) => symbol !== "*" && layout.atoms[key]).map(({ key }) => ({ key, box: layout.atoms[key], label: words.what(key) })),
     about: key => ({ text: words.about(key), marks: words.bondsOf(key).flatMap(bond => layout.bonds[bond.key].map(l => shape("polyline", { class: "live-flow-out", points: pointList(l) }))) }),
     hint: "Select an atom to see its bonds.",
     legend: "Formulae count the atoms drawn.",
-    summary: molecules.length > 1 ? "Show formulae" : "Show formula", items: molecules.map(words.say),
+    summary: molecules.length > 1 ? "Show formulae" : "Show formula", items: listed ?? molecules.map(words.say),
   });
 }

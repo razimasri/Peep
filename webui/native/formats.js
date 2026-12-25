@@ -28,7 +28,7 @@ export const FORMATS = Object.freeze({
   molecule: { version: 1, status: "active", content: "molecular structure: atoms, bonds and SMILES", storage: "native_object; native_link: atom, label, count by element_key" },
   electron_diagram: { version: 1, status: "active", content: "electron diagram: atoms, shells and shared electrons", storage: "native_object; native_link: atom, charge, response, label by element_key" },
   pedigree: { version: 1, status: "active", content: "family diagram: individuals, couples, children and key", storage: "native_object; native_link: label, generation, key, response by element_key" },
-  reaction: { version: 1, status: "planned", content: "reaction scheme: reaction SMILES" },
+  reaction: { version: 1, status: "active", content: "chemical equation with drawn structures: species, signs and reaction SMILES", storage: "native_object; native_link: atom, sign, count, formula, condition, energy, label by element_key" },
   optics: { version: 1, status: "active", content: "ray diagram: surfaces, rays, normals, angles and media, as printed", storage: "native_object; native_link: label, angle, medium, note, response by element_key" },
   forces: { version: 1, status: "planned", content: "force diagram" },
   geometry: { version: 1, status: "planned", content: "geometry construction" },
