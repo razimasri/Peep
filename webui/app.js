@@ -2495,7 +2495,7 @@ let maintenanceTurnAt = 0;
 const visibleQuestion = () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
   revision: questionDetail.question.revision } : null;
 const whiskers = installWhiskers({
-  busy: manual => (!manual && intake.hasWork()), refresh: publishChange, pool: intake.maintenancePool,
+  busy: manual => (!manual && intake.hasWork()), importing: intake.isForegroundBusy, refresh: publishChange, pool: intake.maintenancePool,
   turn: { due: () => intake.hasWork() && intake.documentsFinished() - maintenanceTurnAt >= MAINTENANCE_TURN,
     take: () => { maintenanceTurnAt = intake.documentsFinished(); } },
   visible: visibleQuestion,

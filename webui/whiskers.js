@@ -36,8 +36,8 @@ export function currentRun(source) {
 // activation. A separate named lock prevents two tabs maintaining a library.
 // busy(manual): maintenance yields (imports have work). turn: during imports,
 // due() says one maintenance job may run between import documents; take()
-// spends it.
-export function installWhiskers({ busy, refresh, pool, visible = () => null, turn = { due: () => false, take() {} } }) {
+// spends it. importing(): documents are being imported, not only looked for.
+export function installWhiskers({ busy, importing, refresh, pool, visible = () => null, turn = { due: () => false, take() {} } }) {
   let bank, timer, running = false, paused = false;
   // Set after an infrastructure failure, until someone chooses to continue.
   let stalled = false;
@@ -254,7 +254,9 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
   }
   // Anything a person asked for, an import with work, or a pause ends the
   // second reading within a moment; the paper stays waiting.
-  const opinionYields = () => held() || !!interruption || queuedRequests().length > 0 || busy(false);
+  // The import folder's regular check, every ten seconds, does not: a paper
+  // read for minutes would begin again each time.
+  const opinionYields = () => held() || !!interruption || queuedRequests().length > 0 || importing();
   async function saveOpinions() {
     if (!unsavedOpinions.length) return false;
     const entries = unsavedOpinions.slice();
