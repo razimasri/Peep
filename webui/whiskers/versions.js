@@ -289,6 +289,11 @@ export const components = Object.freeze({
   // bracket as pieces read by outline do; the last extension piece may be
   // printed over the bottom piece; a round bracket's extension piece with no
   // other piece over or under it is an upright bar (|a – b|).
+  // Also 41 (radicals.js printedSigns): the older papers' root without an
+  // overbar, a tall sign before tall brackets of its own font around a
+  // fraction (√(2g/5a)), is the root of what the brackets hold; the brackets
+  // go with the sign. A page without drawn rules is read too (its fraction
+  // bars are one-pixel images).
   page_text: { version: 41, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
@@ -1368,7 +1373,11 @@ export const components = Object.freeze({
   // nuclide's (½e); formulas already read stand under a drawn root; cube and
   // other indexed roots are read in a run; an axis label may have a sign and a
   // letter beside its fraction (−¼π).
-  written_notation: { version: 75, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 76 (written-math.js caseFractions): a case fraction that
+  // opens its row, its numerator alone over the denominator that starts the
+  // row's line and no ink left of it, is read on the row (⅓ × area of base ×
+  // perpendicular height; ¼π alone beside a graph's line).
+  written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

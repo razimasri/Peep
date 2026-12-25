@@ -351,16 +351,34 @@ function nestSigns(raw) {
 function printedSigns(evidence) {
   const raw = evidence.pageText.raw, all = Object.values(raw).flat();
   const thin = evidence.paths.filter((path) => path.paint !== "endPath" && path.bbox && path.bbox[3] - path.bbox[1] < 1 && path.bbox[2] - path.bbox[0] >= 2);
-  if (!thin.length) return;
   // A tall sign from an extension font (its origin at its top), whether it
   // maps to a character or not, alone on its line with a thin rule running
   // right from its top (the sign of −√(5/(2 − a))), is read as a drawn one:
   // by what stands under the rule.
   for (const [id, chars] of Object.entries(raw)) {
-    const ink = chars.filter((char) => char.c.trim()), sign = ink.length === 1 && /^[\ufffd√]$/.test(ink[0].c) && ink[0].font !== "drawn outline" && ink[0].bbox ? ink[0] : null;
+    const ink = chars.filter((char) => char.c.trim()), tall = ink.length && /^[\ufffd√]$/.test(ink[0].c) && ink[0].font !== "drawn outline" && ink[0].bbox ? ink[0] : null,
+      sign = tall && (ink.length === 1 || (ink.length === 2 && ink[1].c === "(" && ink[1].font === tall.font)) ? tall : null;
     if (!sign) continue;
-    const em = sign.size, bar = thin.filter(({ bbox: [x0, y0, x1] }) => Math.abs(x0 - sign.bbox[2]) < 0.2 * em && x1 > sign.bbox[2] + 0.5 * em &&
+    const em = sign.size;
+    let bar = ink.length > 1 ? null : thin.filter(({ bbox: [x0, y0, x1] }) => Math.abs(x0 - sign.bbox[2]) < 0.2 * em && x1 > sign.bbox[2] + 0.5 * em &&
       Math.abs(y0 - sign.origin[1]) < 0.1 * em).sort((p, q) => q.bbox[2] - p.bbox[2])[0];
+    // The older papers print no overbar: the tall sign stands before tall
+    // brackets of its own font, set from the same height (√(2g/5a) around a
+    // fraction). What the brackets hold is the radicand, and they go with
+    // the sign, as an overbar would.
+    let fence = null;
+    if (!bar && sign.c === "√") {
+      // (The newer font sets its brackets from the sign's own height, the
+      // older one up to an em and a half lower.)
+      const level = (char, from) => char !== sign && char.font === sign.font && char.bbox && char.origin[1] - from > -0.1 * em && char.origin[1] - from < 0.1 * em,
+        open = all.find((char) => (level(char, sign.origin[1]) || (char.origin[1] > sign.origin[1] && level(char, char.origin[1]) && char.origin[1] - sign.origin[1] < 1.6 * em)) &&
+          char.c === "(" && char.bbox[0] - sign.bbox[2] > -0.2 * em && char.bbox[0] - sign.bbox[2] < 0.5 * em),
+        close = open && all.filter((char) => level(char, open.origin[1]) && /^[()]$/.test(char.c) && char.bbox[0] > open.bbox[2]).sort((p, q) => p.bbox[0] - q.bbox[0])[0];
+      if (close?.c === ")" && close.bbox[0] - open.bbox[2] < 15 * em) {
+        fence = [open, close];
+        bar = { bbox: [open.bbox[2], sign.origin[1], close.bbox[0], sign.origin[1]] };
+      }
+    }
     if (!bar) continue;
     const [x0, y, x1] = bar.bbox, under = all.filter((char) => char !== sign && char.c.trim() && (char.bbox[0] + char.bbox[2]) / 2 > x0 - 0.5 &&
       (char.bbox[0] + char.bbox[2]) / 2 < x1 + 0.5 && char.origin[1] > y + 0.3 * char.size && char.origin[1] < y + 3.5 * em);
@@ -374,6 +392,33 @@ function printedSigns(evidence) {
     const masks = (evidence.images ?? []).map((image) => ({ bbox: image.visibleBox ?? image.bbox })).filter(({ bbox }) => bbox && bbox[3] - bbox[1] <= 1.2);
     const found = radicandOf(raw, foot, top, end, [...evidence.paths, ...masks]);
     if (!found) continue;
+    if (fence) {
+      // (Only a radicand on two rows, a fraction: a single row keeps its
+      // brackets and its sign as printed.) The sign and its brackets leave
+      // their lines, which must be their spans' characters one for one.
+      const gone = [sign, ...fence], holders = Object.keys(raw).filter((key) => raw[key].some((char) => gone.includes(char)));
+      if (found[0] !== null || holders.some((key) => {
+        const line = evidence.pageText.lines[key];
+        return !line || line.spans.reduce((sum, span) => sum + Array.from(span.text).length, 0) !== raw[key].length ||
+          line.spans.some((span) => span.decoded_text != null && Array.from(span.decoded_text).length !== Array.from(span.text).length);
+      })) continue;
+      for (const key of holders) {
+        const line = evidence.pageText.lines[key];
+        let at = 0;
+        line.spans = line.spans.flatMap((span) => {
+          const own = raw[key].slice(at, at += Array.from(span.text).length), keep = (text) => Array.from(text).filter((_, k) => !gone.includes(own[k])).join("");
+          const text = keep(span.text);
+          return text.length ? [{ ...span, text, ...(span.decoded_text != null ? { decoded_text: keep(span.decoded_text) } : {}) }] : [];
+        });
+        raw[key] = raw[key].filter((char) => !gone.includes(char));
+        if (!raw[key].some((char) => char.c.trim())) {
+          delete raw[key];
+          delete evidence.pageText.lines[key];
+        } else line.text = line.spans.map((span) => span.text).join("").trim();
+      }
+      placeSign(evidence, null, found[1], sign.bbox[0], top, foot, end);
+      continue;
+    }
     delete raw[id];
     delete evidence.pageText.lines[id];
     placeSign(evidence, found[0], found[1], sign.bbox[0], top, foot, end);

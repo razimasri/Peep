@@ -11282,10 +11282,10 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
   awaits the owner's confirmation.
 - **Component:** glyphs (glyph-outlines.js, glyph-identity.js, mupdf-evidence.js).
 - **Examples:** 0580 w10 Paper 43 Q10(b), PDF p16 ("50 < m Y 80" in a table) and
-  Q6, PDF p10 ("–4 Y x Y=3"); 0606 s10 Paper 22 Q2, PDF p3 (C′ stored U+FFFD);
+  Q7, PDF p10 ("–4 Y x Y=3"); 0606 s10 Paper 22 Q2, PDF p3 (C′ stored U+FFFD);
   0606 w04 Paper 1 throughout ("sin² x # 3 cos² x ! 4 sin x", "3 0 41x");
   9709 s10 Paper 11 Q9, PDF p4 ("f : x �→ 2x² − 12x + 7"); 9231 w12 Paper 21
-  Q6, PDF p3 (a brace stored U+FFFD, the function by cases left in six lines).
+  Q7, PDF p3 (a brace stored U+FFFD, the function by cases left in six lines).
 - **Cause:** nobody had looked at papers before 2019. Their signs sit in fonts
   the outline table did not know: Word's unnamed subsets, where ⩽, ⩾ and < are
   filed under "Y", "[" and "I" and so read as those letters; the typesetter's pi
@@ -11314,9 +11314,9 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
 - **Component:** glyphs (glyph-identity.js glyphNameText), page_text
   (page-text.js stackedBrackets), written_layout (written-display.js cases).
 - **Examples:** 9231 s05 Paper 2 Q10, PDF p4 (f(x) and F(x) by cases, one piece
-  per line, the brace as U+F8F1 to U+F8F4); 9231 w07 Paper 1 Q8, PDF p4 (column
+  per line, the brace as U+F8F1 to U+F8F4); 9231 w07 Paper 1 Q10, PDF p4 (column
   vectors b₁ to b₄, their entries one per line beside "⎛⎜⎜⎝"); 9231 s04 Paper 1
-  Q11, PDF p4 (a 4 by 4 matrix); 0580 s06 Paper 2 Q21, PDF p11 (|a – b| without
+  Q10, PDF p4 (a 4 by 4 matrix); 0580 s06 Paper 2 Q23, PDF p11 (|a – b| without
   its bars).
 - **Cause:** the older in-house extension font (MathExtn) and Word's subsets
   print a tall bracket as Adobe's pieces, whose codes are private use; only
@@ -11339,3 +11339,31 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
   lost before, are read but the row is in three pieces. Not from this change
   and still wrong: the row vector C = (1 2) of 0580 w10 Paper 43 Q4 reads
   `$C=(12)$`.
+
+### Older papers: a root before tall brackets lost its radicand; a case fraction that opens a row left as two lines (page_text 41, written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11m`).
+- **Component:** page_text (radicals.js printedSigns), written_notation
+  (written-math.js caseFractions).
+- **Examples:** 9231 w18 Paper 21 Q3, PDF p5 and Paper 23 (√(2g/5a) stored "√("
+  / ")" / `\frac{2g}{5a}.`); 9231 s11 Paper 23 Q10, PDF p5 ("is `2\pi(\frac{d}{g})`"
+  with the √ on a line of its own, so the stored formula was wrong); 9231 w12
+  Paper 21 Q3; 9709 s18 Paper 31 Q5; 9231 w11 Paper 12 Q2, PDF p2 ("1" / "₃ ×
+  area of base × perpendicular height."); 9231 s14 Paper 11, 9709 w09 Paper 31,
+  9709 w16 Paper 22 (¼π, ⅓π, ⅙π, ½π).
+- **Cause:** the papers of 2004–2018 print √ without an overbar, as a tall sign
+  before tall brackets; the sign was looked for only with a drawn rule at its
+  top, and not at all on a page without drawn paths (the fraction bars there
+  are one-pixel images). A numerator alone over a denominator that starts a
+  line was taken for an exponent, which needs a letter before it.
+- **Rule:** a tall √ alone (or with its "(") before brackets of its own font,
+  set at the sign's height or up to 1.5 em lower, with a fraction between them,
+  is the root of that fraction; sign and brackets leave the text. A case
+  fraction with no ink left of it on its row is read on the row.
+- **Now:** `$\sqrt{\frac{2g}{5a}}.$`; "is `$2\pi\sqrt{\frac{d}{g}}$`.";
+  `$\pi\sqrt{\frac{a}{2g}}$`; `$I=\int_{\frac{1}{4}}^{\frac{3}{4}}\sqrt{\frac{x}{1-x}}\,dx$`;
+  `$\frac{1}{3}$ × area of base × perpendicular height.`
+- **Open:** in 9231 s11 Paper 23 Q10 the second root, after "(√3 + ⅔π)", is
+  read (√, then d/g) but as lines of their own before their sentence, not
+  joined to it; a root before tall brackets around one row stays as printed.
+  Only 9231 w18 Paper 21 and 9231 w11 Paper 12 were rendered.
