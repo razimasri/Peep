@@ -11137,3 +11137,25 @@ Only explicit human review approves a snapshot.
 - **Now:** both are read as ruled tables, with their typeset maths.
 - **Not a fault:** the archive's 0580 s21 Paper 33 scheme is refused because
   the file holds Paper 31's (its cover says 0580/31).
+### Displayed formulas of the written maths papers still in pieces (written_layout 93)
+
+- **Status:** fixed, awaiting review (branch `night-r11c`).
+- **Component:** written_layout (written-display.js summation, algebraAt,
+  proseWord, the check for brackets around a stack).
+- **Examples:** a sum: 9231 s24 Paper 23 Q5(a) and Q7(a), PDF pp. 8 and 12;
+  9231 s24 Paper 13 Q4(a), p8; 9231 s25 Paper 24 Q8, p14. A power that goes on
+  after a sign: 9231 s25 Paper 14 Q2, p4 (dⁿ/dxⁿ); 0606 m25 Paper 12, p16; 0606
+  w19 Paper 12 Q2, p4; 9709 w24 Paper 21 Q1, p2. The next line's brackets: 0606
+  w19 Paper 11 Q4, p6.
+- **Cause:** every small piece over the sign within 1.2 of its size was asked
+  to be its limit, the sentence above or the θ of the numerator beside it too;
+  an equation editor starts a line at the raised "+" or "−" of an exponent,
+  which was only read after a term on the baseline; "g(x) = …" right under
+  "f(x) = …" held a bracket either side of a fraction and so refused the row;
+  "ln(cosh" counted as a word of prose.
+- **Rule:** see the versions.js comment for written_layout 93.
+- **Now:** "$\sum_{r=1}^{N}\frac{1}{r^{2}}>\frac{3}{2}-\frac{1}{N}+\frac{1}{N^{2}}.$";
+  "$\sum_{r=1}^{n}\sin (4r\theta)=\frac{\cos 2\theta-\cos (4n+2)\theta}{2\sin 2\theta}.$";
+  "$\sum_{r=1}^{n}r^{2}=\frac{1}{6}n(n+1)(2n+1).$"; "$\sum_{r=1}^{N}\tanh r>\ln (\cosh N).$";
+  "$\frac{d^{n}}{dx^{n}}(x\ln x)=(-1)^{n}(n-2)!x^{1-n}.$"; "$y=x\mathrm{e}^{3x+2}$";
+  "$y=10^{ax+b}$"; "$a^{2y}=\mathrm{e}^{3x+k}$"; "$f(x)=3\mathrm{e}^{2x}+1$".

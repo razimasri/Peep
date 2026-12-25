@@ -540,7 +540,13 @@ function summation(sign, pieces) {
     // (A limit neither begins nor ends with "=": part of it was not found.)
     return value && /^[A-Za-z0-9=+\-∞]+$/.test(value.text.replace(/[₀-₉⁰-⁹¹²³]/g, "0")) && !/^=|=$/.test(value.text) ? { ...value, list } : null;
   };
-  const top = limit(near.filter((p) => p.base.origin[1] < y)), bottom = limit(near.filter((p) => p.base.origin[1] > y));
+  // (Of the pieces over or under the sign, those nearest it: the line of the
+  // sentence above, or a letter of it, may be centred over the sign too.)
+  const nearest = (list) => {
+    const close = list.reduce((a, b) => (!a || Math.abs(b.base.origin[1] - y) < Math.abs(a.base.origin[1] - y) ? b : a), null);
+    return list.filter((p) => Math.abs(p.base.origin[1] - close.base.origin[1]) <= 0.3 * close.base.size);
+  };
+  const top = limit(nearest(near.filter((p) => p.base.origin[1] < y))), bottom = limit(nearest(near.filter((p) => p.base.origin[1] > y)));
   if (!top || !bottom) return null;
   const neighbour = pieces.filter((p) => {
     const space = gap(sign, p);
@@ -895,8 +901,8 @@ const proseWord = ({ text, glyphs }) => {
   const named = mathFunctions.find((f) => letters.startsWith(f) && letters.length - f.length <= 2);
   if (named && (/^\d/.test(text) || glyphs.filter((g) => /[A-Za-z]/.test(g.c)).slice(named.length)
     .every(isItalic))) return false;
-  // So does its argument's bracket set against it ("log([OH⁻]²)").
-  if (named && text.startsWith(named + "(")) return false;
+  // So does its argument's bracket set against it ("log([OH⁻]²)", "ln(cosh").
+  if (mathFunctions.some((f) => text.startsWith(f + "("))) return false;
   if (letters.length === 2) return shortWords.has(letters.toLowerCase());
   // Italic letters with a differential's d among them ("3xdx") are maths.
   return letters.length >= 3 && !mathFunctions.includes(letters) && !mathFunctions.includes(letters.slice(1)) &&
@@ -1044,9 +1050,12 @@ function algebraAt(row, vector, pick) {
   // that term's script.
   for (let i = terms.length - 1; i > 0; i--) {
     const a = terms[i - 1], b = terms[i], end = edge(a, true), start = edge(b, false);
+    // (Or goes on with the script that term ends in, on its level: the "+ b"
+    // of 10^{ax + b}, whose "+" leads the line ", where a and b …".)
+    const level = end && start && end.size < 0.85 * a.base?.size && Math.abs(end.size - start.size) <= 0.1 * a.base.size && Math.abs(end.origin[1] - start.origin[1]) <= 0.05 * a.base.size;
     if (a.latex || b.latex || !a.base || !end || !start || !/^[−–+-]$/.test(start.c) || start.size >= 0.85 * a.base.size ||
         a.base.origin[1] - start.origin[1] < 0.12 * a.base.size || a.base.origin[1] - start.origin[1] > 0.9 * a.base.size ||
-        Math.abs(end.origin[1] - a.base.origin[1]) > 0.1 * a.base.size || start.bbox[0] - end.bbox[2] > 0.25 * a.base.size || start.bbox[0] - end.bbox[2] < -0.1 * a.base.size) continue;
+        (Math.abs(end.origin[1] - a.base.origin[1]) > 0.1 * a.base.size && !level) || start.bbox[0] - end.bbox[2] > 0.25 * a.base.size || start.bbox[0] - end.bbox[2] < -0.1 * a.base.size) continue;
     terms.splice(i - 1, 2, { ...a, ids: [...a.ids, ...b.ids], glyphs: [...a.glyphs, ...b.glyphs], text: a.text + b.text, box: union([a.box, b.box]) });
   }
   // A function name set in two pieces ("cos", "ec" of cosec x) is one name:
@@ -2768,8 +2777,10 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
         const held = close ? ink.slice(i + 1, ink.indexOf(close)) : [];
         return close && !/[a-z]{4}/.test(held.map((h) => (isItalic(h) ? " " : h.c)).join("")) ? [[g.bbox[2], close.bbox[0]]] : [];
       });
+      // (Not the "( )" of a line set the same way, g(x) = … under f(x) = ….)
       if (items.some((p) => available(p) && !p.ids.some((id) => ids.has(id)) && p.glyphs &&
           Math.abs(p.base.origin[1] - y) >= 0.8 * em && Math.abs(p.base.origin[1] - y) <= 1.8 * em &&
+          !["(", ")"].every((c) => p.glyphs.some((g) => g.c === c)) &&
           // (A line of words wider than the brackets is a sentence below them.)
           !((words(p) ?? []).some((w) => /\p{L}{3}/u.test(w.text) && proseWord(w)) && inner.every(([a, b]) => p.box[0] < a && p.box[2] > b)) &&
           inner.some(([a, b]) => centre(p.box)[0] > a && centre(p.box)[0] < b))) continue;

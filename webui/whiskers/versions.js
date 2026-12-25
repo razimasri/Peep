@@ -846,7 +846,12 @@ export const components = Object.freeze({
   // bold or that an operator follows is its coefficient (⅓a − b); a bracketed
   // fraction is the power of the letter that ends a sentence's line
   // (e^{(1/(x + 2))}); a root's index printed before its sign.
-  written_layout: { version: 92, dependencies: ["page_text", "classification"] },
+  // written_layout 93 (written-display.js): a sum's limits are the pieces
+  // nearest its sign (a sentence above it, or a letter of the numerator
+  // beside it, is centred over it too); a raised sign that opens a line goes
+  // on with the exponent the term before it ends in (10^{ax + b}, x^{1 − n});
+  // the next line's own brackets refuse no row above it; "ln(cosh" is maths.
+  written_layout: { version: 93, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
