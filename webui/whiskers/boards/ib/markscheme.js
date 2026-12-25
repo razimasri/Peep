@@ -179,7 +179,10 @@ function entryPoints(cells, cellRuns) {
     // spells a word, "AcceptNO_{2}^{+}", "useof", is prose read as maths, and the cell keeps its plain text.)
     const prose = (latex) => /(?<![\\A-Za-z])[A-Za-z]?[a-z]{4,}/.test(latex
       .replace(/\\(?:text|mathrm|ce|pu|operatorname|mathbf|textbf|mathit)\{[^{}]*\}/g, "").replace(/_\{[A-Za-z ]+\}/g, ""));
-    if (read?.some((run) => run.latex != null && prose(run.latex))) read = null;
+    // (So does one that took a bold word, "0.15 OR 0.065", for bold letters.)
+    if (read?.some((run) => run.latex != null && (prose(run.latex) || /(?:\\mathbf\{[A-Za-z]\}){2}/.test(run.latex) ||
+      // (Nor is a formula of misdecoded Cambria Math letters, which arrive as Hangul syllables, set as maths.)
+      /[\uac00-\ud7af]/.test(run.latex)))) read = null;
     return read ?? [{ text: fragmentText(items) }];
   };
   const headings = (items) => fragmentText(items).split("\n").filter((row) => /^ALTERNATIVE\b/i.test(row.trim())).length;

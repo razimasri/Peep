@@ -11152,7 +11152,9 @@ Only explicit human review approves a snapshot.
   their words for letters of a formula ("$AcceptNO_{2}^{+}$", "$useof$",
   Chemistry P2 M17 TZ1 HL 7(c); 40 note cells and 6 answer cells of the 96
   samples). A cell with a formula that spells a word of four letters or more
-  outside `\text`, `\ce`, `\pu` and a subscript keeps its plain text.
+  outside `\text`, `\ce`, `\pu` and a subscript keeps its plain text. So does
+  one that took a bold word for bold letters ("0.15 OR 0.065", Physics P2 M21
+  TZ1 HL 1(c)) or holds misdecoded Cambria Math letters.
 - **Also, rotated pages:** schemes whose landscape pages are set through
   /Rotate 90 (Chemistry M17 and M18, Biology N16 and N18) report the table
   across the print: each reported row is a printed column. They gave no
@@ -11168,4 +11170,9 @@ Only explicit human review approves a snapshot.
   4(a)(i)) stays in rows. A table inside the answers cell is read row by row
   (Chemistry P2 M22 TZ1 HL 1(g)). Print of a row continued above a page's
   table is not in any row (Physics P2 N24 HL page 7, 3(c)): it is listed in
-  `unassigned`. The running-text schemes to 2015 have no points yet.
+  `unassigned`. The running-text schemes to 2015 have no points yet. The
+  covers of the rotated schemes are not identified (`ib_metadata`: "Missing
+  printed syllabus", Chemistry P2 M18 TZ1 HL), so the importer still refuses
+  them before the table is read. Ticks set on a drawing give points without
+  print and without a figure note (Chemistry P2 M18 TZ1 HL 1(e)(ii)). Loose
+  subscripts stay loose where the row is not read ("«K =» 2 × 10⁻⁹ / c").
