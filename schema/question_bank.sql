@@ -929,3 +929,6 @@ CREATE INDEX question_active_revision ON question(active_revision_id);
 CREATE INDEX paper_document_document ON paper_document(document_id);
 CREATE INDEX mark_scheme_run ON mark_scheme(extraction_run_id);
 CREATE INDEX part_mark_entry_entry ON part_mark_entry(entry_id);
+-- The links a person has reviewed, which are few: maintenance asks for them on
+-- every first plan, and would otherwise read every link in the library.
+CREATE INDEX part_mark_entry_reviewed ON part_mark_entry(entry_id) WHERE review_state<>'proposed';

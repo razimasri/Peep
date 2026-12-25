@@ -50,25 +50,30 @@ function current(db) {
   } catch { return false; }
 }
 
-const lastDelta = db => rows(db, "SELECT id, value FROM library_listing WHERE part='delta' ORDER BY id DESC LIMIT 1")[0];
+// The base's id and the last id of the list's rows. A packed base is stored
+// under an id above every row before it, so neither is ever used twice.
+const extent = db => rows(db, `SELECT (SELECT id FROM library_listing WHERE part='base'),
+  (SELECT max(id) FROM library_listing WHERE part IN ('base', 'delta'))`)[0];
 
 // A place in the list's record of saves, for changedDocuments; null when the
 // list does not account for every save.
 export function listingMark(db) {
   if (!current(db)) return null;
-  const [id, value] = lastDelta(db) ?? [];
-  return { counter: db.changeCounter(), id, value };
+  const [base, top] = extent(db);
+  return { counter: db.changeCounter(), base, top };
 }
 
 // The documents saved since a mark, or null when that cannot be known: a
-// writer that did not keep the list, or the list was stored again, which
-// removes the marked addition.
+// writer that did not keep the list, a plain base (its ids are used again), or
+// a list stored again with additions later than the mark folded into it. A
+// list stored again straight after the mark changed no document: the mark holds.
 export function changedDocuments(db, mark) {
   if (!mark || !current(db)) return null;
   if (db.changeCounter() === mark.counter) return [];
-  if (mark.id == null ||
-      rows(db, "SELECT value FROM library_listing WHERE id=? AND part='delta'", [mark.id])[0]?.[0] !== mark.value) return null;
-  return [...new Set(rows(db, "SELECT value FROM library_listing WHERE part='delta' AND id>? ORDER BY id", [mark.id])
+  const [base] = extent(db);
+  if (base == null || base === PLAIN || mark.base == null || mark.base === PLAIN || mark.top == null) return null;
+  if (base !== mark.base && base !== mark.top + 1) return null;
+  return [...new Set(rows(db, "SELECT value FROM library_listing WHERE part='delta' AND id>? ORDER BY id", [mark.top])
     .flatMap(([value]) => JSON.parse(value).scope.documents))];
 }
 

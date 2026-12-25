@@ -238,19 +238,20 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     const ids = jobs.map(job => job.id);
     // Access order only matters while there is work to prioritise.
     // The second opinion is planned only once the last plan left no update to make.
-    wantOpinions = !opinionOff && !candidates.some(c => !c.manual && !c.failure && !skipped.has(c.document_id));
+    // Before the first plan nothing is known of the updates to make: that plan leaves it out.
+    wantOpinions = planned && !opinionOff && !candidates.some(c => !c.manual && !c.failure && !skipped.has(c.document_id));
     const signature = () => JSON.stringify([file.size, file.lastModified, ids, readPriority(bank.id), viewedDocuments(), wantOpinions]);
     if (!ids.length && signature() === planKey && (plannedClock === clock || !candidates.some(c => !c.failure))) {
       return candidates;
     }
     const observed = clock;
-    const planned = await bank.plan(file, { accessed, requested: ids, attempts: readAttempts(bank.id), priority: readPriority(bank.id), viewed: viewedDocuments(), opinions: wantOpinions });
-    reverted = planned.reverted;
-    opinions = planned.opinions ?? { candidates: [], remaining: 0 };
+    const result = await bank.plan(file, { accessed, requested: ids, attempts: readAttempts(bank.id), priority: readPriority(bank.id), viewed: viewedDocuments(), opinions: wantOpinions });
+    reverted = result.reverted;
+    opinions = result.opinions ?? { candidates: [], remaining: 0 };
     planKey = ids.length ? undefined : signature();
     plannedClock = observed;
-    setUpdateFolders(planned.candidates.filter(c => !c.failure).map(c => c.path));
-    return planned.candidates;
+    setUpdateFolders(result.candidates.filter(c => !c.failure).map(c => c.path));
+    return result.candidates;
   }
   // Anything a person asked for, an import with work, or a pause ends the
   // second reading within a moment; the paper stays waiting.

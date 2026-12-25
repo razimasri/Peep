@@ -146,7 +146,14 @@ function assessPaper(doc, run, assignments) {
 // Every path a document is known by: its library path and those it was
 // imported from, by document ID. Like assess, a host may keep it between
 // plans: previous with documents reads only those again.
-export function documentPaths(db, { documents, previous } = {}) {
+// listed: as for assess; the list's sources hold these paths already.
+export function documentPaths(db, { documents, previous, listed } = {}) {
+  if (listed) {
+    const stale = new Set(documents);
+    previous = listed.filter(({ id }) => !stale.has(id))
+      .map(({ id, path, origins }) => [id, [...new Set([path, ...origins.map(origin => origin.source_path)])]]);
+    if (!stale.size) return new Map(previous);
+  }
   const paths = new Map(previous), only = documents?.map(Number).join(",");
   for (const id of documents ?? []) paths.delete(id);
   for (const { id, path } of rows(db, `SELECT d.id, f.relative_path AS path FROM document d

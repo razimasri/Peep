@@ -579,6 +579,10 @@ full, with progress, and the list is stored again in the background.
   scattered, that fetches many times the list (5.4 GB for a 211 MB list, a
   160 s open on Hosted). A list stored as plain JSON is still read, then packed.
 - Opening reports its steps (`readListing`'s `report`), and logs their times.
+- The first plan after opening takes each document's latest run and paths from
+  the list, and keeps its place (`listingMark`) when the list is stored again
+  straight after opening. It leaves out the maths second opinion, which reads
+  every latest run's diagnostics: that is planned once a plan found no update.
 
 ## AI endpoints
 

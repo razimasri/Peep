@@ -375,10 +375,11 @@ const operations = {
       const mark = listingMark(db);
       const assessments = assess(db, changed ? { documents: changed, previous: assessed.assessments }
         : since ? { documents: since, listed: listed.sources } : {});
-      listed = undefined;
       // Paths are read only while a priority asks for them, then kept the same way.
       const paths = options?.priority?.length
-        ? documentPaths(db, changed && assessed.paths ? { documents: changed, previous: assessed.paths } : {}) : undefined;
+        ? documentPaths(db, changed && assessed.paths ? { documents: changed, previous: assessed.paths }
+          : since ? { documents: since, listed: listed.sources } : {}) : undefined;
+      listed = undefined;
       assessed = mark && { mark, glyphs, assessments, paths };
       return { reverted: revertedUpdate(assessments), candidates: scan(db, options, assessments, paths),
         // The maths second opinion is planned only when asked: it reads every latest run's diagnostics.
