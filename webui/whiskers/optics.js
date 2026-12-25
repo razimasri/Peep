@@ -73,7 +73,11 @@ function squares(strokes) {
   const steps = at.map((list) => list.slice(1).map((v, i) => v - list[i]).sort((p, q) => p - q)), step = steps.map((list) => list[list.length >> 1]);
   if (Math.abs(step[0] - step[1]) > 0.5 || steps.some((list, k) => list.filter((d) => Math.abs(d / step[k] - Math.round(d / step[k])) <= 0.1).length < 0.9 * list.length)) return null;
   const lines = new Set(sets.flat());
-  return { lines, step: r1(step[0]), y: at[0], x: at[1], box: boxOf([...lines].flatMap(({ a, b }) => [a, b])) };
+  // Graph paper rules its fives and tens heavier: those lines, by weight.
+  const weights = at.map((list, k) => list.map((v) => Math.max(...sets[k].filter((s) => Math.abs(s.a[1 - k] - v) <= 0.5).map((s) => s.width)))), all = weights.flat(), thin = Math.min(...all), top = Math.max(...all);
+  const pick = (test) => { const [y, x] = at.map((list, k) => list.filter((_, i) => test(weights[k][i])).map(r1)); return x.length || y.length ? { x, y } : null; };
+  const bold = top >= 1.4 * thin ? pick((w) => w >= top - 0.05) : null, mid = bold && pick((w) => w >= 1.4 * thin && w < top - 0.05);
+  return { lines, bold, mid, step: r1(step[0]), y: at[0], x: at[1], box: boxOf([...lines].flatMap(({ a, b }) => [a, b])) };
 }
 const parallelTo = (p, q) => Math.abs(cross(way([p.a, p.b]), way([q.a, q.b]))) <= 0.2;
 
@@ -102,7 +106,8 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
       if (!inside(box)) continue;
       const w = box[2] - box[0], h = box[3] - box[1], shape = plain(points), closed = dist(points[0], points.at(-1)) <= 0.6;
       if (fill && Math.max(w, h) <= 4.5) { dots.push(centre(box)); continue; }
-      if (fill && closed && shape.length === 4 && Math.max(w, h) <= 18) { solids.push(shape.slice(0, 3)); continue; }
+      // A solid head; a taller one (an object's arrow) is slim, as no prism is.
+      if (fill && closed && shape.length === 4 && (Math.max(w, h) <= 18 || (Math.max(w, h) <= 26 && Math.max(w, h) >= 1.6 * Math.min(w, h)))) { solids.push(shape.slice(0, 3)); continue; }
       // A small circle, filled or not, stands for an object; a dashed one for its image.
       if (closed && points.curved && Math.abs(w - h) <= 0.6 && w > 4.5 && w <= 18) {
         const known = bodies.find((one) => dist(one.at, centre(box)) <= 1);
@@ -599,7 +604,7 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
       ...(bodies.length ? { objects: Object.fromEntries(bodies.map(({ key, at: c, r, filled, dashed }) => [key, { at: point(c), r: r1(r), ...(filled ? { filled: true } : {}), ...(dashed ? { dashed: true } : {}) }])) } : {}),
       ...(ranges.length ? { ranges: Object.fromEntries(ranges.map(({ key, ends }) => [key, ends.map(point)])) } : {}),
       ...(Object.keys(backs).length ? { backs: Object.fromEntries(Object.entries(backs).map(([key, v]) => [key, v.map((n) => Math.round(n * 1000) / 1000)])) } : {}),
-      ...(grid ? { grid: { box: grid.box.map(r1), x: grid.x.map(r1), y: grid.y.map(r1) } } : {}),
+      ...(grid ? { grid: { box: grid.box.map(r1), x: grid.x.map(r1), y: grid.y.map(r1), ...(grid.bold ? { bold: grid.bold } : {}), ...(grid.mid ? { mid: grid.mid } : {}) } } : {}),
     },
   };
   return { value, links, completeness: reasons.size ? "partial" : "complete" };

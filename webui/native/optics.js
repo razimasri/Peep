@@ -27,8 +27,8 @@ export function opticsObject(block) {
 const polyline = (look, l) => (line(l) ? `<polyline class="${look}" points="${points(l)}"/>` : "");
 const filled = l => (line(l) ? `<polygon class="tip" points="${points(l)}"/>` : "");
 
-// A line that ends at the point of a solid arrowhead stops inside the head, so
-// that its square end does not blunt the point.
+// The line of a solid arrowhead stops inside the head, so that its square end
+// does not blunt the point. A line that only meets the point keeps its end.
 const sharpen = (l, heads) => {
   if (!line(l)) return l;
   const short = [...l];
@@ -36,14 +36,18 @@ const sharpen = (l, heads) => {
     const head = heads.find(one => line(one) && one.length === 3 && Math.hypot(one[1][0] - l[end][0], one[1][1] - l[end][1]) <= 0.8);
     if (!head) continue;
     const [x, y] = l[end], dx = l[next][0] - x, dy = l[next][1] - y, length = Math.hypot(dx, dy) || 1;
+    const axis = [(head[0][0] + head[2][0]) / 2 - x, (head[0][1] + head[2][1]) / 2 - y];
+    if ((dx * axis[0] + dy * axis[1]) / (length * (Math.hypot(...axis) || 1)) < 0.97) continue;
     const back = Math.min(Math.hypot(head[0][0] - x, head[0][1] - y), length) / 2 / length;
     short[end] = [x + dx * back, y + dy * back];
   }
   return short;
 };
 
-// Graph paper, light enough to read the drawing over it.
-const graph = grid => grid ? [...grid.x.map(x => [[x, grid.box[1]], [x, grid.box[3]]]), ...grid.y.map(y => [[grid.box[0], y], [grid.box[2], y]])].map(l => polyline("grid", l)) : [];
+// Graph paper, light enough to read the drawing over it; its fives and tens
+// stand out where the paper rules them heavier.
+const ruled = ({ x = [], y = [] }, box, look) => [...x.map(v => [[v, box[1]], [v, box[3]]]), ...y.map(v => [[box[0], v], [box[2], v]])].map(l => polyline(look, l));
+const graph = grid => grid ? [...ruled(grid, grid.box, "grid"), ...ruled(grid.mid ?? {}, grid.box, "grid mid"), ...ruled(grid.bold ?? {}, grid.box, "grid bold")] : [];
 // The hatching behind a mirror: one element, drawn the same way each time.
 const back = (l, away) => {
   if (!away || !line(l)) return [];
@@ -54,6 +58,16 @@ const back = (l, away) => {
   });
 };
 
+// The hatched side of a straight mirror: as printed, else (owner, 2026-12-25)
+// the side away from the rays, so that every mirror looks like one.
+const behind = ({ key, kind }, layout) => {
+  const l = layout.elements[key], printed = layout.backs?.[key];
+  if (printed || kind !== "mirror" || layout.hatch?.length || !line(l) || l.length !== 2) return printed;
+  const [a, b] = l, length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, across = [-(b[1] - a[1]) / length, (b[0] - a[0]) / length];
+  const side = Object.values(layout.rays ?? {}).flat().reduce((n, [x, y]) => n + (x - a[0]) * across[0] + (y - a[1]) * across[1], 0);
+  return Math.abs(side) < 1 ? null : across.map(v => (side > 0 ? -v : v));
+};
+
 // SVG markup of the drawing (no text), viewBox = the region box.
 export function opticsSvg(object, box) {
   const { elements, rays, lines = [], layout } = object.value, [x0, y0, x1, y1] = box, sharp = l => sharpen(l, layout.filled ?? []);
@@ -62,7 +76,7 @@ export function opticsSvg(object, box) {
       ...graph(layout.grid),
       ...(layout.rules ?? []).map(l => polyline("rule", l)),
       ...(layout.hatch ?? []).map(l => polyline("fine", l)),
-      ...elements.flatMap(({ key }) => back(layout.elements[key], layout.backs?.[key])),
+      ...elements.flatMap(element => back(layout.elements[element.key], behind(element, layout))),
       ...elements.map(({ key }) => polyline("surface", layout.elements[key])),
       ...lines.map(({ key }) => polyline(layout.lines[key].heavy ? "ray dashed" : layout.lines[key].dashed ? "fine dashed" : "fine", sharp(layout.lines[key].line))),
       ...(layout.leaders ?? []).map(l => polyline("fine", l)),
@@ -72,7 +86,7 @@ export function opticsSvg(object, box) {
       ...(layout.heads ?? []).map(l => polyline("ray", l)),
       ...(layout.filled ?? []).map(filled),
       ...Object.values(layout.objects ?? {}).filter(o => o?.at?.every(Number.isFinite)).map(({ at, r, filled, dashed }) =>
-        `<circle class="${filled ? "tip" : `ray${dashed ? " dashed" : ""}`}" cx="${at[0]}" cy="${at[1]}" r="${r}"/>`),
+        `<circle class="${filled ? "tip" : `ray body${dashed ? " dashed" : ""}`}" cx="${at[0]}" cy="${at[1]}" r="${r}"/>`),
       ...Object.values(layout.marks ?? {}).map(l => (l.length === 1 ? `<circle class="tip" cx="${l[0][0]}" cy="${l[0][1]}" r="2"/>` : polyline("ray", l)))].join("")}</svg>`;
 }
 

@@ -1513,7 +1513,8 @@ export const components = Object.freeze({
   //      alternate humps from and back to the axis is "oscillating about zero"
   //      with its cycles and amplitude; and chart_series 13's sampling and ticks.
   // v22: flow_graph 6 (a drawing with labelled arrows is no graph).
-  mcq_chart: { version: 23, dependencies: ["mcq_layout"] },
+  // v24: chart_series 14 (widths in page points).
+  mcq_chart: { version: 24, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1749,7 +1750,9 @@ export const components = Object.freeze({
   // Also v13: a Bézier is sampled at its turning points in y (each takes the
   // nearest inner sample's place), so a crest is read at its printed height;
   // short pieces standing across an axis in a line's own path are tick marks.
-  chart_series: { version: 13, dependencies: ["written_chart"] },
+  // v14: line widths and dash patterns in page points, also for paths drawn
+  // under a scaling matrix (a 1 pt line was kept as 21 to 33 pt).
+  chart_series: { version: 14, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);
@@ -1796,7 +1799,9 @@ export const components = Object.freeze({
   // 3: drawings in the cells of a ruled table, square corners drawn with three
   // sides, an image's arrow of any length, hatching painted as pictures, a
   // letter beside a dot; seismic waves are refused.
-  optics_reading: { version: 3, dependencies: ["figure_capture"] },
+  // 4: graph paper keeps its heavier lines; the tall head of an object's arrow
+  // is no prism.
+  optics_reading: { version: 4, dependencies: ["figure_capture"] },
   // written_artwork 12: a one-line title centred just above a figure is its label.
   // 13: a titled caption ("Figure 3: …") is no label; records.js links it as
   // the figure's caption.

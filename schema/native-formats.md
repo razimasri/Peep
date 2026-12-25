@@ -897,7 +897,8 @@ circle; `dashed` for an image), `ranges` (`range:n`, a name for what lies `betwe
 rays, such as a spectrum), `grid` (graph paper, apart from the drawing), mirrors by
 name or hatching (one element; `layout.backs` says which side is hatched), and dashed
 rays behind a mirror as `extension` lines. Since 3: `layout.rules`, the table whose cells
-hold the drawings, with links `option` (a row's letter) and `heading` (a column's words).
+hold the drawings, with links `option` (a row's letter) and `heading` (a column's words). Since 4: `layout.grid.bold`
+and `mid` (`{x,y}`), the heavier lines of graph paper. Native hatches every straight mirror.
 
 **Labelled diagrams.** Format `labelled_figure`: the figure's named elements,
 each with a key, an optional controlled-vocabulary `type` (apparatus: beaker,

@@ -161,6 +161,9 @@
 .native-optics .dashed { stroke-dasharray: 4 3; }
 .native-optics .rule { fill: none; stroke: var(--paper-ink); stroke-width: .5px; }
 .native-optics .grid { fill: none; stroke: var(--paper-ink); stroke-width: .3px; stroke-opacity: .35; }
+.native-optics .grid.mid { stroke-width: .4px; stroke-opacity: .5; }
+.native-optics .grid.bold { stroke-width: .6px; stroke-opacity: .6; }
+.native-optics .body { fill: var(--paper-background); }
 .native-optics .tip { fill: var(--paper-ink); stroke: none; }
 
 /* Tables are rebuilt as HTML (question-layout.js nativeTable) and styled by the
