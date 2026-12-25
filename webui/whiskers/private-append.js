@@ -97,8 +97,11 @@ export function addMissingTables(db, reference) {
       db.run(index.sql);
   }
   addLanguageColumns(db, reference);
+  reviseSyllabusTables(db, reference);
   repairIbIdentities(db);
 }
+const definition = (database, name) =>
+  rows(database, "SELECT sql FROM sqlite_schema WHERE type='table' AND name=?", [name])[0]?.sql.replaceAll("\r\n", "\n");
 // Appends before IB identification recorded every paper's document identity as
 // Cambridge, filing IB papers under a Cambridge key. Such a row is corrected when
 // its document belongs to an IB paper entered under the same syllabus code.
@@ -119,8 +122,6 @@ function repairIbIdentities(db) {
 // published atomically, so a failure changes nothing.
 const LANGUAGE_TABLES = ["document_identity", "paper_entry"];
 function addLanguageColumns(db, reference) {
-  const definition = (database, name) =>
-    rows(database, "SELECT sql FROM sqlite_schema WHERE type='table' AND name=?", [name])[0]?.sql.replaceAll("\r\n", "\n");
   const rebuilt = [];
   for (const name of LANGUAGE_TABLES) {
     const current = definition(db, name), wanted = definition(reference, name);
@@ -149,6 +150,74 @@ function addLanguageColumns(db, reference) {
       rows(db, "PRAGMA integrity_check")[0]?.integrity_check !== "ok")
     hold("Could not upgrade the bank schema for translated papers.");
 }
+// Tables changed when a syllabus's points took addresses, each as the pieces of
+// its definition: now, before. All but the tags only allow more, or gain
+// columns at the end, so their stored definition is rewritten and their rows
+// stay as they are; nothing here reads through the library.
+const REVISED = {
+  derivation_run: [["('human', 'ai', 'rule')", "('human', 'ai')"]],
+  syllabus_node: [["(kind <> '')", `(kind IN (
+        'discipline', 'topic', 'outcome', 'assessment_objective', 'skill'
+    ))`]],
+  syllabus_edition_span: [[`,
+    publication_version TEXT,
+    batch_id INTEGER REFERENCES document_import_batch(id)`, ""]],
+  syllabus_weighting: [[`
+    route_id INTEGER REFERENCES syllabus_route(id),`, ""]],
+  part_syllabus_tag: [
+    [`question_id INTEGER NOT NULL REFERENCES question(id),
+    part_path TEXT NOT NULL DEFAULT '',`, "part_id INTEGER NOT NULL REFERENCES question_part(id),"],
+    ["'ai', 'rule', 'crosswalk'", "'ai', 'crosswalk'"],
+    [`
+    read_sha256 TEXT CHECK (length(read_sha256) = 64 AND read_sha256 NOT GLOB '*[^0-9a-f]*'),`, ""],
+    ["origin NOT IN ('ai', 'rule')", "origin <> 'ai'"],
+  ],
+};
+function reviseSyllabusTables(db, reference) {
+  // Only the exact earlier definition is changed; anything else stays unsupported.
+  const due = Object.entries(REVISED).filter(([name, pieces]) => {
+    const current = definition(db, name), wanted = definition(reference, name);
+    return current && wanted && current !== wanted && current === pieces.reduce((sql, [now, before]) => sql.replace(now, before), wanted);
+  }).map(([name]) => name);
+  if (!due.length) return;
+  const kept = due.filter((name) => name !== "part_syllabus_tag");
+  if (kept.length) redefine(db, reference, kept);
+  if (kept.length < due.length) moveTags(db, reference);
+  for (const name of due) {
+    const indexes = (database) => rows(database, "SELECT name, sql FROM sqlite_schema WHERE type='index' AND tbl_name=? AND sql IS NOT NULL", [name]);
+    for (const index of indexes(db)) db.run(`DROP INDEX "${index.name}"`);
+    for (const index of indexes(reference)) db.run(index.sql);
+    if (rows(db, `PRAGMA integrity_check("${name}")`)[0]?.integrity_check !== "ok") hold("Could not upgrade the bank schema for syllabuses.");
+  }
+}
+// A tag was on a part of one revision; it is now on the question and the part's
+// path. Several for one part and point leave one standing: the approved, else the newest.
+function moveTags(db, reference) {
+  const count = (table) => rows(db, `SELECT count(*) AS n FROM ${table}`)[0].n;
+  const same = "id, node_id, relation, origin, derivation_run_id, crosswalk_id, rationale, reviewed_by, confidence";
+  db.run("DROP TABLE IF EXISTS temp.legacy_tag");
+  db.run("CREATE TEMP TABLE legacy_tag AS SELECT * FROM main.part_syllabus_tag");
+  db.run("DROP TABLE main.part_syllabus_tag");
+  db.run(definition(reference, "part_syllabus_tag"));
+  db.run(`INSERT INTO main.part_syllabus_tag (question_id, part_path, review_state, ${same})
+    SELECT question_id, part_path, CASE WHEN row_number() OVER (PARTITION BY question_id, part_path, node_id
+      ORDER BY review_state='superseded', review_state<>'approved', id DESC)=1 THEN review_state ELSE 'superseded' END, ${same}
+    FROM (SELECT t.*, r.question_id, p.part_path FROM temp.legacy_tag t JOIN question_part p ON p.id=t.part_id JOIN question_revision r ON r.id=p.revision_id)`);
+  if (count("main.part_syllabus_tag") !== count("temp.legacy_tag")) hold("Could not upgrade the bank schema for syllabus tags.");
+  db.run("DROP TABLE temp.legacy_tag");
+}
+// Give tables the canonical definition without touching their rows, which must
+// already satisfy it.
+function redefine(db, reference, names) {
+  const version = rows(db, "PRAGMA schema_version")[0].schema_version;
+  db.run("PRAGMA writable_schema=ON");
+  try {
+    for (const name of names) db.run("UPDATE sqlite_schema SET sql=? WHERE type='table' AND name=?", [definition(reference, name), name]);
+    db.run(`PRAGMA schema_version=${version + 1}`);
+  } finally {
+    db.run("PRAGMA writable_schema=OFF");
+  }
+}
 // Banks made before figure captions existed differ only in figure_component's
 // CHECK constraints, which the new definition loosens. SQLite allows such a
 // change by rewriting the stored definition; existing rows stay valid. Runs on
@@ -170,19 +239,10 @@ function upgradeSchema(db, reference) {
   // Tables added to the canonical schema since the bank was made start empty.
   addMissingTables(db, reference);
   syncIndexes(db, reference);
-  const current = rows(db, "SELECT sql FROM sqlite_schema WHERE type='table' AND name='figure_component'")[0]?.sql;
-  const wanted = rows(reference, "SELECT sql FROM sqlite_schema WHERE type='table' AND name='figure_component'")[0]?.sql;
-  if (!current || !wanted || current.replaceAll("\r\n", "\n") === wanted.replaceAll("\r\n", "\n")) return;
-  const upgraded = CAPTIONLESS.reduce((sql, [from, to]) => sql.replace(from, to), current);
-  if (upgraded.replaceAll("\r\n", "\n") !== wanted.replaceAll("\r\n", "\n")) return;
-  const version = rows(db, "PRAGMA schema_version")[0].schema_version;
-  db.run("PRAGMA writable_schema=ON");
-  try {
-    db.run("UPDATE sqlite_schema SET sql=? WHERE type='table' AND name='figure_component'", [upgraded]);
-    db.run(`PRAGMA schema_version=${version + 1}`);
-  } finally {
-    db.run("PRAGMA writable_schema=OFF");
-  }
+  const current = definition(db, "figure_component"), wanted = definition(reference, "figure_component");
+  if (!current || !wanted || current === wanted) return;
+  if (CAPTIONLESS.reduce((sql, [from, to]) => sql.replace(from, to), current) !== wanted) return;
+  redefine(db, reference, ["figure_component"]);
   if (rows(db, "PRAGMA integrity_check")[0]?.integrity_check !== "ok") hold("Could not upgrade the bank schema for figure captions.");
 }
 

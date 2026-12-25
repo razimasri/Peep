@@ -8,7 +8,7 @@ import { digest, element, syllabusLabel } from "./ui.js";
 import { defaultEndpoint, isLocalUrl } from "./llm-endpoints.js";
 import { SCHEMA_URL, describeSource, instructions, loadContract, parsePages, readInBatches } from "./syllabus-ai.js";
 import { importEntries } from "./peep-folders.js";
-import { objectiveGroups, paperName, paperTitle, readSyllabusReading } from "./syllabus-projection.js";
+import { objectiveGroups, paperName, paperTitle, readSyllabusReading, shareText } from "./syllabus-projection.js";
 import { publishSyllabusReading } from "./library-storage.js";
 
 const $ = (id) => document.getElementById(id);
@@ -72,6 +72,8 @@ export function installSyllabusDialog(currentBank, onSaved) {
   function render(warnings) {
     const { identity, sources, nodes, makeup, issues, producer } = plan;
     const review = $("syllabus-review");
+    // The entries of a list are read in the text of what they belong to.
+    const other = makeup.other.filter((item) => item.category !== "item");
     const list = (items) => { const ul = element("ul"); for (const item of items) ul.append(element("li", item)); return ul; };
     review.replaceChildren(
       element("h3", "Check what will be saved"),
@@ -79,7 +81,7 @@ export function installSyllabusDialog(currentBank, onSaved) {
       element("p", sources.map((s) => `${s.filename}: ${verified[s.key] ? "matches the original" : "original not checked yet"}`).join(" · ")),
     );
     review.append(element("p", `Will be saved: ${nodes.length} syllabus node(s), ${makeup.components.length} paper(s), ${makeup.routes.length} entry route(s), ` +
-      `${makeup.weightings.length} weighting(s), ${makeup.other.length} other item(s) and ${makeup.relations.length} link(s) between them.` +
+      `${makeup.weightings.length} weighting(s), ${other.length} other item(s) and ${makeup.relations.length} link(s) between them.` +
       (plan.tracks.length ? ` Levels: ${plan.tracks.map((track) => `${track.label} (${track.sets.join(" + ")})`).join(", ")}.` : "") +
       (issues ? ` The reader recorded ${issues} issue(s).` : "")));
     if (warnings.length) {
@@ -89,7 +91,7 @@ export function installSyllabusDialog(currentBank, onSaved) {
       review.append(details);
     }
     // Exam make-up as it will be saved, for checking against the assessment pages.
-    const percent = (code, key) => makeup.weightings.find((w) => w.code === code && w.objectives.join("\n") === key)?.percentage;
+    const percent = (code, key) => shareText(makeup.weightings.filter((w) => w.code === code), key, (route) => makeup.routes.find((r) => r.key === route)?.title);
     const byKey = new Map(nodes.map((node) => [node.key, node]));
     const groups = objectiveGroups(makeup.weightings, (key) => byKey.get(key)?.label ?? byKey.get(key)?.title ?? key);
     if (makeup.components.length || makeup.routes.length) {
@@ -106,13 +108,13 @@ export function installSyllabusDialog(currentBank, onSaved) {
           const show = (value, unit = "") => value == null || value === "" ? "not given" : value + unit;
           row.append(name, ...[paper.code, show(paper.method?.replaceAll("_", " ")), show(paper.duration, " min"), show(paper.marks),
             paper.questionCount == null && !paper.questionFormat ? "not given" : [paper.questionCount, paper.questionFormat].filter((v) => v != null).join(" "),
-            paper.sets.join(" + ") || "not given", show(paper.gradeRange), show(percent(paper.code, ""), "%"),
-            ...groups.map((group) => show(percent(paper.code, group.key), "%"))].map((text) => element("td", text)));
+            paper.sets.join(" + ") || "not given", show(paper.gradeRange), show(percent(paper.code, "")),
+            ...groups.map((group) => show(percent(paper.code, group.key)))].map((text) => element("td", text)));
           table.append(row);
         }
         const scroll = element("div", "", "table-scroll"); scroll.append(table); block.append(scroll);
       }
-      const overall = groups.filter((group) => percent(null, group.key) != null).map((group) => `${group.label} ${percent(null, group.key)}%`);
+      const overall = groups.filter((group) => percent(null, group.key) != null).map((group) => `${group.label} ${percent(null, group.key)}`);
       if (overall.length) block.append(element("p", `Assessment objectives in the whole qualification: ${overall.join(", ")}.`));
       for (const route of makeup.routes) {
         const groups = new Map();
@@ -123,11 +125,11 @@ export function installSyllabusDialog(currentBank, onSaved) {
       review.append(block);
     }
     // Content with no table of its own, kept under its own label for later.
-    if (makeup.other.length) {
+    if (other.length) {
       const block = element("details");
       const categories = new Map();
-      for (const item of makeup.other) categories.set(item.category, [...(categories.get(item.category) ?? []), item]);
-      block.append(element("summary", `Other content to save (${makeup.other.length}), kept for later reconciliation`));
+      for (const item of other) categories.set(item.category, [...(categories.get(item.category) ?? []), item]);
+      block.append(element("summary", `Other content to save (${other.length}), kept for later reconciliation`));
       for (const [category, items] of categories) {
         const line = element("li");
         line.append(element("strong", `${category.replaceAll("_", " ")} (${items.length})`), " " + items.slice(0, 6).map((item) => item.title).join("; ") + (items.length > 6 ? "; …" : ""));

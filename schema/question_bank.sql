@@ -114,6 +114,14 @@ CREATE TABLE syllabus_edition (
     UNIQUE (syllabus_id, first_exam_year, last_exam_year, publication_version)
 ) STRICT;
 
+-- The points of a syllabus: anything a question can be tagged with, or a
+-- crosswalk can name (webui/syllabus-points.js lists the kinds and what each is
+-- about). kind 'item' is one part of a statement, made by Peep, down to the
+-- last level of every list. node_key is the point's address (A1.1.1.b): given
+-- once, kept by every later reading of the edition, never given to another
+-- point and never shown as if printed. Keys with '/', ':' or spaces are older
+-- than addresses. outcome_text holds the point's own words, not its items'. A
+-- point without content sets of its own is not marked for a level.
 CREATE TABLE syllabus_node (
     id INTEGER PRIMARY KEY,
     edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
@@ -121,9 +129,7 @@ CREATE TABLE syllabus_node (
     node_key TEXT NOT NULL,
     printed_label TEXT,
     position INTEGER NOT NULL CHECK (position >= 0),
-    kind TEXT NOT NULL CHECK (kind IN (
-        'discipline', 'topic', 'outcome', 'assessment_objective', 'skill'
-    )),
+    kind TEXT NOT NULL CHECK (kind <> ''),
     tier TEXT CHECK (tier IN ('core', 'supplement', 'shared')),
     title TEXT NOT NULL,
     outcome_text TEXT,
@@ -244,7 +250,7 @@ CREATE TABLE extraction_run (
 CREATE TABLE derivation_run (
     id INTEGER PRIMARY KEY,
     purpose TEXT NOT NULL,
-    producer_kind TEXT NOT NULL CHECK (producer_kind IN ('human', 'ai')),
+    producer_kind TEXT NOT NULL CHECK (producer_kind IN ('human', 'ai', 'rule')),
     producer_ref TEXT NOT NULL,
     model_ref TEXT,
     prompt_template_ref TEXT,
@@ -595,25 +601,34 @@ CREATE INDEX content_intent_math ON content_intent(math_id);
 CREATE INDEX content_intent_object ON content_intent(object_id);
 CREATE INDEX content_intent_region ON content_intent(evidence_region_id);
 
+-- What a question, or one part of it, is about: a syllabus point, of this or
+-- another syllabus. It names the question and the part's path ('' is the whole
+-- question), which outlive a revision, so a tag never holds back re-extraction.
+-- read_sha256 is the fingerprint of the words it was judged on (null for a
+-- person's): it tells a question that changed from one only extracted again.
+-- origin 'rule' is a command term found in the words. Of the rows for one part
+-- and point, all but one are superseded.
 CREATE TABLE part_syllabus_tag (
     id INTEGER PRIMARY KEY,
-    part_id INTEGER NOT NULL REFERENCES question_part(id),
+    question_id INTEGER NOT NULL REFERENCES question(id),
+    part_path TEXT NOT NULL DEFAULT '',
     node_id INTEGER NOT NULL REFERENCES syllabus_node(id),
     relation TEXT NOT NULL CHECK (relation IN ('primary', 'supporting')),
-    origin TEXT NOT NULL CHECK (origin IN ('manual', 'import', 'ai', 'crosswalk')),
+    origin TEXT NOT NULL CHECK (origin IN ('manual', 'import', 'ai', 'rule', 'crosswalk')),
     derivation_run_id INTEGER REFERENCES derivation_run(id),
     crosswalk_id INTEGER REFERENCES syllabus_crosswalk(id),
     review_state TEXT NOT NULL CHECK (review_state IN ('proposed', 'approved', 'rejected', 'superseded')),
     rationale TEXT,
     reviewed_by TEXT,
     confidence REAL CHECK (confidence BETWEEN 0 AND 1),
-    CHECK (origin <> 'ai' OR derivation_run_id IS NOT NULL),
+    read_sha256 TEXT CHECK (length(read_sha256) = 64 AND read_sha256 NOT GLOB '*[^0-9a-f]*'),
+    CHECK (origin NOT IN ('ai', 'rule') OR derivation_run_id IS NOT NULL),
     CHECK (origin <> 'crosswalk' OR crosswalk_id IS NOT NULL)
 ) STRICT;
 
-CREATE UNIQUE INDEX part_syllabus_one_approved
-    ON part_syllabus_tag(part_id, node_id) WHERE review_state = 'approved';
-CREATE INDEX part_syllabus_search ON part_syllabus_tag(node_id, review_state, part_id);
+CREATE UNIQUE INDEX part_syllabus_one_live
+    ON part_syllabus_tag(question_id, part_path, node_id) WHERE review_state <> 'superseded';
+CREATE INDEX part_syllabus_search ON part_syllabus_tag(node_id, review_state, question_id);
 
 -- A structured reading of documents (schema/ai-document), kept whole as received.
 -- A batch is approved only by a person's review; projection follows approval.
@@ -648,8 +663,8 @@ CREATE TABLE document_import_source (
 ) STRICT;
 CREATE INDEX import_source_document ON document_import_source(document_id);
 
--- Which batch node each syllabus node was projected from. Nodes are kept by
--- node_key, so a later reading of the same edition updates them in place.
+-- Which batch node each syllabus node was projected from. local_id is the
+-- reading's own, with "|block.entry" for an entry of a list.
 CREATE TABLE syllabus_node_projection (
     batch_id INTEGER NOT NULL REFERENCES document_import_batch(id),
     local_id TEXT NOT NULL,
@@ -661,18 +676,24 @@ CREATE INDEX syllabus_projection_node ON syllabus_node_projection(node_id);
 -- Exam make-up of a syllabus edition, projected from a reviewed syllabus
 -- reading (schema/ai-document). Rows are kept by their key, so a later reading
 -- of the same edition updates them in place; batch_id is the reading that last
--- wrote the row. details_json holds what the reading gave beyond the columns.
+-- wrote the row. A reading of the whole syllabus removes the rows it does not
+-- restate. details_json holds what the reading gave beyond the columns.
 
 -- The examination years a saved edition applies to. last_exam_year is NULL
 -- while the syllabus is still current (a guide prints "first assessment 2028"
 -- and no end). A library paper belongs to the saved edition of its syllabus
 -- with the latest first year that still covers the paper's exam year
 -- (webui/syllabus-projection.js, editionPapers); syllabus_edition's own last
--- year is only a filing key.
+-- year and version are only filing keys. publication_version and batch_id are
+-- the version the content follows and the whole reading it came from. A point
+-- whose syllabus_node_detail names an earlier batch is withdrawn: that reading
+-- no longer has it, but it stays for what is tagged or linked to it.
 CREATE TABLE syllabus_edition_span (
     edition_id INTEGER PRIMARY KEY REFERENCES syllabus_edition(id),
     first_exam_year INTEGER NOT NULL,
-    last_exam_year INTEGER CHECK (last_exam_year IS NULL OR last_exam_year >= first_exam_year)
+    last_exam_year INTEGER CHECK (last_exam_year IS NULL OR last_exam_year >= first_exam_year),
+    publication_version TEXT,
+    batch_id INTEGER REFERENCES document_import_batch(id)
 ) STRICT;
 
 -- The content sets an edition declares, under the reading's own names (core,
@@ -769,7 +790,9 @@ CREATE TABLE syllabus_route_component (
 -- or of several weighted together ("AO1 + AO2 50%": objectives only), or their
 -- share of one paper (both). objectives_key is the JSON list of the objectives'
 -- node keys in order, '' for none; the objectives themselves are in
--- syllabus_weighting_objective.
+-- syllabus_weighting_objective. route_id is the route a share is printed for
+-- (Paper 1 is 60% of the AS Level, 30% of the A Level), null when it is one
+-- share whatever the route.
 CREATE TABLE syllabus_weighting (
     id INTEGER PRIMARY KEY,
     edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
@@ -778,21 +801,25 @@ CREATE TABLE syllabus_weighting (
     percentage REAL NOT NULL CHECK (percentage >= 0 AND percentage <= 100),
     approximate INTEGER NOT NULL DEFAULT 0 CHECK (approximate IN (0, 1)),
     batch_id INTEGER NOT NULL REFERENCES document_import_batch(id),
+    route_id INTEGER REFERENCES syllabus_route(id),
     CHECK (component_id IS NOT NULL OR objectives_key <> '')
 ) STRICT;
 CREATE UNIQUE INDEX syllabus_weighting_one ON syllabus_weighting(
-    edition_id, coalesce(component_id, 0), objectives_key);
+    edition_id, coalesce(component_id, 0), objectives_key, coalesce(route_id, 0));
 CREATE TABLE syllabus_weighting_objective (
     weighting_id INTEGER NOT NULL REFERENCES syllabus_weighting(id),
     node_id INTEGER NOT NULL REFERENCES syllabus_node(id),
     PRIMARY KEY (weighting_id, node_id)
 ) STRICT;
 
--- Syllabus content with no table of its own yet: command words, mathematical
--- requirements, guidance, rules, resources, and anything a reader marked
--- "other" as important. category is the reading's own kind or label, kept as
--- given. Its parent is a syllabus node, another such row, a paper or a route.
--- Rows wait here, unreconciled, until a later schema gives them a home.
+-- Syllabus content with no table of its own: aims, guidance, rules, rubrics,
+-- resources, changes, and anything a reader marked "other" as important.
+-- category is the reading's own kind or label, kept as given; 'item' is an entry
+-- of a list, whose words content_text of the row above has too. Its parent is a
+-- syllabus node, another such row, a paper or a route. item_key is an address,
+-- like node_key (A1.1.2:guidance.1, rule.4.b); keys that begin with the category
+-- and a colon are older. Rows wait here, unreconciled, until a later schema
+-- gives them a home.
 CREATE TABLE syllabus_other (
     id INTEGER PRIMARY KEY,
     edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
@@ -815,6 +842,7 @@ CREATE TABLE syllabus_other (
     UNIQUE (edition_id, item_key)
 ) STRICT;
 CREATE INDEX syllabus_other_category ON syllabus_other(edition_id, category, reconciliation_state);
+CREATE INDEX syllabus_other_parent ON syllabus_other(parent_other_id) WHERE parent_other_id IS NOT NULL;
 
 -- A link a reading states between two things of one edition: guidance for an
 -- outcome, a linking question's target, what a paper assesses, a change to an
@@ -844,6 +872,7 @@ CREATE UNIQUE INDEX syllabus_relation_one ON syllabus_relation(edition_id, predi
     coalesce(to_node_id, 0), coalesce(to_other_id, 0), coalesce(to_component_id, 0), coalesce(to_route_id, 0));
 CREATE INDEX syllabus_relation_to_node ON syllabus_relation(to_node_id) WHERE to_node_id IS NOT NULL;
 CREATE INDEX syllabus_relation_to_other ON syllabus_relation(to_other_id) WHERE to_other_id IS NOT NULL;
+CREATE INDEX syllabus_relation_from_other ON syllabus_relation(from_other_id) WHERE from_other_id IS NOT NULL;
 
 CREATE TABLE exemplar_target (
     part_id INTEGER NOT NULL REFERENCES question_part(id),
