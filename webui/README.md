@@ -35,7 +35,9 @@ to the answer spaces of the page. The toolbar says how many pages there are and 
 mostly empty. **Style** (`exam-style.js`) sets every question as Cambridge or IB papers do,
 or each as its own board does: number, part labels, option letters, where marks stand, and
 dotted lines, open working or a ruled answer box. It is visual only; wording, marks and order
-never change. **Answer space** is sized *As the original*: `exam-space.js` measures the lines
+never change. The one exception is numbering (`exam-figures.js`): figures and tables, and every mention
+of them in the question and its mark scheme, take the exam's question number ("Fig. 5.1" becomes "Fig. 3.1");
+a mention of a figure the question does not hold keeps its number, and the toolbar says so. **Answer space** is sized *As the original*: `exam-space.js` measures the lines
 and open working from the stored positions of the source's answer rows and text. Where the
 source shows none (a separate booklet) or the room is unclear, and with *From the marks*, it is
 estimated from the marks and wording. **Amount** scales either. **Reading** can

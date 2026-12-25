@@ -247,7 +247,7 @@ export function createExamPreview({ changed = () => {} } = {}) {
         if (signal.aborted) return;
         const { entry, placeholder } = sections[index];
         try {
-          await renderItem(item, entry, showScheme, signal);
+          await renderItem(item, entry, showScheme, signal, index + 1);
         } catch {
           if (signal.aborted) return;
           entry.replaceChildren(element("p", showScheme ? "Could not load this mark scheme." : "Could not load this question.", "muted"));
@@ -373,6 +373,10 @@ export function createExamPreview({ changed = () => {} } = {}) {
     const number = section => items.indexOf(sections.get(section)) + 1;
     pageCount.textContent = [`${result.pages} page${result.pages === 1 ? "" : "s"}`,
       ...result.gaps.slice(0, 2).map(({ page, share, item }) => `page ${page} is ${Math.round(share * 100)}% empty${item ? ` before Question ${number(item)}` : ""}`),
+      ...drawn.flatMap(({ section, item }) => {
+        const left = section.querySelector("[data-figures]")?.dataset.figures;
+        return left ? [`Question ${items.indexOf(item) + 1} keeps the printed ${left}: not among its figures`] : [];
+      }),
       ...result.tall.slice(0, 2).map(page => `page ${page} holds something taller than the page`)].join(" · ");
   }
 

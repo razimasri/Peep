@@ -1,6 +1,7 @@
 ﻿import { createCatalogue, documentStates } from "./catalogue.js";
 import { createExamMaker } from "./exam-maker.js";
 import { createSourceDiscovery } from "./source-discovery.js";
+import { figureNumbers, renumberFigures } from "./exam-figures.js";
 import { examParts, partPathName, partSelection } from "./exam-parts.js";
 import { measureSpace } from "./exam-space.js";
 import { renderScopePreview } from "./scope-preview.js";
@@ -2102,7 +2103,8 @@ async function readReading(bank, question, chosen, versions = []) {
   return applyHumanHints(detail, mergeCorrections(await bank.correction(chosen.ids)));
 }
 
-async function renderExamItem(item, target, scheme, signal) {
+// `number`: the question's place in the exam, which its figures are named after.
+async function renderExamItem(item, target, scheme, signal, number) {
   const bank = saved, question = item.question;
   if (question?.revision == null) throw new Error("Question unavailable in this library.");
   const versions = await bank.interpretations(question.revision).catch(() => []);
@@ -2115,8 +2117,13 @@ async function renderExamItem(item, target, scheme, signal) {
   detail.parts = examParts(detail.parts, item.paths);
   if (item.paths.length) detail.answers = (detail.answers ?? []).filter(answer =>
     item.paths.some(path => answer.part === path || answer.part?.startsWith(path + "/")));
+  const renumber = () => {
+    const left = renumberFigures(target, figureNumbers(detail.parts, number));
+    if (left.length) target.dataset.figures = left.join(", ");
+  };
   if (scheme) {
     appendAnswers(detail, target);
+    renumber();
     if (!detail.answers?.length) target.append(element("p", "No extracted answer is linked to this question.", "muted"));
     return;
   }
@@ -2141,6 +2148,7 @@ async function renderExamItem(item, target, scheme, signal) {
       mark(part.parts, `${trail}/${index}`);
     }
   })(detail.parts, "");
+  renumber();
   groupCodeParagraphs(content);
   setPreviewFont(content, previewFontSelection);
 }
