@@ -46,6 +46,10 @@ const groupPattern = /^(\p{Lu}[^.?!]{0,40}?[\s,:\u2013-]+)?Questions?\s+([1-9]\d
 const sectionInstruction = /^(?:answer|attempt|choose|you (?:must|should)|candidates)\b/i;
 // EITHER/OR in the question margin join optional questions; they are not content.
 const connectorPattern = /^(EITHER|OR)(?=\s|$)\s*/;
+// The two alternatives of one question (0606, 9231: "Answer only one of the
+// following two alternatives."), each headed by a word alone on its line, are
+// its divisions. The mark schemes label them 11E(i) and 11O(i).
+const alternatives = { EITHER: { number: 1, path: "part-e" }, OR: { number: 2, path: "part-o" } };
 // "[Total: 8]", "[Total: 25 marks]", Swahili "[Jumla: 8]", Japanese "[合計点: 5]", Chinese "[总分：5]" (its space may be
 // unmapped: "[总分:�20]"), "[总 5 分]" or with the content and language marks
 // that make it up: "[总分：15 + 5 = 20]".
@@ -67,7 +71,7 @@ const mirroredConnector = /^أو\s*:?$/;
 const dotsPattern = /(?:[.\u2026]\s*){5,}/g;
 const examiner = /\bFor\s+Examiner['’′]s\s+Use\b\s*:?/i;
 const copyright =
-  /^(?:Copyright\s+Acknowledg(?:e)?ments\s*:?$|Permission to reproduce items\b)/i;
+  /^(?:Copyright\s+Acknowledg(?:e)?ments\s*:?$|Permission to reproduce items\b|Every reasonable effort has been made (?:to trace|by the publisher)\b|(?:University of )?Cambridge International Examinations is part of\b)/i;
 const pageLimit = 788;
 const compact = (text) => text.replace(/\s+/g, "");
 const normalize = (line) =>
@@ -1167,7 +1171,8 @@ export class WrittenLayout {
       // A board may mark the heading of a question's printed part (IB Physics
       // P2 to 2015: "Part 1", "Part 2"), under which the labels may start again
       // at (a). The first comes before any label; the others follow in order.
-      const division = line.division;
+      const alternative = this.question !== null && alternatives[text.trim()];
+      const division = line.division ?? (alternative && (this.division?.path === "part-e") === (alternative.number === 2) ? { ...alternative, label: text.trim() } : null);
       if (division && !opens && division.number === (this.division?.number ?? 0) + 1 && (this.division || !this.path)) {
         this.division = { number: division.number, path: division.path ?? "part-" + division.number };
         this.path = "";
@@ -1176,7 +1181,7 @@ export class WrittenLayout {
         part.label = division.label;
         part.printed_at.push([number, glyphFragment(line, characters, division.label)]);
         boundaries.push([top, part]);
-        text = text.replace(/^\s*\S+\s*(?:\d|[A-D]$)/, "").trimStart();
+        text = line.division ? text.replace(/^\s*\S+\s*(?:\d|[A-D]$)/, "").trimStart() : "";
       }
       if (left < this.partMargin) {
         let marker, follows = false;

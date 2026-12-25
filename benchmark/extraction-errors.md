@@ -11224,3 +11224,23 @@ Only explicit human review approves a snapshot.
   or more than 10 pt further in is a part of the numeral. A line that is only
   the page's number, over the middle of the page and above 52 pt, is no text.
 - **Now:** Q10 (i)(a), (i)(b), (ii), (iii), (iv) with their marks.
+
+### The two alternatives of a question, EITHER and OR, mixed part by part (written_layout 93)
+
+- **Status:** fixed, awaiting review (branch `night-r11h`).
+- **Component:** written_layout (written-layout.js).
+- **Examples:** 0606 w04 Paper 2 Q12, PDF p5; 9231 w19 Paper 13 Q11, s19 Papers
+  12, 21 and 22 Q11, s18 Paper 12 Q11, w13 Papers 12 and 23, w12 Paper 12, s11
+  and s16 Paper 11.
+- **Cause:** "EITHER" and "OR" on lines of their own were text, and the labels
+  that start again under OR filled the parts opened under EITHER, whose marks
+  they doubled.
+- **Rule:** the two words, each alone on its line in an open question with no
+  part yet (OR only after EITHER), are divisions of the question, as "Part 1"
+  and "Part 2" are on IB papers: paths `part-e` and `part-o`, headed by the
+  printed word. Between whole questions they stay unread.
+- **Now:** EITHER, its stem, (i) [4], (ii) [6]; OR, its stem, (i) [4], (ii) [6].
+  The notice on the back page ("Every reasonable effort has been made to trace
+  all copyright holders…", 0606 w04) no longer ends the last part.
+- **Open:** the mark schemes label these entries 11E(i) and 11O(i);
+  scheme-links.js labelPath knows neither, so they are still not linked.
