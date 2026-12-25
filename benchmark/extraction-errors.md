@@ -11147,6 +11147,13 @@ Only explicit human review approves a snapshot.
   column, and the label pattern did not finish on such a sentence (Biology
   P3 N20 HL, page 8: the reading never returned). A label longer than 30
   characters is now refused before the pattern.
+- **Also, rotated pages:** schemes whose landscape pages are set through
+  /Rotate 90 (Chemistry M17 and M18, Biology N16 and N18) report the table
+  across the print: each reported row is a printed column. They gave no
+  entries (Chemistry P2 M18 TZ1 HL: 0, now 59) or a handful through the
+  running-text reader (Biology P2 N16 HL: 8, now 31). The table is now turned
+  into reading coordinates before the rows are read; upright pages are
+  untouched.
 - **Open:** Word equations set in Cambria Math (Physics N24, M25; Chemistry
   M22, N22) arrive from `page_text` with each letter doubled as a Hangul
   syllable ("푇푇 = 150 ≪푠푠≫", Physics P2 N24 HL 1(b)) and runs of letters

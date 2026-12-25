@@ -1365,6 +1365,9 @@ export const components = Object.freeze({
   // paragraph names ("MP2 …"). Labels, maxima and plain texts are as before.
   // `unassigned` lists every line with print no row took. A sentence in the
   // question column no longer stalls the label pattern (Biology P3 N20 HL).
+  // Landscape pages set through /Rotate (Chemistry M17, M18; Biology N16, N18),
+  // whose table is reported across the print, are read as printed: they gave
+  // no entries, or a few through the running-text reader.
   ib_markscheme_layout: { version: 8, dependencies: ["page_text", "scheme_notation"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
   // ib_maths_markscheme_layout 7: also Mathematics HL and SL, Mathematical studies and

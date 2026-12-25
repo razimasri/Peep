@@ -188,6 +188,22 @@ function entryPoints(cells, cellRuns) {
   }));
 }
 
+// A landscape page set through /Rotate (Chemistry M17, M18; Biology N16, N18)
+// reports its table across the print: each reported row is a column of the
+// printed table, and its cells are that column's rows. The table as printed,
+// in reading coordinates: the columns that cross the whole table, cut at the
+// cells of the one with most.
+function printedTable(table, frame) {
+  if (frame.rotation !== 90 && frame.rotation !== 270) return table;
+  const whole = table.rows.filter((row) => Math.abs(row.bbox[0] - table.bbox[0]) < 2 && Math.abs(row.bbox[2] - table.bbox[2]) < 2);
+  const finest = whole.map((row) => row.cells.filter(Boolean)).sort((a, b) => b.length - a.length)[0] ?? [];
+  const rows = finest.map((cell) => ({
+    bbox: frame.box([cell[0], table.bbox[1], cell[2], table.bbox[3]]),
+    cells: whole.map((row) => frame.box([cell[0], row.bbox[1], cell[2], row.bbox[3]])).sort((a, b) => a[0] - b[0]),
+  })).sort((a, b) => a.bbox[1] - b.bbox[1]);
+  return { ...table, bbox: frame.box(table.bbox), rows };
+}
+
 // pages: [{ pageText, tables, paths, images }]. Each table row is one entry; a row whose
 // question cell is empty continues the previous entry (across a page break).
 export function readMarkscheme(pages) {
@@ -196,12 +212,16 @@ export function readMarkscheme(pages) {
   let current = null, frame = null;
   pages.forEach(({ pageText, tables }, page_index) => {
     // (Each span's fragment for the notation reader, in reading coordinates.)
-    const items = new Map(fragments(pageText, readingFrame(pageText)).map((item) => [item.line + ":" + item.span, { ...item, page: page_index }]));
+    const turn = readingFrame(pageText);
+    const items = new Map(fragments(pageText, turn).map((item) => [item.line + ":" + item.span, { ...item, page: page_index }]));
     const spans = Object.entries(pageText.lines).flatMap(([line, value]) => value.spans.map((span, index) => ({ span, key: line + ":" + index })))
       .filter(({ span }) => clean(span.text).trim())
-      .map(({ span, key }) => ({ text: clean(span.text), box: span.bbox, y: (span.bbox[1] + span.bbox[3]) / 2, key, item: items.get(key) }));
+      .map(({ span, key }) => ({ text: clean(span.text), box: turn.box(span.bbox), key, item: items.get(key) }))
+      .map((span) => ({ ...span, y: (span.box[1] + span.box[3]) / 2 }));
     const used = new Set();
-    for (const table of tables?.tables ?? []) {
+    for (const reported of tables?.tables ?? []) {
+      const table = printedTable(reported, turn);
+      if (!table.rows.length) continue;
       const header = headerFrame(table, spans);
       frame = header ?? frame;
       if (!frame) continue;
