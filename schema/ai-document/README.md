@@ -328,7 +328,45 @@ Only the contract (schema, example, prompt, docs) exists.
   `rule` (a command term found in the words) or `ai` needs a derivation run. Peep has no
   deterministic signal for content, and policy forbids inventing a deterministic
   syllabus component, so content tags come from an AI route or a person, and are
-  reviewed. Nothing writes tags yet, and the contract has no tagging profile.
+  reviewed. `relation`: `primary` (what the part is mainly about), `supporting`
+  (also needed), `alternative` (one of several points the mark scheme accepts),
+  `combination` (one of several points that are all essential together, none of
+  them the main one alone). A part may carry any number of tags.
+- **Tag files:** tags arrive in a file named `….peep-tags.json` anywhere under a
+  library's `import/`, saved by the import that runs there (`webui/syllabus-intake.js`
+  → `publishSyllabusTags` → library worker `importSyllabusTags` →
+  `webui/syllabus-tags.js`). It names papers, questions and points as any library
+  knows them, so one file serves every library that holds them:
+
+  ```json
+  {"contract": "peep.syllabus-tags", "version": 1,
+   "producer": {"kind": "ai", "ref": "who or what", "model": "…", "prompt_sha256": "…"},
+   "tags": [{"paper": {"board": "Cambridge", "code": "0654", "year": 2025, "series": "s", "paper": "4", "variant": "1"},
+             "question": "3", "part_path": "a",
+             "syllabus": {"board": "Cambridge", "code": "0654", "first_exam_year": 2025},
+             "address": "B6.2.2", "relation": "primary", "confidence": 0.8, "rationale": "…"}]}
+  ```
+
+  `producer.kind` is `ai` (needs `model` and `prompt_sha256`), `rule` or `human`
+  and gives the tags' origin (`ai`, `rule`, `manual`). `paper` is the paper's entry
+  (`paper_entry`: series, component and variant codes; `language` when not the
+  original). `question` is the question's `source_key`, or its printed label when
+  only one question of the paper has it; `question_id` in place of both serves one
+  library only. `part_path` `""` is the whole question. A tag is placed when its
+  paper and question are in the library, the part is in the revision shown, the
+  edition is saved and the address is a point the syllabus has not withdrawn. The
+  placed tags are saved `proposed` in one save, under one `derivation_run` per file
+  (`purpose` `syllabus-tagging`, the file's digest in its configuration), each with
+  `read_sha256` of the words of the part and the parts below it. A tag already
+  live for its question part and point is left alone, whatever its state, so a file
+  saved twice changes nothing. Tags that cannot be placed are reported with their
+  reasons and do not hold back the others; a file waits while an edition it names
+  is not saved. Nothing reviews a proposal yet.
+- **Rule tags:** `node tools/syllabus-rule-tags.mjs LIBRARY/database/bank.sqlite BOARD
+  CODE FIRST_EXAM_YEAR > out.peep-tags.json` reads a library and writes a tag file,
+  with no model: for the papers the edition covers, the command word that begins a
+  sentence of a part's own words (multiple-choice parts aside), and the objectives
+  an edition classifies that command word under (IB guides).
 - **Existing libraries** get these definitions when they are next written to
   (`webui/whiskers/private-append.js`), without a scan of a large table.
 - **Export and merge** copy the points and their tags. The make-up, level, detail, link

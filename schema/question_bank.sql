@@ -609,13 +609,16 @@ CREATE INDEX content_intent_region ON content_intent(evidence_region_id);
 -- read_sha256 is the fingerprint of the words it was judged on (null for a
 -- person's): it tells a question that changed from one only extracted again.
 -- origin 'rule' is a command term found in the words. Of the rows for one part
--- and point, all but one are superseded.
+-- and point, all but one are superseded. relation: 'primary' is what the part is
+-- mainly about, 'supporting' is also needed, 'alternative' is one of several
+-- points the mark scheme accepts, 'combination' is one of several points that
+-- are all essential together, none of them the main one alone.
 CREATE TABLE part_syllabus_tag (
     id INTEGER PRIMARY KEY,
     question_id INTEGER NOT NULL REFERENCES question(id),
     part_path TEXT NOT NULL DEFAULT '',
     node_id INTEGER NOT NULL REFERENCES syllabus_node(id),
-    relation TEXT NOT NULL CHECK (relation IN ('primary', 'supporting')),
+    relation TEXT NOT NULL CHECK (relation IN ('primary', 'supporting', 'alternative', 'combination')),
     origin TEXT NOT NULL CHECK (origin IN ('manual', 'import', 'ai', 'rule', 'crosswalk')),
     derivation_run_id INTEGER REFERENCES derivation_run(id),
     crosswalk_id INTEGER REFERENCES syllabus_crosswalk(id),
