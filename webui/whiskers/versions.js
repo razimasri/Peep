@@ -1517,7 +1517,8 @@ export const components = Object.freeze({
   // v24: chart_series 14 (widths in page points).
   // v25: chart_series 15 (printed positions of points beside their values).
   // v26: chart_series 16 (keys of points and lines).
-  mcq_chart: { version: 26, dependencies: ["mcq_layout"] },
+  // v27: chart_series 17 (markers by their shape).
+  mcq_chart: { version: 27, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1760,7 +1761,9 @@ export const components = Object.freeze({
   // v16: keys of points and lines name their series; words beside a marker name
   // that point; marks printed twice, diamonds, triangles outlined by a fill with
   // a hole, white halos round labels, error bars of any length.
-  chart_series: { version: 16, dependencies: ["written_chart"] },
+  // v17: only round shapes are dots and circles (outlined letters were); crosses
+  // and pluses printed as filled outlines are read.
+  chart_series: { version: 17, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

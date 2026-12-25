@@ -574,6 +574,11 @@ series, or one whose marker style several series share, the samples stay unread 
 also be `diamond`. Words set level just beside one marker, inside the plot,
 are an annotation of that point ("egg cell bursts").
 
+**Marker shapes** (`chart_series` 17, `mcq_chart` 27). A `dot` or `circle` is
+round: every point of its outline lies on its box's ellipse (within 15%). A
+`cross` or `plus` may be printed as a filled outline, such as the letter "x"
+turned into a shape; `layout.series[key].width` is then its arms' thickness.
+
 **Turned writing** (`written_typography` 2, `mcq_typography` 2). A label's
 `source_spans` keep `text_matrix` (y up) where the writing is not level. The
 composed SVG and Native turn titles and names by it (`textTurn`,

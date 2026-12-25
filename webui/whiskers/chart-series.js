@@ -169,11 +169,36 @@ function dashCaps(parts, dashed) {
     }));
 }
 
-// A small closed round path: one subpath with Béziers, as wide as high.
+// A small closed round path: one subpath with Béziers, about as wide as high,
+// every point of it on the ellipse of its box (a letter's outline has curves
+// too, chart_series 17).
 function roundPath(path, parts) {
   const [bx0, by0, bx1, by1] = path.bbox, w = bx1 - bx0, h = by1 - by0, size = Math.max(w, h);
   return parts.length === 1 && path.segments.some(([op]) => op === "C") && Math.abs(w - h) <= 0.25 * size &&
-    (parts[0].closed || distance(parts[0][0], parts[0].at(-1)) <= 0.5);
+    (parts[0].closed || distance(parts[0][0], parts[0].at(-1)) <= 0.5) &&
+    parts[0].every(([x, y]) => Math.abs(Math.hypot((2 * x - bx0 - bx1) / w, (2 * y - by0 - by1) / h) - 1) <= 0.15);
+}
+
+// A cross or plus printed as a filled outline, such as the letter "x" or "×"
+// turned into a shape (chart_series 17): ink at the middle and along four arms,
+// none between them. Its style and the thickness of its arms, or null.
+function outlinedCross(path, parts) {
+  const [bx0, by0, bx1, by1] = path.bbox, w = bx1 - bx0, h = by1 - by0;
+  if (path.paint === "stroke" || parts.length !== 1 || parts[0].length < 9 || Math.abs(w - h) > 0.25 * Math.max(w, h)) return null;
+  const points = parts[0], next = (i) => points[(i + 1) % points.length];
+  const inked = ([u, v]) => {
+    const x = bx0 + u * w, y = by0 + v * h;
+    return points.reduce((odd, a, i) => {
+      const b = next(i);
+      return a[1] > y !== b[1] > y && x < a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]) ? !odd : odd;
+    }, false);
+  };
+  const between = [[0.5, 0.12], [0.88, 0.5], [0.5, 0.88], [0.12, 0.5]], corners = [[0.12, 0.12], [0.88, 0.12], [0.12, 0.88], [0.88, 0.88]];
+  const diagonal = [[0.28, 0.25], [0.72, 0.25], [0.28, 0.75], [0.72, 0.75]];
+  const style = !inked([0.5, 0.5]) ? null : diagonal.every(inked) && !between.some(inked) ? "cross"
+    : between.every(inked) && !corners.some(inked) ? "plus" : null;
+  const area = Math.abs(points.reduce((sum, a, i) => sum + a[0] * next(i)[1] - next(i)[0] * a[1], 0)) / 2;
+  return style && { style, width: area / (style === "cross" ? 2 * Math.hypot(w, h) : w + h) };
 }
 
 // An upright triangle marker: one closed straight-sided subpath of three
@@ -397,6 +422,11 @@ function findMarkers(paths, keep) {
     if (ring) {
       markers.push({ style: "triangle", fill: null, centre: [(ring.box[0] + ring.box[2]) / 2, (ring.box[1] + ring.box[3]) / 2],
         size: Math.max(ring.box[2] - ring.box[0], ring.box[3] - ring.box[1]), box: ring.box, paths: [path], width: ring.width });
+      continue;
+    }
+    const crossed = outlinedCross(path, parts);
+    if (crossed) {
+      markers.push({ style: crossed.style, centre, size: size - crossed.width * (crossed.style === "cross" ? Math.SQRT1_2 : 0), paths: [path], width: crossed.width });
       continue;
     }
     // Squares (chart_series 7): a closed four-corner outline, as wide as it
