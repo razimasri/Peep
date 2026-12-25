@@ -11139,8 +11139,15 @@ Only explicit human review approves a snapshot.
   unresolved. Pages compared with their reading: 9702 w07 Paper 4 Q7, 9702
   w08 Paper 2 Q7–8, 0654 s14 Paper 23 Q1–2. The 391 modern schemes of
   round 10 read the same, entry for entry.
-- **Open:** an "=" set in a subset font whose code is "R" reads "R" (0654 s14
-  Paper 23 1(d)(iii), PDF p2: "resistance R voltage/current"). "±2°" set as
+- **Mended (`glyphs` 36):** an equation font whose code "R" draws "=" and
+  whose code "=" draws nothing read "resistance R voltage/current" and
+  "==R12/80R0.15" (0654 s14 Paper 23 1(d)(iii), PDF p2; 5(c), PDF p4). The
+  shape is a reviewed outline (awaiting the owner's confirmation); in a font
+  a reviewed outline shows to print other than its codes, a glyph that draws
+  nothing is a blank. Now "resistance $=\frac{\text{voltage}}{\text{current}}$ ;
+  $=\frac{12}{80}=0.15$". In the 77 papers and the 60 older schemes only that
+  scheme uses either; golden 627/627.
+- **Open:** "±2°" set as
   an underlined + reads "+2°"; "(a) – (e)" loses "(a)"; 9702 s12 Paper 31
   2(f) is one lump. Two columns of working beside each other can run
   together where one holds a fraction (9702 w08 Paper 2 7(b)(ii)). 9701

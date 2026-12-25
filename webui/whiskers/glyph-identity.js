@@ -580,7 +580,7 @@ export function fontProgram({ kind, bytes, symbolic }) {
         try {
           outline = kind === "truetype" ? trueTypeOutline(bytes, tables, gid) : charstrings?.(gid) ?? null;
         } catch {}
-        if (!outline || outline.empty) return { text: null };
+        if (!outline || outline.empty) return { text: null, ...(outline?.empty ? { blank: true } : {}) };
         const fingerprint = await outlineFingerprint(outline), key = assignmentKey({ fingerprint });
         return assigned(key, { fingerprint }) ??
           (outlines[fingerprint] ? { text: outlines[fingerprint], rule: "glyph-outline", fingerprint, key } : { text: null, fingerprint, key });

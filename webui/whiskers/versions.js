@@ -131,7 +131,10 @@ export const components = Object.freeze({
   // one-piece brackets and integral pieces of the merged and MathMagic fonts,
   // MathType's MT Extra and Euclid fonts, and letters drawn without any text;
   // Wingdings' arrows by their private-use codes (unicode-defaults.js).
-  glyphs: { version: 35, dependencies: [] },
+  // glyphs 36 (glyph-outlines.js, mupdf-evidence.js): an equation font whose
+  // code "R" draws "=" reads "="; in a font so shown to print other than its
+  // codes, a glyph that draws nothing is a blank (0654 s14 MS Paper 23).
+  glyphs: { version: 36, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
