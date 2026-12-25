@@ -117,7 +117,7 @@
 }
 .native-venn .shaded { fill: var(--paper-ink); fill-opacity: .2; }
 .native-venn .space { stroke: var(--paper-ink); stroke-width: 1; stroke-dasharray: 0 3; stroke-linecap: round; }
-.native-venn .universal { fill: var(--paper-ink); font: italic 12px serif; }
+.native-venn .universal { fill: var(--paper-ink); }
 
 /* Probability trees, as pictures too: tree.js copies these rules. */
 .native-tree .branch { stroke: var(--paper-ink); stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale)); }

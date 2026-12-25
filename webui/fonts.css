@@ -101,3 +101,77 @@
   font-weight: 400;
   font-display: swap;
 }
+
+/* The universal set ℰ as exam papers print it (fonts/peep-symbols), in every
+   text face: these come last, so they win for this one character. */
+@font-face {
+  font-family: "Peep Exam Sans";
+  src: url("./vendor/peep-symbols/PeepSymbols.woff") format("woff");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+2130;
+}
+
+@font-face {
+  font-family: "Peep Exam Sans";
+  src: url("./vendor/peep-symbols/PeepSymbols.woff") format("woff");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+2130;
+}
+
+@font-face {
+  font-family: "Peep Exam Sans";
+  src: url("./vendor/peep-symbols/PeepSymbols.woff") format("woff");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+2130;
+}
+
+@font-face {
+  font-family: "Peep Exam Sans";
+  src: url("./vendor/peep-symbols/PeepSymbols.woff") format("woff");
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+2130;
+}
+
+@font-face {
+  font-family: "STIX Two Text";
+  src: url("./vendor/peep-symbols/PeepSymbols.woff") format("woff");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+2130;
+}
+
+@font-face {
+  font-family: "STIX Two Text";
+  src: url("./vendor/peep-symbols/PeepSymbols.woff") format("woff");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+2130;
+}
+
+@font-face {
+  font-family: "STIX Two Text";
+  src: url("./vendor/peep-symbols/PeepSymbols.woff") format("woff");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+2130;
+}
+
+@font-face {
+  font-family: "STIX Two Text";
+  src: url("./vendor/peep-symbols/PeepSymbols.woff") format("woff");
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+2130;
+}

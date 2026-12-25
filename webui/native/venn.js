@@ -6,6 +6,7 @@
 // webui/native/paper.css (D6).
 import { singleRegion } from "../spatial.js";
 import { sheetStyle } from "./flow-graph.js";
+import { UNIVERSAL_SET } from "../universal-set.js";
 
 const area = b => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite);
 const n = value => Math.round(value * 100) / 100;
@@ -70,13 +71,13 @@ export function vennSvg(object, box) {
   const spaces = Object.values(layout.spaces ?? {}).flat().filter(area)
     .map(([p, , q, y]) => `<line class="space" x1="${n(p)}" y1="${n(y - 2)}" x2="${n(q)}" y2="${n(y - 2)}"/>`);
   // The script letter of the universal set, where the paper draws it.
-  const [e] = [layout.universal].filter(area);
+  const [e] = [layout.universal].filter(area), size = e ? (e[3] - e[1]) / 706 : 0;
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-venn" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-venn")}${[
       ...regions.filter(({ shaded }) => shaded).map(region => `<path class="shaded" fill-rule="evenodd" d="${regionPath(region, layout)}"/>`),
       `<path class="outline" d="M${a},${b}L${c},${b}L${c},${d}L${a},${d}Z"/>`,
       ...Object.values(layout.sets).map(({ centre: [x, y], radius }) => `<circle class="outline" cx="${x}" cy="${y}" r="${radius}"/>`),
-      ...spaces, e ? `<text class="universal" x="${n(e[0])}" y="${n(e[3])}">ℰ</text>` : ""].join("")}</svg>`;
+      ...spaces, e ? `<path class="universal" transform="translate(${n(e[0])} ${n(e[3])}) scale(${size.toFixed(5)} ${(-size).toFixed(5)})" d="${UNIVERSAL_SET}"/>` : ""].join("")}</svg>`;
 }
 
 // The drawing as a URL for the figure compositor's picture.
