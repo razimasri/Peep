@@ -11267,5 +11267,11 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
   then "sf", 9701 w25 P41 3(c)(ii)); a line of SQL has its "= 0" typeset (0478
   w24 P23 11(b)(i)); "x = 0(x − 0)" (9709 s23 P13 9(b)) and "XZ" parted from
   "/1.2 = …" (9702 s23 P22 7(b)(i)).
-- **Not run:** held-out 48, dev 400, older papers; no page was rendered for
-  these runs (lines read against the earlier reading only).
+- **Held-out 48** against round 10: 6 changed, each a correction ("For
+  Examiner′s Use" gone from every page of 0580 w13 P41, whose sentences it had
+  split; EITHER/OR in 9231 s11 P11, w12 P12, w13 P23; "Question 2 continues on
+  the next page." gone from 9701 w21 P51 and 9702 s10 P51, where a figure's
+  crop changed with it, not looked at). The three French IB papers fail as
+  before.
+- **Not run:** dev 400, older papers; no page was rendered for these runs
+  (lines read against the earlier reading only).
