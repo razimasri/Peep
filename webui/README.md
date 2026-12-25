@@ -573,6 +573,12 @@ full, with progress, and the list is stored again in the background.
   the next open. Reading lays them over the list in one pass (`mergeBanks`).
 - The list has no run diagnostics, which outweigh the rest of a large library's
   list. A document's details read them with `bank.source(id)`.
+- The list is stored packed (gzip as base64 text), and written before the one it
+  replaces is removed, so that it lies in one run of pages where the file has
+  few free ones. Do not read it with `Database.scan`: where its pages do lie
+  scattered, that fetches many times the list (5.4 GB for a 211 MB list, a
+  160 s open on Hosted). A list stored as plain JSON is still read, then packed.
+- Opening reports its steps (`readListing`'s `report`), and logs their times.
 
 ## AI endpoints
 
