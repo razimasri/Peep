@@ -447,6 +447,13 @@ can then be checked for overlap and repetition.
   before they are taught, and the balance of assessment objectives and difficulty.
 - **Repetition on purpose.** Returning to a topic is good teaching; reusing a question
   is usually a mistake. Keep the two apart, and let the teacher mark a repeat as meant.
+- **Resits and other sittings.** An exam can have a resit, a catch-up paper for absent
+  students or parallel versions for different classes. Each matches the original's
+  topics, marks, difficulty and assessment objectives, but uses different questions, and
+  none the same students have already met that year. The year check knows they belong
+  together: the same topics are expected, a reused question is still flagged. A resit may
+  instead concentrate on the topics a class did badly in, once results exist
+  ([T4](#t4-marking-and-feedback)). Show when too few unused questions are left for one.
 - **Changes.** When a unit moves, show which exams it affects. Never change an exam that
   has been made or sat.
 
