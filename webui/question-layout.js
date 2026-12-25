@@ -166,7 +166,7 @@ export function compositeFigure(block, parent, blocks, image, current, unlabelle
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
   svg.setAttribute("viewBox", `0 0 ${right-left} ${bottom-top}`);
-  svg.style.cssText = `display:block;width:100%;max-width:${(right-left)*4/3}px;height:auto`;
+  svg.style.cssText = `display:block;width:100%;max-width:${(right-left)*4/3}px;height:auto;overflow:visible`;
   svg.setAttribute("aria-label", "Figure from the question paper");
   const artwork = document.createElementNS(ns, "image");
   for (const [key, value] of Object.entries({x:x0-left,y:y0-top,width:x1-x0,height:y1-y0,preserveAspectRatio:"none"})) artwork.setAttribute(key, value);

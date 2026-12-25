@@ -42,20 +42,36 @@ const sharpen = (l, heads) => {
   return short;
 };
 
+// Graph paper, light enough to read the drawing over it.
+const graph = grid => grid ? [...grid.x.map(x => [[x, grid.box[1]], [x, grid.box[3]]]), ...grid.y.map(y => [[grid.box[0], y], [grid.box[2], y]])].map(l => polyline("grid", l)) : [];
+// The hatching behind a mirror: one element, drawn the same way each time.
+const back = (l, away) => {
+  if (!away || !line(l)) return [];
+  const [a, b] = [l[0], l.at(-1)], length = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (b[0] - a[0]) / length, y = (b[1] - a[1]) / length;
+  return Array.from({ length: Math.max(0, Math.floor((length - 4) / 5) + 1) }, (_, i) => {
+    const at = [a[0] + x * (4 + 5 * i), a[1] + y * (4 + 5 * i)];
+    return polyline("fine", [at, [at[0] + (away[0] - x) * 4, at[1] + (away[1] - y) * 4]]);
+  });
+};
+
 // SVG markup of the drawing (no text), viewBox = the region box.
 export function opticsSvg(object, box) {
   const { elements, rays, lines = [], layout } = object.value, [x0, y0, x1, y1] = box, sharp = l => sharpen(l, layout.filled ?? []);
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-optics" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-optics")}${[
+      ...graph(layout.grid),
       ...(layout.hatch ?? []).map(l => polyline("fine", l)),
+      ...elements.flatMap(({ key }) => back(layout.elements[key], layout.backs?.[key])),
       ...elements.map(({ key }) => polyline("surface", layout.elements[key])),
-      ...lines.map(({ key }) => polyline(layout.lines[key].dashed ? "fine dashed" : "fine", sharp(layout.lines[key].line))),
+      ...lines.map(({ key }) => polyline(layout.lines[key].heavy ? "ray dashed" : layout.lines[key].dashed ? "fine dashed" : "fine", sharp(layout.lines[key].line))),
       ...(layout.leaders ?? []).map(l => polyline("fine", l)),
       ...Object.values(layout.angles ?? {}).map(l => polyline("fine", l)),
       ...rays.map(({ key }) => polyline("ray", sharp(layout.rays[key]))),
       ...Object.values(layout.arrows ?? {}).map(l => polyline("ray", sharp(l))),
       ...(layout.heads ?? []).map(l => polyline("ray", l)),
       ...(layout.filled ?? []).map(filled),
+      ...Object.values(layout.objects ?? {}).filter(o => o?.at?.every(Number.isFinite)).map(({ at, r, filled, dashed }) =>
+        `<circle class="${filled ? "tip" : `ray${dashed ? " dashed" : ""}`}" cx="${at[0]}" cy="${at[1]}" r="${r}"/>`),
       ...Object.values(layout.marks ?? {}).map(l => (l.length === 1 ? `<circle class="tip" cx="${l[0][0]}" cy="${l[0][1]}" r="2"/>` : polyline("ray", l)))].join("")}</svg>`;
 }
 

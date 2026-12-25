@@ -27,6 +27,7 @@ const inPolygon = ([x, y], ring) => {
 };
 const MEDIA = /^(?:air|glass|water|vacuum|plastic|diamond|ice|oil|perspex|block|gel|material|liquid)$|\b(?:glass|plastic|water|air|liquid|transparent)\b/i;
 const OPTICAL = /\b(?:rays?|light|spotlight|laser|mirror|lens|prism|glass|focal|images?|incident|refracted|reflected|plastic|transparent)\b/i, OTHER = /\b(?:currents?|magnet\w*|coils?|forces?|wires?|battery|cell|fields?|poles?|heat\w*|convection|barrier|gap|crests?|wavefronts?|electrons?|sound|pipes?|resistor|beaker)\b/i;
+const LENGTH = /^\(?\d+(?:\.\d+)?\s*(?:mm|cm|m|km)\)?$/;
 // A colour names light, never the glass it crosses.
 const COLOUR = /^(?:red|orange|yellow|green|blue|indigo|violet|white)(?: light)?$/i;
 const angleText = /^(?:\d{1,3}(?:\.\d+)?\s?°|(?:[a-zθαβφ]\s?=\s?)?\d{1,3}(?:\.\d+)?\s?°|[a-zθαβφ]|[ir][₁₂]?|[θαβ][₁₂]?)$/i;
@@ -43,6 +44,8 @@ function straightLines(strokes) {
         const next = left[i];
         // The solid stub ending a dashed line can be of another width.
         if (Math.abs(next.width - line.width) > 0.15 && dist(next.a, next.b) > 3) continue;
+        // A ray drawn solid runs on behind a mirror as a dashed one: two lines.
+        if (Boolean(line.dashed) !== Boolean(next.dashed) && dist(...(line.dashed ? [next.a, next.b] : [line.a, line.b])) > 15) continue;
         const gap = Math.min(dist(line.a, next.a), dist(line.a, next.b), dist(line.b, next.a), dist(line.b, next.b));
         const short = Math.min(dist(next.a, next.b), dist(line.a, line.b)) <= 9;
         if (gap > 5 || !(line.dashed || next.dashed || (short && gap > 0.4))) continue;
@@ -60,6 +63,18 @@ function straightLines(strokes) {
   }
   return lines;
 }
+// The corner of a slim solid head that points: the one off its shortest side.
+const tipOf = (shape) => [0, 1, 2].map((i) => ({ p: shape[i], side: dist(shape[(i + 1) % 3], shape[(i + 2) % 3]) })).sort((a, b) => a.side - b.side)[0].p;
+// Graph paper: eight or more thin lines each way, evenly spaced over one area.
+function squares(strokes) {
+  const sets = [0, 1].map((k) => strokes.filter((s) => !s.dashed && s.width <= 0.8 && Math.abs(s.a[1 - k] - s.b[1 - k]) <= 0.3 && Math.abs(s.a[k] - s.b[k]) >= 80));
+  const at = sets.map((set, k) => [...new Set(set.map((s) => Math.round(s.a[1 - k] * 5) / 5))].sort((p, q) => p - q).filter((v, i, all) => !i || v - all[i - 1] > 0.5));
+  if (at.some((list) => list.length < 8)) return null;
+  const steps = at.map((list) => list.slice(1).map((v, i) => v - list[i]).sort((p, q) => p - q)), step = steps.map((list) => list[list.length >> 1]);
+  if (Math.abs(step[0] - step[1]) > 0.5 || steps.some((list, k) => list.filter((d) => Math.abs(d / step[k] - Math.round(d / step[k])) <= 0.1).length < 0.9 * list.length)) return null;
+  const lines = new Set(sets.flat());
+  return { lines, step: r1(step[0]), y: at[0], x: at[1], box: boxOf([...lines].flatMap(({ a, b }) => [a, b])) };
+}
 const parallelTo = (p, q) => Math.abs(cross(way([p.a, p.b]), way([q.a, q.b]))) <= 0.2;
 
 // block: a figure that is neither a chart nor a flow graph; owned: the labels
@@ -73,20 +88,36 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
 
   // 1. Strokes: straight pieces, open arrowheads, filled heads, arcs, outlines.
   const strokes = [], heads = [], solids = [], arcs = [], outlines = [], dots = [], corners = [];
-  let odd = 0;
+  let odd = 0, shaded = false;
+  const bodies = [];
   for (const path of paths) {
     if (excluded.has(path.seqno) || path.paint === "endPath" || !path.bbox || boxBox(path.bbox, frame) !== 0 || white(path)) continue;
-    const width = path.lineWidth ?? 0, dashed = Boolean(path.dash?.length), fill = path.paint !== "stroke";
-    for (const points of subpaths(path)) {
+    const width = path.lineWidth ?? 0, dashed = Boolean(path.dash?.length), fill = path.paint !== "stroke", pieces = subpaths(path);
+    // One path of many equal slanting strokes, cut to a strip by a clip, is the
+    // hatching behind a mirror.
+    if (!fill && width <= 0.3 && pieces.length >= 12 && pieces.every((p) => p.length === 2 && parallel(p, pieces[0], 0.02)) && Math.min(...way(pieces[0]).map(Math.abs)) > 0.15) { shaded = true; continue; }
+    for (const points of pieces) {
       if (points.length < 2) continue;
       const box = boxOf(points);
       if (!inside(box)) continue;
       const w = box[2] - box[0], h = box[3] - box[1], shape = plain(points), closed = dist(points[0], points.at(-1)) <= 0.6;
-      if (fill && Math.max(w, h) <= 5) { dots.push(centre(box)); continue; }
+      if (fill && Math.max(w, h) <= 4.5) { dots.push(centre(box)); continue; }
       if (fill && closed && shape.length === 4 && Math.max(w, h) <= 18) { solids.push(shape.slice(0, 3)); continue; }
+      // A small circle, filled or not, stands for an object; a dashed one for its image.
+      if (closed && points.curved && Math.abs(w - h) <= 0.6 && w > 4.5 && w <= 18) {
+        const known = bodies.find((one) => dist(one.at, centre(box)) <= 1);
+        if (known) known.filled ||= fill; else bodies.push({ at: centre(box), r: w / 2, filled: fill, dashed });
+        continue;
+      }
       if (closed && Math.max(w, h) >= 20 && Math.min(w, h) >= 4) {
         if (!outlines.some((one) => boxBox(one.box, box) === 0 && Math.abs(one.box[0] - box[0]) + Math.abs(one.box[1] - box[1]) + Math.abs(one.box[2] - box[2]) + Math.abs(one.box[3] - box[3]) <= 4)) outlines.push({ points, shape, box });
         continue;
+      }
+      // An open arrowhead painted as a thin filled shape.
+      if (fill && closed && shape.length >= 6 && shape.length <= 9 && Math.max(w, h) <= 13) {
+        const corners_ = shape.slice(0, -1), legs = corners_.flatMap((p, i) => corners_.slice(i + 1).map((q) => [p, q])).sort((p, q) => dist(...q) - dist(...p))[0];
+        const tip = corners_.filter((p) => !legs.includes(p)).sort((p, q) => segDist(q, ...legs) - segDist(p, ...legs))[0];
+        if (segDist(tip, ...legs) >= 2.5 && Math.abs(dist(tip, legs[0]) - dist(tip, legs[1])) <= 0.6) { heads.push({ tip, legs, points: [legs[0], tip, legs[1]] }); continue; }
       }
       if (fill) { odd += 1; continue; }
       // A flat arc straightens to a line, but was drawn as more than its ends.
@@ -104,6 +135,34 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
       if (shape.length > 6) { outlines.push({ points, shape, box, open: true }); continue; }
       shape.slice(1).forEach((b, i) => strokes.push({ a: shape[i], b, width, dashed }));
     }
+  }
+  // Graph paper behind the drawing: many thin lines both ways at one step.
+  const grid = squares(strokes);
+  if (grid) strokes.splice(0, strokes.length, ...strokes.filter((s) => !grid.lines.has(s)));
+  // A line with a solid head at each end, pointing out, measures a distance.
+  // Read before lines that run on from each other are joined.
+  const measures = [];
+  for (const s of [...strokes]) {
+    const ends = [[s.a, s.b], [s.b, s.a]].map(([end, other]) => solids.map((shape) => ({ shape, tip: tipOf(shape) }))
+      .filter(({ shape, tip }) => dist(tip, end) <= 14 && Math.min(...shape.map((p) => dist(p, end))) <= 5 && Math.abs(cross(way([other, end]), minus(tip, end))) <= 0.8 && dot(way([other, end]), unit(minus(tip, mid(...shape.filter((p) => p !== tip))))) >= 0.98)
+      .sort((p, q) => dist(p.tip, end) - dist(q.tip, end))[0]);
+    if (!ends[0] || !ends[1] || ends[0].shape === ends[1].shape || dist(ends[0].tip, ends[1].tip) < 14) continue;
+    strokes.splice(strokes.indexOf(s), 1);
+    for (const { shape } of ends) solids.splice(solids.indexOf(shape), 1);
+    measures.push({ a: ends[0].tip, b: ends[1].tip, width: s.width, guide: "distance", tips: ends.map(({ shape, tip }) => { const [p, q] = shape.filter((one) => one !== tip); return [p, tip, q]; }) });
+  }
+  // Its line can be hidden in graph paper, or be missing: two heads that point
+  // away from each other with a length printed between them.
+  const lengths = [...owned, ...others].filter((b) => b.box && LENGTH.test(printed(b)));
+  for (let i = 0; i < solids.length; i++) for (let j = i + 1; j < solids.length; j++) {
+    const ends = [solids[i], solids[j]].map((shape) => ({ shape, tip: tipOf(shape) })), [a, b] = ends.map(({ tip }) => tip);
+    if (dist(a, b) < 14 || !ends.every(({ shape, tip }, k) => dot(unit(minus(tip, mid(...shape.filter((p) => p !== tip)))), unit(minus(tip, k ? a : b))) >= 0.98)) continue;
+    if (!lengths.some((one) => segDist(centre(one.box), a, b) <= 16 && Math.min(dist(centre(one.box), a), dist(centre(one.box), b)) > 6)) continue;
+    // Nothing else of the kind stands between them.
+    if (solids.some((shape, k) => k !== i && k !== j && segDist(centre(boxOf(shape)), a, b) <= 1.5 && Math.min(...shape.flatMap((p) => [dist(p, a), dist(p, b)])) > 1)) continue;
+    measures.push({ a, b, width: 0.5, guide: "distance", tips: ends.map(({ shape, tip }) => { const [p, q] = shape.filter((one) => one !== tip); return [p, tip, q]; }) });
+    solids.splice(j, 1), solids.splice(i--, 1);
+    break;
   }
   const lines = straightLines(strokes);
   // An arrowhead can be two strokes meeting at its tip.
@@ -123,18 +182,20 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   for (const head of heads) {
     const back = unit(minus(mid(...head.legs), head.tip));
     const line = free.filter((l) => !l.dashed || dist(l.a, l.b) > 20).map((l) => ({ l, off: segDist(head.tip, l.a, l.b), along: dot(way([l.a, l.b]), back) }))
-      .filter(({ off, along }) => off <= 1.5 && Math.abs(along) >= 0.9).sort((p, q) => p.off - q.off)[0];
+      .filter(({ off, along }) => off <= 1.5 && Math.abs(along) >= 0.9)
+      // A ray drawn along a surface: the head is the heavier line's.
+      .sort((p, q) => p.off - q.off).filter(({ off }, i, all) => off - all[0].off <= 0.4).sort((p, q) => q.l.width - p.l.width || p.off - q.off)[0];
     if (!line) { odd += 1; continue; }
     const forward = line.along < 0;
     if (line.l.heading !== undefined && line.l.heading !== forward) line.l.both = true;
     line.l.heading = forward;
     (line.l.heads ??= []).push(head.points);
   }
-  const arrows = [], tipped = [];
+  const arrows = [], tipped = measures.flatMap(({ tips }) => tips);
   for (const [p, q, r] of solids) {
     const tips = [[p, q, r], [q, r, p], [r, p, q]].map(([tip, b, c]) => ({ tip, base: mid(b, c), points: [b, tip, c] }));
     const found = tips.flatMap(({ tip, base, points }) => free.map((l) => ({ l, points, tip, base, off: Math.min(segDist(base, l.a, l.b), segDist(mid(base, tip), l.a, l.b)), along: dot(way([l.a, l.b]), unit(minus(tip, base))), end: Math.min(dist(l.a, base), dist(l.b, base), dist(l.a, tip), dist(l.b, tip)) })))
-      .filter(({ off, along }) => off <= 1.8 && Math.abs(along) >= 0.96).sort((s, t) => t.along ** 2 - s.along ** 2)[0];
+      .filter(({ off, along }) => off <= 1.8 && Math.abs(along) >= 0.96).sort((s, t) => Number(Boolean(s.l.dashed)) - Number(Boolean(t.l.dashed)) || t.along ** 2 - s.along ** 2)[0];
     if (!found) { odd += 1; continue; }
     const { l, points, along, end, tip } = found;
     tipped.push(points);
@@ -162,7 +223,7 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   // The axis of a lens: the long line through its middle, across it.
   const lenses = elements.filter(({ kind }) => kind === "lens");
   const along = ({ box }) => (box[2] - box[0] > box[3] - box[1] ? [1, 0] : [0, 1]);
-  const guides = free.filter((l) => l.guide === "distance");
+  const guides = [...measures, ...free.filter((l) => l.guide === "distance")];
   for (const lens of lenses) {
     const axis = free.filter((l) => l.heading === undefined && !l.arrow && !l.element && dist(l.a, l.b) >= 60 && Math.abs(dot(way([l.a, l.b]), along(lens))) <= 0.05 && segDist(centre(lens.box), l.a, l.b) <= 6)
       .sort((p, q) => dist(q.a, q.b) - dist(p.a, p.b))[0];
@@ -177,7 +238,13 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   for (const l of free) if (!l.dashed && !l.arrow && !l.guide && l.heading === undefined && dist(l.a, l.b) >= 20) {
     const met = headed.filter((ray) => [ray.a, ray.b].some((p) => touches(l, p)));
     // A thick line is a screen or a surface by itself.
-    if (((met.length && dist(l.a, l.b) >= 30) || (l.width >= 1.3 && !stands(l))) && !elements.some((e) => [l.a, l.b].every((p) => edgeAt(e, p)))) { l.element = true; elements.push({ kind: "surface", points: [l.a, l.b], closed: false, line: l, box: boxOf([l.a, l.b]) }); }
+    if (((met.length && dist(l.a, l.b) >= 30) || (l.width >= 1.3 && !stands(l))) && !elements.some((e) => [l.a, mid(l.a, l.b), l.b].every((p) => edgeAt(e, p)))) { l.element = true; elements.push({ kind: "surface", points: [l.a, l.b], closed: false, line: l, box: boxOf([l.a, l.b]) }); }
+  }
+  // A line named as a mirror is one, also where no ray meets it.
+  const named = [...owned, ...others].filter((b) => b.box && /\bmirror\b/i.test(printed(b)));
+  for (const l of free) if (!l.dashed && !l.arrow && !l.guide && !l.element && l.heading === undefined && l.width >= 0.8 && dist(l.a, l.b) >= 30 && named.some((b) => Math.min(boxPoint(l.a, b.box), boxPoint(l.b, b.box), boxPoint(mid(l.a, l.b), b.box)) <= 8)) {
+    l.element = true;
+    elements.push({ kind: "surface", points: [l.a, l.b], closed: false, line: l, box: boxOf([l.a, l.b]) });
   }
   if (!elements.length) return null;
 
@@ -246,7 +313,7 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   // carrying a ray on is its extension; the rest are construction lines.
   const slope = (element, p) => { const i = element.points.slice(1).findIndex((q, k) => segDist(p, element.points[k], q) <= 1.6); return i < 0 ? null : way([element.points[i], element.points[i + 1]]); };
   for (const l of free) if (!rays.includes(l) && !l.element && !l.guide && !l.arrow && dist(l.a, l.b) > 8) {
-    const on = points.find((one) => segDist(one.at, l.a, l.b) <= 1.6), side = on && slope(on.on, on.at);
+    const on = points.find((one) => segDist(one.at, l.a, l.b) <= 1.6) ?? (l.dashed ? points.find((one) => segDist(one.at, l.a, l.b) <= 4) : undefined), side = on && slope(on.on, on.at);
     if (on && side && Math.abs(dot(side, way([l.a, l.b]))) <= 0.08 && (l.dashed || l.width <= 0.8) && dist(l.a, l.b) >= 18) { l.guide = "normal"; l.point = on; guides.push(l); }
     else if (l.dashed) {
       const from = rays.find((ray) => parallel([ray.a, ray.b], [l.a, l.b], 0.03) && Math.min(dist(ray.a, l.a), dist(ray.a, l.b), dist(ray.b, l.a), dist(ray.b, l.b)) <= 5);
@@ -276,26 +343,28 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   guides.forEach((g, i) => { g.key = "line:" + (i + 1); });
   arrows.forEach((a, i) => { a.key = "arrow:" + (i + 1); });
   spots.forEach((s, i) => { s.key = "mark:" + (i + 1); });
+  bodies.forEach((o, i) => { o.key = "object:" + (i + 1); });
 
   // 8. Angles: a thin arc or square corner round a point, from line to line.
   const angles = [];
-  const reach = (centreAt, p) => {
+  const reach = (centreAt, p, by = 2.2) => {
     const d = unit(minus(p, centreAt));
-    const options = [...rays, ...guides].flatMap((l) => [l.a, l.b].filter((q) => dist(q, centreAt) > 4 && segDist(centreAt, l.a, l.b) <= 2.2).map((q) => ({ key: l.key, off: Math.abs(cross(d, unit(minus(q, centreAt)))), ahead: dot(d, unit(minus(q, centreAt))) })));
-    for (const e of elements) e.points.slice(1).forEach((q, i) => { const o = e.points[i]; if (segDist(centreAt, o, q) <= 2.2) for (const end of [o, q]) if (dist(end, centreAt) > 4) options.push({ key: e.key, off: Math.abs(cross(d, unit(minus(end, centreAt)))), ahead: dot(d, unit(minus(end, centreAt))) }); });
+    const options = [...rays, ...guides].flatMap((l) => [l.a, l.b].filter((q) => dist(q, centreAt) > 4 && segDist(centreAt, l.a, l.b) <= by).map((q) => ({ key: l.key, off: Math.abs(cross(d, unit(minus(q, centreAt)))), ahead: dot(d, unit(minus(q, centreAt))) })));
+    for (const e of elements) e.points.slice(1).forEach((q, i) => { const o = e.points[i]; if (segDist(centreAt, o, q) <= by) for (const end of [o, q]) if (dist(end, centreAt) > 4) options.push({ key: e.key, off: Math.abs(cross(d, unit(minus(end, centreAt)))), ahead: dot(d, unit(minus(end, centreAt))) }); });
     return options.filter(({ off, ahead }) => ahead > 0 && off <= 0.16).sort((s, t) => s.off - t.off)[0]?.key;
   };
   for (const { points: arc } of arcs) {
     const [p, q] = [arc[0], arc.at(-1)], m = arc[Math.floor(arc.length / 2)];
-    const centres = [...points.map((one) => ({ p: one.at, one })), ...rays.flatMap((r) => [{ p: r.a }, { p: r.b }])];
+    const centres = [...points.map((one) => ({ p: one.at, one })), ...rays.flatMap((r) => [{ p: r.a }, { p: r.b }]), ...elements.filter((e) => e.line).flatMap((e) => e.points.map((end) => ({ p: end })))];
     const on = centres.map((c) => ({ ...c, r: dist(c.p, p), off: Math.max(...[q, m].map((s) => Math.abs(dist(c.p, s) - dist(c.p, p)))) })).filter(({ off, r }) => r >= 4 && off <= 0.08 * r + 0.8).sort((s, t) => s.off - t.off)[0];
-    const between = on && [reach(on.p, p), reach(on.p, q)];
+    // Two mirrors can stop just short of the corner they make.
+    const between = on && [p, q].map((s) => reach(on.p, s) ?? reach(on.p, s, 4));
     if (!on || between.some((k) => !k) || between[0] === between[1]) { odd += 1; reasons.add("unread_angle"); continue; }
     angles.push({ points: arc, middle: m, point: on.one ?? at(on.p), between, at: on.p });
   }
   for (const [p, turn, q] of corners) {
     const fourth = [p[0] + q[0] - turn[0], p[1] + q[1] - turn[1]], on = points.find((one) => dist(one.at, fourth) <= 2.5);
-    const between = [reach(on?.at ?? fourth, p), reach(on?.at ?? fourth, q)];
+    const between = [p, q].map((s) => reach(on?.at ?? fourth, s) ?? reach(on?.at ?? fourth, s, 4));
     if (between.some((k) => !k)) { odd += 1; continue; }
     angles.push({ points: [p, turn, q], middle: turn, point: on, between, right: true, at: on?.at ?? fourth });
   }
@@ -317,7 +386,7 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   const labels = [...owned, ...others.filter((b) => !b.owner && b.box && b.box[0] >= around[0] && b.box[1] >= around[1] && b.box[2] <= around[2] && b.box[3] <= around[3])]
     .filter((b) => b.kind !== "response_space" && b.box && printed(b));
   const thing = (p) => [
-    ...points.map((o) => ({ key: o.key, d: dist(o.at, p) })), ...spots.map((o) => ({ key: o.key, d: dist(o.at, p) })), ...arrows.map((o) => ({ key: o.key, d: segDist(p, o.a, o.b) })),
+    ...bodies.map((o) => ({ key: o.key, d: Math.max(0, dist(o.at, p) - o.r) })), ...points.map((o) => ({ key: o.key, d: dist(o.at, p) })), ...spots.map((o) => ({ key: o.key, d: dist(o.at, p) })), ...arrows.map((o) => ({ key: o.key, d: segDist(p, o.a, o.b) })),
     ...rays.map((o) => ({ key: o.key, d: segDist(p, o.a, o.b) + 0.3 })), ...guides.map((o) => ({ key: o.key, d: segDist(p, o.a, o.b) + 0.3 })),
     ...elements.map((e) => ({ key: e.key, d: e.closed && inPolygon(p, e.points) ? 0.9 : Math.min(...e.points.slice(1).map((q, i) => segDist(p, e.points[i], q))) + 0.4 })),
   ].sort((s, t) => s.d - t.d)[0];
@@ -376,10 +445,17 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
         continue;
       }
     }
+    // A length stands over or beside the middle of the line it measures.
+    if (LENGTH.test(said)) {
+      const along = guides.filter(({ guide }) => guide === "distance").map((g) => ({ g, d: segDist(c, g.a, g.b) })).filter(({ d }) => d <= 24).sort((p, q) => p.d - q.d);
+      if (along[0] && !(along[1]?.d - along[0].d < 1)) { links.push({ role: "label", key: along[0].g.key, block: b }); continue; }
+    }
     loose.push({ b, said, c, own });
   }
   // A letter or name stands at the end of a ray, a point or a mark: the nearest.
   for (const { b, said, own } of loose) {
+    const body = /^(?:object|image|source|lamp|O|I)$/i.test(said) && bodies.map((o) => ({ o, d: boxPoint(o.at, b.box) })).sort((p, q) => p.d - q.d)[0];
+    if (body && body.d <= 22) { links.push({ role: "label", key: body.o.key, block: b }); continue; }
     const stand = /^(?:object|image|O|I)$/i.test(said) && arrows.map((a) => ({ a, d: Math.min(...[0, 0.25, 0.5, 0.75, 1].map((t) => boxPoint([a.a[0] + t * (a.b[0] - a.a[0]), a.a[1] + t * (a.b[1] - a.a[1])], b.box))) })).sort((p, q) => p.d - q.d)[0];
     if (stand && stand.d <= 22) { links.push({ role: "label", key: stand.a.key, block: b }); continue; }
     const pointBox = (p, box) => boxPoint(p, box) + 0.15 * dist(p, centre(box));
@@ -387,7 +463,7 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
       ...rays.flatMap((r) => [[r.a, r.aPoint], [r.b, r.bPoint]].map(([p, on]) => ({ key: on ? on.key : r.key, d: pointBox(p, b.box) }))),
       ...spots.map((s) => ({ key: s.key, d: pointBox(s.at, b.box) - 1 })), ...arrows.map((a) => ({ key: a.key, d: Math.min(...[a.a, mid(a.a, a.b), a.b].map((p) => pointBox(p, b.box))) - 1 })),
       ...guides.filter(({ guide }) => guide !== "plane").flatMap((g) => [g.a, g.b].map((p) => ({ key: g.key, d: pointBox(p, b.box) }))),
-      ...points.map((p) => ({ key: p.key, d: pointBox(p.at, b.box) })),
+      ...points.map((p) => ({ key: p.key, d: pointBox(p.at, b.box) })), ...bodies.map((o) => ({ key: o.key, d: pointBox(o.at, b.box) - o.r })),
       ...elements.flatMap((e) => (e.closed ? [{ key: e.key, d: inPolygon(centre(b.box), e.points) ? 1 : Math.min(...e.points.map((p) => pointBox(p, b.box))) }] : e.points.map((p) => ({ key: e.key, d: pointBox(p, b.box) })))),
       ...rays.map((r) => ({ key: r.key, d: Math.min(...[0.25, 0.5, 0.75].map((t) => pointBox([r.a[0] + t * (r.b[0] - r.a[0]), r.a[1] + t * (r.b[1] - r.a[1])], b.box))) + 1 })),
     ].filter(({ key }) => !COLOUR.test(said) || key.startsWith("ray")).sort((s, t) => s.d - t.d);
@@ -396,6 +472,15 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
     // A focus or the middle of a lens can be a letter at the axis alone.
     else if (own && axis && /^[A-Z][₁₂]?$/.test(said) && segDist(centre(b.box), axis.a, axis.b) <= 16) links.push({ role: "label", key: axis.key, block: b });
     else if (own) links.push({ role: "label", key: "", block: b });
+  }
+  // A name between the ends of two rays that part ("spectrum") is the range they span.
+  const ranges = [];
+  for (const link of links) if (link.role === "label" && !link.key && printed(link.block).length > 3) {
+    const box = link.block.box, c = centre(box), ends = rays.map((r) => ({ r, p: r.heading === false ? r.a : r.b })).filter(({ r, p }) => r.heading !== undefined && !(r.heading ? r.bPoint : r.aPoint) && p[0] < box[0] && box[0] - p[0] <= 40 && Math.abs(p[1] - c[1]) <= 40);
+    const over = ends.filter(({ p }) => p[1] < c[1]).sort((s, t) => t.p[1] - s.p[1])[0], under = ends.filter(({ p }) => p[1] > c[1]).sort((s, t) => s.p[1] - t.p[1])[0];
+    if (!over || !under) continue;
+    ranges.push({ key: "range:" + (ranges.length + 1), between: [over.r.key, under.r.key], ends: [over.p, under.p] });
+    link.key = ranges.at(-1).key;
   }
   // A name printed over two lines is one name.
   for (const link of links) if (link.role === "label" && !link.key) {
@@ -407,8 +492,21 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   if (letters.some((one, i) => one.key.startsWith("point") && letters.some((other, j) => j > i && other.key === one.key && printed(other.block) !== printed(one.block))) || links.some(({ role, block: b }) => role === "label" && /^[A-Z] [A-Z]$/.test(printed(b)))) reasons.add("unlinked_label");
   for (const b of owned.filter(({ kind }) => kind === "response_space")) { links.push({ role: "response", key: "", block: b }); }
 
+  // A straight surface the paper calls a mirror is one, hatched or not. The
+  // hatching stands on the side away from the rays.
+  const backs = {};
+  for (const e of elements) if (e.line && links.some(({ key, block: b }) => key === e.key && /\bmirror\b/i.test(printed(b)))) {
+    if (shaded && e.kind !== "mirror") {
+      const [dx, dy] = way(e.points), c = mid(...e.points), side = rays.reduce((sum, r) => sum + dot([-dy, dx], minus(mid(r.a, r.b), c)), 0);
+      backs[e.key] = side > 0 ? [dy, -dx] : [-dy, dx];
+    }
+    e.kind = "mirror";
+  }
+
   // 10. What is left over.
-  const over = rest().filter((l) => !l.leader && !l.hatch);
+  // The solid stub where a dashed line starts at a point is no line of its own.
+  const stub = (l) => dist(l.a, l.b) <= 3 && [...points.map((one) => one.at), ...guides.flatMap((g) => [g.a, g.b])].some((p) => Math.min(dist(p, l.a), dist(p, l.b)) <= 1.2);
+  const over = rest().filter((l) => !l.leader && !l.hatch && !stub(l));
   if (over.length + odd > rays.length + elements.length + angles.length) return null;
   if (over.length || arcs.length + corners.length > angles.filter((a) => a.points).length) reasons.add("unread_line");
   if (odd) reasons.add("unread_shape");
@@ -428,7 +526,10 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
     angles: angles.map((a) => ({ key: a.key, ...(a.point ? { at: a.point.key } : {}), between: a.between, ...(a.right ? { right: true } : {}) })),
     ...(arrows.length ? { arrows: arrows.map(({ key }) => ({ key })) } : {}),
     ...(spots.length ? { marks: spots.map(({ key }) => ({ key })) } : {}),
+    ...(bodies.length ? { objects: bodies.map(({ key, dashed }) => ({ key, ...(dashed ? { dashed: true } : {}) })) } : {}),
+    ...(ranges.length ? { ranges: ranges.map(({ key, between }) => ({ key, between })) } : {}),
     ...(media.length ? { media } : {}),
+    ...(grid ? { grid: { step: grid.step } } : {}),
     ...(reasons.size ? { unrepresented: [{ key: "optics", reasons: [...reasons] }] } : {}),
     layout: {
       page,
@@ -438,12 +539,16 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
       heads: [...rays, ...guides].flatMap((r) => (r.heads ?? []).map((h) => h.map(point))),
       filled: tipped.map((h) => h.map(point)),
       points: Object.fromEntries(points.map((p) => [p.key, point(p.at)])),
-      lines: Object.fromEntries(guides.map((g) => [g.key, { line: l2(g), dashed: Boolean(g.dashed) }])),
+      lines: Object.fromEntries(guides.map((g) => [g.key, { line: l2(g), dashed: Boolean(g.dashed), ...(g.dashed && g.width >= 0.8 ? { heavy: true } : {}) }])),
       angles: Object.fromEntries(angles.filter((a) => a.points).map((a) => [a.key, a.points.map(point)])),
       ...(arrows.length ? { arrows: Object.fromEntries(arrows.map((a) => [a.key, l2(a)])) } : {}),
       ...(spots.length ? { marks: Object.fromEntries(spots.map((s) => [s.key, s.line ? l2(s.line) : [point(s.at)]])) } : {}),
       ...(hatch.some((l) => l.hatch) ? { hatch: hatch.filter((l) => l.hatch).map(l2) } : {}),
       ...(leaders.length ? { leaders: leaders.map(l2) } : {}),
+      ...(bodies.length ? { objects: Object.fromEntries(bodies.map(({ key, at: c, r, filled, dashed }) => [key, { at: point(c), r: r1(r), ...(filled ? { filled: true } : {}), ...(dashed ? { dashed: true } : {}) }])) } : {}),
+      ...(ranges.length ? { ranges: Object.fromEntries(ranges.map(({ key, ends }) => [key, ends.map(point)])) } : {}),
+      ...(Object.keys(backs).length ? { backs: Object.fromEntries(Object.entries(backs).map(([key, v]) => [key, v.map((n) => Math.round(n * 1000) / 1000)])) } : {}),
+      ...(grid ? { grid: { box: grid.box.map(r1), x: grid.x.map(r1), y: grid.y.map(r1) } } : {}),
     },
   };
   return { value, links, completeness: reasons.size ? "partial" : "complete" };

@@ -1749,7 +1749,9 @@ export const components = Object.freeze({
   pedigree_reading: { version: 2, dependencies: ["figure_capture"] },
   // Ray diagrams (optics), written and MCQ (optics.js): surfaces, blocks and
   // lenses, rays and where they meet them, normals, angles and media.
-  optics_reading: { version: 1, dependencies: ["figure_capture"] },
+  // 2: objects drawn as circles, graph paper, measured distances on one line,
+  // dashed rays behind a mirror, mirrors by name, a ray along a surface, ranges.
+  optics_reading: { version: 2, dependencies: ["figure_capture"] },
   // written_artwork 12: a one-line title centred just above a figure is its label.
   // 13: a titled caption ("Figure 3: …") is no label; records.js links it as
   // the figure's caption.
