@@ -33,13 +33,30 @@ const SORTS = {
 // Pinned syllabuses, across libraries: board and code together, so two boards
 // sharing a code stay apart.
 const PINS_KEY = "peep:pinned-syllabi";
-const pins = new Set();
-try { for (const key of JSON.parse(localStorage.getItem(PINS_KEY)) ?? []) if (typeof key === "string") pins.add(key); } catch {}
+// Hidden syllabuses, keyed the same way, and boards ([board]): listed under a
+// closed More branch, last among their neighbours. Nothing else changes: their
+// questions stay in every count, search and scope.
+const HIDDEN_KEY = "peep:hidden-branches";
+function savedKeys(name) {
+  try { return new Set((JSON.parse(localStorage.getItem(name)) ?? []).filter((key) => typeof key === "string")); } catch { return new Set(); }
+}
+const pins = savedKeys(PINS_KEY), hidden = savedKeys(HIDDEN_KEY);
+function saveMarks() {
+  try {
+    localStorage.setItem(PINS_KEY, JSON.stringify([...pins]));
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]));
+  } catch {}
+}
 function syllabusPin(node) {
   const field = node.path.at(-1);
-  if (field?.dimension !== "syllabus" || field.value == null) return null;
+  if (node.more || field?.dimension !== "syllabus" || field.value == null) return null;
   return JSON.stringify([node.path.find(({ dimension }) => dimension === "board")?.value ?? null, field.value]);
 }
+function hideKey(node) {
+  const field = node.path.at(-1);
+  return !node.more && field?.dimension === "board" && field.value != null ? JSON.stringify([field.value]) : syllabusPin(node);
+}
+const moreKey = (parentKey) => "more:" + parentKey;
 
 function preferences(key) {
   let saved;
@@ -174,7 +191,9 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     try { localStorage.setItem(storageKey, JSON.stringify({ ...state, expanded, collapsedSections: [...state.collapsedSections] })); } catch {}
   }
 
-  function drawBranch({ node, position, siblings, hue, shade }, index) {
+  const opens = (node) => Boolean(node.more) || hasChildren(node, state.grouping);
+
+  function drawBranch({ node, depth, position, siblings, hue, shade }, index) {
     const expanded = state.expanded[state.grouping].has(node.key);
     const row = element("div", "", "tree-row");
     row.id = "question-branch-" + index;
@@ -182,10 +201,10 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     row.dataset.scope = node.key;
     row.setAttribute("role", "treeitem");
     row.setAttribute("aria-selected", node.key === selectedNode);
-    row.setAttribute("aria-level", node.path.length + 1);
+    row.setAttribute("aria-level", depth + 1);
     row.setAttribute("aria-posinset", position);
     row.setAttribute("aria-setsize", siblings);
-    row.style.setProperty("--depth", node.path.length);
+    row.style.setProperty("--depth", depth);
     if (hue != null) {
       row.style.setProperty("--branch-hue", hue);
       row.style.setProperty("--branch-lightness", `${shade == null ? 94 : 92 + shade % 3 * 1.5}%`);
@@ -194,7 +213,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
 
     const arrow = element("span", "", "tree-chevron");
     arrow.setAttribute("aria-hidden", "true");
-    if (hasChildren(node, state.grouping)) {
+    if (opens(node)) {
       row.setAttribute("aria-expanded", expanded);
       arrow.dataset.toggle = "";
       arrow.textContent = expanded ? "▾" : "▸";
@@ -214,15 +233,31 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       if (pinned) row.setAttribute("aria-description", "Pinned");
       row.append(pin);
     }
-    row.append(element("span", node.members.length.toLocaleString(), "tree-count"));
+    const hiding = hideKey(node);
+    let hide;
+    if (hiding) {
+      const isHidden = hidden.has(hiding);
+      hide = element("span", isHidden ? "Show" : "Hide", "tree-pin tree-hide");
+      hide.title = isHidden ? "Move back to the list" : "Move to More, at the end of the list";
+      hide.setAttribute("aria-hidden", "true");
+      row.append(hide);
+    }
+    row.append(element("span", node.more ? `${node.more.length} hidden` : node.members.length.toLocaleString(), "tree-count"));
     row.onclick = (event) => {
       tree.focus({ preventScroll: true });
       treeIndex = index;
       if (pin && event.target === pin) {
         if (pins.has(pinKey)) pins.delete(pinKey);
-        else pins.add(pinKey);
-        try { localStorage.setItem(PINS_KEY, JSON.stringify([...pins])); } catch {}
+        else { pins.add(pinKey); hidden.delete(pinKey); }
+        saveMarks();
         renderTree(node.key);
+      } else if (hide && event.target === hide) {
+        if (hidden.has(hiding)) hidden.delete(hiding);
+        else { hidden.add(hiding); pins.delete(hiding); }
+        saveMarks();
+        renderTree(node.key);
+      } else if (node.more) {
+        toggleBranch(node);
       } else if (event.target === arrow && arrow.hasAttribute("data-toggle")) {
         toggleBranch(node);
       } else {
@@ -308,16 +343,25 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     const expanded = state.expanded[state.grouping];
     treeItems = [];
     let syllabusIndex = 0;
-    function add(nodes, hue = null, shade = null) {
+    function add(nodes, parentKey = null, depth = 0, hue = null, shade = null) {
+      // Hidden boards and syllabuses go under More, last.
+      const more = parentKey?.startsWith("more:") ? [] : nodes.filter((node) => hidden.has(hideKey(node)));
+      if (more.length) nodes = [...nodes.filter((node) => !more.includes(node)),
+        { key: moreKey(parentKey), path: more[0].path.slice(0, -1), label: "More", more }];
       // Pinned syllabuses first, otherwise in their usual order.
       if (nodes.some((node) => pins.has(syllabusPin(node))))
         nodes = [...nodes.filter((node) => pins.has(syllabusPin(node))), ...nodes.filter((node) => !pins.has(syllabusPin(node)))];
       for (const [index, node] of nodes.entries()) {
+        if (node.more) {
+          treeItems.push({ node, parentKey, depth, position: index + 1, siblings: nodes.length });
+          if (expanded.has(node.key)) add(node.more, node.key, depth + 1);
+          continue;
+        }
         const dimension = node.path.at(-1)?.dimension;
         const branchHue = dimension === "syllabus" ? [34, 155, 210, 275][syllabusIndex++ % 4] : hue;
         const branchShade = dimension === "component" ? index : shade;
-        treeItems.push({ node, position: index + 1, siblings: nodes.length, hue: branchHue, shade: branchShade });
-        if (expanded.has(node.key)) add(model.children(node, state.grouping), branchHue, branchShade);
+        treeItems.push({ node, parentKey, depth, position: index + 1, siblings: nodes.length, hue: branchHue, shade: branchShade });
+        if (expanded.has(node.key)) add(model.children(node, state.grouping), node.key, depth + 1, branchHue, branchShade);
       }
     }
     add([model.root(state.grouping)]);
@@ -337,7 +381,10 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
   function selectedPath(reveal = false) {
     const path = model.findPath(state.scope, state.grouping);
     selectedNode = path.at(-1)?.key;
-    if (reveal) for (const ancestor of path.slice(0, -1)) state.expanded[state.grouping].add(ancestor.key);
+    if (reveal) for (const [index, node] of path.entries()) {
+      if (index < path.length - 1) state.expanded[state.grouping].add(node.key);
+      if (index && hidden.has(hideKey(node))) state.expanded[state.grouping].add(moreKey(path[index - 1].key));
+    }
     $("scope-carried").hidden = !state.scope.length || Boolean(path.length);
     return selectedNode;
   }
@@ -530,7 +577,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
   tree.onkeydown = (event) => {
     const item = treeItems[treeIndex];
     if (!item || event.altKey || event.ctrlKey || event.metaKey) return;
-    const { node } = item;
+    const { node, parentKey } = item;
     const expanded = state.expanded[state.grouping].has(node.key);
     switch (event.key) {
       case "ArrowDown": setTreeFocus(treeIndex + 1); break;
@@ -538,17 +585,16 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       case "Home": setTreeFocus(0); break;
       case "End": setTreeFocus(treeItems.length - 1); break;
       case "ArrowRight":
-        if (!hasChildren(node, state.grouping)) break;
+        if (!opens(node)) break;
         if (expanded) setTreeFocus(treeIndex + 1);
         else toggleBranch(node);
         break;
       case "ArrowLeft":
-        if (hasChildren(node, state.grouping) && expanded) toggleBranch(node);
-        else if (node.path.length) setTreeFocus(treeItems.findIndex(({ node: parent }) =>
-          parent.key === scopeKey(node.path.slice(0, -1))));
+        if (opens(node) && expanded) toggleBranch(node);
+        else if (parentKey) setTreeFocus(treeItems.findIndex(({ node: parent }) => parent.key === parentKey));
         break;
       case "Enter":
-      case " ": selectScope(node.path); break;
+      case " ": node.more ? toggleBranch(node) : selectScope(node.path); break;
       default: return;
     }
     event.preventDefault();

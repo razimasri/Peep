@@ -336,6 +336,11 @@ When the new grouping expresses it as a single branch, Peep reveals that branch.
 Otherwise the breadcrumbs retain the scope while the new tree stays available.
 **Unclassified** contains questions with no known paper placement.
 
+Point at a syllabus for **☆**, which pins it to the top of its list. **Hide**, on a
+syllabus or a board, moves it into a closed **More** branch at the end of its list, and
+**Show** moves it back. Hiding only tidies the tree: hidden questions still count and are
+still found by search. Pins and hidden branches are kept in this browser, for every library.
+
 ### Navigation model
 
 The question preview defaults to the whole question. Nested square part controls

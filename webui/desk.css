@@ -331,6 +331,7 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .tree-row:hover .tree-pin, .tree-pin[data-pinned="true"] { visibility: visible; }
 .tree-pin[data-pinned="true"] { color: var(--orange); }
 .tree-pin:hover { color: var(--orange-dark); }
+.tree-hide { font-size: .75rem; }
 .tree-count { color: var(--muted); font-size: .79rem; font-variant-numeric: tabular-nums; }
 .tree-row:hover, .question-result:hover { background: var(--paper); }
 .tree-row[aria-selected="true"], .question-result[aria-selected="true"] { background: var(--accent-wash); box-shadow: inset .22rem 0 var(--orange); }
