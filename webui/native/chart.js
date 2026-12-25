@@ -68,10 +68,11 @@ function renderable(block, object) {
   return object;
 }
 
-// Where each axis title was printed, from the figure's own labels: the label
+// Where each axis title and each line's own name was printed, from the figure's own labels: the label
 // blocks the chart links as an axis's caption (role axis_caption), less the
-// letter past an axis end (a single letter is never a title). Returns
-// { [axis key]: { box, lines, size, rotated } } in page points: the labels'
+// letter past an axis end (a single letter is never a title), or as a
+// series' name (series_label). Returns
+// { [axis or series key]: { box, lines, size, rotated } } in page points: the labels'
 // union, each printed line's left and right ends (from the spans' lines, or
 // a label's box), the printed text size, and the quarter turn of the text
 // (-90 reading upwards, 90 downwards, else false).
@@ -82,8 +83,8 @@ export function chartTitles(block, blocks, object = chartObject(block)) {
   const regions = new Map((block?.components ?? []).map(c => [c.block_id, c.region?.box]));
   for (const link of object?.links ?? []) {
     const box = regions.get(link.block_id), label = blocks?.get?.(link.block_id);
-    if (link.role !== "axis_caption" || !finite(box) || box.length !== 4) continue;
-    if (/^\p{L}$/u.test(String(label?.printed ?? "").trim())) continue;
+    if (!["axis_caption", "series_label"].includes(link.role) || !finite(box) || box.length !== 4) continue;
+    if (link.role === "axis_caption" && /^\p{L}$/u.test(String(label?.printed ?? "").trim())) continue;
     const place = found[link.element_key] ??= { ids: new Set(), box: [...box], lines: [], spans: [] };
     if (place.ids.has(link.block_id)) continue;
     place.ids.add(link.block_id);
@@ -517,7 +518,8 @@ export function appendAxisTitle(parent, axis, lay = {}) {
 // the figure's artwork, and region, the block's source region ({ box }), the
 // picture's page rectangle. Students never get the overlay, so read marks are
 // never doubled over the picture. titles: chartTitles(block, blocks), where
-// the paper printed each axis title (absent: the y title runs up the left).
+// the paper printed each axis title and line name (absent:
+// no line names, and the y title runs up the left).
 // Returns an SVG element, or null when something needed is missing.
 export function renderChart(object, { picture, region, overlay = false, titles = {} } = {}) {
   const value = object?.value, layout = value?.layout, box = region?.box;
@@ -605,6 +607,22 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     }
   }
   if (!yTitle) turnedTitle((y0 + y1) / 2);
+  // A key above, below or left of the plot stays inside the drawing.
+  if (!layout.legend?.separate) for (const box of [...Object.values(layout.legend?.entries ?? {}), layout.legend?.title])
+    if (finite(box) && box.length === 4) {
+      const y = (box[1] + box[3]) / 2;
+      [left, top, bottom] = [Math.min(left, box[0] - 2), Math.min(top, box[1] - 2, y - FONT), Math.max(bottom, box[3] + 2, y + FONT)];
+    }
+  // A name printed beside its line stands where it was printed, starting at its
+  // left past the plot's right side and ending at its right past the left one.
+  // The key draws the names it holds (drawLegend).
+  const names = (value.series ?? []).filter(series => series.label && !layout.legend?.entries?.[series.key] && finite(titles?.[series.key]?.box)).map(series => {
+    const [bx0, by0, bx1, by1] = titles[series.key].box, middle = (bx0 + bx1) / 2, long = String(series.label).length * FONT * 0.55;
+    const [x, anchor, from] = middle > x1 ? [bx0, "start", bx0] : middle < x0 ? [bx1, "end", bx1 - long] : [middle, "middle", middle - long / 2];
+    const y = (by0 + by1) / 2;
+    [left, top, right, bottom] = [Math.min(left, from - 2), Math.min(top, y - FONT), Math.max(right, from + long + 4), Math.max(bottom, y + FONT)];
+    return { text: series.label, x, y: y + FONT * 0.35, anchor };
+  });
   const width = right - left, height = bottom - top;
 
   const svg = svgElement("svg", { class: "native-chart", viewBox: `${left} ${top} ${width} ${height}`, role: "img",
@@ -685,6 +703,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   if (xEnd) symbolAt(xEnd, xLine[1][0] + 12, xBase + FONT * 0.35);
   if (yEnd) symbolAt(yEnd, yBase, yt - yReach - 4);
   drawLegend(svg, value, layout, labels);
+  for (const { text, x, y, anchor } of names) label(text, { class: "series-label", x, y, "text-anchor": anchor });
   drawAnnotations(svg, value, layout, labels);
 
   // Titles as printed: "quantity symbol / unit" ("mass m / kg"), "(unit)" or

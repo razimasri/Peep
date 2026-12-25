@@ -1523,7 +1523,7 @@ native output, so the two must coexist.
   `minor-tick`, `tick-label`, `category-label`, `axis-title`, `axis-symbol`,
   `gridline-minor`, `gridline-major`, `bar`, `series series-<kind>`,
   `marker marker-<style>`, `error-bar`, `arrowhead`, `legend-swatch`, `legend-label`,
-  `legend-title`, `annotation`, `annotation-label`, `leader`, `dashed`;
+  `legend-title`, `series-label`, `annotation`, `annotation-label`, `leader`, `dashed`;
   `native-flow-graph`, `node`, `edge`) and put measured values on the element
   (`--printed-width`, `--printed-fill`). Tunables are `:root` custom
   properties: `--paper-ink`, `--paper-background`, `--paper-font`,
