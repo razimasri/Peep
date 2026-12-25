@@ -171,8 +171,15 @@ export function joinParagraphs(page, lines, parts) {
                 [line, last].every(
                   ({ box }) =>
                     Math.min(box[2], other.box[2]) - Math.max(box[0], other.box[0]) >
-                    (box[2] - box[0]) * 0.5,
+                    (box[2] - box[0]) * 0.25,
                 )
+              )
+                continue;
+              // A text line from the same left edge stands above or below (tall
+              // boxes overlap), not beside.
+              if (
+                other.block.kind === "text" &&
+                Math.abs(other.box[0] - line.box[0]) <= line.size * 0.2
               )
                 continue;
               if (

@@ -11295,8 +11295,9 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
 - **Rule:** lines are alike in size when the size most of each is set in
   agrees; a line more than 1.6 sizes tall may stand up to 2.5 sizes from its
   neighbour when their boxes touch (both only where the sentence is unfinished).
-  A figure or graph whose box covers more than half of both lines is not beside
-  them. One figure, graph, table or answer space to the right of both lines,
+  A figure or graph whose box covers more than a quarter of both lines is not
+  beside them, nor is a text line from the same left edge (tall boxes overlap).
+  One figure, graph, table or answer space to the right of both lines,
   sharing both rows, narrows the column: the lines join where the first has
   three words or more, ends in a letter, digit or bracket and the next begins
   in lower case. With nothing beside, the same test joins a line of six words
