@@ -278,12 +278,24 @@ Only flags of kind `lead` are laid over, and only when
 - nothing else of the question stands inside the formula's box (a fraction bar
   that was extracted as a picture goes with the pieces);
 - the reading typesets;
-- its letters and digits are those of the pieces, each as often, and so are its
-  plus, minus, equals and other relation signs. What pieces lose (an integral, a
-  sum, a root, a bracket, a bar, ×, ∞) may be extra, but not one half of a pair
-  of brackets whose other half the pieces have;
+- its symbols are those of the pieces, each as often, and so are its decimal
+  points. What pieces lose (an integral, a sum, a root, a bracket, a bar, ×, ∞)
+  may be extra, and an unread symbol is one of those; but none that the pieces
+  have may be missing, brackets of each kind, nor one half of a pair of brackets
+  whose other half they have. Anything else extra (a stroke, a prime, an arrow,
+  rows that no bracket holds together) is the reader's slip;
+- the fractions, roots and matrices the pieces have stand in it, longer only by
+  what other pieces hold. A root sign left as a plain character with more after
+  it than one number, letter or bracket settles nothing: only the bar in the
+  print says how far it reaches;
 - the pieces are no figure's labels, or all are labels of one figure that no
-  other native reading uses, and no person has corrected or noted one.
+  other native reading uses, and the reading makes a formula of them (a
+  fraction, a script or a root they lack). A reading that only sets them in a
+  row, apart from each other, is not shown, in a figure or out of one;
+- no person has corrected or noted one of the pieces.
+
+The reader sees bold too often. Where the fonts of the pieces have names and
+none is bold, the reading is shown without it.
 
 Otherwise the pieces and the marker stay as they were. A person can choose
 between the two in the "Maths to check" list: the flag then has `choice`

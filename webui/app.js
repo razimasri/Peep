@@ -1627,8 +1627,8 @@ function mathsToCheck(revision) {
   const { question, detail } = questionDetail ?? {};
   return question?.key === selected ? mathsFlags(detail?.run, savedQuestionId(question), revision) : [];
 }
-// The second readings laid over a question's reading, and the flags they are
-// from: able could be shown, laid are. A reading that does not typeset is neither.
+// The second readings laid over a question's reading, and the LaTeX of each by
+// flag: able could be shown, laid are. A reading that does not typeset is neither.
 async function layOver(detail, question, revision, hints) {
   const flags = [];
   for (const flag of mathsFlags(detail.run, savedQuestionId(question), revision))
@@ -1639,7 +1639,7 @@ async function layOver(detail, question, revision, hints) {
   const able = laySecondReadings(detail.parts, flags, held).laid;
   const { parts, laid } = laySecondReadings(detail.parts, flags.filter(flag => able.has(flag) && flag.choice !== "pieces"), held);
   // Flags are read again from the run each time: known by what they cover.
-  const known = flags => new Set([...flags].map(flag => JSON.stringify(flag.pieces)));
+  const known = readings => new Map([...readings].map(([flag, latex]) => [JSON.stringify(flag.pieces), latex]));
   return { ...detail, parts, second: { able: known(able), laid: known(laid) } };
 }
 function showMathsFlags(revision, checked) {
@@ -1737,7 +1737,8 @@ function openMathsFlags(flags, revision) {
       : flag.status === "minor" ? "the readings differ slightly" : "the readings differ"}`, "muted"),
     cell("Printed", printed),
     cell(flag.kind === "lead" ? "Peep’s reading (the pieces)" : "Peep’s reading", flag.runs || flag.kind === "text" ? plainText(flag) : flag.kind === "span" ? formula(flag.whiskers) : element("span", flag.whiskers)),
-    cell("Second reading (may be wrong)", formula(secondLatex(flag))));
+    // As the question shows it, or would.
+    cell("Second reading (may be wrong)", formula(questionDetail?.detail?.second?.able.get(JSON.stringify(flag.pieces)) ?? secondLatex(flag))));
     const choice = readingChoice(flag);
     if (choice) row.append(choice);
     // The stored box ends at the ink: a little paper round it keeps the picture's frame off the formula.
