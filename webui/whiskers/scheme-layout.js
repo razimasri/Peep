@@ -478,8 +478,9 @@ function readTablePage(pageIndex, data, frame, items, edges, layout, limit = Inf
     if (item.column !== "question" && !edges.some((b) => b.vertical && b[1] <= y && b[3] >= y && Math.abs((b[0] + b[2]) / 2 - marksLeft) <= 12)) item.across = true;
   }
   // Group starts: question-column rows whose text is a printed label.
+  // (A label may carry the letter of the word: "Q6(i)" is question 6(i).)
   const labelRows = rowsOf(body.filter((i) => i.column === "question"))
-    .map((row) => ({ ...row, text: fragmentText(row.items).replace(/\s+/g, "") }));
+    .map((row) => ({ ...row, text: fragmentText(row.items).replace(/\s+/g, "").replace(/^Q(?=\d)/, "") }));
   const starts = [];
   for (const row of labelRows) {
     if (labelPattern.test(row.text)) starts.push(row);

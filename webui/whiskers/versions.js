@@ -269,7 +269,10 @@ export const components = Object.freeze({
   // their own, and so is the start of a raised fraction's part that ends a
   // full-size line (the x of e^{1/(x + 2)}); a root's index other than 3 or 4
   // stands before its sign (⁶√x, ⁿ√x).
-  page_text: { version: 39, dependencies: ["glyphs"] },
+  // page_text 40 (underlines.js): the foot of a tall bracket beside a fraction,
+  // set on the denominator's baseline, does not make the fraction's bar an
+  // underline of its numerator (½(3π/16) lost both bars).
+  page_text: { version: 40, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -1560,6 +1563,8 @@ export const components = Object.freeze({
   // scheme_layout 12: a marks heading on two lines ("Partial" over "Marks") and
   // "Question Answer" set as one string are headings too; such schemes had no
   // table and were not read at all.
+  // scheme_layout 12: a label printed with its letter ("Q6(i)") is a label:
+  // its rows had gone to the question above.
   scheme_layout: { version: 12, dependencies: ["page_text"] },
   // Mark-scheme notation (scheme-notation.js). 1: each marking point carries
   // its answer and guidance cells whole as runs (`answer_runs`,
@@ -1689,7 +1694,14 @@ export const components = Object.freeze({
   // overbar needs no room above it; |OP⃗|, and determinants and matrices
   // whose cells hold fractions and roots, are read whole; a picture may
   // reach into the cell's padding (`answer_figure`).
-  scheme_notation: { version: 19, dependencies: ["scheme_layout", "written_notation"] },
+  // scheme_notation 20: a row whose reading shows fewer of its small letters
+  // and figures as scripts than are printed ("H0" for H₀, the A and B of
+  // μ_A = μ_B on a line of their own), and a row of two statements set apart
+  // ("2lg x = lg 3   lg x = 2lg 3"), is read by the band reader. ∓, ± and ℝ
+  // drawn as pictures are known by their shape, a dot drawn over a figure
+  // marks a recurring decimal, and a picture takes the place of an unread
+  // code too.
+  scheme_notation: { version: 20, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).

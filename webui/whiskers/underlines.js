@@ -40,7 +40,8 @@ function denominator(rule, chars, over) {
   if (!under.length) return false;
   const em = Math.max(...under.map((char) => char.size)),
     baseline = (char) => under.some((other) => Math.abs(char.origin[1] - other.origin[1]) <= 0.05 * em);
-  return !chars.some((char) => char.c.trim() && !over(char) && baseline(char) &&
+  // (A piece of a tall bracket set beside the fraction, whose foot stands on the denominator's baseline, is no print running on.)
+  return !chars.some((char) => char.c.trim() && !/^[\u239b-\u23ae]$/u.test(char.c) && !over(char) && baseline(char) &&
     char.bbox[2] > rule.x0 - 0.5 * em && char.bbox[0] < rule.x1 + 0.5 * em);
 }
 

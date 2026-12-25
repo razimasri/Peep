@@ -11180,3 +11180,27 @@ Only explicit human review approves a snapshot.
   "$\frac{4}{\sqrt{0.0025}}$"; "$\frac{y^{5}}{y^{2}}$";
   "$\frac{24u}{5y}\times \frac{10}{3u}.$"; "$\frac{2x}{7}\times \frac{3}{4}$";
   "$\frac{1}{n}\times \frac{13}{5}$".
+### Mathematics schemes: labels with a "Q", statements run together, lost bars, scripts and drawn signs (scheme_layout 12, scheme_notation 20, page_text 40)
+
+- **Status:** fixed, awaiting review (branch `night-r11e`). The shapes of ∓, ±
+  and ℝ drawn as pictures await the owner's confirmation.
+- **Component:** scheme_layout (scheme-layout.js readTablePage);
+  scheme_notation (scheme-notation.js, scheme-blocks.js); page_text
+  (underlines.js).
+- **Examples:** 9709 w19 Paper 43 p9: the rows of "Q6(i)" and "Q6(ii)" stood
+  under 5(iii), and question 6 had no entry. 0606 m23 Paper 12 4(b), p6: two
+  equations read as "$2\lg x=\lg 3\lg x=2\lg 3$". 9231 s20 Paper 43 5(b), 6(b):
+  "H₀: μ =μ" / "A B", "$H0:m_{x}=m_{y}H1:m_{x}>m_{y}$". 9709 s19 Paper 72 Q4:
+  "Var(1.5X –X )" / "1 2". 0606 s24 Paper 23 Q8, s21 Paper 21 Q9, m22 Paper 22
+  Q4: a sum of fractions in bracket pieces. 9709 w22 Paper 32 8(b): the ∓ of
+  "∓ku cos u ± …" lost; 9709 w25 Paper 12 9(d): ⩾ unread; 0606 w24 Paper 12
+  4(a)(iii): "x ∈"; 9709 m24 Paper 52 1(a): 0.045 with dots over its last 4 and 5.
+- **Cause:** a label had to begin with a figure; a row without small print was
+  never looked at for two statements; a row that had one script right was
+  taken for whole; the foot of a tall bracket stands on a denominator's
+  baseline, which made the fraction's bar an underline of its numerator, and
+  an underline leaves the page's rules; the drawn signs known were ⩾, ⩽ and ∼.
+- **Now:** entries 6(i) and 6(ii) with 6 and 3 marks; "$2\lg x=\lg 3$ $\lg
+  x=2\lg 3$"; "$H_{0}:\mu_{A}=\mu_{B}$ $H_{1}:\mu_{A}\neq \mu_{B}$"; "Var
+  $(1.5X_{1}-X_{2})=1.5^{2}\times 1050+1050$"; "$\mp ku\cos u\pm \int k\cos udu$";
+  "$a\geqslant \frac{5}{4}$"; "$x\in \mathbb{R}$"; "$0.045\dot{4}\dot{5}$".
