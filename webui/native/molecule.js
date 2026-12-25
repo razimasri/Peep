@@ -3,7 +3,7 @@
 // `complete` molecule object at their printed places (the layout hint), as an
 // SVG picture in the paper's page points. Element letters, groups and names are
 // the figure's own label blocks, composited over the picture as in Paper; a
-// bond typed in a label ("C=C") stays in it. The look comes from
+// bond typed in a label ("C=C") stays in it, unless its lines were drawn. The look comes from
 // webui/native/paper.css (D6). A chemical equation of such structures (`reaction`)
 // is drawn the same way; its signs are labels too, unless its arrow was drawn.
 import { singleRegion } from "../spatial.js";
@@ -22,6 +22,33 @@ export function moleculeObject(block) {
   if (layout.page != null && region.page != null && layout.page - 1 !== region.page) return null;
   const { bonds = [] } = object.value;
   return bonds.length && bonds.every(({ key }) => layout.bonds?.[key]?.every(line)) ? object : null;
+}
+
+// A double or triple bond drawn as lines beside a letter was read as a sign of
+// its label ("= N"), whose span keeps the lines' own box, flat and longer than
+// a typed sign. compose(block, blocks) draws the figure from a block and its
+// blocks and returns its svg: the sign leaves its label, which keeps the place
+// of its letters, and is drawn as the printed lines.
+export function withDrawnBonds(block, blocks, compose) {
+  const changed = new Map(), lines = [], components = (block.components ?? []).map(component => {
+    const label = blocks.get(component.block_id), spans = label?.source_spans ?? [], box = component.region?.box, runs = label?.runs ?? [];
+    const drawn = spans.filter(({ text, bbox: b }) => /^[=≡]$/.test(text?.trim() ?? "") && b?.length === 4 && b[3] - b[1] <= 5 && b[2] - b[0] >= 9);
+    const rest = spans.filter(span => !drawn.includes(span) && /\S/.test(span.text ?? "") && span.bbox?.length === 4);
+    if (component.kind !== "label" || !drawn.length || !rest.length || !box || runs.some(run => run.text == null)) return component;
+    for (const { text, bbox: [x0, y0, x1, y1] } of drawn) for (const y of text.trim() === "≡" ? [y0, (y0 + y1) / 2, y1] : [y0, y1]) lines.push([x0, x1, y]);
+    changed.set(component.block_id, { ...label, runs: [{ text: runs.map(run => run.text).join("").replace(/\s*[=≡]\s*/g, "") }], spatial_runs: undefined, source_spans: rest });
+    return { ...component, region: { ...component.region, box: [Math.min(...rest.map(s => s.bbox[0])), box[1], Math.max(...rest.map(s => s.bbox[2])), box[3]] } };
+  });
+  const svg = compose(changed.size ? { ...block, components } : block, changed.size ? new Map([...blocks, ...changed]) : blocks);
+  const art = lines.length && svg?.querySelector("image"), region = block.regions?.[0]?.box;
+  if (!art || !region) return svg;
+  const dx = Number(art.getAttribute("x")) - region[0], dy = Number(art.getAttribute("y")) - region[1];
+  for (const [x0, x1, y] of lines) {
+    const bond = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    for (const [key, value] of Object.entries({ class: "drawn-bond", x1: x0 + dx, x2: x1 + dx, y1: y + dy, y2: y + dy, stroke: "currentColor", style: "stroke-width:calc(var(--paper-line-width) * var(--paper-stroke-scale))" })) bond.setAttribute(key, value);
+    art.after(bond);
+  }
+  return svg;
 }
 
 // SVG markup of the drawing (no text), viewBox = the region box.

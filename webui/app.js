@@ -27,7 +27,7 @@ import { vennObject, vennPicture } from "./native/venn.js";
 import { enlivenVenn, liveVennObject } from "./native/live-venn.js";
 import { treeObject, treePicture } from "./native/tree.js";
 import { enlivenTree, liveTreeObject } from "./native/live-tree.js";
-import { moleculeObject, moleculePicture } from "./native/molecule.js";
+import { moleculeObject, moleculePicture, withDrawnBonds } from "./native/molecule.js";
 import { enlivenMolecule, liveMoleculeObject } from "./native/live-molecule.js";
 import { electronObject, electronPicture } from "./native/electrons.js";
 import { enlivenElectrons, liveElectronObject } from "./native/live-electrons.js";
@@ -1096,7 +1096,9 @@ function appendNativeDrawing(block, parent, context, sequence) {
   const { object } = drawn, url = drawn.picture();
   const boxed = boxText(block, context.blocks).map(id => ({ kind: "label", block_id: id, region: context.blocks.get(id).regions[0] }));
   const composed = boxed.length ? { ...block, components: [...(block.components ?? []), ...boxed] } : block;
-  if (!compositeFigure(composed, parent, context.blocks, () => Promise.resolve(url), () => !stale(sequence), true)) return false;
+  const compose = (figure, blocks) => compositeFigure(figure, parent, blocks, () => Promise.resolve(url), () => !stale(sequence), true) &&
+    parent.lastElementChild?.querySelector("svg");
+  if (!(["molecule", "reaction"].includes(object.format) ? withDrawnBonds(composed, context.blocks, compose) : compose(composed, context.blocks))) return false;
   // The compositor's figure is the last appended; its artwork is the picture.
   // As for charts, the sheet sizes the whole drawing, labels included
   // (--paper-px-per-pt, page points wide), and inks its labels.
