@@ -11647,3 +11647,39 @@ crops rendered (9709 s11 Paper 71 Q1, 9701 w18 Paper 33 Q2(c)), the rest not.
   2(f) is one lump. Two columns of working beside each other can run
   together where one holds a fraction (9702 w08 Paper 2 7(b)(ii)). 9701
   ruled practical schemes are not read.
+### Round of 2026-12-25 (branch `night-r11k`): the older ruled mark schemes
+
+- **Fault:** mark schemes of about 2002 to 2016 print no Question | Answer |
+  Marks heading, so the grid reader found nothing and the legacy readers kept
+  one plain text per part: maths flattened, no marking points, parts merged
+  or missing.
+- **Now:** `scheme-ruled.js` (scheme_layout 12) reads the ruled tables of
+  9709, 9231, 0580, 0606 and 0607 into the entries of the modern reader
+  (variant `ruled_points`, method `ruled_columns`). Columns come from the
+  ruled uprights and their print (labels, mark codes, totals, text; marks set
+  at the right of the answers with no rule get a column of their own).
+  Labels come from their column or from the head of an answer's line
+  ("(ii) …", "5 (i) …", a number at the margin), with "11 EITHER"/"OR",
+  "12E", "11 (e)" as 11E and 11O; "4" then "(ii)" makes the first 4(i);
+  "2 (i) (ii)" is entered under 2(i) with `joint_label`. Each mark takes the
+  lines it stands beside; "[4]", "(4)", a Part Marks column, "Total: 7" and
+  a total at the end of the notes are printed totals, never summed marks.
+- **Left to the plainer readers (null):** no ruled table with marks beside
+  print; question numbers that do not run on from 1 (two papers or two
+  sections in one file: 0580 w08 Paper 2, 0607 s14 Paper 61, 0607 w13
+  Paper 6); a page after the first table without one; too few entries with
+  marks.
+- **Checked:** 80 schemes of 2002 to 2016: 48 read here, 13 by the modern
+  grid as before, 19 by the legacy readers. One page each of eleven schemes
+  against its rendering (9709 s05 P6, w07 P5, w13 P41; 9231 s09 P2, w11 P13,
+  w16 P22; 0580 s11 P13, w13 P42; 0606 w07 P1, s15 P11; 0607 s11 P31), entry
+  by entry. Three schemes the reader does not take are unchanged apart from
+  the version. The sets of modern schemes were not run here.
+- **Still open:** matrices and tall brackets set in Symbol pieces, and dotted
+  letters, stay plain rows (9231 w11 Paper 13 Q3, Q4; 0606 w07 Paper 1 Q1;
+  0606 s15 Paper 11 3(ii)); a root closed before its bracket reads
+  "\sqrt{(12^{2}-9}^{2}" (0580 s11 Paper 13 Q11). Where marks and working
+  do not stand line by line the working goes to the first mark (0606 w07
+  Paper 1 6(i)). A notes box under the last question joins it (0606 w07
+  Paper 1). Older schemes with a modern heading stay with the grid reader,
+  some badly (0580 w15 Paper 42: two entries).

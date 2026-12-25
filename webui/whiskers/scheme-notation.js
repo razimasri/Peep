@@ -73,7 +73,7 @@ const bare = (value) => value.replace(/\s+/g, "");
 // each span takes glyphs until they spell its decoded text, with the blanks
 // after it, and gives them its style flags. Null when the glyphs do not spell
 // the spans.
-function spanGlyphs(line, glyphs) {
+export function spanGlyphs(line, glyphs) {
   const result = [];
   let cursor = 0;
   for (const span of line.spans) {

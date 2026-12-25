@@ -1639,6 +1639,11 @@ export const components = Object.freeze({
   // does, no longer one plain text per part; question numbers from 10 on, "(ii)"
   // under a letter carried down, the part's "[2]" and "[Total: 10]" are read, and
   // the ruled tables inside such a scheme (Physics Papers 3 and 5) go row by row.
+  // scheme_layout 12 (scheme-ruled.js): the older ruled tables of 2002-2016,
+  // mostly mathematics, give entries with marking points and typeset runs as the
+  // modern grid does, no longer one plain text per part: columns from the ruled
+  // uprights and what stands in them, labels from their column or the head of
+  // an answer's line, each mark with the lines it stands beside, printed totals.
   scheme_layout: { version: 12, dependencies: ["page_text"] },
   // Mark-scheme notation (scheme-notation.js). 1: each marking point carries
   // its answer and guidance cells whole as runs (`answer_runs`,
