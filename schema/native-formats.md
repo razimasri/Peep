@@ -562,6 +562,15 @@ paints over each other (same box within 0.3 pt, paired one to one) are one
 (`chart_series` 13, `mcq_chart` 21); dots of different fills are different
 series, and a fill or outline with more than one partner stays as printed.
 
+**Printed positions** (`chart_series` 15, `mcq_chart` 25). Values are rounded
+to what the axes can be read to, so a curve drawn through them is jagged.
+`layout.series[key].points` keeps where each point is printed, in page points
+parallel to `points` (`[x, y]`, two decimals), for point series, lines and
+curves. Native and Live draw the line and Native its markers there, while each
+position agrees with its value; read-outs always give the values. A chart
+without them (saved earlier, or edited) is drawn from its values, a curve's
+moved within their rounding to where it bends most evenly.
+
 **Squares, triangles and bar error bars** (`chart_series` 7, `mcq_chart`
 10). Optional additions, so `chart` stays at version 1. `marker` may be
 `square` (a closed four-corner outline as wide as high) or `triangle` (three

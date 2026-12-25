@@ -8,7 +8,7 @@
 // fractions, no scale) shows its shape with no numeric read-out. The stored
 // object is never changed: Live is a view. Number lines and `measurable`
 // charts stay with the Native drawing (renderLiveChart returns null).
-import { appendAxisTitle } from "./chart.js";
+import { appendAxisTitle, drawnLine, placers } from "./chart.js";
 
 let loading = null;
 // d3 and Plot ship as UMD files (no build step): imported for their side
@@ -114,6 +114,18 @@ function seriesColours(series) {
     : style.getPropertyValue(`--live-series-${(i % 8) + 1}`).trim() || "currentColor"));
 }
 
+// A line or curve as Native draws it (its printed positions, smoothly joined),
+// in plot units. The read-outs keep the values that were read.
+function drawnRows(value, series, xs, ys) {
+  const place = placers(value), at = [xs, ys].map((scale, k) => {
+    if (scale.categorical) return scale.toUnits;
+    const [p0, p1] = [1, 10].map(place[k] ?? (() => NaN)), log = scale.type === "log";
+    return p => log ? 10 ** ((p - p0) / (p1 - p0)) : 1 + 9 * (p - p0) / (p1 - p0);
+  });
+  const rows = at.every(Boolean) ? drawnLine(value, series, place).map(p => [at[0](p[0]), at[1](p[1])]) : [];
+  return rows.length > 1 && rows.every(finite) ? rows : series.points.filter(point);
+}
+
 // The readable marks of the chart: each series' points and bars as data rows
 // in plot units, with a read-out line in the printed units. Nothing unread is
 // added; a sketch keeps only axis-fraction lines and curves, with no values.
@@ -159,6 +171,7 @@ function readSeries(value, layout, xAxis, yAxis, xs, ys) {
       out.flat = flat;
       return out;
     }
+    if (series.kind === "line" || series.kind === "curve") out.drawn = drawnRows(value, series, xs, ys);
     (series.points ?? []).forEach((p, i) => {
       if (!point(p)) return;
       const error = errors[i];
@@ -205,8 +218,7 @@ function marks(Plot, read, shown, colours, xs, ys, gridded) {
     }
     const dash = style.dashed === "dotted" ? "0 3" : style.dashed ? "5 3" : undefined;
     if (item.kind === "line" || item.kind === "curve")
-      out.push(Plot.line(item.rows, { x: "x", y: "y", stroke: colour, strokeWidth: 2, strokeDasharray: dash,
-        curve: item.kind === "curve" ? "catmull-rom" : "linear" }));
+      out.push(Plot.line(item.drawn, { x: "0", y: "1", stroke: colour, strokeWidth: 2, strokeDasharray: dash }));
     if (item.kind === "points") {
       for (const r of item.rows.filter(r => r.error)) {
         const [lo, hi] = r.error.map(v => (Number.isFinite(v) ? v : r.y));

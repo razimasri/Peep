@@ -35,7 +35,9 @@ function readGeometry() {
   MARGIN = { left: m.left * k, right: m.right, top: m.top * k, bottom: m.bottom * k };
 }
 // A printed width or paint for the sheet to use (absent: the sheet's fallback).
-const printedWidth = width => (Number.isFinite(width) && width > 0 ? { style: `--printed-width:${width}px` } : {});
+// No line is printed over 6 pt wide: older readings kept some in other units.
+const lineWidth = width => (width > 0 && width <= 6 ? `--printed-width:${width}px` : "");
+const printedWidth = width => (lineWidth(width) ? { style: lineWidth(width) } : {});
 const finite = list => Array.isArray(list) && list.every(Number.isFinite);
 const point = p => Array.isArray(p) && p.length === 2 && finite(p);
 
@@ -166,8 +168,7 @@ function categoryPlacer(positions) {
 // only when printed so.
 function barAttributes(style) {
   const fill = /^#[0-9a-f]{6}$/i.test(style.fill ?? "") ? `--printed-fill:${style.fill}` : "";
-  const width = Number.isFinite(style.width) && style.width > 0 ? `--printed-width:${style.width}px` : "";
-  return { style: [width, fill].filter(Boolean).join(";") };
+  return { style: [lineWidth(style.width), fill].filter(Boolean).join(";") };
 }
 
 // Bars: a bar chart's stand across the category axis where printed and reach
@@ -262,6 +263,15 @@ function sketchPlacers(xLine, yLine) {
   return [f => origin[0] + f * (far[0] - origin[0]), f => origin[1] - f * (origin[1] - far[1])];
 }
 
+// The page positions of values along both axes: a sketch's series are axis
+// fractions; any other chart's are read through its ticks, or its printed
+// category centres on a categorical axis.
+export function placers({ kind, axes, layout }) {
+  const both = ["x", "y"].map(orientation => axes.find(a => a.orientation === orientation));
+  return kind === "sketch" ? sketchPlacers(...both.map(axis => layout.axes[axis.key].line))
+    : both.map(axis => (axis.scale === "categorical" ? categoryPlacer(layout.axes[axis.key]?.categories) : placer(axis, layout.axes[axis.key]?.ticks)));
+}
+
 // Error bars (series `errors`, parallel to its points or bars): from low to
 // high on the value axis at each mark's page position `at` ([x, y], y its
 // value), capped at the printed length; a half bar (null end) runs from the
@@ -285,6 +295,80 @@ function drawErrorBars(parent, series, style, at, place, defaultCap, flat = fals
   });
 }
 
+// How far rounding may have moved a value along an axis, in page points: half
+// the step its values are kept to, which is the finest step between them and
+// at most a tenth of the printed one (chart-series.js scale; a sketch keeps
+// thousandths of its axes).
+function rounding(axis, values, place, sketch) {
+  const sorted = [...new Set(values)].sort((a, b) => a - b), gaps = sorted.slice(1).map((v, i) => v - sorted[i]);
+  if (!gaps.length || axis.scale === "log") return 0;
+  const step = Math.min(...gaps, sketch ? 0.001 : axis.scale === "categorical" ? 0.01 : (axis.minor ?? axis.major ?? Infinity) / 10);
+  return Math.abs(place(sorted[0] + step / 2) - place(sorted[0]));
+}
+
+// Where the points of a series are drawn, in page points: as printed
+// (layout.series[key].points), while each still agrees with its value; else at
+// the values, those of a curve moved within their rounding to where the curve
+// bends most evenly. Rounded values alone draw a curve jagged: with 3 pt to a
+// step they stand up to 1.5 pt off it, one every 4 pt.
+function plottedPoints(value, series, px, py) {
+  const at = (series.points ?? []).map(p => (point(p) ? [px(p[0]), py(p[1])] : null));
+  if (!at.every(point)) return at;
+  const reach = ["x", "y"].map((o, k) => rounding(value.axes.find(a => a.orientation === o), series.points.map(p => p[k]), k ? py : px, value.kind === "sketch"));
+  const printed = value.layout.series?.[series.key]?.points, off = (p, i) => p.some((v, k) => !(Math.abs(v - at[i][k]) <= reach[k] + 0.5));
+  if (printed?.length === at.length && printed.every(point) && !printed.some(off)) return printed;
+  if (series.kind !== "curve" || at.length < 5) return at;
+  const moved = at.map(p => [...p]), last = at.length - 1;
+  for (let round = 0; round < 200; round++)
+    for (let i = 1; i < last; i++)
+      for (const k of [0, 1]) {
+        const beside = moved[i - 1][k] + moved[i + 1][k];
+        const even = i > 1 && i < last - 1 ? (4 * beside - moved[i - 2][k] - moved[i + 2][k]) / 6 : beside / 2;
+        moved[i][k] = Math.min(at[i][k] + reach[k], Math.max(at[i][k] - reach[k], even));
+      }
+  return moved;
+}
+
+// A curve through its points as a line of short steps (about 1 pt), smooth at
+// each point and never past them: between two points both coordinates run
+// from one to the other (a parabola's slope at each point, held so by the
+// Fritsch-Carlson limit). A corner stays one: a point where the line turns by
+// over 20 degrees, more than twice as far as at the points beside it.
+function curveThrough(points) {
+  const at = points.filter((p, i) => !i || Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]) > 0.01), n = at.length;
+  if (n < 3) return at;
+  const steps = at.slice(1).map((p, i) => [p[0] - at[i][0], p[1] - at[i][1]]), long = steps.map(([x, y]) => Math.hypot(x, y));
+  const slope = steps.map((s, i) => s.map(v => v / long[i]));
+  const turn = at.map((_, i) => i && i < n - 1
+    ? Math.abs(Math.atan2(slope[i - 1][0] * slope[i][1] - slope[i - 1][1] * slope[i][0], slope[i - 1][0] * slope[i][0] + slope[i - 1][1] * slope[i][1])) * 180 / Math.PI : 0);
+  const corner = i => n > 4 && turn[i] > 20 && turn[i] > 2 * Math.max(turn[i - 1], turn[i + 1]);
+  const kept = (m, a, b) => a * b <= 0 ? 0 : Math.sign(a) * Math.min(Math.abs(m), 3 * Math.abs(a), 3 * Math.abs(b));
+  // The slopes into and out of each point, alike except at a corner.
+  const parabola = (i, k) => (long[i] * slope[i - 1][k] + long[i - 1] * slope[i][k]) / (long[i - 1] + long[i]);
+  const smooth = at.map((_, i) => i && i < n - 1 && !corner(i) ? [0, 1].map(k => kept(parabola(i, k), slope[i - 1][k], slope[i][k])) : null);
+  // At an end or a corner: the slope the segment's own parabola ends with.
+  const end = (i, other) => [0, 1].map(k => other ? kept((3 * slope[i][k] - other[k]) / 2, slope[i][k], slope[i][k]) : slope[i][k]);
+  const out = [at[0]];
+  for (let i = 0; i < n - 1; i++) {
+    const from = smooth[i] ?? end(i, smooth[i + 1]), to = smooth[i + 1] ?? end(i, smooth[i]);
+    const parts = Math.max(turn[i], turn[i + 1]) < 0.3 ? 1 : Math.min(40, Math.ceil(long[i]));
+    for (let j = 1; j < parts; j++) {
+      const t = j / parts, h = [(1 + 2 * t) * (1 - t) ** 2, t * (1 - t) ** 2, t * t * (3 - 2 * t), t * t * (t - 1)];
+      out.push([0, 1].map(k => Math.round((h[0] * at[i][k] + h[1] * long[i] * from[k] + h[2] * at[i + 1][k] + h[3] * long[i] * to[k]) * 100) / 100));
+    }
+    out.push(at[i + 1]);
+  }
+  return out;
+}
+
+// A `line` or `curve` series as drawn, in page points. Shared with the live
+// chart (live-chart.js).
+export function drawnLine(value, series, [px, py] = placers(value)) {
+  if (!px || !py) return [];
+  const points = plottedPoints(value, series, px, py).filter(point);
+  return series.kind === "curve" ? curveThrough(points) : points;
+}
+
 // Plotted series through the axes' placers: markers in their printed style
 // and size, lines and curves at their printed width.
 function drawSeries(svg, value, layout, px, py) {
@@ -293,19 +377,21 @@ function drawSeries(svg, value, layout, px, py) {
     // A sketch places only axis fractions; other points there would be guesses.
     if (value.kind === "sketch" && series.coordinates !== "axis_fraction") continue;
     const style = layout.series?.[series.key] ?? {};
-    const points = (series.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]).filter(point);
     // A filled square, triangle or outlined dot keeps its printed fill.
     const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${style.fill}`].filter(Boolean);
     // A line or curve printed dashed (layout.series[key].dashed) is drawn dashed; "dotted", dotted.
     const group = svgElement("g", { class: "series series-" + series.kind + (style.dashed === "dotted" ? " dotted" : style.dashed ? " dashed" : ""), ...(look.length ? { style: look.join(";") } : {}) }, svg);
-    if (["line", "curve"].includes(series.kind) && points.length > 1)
-      svgElement("polyline", { points: points.map(p => p.join(",")).join(" ") }, group);
+    if (["line", "curve"].includes(series.kind)) {
+      const line = drawnLine(value, series, [px, py]);
+      if (line.length > 1) svgElement("polyline", { points: line.map(p => p.join(",")).join(" ") }, group);
+    }
     if (series.kind !== "points") continue;
+    const at = plottedPoints(value, series, px, py);
     const r = (style.marker_pt ?? 4) / 2;
     // Error bars under the markers: low to high at the point's x, capped at
     // the printed width; a half bar (null end) runs from the point to its cap.
-    drawErrorBars(group, series, style, (series.points ?? []).map(p => point(p) ? [px(p[0]), py(p[1])] : null), py, 2 * r);
-    for (const [x, y] of points) {
+    drawErrorBars(group, series, style, at, py, 2 * r);
+    for (const [x, y] of at.filter(point)) {
       if (series.marker === "cross" || series.marker === "plus") {
         const [dx, dy] = series.marker === "cross" ? [r, r] : [r, 0], marker = "marker marker-" + series.marker;
         svgElement("line", { class: marker, x1: x - dx, y1: y - dy, x2: x + dx, y2: y + dy }, group);
@@ -427,12 +513,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   const xAxis = axisOf("x"), yAxis = axisOf("y");
   const xLine = layout.axes?.[xAxis?.key]?.line, yLine = layout.axes?.[yAxis?.key]?.line;
   if (!xAxis || !yAxis || !xLine?.every(point) || !yLine?.every(point)) return null;
-  // A sketch's series are axis fractions; any other chart's are read through its
-  // ticks, or its printed category centres on a categorical axis.
-  const sketch = value.kind === "sketch";
-  const [px, py] = sketch ? sketchPlacers(xLine, yLine)
-    : [xAxis, yAxis].map(axis => axis.scale === "categorical" ? categoryPlacer(layout.axes[axis.key]?.categories)
-      : placer(axis, layout.axes[axis.key]?.ticks));
+  const sketch = value.kind === "sketch", [px, py] = placers(value);
   if (sketch && !px) return null;
   const [x0, y0, x1, y1] = layout.plot;
   // An axis symbol printed past the arrow ("x", "p"); older runs kept the

@@ -819,6 +819,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       ...(ends.length ? { errors: bars.map((bar, i) => !bar ? null : errorRange(bar.ends.map((y) => snap(sy.at(y), fine(sy))), toData(found[i].at)[1])) } : {}) },
     boxOf([...found.map((m) => m.at), ...ends], size / 2), found[0].width || Math.max(...found.map((m) => m.width)), size,
     [...found.flatMap((m) => m.paths), ...bars.flatMap((bar) => bar?.paths ?? [])]);
+    seriesLayout[key].points = found.map((m) => m.at.map((v) => round(v, 2)));
     if (found[0].fill) seriesLayout[key].fill = found[0].fill;
     if (ends.length) {
       const drawn = bars.filter(Boolean);
@@ -836,9 +837,12 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       const curve = chain.curved || (chain.vertices >= 15 && length / (chain.vertices - 1) < 0.04 * Math.hypot(x1 - x0, y1 - y0));
       // Dense curves keep at most about 120 points.
       if (curve && points.length > 120) points = points.filter((_, i) => i % Math.ceil(points.length / 120) === 0 || i === points.length - 1);
-      const data = points.map(toData).filter((p, i, list) => !i || p[0] !== list[i - 1][0] || p[1] !== list[i - 1][1]);
+      const read = points.map((p) => [toData(p), p]).filter(([p], i, list) => !i || p[0] !== list[i - 1][0][0] || p[1] !== list[i - 1][0][1]), data = read.map(([p]) => p);
       if (data.length < 2) continue;
       const key = add({ kind: curve ? "curve" : "line", ...(categorical ? { category_axis: categorical.key } : {}), points: data }, boxOf(chain.points), chain.width, null, chain.paths);
+      // Where each point is printed: the values are rounded, the drawn line is not.
+      read.at(-1)[1] = points.at(-1);
+      seriesLayout[key].points = read.map(([, p]) => p.map((v) => round(v, 2)));
       if (chain.dashed) seriesLayout[key].dashed = chain.dashed;
       lineKeys.push([key, chain]);
     }
