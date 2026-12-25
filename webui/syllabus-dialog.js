@@ -4,12 +4,13 @@
 // SHA-256, asks the person to confirm the edition (suggesting what the guide does
 // not print), shows what will be saved, and saves only when they accept. Pages are
 // sent to the default AI endpoint (syllabus-ai.js) only when asked.
-import { digest, element, syllabusLabel } from "./ui.js";
+import { element, syllabusLabel } from "./ui.js";
 import { defaultEndpoint, isLocalUrl } from "./llm-endpoints.js";
 import { SCHEMA_URL, describeSource, instructions, loadContract, parsePages, readInBatches } from "./syllabus-ai.js";
 import { importEntries } from "./peep-folders.js";
 import { objectiveGroups, paperName, paperTitle, readSyllabusReading } from "./syllabus-projection.js";
 import { publishSyllabusReading } from "./library-storage.js";
+import { hasContent, matchSources, unusable } from "./syllabus-intake.js";
 
 const $ = (id) => document.getElementById(id);
 const years = ({ first, last }) => last == null ? `from ${first}` : first === last ? String(first) : `${first}–${last}`;
@@ -28,10 +29,9 @@ export function installSyllabusDialog(currentBank, onSaved) {
   const say = (message) => { $("syllabus-status").textContent = message; };
   const busy = (on) => { $("syllabus-progress").hidden = !on; };
   const unmatched = () => plan ? plan.sources.filter((s) => !verified[s.key]) : [];
-  const content = () => plan.nodes.length || plan.makeup.components.length || plan.makeup.routes.length || plan.makeup.other.length;
   // The buttons and the one thing to do next.
   function ready() {
-    $("syllabus-accept").disabled = !plan || saved || Boolean(unmatched().length) || Boolean(problems.length) || !content();
+    $("syllabus-accept").disabled = !plan || saved || Boolean(unmatched().length) || Boolean(problems.length) || !hasContent(plan);
     $("syllabus-edition").hidden = !plan;
     $("syllabus-chosen").textContent = [...pdfs.map(({ source: s }) => `${s.filename} (${s.page_count} pages)`), readingName].filter(Boolean).join(" · ");
     aiReady();
@@ -39,7 +39,7 @@ export function installSyllabusDialog(currentBank, onSaved) {
   function next() {
     if (!plan) return;
     const missing = unmatched();
-    say(!content() ? "This reading holds nothing that can be saved."
+    say(!hasContent(plan) ? "This reading holds nothing that can be saved."
       : missing.length ? `Also choose the PDF this reading was made from: ${missing.map((s) => s.filename).join(", ")}.` +
         (pdfs.length ? " The PDF chosen is a different file or version." : "")
       : problems.length ? problems.join(" ")
@@ -59,14 +59,11 @@ export function installSyllabusDialog(currentBank, onSaved) {
   // An original in the import folder (or the bank's own PDF list) with the
   // source's filename, confirmed by its hash. Otherwise the person chooses it.
   async function findSources(bank, run) {
-    for (const source of plan.sources) {
-      const candidates = bank.pdfs.filter((file) => file.name === source.filename);
-      if (bank.handle) for await (const { file } of importEntries(bank)) if (file.name === source.filename) candidates.push(file);
-      for (const file of candidates) {
-        if (run !== generation) return;
-        if (await digest(file) === source.sha256) { verified[source.key] = source.sha256; break; }
-      }
+    async function* files() {
+      yield* bank.pdfs;
+      if (bank.handle) for await (const { file } of importEntries(bank)) yield file;
     }
+    await matchSources(plan.sources, files(), verified, () => run !== generation);
   }
 
   function render(warnings) {
@@ -181,7 +178,7 @@ export function installSyllabusDialog(currentBank, onSaved) {
     try { known = await bank.syllabusList(); } catch { known = []; }
     if (run !== generation) return;
     const result = readSyllabusReading(text, { known });
-    if (!result.plan) { say("This reading cannot be used. " + result.errors.slice(0, 8).join(" ") + (result.errors.length > 8 ? ` (${result.errors.length - 8} more)` : "")); return; }
+    if (!result.plan) { say(unusable(result.errors)); return; }
     plan = result.plan; problems = result.problems;
     fillEdition(result.suggested);
     say("Looking for the syllabus PDF…");
@@ -248,8 +245,8 @@ export function installSyllabusDialog(currentBank, onSaved) {
     say("Saving to the library…");
     busy(true);
     try {
-      const summary = await publishSyllabusReading(bank, text, verified, edition(),
-        (attempt) => say(`Saving to the library… another save came first, so this one is waiting its turn (try ${attempt + 1}).`));
+      const summary = await publishSyllabusReading(bank, text, verified, edition(), {
+        onRetry: (attempt) => say(`Saving to the library… another save came first, so this one is waiting its turn (try ${attempt + 1}).`) });
       const name = `${syllabusLabel(summary.identity.board, summary.identity.code, summary.identity.title)}, ${years(summary.identity)}, version ${summary.identity.version}`;
       say(summary.already ? `This reading is already saved in the library (${name}).`
         : `Saved ${summary.newEdition ? "as a new edition" : "into the edition"}: ${name}. ${summary.added} node(s) added, ${summary.updated} updated` +

@@ -433,8 +433,8 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
       render();
       if (moved) $('syllabus-view').scrollIntoView({ block: 'start' });
     },
-    // A syllabus was saved: read the content again.
-    reload() { stale = true; loading = null; if (!$('syllabus-view').hidden) void load(); },
+    // A syllabus was saved: read the content again, now if it is on show.
+    async reload() { stale = true; loading = null; if (!$('syllabus-view').hidden) await load(); },
     // The library's questions changed: only lists of them can differ.
     questionsChanged() {
       if (bank !== getBank()) { void load(); render(); return; }

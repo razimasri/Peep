@@ -156,7 +156,7 @@ function renderHosted(now, importing, queued, issues) {
   $("activity-output").hidden = !output || Boolean(unavailable);
   if (output) {
     setText($("activity-saved"), [plural(output.papers, "question paper"), plural(output.schemes, "mark scheme"),
-      plural(output.updates ?? 0, "update")].join(" · "));
+      ...(output.readings ? [plural(output.readings, "syllabus reading")] : []), plural(output.updates ?? 0, "update")].join(" · "));
     setText($("activity-rate"), plural(output.recent, "save") + " in the last 5 min" + (output.last == null ? "" : " · Last save " + elapsed(output.last) + " ago"));
     renderList("activity-recent", finished.filter(item => item.outcome === "imported" || item.outcome === "updated").slice(0, 3).map(historyRow));
   }

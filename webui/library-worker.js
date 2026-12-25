@@ -205,9 +205,20 @@ const operations = {
     return found;
   },
   // How the library files its syllabuses, to suggest an edition for a reading.
+  // editions: the first exam years of those whose content is saved.
   syllabusList() {
-    return rows(current.db, "SELECT awarding_body, code, qualification, title FROM syllabus ORDER BY awarding_body, code")
-      .map(([board, code, qualification, title]) => ({ board, code, qualification, title }));
+    const db = current.db, saved = new Map();
+    if (rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='syllabus_edition_span'").length)
+      for (const [syllabus, first] of rows(db, "SELECT e.syllabus_id, s.first_exam_year FROM syllabus_edition_span s JOIN syllabus_edition e ON e.id=s.edition_id"))
+        saved.set(syllabus, [...(saved.get(syllabus) ?? []), first]);
+    return rows(db, "SELECT id, awarding_body, code, qualification, title FROM syllabus ORDER BY awarding_body, code")
+      .map(([id, board, code, qualification, title]) => ({ board, code, qualification, title, editions: saved.get(id) ?? [] }));
+  },
+  // Which of these document readings, by the digest of their text, are saved.
+  savedReadings({ digests }) {
+    if (!rows(current.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='document_import_batch'").length) return [];
+    return rows(current.db, "SELECT payload_sha256 FROM document_import_batch WHERE payload_sha256 IN (SELECT value FROM json_each(?))",
+      [JSON.stringify(digests)]).map(([sha256]) => sha256);
   },
   // Saved syllabus editions that have nodes, newest first, each with its
   // projected nodes (syllabus-projection.js) in tree order.
@@ -574,11 +585,18 @@ const operations = {
     let summary;
     try {
       reference.run(schema);
-      return await edit(file, db => {
+      return await edit(file, (db, listing) => {
+        const title = () => rows(db, "SELECT id, title FROM syllabus WHERE awarding_body=? AND code=?", [identity.board, identity.code])[0];
+        const before = title();
         db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
         addMissingTables(db, reference);
         summary = projectSyllabus(db, { text, payloadSha256, verified, receivedAt: timestamp(), reviewer, identity });
         db.run("COMMIT");
+        // The library's list shows no syllabus content, only the title beside
+        // the papers filed under it, which a first reading can supply.
+        if (!before || before[1] === title()[1]) listing.keep();
+        else listing.append({ documents: rows(db, `SELECT DISTINCT pd.document_id FROM paper_document pd JOIN paper_entry pe ON pe.paper_id=pd.paper_id
+          JOIN syllabus_edition e ON e.id=pe.edition_id WHERE e.syllabus_id=?`, [before[0]]).map(([id]) => id) });
       }).then((changes) => Object.assign(changes, { summary }));
     } finally { reference.close(); }
   },

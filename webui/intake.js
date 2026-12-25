@@ -13,6 +13,7 @@ import { activity, openPdf, pdfNameLink } from "./activity.js";
 import { versions } from "./whiskers/versions.js";
 import { boardIdentificationStamp } from "./whiskers/board-identification.js";
 import { cambridgeMaterialTypes } from "./whiskers/identification.js";
+import { isReading, readingIntake } from "./syllabus-intake.js";
 import { button, digest, documentTypes, element, paperKey, seriesKey } from "./ui.js";
 // Cambridge documents that serve a whole series, kept by intake without being read.
 const seriesKinds = ["examiner_report", "grade_threshold"];
@@ -49,7 +50,9 @@ function alreadyHasSource(item, bank) {
   return bank.hashes.has(item.sha256) && !(item.classification.route && bank.reusable.has(item.sha256));
 }
 
-export function installImport({ bank: getBank, existing, refresh, reload, openActivity, showPaper, showSources, blocked, maintenanceActive = () => false }) {
+// readingSaved: called when syllabus readings of the import folder were saved;
+// resolves once a page that shows them has read them.
+export function installImport({ bank: getBank, existing, refresh, reload, openActivity, showPaper, showSources, blocked, maintenanceActive = () => false, readingSaved = () => {} }) {
   // reopenReason: the document and message that stopped the import, reported
   // by Hosted's importer so its server can log why it needed a reopen.
   let appendController, reopenRequired = false, reopenReason;
@@ -102,7 +105,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   let discoveryWalks = false;
   // Newest exam first over the whole import folder. Threshold sheets take
   // seconds and every year of them makes the history, so they come before the papers.
-  const discover = (bank, known) => importEntries(bank, () => { incomplete = true; }, known, /_gt\.pdf$/i, () => interrupted);
+  // Syllabus readings are not documents: they have turns of their own.
+  const discover = (bank, known = () => false) => importEntries(bank, () => { incomplete = true; },
+    path => readings.claims(path) || known(path), /_gt\.pdf$/i, () => interrupted);
   const checkBatchSize = 16;
   let interrupted = false;
   // The extraction worker could not start (Peep not being served, a module that
@@ -141,6 +146,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     try { await inventory.write(rows, removed); }
     catch { cacheWarning(); }
   }
+  const readings = readingIntake({ getBank, rows: () => inventory?.rows, remember: checkpoint, looked: showReadings });
   let importRequested = false;
   let identified = 0, checkFailures = 0, omitted = 0;
   let completed = 0;
@@ -166,7 +172,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     reportActivity();
   }
 
-  let poll, generation = 0, revision, refreshing = false, remoteState, lastRefresh = -Infinity, refreshCost = 0;
+  let poll, generation = 0, revision, refreshing = false, remoteState, lastRefresh = -Infinity, refreshCost = 0, readingsShown;
   // Hosted: the importer reports its priority and waiting folders; choices are sent back to it.
   function showRemote() {
     if (!remoteState) return;
@@ -220,14 +226,16 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       // importer's save meanwhile, so wait ten times as long as the last one took.
       if (state.busy && !state.requestedPause && performance.now() - lastRefresh < Math.max(30000, 10 * refreshCost)) return;
       if (state.revision !== undefined && revision !== state.revision && !refreshing) {
-        const previous = revision;
+        const previous = revision, readingCount = state.output?.readings;
         revision = state.revision;
-        if (previous !== undefined) {
+        if (previous === undefined) readingsShown = readingCount;
+        else {
           refreshing = true;
           const started = performance.now();
           try {
             if (await reload() === false) revision = previous;
             else {
+              if (readingsShown !== readingCount) { readingsShown = readingCount; await readingSaved(); }
               lastRefresh = performance.now();
               refreshCost = lastRefresh - started;
               console.info(`[Peep timing] viewer refresh | ms: total=${Math.round(lastRefresh - started)}`);
@@ -241,6 +249,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       $("import-status").textContent = error.message;
     }
   }
+  const checkInterval = () => entries.length >= 1000 ? 600000 : 10000;
   function scheduleCheck(delay = 10000) {
     if (hostedViewer) return;
     clearTimeout(timer);
@@ -250,9 +259,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       // Import outranks library updates: the scan only reads the import folder
       // and must not wait for maintenance; publication still takes the shared lock.
       if (working || checking || blocked()) { scheduleCheck(1000); return; }
-      await scanImport(true);
+      const more = await scanImport(true);
       // A failed scan retries on its own backoff, not the large-folder interval.
-      scheduleCheck(failures ? Math.min(120000, 10000 * 2 ** failures) : entries.length >= 1000 ? 600000 : 10000);
+      scheduleCheck(more ? 0 : failures ? Math.min(120000, 10000 * 2 ** failures) : checkInterval());
     }, delay);
   }
 
@@ -376,6 +385,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       delete record.error;
       record.excluded = false;
     }
+    if (isReading(item.path)) { await scanImport(true); return; }
     for (const [key, value] of inspections) if (value.error && JSON.parse(key)[0] === item.path) inspections.delete(key);
     fingerprint = undefined;
     importRequested = true;
@@ -409,7 +419,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   function nameLink(item) {
     const name = element("strong");
     const label = item.path ?? item.file?.name ?? "Unnamed file";
-    name.append(item.file ? pdfNameLink(label, async () => item.file, item.classification?.media_type === "audio/mpeg" ? "audio/mpeg" : undefined) : label);
+    name.append(item.file ? pdfNameLink(label, async () => item.file, item.classification?.media_type === "audio/mpeg" ? "audio/mpeg"
+      : isReading(label) ? "application/json" : undefined) : label);
     return name;
   }
 
@@ -778,6 +789,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
             // One bounded read ahead, including discovery. Always join on cancellation.
             const ahead = finished || budget === 1 ? null : checkChunk(offset).then(end => ({ end }), error => ({ error }));
             await startImport({ incremental: true, finalChunk: finished });
+            if (!finished) await readingTurn();
             for (const item of ready) if (!item.attempted) deferred.push(item);
             setWorking("review");
             if (ahead) {
@@ -807,7 +819,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       // A listing with vanished entries is partial: keep the cache of unseen files.
       if (inventory && scanning && !incomplete) {
         const live = new Set(entries.map(item => item.path));
-        const removed = [...inventory.rows.keys()].filter(path => !live.has(path));
+        const removed = [...inventory.rows.keys()].filter(path => !live.has(path) && !isReading(path));
         for (let i = 0; i < removed.length; i += 512) await checkpoint([], removed.slice(i, i + 512));
       }
       if (checkErrors) {
@@ -995,14 +1007,18 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const left = running ? Math.max(0, batchSize - done) : 0;
     const elapsed = (performance.now() - started) / 60000;
     const scanning = (checking && (Boolean(discovery) || completed < total)) || (working === "scan" && !fingerprint);
-    const attention = [...problems].reverse().map(([path, job]) => ({
+    // A paper's reason may be the engine's own words; a reading's is written to be read.
+    const failedRow = ([path, job]) => ({
       key: "import:" + path, name: path,
-      note: job.state === "failed" ? "Could not import this file. It is still in the import folder." : job.message,
-      detail: job.state === "failed" ? job.message : "",
+      note: job.state === "failed" && !isReading(path) ? "Could not import this file. It is still in the import folder." : job.message,
+      detail: job.state === "failed" && !isReading(path) ? job.message : "",
       actions: [...componentAction(job.document, job.message), retryAction(job.document),
-        { label: "Open PDF", run: () => openPdf(async () => job.document.file) }],
-    }));
-    let attentionTotal = attention.length;
+        isReading(path) ? { label: "Open reading", run: () => openPdf(async () => job.document.file, "application/json") }
+          : { label: "Open PDF", run: () => openPdf(async () => job.document.file) }],
+    });
+    const failedJobs = [...problems].reverse();
+    const attention = failedJobs.filter(([path]) => !isReading(path)).map(failedRow);
+    let attentionTotal = problems.size;
     for (const item of review) {
       if (item.excluded || category(item) !== "attention" || problems.has(item.path)) continue;
       attentionTotal++;
@@ -1026,6 +1042,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
             { label: "Review", run: () => { openActivity(false); openImport(); } }] });
       }
     }
+    // Below the papers, which a folder of readings must not push out of the list.
+    attention.push(...failedJobs.filter(([path]) => isReading(path)).map(failedRow));
     const ahead = preparing.size - Number(preparing.has(active));
     activity.report("imports", {
       now: active && { key: "import:" + active.document.path, name: active.document.path,
@@ -1033,8 +1051,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         waiting: !active.began, actions: [{ label: "Skip", disabled: !appendController || skipping, run: skipActive }] },
       busy: Boolean(working) || checking, scanning, total: batchSize, done,
       eta: !checking && done >= 3 && left ? Math.ceil(left * elapsed / done) : 0,
-      remaining: left - Number(Boolean(active)) + review.filter(item => item.include).length,
-      attention, attentionTotal, treeShown: Boolean(entries.length), priority: priorityRows(), priorityTools: Boolean(getBank()?.handle),
+      remaining: left - Number(Boolean(active)) + review.filter(item => item.include).length + (streaming ? readings.left() : 0),
+      // The import folder tree lists documents only.
+      attention, attentionTotal, treeShown: Boolean(entries.length) && !isReading(active?.document.path ?? ""),
+      priority: priorityRows(), priorityTools: Boolean(getBank()?.handle),
       warning: reopenRequired ? "Reopen the library to continue importing." : warning,
     });
     publishAttention();
@@ -1155,7 +1175,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     reportActivity();
   }
 
-  const savedCounts = { papers: 0, schemes: 0, updates: 0 };
+  const savedCounts = { papers: 0, schemes: 0, updates: 0, readings: 0 };
   const recentSaves = [];
   let lastSave;
   function recordSave(kind) {
@@ -1164,9 +1184,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     recentSaves.push(lastSave);
   }
   function finishJob(job) {
-    if (globalThis.PEEP_WORKER && ["saved", "partial"].includes(job.state))
-      recordSave(supportedScheme(job.document) ? "schemes" : "papers");
     const path = job.document.path;
+    if (globalThis.PEEP_WORKER && ["saved", "partial"].includes(job.state))
+      recordSave(isReading(path) ? "readings" : supportedScheme(job.document) ? "schemes" : "papers");
     problems.delete(path);
     // A scheme waiting for its paper is not a problem; it is tried again later.
     if (["failed", "held", "unknown"].includes(job.state) && !job.waiting) { problems.set(path, job); return; }
@@ -1565,7 +1585,101 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     upcoming = [];
   }
 
+  // Syllabus readings after a look at the folder: refusals that stand are
+  // problems like a paper's, and a notice that waits for its syllabus is told once.
+  const readingsTold = new Set();
+  function showReadings() {
+    for (const path of [...problems.keys()].filter(isReading)) problems.delete(path);
+    for (const reading of readings.refused()) problems.set(reading.path, { document: reading, state: "failed", message: reading.record.failure });
+    for (const reading of readings.waiting()) {
+      if (readingsTold.has(reading.path)) continue;
+      readingsTold.add(reading.path);
+      finishJob({ document: reading, state: "held", waiting: true, message: "Waiting for the syllabus it updates to be saved." });
+    }
+    renderReview();
+  }
+
+  // Save the next syllabus reading as a job of its own. False when there is none
+  // or it was left for a later look (syllabus-intake.js).
+  async function saveReading() {
+    const reading = interrupted ? undefined : readings.take();
+    if (!reading) return false;
+    const job = active = { document: reading, state: "active", slot: {},
+      message: maintenanceActive() ? "Waiting for the current library update" : "Preparing document" };
+    batchSize = streaming ? batchSize + 1 : done + 1 + readings.left();
+    setWorking("import");
+    const waiting = performance.now();
+    try {
+      await navigator.locks.request("peep-whiskers:" + getBank().id, async () => {
+        if (interrupted) return;
+        job.began = true;
+        job.message = "Checking and saving a syllabus reading";
+        renderActivity();
+        beginJob("import reading", reading.file.name, { lock: performance.now() - waiting });
+        try {
+          const saved = await readings.save(reading);
+          if (saved) Object.assign(job, { state: "saved", message: saved });
+        } finally { endJob(job.state === "saved" ? "saved" : "not saved"); }
+      });
+    } catch (error) {
+      job.message = error.message;
+      if (error.name === "PublicationUnknown") {
+        job.state = "unknown";
+        stopForReopen(job);
+      } else {
+        job.state = "failed";
+        readings.refuse(reading, error.message);
+      }
+    }
+    active = undefined;
+    if (job.state === "active") { batchSize--; return false; }
+    done++;
+    finished++;
+    if (job.state !== "saved") failed++;
+    reading.record.state = job.state;
+    await checkpoint([reading]);
+    finishJob(job);
+    renderActivity();
+    return true;
+  }
+
+  // Between two groups of files of a long import: one reading a minute at most.
+  // The import lists the folder once, so it is looked at again for new readings.
+  let readingAt = -Infinity, lookedAt = -Infinity;
+  async function readingTurn() {
+    if (performance.now() - lookedAt > 600000) { lookedAt = performance.now(); void readings.look(); }
+    if (performance.now() - readingAt < 60000) return;
+    if (await saveReading()) void readingSaved();
+    readingAt = performance.now();
+  }
+
+  // With the folder's papers done: its readings, one after another until the
+  // folder is due to be checked again. True when that ended them.
+  async function saveReadings() {
+    const free = () => !hostedViewer && !working && !checking && !interrupted && !paused && !reopenRequired;
+    if (!free() || !readings.any()) return false;
+    await readings.look();
+    if (!free() || !readings.left()) return false;
+    const until = performance.now() + checkInterval();
+    resetBatch();
+    $("save-status").textContent = "Import in progress";
+    // One left for later is followed by the next. Three in a row: the library is in use.
+    let tries = 3;
+    while (tries && readings.left() && performance.now() < until) tries = await saveReading() ? 3 : tries - 1;
+    if (done > failed) void readingSaved();
+    $("save-status").textContent = interrupted && !reopenRequired ? "Import paused"
+      : failed || reopenRequired ? "Import needs attention" : "Import complete";
+    setWorking(undefined);
+    return Boolean(tries && readings.left());
+  }
+
+  // One check of the import folder: its documents, then its syllabus readings.
   async function scanImport(background = false) {
+    await scanDocuments(background);
+    return saveReadings();
+  }
+
+  async function scanDocuments(background) {
     if (!background) openImport();
     if (hostedViewer) { await remote("watch"); await remote("scan"); return; }
     if (reopenRequired) { reportCheck("Reopen the library before continuing."); return; }
@@ -1834,7 +1948,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     },
     reset() {
       clearInterval(poll); generation++; revision = undefined; lastRefresh = -Infinity;
-      savedCounts.papers = savedCounts.schemes = savedCounts.updates = recentSaves.length = 0;
+      savedCounts.papers = savedCounts.schemes = savedCounts.updates = savedCounts.readings = recentSaves.length = 0;
       lastSave = undefined;
       reopenRequired = false;
       reopenReason = undefined;
@@ -1850,6 +1964,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       entries = [];
       review = [];
       problems.clear();
+      readings.reset();
+      readingsTold.clear();
+      readingAt = lookedAt = -Infinity;
       scanned = skipping = false;
       resetBatch();
       inventory?.close();

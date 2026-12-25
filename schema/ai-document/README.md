@@ -167,6 +167,12 @@ scratch in-memory banks only, not yet in a browser or on a real library.
   It shows identity, coverage, warnings and the node tree that will be saved.
   **Accept and save** is the review: the batch is stored `approved` with
   `reviewed_by = 'library user'`, and only then projected. Nothing is uploaded.
+- **From the folder (2026-12-25):** a reading named `….peep-reading.json` anywhere
+  under a library's `import/`, with its PDFs anywhere under it too, is saved by the
+  import that runs there (`webui/syllabus-intake.js`): the same checks, the suggested
+  edition when it lacks nothing, and
+  `reviewed_by = 'imported from the folder, not checked by a person in the dialog'`.
+  Update notices come after the others and wait for the edition they are about.
 - **Write:** library worker operation `importSyllabus` → `projectSyllabus`, in
   one transaction with foreign keys on. It stores the whole response
   (`document_import_batch`), the source binding (`document_import_source`), a
