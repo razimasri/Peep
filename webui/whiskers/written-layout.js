@@ -340,7 +340,7 @@ export function bodyLine(line) {
     box[2] > 44 &&
     box[0] < 553 &&
     !fullExaminer(text) &&
-    !/^(?:BLANK PAGE$|©|UCLES|Permission to reproduce|\[Turn over|Please turn over for Question \d+\.?$|Question \d+ starts on page \d+\.?$|\[?Questions? \d[\d\s(),a-z]{0,30} (?:is|are) printed on the next page\.?\]?$|END OF QUESTION \d+$|\d{4}\/\d{2}\/[A-Z]\/|[#*]\s*\d{4,})/i.test(
+    !/^(?:BLANK PAGE$|©|UCLES|Permission to reproduce|\[Turn over|(?:Please )?turn over for Question \d+\.?$|Question \d+ starts on page \d+\.?$|\[?Questions? \d[\d\s(),a-z]{0,30} (?:is|are) printed on the next page\.?\]?$|END OF QUESTION \d+$|\d{4}\/\d{2}\/[A-Z]\/|[#*]\s*\d{4,})/i.test(
       text,
     )
   );
@@ -358,6 +358,7 @@ const inset = (line, width = null) => (width ? width - line.bbox[2] : line.bbox[
 // A raised character makes its line's box start higher. A question or part
 // marker still comes before the text after it on the same baseline.
 const isMarker = (line, width = null) => {
+  if (line.choice) return true;
   const text = width ? normalize(line).replace(mirroredLabel, "$1($2)") : normalize(line);
   return inset(line, width) < 105 &&
     (partPattern.test(text) || (inset(line, width) <= 53 && questionPattern.test(text)));
@@ -655,6 +656,9 @@ export class WrittenLayout {
     this.heldMark = null;
     // The first question after the last total or section heading.
     this.groupStart = 1;
+    // Parts opened by a printed "Either" or "Or" (choice-layout.js), each an
+    // answer of its own: "Either 1(a)", "Or 1(b)".
+    this.alternatives = new Map();
   }
   addText(number, key, line, text, characters, rawText) {
     for (const [block, value] of lineBlocks(
@@ -946,6 +950,27 @@ export class WrittenLayout {
         pending.length = 0;
         continue;
       }
+      // The set text over "Either" (choice-layout.js) heads the questions after it.
+      if (line.textGroup) {
+        if (this.heading?.group === line.textGroup) this.heading.box = union([this.heading.box, box]);
+        else {
+          if (this.question !== null) boundaries.push([top, null]);
+          this.openGroup(line.textGroup, number, box);
+        }
+        continue;
+      }
+      if (line.choice) {
+        if (line.choice.drop) continue;
+        const { word, number: numbered, part, label } = line.choice;
+        // The words are read as the choice they offer, not as content.
+        if (this.section?.group) this.section.instruction.push(word + " " + label);
+        text = text.replace(/^\s*(?:Either|Or)\s+/, "");
+        if (numbered === this.question) text = text.replace(/^\s*[1-9]\d?\s*(?=\()/, "");
+        if (part) {
+          if (!this.alternatives.has(numbered)) this.alternatives.set(numbered, new Set());
+          this.alternatives.get(numbered).add(part);
+        }
+      }
       const group = groupHeads.get(key), headless = group?.first === this.lastQuestion + 1 && this.headless.has(group.first);
       if (group && !headless && (group.first === this.lastQuestion + 1 || this.heading?.group === group)) {
         if (this.heading?.group === group) this.heading.box = union([this.heading.box, box]);
@@ -968,7 +993,7 @@ export class WrittenLayout {
         if (!text) continue;
       }
       const root =
-        (48 <= left && left <= 53) || connector
+        (48 <= left && left <= 53) || connector || line.choice
           ? line.bare || wrappedRange.test(text.trim()) ? null : text.match(questionPattern) ?? text.trim().match(labelledQuestionPattern)
           : null;
       const characters = source.raw?.[key];

@@ -1,4 +1,4 @@
-import { gridRuleTest, registrationMarks, union } from "./geometry.js";
+import { gridRuleTest, registrationMarks, union, within } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock, chartRows, onRows } from "./chart-axes.js";
 import { chartSeries } from "./chart-series.js";
@@ -38,6 +38,17 @@ import { joinNumbers, questionMarkers, runningMarkers } from "./mcq-boundaries.j
 import * as ibMcq from "./boards/ib/mcq.js";
 import * as ibWritten from "./boards/ib/written.js";
 
+// What is laid over text withheld from a page. A page that draws nothing but
+// white fills prints none of them; the box behind a notice ("Awaiting copyright
+// clearance.") is no figure, and the text it hides is not printed.
+const withheld = /^(?:Awaiting copyright clearance|Content removed (?:due to copyright restrictions|for copyright reasons))\.?$/i;
+function textCovers({ paths, images, pageText }) {
+  const shown = paths.filter((path) => path.paint !== "endPath" && path.visibleBox);
+  if (!images.length && shown.every((path) => path.paint === "fill" && path.fill === "#ffffff")) return { covers: shown, hidden: new Set() };
+  const lines = Object.entries(pageText.lines), notices = lines.filter(([, line]) => withheld.test(line.text.trim()));
+  const covers = shown.filter((path) => path.paint === "fill" && notices.some(([, line]) => within(path.visibleBox, line.bbox)));
+  return { covers, hidden: new Set(lines.filter((entry) => !notices.includes(entry) && covers.some((path) => within(path.visibleBox, entry[1].bbox))).map(([key]) => key)) };
+}
 // A manuscript answer grid (genkō yōshi, 8281 essays) prints only character
 // counts ("5", "10", "(600)") and a box for the chosen question's number.
 const gridCount = /^\(?\d{1,4}\)?$/;
@@ -68,6 +79,7 @@ import { mcqExpressions } from "./mcq-math.js";
 import { sectionPreamble } from "./mcq-sections.js";
 import { greekLatex } from "./greek.js";
 import { coverMarks } from "./cover-marks.js";
+import { choiceLines, contentsPage } from "./choice-layout.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
@@ -188,6 +200,8 @@ export async function reconstructDocument(
     };
   }
   let versionPages = 0, repeated = false;
+  // Whether a Cambridge paper prints "Either" and "Or" beside its numbers.
+  const choices = { active: false };
   // Shared material still running when a page ends.
   let openStem = null;
   for (let number = 1; number <= document.pageCount; number++) {
@@ -212,7 +226,7 @@ export async function reconstructDocument(
       glyphs.unresolved.push(...(page.evidence.glyphs?.unresolved ?? []));
       // Written papers: the cover (Cambridge page 1; IB licence and cover pages).
       if (route.path === "cambridge/written" && number === 1) continue;
-      if (route.path === "cambridge/written" && answerGrid(data)) continue;
+      if (route.path === "cambridge/written" && (answerGrid(data) || contentsPage(data.lines, data.width))) continue;
       // A booklet in two scripts (IB Chinese B) repeats the paper after its
       // second version title page; only the first version is read.
       if (writtenBoard?.versionPage?.(data.lines) && versionPages++) repeated = true;
@@ -259,12 +273,13 @@ export async function reconstructDocument(
           // Bars some editors paint as one-pixel image masks.
           .concat(imageRules(page.evidence.images).map((rule) => rule.ink)
             .filter((box) => box[2] - box[0] <= 80 && !gridRule(box)));
-        const tables = page.tables().tables;
+        const { covers, hidden } = writtenBoard ? { covers: [], hidden: new Set() } : textCovers(page.evidence);
+        const tables = covers.length ? page.tables().tables.filter((table) => !covers.some((path) => within(path.visibleBox, table.bbox, 2))) : page.tables().tables;
         const shift = writtenBoard ? writtenBoard.pageShift(data.width) : 0;
         if (writtenBoard) { written.indent = writtenBoard.textEdge - 49.6 + shift; written.shift = shift; }
         for (const [question, marks] of writtenBoard?.questionMaximum(data.lines, shift) ?? []) maxima.set(question, marks);
         const { boundaries, lines, displayPaints } = written.page(number, {
-          ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines, shift, data.width, languagePaper, genres, rightward, numbered) : data.lines,
+          ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines, shift, data.width, languagePaper, genres, rightward, numbered) : choiceLines(hidden.size ? Object.fromEntries(Object.entries(data.lines).filter(([key]) => !hidden.has(key))) : data.lines, data.width, choices),
           bars, paths: page.evidence.paths, images: page.evidence.images, tables,
         });
         // The cover's instructions are not a question's sources.
@@ -281,6 +296,7 @@ export async function reconstructDocument(
           data.raw,
         );
         for (const paint of displayPaints) excluded.add(paint);
+        for (const { seqno } of covers) excluded.add(seqno);
         if (languagePaper)
           for (const path of paths) if (writtenBoard.tracedText(path, data.lines)) excluded.add(path.seqno);
         for (const id of stackedNumericFractions(
@@ -798,7 +814,11 @@ export async function reconstructDocument(
   // ("Answer three questions in total", 75).
   const each = route.path === "cambridge/written" ? coverMarks(cover).each : null;
   if (each && parts.every((part) => part.marks == null))
-    for (const root of parts.filter((part) => !part.path)) root.marks = each;
+    for (const root of parts.filter((part) => !part.path)) {
+      // "Either 1(a)", "Or 1(b)": each alternative is an answer with that mark.
+      const alternatives = parts.filter((part) => part.question === root.question && written.alternatives.get(root.question)?.has(part.path));
+      for (const part of alternatives.length ? alternatives : [root]) part.marks = each;
+    }
   const actualParts = [...written.parts.values()];
   for (let index = 0; index < parts.length; index++) {
     const part = parts[index];
@@ -808,7 +828,8 @@ export async function reconstructDocument(
         other.question === part.question &&
         (!part.path || other.path.startsWith(part.path + "/")),
     );
-    part.response_kind = responseKind(actualParts[index], descendants);
+    // An essay on a printed passage is written, whatever words the passage uses.
+    part.response_kind = choices.active ? (descendants ? null : "written") : responseKind(actualParts[index], descendants);
   }
   return {
     status: "partial",

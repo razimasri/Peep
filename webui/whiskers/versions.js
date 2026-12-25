@@ -775,7 +775,14 @@ export const components = Object.freeze({
   // little smaller makes no cell of mixed sizes, a sign alone in its line
   // reads as the page reads it (× for "#"), and a fraction of Greek letters
   // or roots alone in a cell is built as one of Latin letters is.
-  written_layout: { version: 89, dependencies: ["page_text", "classification"] },
+  // written_layout 90: Cambridge essay papers that print "Either" and "Or"
+  // beside the number (Literature in English; choice-layout.js): "Either 1",
+  // "Or 1(b)", or the number on the row below; the centred set text over
+  // "Either" heads the questions after it, and the section keeps the printed
+  // choice ("Either 1(a) Or 1(b)"). Each alternative takes the cover's mark
+  // ("Each question is worth 25 marks" too). A "CONTENTS" page is skipped, and
+  // a box over withheld text is no figure and the text under it is not read.
+  written_layout: { version: 90, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

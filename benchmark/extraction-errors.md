@@ -10757,3 +10757,25 @@ Only explicit human review approves a snapshot.
     alternative under EITHER, and p2 a fraction with case fractions in its
     numerator ("4 sin(n −¹) sin 1"); 0580 s19 Paper 33 p1, two list values on
     one line; 9709 m22 Paper 12 p6, "for x ∈ ℝ" before its function.
+
+### Literature papers with "Either" and "Or" beside the number (written_layout 90)
+
+- **Status:** fixed, awaiting review (branch `attention-written`).
+- **Component:** written_layout (choice-layout.js, written-layout.js,
+  cover-marks.js, kernel.js).
+- **Examples:** 0475 s24 Paper 11 p4 "Either 1"; 0475 s24 Paper 21 p2 "Either
+  1(a)", p3 "Or 1(b)"; 0475 m24 Paper 22 "Either 1 (a) Read this…"; 0475 2028
+  specimen Paper 1 p10 (the number under the word), p7 (a box over withheld
+  lines); 0427, 0992. 62 papers failed with "No written questions found."
+- **Cause:** the number stands at 95 pt, not in the question margin, and only
+  capital EITHER and OR led to it.
+- **Rule:** a bold "Either" or "Or" in the margin with a number on its row or
+  the next opens that question, or part (b) of the open one. Once a paper
+  prints them, no other number at the margin opens a question. The last
+  centred row over "Either" that is no sentence and no section name is the set
+  text, a section of its questions with the printed choice in its text.
+- **Now:** "Section A: POETRY – SONGS OF OURSELVES VOLUME 1: from Part 4",
+  "Either 1 Or 2", questions 1 to 22 at [25]; drama 1(a) and 1(b) at [25] each.
+- **Open:** the line numbers of a passage (5, 10, …) stay blocks of their own
+  between its lines. The marks are the cover's equal share, not printed beside
+  the questions.

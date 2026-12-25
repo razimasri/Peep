@@ -11,8 +11,8 @@ export function coverMarks(cover) {
   // "Your essay will be marked out of 40 with 16 marks for Content and …": one essay, the paper's total.
   const essay = text.match(/\bessay will be marked out of\s+(\d+)/i);
   // "Each question is marked out of 25", "Every essay is marked out of 25",
-  // "All questions in this paper carry 20 marks".
-  const per = text.match(/\b(?:Each|Every|All) (?:questions?|essays?) (?:in this paper )?(?:(?:is|are) marked out of|carr(?:y|ies)) (\d+)\b/i);
+  // "All questions in this paper carry 20 marks", "Each question is worth 25 marks".
+  const per = text.match(/\b(?:Each|Every|All) (?:questions?|essays?) (?:in this paper )?(?:(?:is|are) (?:marked out of|worth)|carr(?:y|ies)) (\d+)\b/i);
   const total = printed ? Number(printed[1]) : essay ? Number(essay[1]) : per && answered ? Number(per[1]) * answered : null;
   // "Answer three questions in total" (75): each question an equal share.
   const share = printed && answered && Number(printed[1]) % answered === 0 ? Number(printed[1]) / answered : null;
