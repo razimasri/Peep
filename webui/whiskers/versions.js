@@ -1426,7 +1426,11 @@ export const components = Object.freeze({
   // ib_maths_markscheme_layout 7: also Mathematics HL and SL, Mathematical studies and
   // Further mathematics (to 2021); "2. Part A" and "Part B" (to 2013) hold their
   // labels, "2 Part A(a)"; Mathematical studies' "QUESTION 1", "(C2)" and row-end marks.
-  ib_maths_markscheme_layout: { version: 7, dependencies: ["page_text"] },
+  // ib_maths_markscheme_layout 8: marking points as the ruled-table schemes have them
+  // (`points[]` with `answer_runs`, `guidance_runs`, `allocation_text`; `alternatives`;
+  // `unassigned` lines), read by the scheme notation reader over each point's spans.
+  // Labels, marks and plain texts are as before.
+  ib_maths_markscheme_layout: { version: 8, dependencies: ["page_text", "scheme_notation"] },
   // Other IB markschemes (Computer science, ESS, Individuals and societies, the
   // language subjects): the same reader, marks printed per part or in a column.
   // ib_text_markscheme_layout 8 (M10–N15): "[6 marks]", "[3×2 marks]"; one mark

@@ -11512,3 +11512,54 @@ crops rendered (9709 s11 Paper 71 Q1, 9701 w18 Paper 33 Q2(c)), the rest not.
   Blank thin-space glyphs still give U+FFFD in eight of the 90 papers.
 - **Not run:** the 400 development papers; mark schemes; a browser. Most
   changed lines were compared with the old text, not rendered.
+### IB mathematics markschemes had no marking points and no typeset maths (ib_maths_markscheme_layout 8)
+
+- **Seen:** every part of an IB mathematics markscheme was one plain
+  `answer_text` with its formulas in pieces: "A = ×5×12×sin100 (M1) / 2"
+  (Mathematics HL Paper 2 M15 TZ2 1(a), PDF p7), brackets as loose Symbol
+  pieces, codes and notes run into the working.
+- **Cause:** the running-text reader (`boards/ib/maths-markscheme.js`) only
+  told labels and totals; nothing cut the working at its mark codes or gave
+  it to the notation reader.
+- **Fix:** each entry now has `points[]` as the ruled-table schemes do: the
+  print from one right-edge code to the next, the code as `allocation_text`,
+  "Note:" rows (inside their drawn box, or at line spacing) as the `guidance`
+  of the point above, "METHOD 1 / EITHER / OR / THEN" as `alternatives`, and
+  runs from `schemeCellRuns` over the point's own spans (no second maths
+  reader). Rows printed over a label's row (a numerator, a power, the top of
+  a bracket), which the plain text leaves under the part before or drops
+  after a question total, go to the part they are printed in. A row under a
+  coded row stays with it when it is the foot of its formula: close under it,
+  under a drawn fraction bar, or inside a tall bracket still open. A reading
+  that set an arrow as a script (a vector's arrow over two letters, "x → 0"
+  under "lim") or kept a private-use code is refused: the point keeps its
+  plain text as one run. Labels, `maximum_marks`, `answer_text` and `rules`
+  are untouched; lines in no point, heading, label or total are listed in
+  `unassigned`.
+- **Now:** 1(a) above reads "$A=\frac{1}{2}\times 5\times 12\times \sin
+  100^{\circ}$" (M1); 2(a) "$\begin{pmatrix}11 \\ 4\end{pmatrix}=\frac{11\times
+  10\times 9\times 8}{4\times 3\times 2\times 1}=330$" (M1)A1.
+- **Also refused or said:** a point where the notation reader names unread
+  drawn signs (May 2010 schemes draw every "=", "+" and "−" as a picture)
+  stays plain with that note; so does one whose reading put an integral's
+  upper limit before its sign, a script after a script, or sentence words in
+  a script. A row left plain although it holds small print ends its runs with
+  "[not read here: raised or lowered print]". "e.g." and "eg" before a
+  formula are text, an italic word of five letters or more inside one is
+  `\text{…}`. An example under a coded row ("evidence of choosing sine rule
+  (M1)", then "e.g. …": Mathematics SL) stays with that point.
+- **Checked:** 80 schemes, 2010–2025 (2,630 entries): labels, maxima, plain
+  texts and rules identical to the reading before; 2,609 entries have points,
+  7,645 points, 4,141 of them with typeset maths (6,742 formulas), 506 with a
+  "not read here" note (323 of them in the five schemes of 2010). One page
+  each of thirteen schemes (2010–2025) was compared with its print. 20
+  Cambridge schemes read the same as before.
+- **Open:** vectors with an arrow over two letters, limits ("lim" over
+  "x → 0"), angles with a hat (BÂC), binomial coefficients beside powers
+  (Mathematics SL Paper 2 N11 5(b)) and a subscript set on its own row
+  ("V max", Applications and interpretation HL Paper 2 M21 TZ2 3(f)) stay
+  plain. A code printed without a gap after its text is not told ("… has an
+  inverse in S A1", Further mathematics HL Paper 2 N20 2(b)(i)). Words set in
+  inline formula objects can come out of order in a plain row (Mathematics HL
+  Paper 1 M17 TZ1 8, last R1). A figure in a point is not flagged. The plain
+  `answer_text` keeps its old faults.
