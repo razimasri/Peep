@@ -11273,5 +11273,12 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
   the next page." gone from 9701 w21 P51 and 9702 s10 P51, where a figure's
   crop changed with it, not looked at). The three French IB papers fail as
   before.
-- **Not run:** dev 400, older papers; no page was rendered for these runs
+- **90 older papers** (2004–2018) against the starting engine: 24 changed,
+  each a correction: EITHER and OR with their own parts (0606 s12 P21, w08 P1,
+  w09 P2, w10 P21, 9231 s04 P1, s14 P11, w16 P21, w18 P23 and seven more),
+  the copyright notices of 2004–2005 gone from the last question, "For
+  Examiner′s Use" gone from 0580 w13 P43, v = (e^{t²/8} − 4)³ whole in 0606
+  w16 P11. In 9701 w04 P3 the notice on the blank last page is still a table,
+  now with "BLANK PAGE" in it. Two papers fail as before.
+- **Not run:** dev 400; no page was rendered for these runs
   (lines read against the earlier reading only).
