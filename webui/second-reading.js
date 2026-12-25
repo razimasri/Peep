@@ -7,7 +7,7 @@
 // A wrong formula that looks right is worse than visible pieces, so a reading
 // is laid over only when every piece is found exactly where the flag says and
 // the letters, digits and signs of the pieces are the reading's (sameSymbols).
-// Whether it typesets is the host's to say. No DOM.
+// Whether it typesets, and what a person chose, is the host's to say. No DOM.
 import { tokens } from "./whiskers/latex-compare.js";
 
 /** What the second reading of a run found for one question's revision, without the slight differences. */
@@ -37,11 +37,14 @@ const NAMED = /^\\(?:alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|la
 const SIGN = /^(?:[-+=<>]|\\(?:leq|geq|neq|approx|equiv|pm|mp|div|cap|cup|in|rightarrow))$/;
 function tally(latex) {
   const letters = new Map(), signs = new Map();
-  for (const token of tokens(latex)) {
+  let open = 0;
+  // A matrix's own name is no letter of it.
+  for (const token of tokens(latex).join(" ").replace(/\\(?:begin|end) (?:\{ )?m a t r i x(?: \})?/g, "").split(" ")) {
     const kind = /^[\p{L}\p{N}]$/u.test(token) || NAMED.test(token) ? letters : SIGN.test(token) ? signs : null;
     kind?.set(token, (kind.get(token) ?? 0) + 1);
+    open += "([".includes(token[0] ?? " ") ? 1 : ")]".includes(token[0] ?? " ") ? -1 : 0;
   }
-  return { letters, signs };
+  return { letters, signs, open };
 }
 /**
  * Whether a reading holds the same letters and digits as the pieces, and every
@@ -51,7 +54,9 @@ function tally(latex) {
 export function sameSymbols(pieces, reading) {
   const ours = tally(pieces), theirs = tally(reading);
   const same = (a, b) => a.size === b.size && [...a].every(([token, count]) => b.get(token) === count);
-  return ours.letters.size > 0 && same(ours.letters, theirs.letters) && same(ours.signs, theirs.signs);
+  // A bracket the pieces lack the other half of was left in the text beside them.
+  const paired = ({ open }) => open === 0;
+  return ours.letters.size > 0 && (paired(ours) || !paired(theirs)) && same(ours.letters, theirs.letters) && same(ours.signs, theirs.signs);
 }
 
 const characters = (text) => Array.from(text ?? "");
@@ -111,9 +116,9 @@ const STOP = /[.,;:]$/;
 const source = (runs) => runs.map(({ latex, text }) => latex != null ? ` ${latex} `
   : text.normalize("NFKC").replace(/∛/g, "3√").replace(/∜/g, "4√").replace(/[{}$%]/g, "\\$&")).join("");
 
-// Where one reading goes, or null when it cannot: { flag, pieces, bars, home, latex, stop }.
+// Where one reading goes, or null when it cannot: { flag, pieces, bars, figure, home, latex, stop }.
 function plan(flag, blocks, held) {
-  if (flag.kind !== "lead" || flag.choice === "pieces" || !flag.pieces?.length) return null;
+  if (flag.kind !== "lead" || !flag.pieces?.length) return null;
   // Everything else inside the formula. A bar Peep took for a picture goes with
   // the pieces; anything more would be left beside the reading, so it stays off.
   const own = new Set(flag.pieces.map(({ block }) => block)), bars = [];
@@ -123,12 +128,16 @@ function plan(flag, blocks, held) {
     if (!block.asset || region.box[3] - region.box[1] > BAR || !/\\(?:c?frac|over|sqrt|root|surd|overline|bar)(?![a-zA-Z])/.test(flag.vision)) return null;
     bars.push(block);
   }
-  const labelled = (id) => [...blocks.values()].some(({ block }) => !bars.includes(block) && block.components?.some((component) => component.block_id === id));
+  // The figure a block labels. Labels of one figure are laid over in it, unless
+  // a native reading of the figure (a chart, a circuit) uses them.
+  const owners = (id) => [...blocks.values()].map(({ block }) => block).filter((block) => !bars.includes(block) && block.components?.some((component) => component.block_id === id));
+  const [figure, other] = new Set(flag.pieces.flatMap(({ block }) => owners(block)));
+  if (figure && (other || flag.pieces.some(({ block }) => !owners(block).length) || figure.native?.some(({ format }) => format !== "labelled_figure"))) return null;
   const pieces = [];
   for (const { block: id, start, end } of flag.pieces) {
     const found = blocks.get(id), text = found && characters(words(found.block));
-    // Only text of the question itself: not a figure's label, nor what a person has corrected or noted.
-    if (!found || !["text", "equation"].includes(found.block.kind) || found.block.asset || labelled(id) || held.has(id) ||
+    // Not what a person has corrected or noted.
+    if (!found || !["text", "equation"].includes(found.block.kind) || found.block.asset || held.has(id) ||
         found.block.changed_by_human || found.block.excluded_by_human || !(start >= 0 && start < end && end <= text.length)) return null;
     const runs = cut(found.block, start, end);
     if (!runs || !cut(found.block, 0, start) || !cut(found.block, end, text.length)) return null;
@@ -141,18 +150,20 @@ function plan(flag, blocks, held) {
   if (!sameSymbols(pieces.map(({ runs }) => source(runs)).join(" "), latex)) return null;
   // The formula stands where its longest piece does, in a sentence when one of them is in a sentence.
   const partial = pieces.filter(({ whole }) => !whole);
+  if (figure && partial.length) return null;
   const home = (partial.length ? partial : pieces).reduce((most, piece) => piece.text.length > most.text.length ? piece : most);
   // The sentence's stop is Peep's, wherever its piece stood, and is not part of the formula.
   const stops = pieces.flatMap(({ text }) => STOP.exec(text) ?? []), last = STOP.exec(latex.replace(/(?:\\[,;:! ]|\s)+$/, ""))?.[0];
   if (last) latex = latex.replace(/(?:\\[,;:! ]|\s)*[.,;:](?:\\[,;:! ]|\s)*$/, "");
   const stop = stops.includes(last) ? last : stops.findLast((sign) => !latex.includes(sign)) ?? "";
-  return { flag, pieces, bars, home, latex, stop };
+  return { flag, pieces, bars, figure, home, latex, stop };
 }
 
 /**
  * The parts of a question with its second readings laid over.
  * @param parts as readQuestion gives them; not changed
- * @param flags mathsFlags' for the revision shown
+ * @param flags mathsFlags' for the revision shown; the caller leaves out those a person
+ *   chose the pieces for, and any whose reading does not typeset
  * @param held ids of blocks to leave as they are
  * @returns { parts, laid }: laid holds the flags whose reading is shown. A
  *   block with a reading has it as a run { latex, second: true } and names the
@@ -198,18 +209,28 @@ export function laySecondReadings(parts, flags, held = new Set()) {
       next.printed += kept;
       at = end;
       if (found?.home.block !== block || found.home.start !== start) continue;
+      // A displayed formula has its stop inside it, or the stop would stand on a line of its own.
+      const display = found.home.whole && !found.figure, latex = display && found.stop ? `${found.latex} ${found.stop}` : found.latex;
       const printed = found.pieces.map(({ text }) => text).join(" "), length = characters(next.printed).length;
-      next.math_spans.push([length, length + characters(printed).length, found.latex, "second_reading"]);
-      next.runs.push({ latex: found.latex, second: true });
+      next.math_spans.push([length, length + characters(printed).length, latex, "second_reading"]);
+      next.runs.push({ latex, second: true });
       next.printed += printed;
-      if (found.stop) next.runs.push({ text: found.stop }), next.printed += found.stop;
+      if (found.stop && !display) next.runs.push({ text: found.stop }), next.printed += found.stop;
       next.covers = [...(next.covers ?? []), ...found.pieces.map(({ block }) => block.id)];
       if (found.home.whole) {
         // A formula of its own takes the place of all its pieces.
         const regions = found.pieces.flatMap(({ block }) => block.regions ?? []), [first] = block.regions ?? [];
-        next.kind = "equation";
-        if (first) next.regions = [{ ...first, box: union(regions.filter(({ page }) => page === first.page).map(({ box }) => box)) }];
+        const box = first && union(regions.filter(({ page }) => page === first.page).map(({ box }) => box));
+        if (first) next.regions = [{ ...first, box }];
         next.source_spans = found.pieces.flatMap(({ block }) => block.source_spans ?? []);
+        if (display) next.kind = "equation";
+        else {
+          // One label of the figure, over the room its pieces had.
+          const figure = changes.get(found.figure) ?? found.figure, gone = new Set(found.pieces.map(({ block }) => block.id).filter((id) => id !== block.id));
+          next.spatial_runs = next.runs;
+          changes.set(found.figure, { ...figure, components: figure.components.filter(({ block_id }) => !gone.has(block_id))
+            .map((component) => component.block_id === block.id ? { ...component, region: { ...component.region, box } } : component) });
+        }
       }
     }
     changes.set(block, next.printed.trim() ? next : null);

@@ -60,6 +60,11 @@ export function chooseReading(db, { question, revision, flag, choice }) {
   db.run("UPDATE extraction_run SET diagnostics_json=? WHERE id=?", [JSON.stringify(diagnostics), run.id]);
 }
 
+// A reading that cannot be read is no longer the same, and never stops the update.
+function readsTheSame(reading, db, before, after) {
+  try { return reading(db, before) === reading(db, after); } catch { return false; }
+}
+
 const blockIds = (parts) => parts.flatMap((part) => [...part.blocks, ...part.choices.flatMap((choice) => choice.blocks)].map(({ id }) => id).concat(blockIds(part.parts)));
 
 /**
@@ -74,7 +79,7 @@ export function carryDecisions(db, proof, reading) {
       WHERE qr.question_id=? AND qr.id<>? AND er.diagnostics_json LIKE '%"pieces":%' ORDER BY qr.id DESC`, [questionId, candidateRevisionId]);
     for (const { id, diagnostics_json } of earlier) {
       const entry = storedOpinion(diagnostics_json)?.questions?.find((entry) => entry.question === questionId && entry.revision === id);
-      if (!entry?.flags.some((flag) => flag.choice || (flag.pieces && checked.has(id))) || reading(db, id) !== reading(db, candidateRevisionId)) continue;
+      if (!entry?.flags.some((flag) => flag.choice || (flag.pieces && checked.has(id))) || !readsTheSame(reading, db, id, candidateRevisionId)) continue;
       const now = blockIds(readQuestion(db, candidateRevisionId).parts), ids = new Map(blockIds(readQuestion(db, id).parts).map((block, at) => [block, now[at]]));
       carried.push({ ...entry, revision: candidateRevisionId, flags: entry.flags.map((flag) => ({ ...flag, block: ids.get(flag.block),
         ...(flag.pieces ? { pieces: flag.pieces.map((piece) => ({ ...piece, block: ids.get(piece.block) })) } : {}) })) });

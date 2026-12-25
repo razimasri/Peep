@@ -1694,10 +1694,10 @@ function openMathsFlags(flags, revision) {
   };
   // Which of the two a formula left in pieces shows in the question.
   const readingChoice = (flag) => {
-    if (flag.kind !== "lead") return null;
+    if (!flag.pieces) return null;
     const { able, laid } = questionDetail?.detail?.second ?? {}, cover = JSON.stringify(flag.pieces);
     const line = element("div", "", "maths-choice"), shown = laid?.has(cover);
-    line.append(element("span", shown ? "The question now shows the second reading." : able?.has(cover) ? "The question shows Peep’s pieces, as you chose."
+    line.append(element("span", shown ? "The question now shows the second reading." : able?.has(cover) ? "The question now shows Peep’s pieces."
       : "The question shows Peep’s pieces: the second reading does not match them closely enough to stand in for them."));
     if (!able?.has(cover) || !bank?.dbHandle) return line;
     const tabs = element("div", "", "tabs");

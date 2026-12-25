@@ -250,8 +250,9 @@ cells are not read: they have no boxes of their own to crop.
 `pieces` lists `{ block, start, end }` in code points of the block's stored
 text (`content_block.plain_text`), in reading order: every stretch that belongs to
 the formula, its stop included, and the whole block where the block says
-nothing else. A block of signs alone that lies in the formula and whose glyphs
-the page calls by other names (∫, ×) counts as one of them.
+nothing else. Signs whose glyphs the page calls by other names (∫, ×, a tall
+bracket) count too: a block of them inside the formula, or the one a line of the
+sentence begins or ends with where the formula has a glyph no block accounts for.
 
 Some things are not put to the reader because it reads them wrongly too often
 to tell anything: money amounts, percentages and nuclides with stacked
@@ -279,8 +280,10 @@ Only flags of kind `lead` are laid over, and only when
 - the reading typesets;
 - its letters and digits are those of the pieces, each as often, and so are its
   plus, minus, equals and other relation signs. What pieces lose (an integral, a
-  sum, a root, a bracket, a bar, ×, ∞) may be extra;
-- no other figure owns a piece, and no person has corrected or noted one.
+  sum, a root, a bracket, a bar, ×, ∞) may be extra, but not one half of a pair
+  of brackets whose other half the pieces have;
+- the pieces are no figure's labels, or all are labels of one figure that no
+  other native reading uses, and no person has corrected or noted one.
 
 Otherwise the pieces and the marker stay as they were. A person can choose
 between the two in the "Maths to check" list: the flag then has `choice`

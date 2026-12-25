@@ -236,12 +236,22 @@ function writtenIn(region, block, spans, found) {
   if (!printed.slice(0, start).join("").trim() && !printed.slice(end).join("").trim()) start = 0, end = printed.length;
   return { block, runs, start, end, printed: printed.slice(start, end).join("").trim() };
 }
-// A block of signs alone (∫, ×) inside the region, none of whose characters
-// could be placed: fonts call such glyphs by other names. It is all the region's.
-function signIn(region, block, found) {
-  const text = (block.printed ?? "").trim();
-  return found.size || !text || /[\p{L}\p{N}]/u.test(text) || text.length > TINY || !written(block) || !holds(region.box, centre(boxOf(block)), 1) ? null
-    : { block, runs: [{ text }], start: 0, end: Array.from(block.printed).length, printed: text };
+// Signs of the region (∫, ×, a tall bracket) that could not be placed: fonts
+// call such glyphs by other names. Either a block of signs alone inside the
+// region, or the sign a line of the sentence begins or ends with, when the
+// region has a character there that no block accounts for (claimed: those some do).
+function signIn(region, block, found, claimed) {
+  if (!written(block)) return null;
+  const printed = Array.from(block.printed ?? ""), text = printed.join("").trim();
+  const sign = (text) => text && text.length <= TINY && !/[\p{L}\p{N}\ufffd]/u.test(text);
+  if (!found.size && sign(text)) return holds(region.box, centre(boxOf(block)), 1) ? { block, runs: [{ text }], start: 0, end: printed.length, printed: text } : null;
+  if (![...region.characters].some((character) => !claimed.has(character) && holds(boxOf(block), centre(character.box), 2))) return null;
+  const [, lead, first] = /^(\s*)(\S*)/u.exec(printed.join("")), [, last, tail] = /(\S*)(\s*)$/u.exec(printed.join(""));
+  for (const [word, start] of [[first, lead.length], [last, printed.length - tail.length - Array.from(last).length]]) {
+    const end = start + Array.from(word).length;
+    if (sign(word) && /[^.,;:]/.test(word) && ![...Array(end - start).keys()].some((k) => found.has(start + k))) return { block, runs: [{ text: word }], start, end, printed: word };
+  }
+  return null;
 }
 function wordAt(atoms, at, printed) {
   let from = at, to = at;
@@ -310,8 +320,10 @@ function planPage(page, seeds, spans, lists, regions) {
     const kinds = new Set(seeds.map(({ kind }) => kind));
     const wrote = (region) => {
       // A formula's pieces may have gone to different parts: it is the part's that has most of it.
-      const pieces = lists.filter((list) => seeds.some((seed) => seed.list === list)).flatMap((list) => list.blocks.filter((block) => boxOf(block) && pageOf(block) === page && overlaps(boxOf(block), region.box))
-        .flatMap((block) => writtenIn(region, block, spans.get(block.id) ?? [], align(block)) ?? signIn(region, block, align(block)) ?? []).map((piece) => ({ ...piece, list })));
+      const near = lists.filter((list) => seeds.some((seed) => seed.list === list)).map((list) => ({ list, blocks: list.blocks.filter((block) => boxOf(block) && pageOf(block) === page && overlaps(boxOf(block), region.box)) }));
+      const claimed = new Set(near.flatMap(({ blocks }) => blocks.flatMap((block) => [...align(block).values()])));
+      const pieces = near.flatMap(({ list, blocks }) => blocks.flatMap((block) => writtenIn(region, block, spans.get(block.id) ?? [], align(block)) ?? signIn(region, block, align(block), claimed) ?? [])
+        .map((piece) => ({ ...piece, list })));
       if (!pieces.length) return null;
       // The sentence's stop or comma after it is not the formula's.
       const ending = pieces.at(-1).runs, last = ending.at(-1);
