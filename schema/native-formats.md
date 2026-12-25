@@ -562,6 +562,12 @@ paints over each other (same box within 0.3 pt, paired one to one) are one
 (`chart_series` 13, `mcq_chart` 21); dots of different fills are different
 series, and a fill or outline with more than one partner stays as printed.
 
+**Turned writing** (`written_typography` 2, `mcq_typography` 2). A label's
+`source_spans` keep `text_matrix` (y up) where the writing is not level. The
+composed SVG and Native turn titles and names by it (`textTurn`,
+webui/spatial.js). Labels saved without it are turned upwards when their box
+is clearly a line on its side, and slanted names by `label_angle`.
+
 **Printed positions** (`chart_series` 15, `mcq_chart` 25). Values are rounded
 to what the axes can be read to, so a curve drawn through them is jagged.
 `layout.series[key].points` keeps where each point is printed, in page points

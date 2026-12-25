@@ -12,7 +12,7 @@
 // the paper measures (printed widths and paints) as custom properties
 // (--printed-width, --printed-fill); colours, opacities, dashes, fonts and
 // fallback widths are the sheet's. Link paper.css wherever this renders.
-import { singleRegion } from "../spatial.js";
+import { singleRegion, textTurn } from "../spatial.js";
 import { mathElement } from "../math.js";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -73,8 +73,8 @@ function renderable(block, object) {
 // letter past an axis end (a single letter is never a title). Returns
 // { [axis key]: { box, lines, size, rotated } } in page points: the labels'
 // union, each printed line's left and right ends (from the spans' lines, or
-// a label's box), the printed text size, and whether the text runs a quarter
-// turn (as the Paper compositor reads it from the spans' text matrices).
+// a label's box), the printed text size, and the quarter turn of the text
+// (-90 reading upwards, 90 downwards, else false).
 // blocks: the question's blocks by id; object: the chart, when the block
 // has several (else its first).
 export function chartTitles(block, blocks, object = chartObject(block)) {
@@ -84,7 +84,7 @@ export function chartTitles(block, blocks, object = chartObject(block)) {
     const box = regions.get(link.block_id), label = blocks?.get?.(link.block_id);
     if (link.role !== "axis_caption" || !finite(box) || box.length !== 4) continue;
     if (/^\p{L}$/u.test(String(label?.printed ?? "").trim())) continue;
-    const place = found[link.element_key] ??= { ids: new Set(), box: [...box], lines: [], sizes: [], rotated: true };
+    const place = found[link.element_key] ??= { ids: new Set(), box: [...box], lines: [], spans: [] };
     if (place.ids.has(link.block_id)) continue;
     place.ids.add(link.block_id);
     place.box = [Math.min(place.box[0], box[0]), Math.min(place.box[1], box[1]), Math.max(place.box[2], box[2]), Math.max(place.box[3], box[3])];
@@ -94,14 +94,14 @@ export function chartTitles(block, blocks, object = chartObject(block)) {
       if (!finite(span.bbox) || span.bbox.length !== 4) continue;
       const row = rows.get(span.line_id) ?? [Infinity, -Infinity];
       rows.set(span.line_id, [Math.min(row[0], span.bbox[0]), Math.max(row[1], span.bbox[2])]);
-      if (span.size > 0) place.sizes.push(span.size);
     }
     place.lines.push(...(rows.size ? rows.values() : [[box[0], box[2]]]));
-    place.rotated &&= spans.length > 0 && spans.every(({ text_matrix: m }) => Array.isArray(m) && m.length === 4 && m.every(Number.isFinite) &&
-      Math.abs(m[0]) < Math.abs(m[1]) * 0.05 && Math.abs(m[3]) < Math.abs(m[2]) * 0.05 && m[1] !== 0 && m[2] !== 0);
+    place.spans.push(...spans);
   }
-  return Object.fromEntries(Object.entries(found).map(([key, { box, lines, sizes, rotated }]) =>
-    [key, { box, lines, size: sizes.length ? Math.max(...sizes) : null, rotated }]));
+  return Object.fromEntries(Object.entries(found).map(([key, { box, lines, spans }]) => {
+    const sizes = spans.map(span => span.size).filter(size => size > 0), turn = textTurn(spans);
+    return [key, { box, lines, size: sizes.length ? Math.max(...sizes) : null, rotated: Math.abs(Math.abs(turn) - 90) < 3 && Math.sign(turn) * 90 }];
+  }));
 }
 
 // Whether the chart is fully read, so Native draws it without a warning
@@ -553,11 +553,26 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // recorded place it runs up the left side.
   const yPlace = titles?.[yAxis.key];
   let yTitle = null;
+  // About how long a title is drawn on one line; one longer than its axis
+  // widens the drawing instead of being cut off.
+  const titleLength = axis => [axis.title ?? axis.quantity, !axis.title && axis.symbol, !axis.title && axis.unit].filter(Boolean).join(" / ")
+    .replace(/\\[a-z]+|[{}\\]/gi, "").length * FONT * 0.55 + 8;
+  const xTitleWidth = Math.max(x1 - x0, titleLength(xAxis)), yTitleWidth = Math.max(y1 - y0, titleLength(yAxis));
+  const turnedTitle = cy => {
+    const length = titleLength(yAxis) > 8 ? titleLength(yAxis) : 0;
+    top = Math.min(top, cy - length / 2);
+    bottom = Math.max(bottom, cy + length / 2);
+  };
+  if (!(sketch && !xAxis.scale)) {
+    left = Math.min(left, (x0 + x1 - xTitleWidth) / 2);
+    right = Math.max(right, (x0 + x1 + xTitleWidth) / 2);
+  }
   if (finite(yPlace?.box) && yPlace.box.length === 4) {
     const [bx0, by0, bx1, by1] = yPlace.box, lines = yPlace.lines?.length ? yPlace.lines : [[bx0, bx1]];
     if (yPlace.rotated) {
       yTitle = { cx: (bx0 + bx1) / 2, cy: (by0 + by1) / 2 };
       left = Math.min(left, yTitle.cx - FONT);
+      turnedTitle(yTitle.cy);
     } else {
       const size = yPlace.size > 0 ? yPlace.size : (by1 - by0) / lines.length / 1.15;
       const w = (bx1 - bx0) * Math.max(1, FONT / size) * 1.1 + 4, h = lines.length * (FONT + 3) + 4;
@@ -573,6 +588,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
       bottom = Math.max(bottom, by0 + h + 2);
     }
   }
+  if (!yTitle) turnedTitle((y0 + y1) / 2);
   const width = right - left, height = bottom - top;
 
   const svg = svgElement("svg", { class: "native-chart", viewBox: `${left} ${top} ${width} ${height}`, role: "img",
@@ -674,13 +690,13 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // cross at mid-height, clear of lines below it; a sketch x axis with a
   // printed scale has its title below its tick labels, as on any chart.
   if (sketch && !xAxis.scale) caption(xAxis, { x: xr - (x1 - x0), y: xBase + TICK + 3, width: x1 - x0, height: FONT + 6 }, null, "right");
-  else caption(xAxis, { x: x0, y: xTitleY, width: x1 - x0, height: FONT + 6 });
+  else caption(xAxis, { x: (x0 + x1 - xTitleWidth) / 2, y: xTitleY, width: xTitleWidth, height: FONT + 6 });
   if (yTitle && !("cx" in yTitle))
     caption(yAxis, { x: yTitle.x, y: yTitle.y, width: yTitle.width, height: yTitle.height }, null, yTitle.align, yTitle.wrap);
   else {
     const cx = yTitle?.cx ?? x0 - MARGIN.left + 8, cy = yTitle?.cy ?? (y0 + y1) / 2;
-    caption(yAxis, { x: cx - (y1 - y0) / 2, y: cy - (FONT + 6) / 2, width: y1 - y0, height: FONT + 6 },
-      `rotate(-90 ${cx} ${cy})`);
+    caption(yAxis, { x: cx - yTitleWidth / 2, y: cy - (FONT + 6) / 2, width: yTitleWidth, height: FONT + 6 },
+      `rotate(${yPlace?.rotated || -90} ${cx} ${cy})`);
   }
   return svg;
 }

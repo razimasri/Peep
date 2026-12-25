@@ -1330,8 +1330,9 @@ export const components = Object.freeze({
   // other indexed roots are read in a run; an axis label may have a sign and a
   // letter beside its fraction (−¼π).
   written_notation: { version: 75, dependencies: ["written_layout", "glyphs"] },
-  mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
-  written_typography: { version: 1, dependencies: ["written_notation"] },
+  // typography v2: turned writing keeps its direction (source_spans text_matrix).
+  mcq_typography: { version: 2, dependencies: ["mcq_notation"] },
+  written_typography: { version: 2, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
   // mcq_artwork 3 (records.js): a table's cells and row letters are not
   // labels, so a choice table has no `labelled_figure` object beside its table.

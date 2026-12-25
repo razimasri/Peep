@@ -1,6 +1,6 @@
 import { element } from "./ui.js";
 import { appendBlockRuns } from "./question-typography.js";
-import { samePage, singleRegion } from './spatial.js';
+import { samePage, singleRegion, textTurn } from './spatial.js';
 import { mathSettled, setMathFont } from "./math.js";
 import { placeSymbols } from "./whiskers/unread-symbols.js";
 
@@ -172,6 +172,13 @@ export function compositeFigure(block, parent, blocks, image, current, unlabelle
   for (const [key, value] of Object.entries({x:x0-left,y:y0-top,width:x1-x0,height:y1-y0,preserveAspectRatio:"none"})) artwork.setAttribute(key, value);
   svg.append(artwork);
   const fittedLabels = [];
+  // Slanted category names saved without their spans' direction take the angle
+  // their chart's axis recorded.
+  const slants = new Map((block.native ?? []).flatMap(object => (object.links ?? []).filter(link => link.role === "tick_label").flatMap(link => {
+    const axis = object.value?.axes?.find(axis => axis.categories?.some(category => category.key === link.element_key));
+    const angle = object.value?.layout?.axes?.[axis?.key]?.label_angle;
+    return Number.isFinite(angle) ? [[link.block_id, angle]] : [];
+  })));
   // Source geometry places labels: each printed line of a label sits at its
   // own spans' box. Joined labels (an origin "0" on each axis, stacked or
   // offset lines) are one semantic block but not one rectangle. The region
@@ -222,15 +229,17 @@ export function compositeFigure(block, parent, blocks, image, current, unlabelle
     const matrices = sourceSpans.map(span => span.text_matrix);
     const matrix = matrices.length && matrices.every(m => Array.isArray(m) && m.length === 4 && m.every(Number.isFinite)) &&
       matrices.every(m => m.every((v, i) => Math.abs(v - matrices[0][i]) < .01)) ? matrices[0] : null;
-    // Quarter-turn text uses a swapped unrotated box; rotating that box around
-    // its recorded centre keeps the full label in the original coordinates.
-    const quarterTurn = matrix && Math.abs(matrix[0]) < Math.abs(matrix[1]) * .05 &&
-      Math.abs(matrix[3]) < Math.abs(matrix[2]) * .05 && matrix[1] !== 0 && matrix[2] !== 0;
-    const width = quarterTurn ? b-y : r-x, height = quarterTurn ? r-x : b-y;
+    // Turned text uses a level box as long and high as its line, turned about
+    // the recorded centre: a quarter turn swaps the printed box's sides; a
+    // slanted line is about 4/3 of its size high (as its font box is).
+    const turn = textTurn(sourceSpans) || slants.get(c.block_id) || 0, turned = Math.abs(turn) > 1;
+    const [cos, sin] = [Math.cos, Math.sin].map(f => Math.abs(f(turn * Math.PI / 180)));
+    const lineHigh = turned && sin < .99 ? 4/3 * labelFontSize(Math.min(r-x, b-y), sourceSpans) : r-x;
+    const width = !turned ? r-x : sin > cos ? (b-y - lineHigh*cos) / sin : (r-x - lineHigh*sin) / cos, height = turned ? lineHigh : b-y;
     const cx = (x+r)/2-left, cy = (y+b)/2-top;
     const foreign = document.createElementNS(ns, "foreignObject");
-    for (const [key,value] of Object.entries({x:quarterTurn ? cx-width/2 : x-left,y:quarterTurn ? cy-height/2 : y-top,width,height})) foreign.setAttribute(key,value);
-    if (quarterTurn) foreign.setAttribute('transform', `rotate(${Math.atan2(-matrix[1], matrix[0])*180/Math.PI} ${cx} ${cy})`);
+    for (const [key,value] of Object.entries({x:turned ? cx-width/2 : x-left,y:turned ? cy-height/2 : y-top,width,height})) foreign.setAttribute(key,value);
+    if (turned) foreign.setAttribute('transform', `rotate(${turn} ${cx} ${cy})`);
     const text = element("div", "", "figure-label");
     const lines = runs.map(run => run.text ?? run.latex ?? "").join("").split("\n");
     const lineHeight = height/Math.max(1, lines.length);
@@ -238,7 +247,7 @@ export function compositeFigure(block, parent, blocks, image, current, unlabelle
     // size. Do not let an unusually tall box enlarge an otherwise uniform label.
     const size = labelFontSize(lineHeight, label.source_spans);
     text.style.cssText = `font-size:${size}px;line-height:${lineHeight}px;white-space:pre;overflow-wrap:normal`;
-    if (matrix && !quarterTurn) {
+    if (matrix && !turned) {
       const [a, b, c, d] = matrix;
       // PDF coordinates point up; CSS coordinates point down. Only apply a
       // horizontal shear here when the baseline itself is horizontal.

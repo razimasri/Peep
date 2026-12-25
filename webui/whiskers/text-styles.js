@@ -101,6 +101,10 @@ export function captureTypography(
       ]) {
         if (key in span) saved[key] = span[key];
       }
+      // Turned writing (an axis title up its axis, a slanted name) keeps its
+      // direction as a text matrix, y up; level writing records none.
+      const [dx, dy] = line.direction ?? [1, 0], turned = span.size > 0 && Math.abs(dy) > 0.01;
+      if (!saved.text_matrix && turned) saved.text_matrix = [dx, -dy, dy, dx].map((v) => Math.round(v * span.size * 1000) / 1000 || 0);
       evidence.push(saved);
       const raw = span.decoded_text ?? span.text;
       let value = raw.trim();
