@@ -63,6 +63,15 @@ independent evidence. Preserve reviewed links and holds across re-extraction;
 a scheme awaiting its paper stays in intake without failure. Older benchmark
 sessions are examples, not commands for the retired engine.
 
+**A scheme on the wrong paper** (25 December 2026, after the science exam). Peep does
+not notice a scheme filed on another paper, and nobody can move or detach one. Wanted: a
+specific warning when the cover's examination, total marks or question labels disagree
+with the paper ("Reading" on a listening paper, 40 marks against 25), and **Move to the
+right paper** and **Detach** beside the scheme, suggested by Peep and confirmed by a
+person. Try it on a copy of the library. First cases, six IB Paper 2 schemes: Chinese B
+HL and SL, Japanese B SL and Mandarin ab initio SL, May 2024; French B HL and SL,
+November 2023.
+
 ## E4: Scans and independent readings
 
 > Read AGENTS.md and E4 in roadmap/extraction.md. Triage one known missing-text
@@ -78,6 +87,16 @@ chemistry readings follow [double entry](../benchmark/DEVELOPMENT.md#double-entr
 agreement is not approval. C3 owns draft validation, not this diagnosis.
 Open: mupdf-wasm logs a "JPX numcomps" warning on some JPEG 2000 images;
 cause and effect on captured figures are unknown.
+
+**Decide per page, not per language** (25 December 2026, after the science exam). Of 288
+Urdu files (Cambridge and IB), about 200 have the Urdu as pictures, mostly to 2021; about
+17 have a font that does not name its letters, including most 2024–2025 reading papers;
+about 4 are drawn as line shapes; 66 read normally once put in reading order. So no "Urdu
+means OCR" rule: use stored text where it is good; where a page is mostly pictures or the
+text has many gaps, keep the paper, show the page as printed, label it "text not readable
+yet" and list it for OCR, never as a success with garbled text; reject only damaged files.
+Try an OCR reader on a few Nastaliq pages before choosing one. Small related fault: Urdu A
+Literature Paper 2, May 2024, has a blank glyph mapped to U+FFFD and digits mapped to tabs.
 
 ## E5: Formula fidelity
 
