@@ -11148,6 +11148,11 @@ Only explicit human review approves a snapshot.
   column, and the label pattern did not finish on such a sentence (Biology
   P3 N20 HL, page 8: the reading never returned). A label longer than 30
   characters is now refused before the pattern.
+- **Notes read as maths:** the notes are italic, and the notation reader took
+  their words for letters of a formula ("$AcceptNO_{2}^{+}$", "$useof$",
+  Chemistry P2 M17 TZ1 HL 7(c); 40 note cells and 6 answer cells of the 96
+  samples). A cell with a formula that spells a word of four letters or more
+  outside `\text`, `\ce`, `\pu` and a subscript keeps its plain text.
 - **Also, rotated pages:** schemes whose landscape pages are set through
   /Rotate 90 (Chemistry M17 and M18, Biology N16 and N18) report the table
   across the print: each reported row is a printed column. They gave no

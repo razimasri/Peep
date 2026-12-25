@@ -103,7 +103,7 @@ function answerPoints(items) {
   const bands = [];
   rows.forEach((row, at) => {
     const before = rows[at - 1];
-    if (before && row.y - before.y < 0.85 * Math.max(row.size, before.size)) bands.at(-1).push(row);
+    if (before && row.y - before.y < 0.95 * Math.max(row.size, before.size)) bands.at(-1).push(row);
     else bands.push([row]);
   });
   const points = [];
@@ -131,7 +131,8 @@ function answerPoints(items) {
       const y = ends.reduce((best, end) => (Math.abs(end.row.y - row.y) < Math.abs(best - row.y) ? end.row.y : best), ends[0].row.y);
       const level = ends.map((end, index) => ({ end, index })).filter(({ end }) => end.row.y === y);
       for (const item of row.items) {
-        const at = level.find(({ end }) => item === end.item || item.box[0] < end.item.box[0]);
+        // (Beside the tick's own line the band's other rows are whole: a numerator may reach past the tick.)
+        const at = level.find(({ end }) => item === end.item || item.box[0] < end.item.box[0]) ?? (row.y === y ? null : level.at(-1));
         if (at) parts[at.index].push(item);
         else after.push(item);
       }
@@ -174,6 +175,11 @@ function entryPoints(cells, cellRuns) {
     if (!items.length) return null;
     let read = null;
     try { read = cellRuns(items, null); } catch { read = null; }
+    // (The notes are italic print, which the notation reader takes for letters of a formula: a formula that
+    // spells a word, "AcceptNO_{2}^{+}", "useof", is prose read as maths, and the cell keeps its plain text.)
+    const prose = (latex) => /(?<![\\A-Za-z])[A-Za-z]?[a-z]{4,}/.test(latex
+      .replace(/\\(?:text|mathrm|ce|pu|operatorname|mathbf|textbf|mathit)\{[^{}]*\}/g, "").replace(/_\{[A-Za-z ]+\}/g, ""));
+    if (read?.some((run) => run.latex != null && prose(run.latex))) read = null;
     return read ?? [{ text: fragmentText(items) }];
   };
   const headings = (items) => fragmentText(items).split("\n").filter((row) => /^ALTERNATIVE\b/i.test(row.trim())).length;
