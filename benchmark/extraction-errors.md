@@ -11563,3 +11563,57 @@ crops rendered (9709 s11 Paper 71 Q1, 9701 w18 Paper 33 Q2(c)), the rest not.
   inline formula objects can come out of order in a plain row (Mathematics HL
   Paper 1 M17 TZ1 8, last R1). A figure in a point is not flagged. The plain
   `answer_text` keeps its old faults.
+
+### Round of 2026-12-25 (branch `night-r11p`): IB science markschemes had no marking points
+
+- **Was:** the ruled IB tables (Physics, Chemistry, Biology Papers 2 and 3,
+  2016 on) gave each row one plain `answer_text`, so a built formula came out
+  as stacked pieces ("sin71° / =×8× / v2.010") and the ticks that end the
+  marking points were lost in the text.
+- **Cause:** `boards/ib/markscheme.js` joined the spans of a column by rows
+  and never used the notation reader the Cambridge schemes have.
+- **Now (`ib_markscheme_layout` 8):** each row also carries `points[]` in the
+  Cambridge shape. A point is the print up to its tick (U+2713/2714, or a
+  Wingdings sign decoded to one), `allocation_text` "1"; the cell is cut into
+  bands first (rows of full-size print closer than a text line, small print to
+  the nearest row), so a fraction stays with the tick on its main line. In a
+  cell without ticks a ";" at a line's end closes a point, unless "OR" follows
+  (Biology from N20: "a. …; b. …;"). Print after the last tick or ";", and a
+  cell with neither, is one point with no mark of its own. Notes go to the first point, or to the point
+  a paragraph names ("MP2 …", "For MP2 …") where the cell has no ALTERNATIVE
+  headings; `alternative` counts those headings. Runs come from
+  `schemeCellRuns`; a cell it cannot read keeps its plain text as one run.
+  `unassigned` lists the lines no row took. Labels, `maximum_marks`,
+  `answer_text`, `guidance_text` and `rules` are untouched.
+- **Also:** a page whose own header is not read left answers in the question
+  column, and the label pattern did not finish on such a sentence (Biology
+  P3 N20 HL, page 8: the reading never returned). A label longer than 30
+  characters is now refused before the pattern.
+- **Notes read as maths:** the notes are italic, and the notation reader took
+  their words for letters of a formula ("$AcceptNO_{2}^{+}$", "$useof$",
+  Chemistry P2 M17 TZ1 HL 7(c); 40 note cells and 6 answer cells of the 96
+  samples). A cell with a formula that spells a word of four letters or more
+  outside `\text`, `\ce`, `\pu` and a subscript keeps its plain text. So does
+  one that took a bold word for bold letters ("0.15 OR 0.065", Physics P2 M21
+  TZ1 HL 1(c)) or holds misdecoded Cambria Math letters.
+- **Also, rotated pages:** schemes whose landscape pages are set through
+  /Rotate 90 (Chemistry M17 and M18, Biology N16 and N18) report the table
+  across the print: each reported row is a printed column. They gave no
+  entries (Chemistry P2 M18 TZ1 HL: 0, now 59) or a handful through the
+  running-text reader (Biology P2 N16 HL: 8, now 31). The table is now turned
+  into reading coordinates before the rows are read; upright pages are
+  untouched.
+- **Open:** Word equations set in Cambria Math (Physics N24, M25; Chemistry
+  M22, N22) arrive from `page_text` with each letter doubled as a Hangul
+  syllable ("푇푇 = 150 ≪푠푠≫", Physics P2 N24 HL 1(b)) and runs of letters
+  collapsed to the first; plain text and runs both show it. A fraction with
+  guillemets inside ("I «= 8.5×10³/240» = 35 «A»", Physics P2 M17 TZ1 HL
+  4(a)(i)) stays in rows. A table inside the answers cell is read row by row
+  (Chemistry P2 M22 TZ1 HL 1(g)). Print of a row continued above a page's
+  table is not in any row (Physics P2 N24 HL page 7, 3(c)): it is listed in
+  `unassigned`. The running-text schemes to 2015 have no points yet. The
+  covers of the rotated schemes are not identified (`ib_metadata`: "Missing
+  printed syllabus", Chemistry P2 M18 TZ1 HL), so the importer still refuses
+  them before the table is read. Ticks set on a drawing give points without
+  print and without a figure note (Chemistry P2 M18 TZ1 HL 1(e)(ii)). Loose
+  subscripts stay loose where the row is not read ("«K =» 2 × 10⁻⁹ / c").

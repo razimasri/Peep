@@ -1421,7 +1421,18 @@ export const components = Object.freeze({
   // ib_markscheme_layout 7: a part split by a page break ("continued …") reprints
   // its label; science schemes to 2015 without a table are read as
   // ib_text_markscheme (sections lettered "A1", "B2" included).
-  ib_markscheme_layout: { version: 7, dependencies: ["page_text"] },
+  // ib_markscheme_layout 8: each row carries `points[]` as the ruled Cambridge
+  // schemes do: the print up to each tick is one point worth one mark, with
+  // `answer_runs` / `guidance_runs` from scheme_notation (a built formula keeps
+  // its rows together); the notes stand on the first point, or on the point a
+  // paragraph names ("MP2 …"). In a cell without ticks a ";" at a line's end
+  // closes a point (Biology from N20). Labels, maxima and plain texts are as before.
+  // `unassigned` lists every line with print no row took. A sentence in the
+  // question column no longer stalls the label pattern (Biology P3 N20 HL).
+  // Landscape pages set through /Rotate (Chemistry M17, M18; Biology N16, N18),
+  // whose table is reported across the print, are read as printed: they gave
+  // no entries, or a few through the running-text reader.
+  ib_markscheme_layout: { version: 8, dependencies: ["page_text", "scheme_notation"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
   // ib_maths_markscheme_layout 7: also Mathematics HL and SL, Mathematical studies and
   // Further mathematics (to 2021); "2. Part A" and "Part B" (to 2013) hold their
