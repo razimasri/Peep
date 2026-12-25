@@ -10881,3 +10881,36 @@ Only explicit human review approves a snapshot.
   prints on the page inside a word or a longer number, fonts of other families and fonts whose outlines
   cannot be read. MathMagic's under-bracket (0607 w19 Papers 51-53 and 61 p4)
   and the pieces of its integral signs are shown piece by piece.
+
+### Shapes of fonts whose codes do not say what is drawn (glyphs 35)
+
+- **Status:** fixed, awaiting the owner's confirmation of the shapes (branch
+  `night-r9d`).
+- **Component:** glyphs (glyph-outlines.js, unicode-defaults.js); radicals.js,
+  written-display.js, inline-math.js for two of the new characters.
+- **Examples:** 0580 m25 Paper 42 p10 "1.2 < h # 1.5" (≤); 9709 m24 Paper 62
+  p6 "X + N(…)" (~) and "standard deviation v" (σ); 9709 s24 Paper 62 p3
+  "Rx = 610" (Σ); 9702 s19 Paper 41 p8 "density t" (ρ); 9231 w24 Paper 33 p10
+  "~" (ω); 9231 w25 Paper 43 p3 "|²-test" (χ); 0607 m21 Paper 32 p12 "5 g"
+  (∉); 0607 s24 Paper 51 p3 "1 + 2 + 3 + g + 28" (⋯); 9702 s24 Paper 35 p4
+  "10 cm < x < 40 cm" (⩽); 9709 w25 Paper 51 p3 "X ! 2" (≠). Schemes: raw
+  private-use codes for …, ⋯, ⋮, ⋅, ∼, ∓, ℝ, ⩾ (MathType's MT Extra, Euclid),
+  "æçè" for bracket pieces (9231 w21 Paper 42), "�" for Cambria Math letters.
+- **Cause:** each merged or custom font numbers its glyphs as it likes, and a
+  shape without an entry passes its code on.
+- **Rule:** a sweep of the 3,807 papers and schemes since 2019 of 0580, 0606,
+  0607, 0625, 9231, 9701, 9702 and 9709 listed every outline of such fonts:
+  2,802, of which 894 needed a look and 273 are added, each read on a rendered
+  page (163 of them letters and signs drawn without any text, blankOutlines).
+  An extension font's √ now maps, and is still read by its rule where its
+  radicand has two rows; ⋯ stands in a formula as … does.
+- **Now:** "1.2 < h ≤ 1.5"; "X ~ N(…)"; "$\Sigma x=610$"; "$z^{4}=8-8i\sqrt{3}$";
+  "$\int_{\frac{1}{2}}^{\frac{\sqrt{3}}{2}}x\tan ^{-1}(2x)\,dx$" (9709 s24 Paper 31 p16).
+- **Open:** 18 shapes are not identified or are only part of a sign: MT
+  Extra's arrow head and shaft over vectors (85 schemes; the scheme reader
+  joins them by their codes), the bar of a mean, a printed under-bracket (four
+  0607 papers), raised answer dots in an exponent (0607 s22 Paper 61 p11), the
+  foot of ↦. A dot over a letter reads after it ("x˙"). An integral sign in
+  three pieces (0606 s24 Paper 11 p8, 9709 w24 Paper 33 p15) reads ⌠⎮⌡, still
+  in pieces; √(2a/g) without a bar over its radicand (9231 w19 Paper 23 p11)
+  stays in pieces.

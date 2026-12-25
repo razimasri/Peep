@@ -300,11 +300,12 @@ function printedSigns(evidence) {
   const raw = evidence.pageText.raw, all = Object.values(raw).flat();
   const thin = evidence.paths.filter((path) => path.paint !== "endPath" && path.bbox && path.bbox[3] - path.bbox[1] < 1 && path.bbox[2] - path.bbox[0] >= 2);
   if (!thin.length) return;
-  // A tall sign from an extension font that maps to no character, alone on
-  // its line with a thin rule running right from its top (the sign of
-  // −√(5/(2 − a))), is read as a drawn one: by what stands under the rule.
+  // A tall sign from an extension font (its origin at its top), whether it
+  // maps to a character or not, alone on its line with a thin rule running
+  // right from its top (the sign of −√(5/(2 − a))), is read as a drawn one:
+  // by what stands under the rule.
   for (const [id, chars] of Object.entries(raw)) {
-    const ink = chars.filter((char) => char.c.trim()), sign = ink.length === 1 && ink[0].c === "\ufffd" && ink[0].bbox ? ink[0] : null;
+    const ink = chars.filter((char) => char.c.trim()), sign = ink.length === 1 && /^[\ufffd√]$/.test(ink[0].c) && ink[0].font !== "drawn outline" && ink[0].bbox ? ink[0] : null;
     if (!sign) continue;
     const em = sign.size, bar = thin.filter(({ bbox: [x0, y0, x1] }) => Math.abs(x0 - sign.bbox[2]) < 0.2 * em && x1 > sign.bbox[2] + 0.5 * em &&
       Math.abs(y0 - sign.origin[1]) < 0.1 * em).sort((p, q) => q.bbox[2] - p.bbox[2])[0];
@@ -312,6 +313,9 @@ function printedSigns(evidence) {
     const [x0, y, x1] = bar.bbox, under = all.filter((char) => char !== sign && char.c.trim() && (char.bbox[0] + char.bbox[2]) / 2 > x0 - 0.5 &&
       (char.bbox[0] + char.bbox[2]) / 2 < x1 + 0.5 && char.origin[1] > y + 0.3 * char.size && char.origin[1] < y + 3.5 * em);
     if (!under.length) continue;
+    // (A mapped sign over a single row is read below, on that row.)
+    const full = under.filter((char) => char.size >= 0.8 * em);
+    if (sign.c === "√" && full.every((char) => Math.abs(char.origin[1] - full[0].origin[1]) <= 0.25 * em)) continue;
     const foot = [(sign.bbox[0] + sign.bbox[2]) / 2, Math.max(...under.map((char) => char.origin[1] + 0.25 * char.size))], top = [x0, y], end = [x1, y];
     // (A fraction bar under it may be an image one pixel tall.)
     const masks = (evidence.images ?? []).map((image) => ({ bbox: image.visibleBox ?? image.bbox })).filter(({ bbox }) => bbox && bbox[3] - bbox[1] <= 1.2);

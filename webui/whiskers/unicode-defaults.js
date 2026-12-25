@@ -25,6 +25,9 @@ export default {
   "Wingdings": {
     "\uf09f": "•",
     "\uf0a7": "▪",
+    // The arrows of the schemes ("PCl5 → ...", 9701_s22_ms_21 p9, rendered).
+    "\uf0e0": "→",
+    "\uf0e1": "←",
     "": "✓",
     "ü": "✓",
     "": "✗",

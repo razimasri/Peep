@@ -126,7 +126,12 @@ export const components = Object.freeze({
   // code that no reviewed outline names, drawn unlike its character in every
   // ordinary face, is an unread symbol: U+FFFD with its shape, not the code's
   // letter (MathMagic's "g" printing ⋯).
-  glyphs: { version: 34, dependencies: [] },
+  // glyphs 35: 273 more outlines (glyph-outlines.js), from a sweep of the maths
+  // and science papers and schemes since 2019: relations, set signs, Greek,
+  // one-piece brackets and integral pieces of the merged and MathMagic fonts,
+  // MathType's MT Extra and Euclid fonts, and letters drawn without any text;
+  // Wingdings' arrows by their private-use codes (unicode-defaults.js).
+  glyphs: { version: 35, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph

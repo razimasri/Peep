@@ -1038,7 +1038,7 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     } else if (c === "°") token = { kind: "script", latex: "^{\\circ}" };
     // An ellipsis stands for the terms left out: (r + 1)(r + 2)…(r + 9).
     // So does a symbol no reader could name (unread-symbols.js), as itself.
-    else if (c === "…" || /[\ufdd0-\ufdef]/.test(c)) token = { kind: "term", latex: c === "…" ? "\\ldots " : c };
+    else if (c === "…" || c === "⋯" || /[\ufdd0-\ufdef]/.test(c)) token = { kind: "term", latex: c === "…" ? "\\ldots " : c === "⋯" ? "\\cdots " : c };
     else if (c in expressionOperators)
       token = { kind: "operator", latex: expressionOperators[c], relation: /[=<>≤≥⩽⩾≠]/.test(c), dash: /[-–−]/.test(c), char: c };
     else if ("([".includes(c)) token = { kind: "open", latex: c };

@@ -317,6 +317,122 @@ export default Object.freeze({
   // (Cambridge 9702 w10 Paper 36 Q1, PDF pp3, 4 and 6). Rendered and compared
   // by Claude on 2026-12-23; awaiting the owner's confirmation.
   "path:dcb589567a7115a8ae35593aadca4dcce38792579c85619341d84a3d0f586c84": "\u03b8",
+  // Sweep of the 2019+ papers and schemes of 0580, 0606, 0607, 9231, 9701,
+  // 9702, 9709 and 0625 (3,807 documents): the shapes of fonts whose codes do
+  // not say what is drawn that had no entry. MMVariable's one-piece brackets
+  // and integral pieces, MathType's MT Extra and Euclid fonts of the schemes,
+  // the piece fonts coded as Latin-1 letters. Each read on a rendered page by
+  // Claude on 2026-12-25; every line awaits the owner's confirmation.
+  "d5968c05081d1a3cee3b8bcf627b73a04da278d21c9fa6700535a26e4fc9e83c": "\u2320", // ⌠ MMVariable "c": 0606_s24_qp_11 PDF p8; awaiting the owner's confirmation
+  "7d2b010c956be645cb1652c7d2c02ac75fa6727e622abec8d0921969ee3fc8ce": "\u00b0", // ° AllAndNone "c": 0580_w25_qp_23 PDF p14; awaiting the owner's confirmation
+  "faf99d327d87dff89418596b006f0a8bb3ea99c7c61f95e7cd745ef472f56a6e": "\u2320", // ⌠ MMVariable "c": 9709_w24_qp_33 PDF p15; awaiting the owner's confirmation
+  "645f9d717a944cf092998bbffdec4bebc70fae732593737a18e362a295ed20dc": "]", // ] AllAndNone "D": 0580_s25_qp_33 PDF p17; awaiting the owner's confirmation
+  "c785f934dc9cfca40cd52ada3bb61bb73d4c42067f38277838f33139a6953a1f": "\u23ae", // ⎮ MMVariable "d": 0606_s24_qp_11 PDF p8; awaiting the owner's confirmation
+  "3e2a52ab99031c01577b31cc47c0c09324d385891273a530a438bdf3d88e21c9": "\u23ae", // ⎮ MMVariable "d": 9709_w24_qp_33 PDF p15; awaiting the owner's confirmation
+  "d90b962ed8aa8241cfe73c30f0aad511f0a578f969d9746f11dc3f3e1da95816": "\u2208", // ∈ MMBinary "d": 9709_s24_qp_13 PDF p16; awaiting the owner's confirmation
+  "e2716180dc87c1af496470f4918bc3012c7734b47cc3086cc78562388b57f3b1": "\u2130", // ℰ KunstlerScript "E": 0580_s25_ms_13 PDF p8; awaiting the owner's confirmation
+  "7ad7d36f70bc279ad93821804c4a3cf5b31378c2c5177923ee2f9f2317e2407c": "\u2321", // ⌡ MMVariable "e": 0606_s24_qp_11 PDF p8; awaiting the owner's confirmation
+  "0101a4161d74f9a7dbbdff7d9254dd3b06fa0f649b7c5dcd38a9a47f6c94622c": "\u2321", // ⌡ MMVariable "e": 9709_w24_qp_33 PDF p15; awaiting the owner's confirmation
+  "e15428f353f122d2f11aa0a97eae68cb899e230344c70a92f636babbcb4f5005": "(", // ( AllAndNone "e": 0580_w25_qp_23 PDF p6; awaiting the owner's confirmation
+  "541b763084fdcccb7008927e1df55eecfa2ab5836535111ae0471ab2aec6de22": "(", // ( AllAndNone "f": 0580_w25_qp_23 PDF p6; awaiting the owner's confirmation
+  "9a5ac6fd09dea8f60859f6448ca5e8c063cba7370b2580923f0e67bd832f2d0d": "\u22ef", // ⋯ MMEtc "g": 0607_s24_qp_51 PDF p2; awaiting the owner's confirmation
+  "56fbfcd412763a0915c47c0251b11084766f4ad07fd0fcd5f1a9d6cad912c13c": "\u22ef", // ⋯ AllAndNone "g": 9231_w25_qp_43 PDF p11; awaiting the owner's confirmation
+  "a9ad8edec1863707caa431e81547457c587eaf33c5e43c12d94404ae4095d9ec": "\u2209", // ∉ MMNegate "g": 0607_m21_qp_32 PDF p12; awaiting the owner's confirmation
+  "33abc1313dbd5f69b3ef73dd13ec7504bed70d214154285a1495d8a0cd3ac77c": "\u22ef", // ⋯ MMaEtc-Regular "g": 0607_w23_qp_61 PDF p3; awaiting the owner's confirmation
+  "996472999db69cf9e8fcd501d7d30e2312fcb712334d353b1fc13ca77cf1a245": "]", // ] MMVariableB "H": 0580_s22_qp_11 PDF p10; awaiting the owner's confirmation
+  "0d70ba9de57f7c4ec2788eff1d4f50dde19ef67748d8476db3754788a8b0fa75": ")", // ) MMVariableA "i": 0607_m24_qp_42 PDF p12; awaiting the owner's confirmation
+  "bc5c1279ed2174550049ab1a5a7d3ee88549016071b55612a6592b10c5b12579": "\u03b8", // θ MMGreek "i": 0606_m24_qp_12 PDF p3; awaiting the owner's confirmation
+  "e3396a4f26b67fcccb02876e51825b07884f81f18efeb937929e4d47df30d60b": "\u222a", // ∪ AllAndNone "j": 0607_s25_qp_11 PDF p8; awaiting the owner's confirmation
+  "2c9752e9ad603ca85d0d7091d5b3a8f4f3dc287996a8b4d5d45bef46b6bae080": "\u2229", // ∩ AllAndNone "k": 0607_w25_qp_31 PDF p7; awaiting the owner's confirmation
+  "f00cb161cb8be9db5bb02b36294f35208c1785443673570d70450f46d2024400": "\u2032", // ′ MMEtcBold "l": 0580_s23_qp_41 PDF p18; awaiting the owner's confirmation
+  "5b6f0923e07f6c90f2c36be5af760da6e45aa9d3f59d9abc60a0667b4f4fb87b": "\u2115", // ℕ MathematicalPi-Six "N": 0607_w21_qp_31 PDF p4; awaiting the owner's confirmation
+  "1409456320d27fb89fb68e184426f063468ef5232ff813350eca11d8f944faca": ")", // ) AllAndNone "o": 0580_w25_qp_23 PDF p6; awaiting the owner's confirmation
+  "ecbf9808b129dc7bf60641f7e895d80734b33a9fc0e877cbef4f0ebcc35bd209": ")", // ) AllAndNone "p": 0580_w25_qp_23 PDF p6; awaiting the owner's confirmation
+  "db6f0b71d5e3243bf6ac4c18259b519fe57f8075b235929bd14a666b976f2861": "\u211a", // ℚ MathematicalPi-Six "Q": 0607_w21_qp_31 PDF p4; awaiting the owner's confirmation
+  "b17e558a3634c227ded94ec4f8c709044206d14b6ab3e46eed2d0843a38686b0": "\u03a3", // Σ MMGreek "R": 9709_s24_qp_62 PDF p3; awaiting the owner's confirmation
+  "488f826a4053f0ae45c41a43dd86e7ea9006025ad553d820e44f80bc60aa6480": "\u03c1", // ρ MMGreekItalic "t": 9702_s19_qp_41 PDF p8; awaiting the owner's confirmation
+  "876fc32335739d5edcba65797fc28858a64bc3722cc1db3530af70d6d6dd7f82": "\u03c3", // σ MMGreekItalic "v": 9709_m24_qp_62 PDF p12; awaiting the owner's confirmation
+  "aa6b1f252383656ec8418f27983751d0f27c8196c32bb1012857301d845c8739": "\u03c3", // σ MMGreek "v": 9701_m23_qp_42 PDF p18; awaiting the owner's confirmation
+  "b646d88324d8aafe67f6f94308705ad0b1bd750ce2f080703ea8a7e28df85308": "\u222b", // ∫ MMVariableBold "y": 9709_s24_qp_31 PDF p12; awaiting the owner's confirmation
+  "59f4fbab8af40aa291a1a773c4ecb3d6cf60723c759f220856648be194194f82": "\u2124", // ℤ MathematicalPi-Six "Z": 0607_w21_qp_31 PDF p4; awaiting the owner's confirmation
+  "d6539bf2005734db79a5a7582a187356a25c46bdca9a231fc279f24a631b3032": "<", // < MMaExtra-Regular "1": 0580_w21_qp_32 PDF p12; awaiting the owner's confirmation
+  "50b81f2e00005ca796111cebd2dd185c09b0a54c1e9d8e43e4196297ea917509": "<", // < AllAndNone "1": 0580_w25_qp_12 PDF p15; awaiting the owner's confirmation
+  "1f944397b6d34e2147c7f0bba427c613e4baa7d7b2f5298d1b778e9deeacd8a7": "<", // < MMExtraItalic "1": 0580_s22_qp_11 PDF p4; awaiting the owner's confirmation
+  "c3a1d0211be63d5d0e5019edd61b4c5c22fb7a5878e11a3fb7a66e5dfc935eaf": ">", // > AllAndNone "2": 9709_w25_qp_51 PDF p3; awaiting the owner's confirmation
+  "f8aace08505d64b216c42f26f5c853eafc9cf390620df30538c3fe471cbca65a": "\u21a6", // ↦ AllAndNone "7": 0606_w25_qp_11 PDF p7; awaiting the owner's confirmation
+  "dd05fa3f21c7e25d60b188ac5981763ec63ed38b0e890fc094c5a930073c4360": "\u2260", // ≠ AllAndNone "!": 9709_w25_qp_51 PDF p3; awaiting the owner's confirmation
+  "eaa11b945ef00cb61c2e9d50b1612c39e056c4e0a9dea78e0b3f9dcb0025aec6": "{", // { MMVariableA "\"": 0607_s19_qp_33 PDF p14; awaiting the owner's confirmation
+  "62dacdd2fd7c2aafc9ca7247cfa6b703382efe186027847f0c04930fac5972aa": "\u00d7", // × MMBinaryBold "#": 0607_w22_qp_51 PDF p10; awaiting the owner's confirmation
+  "a8a160fc6166d2123a0cc637aa484721855a140f031c5253ca2d230140268cdb": "\u2264", // ≤ AllAndNone "#": 0580_m25_qp_42 PDF p10; awaiting the owner's confirmation
+  "37992cd37361bf23ff33bacf280f7cd680bf50fe7b76e3eddcae7372a976dfcc": "\u00d7", // × MMaBinary-Regular "#": 0580_w19_qp_13 PDF p2; awaiting the owner's confirmation
+  "df69ef6c7dec3e224d25a2e4392906fcdace49fce101d38f1804e4fb2c36ed45": "\u00d7", // × AllAndNone "#": 0580_w25_qp_23 PDF p8; awaiting the owner's confirmation
+  "e5b5e7f71f12721d062c3c998a3431ca31d766cfc645dcfad936f391071badce": "\u00f7", // ÷ AllAndNone "'": 0580_w25_qp_23 PDF p7; awaiting the owner's confirmation
+  "0a6f71e242c669bce7c91f2ecef40459f37892fcf9d9884ae55370ac751a0df3": "{", // { MMVariableA ")": 9709_s24_qp_62 PDF p10; awaiting the owner's confirmation
+  "48ccddfa86b42ee2d7df509f84b0becaeb77eaeba8a78b1cdea61684a07cc7b9": "~", // ~ MMRelation "+": 9709_m24_qp_62 PDF p6; awaiting the owner's confirmation
+  "e5c80f05ddf76c96a582629a7c7ba8d5b87809dcbe4a47da7c2850fe11ab76cf": "}", // } MMVariableA ",": 0607_s19_qp_33 PDF p14; awaiting the owner's confirmation
+  "feaeed111ad742286ef33577348eb923c37b1d532298ed980194c61f2d53ad14": "\u2193", // ↓ MMArrowBold ".": 0580_w19_qp_11 PDF p2; awaiting the owner's confirmation
+  "3d5a0574764d44556a9264ff77f9bed992f4b5bcd1f01073b2baaacb08267cbe": "\u03a3", // Σ AllAndNone "/": 9709_w25_qp_51 PDF p5; awaiting the owner's confirmation
+  "eabb04f6084ec9d40eb7f3e4b0d24fcfccceec1bd39d12856bddeee318fe01b0": "[", // [ AllAndNone ":": 0580_s25_qp_33 PDF p17; awaiting the owner's confirmation
+  "f921879cb0fd4293c4490e4c618931ba3b46fdcda5c7ebb12b59e98b3b48cc22": "|", // | MMRelation ";": 0607_w23_qp_12 PDF p5; awaiting the owner's confirmation
+  "8e65434b48321e01808aad2561355cd55d88223f1f78be450d529e6359f05194": "\u2a7d", // ⩽ MathematicalPiLTStd-1 "<": 9702_s24_qp_35 PDF p4; awaiting the owner's confirmation
+  "302d670bfb4195f3d1b49070873caf617e4b14beabcc5f193668f8d02e1f7982": "\u222b", // ∫ MMVariableD "<": 0606_s24_qp_11 PDF p16; awaiting the owner's confirmation
+  "5ce2c4f2103b9b5bcf00a04080eca22930f4184d368cf3460e668a1fd9ffca42": "[", // [ MMVariableB ">": 0580_s22_qp_11 PDF p10; awaiting the owner's confirmation
+  "7add29987c1cc5054d1b82de6d49a18f6d2727cf92e290823fe16e856286933d": "\u221d", // ∝ MMRelation "?": 0607_w21_qp_42 PDF p16; awaiting the owner's confirmation
+  "2f913f01904064afb6f6e92158654092b3d1670ee47bda132dd52b2722f2fba4": "\u221d", // ∝ AllAndNone "?": 0607_w25_qp_43 PDF p10; awaiting the owner's confirmation
+  "3f419498cf7f996e87046abcff62d0216a090221330d08d9e2e1fc443ed7e5c9": "\u03c7", // χ AllAndNone "|": 9231_w25_qp_43 PDF p3; awaiting the owner's confirmation
+  "b08ef064e076e5c468d716bc4c674520704d169b57195a08669b513def25e538": "\u03c7", // χ MMGreekItalic "|": 9231_s23_qp_43 PDF p12; awaiting the owner's confirmation
+  "fc3fcd7320ffa29e7087ae236c21b8c64192b493ede0045657e87f9bf4126513": "\u03c9", // ω AllAndNone "~": 9231_w24_qp_33 PDF p10; awaiting the owner's confirmation
+  "856735b3444510cf445105e2a25f574a28c5fd31fc85b4eefa56e63a683d102f": "\u00d7", // × EuclidSymbol "´": 9709_m22_ms_42 PDF p7; awaiting the owner's confirmation
+  "20dde97dce50923b28a76cc884b6a271613d7cb611afde7f08b0e310a35b37d2": "\u239b", // ⎛ EuclidSymbol "æ": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
+  "08248bb32291c49346d838fc9854ebcbf80e079b18c68befa0abf5bf9e7a4a92": "\u239c", // ⎜ EuclidSymbol "ç": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
+  "860505817e858cf0e8c3e555bcb758b12f9c43cd84522038e971e2287cb88e27": "\u239d", // ⎝ EuclidSymbol "è": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
+  "e73886f38f76fe55b627f005d98f8e524e4017711e23e7495a09fd2821ae1e35": "\u23a1", // ⎡ EuclidSymbol "é": 9709_m22_ms_32 PDF p12; awaiting the owner's confirmation
+  "52d2992bc115c0e114f6ade0880abe184da3942c48480d9ca4c71672b7972317": "\u23a2", // ⎢ EuclidSymbol "ê": 9709_m22_ms_32 PDF p12; awaiting the owner's confirmation
+  "ada1783efc8c10ab1881270870a1c6303ccd2d4deb4e41881fb6cf5c1051c684": "\u23a3", // ⎣ EuclidSymbol "ë": 9709_m22_ms_32 PDF p12; awaiting the owner's confirmation
+  "3c69472218b5109c2a16bbe8295877012a83d96f9dac3b7ad94688a0ab42d0da": "\u23a7", // ⎧ EuclidSymbol "ì": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
+  "6590bea5030042d99dcafd456fad8e42a4e050ff589b4f4fc9a97906e18a2956": "\u23a8", // ⎨ EuclidSymbol "í": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
+  "c681b4f1f909bc3859e44c436281ef480f0f700c9894dc019500ecc51c6cac0e": "\u23a9", // ⎩ EuclidSymbol "î": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
+  "b988bd311ef20515c52a788eda8f40240e4e9573d02ba14fd6762ec32264cb5b": "\u23aa", // ⎪ EuclidSymbol "ï": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
+  "044001b247368eb2f8f426b4b898e11475e2dc1b0571bdb0e8b468dc31aa341c": "\u222b", // ∫ EuclidSymbol "ò": 9709_m22_ms_62 PDF p10; awaiting the owner's confirmation
+  "35f92773fd3dc7790e3babfa00efe32545d6eec5ea4387f3ddd3de9ebacd7b76": "\u239e", // ⎞ EuclidSymbol "ö": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
+  "19362b098f1163ed973037bd08d9f36b6594ef895ecba797ce9c18802676eccc": "\u239f", // ⎟ EuclidSymbol "÷": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
+  "5317f63b369901845ba39ff3a43981c57493a38ba2b93d68014f5f0d8752203e": "\u23a0", // ⎠ EuclidSymbol "ø": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
+  "b1b006d5a1c2fef01d82de4e031567640020d24fe9238f5e9cfb4620201d4618": "\u23a4", // ⎤ EuclidSymbol "ù": 9709_m22_ms_32 PDF p12; awaiting the owner's confirmation
+  "014f6306fb0275cf8a5318bcc3601bfb7d3aa67cefbb39ebeca025f11fa662be": "\u23a5", // ⎥ EuclidSymbol "ú": 9709_m22_ms_32 PDF p12; awaiting the owner's confirmation
+  "ba7671da48980811a21ae2ca67ab39a8ec354c4b14ac3072cf9551a0cd576698": "\u23a6", // ⎦ EuclidSymbol "û": 9709_m22_ms_32 PDF p12; awaiting the owner's confirmation
+  "10b6b3ab39d5cef4a615089d45ea4030ca5f814ada8a26e5cc412b4357aab485": "\u0307", // dot (combining dot above) CambriaMath "ሶ": 0580_w24_ms_22 PDF p6; awaiting the owner's confirmation
+  "637956639e317a625a3906bdf6deb64232fa78c053863009644b168790db8211": "z", // z AllAndNone "ᴢ": 9231_w25_qp_22 PDF p3; awaiting the owner's confirmation
+  "ae2cf84a5bb4754cbce15e94b1de6cd455ad73945742607e678a0f172584d6a3": "\u23af", // ⎯ SymbolMT U+23AF: 9701_s25_ms_44 PDF p7; awaiting the owner's confirmation
+  "43527f6ff9ce36db8182d2205dfc625cff1ff4743c0996eac65d6cdf24306e0c": "\u221a", // √ MathematicalPi-Three U+E021: 0625_w22_qp_53 PDF p5; awaiting the owner's confirmation
+  "42fe7a85cea48de460df6fa9498f4aef7ac03821f115f916deeb7ad4791e5e59": "\u2130", // ℰ MathematicalPiLTStd-2 U+E025: 0580_w23_qp_21 PDF p7; awaiting the owner's confirmation
+  "631779f8ac0d35275f285d515a1e50fb105cd58cbd6cc054cf76c67ba72ed366": "(", // ( MathematicalPiLTStd-3 U+E031: 9702_w23_qp_42 PDF p15; awaiting the owner's confirmation
+  "81f667dd3fe203014dd72c6a64292514ac6fd5b12b9fa09d6148eddce5bcaaaa": ")", // ) MathematicalPiLTStd-3 U+E032: 9702_w23_qp_42 PDF p15; awaiting the owner's confirmation
+  "8fc86b62580a4e19dd27f0c888627bcbb4013f606f2f7055e1d0e4054f1b3081": "/", // / MathematicalPi-Three U+E040: 0625_w21_qp_53 PDF p7; awaiting the owner's confirmation
+  "e3665401d6fb2d2f0c9c9bf21f14250c4dc34df2a0aed1e5c13dfafe85e4232d": "\u2a7d", // ⩽ MathematicalPi-One U+E0F8: 9702_w21_qp_31 PDF p6; awaiting the owner's confirmation
+  "2aca6b867fab7ae0f65ec4b06113f07ad3f9b82b9ca576d285f62711976ffea6": "\u223c", // ∼ MTExtra U+F03A: 9231_s22_ms_21 PDF p12; awaiting the owner's confirmation
+  "615619560ec315d58cb14ecd0409943ff0c8b4d08bb56d2b329d509bfa54da26": "\u2130", // ℰ EuclidMathOne U+F045: 0580_w23_ms_22 PDF p5; awaiting the owner's confirmation
+  "a164e0c886b3e64fd0f78fd4e1e11e08834d6cd42d645f6a342bd809921264b7": "\u2229", // ∩ MTExtra U+F049: 0580_w20_ms_23 PDF p5; awaiting the owner's confirmation
+  "ada20889e179bcd8035304b62398d0bb0c6e4d76849dadd5f9c581958055c47d": "\u2026", // … MTExtra U+2026: 9231_s19_ms_11 PDF p6; awaiting the owner's confirmation
+  "ec3d7804df16ad8a0e4396b7f221b577d4c91b0ccdb324a753ee4a4eac3a19c6": "\u2026", // … EuclidExtra U+F04B: 9231_s20_ms_23 PDF p8; awaiting the owner's confirmation
+  "8a892084556be0e8d9a3a9f3b6a2483b02b2a0aff9ae8b5fcf3c6757d2d13688": "\u22ef", // ⋯ MTExtra U+F04C: 9231_s21_ms_21 PDF p7; awaiting the owner's confirmation
+  "15db9c04a5e062ae31c1402143446857548965c692d2acf5ef8b8ccfea533276": "\u22ee", // ⋮ MTExtra U+F04D: 9231_s22_ms_13 PDF p12; awaiting the owner's confirmation
+  "da1a269f3f7b9724ccd3bad31db418604bdc76f4e81e193f2bfdc0389cd63f4b": "\u2115", // ℕ EuclidMathTwo U+F04E: 9709_w20_ms_51 PDF p13; awaiting the owner's confirmation
+  "18ab7bfdec11eaf3d4fbfe043ef4848c8d77d16f4070a7494c502d71a0112ad4": "\u22c5", // ⋅ MTExtra U+F067: 9231_s20_ms_11 PDF p12; awaiting the owner's confirmation
+  "06148afebb7d61fd458e0d7fa6b779724927ee852ba0407d1cbb253c50407227": "\u2213", // ∓ MTExtra U+F06D: 9709_s22_ms_42 PDF p7; awaiting the owner's confirmation
+  "5cf1b18ca2a9344b35e604178aa428c0701fd405b450103e66c1c4ba36099963": "\u25b3", // △ Wingdings3 U+F072: 0580_w24_ms_42 PDF p8; awaiting the owner's confirmation
+  "018a1ece2a2a9e2787f8a5b0853b2c77593f858e3fd606e7039d9fb0e140de4f": "\u2a7e", // ⩾ EuclidMathTwo U+F085: 0606_s22_ms_13 PDF p7; awaiting the owner's confirmation
+  "1ab1eedb7b5eba726bc4f3ec4afba7c5bdb1d4a1bd86e060447aa9b272270c18": "\u211d", // ℝ MTExtra U+F0A1: 0606_m22_ms_12 PDF p8; awaiting the owner's confirmation
+  "c6e6d8dbbb2a65b00043d096e526e0042077aeb85821166f69e9164340edb7d5": "\u00b1", // ± EuclidSymbol U+F0B1: 9709_m22_ms_12 PDF p12; awaiting the owner's confirmation
+  "87aa93a8b850dfe4a97c13b8954ee666937fe004892f50289fba2017080db293": "\u00d7", // × Wingdings2 U+F0CE: 0607_s24_ms_53 PDF p4; awaiting the owner's confirmation
+  "3cf83454efc038384b104ac86f2811d7fcf7ffd627d4916f7bcd162949edfcfb": "|", // | Symbol U+F8E6: 9231_s19_ms_21 PDF p16; awaiting the owner's confirmation
+  "7260645128fcd585f386126a19c179f82b367d692d741ab6b5a6ec31685aa1b9": "\u02d9", // ˙ MTExtra U+F026: 9231_s20_ms_23 PDF p9; awaiting the owner's confirmation
+  "9398f7b8203b100410bce25fea5971c72c58fbb4f3d02eef428749229ddee2c8": "\u2026", // … NewMathSymb no text: 9709_w19_qp_22 PDF p5; awaiting the owner's confirmation
+  "beb5cffb827c1b865502fe74ca8ff22df2c543188227489712d0b73ebcde6098": "(", // ( NewMathExtn no text: 9709_s21_qp_33 PDF p5; awaiting the owner's confirmation
+  "f615da25987a6a6d8a97418242a35e3e54c8305a5cbd617f37a300567839410f": ")", // ) NewMathExtn no text: 9709_s21_qp_33 PDF p5; awaiting the owner's confirmation
+  "6b5897d517998ee0093c319a67465339a1c87cf857e6d6a1cb1dc50df019e691": "\u2229", // ∩ NewMathSymb no text: 9709_w20_qp_52 PDF p9; awaiting the owner's confirmation
+  "2cb1f2da26b7829710ed5ec52e4af8b3ec5f17461b2de5bc9f9c7f9d9b2f07f9": "\u2192", // → NewMathSymb no text: 9709_s21_qp_33 PDF p14; awaiting the owner's confirmation
+  "4d73da6dc7acb2b8ccd558fb0c41492d5a6265fafecba5446aab592af7cfc41a": "\u221a", // √ NewMathExtn no text: 9709_w22_qp_31 PDF p10; awaiting the owner's confirmation
+  "12d94d9b5cd21feb4d53f7fcf77e25da41b3c23e1b20b273c96032fd4d19cc39": "\u221a", // √ NewMathExtn no text: 9231_w19_qp_23 PDF p11; awaiting the owner's confirmation
 });
 
 // The reviewed filled arrows above as outlines (pathFingerprint's commands,
@@ -368,4 +484,170 @@ export const blankOutlines = Object.freeze({
   // PDF p9 "√(x + 2)." and "y = 3."). Rendered and compared by Claude on
   // 2026-12-24; awaiting the owner's confirmation.
   "7b87e4cac61824fc5a97847590ce2ff2296fab8165633707dc59d4115668b1db": ".", // awaiting the owner's confirmation
+  // The same sweep (2026-12-25): letters, digits and signs drawn without any
+  // text, each the mapped glyph of the same outline or read on the rendered
+  // page by Claude; every line awaits the owner's confirmation.
+  "f75571535c71ca1661c04494c8038d4d088869689b45c54f97c7e0be0d948c20": "A", // A ArialMT "A": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "d8613694c58754c9b77133f2f1e9db12b715d9ca56300d550763023346150ec7": "b", // b ArialMT "b": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "bd8ec2b2e96d85c20b129f4d730a6029852f7f4a3b8c8cf951f3bf4848a4c02d": "c", // c ArialMT "c": 9701_m23_qp_42 PDF p27; awaiting the owner's confirmation
+  "10c477e6112f9befd3dc27c15865536a878bb820b9cec1a09ef0c2c95df4b356": "D", // D ArialMT "D": 9701_m19_qp_52 PDF p3; awaiting the owner's confirmation
+  "f5d464a2c8e30f761fd0084be30a352eab4602b171be22997e40dfdb3e22430f": "d", // d ArialMT "d": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "ed325a5ce19d9dd786792aa09a0dfb8b27c5676c0c39d83972887dacb369ed25": "E", // E ArialMT "E": 9701_s21_qp_32 PDF p6; awaiting the owner's confirmation
+  "a364d05bcbd3e4cfe39b9db4b21da61ff0456c21c62888b54be33282c6b4a697": "e", // e ArialMT "e": 9701_m23_qp_42 PDF p27; awaiting the owner's confirmation
+  "b9b05d733b25d9cb621511c19fb24ff1f690f4fc56fad90aa80726caa1955b68": "F", // F ArialMT "F": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "35b0d15321c77c6fa80553384e4063a0f0e1b801425257b5821805902a252bec": "f", // f ArialMT "f": 9701_m23_qp_42 PDF p27; awaiting the owner's confirmation
+  "9d6c889cd185bdc6c9ab06f328a200b01e3d836db62b4bafc13df27a7e663d7a": "G", // G ArialMT "G": 9701_w21_qp_21 PDF p4; awaiting the owner's confirmation
+  "3a58f9896a8fa848f2a25de451e36d57a44b42cb590d0c591ebeb69f24b00439": "g", // g ArialMT "g": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "295a3d990a864b2868e8e63791853ae843ff4de23c1a0e2b6cd5282d2bdbbf84": "h", // h ArialMT "h": 9701_m23_qp_42 PDF p27; awaiting the owner's confirmation
+  "e685063f31e623e8e7df0f38ab79a0ab61974111fd7240cf14736bff1f10fc01": "I", // I ArialMT "I": 9701_w21_qp_21 PDF p4; awaiting the owner's confirmation
+  "53ab9fec4ec68cca2ff21c8f85e7551c962463a0e6ac0cfb3b5e79d46a5bc942": "i", // i ArialMT "i": 9701_m23_qp_42 PDF p27; awaiting the owner's confirmation
+  "d30e6e6228adcd88893d0a73196dcddda7928689eb6ea1a7471d25d88a3cb01f": "J", // J ArialMT "J": 9701_w21_qp_21 PDF p3; awaiting the owner's confirmation
+  "ba9456d197b4d7b93da26757c9eb9bbcb16560fc033d7ba78a88c7d2728bb9c4": "K", // K ArialMT "K": 9701_w20_qp_42 PDF p3; awaiting the owner's confirmation
+  "ef699a30aaceaf7c0f006405a4d7bdc4755f0c104de2a1acb27878948678f6b7": "k", // k ArialMT "k": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "fd48ffe8de9efc9ee436b84b656c0e74c1e3ab471dfa3c7e60f6724e8db8719d": "L", // L ArialMT "L": 9701_w21_qp_42 PDF p10; awaiting the owner's confirmation
+  "c785ae4066078aaffcba9c0e7481ae48559377c4a22f3777bce3e126fbf656f9": "l", // l ArialMT "l": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "2c93df0b9b4306e5401d12456ab71294f98c5d46f8e6cf19de47edc651ea8bdb": "M", // M ArialMT "M": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "192b323fa97ac49622a2241e61f6a4918dd69fa900b6ae31a65a053e5a0861c5": "m", // m ArialMT "m": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "b10ccf894c80841ea37344eba66aac7db13e54b3fc096b6ecef7a88c54a729d1": "n", // n ArialMT "n": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "6a4b6ba420e92ac78d0e11a4450e4eb790a8a0463c7d457032bdb9887b539285": "o", // o ArialMT "o": 9701_m23_qp_42 PDF p27; awaiting the owner's confirmation
+  "9ba2965102c64e7d9dc2aa86013f5d0b97ed699e3a5a128a55d84c4cce02f6b0": "P", // P ArialMT "P": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "8e9f84fea9d3d49e6886f2e632182d84f58a8cd85cb904d9fd731dd3f6545486": "p", // p ArialMT "p": 9701_m23_qp_42 PDF p27; awaiting the owner's confirmation
+  "19c1b67a8f04464e1fd31b4a3cbc0e6e90331019570fdc6094dde07fb95a4910": "R", // R ArialMT "R": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "74b00e82e0aabaa50851985246658c8863d8a131cbc3837a0648defaff21a095": "s", // s ArialMT "s": 9701_m23_qp_42 PDF p27; awaiting the owner's confirmation
+  "212b6251a2a51d6f492faf21e60cf28653e259bdc43911dab33b11b92141a662": "T", // T ArialMT "T": 9701_s21_qp_32 PDF p4; awaiting the owner's confirmation
+  "573580dc95e7314dc7ab016bcc3addf6292af3036ee106924108945279f9a2bf": "t", // t ArialMT "t": 9701_m23_qp_42 PDF p27; awaiting the owner's confirmation
+  "440a5c966f745ac883591886dad210b4e4bd06fe603ad7cd8e4f120f2a1fecd5": "U", // U ArialMT "U": 9701_w21_qp_31 PDF p6; awaiting the owner's confirmation
+  "9ceb9ac62d3e4625239383a477966e5ab8e68b29c239276d0f8f3437ad85dd23": "u", // u ArialMT "u": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "bbc440cace100790c18f4d286c3f36ad2fe7f304dba214a31ffc32e761419b39": "V", // V ArialMT "V": 9701_w21_qp_41 PDF p18; awaiting the owner's confirmation
+  "d89bf9d0afa5ec98705340533ae360ebbb3d7dd4ad06f6358786e13d00a6e322": "v", // v ArialMT "v": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "55bb757c08eb4f9d15152c9f3abc6a6d5028b66928eeb7457fac7f9b588372b6": "W", // W ArialMT "W": 9701_s21_qp_32 PDF p4; awaiting the owner's confirmation
+  "a0c9e952c69ba765d28e3dafc75265668ab909039531e978ccc8277312677800": "w", // w ArialMT "w": 9701_m23_qp_42 PDF p27; awaiting the owner's confirmation
+  "37844d6982f828fe326f8815c24174c63c5c691e6f87bf79edd9e67450c9d2cb": "X", // X ArialMT "X": 9701_w20_qp_52 PDF p4; awaiting the owner's confirmation
+  "f458c58bba816b1b7ba77c7228419718e62e8cf83596cf7d25be18680f8a98ce": "x", // x ArialMT "x": 9701_s21_qp_32 PDF p4; awaiting the owner's confirmation
+  "a420018c4d005e23b44688e1fdf3d05cd07d03736064f86ee54162974e588cef": "Y", // Y ArialMT "Y": 9701_s21_qp_32 PDF p4; awaiting the owner's confirmation
+  "db74f009e62f26f6c170650e3ec3dd133f3a8957700884262bc7c54776560760": "y", // y ArialMT "y": 9701_m23_qp_42 PDF p27; awaiting the owner's confirmation
+  "fbf3a61589b18211da471aa7804af93758399818fb56fec138cfb87f01af7df3": "Z", // Z ArialMT "Z": 9701_s21_qp_31 PDF p6; awaiting the owner's confirmation
+  "8c4582c7e05fecfd6ec8b2ec735d7df09a7af0c52de58ff54fddbc875088085e": "z", // z ArialMT "z": 9701_w21_qp_31 PDF p6; awaiting the owner's confirmation
+  "2179b9f2d2977f14be3aac430fcf1d14bec250b418a065d777dc38e054e6860b": "0", // 0 ArialMT "0": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "f726ca65f22ce8b95403061d8b42d77d2f88e272eff1656d49c15db904618b5b": "0", // 0 CambriaMath "0": 0625_w24_ms_43 PDF p17; awaiting the owner's confirmation
+  "feaf4faec4fec3aa14b4dd49a5684806760a7d97a0c5b365ce5b09f5e30661b1": "3", // 3 CambriaMath "3": 0625_w24_ms_43 PDF p17; awaiting the owner's confirmation
+  "5a9f9ebd93d3d4920b79b328cf6d12b1018e9d7ffdc2a8e3360550da0c36a821": "4", // 4 ArialMT "4": 9701_s21_qp_32 PDF p4; awaiting the owner's confirmation
+  "34008667c9dbe60f8f34509c19e98114d005bf6c6dfdcc2bf7d792587fd39a23": "5", // 5 ArialMT "5": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "9123a31d512c947743dde2582447f2c88ec158dc5ee49e411678164a0f3cb1e3": "6", // 6 ArialMT "6": 9701_w21_qp_31 PDF p2; awaiting the owner's confirmation
+  "6914cbb040bcfd49eb49b25410e23b5f21478373855aa756de31e40485715678": "7", // 7 ArialMT "7": 9701_w19_qp_34 PDF p6; awaiting the owner's confirmation
+  "95351f1ee0561369bc6f650b964ec954611d7ff659ac44ffce6507fc7537492d": "8", // 8 ArialMT "8": 9701_w19_qp_34 PDF p6; awaiting the owner's confirmation
+  "5603bfb65606240ad43cde1d77fb832d6c6bd833f8a6b4b91bc59dc21a1623f4": "(", // ( CambriaMath "(": 9709_s25_ms_12 PDF p14; awaiting the owner's confirmation
+  "544b6bcf8eca2e7e1d2d838051e4b72a1853213548d81a667141ccd5d441fd03": ")", // ) CambriaMath ")": 9701_w25_ms_44 PDF p8; awaiting the owner's confirmation
+  "4bb428912686d4eb86042ffc6d5ebc5e032fcdf8bd41227104bafafffefbe439": "+", // + CambriaMath "+": 0625_w24_ms_43 PDF p17; awaiting the owner's confirmation
+  "0b81ac86b0e7a119d254bb13fee263c875c442d7fceeaf5eb47b9fb02b323156": ",", // , ArialMT ",": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "2491551baeafe512f7ed45065972f7ecaa1551f461821be5b41b3c838d4e79f3": "-", // - ArialMT "-": 9701_s21_qp_32 PDF p7; awaiting the owner's confirmation
+  "99bf600056639428de8b943e823e6fa427a3ef5089327f3eb3c385bc0a62bb3e": ".", // . ArialMT ".": 9701_s21_qp_32 PDF p2; awaiting the owner's confirmation
+  "c4fe245ed49cf1db66b54286cee51257a65d5192fa3a013245c0a80a29376090": ".", // . MMTimesRoman ".": 0580_s21_qp_43 PDF p12; awaiting the owner's confirmation
+  "38eed83d43bcdacbbcff65e019b8a79e5ac0bd5478fef9c222f6c9258b20ac5b": ":", // : ArialMT ":": 9701_s21_qp_32 PDF p7; awaiting the owner's confirmation
+  "d578bbbdec7633f8c29b039f53935aad8a464015b0f2f5aea6ea7916cc22e5e0": "=", // = ArialMT "=": 9701_w21_qp_31 PDF p5; awaiting the owner's confirmation
+  "0ab5d9dfef9e728740af0d7ff6c6b451d004219acadc428ee49e3a4a6bf78e6e": "=", // = CambriaMath "=": 0606_w25_ms_23 PDF p10; awaiting the owner's confirmation
+  "1245b7fbd8ef26e2d4447efa75d9f34867e4c9bf6431a3012bbadddf0f152855": ">", // > CambriaMath ">": 0606_w23_ms_22 PDF p6; awaiting the owner's confirmation
+  "5b4d0ad34cac49836777192408bc66e4dbf2a8bdb83b888d191b42c5eb7e3c3a": "?", // ? ArialMT "?": 9701_s21_qp_53 PDF p3; awaiting the owner's confirmation
+  "db93717b5406082ed6224528dcef612f296d7b265019412d745756064a3328f6": "\u00f7", // ÷ CambriaMath "÷": 9701_w25_ms_44 PDF p8; awaiting the owner's confirmation
+  "49859a2a404cd860cdbdec7816fd52096d218555d4ffd29c6fb4e13e7160790e": "\u2013", // – ArialMT U+2013: 9701_w21_qp_31 PDF p2; awaiting the owner's confirmation
+  "8bf4ebe608a350aa06b599ca444e74828ab118dc6155e703482c5b4848cd7430": "\u2022", // • Wingdings-Regular U+F09F: 9701_m24_ms_42 PDF p5; awaiting the owner's confirmation
+  "87fabce5f2ccbb77bc71079fc7ea54c99bf649614d7e66246295cce38de8f9e8": "\u2212", // − CambriaMath U+2212: 0580_s25_ms_31 PDF p9; awaiting the owner's confirmation
+  "c845aac58609a631fec7c515bbf7e7227006f7b7b51bd54fb4114ee15d1cb8bf": "\u2713", // ✓ Wingdings2 U+F050: 9701_s24_ms_53 PDF p5; awaiting the owner's confirmation
+  "390822595ef59a3449eae7638bb4e9b118daa92b59dcedaf64a1681b6982f088": "\u2a7d", // ⩽ EuclidMathTwo U+F084: 9231_s23_ms_43 PDF p6; awaiting the owner's confirmation
+  "c1a16d6ca8d75e9f8c4394a6e291ca1ef3d5c380dcd5364d05fb2694a40740b7": ".", // . AllAndNone2 no text: 0625_w24_qp_43 PDF p2; awaiting the owner's confirmation
+  "5a74f999ab7aa2712bb44c28a05d8b36184d873464202b23a90ef9ce27e453a0": "/", // / ArialMT "/": 9701_m19_qp_52 PDF p6; awaiting the owner's confirmation
+  "56a7eb93eb3a9a158ab111d90e663e4953e2956f739231ac0a0ac74c79517076": "9", // 9 ArialMT "9": 9701_s21_qp_32 PDF p4; awaiting the owner's confirmation
+  "839f6b7a2ef3a4209a1d8fc95d29cf827364a3926dc6dd580c322fc54aea138c": ".", // . AllAndNone2 no text: 0580_w25_qp_31 PDF p16; awaiting the owner's confirmation
+  "4fb4fcf3da131e317c946e17a3cfc7000600592b0614dd8ba02530466dee9958": "n", // n Arial-BoldMT "n": 9701_s22_qp_34 PDF p2; awaiting the owner's confirmation
+  "6cbad12815204608b82dc78603cba46a05d2f49acebbca655a661901889830bc": "\u00a9", // © Arial no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "21b9cc1e9620b473c388c153668e050e3d75c6205e0b4691858a4a332f2d4857": "e", // e Arial-BoldMT "e": 9701_s22_qp_34 PDF p2; awaiting the owner's confirmation
+  "d3c05cdd89c83df8fba8c073cae6d110aa9e1682134ad2b8e0017ce2b6757d14": "r", // r Arial-BoldMT "r": 9701_s22_qp_34 PDF p2; awaiting the owner's confirmation
+  "d49189db3894827675104f8331202b62370eb9b4de1a0f4bcf27c76afd864b89": "_", // _ Arial no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "7310cceb83363277c66279507603ac0bc0efa4dc9114ea3188da9fad7f611ed6": "o", // o Arial-BoldMT "o": 9701_s22_qp_34 PDF p2; awaiting the owner's confirmation
+  "d153e7edf2d0c5d998e47f80bab508e90ed0337ebbf1fd6a4a636bde3d7c8bd9": "t", // t Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "711a7d6c357f7a7d2e31d50bfa29259ce70f280e6b77c385f1ca2d6e351f4a57": "2", // 2 CambriaMath "2": 0625_w24_ms_43 PDF p17; awaiting the owner's confirmation
+  "b3d1cd8823136c78ed4c4e0e3b9fda2dde27d9b1b29ee8c581c4b8f4ea2eb0da": "a", // a Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "5698379c7bf6f0deedd23a097167e6a8a14bc7c3696d376f59b53e8a72acfff8": "\ud835\udc65", // 𝑥 CambriaMath U+1D465: 0606_w25_ms_23 PDF p10; awaiting the owner's confirmation
+  "509faa4a3d560c60d258d352507e8b1013bcd648bff36ba108fb9a6ad440e902": "T", // T Arial,Bold no text: 9701_s23_qp_11 PDF p1; awaiting the owner's confirmation
+  "05d6650bafa4ef36622aa30748dea7db456161a52b68ad8a2c7e6cb7d0dc177c": "u", // u Arial-BoldMT "u": 9701_s22_qp_34 PDF p2; awaiting the owner's confirmation
+  "da180bdc97a06455cafd53b2c2a53a7d6718b880a580465b0069b6215ce8c81c": "I", // I Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "c7c56f2ccd41bd915c4069806ec25a8f361e0cefd659c22bf45b61430931c1ee": "1", // 1 Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "0a8b527b45580becdb293b4994279806c6338f111f2e0ab3d4e89f289f535097": "s", // s Arial-BoldMT "s": 9701_s22_qp_34 PDF p2; awaiting the owner's confirmation
+  "30233cb3a24de45fe9e9649e975b871f29da0e1eca70ea059595ed5d89cfa0d3": "v", // v Arial,Bold no text: 9701_s23_qp_12 PDF p15; awaiting the owner's confirmation
+  "b6d04af75638c68c1e83a64efd8b4a66b8505b6345da7efbdb07fad7eb2778ac": "l", // l Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "69559982e05ed025f739fbf53088a15fb2ef662c3bcc28f510dd2385c7561ae6": "C", // C Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "c75cbe5809788c412129c9b4fe62b9bd75a594edf78979e44320ad2148da30d2": "A", // A Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "c14c0c0e92b28887540bf9bcf058f663d6a36479241d7e6aa2f8afce2cc9520a": "1", // 1 CambriaMath "1": 0625_w24_ms_43 PDF p17; awaiting the owner's confirmation
+  "a5d2892ca4a7f92a30c383f37a6a4702e877d736212f19d43f141f7f48fbabac": "N", // N Arial,Bold no text: 9701_s23_qp_12 PDF p1; awaiting the owner's confirmation
+  "993bd5ed00959780f29c5abd9abaa0981b3c540fe142c338bda251f544f3aec5": "S", // S Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "cd3c1c19c85e4a7513cf5af6a32e2960be8b9a57f394880499553497ce73ff4e": "i", // i Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "d4d97014a02a97dcdae7d0799a2ecd8affea7ed5c340fe09daa5bff9d611cf53": "d", // d Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "1413cb675f3511dff2c0080a536cc391efc0558b51ea8bbbde494219039bd859": "O", // O Arial,Bold no text: 9701_s23_qp_12 PDF p1; awaiting the owner's confirmation
+  "45ee9415dd8f76927582ac371cda0b805afce90e24528ad97e625d8949dec411": "2", // 2 Arial,Bold no text: 9701_s23_qp_12 PDF p1; awaiting the owner's confirmation
+  "bfedd2d2e703e0d5e80ae7eb424fd54d3d992258a1eaf1f49e4c7c8a80d6aa2d": "[", // [ Arial,Bold no text: 9701_s23_qp_11 PDF p1; awaiting the owner's confirmation
+  "73270f3ea4a884cb8f4523775bed3e99b5eaccc5b4c497c05f8005572bd84491": "m", // m Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "f87a6a259e73fdc4dd2a04947a8bf4a063fb0aadc9e7cf6ec225e2df0ad7c0e7": "R", // R Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "14886784ae2b72e13671eb50193dbfe42be3d6e8ee00e8d98d421944cc86a8a9": "0", // 0 Arial,Bold no text: 9701_s23_qp_12 PDF p1; awaiting the owner's confirmation
+  "8a1a2324bb563a86e31bf98df66717d6d55f71d21ebc57e544175ebfe6d9e99d": "M", // M Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "cbb1b4febb4ed55fb8124c203a3903e6ce06397a955213202dfe0bd0f7f1f68f": "/", // / Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "503d2acbbd4a342f8d4a76934360d7482d8abdbde3995c0c1821ea2145c5b010": "3", // 3 Ari "3": 9701_s23_qp_13 PDF p13; awaiting the owner's confirmation
+  "d1a3ac6195e69d35549b3a9d55b3a00910adff5df8c7092ad66539d1a7cb4b6a": "d", // d CambriaMath no text: 9709_m19_ms_52 PDF p10; awaiting the owner's confirmation
+  "4c69a1ee1e1f307749c0426c6976abc304758989405b86e2ff3aee78e034281c": "y", // y Arial,Bold no text: 9701_s23_qp_12 PDF p1; awaiting the owner's confirmation
+  "8cbb3a735aef687a210e3236d4abc877fe8f2c291b9db872fc3a1ad421718b47": "b", // b Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "30f549fa913a58ba86f71e88f445f16ae93ef023542a385f3d56b60acbbe36f5": "c", // c Arial-BoldMT "c": 9701_s22_qp_34 PDF p2; awaiting the owner's confirmation
+  "626a32c9f2af142106d7ea000f021ec7eb2494af0fa0913fd7d6fc4bd0505fca": "B", // B Ari "B": 9701_s23_qp_13 PDF p13; awaiting the owner's confirmation
+  "fc2adba0a3e20bf10bc67eedf0beb0c013956ef80045924b01431d671b79e321": "D", // D Ari "D": 9701_s23_qp_13 PDF p13; awaiting the owner's confirmation
+  "54fc0df54a39640cd99a645c76611256d25ae2cf58a00531163c467c4e54a62d": "\ud835\udc5f", // 𝑟 CambriaMath no text: 0606_w20_ms_22 PDF p6; awaiting the owner's confirmation
+  "32e066c2cc86c34add11e77bf51c4a617276994f7d697b125b05e74627317738": "9", // 9 Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "6c792c09e215910d1b16d466180c5ae195541cec97367f6494c2673727f31ab5": "7", // 7 Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "24a81e392b09a4e012dafac4a770393799f804bb2e9811b733db3a27eb981fec": "h", // h Arial-BoldMT "h": 9701_s22_qp_34 PDF p2; awaiting the owner's confirmation
+  "b94592c4fe438639ab9312724e51753c5d4609d3d30d61b0ea1e841b9bf35403": "f", // f Arial-BoldMT "f": 9701_s22_qp_34 PDF p2; awaiting the owner's confirmation
+  "9afe83ab133b64e44c3f129c09bf3fc5b479c920b4145486ed4b50bfda90d004": "\ud835\udc4e", // 𝑎 CambriaMath U+1D44E: 0606_w25_ms_23 PDF p10; awaiting the owner's confirmation
+  "a6c079fe0038300792c449433f3883aaf6993b98d87ee03df7c4614af31c43fd": "|", // | CambriaMath no text: 9231_w21_ms_13 PDF p14; awaiting the owner's confirmation
+  "ab1da9df514aae08e509659ccccbbcc1535f2dc41714908a3ac05e7ca116e453": "\u2212", // − CambriaMath no text: 0580_w20_ms_41 PDF p7; awaiting the owner's confirmation
+  "db5c7cccfe6c50cff6422e9b85d7897fcc675e6f771f63ecdb4f5e3eb15a5efc": "g", // g Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "8222744b0b0e2bebcdf6ac87149f8a476173ac86985f8b097ac935b2091b4440": "&", // & Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "22a5c05e5c8cd316d1f8abcaae40c6f3db8de652db63efc701fd1af209410bfe": "L", // L Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "6f173163f34688bb935acb759a4944142659b59595fbd6d26d623f61275ed366": "H", // H Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "825e399a33b303e4aa10a0600080cff6c69481c214137034d97bb1a0565d7a66": "E", // E Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "50367c8120035e4a2a0bdd67ce1dad4bc7d3efe2f005770a8e20997f50b3949a": "Y", // Y Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
+  "8c8f7a63af7252f761a22c53c3e360cfa0f74360fa640837bf3242915616b269": "5", // 5 Arial,Bold no text: 9701_s23_qp_12 PDF p1; awaiting the owner's confirmation
+  "d465803c4fa81e9de68bcba40f0cd89a80b5ff39a4e00704193cf8a8e616d970": "U", // U Arial,Bold no text: 9701_s23_qp_12 PDF p1; awaiting the owner's confirmation
+  "6bbe95d192a3583be039761298b7a3e4459118b5b1c2cbfe9e7727815d69322c": "F", // F Arial,Bold no text: 9701_s23_qp_12 PDF p1; awaiting the owner's confirmation
+  "e2f09270934615f4c830b0557657ea43997d86a6fbe626a60ac9f753bc45e16d": "p", // p Arial-BoldMT "p": 9701_s22_qp_34 PDF p2; awaiting the owner's confirmation
+  "3bd47c45ddbe29e008fe00207c76d4ef88be3e9431a0c4af43401db20fabf85f": "4", // 4 CambriaMath "4": 0625_w24_ms_43 PDF p17; awaiting the owner's confirmation
+  "6a1cbe8f458ffaa3267e6f5819085a274e97563b9579a2194089a212b3857e6c": "8", // 8 CambriaMath no text: 0606_w20_ms_22 PDF p6; awaiting the owner's confirmation
+  "65d0d7e8171c28eb43db73dc763032255b50fe88c951e783e9767f953c2ca9e9": "6", // 6 CambriaMath "6": 9709_w23_ms_43 PDF p7; awaiting the owner's confirmation
+  "ee944e173bd42abedce92e5772e4ab19452be215c38689007d4ea4f5d97e9c61": "J", // J Arial,Bold no text: 9701_s23_qp_12 PDF p1; awaiting the owner's confirmation
+  "6f47c7875db4c25a153e48871df056d7600333391f0a7370712b6a1b41c37059": ",", // , Arial,Bold no text: 9701_s23_qp_12 PDF p15; awaiting the owner's confirmation
+  "27be2eb135aa58fd124c97552a1f4041990e6ec44ef542784c6cb86386b5e6ea": "\ud835\udc63", // 𝑣 CambriaMath no text: 9709_m19_ms_52 PDF p10; awaiting the owner's confirmation
+  "fe64d1c62d680c06727d81bf4a35dac30dd353e44ea63a85d2f7e6110de0c2e5": "\ud835\udc61", // 𝑡 CambriaMath no text: 9709_m19_ms_52 PDF p10; awaiting the owner's confirmation
+  "6b506c5536809597c2a334e7fc31a541590a38352807c8124fda4c94592276f2": "\ud835\udc5f", // 𝑟 CambriaMath no text: 0580_w20_ms_41 PDF p7; awaiting the owner's confirmation
+  "779d62c44868438610b7397a143cec201ad249fcbe96bdc4d3f5ec5b7e356853": "6", // 6 Arial,Bold no text: 9701_s23_qp_12 PDF p1; awaiting the owner's confirmation
+  "b485c7a2e0fcd80ad26f8426961ccfa6c0e23f760d4a87833b997112fc048523": "|", // | CambriaMath no text: 9231_w21_ms_12 PDF p14; awaiting the owner's confirmation
+  "92eb10ee1c3495c281fcd04918163973718a1897fb1c4bab160a3e9630f7f4a9": "\ud835\udc4f", // 𝑏 CambriaMath U+1D44F: 0606_w25_ms_23 PDF p10; awaiting the owner's confirmation
+  "95886d31ace1b8262e3e491724afeedb498804ce163b3164f06eb9fe5d9d8669": "\u2460", // ① Wingdings no text: 9701_m19_ms_22 PDF p5; awaiting the owner's confirmation
+  "e036e9f444f77069739f740808ed5e71f64b451eca332bb89bdf34e669167b7c": "\u2461", // ② Wingdings no text: 9701_m19_ms_22 PDF p5; awaiting the owner's confirmation
+  "8e20eba15fe5b6e5024ebcb093c46c93bfbe5ceedaedc755874ae98a37899a7b": "\u2462", // ③ Wingdings no text: 9701_m19_ms_22 PDF p5; awaiting the owner's confirmation
+  "c5800867d233e8514fac1bd2040e94f7aca436fd82da66c6ce66d0951b0d844a": "\ud835\udc46", // 𝑆 CambriaMath no text: 0606_w20_ms_22 PDF p6; awaiting the owner's confirmation
+  "333ddaa2b8821f34d657d9b75a4856764059ff061a108090d27aa53a5216caf7": "+", // + CambriaMath no text: 0580_w20_ms_41 PDF p7; awaiting the owner's confirmation
+  "96f6ff07f810577d6a9308c685758e8aaaf24162850b8786bcafd60997792ac9": "9", // 9 CambriaMath no text: 0580_m21_ms_12 PDF p5; awaiting the owner's confirmation
+  "356384cfaabfe30b3775eb96fe0b187212dbb5c7a227abfcea8a17627f5bbb6c": "\ud835\udc67", // 𝑧 CambriaMath no text: 9709_w19_ms_62 PDF p10; awaiting the owner's confirmation
+  "0966936c02b093b66c6d6a64841ca46590ef1dcd64c8105da06b903fba98dc46": "\ud835\udc93", // 𝒓 CambriaMath no text: 0606_w19_ms_22 PDF p8; awaiting the owner's confirmation
+  "68398459bb9169ad4eb87d2834ca1cc4cece9c0d29ef64f32c31e58b55458441": "\ud835\udc50", // 𝑐 CambriaMath U+1D450: 0606_w25_ms_23 PDF p10; awaiting the owner's confirmation
+  "454d583ee484f4c09c395f786a951a153652068e5cd4c66eff14b1eab1e98995": "\ud835\udc58", // 𝑘 CambriaMath U+1D458: 9709_s25_ms_12 PDF p14; awaiting the owner's confirmation
+  "d815cee1f5c8edf95331111a11f90c1462cefd2b4ea4f0a4696f46e568de108c": "\ud835\udc5d", // 𝑝 CambriaMath no text: 0580_w20_ms_41 PDF p7; awaiting the owner's confirmation
+  "29d97bc83ec412bf1851efe5ed3d8965c669e655d302c26d81516213d277bad3": "\ud835\udc5e", // 𝑞 CambriaMath no text: 0580_w20_ms_41 PDF p7; awaiting the owner's confirmation
+  "9a8ac7033c244d00eee827e4d117706a95ed4b220221f0bb9f38780adad88c55": "\ud835\udc60", // 𝑠 CambriaMath U+1D460: 9709_w23_ms_43 PDF p6; awaiting the owner's confirmation
+  "fa3666fdda46108668802a2061ed6dc29f38d29a35d9e62a37114ff1dc3bbf05": "\ud835\udc62", // 𝑢 CambriaMath U+1D462: 9709_w23_ms_43 PDF p6; awaiting the owner's confirmation
+  "4aa799c346526a4daa0d22ad850ecce50ffb890cb25b95183d7fb57348852cc0": "\ud835\udc65", // 𝑥 CambriaMath U+1D465: 9231_w23_ms_42 PDF p13; awaiting the owner's confirmation
+  "de8c1320a49a6359bdcbcf8b63a491f01b567fa8d9be46e4baaa18da61543614": "\ud835\udc66", // 𝑦 CambriaMath U+1D466: 0606_w25_ms_23 PDF p10; awaiting the owner's confirmation
+  "79ee186e33dd2835cc28fb4e74ec0034eb0b669710ec89f806ecdf8375a0e285": "\ud835\udc66", // 𝑦 CambriaMath U+1D466: 9231_w23_ms_42 PDF p13; awaiting the owner's confirmation
+  "ee58d40333def6c61ef0b0b9190f3038ec2b024984e35ab6b16e1d8903eeb4aa": "\ud835\udefc", // 𝛼 CambriaMath U+1D6FC: 0625_w24_ms_43 PDF p17; awaiting the owner's confirmation
+  "c75de38b9aa149e8bec2906876283749a3a2cf3bb40062a58d628a1f5983460e": "\ud835\udf03", // 𝜃 CambriaMath U+1D703: 0625_w25_ms_41 PDF p13; awaiting the owner's confirmation
+  "80410225960467ae4047f4d3a2af179a98dbd1913af2f835c8634526c9ff2cb5": "\ud835\udf07", // 𝜇 CambriaMath U+1D707: 9231_w23_ms_42 PDF p13; awaiting the owner's confirmation
+  "cd629a4fd77c8a0cb7ece61f5a138415764dbf252f57d272153c2ae1da6f0109": "\ud835\udf0e", // 𝜎 CambriaMath U+1D70E: 9701_s24_ms_23 PDF p6; awaiting the owner's confirmation
+  "4042fe398ca0eb6a08bae15dfe48f2ee60b01446843c253d00809849f2fa571a": "\u2022", // • Symbol U+2022: 0625_s25_ms_31 PDF p2; awaiting the owner's confirmation
+  "c3e493c8f60108a08d54c32a2ab838ecbf7da343a68ab6458a88098a9e7403c5": "\u00d7", // × SymbolMT "×": 9709_s19_ms_73 PDF p9; awaiting the owner's confirmation
+  "5e7efd9e3052386d531e842fcf9813c6d3f910546f7510e2c0061108fe9e57ef": "\u00b0", // ° Symbol U+F0B0: 9709_w22_ms_33 PDF p11; awaiting the owner's confirmation
 });
