@@ -27,13 +27,63 @@ Copy supplied source manifest hashes; unknown producer fields must remain null.
 Do not claim Peep heuristic component versions for work those components did not do.
 
 For syllabi, record qualification/code/title, explicit exam years, publication
-version/date, original content sets and assessment tracks. These are separate from
-this response contract version. Core+Supplement may form Extended in science;
-Mathematics can separately state complete Core and Extended content. Do not merge
-either convention automatically. Assessment components, alternative routes,
-weightings and exclusions, resources, rubrics and administrative rules are nodes
-and relationships, not learning outcomes. Retain unknown attributes in clearly
-named attributes namespaces (e.g. peep.assessment.v1), not invented columns.
+version/date (the version is its number alone: "version 2" gives "2"), original
+content sets (Core and Supplement have the ids "core" and "supplement") and
+assessment tracks. These are separate from this response contract version.
+Core+Supplement may form Extended in science; Mathematics can separately state
+complete Core and Extended content. Do not merge either convention automatically.
+Retain unknown attributes in clearly named attributes namespaces (e.g.
+peep.assessment.v1), not invented columns.
+
+A node's printed_label is the number or letter printed for it, or null: never make
+one up. Its title is a title printed apart from the wording, or null: never a copy
+of the wording, which goes in blocks.
+
+Keep every level of every nested list, in every kind of node, rules included:
+- A list is a block of kind "list" with text null. data.items holds its entries in
+  order, without their bullets; data.levels how deep each is, 0 for the first level
+  (leave it out when all are 0); data.labels each entry's printed label, such as
+  "(a)", or null (leave it out when none is printed). Leave no bullet, dash or
+  "(a)" inside a text block. Text printed after a list is a further text block.
+- An entry with a content set or an objective of its own, or that something else
+  refers to, is a child node of kind "outcome" instead. Then make every entry of
+  that list a node, so that their order is kept.
+
+Subject content is a tree of these kinds, with the content sets its column or
+marking shows. An item marked for one level only ("HL only", "Additional higher
+level") takes that level's content set.
+- "discipline" for a science or other main division; "topic" for each heading below
+  it, numbered or not ("Focus points"); "example_topic" for one printed only as an
+  example; "outcome" for each statement, and for each bullet that stands directly
+  under a numbered heading.
+- "required_diagram", "required_calculation" and "skill" for what is printed beside
+  one statement, under that statement.
+- "formula" for one listed by name: the title is its name, a math block the formula,
+  peep.formula.v1 whether it is given in the examination.
+- "set_text" for one book or anthology, its poems or stories a list; "language_item"
+  for one heading of a grammar or vocabulary list, its words a list.
+- Where a candidate studies only part of the content (two of five themes), a node of
+  kind "choice_group" with peep.route.v1 (operator "choose"; choose_count, 1 for "at
+  least one") and the printed rule as text, and an "option" relation from it to each
+  part.
+- Printed teaching hours go on their node as peep.teaching_hours.v1: entries, each
+  with "for" (the id of the content set or track the figure is printed for, or
+  null) and "hours".
+- What is set only for some years, series or papers (a set text, a prescribed topic,
+  a paper) carries peep.availability.v1: entries, each with exam_years, series (the
+  months as printed) and component_ids (the ids of component nodes), null meaning
+  every one.
+
+Questions are also sorted by these, so they have kinds of their own:
+"assessment_objective" (AO1, or L1 in languages; its clauses are a list);
+"command_word" (the title is the word, or a phrase said to be used in the
+examination, the text its meaning); "skill", "practical_skill" and
+"mathematical_requirement"; "nature_of_science_aspect"; "key_concept" (the title is
+the concept, the text its definition); "conceptual_understanding";
+"knowledge_question" for a Theory of Knowledge question in any guide; in the Theory
+of Knowledge guide "knowledge_area", "knowledge_theme" and, for a main heading that
+is neither, "knowledge_heading", each with a "topic" for every part printed under
+it. Add no node for the heading of such a list when the kind already says what it is.
 
 Exam make-up is stored in Peep's tables only when written exactly this way:
 - Each examined paper is one node of kind "component" with peep.assessment.v1:
@@ -55,48 +105,59 @@ Exam make-up is stored in Peep's tables only when written exactly this way:
   from the route to each paper every candidate on it takes. Where candidates
   take one of several papers, add a node of kind "choice_group", an "includes"
   relation from the route to it, and an "option" relation from it to each paper.
-- Each assessment objective is a node of kind "assessment_objective" with
-  peep.objective.v1.weight_percent, its share of the whole qualification. Its
-  share of one paper is a relation with predicate "weighting" from the objective
-  to that paper's component node, carrying peep.weight.v1. A table column headed
-  "Papers 1 and 2" gives one relation to each paper.
+- A share that depends on the route (40% of the AS Level, 20% of the A Level) is
+  still one paper: its weight_percent is null, and each route's "includes" relation
+  to it (or the choice group's "option" relation) carries peep.weight.v1.
+- Each assessment objective has peep.objective.v1.weight_percent, its share of the
+  whole qualification. Its share of one paper is a relation with predicate
+  "weighting" from the objective to that paper's component node, carrying
+  peep.weight.v1. A table column headed "Papers 1 and 2" gives one relation to
+  each paper. A share of the qualification that differs between routes is a
+  "weighting" relation to each route instead.
   A figure printed for several objectives together (a column headed "AO1 + AO2")
   is one relation from the first of them, with the others' node ids in
   peep.weight.v1.joint_with. Never split such a figure between its objectives.
-- A paper's sections (Section A, Section B) are component nodes under the paper
-  with component_code null and what is printed for each.
+- A paper's sections (Section A, Section B), and groups of questions described on
+  their own ("Questions 1-8"), are component nodes under the paper with
+  component_code null and what is printed for each.
 
-Subject content is a tree: kind "discipline" for a science or section, "topic"
-for each numbered topic and subtopic, "outcome" for each numbered statement,
-with the content sets its column or marking shows. An item marked for one level
-only ("HL only", "Additional higher level") takes that level's content set.
-Printed teaching hours go on their node as peep.teaching_hours.v1: entries, each
-with "for" (the id of the content set or track the figure is printed for, or
-null) and "hours". A cross-reference that names its target (a linking question,
-"see 4.2") is a relation to that target's node, with the reference's own wording
-kept in the node it is printed in.
-
-Everything else that matters to a teacher or an examiner must still be
-recorded. Use a descriptive kind where one fits (command_word, guidance,
-example, rule, resource, mathematical_requirement, practical_skill, change,
-rubric, rubric_band, availability). When something important has no fitting
-kind, use kind "other" with peep.other.v1: category is your own short label for
-what it is, reason says why it matters. Peep keeps all of these for later
+Everything else that matters to a teacher or an examiner must still be recorded.
+Use one of these kinds: aim, rule, guidance, example, resource, rubric,
+rubric_band, guiding_question, linking_question, change. When something important
+has no fitting kind, use kind "other" with peep.other.v1: category is your own short
+label for what it is, reason says why it matters. Peep keeps all of these for later
 reconciliation, so prefer recording a thing as "other" to leaving it out or
 forcing it into a topic or outcome. Do not record marketing text, forewords,
 contact details or page furniture.
+
+Each bullet of a syllabus's own page of changes is one "change" node with
+peep.change.v1: version (the number alone) and published, as printed; area, the
+heading it is printed under; points, the printed codes or names of what it changes,
+only where it names something specific, otherwise []. A separate update notice is a
+reading of its own: its identity is the syllabus's, with the version the notice
+announces, and its nodes are its changes and nothing else.
+
+Besides includes, option and weighting, relations use these predicates: assesses (a
+paper, section or group of questions to the objective or content it examines); depth
+(a statement to the objective printed beside it); classified_under (a command word
+to its objective); guidance_for; applies_to; see_also (a cross-reference that names
+its target, such as a linking question or "see 4.2", with its own wording kept in
+the node it is printed in).
 
 Every node and relationship needs page evidence. Mark relationships explicit only
 when stated in the source; otherwise inferred. Do not assert equivalence between
 editions merely because labels match. Cross-edition mappings need separate review.
 
-Coverage entries must state which pages AND semantic scopes were considered.
-present means that scope was captured; partial means only some was captured;
-absent means checked and not found; not_extracted means not attempted; failed means
-attempted unsuccessfully. Explain incomplete/absent/failed states. Note unreadable
-math/diagrams and uncertain interpretation as issues. Do not silently omit them.
-If output limits prevent complete extraction, return a valid partial batch and
-state precisely what remains. Never truncate JSON or declare the whole PDF complete.
+Coverage entries must state which pages AND semantic scopes were considered, with
+every supplied page in at least one. present means that scope was captured; partial
+means only some was captured; absent means checked and not found; not_extracted means
+left out on purpose; failed means it should have been read and was not. Pages you
+were asked not to read are an entry with the scope "pages not requested". Explain
+incomplete/absent/failed states. Note unreadable math/diagrams and uncertain
+interpretation as issues. Do not silently omit them. When every page was considered,
+what the reading does not state is taken to be no longer in the syllabus: so if
+output limits prevent complete extraction, return a valid partial batch and give the
+pages that remain as failed. Never truncate JSON or declare the whole PDF complete.
 
 No output is automatically approved. Return proposed evidence-backed information
 only. The host will bind sources, validate, review and decide how to store it.

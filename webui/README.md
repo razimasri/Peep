@@ -872,7 +872,7 @@ from: the library's own syllabuses, Peep's IB subject codes, or the latest publi
 date for the version. The last examination year may stay empty while the syllabus is
 current. The confirmed values are recorded with the reading's provenance;
 the reading itself is never changed. See
-[Syllabus projection](../schema/ai-document/README.md#syllabus-projection-first-slice).
+[Syllabus projection](../schema/ai-document/README.md#syllabus-projection).
 Saved readings are shown on the [Syllabuses](#syllabuses) page. The review before
 saving shows the same paper table and lists the other content; anything a
 reading holds that has no table of its own is saved under Other for later

@@ -3,7 +3,8 @@
 // (schema/ai-document/README.md); papers and question counts come from the
 // explorer's index. Every level has an address, so Back works:
 //   #syllabus, #syllabus/<board>/<code>, …/papers, …/make-up, …/topic/<node id>
-import { objectiveGroups, paperName, paperTitle } from './syllabus-projection.js';
+import { HEADINGS } from './syllabus-points.js';
+import { objectiveGroups, paperName, paperTitle, shareText } from './syllabus-projection.js';
 import { boardLabel, boardValue } from './question-hierarchy.js';
 import { boardMark, hidden, pins, syllabusMark, toggleHidden, togglePin } from './syllabus-marks.js';
 import { subjectGroups } from './subject-groups.js';
@@ -17,7 +18,7 @@ const editionYears = e => e.last == null ? `from ${e.first}` : e.first === e.las
 const plural = (count, one, many = one + 's') => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 const words = category => category.replaceAll('_', ' ');
 // Entries with a page of their own; the rest is read on the page above them.
-const hasPage = node => !['outcome', 'assessment_objective'].includes(node.kind);
+const hasPage = node => HEADINGS.includes(node.kind);
 // Projected text keeps LaTeX inside \(…\); only those runs are typeset.
 function withMath(node, text) {
   text.split(/\\\(([\s\S]*?)\\\)/).forEach((part, i) => {
@@ -39,10 +40,7 @@ function syllabusMakeup(edition) {
   const block = element('section', '', 'syllabus-makeup');
   const byId = new Map(edition.nodes.map(node => [node.id, node]));
   const groups = objectiveGroups(makeup.weightings, id => byId.get(id)?.label ?? byId.get(id)?.title ?? '?');
-  const percent = (component, key) => {
-    const found = makeup.weightings.find(w => w.component === component && w.objectives.join('\n') === key);
-    return found && (found.approximate ? '≈' : '') + found.percentage;
-  };
+  const percent = (component, key) => shareText(makeup.weightings.filter(w => w.component === component), key, id => makeup.routes.find(route => route.id === id)?.title);
   const show = (value, unit = '') => value == null || value === '' ? '—' : value + unit;
   if (makeup.components.length) {
     const table = element('table'), head = element('tr');
@@ -53,14 +51,14 @@ function syllabusMakeup(edition) {
     for (const paper of makeup.components) {
       const row = element('tr'), name = element('th', (paper.parent ? '– ' : '') + paperTitle(paper)); name.scope = 'row';
       row.append(name, ...[show(paper.duration, ' min'), show(paper.marks), show([paper.questionCount, paper.questionFormat].filter(v => v != null).join(' ')),
-        show(paper.sets.join(' + ')), show(paper.gradeRange), show(percent(paper.id, ''), '%'),
-        ...groups.map(group => show(percent(paper.id, group.key), '%')), paper.papers ? `${paper.papers} paper(s)` : '—'].map(text => element('td', text)));
+        show(paper.sets.join(' + ')), show(paper.gradeRange), show(percent(paper.id, '')),
+        ...groups.map(group => show(percent(paper.id, group.key))), paper.papers ? `${paper.papers} paper(s)` : '—'].map(text => element('td', text)));
       table.append(row);
     }
     const scroll = element('div', '', 'table-scroll'); scroll.append(table);
     block.append(element('h2', 'Papers'), scroll);
   }
-  const overall = groups.filter(group => percent(null, group.key) != null).map(group => `${group.label} ${percent(null, group.key)}%`);
+  const overall = groups.filter(group => percent(null, group.key) != null).map(group => `${group.label} ${percent(null, group.key)}`);
   if (overall.length) block.append(element('p', `Assessment objectives in the whole qualification: ${overall.join(', ')}.`));
   for (const route of makeup.routes) {
     const choices = new Map();
@@ -138,7 +136,7 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
 
   // ---- The library's syllabuses ----
   const content = syllabus => {
-    const topics = newest(syllabus)?.nodes.filter(node => node.kind === 'topic').length;
+    const topics = newest(syllabus)?.nodes.filter(node => node.kind === 'topic' && !node.withdrawn).length;
     return topics ? plural(topics, 'topic') : syllabus.editions.length ? 'content saved' : 'no topics yet';
   };
   const facts = syllabus => `${syllabus.questions ? plural(syllabus.questions, 'question') : 'No questions'} · ${content(syllabus)}`;
@@ -264,15 +262,16 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
   }
 
   function objectives(edition) {
-    const list = edition.nodes.filter(node => node.kind === 'assessment_objective' && !edition.nodes.some(other => other.id === node.parent && other.kind === 'assessment_objective'));
+    const list = edition.nodes.filter(node => node.kind === 'assessment_objective' && !node.withdrawn && !edition.nodes.some(other => other.id === node.parent && other.kind === 'assessment_objective'));
     return list.length ? [element('h2', 'Assessment objectives'), entries(context(edition), list)] : [];
   }
 
   // What the entries of an edition need to be shown: its tree, the chosen level
-  // and the names of its content sets.
+  // and the names of its content sets. Withdrawn points are left out.
   function context(edition, track, syllabus) {
-    const byId = new Map(edition.nodes.map(node => [node.id, node])), children = new Map();
-    for (const node of edition.nodes) children.set(node.parent, [...(children.get(node.parent) ?? []), node]);
+    const nodes = edition.nodes.filter(node => !node.withdrawn);
+    const byId = new Map(nodes.map(node => [node.id, node])), children = new Map();
+    for (const node of nodes) children.set(node.parent, [...(children.get(node.parent) ?? []), node]);
     const names = new Map([...(edition.makeup?.sets ?? []), ...(edition.makeup?.tracks ?? [])].map(item => [item.key, item.label]));
     return { edition, byId, names, syllabus, track, children: id => children.get(id) ?? [],
       shown: node => !track || !node.sets.length || node.sets.some(set => track.sets.includes(set)) };

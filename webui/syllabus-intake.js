@@ -185,7 +185,7 @@ export function readingIntake({ getBank, rows, remember, looked }) {
         const { already, identity } = await publishSyllabusReading(bank, text, verified, suggested.values, { reviewer: REVIEWER, attempts: 2 });
         saved.add(record.sha256);
         known = await bank.syllabusList();
-        return `${already ? "Already in the library" : record.notice ? "Update notice saved" : "Syllabus saved"}: ` +
+        return `${already ? "Already in the library" : plan.notice ? "Update notice saved" : plan.whole ? "Syllabus saved" : "Part of a syllabus saved"}: ` +
           `${syllabusLabel(identity.board, identity.code, identity.title)}, first examined in ${identity.first}, version ${identity.version}.`;
       } catch (error) {
         if (!contended(error)) throw error;

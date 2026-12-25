@@ -1310,9 +1310,10 @@ freeze Peep's extraction for every question an AI or person has read.
   question identities (split or merge), competing originals, a run that did not
   succeed. Holds that only protected *other people's work* (derived, manual or
   pinned revisions) are removed, because that work now keeps its base.
-  Annotations, syllabus tags, exemplars and scheme mappings refer to parts of a
-  revision, so they need the same treatment (keep their revision, or re-anchor
-  by source key) before their holds go. That is part of the stage-4 work.
+  Annotations, exemplars and scheme mappings refer to parts of a revision, so
+  they need the same treatment (keep their revision, or re-anchor by source key)
+  before their holds go. That is part of the stage-4 work. Syllabus tags name the
+  question and part path instead, and hold nothing back.
 - When Peep's head is newer than a human diff's base, the Human view still
   applies the hints to their own base. A later tool may offer to re-apply them
   to the new head, as hints for review, never automatically.

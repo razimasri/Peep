@@ -10,7 +10,8 @@ import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/iden
 import { refiledPath } from "./whiskers/catalogue.js";
 import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
-import { editionPapers, projectSyllabus } from "./syllabus-projection.js";
+import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
+import { facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 
@@ -220,8 +221,10 @@ const operations = {
     return rows(current.db, "SELECT payload_sha256 FROM document_import_batch WHERE payload_sha256 IN (SELECT value FROM json_each(?))",
       [JSON.stringify(digests)]).map(([sha256]) => sha256);
   },
-  // Saved syllabus editions that have nodes, newest first, each with its
-  // projected nodes (syllabus-projection.js) in tree order.
+  // Saved syllabus editions that have nodes, newest first, each with its points
+  // (syllabus-points.js) in tree order: their address, what a tag on them is
+  // about and whether the syllabus still has them. version is the one the
+  // content follows; changes are those recorded for the edition (editionChanges).
   syllabusTrees() {
     const db = current.db;
     const editions = rows(db, `SELECT e.id, s.awarding_body, s.code, s.qualification, s.title,
@@ -229,13 +232,12 @@ const operations = {
       FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id
       WHERE EXISTS (SELECT 1 FROM syllabus_node n WHERE n.edition_id=e.id)
       ORDER BY s.awarding_body, s.code, e.first_exam_year DESC, e.id`);
-    // The syllabus tables arrive with the first save after they were added; a
-    // library saved before the current ones shows its tree alone.
-    const has = (table) => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [table]).length > 0;
-    const full = has("syllabus_relation") && has("syllabus_edition_span");
+    // The syllabus tables arrive, or change, with the first save after an update;
+    // a library saved before the current ones shows its tree alone.
+    const full = rows(db, "SELECT 1 FROM pragma_table_info('syllabus_edition_span') WHERE name='batch_id'").length > 0;
     const makeup = (id) => {
-      const weightings = rows(db, "SELECT id, component_id, percentage, approximate FROM syllabus_weighting WHERE edition_id=?", [id])
-        .map(([weighting, component, percentage, approximate]) => ({ component, percentage, approximate: Boolean(approximate),
+      const weightings = rows(db, "SELECT id, component_id, route_id, percentage, approximate FROM syllabus_weighting WHERE edition_id=? ORDER BY id", [id])
+        .map(([weighting, component, route, percentage, approximate]) => ({ component, route, percentage, approximate: Boolean(approximate),
           objectives: rows(db, "SELECT node_id FROM syllabus_weighting_objective WHERE weighting_id=? ORDER BY node_id", [weighting]).map(([node]) => node) }));
       const papers = editionPapers(db, id);
       return {
@@ -244,10 +246,10 @@ const operations = {
           .map(([id, code, parent, label, title, method, duration, marks, questionCount, questionFormat, sets, gradeRange]) =>
             ({ id, code, parent, label, title, method, duration, marks, questionCount, questionFormat, sets: JSON.parse(sets), gradeRange, papers: papers.codes[code] ?? 0 })),
         routes: rows(db, "SELECT id, title, grade_range FROM syllabus_route WHERE edition_id=? ORDER BY id", [id]).map(([route, title, gradeRange]) => ({
-          title, gradeRange, members: rows(db, `SELECT c.component_code, rc.choice_group FROM syllabus_route_component rc
+          id: route, title, gradeRange, members: rows(db, `SELECT c.component_code, rc.choice_group FROM syllabus_route_component rc
             JOIN syllabus_component c ON c.id=rc.component_id WHERE rc.route_id=? ORDER BY c.component_code`, [route]).map(([code, group]) => ({ code, group })) })),
         weightings, papers: papers.total,
-        other: rows(db, `SELECT category, count(*), sum(reconciliation_state='unreconciled') FROM syllabus_other WHERE edition_id=?
+        other: rows(db, `SELECT category, count(*), sum(reconciliation_state='unreconciled') FROM syllabus_other WHERE edition_id=? AND category<>'item'
           GROUP BY category ORDER BY category`, [id]).map(([category, count, waiting]) => ({ category, count, waiting })),
         links: rows(db, "SELECT predicate, count(*) FROM syllabus_relation WHERE edition_id=? GROUP BY predicate ORDER BY predicate", [id])
           .map(([predicate, count]) => ({ predicate, count })),
@@ -256,8 +258,8 @@ const operations = {
           sets: rows(db, `SELECT s.set_key FROM syllabus_track_content_set t JOIN syllabus_content_set s ON s.id=t.content_set_id WHERE t.track_id=?`, [track]).map(([key]) => key) })),
       };
     };
-    // Each node's content sets, teaching hours and what the reading attaches to
-    // it, by node: items printed under it (guiding and linking questions) and
+    // Each node's content sets, teaching hours, whether it is withdrawn and what
+    // the reading attaches to it, by node: items printed under it (guiding and linking questions) and
     // items that name it (guidance, changes). about: the other nodes such an
     // item is printed under, names, or shares with its counterpart elsewhere.
     const extras = (id) => {
@@ -268,8 +270,10 @@ const operations = {
       for (const [node, entries] of rows(db, `SELECT d.node_id, json_extract(d.data_json, '$.attributes."peep.teaching_hours.v1".entries') FROM syllabus_node_detail d
         JOIN syllabus_node n ON n.id=d.node_id WHERE n.edition_id=? AND json_extract(d.data_json, '$.attributes."peep.teaching_hours.v1".entries') IS NOT NULL`, [id]))
         hours.set(node, JSON.parse(entries));
+      const withdrawn = new Set(rows(db, `SELECT d.node_id FROM syllabus_node n JOIN syllabus_node_detail d ON d.node_id=n.id
+        JOIN syllabus_edition_span s ON s.edition_id=n.edition_id WHERE n.edition_id=? AND d.batch_id<s.batch_id`, [id]).map(([node]) => node));
       const items = new Map(rows(db, `SELECT id, parent_node_id, category, printed_label, title, content_text FROM syllabus_other
-        WHERE edition_id=? ORDER BY position, id`, [id]).map(([item, parent, category, label, title, text]) =>
+        WHERE edition_id=? AND category<>'item' ORDER BY position, id`, [id]).map(([item, parent, category, label, title, text]) =>
         [item, { parent, category, label, title, text, on: new Set(parent == null ? [] : [parent]), about: new Set(parent == null ? [] : [parent]) }]));
       for (const [from, node, other] of rows(db, `SELECT from_other_id, to_node_id, to_other_id FROM syllabus_relation
         WHERE edition_id=? AND from_other_id IS NOT NULL AND (to_node_id IS NOT NULL OR to_other_id IS NOT NULL)`, [id])) {
@@ -279,18 +283,19 @@ const operations = {
       }
       for (const { category, label, title, text, on, about } of items.values())
         for (const node of on) add(links, node, { category, label, title, text, about: [...about].filter((other) => other !== node) });
-      return { sets, hours, links };
+      return { sets, hours, withdrawn, links };
     };
     return editions.map(([id, board, code, qualification, title, first, last, version]) => {
       const extra = full ? extras(id) : null;
       const span = full ? rows(db, "SELECT last_exam_year FROM syllabus_edition_span WHERE edition_id=?", [id])[0] : null;
-      return {
-        id, board, code, qualification, title, first, last: span ? span[0] : last, version, makeup: full ? makeup(id) : null,
-        nodes: rows(db, `SELECT id, parent_id, printed_label, kind, tier, title, outcome_text
-          FROM syllabus_node WHERE edition_id=? ORDER BY position, id`, [id])
-          .map(([id, parent, label, kind, tier, title, text]) => ({ id, parent, label, kind, tier, title, text,
-            sets: extra?.sets.get(id) ?? [], hours: extra?.hours.get(id) ?? [], links: extra?.links.get(id) ?? [] })),
-      };
+      const { held, changes } = full ? editionChanges(db, id) : { held: version, changes: [] };
+      const nodes = rows(db, `SELECT id, parent_id, node_key, printed_label, kind, tier, title, outcome_text
+        FROM syllabus_node WHERE edition_id=? ORDER BY position, id`, [id])
+        .map(([id, parent, key, label, kind, tier, title, text]) => ({ id, parent, address: isAddress(key) ? key : null, label, kind, tier, title, text, withdrawn: Boolean(extra?.withdrawn.has(id)),
+          sets: extra?.sets.get(id) ?? [], hours: extra?.hours.get(id) ?? [], links: extra?.links.get(id) ?? [] }));
+      const facets = facetsOf(nodes);
+      for (const node of nodes) node.facet = facets.get(node.id);
+      return { id, board, code, qualification, title, first, last: span ? span[0] : last, version: held, changes, makeup: full ? makeup(id) : null, nodes };
     });
   },
   // Syllabuses with examiner reports or grade threshold sheets, by code.
@@ -586,17 +591,17 @@ const operations = {
     try {
       reference.run(schema);
       return await edit(file, (db, listing) => {
-        const title = () => rows(db, "SELECT id, title FROM syllabus WHERE awarding_body=? AND code=?", [identity.board, identity.code])[0];
-        const before = title();
         db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
         addMissingTables(db, reference);
+        syncIndexes(db, reference);
         summary = projectSyllabus(db, { text, payloadSha256, verified, receivedAt: timestamp(), reviewer, identity });
         db.run("COMMIT");
-        // The library's list shows no syllabus content, only the title beside
-        // the papers filed under it, which a first reading can supply.
-        if (!before || before[1] === title()[1]) listing.keep();
+        // Of all this, the library's list shows only the syllabus's name, beside the
+        // papers filed under it; a first reading can supply it.
+        if (!summary.renamed) listing.keep();
         else listing.append({ documents: rows(db, `SELECT DISTINCT pd.document_id FROM paper_document pd JOIN paper_entry pe ON pe.paper_id=pd.paper_id
-          JOIN syllabus_edition e ON e.id=pe.edition_id WHERE e.syllabus_id=?`, [before[0]]).map(([id]) => id) });
+          JOIN syllabus_edition e ON e.id=pe.edition_id JOIN syllabus s ON s.id=e.syllabus_id WHERE s.awarding_body=? AND s.code=?`,
+        [identity.board, identity.code]).map(([id]) => id) });
       }).then((changes) => Object.assign(changes, { summary }));
     } finally { reference.close(); }
   },
