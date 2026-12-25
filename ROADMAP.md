@@ -2,7 +2,7 @@
 
 Peep is a recursive acronym: **PEEP** = Pedantic Exam Examining PEEP.
 
-**One roadmap · six areas · 37 independent thread briefs.** Pick a row and
+**One roadmap · six areas · 38 independent thread briefs.** Pick a row and
 paste its quoted prompt into a new Claude or GPT thread in this repository.
 Use the ID as the thread title. The prompts are small assignments, not a request
 to implement an entire area.
@@ -14,7 +14,7 @@ paper with its answer key. **Next step, in its own thread: syllabuses and the ma
 between them** (T0 steps 1 to 3). The first case is IGCSE science multiple choice: 0654,
 with 0625, 0970 and 0971 (for 0610 and 0620) and 0653. Until the MVP works, start other
 work only if it blocks it. Other languages, other syllabuses and the new ideas
-(T6, T7, T8, remixing, L6) wait, whatever their Start column says.
+(T6, T7, T8, T9, remixing, L6) wait, whatever their Start column says.
 
 **After the MVP, where to start:** [L1](roadmap/library.md#l1-library-size-and-opening)
 for the large bank, [M1](roadmap/materials.md#m1-supporting-document-identity)
@@ -134,6 +134,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [T6 · Exam series](roadmap/teaching.md#t6-exam-series) | Next · design and balance a set of mocks together | Claude high |
 | [T7 · AI second opinion](roadmap/teaching.md#t7-ai-second-opinion) | Now · give the AI Peep's result and reasoning to improve on | Claude high |
 | [T8 · Question simulations](roadmap/teaching.md#t8-question-simulations) | Next · show the events of one particular question | Claude high |
+| [T9 · Scheme of work](roadmap/teaching.md#t9-scheme-of-work) | Later, near the end · the teacher's year plan sets each exam's make-up | Claude high |
 
 ## Previous roadmap links
 

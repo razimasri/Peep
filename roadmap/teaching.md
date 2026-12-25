@@ -72,7 +72,7 @@ Changing the import order was declined for now. Build only what the MVP uses.
    model: text only loses which column, Core or Supplement, a point is in.
 2. **Mapping.** Link the sister syllabuses' topics to the 0654 topics as equivalent,
    broader, narrower or overlapping. AI may propose; the teacher approves. A teacher's own
-   teaching units, as groups of topics, can come later.
+   teaching units, as groups of topics, come later with [T9](#t9-scheme-of-work).
 3. **Tag and find.** Propose topics for multiple-choice questions, review them, and
    filter questions by 0654 topic, linked syllabuses included. Show which
    syllabus each question came from and whether its content is taught in 0654 or is a
@@ -422,3 +422,35 @@ Depends on complete native values and figures ([N1](native.md#n1-proof-bank),
 [N2](native.md#n2-figures-and-diagrams)). This is the interactive, in-Peep side of the
 [animation direction](../schema/native-formats.md) already recorded there, where
 Manim makes rendered videos; both should share one description of the events.
+
+## T9: Scheme of work
+
+> Read AGENTS.md and T9 in roadmap/teaching.md. Design one class's year plan for
+> one syllabus: its units, when they are taught and the exams set along the way.
+> Show how the plan gives each exam its make-up, and one year view of overlaps,
+> repeats and gaps, with unknowns visible. Stop at the design and name the
+> smallest first slice.
+
+Owner idea, 25 December 2026, for near the end of the roadmap: teachers define their own
+curriculum, and that decides what their exams contain through the year. The whole year
+can then be checked for overlap and repetition.
+
+- **Plan.** The teacher groups syllabus topics into units, in teaching order, with dates
+  or terms and teaching time. A plan belongs to a class and a year, may draw on several
+  syllabuses, and can be copied and changed for the next year. It never changes the
+  syllabus itself.
+- **Exams from the plan.** Place tests, end-of-term exams and mocks in the year. Each
+  one's proposed make-up comes from what has been taught by then, with a share the
+  teacher sets for new and earlier topics. The teacher can change any of it.
+- **Year check.** Across all the year's exams, show questions and sources used twice,
+  near-identical questions, topics tested too often, too little or never, topics tested
+  before they are taught, and the balance of assessment objectives and difficulty.
+- **Repetition on purpose.** Returning to a topic is good teaching; reusing a question
+  is usually a mistake. Keep the two apart, and let the teacher mark a repeat as meant.
+- **Changes.** When a unit moves, show which exams it affects. Never change an exam that
+  has been made or sat.
+
+Depends on the topics, mapping and question tags of [T0](#t0-exam-builder-mvp) and on
+several exams kept together ([T6](#t6-exam-series)): T6 balances the papers of one
+series, T9 the whole year. Untagged questions count as unknown, never as gaps. Storing
+plans needs a schema change, with owner approval. Not to be confused with a mark scheme.
