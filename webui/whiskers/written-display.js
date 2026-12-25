@@ -1847,11 +1847,12 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   if (!shapes.length && !entries.some(([, line]) => bracketLine(line) || line.spans.some((s) => /[=→⇌∑∫⩽⩾≤≥<>≠≈≡]/.test(s.decoded_text ?? s.text))) &&
     ![...rules(paths), ...imageRules(images)].some(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 4 && box[2] - box[0] <= 80)) return [];
   // A line whose stop is drawn before the letter it follows ("d .x" of dx.)
-  // is read in the order it is printed.
+  // is read in the order it is printed. (A line of words is left as it is:
+  // later rules find its symbols by the order of its glyphs.)
   const printed = (list) => {
     const ink = list.filter((g) => g.c.trim()), back = (g, i) => i && /^[.,;:]$/.test(ink[i - 1].c) && g.size === ink[i - 1].size &&
       Math.abs(g.origin[1] - ink[i - 1].origin[1]) < 0.01 && ink[i - 1].origin[0] - g.origin[0] > 0.1 * g.size && ink[i - 1].bbox[0] >= g.bbox[2] - 0.1 * g.size;
-    return ink.some(back) && ink.every((g) => /^[A-Za-z0-9.,;:()+−–=-]$/.test(g.c)) ? list.filter((g) => g.c.trim() || !ink.some((h) => h.bbox[0] < centre(g.bbox)[0] && h.bbox[2] > centre(g.bbox)[0]))
+    return ink.some(back) && ink.every((g) => /^[A-Za-z0-9.,;:()+−–=-]$/.test(g.c)) && !/[A-Za-z]{3}/.test(ink.map((g) => g.c).join("")) ? list.filter((g) => g.c.trim() || !ink.some((h) => h.bbox[0] < centre(g.bbox)[0] && h.bbox[2] > centre(g.bbox)[0]))
       .sort((a, b) => a.origin[0] - b.origin[0]) : null;
   };
   for (const [id, line] of entries) {
@@ -2166,7 +2167,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     // "), or otherwise" after (x(1 + x²)^{½n}, set off that line's baseline.)
     for (const p of [...pieces]) {
       const ink = p.latex || !p.glyphs ? [] : p.glyphs.filter((g) => g.c.trim()), g = ink[0];
-      if (ink.length < 2 || g.c !== ")" || g.bbox[3] - g.bbox[1] <= 1.5 * g.size || Math.abs(g.origin[1] - ink[1].origin[1]) < 0.1 * g.size ||
+      if (ink.length < 2 || g.c !== ")" || g.bbox[3] - g.bbox[1] <= 1.5 * g.size || ink[1].size < 0.85 * g.size || Math.abs(g.origin[1] - ink[1].origin[1]) < 0.1 * g.size ||
           !pieces.some((q) => !q.latex && q.glyphs && compact(q.text ?? "") === "(" && q.box[2] < g.bbox[0] && q.glyphs.some((h) => h.c === "(" &&
             Math.abs(h.origin[1] - g.origin[1]) < 0.05 * g.size && Math.abs(h.size - g.size) < 0.05 * g.size))) continue;
       const at = p.glyphs.indexOf(ink[1]);
@@ -2396,7 +2397,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     for (const p of [...pieces.filter((p) => !stacks.some((s) => s.members.includes(p))), ...stacks].sort(byX)) {
       const from = [...list, ...scripts].reduce((a, b) => (b.box[2] > a.box[2] ? b : a), sign);
       // (A script of what the bar covers: the ² of sin²t.)
-      if (p !== sign && list.length && scriptOf(p, list[0].base) && covered(p).length && covered(p).every((g) => g.radical) && gap(from, p) <= 0.25 * em) {
+      if (p !== sign && list.length && scriptOf(p, sign.base) && covered(p).length && covered(p).every((g) => g.radical) && gap(from, p) <= 0.25 * em) {
         scripts.push(p);
         continue;
       }

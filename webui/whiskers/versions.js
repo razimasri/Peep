@@ -819,7 +819,21 @@ export const components = Object.freeze({
   // (written-tables.js, inline-math.js cellScripts): nuclides, a mixed number
   // alone in a cell, and text where the ruling is left open. A flat arrow over
   // or under a figure is part of it (written-artwork.js).
-  written_layout: { version: 91, dependencies: ["page_text", "classification"] },
+  // written_layout 92 (written-display.js): an integral sign with no term but
+  // a built fraction near it stands on the fraction's row (∫ 10/(5x + 2) dx); a
+  // sum's "=" is parted from the bracket of its term, and an answer line's
+  // dots are no limit; a stop drawn before the letter it follows is read in
+  // printed order ("d .x"); what follows a fraction in an exponent goes on
+  // with it ((1 − x²)^{−½n}), and the lower digit of such a fraction may stand
+  // on the baseline (x^{2/3} over x^{8/3}); a root sign without a bar covers
+  // the brackets set against it (3/√(1 + 4x), √(ln(1 + x))); a root over a row
+  // that holds a fraction keeps its scripts (√(sin²t + 4cos²(½t)cos t)); a bar
+  // may run an em past parts centred on it; a printed "/" as tall as the
+  // fractions either side is a solidus; a tall ")" that opens a line of the
+  // sentence is parted from it; square brackets around an equation in words,
+  // and a unit in brackets after a fraction's word; a matrix's entries take
+  // their size from what is not a fraction's digits (½√2).
+  written_layout: { version: 92, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
