@@ -1124,6 +1124,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 /* Syllabuses: the library's syllabuses, one syllabus and one topic (syllabus-view.js). */
 #syllabus-body h2 { font-size: 1.1rem; margin: 1rem 0 .4rem; }
 #syllabus-body h3 { font-size: .95rem; margin: .9rem 0 .3rem; }
+#syllabus-body h4 { font-size: .85rem; margin: .7rem 0 .1rem; color: var(--muted); }
+.syllabus-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.4rem; font-size: .9rem; }
 #syllabus-body .search-field { display: flex; align-items: center; gap: .6rem; max-width: 34rem; font-size: .9rem; }
 .syllabus-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: .7rem; }
 .syllabus-card { padding: .7rem .85rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }

@@ -6,6 +6,7 @@
 import { objectiveGroups, paperName, paperTitle } from './syllabus-projection.js';
 import { boardLabel, boardValue } from './question-hierarchy.js';
 import { boardMark, hidden, pins, syllabusMark, toggleHidden, togglePin } from './syllabus-marks.js';
+import { subjectGroups } from './subject-groups.js';
 import { busy } from './busy.js';
 import { button, element, syllabusLabel } from './ui.js';
 import { mathElement } from './math.js';
@@ -78,6 +79,11 @@ function syllabusMakeup(edition) {
 const LEVELS_KEY = 'peep:syllabus-levels';
 let levels = {};
 try { levels = JSON.parse(localStorage.getItem(LEVELS_KEY)) ?? {}; } catch {}
+
+// How the list of syllabuses is arranged, kept in this browser.
+const ARRANGE_KEY = 'peep:syllabus-arrange';
+let arrange = 'board';
+try { if (localStorage.getItem(ARRANGE_KEY) === 'group') arrange = 'group'; } catch {}
 
 // explorer: the question explorer's syllabuses(), papersOf(path), openScope(path)
 // and marksChanged(). openQuestions: shows the Questions workspace.
@@ -157,10 +163,28 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
     const boards = new Map();
     for (const syllabus of list) boards.set(syllabus.boardLabel, [...(boards.get(syllabus.boardLabel) ?? []), syllabus]);
     return [...boards].flatMap(([label, members]) => {
-      const rows = element('ul', '', 'syllabus-rows');
-      rows.append(...members.map(row));
-      return [element('h3', label), rows];
+      return [element('h3', label), ...(arrange === 'group' ? byGroup(members) : [rowsOf(members)])];
     });
+  }
+  function rowsOf(members) {
+    const rows = element('ul', '', 'syllabus-rows');
+    rows.append(...members.map(row));
+    return rows;
+  }
+  // A board's syllabuses under its own subject groups; one that counts in two is under both.
+  function byGroup(members) {
+    const groups = new Map(), loose = [];
+    for (const syllabus of members) {
+      const found = subjectGroups(syllabus.board, syllabus.code, syllabus.label);
+      if (!found.length) loose.push(syllabus);
+      for (const { order, name } of found) {
+        if (!groups.has(order)) groups.set(order, { name, members: [] });
+        groups.get(order).members.push(syllabus);
+      }
+    }
+    const list = [...groups].sort(([a], [b]) => a - b).map(([, group]) => group);
+    if (loose.length) list.push({ name: list.length ? 'Not in a group' : '', members: loose });
+    return list.flatMap(group => [...(group.name ? [element('h4', group.name)] : []), rowsOf(group.members)]);
   }
   function renderHome() {
     const all = syllabuses();
@@ -192,10 +216,15 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
     search.type = 'search'; search.id = 'syllabus-search'; search.value = term; search.placeholder = 'Subject, code or board';
     search.oninput = () => { term = search.value; showList(); };
     const field = element('label', 'Find a syllabus', 'search-field'); field.append(search);
+    const order = element('select');
+    order.append(new Option('Board', 'board', false, arrange === 'board'), new Option('Board and subject group', 'group', false, arrange === 'group'));
+    order.onchange = () => { arrange = order.value; try { localStorage.setItem(ARRANGE_KEY, arrange); } catch {} showList(); };
+    const arranging = element('label', 'Arrange by ', 'syllabus-arrange'); arranging.append(order);
+    const tools = element('div', '', 'syllabus-tools'); tools.append(field, arranging);
     showList();
     view.replaceChildren(
       pinned.length ? cards : element('p', all.length ? 'Select ☆ beside the syllabuses you teach to keep them here.' : 'Imported papers and saved syllabuses appear here.', 'empty-state'),
-      ...(rest.length ? [element('h2', pinned.length ? 'Other syllabuses' : 'All syllabuses'), field, list] : []));
+      ...(rest.length ? [element('h2', pinned.length ? 'Other syllabuses' : 'All syllabuses'), tools, list] : []));
   }
 
   // ---- One syllabus ----

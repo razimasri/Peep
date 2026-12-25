@@ -762,7 +762,10 @@ is re-extracted.
 
 **Syllabuses** (`syllabus-view.js`) starts from the subject rather than the question. Its
 first page has a card for each syllabus pinned with **☆** and lists the others by board,
-with **More** for hidden ones. Pins and hides are the explorer tree's own
+with **More** for hidden ones. **Arrange by** can add each programme's subject groups
+under its board: the IB Diploma's six, Cambridge ICE's five for IGCSE and Cambridge AICE's
+for AS & A Level. A syllabus that counts in two groups is listed in both. The groups, their
+source and the codes Peep placed itself are in `subject-groups.js`. Pins and hides are the explorer tree's own
 (`syllabus-marks.js`). Every page has an address (`#syllabus/<board>/<code>/…`), so the
 browser's Back works.
 
