@@ -46,6 +46,7 @@ import { installImport } from "./intake.js";
 import { currentRun, installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
 import { installSyllabusDialog } from "./syllabus-dialog.js";
+import { createSyllabusView } from "./syllabus-view.js";
 import { installExportDialog } from "./export-dialog.js";
 import { installMergeDialog } from "./merge-dialog.js";
 import { installBackupDialog } from "./backup-dialog.js";
@@ -151,11 +152,15 @@ function navigate(view) {
   showView(view, true);
 }
 
-function showView(view, focus = false) {
-  if (saved?.window && ["assessments", "sources"].includes(view)) {
+// The address shown; only Syllabuses has levels ("syllabus/<board>/<code>/…").
+let shownRoute;
+function showView(route, focus = false) {
+  const [view] = route.split("/");
+  shownRoute = route;
+  if (saved?.window && ["assessments", "sources", "syllabus"].includes(view)) {
     void fullIndex().then(ready => {
-      if (location.hash === "#" + view) {
-        if (ready) showView(view, focus);
+      if (location.hash === "#" + route) {
+        if (ready) showView(route, focus);
         else navigate("questions");
       }
     });
@@ -179,6 +184,7 @@ function showView(view, focus = false) {
     if (link.dataset.view === name) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+  if (name === "syllabus") syllabusView.open(route);
   const heading = active.querySelector("h1");
   document.title = `${hosted ? "Peep Hosted" : "Peep"} · ${heading.textContent}`;
   if (name === "sources") renderSources();
@@ -189,7 +195,7 @@ function showView(view, focus = false) {
 
 function currentRoute(event) {
   const route = location.hash.slice(1);
-  if (route !== "view" && (!event || route !== shownWorkspace)) showView(route, Boolean(event));
+  if (route !== "view" && (!event || route !== shownRoute)) showView(route, Boolean(event));
 }
 
 document.querySelectorAll("[data-close-dialog]").forEach((control) => {
@@ -242,6 +248,7 @@ function rebuildBank() {
   else explorer.load(listed);
   if (!loaded && !total) $("question-count").textContent = "";
   if (!saved.window && !$("sources").hidden) renderSources();
+  if (!saved.window && !$("syllabus-view").hidden) syllabusView.questionsChanged();
   if (shownWorkspace === "reports" || shownWorkspace === "thresholds") renderSeriesView(shownWorkspace);
 }
 
@@ -2488,11 +2495,13 @@ const exam = createExamMaker({
     }
   },
 });
+const syllabusView = createSyllabusView({ getBank: () => saved, explorer, openQuestions: () => navigate("questions") });
 window.addEventListener("hashchange", currentRoute);
 currentRoute();
 installLlmSettings();
 installHostedUpdate();
-installSyllabusDialog(() => saved, () => catalogue?.refresh());
+installSyllabusDialog(() => saved, () => syllabusView.reload());
+$("syllabus-add").onclick = () => $("add-syllabus").click();
 installExportDialog(() => saved);
 const showBackups = installBackupDialog(() => saved, notify);
 installMergeDialog(() => saved, async () => {
@@ -2542,7 +2551,7 @@ manageSavedBank({
     if (!keepSelection) whiskers.open(bank);
     if (!keepSelection) intake.watch();
     document.querySelectorAll("[data-import]").forEach((control) => { control.hidden = !bank.id; });
-    $("add-syllabus").hidden = !bank.handle;
+    $("add-syllabus").hidden = $("syllabus-add").hidden = !bank.handle;
     $("export-library").hidden = !bank.handle;
     $("merge-library").hidden = !bank.dbHandle;
     if (!keepSelection) void showBackups(bank);

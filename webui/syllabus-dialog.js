@@ -14,7 +14,7 @@ import { publishSyllabusReading } from "./library-storage.js";
 const $ = (id) => document.getElementById(id);
 const years = ({ first, last }) => last == null ? `from ${first}` : first === last ? String(first) : `${first}–${last}`;
 
-// onSaved: called after a reading changed the library (the Catalogue refreshes).
+// onSaved: called after a reading changed the library (the Syllabuses page reads it again).
 export function installSyllabusDialog(currentBank, onSaved) {
   const dialog = $("syllabus-dialog");
   let text = "", readingName = "", plan = null, verified = {}, generation = 0;

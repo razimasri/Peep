@@ -24,7 +24,7 @@
     <p class="muted">Pedantic Exam Examining PEEP</p>
     <h1 id="bank-start-title" tabindex="-1">Open your library</h1>
     <p>Select an existing Peep library folder, or set up an empty folder for a new library.</p>
-    <p>Peep alpha 0.6 · JavaScript extraction requires manual fidelity review. Standalone question papers, re-extraction with Revert and background updates of out-of-date extractions are available; IB markschemes are imported, Cambridge mark schemes wait in import/ until their pipeline exists, and review-required content is not replaced automatically. Local folder writes require a browser with directory access (desktop Chrome or Edge); other browsers can browse a folder copy.</p>
+    <p>Peep alpha 0.7 · JavaScript extraction requires manual fidelity review. Standalone question papers, re-extraction with Revert and background updates of out-of-date extractions are available; IB markschemes are imported, Cambridge mark schemes wait in import/ until their pipeline exists, and review-required content is not replaced automatically. Local folder writes require a browser with directory access (desktop Chrome or Edge); other browsers can browse a folder copy.</p>
     <p class="hosted-guide">You’re browsing the Ubuntu host. Type <strong>/libraries/</strong> in the folder picker to find your files. Use only one Peep session per library.</p>
     <p><a href="./alpha-notices.html">Alpha source and third-party licences</a></p>
     <p class="affiliation-notice muted">Peep is an independent project. It is not affiliated with, endorsed by or sponsored by the International Baccalaureate Organization or Cambridge University Press &amp; Assessment. International Baccalaureate, IB, IB Diploma Programme and Cambridge are trademarks of their respective owners and are used only to identify the source of examination papers.</p>
@@ -44,6 +44,7 @@
       <a class="brand" href="#questions"><img src="./assets/Peep-transparent.svg" alt="Peep" width="106" height="51"><span class="hosted-label">Hosted</span></a>
       <button type="button" id="sidebar-toggle" class="icon-button" aria-controls="sidebar" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar"><svg class="icon" data-icon="chevron-left" aria-hidden="true"></svg></button>
       <nav aria-label="Workspaces">
+        <a href="#syllabus" data-view="syllabus"><svg class="icon" data-icon="syllabus" aria-hidden="true"></svg><span class="nav-label">Syllabuses</span></a>
         <a href="#questions" data-view="questions" aria-current="page"><svg class="icon" data-icon="questions" aria-hidden="true"></svg><span class="nav-label">Questions</span></a>
         <a href="#sources" data-view="sources"><svg class="icon" data-icon="catalogue" aria-hidden="true"></svg><span class="nav-label">Catalogue</span></a>
         <a href="#assessments" data-view="assessments"><svg class="icon" data-icon="assessments" aria-hidden="true"></svg><span class="nav-label">Assessments</span></a>
@@ -197,6 +198,12 @@
           </section>
         </section>
 
+        <section id="syllabus-view" class="work-view" data-workspace-view="syllabus" aria-labelledby="syllabus-page-title" hidden>
+          <nav id="syllabus-crumbs" class="catalogue-crumbs" aria-label="Syllabus level"></nav>
+          <header class="view-heading"><h1 id="syllabus-page-title" tabindex="-1">My syllabuses</h1><div class="actions"><span id="syllabus-actions" class="actions"></span><button type="button" id="syllabus-add">Add a syllabus…</button></div></header>
+          <div id="syllabus-body"></div>
+        </section>
+
         <section id="sources" class="work-view" data-workspace-view="sources" aria-labelledby="sources-title" hidden>
           <header class="view-heading"><h1 id="sources-title" tabindex="-1">Catalogue</h1><div class="actions"><span id="catalogue-count" class="muted" role="status"></span><button type="button" id="reset-catalogue" hidden>Return to overview</button><button type="button" id="refresh-catalogue" disabled>Refresh catalogue</button></div></header>
           <div class="filters catalogue-filters">
@@ -214,7 +221,6 @@
             <button type="button" id="merge-library">Merge another library into this one…</button>
             <button type="button" id="backup-library" hidden>Backups…</button>
           </div>
-          <section id="catalogue-syllabi" class="catalogue-syllabi" aria-label="Saved syllabus readings" hidden></section>
           <p class="empty-state" id="catalogue-empty">Imported and linked source documents appear here.</p>
           <div class="catalogue-workbench">
           <div id="catalogue-matrix" aria-label="Corpus coverage matrix" hidden><div id="coverage-body"></div></div>

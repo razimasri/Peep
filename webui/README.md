@@ -101,7 +101,7 @@ materials. See the [library publication contract](../schema/library.md).
 
 ## Development extraction corrections
 
-Alpha 0.6 uses JavaScript on all hosts. Sources and Catalogue expose
+Alpha 0.7 uses JavaScript on all hosts. Sources and Catalogue expose
 **Re-extract**, which replaces the saved extraction in one step and then offers
 **Revert**. Identity and protected-revision holds remain explicit. Saved questions
 also expose **Enable debugger** when developer mode is off.
@@ -758,6 +758,27 @@ another paper is re-extracted. The library keeps one version back of each paper.
 A revert also stops automatic updates until the extractor changes or that paper
 is re-extracted.
 
+## Syllabuses
+
+**Syllabuses** (`syllabus-view.js`) starts from the subject rather than the question. Its
+first page has a card for each syllabus pinned with **☆** and lists the others by board,
+with **More** for hidden ones. Pins and hides are the explorer tree's own
+(`syllabus-marks.js`). Every page has an address (`#syllabus/<board>/<code>/…`), so the
+browser's Back works.
+
+A syllabus has three sections. **Topics** lists the topic tree; a topic shows what students
+must know, teaching hours, levels, and what the syllabus attaches to it (guidance, guiding
+and linking questions, changes), with links to the other topics an item concerns. **Level**,
+where a syllabus has levels (IB SL and HL), leaves out other levels' content and is
+remembered in the browser. **Papers** lists the library's papers by session and component;
+select a variant to open it in Questions, where **Browse its questions** opens the whole
+syllabus. **Exam make-up** shows papers (time, marks, questions, content, grades, share and
+objective weightings, and how many library papers fall under the edition), entry routes and
+assessment objectives. **Edition** appears when more than one is saved.
+
+Topics and exam make-up come from saved syllabus readings; papers and counts come from the
+explorer's index. Questions are not matched to topics yet, and the topic page says so.
+
 ## Catalogue coverage
 
 Catalogue opens on the archive and drills down by breadcrumb: exam series
@@ -836,14 +857,7 @@ date for the version. The last examination year may stay empty while the syllabu
 current. The confirmed values are recorded with the reading's provenance;
 the reading itself is never changed. See
 [Syllabus projection](../schema/ai-document/README.md#syllabus-projection-first-slice).
-Saved readings are listed under **Saved syllabus readings**, one entry per
-edition; choose one to see its papers (time, marks, questions, content, grades,
-share and assessment-objective weightings), entry routes and topic tree in the
-inspector, with a count of other saved content by category and of saved links. Each
-paper shows how many of the library's papers fall under the edition. Where a syllabus
-has levels (IB SL and HL), **Show** limits the tree to one level's content; entries say
-their level and teaching hours, and guidance and other content linked to an entry
-opens beneath it. The review before
+Saved readings are shown on the [Syllabuses](#syllabuses) page. The review before
 saving shows the same paper table and lists the other content; anything a
 reading holds that has no table of its own is saved under Other for later
 reconciliation, never dropped.

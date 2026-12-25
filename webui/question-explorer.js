@@ -5,6 +5,7 @@ import { placementsOf, translationsOf } from "./paper-versions.js";
 import { busy } from "./busy.js";
 import { boardBadge, button, element, paperLabel, typeSlot } from "./ui.js";
 import { virtualList } from "./virtual-list.js";
+import { boardMark, hidden, pins, syllabusMark, toggleHidden, togglePin } from "./syllabus-marks.js";
 
 const $ = (id) => document.getElementById(id);
 const rootKey = scopeKey([]);
@@ -30,31 +31,14 @@ const SORTS = {
   review: { name: "Needs review first", key: (question) => needsReview(question) ? 0 : 1 },
 };
 
-// Pinned syllabuses, across libraries: board and code together, so two boards
-// sharing a code stay apart.
-const PINS_KEY = "peep:pinned-syllabi";
-// Hidden syllabuses, keyed the same way, and boards ([board]): listed under a
-// closed More branch, last among their neighbours. Nothing else changes: their
-// questions stay in every count, search and scope.
-const HIDDEN_KEY = "peep:hidden-branches";
-function savedKeys(name) {
-  try { return new Set((JSON.parse(localStorage.getItem(name)) ?? []).filter((key) => typeof key === "string")); } catch { return new Set(); }
-}
-const pins = savedKeys(PINS_KEY), hidden = savedKeys(HIDDEN_KEY);
-function saveMarks() {
-  try {
-    localStorage.setItem(PINS_KEY, JSON.stringify([...pins]));
-    localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden]));
-  } catch {}
-}
 function syllabusPin(node) {
   const field = node.path.at(-1);
   if (node.more || field?.dimension !== "syllabus" || field.value == null) return null;
-  return JSON.stringify([node.path.find(({ dimension }) => dimension === "board")?.value ?? null, field.value]);
+  return syllabusMark(node.path.find(({ dimension }) => dimension === "board")?.value, field.value);
 }
 function hideKey(node) {
   const field = node.path.at(-1);
-  return !node.more && field?.dimension === "board" && field.value != null ? JSON.stringify([field.value]) : syllabusPin(node);
+  return !node.more && field?.dimension === "board" && field.value != null ? boardMark(field.value) : syllabusPin(node);
 }
 const moreKey = (parentKey) => "more:" + parentKey;
 
@@ -247,14 +231,10 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       tree.focus({ preventScroll: true });
       treeIndex = index;
       if (pin && event.target === pin) {
-        if (pins.has(pinKey)) pins.delete(pinKey);
-        else { pins.add(pinKey); hidden.delete(pinKey); }
-        saveMarks();
+        togglePin(pinKey);
         renderTree(node.key);
       } else if (hide && event.target === hide) {
-        if (hidden.has(hiding)) hidden.delete(hiding);
-        else { hidden.add(hiding); pins.delete(hiding); }
-        saveMarks();
+        toggleHidden(hiding);
         renderTree(node.key);
       } else if (node.more) {
         toggleBranch(node);
@@ -726,6 +706,21 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       renderTree(selectedPath(!treeItems.length), { reveal: !treeItems.length });
       renderResults();
     },
+    // For the Syllabuses page: every syllabus with questions, the papers of one,
+    // and a scope opened from there. Read from the tree's own index.
+    syllabuses: () => model.children(model.root("syllabus"), "syllabus").flatMap((board) => model.children(board, "syllabus")
+      .filter((node) => syllabusPin(node))
+      .map((node) => ({ key: syllabusPin(node), board: board.path[0].value, boardLabel: board.label, code: node.path[1].value,
+        label: node.label, questions: node.members.length, path: node.path }))),
+    // The branches below one, down to a paper: [{ label, value, path, questions, below }].
+    papersOf(path) {
+      const below = (node) => node.path.length >= hierarchies.syllabus.order.length ? [] : model.children(node, "syllabus").map((child) => ({
+        label: child.label, value: child.path.at(-1).value, path: child.path, questions: child.members.length, below: below(child) }));
+      const node = model.findPath(path, "syllabus").at(-1);
+      return node ? below(node) : [];
+    },
+    openScope: (path) => selectScope(path, true),
+    marksChanged: () => renderTree(),
     // Another version of the shown paper: follow it when the scope names one variant.
     openVersion(question) {
       const last = state.scope.at(-1), entry = placementsOf(question)[0];

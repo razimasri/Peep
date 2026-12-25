@@ -16,6 +16,9 @@ with 0625, 0970 and 0971 (for 0610 and 0620) and 0653. Until the MVP works, star
 work only if it blocks it. Other languages, other syllabuses and the new ideas
 (T6, T7, T8, T9, remixing, L6) wait, whatever their Start column says.
 
+**Versions (owner, 25 December 2026):** alpha 0.7 begins with the Syllabuses pages. Peep
+becomes 1.0 once the exam builder is complete and tested.
+
 **After the MVP, where to start:** [L1](roadmap/library.md#l1-library-size-and-opening)
 for the large bank, [M1](roadmap/materials.md#m1-supporting-document-identity)
 for supporting materials, and [N1](roadmap/native.md#n1-proof-bank) for

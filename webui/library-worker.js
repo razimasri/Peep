@@ -245,8 +245,10 @@ const operations = {
           sets: rows(db, `SELECT s.set_key FROM syllabus_track_content_set t JOIN syllabus_content_set s ON s.id=t.content_set_id WHERE t.track_id=?`, [track]).map(([key]) => key) })),
       };
     };
-    // Each node's content sets, teaching hours and the links that point at it
-    // (guidance, linking questions), by node.
+    // Each node's content sets, teaching hours and what the reading attaches to
+    // it, by node: items printed under it (guiding and linking questions) and
+    // items that name it (guidance, changes). about: the other nodes such an
+    // item is printed under, names, or shares with its counterpart elsewhere.
     const extras = (id) => {
       const sets = new Map(), hours = new Map(), links = new Map();
       const add = (map, node, value) => map.set(node, [...(map.get(node) ?? []), value]);
@@ -255,9 +257,17 @@ const operations = {
       for (const [node, entries] of rows(db, `SELECT d.node_id, json_extract(d.data_json, '$.attributes."peep.teaching_hours.v1".entries') FROM syllabus_node_detail d
         JOIN syllabus_node n ON n.id=d.node_id WHERE n.edition_id=? AND json_extract(d.data_json, '$.attributes."peep.teaching_hours.v1".entries') IS NOT NULL`, [id]))
         hours.set(node, JSON.parse(entries));
-      for (const [node, predicate, category, label, title, text] of rows(db, `SELECT r.to_node_id, r.predicate, o.category, o.printed_label, o.title, o.content_text
-        FROM syllabus_relation r JOIN syllabus_other o ON o.id=r.from_other_id WHERE r.edition_id=? AND r.to_node_id IS NOT NULL ORDER BY o.position, o.id`, [id]))
-        add(links, node, { predicate, category, label, title, text });
+      const items = new Map(rows(db, `SELECT id, parent_node_id, category, printed_label, title, content_text FROM syllabus_other
+        WHERE edition_id=? ORDER BY position, id`, [id]).map(([item, parent, category, label, title, text]) =>
+        [item, { parent, category, label, title, text, on: new Set(parent == null ? [] : [parent]), about: new Set(parent == null ? [] : [parent]) }]));
+      for (const [from, node, other] of rows(db, `SELECT from_other_id, to_node_id, to_other_id FROM syllabus_relation
+        WHERE edition_id=? AND from_other_id IS NOT NULL AND (to_node_id IS NOT NULL OR to_other_id IS NOT NULL)`, [id])) {
+        const item = items.get(from), counterpart = items.get(other);
+        if (node != null) { item?.on.add(node); item?.about.add(node); }
+        else if (item?.parent != null && counterpart?.parent != null) { item.about.add(counterpart.parent); counterpart.about.add(item.parent); }
+      }
+      for (const { category, label, title, text, on, about } of items.values())
+        for (const node of on) add(links, node, { category, label, title, text, about: [...about].filter((other) => other !== node) });
       return { sets, hours, links };
     };
     return editions.map(([id, board, code, qualification, title, first, last, version]) => {

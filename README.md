@@ -10,7 +10,7 @@ Assessments and revision tools are downstream consumers.
 [Library architecture and responsibilities](schema/library.md) ·
 [Roadmap: choose a Claude or GPT thread](ROADMAP.md)
 
-Peep **alpha 0.6** is deployed from `main` to
+Peep **alpha 0.7** is deployed from `main` to
 [GitHub Pages](https://razimasri.github.io/Peep/).
 
 Peep application code is **AGPL-3.0-or-later**; see [LICENSE](LICENSE).

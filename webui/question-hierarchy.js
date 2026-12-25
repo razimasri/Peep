@@ -9,15 +9,19 @@ const byLabel = (a, b) => collator.compare(a.label, b.label);
 // Cambridge IGCSE and A Level are separate qualifications under one board.
 const qualifications = { IGCSE: "IGCSE", AS_A_LEVEL: "International AS & A Level", O_LEVEL: "O Level" };
 
+// The board branch a syllabus of this awarding body and qualification sits under.
+export const boardValue = (body, qualification) => body == null ? null : [body, qualifications[qualification] ?? qualification].filter(Boolean).join(" ");
+// Readers look for the level first: "AS & A Level · Cambridge".
+export function boardLabel(body, qualification) {
+  const level = (qualifications[qualification] ?? qualification)?.replace(/^International /, "");
+  return level ? `${level} · ${body}` : body;
+}
+
 const dimensions = {
   board: {
     title: "Exam board",
-    value: ({ paper, qualification }) => paper[0] == null ? null : [paper[0], qualifications[qualification] ?? qualification].filter(Boolean).join(" "),
-    // Readers look for the level first: "AS & A Level · Cambridge".
-    label: (code, { paper, qualification }) => {
-      const level = (qualifications[qualification] ?? qualification)?.replace(/^International /, "");
-      return level ? `${level} · ${paper[0]}` : code;
-    },
+    value: ({ paper, qualification }) => boardValue(paper[0], qualification),
+    label: (code, { paper, qualification }) => boardLabel(paper[0], qualification),
   },
   syllabus: {
     title: "Syllabus", value: ({ paper }) => paper[1],

@@ -268,9 +268,8 @@ Remaining steps, in order:
 
 1. Browser check of the dialog on a scratch library; then a complete 0654
    2028–2029 reading (the local draft has four content nodes).
-2. Show saved syllabus trees. Done in the Catalogue: **Saved syllabus readings**
-   lists each edition with nodes and opens its tree in the inspector (library
-   worker `syllabusTrees`). An explorer dimension waits for question tags.
+2. Show saved syllabus trees. Done on the **Syllabuses** page
+   (`webui/syllabus-view.js`, library worker `syllabusTrees`). An explorer dimension waits for question tags.
 3. Catalogue syllabus PDFs as documents so evidence can become `source_region`
    rows and `syllabus_edition.document_id` can be set.
 4. Question-part tags (`part_syllabus_tag`, `review_state = 'proposed'`). Peep
