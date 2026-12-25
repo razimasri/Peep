@@ -10962,3 +10962,27 @@ Only explicit human review approves a snapshot.
   text read, so none of its scripts was placed; a unit took the number before
   it, whatever stood before that.
 - **Now:** "$C$ / $\pu{10^{-4} F}$"; "40√2$\pu{m s-1}$".
+
+### Round of 2026-12-25 (branch `night-r9d`): runs for the three entries above
+
+- **Checked:** the changed lines against main 87d2de5 or its base, the
+  doubtful ones against their rendered page. Runs with suffix r9d-6.
+  - Corpus (78): no paper changes. Golden: 627/627.
+  - Held-out (49): two change, 9231 w13 Paper 23 p5 (a root sign) and a
+    nuclide cell of 0654 s20 Paper 41.
+  - Dev (400): 17 change, and cells in two more, none for the worse.
+  - The blind sample of round 10 (80), which this round was fitted to: 17
+    change.
+  - The 67 question papers found with the new shapes: 46 change. Of the 61
+    papers `night-symbol` flagged, 53 change; lines with an unread symbol fall
+    from 172 to 20. The three papers its entry lists as worse are mended.
+  - Mark schemes: 23 of 149 change (…, ⋯, ℝ, ⩾, →, pieces of brackets), and
+    32 of the 49 found with the new shapes.
+  - Second opinion on the 12 faulty papers of the sample: 34 flags to 15; the
+    three new ones are the reader's.
+- **Still open:** 0580 w23 Paper 31 Q1(c) and (e), lines in pieces;
+  9231 w19 Paper 23 p11, √(2a/g) without a bar; the dot of ẋ after its letter
+  in schemes; shapes without a sure reading: a full stop in 0580 s23 Paper 22
+  pp8-9, a power in 0607 s22 Paper 61 p11, MathMagic's under-bracket (0607
+  w19 Papers 51-53 and 61 p4), tall brackets in 9693 w25 Paper 23, a tick in
+  9702 w25 Paper 22 p4 and modulus bars in 9709 s25 Paper 35 p7.
