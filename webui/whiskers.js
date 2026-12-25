@@ -253,7 +253,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     return planned.candidates;
   }
   // Anything a person asked for, an import with work, or a pause ends the
-  // second reading after its current formula; the paper stays waiting.
+  // second reading within a moment; the paper stays waiting.
   const opinionYields = () => held() || !!interruption || queuedRequests().length > 0 || busy(false);
   async function saveOpinions() {
     if (!unsavedOpinions.length) return false;
@@ -290,17 +290,22 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       const file = await bank.files.repositoryFile(candidate.path);
       const input = await bank.opinionInput(await bank.dbHandle.getFile(), candidate);
       let result;
+      // Watched by the clock, not by the formula: one can take many seconds. A job
+      // that waits for this library's lock (a merge, another tab) goes ahead as well.
+      const watch = setInterval(async () => {
+        const { pending } = await navigator.locks.query();
+        if (opinionYields() || pending.some(lock => lock.name === 'peep-whiskers:' + library.id)) checker.stop();
+      }, 250);
       try {
         result = await checker.check({ data: new Uint8Array(await file.arrayBuffer()), questions: input.questions, spans: input.spans },
           (done, total) => {
             phaseLabel = `Reading the maths a second time (${done + 1} of ${total})`;
             render();
-            if (opinionYields()) checker.stop();
           });
       } catch (error) {
         if (error.host) throw error;
         result = { error: error.message };
-      }
+      } finally { clearInterval(watch); }
       if (result === null) {
         opinionOff = 'Maths is not read a second time here: no reader model is installed.';
         checker.release();

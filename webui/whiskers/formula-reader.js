@@ -189,7 +189,7 @@ function detokeniser(tokenizer) {
 /**
  * @param ort the ONNX Runtime Web module
  * @param files { "encoder_model.onnx": bytes, "decoder_model.onnx": bytes, "tokenizer.json": bytes or text }
- * @returns {Promise<{ read(image): Promise<{ latex: string, tokens: number, capped: boolean }>, split: boolean, close(): Promise<void> }>}
+ * @returns {Promise<{ read(image, cancelled): Promise<{ latex: string, tokens: number, capped: boolean }>, split: boolean, close(): Promise<void> }>}
  */
 export async function createFormulaReader(ort, files, { maxTokens = 256 } = {}) {
   const options = { executionProviders: ["wasm"], graphOptimizationLevel: "all" };
@@ -214,13 +214,15 @@ export async function createFormulaReader(ort, files, { maxTokens = 256 } = {}) 
   }
   return {
     split: Boolean(cross),
-    async read(image) {
+    // cancelled: asked before every token, since a long formula takes many
+    // seconds; when it resolves to true the reading so far comes back as capped.
+    async read(image, cancelled) {
       const picture = new ort.Tensor("float32", pixelValues(image), [1, 3, SIDE, SIDE]);
       const hidden = (await encode.run({ pixel_values: picture })).last_hidden_state;
       const context = cross ? await cross.run({ encoder_hidden_states: hidden }) : { encoder_hidden_states: hidden };
       const ids = [START];
       let capped = true;
-      while (ids.length <= maxTokens) {
+      while (ids.length <= maxTokens && !await cancelled?.()) {
         const input = new ort.Tensor("int64", BigInt64Array.from(ids, BigInt), [1, ids.length]);
         const { logits } = await step.run({ input_ids: input, ...context });
         const size = logits.dims[2], from = (ids.length - 1) * size, values = logits.data;
