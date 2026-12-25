@@ -1649,8 +1649,8 @@ function openMathsFlags(flags, revision) {
     figure.append(element("figcaption", caption, "muted"), content);
     return figure;
   };
-  const formula = (latex) => {
-    try { return mathElement(latex, { display: true }); }
+  const formula = (latex, display = true, symbols = null) => {
+    try { return mathElement(latex, { display, symbols }); }
     catch { return element("code", latex); }
   };
   // The second reader writes some text commands that the typesetter lacks.
@@ -1668,7 +1668,13 @@ function openMathsFlags(flags, revision) {
   place(questionDetail?.detail?.parts ?? []);
   // Maths left as text holds the block's own formulas as LaTeX between spaces:
   // those are typeset, and the rest stands as Peep has it.
-  const plainText = ({ whiskers, block }) => {
+  // Newer checks store that text in runs, and need no such search.
+  const plainText = ({ whiskers, block, runs }) => {
+    if (runs) {
+      const shown = element("span");
+      shown.append(...runs.map(({ latex, text, symbols }) => latex == null ? textWithSymbols(text, symbols) : formula(latex, false, symbols)));
+      return shown;
+    }
     const known = [...new Set((places.get(block)?.block.runs ?? []).flatMap((run) => run.latex ?? []))].sort((a, b) => b.length - a.length)
       .map((latex) => latex.replace(/[\\^$.*+?()[\]{}|/-]/g, "\\$&"));
     const shown = element("span");
@@ -1680,10 +1686,10 @@ function openMathsFlags(flags, revision) {
     const row = element("article");
     const printed = element("span", source?.path ? "Loading…" : "The original isn’t included in this library.", "muted");
     const part = places.has(flag.block) ? places.get(flag.block).name : flag.part ? `Part ${flag.part}` : "";
-    row.append(element("p", `${part ? `${part} · page` : "Page"} ${flag.page} · ${flag.kind === "lead" ? "a formula left in pieces" : flag.kind === "text" ? "maths left as plain text"
+    row.append(element("p", `${part ? `${part} · page` : "Page"} ${flag.page} · ${flag.kind === "lead" ? "a formula left in pieces" : flag.kind === "text" && !flag.runs?.some(({ latex }) => latex != null) ? "maths left as plain text"
       : flag.status === "minor" ? "the readings differ slightly" : "the readings differ"}`, "muted"),
     cell("Printed", printed),
-    cell(flag.kind === "lead" ? "Peep’s reading (the pieces)" : "Peep’s reading", flag.kind === "span" ? formula(flag.whiskers) : flag.kind === "text" ? plainText(flag) : element("span", flag.whiskers)),
+    cell(flag.kind === "lead" ? "Peep’s reading (the pieces)" : "Peep’s reading", flag.runs || flag.kind === "text" ? plainText(flag) : flag.kind === "span" ? formula(flag.whiskers) : element("span", flag.whiskers)),
     cell("Second reading (may be wrong)", formula(spelled(flag.vision))));
     // The stored box ends at the ink: a little paper round it keeps the picture's frame off the formula.
     if (source?.path) import("./page-picture.js")

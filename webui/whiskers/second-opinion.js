@@ -4,36 +4,34 @@
 // differ is listed for a person to check. Nothing here changes extracted
 // content, and the second reading is never offered as the answer.
 //
-// Two kinds of check:
-//  - span: a formula Whiskers read (content_math), cropped at its source
-//    region. Bare quantities and formulas of fewer than three tokens are not
-//    checked: they were never wrong in the trial that chose this reader. Nor
-//    are money amounts, percentages and nuclides, which the reader misreads.
-//    One holding a symbol Whiskers could not read (U+FFFD) always is, and any
-//    other reading of it is something to check.
-//  - text: maths Whiskers left as plain text (an equals sign, a root, a
-//    raised or lowered character, an unread symbol), cropped where that
-//    text stands in its line and compared like a span.
-//  - lead: pieces of a formula left as separate tiny blocks (a display broken
-//    up, a stray denominator, loose modulus bars), read as one crop and
-//    compared with the text Whiskers printed there.
+// One check is one whole printed formula (formula-regions.js), compared with
+// everything Whiskers wrote in that place. A formula is worth a check for:
+//  - a formula Whiskers read (content_math). Bare quantities and formulas of
+//    fewer than three tokens are not checked: they were never wrong in the
+//    trial that chose this reader. Nor are money amounts, percentages and
+//    nuclides, which the reader misreads. One holding a symbol Whiskers could
+//    not read (U+FFFD) always is, and any other reading of it is to check.
+//  - maths Whiskers left as plain text: an equals sign, a root or a raised or
+//    lowered character or an unread symbol among short words.
+//  - a tiny block that may be a piece of a formula (a display broken up, a
+//    stray denominator, loose modulus bars).
+// The check's kind says what Whiskers wrote there: span (one formula), lead
+// (pieces in several blocks) or text (anything else).
 import { coverage, normalise, tokens, tokenSimilarity } from "./latex-compare.js";
+import { formulaRegions, plain, SCALE, wordy } from "./formula-regions.js";
 import { matchingBlocks } from "./sequence-matcher.js";
 import { FORMULA_MODEL } from "./formula-reader.js";
+import { placeSymbols } from "./unread-symbols.js";
 
 export const SECOND_OPINION_MODEL = FORMULA_MODEL;
-const SCALE = 4; // crop pixels a point
-const INK = 170; // darker than this is ink
 const TINY = 6; // characters: a block this short may be a piece of a formula
 const FIGURE = 2500; // pt²: a figure or table larger than this owns the labels near it
 
 const boxOf = (block) => block.regions?.[0]?.box;
 const pageOf = (block) => block.regions?.[0]?.page;
-const textOf = (block) => (block.runs ?? []).map((run) => run.latex ?? run.text ?? "").join(" ") || block.printed || "";
 const overlaps = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 const union = (boxes) => [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])),
   Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
-const round = (box) => box.map((value) => Math.round(value * 100) / 100);
 
 // What the picture reader is not asked: it reads formulas, and misreads a
 // money amount ($ as a blackboard S), a percentage (% as a root over o) and a
@@ -80,7 +78,7 @@ function scripted(text) {
   const level = (run, set) => [...run].map((char) => LEVEL[set.indexOf(char)]).join("");
   return text.replace(/[⁰¹²³⁴-⁹⁺⁻⁼⁽⁾ⁿⁱ]+/gu, (run) => `^{${level(run, RAISED)}}`).replace(/[₀-₉₊₋₌₍₎]+/gu, (run) => `_{${level(run, LOWERED)}}`)
     .replace(/[〈⟨\u2329]/gu, "\\langle ").replace(/[〉⟩\u232a]/gu, "\\rangle ").replace(/ℝ/gu, "\\mathbb{R}").replace(/[→↦]/gu, "\\to ").replace(/\\mapsto(?![a-zA-Z])/g, "\\to ")
-    .replace(/∫/gu, "\\int ").replace(/√/gu, "\\sqrt ").replace(/\u2011/gu, "-");
+    .replace(/∫/gu, "\\int ").replace(/√\s*(\d+(?:\.\d+)?|\p{L})/gu, "\\sqrt{$1}").replace(/√/gu, "\\sqrt ").replace(/\u2011/gu, "-");
 }
 function plainMaths(block, spans) {
   const printed = block.printed ?? "", words = [...printed.matchAll(/\S+/gu)].map((match) => ({ start: match.index, end: match.index + match[0].length, text: match[0] }));
@@ -116,312 +114,218 @@ function plainMaths(block, spans) {
   }).filter(Boolean);
 }
 
-/** Every check of one question: [{ kind, part, block, page, box, whiskers, text, grow }]. */
-export function planChecks(question, spans) {
-  const checks = [], lists = [], art = new Map();
+// What a question's blocks say where: its written content by part (and choice).
+function partLists(question, index) {
+  const lists = [];
   const walk = (parts) => {
     for (const part of parts ?? []) {
-      lists.push({ part: part.label ?? "", blocks: part.blocks ?? [] });
-      for (const choice of part.choices ?? []) lists.push({ part: (part.label ?? "") + (choice.label ?? ""), blocks: choice.blocks ?? [] });
+      lists.push({ index, part: part.label ?? "", blocks: part.blocks ?? [] });
+      for (const choice of part.choices ?? []) lists.push({ index, part: (part.label ?? "") + (choice.label ?? ""), blocks: choice.blocks ?? [] });
       walk(part.parts);
     }
   };
   walk(question.parts);
-  for (const { blocks } of lists)
-    for (const block of blocks) {
-      const box = boxOf(block);
-      if (box && ["figure", "graph", "table"].includes(block.kind) && (box[2] - box[0]) * (box[3] - box[1]) > FIGURE)
-        (art.get(pageOf(block)) ?? art.set(pageOf(block), []).get(pageOf(block))).push([box[0] - 10, box[1] - 10, box[2] + 10, box[3] + 10]);
-    }
-  for (const { part, blocks } of lists) {
-    for (const block of blocks)
-      for (const span of spans.get(block.id) ?? [])
+  return lists;
+}
+const written = (block) => (block.kind === "text" || block.kind === "equation") && boxOf(block);
+
+// What makes a formula worth a second reading, by page: Map(page → [{ kind, list, block, start, end, box }]).
+function seedChecks(lists, spans) {
+  const pages = new Map();
+  const add = (page, seed) => (pages.get(page) ?? pages.set(page, []).get(page)).push(seed);
+  for (const list of lists)
+    for (const block of list.blocks) {
+      const own = spans.get(block.id) ?? [];
+      for (const span of own)
         if (riskySpan(span.latex) && span.box[2] > span.box[0] && span.box[3] > span.box[1])
-          checks.push({ kind: "span", part, block: block.id, page: span.page, box: span.box, whiskers: span.latex, grow: [4, 3],
-            printed: block.printed ?? "", span: [span.start, span.end], within: boxOf(block) ?? span.box,
-            alone: (spans.get(block.id) ?? []).length === 1 && (block.runs ?? []).every((run) => run.latex != null || !(run.text ?? "").trim()) });
-    for (const block of blocks) {
-      if ((block.kind !== "text" && block.kind !== "equation") || !boxOf(block)) continue;
-      for (const stretch of plainMaths(block, spans.get(block.id) ?? []))
-        if (riskySpan(stretch.text) && !/\.{4}|…{2}/.test(stretch.text))
-          checks.push({ kind: "text", part, block: block.id, page: pageOf(block), box: boxOf(block), whiskers: stretch.text, grow: [4, 3],
-            printed: block.printed, span: [stretch.start, stretch.end], within: boxOf(block), alone: false });
+          add(span.page, { kind: "span", list, block, start: span.start, end: span.end, box: span.box });
+      if (!written(block)) continue;
+      for (const stretch of plainMaths(block, own))
+        if (riskySpan(stretch.text) && !/\.{4}|…{2}/.test(stretch.text)) add(pageOf(block), { kind: "text", list, block, start: stretch.start, end: stretch.end });
+      if (piece(block)) add(pageOf(block), { kind: "lead", list, block, start: 0, end: Infinity, box: boxOf(block) });
     }
-    // Pieces touching one another are one formula; the lines they sit in or
-    // against (hosts) give the crop its context.
-    const written = blocks.filter((block) => (block.kind === "text" || block.kind === "equation") && boxOf(block));
-    const pieces = written.filter(piece), group = new Map(pieces.map((block) => [block, block]));
-    const find = (block) => {
-      while (group.get(block) !== block) block = group.get(block);
-      return block;
-    };
-    const touches = (a, b) => pageOf(a) === pageOf(b) && overlaps([boxOf(a)[0] - 6, boxOf(a)[1] - 1, boxOf(a)[2] + 6, boxOf(a)[3] + 1], boxOf(b));
-    for (const [i, a] of pieces.entries()) for (const b of pieces.slice(i + 1)) if (touches(a, b)) group.set(find(a), find(b));
-    const clusters = new Map();
-    for (const block of pieces) (clusters.get(find(block)) ?? clusters.set(find(block), []).get(find(block))).push(block);
-    for (const members of clusters.values()) {
-      const page = pageOf(members[0]), core = union(members.map(boxOf));
-      const hosts = written.filter((block) => !pieces.includes(block) && members.some((member) => {
-        const middle = (boxOf(member)[1] + boxOf(member)[3]) / 2;
-        return touches(member, block) && middle > boxOf(block)[1] - 4 && middle < boxOf(block)[3] + 4;
-      }));
-      if (members.length + hosts.length < 2) continue;
-      // Hosts lend the crop what lies within reach of the pieces, not their whole line.
-      const reach = Math.max(8, core[3] - core[1]);
-      const window = [core[0] - 40, core[1] - reach, core[2] + 40, core[3] + reach];
-      const box = union([core, ...hosts.map((host) => boxOf(host)).map((host) =>
-        [Math.max(host[0], window[0]), Math.max(host[1], window[1]), Math.min(host[2], window[2]), Math.min(host[3], window[3])])]);
-      if (box[3] - box[1] > 80 || box[2] - box[0] > 400 || (art.get(page) ?? []).some((figure) => overlaps(core, figure))) continue;
-      const involved = blocks.filter((block) => members.includes(block) || hosts.includes(block));
-      checks.push({ kind: "lead", part, block: members[0].id, page, box,
-        whiskers: members.map((block) => block.printed.trim()).join(" | ").slice(0, 240),
-        text: involved.map(textOf).join(" "), grow: [20, 10] });
-    }
-  }
-  return checks;
+  return pages;
 }
 
-// The crop of a box: grown while ink touches its edges, so cut glyphs,
-// fraction bars and radicals are completed, then trimmed and padded with white.
-function inkCrop(image, box, reach = [Infinity, Infinity], pad = 1.5) {
-  const { width, height, data } = image, [left, top] = image.box;
-  // How far the crop may grow beyond its box, in pixels of the picture.
-  const least = [Math.max(0, Math.floor((box[0] - reach[0] - left) * SCALE)), Math.max(0, Math.floor((box[1] - reach[1] - top) * SCALE))];
-  const most = [Math.min(width - 1, Math.floor((box[2] + reach[0] - left) * SCALE)), Math.min(height - 1, Math.floor((box[3] + reach[1] - top) * SCALE))];
-  const ink = (x, y) => data[y * width + x] < INK;
-  const row = (y, x0, x1) => { for (let x = x0; x <= x1; x++) if (ink(x, y)) return true; return false; };
-  const column = (x, y0, y1) => { for (let y = y0; y <= y1; y++) if (ink(x, y)) return true; return false; };
-  let x0 = Math.max(0, Math.floor((box[0] - left) * SCALE)), y0 = Math.max(0, Math.floor((box[1] - top) * SCALE));
-  let x1 = Math.min(width - 1, Math.floor((box[2] - left) * SCALE)), y1 = Math.min(height - 1, Math.floor((box[3] - top) * SCALE));
-  if (x1 < x0 || y1 < y0) return null;
-  // A thin band of ink on the top or bottom edge, cut off from the rest by
-  // blank rows, is the next line's descenders or ascenders: start inside the gap.
-  const inked = [], tall = y1 - y0 + 1, base = y0;
-  for (let y = y0; y <= y1; y++) if (row(y, x0, x1)) inked.push(y - base);
-  const gaps = inked.slice(1).map((y, k) => [inked[k], y]).filter(([above, below]) => below - above > 3);
-  if (gaps.length && inked[0] === 0 && gaps[0][0] + 1 <= 0.2 * tall) y0 = base + gaps[0][0] + 2;
-  if (gaps.length && inked.at(-1) === tall - 1 && tall - gaps.at(-1)[1] <= 0.2 * tall) y1 = base + gaps.at(-1)[1] - 2;
-  for (let changed = true; changed;) {
-    changed = false;
-    if (x0 > least[0] && column(x0 - 1, y0, y1)) x0--, changed = true;
-    if (x1 < most[0] && column(x1 + 1, y0, y1)) x1++, changed = true;
-    if (y0 > least[1] && row(y0 - 1, x0, x1)) y0--, changed = true;
-    if (y1 < most[1] && row(y1 + 1, x0, x1)) y1++, changed = true;
-  }
-  while (y0 < y1 && !row(y0, x0, x1)) y0++;
-  while (y1 > y0 && !row(y1, x0, x1)) y1--;
-  while (x0 < x1 && !column(x0, y0, y1)) x0++;
-  while (x1 > x0 && !column(x1, y0, y1)) x1--;
-  if (!row(y0, x0, x1)) return null; // nothing printed there
-  const margin = Math.floor(pad * SCALE), w = x1 - x0 + 1 + 2 * margin, h = y1 - y0 + 1 + 2 * margin;
-  const out = new Uint8Array(w * h).fill(255);
-  for (let y = y0; y <= y1; y++) out.set(data.subarray(y * width + x0, y * width + x1 + 1), (y - y0 + margin) * w + margin);
-  return { width: w, height: h, data: out,
-    box: round([left + x0 / SCALE, top + y0 / SCALE, left + (x1 + 1) / SCALE, top + (y1 + 1) / SCALE]) };
-}
+const centre = (box) => [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+const holds = (box, [x, y], slack = 0) => x >= box[0] - slack && x <= box[2] + slack && y >= box[1] - slack && y <= box[3] + slack;
 
-// Ink that is not the formula's: anything joined to ink at the edge of a
-// picture drawn FAR beyond the formula runs on well past it (a diagram's
-// line or axis through a label, a table rule, a bar the formula sits under).
-// It is taken out, so the reader is shown the formula's own ink.
-const FAR = 12; // points
-function clearForeign(image) {
-  const { width, height, data } = image, stack = [];
-  const take = (x, y) => {
-    if (x < 0 || y < 0 || x >= width || y >= height || data[y * width + x] >= INK) return;
-    data[y * width + x] = 255;
-    stack.push(x, y);
-  };
-  for (let x = 0; x < width; x++) take(x, 0), take(x, height - 1);
-  for (let y = 0; y < height; y++) take(0, y), take(width - 1, y);
-  while (stack.length) {
-    const y = stack.pop(), x = stack.pop();
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) take(x + dx, y + dy);
-  }
-  return image;
-}
-
-// The dots of an answer line (a row of full stops) are not part of a formula
-// that is printed on or beside it: they are taken out of the picture too.
-function clearLeaders(image, characters) {
-  const { width, height, data } = image, [left, top] = image.box, right = left + width / SCALE, bottom = top + height / SCALE;
-  const dots = characters.filter(({ c, box }) => (c === "." || c === "…") && box[2] > left && box[0] < right && box[3] > top && box[1] < bottom);
-  for (const dot of dots) {
-    const beside = dots.filter((other) => other !== dot && Math.abs(other.box[3] - dot.box[3]) < 0.5 && Math.abs(other.box[0] - dot.box[0]) < 15);
-    if (beside.length < 3) continue;
-    const x0 = Math.max(0, Math.floor((dot.box[0] - left) * SCALE) - 1), x1 = Math.min(width - 1, Math.ceil((dot.box[2] - left) * SCALE) + 1);
-    // A full stop sits on the baseline: only the foot of its box is cleared.
-    const y0 = Math.max(0, Math.floor((dot.box[3] - 0.45 * dot.size - top) * SCALE)), y1 = Math.min(height - 1, Math.ceil((dot.box[3] - top) * SCALE));
-    for (let y = y0; y <= y1; y++) data.fill(255, y * width + x0, y * width + x1 + 1);
-  }
-  return image;
-}
-
-// Other lines' characters come into a crop where lines are set close (a
-// descender above an exponent): their boxes are cleared, except where one of
-// the span's own characters stands.
-function clearOthers(image, others, own) {
-  const { width, height, data } = image, [left, top] = image.box;
-  const pixels = (box) => [Math.max(0, Math.floor((box[0] - left) * SCALE)), Math.max(0, Math.floor((box[1] - top) * SCALE)),
-    Math.min(width - 1, Math.ceil((box[2] - left) * SCALE)), Math.min(height - 1, Math.ceil((box[3] - top) * SCALE))];
-  const kept = own.map(pixels);
-  for (const [x0, y0, x1, y1] of others.map(pixels))
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++)
-      if (!kept.some(([a, b, c, d]) => x >= a && x <= c && y >= b && y <= d)) data[y * width + x] = 255;
-  return image;
-}
-
-// One comparable character: scripts as their digits, every dash a hyphen.
-const SCRIPTS = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎", PLAIN = "0123456789+-=()n0123456789+-=()";
-const plain = (character) => PLAIN[SCRIPTS.indexOf(character)] ?? ({ "−": "-", "–": "-", "‐": "-" })[character] ?? character;
-
-/**
- * The printed characters of a page, in drawing order: [{ c, box, size }]. A
- * box is the character's width on its own line: from its baseline up 0.8 of
- * its size and down a quarter. Font boxes can be several lines tall (bracket
- * and extension fonts), which would bring the next line into a crop.
- */
-export function pageCharacters(evidence) {
-  return evidence.textRuns.flatMap((run) => run.glyphs.flatMap((glyph) => {
-    const c = Array.from(glyph.text ?? "")[0];
-    return c?.trim() && glyph.bbox ? [{ c: plain(c), size: run.size,
-      box: [glyph.bbox[0], glyph.origin[1] - 0.8 * run.size, glyph.bbox[2], glyph.origin[1] + 0.25 * run.size] }] : [];
-  }));
-}
-
-// Where a span is printed: its characters' box, or null when it cannot be
-// placed. Two sources, neither enough alone. The alignment of the block's
-// printed text with the page's characters finds the span's neighbours, and
-// between them its width is exact; it goes astray where text repeats or is
-// stacked. The stored region is where Whiskers says the span is; it can be
-// too tall (a bracket font's boxes take in the next line), too narrow (only
-// the italic characters) or belong to an earlier copy of the same formula. So
-// the neighbours are believed when what lies between them is about as long
-// as the span, and the region otherwise, when the alignment bears it out.
-function spanBox(check, characters) {
-  if (check.alone) return { box: check.within };
-  const [bx0, by0, bx1, by1] = check.within, [from, to] = check.span, printed = Array.from(check.printed);
-  const [rx0, ry0, rx1, ry1] = check.box;
-  const middle = ({ box }) => [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
-  const here = characters.filter((character) => {
-    const [x, y] = middle(character);
-    return x >= bx0 - 2 && x <= bx1 + 2 && y >= by0 - 2 && y <= by1 + 2;
-  });
-  if (!here.length) return null;
-  // Reading order: fonts are drawn in turn, so drawing order is not it. Lines
-  // by height (a script stays with its line), then left to right.
-  here.sort((a, b) => middle(a)[1] - middle(b)[1]);
+// Which printed character of the page each character of a block's text is:
+// Map(index in the text → character). Fonts are drawn in turn, so drawing
+// order is not reading order: lines by height (a script stays with its line),
+// then left to right.
+function alignBlock(block, characters, spans) {
+  const box = boxOf(block), here = characters.filter((character) => holds(box, centre(character.box), 2)), found = new Map();
+  if (!here.length) return found;
+  const y = ({ box }) => (box[1] + box[3]) / 2, em = Math.max(...here.map(({ size }) => size)), lines = new Map();
   let line = 0, last = null;
-  const em = Math.max(...here.map((character) => character.size));
-  const lines = new Map(here.map((character) => {
-    const y = middle(character)[1];
-    if (last != null && y - last > 0.45 * em) line++;
-    last = y;
-    return [character, line];
-  }));
-  here.sort((a, b) => lines.get(a) - lines.get(b) || middle(a)[0] - middle(b)[0]);
-  // A line of prose: a dozen characters or more with no wide gap, or any
-  // line with a word in it (three letters set together). The numerators of a
-  // display, a matrix row or a limit are few, set apart, and not words.
-  const prose = new Set();
-  for (let from = 0, to = 1; from < here.length; from = to++) {
-    let widest = 0, letters = /\p{L}/u.test(here[from].c) ? 1 : 0, word = false;
-    for (; to < here.length && lines.get(here[to]) === lines.get(here[from]); to++) {
-      const gap = here[to].box[0] - here[to - 1].box[2];
-      widest = Math.max(widest, gap);
-      letters = /\p{L}/u.test(here[to].c) ? (gap <= 0.25 * em ? letters + 1 : 1) : 0;
-      if (letters >= 3) word = true;
-    }
-    if (word || (to - from >= 12 && widest <= 1.5 * em)) prose.add(lines.get(here[from]));
+  for (const character of here.sort((a, b) => y(a) - y(b))) {
+    if (last != null && y(character) - last > 0.45 * em) line++;
+    last = y(character);
+    lines.set(character, line);
   }
-  const places = printed.flatMap((character, index) => character.trim() ? [index] : []), found = new Map();
-  for (const { a, b, size } of matchingBlocks(places.map((index) => plain(printed[index])), here.map((character) => character.c)))
+  here.sort((a, b) => lines.get(a) - lines.get(b) || a.box[0] - b.box[0]);
+  const printed = Array.from(block.printed ?? ""), places = printed.flatMap((character, index) => character.trim() ? [index] : []);
+  for (const { a, b, size } of matchingBlocks(places.map((index) => plain(printed[index])), here.map(({ c }) => c.replace(/[\ufdd0-\ufdef]/, UNREAD))))
     for (let k = 0; k < size; k++) found.set(places[a + k], here[b + k]);
-  const own = places.filter((index) => index >= from && index < to).length;
-  const bounds = (list) => union(list.map((character) => character.box));
-  // A placement: the chosen characters' box, and the block's characters on
-  // other lines, whose ink is not the span's wherever it reaches.
-  const placed = ({ chosen, running }, exact) => ({ box: bounds(chosen), exact, own: chosen.map((character) => character.box),
-    others: here.filter((character) => running.has(lines.get(character))).map((character) => character.box) });
-  // The characters between left and right on the given rows. A line of prose
-  // the span is not on, which carries on just past that width, is running
-  // text: another line of the paragraph, not a row of the formula.
-  const between = (left, right, top, bottom, on) => {
-    const running = new Set(here.filter((character) => {
-      const [x] = middle(character), at = lines.get(character);
-      return !on.has(at) && prose.has(at) && ((x < left && x > left - 0.8 * em) || (x > right && x < right + 0.8 * em));
-    }).map((character) => lines.get(character)));
-    return { running, chosen: here.filter((character) => {
-      const [x, y] = middle(character);
-      return y > top && y < bottom && !running.has(lines.get(character)) && x >= left - 0.5 && x <= right + 0.5;
-    }) };
-  };
-  const rows = (character) => middle(character)[1] > ry0 - 1 && middle(character)[1] < ry1 + 1;
-  // The neighbours: the nearest characters found before and after the span.
-  let before, after;
-  for (let index = from - 1; index > Math.max(-1, from - 4) && !before; index--) before = found.get(index);
-  for (let index = to; index < Math.min(printed.length, to + 3) && !after; index++) after = found.get(index);
-  // Nothing before the span, or nothing but closing punctuation after it
-  // (which a comparison ignores), is the edge of the block.
-  const first = !printed.slice(0, from).join("").trim(), final = /^[\s.,;:]*$/.test(printed.slice(to).join(""));
-  if (after && final && before && lines.get(before) !== lines.get(after)) after = undefined;
-  let [near, far] = [before, after];
-  if (near && far && lines.get(near) !== lines.get(far)) {
-    // The span begins or ends a line: its own characters say which.
-    const mine = new Map();
-    for (let index = from; index < to; index++) if (found.has(index)) mine.set(lines.get(found.get(index)), (mine.get(lines.get(found.get(index))) ?? 0) + 1);
-    const most = [...mine].sort((a, b) => b[1] - a[1])[0]?.[0];
-    if (most === lines.get(far)) near = undefined;
-    else if (most === lines.get(near)) far = undefined;
+  // A formula has a place of its own, which tells it from its like elsewhere in the block.
+  for (const span of spans) {
+    const inside = here.filter((character) => holds(span.box, centre(character.box), 1)), own = places.filter((index) => index >= span.start && index < span.end);
+    const match = matchingBlocks(own.map((index) => plain(printed[index])), inside.map(({ c }) => c)).filter(({ size }) => size);
+    if (!match.length || own.some((index) => found.has(index) && holds(span.box, centre(found.get(index).box), 3))) continue;
+    for (const index of own) found.delete(index);
+    for (const { a, b, size } of match) for (let k = 0; k < size; k++) found.set(own[a + k], inside[b + k]);
   }
-  if ((near || first || (before && !near)) && (far || final || (after && !far)) && (near || far || (first && final && found.size)) &&
-      (!near || !far || lines.get(near) === lines.get(far))) {
-    // With no neighbour at all the span is the block's whole text.
-    const beside = near ?? far ?? [...found.values()][0], left = near ? near.box[2] : bx0 - 1, right = far ? far.box[0] : bx1 + 1;
-    // The region's rows when it is on this line; else a line's reach above and below.
-    const y = middle(beside)[1], regional = y > ry0 - 1 && y < ry1 + 1;
-    const got = right > left ? between(left, right, regional ? ry0 - 1 : y - 1.3 * em, regional ? ry1 + 1 : y + 1.3 * em, new Set([lines.get(beside)])) : { chosen: [] };
-    if (got.chosen.length >= 0.5 * own && got.chosen.length <= 1.6 * own + 3) return placed(got, Boolean(near && far));
-  }
-  // Plain text has no region of its own to fall back on.
-  if (check.kind === "text") return null;
-  // The region, when the span's own characters or a neighbour are found at it.
-  const hit = [];
-  for (let index = from; index < to; index++) {
-    const character = found.get(index);
-    if (character && rows(character) && middle(character)[0] > rx0 - 1.5 && middle(character)[0] < rx1 + 1.5) hit.push(character);
-  }
-  if (before && !(rows(before) && before.box[2] < (rx0 + rx1) / 2)) before = undefined;
-  if (after && !(rows(after) && after.box[0] > (rx0 + rx1) / 2)) after = undefined;
-  const on = new Set([...hit, before, after].filter(Boolean).map((character) => lines.get(character)));
-  if (!on.size) return null;
-  const got = between(before ? before.box[2] : rx0 - 1, after ? after.box[0] : rx1 + 1, ry0 - 1, ry1 + 1, on);
-  return got.chosen.length ? placed(got, false) : null;
+  return found;
 }
 
-/** The picture a check is read from, and the page region it covers. */
-export async function cropCheck(document, check, characters) {
-  let box = check.box, others = [], own = [];
-  if (check.kind !== "lead") {
-    // The characters give the span's lines. Its stored region can be several
-    // lines tall, and helps only with the width: all of it when the width is
-    // not known exactly, else no more than a drawn bar or bracket at an end
-    // (a modulus bar is a line, not a character).
-    const placed = spanBox(check, characters);
-    if (!placed) return null;
-    ({ others = [], own = [] } = placed);
-    const reach = placed.exact ? 8 : Infinity;
-    const left = placed.box[0] - check.box[0], right = check.box[2] - placed.box[2];
-    box = check.alone || check.kind === "text" ? placed.box : [placed.box[0] - (left > 0 && left <= reach ? left : 0), placed.box[1],
-      placed.box[2] + (right > 0 && right <= reach ? right : 0), placed.box[3]];
+// What Whiskers wrote of a region in one block: { start, runs: [{ text } or
+// { latex }], printed }, or null. The stretch of the block's text with the
+// most of its characters inside the region and the fewest outside it.
+function writtenIn(region, block, spans, found) {
+  const printed = Array.from(block.printed ?? ""), atoms = [];
+  const score = (index) => found.has(index) ? region.characters.has(found.get(index)) ? 1 : -1 : 0;
+  for (let index = 0; index < printed.length;) {
+    const span = spans.find((span) => span.start === index && span.end > index);
+    let sum = 0;
+    for (let k = index; k < (span?.end ?? index + 1); k++) sum += score(k);
+    if (span && !sum && ![...Array(span.end - span.start).keys()].some((k) => found.has(span.start + k)))
+      sum = holds(region.box, centre(span.box), 1) ? 0.5 : 0;
+    atoms.push({ start: index, end: span?.end ?? index + 1, span, sum, blank: !span && !printed[index].trim() });
+    index = atoms.at(-1).end;
   }
-  const [growX, growY] = check.grow, [x0, y0, x1, y1] = box;
-  if (check.kind !== "lead") {
-    const image = await document.renderRegion(check.page + 1, [Math.max(0, x0 - FAR), Math.max(0, y0 - FAR), x1 + FAR, y1 + FAR], SCALE);
-    return inkCrop(clearLeaders(clearOthers(clearForeign(image), others, own), characters), box, check.grow);
+  let best = null, from = 0, sum = 0;
+  for (const [k, atom] of atoms.entries()) {
+    if (sum <= 0) from = k, sum = 0;
+    sum += atom.sum;
+    if (atom.sum > 0 && sum > (best?.sum ?? 0)) best = { sum, from, to: k };
   }
-  const image = await document.renderRegion(check.page + 1, [Math.max(0, x0 - growX), Math.max(0, y0 - growY), x1 + growX, y1 + growY], SCALE);
-  return inkCrop(image, box);
+  if (!best) return null;
+  let { from: first, to } = best;
+  while (atoms[first].sum <= 0) first++;
+  // Characters no one could place belong to the word they stand in.
+  while (first > 0 && !atoms[first - 1].blank && atoms[first - 1].sum === 0) first--;
+  while (to < atoms.length - 1 && !atoms[to + 1].blank && atoms[to + 1].sum === 0) to++;
+  // Nor do whole words beside the stretch, while the region has characters no text accounts for (a letter
+  // the page's font calls by another name).
+  const known = new Set(found.values()), box = boxOf(block);
+  let spare = [...region.characters].filter((character) => !known.has(character) && holds(box, centre(character.box), 2)).length;
+  for (const side of [-1, 1]) {
+    let at = side < 0 ? first : to, count = 0;
+    while (atoms[at + side]?.blank || (atoms[at + side]?.sum === 0 && !atoms[at + side].span && !/\p{L}{3}/u.test(wordAt(atoms, at + side, printed)))) {
+      at += side;
+      if (atoms[at].blank) continue;
+      if (++count > spare) break;
+      if (side < 0) first = at; else to = at;
+    }
+    spare -= Math.min(spare, count);
+  }
+  // The block's unread symbols, in reading order, stay with their characters.
+  const all = placeSymbols(atoms.map(({ start, end, span }) => span ? { latex: span.latex } : { text: printed.slice(start, end).join("") }), (block.runs ?? []).flatMap(({ symbols }) => symbols ?? []));
+  const runs = [];
+  for (const { latex, text, symbols = [] } of all.slice(first, to + 1)) {
+    if (latex != null || runs.at(-1)?.text == null) runs.push({ ...(latex != null ? { latex } : { text }), ...(symbols.length ? { symbols } : {}) });
+    else {
+      runs.at(-1).text += text;
+      if (symbols.length) runs.at(-1).symbols = [...(runs.at(-1).symbols ?? []), ...symbols];
+    }
+  }
+  return { block, runs, printed: printed.slice(atoms[first].start, atoms[to].end).join("").trim() };
+}
+function wordAt(atoms, at, printed) {
+  let from = at, to = at;
+  while (from > 0 && !atoms[from - 1].blank) from--;
+  while (to < atoms.length - 1 && !atoms[to + 1].blank) to++;
+  return printed.slice(atoms[from].start, atoms[to].end).join("");
+}
+// The runs as one string; as LaTeX, the signs that LaTeX reads as its own are escaped in the plain text.
+const joined = (runs, escaped) => runs.map(({ latex, text }) => latex != null ? ` ${latex} ` : escaped ? text.replace(/[{}$%]/g, "\\$&") : text).join("").trim();
+
+// The checks of a page, one for each printed formula: every seed's region, and
+// what Whiskers wrote inside it in reading order.
+function planPage(page, seeds, spans, lists, regions) {
+  const home = new Map(regions.regions.flatMap((region) => [...region.characters].map((character) => [character, region])));
+  const aligned = new Map(), checks = [];
+  const align = (block) => aligned.get(block) ?? aligned.set(block, alignBlock(block, regions.characters, spans.get(block.id) ?? [])).get(block);
+  let groups = []; // { list, regions, frame, seeds }
+  let lost = 0;
+  for (const seed of seeds) {
+    const { block, list, box } = seed, found = align(block), votes = new Map(), length = Math.min(seed.end, (block.printed ?? "").length);
+    const own = [...Array(Math.max(0, length - seed.start)).keys()].flatMap((k) => found.get(seed.start + k) ?? []);
+    // The alignment and the stored region bear each other out, or each stands alone.
+    const near = box ? own.filter((character) => holds(box, centre(character.box), 3)) : own;
+    const there = near.length || !box ? [] : regions.characters.filter((character) => holds(box, centre(character.box)));
+    const text = Array.from(block.printed ?? "").slice(seed.start, length).filter((c) => c.trim()).map(plain);
+    const like = (list) => list.filter(({ c }) => text.includes(c.replace(/[\ufdd0-\ufdef]/, UNREAD))).length / Math.max(list.length, text.length, 1);
+    for (const character of near.length ? near : like(there) > like(own) || !own.length ? there : own)
+      votes.set(home.get(character), (votes.get(home.get(character)) ?? 0) + 1);
+    for (const region of votes.keys()) if (!region?.maths) votes.delete(region); // a word of the sentence
+    if (!votes.size) {
+      if (seed.kind !== "lead") lost++;
+      continue;
+    }
+    // A stray character on another line is the alignment's mistake.
+    const main = [...votes].sort((a, b) => b[1] - a[1])[0], high = ({ box }) => box[3] - box[1];
+    const beside = (region) => Math.min(region.box[3], main[0].box[3]) - Math.max(region.box[1], main[0].box[1]) > 0.3 * Math.min(high(region), high(main[0]));
+    const chosen = [...votes].filter(([region, count]) => beside(region) || count >= 0.25 * main[1]).map(([region]) => region);
+    if (seed.kind !== "span" || chosen.length === 1) {
+      for (const region of chosen) groups.push({ list, regions: [region], seeds: [seed] });
+      continue;
+    }
+    // One formula to Whiskers, several on the page: rows of a ruled drawing, or a formula set wide.
+    const boxes = chosen.map((region) => region.box), area = union(boxes), frame = regions.ruled(boxes);
+    if (frame && frame[2] - frame[0] < 420 && frame[3] - frame[1] < 330) groups.push({ list, regions: chosen, frame, seeds: [seed] });
+    else if (boxes.sort((a, b) => a[1] - b[1]).every((row, k) => !k || row[1] - Math.max(...boxes.slice(0, k).map((above) => above[3])) < 8) && area[3] - area[1] < 80) groups.push({ list, regions: chosen, seeds: [seed] });
+    else groups.push({ list, regions: [chosen.sort((a, b) => votes.get(b) - votes.get(a))[0]], seeds: [seed] });
+  }
+  // Seeds of one region, or of regions printed over one another, are one check.
+  const placed = (group) => ({ ...group, region: group.regions.length > 1 || group.frame ? regions.join(group.regions, group.frame) : group.regions[0] });
+  const shared = (a, b) => {
+    const across = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), down = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+    return across > 0 && down > 0 && across * down > 0.1 * Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]));
+  };
+  groups = groups.map(placed);
+  for (let k = 0; k < groups.length; k++)
+    for (let j = k + 1; j < groups.length; j++) {
+      const a = groups[k], b = groups[j];
+      if (!a.regions.some((region) => b.regions.includes(region)) && !shared(a.region.box, b.region.box)) continue;
+      groups[k] = placed({ list: a.list, regions: [...new Set([...a.regions, ...b.regions])], frame: a.frame ?? b.frame, seeds: [...a.seeds, ...b.seeds] });
+      groups.splice(j, 1);
+      j = k;
+    }
+  const figures = lists.flatMap(({ blocks }) => blocks.filter((block) => pageOf(block) === page && boxOf(block) && ["figure", "graph", "table"].includes(block.kind)).map(boxOf))
+    .filter((box) => (box[2] - box[0]) * (box[3] - box[1]) > FIGURE).map((box) => [box[0] - 10, box[1] - 10, box[2] + 10, box[3] + 10]);
+  for (const { region, seeds, frame } of groups) {
+    const kinds = new Set(seeds.map(({ kind }) => kind));
+    const wrote = (region) => {
+      // A formula's pieces may have gone to different parts: it is the part's that has most of it.
+      const pieces = lists.filter((list) => seeds.some((seed) => seed.list === list)).flatMap((list) => list.blocks.filter((block) => boxOf(block) && pageOf(block) === page && overlaps(boxOf(block), region.box))
+        .flatMap((block) => writtenIn(region, block, spans.get(block.id) ?? [], align(block)) ?? []).map((piece) => ({ ...piece, list })));
+      if (!pieces.length) return null;
+      // The sentence's stop or comma after it is not the formula's.
+      const ending = pieces.at(-1).runs, last = ending.at(-1);
+      if (last.text != null && !/^[.,;:]$/.test(last.text)) last.text = last.text.replace(/(?<=\S)[.,;:]$/, "");
+      else if (ending.length > 1 && last.text != null) ending.pop();
+      const { list } = pieces.reduce((most, piece) => piece.printed.length > most.printed.length ? piece : most);
+      const runs = pieces.flatMap(({ runs }, k) => k ? [{ text: " " }, ...runs] : runs), text = joined(runs, true);
+      const loose = runs.map(({ text }) => text ?? "").join(""), formulas = runs.filter(({ latex }) => latex != null);
+      const kind = pieces.filter(({ printed }) => /[^\s.,;:]/.test(printed)).length > 1 && !frame ? "lead"
+        : formulas.length === 1 && !/[\p{L}\p{N}=√+\-−–⁰¹²³⁴-⁹⁺⁻⁼ⁿ₀-₉]/u.test(loose) ? "span" : "text";
+      return { kind, region, text, index: list.index, part: list.part, block: pieces.find((piece) => piece.list === list).block.id,
+        whiskers: kind === "lead" ? pieces.map(({ printed }) => printed).join(" | ").slice(0, 240) : kind === "span" ? formulas[0].latex : joined(runs),
+        runs: kind === "span" && !formulas[0].symbols ? null : pieces.flatMap(({ runs }, k) => k ? [{ text: " | " }, ...runs] : runs) };
+    };
+    const check = wrote(region), seeded = kinds.has("span") || kinds.has("text");
+    if (!check) {
+      if (seeded) lost++;
+      continue;
+    }
+    if (check.kind === "lead" ? !/[\p{L}\p{N}]/u.test(check.text) || (!seeded && figures.some((figure) => overlaps(region.box, figure)))
+      // A lone piece is no formula; an answer's frame, x = ( ....... , ....... ), is cut at its answer line.
+      : !seeded || !riskySpan(check.text) || /\($/.test(check.text)) continue;
+    checks.push({ ...check, page, core: region.core && wrote(regions.region(region.core)) });
+  }
+  return { checks, lost };
 }
 
 // The picture reader's own spellings, not differences in what is printed:
@@ -433,6 +337,10 @@ function respell(latex, ours) {
     .replace(/\\mathbb\s*\{\s*S\s*([^{}]*)\}/g, "\\$$$1");
   if (/\\(overrightarrow|vec)(?![a-zA-Z])/.test(ours)) text = text.replace(/\\(overrightarrow|vec|overline|bar)(?![a-zA-Z])/g, "");
   if (/\\(leq|leqslant|le)(?![a-zA-Z])|[≤⩽]/.test(ours)) text = text.replace(/\\ll(?![a-zA-Z])/g, "\\leq");
+  // The thin space of 19 854 200, read as a stop or a comma.
+  if (/\d(?:\\,|\s)\d{3}(?!\d)/.test(ours)) text = text.replace(/(?<=\d)\s*(?:\\,|[.,~])\s*(?=(?:\d\s*){3}(?![\d\s]*\d))/g, " ").replace(/(?<=\d)\s*[.,~]\s*(?=(?:\d\s*){3}[.,~\s])/g, " ");
+  // A colon after a script, read as a degree sign and a colon.
+  if (!/°|\\circ/.test(ours)) text = text.replace(/\^\s*\{\s*[º°]\s*\}\s*(?=:)/g, "");
   if (/\\(geq|geqslant|ge)(?![a-zA-Z])|[≥⩾]/.test(ours)) text = text.replace(/\\gg(?![a-zA-Z])/g, "\\geq");
   return text;
 }
@@ -446,19 +354,50 @@ function habits(latex, other) {
   return tokens(text).map((token) => /^[A-Za-z]$/.test(token) ? token.toLowerCase().replace("o", "0").replace("l", "i") : token);
 }
 
+// The reading as it is stored and shown: without the font switches, spacing
+// runs, phantoms and one-row arrays the reader writes for layout, some of
+// which no typesetter here knows, and, for a formula cropped out of a
+// sentence, without a sentence's word at either end.
+export function tidy(latex, words = false, ours = "") {
+  // Signs it has no letter for: a sans-serif % and a €.
+  const signs = /%/.test(ours) ? latex.replace(/\\gamma\s*_\s*\{\s*(?:\\mathrm\s*\{\s*o\s*\}|o|0)\s*\}/g, "\\%") : /€/.test(ours) ? latex.replace(/\\(?:epsilon|in|mathcal\s*\{\s*E\s*\})(?![a-zA-Z])/g, "€") : latex;
+  let text = signs.replace(/\\(?:sl|sf|tt|sc|it|cal|displaystyle|textstyle)(?![a-zA-Z])\s*/g, "").replace(/\\l(?![a-zA-Z])/g, "l").replace(/[_^]\s*\{\s*(?:\\[hv]?phantom\s*\{[^{}]*\}\s*)*\}/g, "")
+    .replace(/\\begin\s*\{array\}\s*\{[^{}]*\}((?:(?!\\begin|\\end|\\\\)[^])*)(?:\\\\\s*)?\\end\s*\{array\}/g, (_, row) => row.replace(/(?<!\\)&/g, " "))
+    .replace(/(?:\\(?:q?quad(?![a-zA-Z])|[,:;!])\s*){3,}/g, "\\quad ");
+  // A word Whiskers has there too is the formula's own.
+  const known = ours.replace(/\s/g, "").toLowerCase().replaceAll("l", "i");
+  const word = (body) => wordy(body.replace(/[\s~]/g, "")) && !(body.replace(/[\s~]/g, "").match(/\p{L}{3,}/gu) ?? []).some((run) => known.includes(run.toLowerCase().replaceAll("l", "i")));
+  for (let before = ""; !words && before !== text;) {
+    before = text;
+    text = text.replace(/^\s*(?:\\(?:mathrm|text|textrm|operatorname)\s*)\{([^{}]*)\}/, (all, body) => word(body) ? "" : all)
+      .replace(/\\(?:mathrm|text|textrm|operatorname)\s*\{([^{}]*)\}[\s.,;:]*$/, (all, body) => word(body) ? "" : all)
+      .replace(/^\s*(?:\\(?:quad|[,:;! ])\s*)+|(?:\s*\\(?:quad|[,:;! ]))+\s*$/g, "");
+  }
+  // A drawing's reading may stop part way: its last whole row ends it.
+  const open = [...text.matchAll(/\\(begin|end)\s*\{([a-z]+\*?)\}/g)].reduce((open, [, end, name]) => end === "end" ? open.slice(0, -1) : [...open, name], []);
+  if (open.length) text = text.slice(0, Math.max(text.lastIndexOf("\\\\"), 0)) + open.reverse().map((name) => ` \\end{${name}}`).join("");
+  return text.trim() || latex;
+}
+
 /** How a second reading compares with Whiskers': { status, similarity }. */
 export function compare(check, vision) {
   if (check.kind === "lead") {
-    const found = coverage(vision, check.text);
+    const found = Math.max(coverage(vision, check.text), coverage(vision, scripted(check.text)));
     return { status: found >= 0.95 ? "agree" : "lead", similarity: found };
   }
-  if (normalise(check.whiskers) === normalise(vision)) return { status: "agree", similarity: 1 };
-  if (check.kind === "text" && normalise(scripted(check.whiskers)) === normalise(scripted(vision))) return { status: "agree", similarity: 1 };
+  const written = check.kind === "text" ? check.text : check.whiskers;
+  if (normalise(written) === normalise(vision)) return { status: "agree", similarity: 1 };
+  if (check.kind === "text" && normalise(scripted(written)) === normalise(scripted(vision))) return { status: "agree", similarity: 1 };
   // A label read as a script of nothing (^{a+1}) is the label.
   const plain = check.kind === "text" ? scripted : (text) => text;
-  const whiskers = plain(respell(check.whiskers, check.whiskers)), reading = plain(respell(vision, check.whiskers).replace(/^\s*[\^_]\s*(?=\{)/, ""));
+  const whiskers = plain(respell(written, written)), reading = plain(respell(vision, written).replace(/^\s*[\^_]\s*(?=\{)/, ""));
   const ours = habits(whiskers, reading), theirs = habits(reading, whiskers);
   if (ours.join(" ") === theirs.join(" ")) return { status: "agree", similarity: 1, habit: true };
+  // A quantity's unit (v m s⁻¹) read as the letter's subscript.
+  if (/^\s*\p{L}(?:\\,|~|\s)*(?:\\pu\s*\{|(?:[kcm]?m|[kM]?[NJWVg]|s)(?![\p{L}]))/u.test(written) && theirs[1] === "_") {
+    const level = (list) => list.filter((token) => !["_", "{", "}"].includes(token)).join(" ");
+    if (level(ours) === level(theirs)) return { status: "agree", similarity: 1, habit: true };
+  }
   // Brackets printed round the span, outside it, come into its crop.
   const wrapped = theirs.length === ours.length + 2 && ["()", "[]", "||"].includes(theirs[0] + theirs.at(-1));
   if (wrapped && theirs.slice(1, -1).join(" ") === ours.join(" ")) return { status: "agree", similarity: 1, habit: true };
@@ -473,13 +412,15 @@ export function compare(check, vision) {
   if (paired && ours.length === theirs.length + 1 && [")", "]"].includes(ours.at(-1)) && ours.slice(0, -1).join(" ") === theirs.join(" "))
     return { status: "agree", similarity: 1, habit: true };
   const similarity = tokenSimilarity(tokens(whiskers), tokens(reading));
+  // The same characters, some of them raised or lowered in one reading only: p_{I₂}(g), p_{I₂(g)}.
+  const flat = (list) => list.filter((token) => !["_", "^", "{", "}"].includes(token)).join(" ");
   if (similarity < 0.8) return { status: "disagree", similarity };
   // A small difference is worth a person's look when Whiskers' reading is
   // visibly unfinished or the picture has something inside the formula that
   // the reading lacks (a lost exponent, sign or bracket). Any other small
   // difference is far more often the reader's own slip (one glyph for
   // another, a neighbour at the crop's edge): it is kept, but not counted.
-  return { status: check.whiskers.includes(UNREAD) || unfinished(ours) || lacking(ours, theirs) ? "minor" : "slight", similarity };
+  return { status: check.whiskers.includes(UNREAD) || flat(ours) === flat(theirs) || unfinished(ours) || lacking(ours, theirs) ? "minor" : "slight", similarity };
 }
 // A reading with a bracket left open, an empty pair of brackets, or an operator at its end.
 function unfinished(list) {
@@ -507,41 +448,57 @@ export async function secondOpinion({ questions, spans, document, read, progress
   const byBlock = new Map();
   for (const span of spans) (byBlock.get(span.block) ?? byBlock.set(span.block, []).get(span.block)).push(span);
   const entries = questions.map((question) => ({ question: question.id, label: question.label, checked: 0, agreed: 0, unread: 0, flags: [] }));
-  // Page by page, so each page is read and drawn from once.
-  const checks = questions.flatMap((question, index) => planChecks(question, byBlock).map((check, order) => ({ ...check, index, order })))
-    .sort((a, b) => a.page - b.page || a.index - b.index || a.order - b.order);
+  const lists = questions.flatMap(partLists), pages = [...seedChecks(lists, byBlock)].sort(([a], [b]) => a - b);
   const result = { model: SECOND_OPINION_MODEL, checked: 0, agreed: 0, unread: 0, flagged: 0, slight: 0, questions: [] };
-  let reading = 0, held = null, characters = [];
-  for (const [done, check] of checks.entries()) {
-    // The host may stop the check here (a person asked for something else).
-    if (await progress(done, checks.length) === false) {
-      result.stopped = true;
-      break;
+  // Page by page, so each page is read and drawn once. Until a page is laid
+  // out its seeds stand for the formulas they will make.
+  let reading = 0, done = 0, total = pages.reduce((sum, [, seeds]) => sum + seeds.length, 0);
+  for (const [page, seeds] of pages) {
+    if (await progress(done, total) === false) result.stopped = true;
+    if (result.stopped) break;
+    const { evidence } = await document.page(page + 1), blocks = lists.flatMap((list) => list.blocks.filter((block) => boxOf(block) && pageOf(block) === page).map((block) => ({ list, box: boxOf(block) })))
+      .sort((a, b) => (a.box[2] - a.box[0]) * (a.box[3] - a.box[1]) - (b.box[2] - b.box[0]) * (b.box[3] - b.box[1]));
+    const image = await document.renderRegion(page + 1, [0, 0, evidence.width, evidence.height], SCALE);
+    const regions = formulaRegions(image, evidence, (word) => blocks.find(({ box }) => holds(box, centre(word.box)))?.list ?? null);
+    const checks = [];
+    for (const [index, entry] of entries.entries()) {
+      const planned = planPage(page, seeds.filter(({ list }) => list.index === index), byBlock, lists.filter((list) => list.index === index), regions);
+      checks.push(...planned.checks);
+      // A formula that cannot be placed on the page is unverified: neither agreement nor a difference.
+      entry.unread += planned.lost;
     }
-    if (held !== check.page) {
-      if (held != null) document.release(held + 1);
-      held = check.page;
-      characters = pageCharacters((await document.page(held + 1)).evidence);
+    total += checks.length - seeds.length;
+    for (const check of checks) {
+      // The host may stop the check here (a person asked for something else).
+      if (await progress(done++, total) === false) {
+        result.stopped = true;
+        break;
+      }
+      const entry = entries[check.index], started = performance.now();
+      const look = async (check) => {
+        const crop = regions.picture(check.region), seen = crop && await read(crop);
+        // A picture with nothing in it, or a reading that ran on without ending, is unverified too.
+        if (!seen || !seen.latex || (seen.capped && !check.region.whole) || /(?:\\qquad\s*){6}/.test(seen.latex)) return null;
+        const vision = tidy(seen.latex, check.region.words || check.region.whole, check.text);
+        return { box: crop.box, vision, ...compare(check, vision) };
+      };
+      // A formula that had to take the rest of its line is read alone first: agreement there settles it.
+      let seen = check.core && await look(check.core);
+      if (seen?.status !== "agree") seen = await look(check);
+      reading += performance.now() - started;
+      if (!seen) {
+        entry.unread++;
+        continue;
+      }
+      entry.checked++;
+      const { box, vision, status, similarity } = seen;
+      if (status === "agree") entry.agreed++;
+      else entry.flags.push({ kind: check.kind, status, part: check.part, block: check.block, page: page + 1, box,
+        whiskers: check.whiskers, vision, similarity: Math.round(similarity * 1000) / 1000, ...(check.runs ? { runs: check.runs } : {}) });
     }
-    const entry = entries[check.index], crop = await cropCheck(document, check, characters);
-    const started = performance.now();
-    const seen = crop && await read(crop);
-    reading += performance.now() - started;
-    // A span that cannot be placed, a crop with nothing in it or a reading
-    // that ran on without ending is unverified: neither agreement nor a difference.
-    if (!seen || seen.capped || !seen.latex) {
-      entry.unread++;
-      continue;
-    }
-    entry.checked++;
-    const { status, similarity } = compare(check, seen.latex);
-    if (status === "agree") entry.agreed++;
-    else entry.flags.push({ kind: check.kind, status, part: check.part, block: check.block, page: check.page + 1, box: crop.box,
-      whiskers: check.whiskers, vision: seen.latex, similarity: Math.round(similarity * 1000) / 1000, order: check.order });
+    document.release(page + 1);
   }
-  if (held != null) document.release(held + 1);
   for (const entry of entries) {
-    entry.flags = entry.flags.sort((a, b) => a.order - b.order).map(({ order, ...flag }) => flag);
     for (const key of ["checked", "agreed", "unread"]) result[key] += entry[key];
     // Slight differences are kept with the flags but are not something to check.
     result.flagged += entry.flags.filter((flag) => flag.status !== "slight").length;

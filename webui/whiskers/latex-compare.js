@@ -14,12 +14,14 @@ const UNI = {
   ω: "\\omega", Δ: "\\Delta", Ω: "\\Omega", Σ: "\\Sigma", Φ: "\\Phi", ν: "\\nu", η: "\\eta",
   ψ: "\\psi", χ: "\\chi", κ: "\\kappa", ζ: "\\zeta", ξ: "\\xi", Λ: "\\Lambda", Γ: "\\Gamma",
   Θ: "\\Theta", Π: "\\Pi", Ψ: "\\Psi", µ: "\\mu", ϕ: "\\phi", ϑ: "\\theta",
-  "−": "-", "–": "-", "‐": "-", "×": "\\times", "÷": "\\div", "·": "\\cdot", "∙": "\\cdot", "⋅": "\\cdot",
+  "−": "-", "–": "-", "‐": "-", "\u2011": "-", "×": "\\times", "÷": "\\div", "·": "\\cdot", "∙": "\\cdot", "⋅": "\\cdot",
   "≤": "\\leq", "⩽": "\\leq", "≥": "\\geq", "⩾": "\\geq", "≠": "\\neq", "≈": "\\approx", "±": "\\pm",
   "∓": "\\mp", "→": "\\rightarrow", "⇌": "\\rightleftharpoons", "⇋": "\\rightleftharpoons", "∞": "\\infty",
   "√": "\\sqrt", "∑": "\\sum", "∫": "\\int", "∂": "\\partial", "⦵": "\\ominus", "⊖": "\\ominus", "°": "^\\circ",
   "′": "'", "″": "''", "∈": "\\in", "∝": "\\propto", "⟶": "\\rightarrow", "…": "\\ldots", "∆": "\\Delta",
   ℓ: "l", "½": "\\frac{1}{2}", "¼": "\\frac{1}{4}", "¾": "\\frac{3}{4}", "⁻": "^-", "⁺": "^+",
+  "∩": "\\cap", "∪": "\\cup", "∅": "\\emptyset", "⊂": "\\subset", "⊆": "\\subseteq", "∉": "\\notin", "≡": "\\equiv", "∠": "\\angle",
+  "∥": "\\parallel", "⊥": "\\perp", "⇒": "\\Rightarrow", "∼": "\\sim",
 };
 const SUPS = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
 const SUBS = { "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4", "₅": "5", "₆": "6", "₇": "7", "₈": "8", "₉": "9", "₊": "+", "₋": "-" };
@@ -33,7 +35,7 @@ const ALIAS = {
   "\\mid": "|", "\\lvert": "|", "\\rvert": "|", "\\ast": "*", "\\prime": "'", "\\omicron": "0",
   "\\degree": "\\circ", "\\upmu": "\\mu",
   "\\Updelta": "\\Delta", "\\minus": "-", "\\varOmega": "\\Omega", "\\mho": "\\Omega", "\\ohm": "\\Omega",
-  "\\langle": "<", "\\rangle": ">", "\\lbrack": "[", "\\rbrack": "]", "\\colon": ":", "\\neg": "-",
+  "\\langle": "<", "\\rangle": ">", "\\lbrack": "[", "\\rbrack": "]", "\\colon": ":", "\\varnothing": "\\emptyset", "\\pounds": "£", "\\textsterling": "£", "\\neg": "-",
 };
 const set = (text) => new Set(text.trim().split(/\s+/).map((name) => "\\" + name));
 const DROP = new Set([...set(`left right big Big bigg Bigg bigl bigr Bigl Bigr biggl biggr middle displaystyle textstyle
@@ -41,8 +43,8 @@ const DROP = new Set([...set(`left right big Big bigg Bigg bigl bigr Bigl Bigr b
   scriptsize footnotesize hfill protect relax phantom smash allowbreak mathopen mathclose mathord mathbin mathrel mathpunct`), "\\,", "\\;", "\\:", "\\!", "\\ "]);
 const SKIPARG = set("hspace vspace phantom hphantom vphantom label tag kern mkern");
 const WRAP = set(`mathrm text textrm mathit textit operatorname mathsf textsf mathnormal textnormal mbox mathup
-  textup rm it mathtt texttt emph pmb mathbf textbf boldsymbol bm bf mathbfit boldmath mathop`);
-const FUNCS = new Set(`sin cos tan sec csc cosec cot sinh cosh tanh sech csch cosech coth arcsin arccos arctan ln log
+  textup rm it sl sf tt sc cal mathtt texttt emph pmb mathbf textbf boldsymbol bm bf mathbfit boldmath mathop`);
+export const FUNCS = new Set(`sin cos tan sec csc cosec cot sinh cosh tanh sech csch cosech coth arcsin arccos arctan ln log
   exp lim max min det arsinh arcosh artanh lg arg deg dim ker gcd sup inf`.split(/\s+/));
 const LIMITED = new Set("sum prod int oint bigcup bigcap coprod".split(" "));
 const TWOARG = set("frac binom overset underset stackrel");
@@ -79,10 +81,10 @@ const chemistry = (body) => " " + body.replaceAll("<=>", " \\rightleftharpoons "
   .replace(/(?<=[A-Za-z)\]])(\d+)/g, "_{$1}") // digits after an element or bracket
   .replace(/(?<=[A-Za-z)\]])([+-])(?=\s|$|\))/g, "^{$1}") + " "; // a bare trailing charge
 
-const quantity = (body) => " " + body.split(/\s+/).filter(Boolean).map((word) => {
-  const unit = /^([A-Za-zΩµ]+)(-?\d+)$/.exec(word); // unit exponents: s-1, cm3
-  return unit ? `${unit[1]}^{${unit[2]}}` : word.replace(/(\d)[eE]([+-]?\d+)$/, "$1\\times10^{$2}");
-}).join(" ") + " ";
+// Unit exponents (s-1, g/cm3) and powers of ten (6.0E-3).
+const quantity = (body) => " " + body.split(/\s+/).filter(Boolean).map((word) => /^[^\d\s]/.test(word)
+  ? word.replace(/(?<=^|[/.*(])([A-Za-zΩµ]+)(-?\d+)(?=$|[/.*)])/g, "$1^{$2}")
+  : word.replace(/(\d)[eE]([+-]?\d+)$/, "$1\\times10^{$2}")).join(" ") + " ";
 
 function parse(tokens, start, nested) {
   const out = [];
@@ -142,6 +144,8 @@ export function tokens(source) {
   let s = String(source).trim().replace(/^\$+|\$+$/g, "");
   s = Array.from(s, (c) => SUPS[c] ? "^" + SUPS[c] : SUBS[c] ? "_" + SUBS[c]
     : UNI[c] ? UNI[c] + (letter(UNI[c].slice(-1)) ? " " : "") : c).join("");
+  // Wrappers round nothing or round a script (U_{\mathrm{}_{n}}, v_{\boldsymbol{_{A}}}).
+  s = s.replace(/\\(?:mathrm|mathbf|boldsymbol|bf|rm)\s*\{\s*\}/g, "").replace(/([_^])\s*\{\s*\\(?:mathrm|mathbf|boldsymbol)\s*\{\s*\1\s*\{([^{}]*)\}\s*\}\s*\}/g, "$1{$2}");
   // A picture reader's other spellings: \root 3 \of{x}, \operatorname*{lim},
   // and a limit set under its name with \underset.
   s = s.replace(/\\root\s*(\{[^{}]*\}|[^\s\\{}]+)\s*\\of(?![a-zA-Z])/g, (_, index) => `\\sqrt[${index.replace(/^\{|\}$/g, "")}]`)
@@ -190,6 +194,10 @@ export function tokens(source) {
     .replace(/\\begin\s*\{array\}\s*\{[^}]*\}/g, "\\begin{matrix}")
     .replace(/\\(begin|end)\{(p|b|v|B|V|small)?matrix\}/g, "\\$1{matrix}")
     .replaceAll("\\end{array}", "\\end{matrix}")
+    // a single row set as an array is its cells in order
+    .replace(/\\begin\{matrix\}((?:(?!\\begin|\\end|\\\\)[^])*)\\end\{matrix\}/g, " $1 ")
+    // a definition by cases: a brace and its rows, however they are set
+    .replace(/\\\{\s*\\begin\{(?:matrix|aligned)\}/g, "\\{ ").replace(/\\begin\{cases\}/g, "\\{ ").replace(/\\end\{matrix\}(?=\s*\\right\s*\.)/g, "")
     .replace(/\\(begin|end)\{(aligned|align\*?|gathered|cases)\}/g, "")
     .replace(/\\hline/g, "");
   const raw = s.match(/\\[a-zA-Z]+|\\.|\S/gu) ?? [];
@@ -213,8 +221,8 @@ export function tokens(source) {
   const simplified = [];
   emit(parse(out, 0, false)[0], simplified);
   out = simplified.filter((token) => token !== "");
-  out = out.filter((token, k) => !(token === "^" && out[k + 1] === "'")); // x^{\prime} is x'
-  const stop = new Set([".", ",", ";", ":"]);
+  out = out.filter((token, k) => !(token === "^" && (out[k + 1] === "'" || out[k + 1] === "*"))); // x^{\prime} is x'
+  const stop = new Set([".", ",", ";", ":", "?"]);
   while (out.length && stop.has(out.at(-1))) out.pop();
   while (out.length && stop.has(out[0])) out.shift();
   return out;

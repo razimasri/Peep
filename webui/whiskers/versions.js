@@ -1787,13 +1787,13 @@ export const validators = Object.freeze({
 // or bumping one never invalidates or re-runs extraction. A check's result
 // records its own snapshot (componentSnapshot of its pipeline) beside the run
 // it read.
-// maths_second_opinion (second-opinion.js, latex-compare.js, formula-reader.js):
-// formulas of three or more tokens and formula pieces left as tiny blocks, read
-// again from the page picture and compared with the extracted notation.
-// maths_second_opinion 3: a formula or plain text holding an unread symbol
-// (U+FFFD) is always read, however short, and never only "slight".
+// maths_second_opinion (second-opinion.js, formula-regions.js, latex-compare.js,
+// formula-reader.js): each printed formula that holds notation of three or more
+// tokens, an unread symbol (U+FFFD) or formula pieces left as tiny blocks, read
+// again whole from the page picture and compared with everything extracted from
+// that place.
 export const checks = Object.freeze({
-  maths_second_opinion: { version: 3, dependencies: ["mcq_notation", "written_notation"] },
+  maths_second_opinion: { version: 4, dependencies: ["mcq_notation", "written_notation"] },
 });
 const registry = { ...components, ...checks };
 const pipelines = {

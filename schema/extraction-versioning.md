@@ -205,13 +205,29 @@ formula with a formula model (`webui/whiskers/formula-reader.js`) and compares
 that reading with what Whiskers extracted (`webui/whiskers/second-opinion.js`,
 `latex-compare.js`). It never changes extracted content.
 
+One check is one printed formula, whatever Whiskers made of it
+(`webui/whiskers/formula-regions.js`). The page's characters and its patches of
+ink are laid out as words, fraction bars, radicals and brackets; a formula runs
+along its row through numbers, single letters, signs, function names, units and
+scripts, takes in what stands above and below a bar, under a radical, between
+tall brackets or in a definition by cases, and ends at a word of the sentence,
+a wide gap, an answer line, a drawing's line or another part's text. Checks
+that fall in the same formula are merged, and Whiskers' side is everything it
+wrote there, in reading order. A formula that ends at an operator with a word
+beyond it (speed = distance ÷ time) cannot be told from its sentence: it is read
+alone, and when that reading differs, again with the rest of its printed line,
+which is what is listed. A formula Whiskers read across the rows of a ruled
+drawing is listed as the whole drawing.
+
 The result is one entry in the checked run's `extraction_run.diagnostics_json`:
 `{ reason, second_opinion: { component, version, model, components, signature,
 state, counts, questions: [{ question, label, revision, flags }] } }`. The
 signature is the check's name and version, the model, the document hash and the
 run; a paper is read again only when one of those changes, and a failed reading
 is stored under the same signature so it is not repeated. Each flag carries the
-block, page, box, Whiskers' text, the model's reading, their similarity and a
+block (the first, when the formula lies in several), page, box, Whiskers' text,
+the model's reading, their similarity, where Whiskers wrote more than one formula
+there its text as `runs` (`{ text }` or `{ latex }`; absent before version 4), with the shapes of unread symbols as `symbols`, and a
 status: `disagree`; `lead` for loose fragments the model reads as one formula;
 `minor` for a small difference where Whiskers' text is visibly unfinished or the
 picture has something inside the formula that the text lacks (a lost exponent,
@@ -220,23 +236,24 @@ are nearly always the reader's own slips: they are stored, counted apart
 (`slight`), and left out of `flagged` and of the marker on a question. Agreeing
 formulas are only counted.
 
-A flag's `kind` says what was read: `span` (a formula Whiskers wrote), `lead`
-(loose fragments) or `text` (maths left as plain text in a line: a word with
-an equals sign, a root, a raised or lowered character, or a unit or ion whose
-index sits on the line, or an unread symbol, with the short words and formulas
-beside it). A formula or stretch holding an unread symbol (U+FFFD) is always
-read, however short, and any other reading of it is `minor` at least. Table
+A flag's `kind` says what Whiskers wrote there: `span` (one formula), `lead`
+(pieces in several blocks) or `text` (formulas and plain text in one block). A
+formula is read when it holds a risky formula of Whiskers', maths left as plain
+text (a word with an equals sign, a root, a raised or lowered character, or a unit
+or ion whose index sits on the line, or an unread symbol) or a tiny block that may
+be a piece of it. One holding an unread symbol (U+FFFD) is always read, however
+short, and any other reading of it is `minor` at least. Table
 cells are not read: they have no boxes of their own to crop.
 
 Some things are not put to the reader because it reads them wrongly too often
 to tell anything: money amounts, percentages and nuclides with stacked
-numbers. A span's picture is its own ink only: its characters are placed by
-aligning the block's text with the page, checked against the stored region;
-ink that runs far past the formula (a diagram line through a label, a table
-rule), other lines' characters and the dots of an answer line are cleared
-before the reader sees it. The comparison ignores the reader's known
-spellings of the same print (limits set under a sum, a column vector as a
-binomial or aligned rows, a vector arrow read as a bar, Σ for a sum sign).
+numbers. The picture the reader sees is the formula's own ink: other lines'
+characters, lines of a drawing and the dots of an answer line are left out. The
+comparison ignores the reader's known spellings of the same print (limits set
+under a sum, a column vector as a binomial or aligned rows, one row as an array,
+a vector arrow read as a bar, Σ for a sum sign), and font, spacing and layout
+commands. Those are also taken out of the reading that is stored, with any
+sentence word at its ends, so that it can be typeset.
 
 The model (about 120 MB) is not in the repository. The browser looks for it in
 `webui/vendor/models/pix2text-mfr-1.5/` (or the address in
