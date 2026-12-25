@@ -11326,11 +11326,14 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
 ### The rule that closes a question stored as a line of underscores (written_layout 94)
 
 - **Status:** fixed, awaiting review (branch `night-r11n`).
-- **Component:** written_layout (written-layout.js bodyLine).
+- **Component:** written_layout (paragraphs.js).
 - **Examples:** 0580 s13 Paper 31, the end of every question (PDF p3, p5, …);
   0580 w13 Papers 41 and 43, s14 Paper 43, w15 Paper 41.
 - **Cause:** the rule is set as 85 to 90 underscore characters, which read as
   the last text of the question.
 - **Rule:** a line of 60 or more underscores and nothing else, starting left of
-  60 pt and more than 400 pt wide, is no text.
+  60 pt and more than 400 pt wide, is no text. It is dropped where paragraphs
+  are joined, after it has marked the column's right edge: dropped earlier, the
+  widest sentence of the page became the edge and the line after it joined it
+  (0580 w13 Paper 43 Q1, a list of three lines).
 - **Now:** the questions end with their last answer line.

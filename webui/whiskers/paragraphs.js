@@ -78,6 +78,18 @@ export function joinParagraphs(page, lines, parts) {
         part.formulas.delete(block);
       },
       loose = () => blocks.filter((block) => !block.owner && !consumed.has(block));
+    // The rule that closes a question, set as underscores from the numbers'
+    // margin, is no text (it has marked the column's edge above).
+    for (const rule of loose())
+      if (
+        rule.kind === "text" &&
+        /^_{60,}$/.test((text.get(rule) ?? "").trim()) &&
+        rule.box[0] < 60 &&
+        rule.box[2] - rule.box[0] > 400
+      ) {
+        consumed.add(rule);
+        text.delete(rule);
+      }
     // A full stop or comma printed after a formula, left as a block of its own,
     // closes the block it stands against.
     for (const stop of loose()) {
