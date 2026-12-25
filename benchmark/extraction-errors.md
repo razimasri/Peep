@@ -11121,3 +11121,37 @@ Only explicit human review approves a snapshot.
     what it holds ("4(10 + 2√5)" for "4 10( + 2√5)").
 - **Still open:** 0607 w24 Paper 21 Q2 and 0580 s19 Paper 43 Q4 have the right
   powers but no single formula; 9231 s25 Paper 14 Q2, dⁿ/dxⁿ, stays in pieces.
+
+### IB mathematics markschemes had no marking points and no typeset maths (ib_maths_markscheme_layout 8)
+
+- **Seen:** every part of an IB mathematics markscheme was one plain
+  `answer_text` with its formulas in pieces: "A = ×5×12×sin100 (M1) / 2"
+  (Mathematics HL Paper 2 M15 TZ2 1(a), PDF p7), brackets as loose Symbol
+  pieces, codes and notes run into the working.
+- **Cause:** the running-text reader (`boards/ib/maths-markscheme.js`) only
+  told labels and totals; nothing cut the working at its mark codes or gave
+  it to the notation reader.
+- **Fix:** each entry now has `points[]` as the ruled-table schemes do: the
+  print from one right-edge code to the next, the code as `allocation_text`,
+  "Note:" rows (inside their drawn box, or at line spacing) as the `guidance`
+  of the point above, "METHOD 1 / EITHER / OR / THEN" as `alternatives`, and
+  runs from `schemeCellRuns` over the point's own spans (no second maths
+  reader). Rows printed over a label's row (a numerator, a power, the top of
+  a bracket), which the plain text leaves under the part before or drops
+  after a question total, go to the part they are printed in. A row under a
+  coded row stays with it when it is the foot of its formula: close under it,
+  under a drawn fraction bar, or inside a tall bracket still open. A reading
+  that set an arrow as a script (a vector's arrow over two letters, "x → 0"
+  under "lim") or kept a private-use code is refused: the point keeps its
+  plain text as one run. Labels, `maximum_marks`, `answer_text` and `rules`
+  are untouched; lines in no point, heading, label or total are listed in
+  `unassigned`.
+- **Now:** 1(a) above reads "$A=\frac{1}{2}\times 5\times 12\times \sin
+  100^{\circ}$" (M1); 2(a) "$\begin{pmatrix}11 \\ 4\end{pmatrix}=\frac{11\times
+  10\times 9\times 8}{4\times 3\times 2\times 1}=330$" (M1)A1.
+- **Open:** vectors with an arrow over two letters, limits ("lim" over
+  "x → 0") and angles with a hat (BÂC) stay plain; a row the notation reader
+  cannot script keeps flattened powers in its text run ("52k" for 5^{2k},
+  Analysis and approaches HL Paper 1 N23 6); italic words inside a formula
+  are set as letters ("$reflexive:a^{3}-a^{3}=0$", Mathematics HL Paper 3
+  Sets M12 3(a)). The plain `answer_text` keeps its old faults.

@@ -181,6 +181,25 @@ environments. Not read: roots, limits and integrals the display reader does
 not build, cases braces, and formulas wrapped over several lines; those rows
 stay as step 1 left them.
 
+### IB mathematics markschemes (`ib_maths_markscheme_layout` 8)
+
+The running-text reader (`boards/ib/maths-markscheme.js`) gives each entry
+`points[]`, `alternatives[]` and `label_regions` in the shape above, and the
+scheme `unassigned` lines. A point is the print from one mark code to the
+next; the code at the right of the row ("M1", "(A1)(ft)", "A1 N2", "AG") is
+its `allocation_text`. A "Note:" with the rows under it is the `guidance` of
+the point above it (of the point it stands in, before a part's first code).
+"METHOD 1", "EITHER", "OR", "THEN" are `alternatives`, counted on each point.
+`answer_runs` and `guidance_runs` come from the scheme notation reader over
+the point's own spans; a point it cannot read, or whose reading set an arrow
+as a script, carries its plain text as one text run. The entry's
+`printed_label`, `maximum_marks` and `answer_text` are as before points
+existed: there the raised half of a part's first formula can stand under the
+part before it, and mark codes and notes are in the text. The points put
+those rows in the part they are printed in, so the points, not `answer_text`,
+are the reading to show. "continued…" notices are in no point. The other IB
+readers (science tables, running-text subjects) have no points yet.
+
 ### Baseline (16 schemes, 2022–2025, A Level and IGCSE, 15 syllabuses)
 
 Group maxima summed to the cover's maximum mark, or to the question paper's
