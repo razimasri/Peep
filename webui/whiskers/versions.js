@@ -892,6 +892,10 @@ export const components = Object.freeze({
   // written_layout 94 (written-display.js cases): of two "f(x) =" at one x on a
   // page, a brace takes the one level with it; the marks printed after the
   // last row ("[3]") are not part of that row.
+  // Also 94 (written-display.js): words over words on a bar with only the
+  // sentence's stop or comma beside it are a ratio of two named quantities,
+  // each part \text (intensity of transmitted beam over intensity of incident
+  // beam); alone on its row, with nothing beside it, such a pair stays prose.
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

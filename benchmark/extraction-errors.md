@@ -11373,3 +11373,27 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
   em between rows: a taller radicand (a fraction over a fraction) is not
   tried. Only 9231 w18 Paper 21, 9231 w11 Paper 12 and 9709 s14 Paper 22 were
   compared with the print.
+
+### A ratio of two quantities named in words left as three lines (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11m`).
+- **Component:** written_layout (written-display.js, fractions in a sentence
+  without a relation).
+- **Examples:** 9702 w13 Paper 42 Q10(c)(i), PDF p19 ("intensity of transmitted
+  beam" / "." / "intensity of incident beam") and PDF p15 (de Broglie wavelength
+  of the proton over that of the electron); 9702 s14 Paper 22 Q5(b)(i), (ii),
+  PDF p11 (stress in P over stress in Q, strain in P over strain in Q); 9702
+  s14 Paper 41, PDF p27; 9702 w15 Paper 22, PDF p16.
+- **Cause:** a fraction in a sentence needs maths evidence in its parts (an
+  italic or Greek letter, a script, a sign), and words have none; written_layout
+  52 had left words over words as prose.
+- **Rule:** a bar whose row holds only a full stop, comma or semicolon beside
+  it, with two or more upright words and nothing else in each part, is a
+  fraction of two `\text` parts. Without that punctuation the pair stays prose,
+  as before.
+- **Now:** `$\frac{\text{intensity of transmitted beam}}{\text{intensity of incident beam}}.$`;
+  `$\frac{\text{stress in P}}{\text{stress in Q}}$,`;
+  `$\frac{\text{strain in P}}{\text{strain in Q}}.$`
+- **Open:** not rendered: the outputs were compared with the three text lines
+  they replace. A part with an italic letter or a digit (a ratio of "mass of
+  1 mol") is not taken.
