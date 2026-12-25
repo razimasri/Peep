@@ -67,7 +67,7 @@ const SYMBOLS = {
   battery: (part, { cells: count }) => cells(part, count),
   ammeter: part => ring(part),
   voltmeter: part => ring(part),
-  motor: (part, { supply }) => ring(part, supply === "ac" ? wave([middle(part)[0], middle(part)[1] + 0.55 * radius(part)], radius(part)) : ""),
+  motor: (part, { supply }) => ring(part, supply === "ac" ? wave([middle(part)[0], middle(part)[1] + 0.55 * radius(part)], radius(part)) : points(part.under) ? line(part.under, "symbol") : ""),
   lamp: part => {
     const [x, y] = middle(part), d = radius(part) * Math.SQRT1_2;
     return ring(part, line([[x - d, y - d], [x + d, y + d]], "symbol") + line([[x - d, y + d], [x + d, y - d]], "symbol"));
@@ -76,6 +76,10 @@ const SYMBOLS = {
   variable_resistor: part => points(part.mark) && outline(part) + arrow(part.mark[0], part.mark[1], part.tips),
   thermistor: part => points(part.mark) && outline(part) + line(part.mark, "symbol"),
   ldr: part => rays(part) && outline(part) + light(part),
+  // Not a real component: a wrong symbol a paper offers as a choice.
+  light_emitting_resistor: part => rays(part) && outline(part) + light(part),
+  // A lead that bends to its arrow on a resistance wire.
+  sliding_contact: ({ flex, tips }) => points(flex) && line([...flex.slice(0, -1), inside(flex.at(-2), flex.at(-1), tips)], "symbol") + head(flex.at(-2), flex.at(-1), tips),
   potentiometer: part => {
     // The sliding contact's arrow ends on the side of the track it faces.
     const { box, pins: { slider } } = part;
