@@ -7,9 +7,34 @@
 // list) and, in id order, one 'delta' per later save (a scoped read). Rows per
 // paper would lie as scattered as the tables; a long tail of deltas is folded
 // into the base by saveListing.
+//
+// The base is stored packed (gzip, as base64 text): a large library's list is
+// hundreds of megabytes of JSON, and every page of it is a read when they lie
+// scattered through the file. A base stored as plain JSON has the id PLAIN and
+// is still read; a packed one never has, so readers from before packing find
+// no base and read the library.
 import { LIST_VERSION, mergeBanks, readBank } from "./browse-questions.js";
+import { gunzipSync, gzipSync } from "./vendor/fflate-0.8.4/browser.js";
 
-const STATE = 1, BASE = 2;
+const STATE = 1, PLAIN = 2;
+const PIECE = 0x2000;
+function pack(text) {
+  const bytes = gzipSync(new TextEncoder().encode(text), { level: 4 });
+  const parts = [];
+  // A multiple of three bytes at a time, so the pieces of base64 join up.
+  for (let at = 0; at < bytes.length; at += PIECE * 3)
+    parts.push(btoa(String.fromCharCode.apply(null, bytes.subarray(at, at + PIECE * 3))));
+  return parts.join("");
+}
+function unpack(value) {
+  const bytes = new Uint8Array(Math.floor(value.length / 4) * 3);
+  let length = 0;
+  for (let at = 0; at < value.length; at += PIECE * 4) {
+    const binary = atob(value.slice(at, at + PIECE * 4));
+    for (let i = 0; i < binary.length; i++) bytes[length++] = binary.charCodeAt(i);
+  }
+  return new TextDecoder().decode(gunzipSync(bytes.subarray(0, length)));
+}
 const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
 const serialise = ({ documents, questions, identities, scope }) =>
   JSON.stringify({ documents, questions, identities: [...identities], scope });
@@ -53,12 +78,30 @@ function stamp(db) {
     [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter() })]);
 }
 
-// { contents, deltas } when the library holds a current list, otherwise null.
-export function readListing(db) {
+// { contents, deltas, packed } when the library holds a current list, otherwise
+// null. packed: false for a base stored as plain JSON, which saveListing packs.
+// report: told { label, value, max } as each step starts.
+export function readListing(db, report) {
   if (!current(db)) return null;
-  if (!rows(db, "SELECT 1 FROM library_listing WHERE id=?", [BASE]).length) return null;
-  const read = id => {
-    const piece = JSON.parse(rows(db, "SELECT value FROM library_listing WHERE id=?", [id])[0][0]);
+  const base = rows(db, "SELECT id FROM library_listing WHERE part='base'")[0]?.[0];
+  if (base == null) return null;
+  const timings = [];
+  let last = performance.now(), step = 0;
+  const starting = (label, done) => {
+    const now = performance.now();
+    if (done) timings.push(`${done} ${((now - last) / 1000).toFixed(1)} s`);
+    last = now;
+    if (label) report?.({ label, value: step++, max: 4 });
+  };
+  const value = id => rows(db, "SELECT value FROM library_listing WHERE id=?", [id])[0][0];
+  const read = (id, packed) => {
+    let text = value(id);
+    if (packed) {
+      starting("unpacking its list", "list read");
+      text = unpack(text);
+    }
+    const piece = JSON.parse(text);
+    text = undefined;
     // Lists stored before diagnostics were left out still carry them. Dropped
     // here rather than by a new LIST_VERSION, which would have every library
     // read in full; the next saveListing stores the list without them.
@@ -69,8 +112,17 @@ export function readListing(db) {
   // One addition in memory at a time: together they can outweigh the list.
   const deltas = rows(db, "SELECT id FROM library_listing WHERE part='delta' ORDER BY id DESC");
   function* newestFirst() { for (const [id] of deltas) yield read(id); }
-  // The base is one long record whose pages are not in file order: read in large pieces.
-  return { contents: mergeBanks(newestFirst(), () => db.scan(() => read(BASE))), deltas: deltas.length };
+  starting("its list");
+  // The base is one long record whose pages lie far apart, a few together:
+  // large pieces (Database.scan) would fetch many times what the record holds.
+  const contents = mergeBanks(newestFirst(), () => {
+    const piece = read(base, base !== PLAIN);
+    starting("later saves", base === PLAIN ? "list read" : "unpacked");
+    return piece;
+  });
+  starting("showing the questions", "later saves merged");
+  console.log(`Peep library list read: ${timings.join(", ")}`);
+  return { contents, deltas: deltas.length, packed: base !== PLAIN };
 }
 
 // Call before a save's first write. Afterwards append({ documents }) records
@@ -99,11 +151,14 @@ export function trackListing(db) {
 
 // Store contents (a full readBank result) as the library's list.
 export function saveListing(db, contents) {
-  db.scan(() => {
-    db.run("BEGIN IMMEDIATE");
-    db.run("DELETE FROM library_listing");
-    db.run("INSERT INTO library_listing (id, part, value) VALUES (?, 'base', ?)", [BASE, serialise(contents)]);
-    stamp(db);
-    db.run("COMMIT");
-  });
+  const value = pack(serialise(contents));
+  db.run("BEGIN IMMEDIATE");
+  // Written before the list it replaces is removed, so that it does not take
+  // that one's scattered pages: with few pages free, it lies in one run at the
+  // end of the file. Its id is above PLAIN and every row it replaces.
+  const [[id]] = rows(db, "SELECT max(coalesce(max(id), 0) + 1, ?) FROM library_listing", [PLAIN + 1]);
+  db.run("INSERT INTO library_listing (id, part, value) VALUES (?, 'base', ?)", [id, value]);
+  db.run("DELETE FROM library_listing WHERE id<>?", [id]);
+  stamp(db);
+  db.run("COMMIT");
 }

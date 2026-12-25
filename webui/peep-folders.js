@@ -459,7 +459,8 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     }
   }
 
-  // A library without a current stored list is read in full, and says how far it is.
+  // Opening says how far it is: the steps of the stored list, or those of a
+  // library read in full because it has no current one.
   function reading({ label, value, max }) {
     report(`Reading the library: ${label} (step ${value + 1} of ${max})…`);
     Object.assign($("folder-progress"), { max, value, hidden: false });
@@ -478,10 +479,10 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
       recent = bank.handle;
       void settings("last-bank", recent).catch(() => {});
     }
-    // A library opened without a current stored list, or with a long tail of
-    // additions to it, has the list stored now: requested before maintenance and
+    // A library opened without a current stored list, with a long tail of
+    // additions to it, or with one not yet packed, has the list stored now: requested before maintenance and
     // imports queue for the library, so that they build on the file this saves.
-    const listed = !bank.window && !hostedViewer && (!bank.listing?.stored || bank.listing.deltas > 30)
+    const listed = !bank.window && !hostedViewer && (!bank.listing?.stored || bank.listing.deltas > 30 || !bank.listing.packed)
       ? publishListing(bank).catch((error) => console.warn("Peep library list not stored: " + error.message)) : Promise.resolve();
     if (!bank.window && !hostedViewer && bank.handle)
       void listed.then(() => refileOriginals(bank)).catch((error) => console.warn("Originals not refiled: " + error.message));

@@ -446,8 +446,11 @@ export function editionPapers(db, edition) {
 // What an edition holds, for a later reading to meet (syllabus-points.js).
 function savedRows(db, edition) {
   return {
-    points: rows(db, "SELECT id, parent_id, node_key, kind, printed_label, title, outcome_text FROM syllabus_node WHERE edition_id=?", [edition])
-      .map(([id, parent, key, kind, label, title, text]) => ({ id, parent, key, kind, label, title, text })),
+    // held: something is tagged with the point or linked to it, so its address stays whatever happens.
+    points: rows(db, `SELECT id, parent_id, node_key, kind, printed_label, title, outcome_text,
+        EXISTS (SELECT 1 FROM part_syllabus_tag t WHERE t.node_id=n.id) OR EXISTS (SELECT 1 FROM syllabus_crosswalk c WHERE n.id IN (c.source_node_id, c.target_node_id))
+      FROM syllabus_node n WHERE edition_id=?`, [edition])
+      .map(([id, parent, key, kind, label, title, text, held]) => ({ id, parent, key, kind, label, title, text, held: Boolean(held) })),
     others: rows(db, `SELECT o.id, coalesce('node ' || o.parent_node_id, 'other ' || o.parent_other_id, 'component ' || c.component_code, 'route ' || r.route_key, ''),
         o.item_key, o.category, o.printed_label, o.title, o.content_text, json_extract(o.data_json, '$.attributes."peep.change.v1"')
       FROM syllabus_other o LEFT JOIN syllabus_component c ON c.id=o.parent_component_id LEFT JOIN syllabus_route r ON r.id=o.parent_route_id WHERE o.edition_id=?`, [edition])

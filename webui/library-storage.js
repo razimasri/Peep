@@ -757,7 +757,7 @@ export function publishListing(bank) {
     const changes = await bank.prepareListing(baseline, schema);
     if (!changes || bank.closed) return false;
     await bank.rebase(await commitLibrary(bank, baseline, changes));
-    bank.listing = { stored: true, deltas: 0 };
+    bank.listing = { stored: true, deltas: 0, packed: true };
     console.log(`Peep library list stored in ${((performance.now() - started) / 1000).toFixed(1)} s`);
     return true;
   }));

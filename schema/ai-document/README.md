@@ -255,7 +255,9 @@ Only the contract (schema, example, prompt, docs) exists.
   given, an address stays: a later reading meets the saved points by label with
   alike wording, by the same wording, then by close wording, never by place, and
   what it meets keeps its row, its address and so its tags, concepts and
-  crosswalks. An address is never given to another point.
+  crosswalks. An address is never given to another point. Only while nothing is tagged
+  with a point or linked to it does a label corrected into a code of its own give that code
+  (a misprinted "A.2.3.4" read again as `A2.3.4`), with what stands below it.
 - **Levels:** content sets and tracks are saved under the reading's own names
   (`syllabus_content_set`, `syllabus_track`, `syllabus_track_content_set`), and each
   point's sets in `syllabus_node_content_set`, so IB "Additional higher level"

@@ -158,12 +158,12 @@ const operations = {
   async open({ file, scope }, report) {
     const started = performance.now();
     return stageReader(file, next => {
-      const stored = scope ? null : readListing(next.db);
+      const stored = scope ? null : readListing(next.db, report);
       const contents = stored?.contents ?? readBank(next.db, scope, report);
       console.log(`Peep library opened${stored ? " from its stored list" : ""} in ${((performance.now() - started) / 1000).toFixed(1)} s (${contents.questions.length} questions)`);
       // listing: what the page needs to decide whether to store the list again.
       // A list read in full is held for that save, until another file is accepted.
-      if (!scope) contents.listing = { stored: Boolean(stored), deltas: stored?.deltas ?? 0 };
+      if (!scope) contents.listing = { stored: Boolean(stored), deltas: stored?.deltas ?? 0, packed: stored?.packed };
       if (!scope && !stored) next.held = contents;
       if (!scope) listed = stored && { mark: listingMark(next.db), sources: contents.documents };
       return contents;

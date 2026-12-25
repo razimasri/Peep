@@ -225,6 +225,16 @@ function address(entries, saved, { propose, isPath, codeOf }) {
     pair(siblings, rows.get(above ? above.ref ?? (above.saved && `${above.point ? "node" : "other"} ${above.saved.id}`) : "") ?? []);
     for (const entry of siblings) {
       entry.address = entry.saved && !isPath(entry.saved) ? entry.saved.key : propose(entry, free, codes);
+      // An address stays once something is tagged with or linked to its point. Until
+      // then a label corrected into a code of its own gives that code (a misprinted
+      // "A.2.3.4" read again as A2.3.4), and what stands below follows.
+      if (entry.address === entry.saved?.key && !entry.saved.held) {
+        const code = codeOf(entry), up = entry.above?.moved, old = entry.address;
+        if (code !== undefined && codes.has(code) && code !== old && codeOf(entry.saved) !== code) entry.address = free(again(code), code);
+        else if (up && old.startsWith(up.from) && ".:".includes(old[up.from.length] ?? "x") && !used.has(up.to + old.slice(up.from.length)))
+          entry.address = up.to + old.slice(up.from.length);
+        if (entry.address !== old) entry.moved = { from: old, to: entry.address };
+      }
       used.add(entry.address);
     }
   }
