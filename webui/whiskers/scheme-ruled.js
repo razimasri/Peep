@@ -439,7 +439,12 @@ export function readRuledScheme(evidence, grid) {
     for (const frame of page.frames) {
       frame.page = page.index;
       if (frame.soft != null) for (const row of fragmentRows(frame.items.filter((item) => item.column === frame.soft && !item.header)))
-        if (kindOf(rowText(row)) !== "code" && kindOf(rowText(row)) !== "total") for (const item of row) item.column = frame.soft - 1;
+      {
+        // (Only the marks at the row's end stay: the answer's last word may reach past the line.)
+        let k = row.length;
+        while (k > 0 && ["code", "total"].includes(kindOf(rowText(row.slice(k - 1)))) && (["code", "total"].includes(kindOf(row[k - 1].text)) || /^\s*(?:ft|FT|dep|cao|AG|oe|[√✓*])\s*$/.test(row[k - 1].text))) k--;
+        for (const item of row.slice(0, k)) item.column = frame.soft - 1;
+      }
     }
   }
   for (const layout of softened) {
@@ -551,7 +556,10 @@ export function readRuledScheme(evidence, grid) {
       const ownerAt = (y, side) => (starts.findLast((start) => (side ? start[side] : start.begin) <= y) ?? { entry: before }).entry;
       const barsIn = (k) => bars.filter((b) => b[0] > frame.xs[k] - 2 && b[2] < frame.xs[k + 1] + 2 && b[2] - b[0] < 0.6 * (frame.xs[k + 1] - frame.xs[k]) && b[1] > frame.top && b[3] < frame.bottom);
       for (const line of linesOf([...of([cols.answer]).filter((item) => !taken.has(item)), ...loose], barsIn(cols.answer))) { const entry = (starts.findLast((start) => start.y > line.top && start.y < line.bottom) ?? { entry: ownerAt(line.level, false) }).entry; if (entry) segmentOf(entry).answer.push(line); }
-      for (const k of cols.guidance) for (const line of linesOf(of([k]), barsIn(k))) { const entry = ownerAt(line.level, "note"); if (entry) segmentOf(entry).guidance.push(line); }
+      // (The question's total at the right end of its last note: "… seen [5]".)
+      const ending = new Set(cols.guidance.flatMap((k) => of([k]).filter((item) => totalRow.test(item.text.trim()) && /^\[/.test(item.text.trim()) && item.box[2] > frame.xs[k + 1] - 0.2 * (frame.xs[k + 1] - frame.xs[k]))));
+      for (const item of ending) { const entry = ownerAt(middle(item.box), "note"); if (entry) segmentOf(entry).whole.push(item); }
+      for (const k of cols.guidance) for (const line of linesOf(of([k]).filter((item) => !ending.has(item)), barsIn(k))) { const entry = ownerAt(line.level, "note"); if (entry) segmentOf(entry).guidance.push(line); }
       for (const item of of([cols.marks])) { const entry = ownerAt(middle(item.box), "side"); if (entry) segmentOf(entry).marks.push(item); }
       for (const item of under) { const entry = ownerAt(middle(item.box) + 0.6 * main, false); if (entry) segmentOf(entry).whole.push(item); }
       for (const item of of(cols.totals)) { const entry = ownerAt(middle(item.box), "side"); if (entry) segmentOf(entry).totals.push(item); }
