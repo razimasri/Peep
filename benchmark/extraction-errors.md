@@ -11319,6 +11319,17 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
   centimetre," ends in a comma beside a figure, as the lines of a list do);
   9231 w18 Paper 21 Q3, p5 (a loose "√(" beside the line, and the data of (ii)
   stored in (i)); 9702 w13 Paper 42 Q4(b)(ii), third line (owned by the graph
-  below it); the rule at the end of each question of 0580 s13 Paper 31, still a
-  line of underscores; a sentence that runs into a displayed formula and goes
-  on after it; a stop after an unbuilt fraction in words.
+  below it); a sentence that runs into a displayed formula and goes on after
+  it; a stop after an unbuilt fraction in words.
+
+### The rule that closes a question stored as a line of underscores (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11n`).
+- **Component:** written_layout (written-layout.js bodyLine).
+- **Examples:** 0580 s13 Paper 31, the end of every question (PDF p3, p5, …);
+  0580 w13 Papers 41 and 43, s14 Paper 43, w15 Paper 41.
+- **Cause:** the rule is set as 85 to 90 underscore characters, which read as
+  the last text of the question.
+- **Rule:** a line of 60 or more underscores and nothing else, starting left of
+  60 pt and more than 400 pt wide, is no text.
+- **Now:** the questions end with their last answer line.

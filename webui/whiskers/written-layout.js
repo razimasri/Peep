@@ -354,6 +354,8 @@ export function bodyLine(line) {
     box[2] > 44 &&
     box[0] < 553 &&
     !fullExaminer(text) &&
+    // The rule that closes a question, set as underscores from the numbers' margin.
+    !(/^_{60,}$/.test(text) && box[0] < 60 && box[2] - box[0] > 400) &&
     !/^(?:BLANK PAGE$|©|UCLES|Permission to reproduce|\[Turn over|Please turn over for Question \d+\.?$|Question \d+ starts on page \d+\.?$|\[?Questions? \d[\d\s(),a-z]{0,30} (?:is|are) printed on the next page\.?\]?$|\[?Questions? \d[\d\s(),a-z]{0,30} continues? on (?:the (?:next|following) page|page \d+)\.?\]?$|END OF QUESTION \d+$|\d{4}\/\d{2}\/[A-Z]\/|[#*]\s*\d{4,})/i.test(
       text,
     )

@@ -872,7 +872,8 @@ export const components = Object.freeze({
   // set narrower than the page, a wide space cut a justified line in two, or
   // the line hangs under a bullet's words; a figure box lying across the lines
   // is not beside them. A bullet, and a stop after a formula, left as blocks of
-  // their own join their line.
+  // their own join their line. (written-layout.js bodyLine): the rule of
+  // underscores that closes a question is no text.
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
