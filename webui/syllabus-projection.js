@@ -118,13 +118,14 @@ export function objectiveGroups(weightings, labelOf) {
 export const shareText = (weightings, key, routeName) => weightings.filter((weight) => weight.objectives.join("\n") === key)
   .map(({ percentage, approximate, route }) => `${approximate ? "≈" : ""}${percentage}%${route == null ? "" : ` (${routeName(route)})`}`).join(", ") || null;
 
-// Papers a reading names by its own ids (where a text is set, where a formula is
-// given) are saved by their codes, as components.
-const PAPER_LISTS = ["peep.availability.v1", "peep.formula.v1"];
-const paperLists = (value) => value?.entries ?? [value ?? {}];
-function withCodes(attributes, codes) {
-  const named = ({ component_ids: ids, ...rest }) => ids === undefined ? rest : { ...rest, components: ids?.map((id) => codes.get(id)).filter(Boolean) ?? null };
-  const lists = PAPER_LISTS.filter((name) => attributes?.[name]).map((name) => [name, attributes[name].entries ? { ...attributes[name], entries: attributes[name].entries.map(named) } : named(attributes[name])]);
+// A node's attributes with each list of papers it names by their ids (where a
+// text is set, where a formula is given) as change returns its entry.
+export function withPapers(attributes, change) {
+  const each = (entry) => Array.isArray(entry?.component_ids) ? change(entry) : entry;
+  const lists = ["peep.availability.v1", "peep.formula.v1"].filter((name) => attributes?.[name]).map((name) => {
+    const value = attributes[name];
+    return [name, Array.isArray(value.entries) ? { ...value, entries: value.entries.map(each) } : each(value)];
+  });
   return { ...attributes, ...Object.fromEntries(lists) };
 }
 
@@ -139,7 +140,7 @@ function makeup(response, byId, entries, saved, board, warnings) {
   // Papers by code. A paper described twice (overview, then details) is one
   // paper: the later description fills what the first left empty.
   const components = new Map(), byCode = new Map(), { codes, parts, routesOf } = paperCodes(response, byId, board);
-  const attributesOf = (node) => withCodes(node.attributes, codes);
+  const attributesOf = (node) => withPapers(node.attributes, ({ component_ids: ids, ...entry }) => ({ ...entry, components: ids.map((id) => codes.get(id)).filter(Boolean) }));
   for (const node of byId.values()) {
     if (node.kind !== "component") continue;
     const a = assessment(node), code = codes.get(node.id), { "peep.availability.v1": availability } = attributesOf(node);
@@ -313,9 +314,8 @@ function makeup(response, byId, entries, saved, board, warnings) {
 // that what is met again keeps its row and address. Returns { response, errors,
 // warnings, plan, suggested, problems }; plan is null when there are errors, and
 // cannot be saved while problems lists identity values still to enter.
-// Structural checks only: the Python validator (tools/validate_ai_document.py)
-// remains the full JSON Schema check, and no check here proves the
-// transcription is right.
+// Structural checks only: response.schema.json is the full shape, and no check
+// here proves the transcription is right.
 export function readSyllabusReading(text, { confirmed = null, known = [], saved } = {}) {
   const errors = [], warnings = [];
   let response;
@@ -362,11 +362,12 @@ export function readSyllabusReading(text, { confirmed = null, known = [], saved 
     evidenceOk(node.evidence, `Node ${node.id}`);
     byId.set(node.id, node);
   });
-  for (const node of byId.values())
-    for (const id of PAPER_LISTS.flatMap((name) => paperLists(node.attributes?.[name])).flatMap((entry) => entry.component_ids ?? []))
-      if (!byId.has(id)) errors.push(`Node ${node.id} names unknown paper ${id}.`);
-  // An update notice changes an edition already saved; it is never one itself.
-  const [first] = sources.values(), notice = first?.document_kind === "syllabus_update";
+  for (const node of byId.values()) withPapers(node.attributes, (entry) => {
+    for (const id of entry.component_ids) if (!byId.has(id)) errors.push(`Node ${node.id} names unknown paper ${id}.`);
+  });
+  // An update notice, or a reading of a changes page alone, changes an edition already saved; it is never one itself.
+  const [first] = sources.values();
+  const notice = first?.document_kind === "syllabus_update" || (response.nodes.length > 0 && response.nodes.every((node) => node?.kind === "change"));
   const stray = new Set(notice ? response.nodes.map((node) => node?.kind).filter((kind) => kind !== "change") : []);
   if (stray.size) errors.push(`An update notice is read as its changes alone, but this reading also holds ${[...stray].join(", ")}.`);
   for (const node of byId.values()) {
@@ -452,12 +453,14 @@ function savedRows(db, edition) {
 
 // A whole reading states its edition whole, so what it did not restate goes:
 // papers, routes, shares, links and other content. Points stay, withdrawn, with
-// whatever is tagged or linked to them. A change stays, and so does other
-// content a person has dealt with.
-function removeUnstated(db, edition, batch) {
+// whatever is tagged or linked to them. Other content a person has dealt with
+// stays, and so does a change, unless it came from an earlier reading of the
+// same PDF (sha256), which this one replaces.
+function removeUnstated(db, edition, batch, sha256) {
   const list = (sql, ...params) => `(${rows(db, sql, params).map(([id]) => id).join(",")})`;
-  const kept = list(`WITH RECURSIVE kept(id) AS (SELECT id FROM syllabus_other WHERE edition_id=? AND batch_id<>? AND (category='change' OR reconciliation_state<>'unreconciled')
-    UNION SELECT o.id FROM syllabus_other o JOIN kept ON o.parent_other_id=kept.id WHERE o.edition_id=? AND o.category='item' AND o.batch_id<>?) SELECT id FROM kept`, edition, batch, edition, batch);
+  const kept = list(`WITH RECURSIVE kept(id) AS (SELECT id FROM syllabus_other WHERE edition_id=? AND batch_id<>?
+      AND (reconciliation_state<>'unreconciled' OR (category='change' AND batch_id NOT IN (SELECT batch_id FROM document_import_source WHERE sha256=?)))
+    UNION SELECT o.id FROM syllabus_other o JOIN kept ON o.parent_other_id=kept.id WHERE o.edition_id=? AND o.category='item' AND o.batch_id<>?) SELECT id FROM kept`, edition, batch, sha256, edition, batch);
   const old = (table, and = "") => list(`SELECT id FROM ${table} WHERE edition_id=? AND batch_id<>?${and}`, edition, batch);
   const other = old("syllabus_other", ` AND id NOT IN ${kept}`), component = old("syllabus_component"), route = old("syllabus_route");
   const weighting = old("syllabus_weighting"), track = old("syllabus_track");
@@ -551,6 +554,14 @@ export function projectSyllabus(db, { text, payloadSha256, verified, receivedAt,
   identity.last = one(db, "SELECT last_exam_year FROM syllabus_edition_span WHERE edition_id=?", [edition])[0];
   // Read again beside what the edition holds, so that what is met keeps its row and address.
   const { plan } = readSyllabusReading(text, { confirmed, saved: savedRows(db, edition) });
+  // A reading of some pages keeps the edition's order: what it adds follows what
+  // is before it in the reading, or comes last.
+  if (!whole) for (const [list, table] of [[plan.nodes, "syllabus_node"], [plan.makeup.other, "syllabus_other"]]) {
+    const places = new Map(rows(db, `SELECT id, position FROM ${table} WHERE edition_id=?`, [edition]));
+    if (!places.size) continue;
+    let place = Math.max(...places.values()) + 1;
+    for (const item of list) item.position = place = places.get(item.saved) ?? place;
+  }
 
   // Provenance as received. Missing model or prompt identity is stored as
   // unknown with the last model seen for this producer (native-formats D4);
@@ -692,7 +703,7 @@ export function projectSyllabus(db, { text, payloadSha256, verified, receivedAt,
   const points = changes.some(({ names }) => names.length) ? rows(db, "SELECT id, node_key, printed_label, title FROM syllabus_node WHERE edition_id=?", [edition])
     .map(([id, key, label, title]) => ({ id, key, label, title })) : [];
   for (const { id, names } of changes) for (const name of names) link(["other", id], ["node", pointNamed(points, name)?.id], "revises", "explicit", {});
-  if (whole) removeUnstated(db, edition, batch);
+  if (whole) removeUnstated(db, edition, batch, plan.sources[0].sha256);
   const total = one(db, "SELECT count(*) FROM syllabus_node WHERE edition_id=?", [edition])[0];
   const papers = editionPapers(db, edition).total;
   const missing = total - added - updated;

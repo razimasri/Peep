@@ -252,6 +252,9 @@ function addUnits(db, units, target) {
     UNION SELECT t.edition_id FROM src.paper_entry t WHERE t.paper_id IN (SELECT id FROM temp.known_) AND ${missingEntry}
     UNION SELECT edition_id FROM src.series_document WHERE document_id IN (SELECT id FROM temp.unit_)`);
   put("edition_", units.filter((unit) => unit.edition).map((unit) => unit.edition));
+  // The editions whose points the questions are tagged with; papers are filed under others.
+  if (present.has("part_syllabus_tag")) set("edition_", `SELECT n.edition_id FROM temp.question_ k CROSS JOIN src.part_syllabus_tag t ON t.question_id = k.id
+    JOIN src.syllabus_node n ON n.id = t.node_id WHERE t.review_state <> 'superseded'`);
   match("syllabus", "SELECT s.id AS old, m.id AS new FROM src.syllabus s JOIN main.syllabus m ON m.awarding_body = s.awarding_body AND m.code = s.code");
   match("syllabus_edition", `SELECT s.id AS old, m.id AS new FROM src.syllabus_edition s JOIN temp.map_syllabus y ON y.old = s.syllabus_id JOIN main.syllabus_edition m ON m.syllabus_id = y.new
     AND m.first_exam_year = s.first_exam_year AND m.last_exam_year = s.last_exam_year AND m.publication_version = s.publication_version WHERE s.id IN (SELECT id FROM temp.edition_)`);
