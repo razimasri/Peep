@@ -1644,6 +1644,9 @@ function openMathsFlags(flags, revision) {
     try { return mathElement(latex, { display: true }); }
     catch { return element("code", latex); }
   };
+  // The second reader writes some text commands that the typesetter lacks.
+  const spelled = (latex) => latex.replace(/\\(sl|lefteqn|ensuremath)(?![a-zA-Z])/g, "").replace(/\\fbox(?![a-zA-Z])/g, "\\boxed")
+    .replace(/\\underbar(?![a-zA-Z])/g, "\\underline").replace(/\\pounds(?![a-zA-Z])/g, "£").replace(/\\slash(?![a-zA-Z])/g, "/");
   // Where each flagged block stands: its part's full name (c/i, not i) and the block.
   const places = new Map();
   const place = (parts) => parts.forEach((part) => {
@@ -1672,7 +1675,7 @@ function openMathsFlags(flags, revision) {
       : flag.status === "minor" ? "the readings differ slightly" : "the readings differ"}`, "muted"),
     cell("Printed", printed),
     cell(flag.kind === "lead" ? "Peep’s reading (the pieces)" : "Peep’s reading", flag.kind === "span" ? formula(flag.whiskers) : flag.kind === "text" ? plainText(flag) : element("span", flag.whiskers)),
-    cell("Second reading (may be wrong)", formula(flag.vision)));
+    cell("Second reading (may be wrong)", formula(spelled(flag.vision))));
     // The stored box ends at the ink: a little paper round it keeps the picture's frame off the formula.
     if (source?.path) import("./page-picture.js")
       .then(({ regionPicture }) => regionPicture(source.sha256, () => bank.files.repositoryFile(source.path), flag.page - 1,
