@@ -1833,9 +1833,10 @@ export const validators = Object.freeze({
 // formula-reader.js): each printed formula that holds notation of three or more
 // tokens, an unread symbol (U+FFFD) or formula pieces left as tiny blocks, read
 // again whole from the page picture and compared with everything extracted from
-// that place.
+// that place. A formula in pieces names every stretch it covers, for showing
+// the second reading in the question (../second-reading.js).
 export const checks = Object.freeze({
-  maths_second_opinion: { version: 4, dependencies: ["mcq_notation", "written_notation"] },
+  maths_second_opinion: { version: 5, dependencies: ["mcq_notation", "written_notation"] },
 });
 const registry = { ...components, ...checks };
 const pipelines = {

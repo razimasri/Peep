@@ -821,12 +821,20 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 /* Maths to check: the meta-line marker and its list of differing readings. */
 .question-maths button { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-decoration: underline dotted; cursor: pointer; }
 #maths-dialog { width: min(60rem, 94vw); }
+/* A second reading nobody has checked, shown where Peep had pieces: a dotted
+   line under the formula that takes no room, on screen only. */
+@media screen {
+  .question-content:not(.maths-checked) .second-reading svg:not(svg svg) { padding-bottom: 3px; margin-bottom: -3px; box-sizing: content-box;
+    background: repeating-linear-gradient(90deg, var(--muted) 0 2px, transparent 2px 5px) left bottom / 100% 1px no-repeat; }
+}
+.maths-checked .second-reading-note { display: none; }
 .maths-list { display: grid; gap: .7rem; max-height: 60vh; overflow: auto; }
 .maths-list article { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem .9rem; align-items: center;
   border-top: 1px solid var(--line); padding-top: .6rem; }
 .maths-list article > p { grid-column: 1 / -1; margin: 0; }
 .maths-list figure { margin: 0; min-width: 0; overflow-x: auto; }
 .maths-list figcaption { font-size: .8rem; }
+.maths-list .maths-choice { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .9rem; }
 .maths-list canvas { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); }
 @media (max-width: 40rem) {
   .maths-list { max-height: none; }

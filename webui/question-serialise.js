@@ -13,12 +13,13 @@ const evidence = (regions = []) => regions.map(({ document, page, box }) =>
 
 // Notation spans over the printed text, in code points as stored.
 function spans(block) {
-  return (block.math_spans ?? []).map(([start, end, latex]) => {
+  return (block.math_spans ?? []).map(([start, end, latex, by]) => {
     const format = inlineFormat(latex), validity = validate(format, latex);
     return {
       chars: [start, end], format, value: latex,
       printed: Array.from(block.printed ?? "").slice(start, end).join(""),
       ...(validity && { validity }),
+      ...(by && { by }),
     };
   });
 }

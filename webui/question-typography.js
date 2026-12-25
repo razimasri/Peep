@@ -1,11 +1,29 @@
 import { mathElement } from './math.js';
 import { textWithSymbols } from './unread-symbol.js';
 
+// A second reading laid over the pieces Peep had (second-reading.js), quietly
+// marked until the question is checked right (maths-checked on its content).
+const UNCHECKED = "Second reading of a formula Peep left in pieces. Nobody has checked it.";
+function secondReading(formula) {
+  const mark = document.createElement('span'), note = document.createElement('span');
+  mark.className = 'second-reading';
+  mark.title = UNCHECKED;
+  note.className = 'visually-hidden second-reading-note';
+  note.textContent = ' (second reading, not checked) ';
+  mark.append(formula, note);
+  return mark;
+}
+export function markSecondReadings(content, checked) {
+  content.classList.toggle('maths-checked', checked);
+  for (const mark of content.querySelectorAll('.second-reading')) mark.title = checked ? '' : UNCHECKED;
+}
+
 // Apply styles while the original block identity is still available.
 export function appendBlockRuns(parent, block, {runs = block.runs ?? [], inline = true, codeLines = true} = {}) {
   for (const run of runs) {
     if (run.latex != null) {
-      parent.append(mathElement(run.latex, {display: !inline && block.kind === 'equation', sourceSpans: block.source_spans, symbols: run.symbols}));
+      const formula = mathElement(run.latex, {display: !inline && block.kind === 'equation', sourceSpans: block.source_spans, symbols: run.symbols});
+      parent.append(run.second ? secondReading(formula) : formula);
       continue;
     }
     const value = run.text ?? '';

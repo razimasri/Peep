@@ -1703,7 +1703,8 @@ question**, not a transcription of any paper.
 What a consumer can rely on:
 
 - `printed` is always the paper's own text. `native.value`, `latex` and
-  `notation` spans are readings of it. Today's serialiser emits flat items
+  `notation` spans are readings of it. A span with `by: "second_reading"` is the
+  maths second opinion's, over pieces the paper's text was left in. Today's serialiser emits flat items
   (tables: `cells`, `cell_roles`, `column_quantities`; responses: `form`,
   `prompt`, `unit`; figures: `labels` with `anchor`); the example below shows
   the intended richer shape, and the code is authoritative where they differ.

@@ -5,7 +5,8 @@ import { rows, insert, nameSyllabus } from "./records.js";
 import { checkBasename, digest, isSourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
 import { verifiedPipeline } from "./versions.js";
-import { carryChecks, checkRevision, pruneRevisions, reconcile, revisionBaseline, revisionTarget } from "./reconciliation.js";
+import { carryChecks, checkRevision, pruneRevisions, reconcile, revisionBaseline, revisionTarget, shownReading } from "./reconciliation.js";
+import { carryDecisions } from "./opinion-decisions.js";
 import { linkSchemeEntries } from "./scheme-links.js";
 
 // Content-addressed, so a path always names the same bytes.
@@ -582,7 +583,9 @@ function activateRevision(db, proof, target, reviewed) {
     [link.questionId, link.keepActive ? link.activeRevisionId : link.candidateRevisionId]));
   if (active.length !== expected.size || active.some(q => q.active_revision_id !== expected.get(q.id)))
     throw new Error("Revision activation pointer validation failed.");
-  // A check that a question looks right follows an unchanged reading.
+  // What a person decided about its maths, and a check that a question looks
+  // right, follow an unchanged reading.
+  carryDecisions(db, proof, shownReading);
   carryChecks(db, proof);
   // Answers from the paper's mark scheme follow the new reading by label.
   linkSchemeEntries(db, target.paperId);

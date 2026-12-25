@@ -671,9 +671,15 @@ the risky maths of question papers again from the page picture
 that reading differs from Peep's; see
 [Maths second opinion](../schema/extraction-versioning.md#maths-second-opinion).
 A question with differences shows a quiet "Maths to check" marker; its list puts
-the printed crop, Peep's reading and the second reading side by side. The second
-reading is evidence for a person, never a replacement: "Checked right" clears
-the marker through the ordinary question check. The formula model is optional
+the printed crop, Peep's reading and the second reading side by side. The stored
+extraction is never replaced. Where Peep left a formula in pieces, the question
+shows the second reading over them when the two hold the same letters and
+numbers (`second-reading.js`, called from `readReading` in `app.js`, so exams,
+print and files show the same). A dotted line under the formula says that nobody
+has checked it, on screen only, and the exam preview counts them. The list
+offers the choice between the reading and the pieces for each. "Checked right"
+clears the marker and the dotted line through the ordinary question check, and
+the question stays as shown. The formula model is optional
 and placed by the owner (`vendor/models/README.md`); without it Activity says
 once that the second reading is off.
 
