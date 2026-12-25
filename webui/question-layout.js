@@ -1,7 +1,7 @@
 import { element } from "./ui.js";
 import { appendBlockRuns } from "./question-typography.js";
 import { samePage, singleRegion } from './spatial.js';
-import { mathSettled } from "./math.js";
+import { mathSettled, setMathFont } from "./math.js";
 
 // Figure labels remain semantic choices, but their visible content is already
 // composed into the figure. Keep partially represented choices in the list.
@@ -256,6 +256,8 @@ export function compositeFigure(block, parent, blocks, image, current, unlabelle
     // collapse the entire label when fitted into a single source line.
     const labelRuns = runs.map(run => run.latex === '\\leftarrow' ? {text:'←'} : run);
     appendBlockRuns(text, label, {runs:labelRuns, codeLines:false});
+    // Beside labels in the page's own font, a formula of unknown font matches them.
+    for (const formula of text.querySelectorAll(".math")) setMathFont(formula, "auto", "sans-serif");
     if (sourceSpans.length && sourceSpans.every(span => span.fixed_pitch)) {
       text.style.fontFamily = '"Nimbus Mono PS", monospace';
     }

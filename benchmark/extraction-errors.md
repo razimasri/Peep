@@ -2531,6 +2531,19 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Change:** `bondedAtoms` in `webui/whiskers/written-artwork.js`; written_artwork 19 → 20.
 - **Not verified:** a browser; the PDF.js adapter.
 
+### Words just past a figure's edge missing from its drawing
+
+- **Source:** human reports, 25 December 2026: Cambridge 0654_m25_qp_22 Q12 (the words of
+  a pedigree's key) and 0580_s25_qp_31 Q26 (ℰ at the corner of a Venn diagram).
+- **Cause:** the words were read, but stood outside the figure's box, so the reader did not
+  link them and Native left them out. The key's symbols were also saved as a second figure
+  inside the first.
+- **Fix:** `venn_reading` 2 and `pedigree_reading` 2 link them; `mcq_layout` 40 joins a
+  drawing wholly inside another figure's area to it, labels included.
+- **Scope checked:** 13 Venn diagrams in nine papers (all had lost ℰ or U, all have it);
+  six pedigrees in four papers; 25 multiple-choice papers for the joining rule, four of them changed,
+  0971_s24_qp_12 compared in full: repeated drawings gone, no text lost.
+
 ### Dot-and-cross options cut into two overlapping figures
 
 - **Status:** fixed, awaiting review

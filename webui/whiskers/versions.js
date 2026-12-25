@@ -319,7 +319,8 @@ export const components = Object.freeze({
   // pictures by their printed frames; tick boxes, dotted answer lines and
   // printed marks are not content (the mark is stored); "Exercise N" sections
   // with their title and picture, and the bold line introducing questions.
-  mcq_layout: { version: 39, dependencies: ["page_text", "classification"] },
+  // mcq_layout 40: a drawing wholly inside another figure is part of it.
+  mcq_layout: { version: 40, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -1689,7 +1690,8 @@ export const components = Object.freeze({
   // shapes of 0478 and 9618, read before a figure is tried as an electrical circuit.
   logic_reading: { version: 1, dependencies: ["figure_capture"] },
   // Venn diagrams (venn), written and MCQ (venn.js): sets, regions, contents and shading.
-  venn_reading: { version: 1, dependencies: ["figure_capture"] },
+  // 2: the universal set's letter past the figure's edge is linked too.
+  venn_reading: { version: 2, dependencies: ["figure_capture"] },
   // Probability trees (tree), written and MCQ (tree.js): outcomes, branches,
   // stages and the probability or blank on each branch.
   tree_reading: { version: 1, dependencies: ["figure_capture"] },
@@ -1701,7 +1703,8 @@ export const components = Object.freeze({
   electron_reading: { version: 1, dependencies: ["figure_capture"] },
   // Pedigrees (pedigree), written and MCQ (pedigree.js): individuals, couples,
   // their children and the key.
-  pedigree_reading: { version: 1, dependencies: ["figure_capture"] },
+  // 2: the words of a key past the edge of the figure are linked too.
+  pedigree_reading: { version: 2, dependencies: ["figure_capture"] },
   // Ray diagrams (optics), written and MCQ (optics.js): surfaces, blocks and
   // lenses, rays and where they meet them, normals, angles and media.
   optics_reading: { version: 1, dependencies: ["figure_capture"] },

@@ -107,6 +107,12 @@ export function venn(block, page, owned, text, paths, excluded, images = [], oth
     left.delete(b);
     links.push({ role: "label", key: "universal", block: b });
   }
+  // It can stand just past the figure's edge, and so not be the figure's own.
+  const beside = universal ? null : others.find((b) => !b.owner && b.box && UNIVERSAL.test(printed(b)) && corner(b.box));
+  if (beside) {
+    universal = true;
+    links.push({ role: "label", key: "universal", block: beside });
+  }
   // The script letter for the universal set can be drawn, not typed.
   const drawn = odd.filter(({ box, mark }) => mark && corner(box) && box[2] <= frame[0] + 1);
   const symbol = !universal && drawn.length ? boxOf(drawn.flatMap(({ box }) => [[box[0], box[1]], [box[2], box[3]]])) : null;

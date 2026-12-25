@@ -592,6 +592,7 @@ export function questionLayout(
   );
   for (const figure of figures)
     linkFigureLabels(figure, layout, lines, available);
+  joinNestedFigures(layout);
   mergeBridgedFigures(layout);
   joinStackedLabels(layout, lines, legend, drawings);
   joinLabelRows(layout, lines);
@@ -609,6 +610,19 @@ export function questionLayout(
       a.box[0] - b.box[0],
   );
   return { blocks: layout, markers: printed, lines };
+}
+// A drawing wholly inside another's area (the symbols of a pedigree's key) is
+// part of that figure, whose picture shows it already.
+function joinNestedFigures(layout) {
+  const figures = layout.filter((block) => block.kind === "figure" && !block.inline);
+  for (const inner of figures) {
+    const outer = figures.find((other) => other !== inner && layout.includes(other) && other.choice === inner.choice && (!other.excluded_paints?.length || other.excluded_paints === inner.excluded_paints) &&
+      inner.box[0] >= other.box[0] && inner.box[1] >= other.box[1] && inner.box[2] <= other.box[2] && inner.box[3] <= other.box[3]);
+    if (!outer) continue;
+    outer.rasters = [...outer.rasters, ...inner.rasters];
+    for (const block of layout) if (block.owner === inner) block.owner = outer;
+    layout.splice(layout.indexOf(inner), 1);
+  }
 }
 // One diagram split by its own labels: a flow chart whose middle step is text
 // leaves a gap between path groups. Merge side-by-side figures when the gap is

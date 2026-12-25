@@ -1851,7 +1851,7 @@ function previewReferences(placements) {
 let previewFontSelection = 'auto';
 function applyPreviewFont() {
   setPreviewFont($("question-content"), previewFontSelection, observedQuestionFont);
-  $("question-content").querySelectorAll(".math").forEach(formula => setMathFont(formula, previewFontSelection, observedQuestionFont));
+  $("question-content").querySelectorAll(".math").forEach(formula => setMathFont(formula, previewFontSelection, observedQuestionFont ?? (formula.closest(".figure-label") ? "sans-serif" : null)));
   const control = $("question-font");
   control.dataset.selection = previewFontSelection;
   control.dataset.autoFont = observedQuestionFont || 'sans-serif';

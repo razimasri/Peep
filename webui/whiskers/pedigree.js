@@ -158,7 +158,7 @@ export function pedigree(block, page, owned, text, paths, excluded, images = [],
   for (const { b, own } of words) {
     if (used.has(b)) continue;
     const at = centre(b.box), said = printed(b);
-    if (/^key:?$/i.test(said)) { if (own) links.push({ role: "label", key: "key", block: b }); continue; }
+    if (/^key:?$/i.test(said)) { if (own || (!b.owner && key.some((entry) => entry.own))) links.push({ role: "label", key: "key", block: b }); continue; }
     if (!own && (b.owner || !inside(b.box, near))) continue;
     const row = rows.findIndex(({ y }) => Math.abs(at[1] - y) <= 0.8 * size);
     if (own && /generation|^[IVX]+$|^1( \d)+$/i.test(said) && (row < 0 || b.box[2] <= Math.min(...rows[row].all.map(({ box }) => box[0])) || b.box[0] >= Math.max(...rows[row].all.map(({ box }) => box[2])))) {
@@ -177,7 +177,8 @@ export function pedigree(block, page, owned, text, paths, excluded, images = [],
     const [first] = order.map((one) => ({ one, d: boxBox(one.box, b.box) })).sort((p, q) => p.d - q.d);
     if (first.d <= 14) links.push({ role: "response", key: first.one.key, block: b }); else reasons.add("unlinked_label");
   }
-  key.filter(({ own }) => own).forEach((entry) => { entry.key = "key:" + (key.indexOf(entry) + 1); for (const { b, own } of entry.mine) if (own) links.push({ role: "key", key: entry.key, block: b }); });
+  // The key's words are the figure's, also where they stand past its edge.
+  key.filter(({ own }) => own).forEach((entry) => { entry.key = "key:" + (key.indexOf(entry) + 1); for (const { b, own } of entry.mine) if (own || !b.owner) links.push({ role: "key", key: entry.key, block: b }); });
   if (images.some((image) => image.bbox && boxBox(image.bbox, block.box) === 0)) reasons.add("picture");
 
   const place = (set) => [...set].map((one) => one.key).sort((p, q) => p.slice(7) - q.slice(7));

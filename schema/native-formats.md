@@ -2645,6 +2645,14 @@ scheme mappings follow a re-extraction once their holds are lifted (§7.4).
   syllabus edition and recent series set the starting rules. Older styles
   failing is expected and lower priority; they become variants later and
   must not bend the current rules.
+- **D13. A key belongs to its construct (owner, 2026-12-25).** The words of a
+  key or legend, and any other name printed for a figure, are always part of
+  that figure's native object, wherever on the page they stand: the meaning in
+  the object's own value, with a link to the printed text, so that Native draws
+  them and they are not left as loose question text. One key printed for several
+  figures gives its meaning to each. A key that cannot be tied to its figure
+  makes the reading `partial`. *Done for pedigrees (`pedigree_reading` 2); other
+  formats are to be checked against this rule.*
 
 ## 13. Risks
 
