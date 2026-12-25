@@ -367,8 +367,10 @@ Only the contract (schema, example, prompt, docs) exists.
 - **Rule tags:** `node tools/syllabus-rule-tags.mjs LIBRARY/database/bank.sqlite BOARD
   CODE FIRST_EXAM_YEAR > out.peep-tags.json` reads a library and writes a tag file,
   with no model: for the papers the edition covers, the command word that begins a
-  sentence of a part's own words (multiple-choice parts aside), and the objectives
-  an edition classifies that command word under (IB guides).
+  sentence of a part's own words or follows a lead-in ("Using a diagram, explain",
+  "Use the graph to determine"; confidence 0.8), multiple-choice parts aside, and the
+  objectives an edition classifies that command word under (IB guides). A paper in
+  another language takes the tags of its English version, part for part (0.7).
 - **Existing libraries** get these definitions when they are next written to
   (`webui/whiskers/private-append.js`), without a scan of a large table.
 - **Export and merge** copy the points and their tags. The make-up, level, detail, link
