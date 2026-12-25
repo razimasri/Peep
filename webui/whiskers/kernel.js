@@ -1,7 +1,7 @@
 import { gridRuleTest, registrationMarks, union, within } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock, chartRows, onRows } from "./chart-axes.js";
-import { chartSeries } from "./chart-series.js";
+import { chartSeries, CURVE_EQUATION } from "./chart-series.js";
 import { circuit } from "./circuit.js";
 import { electronDiagram } from "./electrons.js";
 import { logic } from "./logic.js";
@@ -388,7 +388,11 @@ async function reconstruct(
           const unread = [];
           for (const block of part.blocks.get(number) ?? [])
             if (["graph", "figure"].includes(block.kind)) {
-              const owned = (part.blocks.get(number) ?? []).filter((other) => other.owner === block);
+              // A curve's equation printed inside a graph is its label, once a chart is read.
+              const equations = (part.blocks.get(number) ?? []).filter((other) => other.kind === "equation" && !other.owner &&
+                block.box[0] <= other.box[0] && other.box[2] <= block.box[2] && block.box[1] <= other.box[1] && other.box[3] <= block.box[3] &&
+                CURVE_EQUATION.test(String(part.text_overrides.get(other) ?? "").trim()));
+              const owned = (part.blocks.get(number) ?? []).filter((other) => other.owner === block || equations.includes(other));
               const chart = chartOfBlock(
                 block,
                 number,
@@ -403,6 +407,7 @@ async function reconstruct(
                 block.chart = chartSeries(chart, block, owned, part.text_overrides, paths, excluded,
                   page.evidence.images, (part.blocks.get(number) ?? []).filter((other) => other !== block)) ?? chart;
               else unread.push(block);
+              if (chart) for (const equation of equations) equation.owner = block;
             }
           // A bar chart printing no category names beside another's rows
           // takes those rows when its bars stand exactly on them (chart-axes.js

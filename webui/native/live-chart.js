@@ -194,7 +194,7 @@ const errorCell = error => (Array.isArray(error) && error.some(Number.isFinite) 
 // Plot marks for the shown series.
 function marks(Plot, read, shown, colours, xs, ys, gridded) {
   const out = [];
-  if (gridded && !xs.sketch) out.push(Plot.gridX(xs.categorical ? [] : xs.ticks), Plot.gridY(ys.categorical ? [] : ys.ticks));
+  if (gridded && !xs.sketch) out.push(Plot.gridX(xs.categorical || gridded === "level" ? [] : xs.ticks), Plot.gridY(ys.categorical ? [] : ys.ticks));
   // Error caps a small share of the axis across (scaled for a log axis).
   const cap = (scale, v, sign) => scale.type === "log" ? v * (1 + sign * 0.02)
     : v + sign * Math.abs(scale.domain[1] - scale.domain[0]) * 0.008;
@@ -288,7 +288,8 @@ export async function renderLiveChart(object) {
   const plotHeight = Math.max(160, Math.min(520, plotWidth * (y1 - y0) / (x1 - x0)));
   const shown = new Set(read.map(s => s.series.key));
   const colours = seriesColours(read);
-  const gridded = value.grid?.printed !== false;
+  // Gridlines printed one way only (a spacing of 0 the other way) stay so.
+  const gridded = value.grid?.printed !== false && (value.layout?.grid?.minor_pt?.[0] === 0 ? "level" : true);
   let svg = null, marksList = [], focus = -1;
 
   const scale = (s, extra) => ({ type: s.type, domain: s.domain, ticks: s.ticks, tickFormat: s.label, label: null, nice: false, ...extra });

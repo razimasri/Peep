@@ -846,7 +846,10 @@ export const components = Object.freeze({
   // bold or that an operator follows is its coefficient (⅓a − b); a bracketed
   // fraction is the power of the letter that ends a sentence's line
   // (e^{(1/(x + 2))}); a root's index printed before its sign.
-  written_layout: { version: 92, dependencies: ["page_text", "classification"] },
+  // 93: a gridded graph also owns a run of tick numbers of any length, a turned
+  // y title of up to 62 characters and words level with it just past its right
+  // side ("baseline") (written-tables.js gridLabels).
+  written_layout: { version: 93, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -1518,7 +1521,8 @@ export const components = Object.freeze({
   // v25: chart_series 15 (printed positions of points beside their values).
   // v26: chart_series 16 (keys of points and lines).
   // v27: chart_series 17 (markers by their shape).
-  mcq_chart: { version: 27, dependencies: ["mcq_layout"] },
+  // v28: written_chart 17 and chart_series 18.
+  mcq_chart: { version: 28, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1717,7 +1721,12 @@ export const components = Object.freeze({
   // 2, printed as given; "+ 2" stays unread). The mid-height x axis through
   // the "0" is matched within half the label's height, or within a quarter
   // when a fine grid as heavy as the axes leaves several lines within half.
-  written_chart: { version: 16, dependencies: ["written_artwork"] },
+  // v17: minus signs set apart by a thin space ("– 8"), gridlines one way only
+  // (their other spacing is 0), and a plotted line running along an axis is not
+  // taken for part of it. Labels with no marks are set by their zero on the
+  // other axis; a wide minus no longer shifts a tick; "-1" near the crossing
+  // goes to the axis its neighbours stand on.
+  written_chart: { version: 17, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -1763,7 +1772,10 @@ export const components = Object.freeze({
   // a hole, white halos round labels, error bars of any length.
   // v17: only round shapes are dots and circles (outlined letters were); crosses
   // and pluses printed as filled outlines are read.
-  chart_series: { version: 17, dependencies: ["written_chart"] },
+  // v18: lines of several series drawn in one stroke are told apart, names
+  // printed beside lines and a curve's own equation name them, and one or two
+  // lettered dots on a line are read; so are letters at a straight line's corners.
+  chart_series: { version: 18, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

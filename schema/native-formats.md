@@ -579,6 +579,18 @@ round: every point of its outline lies on its box's ellipse (within 15%). A
 `cross` or `plus` may be printed as a filled outline, such as the letter "x"
 turned into a shape; `layout.series[key].width` is then its arms' thickness.
 
+**Lines, names and grids** (`written_chart` 17, `chart_series` 18,
+`mcq_chart` 28). A grid of level rules only has 0 for its upright spacing in
+`layout.grid.minor_pt` and `major_pt`. Lines of several series drawn in one
+stroke are cut at the markers where they turn back along x. Names in words
+printed beside lines, as many as the unnamed lines and each clearly nearest one
+of them, are series labels, also of the points on that line; so are a single
+line's own equation ("y = f(x)", an equation block the figure then owns) and
+words at the end of a level line across the plot ("baseline"). Capital letters
+at the corners and ends of straight lines are annotations when each has one
+corner to itself. One or two dots with letters beside them, on a line, are a
+points series. An end label with no tick mark is placed by the marked ones.
+
 **Turned writing** (`written_typography` 2, `mcq_typography` 2). A label's
 `source_spans` keep `text_matrix` (y up) where the writing is not level. The
 composed SVG and Native turn titles and names by it (`textTurn`,

@@ -209,7 +209,9 @@ function gridLabels(box, blocks, text) {
       [x0, y0, x1, y1] = block.box;
     const height = y1 - y0,
       [x, y] = centre(block.box);
-    if (!value || value.length > 35 || /[?.:]$/.test(value) || height <= 0)
+    // The scale's numbers may be one long run, a turned title be long.
+    const numbers = /^[−+\-]?\d[\d.]*(?:\s+[−+\-]?\d[\d.]*)+$/.test(value), turned = height > 2 * (x1 - x0);
+    if (!value || value.length > (numbers ? Infinity : turned ? 62 : 35) || /[?.:]$/.test(value) || height <= 0)
       continue;
     const tickLeft = Math.min(...leftTicks.map((tick) => tick.box[0]));
     const leftTitle =
@@ -219,7 +221,9 @@ function gridLabels(box, blocks, text) {
       Math.abs(y - (top + bottom) / 2) <= 2 * height;
     const bottomTitle =
       left <= x && x <= right && 0 <= y0 - bottom && y0 - bottom <= 2 * height;
-    if (leftTitle || bottomTitle) labels.push(block);
+    // Words naming a level line at its end.
+    const beside = /^\p{L}{3}[\p{L} ]*$/u.test(value) && height <= 20 && 0 <= x0 - right && x0 - right <= height && top <= y && y <= bottom;
+    if (leftTitle || bottomTitle || beside) labels.push(block);
   }
   const pending = [...labels];
   while (pending.length) {
