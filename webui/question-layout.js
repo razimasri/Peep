@@ -249,7 +249,7 @@ export function compositeFigure(block, parent, blocks, image, current, unlabelle
       text.style.fontWeight = "bold";
     }
     foreign.style.overflow = "visible";
-    fittedLabels.push({text, size, width, height});
+    fittedLabels.push({text, size, width, height, maths: runs.some(run => run.latex)});
     text.style.width = "max-content";
     // Simple assignment arrows are inline glyphs in a source-positioned label.
     // MathML adds its own line box, which can inflate the measured height and
@@ -271,14 +271,19 @@ export function compositeFigure(block, parent, blocks, image, current, unlabelle
   parent.append(figure);
   const fitLabels = () => {
     if (!current()) return;
-    for (const {text, size, width, height} of fittedLabels) {
+    for (const {text, size, width, height, maths} of fittedLabels) {
       text.style.fontSize = `${size}px`;
       // Measure the rendered notation, including scripts and fractions.
-      const scale = Math.min(1, width / Math.max(text.scrollWidth, 1),
-        height / Math.max(text.scrollHeight, 1));
+      // Its size comes in whole pixels and a formula has its own side bearings,
+      // a large share of one letter or a small fraction: a formula may pass its
+      // printed box by a little, evenly on both sides, before it is shrunk.
+      const slack = maths ? size / 3 : 0;
+      const scale = Math.min(1, (width + slack) / Math.max(text.scrollWidth, 1),
+        (height + slack / 2) / Math.max(text.scrollHeight, 1));
+      const over = maths ? Math.max(0, text.scrollWidth * scale - width) / 2 : 0;
       // Scale the whole line box, including its fixed source line-height and
       // any embedded notation, rather than shrinking only the font within it.
-      text.style.transform = `${text.dataset.sourceTransform ?? ''} scale(${scale})`;
+      text.style.transform = `${over ? `translateX(${-over}px) ` : ''}${text.dataset.sourceTransform ?? ''} scale(${scale})`;
       text.style.transformOrigin = 'left top';
     }
   };
