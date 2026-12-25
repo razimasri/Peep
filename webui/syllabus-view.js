@@ -83,10 +83,11 @@ function tableOf(columns, rows) {
   scroll.append(table);
   return scroll;
 }
+const changedMark = version => element('span', `changed in ${versionName(version)}`, 'syllabus-changed');
 const duration = minutes => minutes == null ? null : minutes < 240 ? `${minutes} min` : `${+(minutes / 60).toFixed(1)} hours`;
 
 // Papers, routes, weightings and other saved content of an edition.
-function syllabusMakeup(content) {
+function syllabusMakeup({ content, changed }) {
   const makeup = content.makeup;
   if (!makeup || !(makeup.components.length || makeup.routes.length || makeup.other.length)) return [];
   const block = element('section', '', 'syllabus-makeup');
@@ -102,7 +103,11 @@ function syllabusMakeup(content) {
     .flatMap(paper => [{ ...paper, depth, content: paper.sets.join() === above?.sets.join() ? null : takes(paper.sets) || null }, ...inOrder(paper, depth + 1)]);
   const papers = inOrder(null, 0), routed = makeup.routes.length > 1;
   if (papers.length) block.append(element('h2', 'Papers'), tableOf([
-    ['Paper', paper => '– '.repeat(paper.depth) + paperTitle(paper)],
+    ['Paper', paper => {
+      const cell = element('span', '– '.repeat(paper.depth) + paperTitle(paper));
+      if (changed.papers.has(paper.id)) cell.append(' ', changedMark(changed.papers.get(paper.id)));
+      return cell;
+    }],
     ['Time', paper => duration(paper.duration)],
     ['Marks', paper => paper.marks],
     ['Questions', paper => [paper.questionCount, paper.questionFormat].filter(value => value != null && value !== '').join(' ') || null],
@@ -356,7 +361,7 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
     else if (!edition) page.append(element('p', loading ? 'Reading saved syllabuses…'
       : 'No syllabus content is saved for this subject yet. Use Add a syllabus to save its topics and exam make-up.', 'empty-state'));
     else if (ctx && here === 'make-up') {
-      const parts = [...syllabusMakeup(content), ...objectives(ctx)];
+      const parts = [...syllabusMakeup(ctx), ...objectives(ctx)];
       page.append(...(parts.length ? parts : [element('p', 'The saved reading does not describe the exam.', 'empty-state')]));
     } else if (ctx) renderTopics(page, about, ctx, tab, point, scrolled);
   }
@@ -372,8 +377,9 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
       ` What is saved here is ${versionName(edition.version)}. Fetch the newer PDF and have it read (Add a syllabus…) to bring it up to date.`);
     for (const change of changes) {
       const line = withMath(element('li', '', 'syllabus-text'), (change.version === newest.version ? '' : `In ${versionName(change.version)}: `) + (change.text ?? change.title));
-      const places = [...new Set(change.points.map(ctx.placeOf))].filter(Boolean);
-      places.forEach((place, index) => line.append(index ? ', ' : ' → ', placeLink(ctx, place)));
+      const places = [...[...new Set(change.points.map(ctx.placeOf))].filter(Boolean).map(place => placeLink(ctx, place)),
+        ...ctx.components.filter(paper => change.papers.includes(paper.id)).map(paper => link(paperOf(ctx, paper.code), routeTo(ctx.syllabus, 'make-up')))];
+      places.forEach((place, index) => line.append(index ? ', ' : ' → ', place));
       if (!places.length && change.names.length) line.append(` (${change.names.join(', ')})`);
       list.append(line);
     }
@@ -406,16 +412,22 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
       while (node && !isPage(node)) { top = node; node = up(node); }
       return node ?? groups.find(group => group.points.includes(top)) ?? (top?.kind === 'assessment_objective' ? OBJECTIVES : undefined);
     };
-    return { syllabus, content, nodes, components, tracks, track, up, below, isPage, isSection, shown, groups, placeOf,
-      names: new Map([...sets, ...tracks].map(item => [item.key, item.label])),
-      changed: new Map(content.changes.filter(change => change.outstanding).flatMap(change => change.points.map(id => [id, change.version]))) };
+    // Points and papers that a later version changed, by id: that version.
+    const changed = Object.fromEntries(['points', 'papers'].map(what =>
+      [what, new Map(content.changes.filter(change => change.outstanding).flatMap(change => change[what].map(id => [id, change.version])))]));
+    return { syllabus, content, nodes, components, tracks, track, up, below, isPage, isSection, shown, groups, placeOf, changed,
+      names: new Map([...sets, ...tracks].map(item => [item.key, item.label])) };
   }
   const name = node => [node.label, node.title].filter(Boolean).join(' ');
   // An address is Peep's own and never looks printed: it is said on pointing at a line.
   const addressed = (line, node) => { if (node.address) line.title = `Address in Peep: ${node.address}`; return line; };
   const placeLink = (ctx, place) => place.key ? link(place.label, routeTo(ctx.syllabus, place.key))
     : addressed(withMath(link('', routeTo(ctx.syllabus, 'topic', place.id)), name(place)), place);
-  const paperOf = (ctx, code) => { const paper = ctx.components.find(item => item.code === code); return paper ? paper.label ?? paper.title : paperName(code); };
+  // "Paper 2", "Paper 1 Section A".
+  const paperOf = (ctx, code) => {
+    const paper = ctx.components.find(item => item.code === code), whole = ctx.components.find(item => paper && item.id === paper.parent);
+    return paper ? [whole, paper].filter(Boolean).map(({ label, title }) => label ?? title).join(' ') : paperName(code);
+  };
   // The level a point is for: only where not every level takes it, and neither
   // its own words nor what stands above it say so.
   function levelOf(ctx, node) {
@@ -439,7 +451,7 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
   // What is said beside a point, and a mark where a later version changed it.
   function marksOf(ctx, node, said = notes(ctx, node)) {
     return [...(said ? [' ', element('span', said, 'syllabus-tier muted')] : []),
-      ...(ctx.changed.has(node.id) ? [' ', element('span', `changed in ${versionName(ctx.changed.get(node.id))}`, 'syllabus-changed')] : [])];
+      ...(ctx.changed.points.has(node.id) ? [' ', changedMark(ctx.changed.points.get(node.id))] : [])];
   }
 
   // What the syllabus attaches to a point, with links to the other topics each item concerns.
@@ -550,7 +562,11 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
     if (place?.points) renderGroup(body, ctx, place);
     else if (place === OBJECTIVES) body.append(...objectives(ctx));
     else if (place) renderTopic(body, ctx, place);
-    else body.append(element('p', point != null || tab != null ? 'This is not in the saved syllabus.' : 'The saved reading has no topics.', 'empty-state'));
+    else {
+      const gone = ctx.content.nodes.find(node => node.id === point);
+      body.append(withMath(element('p', '', 'empty-state'), gone ? `“${name(gone)}” was in an earlier version of this syllabus. The one saved now no longer has it.`
+        : point != null || tab != null ? 'This is not in the saved syllabus.' : 'The saved reading has no topics.'));
+    }
     const columns = element('div', '', 'syllabus-columns');
     columns.append(contents, body);
     page.append(columns);
