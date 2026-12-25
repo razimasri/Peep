@@ -1697,6 +1697,8 @@ function openMathsFlags(flags, revision) {
       await publishQuestionCheck(bank, { question: savedQuestionId(question), revision, withdraw: false });
       await refreshChecks(bank, question, revision);
       $("maths-dialog").close();
+      // The marker that opened the list is gone: focus stays in the question.
+      $("question-title").querySelector("button")?.focus();
     } catch (error) { $("maths-status").textContent = "Could not save the check. " + error.message; }
     finally { control.disabled = false; }
   };
