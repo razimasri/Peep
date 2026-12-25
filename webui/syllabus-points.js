@@ -247,7 +247,9 @@ export function addressOthers(entries, saved = []) {
 export function pointNamed(points, name) {
   if (/^(paper|component) \d/i.test(name)) return null;
   const code = compact(name), title = phrase(name);
-  for (const fits of [({ key, label }) => label && key === code, ({ label }) => label && compact(label) === code, (point) => phrase(point.title) === title]) {
+  for (const fits of [({ key, label }) => label && key === code, ({ label }) => label && compact(label) === code,
+    // A name means a thing known by its name before a numbered statement that begins with it ("Describe").
+    (point) => !point.label && point.kind !== "item" && phrase(point.title) === title, (point) => phrase(point.title) === title]) {
     const found = points.filter(fits);
     if (found.length === 1) return found[0];
   }

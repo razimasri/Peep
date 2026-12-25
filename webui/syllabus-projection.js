@@ -710,7 +710,7 @@ export function projectSyllabus(db, { text, payloadSha256, verified, receivedAt,
   db.run(`UPDATE syllabus_relation SET batch_id=? WHERE ${linksOf(changes.filter(({ keeps }) => keeps))}`, [batch, edition]);
   db.run(`DELETE FROM syllabus_relation WHERE ${linksOf(changes)} AND batch_id<>?`, [edition, batch]);
   if (changes.some(({ names }) => names.length)) {
-    const points = rows(db, "SELECT id, node_key, printed_label, title FROM syllabus_node WHERE edition_id=?", [edition]).map(([id, key, label, title]) => ({ id, key, label, title }));
+    const points = rows(db, "SELECT id, node_key, printed_label, title, kind FROM syllabus_node WHERE edition_id=?", [edition]).map(([id, key, label, title, kind]) => ({ id, key, label, title, kind }));
     const papers = rows(db, "SELECT id, printed_label, title, 'Paper ' || component_code, 'Component ' || component_code FROM syllabus_component WHERE edition_id=?", [edition]);
     for (const { id, names } of changes) for (const name of names) {
       const point = pointNamed(points, name), called = point ? [] : papers.filter((paper) => paper.includes(name, 1));
