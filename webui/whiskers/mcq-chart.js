@@ -3,7 +3,7 @@
 // (chart-axes.js, chart-series.js); this only adapts an MCQ figure: its owned
 // labels and the drawn paths inside its box.
 import { chartOfBlock, chartRegions, mixedSegments } from "./chart-axes.js";
-import { bezierSegments, chartSeries, scale, sketchShape, snap, subpaths, white } from "./chart-series.js";
+import { bezierSegments, chartSeries, penInPoints, scale, sketchShape, snap, subpaths, white } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
 import { isItalic } from "./text-styles.js";
 
@@ -40,7 +40,7 @@ function apart(path, segments) {
     end = b;
   }
   return runs.map((ops) => {
-    const piece = { ...path, segments: ops, matrix: [1, 0, 0, 1, 0, 0] };
+    const piece = { ...penInPoints(path), segments: ops, matrix: [1, 0, 0, 1, 0, 0] };
     const points = subpaths(piece).flat();
     piece.bbox = [0, 1].map((k) => Math.min(...points.map((p) => p[k]))).concat([0, 1].map((k) => Math.max(...points.map((p) => p[k]))));
     return piece;

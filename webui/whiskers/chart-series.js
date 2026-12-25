@@ -38,6 +38,15 @@ function paintColour(path) {
   return rgb && "#" + rgb.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("");
 }
 
+// A path with its pen (line width and dash pattern) in page points: a path
+// drawn under a scaling matrix gives them in its own units (a 1 pt line as
+// 33.4 under a matrix of 0.03; chart_series 13, drawn 33 pt wide before).
+export function penInPoints(path) {
+  const [a, b, c, d] = path.matrix ?? [1, 0, 0, 1], k = path.pen ? 1 : Math.sqrt(Math.abs(a * d - b * c)) || 1;
+  return Math.abs(k - 1) < 1e-3 || !path.lineWidth ? path
+    : { ...path, pen: true, lineWidth: round(path.lineWidth * k), ...(path.dash ? { dash: path.dash.map((v) => v * k) } : {}) };
+}
+
 // A path's cubic Béziers in page points: [p0, p1, p2, p3] each.
 export function bezierSegments(path) {
   const out = [], at = (values) => transformPoint(values, path.matrix);
@@ -327,6 +336,7 @@ function errorRange(values, at) {
 // excluded: paint seqnos owned elsewhere; images: page images; siblings: the
 // other blocks of the part on the page (a key printed as separate figures).
 export function chartSeries(chart, block, owned, text, paths, excluded, images = [], siblings = []) {
+  paths = paths.map(penInPoints);
   const value = chart.value, layout = value.layout, [x0, y0, x1, y1] = layout.plot;
   const axis = (name) => value.axes.find((a) => a.orientation === name);
   const line = value.kind === "number_line";
@@ -567,7 +577,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     // widths (a curve drawn from the axis's outer edge), starts or ends on it:
     // the piece beyond is cut off where the line crosses the axis. A point
     // within half its width of the axis touches it already and stays as drawn.
-    const [ma, mb, mc, md] = path.matrix ?? [1, 0, 0, 1], reach = 2 * (path.lineWidth ?? 0) * (Math.sqrt(Math.abs(ma * md - mb * mc)) || 1);
+    const reach = 2 * (path.lineWidth ?? 0);
     for (const points of parts)
       for (const end of [0, 1]) {
         if (end) points.reverse();
