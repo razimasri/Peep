@@ -131,7 +131,19 @@ export const components = Object.freeze({
   // one-piece brackets and integral pieces of the merged and MathMagic fonts,
   // MathType's MT Extra and Euclid fonts, and letters drawn without any text;
   // Wingdings' arrows by their private-use codes (unicode-defaults.js).
-  glyphs: { version: 35, dependencies: [] },
+  // glyphs 36: the older papers (2004–2018). glyph-outlines.js: 37 outlines of
+  // their pi fonts (′ ″ ℝ ↦ ∈ ∫ θ, tall bars and brackets, "!" printed for +,
+  // "0" for −) and of the relation signs in Word's unnamed subsets ("Y" for
+  // ⩽, "[" for ⩾, "I" for <). glyph-identity.js mathName: MathSymb's "mapsto"
+  // and MathExtn's TeX-named brackets, braces and roots ("braceleftbigg").
+  // mupdf-evidence.js: the widthless bar of ↦ and the arrow drawn on it are
+  // one ↦; a widthless stroke through "=" makes it ≠; a blank glyph mapped to
+  // a sign in such a subset is a space ("⩽=3"); a blank glyph without text
+  // under a tenth of an em (a typesetter's thin space) is no character.
+  // Also 36 (glyph-identity.js glyphNameText): Adobe's names of the pieces of
+  // a tall bracket ("parenlefttp", "braceleftmid") read as those pieces in any
+  // font; they carried private-use codes.
+  glyphs: { version: 36, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -272,7 +284,19 @@ export const components = Object.freeze({
   // page_text 40 (underlines.js): the foot of a tall bracket beside a fraction,
   // set on the denominator's baseline, does not make the fraction's bar an
   // underline of its numerator (½(3π/16) lost both bars).
-  page_text: { version: 40, dependencies: ["glyphs"] },
+  // page_text 41 (page-text.js stackedBrackets): pieces read by their glyph
+  // names, or printed by the in-house maths extension font, stack into one
+  // bracket as pieces read by outline do; the last extension piece may be
+  // printed over the bottom piece; a round bracket's extension piece with no
+  // other piece over or under it is an upright bar (|a – b|).
+  // Also 41 (radicals.js printedSigns): the older papers' root without an
+  // overbar, a tall sign before tall brackets of its own font around a
+  // fraction (√(2g/5a)), is the root of what the brackets hold; the brackets
+  // go with the sign. Around one row the brackets stay and the sign, a line
+  // of its own height, stands before them in their line (∫ √(4 + x²) dx is
+  // then one row). A page without drawn rules is read too (its fraction bars
+  // are one-pixel images).
+  page_text: { version: 41, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -874,6 +898,13 @@ export const components = Object.freeze({
   // is not beside them. A bullet, and a stop after a formula, left as blocks of
   // their own join their line. The rule of underscores that closes a question
   // is no text.
+  // written_layout 94 (written-display.js cases): of two "f(x) =" at one x on a
+  // page, a brace takes the one level with it; the marks printed after the
+  // last row ("[3]") are not part of that row.
+  // Also 94 (written-display.js): words over words on a bar with only the
+  // sentence's stop or comma beside it are a ratio of two named quantities,
+  // each part \text (intensity of transmitted beam over intensity of incident
+  // beam); alone on its row, with nothing beside it, such a pair stays prose.
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
@@ -1357,7 +1388,11 @@ export const components = Object.freeze({
   // nuclide's (½e); formulas already read stand under a drawn root; cube and
   // other indexed roots are read in a run; an axis label may have a sign and a
   // letter beside its fraction (−¼π).
-  written_notation: { version: 75, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 76 (written-math.js caseFractions): a case fraction that
+  // opens its row, its numerator alone over the denominator that starts the
+  // row's line and no ink left of it, is read on the row (⅓ × area of base ×
+  // perpendicular height; ¼π alone beside a graph's line).
+  written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

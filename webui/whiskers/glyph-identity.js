@@ -13,7 +13,8 @@ import { transformPoint, union } from "./geometry.js";
 // every glyph: the names, not the codes, say what is printed. "thetaslant" is
 // the italic θ ("Pislant" Π); a bracket name with a size suffix ("lparB",
 // "lbrkT", "parenleftBig") is the bracket; whole-glyph roots, integrals and
-// signs have fixed names. Subset glyph IDs can change; names cannot.
+// signs have fixed names ("mapsto" among them). Subset glyph IDs can change;
+// names cannot.
 const mathFonts = /^(?:New)?Math(?:Symb|Extn)$/;
 const greekNames = {
   alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", zeta: "ζ", eta: "η", theta: "θ",
@@ -22,7 +23,7 @@ const greekNames = {
 };
 const mathSigns = {
   sum: "∑", degrees: "°", equivalent: "≡", textint: "∫", displayint: "∫", realset: "ℝ",
-  root: "√", surd: "√", surdbb: "√", solidcircle: "•", zmath: "z",
+  root: "√", surd: "√", surdbb: "√", solidcircle: "•", zmath: "z", mapsto: "↦",
 };
 const mathBrackets = { lpar: "(", rpar: ")", lbrk: "[", rbrk: "]", lbra: "{", rbra: "}", vert: "|" };
 function mathName(font, name) {
@@ -34,7 +35,11 @@ function mathName(font, name) {
     return greek[0] === greek[0].toUpperCase() ? letter.toUpperCase() : letter;
   }
   const bracket = /^(lpar|rpar|lbrk|rbrk|lbra|rbra|vert)(?:b|B|bb|BB|BBB|T|TT)?$/.exec(name)?.[1] ??
-    { left: "lpar", right: "rpar" }[/^paren(left|right)(?:big|Big|bigg|Bigg)$/.exec(name)?.[1]];
+    { left: "lpar", right: "rpar" }[/^paren(left|right)(?:big|Big|bigg|Bigg)$/.exec(name)?.[1]] ??
+    { left: "lbrk", right: "rbrk" }[/^bracket(left|right)(?:big|Big|bigg|Bigg)$/.exec(name)?.[1]] ??
+    { left: "lbra", right: "rbra" }[/^brace(left|right)(?:big|Big|bigg|Bigg)$/.exec(name)?.[1]];
+  // (The older fonts name their enlarged signs as TeX does: "radicalBig".)
+  if (/^radical(?:big|Big|bigg|Bigg)$/.test(name)) return "√";
   return bracket ? mathBrackets[bracket] : null;
 }
 
@@ -493,9 +498,17 @@ export const shippedReading = (key) =>
 // Unicode for a glyph name: uniXXXX, uXXXX[XX] or an ITC Zapf Dingbats name.
 // Zapf names (a1...a191) are trusted only in fonts flagged symbolic, because
 // some producers name ordinary glyphs "a" plus their character code.
+const pieceNames = {
+  parenlefttp: "⎛", parenleftex: "⎜", parenleftbt: "⎝", parenrighttp: "⎞", parenrightex: "⎟", parenrightbt: "⎠",
+  bracketlefttp: "⎡", bracketleftex: "⎢", bracketleftbt: "⎣", bracketrighttp: "⎤", bracketrightex: "⎥", bracketrightbt: "⎦",
+  bracelefttp: "⎧", braceleftmid: "⎨", braceleftbt: "⎩", bracerighttp: "⎫", bracerightmid: "⎬", bracerightbt: "⎭", braceex: "⎪",
+};
 export function glyphNameText(name, symbolic) {
   if (!name) return null;
   const base = name.split(".")[0];
+  // Adobe's names of the pieces of a tall bracket (Symbol's, kept by the
+  // older maths fonts and by Word's subsets, whose codes are private use).
+  if (Object.hasOwn(pieceNames, base)) return pieceNames[base];
   let match = /^uni([0-9A-F]{4})$/.exec(base) ?? /^u([0-9A-F]{4,6})$/.exec(base);
   const code = match
     ? Number.parseInt(match[1], 16)
@@ -580,7 +593,7 @@ export function fontProgram({ kind, bytes, symbolic }) {
         try {
           outline = kind === "truetype" ? trueTypeOutline(bytes, tables, gid) : charstrings?.(gid) ?? null;
         } catch {}
-        if (!outline || outline.empty) return { text: null };
+        if (!outline || outline.empty) return { text: null, ...(outline?.empty ? { empty: true } : {}) };
         const fingerprint = await outlineFingerprint(outline), key = assignmentKey({ fingerprint });
         return assigned(key, { fingerprint }) ??
           (outlines[fingerprint] ? { text: outlines[fingerprint], rule: "glyph-outline", fingerprint, key } : { text: null, fingerprint, key });

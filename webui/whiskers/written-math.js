@@ -972,6 +972,14 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
         });
       }
       const loneText = (over.part.text_overrides.get(over.block) ?? "").trim();
+      // A fraction that opens its row (⅓ × area of base × perpendicular
+      // height): no ink stands left of it there, so its numerator, alone
+      // over the denominator that starts the row's line, is no exponent.
+      const opens = !bases.length && alone(over) && over.part === under.part && starts(under) && loneText === over.digits &&
+        !parts.flatMap(textLines).some((line) => inkOf(raw[line]).some((glyph) => glyph.bbox[2] <= x0 + 0.5 &&
+          glyph.origin[1] > across - 0.5 * rowMain && glyph.origin[1] < across + 1.2 * rowMain));
+      if (opens) [left, right] = [over, under];
+      else {
       if (bases.length !== 1 || Array.from(loneText).length !== over.digits.length + over.first) continue;
       const [{ block, id, inside }] = bases;
       if (inside) {
@@ -982,6 +990,7 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
       const ink = [...inkOf(raw[id]), ...over.ink];
       left = { ...over, block, id, ink, first: ink.length - over.glyphs.length, last: ink.length - 1 };
       right = under;
+      }
     } else if (ends(over) && starts(under)) [left, right] = [over, under];
     else if (ends(under) && starts(over)) [left, right] = [under, over];
     else continue;

@@ -1712,9 +1712,12 @@ function cases(pieces, bars, taken) {
     // The relation it is set after, on whose baseline the cases stand.
     // (It may be set in the brace's own line: "= {".)
     const marked = new Set(brace.marks), local = pieces.flatMap((p) => brace.holders.includes(p) ? splitMarks(p, (g) => marked.has(g) ? 1 : 0) : [p]);
+    // (Of two on the page, the one level with the brace: a second "f(x) ="
+    // set at the same x further up is another function's.)
+    const off = (p) => Math.max(0, brace.bbox[1] - p.base.origin[1], p.base.origin[1] - brace.bbox[3]) > p.base.size ? 1 : 0;
     const host = local.filter((p) => !p.latex && p.glyphs && !p.glyphs.some((g) => marked.has(g)) && /[=⩽⩾≤≥<>≠≈≡]\s*$/.test(p.text) &&
       brace.bbox[0] - p.box[2] > -0.2 * p.base.size && brace.bbox[0] - p.box[2] < 1.5 * p.base.size)
-      .sort((a, b) => b.box[2] - a.box[2])[0];
+      .sort((a, b) => off(a) - off(b) || b.box[2] - a.box[2])[0];
     if (!host) continue;
     const em = host.base.size, y = host.base.origin[1], left = brace.bbox[2] - 0.2 * em;
     if (pieces.some((p) => !p.latex && ink(p).some((g) => g.c === "}" && g.bbox[0] > left && Math.abs(g.origin[1] - brace.origin[1]) < 0.3 * em))) continue;
@@ -1774,7 +1777,8 @@ function cases(pieces, bars, taken) {
     // Each row: its expression, a gap of 1.5 em or more, its condition; what
     // follows a second such gap (a mark) is not the row's.
     const split = rows.map((r) => {
-      const items = r.items.sort(byX), cuts = [];
+      // (The marks printed at the end of the last row, "[3]", are no part of it.)
+      const items = r.items.filter((p) => p.latex || !/^\[\d+\]$/.test((p.text ?? "").trim())).sort(byX), cuts = [];
       for (let i = 1; i < items.length; i++) if (items[i].box[0] - boxOf(items.slice(0, i))[2] >= 1.5 * em) cuts.push(i);
       return cuts.length ? { expr: items.slice(0, cuts[0]), cond: items.slice(cuts[0], cuts[1] ?? items.length), rest: items.slice(cuts[1] ?? items.length) } : null;
     });
@@ -2362,6 +2366,23 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     if (alone && (ink.length < (marked ? 3 : worked ? 4 : 5) || !term || term.members.length < 2 || /[A-Za-z]{4}/.test(term.latex.replace(/\\[A-Za-z]+/g, "")) ||
         (!worked && !marked && [0, 1].some((side) => partInk(side).length < 2))))
       continue;
+    // Words over words with only the sentence's stop or comma beside the
+    // bar ("Calculate the ratio" then intensity of transmitted beam over
+    // intensity of incident beam, then "."): a ratio of two quantities named
+    // in words, each part two or more upright words and nothing else.
+    const wordy = term && host && /^[.,;]$/.test(compact(host.text)) ? [0, 1].map((side) => {
+      const members = term.members.filter((m) => (m.base.origin[1] < y) === !side);
+      if (!members.length || members.some((m) => m.latex || !m.glyphs)) return null;
+      const glyphs = inOrder(members);
+      if (glyphs.some((g) => g.c.trim() && (!/^\p{L}$/u.test(g.c) || isItalic(g)))) return null;
+      const words = glyphPiece(0, glyphs, base).text.trim().replace(/\s+/g, " ");
+      return /^\p{L}+(?: \p{L}+)+$/u.test(words) ? words : null;
+    }) : [];
+    if (wordy.length && wordy.every(Boolean)) {
+      term.text = wordy.join("/");
+      term.latex = "\\frac{\\text{" + wordy[0] + "}}{\\text{" + wordy[1] + "}}";
+    }
+    const ratio = wordy.length > 0 && wordy.every(Boolean);
     // A part that is one letter is a symbol, upright in some papers (1/I).
     const letter = term && [0, 1].some((side) => {
       const part = partInk(side);
@@ -2410,7 +2431,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
         centre(g.bbox)[0] > from && centre(g.bbox)[0] < to).map((g) => g.c).join("");
       return /^[)\]]?,[(\[]?$/.test(between);
     });
-    if (term && (letter || signed || factor || worked || enclosed || paired || ink.some((g) => /[\u0391-\u03a9\u03b1-\u03c9√∛∜]/u.test(g.c) || g.size < base.size * 0.85 ||
+    if (term && (ratio || letter || signed || factor || worked || enclosed || paired || ink.some((g) => /[\u0391-\u03a9\u03b1-\u03c9√∛∜]/u.test(g.c) || g.size < base.size * 0.85 ||
         (/[A-Za-z]/.test(g.c) && isItalic(g))))) {
       if (split.length !== pieces.length || split.some((p, i) => p !== pieces[i])) pieces.splice(0, pieces.length, ...split);
       // A line running on past the bar is the row before and after it.

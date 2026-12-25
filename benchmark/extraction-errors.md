@@ -11367,3 +11367,148 @@ crops rendered (9709 s11 Paper 71 Q1, 9701 w18 Paper 33 Q2(c)), the rest not.
   displayed formula. A full stop or comma alone in a block: 4, 3 and 42 before;
   4, 3 and 38 now.
 - **Not run:** dev 400; mark schemes; no browser.
+### Older papers: relation signs read as letters, pi-font signs unread (glyphs 36)
+
+- **Status:** fixed, awaiting review (branch `night-r11m`); every new outline
+  awaits the owner's confirmation.
+- **Component:** glyphs (glyph-outlines.js, glyph-identity.js, mupdf-evidence.js).
+- **Examples:** 0580 w10 Paper 43 Q10(b), PDF p16 ("50 < m Y 80" in a table) and
+  Q7, PDF p10 ("–4 Y x Y=3"); 0606 s10 Paper 22 Q2, PDF p3 (C′ stored U+FFFD);
+  0606 w04 Paper 1 throughout ("sin² x # 3 cos² x ! 4 sin x", "3 0 41x");
+  9709 s10 Paper 11 Q9, PDF p4 ("f : x �→ 2x² − 12x + 7"); 9231 w12 Paper 21
+  Q7, PDF p3 (a brace stored U+FFFD, the function by cases left in six lines).
+- **Cause:** nobody had looked at papers before 2019. Their signs sit in fonts
+  the outline table did not know: Word's unnamed subsets, where ⩽, ⩾ and < are
+  filed under "Y", "[" and "I" and so read as those letters; the typesetter's pi
+  fonts (MathematicalPi-One to -Six, MathPiLogic, MathPiOpen, MathBest), without
+  Unicode or with ASCII codes ("!" for +, "0" for −, "#" for =); and the names of
+  the older in-house maths fonts ("mapsto", "braceleftbigg", "radicalBig").
+- **Rule:** 37 outlines, each rendered once at the place its entry names; the
+  glyph names; ↦ printed as a widthless bar under an arrow is one ↦, "=" with
+  a widthless stroke through it is ≠; a blank glyph filed under a sign in such
+  a subset is a space, a blank glyph without text under a tenth of an em is
+  nothing.
+- **Now:** "50 < m ⩽ 80"; `$-4\leqslant x\leqslant 3$`; "A ∪ (B ∩ C′)";
+  `$\sin ^{2}x=3\cos ^{2}x+4\sin x$`; "f : x ↦2x² −12x + 7";
+  `$f(x)=\begin{cases}\frac{2}{15}x & 1\le x\le 4, \\ 0 & \text{otherwise}.\end{cases}$`.
+  Of 90 older papers 26 changed with this entry alone, each line a correction;
+  the functions by cases are whole for the first time, because their brace is
+  read. The totals of the round are in "Runs of the older-papers round" below.
+- **Open:** the lunate ϵ of MathematicalPi-One is stored as printed (ϵ), also
+  where the paper means ∈ ("x ϵ ℝ", 0606 w08 Paper 1); Helvetica-Fraction's
+  numerator and denominator digits (the ½ of the 9702 formula pages) and the
+  pi-font signs of 0606 w09 Paper 2, whose font program gives no outline, are
+  still unread; 0580 w13 Paper 43 keeps "Y" for ⩽ for the same reason.
+
+### Older papers: tall brackets and braces printed in pieces left as private-use characters (glyphs 36, page_text 41, written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11m`).
+- **Component:** glyphs (glyph-identity.js glyphNameText), page_text
+  (page-text.js stackedBrackets), written_layout (written-display.js cases).
+- **Examples:** 9231 s05 Paper 2 Q10, PDF p4 (f(x) and F(x) by cases, one piece
+  per line, the brace as U+F8F1 to U+F8F4); 9231 w07 Paper 1 Q10, PDF p4 (column
+  vectors b₁ to b₄, their entries one per line beside "⎛⎜⎜⎝"); 9231 s04 Paper 1
+  Q10, PDF p4 (a 4 by 4 matrix); 0580 s06 Paper 2 Q23, PDF p11 (|a – b| without
+  its bars).
+- **Cause:** the older in-house extension font (MathExtn) and Word's subsets
+  print a tall bracket as Adobe's pieces, whose codes are private use; only
+  SymbolMT's were mapped. Pieces that were read stayed pieces unless an outline
+  had named them. In cases(), the brace took the rightmost "f(x) =" on the page
+  whatever its height, and the "[3]" after the last row refused the rows.
+- **Rule:** the pieces are read by their glyph names; pieces so read, or
+  printed by the extension font, stack as outline-read pieces do; a lone
+  extension piece of a round bracket is "|"; the brace takes the relation level
+  with it; a marks bracket is not part of a row.
+- **Now:** `$f(x)=\begin{cases}1+x & -1\le x\le 0, \\ 1-x & 0<x\le 1, \\ 0 & \text{otherwise}.\end{cases}$`
+  and `$F(x)=\begin{cases}0 & x<-1, \\ \frac{1}{2}(1+x)^{2} & -1\le x\le 0, \\ 1-\frac{1}{2}(1-x)^{2} & 0<x\le 1, \\ 1 & x>1.\end{cases}$`
+  (rendered and compared); `$\mathbf{b}_{1}=\begin{pmatrix}1 \\ 0 \\ 0 \\ 0\end{pmatrix}$`;
+  "Write down the value of |a – b|."
+- **Open:** the function by cases of 9231 s05 Paper 2 Q8 (an exponent that is
+  a fraction, e^(−x/θ)) stays in pieces; brackets around a column of letters
+  (T : (x y z t) ↦ A(x y z t), 9231 s04 Paper 1) and B = (2 7) as a column in
+  0580 w10 Paper 43 Q4 are a "(" and a ")" beside loose entries; in the
+  multiple-choice paper 9702 s17 Paper 12 Q16 the brackets of m(g − v²/2h),
+  lost before, are read but the row is in three pieces. Not from this change
+  and still wrong: the row vector C = (1 2) of 0580 w10 Paper 43 Q4 reads
+  `$C=(12)$`.
+
+### Older papers: a root before tall brackets lost its radicand; a case fraction that opens a row left as two lines (page_text 41, written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11m`).
+- **Component:** page_text (radicals.js printedSigns), written_notation
+  (written-math.js caseFractions).
+- **Examples:** 9231 w18 Paper 21 Q3, PDF p5 and Paper 23 (√(2g/5a) stored "√("
+  / ")" / `\frac{2g}{5a}.`); 9231 s11 Paper 23 Q10, PDF p5 ("is `2\pi(\frac{d}{g})`"
+  with the √ on a line of its own, so the stored formula was wrong); 9231 w12
+  Paper 21 Q3; 9709 s18 Paper 31 Q5; 9231 w11 Paper 12 Q2, PDF p2 ("1" / "₃ ×
+  area of base × perpendicular height."); 9231 s14 Paper 11, 9709 w09 Paper 31,
+  9709 w16 Paper 22 (¼π, ⅓π, ⅙π, ½π).
+- **Cause:** the papers of 2004–2018 print √ without an overbar, as a tall sign
+  before tall brackets; the sign was looked for only with a drawn rule at its
+  top, and not at all on a page without drawn paths (the fraction bars there
+  are one-pixel images). A numerator alone over a denominator that starts a
+  line was taken for an exponent, which needs a letter before it.
+- **Rule:** a tall √ alone (or with its "(") before brackets of its own font,
+  set at the sign's height or up to 1.5 em lower, with a fraction between them,
+  is the root of that fraction; sign and brackets leave the text. A case
+  fraction with no ink left of it on its row is read on the row.
+- **Now:** `$\sqrt{\frac{2g}{5a}}.$`; "is `$2\pi\sqrt{\frac{d}{g}}$`.";
+  `$\pi\sqrt{\frac{a}{2g}}$`; `$I=\int_{\frac{1}{4}}^{\frac{3}{4}}\sqrt{\frac{x}{1-x}}\,dx$`;
+  `$\frac{1}{3}$ × area of base × perpendicular height.`
+  Around one row the brackets stay under the sign, which joins their line:
+  `$\int_{0}^{12}\sqrt{(4+x^{2})}\,dx$,` (9709 s14 Paper 22 Q3(b), PDF p2, which
+  was four lines: "12", "∫", "√(4 + x²)dx,", "0"); `$\frac{dx}{dt}=t\sqrt{(t^{2}+4)}$`
+  (9231 s10 Paper 11); `$W\sqrt{(65)}$` (9231 w16 Paper 21).
+- **Open:** in 9231 s11 Paper 23 Q10 the second root, after "(√3 + ⅔π)", is
+  read (√, then d/g) but as lines of their own before their sentence, not
+  joined to it. What the brackets hold ends at the first gap of more than 1.5
+  em between rows: a taller radicand (a fraction over a fraction) is not
+  tried. Only 9231 w18 Paper 21, 9231 w11 Paper 12 and 9709 s14 Paper 22 were
+  compared with the print.
+
+### A ratio of two quantities named in words left as three lines (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11m`).
+- **Component:** written_layout (written-display.js, fractions in a sentence
+  without a relation).
+- **Examples:** 9702 w13 Paper 42 Q10(c)(i), PDF p19 ("intensity of transmitted
+  beam" / "." / "intensity of incident beam") and PDF p15 (de Broglie wavelength
+  of the proton over that of the electron); 9702 s14 Paper 22 Q5(b)(i), (ii),
+  PDF p11 (stress in P over stress in Q, strain in P over strain in Q); 9702
+  s14 Paper 41, PDF p27; 9702 w15 Paper 22, PDF p16.
+- **Cause:** a fraction in a sentence needs maths evidence in its parts (an
+  italic or Greek letter, a script, a sign), and words have none; written_layout
+  52 had left words over words as prose.
+- **Rule:** a bar whose row holds only a full stop, comma or semicolon beside
+  it, with two or more upright words and nothing else in each part, is a
+  fraction of two `\text` parts. Without that punctuation the pair stays prose,
+  as before.
+- **Now:** `$\frac{\text{intensity of transmitted beam}}{\text{intensity of incident beam}}.$`;
+  `$\frac{\text{stress in P}}{\text{stress in Q}}$,`;
+  `$\frac{\text{strain in P}}{\text{strain in Q}}.$`
+- **Open:** not rendered: the outputs were compared with the three text lines
+  they replace. A part with an italic letter or a digit (a ratio of "mass of
+  1 mol") is not taken.
+
+### Runs of the older-papers round (night-r11m)
+
+- **Sets:** 90 older papers (2004–2018): 37 changed, every changed line read as
+  a correction; two (0580 w07 Paper 1, 0580 w08 Paper 01) fail before and
+  after. The 77: five changed, all corrections; the 627 kept lines are kept.
+  The held-out 48: five changed; three French IB papers fail before and after.
+- **A fault found and removed:** in 0580 s10 Paper 41 (held out) the top piece
+  of a matrix bracket lies in the run of the first entry, so only some of the
+  named pieces were joined and the matrices fell apart. A page with such a
+  mixed run now keeps all its named pieces as pieces, which the matrix reader
+  takes as before; the matrices are whole again. The empty answer bracket of
+  that page is still eight loose pieces, now the Unicode pieces instead of
+  private-use codes.
+- **Not ideal:** 9231 s11 Paper 23 Q10: the second root is three loose lines
+  ahead of its sentence. 9702 s17 Paper 12 Q16: the brackets are read but the
+  row is in three pieces. The lone Ω is now U+03A9 instead of U+2126
+  (0625 s21 Paper 32, 0654 s20 Paper 41).
+- **Open:** the typed bar of en-dashes (0606 s10 Paper 22 Q1, 0606 w07
+  Paper 1): "V = 4–3 πr³" still reads `$V=4-3\pi r^{3}$`, wrong and silent.
+  Blank thin-space glyphs still give U+FFFD in eight of the 90 papers.
+- **Not run:** the 400 development papers; mark schemes; a browser. Most
+  changed lines were compared with the old text, not rendered.
