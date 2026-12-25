@@ -552,6 +552,7 @@ export function stackedBrackets(lines, raw) {
     piece = (char) => (["glyph-outline", "glyph-name"].includes(char.decoded_by) || /^(?:New)?MathExtn$/.test(char.font ?? "")) &&
       /^[\u239b-\u23ae\u2320\u2321]$/u.test(shown(char)),
     holder = new Map();
+  let mixed = false;
   for (const line of lines) {
     const chars = raw.get(line) ?? [];
     let at = 0;
@@ -563,8 +564,14 @@ export function stackedBrackets(lines, raw) {
     for (const run of runs) {
       const ink = run.own.filter((char) => char.c.trim());
       if (ink.length && ink.every(piece)) for (const char of ink) holder.set(char, { line, run, runs });
+      else if (ink.some((char) => piece(char) && char.decoded_by !== "glyph-outline")) mixed = true;
     }
   }
+  // A page where such a piece shares its run with other ink (Word sets the
+  // top of a bracket in the run of the matrix's first entry) keeps all its
+  // named pieces as pieces: half its brackets joined would be worse, and the
+  // matrix reader takes the pieces as they are.
+  if (mixed) for (const char of [...holder.keys()]) if (char.decoded_by !== "glyph-outline") holder.delete(char);
   if (!holder.size) return lines;
   let stacks = [];
   const taken = new Set();

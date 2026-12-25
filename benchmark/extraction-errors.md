@@ -11300,8 +11300,9 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
 - **Now:** "50 < m ⩽ 80"; `$-4\leqslant x\leqslant 3$`; "A ∪ (B ∩ C′)";
   `$\sin ^{2}x=3\cos ^{2}x+4\sin x$`; "f : x ↦2x² −12x + 7";
   `$f(x)=\begin{cases}\frac{2}{15}x & 1\le x\le 4, \\ 0 & \text{otherwise}.\end{cases}$`.
-  Of 90 older papers 26 changed, each line a correction; six functions by cases
-  in five papers are whole for the first time, because their brace is read.
+  Of 90 older papers 26 changed with this entry alone, each line a correction;
+  the functions by cases are whole for the first time, because their brace is
+  read. The totals of the round are in "Runs of the older-papers round" below.
 - **Open:** the lunate ϵ of MathematicalPi-One is stored as printed (ϵ), also
   where the paper means ∈ ("x ϵ ℝ", 0606 w08 Paper 1); Helvetica-Fraction's
   numerator and denominator digits (the ½ of the 9702 formula pages) and the
@@ -11397,3 +11398,26 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
 - **Open:** not rendered: the outputs were compared with the three text lines
   they replace. A part with an italic letter or a digit (a ratio of "mass of
   1 mol") is not taken.
+
+### Runs of the older-papers round (night-r11m)
+
+- **Sets:** 90 older papers (2004–2018): 37 changed, every changed line read as
+  a correction; two (0580 w07 Paper 1, 0580 w08 Paper 01) fail before and
+  after. The 77: five changed, all corrections; the 627 kept lines are kept.
+  The held-out 48: five changed; three French IB papers fail before and after.
+- **A fault found and removed:** in 0580 s10 Paper 41 (held out) the top piece
+  of a matrix bracket lies in the run of the first entry, so only some of the
+  named pieces were joined and the matrices fell apart. A page with such a
+  mixed run now keeps all its named pieces as pieces, which the matrix reader
+  takes as before; the matrices are whole again. The empty answer bracket of
+  that page is still eight loose pieces, now the Unicode pieces instead of
+  private-use codes.
+- **Not ideal:** 9231 s11 Paper 23 Q10: the second root is three loose lines
+  ahead of its sentence. 9702 s17 Paper 12 Q16: the brackets are read but the
+  row is in three pieces. The lone Ω is now U+03A9 instead of U+2126
+  (0625 s21 Paper 32, 0654 s20 Paper 41).
+- **Open:** the typed bar of en-dashes (0606 s10 Paper 22 Q1, 0606 w07
+  Paper 1): "V = 4–3 πr³" still reads `$V=4-3\pi r^{3}$`, wrong and silent.
+  Blank thin-space glyphs still give U+FFFD in eight of the 90 papers.
+- **Not run:** the 400 development papers; mark schemes; a browser. Most
+  changed lines were compared with the old text, not rendered.
