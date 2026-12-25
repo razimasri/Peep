@@ -10,6 +10,7 @@ import { barOutline } from "./chart-axes.js";
 // Fewer markers of one style than this are not a series (a marked point "P").
 const MIN_MARKERS = 3;
 // A label that may name a point: a letter, then up to two letters, digits or primes ("X", "P1", "A′").
+const KEY_TITLE = /^key\s*:?$/i;
 const POINT_LABEL = /^\p{L}[\p{L}\p{N}′']{0,2}$/u;
 // More open lines than this inside one plot is hatching or construction.
 const MAX_LINES = 6;
@@ -189,6 +190,28 @@ function upTriangle(path, parts) {
   return base.length === 2 && apex.length === 1 && Math.abs(apex[0][0] - (bx0 + bx1) / 2) <= 0.5;
 }
 
+// A diamond marker: one closed straight-sided subpath of four corners, one at
+// the middle of each side of its box (within 0.3 pt), about as wide as high.
+function diamond(path, parts) {
+  if (parts.length !== 1 || path.segments.some(([op]) => !["M", "L", "Z"].includes(op))) return false;
+  const points = [...parts[0]], [bx0, by0, bx1, by1] = path.bbox, w = bx1 - bx0, h = by1 - by0, mid = [(bx0 + bx1) / 2, (by0 + by1) / 2];
+  while (points.length > 1 && distance(points[0], points.at(-1)) <= 0.3) points.pop();
+  return points.length === 4 && points.length < parts[0].length && Math.abs(w - h) <= 0.15 * Math.max(w, h) &&
+    [[mid[0], by0], [bx1, mid[1]], [mid[0], by1], [bx0, mid[1]]].every((side) => points.some((p) => distance(p, side) <= 0.3));
+}
+
+// A triangle's outline drawn as a fill with a triangular hole: the box of the
+// line along its middle and its thickness, or null.
+function ringTriangle(path, parts) {
+  if (path.paint === "stroke" || parts.length !== 2) return null;
+  const boxes = parts.map((points) => [0, 1].flatMap((end) => [0, 1].map((k) => Math[end ? "max" : "min"](...points.map((p) => p[k])))));
+  const [outer, inner] = boxes[0][2] - boxes[0][0] > boxes[1][2] - boxes[1][0] ? boxes : [...boxes].reverse();
+  if (!parts.every((points, i) => upTriangle({ bbox: boxes[i], segments: path.segments }, [points])) ||
+    !(outer[0] < inner[0] && outer[1] < inner[1] && inner[2] < outer[2] && inner[3] < outer[3]) ||
+    Math.abs(outer[0] + outer[2] - inner[0] - inner[2]) > 0.5) return null;
+  return { box: outer.map((v, i) => (v + inner[i]) / 2), width: round(outer[3] - inner[3]) };
+}
+
 // Data value at a page position along one axis, from its printed ticks.
 export function scale(axis, positions) {
   const ticks = (axis.ticks ?? []).map((tick, i) => [positions?.[i], tick.value])
@@ -257,7 +280,8 @@ function errorBars(markers, candidates) {
     if (path.paint !== "stroke" || path.dash?.length || !parts.length || !parts.every((points) => points.length === 2)) continue;
     for (const [a, b] of parts) {
       const upright = Math.abs(a[0] - b[0]) <= 0.3, level = Math.abs(a[1] - b[1]) <= 0.3, length = distance(a, b);
-      if (length >= 1 && (upright || level)) segments.push({ path, upright, length, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2,
+      if (length < 0.1) segments.push({ path, point: true, x: a[0], y: a[1] });
+      else if (length >= 1 && (upright || level)) segments.push({ path, upright, length, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2,
         lo: upright ? Math.min(a[1], b[1]) : Math.min(a[0], b[0]), hi: upright ? Math.max(a[1], b[1]) : Math.max(a[0], b[0]) });
       else segments.push({ path, other: true });
     }
@@ -266,7 +290,7 @@ function errorBars(markers, candidates) {
     Math.abs(s.lo - t.lo) <= 0.1 && Math.abs(s.hi - t.hi) <= 0.1 && s.path.lineWidth === t.path.lineWidth;
   // Strokes printed twice over are one stroke.
   const groups = [];
-  for (const s of segments.filter((s) => !s.other)) {
+  for (const s of segments.filter((s) => !s.other && !s.point)) {
     const group = groups.find((g) => same(g[0], s));
     if (group) group.push(s);
     else groups.push([s]);
@@ -284,11 +308,20 @@ function errorBars(markers, candidates) {
     const tolerance = Math.max(0.5, bar[0].path.lineWidth);
     const caps = [lo, hi].map((end) => groups.filter((g) => g[0].upright !== up && g[0].length <= 12 &&
       Math.abs(across([g[0].x, g[0].y]) - at) <= 0.5 && Math.abs(along([g[0].x, g[0].y]) - end) <= tolerance));
-    const half = inner(on[0]), capped = caps.filter((found, i) => i !== half);
+    // With a cap on both ends the bar is whole, however short (chart_series 14).
+    const half = caps.every((found) => found.length === 1) ? -1 : inner(on[0]), capped = caps.filter((found, i) => i !== half);
     if (capped.some((found) => found.length !== 1) || (half >= 0 && caps[half].length) ||
       Math.abs(capped[0][0][0].length - capped.at(-1)[0][0].length) > 0.5) continue;
     bars.push({ marker: on[0], groups: [bar, ...capped.map((found) => found[0])], ends: capped.map((found) => along([found[0][0].x, found[0][0].y])),
       cap: Math.max(...capped.map((found) => found[0][0].length)), width: bar[0].path.lineWidth });
+  }
+  // A bar of no length (chart_series 14): both caps printed over each other
+  // on a point stroke, inside one marker. Its range is that one value.
+  for (const dot of segments.filter((s) => s.point)) {
+    const caps = groups.filter((g) => g.length === 2 && !g[0].upright && g[0].length <= 12 && distance([g[0].x, g[0].y], [dot.x, dot.y]) <= 0.5);
+    const on = markers.filter((m) => !m.flat && Math.abs(m.centre[0] - dot.x) <= 0.5 && Math.abs(m.centre[1] - dot.y) <= m.size / 2);
+    if (caps.length === 1 && on.length === 1)
+      bars.push({ marker: on[0], groups: [[dot], caps[0]], ends: [dot.y, dot.y], cap: caps[0][0].length, width: dot.path.lineWidth });
   }
   // One bar per marker, one owner per stroke, and no path left half read.
   for (let changed = true; changed;) {
@@ -331,6 +364,107 @@ function errorRange(values, at) {
   return values[0] >= at ? [null, values[0]] : [values[0], null];
 }
 
+// Point markers among some paths: closed round shapes, squares, diamonds and
+// triangles, and pairs of short crossing strokes, each centred where keep
+// says. broken: paths with a stroke in no marker.
+function findMarkers(paths, keep) {
+  const markers = [], strokes = [];
+  for (const path of paths) {
+    const [bx0, by0, bx1, by1] = path.bbox, w = bx1 - bx0, h = by1 - by0, size = Math.max(w, h);
+    if (size < MARKER.min || size > MARKER.max || path.dash?.length) continue;
+    const parts = subpaths(path), centre = [(bx0 + bx1) / 2, (by0 + by1) / 2];
+    if (!keep(centre)) continue;
+    if (roundPath(path, parts)) {
+      // A dot filled and outlined in one paint is drawn as two paths over each other: one dot.
+      const twin = markers.find((m) => ["circle", "dot"].includes(m.style) && m.paths.length === 1 &&
+        (m.style === "circle") === (path.paint !== "stroke") && paintColour(m.paths[0]) === paintColour(path) &&
+        m.paths[0].bbox.every((v, i) => Math.abs(v - path.bbox[i]) <= 0.1));
+      // The same round mark printed again over itself is one marker (chart_series 14).
+      const again = !twin && markers.find((m) => ["circle", "dot"].includes(m.style) && m.paths.some((other) =>
+        (other.paint === "stroke") === (path.paint === "stroke") && paintColour(other) === paintColour(path) &&
+        other.bbox.every((v, i) => Math.abs(v - path.bbox[i]) <= 0.1)));
+      if (again) again.paths.push(path);
+      else if (twin) {
+        twin.style = "dot";
+        twin.paths.push(path);
+        if (path.paint === "stroke") twin.width = path.lineWidth;
+      } else markers.push({ style: path.paint === "stroke" ? "circle" : "dot", centre, size, paths: [path], width: path.lineWidth });
+      continue;
+    }
+    // A triangle's outline drawn as a fill with a hole (chart_series 14): an
+    // open triangle along the middle of that outline, as wide as it is thick.
+    const ring = ringTriangle(path, parts);
+    if (ring) {
+      markers.push({ style: "triangle", fill: null, centre: [(ring.box[0] + ring.box[2]) / 2, (ring.box[1] + ring.box[3]) / 2],
+        size: Math.max(ring.box[2] - ring.box[0], ring.box[3] - ring.box[1]), box: ring.box, paths: [path], width: ring.width });
+      continue;
+    }
+    // Squares (chart_series 7): a closed four-corner outline, as wide as it
+    // is high; a fill and an outline over each other (of any paints) are one
+    // square, keeping the fill's paint. Squares of different fills are
+    // different series.
+    // Triangles (chart_series 7) likewise: a closed outline of three corners,
+    // apex up over a level base, apex over the middle. The same shape printed
+    // again over itself (centre within 0.5 pt, same paint kind) is one marker.
+    // Diamonds (chart_series 14): four corners, one at the middle of each side.
+    const shape = barOutline(path) ? (Math.abs(w - h) <= 0.15 * size ? "square" : null) : upTriangle(path, parts) ? "triangle"
+      : diamond(path, parts) ? "diamond" : null;
+    if (shape) {
+      const fill = path.paint === "stroke" ? null : paintColour(path);
+      const twin = markers.find((m) => m.style === shape && m.paths.length === 1 &&
+        (m.paths[0].paint === "stroke") !== (path.paint === "stroke") && m.paths[0].bbox.every((v, i) => Math.abs(v - path.bbox[i]) <= 0.3));
+      const again = !twin && markers.find((m) => m.style === shape && distance(m.centre, centre) <= 0.5 &&
+        m.paths.some((other) => (other.paint === "stroke") === (path.paint === "stroke") && paintColour(other) === paintColour(path)));
+      if (again) again.paths.push(path);
+      else if (twin) {
+        twin.paths.push(path);
+        if (fill) twin.fill = fill;
+        else twin.width = path.lineWidth;
+      } else markers.push({ style: shape, fill, centre, size, box: path.bbox, paths: [path], width: path.paint === "stroke" ? path.lineWidth : 0 });
+      continue;
+    }
+    // Strokes printed again over each other (at any weight) are one stroke (chart_series 14).
+    if (path.paint === "stroke" && parts.every((points) => points.length === 2))
+      for (const [a, b] of parts) {
+        const over = strokes.find((s) => [[s.a, s.b], [s.b, s.a]].some(([p, q]) => distance(p, a) <= 0.1 && distance(q, b) <= 0.1));
+        if (over) over.paths.push(path);
+        else strokes.push({ a, b, paths: [path], mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], length: distance(a, b) });
+      }
+  }
+  // A fill and an outline of different paints over each other (same box
+  // within 0.3 pt) are one dot keeping the fill's paint (chart_series 9), as
+  // squares do. Only one-to-one pairs merge; ambiguous ones stay as printed.
+  const lone = (style) => markers.filter((m) => m.style === style && m.paths.length === 1);
+  const coincide = (a, b) => paintColour(a.paths[0]) !== paintColour(b.paths[0]) &&
+    a.paths[0].bbox.every((v, i) => Math.abs(v - b.paths[0].bbox[i]) <= 0.3);
+  const outlines = lone("circle");
+  for (const dot of lone("dot")) {
+    const found = outlines.filter((o) => coincide(dot, o));
+    if (found.length !== 1 || lone("dot").filter((d) => coincide(d, found[0])).length !== 1) continue;
+    dot.fill = paintColour(dot.paths[0]);
+    dot.paths.push(found[0].paths[0]);
+    dot.width = found[0].width;
+    markers.splice(markers.indexOf(found[0]), 1);
+  }
+  const paired = new Set();
+  for (const s of strokes) {
+    if (paired.has(s) || s.length < MARKER.min) continue;
+    const t = strokes.find((o) => o !== s && !paired.has(o) && distance(o.mid, s.mid) <= 0.6 &&
+      o.length / s.length >= 0.7 && o.length / s.length <= 1.4 &&
+      Math.abs((s.b[0] - s.a[0]) * (o.b[0] - o.a[0]) + (s.b[1] - s.a[1]) * (o.b[1] - o.a[1])) <= 0.2 * s.length * o.length);
+    if (!t) continue;
+    const axial = (u) => Math.min(Math.abs(u.b[0] - u.a[0]), Math.abs(u.b[1] - u.a[1])) <= 0.1 * u.length;
+    const diagonal = (u) => Math.abs(Math.abs(u.b[0] - u.a[0]) - Math.abs(u.b[1] - u.a[1])) <= 0.35 * u.length;
+    const style = axial(s) && axial(t) ? "plus" : diagonal(s) && diagonal(t) ? "cross" : null;
+    if (!style) continue;
+    paired.add(s).add(t);
+    markers.push({ style, centre: [(s.mid[0] + t.mid[0]) / 2, (s.mid[1] + t.mid[1]) / 2],
+      size: Math.max(s.length, t.length) / (style === "cross" ? Math.SQRT2 : 1),
+      paths: [...new Set([...s.paths, ...t.paths])], width: Math.max(...s.paths.map((path) => path.lineWidth)) });
+  }
+  return { markers, broken: new Set(strokes.filter((s) => !paired.has(s)).flatMap((s) => s.paths)) };
+}
+
 // chart: chart-axes.js's result for the block (value, links, paints);
 // owned: the figure's labels; text: label text overrides; paths: page paths;
 // excluded: paint seqnos owned elsewhere; images: page images; siblings: the
@@ -364,10 +498,15 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   });
   const around = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
 
+  // A paper-coloured stroke round a label's own glyphs only masks what is behind them.
+  const halo = (path) => path.paint === "stroke" && white(path) && owned.some(({ box: [a, b, c, d] }) =>
+    a - 3 <= path.bbox[0] && path.bbox[2] <= c + 3 && b - 3 <= path.bbox[1] && path.bbox[3] <= d + 3);
+
   // 1. Ink inside the plot that the axes did not use.
   const ink = paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint !== "endPath" &&
     around[0] <= path.bbox[0] && path.bbox[2] <= around[2] && around[1] <= path.bbox[1] && path.bbox[3] <= around[3] &&
-    overlaps(path.bbox) && !(path.paint !== "stroke" && (white(path) || Math.min(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) < 0.05)));
+    overlaps(path.bbox) && !(path.paint !== "stroke" && (white(path) || Math.min(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) < 0.05)) &&
+    !halo(path));
   const unread = new Set(ink);
   const raster = images.some((image) => {
     const b = "visibleBox" in image ? image.visibleBox : image.bbox;
@@ -404,7 +543,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // reaching into its arrowhead),
   // and dashes of the recorded grid's weight on its lattice (gridlines that
   // bars interrupt, drawn in pieces).
-  const grid = layout.grid, anchors = [layout.axes["axis:x"]?.ticks?.[0] ?? x0, layout.axes["axis:y"]?.ticks?.[0] ?? y1];
+  const onAxisLine = [], grid = layout.grid, anchors = [layout.axes["axis:x"]?.ticks?.[0] ?? x0, layout.axes["axis:y"]?.ticks?.[0] ?? y1];
   const lattice = (pos, k) => {
     const d = grid.minor_pt[k], n = (pos - anchors[k]) / d;
     return d > 0 && Math.abs(n - Math.round(n)) * d <= 0.5;
@@ -415,8 +554,10 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     const points = parts.flat();
     if (axisLines.some(([a, b]) => Math.abs(a[0] - b[0]) < 0.5
       ? points.every((p) => Math.abs(p[0] - a[0]) <= 1 && Math.min(a[1], b[1]) - 12 <= p[1] && p[1] <= Math.max(a[1], b[1]) + 12)
-      : points.every((p) => Math.abs(p[1] - a[1]) <= 1 && Math.min(a[0], b[0]) - 12 <= p[0] && p[0] <= Math.max(a[0], b[0]) + 12)))
+      : points.every((p) => Math.abs(p[1] - a[1]) <= 1 && Math.min(a[0], b[0]) - 12 <= p[0] && p[0] <= Math.max(a[0], b[0]) + 12))) {
       unread.delete(path);
+      onAxisLine.push(path);
+    }
     else if (grid?.minor_pt && grid.widths && path.lineWidth <= grid.widths.major + 0.01 && (path.dash?.length || parts.length >= 4) &&
       [0, 1].some((k) => points.every((p) => Math.abs(p[k] - points[0][k]) <= 0.3) && lattice(points[0][k], k)))
       unread.delete(path);
@@ -436,81 +577,13 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       owned.some(({ box: [a, b, c, d] }) => a - 3 <= path.bbox[0] && path.bbox[2] <= c + 3 && b - 3 <= path.bbox[1] && path.bbox[3] <= d + 3))
       unread.delete(path);
 
-  // 2. Point markers: closed round shapes, and pairs of short crossing strokes.
-  const markers = [], strokes = [];
-  for (const path of categorical ? [] : unread) {
-    const [bx0, by0, bx1, by1] = path.bbox, w = bx1 - bx0, h = by1 - by0, size = Math.max(w, h);
-    if (size < MARKER.min || size > MARKER.max || path.dash?.length) continue;
-    const parts = subpaths(path), centre = [(bx0 + bx1) / 2, (by0 + by1) / 2];
-    if (!inside(centre)) continue;
-    if (roundPath(path, parts)) {
-      // A dot filled and outlined in one paint is drawn as two paths over each other: one dot.
-      const twin = markers.find((m) => ["circle", "dot"].includes(m.style) && m.paths.length === 1 &&
-        (m.style === "circle") === (path.paint !== "stroke") && paintColour(m.paths[0]) === paintColour(path) &&
-        m.paths[0].bbox.every((v, i) => Math.abs(v - path.bbox[i]) <= 0.1));
-      if (twin) {
-        twin.style = "dot";
-        twin.paths.push(path);
-        if (path.paint === "stroke") twin.width = path.lineWidth;
-      } else markers.push({ style: path.paint === "stroke" ? "circle" : "dot", centre, size, paths: [path], width: path.lineWidth });
-      continue;
-    }
-    // Squares (chart_series 7): a closed four-corner outline, as wide as it
-    // is high; a fill and an outline over each other (of any paints) are one
-    // square, keeping the fill's paint. Squares of different fills are
-    // different series.
-    // Triangles (chart_series 7) likewise: a closed outline of three corners,
-    // apex up over a level base, apex over the middle. The same shape printed
-    // again over itself (centre within 0.5 pt, same paint kind) is one marker.
-    const shape = barOutline(path) ? (Math.abs(w - h) <= 0.15 * size ? "square" : null) : upTriangle(path, parts) ? "triangle" : null;
-    if (shape) {
-      const fill = path.paint === "stroke" ? null : paintColour(path);
-      const twin = markers.find((m) => m.style === shape && m.paths.length === 1 &&
-        (m.paths[0].paint === "stroke") !== (path.paint === "stroke") && m.paths[0].bbox.every((v, i) => Math.abs(v - path.bbox[i]) <= 0.3));
-      const again = !twin && markers.find((m) => m.style === shape && distance(m.centre, centre) <= 0.5 &&
-        m.paths.some((other) => (other.paint === "stroke") === (path.paint === "stroke") && paintColour(other) === paintColour(path)));
-      if (again) again.paths.push(path);
-      else if (twin) {
-        twin.paths.push(path);
-        if (fill) twin.fill = fill;
-        else twin.width = path.lineWidth;
-      } else markers.push({ style: shape, fill, centre, size, box: path.bbox, paths: [path], width: path.paint === "stroke" ? path.lineWidth : 0 });
-      continue;
-    }
-    if (path.paint === "stroke" && parts.every((points) => points.length === 2))
-      for (const [a, b] of parts) strokes.push({ a, b, path, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], length: distance(a, b) });
-  }
-  // A fill and an outline of different paints over each other (same box
-  // within 0.3 pt) are one dot keeping the fill's paint (chart_series 9), as
-  // squares do. Only one-to-one pairs merge; ambiguous ones stay as printed.
-  const lone = (style) => markers.filter((m) => m.style === style && m.paths.length === 1);
-  const coincide = (a, b) => paintColour(a.paths[0]) !== paintColour(b.paths[0]) &&
-    a.paths[0].bbox.every((v, i) => Math.abs(v - b.paths[0].bbox[i]) <= 0.3);
-  const outlines = lone("circle");
-  for (const dot of lone("dot")) {
-    const found = outlines.filter((o) => coincide(dot, o));
-    if (found.length !== 1 || lone("dot").filter((d) => coincide(d, found[0])).length !== 1) continue;
-    dot.fill = paintColour(dot.paths[0]);
-    dot.paths.push(found[0].paths[0]);
-    dot.width = found[0].width;
-    markers.splice(markers.indexOf(found[0]), 1);
-  }
-  const paired = new Set();
-  for (const s of strokes) {
-    if (paired.has(s) || s.length < MARKER.min) continue;
-    const t = strokes.find((o) => o !== s && !paired.has(o) && distance(o.mid, s.mid) <= 0.6 &&
-      o.length / s.length >= 0.7 && o.length / s.length <= 1.4 &&
-      Math.abs((s.b[0] - s.a[0]) * (o.b[0] - o.a[0]) + (s.b[1] - s.a[1]) * (o.b[1] - o.a[1])) <= 0.2 * s.length * o.length);
-    if (!t) continue;
-    const axial = (u) => Math.min(Math.abs(u.b[0] - u.a[0]), Math.abs(u.b[1] - u.a[1])) <= 0.1 * u.length;
-    const diagonal = (u) => Math.abs(Math.abs(u.b[0] - u.a[0]) - Math.abs(u.b[1] - u.a[1])) <= 0.35 * u.length;
-    const style = axial(s) && axial(t) ? "plus" : diagonal(s) && diagonal(t) ? "cross" : null;
-    if (!style) continue;
-    paired.add(s).add(t);
-    markers.push({ style, centre: [(s.mid[0] + t.mid[0]) / 2, (s.mid[1] + t.mid[1]) / 2],
-      size: Math.max(s.length, t.length) / (style === "cross" ? Math.SQRT2 : 1),
-      paths: [...new Set([s.path, t.path])], width: s.path.lineWidth });
-  }
+  // A key of points and lines (chart_series 16): its samples plot nothing.
+  const key = categorical || barred ? null : sampleKey(loose, paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint !== "endPath" && !(path.paint !== "stroke" && white(path))), text);
+  const keyInk = key ? [...unread].filter((path) => key.some((row) => row.paths.has(path))) : [];
+  for (const path of keyInk) unread.delete(path);
+
+  // 2. Point markers (findMarkers), less a key's samples.
+  const { markers, broken } = findMarkers(categorical ? [] : unread, inside);
   // A path is explained only when every one of its strokes is in a marker.
   // A key's sample inside the plot is no point (chart_series 7): a marker
   // with a one-line label of words (three letters or more; the figure's, or
@@ -524,16 +597,14 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       !markers.some((o) => o !== m && o.style === m.style && o.fill === m.fill && distance(o.centre, m.centre) <= reach);
   });
   for (let i = markers.length - 1; i >= 0; i--) if (sample(markers[i])) markers.splice(i, 1);
-  const markerPaths = new Set(markers.flatMap((m) => m.paths));
-  for (const path of markerPaths)
-    if (strokes.some((s) => s.path === path && !paired.has(s))) markerPaths.delete(path);
+  const markerPaths = new Set(markers.flatMap((m) => m.paths).filter((path) => !broken.has(path)));
   // Squares, triangles or outlined dots of different fills are different series.
-  const styleOf = (m) => (["square", "triangle"].includes(m.style) || m.fill ? m.style + ":" + (m.fill ?? "") : m.style);
-  const styles = ["cross", "plus", "circle", "dot", ...new Set(markers.filter((m) => ["square", "triangle"].includes(m.style) || m.fill).map(styleOf))];
+  const styleOf = (m) => (["square", "triangle", "diamond"].includes(m.style) || m.fill ? m.style + ":" + (m.fill ?? "") : m.style);
+  const styles = ["cross", "plus", "circle", "dot", ...new Set(markers.filter((m) => ["square", "triangle", "diamond"].includes(m.style) || m.fill).map(styleOf))];
   const plottedStyle = (style) => markers.filter((m) => styleOf(m) === style && m.paths.every((p) => markerPaths.has(p)));
   // Error bars stand on plotted markers and on the tops (or ends) of bars.
   const errors = errorBars([...styles.filter((style) => plottedStyle(style).length >= MIN_MARKERS).flatMap(plottedStyle),
-    ...(barred?.series ?? []).flatMap((bars) => bars.tops ?? []).filter(Boolean)], [...unread].filter((path) => !markerPaths.has(path)));
+    ...(barred?.series ?? []).flatMap((bars) => bars.tops ?? []).filter(Boolean)], [...unread, ...onAxisLine].filter((path) => !markerPaths.has(path)));
   // An end read at the fine resolution that snapping would move by more than
   // a quarter of the point resolution (a safety net: rounding moves it at
   // most a twentieth), or that has no value, is not stored: its error bar
@@ -791,8 +862,16 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // Where a square or triangle stands (chart_series 7): at the one vertex of
   // a read line inside its box, where a line runs through it; else a
   // square's centre, and a triangle's box centre only when its centroid
-  // reads the same value (printers use either). Otherwise it stays unread.
+  // reads the same value (printers use either), or where the middles of its
+  // chart's error bars show which one is used (chart_series 16). Otherwise it
+  // stays unread.
   const vertices = readable ? chains.flatMap((chain) => chain.points) : [];
+  const centroid = (m) => [m.centre[0], m.box[1] + (2 / 3) * (m.box[3] - m.box[1])];
+  const byBars = markers.filter((m) => m.style === "triangle" && errors.byMarker.get(m)?.ends.length === 2).map((m) => {
+    const { ends } = errors.byMarker.get(m), middle = (ends[0] + ends[1]) / 2, off = [m.centre, centroid(m)].map((p) => Math.abs(p[1] - middle));
+    return off[0] <= 0.15 && off[1] >= 0.4 ? 1 : off[1] <= 0.15 && off[0] >= 0.4 ? 2 : 0;
+  }).filter(Boolean);
+  const useBars = byBars.length && byBars.every((v) => v === byBars[0]) ? byBars[0] : 0;
   const placed = (m) => {
     if (!["square", "triangle"].includes(m.style)) return m.centre;
     const [bx0, by0, bx1, by1] = m.box;
@@ -800,16 +879,18 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       .filter((p, i, list) => list.findIndex((q) => distance(p, q) <= 0.1) === i);
     if (within.length === 1) return within[0];
     if (m.style === "square") return m.centre;
+    if (useBars) return useBars === 1 ? m.centre : centroid(m);
     const same = (a, b) => toData(a).every((v, k) => v === toData(b)[k]);
-    return same(m.centre, [m.centre[0], by0 + (2 / 3) * (by1 - by0)]) ? m.centre : null;
+    return same(m.centre, centroid(m)) ? m.centre : null;
   };
-  const plotted = [];
+  const plotted = [], keyStyles = new Map();
   for (const style of styles) {
     const found = plottedStyle(style).filter((m) => (m.at = placed(m)));
     // A marker that cannot be placed stays unread, with its error bar.
     for (const m of plottedStyle(style)) if (!m.at) for (const path of [...m.paths, ...(errors.byMarker.get(m)?.paths ?? [])]) unread.add(path);
     if (found.length < MIN_MARKERS) continue;
     plotted.push(...found);
+    keyStyles.set(style, "s" + (series.length + 1));
     found.sort((a, b) => a.at[0] - b.at[0]);
     const size = Math.max(...found.map((m) => m.size));
     // Error bars: [low, high] on the y axis, parallel to the points (null where none).
@@ -846,6 +927,16 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       if (chain.dashed) seriesLayout[key].dashed = chain.dashed;
       lineKeys.push([key, chain]);
     }
+
+  // The key's rows name the plotted series, or its ink stays unread.
+  const keyed = key && matchKey(key, keyStyles, styleOf, lineKeys, seriesLayout);
+  if (key && !keyed) for (const path of keyInk) unread.add(path);
+  for (const { row, keys } of keyed ?? []) {
+    for (const k of keys) series.find((s) => s.key === k).label = row.text;
+    const link = links.find((l) => l.role === "label" && l.block === row.label);
+    link.role = "series_label";
+    link.key = keys[0];
+  }
 
   // 5. Where two or more lines are drawn, a label set at the end of exactly
   // one of them, or a label in words just over its highest point (chart_series
@@ -901,6 +992,14 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const legend = barred && (keyOf(barred.series, free, paths.filter((path) => path.bbox && !used.has(path.seqno) &&
     around[0] <= path.bbox[0] && path.bbox[2] <= around[2] && around[1] <= path.bbox[1] && path.bbox[3] <= around[3] &&
     !overlaps(path.bbox)), text) ?? separateKey(barred.series, block, siblings, paths, used, text));
+  // A key of points and lines records where each series' sample is printed.
+  const keyTitles = keyed ? free.filter((link) => link.role === "label" && KEY_TITLE.test(String(text.get(link.block) ?? "").trim())) : [];
+  const sampled = keyed && { title: keyTitles.length === 1 ? keyTitles[0] : null,
+    boxes: Object.fromEntries(keyed.flatMap(({ row, keys }) => keys.map((k) => [k, series.find((s) => s.key === k).kind === "points" ? row.marker : row.stroke]))) };
+  if (sampled?.title) {
+    sampled.title.role = "legend";
+    sampled.title.key = "legend";
+  }
   for (const link of legend?.separate ? [...legend.entries.map((e) => e.link), legend.title].filter(Boolean) : []) links.push(link);
   if (legend) {
     for (const entry of legend.entries) {
@@ -920,19 +1019,22 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const annotations = [], annotationLayout = {};
   for (const link of categorical ? [] : links.filter((l) => l.role === "label")) {
     const label = link.block, printed = String(text.get(label) ?? "").trim();
-    if (!POINT_LABEL.test(printed)) continue;
+    // Words name a point only when set level just beside its marker (chart_series 16).
+    const words = !POINT_LABEL.test(printed);
+    if (words && !(/^\p{L}{3}[\p{L}\p{N} ]*$/u.test(printed) && label.box[3] - label.box[1] <= 20 &&
+      inside([(label.box[0] + label.box[2]) / 2, (label.box[1] + label.box[3]) / 2]))) continue;
     const [a, b, c, d] = label.box, pad = Math.max(3, (d - b) / 2);
     const near = (p) => a - pad <= p[0] && p[0] <= c + pad && b - pad <= p[1] && p[1] <= d + pad;
     const led = leaders.flatMap((ends) => [ends, [...ends].reverse()])
       .filter(([from, to]) => near(from) && !byLabel(to) && inside(to));
     let at = null, leader = null;
-    if (led.length === 1) [leader, at] = [led[0], led[0][1]];
+    if (led.length === 1 && !words) [leader, at] = [led[0], led[0][1]];
     else if (!led.length && !leaders.some((ends) => ends.some(near))) {
       // Beside a marker: the only marker within a line of the label, and no
       // other free label as near to it.
       const reach = (m, box) => Math.hypot(Math.max(box[0] - m.centre[0], 0, m.centre[0] - box[2]),
         Math.max(box[1] - m.centre[1], 0, m.centre[1] - box[3])) <= Math.max(d - b, m.size);
-      const beside = plotted.filter((m) => reach(m, label.box));
+      const beside = plotted.filter((m) => reach(m, label.box) && (!words || (b <= m.centre[1] && m.centre[1] <= d)));
       if (beside.length === 1 && free.filter((other) => reach(beside[0], other.block.box)).length === 1) at = beside[0].centre;
     }
     if (!at) continue;
@@ -972,13 +1074,17 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       ...value,
       ...(barred?.series.length ? { kind: barred.kind } : {}),
       ...(series.length ? { series } : {}),
-      ...(legend ? { legend: { key: "legend", ...(legend.title ? { title: String(text.get(legend.title.block) ?? "").trim() } : {}) } } : {}),
+      ...(legend || sampled ? { legend: { key: "legend", ...((legend || sampled).title ? { title: String(text.get((legend || sampled).title.block) ?? "").trim() } : {}) } } : {}),
       ...(annotations.length ? { annotations } : {}),
       ...(reasons.length ? { unrepresented: [{ key: "series", reasons }] } : {}),
       layout: {
         ...layout,
         ...(overBars ? { grid: { ...layout.grid, over_bars: true } } : {}),
         ...(series.length ? { series: seriesLayout } : {}),
+        ...(sampled ? { legend: {
+          entries: Object.fromEntries(Object.entries(sampled.boxes).map(([k, box]) => [k, box.map((v) => round(v))])),
+          ...(sampled.title ? { title: sampled.title.block.box.map((v) => round(v)) } : {}),
+        } } : {}),
         ...(legend ? { legend: {
           entries: Object.fromEntries(legend.entries.map((e) => [e.series.key, e.swatch.map((v) => round(v))])),
           ...(legend.title ? { title: legend.title.block.box.map((v) => round(v)) } : {}),
@@ -1084,6 +1190,74 @@ function readBars(value, unread, { sx, sy, categorical }) {
   // Shapes of a column shared by two series (one outline round stacked parts)
   // are each series' evidence; every bar shape is read.
   return { kind: categorical ? "bar" : "histogram", series, paths: shapes.map((s) => s.path).concat(columns.flatMap((c) => c.rules.map((r) => r.path))) };
+}
+
+// The rows of a key of points and lines (chart_series 16), or null. Each row
+// is a one-line name (two or more characters, a letter among them) with its
+// sample just left of it, level with it: a point marker, a short level line
+// (whole or in dashes), or both. At least two rows whose samples stand under
+// each other, beside names that start under each other, make a key.
+// labels: the figure's unclaimed labels; paths: page paths not used elsewhere.
+function sampleKey(labels, paths, text) {
+  const rows = [];
+  for (const label of labels) {
+    const printed = String(text.get(label) ?? "").trim().replace(/^=\s*/, ""), [a, b, , d] = label.box, high = d - b, mid = (b + d) / 2;
+    if (high > 20 || KEY_TITLE.test(printed) || !/\p{L}/u.test(printed) || printed.replace(/\s/g, "").length < 2) continue;
+    const near = paths.filter(({ bbox: [x0, y0, x1, y1] }) => x0 >= a - 5 * high && x1 <= a + 1 && y0 >= b - 3 && y1 <= d + 3);
+    const levels = [];
+    for (const path of near.filter((p) => p.paint === "stroke"))
+      for (const points of subpaths(path)) {
+        if (points.length !== 2 || Math.abs(points[0][1] - points[1][1]) > 0.3 || Math.abs(points[0][1] - mid) > high / 3) continue;
+        const [x0, x1] = [points[0][0], points[1][0]].sort((p, q) => p - q), same = levels.find((l) => Math.abs(l.y - points[0][1]) <= 0.3);
+        if (same) [same.x0, same.x1, same.dashed] = [Math.min(same.x0, x0), Math.max(same.x1, x1), true];
+        else levels.push({ y: points[0][1], x0, x1, dashed: Boolean(path.dash?.length) });
+      }
+    const line = levels.sort((p, q) => q.x1 - q.x0 - p.x1 + p.x0)[0], stroke = line && line.x1 - line.x0 >= 0.7 * high ? line : null;
+    const marks = findMarkers(near, ([x, y]) => Math.abs(y - mid) <= high / 3 && (!stroke || (stroke.x0 <= x && x <= stroke.x1))).markers;
+    if (marks.length > 1 || (!marks.length && !stroke)) continue;
+    // The sample's own ink. Another filled shape in it is an arrowhead: a
+    // pointer from the name, no sample.
+    const start = Math.min(stroke?.x0 ?? Infinity, marks.length ? marks[0].centre[0] - marks[0].size / 2 : Infinity) - 1.5;
+    const own = near.filter((path) => path.bbox[0] >= start);
+    if (own.some((path) => path.paint !== "stroke" && !marks[0]?.paths.includes(path))) continue;
+    const mark = marks[0], [mx, my] = mark?.centre ?? [], right = Math.max(stroke?.x1 ?? -Infinity, mark ? mx + mark.size / 2 : -Infinity);
+    if (a - right > 1.5 * high) continue;
+    rows.push({ label, text: printed, mark, dashed: Boolean(stroke?.dashed), paths: new Set(own), at: mark ? mx : (stroke.x0 + stroke.x1) / 2, left: a,
+      marker: mark && [mx - mark.size / 2, my - mark.size / 2, mx + mark.size / 2, my + mark.size / 2],
+      stroke: stroke && [stroke.x0, stroke.y - 2, stroke.x1, stroke.y + 2] });
+  }
+  const columns = rows.map((row) => rows.filter((other) => Math.abs(other.at - row.at) <= 1 && Math.abs(other.left - row.left) <= 1.5));
+  const key = columns.sort((p, q) => q.length - p.length)[0];
+  return key?.length >= 2 ? key : null;
+}
+
+// Which series each row of a key names: the points of its marker's style and
+// the line of its stroke, that is the one line through those points, else the
+// only line drawn as the sample is (whole or dashed). Null unless every row
+// names a series of its own.
+function matchKey(rows, points, styleOf, lineKeys, seriesLayout) {
+  const off = (p, line) => Math.min(...line.slice(1).map((q, i) => {
+    const o = line[i], d = [q[0] - o[0], q[1] - o[1]], n = d[0] ** 2 + d[1] ** 2;
+    const t = n ? Math.max(0, Math.min(1, ((p[0] - o[0]) * d[0] + (p[1] - o[1]) * d[1]) / n)) : 0;
+    return distance(p, [o[0] + t * d[0], o[1] + t * d[1]]);
+  }));
+  const found = rows.map((row) => ({ row, keys: row.mark ? [points.get(styleOf(row.mark))] : [] }));
+  // Two points at one place along x are two series' in one style, which a row cannot tell apart.
+  const shared = (k) => seriesLayout[k].points.some(([x], i, all) => all.some(([other], j) => j > i && Math.abs(other - x) <= 0.3));
+  if (found.some(({ row, keys }) => row.mark && (!keys[0] || shared(keys[0])))) return null;
+  const taken = new Set(), take = (entry, lines) => {
+    if (lines.length !== 1) return;
+    entry.keys.push(lines[0][0]);
+    taken.add(lines[0][0]);
+  };
+  const open = () => lineKeys.filter(([k]) => !taken.has(k)), drawn = found.filter(({ row }) => row.stroke);
+  for (const entry of drawn.filter(({ row }) => row.mark))
+    take(entry, open().filter(([, chain]) => seriesLayout[entry.keys[0]].points.every((p) => off(p, chain.points) <= 1)));
+  for (const entry of drawn.filter(({ row, keys }) => keys.length < (row.mark ? 2 : 1)))
+    if (drawn.filter((other) => other.row.dashed === entry.row.dashed && other.keys.length < (other.row.mark ? 2 : 1)).length === 1)
+      take(entry, open().filter(([, chain]) => Boolean(chain.dashed) === entry.row.dashed));
+  const all = found.flatMap(({ keys }) => keys);
+  return found.every(({ keys }) => keys.length) && new Set(all).size === all.length ? found : null;
 }
 
 // The key of a bar chart: swatches (bar shapes outside the plot, a fill and an

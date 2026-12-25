@@ -562,6 +562,18 @@ paints over each other (same box within 0.3 pt, paired one to one) are one
 (`chart_series` 13, `mcq_chart` 21); dots of different fills are different
 series, and a fill or outline with more than one partner stays as printed.
 
+**Keys of points and lines** (`chart_series` 16, `mcq_chart` 26). Two or more
+one-line names, each with its sample just left of it (a point marker, a short
+level line, or both), samples and names each standing under each other, are a
+key. A row names the point series of its marker's style, and the line through
+those points, else the only line drawn as its sample is (whole or dashed);
+both series take the name as `label`. The `series_label` link goes to the
+point series when there is one. `layout.legend.entries[key]` is that series'
+own sample box: the marker's, or the level line's. If any row matches no
+series, or one whose marker style several series share, the samples stay unread and are never drawn as data. `marker` may
+also be `diamond`. Words set level just beside one marker, inside the plot,
+are an annotation of that point ("egg cell bursts").
+
 **Turned writing** (`written_typography` 2, `mcq_typography` 2). A label's
 `source_spans` keep `text_matrix` (y up) where the writing is not level. The
 composed SVG and Native turn titles and names by it (`textTurn`,

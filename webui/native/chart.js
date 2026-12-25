@@ -236,6 +236,26 @@ function drawAnnotations(svg, value, layout, labels) {
   }
 }
 
+// The group a series, or its sample in the key, is drawn in.
+function seriesGroup(svg, series, style) {
+  // A filled square, triangle, diamond or outlined dot keeps its printed fill.
+  const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${style.fill}`].filter(Boolean);
+  // A line or curve printed dashed (layout.series[key].dashed) is drawn dashed; "dotted", dotted.
+  return svgElement("g", { class: "series series-" + series.kind + (style.dashed === "dotted" ? " dotted" : style.dashed ? " dashed" : ""), ...(look.length ? { style: look.join(";") } : {}) }, svg);
+}
+
+function drawMarker(group, marker, x, y, r) {
+  const named = "marker marker-" + marker;
+  if (marker === "cross" || marker === "plus") {
+    const [dx, dy] = marker === "cross" ? [r, r] : [r, 0];
+    svgElement("line", { class: named, x1: x - dx, y1: y - dy, x2: x + dx, y2: y + dy }, group);
+    svgElement("line", { class: named, x1: x - dy, y1: y + dx, x2: x + dy, y2: y - dx }, group);
+  } else if (marker === "square") svgElement("rect", { class: named, x: x - r, y: y - r, width: 2 * r, height: 2 * r }, group);
+  else if (marker === "triangle") svgElement("polygon", { class: named, points: `${x},${y - r} ${x - r},${y + r} ${x + r},${y + r}` }, group);
+  else if (marker === "diamond") svgElement("polygon", { class: named, points: `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}` }, group);
+  else svgElement("circle", { class: "marker marker-" + (marker === "dot" ? "dot" : "circle"), cx: x, cy: y, r }, group);
+}
+
 // A bar chart's key: each swatch as printed, its series' name beside it, and
 // the title ("Key:") where printed. A key printed as separate figures is
 // shown by the page's own blocks, so it is not drawn again.
@@ -245,7 +265,14 @@ function drawLegend(svg, value, layout, labels) {
   for (const series of value.series ?? []) {
     const box = legend.entries[series.key];
     if (!finite(box) || box.length !== 4) continue;
-    svgElement("rect", { class: "legend-swatch", x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1],
+    // A point series' sample is its marker, a line's a piece of the line; one
+    // name printed for both is written once, right of the longer sample.
+    if (series.kind !== "bars" && series.points) {
+      const style = layout.series?.[series.key] ?? {}, group = seriesGroup(svg, series, style), y = (box[1] + box[3]) / 2;
+      if (series.kind === "points") drawMarker(group, series.marker, (box[0] + box[2]) / 2, y, (style.marker_pt ?? 4) / 2);
+      else svgElement("line", { x1: box[0], y1: y, x2: box[2], y2: y }, group);
+      if ((value.series ?? []).some(other => other !== series && other.label === series.label && legend.entries[other.key]?.[2] > box[2])) continue;
+    } else svgElement("rect", { class: "legend-swatch", x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1],
       ...barAttributes({ width: 1, ...(layout.series?.[series.key] ?? {}) }) }, svg);
     if (series.label) svgElement("text", { class: "legend-label", x: box[2] + 6, y: (box[1] + box[3]) / 2 + FONT * 0.35 }, labels).textContent = series.label;
   }
@@ -377,10 +404,7 @@ function drawSeries(svg, value, layout, px, py) {
     // A sketch places only axis fractions; other points there would be guesses.
     if (value.kind === "sketch" && series.coordinates !== "axis_fraction") continue;
     const style = layout.series?.[series.key] ?? {};
-    // A filled square, triangle or outlined dot keeps its printed fill.
-    const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${style.fill}`].filter(Boolean);
-    // A line or curve printed dashed (layout.series[key].dashed) is drawn dashed; "dotted", dotted.
-    const group = svgElement("g", { class: "series series-" + series.kind + (style.dashed === "dotted" ? " dotted" : style.dashed ? " dashed" : ""), ...(look.length ? { style: look.join(";") } : {}) }, svg);
+    const group = seriesGroup(svg, series, style);
     if (["line", "curve"].includes(series.kind)) {
       const line = drawnLine(value, series, [px, py]);
       if (line.length > 1) svgElement("polyline", { points: line.map(p => p.join(",")).join(" ") }, group);
@@ -392,15 +416,7 @@ function drawSeries(svg, value, layout, px, py) {
     // the printed width; a half bar (null end) runs from the point to its cap.
     drawErrorBars(group, series, style, at, py, 2 * r);
     for (const [x, y] of at.filter(point)) {
-      if (series.marker === "cross" || series.marker === "plus") {
-        const [dx, dy] = series.marker === "cross" ? [r, r] : [r, 0], marker = "marker marker-" + series.marker;
-        svgElement("line", { class: marker, x1: x - dx, y1: y - dy, x2: x + dx, y2: y + dy }, group);
-        svgElement("line", { class: marker, x1: x - dy, y1: y + dx, x2: x + dy, y2: y - dx }, group);
-      } else if (series.marker === "square")
-        svgElement("rect", { class: "marker marker-square", x: x - r, y: y - r, width: 2 * r, height: 2 * r }, group);
-      else if (series.marker === "triangle")
-        svgElement("polygon", { class: "marker marker-triangle", points: `${x},${y - r} ${x - r},${y + r} ${x + r},${y + r}` }, group);
-      else svgElement("circle", { class: "marker marker-" + (series.marker === "dot" ? "dot" : "circle"), cx: x, cy: y, r }, group);
+      drawMarker(group, series.marker, x, y, r);
     }
   }
 }

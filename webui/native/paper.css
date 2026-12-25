@@ -46,7 +46,7 @@
 }
 .native-chart .series polyline { stroke-linejoin: round; }
 .native-chart .marker-dot { fill: var(--printed-fill, var(--paper-ink)); }
-.native-chart :is(.marker-square, .marker-triangle) { fill: var(--printed-fill, none); }
+.native-chart :is(.marker-square, .marker-triangle, .marker-diamond) { fill: var(--printed-fill, none); }
 .native-chart .arrowhead { fill: var(--paper-ink); stroke: none; }
 .native-chart .gridline-minor {
   stroke: var(--paper-ink);

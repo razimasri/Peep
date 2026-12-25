@@ -103,14 +103,16 @@ function sketchScales(value, layout, xAxis, yAxis) {
   });
 }
 
-const SYMBOLS = { cross: "times", plus: "plus", circle: "circle", dot: "circle", square: "square", triangle: "triangle" };
+const SYMBOLS = { cross: "times", plus: "plus", circle: "circle", dot: "circle", square: "square", triangle: "triangle", diamond: "diamond" };
 
 // Series colours: one series in the sheet's ink, as printed; several in the
 // sheet's --live-series-N slots (paper.css), always with their printed
 // marker shape or line style as well, so colour is never the only cue.
 function seriesColours(series) {
   const style = getComputedStyle(document.documentElement);
-  return series.map((_, i) => (series.length < 2 ? "currentColor"
+  // Points and the line through them under one name in the key share a colour.
+  const slots = series.map((item, i) => (item.series.label ? series.findIndex(other => other.series.label === item.series.label) : i));
+  return slots.map(i => (series.length < 2 ? "currentColor"
     : style.getPropertyValue(`--live-series-${(i % 8) + 1}`).trim() || "currentColor"));
 }
 
@@ -337,6 +339,9 @@ export async function renderLiveChart(object) {
     legend.setAttribute("role", "group");
     legend.setAttribute("aria-label", value.legend?.title || "Series");
     for (const item of read) {
+      // One name in the key is one button, for its points and its line.
+      const alike = read.filter(other => item.series.label && other.series.label === item.series.label);
+      if (alike.length && alike[0] !== item) continue;
       const toggle = document.createElement("button");
       toggle.type = "button";
       toggle.setAttribute("aria-pressed", "true");
@@ -347,7 +352,7 @@ export async function renderLiveChart(object) {
       toggle.title = "Show or hide this series";
       toggle.addEventListener("click", () => {
         const on = !shown.has(item.series.key);
-        if (on) shown.add(item.series.key); else shown.delete(item.series.key);
+        for (const { series } of alike.length ? alike : [item]) if (on) shown.add(series.key); else shown.delete(series.key);
         toggle.setAttribute("aria-pressed", String(on));
         draw();
       });
