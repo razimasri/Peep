@@ -308,8 +308,12 @@ first needs several named papers kept together. In order:
   weighted total, following the [assembled-test constraints](../schema/grade-thresholds.md#later-boundaries-for-an-assembled-test-roadmap-idea-22-december-2026).
   A total is not the sum of paper boundaries unless the evidence supports it.
   Label every figure as Peep's estimate.
-- **Later.** Parallel versions or a second mock series of similar balance
-  without reused questions, and printing the whole series with its mark schemes.
+- **Echo exam** (owner, 25 December 2026). From one finished exam, make another that
+  mirrors it: the same topics, marks, question types, difficulty and order, with
+  different questions. Peep proposes a match for each question, says where the match is
+  weak or none is left, and the teacher swaps or accepts. Useful for resits. It needs
+  only the exam itself, not a series or a year plan. Later, echo a whole series.
+- **Later.** Printing the whole series with its mark schemes.
 
 The plan, repeat warnings and mark and time totals need only the Exam maker.
 Coverage depends on [C4](discovery.md#c4-syllabus-explorer) and
@@ -425,7 +429,7 @@ Manim makes rendered videos; both should share one description of the events.
 
 ## T9: Scheme of work
 
-> Read AGENTS.md and T9 in roadmap/teaching.md. Design one class's year plan for
+> Read AGENTS.md and T9 in roadmap/teaching.md. Design a year plan for
 > one syllabus: its units, when they are taught and the exams set along the way.
 > Show how the plan gives each exam its make-up, and one year view of overlaps,
 > repeats and gaps, with unknowns visible. Stop at the design and name the
@@ -436,8 +440,8 @@ curriculum, and that decides what their exams contain through the year. The whol
 can then be checked for overlap and repetition.
 
 - **Plan.** The teacher groups syllabus topics into units, in teaching order, with dates
-  or terms and teaching time. A plan belongs to a class and a year, may draw on several
-  syllabuses, and can be copied and changed for the next year. It never changes the
+  or terms and teaching time. A plan covers one year, may draw on several
+  syllabuses, and can be copied and changed for the next. It never changes the
   syllabus itself.
 - **Exams from the plan.** Place tests, end-of-term exams and mocks in the year. Each
   one's proposed make-up comes from what has been taught by then, with a share the
@@ -447,17 +451,13 @@ can then be checked for overlap and repetition.
   before they are taught, and the balance of assessment objectives and difficulty.
 - **Repetition on purpose.** Returning to a topic is good teaching; reusing a question
   is usually a mistake. Keep the two apart, and let the teacher mark a repeat as meant.
-- **Resits and other sittings.** An exam can have a resit, a catch-up paper for absent
-  students or parallel versions for different classes. Each matches the original's
-  topics, marks, difficulty and assessment objectives, but uses different questions, and
-  none the same students have already met that year. The year check knows they belong
-  together: the same topics are expected, a reused question is still flagged. A resit may
-  instead concentrate on the topics a class did badly in, once results exist
-  ([T4](#t4-marking-and-feedback)). Show when too few unused questions are left for one.
+- **Echo exams.** Any exam in the year can have an [echo](#t6-exam-series), for a resit
+  for example. The year check expects its topics to repeat.
 - **Changes.** When a unit moves, show which exams it affects. Never change an exam that
   has been made or sat.
 
 Depends on the topics, mapping and question tags of [T0](#t0-exam-builder-mvp) and on
 several exams kept together ([T6](#t6-exam-series)): T6 balances the papers of one
 series, T9 the whole year. Untagged questions count as unknown, never as gaps. Storing
-plans needs a schema change, with owner approval. Not to be confused with a mark scheme.
+plans needs a schema change, with owner approval. This plans exams; it is not a learning
+management system: no classes, students, attendance or results. Not to be confused with a mark scheme.
