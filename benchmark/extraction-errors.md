@@ -10791,8 +10791,13 @@ Only explicit human review approves a snapshot.
   Dingbats mapped to "3"; needs a `glyphs` change, best taken with the next
   one). Words printed inside an option's picture ("3:00pm") are not text.
   The pictures were checked by their boxes against the page, not by viewing
-  the stored SVG. Mark-scheme alignment and the PDF.js provider were not
-  checked.
+  the stored SVG, and the PDF.js provider was not checked.
+- **Mark schemes:** checked after the fix for all 36 papers (14 exams, the
+  0511, 0991 and 0993 papers being copies of 0510 ones), on an empty
+  in-memory library: 40 of 40 answers link to their question in each, every
+  letter is one of that question's options, the marks agree, and each key
+  is the one read straight from the scheme's printed rows. That a letter
+  carries the right picture (Q1–8) is known from the boxes only.
 
 ### Right-to-left papers of lettered choices without question numbers: no questions found (written_layout 90)
 
