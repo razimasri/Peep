@@ -1,7 +1,7 @@
 // Private, standalone question-paper subset of importers/library.py.
 // No filesystem handles or caller-supplied record sets enter this boundary.
 import { JOB_SCHEMA, glyphAssignments } from "./maintenance.js";
-import { rows, insert, nameSyllabus } from "./records.js";
+import { rows, insert, nameSyllabus, repairBarcodeNames } from "./records.js";
 import { checkBasename, digest, isSourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
 import { verifiedPipeline } from "./versions.js";
@@ -452,6 +452,7 @@ async function appendSnapshot(db, result, hash, size, filename, target) {
   if (!isSourcePath(original[0].relative_path, metadata))
     throw new Error("Source path does not match its identity.");
   const assets = new Map(result.assets.map((asset) => [asset.path, asset]));
+  repairBarcodeNames(db);
   const ids = target ? reconcile(db, target, records) : new Map(),
     paths = Object.create(null),
     figures = [];

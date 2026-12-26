@@ -17741,6 +17741,34 @@
       }
     ]
   },
+  "0515": {
+    "category": "Languages",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-26",
+      "kind": "printed_cover",
+      "url": null
+    },
+    "june": true,
+    "november": false,
+    "qualification": "IGCSE",
+    "subject": "Dutch – Foreign Language",
+    "timetable_observations": []
+  },
+  "0516": {
+    "category": "Languages",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-26",
+      "kind": "printed_cover",
+      "url": null
+    },
+    "june": true,
+    "november": false,
+    "qualification": "IGCSE",
+    "subject": "Russian – First Language",
+    "timetable_observations": []
+  },
   "0518": {
     "category": "Languages",
     "editions": [],
@@ -18948,6 +18976,20 @@
         "zone": "6"
       }
     ]
+  },
+  "0521": {
+    "category": "Languages",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-26",
+      "kind": "printed_cover",
+      "url": null
+    },
+    "june": true,
+    "november": false,
+    "qualification": "IGCSE",
+    "subject": "Korean – First Language",
+    "timetable_observations": []
   },
   "0523": {
     "category": "Languages",
@@ -22621,6 +22663,34 @@
       }
     ]
   },
+  "0540": {
+    "category": "Languages",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-26",
+      "kind": "printed_cover",
+      "url": null
+    },
+    "june": true,
+    "november": false,
+    "qualification": "IGCSE",
+    "subject": "Portuguese – Foreign Language",
+    "timetable_observations": []
+  },
+  "0543": {
+    "category": "Languages",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-26",
+      "kind": "printed_cover",
+      "url": null
+    },
+    "june": true,
+    "november": false,
+    "qualification": "IGCSE",
+    "subject": "Greek – Foreign Language",
+    "timetable_observations": []
+  },
   "0544": {
     "category": "Languages",
     "editions": [],
@@ -23167,6 +23237,20 @@
         "zone": "6"
       }
     ]
+  },
+  "0545": {
+    "category": "Languages",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-26",
+      "kind": "printed_cover",
+      "url": null
+    },
+    "june": true,
+    "november": false,
+    "qualification": "IGCSE",
+    "subject": "Indonesian – Foreign Language",
+    "timetable_observations": []
   },
   "0546": {
     "category": "Languages",
