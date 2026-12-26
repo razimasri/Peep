@@ -1501,6 +1501,11 @@ export const components = Object.freeze({
   // written_notation 76 also (inline-math.js lineScripts): one raised italic
   // letter on the last of two italic letters is its exponent ("p = kvn" is
   // "$p=kv^{n}$").
+  // written_notation 76 also (inline-math.js italicVariables): bold upright
+  // capitals in a line that is not bold are matrices, \mathbf, where one of
+  // them stands against a coefficient, a power or a relation with both its
+  // sides ("$3\mathbf{A}-2\mathbf{B}$", "$\mathbf{M}^{-1}$", "the matrix
+  // $\mathbf{X}$ such that $\mathbf{X}\mathbf{C}=\mathbf{D}$").
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

@@ -575,6 +575,25 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
   // A letter under a mean's bar carries its LaTeX to the expression pass.
   const all = texts.join(""), symbol = new Uint8Array(all.length), decor = [];
   let offset = 0;
+  // Bold upright capitals in a line that is not bold are matrices where one
+  // of them stands against a relation, a coefficient or a power (3A − 2B, XC = D,
+  // C⁻¹); then every such capital of the line is one ("the matrix X such
+  // that XB⁻¹ = A"). Not a label in brackets, nor beside a bold word.
+  const matrixRun = (index) => {
+    const span = line.spans[index], value = texts[index].trim().replace(/[.,;:]$/, "");
+    return /^[A-Z]{1,2}$/.test(value) && bold(span) && !italic(span) && span.size >= main.size * 0.85 && !boldWord(index - 1) && !boldWord(index + 1) &&
+      !(/\(\s*$/.test(texts[index - 1] ?? "") && /^\s*\)/.test(texts[index + 1] ?? ""));
+  };
+  const matrices = texts.some((text, index) => {
+    if (!matrixRun(index)) return false;
+    const at = texts.slice(0, index).join("").length, lead = all.slice(0, at).trimEnd().at(-1) ?? "", tail = all.slice(at + text.length).trimStart()[0] ?? "",
+      next = line.spans[index + 1], raised = next && next.size < 0.85 * line.spans[index].size && line.spans[index].origin[1] - next.origin[1] > 0.12 * line.spans[index].size &&
+        /^[–−-]?\d$/.test(texts[index + 1].trim());
+    // (An "=" needs both its sides on the line: "molecular formula of L ="
+    // before an answer line names a compound.)
+    const rest = all.slice(at + text.length).trimStart().slice(1).replace(/\[\d+\]|[\s.…_]/g, "");
+    return raised || tail === "⁻" || lead === "=" || (tail === "=" && Boolean(rest)) || (/\d/.test(lead) && !/\s$/.test(all.slice(0, at)) && !bold(line.spans[index - 1] ?? {}));
+  }) && ink.some((span) => !bold(span));
   texts.forEach((text, index) => {
     const span = line.spans[index], value = text.trim().replace(/[.,;:]$/, ""), at = offset + text.indexOf(value);
     offset += text.length;
@@ -596,6 +615,11 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
         decor[at] = "\\mathbf{" + value + "}";
       }
     }
+    if (matrices && matrixRun(index))
+      for (let k = 0; k < value.length; k++) {
+        symbol[at + k] = 1;
+        decor[at + k] = "\\mathbf{" + value[k] + "}";
+      }
     // An upright i set tight before an italic letter, after a sign, is the
     // imaginary unit of that term: the i of "x + iy".
     if (text.trim() === "i" && !symbol[at] && !bold(span) && !italic(span) && span.size >= main.size * 0.85 && !/\s$/.test(text) &&

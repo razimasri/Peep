@@ -12344,3 +12344,36 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   vectors in a sentence with no relation. The bold matrices of Q7 stay
   plain ("find C⁻¹", "XC = D"), as do "3A – 2B" and "XB⁻¹ = A" of 0606 s10
   P12, and "cosec x".
+
+### Bold matrices left plain (written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Asked for by
+  the owner, 2026-12-26.
+- **Component:** written_notation (inline-math.js italicVariables).
+- **Examples:** 0606 s10 Paper 21, p4, Q7: "find C⁻¹.", "find the matrix X
+  such that XC = D."; 0606 s10 Paper 12, p5, Q8: "3A – 2B,", "the matrix X
+  such that XB⁻¹ = A."; beside "$\mathbf{A}=\begin{pmatrix}…$" and
+  "$\mathbf{B}^{2}$" on the same pages.
+- **Cause:** a bold capital was a symbol only under a raised number (A²) or
+  before a display's "="; elsewhere it was a letter of the text, so its
+  relation read no formula.
+- **Now:** in a line that is not all bold, a run of one or two bold upright
+  capitals, not a label in brackets nor beside a bold word, is a matrix
+  when one such run of the line stands under a raised number or −1, right
+  after a coefficient that is not bold, after an "=", or before an "=" that
+  has more than an answer line after it; then every such run of the line
+  is one. "$3\mathbf{A}-2\mathbf{B}$,", "find $\mathbf{C}^{-1}$.", "the
+  matrix $\mathbf{X}$ such that $\mathbf{X}\mathbf{B}^{-1}=\mathbf{A}$."
+- **Must not change:** a bold letter naming a compound or a specimen
+  ("molecular formula of L = ………… [1]", 9701 w20 P22 p13: caught by a first
+  version that took any sign, then excluded).
+- **Runs:** 0606 s10 P12 and P21 read: the lines above and "$2\mathbf{A}$,"
+  changed. The 73 readable papers of the 77: three changed, all matrices
+  (0580 s16 P22 p8 "Work out $4\mathbf{M}$.", "Find $\mathbf{M}^{-1}$, the
+  inverse of $\mathbf{M}$."; 9231 s16 P11 p2 "$\mathbf{P}^{-1}\mathbf{A}
+  \mathbf{P}=\mathbf{D}$"; 9231 w13 P12 p2 "$\mathbf{B}^{4}+2\mathbf{B}^{2}
+  +3\mathbf{I}$"). One confirmed line was rewritten with them (0580 s16 P22,
+  "Find M⁻¹, the inverse of M."; on the check page for the owner):
+  confirmed lines 627 of 627 with it. Held-out, older and dev sets not run.
+- **Open:** a bold capital alone on a line with no such evidence stays
+  plain ("where I is the 3 × 3 identity matrix", 9231 w13 P12).
