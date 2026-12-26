@@ -227,8 +227,10 @@ all 361 printed transcripts in the library by the letter sequences they share:
   0.26 to 0.57. Closest call: Chinese, 0.88 against 0.57. Three minutes were enough for the
   eight recordings tried at that length; two minutes were not.
 - **Time:** 12 to 30 seconds a recording with four threads on the Hosted machine while it was
-  busy. `small` took two to three times as long on the files tried, and `large-v3-turbo`
-  did not finish two minutes of audio in about 110 seconds. Neither is needed here.
+  busy. The larger models were barely tried: `small` finished one recording, in 50 seconds
+  against 17. `large-v3-turbo` (1.6 GB, 2.4 GB of memory) heard two minutes of the Arabic
+  one in 55 seconds, with clearly better text (0.91 against 0.79). `base` is enough to
+  identify a recording; try the larger one for full transcripts.
 - **Announcement:** heard correctly in nine; the Arabic one came out as nonsense, though
   its questions still matched. In the transcripts, 264 of 361 announce a session,
   and every one agrees with its filename.
