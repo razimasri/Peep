@@ -227,14 +227,18 @@ function rebuildBank() {
   for (const question of questions) {
     // A question kept through a reload of other papers has these already: the
     // library gives a new record for every question of a paper that changed.
-    if (question.search !== undefined) continue;
-    const source = savedSources.get(question.original);
-    question.name = source?.name ?? "";
-    const text = question.text.replace(/\s+/g, " ").trim();
-    question.snippet = text.length > 165 ? text.slice(0, 165).trimEnd() + "…" : text;
-    question.search = [question.name, `Question ${question.label}`, question.section?.title ?? "", text,
-      ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper, entry.title)].filter(Boolean).join(" "))]
-      .join(" ").toLocaleLowerCase();
+    // listVersions adds its translations' text to search, so that starts from
+    // the question's own each time.
+    if (question.ownSearch === undefined) {
+      const source = savedSources.get(question.original);
+      question.name = source?.name ?? "";
+      const text = question.text.replace(/\s+/g, " ").trim();
+      question.snippet = text.length > 165 ? text.slice(0, 165).trimEnd() + "…" : text;
+      question.ownSearch = [question.name, `Question ${question.label}`, question.section?.title ?? "", text,
+        ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper, entry.title)].filter(Boolean).join(" "))]
+        .join(" ").toLocaleLowerCase();
+    }
+    question.search = question.ownSearch;
   }
   listed = saved.window ? questions : listVersions(questions);
   if (!saved.window) {

@@ -164,9 +164,15 @@ export function filterDomains(questions) {
   };
   const placements = FILTERS.filter((filter) => filter.identity != null);
   const own = FILTERS.filter((filter) => filter.identity == null);
+  // A paper's questions share its entries: each is noted once.
+  const noted = new Set();
   for (const question of questions) {
     for (const filter of own) note(filter, question);
-    for (const entry of placementsOf(question)) for (const filter of placements) note(filter, entry);
+    for (const entry of placementsOf(question)) {
+      if (noted.has(entry)) continue;
+      noted.add(entry);
+      for (const filter of placements) note(filter, entry);
+    }
   }
   for (const filter of FILTERS) {
     if (pendingFact(filter, questions)) {
@@ -193,6 +199,15 @@ function optionLabel(filter, key, subject) {
 
 // question.links: a mark scheme linked to one of its papers; an examiner
 // report linked to one of its papers or series (as app.js renderMaterial).
+// The paper and series keys of one paper's entries, which its questions share.
+const aidKeys = new WeakMap();
+function keysOfEntries(entries) {
+  let keys = aidKeys.get(entries);
+  if (!keys) aidKeys.set(entries, keys = {
+    papers: entries.flatMap(({ paper }) => [paperKey(paper), ...(paper.length > 6 ? [paperKey(paper.slice(0, 6))] : [])]),
+    series: entries.map(({ paper }) => seriesKey(paper)) });
+  return keys;
+}
 export function linkStudyAids(questions, documents) {
   const schemes = new Set(), reports = new Set(), series = new Set();
   for (const source of documents) {
@@ -203,8 +218,9 @@ export function linkStudyAids(questions, documents) {
   }
   for (const question of questions) {
     // A translation without a scheme of its own uses the English one.
-    const papers = [...question.entries, ...placementsOf(question)].flatMap(({ paper }) => [paperKey(paper), ...(paper.length > 6 ? [paperKey(paper.slice(0, 6))] : [])]);
-    question.links = (papers.some((key) => schemes.has(key)) ? LINKS.scheme : 0) |
-      (papers.some((key) => reports.has(key)) || question.entries.some(({ paper }) => series.has(seriesKey(paper))) ? LINKS.report : 0);
+    const own = keysOfEntries(question.entries), placed = keysOfEntries(placementsOf(question));
+    const some = (found) => own.papers.some((key) => found.has(key)) || placed.papers.some((key) => found.has(key));
+    question.links = (some(schemes) ? LINKS.scheme : 0) |
+      (some(reports) || own.series.some((key) => series.has(key)) ? LINKS.report : 0);
   }
 }

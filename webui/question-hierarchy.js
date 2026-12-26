@@ -54,12 +54,15 @@ export function paperScope(placement, hierarchy) {
   return hierarchies[hierarchy].order.map((dimension) => facet(dimension, placement));
 }
 
+// A placement's facets depend on the placement alone, and a paper's questions
+// share theirs through every reload that leaves the paper as it was.
+const descriptors = new WeakMap();
+
 export function createQuestionIndex(questions) {
   // Keep one placement object per distinct metadata path and compact postings
   // in question order. Tree branches and their postings are computed on demand.
   const placements = new Map();
   const papers = new Map();
-  const descriptors = new WeakMap();
   const dimensionNames = Object.keys(dimensions);
   for (const [ordinal, question] of questions.entries()) {
     const entries = placementsOf(question);
@@ -67,11 +70,10 @@ export function createQuestionIndex(questions) {
       let descriptor = entry && descriptors.get(entry);
       if (entry && !descriptor) {
         const fields = Object.fromEntries(dimensionNames.map((dimension) => [dimension, facet(dimension, entry)]));
-        descriptor = { fields, key: scopeKey(Object.values(fields)) };
+        descriptor = { fields, key: scopeKey(Object.values(fields)), identity: paperKey(entry.paper.slice(0, 6)) };
         descriptors.set(entry, descriptor);
-        const identity = paperKey(entry.paper.slice(0, 6));
-        if (!papers.has(identity)) papers.set(identity, entry);
       }
+      if (descriptor && !papers.has(descriptor.identity)) papers.set(descriptor.identity, entry);
       const key = descriptor?.key ?? "";
       let placement = placements.get(key);
       if (!placement) {
