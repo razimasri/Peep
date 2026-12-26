@@ -4,7 +4,7 @@
 import { centre, gridRuleTest, union, within } from "./geometry.js";
 import { rules, imageRules, meanBars, vectorArrows } from "./written-math.js";
 import { scriptText, subscript, superscript, operatorLatex, mathFunctions, functionLatex, rootOpening } from "./scripts.js";
-import { isItalic } from "./text-styles.js";
+import { isItalic, isBold } from "./text-styles.js";
 import { chemicalSpans } from "./chemistry.js";
 import { quantitySpans, unitOnly } from "./quantities.js";
 import { greekLatex } from "./greek.js";
@@ -110,7 +110,7 @@ function rateUnit(ink, base) {
   const n = ink.length, digit = ink[n - 1], minus = ink[n - 2];
   if (n < 3 || !raised(digit) || !/^[1-4]$/.test(digit.c) || !raised(minus) || !/^[-−–]$/.test(minus.c)) return null;
   let from = n - 2;
-  while (from > 0 && /^\p{L}$/u.test(ink[from - 1].c) && !isItalic(ink[from - 1]) && !/bold/i.test(ink[from - 1].font ?? "") &&
+  while (from > 0 && /^\p{L}$/u.test(ink[from - 1].c) && !isItalic(ink[from - 1]) && !isBold(ink[from - 1]) &&
     ink[from - 1].size >= 0.85 * base.size && Math.abs(ink[from - 1].origin[1] - base.origin[1]) <= 0.12 * base.size &&
     (from === n - 2 || (ink[from].bbox[0] - ink[from - 1].bbox[2]) / base.size <= 0.3)) from--;
   if (from === n - 2 || /^\p{L}$/u.test(ink[from - 1]?.c ?? "") && !isItalic(ink[from - 1])) return null;
@@ -167,7 +167,7 @@ function expression(glyphs, base) {
     // function's name, is a word (the "stem" of stem² − units²), not a
     // product of letters.
     else if (!name && word.length >= 4 && !mathFunctions.some((f) => word.includes(f)) && ink[i].size >= 0.85 * base.size &&
-        Math.abs(ink[i].origin[1] - base.origin[1]) <= 0.18 * base.size && !ink.slice(i, i + word.length).some((g) => isItalic(g) || /bold/i.test(g.font ?? ""))) {
+        Math.abs(ink[i].origin[1] - base.origin[1]) <= 0.18 * base.size && !ink.slice(i, i + word.length).some((g) => isItalic(g) || isBold(g))) {
       names.set(i, word);
       worded.add(i);
     }
@@ -191,7 +191,7 @@ function expression(glyphs, base) {
     const j = ink.findIndex((g, k) => k > i && /^[[\]]$/.test(g.c)), inside = j > i && ink[j].c === "]" ? ink.slice(i + 1, j) : [];
     const from = inside.at(-1)?.c === ")" ? inside.findLastIndex((g) => g.c === "(") : -1, state = from > 0 ? [inside[from], inside.at(-1)] : [];
     if (state.length && !inside.slice(from + 1, -1).every((g) => /^[a-z]$/.test(g.c))) continue;
-    if (!inside.some((g) => /^[A-Z]$/.test(g.c)) || !inside.every((g) => state.includes(g) || /^[A-Za-z0-9+−–-]$/.test(g.c) && !(/^[A-Za-z]$/.test(g.c) && (isItalic(g) || /bold/i.test(g.font ?? ""))))) continue;
+    if (!inside.some((g) => /^[A-Z]$/.test(g.c)) || !inside.every((g) => state.includes(g) || /^[A-Za-z0-9+−–-]$/.test(g.c) && !(/^[A-Za-z]$/.test(g.c) && (isItalic(g) || isBold(g))))) continue;
     for (const g of [ink[i], ...inside, ink[j]]) species.add(g);
   }
   const fractionOf = new Map();
@@ -355,7 +355,7 @@ function expression(glyphs, base) {
     // An upright "l" alone between operators, in a formula whose variables
     // are italic, is the digit 1 set with the letter's glyph (1 − x ln x):
     // a variable would be italic and a litre follows its number.
-    if (c === "l" && !op && !isItalic(g) && !/bold/i.test(g.font ?? "") && ink.some(isItalic) &&
+    if (c === "l" && !op && !isItalic(g) && !isBold(g) && ink.some(isItalic) &&
         (!ink[i - 1] || /^[(=+×÷/−–-]$/.test(ink[i - 1].c)) && (!ink[i + 1] || /^[)=+×÷/−–-]$/.test(ink[i + 1].c)) && ink.length > 1) {
       text += "1";
       latex += "1";
@@ -364,7 +364,7 @@ function expression(glyphs, base) {
     }
     text += op ? (op === "_" ? subscript : superscript)(c) : degree ? c : g.c;
     // A bold letter is a vector or a matrix (r = −5j + λ(5i + 2k), B⁴).
-    if (/^[A-Za-z]$/.test(c) && /bold/i.test(g.font ?? "")) { latex += "\\mathbf{" + c + "}"; previous = g; continue; }
+    if (/^[A-Za-z]$/.test(c) && isBold(g)) { latex += "\\mathbf{" + c + "}"; previous = g; continue; }
     // (Upright letters of a concentration's formula, together: \mathrm{OH}.)
     if (/^[A-Za-z]$/.test(c) && species.has(g)) {
       const joined = !op && !script && species.has(previous) && /^[A-Za-z]$/.test(previous.c) && latex.endsWith("}");
@@ -789,7 +789,7 @@ function mathPiece(piece, afterNumber = true, measured = false) {
   // OA = 5 cm): upright letters, never bold, that spell a unit and nothing
   // else (an upright e, i or d is a constant or an operator).
   const alone = measured && glyphs?.some((g) => g.c.trim()) && !/^[eid]$/.test(compact(text)) &&
-    glyphs.every((g) => !g.c.trim() || (!isItalic(g) && !/bold/i.test(g.font ?? ""))) ? unitOnly(text) : null;
+    glyphs.every((g) => !g.c.trim() || (!isItalic(g) && !isBold(g))) ? unitOnly(text) : null;
   if (alone) return { text, latex: "\\," + alone };
   const unit = quantitySpans(text).at(-1);
   // A bare unit follows a number ("5.0", "Ω"); after a variable "A²" is a matrix.
@@ -808,7 +808,7 @@ function mathPiece(piece, afterNumber = true, measured = false) {
     perUnit = per && (unitOnly(per[1]) ?? (scaled.length === 1 && scaled[0][0] === 0 && scaled[0][1] === Array.from(per[1]).length ? scaled[0][2] : null));
   if (perUnit && !glyphs.some((g) => /\p{L}/u.test(g.c) && isItalic(g))) return { text, latex: "/" + perUnit };
   // Bold capitals are matrices however many stand together (CAB).
-  const matrices = glyphs.filter((g) => /[A-Za-z]/.test(g.c)).every((g) => /[A-Z]/.test(g.c) && /bold/i.test(g.font ?? ""));
+  const matrices = glyphs.filter((g) => /[A-Za-z]/.test(g.c)).every((g) => /[A-Z]/.test(g.c) && isBold(g));
   // Three letters together are a word; a subscript letter among them (the n
   // of nIₙ₋₁) is not one of them.
   // Nor is a letter exponent (the m of atᵐ, no "atm").
@@ -833,7 +833,7 @@ function mathPiece(piece, afterNumber = true, measured = false) {
 function measuredExpression(glyphs, base) {
   const ink = glyphs.filter((g) => g.c.trim()).sort((a, b) => a.origin[0] - b.origin[0]), em = base.size,
     level = (g) => g.size >= 0.85 * em && Math.abs(g.origin[1] - base.origin[1]) <= 0.1 * em,
-    letter = (g) => /^\p{L}$/u.test(g.c) && level(g) && !isItalic(g) && !/bold/i.test(g.font ?? "");
+    letter = (g) => /^\p{L}$/u.test(g.c) && level(g) && !isItalic(g) && !isBold(g);
   const units = [];
   for (let i = 1; i < ink.length; i++) {
     if (!letter(ink[i]) || letter(ink[i - 1])) continue;
@@ -1021,7 +1021,7 @@ function algebraAt(row, vector, pick, forced = -1) {
     let cut = list?.length ?? 0;
     // A formula does not begin with its relation: bold capitals just before
     // it are its left side, matrices (CAB = …), however they spell.
-    const matrices = (w) => lo === anchor && /^[A-Z]{1,4}$/.test(w.text) && w.glyphs.filter((g) => g.c.trim()).every((g) => /bold/i.test(g.font ?? ""));
+    const matrices = (w) => lo === anchor && /^[A-Z]{1,4}$/.test(w.text) && w.glyphs.filter((g) => g.c.trim()).every((g) => isBold(g));
     while (cut > 0 && (!proseWord(list[cut - 1]) || (cut === list.length && matrices(list[cut - 1])))) cut--;
     if (list && cut < list.length) {
       terms.unshift(piecePart(row[lo - 1], list.slice(cut)));
@@ -1557,7 +1557,8 @@ function matrices(pieces, bars, taken, strokes) {
     const left = open.bbox[2], right = close.bbox[0], holders = new Set([...open.holders, ...close.holders]);
     const marked = new Set([...open.marks, ...close.marks]);
     const inside = (box) => box[0] >= left - 0.1 * em && box[2] <= right + 0.1 * em;
-    const candidates = pieces.filter((p) => !p.latex && p.glyphs && !holders.has(p) && inside(p.box) &&
+    // (A piece's ink: a space after an entry may reach past the bracket.)
+    const candidates = pieces.filter((p) => !p.latex && p.glyphs && !holders.has(p) && ink(p).length && inside(union(ink(p).map((g) => g.bbox))) &&
       Math.abs(p.base.origin[1] - y) <= 8 * em);
     if (candidates.length < 2) continue;
     // The entries' size, not the bracket's (a formula editor scales it).
@@ -1579,14 +1580,16 @@ function matrices(pieces, bars, taken, strokes) {
       if (last && p.base.origin[1] - last.y < 0.4 * size) last.items.push(p);
       else clusters.push({ y: p.base.origin[1], items: [p] });
     }
-    clusters = pitched(clusters, open.bbox, size);
-    if (clusters.length < 2) continue;
+    // (One row of entries set apart is a row vector: C = (1  2).)
+    const single = clusters.length === 1 && Math.abs(clusters[0].y - y) < 0.15 * size;
+    if (!single) clusters = pitched(clusters, open.bbox, size);
+    if (clusters.length < 2 && !single) continue;
     // The run of rows at one pitch nearest the bracket glyph.
     let at = clusters.reduce((best, c, i) => Math.abs(c.y - y) < Math.abs(clusters[best].y - y) ? i : best, 0), lo = at, hi = at;
     while (lo > 0 && clusters[lo].y - clusters[lo - 1].y <= 1.9 * size) lo--;
     while (hi + 1 < clusters.length && clusters[hi + 1].y - clusters[hi].y <= 1.9 * size) hi++;
     const rows = clusters.slice(lo, hi + 1);
-    if (rows.length < 2) continue;
+    if (rows.length < 2 && !single) continue;
     // Rows stand a line apart: a base and its script inside brackets (the
     // −e and −xₙ of cos⁻¹(−e^{−xₙ}), 0.45 em apart) are one row's.
     const tallest = Math.max(...rows.flatMap((r) => r.items.map((p) => p.base.size)));
@@ -1680,6 +1683,8 @@ function matrices(pieces, bars, taken, strokes) {
     if (table.some((cells) => cells.some((list) => list.length > 1))) continue;
     const read = table.map((cells) => cells.map(([cell]) => cell ? readCell(cell.parts, size) : { text: "", latex: "" }));
     if (read.some((cells) => cells.some((v) => !v))) continue;
+    if (single && (columns.length < 2 || !read[0].every((v) => /^[−–-]?(?:\d+(?:\.\d+)?|[a-z])$/.test(v.text.replace(/\s/g, ""))) ||
+        columns.some((c, i) => i && c[0] - columns[i - 1][1] < 0.6 * size))) continue;
     // The row it is set in: a full-size glyph beside a bracket on the grid's middle.
     const middle = (top + bottom) / 2, beside = pieces.flatMap((p) => p.latex ? [] : ink(p).map((g) => ({ g, p })))
       .filter(({ g }) => !own.has(g) && g.size >= 0.85 * size && Math.abs(g.origin[1] - middle) < 0.35 * size &&
@@ -2445,7 +2450,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       const [first, second] = [...list, ...(p.glyphs ? pieces.filter((q) => q !== p && q.glyphs && !q.latex && q.box[0] >= p.box[2] - 0.1 * base.size && q.box[0] - p.box[2] < 0.5 * base.size &&
         Math.abs(q.base.origin[1] - base.origin[1]) <= 0.1 * base.size).flatMap((q) => q.glyphs.filter((g) => g.c.trim())) : [])];
       const vector = first && !(second && /\p{L}/u.test(second.c) && second.bbox[0] - first.bbox[2] < 0.15 * base.size) &&
-        (/bold/i.test(first.font ?? "") || (start - right < 0.2 * base.size && /^[+−–=×÷-]$/.test(second?.c ?? "")));
+        (isBold(first) || (start - right < 0.2 * base.size && /^[+−–=×÷-]$/.test(second?.c ?? "")));
       return first && Math.abs(first.origin[1] - base.origin[1]) <= 0.1 * base.size && first.size >= 0.85 * base.size &&
         (/[\u03b1-\u03c9]/u.test(first.c) || (/[A-Za-z]/.test(first.c) && (isItalic(first) || vector)));
     });

@@ -11426,7 +11426,8 @@ crops rendered (9709 s11 Paper 71 Q1, 9701 w18 Paper 33 Q2(c)), the rest not.
 - **Open:** the function by cases of 9231 s05 Paper 2 Q8 (an exponent that is
   a fraction, e^(−x/θ)) stays in pieces; brackets around a column of letters
   (T : (x y z t) ↦ A(x y z t), 9231 s04 Paper 1) and B = (2 7) as a column in
-  0580 w10 Paper 43 Q4 are a "(" and a ")" beside loose entries; in the
+  0580 w10 Paper 43 Q4 are a "(" and a ")" beside loose entries (that paper:
+  fixed since, see "Matrices of Word's converted papers"); in the
   multiple-choice paper 9702 s17 Paper 12 Q16 the brackets of m(g − v²/2h),
   lost before, are read but the row is in three pieces. Not from this change
   and still wrong: the row vector C = (1 2) of 0580 w10 Paper 43 Q4 reads
@@ -12527,3 +12528,34 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Open:** ℰ stays the text's ("n(ℰ) = 30"): a formula would draw another
   letter than the printed one. A list ("{2, 3, 5}") stays plain. ϵ printed
   for ∈ stays ϵ. The sans U of 0607 s10 P4 is set italic.
+
+### Matrices of Word's converted papers: A⁻¹ read as "per ampere", (1 2) as 12, a "_" for a minus (written_notation 76, written_layout 94, page_text 41)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Two of the
+  three were silent.
+- **Component:** page_text (mupdf-evidence.js; text-styles.js isBold),
+  written_notation (inline-math.js), written_layout (written-display.js
+  matrices; written-math.js raisedMinus; geometry.js readingOrder).
+- **Example:** 0580 w10 Paper 43, PDF p6, Q4: "$C=(12)$" for C = (1 2);
+  "$\pu{A-1}$, the inverse of $\mathbf{A}$"; "2", "B =", "(7)"; "represented
+  by the matrix", "(0", "_", "1)." for (1 0; 0 −1); C stored before A and B.
+- **Cause:** fonts named "TT1869o00" tell no weight. The page's widths told
+  the bold ones, but only on the spans; most rules on bold letters ask the
+  glyph's font name. A matrix needed two rows. The space after the 2 of B
+  reached past its bracket. The minus is a raised underscore, a line of its
+  own. Blocks share a row where their middles are 3 pt apart; those of a
+  tall and a flat formula were 3.2 pt apart.
+- **Now:** a glyph of a font known as bold says so, and the rules ask it:
+  "$\mathbf{A}^{-1}$". One row of numbers or letters set 0.6 em or more
+  apart, alone in brackets on their level, is a row vector:
+  "$\mathbf{C}=\begin{pmatrix}1 & 2\end{pmatrix}$". An entry lies between its
+  brackets by its ink. A lone "_" right before a number, 0.25 to 0.7 em over
+  its baseline, is its minus sign:
+  "$\begin{pmatrix}1 & 0 \\ 0 & -1\end{pmatrix}$". Displayed formulas side by
+  side, one's height within the other's, are one row, left to right.
+- **Runs:** 0580 w10 P43 read: these lines alone changed; compared with the
+  print by Claude. Ten more 0580, 0606 and 0607 papers of 2009 to 2012, drawn
+  at random, before and after: one line changed (0580 w09 P3 p11, "translate Х
+  by the vector $\begin{pmatrix}-7 \\ 2\end{pmatrix}$,"). The 73 readable
+  papers of the 77: no line changed. Confirmed lines 627 of 627. Held-out,
+  older and dev sets not run.

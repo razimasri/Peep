@@ -978,6 +978,10 @@ export const components = Object.freeze({
   // written_layout 94 also (written-display.js matrices): a tall bracket's
   // partner may stand one digit off, a quarter of the bracket's size ("(1 0)
   // is a unit vector due east" in 24 pt brackets).
+  // written_layout 94 also (written-display.js, written-math.js raisedMinus,
+  // geometry.js): a row vector ("\begin{pmatrix}1 & 2\end{pmatrix}", not (12)),
+  // a raised "_" before a number as its minus, bold known by a glyph's font
+  // and not its name (page_text too), and formulas side by side as one row.
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

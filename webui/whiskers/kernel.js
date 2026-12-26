@@ -20,7 +20,7 @@ import {
   caseFractions,
   inlineRows,
   looseFragments, scriptLevels,
-  textBarPaths, dashRules, arrowGlyphs,
+  textBarPaths, dashRules, arrowGlyphs, raisedMinus,
   mixedNumbers,
   inlineRowOrder,
   imageRules,
@@ -250,6 +250,7 @@ async function reconstruct(
         continue;
       }
       if (route.path === "cambridge/written" || writtenBoard) {
+        raisedMinus(data);
         dashRules(data, page.evidence.paths);
         arrowGlyphs(data, page.evidence.paths);
         // Short horizontal rules: candidate bars of stacked fractions, never

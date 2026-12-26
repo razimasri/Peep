@@ -5,7 +5,7 @@ import { union, within } from "./geometry.js";
 import { nuclides, nuclearEquation } from "./nuclides.js";
 import { superscripts, subscripts, scriptText, scriptClusters, standardState, mathFunctions, functionLatex, rootOpening, largest } from "./scripts.js";
 import { chemicalSpans, isElement, mhchem } from "./chemistry.js";
-import { textRuns, isItalic } from "./text-styles.js";
+import { textRuns, isItalic, isBold } from "./text-styles.js";
 import { quantitySpans, unitOnly, variablesBeforeUnits } from "./quantities.js";
 import { matchingBlocks } from "./sequence-matcher.js";
 
@@ -17,7 +17,7 @@ const plain = (char) => {
 };
 const italic = isItalic;
 function letters(text, span) {
-  if (span.flags & 16 || /bold/i.test(span.font ?? ""))
+  if (isBold(span))
     return "\\mathbf{" + text + "}";
   if (!italic(span)) return "\\mathrm{" + text + "}";
   return text.length === 1 ? text : "\\mathit{" + text + "}";
@@ -325,7 +325,7 @@ export function inlineQuantities(value, glyphs, spans = [], context = "") {
     // bold unit after its number stays one (1944 km/h²), but a bold letter
     // after a number that is not bold is the matrix it multiplies (5A). A
     // match without glyphs lies in an existing formula.
-    const bold = (glyph) => /bold/i.test(glyph?.font ?? ""),
+    const bold = (glyph) => isBold(glyph),
       around = [chars.slice(0, start).findLast(({ glyph }) => glyph)?.glyph, chars.slice(end).find(({ glyph }) => glyph)?.glyph]
         .filter(Boolean),
       letter = own.filter((glyph) => /[A-Za-z]/.test(glyph.c));
@@ -388,7 +388,7 @@ function lineScripts(line, glyphs) {
       continue;
     }
     // A raised number on a bold capital is a matrix power (A², B⁴).
-    const power = base && /^\d{1,2}$/.test(script) && /bold/i.test(base.font ?? "") && /(?<!\p{L})[A-Z]$/u.test(before);
+    const power = base && /^\d{1,2}$/.test(script) && isBold(base) && /(?<!\p{L})[A-Z]$/u.test(before);
     // A raised Greek letter is an exponent whatever its font (the α of 2e^α).
     const greek = /^[\u03b1-\u03c9]$/u.test(script);
     // A lowered ∞ is a subscript as a letter is (the final titre V_∞).
@@ -565,7 +565,7 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
   if (!ink.length) return found;
   // (Enlarged bars and brackets in a line of words set no size: scripts.js.)
   const main = largest(ink),
-    bold = (span) => Boolean(span.flags & 16) || /bold/i.test(span.font ?? ""),
+    bold = (span) => isBold(span),
     word = (index) => index >= 0 && index < texts.length && italic(line.spans[index]) && /\p{L}{2,}/u.test(texts[index]),
     boldWord = (index) => index >= 0 && index < texts.length && bold(line.spans[index]) && /\p{L}{2,}/u.test(texts[index]),
     inside = (span) => (glyph) => glyph.bbox[0] >= span.bbox[0] - 0.5 && glyph.bbox[2] <= span.bbox[2] + 0.5 &&
@@ -836,7 +836,7 @@ export function uprightFunctionNames(blocks, raw, formulas) {
           near = glyphs.filter((glyph) => named(glyph) && (glyph.bbox[1] + glyph.bbox[3]) / 2 >= y0 && (glyph.bbox[1] + glyph.bbox[3]) / 2 <= y1 &&
             glyph.bbox[2] <= x1 && glyph.bbox[0] >= x0 - 3 * (y1 - y0));
         const set = own.some(named) ? own.filter(named) : near;
-        return set.length && set.every((glyph) => !isItalic(glyph) && !/bold/i.test(glyph.font ?? "")) ? before + "\\mathrm{" + letter + "}" : whole;
+        return set.length && set.every((glyph) => !isItalic(glyph) && !isBold(glyph)) ? before + "\\mathrm{" + letter + "}" : whole;
       });
     }
   }

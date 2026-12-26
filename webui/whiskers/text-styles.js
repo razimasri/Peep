@@ -7,6 +7,12 @@ import { matchingBlocks } from "./sequence-matcher.js";
 export const isItalic = (item) =>
   item.italic ?? (Boolean(item.flags & 2) || /italic|oblique/i.test(item.font ?? ""));
 
+// Whether a glyph record or a span is bold: flagged so, named so, or (a glyph
+// of a converted subset, whose name tells no style) of a face known by its
+// widths (mupdf-evidence.js sets glyph.bold from the font).
+export const isBold = (item) =>
+  item?.bold ?? (Boolean(item?.flags & 16) || /bold/i.test(item?.font ?? ""));
+
 export function fontFamily(font, flags) {
   const name = font.toLowerCase();
   if (!name || name === "allandnone") return null;

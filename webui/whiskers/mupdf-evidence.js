@@ -995,6 +995,11 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
       Math.round(a.bbox[1] / 3) - Math.round(b.bbox[1] / 3) ||
       a.bbox[0] - b.bbox[0],
   );
+  // Glyph records keep a font's name alone, which in those subsets does not
+  // tell the weight.
+  const faces = Object.values(evidence.fonts),
+    heavy = new Set(faces.filter((font) => font.bold && !/bold/i.test(font.name) &&
+      faces.every((other) => other.name !== font.name || other.bold)).map((font) => font.name));
   evidence.pageText = {
     width: evidence.width,
     height: evidence.height,
@@ -1008,6 +1013,7 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
         String(index + 1),
         raw.get(value).map(({ decoded, ...char }) => ({
           ...char,
+          ...(heavy.has(char.font) ? { bold: true } : {}),
           c: decoded ?? registry.normalise(char.c, char.font),
         })),
       ]),

@@ -228,6 +228,25 @@ export function arrowGlyphs(data, paths) {
       line.bbox = [Math.min(...kept.map((g) => g.bbox[0])), line.bbox[1], Math.max(...kept.map((g) => g.bbox[2])), line.bbox[3]];
     }
 }
+// A minus sign printed as a raised underscore, a line of its own right before
+// its number (the −1 of a matrix, 0580 w10 Paper 43), is a minus on the
+// number's baseline.
+export function raisedMinus(data) {
+  const raw = data.raw ?? {}, digits = Object.values(raw).flat().filter((g) => /^[\d.]$/.test(g.c));
+  for (const [id, line] of Object.entries(data.lines)) {
+    const ink = (raw[id] ?? []).filter((g) => g.c.trim());
+    if (ink.length !== 1 || ink[0].c !== "_" || line.text.trim() !== "_") continue;
+    const sign = ink[0], next = digits.find((g) => Math.abs(g.size - sign.size) < 0.1 * sign.size && Math.abs(g.bbox[0] - sign.bbox[2]) < 0.15 * g.size &&
+      g.origin[1] - sign.origin[1] > 0.25 * g.size && g.origin[1] - sign.origin[1] < 0.7 * g.size);
+    if (!next) continue;
+    const down = next.origin[1] - sign.origin[1], lower = (box) => [box[0], box[1] + down, box[2], box[3] + down];
+    raw[id] = [{ ...sign, c: "−", origin: [sign.origin[0], next.origin[1]], bbox: lower(sign.bbox) }];
+    line.text = "−";
+    line.bbox = lower(line.bbox);
+    line.spans = line.spans.filter((span) => span.text.trim()).map((span) => ({ ...span, text: "−", decoded_text: undefined,
+      bbox: lower(span.bbox), origin: [span.origin[0], next.origin[1]] }));
+  }
+}
 // A fraction bar printed as a run of dashes ("–––" between X² and Y, 0606
 // s10 Paper 22) is a rule like a drawn one: a line, or a line's first span,
 // of two or more dashes alone, with ink over it and under it within 1.6 em,
