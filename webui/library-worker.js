@@ -14,6 +14,7 @@ import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
 import { isLater } from "./syllabus-identity.js";
 import { addTags, paperNames, placeTags, pointChoices, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
+import { placeLinks, readPointFile, saveLinks } from "./syllabus-links.js";
 import { HEADINGS, blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -710,22 +711,23 @@ const operations = {
   // one holder of the file makes on the same pages.
   async importSyllabusTags({ file, schema, text, payloadSha256 }) {
     if (!/^[0-9a-f]{64}$/.test(payloadSha256 ?? "")) throw new Error("Invalid tags file digest.");
-    const tagFile = readTagFile(text);
+    const tagFile = readPointFile(text);
     const { Database } = await openSqlite();
     const reference = new Database();
     const { db } = await openFile(file);
     try {
       reference.run(schema);
       const listing = trackListing(db);
-      const { placed, unplaced } = placeTags(db, tagFile);
+      // A file of links between syllabuses takes the same route (syllabus-links.js).
+      const { placed, unplaced } = tagFile.links ? placeLinks(db, tagFile) : placeTags(db, tagFile);
       const fingerprints = new Map();
-      for (const { words } of placed)
+      for (const { words } of tagFile.links ? [] : placed)
         if (!fingerprints.has(words)) fingerprints.set(words, Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(words))),
           (byte) => byte.toString(16).padStart(2, "0")).join(""));
       db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
       addMissingTables(db, reference);
       syncIndexes(db, reference);
-      const summary = saveTags(db, { file: tagFile, sha256: payloadSha256, placed, unplaced, fingerprints, createdAt: timestamp() });
+      const summary = (tagFile.links ? saveLinks : saveTags)(db, { file: tagFile, sha256: payloadSha256, placed, unplaced, fingerprints, createdAt: timestamp() });
       db.run("COMMIT");
       // Nothing the library's list shows.
       listing.keep();

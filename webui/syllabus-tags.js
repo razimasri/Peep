@@ -137,10 +137,10 @@ export function saveTags(db, { file, sha256, placed, unplaced, fingerprints, cre
   return summary;
 }
 
-// Which of these tag files, by the digest of their text, are saved with every tag placed.
+// Which of these tag and link files (syllabus-links.js), by the digest of their text, are saved with every tag placed.
 export function savedTagFiles(db, digests) {
   if (!hasTable(db, "derivation_run")) return [];
-  return rows(db, `SELECT json_extract(configuration_json, '$.file_sha256') FROM derivation_run WHERE purpose=?
+  return rows(db, `SELECT json_extract(configuration_json, '$.file_sha256') FROM derivation_run WHERE purpose IN (?, 'syllabus-linking')
     AND json_extract(configuration_json, '$.unplaced')=0 AND json_extract(configuration_json, '$.file_sha256') IN (SELECT value FROM json_each(?))`,
   [PURPOSE, JSON.stringify(digests)]).map(([sha256]) => sha256);
 }
