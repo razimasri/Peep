@@ -217,7 +217,8 @@ general document editing is provided.
   group and of every group ticked (B1 or B4, and AO2). The ticks are the scope, so they are kept
   with it and cleared from "All questions". "Confident tags only" leaves out proposals below 0.6.
   A link between two points (`syllabus-links.js`) carries the questions of one to the other, one
-  step only: equivalent points both ways, a narrower point to its broader one. So an edition, or a
+  step only, both ways and whatever the link's relation: the list is every question a teacher can
+  use for the point, and how closely the points agree stays on the link. So an edition, or a
   related syllabus, linked to a tagged one is listed with the questions that reach it.
 - Under the question in the Preview, **Syllabus** lists the question's tags by part: the point,
   what it sits under, its relation, who proposed it and why (`question-tag-review.js`, from
