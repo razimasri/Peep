@@ -171,6 +171,7 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
     if (!fill && pieces.length >= 5 && pieces.some((p) => p.curved) && pieces.every((p, i) => p.length <= 25 && dist(p[0], p.at(-1)) <= 12 && (!i || dist(pieces[i - 1].at(-1), p[0]) <= 8)) && boxBox(boxOf(pieces.flat()), frame) === 0) { rounds.push({ points: pieces.flat(), width }); continue; }
     for (const points of pieces) {
       const box = boxOf(points), w = box[2] - box[0], h = box[3] - box[1];
+      if (boxBox(box, frame) !== 0) continue; // the same path goes on in another figure
       if (box[0] < frame[0] || box[1] < frame[1] || box[2] > frame[2] || box[3] > frame[3]) return null;
       const shape = plain(points), closed = dist(points[0], points.at(-1)) <= 0.6;
       if (fill) {
@@ -282,6 +283,22 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
     if (!other || !lines.includes(l)) continue;
     distances.push({ a: l[l.arrow], b: other[other.arrow], width: l.width, heads: [...l.heads, ...other.heads], gap: [l[l.arrow === "a" ? "b" : "a"], other[other.arrow === "a" ? "b" : "a"]] });
     lines = lines.filter((m) => m !== l && m !== other);
+  }
+  // Thin lines that carry the ends of a distance out from the drawing are the distance's own.
+  const heavy = Math.max(0, ...lines.map((l) => l.width), ...rims.flatMap(({ halves: drawn }) => drawn.map((half) => half?.width ?? 0)));
+  for (const l of [...lines]) {
+    if (l.arrow || l.width > 0.7 * heavy) continue;
+    const d = distances.find((one) => [one.a, one.b].some((end) => segDist(end, l.a, l.b) <= 1.2 && Math.min(dist(end, l.a), dist(end, l.b)) <= 8) && Math.abs(cross(way(one), way(l))) > 0.4);
+    if (!d) continue;
+    (d.guides ??= []).push(l);
+    lines.splice(lines.indexOf(l), 1);
+  }
+  // Short ones come in pieces, each in line with the end it leads to.
+  for (const one of [...small]) {
+    const [s] = one.sides, d = one.sides.length === 1 && distances.find((o) => [o.a, o.b].some((end) => Math.abs(off(s, end)) <= 1 && segDist(end, s.a, s.b) <= 20) && Math.abs(cross(way(o), way(s))) > 0.4);
+    if (!d || one.width > 0.7 * heavy) continue;
+    (d.guides ??= []).push({ ...s, width: one.width });
+    small.splice(small.indexOf(one), 1);
   }
   if (!grid && !lines.length && !circles.length && !rims.length) return null;
   // Circles that cross inside a frame are a Venn diagram.
@@ -507,6 +524,8 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
       sized.push({ b, to: named, cost: Math.max(0, gap - half) + 0.25 * Math.abs(t - reach / 2) + 2 * j });
     }));
   }
+  // A size with one place to go comes before one that has another.
+  for (const one of sized) if (!sized.some((other) => other.b === one.b && other.to !== one.to)) one.cost -= 3;
   settle(sized, ({ b, to }) => { to.size = b; open.delete(b); });
   const sizes = lengths.filter((one) => one.size);
   sizes.forEach((one, i) => { one.key = "length:" + (i + 1); });
@@ -604,7 +623,7 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
       ...(curves.length ? { arcs: Object.fromEntries(curves.map((one) => [one.key, { from: point(one.points[0]), to: point(one.points.at(-1)), radius: r1(one.r), width: r1(one.width), ...(Math.abs(turned(one.points, one.c)) > Math.PI ? { large: true } : {}), ...(turned(one.points, one.c) > 0 ? { clockwise: true } : {}), ...(one.dashed ? { dashed: true } : {}) }])) } : {}),
       ...(rims.length ? { rims: Object.fromEntries(rims.map(({ key, c, k, a, b, halves: drawn }) => [key, { centre: point(c), radii: [r1(k ? b : a), r1(k ? a : b)], halves: drawn.map((half) => half && { width: r1(half.width), ...(half.dashed ? { dashed: true } : {}) }) }])) } : {}),
       ...(angles.length ? { angles: Object.fromEntries(angles.map((a) => [a.key, a.drawn.map((d) => d.map(point))])) } : {}),
-      ...(distances.length ? { distances: Object.fromEntries(distances.map((d) => [d.key, { lines: [...(d.gap ? [[point(d.a), point(d.gap[0])], [point(d.gap[1]), point(d.b)]] : [l2(d)]), ...(d.corners ?? []).map((c) => c.map(point))], ...(d.gap ? {} : broken(d)), heads: d.heads.map((h) => h.map(point)) }])) } : {}),
+      ...(distances.length ? { distances: Object.fromEntries(distances.map((d) => [d.key, { lines: [...(d.gap ? [[point(d.a), point(d.gap[0])], [point(d.gap[1]), point(d.b)]] : [l2(d)]), ...(d.corners ?? []).map((c) => c.map(point))], ...(d.guides ? { guides: d.guides.map((g) => ({ line: l2(g), width: r1(g.width), ...(g.dashed ? { dashed: true } : {}) })) } : {}), ...(d.gap ? {} : broken(d)), heads: d.heads.map((h) => h.map(point)) }])) } : {}),
       ...(counted.length ? { marks: Object.fromEntries(counted.map((c, i) => ["mark:" + (i + 1), c.drawn.map((m) => ({ line: m.drawn.map(point), ...(m.filled ? { filled: true } : {}) }))])) } : {}),
       ...(shaded.length ? { shaded: Object.fromEntries(shaded.map((shape, i) => ["shaded:" + (i + 1), shape.map(point)])) } : {}),
       ...(shaded.some((shape) => shape.tint) ? { fills: Object.fromEntries(shaded.flatMap((shape, i) => (shape.tint ? [["shaded:" + (i + 1), shape.tint]] : []))) } : {}),

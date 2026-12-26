@@ -82,7 +82,7 @@ export function geometrySvg(object, box) {
       ...all("arcs").map(one => `<path class="${look(one)}" d="M${one.from} A${one.radius},${one.radius} 0 ${one.large ? 1 : 0} ${one.clockwise ? 1 : 0} ${one.to}"/>`),
       ...lines.flatMap(({ key }) => [...pieces(sharpen(layout.lines[key].line, layout.lines[key].heads), layout.lines[key].breaks).map(l => polyline(look(layout.lines[key]), l)), ...list(layout.lines[key].heads).map(tip)]),
       ...all("angles").flatMap(drawn => list(drawn).map(l => polyline("fine", l))),
-      ...all("distances").flatMap(({ lines: own, heads, breaks }) => [...list(own).flatMap((l, i) => (l.length === 2 ? pieces(sharpen(l, heads), i ? [] : breaks) : [l])).map(l => polyline("fine", l)), ...list(heads).map(tip)]),
+      ...all("distances").flatMap(({ lines: own, heads, breaks, guides }) => [...list(own).flatMap((l, i) => (l.length === 2 ? pieces(sharpen(l, heads), i ? [] : breaks) : [l])).map(l => polyline("fine", l)), ...list(guides).map(one => polyline(one.dashed ? "fine dashed" : "fine", one.line)), ...list(heads).map(tip)]),
       ...all("marks").flatMap(drawn => list(drawn).map(({ line: l, filled }) => (filled ? tip(l) : polyline("side", l)))),
       ...all("points").filter(p => p?.dot && p.at?.every(Number.isFinite)).map(({ at }) => `<circle class="tip" cx="${at[0]}" cy="${at[1]}" r="1.7"/>`)].join("")}</svg>`;
 }

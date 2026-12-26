@@ -261,11 +261,11 @@ function blockItem(block, blocks, unrepresented) {
     // Particles and counters: how many circles of each kind, and how they are joined.
     const particles = native(block, "particles");
     if (particles) {
-      const { containers, kinds, groups, touching, unrepresented: missing } = particles.value;
+      const { containers, kinds, groups, touching, lattice, unrepresented: missing } = particles.value;
       const name = key => particles.links.filter(link => link.element_key === key).map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
       item.particle_diagram = {
         ...(containers ? { containers: containers.map(one => ({ ...one, ...(name(one.key) ? { label: name(one.key) } : {}) })) } : {}),
-        kinds, ...(groups ? { groups: groups.map(({ key: _, ...group }) => group) } : {}), ...(touching ? { touching } : {}), completeness: particles.completeness,
+        kinds, ...(groups ? { groups: groups.map(({ key: _, ...group }) => group) } : {}), ...(touching ? { touching } : {}), ...(lattice ? { lattice } : {}), completeness: particles.completeness,
       };
       if (missing?.length)
         unrepresented.push({ kind: "particle_diagram", figure: block.asset.path, reasons: missing[0].reasons,

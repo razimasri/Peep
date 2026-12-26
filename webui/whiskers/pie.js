@@ -2,9 +2,10 @@
 // the share each is drawn with, their names, printed sizes and shading, and a
 // blank or part-drawn circle to complete. Learned from 0580, 0607, 0653, 0680
 // and 0970 papers of 2019 to 2025 (D12).
-// Pure: page paths and blocks in, a "pie" value out, or null when the question
-// does not speak of a pie chart or the figure is not one circle divided from
-// its centre. What cannot be explained is listed under `unrepresented`.
+// Pure: page paths and blocks in, a "pie" value out, or null when the figure is
+// not one circle divided from its centre, or the question does not speak of a
+// pie chart and some sector has no name. What cannot be explained is listed
+// under `unrepresented`.
 import { paintColour, subpaths, white } from "./chart-series.js";
 import { boxBox, boxOf, centre, dist, plain, point, pointBox, r1 } from "./circuit.js";
 import { inside, straight } from "./fields.js";
@@ -64,7 +65,8 @@ const ABOUT = /\bpie[\s-]?charts?\b/i, SIZE = /^\(?[\d.]*\s*[a-z]?\s*(?:°|º|%)
 export function pieChart(block, page, owned, text, paths, excluded, images = [], others = [], spaces = [], evidence = {}) {
   const printed = (b) => String(text.get(b) ?? "").replace(/\s+/g, " ").trim(), frame = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
   const labels = owned.filter((b) => b.kind !== "response_space" && b.box && printed(b));
-  if (![...labels, ...others].some((b) => ABOUT.test(printed(b)))) return null;
+  const spoken = [...labels, ...others].some((b) => ABOUT.test(printed(b)));
+  if (!spoken && labels.length < 3) return null;
   if (images.some((image) => { const box = "visibleBox" in image ? image.visibleBox : image.bbox; return box && boxBox(box, block.box) === 0; })) return null;
 
   // 1. Ink: circles, straight lines, curves, painted areas.
@@ -179,6 +181,10 @@ export function pieChart(block, page, owned, text, paths, excluded, images = [],
   ticks.forEach((one, i) => { one.key = "tick:" + (i + 1); if (one.block) link("tick", one.key, one.block); });
 
   const dot = fills.find((f) => f.colour && Math.max(f.box[2] - f.box[0], f.box[3] - f.box[1]) <= 6 && dist(centre(f.box), c) <= near);
+  // Unspoken, it is a pie only when all is read and each of three or more
+  // sectors has its name in it, or words beside it: else it can be geometry.
+  const named = (s) => links.some(({ role, key, block: b }) => role === "label" && key === s.key && (dist(centre(b.box), c) < r || /\p{L}{3}/u.test(printed(b))));
+  if (!spoken && (reasons.size || sectors.length < 3 || !sectors.every(named))) return null;
   const value = {
     sectors: sectors.map((s) => ({ key: s.key, from: r1(s.from), size: r1(s.size), ...(s.hatch ? { shading: "hatched" } : s.colour ? { shading: s.colour } : {}) })),
     ...(sectors.length ? {} : { empty: true, ...(cuts.length ? { start: r1(cuts[0].t) } : {}) }),

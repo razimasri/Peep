@@ -28,7 +28,7 @@ export function particlesSvg(object, box) {
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-particles" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-particles")}${[
       ...Object.values(layout.containers ?? {}).map(one => `<${one.open ? "polyline" : "polygon"} class="${look(one)}" points="${points(one.points)}"/>`),
-      ...list(layout.bonds).map(one => polyline(look(one), one.line)),
+      ...list(layout.bonds).map(one => (one.front ? polyline("clear", one.line) : "") + polyline(look(one), one.line)),
       ...layout.circles.map(one => { const kind = fill(one.colour); return `<circle class="${one.width ? look(one) : "bare"} ${kind}" cx="${one.at[0]}" cy="${one.at[1]}" r="${one.radius}"${kind ? "" : ` style="fill:${tint(one.colour)}"`}/>`; })].join("")}</svg>`;
 }
 

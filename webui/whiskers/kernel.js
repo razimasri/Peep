@@ -109,13 +109,13 @@ function readDrawing(block, ...page) {
 
 // Geometry figures, in what no other reader knows: with the loose text of the
 // question that stands nearer this figure than another, which becomes its own.
-function readGeometry(block, number, blocks, text, paths, excluded, images) {
+function readGeometry(block, number, blocks, text, paths, excluded, images, maths = true) {
   const gap = (a, b) => Math.hypot(Math.max(a[0] - b[2], 0, b[0] - a[2]), Math.max(a[1] - b[3], 0, b[1] - a[3]));
   const figures = blocks.filter((other) => other !== block && artworkKinds.includes(other.kind) && other.box);
   const loose = blocks.filter((other) => ["text", "equation"].includes(other.kind) && !other.owner && other.box &&
     figures.every((figure) => gap(other.box, figure.box) > gap(other.box, block.box)));
   const found = geometryFigure(block, number, blocks.filter((other) => other.owner === block), text, paths, excluded, images, loose);
-  if (!found) return;
+  if (!found || !maths && (found.completeness !== "complete" || !found.value.solids || Object.values(found.value.layout.points).some(({ dot }) => dot))) return;
   const { claims, ...geometry } = found;
   for (const label of claims) label.owner = block;
   block.geometry = geometry;
@@ -492,8 +492,8 @@ async function reconstruct(
               chart = chartAmong(block, part.blocks.get(number) ?? [], part.text_overrides, lines, free, page.evidence.images, leftOf);
             if (Array.isArray(chart)) [block.chart] = block.charts = chart;
             else if (chart) block.chart = chart;
-            else if (!drawn && mathsPaper && block.kind === "figure")
-              readGeometry(block, number, part.blocks.get(number) ?? [], part.text_overrides, paths, excluded, page.evidence.images);
+            else if (!drawn && block.kind === "figure")
+              readGeometry(block, number, part.blocks.get(number) ?? [], part.text_overrides, paths, excluded, page.evidence.images, mathsPaper);
           }
         }
         for (const part of parts) {
@@ -727,8 +727,8 @@ async function reconstruct(
                 else {
                   const owned = blocks.filter((other) => other.owner === block);
                   const others = blocks.filter((other) => other.kind === "text" && other.owner !== block);
-                  if (!readDrawing(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others, [], page.evidence, blocks.filter((other) => other.kind === "equation")) && mathsPaper)
-                    readGeometry(block, number, blocks, text, drawings.paths, new Set(), page.evidence.images);
+                  if (!readDrawing(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others, [], page.evidence, blocks.filter((other) => other.kind === "equation")))
+                    readGeometry(block, number, blocks, text, drawings.paths, new Set(), page.evidence.images, mathsPaper);
                 }
               }
             }

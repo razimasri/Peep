@@ -258,6 +258,7 @@
   stroke-linejoin: round;
 }
 .native-particles .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+.native-particles .clear { fill: none; stroke: var(--paper-background); stroke-width: 2.6; }
 .native-particles .white { fill: var(--paper-background); }
 .native-particles .solid { fill: var(--paper-ink); }
 

@@ -155,7 +155,7 @@ export const GUIDES = Object.freeze({
   },
   particles: {
     fields: ["particle_diagram"],
-    read: "Circles as drawn: atoms and molecules, or balls and counters. kinds are the different circles, by shade and size (a percentage of the largest), with how many there are. groups say which kinds are joined: of lists the circles of one group (one entry is a single circle), count how many such groups, and in the box or bag they are in. touching means the circles are packed against each other, as in a solid. What a kind stands for is in the question or its key.",
+    read: "Circles as drawn: atoms and molecules, or balls and counters. kinds are the different circles, by shade and size (a percentage of the largest), with how many there are. groups say which kinds are joined: of lists the circles of one group (one entry is a single circle), count how many such groups, and in the box or bag they are in. touching means the circles are packed against each other, as in a solid. mark is the sign or symbol printed in a circle. lattice says that all circles are bonded into one structure, with how many bonds join which kinds. What a kind stands for is in the question or its key.",
     example: { containers: [{ key: "container:1", kind: "box" }], kinds: [{ key: "kind:1", fill: "black", size: 100, count: 3 }, { key: "kind:2", fill: "white", size: 100, count: 5 }], groups: [{ in: "container:1", of: ["kind:1", "kind:2"], count: 3 }, { in: "container:1", of: ["kind:2"], count: 2 }], completeness: "complete" },
     remix: "One kind of group is a pure substance, several a mixture; groups of different kinds are a compound. For picking balls, keep the counts in step with the text and the probabilities.",
   },

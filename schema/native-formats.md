@@ -1395,6 +1395,9 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   `label` to a container. `layout`: page, box, `containers`, `circles` in painting
   order, `bonds`. `partial` with reason `unlinked_label`. What the circles stand for
   is not said. Drawn by `webui/native/particles.js`; no Live view yet.
+  *Version 2:* `mark` of a kind is the sign or symbol in its circles (links `mark`), and
+  circles all bonded into one structure have `lattice` in place of `groups`: how many
+  bonds join which two kinds.
 - **Geometry:** format `geometry`; the points, lines, angles and marks of a figure
   in a mathematics paper, as printed. When "NOT TO SCALE" is printed, measured
   geometry is not meaning. When it is not printed and the question says "measure",

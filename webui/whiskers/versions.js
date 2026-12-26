@@ -1951,7 +1951,8 @@ export const components = Object.freeze({
   // v5: square grids (geometry-grid.js), their painted squares, and places on them.
   // v6: shapes with nothing printed on them, and how many sides they have.
   // v7: painted areas keep their colour, and dotted grids drawn from the bottom up stay dotted.
-  geometry_reading: { version: 7, dependencies: ["figure_capture"] },
+  // v8: solids in science papers, and the guide lines of a distance are its own.
+  geometry_reading: { version: 8, dependencies: ["figure_capture"] },
   // Force diagrams (forces), written and MCQ (forces.js): arrows on a box, a bar
   // with its pivot or one point, distances along a bar, angles between arrows.
   forces_reading: { version: 1, dependencies: ["figure_capture"] },
@@ -1964,13 +1965,15 @@ export const components = Object.freeze({
   wave_reading: { version: 1, dependencies: ["figure_capture"] },
   // Pie charts (pie), written and MCQ (pie.js): sectors with their names, sizes
   // and shading, and circles to complete.
-  pie_reading: { version: 1, dependencies: ["figure_capture"] },
+  // 2: also where the question does not say pie chart, when every sector is named.
+  pie_reading: { version: 2, dependencies: ["figure_capture"] },
   // Boxes of text (panels.js): number lists, rules and worked lines in a ruled box,
   // and number cards. 1: the boxes, with the words of each.
   panel_reading: { version: 1, dependencies: ["figure_capture"] },
   // Particles and counters (particles), written and MCQ (particles.js): circles in boxes
   // or bags, counted by kind and by how they are joined.
-  particles_reading: { version: 1, dependencies: ["figure_capture"] },
+  // 2: signs and symbols in the circles, and lattices told by their bonds.
+  particles_reading: { version: 2, dependencies: ["figure_capture"] },
   // Stem-and-leaf diagrams (stem_leaf), written and MCQ (stem-leaf.js): rows of stems
   // and leaves as printed or left to fill, with their key.
   stem_leaf_reading: { version: 1, dependencies: ["figure_capture"] },
