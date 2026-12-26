@@ -49,6 +49,7 @@ import { currentRun, installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
 import { installSyllabusDialog } from "./syllabus-dialog.js";
 import { createSyllabusView } from "./syllabus-view.js";
+import { createPlanView } from "./plan-view.js";
 import { installExportDialog } from "./export-dialog.js";
 import { installMergeDialog } from "./merge-dialog.js";
 import { installBackupDialog } from "./backup-dialog.js";
@@ -159,7 +160,7 @@ let shownRoute;
 function showView(route, focus = false) {
   const [view] = route.split("/");
   shownRoute = route;
-  if (saved?.window && ["assessments", "sources", "syllabus"].includes(view)) {
+  if (saved?.window && ["assessments", "sources", "syllabus", "plan"].includes(view)) {
     void fullIndex().then(ready => {
       if (location.hash === "#" + route) {
         if (ready) showView(route, focus);
@@ -177,7 +178,7 @@ function showView(route, focus = false) {
     $("exam-planner").hidden = !planning;
     dock.useLayout(planning ? "peep:exam-layout" : "peep:layout", planning ? examLayout : layoutPresets[0].layout);
     explorer.setPlanning(planning);
-    if (planning) exam.render();
+    if (planning) { planView.enter(); exam.render(); }
     else exam.close();
   }
   shownWorkspace = name;
@@ -187,6 +188,7 @@ function showView(route, focus = false) {
     else link.removeAttribute("aria-current");
   }
   if (name === "syllabus") syllabusView.open(route);
+  if (name === "plan") planView.open();
   const heading = active.querySelector("h1");
   document.title = `${hosted ? "Peep Hosted" : "Peep"} · ${heading.textContent}`;
   if (name === "sources") renderSources();
@@ -260,6 +262,7 @@ function rebuildBank(tagged = false) {
   listed = saved.window ? questions : listVersions(questions);
   if (!saved.window) {
     linkStudyAids(questions, documents);
+    planView.load(questions);
     exam.load(questions);
   }
   $("bank-name").textContent = saved?.name ?? "";
@@ -2585,6 +2588,7 @@ const explorer = createQuestionExplorer({ preview, previewScope, clearPreview, f
 const exam = createExamMaker({
   fullIndex,
   bank: () => saved,
+  changed: items => planView.paperChanged(items),
   renderItem: renderExamItem,
   reading: id => shownVersion.get(id),
   inspect(item) {
@@ -2604,6 +2608,7 @@ const exam = createExamMaker({
   },
 });
 const syllabusView = createSyllabusView({ getBank: () => saved, explorer, openQuestions: () => navigate("questions") });
+const planView = createPlanView({ getBank: () => saved, exam, explorer, openAssessments: () => navigate("assessments") });
 window.addEventListener("hashchange", currentRoute);
 currentRoute();
 installLlmSettings();
@@ -2647,6 +2652,7 @@ manageSavedBank({
       $("source-search").value = "";
       catalogue?.clearFilters("type");
       exam.openBank(bank.id);
+      planView.openBank(bank.id);
       explorer.openBank(bank.id);
       notify("");
       loaded = true;

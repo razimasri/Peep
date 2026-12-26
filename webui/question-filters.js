@@ -3,6 +3,7 @@
 // (entries[].paper), never combine across a question's placements. Filters
 // combine with AND; the options selected in one filter combine with OR.
 import { CONTENT, FLAGS } from "./browse-questions.js";
+import { TAUGHT } from "./teaching-plan.js";
 import { languageOf, placementsOf, translationsOf, variantName } from "./paper-versions.js";
 import { languageName, paperKey, seriesKey, sessionLabel, syllabusLabel } from "./ui.js";
 
@@ -61,6 +62,13 @@ export const FILTERS = [
   { id: "table", name: "Table", group: "Content", ...later("content", (bits) => bits & CONTENT.table, "With a table", "Without a table") },
   { id: "answer", name: "Answer space", group: "Content",
     ...later("content", (bits) => bits & CONTENT.response, "With an answer space", "Without an answer space") },
+  // For the open paper of a scheme of work (plan-view.js); without one,
+  // question.plan is absent and neither filter is offered.
+  { id: "taught", name: "Topics", group: "Scheme of work", kind: "set", order: Object.keys(TAUGHT),
+    keys: (question) => question.plan ? [question.plan.taught] : [], option: (key) => TAUGHT[key] ?? key },
+  { id: "reuse", name: "Use in the scheme", group: "Scheme of work", kind: "set", order: ["no", "yes"],
+    keys: (question) => question.plan ? [question.plan.used.length ? "yes" : "no"] : [],
+    option: (key) => key === "yes" ? "Used in other material" : "Not used yet" },
   { id: "status", name: "Extraction", group: "Status", kind: "set", keys: (question) => [question.runState ?? ""],
     option: (key) => states[key] ?? (key || "No extraction run") },
   // The Catalogue's version states of the question paper the shown revision was extracted from.
@@ -71,6 +79,8 @@ export const FILTERS = [
   { id: "scheme", name: "Mark scheme", group: "Status", ...link(LINKS.scheme, "Mark scheme linked", "No mark scheme linked") },
   { id: "report", name: "Examiner report", group: "Status", ...link(LINKS.report, "Examiner report linked", "No examiner report linked") },
 ];
+// The filters that need an open paper of a scheme of work.
+export const PLAN_FILTERS = ["taught", "reuse"];
 export const filterById = new Map(FILTERS.map((filter) => [filter.id, filter]));
 
 const keysOf = (filter, subject) => filter.kind === "range" ? [JSON.stringify(filter.value(subject))] : filter.keys(subject);

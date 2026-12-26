@@ -439,6 +439,15 @@ Owner idea, 25 December 2026, for near the end of the roadmap: teachers define t
 curriculum, and that decides what their exams contain through the year. The whole year
 can then be checked for overlap and repetition.
 
+**First slice built** (26 December 2026; [guide](../webui/README.md#scheme-of-work)): units in
+order with topics from any saved syllabuses, class material, revision and exam series after a unit,
+questions filtered to what has been taught and not yet used, suggestions, and repeats and early
+topics pointed out. Kept in the browser and in files, so no schema change. Tried in a browser on
+4,109 questions of 0654. Topics are known only for tagged questions: so far the 2025 papers of 0654.
+Not built: dates and teaching time beyond a free text, a share for new and earlier topics, balance
+across a series, echo exams, marking a repeat as meant, and storing schemes in the library (schema
+change, owner approval needed).
+
 - **Plan.** The teacher groups syllabus topics into units, in teaching order, with dates
   or terms and teaching time. A plan covers one year, may draw on several
   syllabuses, and can be copied and changed for the next. It never changes the

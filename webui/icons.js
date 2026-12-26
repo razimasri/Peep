@@ -13,6 +13,7 @@ export const icons = {
   questions: ui("circle-question-mark", "Questions"),
   catalogue: ui("library", "Catalogue"),
   assessments: ui("clipboard-list", "Assessments"),
+  plan: ui("calendar-days", "Scheme of work"),
   settings: ui("sliders-horizontal", "Settings"),
   activity: ui("activity", "Activity"),
   import: ui("import", "Import"),

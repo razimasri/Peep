@@ -1,6 +1,7 @@
 // What the exam in the timeline is made of: source syllabus, Core or Extended,
 // the spread of correct answers, repeated questions, and what is unknown.
 // Facts come from the open library only; nothing is saved.
+import { TAUGHT } from "./teaching-plan.js";
 import { element, syllabusLabel } from "./ui.js";
 
 // Difficulty is rated by question-difficulty.js when the library has it. The
@@ -105,7 +106,10 @@ export function createBalance(host, { read }) {
     if (difficulty) line(list, "Difficulty", tally(rows.map(row => row.difficulty), ["Easy", "Medium", "Hard", UNKNOWN]),
       `Not read: ${difficulty.NOT_ASSESSED.join(", ")}.`);
     else line(list, "Difficulty", [], "Not rated yet.");
-    line(list, "Topic", [], "Not tagged yet: needs the syllabus and its topic links.");
+    // Known for a paper of a scheme of work, which says what has been taught.
+    const plans = items.map(item => item.question?.plan).filter(Boolean);
+    if (plans.length) line(list, "Topics", tally(plans.map(plan => TAUGHT[plan.taught]), Object.values(TAUGHT)).filter(([, count]) => count), "From proposed syllabus tags.");
+    else line(list, "Topics", [], "Shown for an exam opened from a scheme of work.");
 
     const table = element("table", "", "exam-balance-table");
     const head = table.createTHead().insertRow();
@@ -131,7 +135,7 @@ export function createBalance(host, { read }) {
   return {
     update(list) {
       // Redrawn only for a changed exam, so reading the panel is not interrupted.
-      const next = JSON.stringify(list.map(item => [item.id, item.question?.revision]));
+      const next = JSON.stringify(list.map(item => [item.id, item.question?.revision, item.question?.plan?.taught]));
       if (next === shown) return;
       shown = next;
       items = [...list];

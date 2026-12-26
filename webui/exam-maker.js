@@ -13,7 +13,8 @@ const $ = id => document.getElementById(id);
 
 const itemId = (key, paths) => JSON.stringify([key, ...paths]);
 
-export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex }) {
+// changed: told the items after each change, for a paper of a scheme of work.
+export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex, changed = () => {} }) {
   const title = $("exam-title"), add = $("exam-add"), open = $("exam-open");
   const track = $("exam-track"), storage = $("exam-storage");
   const saveButton = $("exam-save"), loadButton = $("exam-load"), picker = $("exam-file");
@@ -23,6 +24,9 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
   const paces = new Map();
   let choice, dragging;
   let storageKey, selected, items = [], questions = new Map();
+  // The open paper of a scheme of work (plan-view.js), which keeps its own
+  // questions; otherwise the draft of this browser is shown.
+  let planned = null;
   const balancePanel = document.createElement("details");
   track.before(balancePanel);
   const balance = createBalance(balancePanel, { read: revision => bank().readQuestion(revision) });
@@ -70,9 +74,13 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
   }
 
   function save() {
+    const refs = items.map(({ key, reading, paths, marks, revision, layout, origin }) => ({ key, reading, paths, marks, revision, layout, origin }));
+    if (planned) {
+      storage.textContent = planned.save({ title: title.value, refs, settings });
+      return;
+    }
     if (!storageKey) return;
     try {
-      const refs = items.map(({ key, reading, paths, marks, revision, layout, origin }) => ({ key, reading, paths, marks, revision, layout, origin }));
       localStorage.setItem(storageKey, JSON.stringify({ title: title.value, refs, settings }));
       storage.textContent = "Draft saved in this browser";
     } catch {
@@ -101,6 +109,21 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
     open.disabled = saveButton.disabled = !items.length;
     timeline.render(items, current);
     balance.update(items);
+    changed(items);
+  }
+
+  function show(draft) {
+    title.value = draft?.title ?? "";
+    settings = { ...defaults, ...draft?.settings };
+    items = (Array.isArray(draft?.refs) ? draft.refs : []).filter(ref => typeof (ref?.key ?? ref?.id) === "string" &&
+      (ref.paths == null || (Array.isArray(ref.paths) && ref.paths.every(path => typeof path === "string"))));
+    if (questions.size) items = items.map(resolve);
+  }
+  function showDraft() {
+    show(null);
+    storage.textContent = storageKey ? "Browser draft" : "This tab only";
+    try { if (storageKey) show(JSON.parse(localStorage.getItem(storageKey))); }
+    catch { storage.textContent = "Could not read browser draft"; }
   }
 
   function update(index) {
@@ -188,22 +211,27 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
       paces.clear();
       balance.clear();
       storageKey = id ? "peep:exam:" + id : null;
-      storage.textContent = id ? "Browser draft" : "This tab only";
-      title.value = "";
-      items = [];
-      settings = { ...defaults };
-      selected = null;
-      if (!storageKey) return;
-      try {
-        const draft = JSON.parse(localStorage.getItem(storageKey));
-        if (!draft) return;
-        items = draft.refs.filter(ref => typeof (ref?.key ?? ref?.id) === "string" &&
-          (ref.paths == null || (Array.isArray(ref.paths) && ref.paths.every(path => typeof path === "string"))));
-        title.value = draft.title ?? "";
-        settings = { ...defaults, ...draft.settings };
-      } catch {
-        storage.textContent = "Could not read browser draft";
+      planned = selected = null;
+      showDraft();
+    },
+    // Show a paper of a scheme of work, { draft, save(draft) → a note }, or
+    // with null the browser's own draft again.
+    openPaper(paper) {
+      preview.close();
+      planned = paper;
+      if (paper) {
+        show(paper.draft);
+        storage.textContent = "Saved in the scheme of work";
+      } else showDraft();
+      render();
+    },
+    items: () => items,
+    append(keys) {
+      for (const key of keys) {
+        const revision = questions.get(key)?.revision, id = itemId(key, []);
+        if (revision != null && !items.some(item => item.id === id)) items.push(resolve({ key, revision, reading: reading(key) }));
       }
+      update(items.length - 1);
     },
     load(list) {
       questions = new Map(list.map(question => [question.key, question]));

@@ -1,6 +1,6 @@
 ﻿import { createQuestionIndex, hasChildren, hierarchies, paperScope, scopeKey } from "./question-hierarchy.js";
 import { createFilterBar } from "./question-filter-bar.js";
-import { filterById, filterDomains, matcher, validFilters } from "./question-filters.js";
+import { PLAN_FILTERS, filterById, filterDomains, matcher, validFilters } from "./question-filters.js";
 import { placementsOf, translationsOf } from "./paper-versions.js";
 import { busy } from "./busy.js";
 import { boardBadge, button, element, paperLabel, typeSlot } from "./ui.js";
@@ -169,6 +169,18 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     return "Counting…";
   }
 
+  // Filters over a scheme of work belong to Assessments with one of its papers
+  // open. They are set aside elsewhere and brought back on return.
+  let planFilters = {};
+  function setPlanFilters(filters) {
+    const next = { ...state.filters };
+    for (const id of PLAN_FILTERS) { delete next[id]; if (filters[id]) next[id] = filters[id]; }
+    const changed = PLAN_FILTERS.some((id) => JSON.stringify(next[id]) !== JSON.stringify(state.filters[id]));
+    state.filters = next;
+    return changed;
+  }
+  const ownPlanFilters = () => Object.fromEntries(PLAN_FILTERS.filter((id) => state.filters[id]).map((id) => [id, state.filters[id]]));
+
   function remember() {
     if (!storageKey) return;
     const expanded = Object.fromEntries(Object.entries(state.expanded).map(([key, keys]) => [key, [...keys]]));
@@ -278,6 +290,11 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     } else {
       const heading = element("div", "", "result-heading");
       heading.append(typeSlot(question.assessment), element("strong", "Question " + question.label), ...badge, source);
+      if (planning && question.plan?.used.length) {
+        const used = element("span", "Used", "result-used");
+        used.title = "Used in " + question.plan.used.join("; ");
+        heading.append(used);
+      }
       if (question.marks != null) heading.append(element("span", question.marks + marksLabel(question.marks), "result-marks"));
       row.append(heading, element("p", snippet, "result-snippet"));
     }
@@ -644,8 +661,19 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     anchor: () => questionId(state.question),
     setPlanning(active) {
       planning = active;
+      if (!active) planFilters = ownPlanFilters();
+      if (setPlanFilters(active ? planFilters : {})) renderResults({ start: true });
       resultWindow.set(resultItems, resultIndex);
     },
+    // question.plan has changed. filters: { taught, reuse } to list by from now on, if given.
+    planChanged(filters) {
+      if (filters) { if (planning) setPlanFilters(filters); else planFilters = filters; }
+      domains = filterDomains(model.questions);
+      renderResults({ start: Boolean(filters), reveal: false });
+      remember();
+    },
+    // The questions the list shows now, in its order.
+    listed: () => matches,
     inspect(question) {
       const index = resultItems.findIndex(item => !item.breaker && withKey(item, question.key));
       if (index >= 0 && resultItems[index].key === question.key) return selectResult(index);
@@ -669,6 +697,8 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       factStatus.clear();
       storageKey = id ? "peep:explorer:" + id : null;
       state = preferences(storageKey);
+      planFilters = ownPlanFilters();
+      if (!planning) setPlanFilters({});
       displayedScope = null;
       grouping.value = state.grouping;
       search.value = state.search;
@@ -697,6 +727,8 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     },
     load(questions) {
       pageMode(null);
+      // Without an open paper of a scheme of work its filters match nothing.
+      if (questions.length && !questions[0].plan) { planFilters = {}; setPlanFilters({}); }
       model = createQuestionIndex(questions);
       sortKeys = {};
       for (const status of factStatus.values()) status.recheck = true;

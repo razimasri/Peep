@@ -9,19 +9,24 @@ const within = (value, low, high, otherwise) => Number.isFinite(value) ? Math.mi
 // Keys and revisions belong to one library. The original PDF's hash and the
 // question number find the question in any other.
 export function examFile(title, items, settings) {
-  const questions = items.map(({ key, reading, paths, marks, revision, layout, question, source, origin }) => ({
-    key, reading, paths, marks, revision, layout,
-    ...(question ? { original: question.original, label: String(question.label), source } : origin),
-  }));
-  return new Blob([JSON.stringify({ format: FORMAT, version: VERSION, title, settings, questions }, null, 2)], { type: "application/json" });
+  return new Blob([JSON.stringify({ format: FORMAT, version: VERSION, title, settings, questions: fileRefs(items) }, null, 2)], { type: "application/json" });
 }
+export const fileRefs = items => items.map(({ key, reading, paths, marks, revision, layout, question, source, origin }) => ({
+  key, reading, paths, marks, revision, layout,
+  ...(question ? { original: question.original, label: String(question.label), source } : origin),
+}));
 
 export function readExamFile(content) {
   let file;
   try { file = JSON.parse(content); } catch { /* Reported below. */ }
   if (file?.format !== FORMAT || !Array.isArray(file.questions)) throw new Error("This is not an exam saved by Peep.");
   if (file.version !== VERSION) throw new Error("This exam was saved by a newer version of Peep.");
-  const given = file.settings ?? {}, settings = { ...defaults };
+  return { title: text(file.title).slice(0, 160), settings: readSettings(file.settings), refs: readRefs(file.questions) };
+}
+
+export function readSettings(given) {
+  const settings = { ...defaults };
+  given ??= {};
   if (Object.hasOwn(styles, given.style)) settings.style = given.style;
   if (Object.hasOwn(papers, given.paper)) settings.paper = given.paper;
   if (given.basis === "marks") settings.basis = "marks";
@@ -32,7 +37,11 @@ export function readExamFile(content) {
   settings.newPage = given.newPage === true;
   if (Array.isArray(given.fields)) settings.fields = Object.keys(fields).filter(name => given.fields.includes(name));
   for (const name of ["time", "instructions", "school"]) if (typeof given[name] === "string") settings[name] = given[name];
-  const refs = file.questions.map(entry => {
+  return settings;
+}
+
+export function readRefs(questions) {
+  return questions.map(entry => {
     if (typeof entry?.key !== "string" || !(entry.paths == null || (Array.isArray(entry.paths) && entry.paths.every(path => typeof path === "string"))))
       throw new Error("This exam file is damaged.");
     return { key: entry.key, reading: text(entry.reading) || undefined, paths: entry.paths ?? [],
@@ -40,7 +49,6 @@ export function readExamFile(content) {
       layout: entry.layout ? { space: within(entry.layout.space, 0, 10, 1), page: entry.layout.page === true } : undefined,
       origin: { original: text(entry.original) || undefined, label: text(entry.label), source: text(entry.source) } };
   });
-  return { title: text(file.title).slice(0, 160), settings, refs };
 }
 
 // The file's questions as references into this library. One that is not here

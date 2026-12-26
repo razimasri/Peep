@@ -9,6 +9,7 @@
   <link rel="icon" href="./assets/Peep.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./desk.css">
   <link rel="stylesheet" href="./exam-maker.css">
+  <link rel="stylesheet" href="./plan-view.css">
   <link rel="stylesheet" href="./exam-timeline.css">
   <link rel="stylesheet" href="./exam-preview.css">
   <link rel="stylesheet" href="./native/paper.css">
@@ -48,6 +49,7 @@
         <a href="#questions" data-view="questions" aria-current="page"><svg class="icon" data-icon="questions" aria-hidden="true"></svg><span class="nav-label">Questions</span></a>
         <a href="#sources" data-view="sources"><svg class="icon" data-icon="catalogue" aria-hidden="true"></svg><span class="nav-label">Catalogue</span></a>
         <a href="#assessments" data-view="assessments"><svg class="icon" data-icon="assessments" aria-hidden="true"></svg><span class="nav-label">Assessments</span></a>
+        <a href="#plan" data-view="plan"><svg class="icon" data-icon="plan" aria-hidden="true"></svg><span class="nav-label">Scheme of work</span></a>
         <a href="#reports" data-view="reports"><svg class="icon" data-icon="examiner_report" aria-hidden="true"></svg><span class="nav-label">Examiner reports</span></a>
         <a href="#thresholds" data-view="thresholds"><svg class="icon" data-icon="grade_threshold" aria-hidden="true"></svg><span class="nav-label">Grade thresholds</span></a>
         <a href="#review" data-view="review" id="review-link" hidden><svg class="icon" data-icon="debugger" aria-hidden="true"></svg><span class="nav-label">Review</span></a>
@@ -194,6 +196,7 @@
               <button type="button" id="exam-add" disabled>Add selected</button>
               <button type="button" id="exam-open" class="primary" disabled>Preview exam</button>
             </header>
+            <div id="exam-plan" hidden></div>
             <div id="exam-track"></div>
           </section>
         </section>
@@ -202,6 +205,11 @@
           <nav id="syllabus-crumbs" class="catalogue-crumbs" aria-label="Syllabus level"></nav>
           <header class="view-heading"><h1 id="syllabus-page-title" tabindex="-1">My syllabuses</h1><div class="actions"><span id="syllabus-actions" class="actions"></span><button type="button" id="syllabus-add">Add a syllabus…</button></div></header>
           <div id="syllabus-body"></div>
+        </section>
+
+        <section id="plan-view" class="work-view" data-workspace-view="plan" aria-labelledby="plan-page-title" hidden>
+          <header class="view-heading"><h1 id="plan-page-title" tabindex="-1">Scheme of work</h1><div id="plan-actions" class="actions"></div></header>
+          <div id="plan-body"></div>
         </section>
 
         <section id="sources" class="work-view" data-workspace-view="sources" aria-labelledby="sources-title" hidden>

@@ -70,10 +70,30 @@ is found by its original PDF's hash and its number, so the file also works in an
 that has the paper; one that is not there stays in the timeline as unavailable. Marks of
 selected parts are kept only while the same revision is shown.
 
+## Scheme of work
+
+**Scheme of work** (`plan-view.js`, with its rules in `teaching-plan.js`) lists units in teaching
+order. A unit holds topics from any saved syllabuses, and a topic can return in a later unit. After
+a unit come class material, revision and exam series; a series can start with the papers of a
+syllabus route. Each covers its unit, or everything taught up to there.
+
+Opening one of its papers shows it in Assessments in place of the browser's exam draft, which
+returns with **Leave this paper**. The list is then filtered to questions on the topics taught by
+then and not used elsewhere in the scheme; both are ordinary filters, set aside outside
+Assessments. **Suggest from the list** adds unused questions spread over the topics, from the
+newest papers for exams and the oldest for other material. A question counts as used if another
+paper of the scheme has it or the same wording. Repeats and topics not taught yet are pointed out,
+never refused.
+
+Topics come from syllabus tags, proposals included, read by the worker's `topicTags`. A tag on
+another edition counts where the topic has the same address and title. Untagged questions are
+"not known". Schemes are kept in this browser for each library (`peep:schemes:<library>`), not in
+the library, and can be saved to a file. They change neither the syllabus nor the questions.
+
 ## Application architecture
 
 `index.html` hosts the shared navigation, toolbar and workspace regions. Hash links
-switch between Questions, Catalogue, Assessments, Examiner reports, Grade
+switch between Questions, Catalogue, Assessments, Scheme of work, Examiner reports, Grade
 thresholds and Settings. Examiner reports and Grade thresholds show one syllabus at a time
 (`series-workspace.js`: the chooser and the teacher's own list, kept in the browser).
 Grade thresholds (`threshold-view.js`, `threshold-stats.js`, `threshold-chart.js`)
