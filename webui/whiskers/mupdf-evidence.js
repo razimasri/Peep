@@ -787,6 +787,13 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
           carrySigns();
           const ordered = logicalOrder(chars, expanded),
             rebuilt = [];
+          // A ligature read whole from its outline ("لا") whose other letters
+          // the text layer lists too reads once.
+          ordered.forEach((char, index) => {
+            const [first, ...rest] = Array.from(char.decoded ?? "");
+            if (rest.length && first === char.c && !expanded.has(char) && rest.every((c, k) => expanded.has(ordered[index + 1 + k]) && ordered[index + 1 + k].c === c))
+              for (const field of ["decoded", "decoded_by", "glyph_key"]) delete char[field];
+          });
           for (const char of ordered) {
             const drawn = owner.get(char),
               last = rebuilt.at(-1);

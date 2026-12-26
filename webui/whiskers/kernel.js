@@ -33,6 +33,7 @@ import { resolveRoute } from "./identification.js";
 import {
   WrittenLayout,
   contentLines,
+  bodyLine,
   referencePage,
   responseKind,
 } from "./written-layout.js";
@@ -40,6 +41,17 @@ import { choiceMarkers, joinNumbers, questionMarkers, runningMarkers } from "./m
 import * as ibMcq from "./boards/ib/mcq.js";
 import * as ibWritten from "./boards/ib/written.js";
 
+// What is laid over text withheld from a page. A page that draws nothing but
+// white fills prints none of them; the box behind a notice ("Awaiting copyright
+// clearance.") is no figure, and the text it hides is not printed.
+const withheld = /^(?:Awaiting copyright clearance|Content removed (?:due to copyright restrictions|for copyright reasons))\.?$/i;
+function textCovers({ paths, images, pageText }) {
+  const shown = paths.filter((path) => path.paint !== "endPath" && path.visibleBox);
+  if (!images.length && shown.every((path) => path.paint === "fill" && path.fill === "#ffffff")) return { covers: shown, hidden: new Set() };
+  const lines = Object.entries(pageText.lines), notices = lines.filter(([, line]) => withheld.test(line.text.trim()));
+  const covers = shown.filter((path) => path.paint === "fill" && notices.some(([, line]) => within(path.visibleBox, line.bbox)));
+  return { covers, hidden: new Set(lines.filter((entry) => !notices.includes(entry) && covers.some((path) => within(path.visibleBox, entry[1].bbox))).map(([key]) => key)) };
+}
 // A manuscript answer grid (genkō yōshi, 8281 essays) prints only character
 // counts ("5", "10", "(600)") and a box for the chosen question's number.
 const gridCount = /^\(?\d{1,4}\)?$/;
@@ -72,6 +84,7 @@ import { sectionPreamble } from "./mcq-sections.js";
 import { answerFurniture, isFrame, labelledMarkers, framedPictures, labelledPage, optionLabels, outsidePictures, sectionPicture, tickBoxes } from "./mcq-labelled.js";
 import { greekLatex } from "./greek.js";
 import { coverMarks } from "./cover-marks.js";
+import { answerPage, choiceLines, contentsPage, namedLines, oneTask, scriptHeading, unreadableReason } from "./choice-layout.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
@@ -126,7 +139,7 @@ async function reconstruct(
   const genres = Boolean(writtenBoard?.genrePaper(route));
   const rightward = writtenBoard?.rightToLeftPaper(route) ?? null;
   const numbered = writtenBoard?.numberedPaper(route) ?? null;
-  const written = new WrittenLayout(writtenBoard ? { partMargin: languagePaper ? 0 : writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered), sourceText: writtenBoard.sourceText && !options.unnumbered && !languagePaper } : { groups: true, resumed: options.resumed, headless: options.headless }),
+  const written = new WrittenLayout(writtenBoard ? { partMargin: languagePaper ? 0 : writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered), sourceText: writtenBoard.sourceText && !options.unnumbered && !languagePaper } : { groups: true, named: options.named, unnumbered: options.unnumbered, resumed: options.resumed, headless: options.headless }),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],
     // Text and figures printed once for several multiple-choice questions.
@@ -195,6 +208,8 @@ async function reconstruct(
     };
   }
   let versionPages = 0, repeated = false;
+  // Whether a Cambridge paper prints "Either" and "Or" beside its numbers.
+  const choices = { active: false }, bodies = [];
   // Shared material still running when a page ends.
   let openStem = null;
   // Labelled questions: the section picture, introduction and option list now in force.
@@ -221,7 +236,14 @@ async function reconstruct(
       glyphs.unresolved.push(...(page.evidence.glyphs?.unresolved ?? []));
       // Written papers: the cover (Cambridge page 1; IB licence and cover pages).
       if (route.path === "cambridge/written" && number === 1) continue;
-      if (route.path === "cambridge/written" && answerGrid(data)) continue;
+      if (route.path === "cambridge/written" && (answerGrid(data) || contentsPage(data.lines, data.width))) continue;
+      if (route.path === "cambridge/written") {
+        const foot = Math.min(...Object.values(data.lines).filter((line) => /^Permission to reproduce\b/.test(line.text.trim())).map((line) => line.bbox[1]));
+        const body = Object.values(data.lines).filter((line) => bodyLine(line) && line.bbox[1] < foot);
+        bodies.push({ letters: body.reduce((total, line) => total + (line.text.match(/\p{L}/gu)?.length ?? 0), 0), images: page.evidence.images.length });
+        if (options.named && answerPage(data.lines, data.height)) continue;
+        if (options.named && scriptHeading(data.lines) && versionPages++) repeated = true;
+      }
       // A booklet in two scripts (IB Chinese B) repeats the paper after its
       // second version title page; only the first version is read.
       if (writtenBoard?.versionPage?.(data.lines) && versionPages++) repeated = true;
@@ -268,12 +290,14 @@ async function reconstruct(
           // Bars some editors paint as one-pixel image masks.
           .concat(imageRules(page.evidence.images).map((rule) => rule.ink)
             .filter((box) => box[2] - box[0] <= 80 && !gridRule(box)));
-        const tables = page.tables().tables;
+        const { covers, hidden } = writtenBoard ? { covers: [], hidden: new Set() } : textCovers(page.evidence);
         const shift = writtenBoard ? writtenBoard.pageShift(data.width) : 0;
+        const pageLines = writtenBoard ? writtenBoard.pageLines(data.lines, shift, data.width, languagePaper, genres, rightward, numbered) : (options.named ? namedLines : choiceLines)(hidden.size ? Object.fromEntries(Object.entries(data.lines).filter(([key]) => !hidden.has(key))) : data.lines, data.width, choices, data.raw);
+        const tables = covers.length ? page.tables().tables.filter((table) => !covers.some((path) => within(path.visibleBox, table.bbox, 2))) : page.tables().tables;
         if (writtenBoard) { written.indent = writtenBoard.textEdge - 49.6 + shift; written.shift = shift; }
         for (const [question, marks] of writtenBoard?.questionMaximum(data.lines, shift) ?? []) maxima.set(question, marks);
         const { boundaries, lines, displayPaints } = written.page(number, {
-          ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines, shift, data.width, languagePaper, genres, rightward, numbered) : data.lines,
+          ...data, lines: pageLines,
           bars, paths: page.evidence.paths, images: page.evidence.images, tables,
         });
         // The cover's instructions are not a question's sources.
@@ -294,6 +318,7 @@ async function reconstruct(
         );
         for (const paint of displayPaints) excluded.add(paint);
         for (const path of paths) if (across(path.bbox)) excluded.add(path.seqno);
+        for (const { seqno } of covers) excluded.add(seqno);
         if (languagePaper)
           for (const path of paths) if (writtenBoard.tracedText(path, data.lines)) excluded.add(path.seqno);
         for (const id of stackedNumericFractions(
@@ -836,6 +861,14 @@ async function reconstruct(
   if (writtenBoard && !options.unnumbered && !parts.some((part) => !part.path) && !written.numbered && !choice && !languagePaper &&
       !removedContent && bodyLetters >= 200)
     return reconstruct(document, filename, onProgress, { ...options, unnumbered: true });
+  // A Cambridge paper in which no question opened is read again: as one task
+  // when its cover sets one, else with the numbers named in words.
+  if (route.path === "cambridge/written" && !parts.some((part) => !part.path) && !options.named && !options.unnumbered) {
+    const reason = unreadableReason(cover, bodies);
+    if (reason) throw new Error(reason);
+    return reconstruct(document, filename, onProgress, { ...options, [oneTask(cover) ? "unnumbered" : "named"]: true });
+  }
+  if (options.unnumbered && !writtenBoard) taskMark = coverMarks(cover).total;
   // A total printed before its question ended ("Part A … [Total: 5]", then a
   // Part B with marks and no new number), or a question only its heading
   // numbers: read again with those known.
@@ -877,8 +910,19 @@ async function reconstruct(
   // questions in this paper carry 20 marks"), or an equal share of the total
   // ("Answer three questions in total", 75).
   const each = route.path === "cambridge/written" ? coverMarks(cover).each : null;
+  if (options.named && each)
+    // Marks printed under some of the questions only ("[Total: 40]" after the
+    // answer lines of 0502 Section B) are the mark of each.
+    for (const root of parts.filter((part) => !part.path)) {
+      const own = parts.filter((part) => part.question === root.question);
+      if (own.every((part) => part.marks == null) && parts.every((part) => part.marks == null || part.path || part.marks === each) && !written.alternatives.size && parts.some((part) => part.marks != null)) root.marks = each;
+    }
   if (each && parts.every((part) => part.marks == null))
-    for (const root of parts.filter((part) => !part.path)) root.marks = each;
+    for (const root of parts.filter((part) => !part.path)) {
+      // "Either 1(a)", "Or 1(b)": each alternative is an answer with that mark.
+      const alternatives = parts.filter((part) => part.question === root.question && written.alternatives.get(root.question)?.has(part.path));
+      for (const part of alternatives.length ? alternatives : [root]) part.marks = each;
+    }
   const actualParts = [...written.parts.values()];
   for (let index = 0; index < parts.length; index++) {
     const part = parts[index];
@@ -888,7 +932,10 @@ async function reconstruct(
         other.question === part.question &&
         (!part.path || other.path.startsWith(part.path + "/")),
     );
-    part.response_kind = responseKind(actualParts[index], descendants);
+    // An essay on a printed passage is written, whatever words the passage uses.
+    // The tasks of a practical ("Task 1") are done at the computer.
+    part.response_kind = choices.active || options.named || options.unnumbered && !writtenBoard
+      ? descendants ? null : written.tasks ? "practical" : "written" : responseKind(actualParts[index], descendants);
   }
   return {
     status: "partial",

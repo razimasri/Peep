@@ -11121,3 +11121,59 @@ Only explicit human review approves a snapshot.
     what it holds ("4(10 + 2√5)" for "4 10( + 2√5)").
 - **Still open:** 0607 w24 Paper 21 Q2 and 0580 s19 Paper 43 Q4 have the right
   powers but no single formula; 9231 s25 Paper 14 Q2, dⁿ/dxⁿ, stays in pieces.
+
+### Literature papers with "Either" and "Or" beside the number (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `attention-written`).
+- **Component:** written_layout (choice-layout.js, written-layout.js,
+  cover-marks.js, kernel.js).
+- **Examples:** 0475 s24 Paper 11 p4 "Either 1"; 0475 s24 Paper 21 p2 "Either
+  1(a)", p3 "Or 1(b)"; 0475 m24 Paper 22 "Either 1 (a) Read this…"; 0475 2028
+  specimen Paper 1 p10 (the number under the word), p7 (a box over withheld
+  lines); 0427, 0992. 62 papers failed with "No written questions found."
+- **Cause:** the number stands at 95 pt, not in the question margin, and only
+  capital EITHER and OR led to it.
+- **Rule:** a bold "Either" or "Or" in the margin with a number on its row or
+  the next opens that question, or part (b) of the open one. Once a paper
+  prints them, no other number at the margin opens a question. The last
+  centred row over "Either" that is no sentence and no section name is the set
+  text, a section of its questions with the printed choice in its text.
+- **Now:** "Section A: POETRY – SONGS OF OURSELVES VOLUME 1: from Part 4",
+  "Either 1 Or 2", questions 1 to 22 at [25]; drama 1(a) and 1(b) at [25] each.
+- **Open:** the line numbers of a passage (5, 10, …) stay blocks of their own
+  between its lines. The marks are the cover's equal share, not printed beside
+  the questions.
+
+### Question numbers named in words or another language (written_layout 95)
+
+- **Status:** fixed, awaiting review (branch `attention-written`).
+- **Component:** written_layout (choice-layout.js namedLines, written-layout.js,
+  kernel.js); page_text 42 for the doubled letters.
+- **Examples:** 0502 s24 Paper 22 p5 "Pregunta 1", "Ó" over 3; 0509 s25 Paper 21
+  p7 "選擇 5", "或者 6"; 0500
+  2027 specimen Paper 2 "Question 1(a)"; 9626 w23 Paper 4 "Task 1".
+- **Cause:** only a bare number, "Question 1" or a heading a board marks opened
+  a question.
+- **Rule:** when a Cambridge written paper opens no question, it is read a second
+  time with these forms. Papers that open one are never read so.
+  - Chinese: text struck twice for weight reads once; answer grids and the
+    repeat in the other script are skipped.
+  - Marks come from the cover's equal share where the questions print none.
+- **Also:** a lam-alef read whole from its outline, whose alef the text layer
+  lists too, reads once ("العلاقات", was "العلااقات").
+
+### Papers of one task without a number (written_layout 95)
+
+- **Status:** fixed, awaiting review (branch `attention-written`).
+- **Component:** written_layout (choice-layout.js oneTask, kernel.js).
+- **Examples:** 9676, 9687, 9689 Paper 5 ("Translate the passage overleaf");
+  0400, 0989 2028 specimen Paper 2 (one theme).
+- **Rule:** when the cover sets one task and no number opens a question, the
+  paper is question 1 with the cover's total.
+
+### Files that hold no readable question (written_layout 95)
+
+- **Status:** reported, not readable.
+- **Examples:** 0445 Paper 5, 0979 Paper 5 (the file is only the cover of
+  separate pre-printed sheets); 9676, 9686 Paper 4 (the Urdu is pictures).
+- **Rule:** they fail with that reason instead of "No written questions found."

@@ -274,7 +274,10 @@ export const components = Object.freeze({
   // ("reactants" set close over its level on an energy diagram).
   // page_text 41 (scripts.js scriptFragments): scripts on a line turned on its
   // side are measured across the writing ("Fe²⁺" in a y axis's title).
-  page_text: { version: 41, dependencies: ["glyphs"] },
+  // page_text 42 (mupdf-evidence.js endLine): an Arabic ligature read whole
+  // from its outline reads once when the text layer lists its other letters
+  // too ("العلاقات", not "العلااقات").
+  page_text: { version: 42, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -854,7 +857,21 @@ export const components = Object.freeze({
   // 93: a gridded graph also owns a run of tick numbers of any length, a turned
   // y title of up to 62 characters and words level with it just past its right
   // side ("baseline") (written-tables.js gridLabels).
-  written_layout: { version: 93, dependencies: ["page_text", "classification"] },
+  // written_layout 94: Cambridge essay papers that print "Either" and "Or"
+  // beside the number (Literature in English; choice-layout.js): "Either 1",
+  // "Or 1(b)", or the number on the row below; the centred set text over
+  // "Either" heads the questions after it, and the section keeps the printed
+  // choice ("Either 1(a) Or 1(b)"). Each alternative takes the cover's mark
+  // ("Each question is worth 25 marks" too). A "CONTENTS" page is skipped, and
+  // a box over withheld text is no figure and the text under it is not read.
+  // written_layout 95: a Cambridge written paper in which no question opened
+  // is read a second time (choice-layout.js namedLines): "Pregunta 1", "Task
+  // 1" and "Question 1(a)" number a question; so do "選擇 1", "或者 2" under
+  // "第一部分". A paper that is one task
+  // (a passage to translate, one theme) is one question with the cover's
+  // total. A file that holds only its cover, or whose questions are pictures
+  // of text, fails with that reason.
+  written_layout: { version: 95, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
