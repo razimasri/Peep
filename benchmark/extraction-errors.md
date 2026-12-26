@@ -11808,8 +11808,8 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   bracket ("alpha (α) particles", "sigma (σ) and pi (π) bonds").
 - **Runs:** the 73 readable papers of the 77: 89 lines changed in 29 papers,
   each read; all are these letters. Seven were confirmed lines (roots α, β, γ
-  in four 9231 papers, "in terms of π", two with θ): rewritten, and put on the
-  check page for the owner. Confirmed lines 627 of 627.
+  in four 9231 papers, "in terms of π", two with θ): rewritten, and all seven
+  confirmed right by the owner on the check page, 2026-12-26. Confirmed lines 627 of 627.
 - **Open, seen in those lines:** a letter with a raised script in its own run
   stays plain beside a set one ("$\alpha^{-1}$, β⁻¹, γ⁻¹", 9231 s20 P13 p2);
   pieces of unbuilt formulas and axis labels now hold a set π ("1 $\pi$" for
