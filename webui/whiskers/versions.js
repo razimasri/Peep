@@ -913,6 +913,11 @@ export const components = Object.freeze({
   // an integral sign 1.4 lines high (the older papers' ∫ of 16 pt beside 11 pt
   // text); a one-column frame the table finder makes of a page's background
   // bands hides no formula (0606 w04 Paper 1).
+  // written_layout 94 also (written-math.js dashRules, from kernel.js): a
+  // fraction bar printed as a run of dashes with ink over and under it is a
+  // rule like a drawn one, so its fraction is read ("log_p (X² / ––– / Y)" is
+  // \log _{p}(\frac{X^{2}}{Y}); "dy / –– / dx" is \frac{dy}{dx}); such a bar
+  // is never artwork.
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

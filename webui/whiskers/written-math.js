@@ -193,6 +193,44 @@ export function vectorArrows(raw = {}, paths = []) {
   }
   return found;
 }
+// A fraction bar printed as a run of dashes ("–––" between X² and Y, 0606
+// s10 Paper 22) is a rule like a drawn one: a line, or a line's first span,
+// of two or more dashes alone, with ink over it and under it within 1.6 em,
+// is taken out of the page's text and added to its paths as a filled bar at
+// the dashes' level.
+export function dashRules(data, paths) {
+  const raw = data.raw ?? {}, ink = Object.entries(raw).flatMap(([id, glyphs]) => glyphs.filter((g) => g.c.trim()).map((g) => ({ g, id })));
+  let next = 1e6 + paths.length;
+  for (const [id, line] of Object.entries(data.lines)) {
+    const glyphs = raw[id] ?? [], first = glyphs.findIndex((g) => g.c.trim());
+    if (first < 0) continue;
+    let last = first;
+    while (last + 1 < glyphs.length && /^[–—―]$/.test(glyphs[last + 1].c)) last++;
+    const run = glyphs.slice(first, last + 1);
+    if (run.length < 2 || !run.every((g) => /^[–—―]$/.test(g.c))) continue;
+    const rest = glyphs.slice(last + 1), whole = !rest.some((g) => g.c.trim());
+    // (A run before more text is its line's first span: "––––, where a and b".)
+    const head = line.spans[0], headText = head ? (head.decoded_text ?? head.text) : "";
+    if (!whole && !(line.spans.length > 1 && /^[–—―]+$/.test(headText) && Array.from(headText).length === run.length)) continue;
+    const em = run[0].size, x0 = run[0].bbox[0], x1 = run.at(-1).bbox[2], y = run[0].origin[1] - 0.27 * em;
+    if (x1 - x0 > 80) continue;
+    const inside = ({ g, id: other }) => other !== id && (g.bbox[0] + g.bbox[2]) / 2 > x0 - 0.2 * em && (g.bbox[0] + g.bbox[2]) / 2 < x1 + 0.2 * em && !/^[–—―_.]$/.test(g.c);
+    if (!ink.some((item) => inside(item) && item.g.origin[1] < y + 0.1 * em && item.g.origin[1] > y - 1.6 * em) ||
+        !ink.some((item) => inside(item) && item.g.origin[1] > y + 0.4 * em && item.g.origin[1] < y + 1.6 * em)) continue;
+    paths.push({ seqno: next++, paint: "fill", bbox: [x0, y - 0.25, x1, y + 0.25], matrix: [1, 0, 0, 1, 0, 0], color: [0, 0, 0], printed_dashes: true,
+      segments: [["M", x0, y - 0.25], ["L", x1, y - 0.25], ["L", x1, y + 0.25], ["L", x0, y + 0.25], ["Z"]] });
+    if (whole) {
+      delete data.lines[id];
+      delete raw[id];
+    } else {
+      const kept = rest.slice(rest.findIndex((g) => g.c.trim()));
+      raw[id] = kept;
+      line.spans = line.spans.slice(1);
+      line.text = line.text.replace(/^\s*[–—―]+/, "");
+      if (line.bbox && kept.length) line.bbox = [kept[0].bbox[0], line.bbox[1], line.bbox[2], line.bbox[3]];
+    }
+  }
+}
 // A stroke of one straight segment is a rule; so is each piece of a stroke
 // drawn as a few level segments in one path (the bars of 5/w = 3/(w + 1)).
 export function rules(paths) {

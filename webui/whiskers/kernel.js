@@ -20,7 +20,7 @@ import {
   caseFractions,
   inlineRows,
   looseFragments, scriptLevels,
-  textBarPaths,
+  textBarPaths, dashRules,
   mixedNumbers,
   inlineRowOrder,
   imageRules,
@@ -250,6 +250,7 @@ async function reconstruct(
         continue;
       }
       if (route.path === "cambridge/written" || writtenBoard) {
+        dashRules(data, page.evidence.paths);
         // Short horizontal rules: candidate bars of stacked fractions, never
         // rules of a ruled grid.
         const gridRule = gridRuleTest(page.evidence.paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox), 1, true);
@@ -292,6 +293,8 @@ async function reconstruct(
           data.raw,
         );
         for (const paint of displayPaints) excluded.add(paint);
+        // (A bar printed as dashes is never artwork, read or not.)
+        for (const path of paths) if (path.printed_dashes) excluded.add(path.seqno);
         for (const path of paths) if (across(path.bbox)) excluded.add(path.seqno);
         if (languagePaper)
           for (const path of paths) if (writtenBoard.tracedText(path, data.lines)) excluded.add(path.seqno);

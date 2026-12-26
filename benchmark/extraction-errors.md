@@ -11779,7 +11779,8 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   modulus with scripts gone astray.** "Solve the equation |²x ⁺¹⁰| =
   7." for `$|2x+10| = 7$` (0606 w10 P21 p3): figures between tall bars are
   taken for scripts.
-- **Open: tall brackets around a fraction in pieces.** "logp (X²" / "Y )," for
+- **Fixed since (see "A fraction bar printed as dashes left as text"): tall
+  brackets around a fraction in pieces.** "logp (X²" / "Y )," for
   `$\log_p(\frac{X^2}{Y})$` (0606 s10 P22 p5).
 - **Open: vectors in upright bold left plain beside a typeset one.** "i + 9j,
   5i − 3j and $k(\mathbf{i}+3\mathbf{j})$" (0606 w04 P1 p3): the first two
@@ -11920,3 +11921,36 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   unchanged apart from upright names. The 73 readable papers of the 77: no
   line changed.
 - **Open:** held-out, older and dev sets not run.
+
+### A fraction bar printed as dashes left as text (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Ruled by the
+  owner on the check page, 2026-12-26 (0606 s10 Paper 22: log_p(X²/Y)).
+- **Component:** written_layout (written-math.js dashRules, called from
+  kernel.js before the page is laid out).
+- **Examples:** 0606 s10 Paper 22, p5: "logp (X²" / "–––" / "Y )," and "dy" /
+  "–– =" / "dx"; 0606 s10 Paper 21, p4: "= ––––– – –––––." with "1", "sin² x",
+  "1", "cos² x" as lines of their own; 0606 s10 Paper 12, p6: "$--=8\cos
+  2x$".
+- **Cause:** the 2010 0606 papers print each fraction bar as en dashes in
+  the text font. No reader takes text for a rule, so numerator, bar and
+  denominator stayed three lines, and the brackets round them were never
+  joined.
+- **Now:** a line, or a line's first span, of two or more dashes alone, no
+  wider than 80 pt, with ink over it and under it within 1.6 em, is taken out
+  of the page's text and added to its paths as a filled bar at the dashes'
+  level; the fraction readers then treat it as a drawn bar. It is never
+  artwork. "$\log _{p}(\frac{X^{2}}{Y})$", "$\frac{dy}{dx}$ =", "Prove that
+  $(\cot x+\tan x)(\cot x-\tan x)=\frac{1}{\sin ^{2}x}-\frac{1}{\cos
+  ^{2}x}$", "$\frac{d^{2}y}{dx^{2}}=0.$", "A curve is such that
+  $\frac{dy}{dx}=6\mathrm{e}^{3x}-12$."
+- **Runs:** 0606 s10 Papers 22, 21 and 12 with and without the rule, every
+  changed line read. Eight other older papers (0606 w10 P21 and P22, w09 P2,
+  s09 P2, w11 P22, s13 P13; 0580 s11 P23; 9709 s08 P3) and the 73 readable
+  papers of the 77: no line changed.
+- **Open, 0606 s10 P22:** its drawn root signs are not read, on this branch
+  or before, so "a√6 / b" is now "$\frac{a6}{b}$" (was "a  6", "––––", "b")
+  and "16/√2" stays "$\frac{16}{2}$": wrong formulas. Q9's fractions over
+  (4x + 12) to the power 3/2 and Q1's integral are still in pieces, now
+  without their dash lines. "logp $X$ = 6" and "logY $X$" keep a plain
+  subscript. Held-out, older and dev sets not run.
