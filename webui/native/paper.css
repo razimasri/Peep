@@ -240,6 +240,17 @@
 }
 .native-stem .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
 
+/* Particles and counters, as pictures too: particles.js copies these rules. */
+.native-particles :is(.side, .fine) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+  stroke-linejoin: round;
+}
+.native-particles .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+.native-particles .white { fill: var(--paper-background); }
+.native-particles .solid { fill: var(--paper-ink); }
+
 /* Tables are rebuilt as HTML (question-layout.js nativeTable) and styled by the
    sheet as charts are: ink, font, rule weight and spacing, never the cells,
    their order or their spans. Text follows the sheet's text size relative to

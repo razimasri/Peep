@@ -1371,6 +1371,16 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   roles `stem` and `leaves` to a row, `key`. `layout`: page, box, `rules`, `across`,
   `upright`, `width`. `partial` with reasons `unread_stem` or `unlinked_label`.
   Two diagrams back to back are not read. Drawn by `webui/native/stem-leaf.js`.
+- **Particles and counters:** format `particles`. *As implemented (v1,
+  `webui/whiskers/particles.js`, component `particles_reading`, 2026-12-26):* three or
+  more circles, alone or in boxes or bags, in a question that speaks of particles,
+  atoms, balls and the like. `containers` (`container:n`: `box` or `outline`), `kinds`
+  (`kind:n`: `fill` white, grey or black, `size` as a percentage of the largest,
+  `count`) and `groups` (`group:n`: the kinds joined by touching or by a bond, `count`,
+  `in` a container). Packed circles have `touching: true` and no groups. Links: role
+  `label` to a container. `layout`: page, box, `containers`, `circles` in painting
+  order, `bonds`. `partial` with reason `unlinked_label`. What the circles stand for
+  is not said. Drawn by `webui/native/particles.js`; no Live view yet.
 - **Geometry:** format `geometry`; the points, lines, angles and marks of a figure
   in a mathematics paper, as printed. When "NOT TO SCALE" is printed, measured
   geometry is not meaning. When it is not printed and the question says "measure",

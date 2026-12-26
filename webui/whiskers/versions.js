@@ -1963,6 +1963,9 @@ export const components = Object.freeze({
   // Pie charts (pie), written and MCQ (pie.js): sectors with their names, sizes
   // and shading, and circles to complete.
   pie_reading: { version: 1, dependencies: ["figure_capture"] },
+  // Particles and counters (particles), written and MCQ (particles.js): circles in boxes
+  // or bags, counted by kind and by how they are joined.
+  particles_reading: { version: 1, dependencies: ["figure_capture"] },
   // Stem-and-leaf diagrams (stem_leaf), written and MCQ (stem-leaf.js): rows of stems
   // and leaves as printed or left to fill, with their key.
   stem_leaf_reading: { version: 1, dependencies: ["figure_capture"] },
@@ -2017,18 +2020,18 @@ export const checks = Object.freeze({
 const registry = { ...components, ...checks };
 const pipelines = {
   second_opinion: ["maths_second_opinion"],
-  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "stem_leaf_reading", "pyramid_reading"],
-  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "stem_leaf_reading", "pyramid_reading"],
+  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "particles_reading", "stem_leaf_reading", "pyramid_reading"],
+  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "particles_reading", "stem_leaf_reading", "pyramid_reading"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
   scheme: ["scheme_layout", "scheme_notation"],
   // IB runs are published but not maintained yet (maintenance skips them).
-  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "stem_leaf_reading", "pyramid_reading"],
+  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "particles_reading", "stem_leaf_reading", "pyramid_reading"],
   ib_scheme: ["ib_scheme_layout"],
   ib_markscheme: ["ib_markscheme_layout"],
   ib_maths_markscheme: ["ib_maths_markscheme_layout"],
   ib_text_markscheme: ["ib_maths_markscheme_layout", "ib_text_markscheme_layout"],
   // No IB wording cues yet, so intent_cues is not part of it.
-  ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "stem_leaf_reading", "pyramid_reading"],
+  ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "particles_reading", "stem_leaf_reading", "pyramid_reading"],
   // Capture only: examiner reports are read, not stored.
   report: ["examiner_report_layout"],
 };

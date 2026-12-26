@@ -147,6 +147,12 @@ export const GUIDES = Object.freeze({
     example: { rows: [{ stem: "2", leaves: ["3", "5", "7"] }, { stem: "3", leaves: ["4", "6"] }], key: "2 | 5 represents 25", completeness: "complete" },
     remix: "Keep leaves in order, one digit each, and include every stem in the range, even one with no leaves. The key must fit the values and their unit.",
   },
+  particles: {
+    fields: ["particle_diagram"],
+    read: "Circles as drawn: atoms and molecules, or balls and counters. kinds are the different circles, by shade and size (a percentage of the largest), with how many there are. groups say which kinds are joined: of lists the circles of one group (one entry is a single circle), count how many such groups, and in the box or bag they are in. touching means the circles are packed against each other, as in a solid. What a kind stands for is in the question or its key.",
+    example: { containers: [{ key: "container:1", kind: "box" }], kinds: [{ key: "kind:1", fill: "black", size: 100, count: 3 }, { key: "kind:2", fill: "white", size: 100, count: 5 }], groups: [{ in: "container:1", of: ["kind:1", "kind:2"], count: 3 }, { in: "container:1", of: ["kind:2"], count: 2 }], completeness: "complete" },
+    remix: "One kind of group is a pure substance, several a mixture; groups of different kinds are a compound. For picking balls, keep the counts in step with the text and the probabilities.",
+  },
   pie: {
     fields: ["pie_chart"],
     read: "A pie chart as drawn, right or wrong. sectors go clockwise: from is where one starts, in degrees clockwise from the top, and size is its drawn angle; 360 is the whole. label is the printed name and printed_size the angle or percentage printed in it (a figure not drawn to scale can differ from size). shading is a colour or hatched, and a key elsewhere may name it. empty is a circle for the student to divide, start a line already drawn in it, ticks a scale printed round it.",
