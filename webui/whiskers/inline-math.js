@@ -1479,8 +1479,13 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
   const value = text.get(block) ?? "",
     symbol = symbolMask(value, [...[...variables].map((span) => [span.start, span.end]), ...marks]);
   const labelled = (span) => /^[\s)]*\//.test(value.slice(span.end));
+  // (A point's name before the bracket of its coordinates, the first a
+  // formula already set, is no term of that formula: "B (π/4, 7)".)
+  const built = formulas.get(block) ?? [],
+    named = (span) => /^[A-Z]$/.test(value.slice(span.start, span.end)) &&
+      built.some((other) => other.start > span.end && /^\s*\($/.test(value.slice(span.end, other.start)) && /^\s*,/.test(value.slice(other.end)));
   addSpans(formulas, block, placed.filter((span) => !variables.has(span) ||
-    !(joinedTerm(value, symbol, span.start - 1, -1, labelled(span)) || joinedTerm(value, symbol, span.end, 1, labelled(span)))));
+    !(joinedTerm(value, symbol, span.start - 1, -1, labelled(span)) || (!named(span) && joinedTerm(value, symbol, span.end, 1, labelled(span))))));
   return unplaced;
 }
 

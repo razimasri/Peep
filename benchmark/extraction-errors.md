@@ -12083,8 +12083,13 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   older papers (0606 w10 P21 and P22, w09 P2, s09 P2, w11 P22, s13 P13, w04
   P1, s12 P21; 9709 s08 P3; 0580 s11 P23) and the 73 readable papers of the
   77: no line changed by this.
-- **Open:** in "the point B ($\frac{\pi}{4}$, 7)" the B lost its variable
-  marking (was "$B$ ("). The figure label "$B$   π4 , 7" (0606 s10 P12) is
+- **Fixed since:** in "the point B ($\frac{\pi}{4}$, 7)" the B had lost its
+  variable marking: a variable before a bracket and a Greek letter was held
+  back as a term of an expression that then did not read. A capital before
+  the bracket of coordinates whose first is a formula already set is now
+  marked alone ("the point $B$ ($\frac{\pi}{4}$, 7)"; inline-math.js
+  placeLineItems; the 73 corpus papers and five older papers unchanged).
+- **Open:** the figure label "$B$   π4 , 7" (0606 s10 P12) is
   as before. The logarithm-base rule on 0606 s09 P2 reads "$\log _{p}
   X=9$" but leaves "$\log _{p}$Y = 6" and "$\log _{p}$ (XY )," in two
   pieces. Held-out, older and dev sets not run.

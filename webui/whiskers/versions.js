@@ -1446,6 +1446,9 @@ export const components = Object.freeze({
   // is its subscript, and the name with its base heads its formula
   // (inline-math.js lineScripts, expressionSpans: "logp X = 6" is
   // \log _{p} X=6, "logY X" is \log _{Y} X).
+  // A point's name before the bracket of its coordinates, the first of them
+  // a formula already set, is a variable of its own (inline-math.js
+  // placeLineItems: "the point B (π/4, 7)" keeps its B).
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
