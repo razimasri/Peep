@@ -126,6 +126,8 @@ function bracketEnd(ink, from) {
   }
   return -1;
 }
+// A fraction printed as one glyph (the ½ of (4x + 12)^½).
+const vulgar = { "½": "\\frac{1}{2}", "⅓": "\\frac{1}{3}", "⅔": "\\frac{2}{3}", "¼": "\\frac{1}{4}", "¾": "\\frac{3}{4}" };
 function expression(glyphs, base) {
   const base0 = base;
   const ink = glyphs.filter((g) => g.c.trim()).sort((a, b) => a.origin[0] - b.origin[0]);
@@ -289,7 +291,7 @@ function expression(glyphs, base) {
     // up to half the bracket's height on one around a fraction, (dy/dx)².
     if (op && op !== script) lift = previous?.c === ")" ? Math.max(0.9, (previous.bbox[3] - previous.bbox[1]) / (2 * base.size)) : 0.7;
     const reach = op ? (script === op ? Math.max(0.9, lift) : lift) : 0.7;
-    if (!(/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷±/−–∞|⩽⩾≤≥<>≠≈≡°:′″∑…⋯↦!\ufdd0-\ufdef-]$/u.test(c) || (/^[[\]]$/.test(c) && species.has(g))) ||
+    if (!(/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷±/−–∞|⩽⩾≤≥<>≠≈≡°:′″∑…⋯↦!½⅓⅔¼¾\ufdd0-\ufdef-]$/u.test(c) || (/^[[\]]$/.test(c) && species.has(g))) ||
         // A sum sign of the text's size, without limits (∑(x − x̄)²), is \sum.
         (c === "∑" && (op || g.size > 1.25 * base.size)) ||
         // A prime follows its function's letter or bracket (p′(x), (f g)′);
@@ -385,7 +387,7 @@ function expression(glyphs, base) {
       previous = g;
       continue;
     }
-    latex += operatorLatex(c).replace(/∑/g, "\\sum ").replace(/[Δ∆]/g, "\\Delta ").replace(/δ/g, "\\delta ").replace(/∞/g, "\\infty ").replace(/…/g, "\\ldots ").replace(/⋯/g, "\\cdots ").replace(/↦/g, "\\mapsto ").replace(/±/g, "\\pm ")
+    latex += operatorLatex(c).replace(/∑/g, "\\sum ").replace(/[Δ∆]/g, "\\Delta ").replace(/δ/g, "\\delta ").replace(/∞/g, "\\infty ").replace(/…/g, "\\ldots ").replace(/⋯/g, "\\cdots ").replace(/↦/g, "\\mapsto ").replace(/±/g, "\\pm ").replace(/[½⅓⅔¼¾]/g, (r) => vulgar[r])
       .replace(/[⩽⩾≤≥≠≈≡]/g, (r) => relationLatex[r]).replace(/°/g, "^{\\circ}").replace(/′/g, "'").replace(/″/g, "''");
     previous = g;
   }
@@ -605,9 +607,13 @@ function integral(sign, pieces, bars) {
   }
   const tall = y1 - y0;
   const side = (p) => Math.min(Math.abs(gap(sign, p)), Math.abs(gap(p, sign)));
-  const row = pieces.filter((p) => p !== sign && ((p.glyphs && !p.latex) || (p.rule && p.latex && p.box[0] >= x0)) &&
-    Math.abs(p.base.origin[1] - g.origin[1]) <= 0.3 * p.base.size &&
-    tall >= 1.4 * p.base.size && tall <= 2.9 * p.base.size &&
+  // (A tall bracket alone is no row: the "(" of ∫(2 + 5x − …) dx.)
+  const row = pieces.filter((p) => p !== sign && ((p.glyphs && !p.latex && !loneBracket(p)) || (p.rule && p.latex && p.box[0] >= x0)) &&
+    // (A pi font's sign has a box far taller than its ink and stands a
+    // little under the row: by its size then, 1.4 to 2.2 of the row's.)
+    ((Math.abs(p.base.origin[1] - g.origin[1]) <= 0.3 * p.base.size && tall >= 1.4 * p.base.size && tall <= 2.9 * p.base.size) ||
+     (tall > 2.9 * p.base.size && tall <= 2.6 * g.size && g.size >= 1.4 * p.base.size && g.size <= 2.2 * p.base.size &&
+      g.origin[1] - p.base.origin[1] >= 0 && g.origin[1] - p.base.origin[1] <= 0.4 * p.base.size)) &&
     ((gap(p, sign) >= -0.1 * p.base.size && gap(p, sign) < 1.5 * p.base.size) ||
      (gap(sign, p) >= -0.1 * p.base.size && gap(sign, p) < 1.5 * p.base.size)))
     .sort((a, b) => side(a) - side(b))[0];

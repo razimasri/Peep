@@ -11999,3 +11999,34 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   changed.
 - **Open:** the corpus holds no other letter-base logarithm, so the rule is
   seen on one paper. Held-out, older and dev sets not run.
+
+### Fractions and integrals of 0606 s10 Paper 22 left in pieces (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Asked by the
+  owner, 2026-12-26.
+- **Component:** written_layout (written-display.js expression, integral).
+- **Examples:** 0606 s10 Paper 22, Q9 (p5): "Given that y = (x + 2)/(4x +
+  12)^½, show that dy/dx = k(x + 4)/(4x + 12)^{3/2}" and "Hence evaluate
+  ∫₁¹³ (x + 4)/(4x + 12)^{3/2} dx" were fifteen lines; Q1 (p3): "Find ∫(2 +
+  5x − 1/(x − 2)²) dx" was "1" and "(² + 5x ⁻ (x – 2)2) dx." with "Find"
+  lost.
+- **Cause:** after the dash bars became rules (entry above), three gates
+  were left. (1) "½" as one glyph was no character of an expression, so a
+  denominator ending in it was refused. (2) The paper's integral sign comes
+  from a pi font whose box is 2.5 times its size and stands 4 pt under the
+  row: too tall and too low for the sign test. (3) The sign took the tall
+  "(" after it for its row, and everything else was then small ink.
+- **Now:** ½ ⅓ ⅔ ¼ ¾ are read as fractions; a sign whose box is over 2.9
+  rows tall is accepted by its size (1.4 to 2.2 of the row's, at most 0.4 em
+  under it); a lone bracket is no row. "Given that
+  $y=\frac{x+2}{(4x+12)^{\frac{1}{2}}}$, show that
+  $\frac{dy}{dx}=\frac{k(x+4)}{(4x+12)^{3/2}}$, where $k$ is a constant to be
+  found.", "Hence evaluate $\int_{1}^{13}\frac{x+4}{(4x+12)^{3/2}}\,dx$.",
+  "Find $\int(2+5x-\frac{1}{(x-2)^{2}})\,dx$."
+- **Runs:** the paper with every changed line read against a render of Q1
+  and Q9. 0606 s10 P21 and P12, w10 P21, w09 P2, s13 P13, w04 P1, s12 P21,
+  9709 s08 P3 and the 73 readable papers of the 77: no line changed.
+- **Open:** the two powers are written as printed, one as a built fraction
+  and one with a solidus. Q8(b) of the paper is still wrong ("⁹." and
+  "$(x^{2}+-2-x)$" for (x² + 2/x)⁹, not looked into). Held-out, older and
+  dev sets not run.

@@ -921,6 +921,11 @@ export const components = Object.freeze({
   // rule like a drawn one, so its fraction is read ("log_p (X² / ––– / Y)" is
   // \log _{p}(\frac{X^{2}}{Y}); "dy / –– / dx" is \frac{dy}{dx}); such a bar
   // is never artwork.
+  // written_layout 94 also (written-display.js expression, integral): a
+  // fraction printed as one glyph is read (the ½ of (4x + 12)^½ is
+  // \frac{1}{2}); a pi font's integral sign, its box far taller than its ink
+  // and set a little under the row, is told by its size; a tall bracket alone
+  // is no row for the sign (∫(2 + 5x − 1/(x − 2)²) dx).
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
