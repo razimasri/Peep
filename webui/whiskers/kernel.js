@@ -1,7 +1,7 @@
 import { gridRuleTest, registrationMarks, union, within } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock, chartRows, onRows } from "./chart-axes.js";
-import { chartSeries, CURVE_EQUATION } from "./chart-series.js";
+import { chartAmong, chartSeries, CURVE_EQUATION } from "./chart-series.js";
 import { circuit } from "./circuit.js";
 import { electronDiagram } from "./electrons.js";
 import { logic } from "./logic.js";
@@ -386,30 +386,26 @@ async function reconstruct(
         joinParagraphs(number, lines, parts);
         // Numeric axes of written graphs (native chart, partial when plotted).
         for (const part of parts) {
-          const unread = [];
-          if (part.blocks.has(number)) joinSides(number, part.blocks.get(number), part.text_overrides, lines, paths, excluded);
-          for (const block of part.blocks.get(number) ?? [])
+          const unread = [], blocks = part.blocks.get(number) ?? [], free = paths.filter((path) => !excluded.has(path.seqno));
+          joinSides(number, blocks, part.text_overrides, lines, paths, excluded);
+          // The axes, then the plotted series (chart_series) read through
+          // them, among the part's text (an axis title left loose there).
+          const chartOf = (block, options = {}, equations = []) => chartAmong(block, blocks, part.text_overrides, lines, free, page.evidence.images, () => {
+            const owned = blocks.filter((other) => other.owner === block || equations.includes(other));
+            const chart = chartOfBlock(block, number, owned, part.text_overrides, lines, paths, excluded, options);
+            return chart && (chartSeries(chart, block, owned, part.text_overrides, paths, excluded,
+              page.evidence.images, blocks.filter((other) => other !== block)) ?? chart);
+          });
+          for (const block of [...blocks])
             if (["graph", "figure"].includes(block.kind)) {
               // Population pyramids (pyramid_reading), one chart each.
-              if (claimPyramids(block, number, part.blocks.get(number), part.text_overrides, lines, paths, excluded)) continue;
+              if (claimPyramids(block, number, blocks, part.text_overrides, lines, paths, excluded)) continue;
               // A curve's equation printed inside a graph is its label, once a chart is read.
-              const equations = (part.blocks.get(number) ?? []).filter((other) => other.kind === "equation" && !other.owner &&
+              const equations = blocks.filter((other) => other.kind === "equation" && !other.owner &&
                 block.box[0] <= other.box[0] && other.box[2] <= block.box[2] && block.box[1] <= other.box[1] && other.box[3] <= block.box[3] &&
                 CURVE_EQUATION.test(String(part.text_overrides.get(other) ?? "").trim()));
-              const owned = (part.blocks.get(number) ?? []).filter((other) => other.owner === block || equations.includes(other));
-              const chart = chartOfBlock(
-                block,
-                number,
-                owned,
-                part.text_overrides,
-                lines,
-                paths,
-                excluded,
-              );
-              // Plotted series (chart_series), read through the axes found.
-              if (chart)
-                block.chart = chartSeries(chart, block, owned, part.text_overrides, paths, excluded,
-                  page.evidence.images, (part.blocks.get(number) ?? []).filter((other) => other !== block)) ?? chart;
+              const chart = chartOf(block, {}, equations);
+              if (chart) block.chart = chart;
               else unread.push(block);
               if (chart) for (const equation of equations) equation.owner = block;
             }
@@ -420,9 +416,7 @@ async function reconstruct(
           for (const block of unread) {
             const owned = (part.blocks.get(number) ?? []).filter((other) => other.owner === block);
             for (const shared of rows) {
-              const chart = chartOfBlock(block, number, owned, part.text_overrides, lines, paths, excluded, { rows: shared });
-              const read = chart && chartSeries(chart, block, owned, part.text_overrides, paths, excluded,
-                page.evidence.images, (part.blocks.get(number) ?? []).filter((other) => other !== block));
+              const read = chartOf(block, { rows: shared });
               if (onRows(read, shared)) {
                 block.chart = read;
                 break;
@@ -653,8 +647,9 @@ async function reconstruct(
             if (["graph", "figure"].includes(block.kind)) {
               // Population pyramids (pyramid_reading), one chart each.
               if (claimPyramids(block, number, blocks, text, result.lines, drawings.paths)) continue;
-              const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images,
-                { symbolLabels: Boolean(board?.symbolLabels) });
+              const chart = chartAmong(block, blocks, text, result.lines, drawings.paths, page.evidence.images,
+                () => mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images,
+                  { symbolLabels: Boolean(board?.symbolLabels) }));
               // Two graphs in one figure: a chart each (block.charts, in order).
               if (Array.isArray(chart)) [block.chart] = block.charts = chart;
               else if (chart) block.chart = chart;

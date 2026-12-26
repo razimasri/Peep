@@ -448,6 +448,15 @@ mark (`mcq_chart` 21). A unit printed as a word
 is stored as printed (`\text{minutes}`), never converted to a symbol
 (`\pu{min}`): papers for younger children may spell units out on purpose
 (owner decision, 2026-12-20).
+**Named axes and blank grids** (`written_chart` 18, `chart_series` 19). An axis
+is named by a quantity, unit, title or symbol; a letter, a power or a logarithm
+at its end ("x", "x²", "ln y") is enough. `untitled_axis` is given only when
+something that could be its title is printed beside it and was not read, so
+years or a plain x–y grid with no title are no fault. Words in the figure that
+name nothing read are `unplaced_label`; a printed grid that was not measured is
+`unread_grid`. A grid with its axes read and nothing plotted, for the candidate
+to draw on, is complete and has `"empty": true`.
+
 **Axis titles** (`written_chart` 5) read as `quantity [symbol] / unit`,
 `quantity [symbol] (unit)` or `quantity [symbol] in unit`, on one line or
 stacked as above. `symbol` is optional inline maths, the printed letter in

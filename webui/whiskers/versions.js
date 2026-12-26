@@ -272,7 +272,9 @@ export const components = Object.freeze({
   // page_text 40 (underlines.js): a rule whose end meets a graph's axis or the
   // shaft of an arrow drawn in one stroke with other pieces is no underline
   // ("reactants" set close over its level on an energy diagram).
-  page_text: { version: 40, dependencies: ["glyphs"] },
+  // page_text 41 (scripts.js scriptFragments): scripts on a line turned on its
+  // side are measured across the writing ("Fe²⁺" in a y axis's title).
+  page_text: { version: 41, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -1529,7 +1531,8 @@ export const components = Object.freeze({
   // arrows and guides are marks of their own (`marks`), and the origin, points,
   // levels, places, lines and marks take their printed names. The sketch rules
   // in chart-series.js touch no other chart, so chart_series stays.
-  mcq_chart: { version: 29, dependencies: ["mcq_layout"] },
+  // v30: written_chart 18 and chart_series 19.
+  mcq_chart: { version: 30, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1733,7 +1736,10 @@ export const components = Object.freeze({
   // taken for part of it. Labels with no marks are set by their zero on the
   // other axis; a wide minus no longer shifts a tick; "-1" near the crossing
   // goes to the axis its neighbours stand on.
-  written_chart: { version: 17, dependencies: ["written_artwork"] },
+  // v18: "ln y" and "x²" at an axis's end are its symbol; titles over several
+  // lines beside the y axis, past an axis's end or with a unit in brackets,
+  // as an amount of money ("earnings $") or "counts / s" are read whole.
+  written_chart: { version: 18, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -1782,7 +1788,10 @@ export const components = Object.freeze({
   // v18: lines of several series drawn in one stroke are told apart, names
   // printed beside lines and a curve's own equation name them, and one or two
   // lettered dots on a line are read; so are letters at a straight line's corners.
-  chart_series: { version: 18, dependencies: ["written_chart"] },
+  // v19: an axis named by a letter alone is named; an axis with a printed title
+  // nobody read is `untitled_axis`, words left over are `unplaced_label`, and
+  // a grid with nothing plotted is read whole (`empty`).
+  chart_series: { version: 19, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

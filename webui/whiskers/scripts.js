@@ -42,7 +42,10 @@ export function scriptFragments(line) {
       // Papers print a script's minus as a hyphen, an en dash or a minus sign.
       // A hair space may part a script's sign from its digits ("10– 4 F").
       text = normalize({ spans: [span] }).replace(/[–−]/g, "-").replace(/^([+-])[ \u2009\u200a\u202f](?=\d+$)/, "$1");
-    const shift = normal.origin[1] - span.origin[1];
+    // Measured across the writing: along a line turned on its side (a y
+    // axis's title) the characters' heights on the page all differ.
+    const [dx, dy] = Math.abs(line.direction?.[1] ?? 0) > 0.01 ? line.direction : [1, 0],
+      shift = (normal.origin[1] - span.origin[1]) * dx - (normal.origin[0] - span.origin[0]) * dy;
     if (
       span.size < normal.size * 0.85 &&
       Math.abs(shift) >= 1.1 &&

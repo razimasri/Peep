@@ -41,7 +41,8 @@ export function plainUnit(latex) {
 }
 const number = v => (Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(6))));
 const withUnit = (v, unit) => number(v) + (unit ? (unit.startsWith("%") ? "" : " ") + unit : "");
-const axisName = (axis, fallback) => axis.title || axis.quantity || axis.symbol || axis.variable || fallback;
+const axisName = (axis, fallback) => axis.title || axis.quantity
+  || axis.symbol?.replace(/\\(?=l(?:n|g|og) )/, "").replace(/\^2$/, "²").replace(/\^3$/, "³") || axis.variable || fallback;
 
 // Value at a page position along an axis, from its printed ticks (the inverse
 // of chart.js placer): linear or log.

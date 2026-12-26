@@ -5,7 +5,7 @@
 // an empty grid stays empty, and marks that cannot be read safely become an
 // `unrepresented` note on the chart, never a guess.
 import { transformPoint } from "./geometry.js";
-import { barOutline } from "./chart-axes.js";
+import { barOutline, titleLike } from "./chart-axes.js";
 
 // Fewer markers of one style than this are not a series (a marked point "P").
 const MIN_MARKERS = 3;
@@ -1260,7 +1260,11 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const overBars = Boolean(layout.grid && fills.length && chart.grid_paints?.length &&
     Math.min(...chart.grid_paints) > Math.max(...fills));
 
-  // 8. What is left: unread ink and marker glyphs become an unrepresented note.
+  // 8. What is left: unread ink and marker glyphs become an unrepresented
+  // note, as does all else that keeps the chart partial: an axis with no title
+  // (chartAmong looks for one round the figure), a label not placed, and
+  // gridlines seen but not recorded (Native drops the picture of a complete
+  // chart, so its grid must be).
   const left = [...unread].filter((path) => !explained.has(path));
   const reasons = [
     ...(raster ? ["raster"] : []),
@@ -1268,11 +1272,14 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     ...(!readable ? ["too_many_lines"] : []),
     ...(left.length && readable ? ["unread_marks"] : []),
   ];
-  if (!series.length && !reasons.length) return null;
-  const captioned = value.axes.every((a) => a.quantity || a.unit);
-  // Native drops the picture of a complete chart, so its grid must be recorded.
-  const complete = !reasons.length && captioned && !links.some((link) => link.role === "label") &&
-    !(gridlike.length >= 3 && !value.grid);
+  const sketched = value.kind === "sketch";
+  if (sketched && !series.length && !reasons.length) return null;
+  const unrepresented = [
+    ...(reasons.length ? [{ key: "series", reasons }] : []),
+    ...(sketched ? [] : value.axes.filter((a) => !axisNamed(a)).map((a) => ({ key: a.key, reasons: ["untitled_axis"] }))),
+    ...(!sketched && links.some((link) => link.role === "label") ? [{ key: "labels", reasons: ["unplaced_label"] }] : []),
+    ...(!sketched && gridlike.length >= 3 && !value.grid ? [{ key: "grid", reasons: ["unread_grid"] }] : []),
+  ];
   return {
     ...chart,
     value: {
@@ -1281,7 +1288,9 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       ...(series.length ? { series } : {}),
       ...(legend || sampled ? { legend: { key: "legend", ...((legend || sampled).title ? { title: String(text.get((legend || sampled).title.block) ?? "").trim() } : {}) } } : {}),
       ...(annotations.length ? { annotations } : {}),
-      ...(reasons.length ? { unrepresented: [{ key: "series", reasons }] } : {}),
+      // Nothing plotted and no ink left: the axes and grid are all there is.
+      ...(!series.length && !reasons.length ? { empty: true } : {}),
+      ...(unrepresented.length ? { unrepresented } : {}),
       layout: {
         ...layout,
         ...(overBars ? { grid: { ...layout.grid, over_bars: true } } : {}),
@@ -1298,7 +1307,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         ...(annotations.length ? { annotations: annotationLayout } : {}),
       },
     },
-    completeness: complete ? "complete" : "partial",
+    completeness: unrepresented.length ? "partial" : "complete",
     links,
     series_paints: seriesPaints,
     series_regions: regions,
@@ -1650,6 +1659,97 @@ function numberLineMarks(chart, unread, { axis, sx, inside, raster, glyphs }) {
     series_paints: seriesPaints,
     series_regions: regions,
   };
+}
+
+// An axis is named by its title, or by the letter at its end ("x", "y"), which
+// is all that a maths graph prints.
+const axisNamed = (axis) => Boolean(axis.quantity || axis.unit || axis.title || axis.symbol);
+
+// Whether a box stands where a title of one axis is printed: beside the scale
+// or over the top of the y axis; under the scale or past the end of the x
+// axis, level with it.
+function titlePlace(chart, name) {
+  const { plot: [x0, y0, x1, y1], axes } = chart.value.layout, at = axes["axis:" + name].line[0][name === "x" ? 1 : 0];
+  const scale = chart.links.filter((link) => link.role === "tick_label" && /:(.)/.exec(link.key)?.[1] === name).map((link) => link.block.box);
+  const edge = name === "x" ? Math.max(y1, ...scale.map((b) => b[3])) : Math.min(x0, ...scale.map((b) => b[0]));
+  return ([a, b, c, d]) => {
+    const h = Math.min(d - b, 16);
+    return name === "x"
+      ? (b >= edge - 0.4 * h && b - edge <= 2.5 * h && x0 - 20 <= (a + c) / 2 && (a + c) / 2 <= x1 + 30) ||
+        (a >= x1 - 2 && a - x1 <= 3 * h && b <= at + h / 2 && d >= at - h / 2)
+      : (c <= edge + 1 && edge - c <= 6 * h && y0 - h <= (b + d) / 2 && (b + d) / 2 <= y1 + h) ||
+        (d <= y0 + 2 && y0 - d <= 2 * h && a <= at + h && c >= at - h);
+  };
+}
+
+// The chart of a figure with the text the page's layout left round it.
+// read(): the chart from the labels the figure owns now (chartSeries's).
+// An axis with no title first takes one from the question's loose text
+// ("Laccase concentration / mg ml⁻¹" under its scale, "t / s" past the axis's
+// end, three lines beside a scale): the text nearest the axis that may be a
+// title by its place and form, its lines set one under another; kept only
+// when the chart then reads every line of it as that axis's title.
+// Then an axis that prints no title (names of bars that speak for themselves,
+// years, a plain x–y grid) is no fault: its `untitled_axis` goes when nothing
+// that may be a title stands in its places, neither a text, a line of the page
+// outside every block, nor ink. Loose text inside the plot is a label the
+// chart does not place. Ink reaching into an empty chart from outside the
+// figure means that it is not empty.
+export function chartAmong(figure, blocks, text, lines, paths, images, read) {
+  let chart = read();
+  if (!chart || Array.isArray(chart) || ["number_line", "sketch"].includes(chart.value.kind)) return chart;
+  const printed = (block) => String(text.get(block) ?? "").replace(/\s+/g, " ").trim();
+  const loose = () => blocks.filter((block) => block !== figure && ["text", "equation"].includes(block.kind) && !block.owner && block.box);
+  const untitled = () => chart.value.axes.filter((axis) => !axisNamed(axis));
+  for (const { key, orientation } of untitled()) {
+    // A unit alone may be an equation. The layout may give a title's further
+    // line to the option beside: it is this figure's when it starts under or
+    // over the lines that are.
+    const near = titlePlace(chart, orientation), like = loose().filter((block) => near(block.box) &&
+      (titleLike(printed(block)) || /\p{L}\s*\/$/u.test(printed(block))) && !(block.kind === "equation" && printed(block).includes("=")));
+    const mine = like.filter((block) => (block.choice ?? null) === (figure.choice ?? null));
+    const found = like.filter((block) => mine.includes(block) || mine.some((own) => Math.abs(own.box[0] - block.box[0]) <= 1.5 &&
+      Math.max(own.box[1] - block.box[3], block.box[1] - own.box[3]) <= 0.5 * (own.box[3] - own.box[1]))).sort((a, b) => a.box[1] - b.box[1]);
+    const stacks = [];
+    for (const block of found) {
+      const last = stacks.at(-1)?.at(-1)?.box, [a, b, c, d] = block.box;
+      if (last && b > (last[1] + last[3]) / 2 && b - last[3] <= 0.5 * Math.min(d - b, 16) && Math.min(c, last[2]) > Math.max(a, last[0])) stacks.at(-1).push(block);
+      else stacks.push([block]);
+    }
+    if (!stacks.length || (orientation === "y" && stacks.length > 1)) continue;
+    const before = stacks[0].map(({ owner, choice }) => ({ owner, choice }));
+    for (const block of stacks[0]) {
+      block.owner = figure;
+      if (figure.choice != null) block.choice = figure.choice;
+    }
+    const next = read();
+    if (next && stacks[0].every((block) => next.links.some((link) => link.block === block && link.role === "axis_caption" && link.key === key))) chart = next;
+    else stacks[0].forEach((block, i) => Object.assign(block, before[i]));
+  }
+  const around = loose().filter((block) => !chart.links.some((link) => link.block === block)), [x0, y0, x1, y1] = chart.value.layout.plot;
+  const centreIn = ([a, b, c, d], box) => box[0] <= (a + c) / 2 && (a + c) / 2 <= box[2] && box[1] <= (b + d) / 2 && (b + d) / 2 <= box[3];
+  const stray = Object.values(lines).filter((line) => line?.bbox && !blocks.some((block) => block.box && centreIn(line.bbox, block.box)))
+    .map((line) => ({ box: line.bbox, printed: (line.spans ?? []).map((span) => span.decoded_text ?? span.text).join("").replace(/\s+/g, " ").trim() }));
+  const texts = [...around.map((block) => ({ box: block.box, printed: printed(block) })), ...stray];
+  const own = chart.links.filter((link) => link.role === "label").map(({ block }) => ({ box: block.box, printed: printed(block) }));
+  const used = new Set([...chart.paints, ...Object.values(chart.series_paints ?? {}).flat()]);
+  const ink = [...paths.filter((path) => path.bbox && path.paint !== "endPath" && !used.has(path.seqno) && !(path.paint !== "stroke" && white(path))).map((path) => path.bbox),
+    ...images.map((image) => ("visibleBox" in image ? image.visibleBox : image.bbox)).filter(Boolean)];
+  let notes = chart.value.unrepresented ?? [];
+  for (const { key, orientation } of untitled()) {
+    const near = titlePlace(chart, orientation);
+    if (![...texts, ...own].some((entry) => near(entry.box) && titleLike(entry.printed)) && !ink.some(near)) notes = notes.filter((note) => note.key !== key);
+  }
+  if (!notes.some((note) => note.key === "labels") && texts.some((entry) => /[\p{L}\p{N}]/u.test(entry.printed) && centreIn(entry.box, [x0, y0, x1, y1])))
+    notes = [...notes, { key: "labels", reasons: ["unplaced_label"] }];
+  const value = { ...chart.value, unrepresented: notes };
+  if (value.empty && ink.some(([a, b, c, d]) => a < x1 - 1 && c > x0 + 1 && b < y1 - 1 && d > y0 + 1 &&
+    !(figure.box[0] - 3 <= a && c <= figure.box[2] + 3 && figure.box[1] - 3 <= b && d <= figure.box[3] + 3))) {
+    delete value.empty;
+    value.unrepresented = [{ key: "series", reasons: ["outside_ink"] }, ...notes.filter((note) => note.key !== "series")];
+  }
+  if (!value.unrepresented.length) delete value.unrepresented;
+  return { ...chart, value, completeness: value.unrepresented ? "partial" : "complete" };
 }
 
 // Signed turn in degrees (+ to the left) at b on the way a → b → c.

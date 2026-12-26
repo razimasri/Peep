@@ -241,8 +241,9 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
   const stray = local.some((path) => path.bbox && path.paint !== "endPath" && !within(path.bbox) &&
     overlaps(path.bbox, chart.value.layout.plot) && !(path.paint !== "stroke" && white(path)));
   if (!stray) return chart;
-  const reasons = [...new Set([...(chart.value.unrepresented?.[0]?.reasons ?? []), "outside_ink"])];
-  return { ...chart, completeness: "partial", value: { ...chart.value, unrepresented: [{ key: "series", reasons }] } };
+  const notes = chart.value.unrepresented ?? [], { empty: _, ...value } = chart.value,
+    reasons = [...new Set([...(notes.find((note) => note.key === "series")?.reasons ?? []), "outside_ink"])];
+  return { ...chart, completeness: "partial", value: { ...value, unrepresented: [{ key: "series", reasons }, ...notes.filter((note) => note.key !== "series")] } };
 }
 
 // The series of a sketch graph (kind "sketch": unscaled axes), read by

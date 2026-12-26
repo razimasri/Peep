@@ -574,6 +574,8 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // histogram's as `variable`. A y symbol above the axis takes a line more.
   const endSymbol = axis => (axis.symbol && layout.axes[axis.key]?.symbol_at === "end" ? axis.symbol : axis.variable ?? null);
   const xEnd = endSymbol(xAxis), yEnd = endSymbol(yAxis);
+  // The half width of a symbol as drawn ("ln y" needs more room than "y").
+  const halfOf = latex => Math.max(FONT, latex.replace(/\\|[{}^_]/g, "").length * FONT * 0.32 + 3);
   const yArrows = layout.axes[yAxis.key]?.arrows ?? [], xArrows = layout.axes[xAxis.key]?.arrows ?? [];
   const yReach = yArrows.includes("max") ? ARROW_REACH : 0;
   let left = x0 - MARGIN.left, top = y0 - Math.max(MARGIN.top, yReach + 2) - (yEnd ? FONT + 2 : 0);
@@ -599,7 +601,8 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   bottom = Math.max(bottom, xTitleY + FONT + 8);
   if (ySlant) left = Math.min(left, yLine[0][0] - ySlant.offset - ySlant.reach - 2);
   // The x symbol past the arrow ("v") stays inside the drawing.
-  if (xEnd) right = Math.max(right, Math.max(xLine[0][0], xLine[1][0]) + 12 + FONT);
+  if (xEnd) right = Math.max(right, Math.max(xLine[0][0], xLine[1][0]) + 2 * halfOf(xEnd) + 12 - FONT);
+  if (yEnd) left = Math.min(left, yLine[0][0] - halfOf(yEnd));
   // The y title where the paper printed it (chartTitles): horizontal at its
   // printed box, its lines as printed and aligned as printed (a single line
   // to the box's side nearer the axis), in the sheet's text size, so the box
@@ -706,7 +709,9 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     const x = xTicks[i];
     if (!Number.isFinite(x)) return;
     if (!sketch || xAxis.scale) svgElement("line", { class: "tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + TICK }, svg);
-    label(tick.label, { class: "tick-label", x, y: xBase + TICK + FONT, "text-anchor": "middle" });
+    // A y axis running on below the x axis has the number beside it, not over it.
+    const crossed = Math.abs(x - yBase) < 2 && Math.max(yLine[0][1], yLine[1][1]) > xBase + TICK + 2;
+    label(tick.label, { class: "tick-label", x: crossed ? x - 3 : x, y: xBase + TICK + FONT, "text-anchor": crossed ? "end" : "middle" });
   });
   (yAxis.ticks ?? []).forEach((tick, i) => {
     const y = yTicks[i];
@@ -744,10 +749,10 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // A symbol is italic maths: a letter as italic text, anything else via MathJax.
   const symbolAt = (latex, x, y) => {
     if (/^\p{L}$/u.test(latex)) return label(latex, { class: "axis-symbol", x, y, "text-anchor": "middle", "font-style": "italic" });
-    const holder = svgElement("foreignObject", { class: "axis-symbol", x: x - FONT, y: y - FONT, width: 2 * FONT, height: FONT + 4 }, svg);
+    const holder = svgElement("foreignObject", { class: "axis-symbol", x: x - halfOf(latex), y: y - FONT, width: 2 * halfOf(latex), height: FONT + 4 }, svg);
     holder.append(mathElement(latex));
   };
-  if (xEnd) symbolAt(xEnd, xLine[1][0] + 12, xBase + FONT * 0.35);
+  if (xEnd) symbolAt(xEnd, xLine[1][0] + 12 - FONT + halfOf(xEnd), xBase + FONT * 0.35);
   if (yEnd) symbolAt(yEnd, yBase, yt - yReach - 4);
   drawLegend(svg, value, layout, labels);
   for (const { text, x, y, anchor } of names) label(text, { class: "series-label", x, y, "text-anchor": anchor });
