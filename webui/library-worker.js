@@ -314,12 +314,15 @@ const operations = {
     const nodes = rows(db, "SELECT id, edition_id, parent_id, node_key, kind, coalesce(title, outcome_text) FROM syllabus_node WHERE edition_id IN (SELECT value FROM json_each(?))", [ids])
       .map(([id, edition, parent, key, kind, title]) => ({ id, edition, parent, key, kind, title }));
     const facets = facetsOf(nodes), isContent = (id) => facets.get(id) === "content";
-    const tagged = rows(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'").length ? rows(db, `SELECT DISTINCT question_id, node_id, relation
+    const tagged = rows(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'").length ? rows(db, `SELECT DISTINCT question_id, node_id, relation, part_path
       FROM part_syllabus_tag WHERE node_id IN (SELECT id FROM syllabus_node WHERE edition_id IN (SELECT value FROM json_each(?)))
         AND review_state IN ('proposed', 'approved')`, [ids]) : [];
     return { editions, points: nodes.filter(({ id }) => isContent(id)).map(({ id, edition, key, parent, kind, title }) => [id, edition, key, parent, title, HEADINGS.includes(kind)]),
       tags: tagged.filter(([, node]) => isContent(node)), outside: outsideMarks(db, { syllabuses }) };
   },
+  // The marks printed on each part of the given revisions: [[revision, path, marks or null]].
+  partMarks: ({ revisions }) => rows(current.db, `SELECT revision_id, part_path, maximum_marks FROM question_part
+    WHERE revision_id IN (SELECT value FROM json_each(?)) AND part_path<>''`, [JSON.stringify(revisions)]),
   // The content of one saved edition: its points (syllabus-points.js) in tree
   // order, each with its address, what a tag on it is about and whether the
   // syllabus still has it; the changes recorded for it (editionChanges); its

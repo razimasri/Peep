@@ -107,7 +107,7 @@ export function createBalance(host, { read }) {
       `Not read: ${difficulty.NOT_ASSESSED.join(", ")}.`);
     else line(list, "Difficulty", [], "Not rated yet.");
     // Known for a paper of a scheme of work, which says what has been taught.
-    const plans = items.map(item => item.question?.plan).filter(Boolean);
+    const plans = items.map(item => item.question?.plan?.on(item.paths)).filter(Boolean);
     if (plans.length) line(list, "Topics", tally(plans.map(plan => TAUGHT[plan.taught]), Object.values(TAUGHT)).filter(([, count]) => count), "From proposed syllabus tags.");
     else line(list, "Topics", [], "Shown for an exam opened from a scheme of work.");
 

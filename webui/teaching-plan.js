@@ -29,7 +29,7 @@ export const KINDS = {
 export const SCOPES = { step: "this unit", taught: "everything up to here", some: "chosen points" };
 // How a question's topics stand at a point in the plan.
 export const TAUGHT = { now: "In this unit or test", earlier: "Taught earlier or left out", later: "Includes topics not taught yet",
-  outside: "Topics not in the scheme", unknown: "Topics not known" };
+  part: "Only some parts fit", outside: "Topics not in the scheme", unknown: "Topics not known" };
 
 const text = (value, limit = 200) => typeof value === "string" ? value.slice(0, limit) : "";
 const number = value => Number.isFinite(value) && value > 0 ? value : null;
@@ -130,9 +130,9 @@ const same = (a, b) => (a ?? "").replace(/\s+/g, " ").trim().toLocaleLowerCase()
 // What each question's tags say about the topics of a plan. tags: as the library
 // worker's topicTags gives them, { editions: [[id, board, code, first]],
 // points: [[id, edition, key, parent, title, whether a heading]],
-// tags: [[question, point, relation]] }. cover: { index, topics }, what a test
+// tags: [[question, point, relation, part path]] }. cover: { index, topics }, what a test
 // or chosen points at that step cover, if it is their standing that is asked.
-// Returns question id → [{ places, title, syllabus, needed }], one per tag:
+// Returns question id → [{ part, places, title, syllabus, needed }], one per tag:
 // places, the steps that teach it or a point above it, nearest first, as
 // { step (its position), topic, cover (whether it is the cover, not a unit) }
 // (none: not in the plan); title, of the heading it stands under.
@@ -176,11 +176,11 @@ export function placeTopics(plan, { editions, points, tags }, cover = null) {
     return found;
   }
   const questions = new Map();
-  for (const [question, id, relation] of tags) {
+  for (const [question, id, relation, part = ""] of tags) {
     const { plan: known, places, title } = standing(id);
     if (!known) continue;
     if (!questions.has(question)) questions.set(question, []);
-    questions.get(question).push({ places, title, syllabus: syllabusOf(point.get(id).edition), needed: relation === "primary" || relation === "combination" });
+    questions.get(question).push({ part, places, title, syllabus: syllabusOf(point.get(id).edition), needed: relation === "primary" || relation === "combination" });
   }
   return questions;
 }
@@ -214,8 +214,38 @@ export function outsideOf(plan, outside = []) {
   return found;
 }
 // Those that a paper has, when it takes only the parts at these paths ([]: all).
-export const outsideIn = (marks, paths) => (marks ?? []).filter(({ part }) => !paths?.length || !part ||
-  paths.some(path => path === part || path.startsWith(part + "/") || part.startsWith(path + "/")));
+export const outsideIn = (marks, paths) => (marks ?? []).filter(({ part }) => !paths?.length || !part || paths.some(path => related(path, part)));
+// Whether one part path is the other, or above or below it.
+const related = (a, b) => a === b || a.startsWith(b + "/") || b.startsWith(a + "/");
+// What the tags say of the parts at these paths alone ([]: the whole question).
+export const onParts = (found, paths) => !paths?.length ? found
+  : (found ?? []).filter(({ part }) => part && paths.some(path => related(part, path)));
+// The parts of a question that fit though all of it does not: the paths of the
+// largest parts in which every tagged part fits by itself and none is on content
+// outside the syllabus. A tag on the whole question says nothing of a part.
+export function partsThatFit(found, outside, fits) {
+  if (outside.some(({ part }) => !part)) return [];
+  const paths = [...new Set([...(found ?? []), ...outside].map(({ part }) => part))].filter(Boolean);
+  const good = new Set(paths.filter(path => !outside.some(({ part }) => part === path) && fits(found.filter(({ part }) => part === path))));
+  const within = above => {
+    const below = paths.filter(path => !above || path.startsWith(above + "/"));
+    return [...new Set(below.map(path => path.split("/").slice(0, above ? above.split("/").length + 1 : 1).join("/")))].sort()
+      .flatMap(path => paths.every(other => other !== path && !other.startsWith(path + "/") || good.has(other)) ? [path] : within(path));
+  };
+  return within("");
+}
+// The marks of the parts at these paths, or null when some are not known. marks:
+// path → the marks printed on it or null, for every part of the question.
+export function marksAt(marks, paths) {
+  let sum = 0;
+  for (const path of paths) {
+    const own = marks.get(path) ?? null, below = [...marks.keys()].filter(other => other.startsWith(path + "/") && !other.slice(path.length + 1).includes("/"));
+    const known = own ?? (below.length ? marksAt(marks, below) : null);
+    if (known == null) return null;
+    sum += known;
+  }
+  return sum;
+}
 export const inScope = (taught, scope) => taught === "now" || (scope === "taught" && taught === "earlier");
 
 // Whether a question is of the type a paper takes: a test for one question, or
@@ -288,14 +318,16 @@ function totals(marks, most) {
 
 // Questions for a paper from a list: up to `count`, or whole questions that come
 // as near as they can to `marks`. Spread evenly over the topics, from as many
-// source papers as possible, none used elsewhere or alike, and those with parts
-// outside the syllabus only where the others do not reach. Exams take the newest
+// source papers as possible, none used elsewhere or alike. Parts of a question
+// (a candidate with paths) come only where whole questions do not reach, and
+// questions with parts outside the syllabus after those. Exams take the newest
 // papers first, class and revision material the oldest, which leaves recent
 // papers for the exams.
 export function suggest(candidates, { count = Infinity, marks = null, kind, chosen = [] }) {
   const topics = new Map(), sources = new Map(), taken = new Set();
   const year = question => Math.max(0, ...question.entries.map(({ paper }) => Number(paper[2]) || 0));
   const alike = question => wordingOf(question) ?? question.key;
+  const rank = question => question.plan.outside?.length ? 2 : question.paths?.length ? 1 : 0;
   const take = question => {
     for (const topic of question.plan?.topics ?? []) topics.set(topic, (topics.get(topic) ?? 0) + 1);
     sources.set(question.paper, (sources.get(question.paper) ?? 0) + 1);
@@ -310,11 +342,13 @@ export function suggest(candidates, { count = Infinity, marks = null, kind, chos
   if (marks != null && left.length) {
     const most = Math.max(marks * 2, Math.min(...left.map(question => question.marks))), reach = totals(left.map(question => question.marks), most);
     for (let sum = 1; sum <= most; sum++) if (reach[sum] && (wanted == null || Math.abs(sum - marks) < Math.abs(wanted - marks))) wanted = sum;
-    const within = left.filter(question => !question.plan.outside?.length);
-    if (totals(within.map(question => question.marks), wanted)[wanted]) left = within;
+    for (const most of [0, 1]) {
+      const within = left.filter(question => rank(question) <= most);
+      if (totals(within.map(question => question.marks), wanted)[wanted]) { left = within; break; }
+    }
   }
   while (left.length && picked.length < count && wanted !== 0) {
-    const score = new Map(left.map(question => [question, [question.plan.outside?.length ? 1 : 0, Math.min(...question.plan.topics.map(topic => topics.get(topic) ?? 0)), sources.get(question.paper) ?? 0, newest * year(question)]]));
+    const score = new Map(left.map(question => [question, [rank(question), Math.min(...question.plan.topics.map(topic => topics.get(topic) ?? 0)), sources.get(question.paper) ?? 0, newest * year(question)]]));
     left.sort((a, b) => { const x = score.get(a), y = score.get(b), at = x.findIndex((value, index) => value !== y[index]); return at < 0 ? 0 : x[at] - y[at]; });
     // The best question that still lets the rest reach the marks wanted.
     const best = marks == null ? left[0] : left.find(question => question.marks <= wanted &&

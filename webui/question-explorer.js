@@ -1,7 +1,7 @@
 ﻿import { createQuestionIndex, hasChildren, hierarchies, paperScope, scopeKey } from "./question-hierarchy.js";
 import { POINTS, createPointIndex, isPointScope, ticksOf } from "./question-points.js";
 import { createFilterBar } from "./question-filter-bar.js";
-import { PLAN_FILTERS, filterById, filterDomains, matcher, validFilters } from "./question-filters.js";
+import { FILTERS, PLAN_FILTERS, filterById, filterDomains, isActive, matcher, validFilters } from "./question-filters.js";
 import { placementsOf, translationsOf } from "./paper-versions.js";
 import { busy } from "./busy.js";
 import { boardBadge, button, element, paperLabel, typeSlot } from "./ui.js";
@@ -735,6 +735,9 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     },
     // The questions the list shows now, in its order.
     listed: () => matches,
+    // What narrows it besides the filters of an open paper, in words.
+    narrowing: () => [state.search.trim() && `the search “${state.search.trim()}”`, state.scope.length && !(state.search.trim() && state.entireBank) && "the choice in the Explorer",
+      ...FILTERS.filter(filter => !PLAN_FILTERS.includes(filter.id) && isActive(filter, state.filters[filter.id])).map(({ name }) => `the filter ${name}`)].filter(Boolean),
     inspect(question) {
       const index = resultItems.findIndex(item => !item.breaker && withKey(item, question.key));
       if (index >= 0 && resultItems[index].key === question.key) return selectResult(index);

@@ -226,10 +226,11 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex,
       render();
     },
     items: () => items,
-    append(keys) {
-      for (const key of keys) {
-        const revision = questions.get(key)?.revision, id = itemId(key, []);
-        if (revision != null && !items.some(item => item.id === id)) items.push(resolve({ key, revision, reading: reading(key) }));
+    // chosen: [{ key, paths, marks }], paths and marks for parts of a question only.
+    append(chosen) {
+      for (const { key, paths = [], marks } of chosen) {
+        const revision = questions.get(key)?.revision, id = itemId(key, paths);
+        if (revision != null && !items.some(item => item.id === id)) items.push(resolve({ key, revision, reading: reading(key), paths, ...(paths.length ? { marks } : {}) }));
       }
       update(items.length - 1);
     },

@@ -97,9 +97,14 @@ newest papers for exams and the oldest for other material. A question counts as 
 paper of the scheme has it or the same wording. Repeats and topics not taught yet are pointed out,
 never refused.
 
+Few Paper 4 questions are wholly on one topic, so a question also counts by its parts (`partsThatFit`):
+the list keeps those with "Only some parts fit", and where whole questions do not reach the marks,
+suggestions add just the largest parts whose tags all fit. If nothing fits, the message names the
+search and filters that narrow the list.
+
 A part on content its syllabus no longer has is marked in the list, on the paper and under the
 question in the Preview ("Not in the syllabus now"). Suggestions take such a question only where the
-others cannot make up the marks. The marks come with tag files
+others cannot make up the marks, or takes its other parts. The marks come with tag files
 ([`outside`](../schema/ai-document/README.md)); a part without one is not known to be in the syllabus.
 
 Topics come from syllabus tags, proposals included, read by the worker's `topicTags`. A tag on

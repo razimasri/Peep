@@ -65,7 +65,7 @@ export const FILTERS = [
   // For the open paper of a scheme of work (plan-view.js); without one,
   // question.plan is absent and none of these is offered.
   { id: "taught", name: "Topics", group: "Scheme of work", kind: "set", order: Object.keys(TAUGHT),
-    keys: (question) => question.plan ? [question.plan.taught] : [], option: (key) => TAUGHT[key] ?? key },
+    keys: (question) => question.plan ? [question.plan.taught, ...(question.plan.partly ? ["part"] : [])] : [], option: (key) => TAUGHT[key] ?? key },
   { id: "reuse", name: "Use in the scheme", group: "Scheme of work", kind: "set", order: ["no", "yes"],
     keys: (question) => question.plan ? [question.plan.used.length ? "yes" : "no"] : [],
     option: (key) => key === "yes" ? "Used in other material" : "Not used yet" },
