@@ -57,6 +57,36 @@ reading** in the [Catalogue](../webui/README.md#catalogue-coverage). The schema 
 tables for question tags and links between syllabuses, but Peep has no way to make,
 review or search them yet.
 
+**Hand-over from the syllabus thread, 26 December 2026.** The paragraph above is out of
+date: steps 1 to 3 below now exist in the main library and on Hosted. What the exam
+builder can use, without rebuilding any of it:
+
+- **Points.** 0654 (2025–2027 and 2028–2029), 0625, 0970, 0971 (2026–2028) and 0653
+  (2025–2027) are saved, each point with a stable address (`P4.2.4.1`, `B7.1.2.d`),
+  its kind and its level (Core or Supplement): `syllabus_node`.
+- **Tags.** `part_syllabus_tag` links a question part to a point, with a relation
+  (primary, supporting, alternative, combination), a confidence, a reason and who
+  proposed it. All are **proposed**, not yet approved by a person. Content tags: every
+  0654 paper of 2021–2025 and every 0625 paper of 2025; a standing session adds older
+  0654 papers, then 0625, 0970, 0971 and 0653, a paper at a time. Command-word tags by
+  rule are being saved for every paper of every saved syllabus. Past papers of any year
+  are tagged with the syllabus taught now, on the owner's word: never treat that as a
+  mismatch. Count through the shown revision, as elsewhere.
+- **Links.** `syllabus_crosswalk` joins points of 0654 to 0625, 0970, 0971, 0653 and to
+  its own next edition (4,022 links, all proposed). A question tagged in one syllabus
+  can be used for the linked point of another; how closely the points agree is on the link.
+- **Reading them.** `tagTree(db)` in `webui/syllabus-tags.js` gives editions, points,
+  tags and links in one read; `createPointIndex` in `webui/question-points.js` turns
+  that into the questions of each point, links included, and is what the Explorer's
+  **By syllabus** view uses. Ticked points there are an ordinary scope
+  (`dimension: "ticks"`), so a builder that takes a scope already takes "B1 or B4,
+  and AO2". "Confident tags only" leaves out proposals below 0.6.
+- **Not done.** No bulk approval of tags; no browser run of the accept, reject and
+  own-tag saves by the syllabus thread; questions on points 0654 does not teach (momentum,
+  specific heat capacity) are tagged in 0625 but reach no 0654 point, which is the
+  "deliberate stretch" list of step 3; 0972 and 0973 are being read, and their papers
+  are twins of 0625 and 0654, so a builder must not pick both copies of a question.
+
 Owner direction, 23 December 2026: the point is to make Peep viable for at least one
 real test, so the syllabus, difficulty and balance are built, not worked around.
 Changing the import order was declined for now. Build only what the MVP uses.
