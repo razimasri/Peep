@@ -11758,3 +11758,33 @@ then the outlines (`scheme-outline.js`), then the legacy fallback.
     of a longer expression, which the cards did not show whole; those
     expressions have not been checked.
 
+### Round of 2026-12-26: the owner's answers on the whole expressions (check page)
+
+28 stored blocks around the signs known by their shape, each shown whole beside
+the print: 11 right, 16 wrong, 1 not answered (0606 w04 P2 p4, "f: x ↦ |x² − 8x
++ 7|"). The shapes of the tall "(" ")" and of "≠" are confirmed by these cards.
+The owner's texts are in `/home/node/peep-line-check/answers.json`.
+
+- **Open: a Greek letter for a quantity left as plain text.** θ should be
+  `$\theta$`: 0625 s05 P5 p2 ("the temperature θ"), 9709 s08 P3 p3 ("where θ
+  takes all values"), and the labels 0606 w11 P22 p9, 0606 s13 P13 p10, 0606
+  w16 P11 p10 ("θ rad").
+- **Open: a function's name set italic.** Printed upright: "$y=f(x)$" should
+  have an upright f (0580 w10 P43 p10); "f : x ↦ 2x² – 20x + 37" should be one
+  formula with an upright f (0606 s12 P21 p14).
+- **Open: an integral left as text.** "∫x² ln xdx." (0606 w04 P1 p4) and
+  "find ∫xlnx dx." (0606 s12 P21 p6) should be formulas with an upright d.
+- **Open: a modulus with scripts gone astray.** "Solve the equation |²x ⁺¹⁰| =
+  7." for `$|2x+10| = 7$` (0606 w10 P21 p3): figures between tall bars are
+  taken for scripts.
+- **Open: tall brackets around a fraction in pieces.** "logp (X²" / "Y )," for
+  `$\log_p(\frac{X^2}{Y})$` (0606 s10 P22 p5).
+- **Open: vectors in upright bold left plain beside a typeset one.** "i + 9j,
+  5i − 3j and $k(\mathbf{i}+3\mathbf{j})$" (0606 w04 P1 p3): the first two
+  should be bold vectors too.
+- **Open: a modulus of a vector inside a figure.** `$|\overrightarrow{AB}|$`
+  is in no text (0580 s14 P43 p8).
+- **Wish:** bold words of a sentence are stored (typography), the R in "label
+  the region R" as bold text; the owner wrote it as a bold maths letter (0580
+  s11 P23 p6). "$\pu{1.0 kΩ}$": the owner wrote `k\Omega`; it draws the same.
+

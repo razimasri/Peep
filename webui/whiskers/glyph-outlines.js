@@ -459,8 +459,8 @@ export default Object.freeze({
   "59bc69e50caab80487f6be71393ae2da7fb6c7fc05f86837cb0470854742dba5": "|", // | (modulus bar) MathematicalPi-Three "H20919": 0606_w04_qp_2 PDF p4 (|x² − 8x + 7|); shape confirmed by the owner 2026-12-26
   "9cd738480b8da9e26686c41099b9c583c1368a4d931198c9bb6fece1c9b1e757": "|", // | (tall modulus bar) MathematicalPi-Three "H20904": 0606_w10_qp_21 PDF p3 (|2x + 10| = 7); shape confirmed by the owner 2026-12-26
   "fc4b0e4e3d7e1a93d9d9c7e3e1541a37d200e157993aa678169cf73ace26481e": "|", // | (modulus bar) MathematicalPi-Three "ì": 0580_s14_qp_43 PDF p8 (|AB|); shape confirmed by the owner 2026-12-26
-  "5e1e4a2068a25f3235231e31e9df303b64c29cacf7f9eaadfb6d65b71094e2ce": "(", // ( (tall) MathematicalPi-Three "H20920": 0606_s10_qp_22 PDF p5 ((x² + 2/x)⁹); awaiting the owner's confirmation
-  "503657c72dd204b7f97ea07a35ea3d91adec3699a216138ede6eba48780fd17b": ")", // ) (tall) MathematicalPi-Three "H20921": 0606_s10_qp_22 PDF p5; awaiting the owner's confirmation
+  "5e1e4a2068a25f3235231e31e9df303b64c29cacf7f9eaadfb6d65b71094e2ce": "(", // ( (tall) MathematicalPi-Three "H20920": 0606_s10_qp_22 PDF p5 ((x² + 2/x)⁹); shape confirmed by the owner 2026-12-26 (whole expression card)
+  "503657c72dd204b7f97ea07a35ea3d91adec3699a216138ede6eba48780fd17b": ")", // ) (tall) MathematicalPi-Three "H20921": 0606_s10_qp_22 PDF p5; shape confirmed by the owner 2026-12-26 (whole expression card)
   "dc00ede78795a37059ff44b7dadc0484accaf4d2aacdb14ee8401860efefa815": "\u222b", // ∫ MathBest "chr99": 0606_w04_qp_1 PDF p4 (∫ x ln x dx); shape confirmed by the owner 2026-12-26
   "24f572737df868eeba30b4fa73ebfea1999fe7affdf877cccd69547b9c373d32": "\u222b", // ∫ MathematicalPi-Three "H20885": 0606_s12_qp_21 PDF p6 (∫ x² ln x dx); shape confirmed by the owner 2026-12-26
   "9c421bcbe721be31089c0cdb0e3b3bee73b88c48d9fcb9ce23b0713cc8611883": "\u03b8", // θ MathematicalPi-One "H9258": 0606_w11_qp_22 PDF p9 (the angle θ in radians); shape confirmed by the owner 2026-12-26
@@ -480,7 +480,7 @@ export default Object.freeze({
   "b646bb91597ce34eef114a23f53628e1b7fb1cf42344bee86187e5916d24938c": "<", // < MathPiLogic "`": 0606_w04_qp_1 PDF p3 (0 < x < π); shape confirmed by the owner 2026-12-26
   "93fe8018a1b0b13f8f896e705b839e0a111e4f535c37c41094e36efa44af8c65": ">", // > MathPiLogic "p": 0606_w04_qp_1 PDF p4 (where x > 0); shape confirmed by the owner 2026-12-26
   "4ecf988a7011d987e1fabddfd6be138cdb076b414770dca687a936c175397890": "\u2208", // ∈ MathPiLogic "â": 0606_w04_qp_1 PDF p4 (for x ∈ ℝ); shape confirmed by the owner 2026-12-26
-  "52218f861d3ce3ef84b8492092967ccaa8dc2a709f1284e6f6e4f9fabbbc0724": "\u2260", // ≠ (the stroke struck through "=", mupdf-evidence.js) MathPiLogic "C": 0606_w04_qp_1 PDF p4 (x ≠ 3); awaiting the owner's confirmation
+  "52218f861d3ce3ef84b8492092967ccaa8dc2a709f1284e6f6e4f9fabbbc0724": "\u2260", // ≠ (the stroke struck through "=", mupdf-evidence.js) MathPiLogic "C": 0606_w04_qp_1 PDF p4 (x ≠ 3); shape confirmed by the owner 2026-12-26 (whole expression card)
   "7e6de72d49f69b32d502885a5695eb3e07b2be5656adc03281d250401f7f2a19": "\u00d7", // × MathPiLogic "\"": 0606_w04_qp_1 PDF p5 (8 × 3ˣ⁻¹); shape confirmed by the owner 2026-12-26
   "bbc5bb4795ed31ef8a250fb388d9765eaec34ded60ceb81e3ae5da14ba9fa0c2": "\u21a6", // ↦ Dazbats-Arrows "√": 0606_w04_qp_1 PDF p4 (f : x ↦ (3x + 11)/(x − 3)); shape confirmed by the owner 2026-12-26
 });
