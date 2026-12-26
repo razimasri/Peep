@@ -517,6 +517,19 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
   const pointing = (k) => counted.filter((c) => c.kind === "direction" && Math.abs(c.l.a[k] - c.l.b[k]) <= 0.5);
   if (pointing(0).some((c) => pointing(1).some((d) => meeting(c.l, d.l, 3))) && [...labels].some((b) => /^[xy]$/.test(printed(b)) && open.has(b))) return null;
 
+  // A line stops either side of a size printed over it.
+  const broken = ({ a, b }) => {
+    const length = dist(a, b), breaks = links.filter((l) => l.role === "size").flatMap(({ block: { box: [x0, y0, x1, y1] } }) => {
+      const trim = 0.25 * (y1 - y0), near = [0, length];
+      for (const [k, lo, hi] of [[0, x0 + 1, x1 - 1], [1, y0 + trim, y1 - trim]]) {
+        const step = (b[k] - a[k]) / length, ends = Math.abs(step) < 1e-6 ? (a[k] > lo && a[k] < hi ? near : [1, 0]) : [(lo - a[k]) / step, (hi - a[k]) / step].sort((p, q) => p - q);
+        near.splice(0, 2, Math.max(near[0], ends[0]), Math.min(near[1], ends[1]));
+      }
+      return near[1] - near[0] > 2 ? [[Math.max(0, near[0] - 2), Math.min(length, near[1] + 2)]] : [];
+    }).sort((p, q) => p[0] - q[0]);
+    return breaks.length ? { breaks: breaks.map((ends) => ends.map((t) => point([a[0] + (b[0] - a[0]) * t / length, a[1] + (b[1] - a[1]) * t / length]))) } : {};
+  };
+
   // 10. Whether this is a geometry figure at all: something printed must say so.
   const names = points.filter((p) => p.name).length + (circles.some((one) => placed(one.c)?.name) ? 1 : 0);
   const told = angles.length + sizes.length + [...distances, ...curves].filter((d) => d.size).length + counted.length + names;
@@ -555,12 +568,12 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
       page,
       box: block.box.map(r1),
       points: Object.fromEntries(points.map((p) => [p.key, { at: point(p.at), ...(p.dot ? { dot: true } : {}) }])),
-      lines: Object.fromEntries(lines.map((l) => [l.key, { line: l2(l), width: r1(l.width), ...(l.dashed ? { dashed: true } : {}), ...(l.heads ? { heads: l.heads.map((h) => h.map(point)) } : {}) }])),
+      lines: Object.fromEntries(lines.map((l) => [l.key, { line: l2(l), ...broken(l), width: r1(l.width), ...(l.dashed ? { dashed: true } : {}), ...(l.heads ? { heads: l.heads.map((h) => h.map(point)) } : {}) }])),
       ...(circles.length ? { circles: Object.fromEntries(circles.map((one) => [one.key, { centre: point(one.c), radius: r1(one.r), ...(one.stretch ? { radii: [r1(one.r / one.stretch[0]), r1(one.r / one.stretch[1])] } : {}), width: r1(one.width), ...(one.dashed ? { dashed: true } : {}) }])) } : {}),
       ...(curves.length ? { arcs: Object.fromEntries(curves.map((one) => [one.key, { from: point(one.points[0]), to: point(one.points.at(-1)), radius: r1(one.r), width: r1(one.width), ...(Math.abs(turned(one.points, one.c)) > Math.PI ? { large: true } : {}), ...(turned(one.points, one.c) > 0 ? { clockwise: true } : {}), ...(one.dashed ? { dashed: true } : {}) }])) } : {}),
       ...(rims.length ? { rims: Object.fromEntries(rims.map(({ key, c, k, a, b, halves: drawn }) => [key, { centre: point(c), radii: [r1(k ? b : a), r1(k ? a : b)], halves: drawn.map((half) => half && { width: r1(half.width), ...(half.dashed ? { dashed: true } : {}) }) }])) } : {}),
       ...(angles.length ? { angles: Object.fromEntries(angles.map((a) => [a.key, a.drawn.map((d) => d.map(point))])) } : {}),
-      ...(distances.length ? { distances: Object.fromEntries(distances.map((d) => [d.key, { lines: [...(d.gap ? [[point(d.a), point(d.gap[0])], [point(d.gap[1]), point(d.b)]] : [l2(d)]), ...(d.corners ?? []).map((c) => c.map(point))], heads: d.heads.map((h) => h.map(point)) }])) } : {}),
+      ...(distances.length ? { distances: Object.fromEntries(distances.map((d) => [d.key, { lines: [...(d.gap ? [[point(d.a), point(d.gap[0])], [point(d.gap[1]), point(d.b)]] : [l2(d)]), ...(d.corners ?? []).map((c) => c.map(point))], ...(d.gap ? {} : broken(d)), heads: d.heads.map((h) => h.map(point)) }])) } : {}),
       ...(counted.length ? { marks: Object.fromEntries(counted.map((c, i) => ["mark:" + (i + 1), c.drawn.map((m) => ({ line: m.drawn.map(point), ...(m.filled ? { filled: true } : {}) }))])) } : {}),
       ...(shaded.length ? { shaded: Object.fromEntries(shaded.map((shape, i) => ["shaded:" + (i + 1), shape.map(point)])) } : {}),
     },

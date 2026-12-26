@@ -40,6 +40,12 @@ const sharpen = (l, heads) => {
   return [end(a, b), end(b, a)];
 };
 
+// The pieces of a line that stops either side of the sizes printed over it.
+const pieces = (l, breaks) => {
+  const from = p => Math.hypot(p[0] - l[0][0], p[1] - l[0][1]), ends = [l[0], ...list(breaks).filter(line).flat(), l.at(-1)];
+  return ends.flatMap((p, i) => (i % 2 || from(ends[i + 1]) - from(p) < 0.5 ? [] : [[p, ends[i + 1]]]));
+};
+
 // A solid's rim: the upper and lower half of a flat ellipse, or the left and
 // right half of an upright one, each drawn whole, dashed or not at all.
 const rim = ({ centre: [x, y], radii: [rx, ry], halves }, look) => {
@@ -57,9 +63,9 @@ export function geometrySvg(object, box) {
       ...all("circles").map(one => `<ellipse class="${look(one)}" cx="${one.centre[0]}" cy="${one.centre[1]}" rx="${one.radii?.[0] ?? one.radius}" ry="${one.radii?.[1] ?? one.radius}"/>`),
       ...all("rims").map(one => rim(one, look)),
       ...all("arcs").map(one => `<path class="${look(one)}" d="M${one.from} A${one.radius},${one.radius} 0 ${one.large ? 1 : 0} ${one.clockwise ? 1 : 0} ${one.to}"/>`),
-      ...lines.flatMap(({ key }) => [polyline(look(layout.lines[key]), sharpen(layout.lines[key].line, layout.lines[key].heads)), ...list(layout.lines[key].heads).map(tip)]),
+      ...lines.flatMap(({ key }) => [...pieces(sharpen(layout.lines[key].line, layout.lines[key].heads), layout.lines[key].breaks).map(l => polyline(look(layout.lines[key]), l)), ...list(layout.lines[key].heads).map(tip)]),
       ...all("angles").flatMap(drawn => list(drawn).map(l => polyline("fine", l))),
-      ...all("distances").flatMap(({ lines: own, heads }) => [...list(own).map(l => polyline("fine", l.length === 2 ? sharpen(l, heads) : l)), ...list(heads).map(tip)]),
+      ...all("distances").flatMap(({ lines: own, heads, breaks }) => [...list(own).flatMap((l, i) => (l.length === 2 ? pieces(sharpen(l, heads), i ? [] : breaks) : [l])).map(l => polyline("fine", l)), ...list(heads).map(tip)]),
       ...all("marks").flatMap(drawn => list(drawn).map(({ line: l, filled }) => (filled ? tip(l) : polyline("side", l)))),
       ...all("points").filter(p => p?.dot && p.at?.every(Number.isFinite)).map(({ at }) => `<circle class="tip" cx="${at[0]}" cy="${at[1]}" r="1.7"/>`)].join("")}</svg>`;
 }

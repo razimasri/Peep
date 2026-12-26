@@ -1322,7 +1322,8 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   Nothing else is measured or worked out: no flat shape is named
   and no missing angle is given. Links: `name`, `size`, `north`, and for the whole
   figure `note` and `caption`; loose text beside the figure that names or sizes a
-  part becomes the figure's own. `layout`: page, box and the drawn strokes of each.
+  part becomes the figure's own. `layout`: page, box and the drawn strokes of each;
+  `breaks` on a line or distance are the stretches left blank under a size (since version 4).
   `partial` with reasons `unread_line`, `unread_shape`, `unread_angle` or
   `unlinked_label`. Left alone: curves that are part of no circle or level or upright
   rim (a hole through a sloping face), circles with words in them (pie charts), circles that cross in a frame
