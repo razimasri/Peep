@@ -1378,6 +1378,12 @@ export class WrittenLayout {
                 .filter((link) => copies.has(link.block))
                 .map((link) => ({ ...link, block: copies.get(link.block) })),
             };
+        // A figure's several charts (pyramids): the first is `chart`.
+        if (block.charts)
+          copy.charts = block.charts.map((chart) => (chart === block.chart ? copy.chart : {
+            ...chart,
+            links: chart.links.filter((link) => copies.has(link.block)).map((link) => ({ ...link, block: copies.get(link.block) })),
+          }));
         if (block.owner) {
           if (!copies.has(block.owner))
             throw new Error("Written figure owner is outside its part.");

@@ -34,7 +34,7 @@ export function white(path) {
 }
 
 // A fill's printed paint as #rrggbb.
-function paintColour(path) {
+export function paintColour(path) {
   const c = path.color ?? [];
   const rgb = path.colorSpace === "DeviceCMYK" && c.length === 4 ? [0, 1, 2].map((i) => (1 - c[i]) * (1 - c[3]))
     : blackInk(path) ? [1 - c[0], 1 - c[0], 1 - c[0]] : c.length === 3 ? c : c.length === 1 ? [c[0], c[0], c[0]] : null;

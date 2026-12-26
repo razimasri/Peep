@@ -70,7 +70,7 @@ export function nativeAssigned(block) {
 }
 // What a misidentified figure should have been.
 export const NATIVE_TYPES = [["sketch_graph", "Sketch graph"], ["scaled_graph", "Scaled graph"], ["bar_chart", "Bar chart"],
-  ["histogram", "Histogram"], ["number_line", "Number line"], ["flow_diagram", "Flow diagram"], ["circuit", "Circuit"], ["logic_circuit", "Logic circuit"], ["venn_diagram", "Venn diagram"], ["probability_tree", "Probability tree"], ["displayed_formula", "Displayed formula"], ["reaction", "Reaction"], ["electron_diagram", "Electron diagram"], ["pedigree", "Pedigree"], ["ray_diagram", "Ray diagram"], ["table", "Table"],
+  ["histogram", "Histogram"], ["pyramid", "Population pyramid"], ["number_line", "Number line"], ["flow_diagram", "Flow diagram"], ["circuit", "Circuit"], ["logic_circuit", "Logic circuit"], ["venn_diagram", "Venn diagram"], ["probability_tree", "Probability tree"], ["displayed_formula", "Displayed formula"], ["reaction", "Reaction"], ["electron_diagram", "Electron diagram"], ["pedigree", "Pedigree"], ["ray_diagram", "Ray diagram"], ["table", "Table"],
   ["labelled_figure", "Labelled figure"], ["picture", "Picture"]];
 // What is wrong in a reading of the right type.
 export const NATIVE_FAULTS = [["axis", "Axis"], ["scale_values", "Scale values"], ["line_or_points", "Line or points"],

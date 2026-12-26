@@ -206,7 +206,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       "# v7 line: = native #figure <verdict> assigned=<format[/kind]> [should-be=<type>] [faults=a,b] = the person's verdict on the native type Peep assigned to a",
       "# figure, table or graph (assigned: chart/sketch, chart = scaled, flow_graph, table, labelled_figure, picture = none). right = the reading is correct: keep it,",
       "# a later extraction must not lose it. not_native = it is not that kind of object: keep the picture. wrong_type = it should be should-be (sketch_graph,",
-      "# scaled_graph, bar_chart, histogram, number_line, flow_diagram, table, labelled_figure, picture). wrong_reading = the type is right but the listed parts are",
+      "# scaled_graph, bar_chart, histogram, pyramid, number_line, flow_diagram, table, labelled_figure, picture). wrong_reading = the type is right but the listed parts are",
       "# misread (axis, scale_values, line_or_points, missing_line, labels, arrows, cells). Any note on the object follows as usual.",
       "# \"note: as printed\" = the person confirmed an entry that failed validation is how the paper prints it: keep it, never correct it.",
       "# An intent (deliberate_error, distractor, faulty_working, misprint_suspected, misreading_suspected) is a hint about the paper, not an extraction fault.",

@@ -8,6 +8,7 @@ import { logic } from "./logic.js";
 import { molecule } from "./molecule.js";
 import { optics } from "./optics.js";
 import { pedigree } from "./pedigree.js";
+import { claimPyramids, joinSides } from "./pyramid.js";
 import { tree } from "./tree.js";
 import { venn } from "./venn.js";
 import { flowGraph } from "./flow-graph.js";
@@ -386,8 +387,11 @@ async function reconstruct(
         // Numeric axes of written graphs (native chart, partial when plotted).
         for (const part of parts) {
           const unread = [];
+          if (part.blocks.has(number)) joinSides(number, part.blocks.get(number), part.text_overrides, lines, paths, excluded);
           for (const block of part.blocks.get(number) ?? [])
             if (["graph", "figure"].includes(block.kind)) {
+              // Population pyramids (pyramid_reading), one chart each.
+              if (claimPyramids(block, number, part.blocks.get(number), part.text_overrides, lines, paths, excluded)) continue;
               // A curve's equation printed inside a graph is its label, once a chart is read.
               const equations = (part.blocks.get(number) ?? []).filter((other) => other.kind === "equation" && !other.owner &&
                 block.box[0] <= other.box[0] && other.box[2] <= block.box[2] && block.box[1] <= other.box[1] && other.box[3] <= block.box[3] &&
@@ -412,7 +416,7 @@ async function reconstruct(
           // A bar chart printing no category names beside another's rows
           // takes those rows when its bars stand exactly on them (chart-axes.js
           // chartRows, onRows).
-          const rows = (part.blocks.get(number) ?? []).map((other) => chartRows(other.chart)).filter(Boolean);
+          const rows = (part.blocks.get(number) ?? []).filter((other) => other.chart?.value.kind !== "pyramid").map((other) => chartRows(other.chart)).filter(Boolean);
           for (const block of unread) {
             const owned = (part.blocks.get(number) ?? []).filter((other) => other.owner === block);
             for (const shared of rows) {
@@ -644,8 +648,11 @@ async function reconstruct(
           // after sketch graphs take back title lines the layout split from them.
           claimSplitTitles(number, blocks, text, result.lines, drawings.paths, page.evidence.images,
             { symbolLabels: Boolean(board?.symbolLabels) });
+          joinSides(number, blocks, text, result.lines, drawings.paths);
           for (const block of blocks)
             if (["graph", "figure"].includes(block.kind)) {
+              // Population pyramids (pyramid_reading), one chart each.
+              if (claimPyramids(block, number, blocks, text, result.lines, drawings.paths)) continue;
               const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images,
                 { symbolLabels: Boolean(board?.symbolLabels) });
               // Two graphs in one figure: a chart each (block.charts, in order).

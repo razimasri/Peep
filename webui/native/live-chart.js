@@ -103,6 +103,14 @@ function sketchScales(value, layout, xAxis, yAxis) {
   });
 }
 
+// A population pyramid's amounts run both ways from 0: the left side is
+// plotted below 0, and every label and read-out gives the amount itself.
+function pyramidScale(value, xAxis) {
+  const labels = new Map(xAxis.ticks.map(t => [t.value, t.label])), amounts = value.series.flatMap(s => s.bars.map(b => b.value));
+  const most = Math.max(...amounts, ...labels.keys()), ticks = [...labels.keys()].filter(v => v > 0);
+  return most > 0 ? { domain: [-most, most], ticks: [...ticks.map(v => -v).reverse(), 0, ...ticks], label: v => labels.get(Math.abs(v)) ?? number(Math.abs(v)), type: "linear" } : null;
+}
+
 const SYMBOLS = { cross: "times", plus: "plus", circle: "circle", dot: "circle", square: "square", triangle: "triangle", diamond: "diamond" };
 
 // Series colours: one series in the sheet's ink, as printed; several in the
@@ -147,28 +155,30 @@ function readSeries(value, layout, xAxis, yAxis, xs, ys) {
     if (series.kind === "bars") {
       (series.bars ?? []).forEach((bar, i) => {
         let span, top, from;
+        const away = series.side === "left" ? -1 : 1; // a pyramid's left side
         if ("height" in bar) { // histogram: class boundaries on a linear axis
           span = [bar.from, bar.to]; top = bar.height; from = base;
         } else {
           const at = (flat ? yAxis : xAxis).categories?.findIndex(c => c.label === bar.category || c.key === bar.category) ?? -1;
           const printed = style.bars?.[i], toUnits = across.toUnits;
-          if (finite(printed) && printed.length === 2 && toUnits) span = printed.map(toUnits);
+          if (series.side) span = [at - 0.45, at + 0.45];
+          else if (finite(printed) && printed.length === 2 && toUnits) span = printed.map(toUnits);
           else if (at >= 0) {
             const k = freeBars.indexOf(series), n = freeBars.length;
             span = k >= 0 && n > 1 ? [at - 0.4 + (0.8 * k) / n, at - 0.4 + (0.8 * (k + 1)) / n] : [at - 0.4, at + 0.4];
           }
-          top = bar.value; from = bar.from ?? base;
+          top = away * bar.value; from = bar.from ?? base;
         }
         if (!finite(span) || !Number.isFinite(top) || !Number.isFinite(from)) return;
         const label = "height" in bar ? `${number(bar.from)}–${withUnit(bar.to, flat ? units[1] : units[0])}` : bar.category ?? "";
         const unit = flat ? units[0] : units[1], numericName = flat ? names[0] : names[1];
         const error = errors[i];
         const lines = [`${name}`, label, bar.from != null && !("height" in bar)
-          ? `${numericName}: from ${withUnit(from, unit)} to ${withUnit(top, unit)}` : `${numericName}: ${withUnit(top, unit)}`];
+          ? `${numericName}: from ${withUnit(from, unit)} to ${withUnit(top, unit)}` : `${numericName}: ${withUnit(away * top, unit)}`];
         if (Array.isArray(error) && error.some(Number.isFinite))
           lines.push(`error bar: ${error.map(v => (Number.isFinite(v) ? withUnit(v, unit) : "—")).join(" to ")}`);
         out.rows.push({ a0: Math.min(...span), a1: Math.max(...span), v0: from, v1: top, mid: (span[0] + span[1]) / 2,
-          error: Array.isArray(error) ? error : null, text: lines.join("\n"), cells: [label, from !== base ? number(from) : null, number(top), errorCell(error)] });
+          error: Array.isArray(error) ? error : null, text: lines.join("\n"), cells: [label, from !== base ? number(from) : null, number(away * top), errorCell(error)] });
       });
       out.flat = flat;
       return out;
@@ -252,8 +262,8 @@ export async function renderLiveChart(object) {
   if (!layout || !finite(layout.plot) || layout.plot.length !== 4 || value.kind === "number_line" || value.measurable) return null;
   const axisOf = o => (value.axes ?? []).find(a => a.orientation === o), xAxis = axisOf("x"), yAxis = axisOf("y");
   if (!xAxis || !yAxis) return null;
-  const sketch = value.kind === "sketch";
-  const scales = sketch ? sketchScales(value, layout, xAxis, yAxis) : [axisScale(xAxis, layout, false), axisScale(yAxis, layout, true)];
+  const sketch = value.kind === "sketch", pyramid = value.kind === "pyramid";
+  const scales = pyramid ? [pyramidScale(value, xAxis), axisScale(yAxis, layout, true)] : sketch ? sketchScales(value, layout, xAxis, yAxis) : [axisScale(xAxis, layout, false), axisScale(yAxis, layout, true)];
   if (!scales || !scales.every(Boolean)) return null;
   const [xs, ys] = scales;
   const read = readSeries(value, layout, xAxis, yAxis, xs, ys);
@@ -285,7 +295,8 @@ export async function renderLiveChart(object) {
   const crowded = xs.categorical && longest * 7 > plotWidth / Math.max(1, xAxis.categories.length);
   const marginLeft = 12 + 7 * Math.max(2, ...(ys.categorical ? yAxis.categories.map(c => String(c.label ?? "").length) : ys.ticks.map(t => ys.label(t).length)));
   const marginBottom = crowded ? 20 + Math.min(120, longest * 5) : 30;
-  const plotHeight = Math.max(160, Math.min(520, plotWidth * (y1 - y0) / (x1 - x0)));
+  // A pyramid's ages each keep a line of their own.
+  const plotHeight = Math.max(pyramid ? 17 * yAxis.categories.length : 160, Math.min(520, plotWidth * (y1 - y0) / (x1 - x0)));
   const shown = new Set(read.map(s => s.series.key));
   const colours = seriesColours(read);
   // Gridlines printed one way only (a spacing of 0 the other way) stay so.
@@ -332,6 +343,12 @@ export async function renderLiveChart(object) {
   });
   holder.addEventListener("blur", () => svg.querySelector(".live-focus")?.remove());
 
+  if (pyramid && value.title) {
+    const title = document.createElement("div");
+    title.className = "live-axis-title";
+    title.textContent = value.title;
+    root.append(title);
+  }
   root.append(yTitle, holder, xTitle);
   // Several series: a legend whose buttons show or hide each one.
   if (read.length > 1) {

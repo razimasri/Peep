@@ -14,6 +14,7 @@
 // fallback widths are the sheet's. Link paper.css wherever this renders.
 import { singleRegion, textTurn } from "../spatial.js";
 import { mathElement } from "../math.js";
+import { renderPyramid } from "./pyramid.js";
 
 const NS = "http://www.w3.org/2000/svg";
 // Layout geometry in page points: room around the plot for tick labels and
@@ -527,6 +528,8 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   if (overlay && (!picture || !finite(box) || box.length !== 4)) return null;
   readGeometry();
   if (value.kind === "number_line") return renderNumberLine(object, picture, box, overlay);
+  if (value.kind === "pyramid") return renderPyramid(object, { svgElement, barAttributes, printedWidth, drawLegend, font: FONT, tick: TICK,
+    ...(overlay ? { underlay: svg => underlay(svg, layout.plot, picture, box) } : {}) });
   const axisOf = orientation => (value.axes ?? []).find(a => a.orientation === orientation);
   const xAxis = axisOf("x"), yAxis = axisOf("y");
   const xLine = layout.axes?.[xAxis?.key]?.line, yLine = layout.axes?.[yAxis?.key]?.line;

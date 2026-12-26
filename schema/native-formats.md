@@ -591,6 +591,31 @@ at the corners and ends of straight lines are annotations when each has one
 corner to itself. One or two dots with letters beside them, on a line, are a
 points series. An end label with no tick mark is placed by the marked ones.
 
+**Population pyramids** (`pyramid_reading` 1, `webui/whiskers/pyramid.js`).
+`kind:"pyramid"`, one chart for each pyramid, found from its bars and ages,
+since many papers print no axes. `axis:y` is categorical, the ages from the
+youngest up; `axis:x` is linear and never negative, counting out from 0 on both
+sides. Two `bars` series have `side:"left"|"right"` and the printed name; an age
+with no bar has no entry. Values printed at the bars are kept as they are. A
+printed heading is `title`, and ages named beside a brace or between ruled lines
+are `bands`:
+
+```json
+{"v":1,"kind":"pyramid","title":"country 1",
+ "axes":[{"key":"axis:x","orientation":"x","scale":"linear","quantity":"percentage","ticks":[…]},
+         {"key":"axis:y","orientation":"y","scale":"categorical","quantity":"age (years)","categories":[…]}],
+ "series":[{"key":"series:left","kind":"bars","side":"left","label":"male","bars":[{"category":"0–4","value":2.2}]}],
+ "bands":[{"key":"band:0","label":"young dependent","from":"0–4","to":"15–19"}],
+ "layout":{"axes":{"axis:x":{"left":[…],"right":[…],"per_pt":19.6},
+                   "axis:y":{"bases":[155.4,189.7],"categories":[…],"labels_at":"centre|left|right"}}}}
+```
+
+`left` and `right` are where each tick stands on that side. The figure takes
+ages, names and amounts printed past its edge, and a pyramid the layout cut into
+a male and a female figure is joined. No pyramid is read when a row has no age
+or the two scales disagree. Live plots the left side below 0 and shows every
+amount without a sign.
+
 **Turned writing** (`written_typography` 2, `mcq_typography` 2). A label's
 `source_spans` keep `text_matrix` (y up) where the writing is not level. The
 composed SVG and Native turn titles and names by it (`textTurn`,
