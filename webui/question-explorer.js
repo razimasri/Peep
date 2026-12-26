@@ -665,7 +665,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       if (setPlanFilters(active ? planFilters : {})) renderResults({ start: true });
       resultWindow.set(resultItems, resultIndex);
     },
-    // question.plan has changed. filters: { taught, reuse } to list by from now on, if given.
+    // question.plan has changed. filters: { taught, reuse, fits } to list by from now on, if given.
     planChanged(filters) {
       if (filters) { if (planning) setPlanFilters(filters); else planFilters = filters; }
       domains = filterDomains(model.questions);

@@ -7,13 +7,15 @@ import { saveFile } from "./exam-files.js";
 import { paperTitle } from "./syllabus-projection.js";
 import { pins, syllabusMark } from "./syllabus-marks.js";
 import { boardValue } from "./question-hierarchy.js";
-import { KINDS, SCOPES, cleanPlan, copyPlan, findPaper, inScope, makePaper, makePlan, makeSet, makeStep, newId, paperName, papersOf,
-  placeTopics, standingAt, suggest, syllabusOf, topicId, usage, wordingOf } from "./teaching-plan.js";
+import { KINDS, SCOPES, cleanPlan, copyPlan, findPaper, coverTopics, inScope, isTest, likeness, makePaper, makePlan, makeSet, makeStep, makeTest, newId, paperName, papersOf,
+  placeTopics, standingAt, stepName, suggest, syllabusOf, topicId, topicsAt, unitTopics, usage, wordingOf } from "./teaching-plan.js";
 import { button, element, icon, syllabusLabel } from "./ui.js";
 
 const $ = id => document.getElementById(id);
-const FILE = "peep-scheme", VERSION = 1;
+const FILE = "peep-scheme", VERSION = 2; // 2: tests across units, and the type of question a paper takes
 const plural = (count, one, many = one + "s") => `${count.toLocaleString()} ${count === 1 ? one : many}`;
+const choiceName = { choice: "Multiple choice", written: "Written" };
+const likeName = like => like.type ? choiceName[like.type].toLowerCase() : `${like.code} Paper ${like.components.join(" or ")}`;
 const topicName = ({ label, title }) => label && !title.startsWith(label) ? `${label} ${title}` : title;
 
 // exam: the exam maker's openPaper, items and append. explorer: planChanged and listed.
@@ -82,9 +84,10 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
   function annotate() {
     const place = openPlace();
     if (!place) { for (const question of questions.values()) delete question.plan; return; }
-    const topics = topicsOf(place.plan), uses = usage(place.plan, questions, place.paper.id);
+    const fits = likeness(place.paper.like, questions), topics = topicsOf(place.plan), uses = usage(place.plan, questions, place.paper.id);
     for (const question of questions.values())
-      question.plan = { ...standingAt(topics.get(idOf(question.key)), place.index), used: uses(question).map(paperName) };
+      question.plan = { ...standingAt(topics.get(idOf(question.key)), place.index, isTest(place.step)), used: uses(question).map(paperName),
+        ...(fits ? { fits: fits(question) } : {}) };
   }
 
   // ---- The open paper, in Assessments ----
@@ -112,9 +115,11 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     await readTags(plan);
     if (bank !== getBank() || store.open?.paper !== id) return;
     annotate();
-    const { set } = openPlace(), scope = set.scope === "step" ? ["now"] : ["now", "earlier"];
+    const { set, paper } = openPlace(), scope = set.scope === "step" ? ["now"] : ["now", "earlier"];
     const known = [...questions.values()].some(question => scope.includes(question.plan.taught));
-    explorer.planChanged({ reuse: ["no"], ...(known ? { taught: scope } : {}) });
+    const like = paper.like && [...questions.values()].some(question => question.plan.fits && (!known || scope.includes(question.plan.taught)));
+    if (paper.like && !like) message = `No ${likeName(paper.like)} question on these topics is known, so the list shows every type.`;
+    explorer.planChanged({ reuse: ["no"], ...(known ? { taught: scope } : {}), ...(like ? { fits: ["yes"] } : {}) });
     drawBanner(exam.items());
   }
   function leave() {
@@ -129,17 +134,17 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     const place = openPlace();
     banner.hidden = !place;
     if (!place) return banner.replaceChildren();
-    const { plan, set, paper } = place, where = element("a", `${plan.title || "Scheme of work"} · ${paperName(place)}`);
+    const { plan, step, set, paper } = place, where = element("a", `${plan.title || "Scheme of work"} · ${paperName(place)}`);
     where.href = "#plan";
     const aim = [paper.marks && `${paper.marks} marks`, paper.minutes && `${paper.minutes} min`].filter(Boolean).join(" in ");
-    const facts = element("span", `Covers ${SCOPES[set.scope]}${aim ? ` · aim: ${aim}` : ""}`, "muted");
+    const facts = element("span", `Covers ${isTest(step) ? "the topics of this test" : SCOPES[set.scope]}${paper.like ? ` · takes ${likeName(paper.like)} questions` : ""}${aim ? ` · aim: ${aim}` : ""}`, "muted");
     const count = element("input"), label = element("label", "Questions "), add = button("Suggest from the list", () => {
       const chosen = exam.items().map(item => item.question).filter(Boolean), have = new Set(chosen.map(({ key }) => key));
       const candidates = explorer.listed().filter(question => question.plan && !have.has(question.key) && !question.plan.used.length &&
         question.revision != null && inScope(question.plan.taught, set.scope));
       const picked = suggest(candidates, { count: Math.min(100, Math.max(1, Number(count.value) || 1)), kind: set.kind, chosen });
       message = !picked.length ? "No unused question in the list is tagged with these topics. Widen the list, or add questions by hand."
-        : `Added ${plural(picked.length, "question")}, spread over ${plural(new Set(picked.flatMap(question => question.plan.topics)).size, "topic")}. Remove or replace any of them.`;
+        : `Added ${plural(picked.length, "question")}${picked.length < count.value ? ", the most this list can give" : ""}, spread over ${plural(new Set(picked.flatMap(question => question.plan.topics)).size, "topic")}. Remove or replace any of them.`;
       if (picked.length) exam.append(picked.map(({ key }) => key));
       else drawBanner(exam.items());
     });
@@ -154,6 +159,8 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     const named = (test, words) => { const found = items.flatMap((item, index) => item.question?.plan && test(item.question.plan) ? [`Q${index + 1} (${words(item.question.plan)})`] : []);
       return found.slice(0, 6).join(", ") + (found.length > 6 ? ` and ${found.length - 6} more` : ""); };
     const reused = named(plan => plan.used.length, plan => plan.used.join("; ")), early = named(plan => plan.missing.length && plan.taught === "later", plan => plan.missing.join(", "));
+    const left = isTest(step) && named(plan => plan.taught === "earlier", () => "left out of this test");
+    if (left) warnings.append(element("p", `On topics this test leaves out: ${left.replaceAll(" (left out of this test)", "")}`));
     if (reused) warnings.append(element("p", `Also used elsewhere: ${reused}`));
     if (early) warnings.append(element("p", `Not taught by then: ${early}`));
     banner.replaceChildren(icon("plan"), where, facts, label, add, close, said, ...(warnings.childElementCount ? [warnings] : []));
@@ -249,7 +256,13 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     }
     const topics = topicsOf(plan), steps = element("ol", "", "plan-steps");
     plan.steps.forEach((step, index) => steps.append(drawStep(plan, step, index, topics)));
-    const more = act("Add a unit", () => editPlan(plan => { plan.steps.push(makeStep(`Unit ${plan.steps.length + 1}`)); }));
+    const more = element("div", "", "plan-add");
+    more.append(act("Add a unit", () => editPlan(plan => { plan.steps.push(makeStep(`Unit ${plan.steps.filter(step => !isTest(step)).length + 1}`)); })),
+      act("Add a test on several units", () => editPlan(plan => {
+        const test = makeTest(plan.steps.some(isTest) ? "Test" : "End-of-year test", plan);
+        plan.steps.push(test);
+        addingSeries = test.id;
+      }), "Add a test that covers whole units, such as an end-of-year exam"));
     const title = field(plan.title, "Name of the scheme, such as Year 10 Science", value => { editPlan(plan => { plan.title = value; }); }, "plan-title");
     view.replaceChildren(...notices, title, steps, more, ...drawCheck(plan), element("p", storageKey
       ? "Kept in this browser. Save it to a file to keep a copy or move it." : "This library was opened without a place to keep schemes. Save to a file before you close this tab.", "muted"));
@@ -267,7 +280,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
       try {
         const opened = JSON.parse(await file.text());
         if (opened?.format !== FILE) throw new Error("This is not a scheme of work saved by Peep.");
-        if (opened.version !== VERSION) throw new Error("This scheme was saved by a newer version of Peep.");
+        if (!(opened.version <= VERSION)) throw new Error("This scheme was saved by a newer version of Peep.");
         if (key !== storageKey || bank !== getBank()) return;
         const plan = cleanPlan(opened.plan);
         plan.id = newId();
@@ -302,38 +315,77 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
   const closeIfGone = () => { if (store.open && !openPlace()) { change(store => { store.open = null; }); closed(); } };
 
   function drawStep(plan, step, index, topics) {
-    const item = element("li", "", "plan-step"), head = element("div", "", "plan-step-head"), last = plan.steps.length - 1;
+    const test = isTest(step), name = stepName(plan, step), item = element("li", "", test ? "plan-step plan-test" : "plan-step"), head = element("div", "", "plan-step-head"), last = plan.steps.length - 1;
     const shift = by => () => editStep(step.id, (_, at, plan) => { const [moved] = plan.steps.splice(at, 1); plan.steps.splice(at + by, 0, moved); });
-    const up = small(act("↑", shift(-1), `Teach ${step.title || "this unit"} earlier`)), down = small(act("↓", shift(1), `Teach ${step.title || "this unit"} later`));
+    const up = small(act("↑", shift(-1), `${test ? "Move" : "Teach"} ${name} earlier`)), down = small(act("↓", shift(1), `${test ? "Move" : "Teach"} ${name} later`));
     up.disabled = !index; down.disabled = index === last;
-    head.append(element("span", String(index + 1), "plan-number"),
-      field(step.title, "Name of the unit", value => { editStep(step.id, step => { step.title = value; }); }, "plan-step-title"),
+    head.append(element("span", test ? "Test" : String(plan.steps.slice(0, index + 1).filter(step => !isTest(step)).length), "plan-number"),
+      field(step.title, test ? "Name of the test" : "Name of the unit", value => { editStep(step.id, step => { step.title = value; }); }, "plan-step-title"),
       field(step.when, "When (optional), such as Term 1, weeks 1–4", value => { editStep(step.id, step => { step.when = value; }); }, "plan-when"), up, down,
       small(act("×", () => {
-        if (!agree(questionCount(step.sets.flatMap(({ papers }) => papers)), step.title || "this unit")) return;
-        editPlan(plan => { plan.steps = plan.steps.filter(({ id }) => id !== step.id); });
+        if (!agree(questionCount(step.sets.flatMap(({ papers }) => papers)), name)) return;
+        editPlan(plan => {
+          plan.steps = plan.steps.filter(({ id }) => id !== step.id);
+          for (const test of plan.steps.filter(isTest)) test.units = test.units.filter(id => id !== step.id);
+        });
         closeIfGone();
-      }, `Remove ${step.title || "this unit"}`)));
-    const chips = element("div", "", "plan-topics"), several = new Set(plan.steps.flatMap(step => step.topics.map(syllabusOf))).size > 1;
-    for (const topic of step.topics) {
-      const chip = element("span", `${several ? topic.code + " " : ""}${topicName(topic)}`, "plan-topic"), before = plan.steps.slice(0, index).findIndex(step => step.topics.some(other => topicId(other) === topicId(topic)));
-      if (before >= 0) chip.append(element("small", `again, after ${plan.steps[before].title || `unit ${before + 1}`}`));
-      chip.append(small(act("×", () => editStep(step.id, step => { step.topics = step.topics.filter(other => topicId(other) !== topicId(topic)); }), `Remove ${topicName(topic)}`)));
+      }, `Remove ${name}`)));
+    const covered = topicsAt(plan, step), chips = element("div", "", "plan-topics"), several = new Set(plan.steps.flatMap(step => step.topics.map(syllabusOf))).size > 1;
+    for (const topic of covered) {
+      const chip = element("span", `${several ? topic.code + " " : ""}${topicName(topic)}`, "plan-topic"), before = !test && plan.steps.slice(0, index).find(step => !isTest(step) && step.topics.some(other => topicId(other) === topicId(topic)));
+      if (before) chip.append(element("small", `again, after ${stepName(plan, before)}`));
+      if (test && step.topics.includes(topic)) chip.append(element("small", "added"));
+      chip.append(small(act("×", () => editStep(step.id, (step, at, plan) => coverTopics(plan, step, topicsAt(plan, step).filter(other => topicId(other) !== topicId(topic)))), `${test ? "Leave out" : "Remove"} ${topicName(topic)}`)));
       chips.append(chip);
     }
-    const choose = act(picking === step.id ? "Done choosing" : step.topics.length ? "Change topics…" : "Choose topics…", () => { picking = picking === step.id ? null : step.id; }, "", `topics:${step.id}`);
+    for (const topic of test ? unitTopics(plan, step).filter(topic => step.without.includes(topicId(topic))) : []) {
+      const chip = element("span", `${several ? topic.code + " " : ""}${topicName(topic)}`, "plan-topic plan-without");
+      chip.append(small(act("Put back", () => editStep(step.id, step => { step.without = step.without.filter(id => id !== topicId(topic)); }), `Put back ${topicName(topic)}`)));
+      chips.append(chip);
+    }
+    const choose = act(picking === step.id ? "Done choosing" : covered.length ? "Change topics…" : "Choose topics…", () => { picking = picking === step.id ? null : step.id; }, "", `topics:${step.id}`);
     choose.setAttribute("aria-expanded", String(picking === step.id));
     chips.append(choose);
-    item.append(head, chips);
+    item.append(head, ...(test ? [drawUnits(plan, step, index), drawTopics(step, covered, chips)] : [chips]));
     if (picking === step.id) item.append(drawPicker(plan, step));
     for (const set of step.sets) item.append(drawSet(plan, step, set, index, topics));
     const add = element("div", "", "plan-add");
-    add.append(element("span", "After this unit, add", "muted"),
+    add.append(element("span", test ? "For this test, add" : "After this unit, add", "muted"),
       act("Class material", () => addSet(step, "class", "Worksheet"), "", `class:${step.id}`), act("Revision", () => addSet(step, "revision", "Revision"), "", `revision:${step.id}`),
-      act("Exam series…", () => { addingSeries = addingSeries === step.id ? null : step.id; }, "", `series:${step.id}`));
+      act(test ? "Exam papers…" : "Exam series…", () => { addingSeries = addingSeries === step.id ? null : step.id; }, "", `series:${step.id}`));
     item.append(add);
     if (addingSeries === step.id) item.append(drawSeriesForm(plan, step));
     return item;
+  }
+  // The units a test covers: those before it, and any chosen that now come later.
+  function drawUnits(plan, step, index) {
+    const row = element("div", "", "plan-units");
+    row.append(element("span", "Covers", "muted"));
+    plan.steps.forEach((unit, at) => {
+      const chosen = step.units.includes(unit.id);
+      if (isTest(unit) || at > index && !chosen) return;
+      const label = element("label", "", "check"), check = element("input");
+      check.type = "checkbox"; check.checked = chosen; check.dataset.focus = `unit:${step.id}:${unit.id}`;
+      check.onchange = () => {
+        editStep(step.id, step => { step.units = step.units.filter(id => id !== unit.id); if (check.checked) step.units.push(unit.id); });
+        render();
+        void readTags(current()).then(() => { if (!$("plan-view").hidden && !typing()) render(); });
+      };
+      label.append(check, stepName(plan, unit));
+      if (at > index) label.append(element("small", "taught after this test"));
+      row.append(label);
+    });
+    if (row.childElementCount === 1) row.append(element("span", "No unit comes before this test yet."));
+    return row;
+  }
+  // A test can cover many topics: folded, with what was changed from its units.
+  function drawTopics(step, covered, chips) {
+    const fold = element("details"), added = covered.filter(topic => step.topics.includes(topic)).length, id = "topics:" + step.id;
+    const left = covered.length - added, out = unitTopics(store.plans.find(({ id }) => id === shown), step).length - left;
+    fold.append(element("summary", [`${plural(covered.length, "topic")}`, out && `${out} left out`, added && `${added} added`].filter(Boolean).join(" · ")), chips);
+    fold.open = unfolded.has(id) || picking === step.id;
+    fold.ontoggle = () => { if (fold.open) unfolded.add(id); else unfolded.delete(id); };
+    return fold;
   }
   const addSet = (step, kind, title, papers = [makePaper(title)]) => editStep(step.id, step => {
     const same = step.sets.filter(set => set.kind === kind).length, name = same && title ? `${title} ${same + 1}` : title;
@@ -341,13 +393,14 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     step.sets.push(makeSet(kind, name, papers));
   });
 
-  // The topics of one edition with a box each. A ticked topic holds all below it.
+  // The topics of one edition with a box each. A ticked topic holds all below it;
+  // clearing one of those leaves its neighbours ticked.
   function drawPicker(plan, step) {
     const box = element("div", "", "plan-picker");
     if (!editions) { box.append(element("p", "Reading saved syllabuses…", "muted")); return box; }
     if (!editions.list.length) { box.append(element("p", "No saved syllabus has topics yet. Add one under Syllabuses.")); return box; }
     const pinned = edition => pins.has(syllabusMark(boardValue(edition.board, edition.qualification), edition.code));
-    const latest = step.topics.at(-1) ?? plan.steps.findLast(step => step.topics.length)?.topics.at(-1);
+    const covered = topicsAt(plan, step), latest = covered.at(-1) ?? plan.steps.findLast(step => step.topics.length)?.topics.at(-1);
     const list = [...editions.list].sort((a, b) => pinned(b) - pinned(a));
     const edition = list.find(({ id }) => id === pickEdition) ?? (latest && editionOf(latest)) ?? list[0], content = contents.get(edition.id);
     const chooser = element("label", "Syllabus ");
@@ -359,24 +412,33 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
       return box;
     }
     const asTopic = ({ key, label, title }) => ({ board: edition.board, code: edition.code, first: edition.first, key, label, title });
-    const here = new Set(step.topics.map(topicId)), elsewhere = new Map();
-    plan.steps.forEach((other, index) => { if (other.id !== step.id) for (const topic of other.topics) elsewhere.set(topicId(topic), [...(elsewhere.get(topicId(topic)) ?? []), other.title || `unit ${index + 1}`]); });
+    const here = new Set(covered.map(topicId)), elsewhere = new Map();
+    plan.steps.forEach(other => { if (other.id !== step.id && !isTest(other)) for (const topic of other.topics) elsewhere.set(topicId(topic), [...(elsewhere.get(topicId(topic)) ?? []), stepName(plan, other)]); });
     const under = heading => [heading, ...heading.below.flatMap(under)];
     const branch = (headings, held) => {
       const rows = element("ul");
       for (const heading of headings) {
         const id = topicId(asTopic(heading)), row = element("li"), label = element("label", "", "check"), check = element("input"), places = elsewhere.get(id);
-        check.type = "checkbox"; check.checked = held || here.has(id); check.disabled = held; check.dataset.focus = "pick:" + id;
+        check.type = "checkbox"; check.checked = held || here.has(id); check.dataset.focus = "pick:" + id;
         check.onchange = () => {
-          editStep(step.id, step => {
+          editStep(step.id, (step, at, plan) => {
             const inside = new Set(under(heading).map(each => topicId(asTopic(each))));
-            step.topics = step.topics.filter(topic => !inside.has(topicId(topic)));
-            if (check.checked) {
-              step.topics.push(asTopic(heading));
-              const order = new Map(content.headings.map((each, index) => [topicId(asTopic(each)), index]));
-              const mine = step.topics.filter(topic => order.has(topicId(topic))).sort((a, b) => order.get(topicId(a)) - order.get(topicId(b)));
-              step.topics = [...step.topics.filter(topic => !order.has(topicId(topic))), ...mine];
+            let topics = topicsAt(plan, step).filter(topic => !inside.has(topicId(topic)));
+            if (check.checked) topics.push(asTopic(heading));
+            else {
+              // A heading above that holds it gives way to the rest of what it holds.
+              const path = [heading], holds = each => topics.some(topic => topicId(topic) === topicId(asTopic(each)));
+              while (path.at(-1).above) path.push(path.at(-1).above);
+              const top = path.findLastIndex(holds);
+              if (top > 0) {
+                const opened = path.slice(1, top + 1), gone = new Set(opened.map(each => topicId(asTopic(each))));
+                topics = topics.filter(topic => !gone.has(topicId(topic)));
+                for (const each of opened.flatMap(({ below }) => below)) if (!path.includes(each) && !holds(each)) topics.push(asTopic(each));
+              }
             }
+            const order = new Map(content.headings.map((each, index) => [topicId(asTopic(each)), index]));
+            const mine = topics.filter(topic => order.has(topicId(topic))).sort((a, b) => order.get(topicId(a)) - order.get(topicId(b)));
+            coverTopics(plan, step, [...topics.filter(topic => !order.has(topicId(topic))), ...mine]);
           });
           render();
           void readTags(current()).then(() => { if (!$("plan-view").hidden && !typing()) render(); });
@@ -410,7 +472,8 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
       if (!makeup) continue;
       const top = makeup.components.filter(({ parent }) => parent == null);
       const paper = parts => makePaper(parts.map(paperTitle).join(" or "), { marks: parts.every(({ marks }) => marks === parts[0].marks) ? parts[0].marks : null,
-        minutes: parts.every(({ duration }) => duration === parts[0].duration) ? parts[0].duration : null });
+        minutes: parts.every(({ duration }) => duration === parts[0].duration) ? parts[0].duration : null,
+        like: { board: edition.board, code: edition.code, components: parts.map(({ code }) => code) } });
       const routes = makeup.routes.length ? makeup.routes : top.length ? [{ title: "all papers", members: top.map(({ code }) => ({ code })) }] : [];
       for (const route of routes) {
         const groups = new Map();
@@ -419,40 +482,56 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
       }
     }
     const title = element("input"), papers = element("select"), name = element("label", "Name "), made = element("label", "Papers ");
-    title.type = "text"; title.value = "End-of-unit exam"; title.maxLength = 160;
+    title.type = "text"; title.value = isTest(step) ? "Exam papers" : "End-of-unit exam"; title.maxLength = 160;
     choices.forEach((choice, index) => papers.append(new Option(choice.name, index)));
     name.append(title); made.append(papers);
-    form.append(name, made, act("Add series", () => { addSet(step, "series", title.value.trim() || "Exam", choices[papers.value].papers()); addingSeries = null; }), act("Cancel", () => { addingSeries = null; }));
+    form.append(name, made, act(isTest(step) ? "Add papers" : "Add series", () => { addSet(step, "series", title.value.trim() || "Exam", choices[papers.value].papers()); addingSeries = null; }), act("Cancel", () => { addingSeries = null; }));
     return form;
   }
 
+  // The type of question a paper takes: any, a format, or like a paper of a
+  // syllabus the scheme uses. Only the list and what is suggested follow it.
+  function drawLike(plan, set, paper) {
+    const options = new Map([["", "Any type"], ...Object.entries(choiceName).map(([type, name]) => [JSON.stringify({ type }), name])]);
+    for (const edition of usedEditions(plan)) for (const part of contents.get(edition.id)?.makeup?.components.filter(({ parent }) => parent == null) ?? [])
+      options.set(JSON.stringify({ board: edition.board, code: edition.code, components: [part.code] }), `Like ${edition.code} ${paperTitle(part)}`);
+    const own = paper.like ? JSON.stringify(paper.like) : "";
+    if (!options.has(own)) options.set(own, `Like ${likeName(paper.like)}`);
+    const label = element("label", "Questions ", "muted");
+    label.append(select([...options], own, `Type of question for ${paper.title || "this paper"}`, value => { editSet(set.id, set => { set.papers.find(({ id }) => id === paper.id).like = value ? JSON.parse(value) : null; }); }));
+    return label;
+  }
+
   function drawSet(plan, step, set, index, topics) {
-    const box = element("section", "", "plan-set"), head = element("div", "", "plan-set-head");
+    const test = isTest(step), box = element("section", "", "plan-set"), head = element("div", "", "plan-set-head");
     head.append(element("strong", KINDS[set.kind].name), field(set.title, "Name", value => { editSet(set.id, set => { if (set.papers.length === 1 && set.papers[0].title === set.title) set.papers[0].title = value; set.title = value; }); }));
     const covers = element("label", "Covers ", "muted");
     covers.append(select(Object.entries(SCOPES), set.scope, "What it covers", scope => { editSet(set.id, set => { set.scope = scope; }); }));
-    const after = element("label", "After ", "muted");
-    after.append(select(plan.steps.map((step, at) => [step.id, step.title || `Unit ${at + 1}`]), step.id, "Which unit it follows", to => {
-      editSet(set.id, (set, from, plan) => { from.sets.splice(from.sets.indexOf(set), 1); plan.steps.find(({ id }) => id === to).sets.push(set); });
+    const after = element("label", test ? "For " : "After ", "muted");
+    after.append(select(plan.steps.map(step => [step.id, stepName(plan, step)]), step.id, "Which unit it follows, or which test it is for", to => {
+      editSet(set.id, (set, from, plan) => { const into = plan.steps.find(({ id }) => id === to);
+        from.sets.splice(from.sets.indexOf(set), 1); into.sets.push(set);
+        if (isTest(into) || isTest(from)) set.scope = isTest(into) ? "step" : KINDS[set.kind].scope;
+      });
     }));
-    head.append(covers, after, small(act("×", () => {
+    head.append(...(test ? [] : [covers]), after, small(act("×", () => {
       if (!agree(questionCount(set.papers), set.title || "this")) return;
       editSet(set.id, (set, step) => { step.sets.splice(step.sets.indexOf(set), 1); });
       closeIfGone();
     }, `Remove ${set.title || KINDS[set.kind].name}`)));
-    const rows = element("ul", "", "plan-papers"), inPlan = new Set(plan.steps.slice(set.scope === "step" ? index : 0, index + 1).flatMap(step => step.topics.map(topicId)));
+    const rows = element("ul", "", "plan-papers"), inPlan = new Set((set.scope === "step" ? [step] : plan.steps.slice(0, index + 1).filter(step => !isTest(step))).flatMap(step => topicsAt(plan, step).map(topicId)));
     for (const paper of set.papers) {
       const row = element("li"), found = paper.refs.map(ref => questions.get(ref.key)).filter(Boolean);
       if (set.papers.length > 1 || set.kind === "series") row.append(field(paper.title, "Name of the paper", value => { editSet(set.id, set => { set.papers.find(({ id }) => id === paper.id).title = value; }); }));
-      const stands = found.map(question => standingAt(topics.get(idOf(question.key)), index)), covered = new Set(stands.flatMap(({ topics }) => topics).filter(id => inPlan.has(id)));
+      const stands = found.map(question => standingAt(topics.get(idOf(question.key)), index, test)), covered = new Set(stands.flatMap(({ topics }) => topics).filter(id => inPlan.has(id)));
       const uses = usage(plan, questions, paper.id), again = found.filter(question => uses(question).length).length, early = stands.filter(({ taught }) => taught === "later").length, unknown = stands.filter(({ taught }) => taught === "unknown").length;
       const facts = [paper.refs.length ? plural(paper.refs.length, "question") : "No questions yet", paper.marks && `aim ${paper.marks} marks`, paper.minutes && `${paper.minutes} min`,
         paper.refs.length && inPlan.size && `${covered.size} of ${plural(inPlan.size, "topic")}`, unknown && `topics not known for ${unknown}`].filter(Boolean).join(" · ");
       row.append(element("span", facts, "muted"));
-      const warn = [again && `${again} also used elsewhere`, early && `${early} with topics not taught by then`, paper.refs.length > found.length && questions.size && `${paper.refs.length - found.length} not in this library`].filter(Boolean).join(" · ");
+      const warn = [again && `${again} also used elsewhere`, early && `${early} with topics not taught by then`, test && stands.some(({ taught }) => taught === "earlier") && `${stands.filter(({ taught }) => taught === "earlier").length} on topics this test leaves out`, paper.refs.length > found.length && questions.size && `${paper.refs.length - found.length} not in this library`].filter(Boolean).join(" · ");
       if (warn) row.append(element("span", warn, "plan-warning"));
       const openIt = button(paper.refs.length ? "Open" : "Choose questions", () => void openPaper(store.plans.find(({ id }) => id === plan.id), paper.id));
-      row.append(openIt);
+      row.append(drawLike(plan, set, paper), openIt);
       if (set.papers.length > 1) row.append(small(act("×", () => {
         if (!agree(paper.refs.length, paper.title || "this paper")) return;
         editSet(set.id, set => { set.papers = set.papers.filter(({ id }) => id !== paper.id); });
@@ -480,7 +559,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
       for (const [question, where] of repeats) list.append(element("li", `Question ${question.label}, ${question.name || "source unknown"}: ${where.map(paperName).join("; ")}`));
       blocks.push(element("h2", "Questions used more than once"), repeats.length ? list : element("p", "None. The same wording in another paper counts too."));
     }
-    const placed = new Set(plan.steps.flatMap(step => step.topics.map(topicId)));
+    const placed = new Set(plan.steps.filter(step => !isTest(step)).flatMap(step => step.topics.map(topicId)));
     for (const edition of usedEditions(plan)) {
       const content = contents.get(edition.id);
       if (!content) continue;
