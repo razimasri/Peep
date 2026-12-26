@@ -11788,3 +11788,33 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   the region R" as bold text; the owner wrote it as a bold maths letter (0580
   s11 P23 p6). "$\pu{1.0 kΩ}$": the owner wrote `k\Omega`; it draws the same.
 
+### A Greek letter for a quantity left as plain text (written_notation 76, mcq_notation 47)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Ruled by the
+  owner on the check page, 2026-12-26.
+- **Component:** written_notation, mcq_notation (inline-math.js
+  italicVariables).
+- **Examples:** 0625 s05 Paper 5, p2: "the temperature θ of the hot water";
+  9709 s08 Paper 3, p3: "where θ takes all values in the interval
+  $-\pi<\theta\le \pi$"; 0606 s13 Paper 13, p10: "θ rad" beside a diagram.
+- **Cause:** a lone variable had to be a Latin letter whose glyph is italic.
+  Greek letters come in Symbol and pi fonts that show no slant.
+- **Now:** a lower-case Greek letter set as a run of its own, of the line's
+  size and not bold, is a variable like an italic Latin one, under the same
+  tests (no letter touching it, scripts taken with it): "$\theta$", "roots
+  $\alpha$, $\beta$, $\gamma$", "in terms of $\pi$", "mean $\mu$". Kept
+  plain: a letter before a hyphen and a word or before particle, ray, decay,
+  bond and like words ("α-particles"), and one named in words before its
+  bracket ("alpha (α) particles", "sigma (σ) and pi (π) bonds").
+- **Runs:** the 73 readable papers of the 77: 89 lines changed in 29 papers,
+  each read; all are these letters. Seven were confirmed lines (roots α, β, γ
+  in four 9231 papers, "in terms of π", two with θ): rewritten, and put on the
+  check page for the owner. Confirmed lines 627 of 627.
+- **Open, seen in those lines:** a letter with a raised script in its own run
+  stays plain beside a set one ("$\alpha^{-1}$, β⁻¹, γ⁻¹", 9231 s20 P13 p2);
+  pieces of unbuilt formulas and axis labels now hold a set π ("1 $\pi$" for
+  ⅓π, 9709 s25 P12 p6; "$\pi$)⁴", 9709 w24 P32 p6): as loose as before; a lone
+  "α" block in a decay question is set as a variable (0625 s25 P42 p18). Table
+  cells are not reached (the θ in the instruction table of 0625 s05 P5 p2 was
+  stored as a table). Held-out, older and dev sets not run.
+

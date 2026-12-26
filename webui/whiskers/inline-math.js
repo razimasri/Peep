@@ -598,9 +598,19 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
     // The letter, with the punctuation its italic run may hold ("R,").
     const span = line.spans[index], printed = texts[index].trim(), value = printed[0],
       vector = decor[before.length + texts[index].match(/^\s*/)[0].length]?.startsWith("\\mathbf{");
-    if (!/^[A-Za-z][.,;:]?$/.test(printed) || (bold(span) && !vector) || span.size < main.size * 0.85) continue;
-    const own = glyphs.filter((glyph) => glyph.c === value && inside(span)(glyph));
-    if (own.length !== 1 || (!vector && !isItalic(own[0]))) continue;
+    // A Greek letter set as a run of its own names a quantity too, whatever its
+    // font shows of its slant ("the temperature θ of the hot water", "with
+    // mean μ"): not the name of a ray, particle or bond ("α-particles", "β
+    // decay", "a π bond", "alpha (α) particles", "sigma (σ) and pi (π)
+    // bonds"). A μ tight before its unit is refused below with every letter
+    // that touches a word.
+    const greek = /^[\u03b1-\u03c9][.,;:]?$/u.test(printed);
+    if (!(greek || /^[A-Za-z][.,;:]?$/.test(printed)) || (bold(span) && !vector) || span.size < main.size * 0.85) continue;
+    const own = glyphs.filter((glyph) => (glyph.decoded ?? glyph.c) === value && inside(span)(glyph));
+    if (own.length !== 1 || (!vector && !greek && !isItalic(own[0]))) continue;
+    if (greek && /^\s*(?:[-\u2010\u2011\u2013]\s*\p{L}|(?:particles?|radiation|rays?|decay|emission|emitters?|sources?|waves?|bonds?|helix|helices|sheets?|cells?|carbons?|chains?|glucose|amylase|globin|tubulin|carotene|blockers?|orbitals?|electrons?|subunits?|phase)\b)/iu
+      .test((texts[index].slice(texts[index].indexOf(value) + 1) + texts.slice(index + 1).join("")).replace(/^\s*\)/, "")) ||
+        (greek && /\b(?:alpha|beta|gamma|delta|sigma|pi)\s*\(\s*$/i.test(before + texts[index].slice(0, texts[index].indexOf(value))))) continue;
     // A mean's bar over it (x̄, written-math.js meanBars) makes it maths, as
     // does a spacing macron (¯) printed just before it and set over it.
     const macron = /¯$/.test(before + texts[index].match(/^\s*/)[0]) ? glyphs.find((glyph) => glyph.c === "¯" &&

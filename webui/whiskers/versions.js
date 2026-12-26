@@ -1086,7 +1086,8 @@ export const components = Object.freeze({
   // mcq_notation 44: see written_notation 72 (scripts.js), shared.
   // mcq_notation 45: see written_notation 74 (scripts.js, quantities.js), shared.
   // mcq_notation 46: see written_notation 75 (inline-math.js), shared.
-  // mcq_notation 47: see written_notation 76 (the upright i), shared.
+  // mcq_notation 47: see written_notation 76 (the upright i, Greek quantity
+  // letters), shared.
   mcq_notation: { version: 47, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
@@ -1399,6 +1400,9 @@ export const components = Object.freeze({
   // written_notation 76 also (inline-math.js italicVariables): an upright i
   // set tight before an italic letter, after a sign, is the imaginary unit of
   // that term and joins its formula ("in the form x + iy": x+\mathrm{i}y).
+  // A Greek letter set as a run of its own is a quantity ("the temperature θ of
+  // the hot water", "roots α, β, γ", "mean μ"): not the name of a particle, ray
+  // or bond ("α-particles", "alpha (α) particles", "sigma (σ) and pi (π) bonds").
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
