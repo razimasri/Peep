@@ -12093,3 +12093,39 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   as before. The logarithm-base rule on 0606 s09 P2 reads "$\log _{p}
   X=9$" but leaves "$\log _{p}$Y = 6" and "$\log _{p}$ (XY )," in two
   pieces. Held-out, older and dev sets not run.
+
+### Logarithms with a letter base in pieces, 0606 s09 Paper 2 (written_notation 76, written_layout 94, page_text 41)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Asked by the
+  owner, 2026-12-26.
+- **Component:** written_notation (inline-math.js expressionSpans);
+  written_layout (written-display.js algebra, algebraAt, displayRows);
+  page_text (radicals.js filledRadical).
+- **Examples:** 0606 s09 Paper 2, Q7 (p4): "$\log _{p}$Y = 6"; "$\log _{p}
+  X$ ," with a stray figure for log_p √X (wrong maths: the root was the
+  figure); "1" / "$\log _{p}$ (" / "X) ," for log_p(1/X); "$\log _{p}$ (XY
+  ),".
+- **Cause:** four. (1) An italic letter in a span with its "=" ("Y = ") is
+  no marked variable, so nothing followed the base. (2) The radical's
+  overbar ends in a sliver of five points, which refused the filled sign.
+  (3) The fraction in tall brackets did not read with "logp (" beside it,
+  and the row was then dropped whole; read alone it was still refused
+  because the row's "logp" carries a letter script that the display reader
+  read on the tall bracket's size. (4) "(XY)" after the base was no formula
+  without an operator.
+- **Now:** one or two italic letters after a base, or in its bracket, are
+  its argument, and the base with its bracket is a formula; a bar piece of
+  four to six points is taken by its box; a fraction in a row that did not
+  read is read alone, taking nothing beside it; a word in a piece whose
+  largest glyph is a bracket is read on its own largest glyph. "Given that
+  $\log _{p} X=9$ and $\log _{p} Y=6$, find", "$\log _{p} \sqrt{X}$ ,",
+  "$\log _{p}$ ($\frac{1}{X}$),", "$\log _{p} (XY)$,".
+- **Runs:** the paper's Q7 read against a render. The 73 readable papers
+  of the 77: one line changed, 0580 s25 P22 p16 "$y$ ∝ $\frac{1}{\sqrt{x}}$"
+  (was three lines; a gain, no confirmed line). A first, broader form of
+  the word rule made 9709 w19 P33 p18 "$y=e^{\cos }x\sin ^{3}x$" (wrong);
+  narrowed to bracket pieces, that line is as before ("$y$ = ecos x sin³x",
+  still plain and wrong). Twelve older papers: 0606 s10 P22 "$\frac{1}{\pi}$
+  $\pu{cm s-1}$" now two formulas (was one); the rest unchanged.
+- **Open:** log_p(1/X) is two formulas with the brackets as text between.
+  Held-out, older and dev sets not run.

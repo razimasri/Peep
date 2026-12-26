@@ -946,7 +946,9 @@ function algebra(row, vector = false) {
   // read, the relation left to the sentence.
   const first = row.findIndex((p) => p.integral || p.latex?.startsWith("\\sum") || relations.test(p.text) || mapping(p)),
     lone = row.findIndex((p) => p.rule && p.latex?.startsWith("\\frac"));
-  if (vector || lone < 0 || first < 0 || lone >= first) return null;
+  // (So is one in a row without a relation that did not read with what
+  // stands beside it: "log_p (1/X),".)
+  if (vector || lone < 0 || (first >= 0 && lone >= first)) return null;
   return algebraAt(row.map((p, i) => (i === lone ? { ...p, bare: true } : p)), false, 0, lone) || null;
 }
 function algebraAt(row, vector, pick, forced = -1) {
@@ -1014,7 +1016,7 @@ function algebraAt(row, vector, pick, forced = -1) {
   const terms = row.slice(lo, hi + 1), context = [...row.slice(0, lo), ...row.slice(hi + 1)].map((p) => p.box);
   let prefix = row.slice(0, lo).map((p) => p.text), rest = row.slice(hi + 1);
   // The pieces either side may hold the formula's first or last words.
-  if (lo > 0) {
+  if (forced < 0 && lo > 0) {
     const list = words(row[lo - 1]);
     let cut = list?.length ?? 0;
     // A formula does not begin with its relation: bold capitals just before
@@ -1027,7 +1029,7 @@ function algebraAt(row, vector, pick, forced = -1) {
       context.splice(lo - 1, 1, ...list.slice(0, cut).map((w) => w.box));
     }
   }
-  if (hi + 1 < row.length) {
+  if (forced < 0 && hi + 1 < row.length) {
     const list = words(row[hi + 1]);
     let cut = 0;
     while (list && cut < list.length && !prose(list[cut], hi + 1)) cut++;
@@ -2910,7 +2912,12 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     for (const p of reacting ? [] : row) {
       if (p.latex || !p.glyphs?.some((g) => loose(p, g))) continue;
       for (const w of words(p) ?? []) {
-        const value = w.glyphs.some((g) => loose(p, g)) && segments.some((v) => (v.prefix + " " + v.suffix).includes(w.text)) ? expression(w.glyphs, p.base) : null;
+        // (Where the piece's base is a tall bracket's, the "(" of "log_p (",
+        // the word is read on its own largest glyph.)
+        const full = w.glyphs.filter((g) => g.c.trim()).reduce((a, b) => (b.size > a.size ? b : a), { size: 0 }),
+          tall = p.glyphs.filter((g) => g.c.trim()).reduce((a, b) => (b.size > a.size ? b : a), { size: 0, c: "" }),
+          own = full.size && /^[()[\]]$/.test(tall.c) && full.size < 0.85 * tall.size ? { ...p.base, size: full.size, origin: full.origin, bbox: full.bbox } : p.base;
+        const value = w.glyphs.some((g) => loose(p, g)) && segments.some((v) => (v.prefix + " " + v.suffix).includes(w.text)) ? expression(w.glyphs, own) : null;
         if (!value) continue;
         worded.push({ text: w.text, latex: value.latex, box: w.box, members: [] });
         for (const g of w.glyphs) owned.add(g);

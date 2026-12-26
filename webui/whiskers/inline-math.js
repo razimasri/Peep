@@ -1095,7 +1095,13 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
         name = word.match(functionStart)?.[0];
       // A mapping's name before its colon (f : x ↦ 2x² − 3) is part of the
       // mapping, upright as printed.
-      if (/^[A-Za-z]$/.test(word) && mapping(j)) token = { kind: "term", latex: symbol[i] ? letters(i, word) : "\\mathrm{" + word + "}", symbol: true };
+      // The argument of a logarithm with its base, one or two italic letters
+      // after it or in its bracket (\log _{p}Y = 6, \log _{p}(XY)), is a term.
+      const back = tokens.filter((made) => made.kind !== "space"), head = back.at(-1)?.kind === "open" ? back.at(-2) : back.at(-1),
+        argument = head?.kind === "function" && Boolean(head.span) && /^[A-Za-z]{1,2}$/.test(word) &&
+          Array.from({ length: j - i }, (_, k) => placed?.[i + k]?.glyph).every((glyph) => glyph && isItalic(glyph));
+      if (argument) token = { kind: "term", latex: word, symbol: true };
+      else if (/^[A-Za-z]$/.test(word) && mapping(j)) token = { kind: "term", latex: symbol[i] ? letters(i, word) : "\\mathrm{" + word + "}", symbol: true };
       else if (symbol.subarray(i, j).every(Boolean)) token = { kind: "term", latex: letters(i, word), symbol: true };
       else if (name === word) token = { kind: "function", latex: nameLatex(word) };
       else if (word.length === 1 && /^[⁰¹²³⁴-⁹⁺⁻]*\(/u.test(chars.slice(j, j + 4).join(""))) token = { kind: "term", latex: word, head: true };
@@ -1294,7 +1300,9 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
           // (Two spaces where a drawn sign stands in the room left for it: 7  √3.)
           (gapWidth === 2 && placed?.[ink.at(-1).start]?.glyph?.font === "drawn outline"))));
     // So is a logarithm with its base before its one term (\log _{Y}X).
-    const logged = ink.length === 2 && ink[0].kind === "function" && Boolean(ink[0].span) && ink[1].kind === "term";
+    // (Or before its bracket: \log _{p}(XY).)
+    const logged = ink[0].kind === "function" && Boolean(ink[0].span) && ((ink.length === 2 && ink[1].kind === "term") ||
+      (ink[1]?.kind === "open" && shut === ink.length - 1 && ink.slice(2, -1).some((token) => token.kind === "term")));
     const whole = applied || product || coefficient || logged || (ink.length === 1 && ink[0].root);
     // (A built span may open with the relation: the "= ½" of tₙ₊₁ = ½e^{½tₙ}.)
     const related = ink.slice(1).some((token) => token.built && /^\s*=/.test(token.latex));

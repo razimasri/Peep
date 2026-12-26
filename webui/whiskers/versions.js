@@ -302,6 +302,9 @@ export const components = Object.freeze({
   // page_text 41 also (radicals.js filledRadical): a filled radical whose
   // overbar is traced again in short pieces inside the bar already drawn is
   // still one sign (the √ of a√6/b and 16/√2, 0606 s10 Paper 22).
+  // Also (radicals.js filledRadical): the overbar's end traced as a sliver of
+  // five or six points is part of the sign (the √ of log_p √X, 0606 s09
+  // Paper 2, which had become a figure).
   page_text: { version: 41, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
@@ -935,6 +938,11 @@ export const components = Object.freeze({
   // under it, is a fraction bar ("4–3 πr³" is \frac{4}{3}\pi r^{3}, not 4 − 3);
   // where no relation of a row reads, a fraction standing before the first
   // of them is read alone ("point B (π/4, 7). The line y = 5 …").
+  // written_layout 94 also (written-display.js algebra, displayRows): a
+  // fraction in a row that did not read with what stands beside it is read
+  // alone ("log_p (1/X),"; "y ∝ 1/√x" is one line); a word with a letter
+  // script in a piece whose base is a tall bracket is read on its own
+  // largest glyph (the "log_p" before "(").
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
@@ -1449,6 +1457,9 @@ export const components = Object.freeze({
   // A point's name before the bracket of its coordinates, the first of them
   // a formula already set, is a variable of its own (inline-math.js
   // placeLineItems: "the point B (π/4, 7)" keeps its B).
+  // The argument of a logarithm with its base, one or two italic letters
+  // after it or in its bracket, is a term (inline-math.js expressionSpans:
+  // \log _{p} Y=6, \log _{p} (XY)).
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

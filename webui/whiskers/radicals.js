@@ -313,7 +313,8 @@ function filledRadical(path) {
   const rise = Math.max(...points.map(([x]) => x));
   for (const bar of subpaths.slice(1)) {
     const bx = bar.map(([x]) => x), by = bar.map(([, y]) => y), edge = Math.max(...points.map(([x]) => x));
-    if (bar.length !== 4 || Math.abs(Math.min(...by) - top) > 0.3 || Math.max(...by) - Math.min(...by) > 1.2 ||
+    // (The bar's end may be traced as a sliver of five points: by its box.)
+    if (bar.length < 4 || bar.length > 6 || Math.abs(Math.min(...by) - top) > 0.3 || Math.max(...by) - Math.min(...by) > 1.2 ||
         Math.min(...bx) > edge + 0.5) return null;
     // (A piece traced again inside the bar already drawn adds nothing: the
     // short rectangles over the overbar of √6, 0606 s10 Paper 22.)
@@ -321,7 +322,7 @@ function filledRadical(path) {
       if (Math.min(...bx) < rise - 0.5) return null;
       continue;
     }
-    points.push(...bar);
+    points.push(...(bar.length === 4 ? bar : [[Math.min(...bx), Math.min(...by)], [Math.max(...bx), Math.min(...by)], [Math.max(...bx), Math.max(...by)], [Math.min(...bx), Math.max(...by)]]));
   }
   const xs = points.map(([x]) => x), ys = points.map(([, y]) => y),
     [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
