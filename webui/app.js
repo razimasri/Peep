@@ -225,6 +225,9 @@ function rebuildBank() {
   questions = saved.questions ?? [];
   const total = saved.window?.total ?? questions.length;
   for (const question of questions) {
+    // A question kept through a reload of other papers has these already: the
+    // library gives a new record for every question of a paper that changed.
+    if (question.search !== undefined) continue;
     const source = savedSources.get(question.original);
     question.name = source?.name ?? "";
     const text = question.text.replace(/\s+/g, " ").trim();
