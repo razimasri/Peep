@@ -3064,6 +3064,14 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     }
     formulas.push(...quantities);
     formulas.sort((a, b) => a.start - b.start);
+    // A logarithm with its base, then a bracket of the sentence that holds
+    // one formula alone, is one formula: its argument ("log_p (1/X),").
+    for (let i = 0; i + 1 < formulas.length; i++) {
+      const [head, held] = [formulas[i], formulas[i + 1]], chars = Array.from(text);
+      if (!/\\log _\{[^{}]*\}$/.test(head.latex) || !/^\s*\($/.test(chars.slice(head.end, held.start).join("")) || chars[held.end] !== ")") continue;
+      formulas.splice(i, 2, { ...head, end: held.end + 1, latex: head.latex + "(" + held.latex + ")", box: union([head.box, held.box]),
+        source_paths: [...(head.source_paths ?? []), ...(held.source_paths ?? [])] });
+    }
     // A formula that fills its line and ends the sentence begun on the line
     // above (that line starting at the same edge a line-space up, and not
     // ending its own sentence: "… is such that |v| = 2|u| and" / "arg v =

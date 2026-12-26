@@ -12092,9 +12092,10 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   marked alone ("the point $B$ ($\frac{\pi}{4}$, 7)"; inline-math.js
   placeLineItems; the 73 corpus papers and five older papers unchanged).
 - **Fixed since:** the figure label "$B$   π4 , 7" (0606 s10 P12).
-- **Open:** the logarithm-base rule on 0606 s09 P2 reads "$\log _{p}
-  X=9$" but leaves "$\log _{p}$Y = 6" and "$\log _{p}$ (XY )," in two
-  pieces. Held-out, older and dev sets not run.
+- **Fixed since (see the next entry):** the logarithm-base rule on 0606 s09
+  P2 read "$\log _{p} X=9$" but left "$\log _{p}$Y = 6" and "$\log _{p}$
+  (XY )," in two pieces; they now read "$\log _{p} Y=6$" and "$\log _{p}
+  (XY)$,". Held-out, older and dev sets not run.
 
 ### Logarithms with a letter base in pieces, 0606 s09 Paper 2 (written_notation 76, written_layout 94, page_text 41)
 
@@ -12129,7 +12130,8 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   narrowed to bracket pieces, that line is as before ("$y$ = ecos x sin³x",
   still plain and wrong). Twelve older papers: 0606 s10 P22 "$\frac{1}{\pi}$
   $\pu{cm s-1}$" now two formulas (was one); the rest unchanged.
-- **Open:** log_p(1/X) is two formulas with the brackets as text between.
+- **Fixed since:** log_p(1/X) was two formulas with the brackets as text
+  between (see "A logarithm parted from its bracketed fraction").
   Held-out, older and dev sets not run.
 
 ### A function raised on e left as plain text (written_notation 76)
@@ -12235,3 +12237,19 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   the picture of P12's figure, which no longer holds the two brackets). The
   73 readable papers of the 77: no line changed. Confirmed lines 627 of
   627. Held-out, older and dev sets not run.
+
+### A logarithm parted from its bracketed fraction (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`).
+- **Component:** written_layout (written-display.js, where a display's
+  formulas are gathered).
+- **Example:** 0606 s09 Paper 2, p3, Q5(ii): "$\log _{p}$ ($\frac{1}{X}$),"
+  for log_p(1/X).
+- **Cause:** the fraction is read alone (no relation in its row) and the
+  "log_p" before it as a word with a letter script; the brackets between
+  stayed the sentence's.
+- **Now:** a formula ending in a logarithm with its base, then "(" one
+  formula ")" in the text, is one formula: "$\log _{p}(\frac{1}{X})$,".
+- **Runs:** 0606 s09 P2 read: this line alone changed. The 73 readable
+  papers of the 77: no line changed. Confirmed lines 627 of 627. Held-out,
+  older and dev sets not run.

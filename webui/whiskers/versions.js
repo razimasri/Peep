@@ -958,6 +958,9 @@ export const components = Object.freeze({
   // of them a fraction, is a variable and the bracket the sentence's
   // ("$B$ ($\frac{\pi}{4}$, 7)"); dashes are taken from a line whose spans
   // stand in another order than its glyphs by the span that holds each.
+  // written_layout 94 also (written-display.js): a logarithm with its base
+  // before a bracket of the sentence that holds one formula alone is one
+  // formula with it ("$\log _{p}(\frac{1}{X})$,").
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
