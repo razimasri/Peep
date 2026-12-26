@@ -1824,6 +1824,20 @@ function showChecks(checks, revision) {
   mark.title = `Looks right in Native: checked ${current.created}`;
   meta.append(mark);
 }
+// The question's syllabus tags under it, with a person's Accept and Reject
+// (question-tag-review.js). A verdict changes search and the By syllabus tree.
+async function refreshTags(bank, question, sequence = renderSequence) {
+  const id = savedQuestionId(question);
+  const tags = await bank.questionTags(id).catch(() => []);
+  if (sequence !== renderSequence || bank !== saved || selected !== question.key) return;
+  const { showQuestionTags } = await import("./question-tag-review.js");
+  showQuestionTags($("question-tags"), tags, { partName: partPathName, review: !bank.dbHandle ? null : async (verdicts) => {
+    const { publishTagReview } = await import("./library-storage.js");
+    await publishTagReview(bank, { question: id, verdicts });
+    await refreshTags(bank, question);
+    void readTagWords();
+  } });
+}
 async function refreshChecks(bank, question, revision, sequence = renderSequence) {
   const checks = await bank.questionChecks(savedQuestionId(question)).catch(() => []);
   if (sequence === renderSequence && bank === saved && selected === question.key) showChecks(checks, revision);
@@ -2132,6 +2146,8 @@ async function renderPreview(question) {
   if (flaggable) void refreshFlags(saved, question, sequence);
   $("question-check").hidden = true;
   showChecks([], null);
+  $("question-tags").hidden = true;
+  if (saved?.questionTags && Number.isInteger(savedQuestionId(question))) void refreshTags(saved, question, sequence);
   try {
     const bank = saved;
     if (bank.window) {

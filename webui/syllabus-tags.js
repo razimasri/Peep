@@ -197,3 +197,37 @@ export function tagTree(db) {
       WHERE review_state IN ('proposed', 'approved') GROUP BY 1, 2`),
   };
 }
+
+// The live tags of one question, for the person who reviews them, in part order:
+// [{ id, part, state, relation, origin, confidence, rationale, kind, label, text,
+//    above: titles from the top down, syllabus }]. Superseded tags are left out.
+export function questionTags(db, question) {
+  if (!one(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'")) return [];
+  const point = (id) => one(db, "SELECT parent_id, printed_label, title, kind FROM syllabus_node WHERE id=?", [id]);
+  const named = (printed, title) => !printed || title.startsWith(printed) ? title : `${printed} ${title}`;
+  return rows(db, `SELECT t.id, t.part_path, t.review_state, t.relation, t.origin, t.confidence, t.rationale, n.kind, n.printed_label, n.title,
+      n.outcome_text, n.parent_id, s.awarding_body, s.code, e.first_exam_year, e.last_exam_year
+    FROM part_syllabus_tag t JOIN syllabus_node n ON n.id=t.node_id JOIN syllabus_edition e ON e.id=n.edition_id JOIN syllabus s ON s.id=e.syllabus_id
+    WHERE t.question_id=? AND t.review_state<>'superseded' ORDER BY t.part_path, n.position, t.id`, [question])
+    .map(([id, part, state, relation, origin, confidence, rationale, kind, printed, title, text, parent, board, code, first, last]) => {
+      const above = [];
+      for (let up = parent && point(parent); up; up = up[0] && point(up[0])) above.unshift(named(up[1], up[2]));
+      return { id, part, state, relation, origin, confidence, rationale, kind, label: named(printed, title), text: text && text !== title ? text : null, above,
+        syllabus: `${board} ${code} · ${last && last !== first ? `${first}–${last}` : first}` };
+    });
+}
+
+// A person's verdict on tags of one question: [{ id, state }], state 'approved',
+// 'rejected' or 'proposed' (the verdict withdrawn). Returns how many changed.
+export function reviewTags(db, question, verdicts) {
+  let changed = 0;
+  for (const { id, state } of verdicts) {
+    if (!["approved", "rejected", "proposed"].includes(state)) throw new Error("Unknown verdict on a tag.");
+    const now = one(db, "SELECT review_state FROM part_syllabus_tag WHERE id=? AND question_id=?", [id, question])?.[0];
+    if (!now || now === "superseded") throw new Error("This tag is no longer in the library. Open the question again.");
+    if (now === state) continue;
+    db.run("UPDATE part_syllabus_tag SET review_state=?, reviewed_by=? WHERE id=?", [state, state === "proposed" ? null : "person", id]);
+    changed++;
+  }
+  return changed;
+}

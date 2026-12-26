@@ -13,7 +13,7 @@ import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
 import { isLater } from "./syllabus-identity.js";
-import { paperNames, placeTags, readTagFile, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
+import { paperNames, placeTags, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
 import { HEADINGS, blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -842,6 +842,19 @@ const operations = {
         listing.keep();
       });
     } finally { reference.close(); }
+  },
+  // The syllabus tags of one question (syllabus-tags.js questionTags).
+  questionTags: ({ question }) => questionTags(current.db, question),
+  // A person accepts or rejects tags of one question, or takes a verdict back.
+  // The list's own rows are unchanged; its tag words and tree are read again.
+  async reviewSyllabusTags({ file, review: { question, verdicts } }) {
+    if (!Number.isInteger(question) || !Array.isArray(verdicts)) throw new Error("This question is not saved in the library.");
+    return await edit(file, (db, listing) => {
+      db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+      reviewTags(db, question, verdicts);
+      db.run("COMMIT");
+      listing.keep();
+    });
   },
   async create({ schema }) {
     const { Database } = await openSqlite();
