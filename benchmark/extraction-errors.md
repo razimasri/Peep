@@ -12173,8 +12173,32 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   $3\beta+1$, $3\gamma+1$ is".
 - **Runs:** 0606 w04 P1 read. The 73 readable papers of the 77: the 9231 w23
   P12 line alone changed. Confirmed lines 627 of 627.
-- **Open:** in 9231 w23 P12 the first root's 3 ends the line before ("with
-  roots 3" / "$\alpha+1$, …"), as before the change: it should be
-  $3\alpha+1$. 0606 w04 P1 stores its question numbers and marks as text
+- **Fixed since:** the first root's 3 of 9231 w23 P12, which ended the line
+  before (see "A coefficient parted from its formula by a line break of the
+  file").
+- **Open:** 0606 w04 P1 stores its question numbers and marks as text
   lines ("�1", "[4]", "�2"), on this branch and before. Held-out, older and
   dev sets not run.
+
+
+### A coefficient parted from its formula by a line break of the file (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`).
+- **Component:** written_layout (paragraphs.js joinParagraphs).
+- **Example:** 9231 w23 Paper 12, p6, 3(a): "Show that a cubic equation with
+  roots 3" and "$\alpha+1$, $3\beta+1$, $3\gamma+1$ is" were two blocks; the
+  first root is 3α + 1.
+- **Cause:** the file ends one line of text at the "3" and begins another
+  with "α" at the same point of the same baseline. Lines of one row were
+  joined only across a gap, so these stayed apart and the 3 was text.
+- **Now:** a one-line block ending in a digit and a line of the same size
+  that begins on its baseline where it ends (within 0.15 em) are one line,
+  joined without a space; where a formula begins at the join with a letter
+  and no other formula holds the digits, the digits lead it: "with roots
+  $3\alpha+1$, $3\beta+1$, $3\gamma+1$ is".
+- **Runs:** the 73 readable papers of the 77: two changed. 9231 w23 P12,
+  this line. IB Chemistry May 2011 HP1 TZ2, p9 and p13: pieces of equations
+  the file breaks at a coefficient now join as printed ("+ 3" / "H (g ⇋" is
+  "+ 3H (g ⇋"; "2" / "NH (g" is "2NH (g"); the equations are still in
+  pieces, as before. Confirmed lines 627 of 627. Held-out, older and dev
+  sets not run.

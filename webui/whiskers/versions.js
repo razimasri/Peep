@@ -943,6 +943,11 @@ export const components = Object.freeze({
   // alone ("log_p (1/X),"; "y ∝ 1/√x" is one line); a word with a letter
   // script in a piece whose base is a tall bracket is read on its own
   // largest glyph (the "log_p" before "(").
+  // written_layout 94 also (paragraphs.js joinParagraphs): a line of text
+  // ending in a digit and a line that begins on the same baseline where it
+  // ends are one line, joined without a space, and the digits lead the
+  // formula that begins there ("with roots 3" + "α + 1, …" is
+  // "with roots $3\\alpha+1$, …").
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

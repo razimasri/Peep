@@ -124,7 +124,7 @@ export function joinParagraphs(page, lines, parts) {
       if (!line) continue;
       const words = value.trim().split(/\s+/)[0].length / value.trim().length,
         firstWord = words * (line.box[2] - line.box[0]);
-      let sameRow = false;
+      let sameRow = false, touching = false;
       const paragraph = listItem.test(value)
         ? null
         : open.find(({ last, members, hang }) => {
@@ -142,6 +142,18 @@ export function joinParagraphs(page, lines, parts) {
                   line.size * 1.6 &&
                 step <= line.size * 2.5 &&
                 line.box[1] - last.box[3] <= line.size * 0.25;
+            // A row cut in two inside an expression: the next piece begins
+            // where the last ends, on its baseline ("with roots 3" and
+            // "α + 1, 3β + 1, 3γ + 1 is").
+            if (
+              Math.abs(step) <= line.size * 0.1 &&
+              sameSize(line, last) &&
+              members.length === 1 &&
+              line.box[0] - last.box[2] > -0.5 &&
+              line.box[0] - last.box[2] <= line.size * 0.15 &&
+              /\d$/.test(text.get(members[0]).trimEnd())
+            )
+              return (sameRow = touching = true);
             // A justified line whose wide space after a sentence cut it in two.
             if (
               Math.abs(step) <= line.size * 0.1 &&
@@ -227,7 +239,19 @@ export function joinParagraphs(page, lines, parts) {
                     last.box[2] - last.box[0] >= (right - last.box[0]) * 0.8))
             );
           });
-      if (paragraph) {
+      if (paragraph && touching) {
+        // The number that ends the first piece is the coefficient of the
+        // formula that begins the second.
+        const first = paragraph.members[0], before = text.get(first).trimEnd(), digits = /\d+$/.exec(before)[0],
+          at = Array.from(before).length;
+        absorb(first, block, "");
+        const formula = (part.formulas.get(first) ?? []).find((item) => item.start === at);
+        if (formula && /^(?:[A-Za-zα-ωΑ-Ω]|\\[A-Za-z]+)/.test(formula.latex) &&
+            !(part.formulas.get(first) ?? []).some((item) => item !== formula && item.end > at - digits.length && item.start < at))
+          Object.assign(formula, { start: at - digits.length, latex: digits + formula.latex });
+        paragraph.members.push(block);
+        paragraph.last = { ...line, box: union([paragraph.last.box, line.box]) };
+      } else if (paragraph) {
         absorb(paragraph.members[0], block);
         paragraph.members.push(block);
         paragraph.last = sameRow
