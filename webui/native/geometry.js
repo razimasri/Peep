@@ -40,10 +40,14 @@ const sharpen = (l, heads) => {
   return [end(a, b), end(b, a)];
 };
 
-// The pieces of a line that stops either side of the sizes printed over it.
+// The pieces of a line that stops either side of the sizes printed over it,
+// with a little room around each.
+const ROOM = 1.75;
 const pieces = (l, breaks) => {
-  const from = p => Math.hypot(p[0] - l[0][0], p[1] - l[0][1]), ends = [l[0], ...list(breaks).filter(line).flat(), l.at(-1)];
-  return ends.flatMap((p, i) => (i % 2 || from(ends[i + 1]) - from(p) < 0.5 ? [] : [[p, ends[i + 1]]]));
+  const [a, b] = [l[0], l.at(-1)], length = Math.hypot(b[0] - a[0], b[1] - a[1]), from = p => Math.hypot(p[0] - a[0], p[1] - a[1]);
+  const at = t => [0, 1].map(k => a[k] + (b[k] - a[k]) * t / length);
+  const ends = [0, ...list(breaks).filter(line).flatMap(([p, q]) => [from(p) - ROOM, from(q) + ROOM]), length];
+  return ends.flatMap((t, i) => (i % 2 || ends[i + 1] - t < 0.5 ? [] : [[at(t), at(ends[i + 1])]]));
 };
 
 // A solid's rim: the upper and lower half of a flat ellipse, or the left and
