@@ -174,11 +174,10 @@ that a teacher can build a listening exam from separate questions. Waits for the
 ### Confirm a recording by its opening
 
 > Read AGENTS.md and "Confirm a recording by its opening" in roadmap/materials.md,
-> and the P2 audio section of schema/materials.md. On about ten recordings with a
-> printed transcript, in several languages and including two variants of one paper,
-> compare speech models that run locally on the opening minutes. Report what each
-> heard, whether paper, session and variant came out right, time and memory per
-> file, model size and licence. Then propose the intake change. No bulk run.
+> and the P2 audio section of schema/materials.md. The trial is done; its results are
+> below. Compare ways to run Whisper `base` from Node without Python, then add
+> the check to Hosted's importer with the rules below. Test on a scratch library.
+> No bulk run on the live library.
 
 Owner request, 26 December 2026. Recordings wait in intake because only the filename
 says which paper they belong to. This can be built before the rest of M7: it needs only
@@ -206,7 +205,7 @@ therefore cannot confirm the exact paper, only support or contradict the filenam
 
 | Result | What intake does |
 | --- | --- |
-| Announcement agrees or is absent, and one variant's transcript clearly matches | Kept without asking, with the evidence |
+| Announcement agrees or is absent, and one variant's transcript (or a group with the same words) clearly matches | Imported without asking, with the evidence |
 | Announcement agrees, variant not settled | Waits to be confirmed, showing the words heard and a button to play the opening |
 | Variants share the same recording or text | Waits; offers to link it to each of them |
 | Anything contradicts the filename | Held with both readings shown; never renamed or linked by guess |
@@ -217,8 +216,40 @@ file's check, as a machine reading that can be wrong. It must not replace a pers
 confirmation. The speech model runs after papers, one file at a time, and yields to anything a
 person does. Without a model installed, confirming by hand works as today.
 
-**Owner decision needed:** whether a clear match may be kept without a person, as
-proposed in the first row, once the trial shows how often it is wrong.
+**Owner decision (26 December 2026):** a clear match is imported without a person.
+
+**Trial (26 December 2026).** The first six minutes of ten Cambridge IGCSE recordings, in
+English (2), French (2), German, Spanish, Italian, Arabic, Malay and Chinese, heard by
+Whisper `base` (142 MB, about 700 MB of memory) on the processor alone, then compared with
+all 361 printed transcripts in the library by the letter sequences they share:
+
+- **Transcript: 10 of 10 right.** The correct one scored 0.79 to 0.94; the best wrong one,
+  0.26 to 0.57. Closest call: Chinese, 0.88 against 0.57. Three minutes were enough for the
+  eight recordings tried at that length; two minutes were not.
+- **Time:** 12 to 30 seconds a recording with four threads on the Hosted machine while it was
+  busy. `small` took two to three times as long on the files tried, and `large-v3-turbo`
+  did not finish two minutes of audio in about 110 seconds. Neither is needed here.
+- **Announcement:** heard correctly in nine; the Arabic one came out as nonsense, though
+  its questions still matched. In the transcripts, 264 of 361 announce a session,
+  and every one agrees with its filename.
+- **Same words, several papers.** 0510, 0511, 0991 and 0993 often share a
+  recording's words, as do 0520 and 7156, 0525 and 7159, or Papers 31 and 41. Treat such
+  transcripts as one group: the match must reach the group, and the filename chooses
+  within it unless the announced paper number disagrees.
+- **Question paper instead of a transcript: not enough yet.** Right and clear in six of
+  nine; both English papers and the Chinese one were not. These still wait for a person.
+
+Ten files do not prove that errors never happen. Start strict: a score of at least 0.7,
+at least 1.5 times the best paper outside the group, and no contradiction in the
+announcement. Then check the first 30 automatic imports by ear.
+
+**What it would clear:** of 1,324 waiting recordings, 805 have a strict filename. 308
+of those have their transcript in the library and 165 have it waiting in the import
+folder, so about 470 can be tried. The other 332 have no transcript, and 519 have other
+names (IB and specimen files among them); both groups wait as now.
+
+**Next step:** choose how Peep runs the model (the trial used a Python tool, which Peep
+should not depend on), check the model's licence, then build it into Hosted's importer.
 
 ### Order of work
 
