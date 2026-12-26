@@ -9,6 +9,7 @@ import { molecule } from "./molecule.js";
 import { optics } from "./optics.js";
 import { geometryFigure } from "./geometry-figure.js";
 import { fieldDiagram } from "./fields.js";
+import { waveDiagram } from "./waves.js";
 import { forceDiagram } from "./forces.js";
 import { pedigree } from "./pedigree.js";
 import { claimPyramids, joinSides } from "./pyramid.js";
@@ -92,10 +93,10 @@ import { answerPage, choiceLines, contentsPage, namedLines, oneTask, scriptHeadi
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
 // Figures that are neither charts nor flow graphs: probability trees, pedigrees, ray diagrams, Venn
-// diagrams, electron diagrams, displayed formulae (molecule), logic gates (netlist.logic), electrical circuits (netlist.electric), field diagrams (field), then force diagrams (forces). The first
+// diagrams, electron diagrams, displayed formulae (molecule), logic gates (netlist.logic), electrical circuits (netlist.electric), field diagrams (field), wave diagrams (wave), then force diagrams (forces). The first
 // reader to know the drawing keeps it.
 function readDrawing(block, ...page) {
-  for (const [name, read] of [["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit], ["field", fieldDiagram], ["forces", forceDiagram]]) {
+  for (const [name, read] of [["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit], ["field", fieldDiagram], ["wave", waveDiagram], ["forces", forceDiagram]]) {
     const found = read(block, ...page);
     if (found) { for (const label of found.claims ?? []) label.owner ??= block; block[name] = found; return true; }
   }

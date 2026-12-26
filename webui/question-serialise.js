@@ -225,6 +225,19 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "field_diagram", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some lines, objects or labels in this field diagram were not read; look at the picture or the original." });
     }
+    // Wave diagrams: wavefronts, or waves as curves, and what is marked on them.
+    const wave = native(block, "wave");
+    if (wave) {
+      const { unrepresented: missing, layout: _, ...value } = wave.value;
+      const named = list => list.map(one => {
+        const label = wave.links.filter(link => one.key && link.element_key === one.key).map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
+        return label ? { ...one, label } : one;
+      });
+      item.wave_diagram = { ...Object.fromEntries(Object.entries(value).filter(([, list]) => Array.isArray(list) && list.length).map(([name, list]) => [name, named(list)])), completeness: wave.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "wave_diagram", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some lines, shapes or labels in this wave diagram were not read; look at the picture or the original." });
+    }
     // Force diagrams: arrows with their directions and printed sizes, and what they act on.
     const forces = native(block, "forces");
     if (forces) {

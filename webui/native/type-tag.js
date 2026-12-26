@@ -46,6 +46,11 @@ export function nativeTypeTags(block) {
     const { sources = [], lines = [], compasses = [] } = field.value ?? {};
     return [`Field diagram · ${lines.length ? count(lines.length, "line") : compasses.length ? count(compasses.length, "compass", "compasses") : count(sources.length, "object")}${partial(field)}`];
   }
+  const wave = find("wave");
+  if (wave) {
+    const { waves = [], fronts = [] } = wave.value ?? {};
+    return [`Wave diagram · ${fronts.length ? count(fronts.reduce((sum, row) => sum + (row.count ?? 0), 0), "wavefront") : count(waves.length, "wave")}${partial(wave)}`];
+  }
   const geometry = find("geometry");
   if (geometry) return [`Geometry figure${geometry.value?.grid ? ` · ${geometry.value.grid.columns} by ${geometry.value.grid.rows} grid` : ""}${(geometry.value?.solids ?? []).map(({ kind }) => ` · ${kind}`).filter((kind, i, all) => all.indexOf(kind) === i).join("")} · ${count((geometry.value?.lines ?? []).length, "line")}${partial(geometry)}`];
   const pedigree = find("pedigree");
@@ -70,7 +75,7 @@ export function nativeAssigned(block) {
   const native = block?.native ?? [];
   const charts = native.filter(item => item.format === "chart");
   if (charts.length) return [...new Set(charts.map(formatKey))].join("+");
-  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "tree", "molecule", "reaction", "electron_diagram", "pedigree", "optics", "field", "forces", "geometry", "table", "labelled_figure"]) {
+  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "tree", "molecule", "reaction", "electron_diagram", "pedigree", "optics", "field", "wave", "forces", "geometry", "table", "labelled_figure"]) {
     const item = native.find(item => item.format === format);
     if (item) return formatKey(item);
   }
@@ -98,6 +103,7 @@ const FAMILIES = {
   optics: { noun: "ray diagram", faults: ["labels", "missing_line"] },
   forces: { noun: "force diagram", faults: ["labels", "missing_line"] },
   field: { noun: "field diagram", faults: ["labels", "missing_line", "arrows"] },
+  wave: { noun: "wave diagram", faults: ["labels", "missing_line", "arrows"] },
   geometry: { noun: "geometry figure", faults: ["labels", "missing_line"] },
   table: { noun: "table", faults: ["cells", "labels"] },
   labelled_figure: { noun: "labelled figure", faults: ["labels", "arrows"] },

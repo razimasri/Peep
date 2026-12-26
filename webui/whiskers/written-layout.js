@@ -1412,7 +1412,7 @@ export class WrittenLayout {
         ]),
       );
       for (const [block, copy] of copies) {
-        for (const reading of ["chart", "flow", "circuit", "logic", "venn", "tree", "molecule", "electrons", "pedigree", "optics", "geometry", "forces", "field"])
+        for (const reading of ["chart", "flow", "circuit", "logic", "venn", "tree", "molecule", "electrons", "pedigree", "optics", "geometry", "forces", "field", "wave"])
           if (block[reading])
             copy[reading] = {
               ...block[reading],

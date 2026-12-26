@@ -1096,6 +1096,26 @@ names). `partial` with reasons `unread_shape`, `unread_line`, `unlinked_label`. 
 motors, meters and apparatus are refused. Native only: `webui/native/fields.js`; no Live
 view or validators yet.
 
+*As implemented (`wave` v1, `webui/whiskers/waves.js`, component `wave_reading`, written
+and MCQ figures, 2026-12-26), as Cambridge IGCSE and IB print them:* `fronts` (rows of
+wavefronts: `count`, `shape` `straight`, `arc`, `circle` or `loop`, `slope`, the way arcs
+`bulges`, `spacing` in hundredths of the picture's width, `uneven`, `dashed`), `waves`
+(a wave drawn as a curve: `crests`, `troughs`, `uneven` heights), `arrows` (`direction`,
+or `both_ways` for a distance; `across` a row and its `spaces`, or `of` a wave `from` one
+feature `to` another: `crest n`, `trough n`, `crossing n`, or the levels `crest`, `trough`,
+`rest`), `axes` (`rest level`, `upright`), `bodies` (`bar`, `area`, `shape`, `ring`),
+`gaps` between bars, `lines` (boundaries; `hatched`), `angles`, `points` (`on` a wave `at`
+a feature or a `height`), `places` (words and letters where they stand, `in` a body) and
+`grid`. Which distance is a wavelength or an amplitude is not said, and nothing is judged.
+Links: `label`. `layout`: page, box and the drawn lines of each, `guides` and `hatching`.
+`partial` with reasons `unread_shape`, `unread_line`. Ropes, hands, boats, graphs with a
+scale, tables, energy levels and spectra are refused. Hatching printed as a pattern is not
+in the evidence. Native only: `webui/native/waves.js`; no Live view or validators yet.
+
+*Since `field_reading` 2:* bodies painted over field lines (`cover`), lines broken by white
+strokes (`under`, `breaks`), names clear of lines (`clear`), and a name printed beside the
+figure joins it.
+
 *As implemented (`optics` v1, `webui/whiskers/optics.js`, component `optics_reading`,
 written and MCQ figures, 2026-12-24), ray diagrams as Cambridge IGCSE prints them:*
 `elements` (`element:n`, `kind` `surface`, `mirror` (hatched), `block` or `lens`, a

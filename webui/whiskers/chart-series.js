@@ -77,7 +77,7 @@ export function bezierSegments(path) {
 // Page-point subpaths of a path: each a list of points, Béziers sampled
 // evenly, each turning point in y (a crest's true height) taking the place of
 // the nearest inner sample.
-export function subpaths(path) {
+export function subpaths(path, least = 2) {
   const out = [];
   let current = null;
   const at = (values) => transformPoint(values, path.matrix);
@@ -87,7 +87,7 @@ export function subpaths(path) {
     else if (op === "C" && current) {
       current.curved = true;
       const p0 = current.at(-1), [p1, p2, p3] = [values.slice(0, 2), values.slice(2, 4), values.slice(4, 6)].map(at);
-      const steps = Math.max(2, Math.min(16, Math.ceil(distance(p0, p3) / 4)));
+      const steps = Math.max(least, Math.min(16, Math.ceil(distance(p0, p3) / 4)));
       // dy/dt = 0: (a − 2b + c)t² + 2(b − a)t + a, from the control steps in y.
       const [a, b, c] = [p1[1] - p0[1], p2[1] - p1[1], p3[1] - p2[1]], qa = a - 2 * b + c, qb = 2 * (b - a);
       const roots = Math.abs(qa) > 1e-9 ? ((d) => d < 0 ? [] : [-1, 1].map((sign) => (-qb + sign * Math.sqrt(d)) / (2 * qa)))(qb * qb - 4 * qa * a)

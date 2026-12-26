@@ -8,27 +8,27 @@
 import { paintColour, subpaths, white } from "./chart-series.js";
 import { boxBox, boxOf, centre, dist, plain, point, pointBox, r1, segDist } from "./circuit.js";
 
-const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];
-const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
-const unit = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l]; };
-const inside = (p, corners) => corners.reduce((odd, [ax, ay], i) => { const [bx, by] = corners[(i + 1) % corners.length]; return (ay > p[1]) !== (by > p[1]) && p[0] < (bx - ax) * (p[1] - ay) / (by - ay) + ax ? !odd : odd; }, false);
-const lineDist = (p, points) => { let least = Infinity; for (let i = 1; i < points.length; i++) least = Math.min(least, segDist(p, points[i - 1], points[i])); return least; };
-const lengthOf = (points) => points.slice(1).reduce((sum, p, i) => sum + dist(p, points[i]), 0);
-const facing = (v) => (Math.round(Math.atan2(-v[1], v[0]) * 180 / Math.PI) + 360) % 360;
-const straight = (points) => points.length > 1 && points.every((p) => segDist(p, points[0], points.at(-1)) <= 0.6);
+export const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];
+export const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+export const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+export const unit = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l]; };
+export const inside = (p, corners) => corners.reduce((odd, [ax, ay], i) => { const [bx, by] = corners[(i + 1) % corners.length]; return (ay > p[1]) !== (by > p[1]) && p[0] < (bx - ax) * (p[1] - ay) / (by - ay) + ax ? !odd : odd; }, false);
+export const lineDist = (p, points) => { let least = Infinity; for (let i = 1; i < points.length; i++) least = Math.min(least, segDist(p, points[i - 1], points[i])); return least; };
+export const lengthOf = (points) => points.slice(1).reduce((sum, p, i) => sum + dist(p, points[i]), 0);
+export const facing = (v) => (Math.round(Math.atan2(-v[1], v[0]) * 180 / Math.PI) + 360) % 360;
+export const straight = (points) => points.length > 1 && points.every((p) => segDist(p, points[0], points.at(-1)) <= 0.6);
 const reach = (p, thing) => (thing.at ? Math.max(0, dist(p, thing.at) - thing.r) : inside(p, thing.points) ? 0 : lineDist(p, [...thing.points, thing.points[0]]));
 const middleOf = (thing) => thing.at ?? centre(boxOf(thing.points));
 
 // The two barbs and the tip of an open head, which a card in perspective skews; or null.
-const barbs = (points) => {
+export const barbs = (points) => {
   const [a, b] = [points[0], points.at(-1)], tip = points.slice(1, -1).sort((p, q) => segDist(q, a, b) - segDist(p, a, b))[0];
   if (!tip || points.length > 9) return null;
   const [u, v] = [dist(a, tip), dist(b, tip)], fold = dot(unit(minus(a, tip)), unit(minus(b, tip)));
   return Math.min(u, v) >= 2 && Math.max(u, v) <= 2.2 * Math.min(u, v) && fold > -0.6 && fold < 0.95 && points.every((p) => Math.min(segDist(p, a, tip), segDist(p, b, tip)) <= 0.6) ? [a, tip, b] : null;
 };
 // How far a line runs from a box.
-const boxLine = (points, box) => { let least = Infinity; for (let i = 1; i < points.length; i++) for (let k = 0; k <= 12; k++) least = Math.min(least, pointBox([0, 1].map((n) => points[i - 1][n] + (points[i][n] - points[i - 1][n]) * k / 12), box)); return least; };
+export const boxLine = (points, box) => { let least = Infinity; for (let i = 1; i < points.length; i++) for (let k = 0; k <= 12; k++) least = Math.min(least, pointBox([0, 1].map((n) => points[i - 1][n] + (points[i][n] - points[i - 1][n]) * k / 12), box)); return least; };
 
 const ABOUT = /magnet|\bfield\b|compass|\belectric|charge|current|iron filings/i;
 const SIGN = /^[+＋–−-](?:\s?[+＋–−-])*$/;
@@ -40,10 +40,12 @@ export function fieldDiagram(block, page, owned, text, paths, excluded, images =
   if (images.some((image) => { const box = "visibleBox" in image ? image.visibleBox : image.bbox; return box && boxBox(box, block.box) === 0; })) return null;
 
   // 1. Ink: closed shapes, heads, dots, and open lines. One path may draw several figures.
-  const heads = [], dots = [], circles = [], quads = [], loops = [], shades = [], reasons = new Set();
+  const heads = [], dots = [], circles = [], quads = [], loops = [], shades = [], covers = [], masks = [], reasons = new Set();
   let lines = [];
   for (const path of paths) {
-    if (excluded.has(path.seqno) || path.paint === "endPath" || !path.bbox || boxBox(path.bbox, frame) !== 0 || white(path)) continue;
+    if (excluded.has(path.seqno) || path.paint === "endPath" || !path.bbox || boxBox(path.bbox, frame) !== 0) continue;
+    // White paint hides what is drawn before it: a body over its field lines, a line broken where another passes in front.
+    if (white(path)) { for (const points of subpaths(path)) if (points.length > 1) (path.paint === "stroke" ? masks : covers).push({ points: plain(points), box: boxOf(points), width: path.lineWidth ?? 0, order: path.seqno }); continue; }
     const width = path.lineWidth ?? 0, fill = path.paint !== "stroke", colour = fill ? paintColour(path) : null, dark = colour && parseInt(colour.slice(1, 3), 16) < 90;
     if (!fill && width < 0.05) continue;
     // A very thick stroke is a painted body, such as a bent magnet, not a line.
@@ -60,13 +62,13 @@ export function fieldDiagram(block, page, owned, text, paths, excluded, images =
         else if (corners.length === 4) shades.push({ points: corners, colour });
         else if (corners.length > 2) return null;
       } else if (closed && points.curved && even && most <= 60) circles.push({ at: centre(box), r: most / 2, width, points });
-      else if (closed && points.curved) loops.push({ points, width, loop: true });
+      else if (closed && points.curved) loops.push({ points, width, loop: true, order: path.seqno });
       else if (closed && corners.length === 4) quads.push({ points: corners, width });
       else if (!points.curved && shape.length === 4 && !closed && [1, 2].every((i) => Math.abs(dot(unit(minus(shape[i], shape[i - 1])), unit(minus(shape[i + 1], shape[i])))) <= 0.05) && Math.abs(dist(shape[0], shape[1]) - dist(shape[2], shape[3])) <= 1) quads.push({ points: shape, width, open: true });
       else if (closed && !points.curved && corners.length === 3 && most <= 14) heads.push({ points: corners });
       else if (!closed && most <= 13 && barbs(points)) heads.push({ points: barbs(points), open: true });
       else if (closed && !points.curved && corners.length > 4) return null;
-      else lines.push({ points: points.curved ? points : shape, width, curved: Boolean(points.curved), dashed: Boolean(path.dash?.length) });
+      else lines.push({ order: path.seqno, points: points.curved ? points : shape, width, curved: Boolean(points.curved), dashed: Boolean(path.dash?.length) });
     }
   }
   if (lines.length > 90 || quads.length > 12) return null;
@@ -214,10 +216,17 @@ export function fieldDiagram(block, page, owned, text, paths, excluded, images =
     const own = [...open].filter((b) => /^[A-Z]$/.test(printed(b)) && reach(centre(b.box), q) === 0);
     if (own.length > 1) for (const b of own) { const spot = { at: centre(b.box), on: q, end: end(q, centre(b.box)) }; places.push(spot); give("label", b, spot); }
   }
-  // A thin line to a text kept outside the figure is that text's leader.
+  // A thin line to a text kept outside the figure: that text, with its next lines, is the name.
+  const claims = [];
   for (const l of [...lines]) if (l.points.length === 2 && l.width <= 0.75 && !l.heads) {
     const foot = [0, 1].find((i) => others.some((b) => b.box && printed(b) && pointBox(l.points[i], b.box) <= 5)), [thing] = foot == null ? [] : things.filter((s) => reach(l.points[1 - foot], s) <= 2);
-    if (thing) { (thing.leaders ??= []).push(l); lines.splice(lines.indexOf(l), 1); }
+    if (!thing) continue;
+    const own = [others.filter((b) => b.box && printed(b)).sort((p, q) => pointBox(l.points[foot], p.box) - pointBox(l.points[foot], q.box))[0]];
+    for (let more = true; more;) { more = others.find((b) => b.box && printed(b) && !own.includes(b) && own.some((o) => Math.abs(b.box[0] - o.box[0]) <= 2 && Math.min(Math.abs(b.box[1] - o.box[3]), Math.abs(o.box[1] - b.box[3])) <= 0.5 * (o.box[3] - o.box[1]))); if (more) own.push(more); }
+    // Only a short name beside the drawing, not a sentence of the question.
+    if (own.length > 3 || own.some((b) => b.owner || b.box[2] - b.box[0] > 0.6 * (x1 - x0))) reasons.add("unlinked_label");
+    else for (const b of own.sort((p, q) => p.box[1] - q.box[1])) { claims.push(b); give("label", b, thing); }
+    (thing.leaders ??= []).push(l); lines.splice(lines.indexOf(l), 1);
   }
   const fits = [];
   for (const b of open) {
@@ -260,6 +269,17 @@ export function fieldDiagram(block, page, owned, text, paths, excluded, images =
   // Meters and coils belong to apparatus.
   if (links.some(({ b, one }) => /^(?:[VAG]|coil|.*voltmeter|solenoid)$/i.test(printed(b)) && (one.kind === "circle" || one.loop))) return null;
 
+  // What is painted over a line: the bodies it runs behind, and the white strokes that break it.
+  const before = (l, order) => l.order != null && order > l.order;
+  for (const s of sources) {
+    const own = s.at ? [s.at[0] - s.r, s.at[1] - s.r, s.at[0] + s.r, s.at[1] + s.r] : boxOf(s.points);
+    if (covers.some((c) => c.box.every((v, i) => Math.abs(v - own[i]) <= 1.2) && drawn.some((l) => before(l, c.order) && l.points.some((p) => (s.at ? dist(p, s.at) < s.r - 1 : inside(p, s.points) && lineDist(p, [...s.points, s.points[0]]) > 1))))) s.cover = true;
+  }
+  const breaks = masks.filter((m) => m.width >= 1 && drawn.some((l) => before(l, m.order) && lineDist(centre(m.box), l.points) <= 2.5));
+  for (const m of breaks) for (const l of drawn) if (before(l, m.order) && lineDist(centre(m.box), l.points) <= 2.5) l.under = true;
+  // Names printed over a line stand clear of it.
+  const clear = labels.filter((b) => !/^[NS]$/.test(printed(b)) && drawn.some((l) => boxLine(l.points, [b.box[0] + 1, b.box[1] + 1.5, b.box[2] - 1, b.box[3] - 1.5]) === 0)).map((b) => b.box.map(r1));
+
   // 10. The value: keys in reading order, and the drawing.
   const order = (list, at) => list.sort((p, q) => Math.round((at(p)[1] - at(q)[1]) / 6) || at(p)[0] - at(q)[0]);
   order(sources, middleOf); order(compasses, (c) => c.at); order(drawn, (l) => centre(boxOf(l.points)));
@@ -275,8 +295,8 @@ export function fieldDiagram(block, page, owned, text, paths, excluded, images =
     ...(l.loop ? { ...(l.around.length ? { around: l.around.map((s) => s.key) } : {}), ...(l.heads && !l.both ? { turn: turn(l.points) } : {}) }
       : { ...(l.from ? { from: place(l.from, l.points[0]) } : {}), ...(l.to ? { to: place(l.to, l.points.at(-1)) } : {}), ...(straight(l.points) ? (l.heads && !l.both ? { direction: facing(minus(l.points.at(-1), l.points[0])) } : { slope: facing(minus(l.points.at(-1), l.points[0])) % 180 }) : {}) }),
     ...(l.heads ? (l.both ? { arrows: "both ways" } : {}) : { arrows: "none" }), ...(l.dashed ? { dashed: true } : {}) });
-  const ink = (l) => ({ line: l.points.map(point), width: r1(l.width), ...(l.curved ? { curved: true } : {}), ...(l.dashed ? { dashed: true } : {}), ...(l.heads ? { heads: l.heads.map((h) => ({ points: h.points.map(point), ...(h.open ? { open: true } : {}) })) } : {}) });
-  const body = (s) => ({ ...(s.at ? { at: point(s.at), radius: r1(s.r) } : { points: s.points.map(point), ...(s.open ? { open: true } : {}) }), ...(s.solid ? { solid: true } : { width: r1(s.width) }), ...(s.colour && !s.solid ? { colour: s.colour } : {}),
+  const ink = (l) => ({ line: l.points.map(point), width: r1(l.width), ...(l.curved ? { curved: true } : {}), ...(l.dashed ? { dashed: true } : {}), ...(l.under ? { under: true } : {}), ...(l.heads ? { heads: l.heads.map((h) => ({ points: h.points.map(point), ...(h.open ? { open: true } : {}) })) } : {}) });
+  const body = (s) => ({ ...(s.at ? { at: point(s.at), radius: r1(s.r) } : { points: s.points.map(point), ...(s.open ? { open: true } : {}) }), ...(s.solid ? { solid: true } : { width: r1(s.width) }), ...(s.cover ? { cover: true } : {}), ...(s.colour && !s.solid ? { colour: s.colour } : {}),
     ...(s.painted?.length ? { painted: s.painted.map(({ points, colour }) => ({ points: points.map(point), colour })) } : {}), ...(s.ink?.length ? { ink: s.ink.map((l) => l.map(point)) } : {}), ...(s.spot ? { spot: r1(s.spot.r) } : {}) });
   const leaders = [...things, ...drawn].flatMap((s) => s.leaders ?? []), each = (list, make) => Object.fromEntries(list.map((one) => [one.key, make(one)]));
   const value = {
@@ -286,7 +306,7 @@ export function fieldDiagram(block, page, owned, text, paths, excluded, images =
     ...(leads.length ? { leads: leads.map(({ of }, i) => ({ key: `lead:${i + 1}`, of: of.key })) } : {}),
     ...(compasses.length ? { compasses: compasses.map((c) => ({ key: c.key, direction: facing(minus(c.needle.points.at(-1), c.needle.points[0])) })) } : {}),
     ...(reasons.size ? { unrepresented: [{ key: "field", reasons: [...reasons] }] } : {}),
-    layout: { page, box: block.box.map(r1), sources: each(sources, body), lines: each(drawn, ink), ...(compasses.length ? { compasses: each(compasses, (c) => ({ ...body(c), ...(c.ring ? { ring: r1(c.ring) } : {}), needle: ink(c.needle) })) } : {}), ...(places.length ? { places: each(places, ({ at }) => ({ at: point(at) })) } : {}), ...(leads.length ? { leads: Object.fromEntries(leads.map(({ l }, i) => [`lead:${i + 1}`, ink(l)])) } : {}), ...(leaders.length ? { guides: leaders.map(ink) } : {}) },
+    layout: { page, box: block.box.map(r1), sources: each(sources, body), lines: each(drawn, ink), ...(compasses.length ? { compasses: each(compasses, (c) => ({ ...body(c), ...(c.ring ? { ring: r1(c.ring) } : {}), needle: ink(c.needle) })) } : {}), ...(places.length ? { places: each(places, ({ at }) => ({ at: point(at) })) } : {}), ...(leads.length ? { leads: Object.fromEntries(leads.map(({ l }, i) => [`lead:${i + 1}`, ink(l)])) } : {}), ...(leaders.length ? { guides: leaders.map(ink) } : {}), ...(breaks.length ? { breaks: breaks.map((m) => ({ line: m.points.map(point), width: r1(m.width) })) } : {}), ...(clear.length ? { clear } : {}) },
   };
-  return { value, links: [...links.map(({ role, b, one }) => ({ role, block: b, key: one.key })), ...[...open].map((b) => ({ role: "label", block: b, key: "" }))], completeness: reasons.size ? "partial" : "complete" };
+  return { value, links: [...links.map(({ role, b, one }) => ({ role, block: b, key: one.key })), ...[...open].map((b) => ({ role: "label", block: b, key: "" }))], claims, completeness: reasons.size ? "partial" : "complete" };
 }

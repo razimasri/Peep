@@ -9,10 +9,10 @@ import { singleRegion } from "../spatial.js";
 import { sheetStyle } from "./flow-graph.js";
 import { polyline, tint } from "./geometry.js";
 
-const line = l => Array.isArray(l) && l.length >= 2 && l.every(p => p?.length === 2 && p.every(Number.isFinite));
-const points = l => l.map(([x, y]) => `${x},${y}`).join(" ");
-const list = value => (Array.isArray(value) ? value : []);
-const round = one => one?.at?.length === 2 && one.at.every(Number.isFinite) && one.radius > 0;
+export const line = l => Array.isArray(l) && l.length >= 2 && l.every(p => p?.length === 2 && p.every(Number.isFinite));
+export const points = l => l.map(([x, y]) => `${x},${y}`).join(" ");
+export const list = value => (Array.isArray(value) ? value : []);
+export const round = one => one?.at?.length === 2 && one.at.every(Number.isFinite) && one.radius > 0;
 const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
 
 // The block's drawable field diagram, or null: complete, with a layout on the
@@ -29,7 +29,7 @@ export function fieldObject(block) {
     drawn("compasses", one => round(one) && line(one.needle?.line)) ? object : null;
 }
 
-const look = ({ width, dashed }) => (width < 0.8 && !dashed ? "fine" : "side") + (dashed ? " dashed" : "");
+export const look = ({ width, dashed }) => (width < 0.8 && !dashed ? "fine" : "side") + (dashed ? " dashed" : "");
 const head = ({ points: l, open }) => (open ? polyline("side", l) : line(l) ? `<polygon class="tip" points="${points(l)}"/>` : "");
 // A line stops inside a filled head at its end, so that the point stays sharp.
 const trim = (l, heads) => {
@@ -43,11 +43,11 @@ const trim = (l, heads) => {
   };
   return end(end(l).reverse()).reverse();
 };
-const stroke = one => (line(one?.line) ? polyline(look(one), trim([...one.line], list(one.heads))) + list(one.heads).map(head).join("") : "");
+export const stroke = one => (line(one?.line) ? polyline(look(one), trim([...one.line], list(one.heads))) + list(one.heads).map(head).join("") : "");
 // A magnet, plate, block, card, charge, wire or dot, filled as printed, and the
 // lines inside it: where a magnet's halves meet, or the cross of a wire.
 const body = one => {
-  const paint = one.solid ? `class="tip"` : `class="${look(one)}"${one.colour ? ` style="fill:${tint(one.colour)}"` : ""}`;
+  const paint = one.solid ? `class="tip"` : `class="${look(one)}"${one.colour ? ` style="fill:${tint(one.colour)}"` : one.cover ? ` style="fill:var(--paper-background)"` : ""}`;
   return (one.painted?.length ? list(one.painted).filter(p => line(p?.points)).map(p => `<polygon style="fill:${tint(p.colour)}" points="${points(p.points)}"/>`).join("") : "") + (round(one) ? `<circle ${paint} cx="${one.at[0]}" cy="${one.at[1]}" r="${one.radius}"/>` : line(one.points) ? `<${one.open ? "polyline" : "polygon"} ${paint} points="${points(one.points)}"/>` : "") +
     list(one.ink).map(l => polyline(look(one), l)).join("") + (one.spot > 0 && round(one) ? `<circle class="tip" cx="${one.at[0]}" cy="${one.at[1]}" r="${one.spot}"/>` : "");
 };
@@ -57,10 +57,13 @@ const compass = one => (one.ring > 0 ? `<circle class="${look(one)}" cx="${one.a
 export function fieldSvg(object, box) {
   const { layout } = object.value, [x0, y0, x1, y1] = box, all = part => Object.values(layout[part] ?? {});
   // A painted circle covers the lines that run under it.
-  const over = one => round(one) && Boolean(one.colour);
+  const over = one => Boolean(one.cover) || (round(one) && Boolean(one.colour));
+  const lines = under => all("lines").filter(one => Boolean(one.under) === under).map(stroke);
+  const hide = one => (line(one?.line) ? `<polyline class="hide" style="stroke-width:${Number(one.width) || 3}" points="${points(one.line)}"/>` : "");
+  const clear = b => (Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) ? `<rect class="clear" x="${b[0]}" y="${b[1] + 1}" width="${b[2] - b[0]}" height="${b[3] - b[1] - 2}"/>` : "");
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-field" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-field")}${[
-      ...all("sources").filter(one => !over(one)).map(body), ...all("leads").map(stroke), ...all("lines").map(stroke), ...all("sources").filter(over).map(body),
+      ...all("sources").filter(one => !over(one)).map(body), ...all("leads").map(stroke), ...lines(true), ...all("breaks").map(hide), ...lines(false), ...all("clear").map(clear), ...all("sources").filter(over).map(body),
       ...all("compasses").map(compass), ...all("guides").map(stroke)].join("")}</svg>`;
 }
 
