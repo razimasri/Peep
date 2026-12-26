@@ -361,6 +361,24 @@ function lineScripts(line, glyphs) {
         before = before.trimEnd();
       }
     }
+    // A function of one letter raised on an upright e is its exponent: the
+    // upright name, then its italic letter at the same size and level
+    // (e^{cos x}).
+    const argument = line.spans[index + 1], letter = (spans[index + 1] ?? "").trim();
+    if (base && span.bbox && argument?.bbox && mathFunctions.includes(script) && !italic(span) && !italic(base) && /(?<!\p{L})e$/u.test(before) &&
+        /^[A-Za-z\u03b1-\u03c9]$/u.test(letter) && italic(argument) && !/^\s/.test(spans[index]) &&
+        span.size >= base.size * 0.5 && span.size < base.size * 0.85 && Math.abs(argument.size - span.size) < 0.1 * base.size &&
+        Math.abs(argument.origin[1] - span.origin[1]) < 0.1 * base.size && base.origin[1] - span.origin[1] >= 0.12 * base.size &&
+        base.origin[1] - span.origin[1] <= 0.6 * base.size && Math.abs(span.bbox[0] - edge) <= 0.15 * base.size) {
+      const end = before.replace(/\s/gu, "").length;
+      found.push({
+        start: end - 1, end: end + script.length + letter.length,
+        latex: "\\mathrm{e}^{" + functionLatex(script) + letter + "}",
+        box: union([base.bbox, span.bbox, argument.bbox].filter(Boolean)),
+        font_family: base.font, font_size: base.size, bounds_evidence: "glyph_boxes",
+      });
+      continue;
+    }
     // A raised number on a bold capital is a matrix power (A², B⁴).
     const power = base && /^\d{1,2}$/.test(script) && /bold/i.test(base.font ?? "") && /(?<!\p{L})[A-Z]$/u.test(before);
     // A raised Greek letter is an exponent whatever its font (the α of 2e^α).

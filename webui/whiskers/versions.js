@@ -1460,6 +1460,9 @@ export const components = Object.freeze({
   // The argument of a logarithm with its base, one or two italic letters
   // after it or in its bracket, is a term (inline-math.js expressionSpans:
   // \log _{p} Y=6, \log _{p} (XY)).
+  // A function of one letter raised on an upright e is its exponent
+  // (inline-math.js lineScripts: "y = ecos x sin³x" is
+  // y=\mathrm{e}^{\cos x}\sin ^{3}x).
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

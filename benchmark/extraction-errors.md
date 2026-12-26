@@ -12129,3 +12129,21 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   $\pu{cm s-1}$" now two formulas (was one); the rest unchanged.
 - **Open:** log_p(1/X) is two formulas with the brackets as text between.
   Held-out, older and dev sets not run.
+
+### A function raised on e left as plain text (written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Asked by the
+  owner, 2026-12-26.
+- **Component:** written_notation (inline-math.js lineScripts).
+- **Example:** 9709 w19 Paper 33, p18: "the graph of $y$ = ecos x sin³x for
+  $0\le x\le \pi$" for y = e^{cos x} sin³ x.
+- **Cause:** a raised script of letters had to be italic and one letter
+  long; "cos" is upright, three letters, and its x is another span.
+- **Now:** an upright function name raised on an upright e that ends no
+  word, set against it, with one italic letter after it at the same size and
+  level, is the exponent: "the graph of $y=\mathrm{e}^{\cos x}\sin ^{3}x$
+  for $0\le x\le \pi$".
+- **Runs:** the 73 readable papers of the 77: this line alone changed.
+  Confirmed lines 627 of 627.
+- **Open:** an exponent of more than a name and one letter (e^{sin 2x}) is
+  not taken. Held-out, older and dev sets not run.
