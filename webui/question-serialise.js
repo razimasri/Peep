@@ -238,6 +238,15 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "wave_diagram", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some lines, shapes or labels in this wave diagram were not read; look at the picture or the original." });
     }
+    // Stem-and-leaf diagrams: the rows as printed, and the key.
+    const stemLeaf = native(block, "stem_leaf");
+    if (stemLeaf) {
+      const { rows, key, empty, unrepresented: missing } = stemLeaf.value;
+      item.stem_and_leaf = { rows: rows.map(({ stem, leaves }) => ({ stem, leaves })), ...(empty ? { empty } : {}), ...(key ? { key } : {}), completeness: stemLeaf.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "stem_and_leaf", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some stems or labels in this stem-and-leaf diagram were not read; look at the picture or the original." });
+    }
     // Pie charts: sectors as drawn, with their names and printed sizes.
     const pie = native(block, "pie");
     if (pie) {

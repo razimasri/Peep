@@ -11,6 +11,7 @@ import { geometryFigure } from "./geometry-figure.js";
 import { fieldDiagram } from "./fields.js";
 import { waveDiagram } from "./waves.js";
 import { pieChart } from "./pie.js";
+import { stemLeaf } from "./stem-leaf.js";
 import { forceDiagram } from "./forces.js";
 import { pedigree } from "./pedigree.js";
 import { claimPyramids, joinSides } from "./pyramid.js";
@@ -97,7 +98,7 @@ import { answerPage, choiceLines, contentsPage, namedLines, oneTask, scriptHeadi
 // diagrams, electron diagrams, displayed formulae (molecule), logic gates (netlist.logic), electrical circuits (netlist.electric), field diagrams (field), wave diagrams (wave), then force diagrams (forces). The first
 // reader to know the drawing keeps it.
 function readDrawing(block, ...page) {
-  for (const [name, read] of [["pie", pieChart], ["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit], ["field", fieldDiagram], ["wave", waveDiagram], ["forces", forceDiagram]]) {
+  for (const [name, read] of [["pie", pieChart], ["stem_leaf", stemLeaf], ["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit], ["field", fieldDiagram], ["wave", waveDiagram], ["forces", forceDiagram]]) {
     const found = read(block, ...page);
     if (found) { for (const label of found.claims ?? []) label.owner ??= block; block[name] = found; return true; }
   }

@@ -51,6 +51,8 @@ export function nativeTypeTags(block) {
     const { waves = [], fronts = [] } = wave.value ?? {};
     return [`Wave diagram · ${fronts.length ? count(fronts.reduce((sum, row) => sum + (row.count ?? 0), 0), "wavefront") : count(waves.length, "wave")}${partial(wave)}`];
   }
+  const stemLeaf = find("stem_leaf");
+  if (stemLeaf) return [`Stem-and-leaf diagram · ${count((stemLeaf.value?.rows ?? []).length, "row")}${partial(stemLeaf)}`];
   const pie = find("pie");
   if (pie) return [`Pie chart · ${pie.value?.empty ? "to complete" : count((pie.value?.sectors ?? []).length, "sector")}${partial(pie)}`];
   const geometry = find("geometry");
@@ -77,7 +79,7 @@ export function nativeAssigned(block) {
   const native = block?.native ?? [];
   const charts = native.filter(item => item.format === "chart");
   if (charts.length) return [...new Set(charts.map(formatKey))].join("+");
-  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "tree", "molecule", "reaction", "electron_diagram", "pedigree", "optics", "field", "wave", "pie", "forces", "geometry", "table", "labelled_figure"]) {
+  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "tree", "molecule", "reaction", "electron_diagram", "pedigree", "optics", "field", "wave", "pie", "stem_leaf", "forces", "geometry", "table", "labelled_figure"]) {
     const item = native.find(item => item.format === format);
     if (item) return formatKey(item);
   }
@@ -106,6 +108,7 @@ const FAMILIES = {
   forces: { noun: "force diagram", faults: ["labels", "missing_line"] },
   field: { noun: "field diagram", faults: ["labels", "missing_line", "arrows"] },
   wave: { noun: "wave diagram", faults: ["labels", "missing_line", "arrows"] },
+  stem_leaf: { noun: "stem-and-leaf diagram", faults: ["labels", "missing_line"] },
   pie: { noun: "pie chart", faults: ["labels", "missing_line"] },
   geometry: { noun: "geometry figure", faults: ["labels", "missing_line"] },
   table: { noun: "table", faults: ["cells", "labels"] },

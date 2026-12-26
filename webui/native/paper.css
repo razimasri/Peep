@@ -232,6 +232,14 @@
 .native-pie .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
 .native-pie .tip { fill: var(--paper-ink); stroke: none; }
 
+/* Stem-and-leaf diagrams, as pictures too: stem-leaf.js copies these rules. */
+.native-stem :is(.side, .fine) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+}
+.native-stem .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+
 /* Tables are rebuilt as HTML (question-layout.js nativeTable) and styled by the
    sheet as charts are: ink, font, rule weight and spacing, never the cells,
    their order or their spans. Text follows the sheet's text size relative to

@@ -141,6 +141,12 @@ export const GUIDES = Object.freeze({
     example: { fronts: [{ key: "fronts:1", shape: "straight", count: 5, slope: 90, spacing: 8 }, { key: "fronts:2", shape: "arc", count: 3, bulges: 0, spacing: 8 }], arrows: [{ key: "arrow:1", direction: 0, across: "fronts:1" }], bodies: [{ key: "body:1", kind: "bar", label: "barrier" }, { key: "body:2", kind: "bar" }], gaps: [{ between: ["body:1", "body:2"], width: 9 }], completeness: "complete" },
     remix: "Diffraction and reflection keep the spacing; refraction changes spacing and direction together, closer in the slower medium. Keep each marked distance and its printed size in step with the text, unless a wrong pattern is the point.",
   },
+  stem_leaf: {
+    fields: ["stem_and_leaf"],
+    read: "A stem-and-leaf diagram as printed, right or wrong. Each leaf is one value: its row's stem followed by the leaf, scaled as the key says. A letter stands for an unknown digit. empty means the student fills the rows in.",
+    example: { rows: [{ stem: "2", leaves: ["3", "5", "7"] }, { stem: "3", leaves: ["4", "6"] }], key: "2 | 5 represents 25", completeness: "complete" },
+    remix: "Keep leaves in order, one digit each, and include every stem in the range, even one with no leaves. The key must fit the values and their unit.",
+  },
   pie: {
     fields: ["pie_chart"],
     read: "A pie chart as drawn, right or wrong. sectors go clockwise: from is where one starts, in degrees clockwise from the top, and size is its drawn angle; 360 is the whole. label is the printed name and printed_size the angle or percentage printed in it (a figure not drawn to scale can differ from size). shading is a colour or hatched, and a key elsewhere may name it. empty is a circle for the student to divide, start a line already drawn in it, ticks a scale printed round it.",

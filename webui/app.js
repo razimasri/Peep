@@ -36,6 +36,7 @@ import { opticsObject, opticsPicture } from "./native/optics.js";
 import { fieldObject, fieldPicture } from "./native/fields.js";
 import { waveObject, wavePicture } from "./native/waves.js";
 import { pieObject, piePicture } from "./native/pie.js";
+import { stemLeafObject, stemLeafPicture } from "./native/stem-leaf.js";
 import { forcesObject, forcesPicture } from "./native/forces.js";
 import { geometryObject, geometryPicture } from "./native/geometry.js";
 import { pedigreeObject, pedigreePicture } from "./native/pedigree.js";
@@ -135,12 +136,12 @@ async function renderReview() {
     box.append(list);
     return box;
   };
-  const circuits = queue.charts.filter(entry => /\b(?:circuit|logic|venn|tree|molecule|electrons|pedigree|optics|geometry|forces|field|wave|pie)\b/.test(entry.kind));
-  const charts = queue.charts.filter(entry => entry.kind.split(",").some(kind => !["circuit", "logic", "venn", "tree", "molecule", "electrons", "pedigree", "optics", "geometry", "forces", "field", "wave", "pie"].includes(kind)));
+  const circuits = queue.charts.filter(entry => /\b(?:circuit|logic|venn|tree|molecule|electrons|pedigree|optics|geometry|forces|field|wave|pie|stem_leaf)\b/.test(entry.kind));
+  const charts = queue.charts.filter(entry => entry.kind.split(",").some(kind => !["circuit", "logic", "venn", "tree", "molecule", "electrons", "pedigree", "optics", "geometry", "forces", "field", "wave", "pie", "stem_leaf"].includes(kind)));
   count.textContent = `${queue.charts.length} to judge`;
   lists.replaceChildren(
     section("Charts to judge", "Complete chart readings on the revision each question shows, not yet checked or flagged. Cambridge IGCSE and IB DP first, newest first.", charts, e => e.kind),
-    section("Diagrams to judge", "Complete circuit, logic gate, Venn diagram, probability tree, displayed formula, electron diagram, pedigree, ray diagram, field diagram, wave diagram, pie chart, force diagram and geometry figure readings, in the same order. Compare the symbols, lines, names and values with Paper.", circuits, e => /\boptics\b/.test(e.kind) ? "ray diagram" : /\bfield\b/.test(e.kind) ? "field diagram" : /\bwave\b/.test(e.kind) ? "wave diagram" : /\bpie\b/.test(e.kind) ? "pie chart" : /\bforces\b/.test(e.kind) ? "force diagram" : /\bgeometry\b/.test(e.kind) ? "geometry figure" : /\bpedigree\b/.test(e.kind) ? "pedigree" : /\belectrons\b/.test(e.kind) ? "electron diagram" : /\bmolecule\b/.test(e.kind) ? "displayed formula" : /\btree\b/.test(e.kind) ? "probability tree" : /\bvenn\b/.test(e.kind) ? "Venn diagram" : /\blogic\b/.test(e.kind) ? "logic gates" : "circuit"),
+    section("Diagrams to judge", "Complete circuit, logic gate, Venn diagram, probability tree, displayed formula, electron diagram, pedigree, ray diagram, field diagram, wave diagram, pie chart, stem-and-leaf diagram, force diagram and geometry figure readings, in the same order. Compare the symbols, lines, names and values with Paper.", circuits, e => /\boptics\b/.test(e.kind) ? "ray diagram" : /\bfield\b/.test(e.kind) ? "field diagram" : /\bwave\b/.test(e.kind) ? "wave diagram" : /\bpie\b/.test(e.kind) ? "pie chart" : /\bstem_leaf\b/.test(e.kind) ? "stem-and-leaf diagram" : /\bforces\b/.test(e.kind) ? "force diagram" : /\bgeometry\b/.test(e.kind) ? "geometry figure" : /\bpedigree\b/.test(e.kind) ? "pedigree" : /\belectrons\b/.test(e.kind) ? "electron diagram" : /\bmolecule\b/.test(e.kind) ? "displayed formula" : /\btree\b/.test(e.kind) ? "probability tree" : /\bvenn\b/.test(e.kind) ? "Venn diagram" : /\blogic\b/.test(e.kind) ? "logic gates" : "circuit"),
     section("Flagged", "Open problem reports, newest first.", queue.flagged, e => e.note),
     section("Checked", "Standing checks: Native matched Paper on the checked revision.", queue.checked, e => e.created));
 }
@@ -1114,6 +1115,7 @@ const DRAWINGS = [
   [fieldObject, fieldPicture, () => null], // no Live view yet
   [waveObject, wavePicture, () => null], // no Live view yet
   [pieObject, piePicture, () => null], // no Live view yet
+  [stemLeafObject, stemLeafPicture, () => null], // no Live view yet
   [forcesObject, forcesPicture, () => null], // no Live view yet
   [geometryObject, geometryPicture, () => null], // no Live view yet
   [moleculeObject, moleculePicture, liveMoleculeObject, enlivenMolecule],
@@ -1121,7 +1123,7 @@ const DRAWINGS = [
   [circuitObject, circuitPicture, liveCircuitObject, enlivenCircuit],
 ];
 // The drawing of a complete flow graph, circuit, Venn diagram, tree, displayed formula,
-// electron diagram, pedigree, ray diagram, field diagram, wave diagram, pie chart, force diagram or geometry figure: its object,
+// electron diagram, pedigree, ray diagram, field diagram, wave diagram, pie chart, stem-and-leaf diagram, force diagram or geometry figure: its object,
 // and its picture for the current sheet; or null.
 function nativeDrawing(block) {
   for (const [find, picture, live, enliven] of DRAWINGS) {

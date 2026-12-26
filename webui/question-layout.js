@@ -287,6 +287,11 @@ export function compositeFigure(block, parent, blocks, image, current, unlabelle
     if (!current()) return;
     for (const {text, size, width, height, maths} of fittedLabels) {
       text.style.fontSize = `${size}px`;
+      // Words set apart on one line (the leaves of a stem-and-leaf diagram)
+      // keep their places: the gaps between them fill the printed width.
+      const gaps = !maths && /\S {2,}\S|^(?:\S ){2,}\S$/.test(text.textContent) && !text.textContent.includes("\n") ? text.textContent.trim().split(" ").length - 1 : 0;
+      text.style.wordSpacing = "";
+      if (gaps && width > text.scrollWidth + 1) text.style.wordSpacing = `${(width - text.scrollWidth) / gaps}px`;
       // Measure the rendered notation, including scripts and fractions.
       // Its size comes in whole pixels and a formula has its own side bearings,
       // a large share of one letter or a small fraction: a formula may pass its

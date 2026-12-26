@@ -205,15 +205,15 @@ export function openFlags(bankPath) {
 }
 // Proof coverage, for a proof bank of fully read figures: every figure of each
 // question's shown revision, by kind, as Native draws it (native/chart.js,
-// native/flow-graph.js, native/circuit.js, native/logic.js, native/venn.js, native/tree.js, native/molecule.js, native/electrons.js, native/pedigree.js, native/optics.js, native/fields.js, native/waves.js, native/pie.js, native/forces.js, native/geometry.js, tables rebuilt from their cells; a figure with no
+// native/flow-graph.js, native/circuit.js, native/logic.js, native/venn.js, native/tree.js, native/molecule.js, native/electrons.js, native/pedigree.js, native/optics.js, native/fields.js, native/waves.js, native/pie.js, native/stem-leaf.js, native/forces.js, native/geometry.js, tables rebuilt from their cells; a figure with no
 // native object is "not read"), and its question's proof: flagged (open
 // question_flag), checked on the active revision (question_check), changed
 // since checked (the check stands on a kept earlier revision, named in
 // checked_revision, that the active one differs from), checked on an older
 // revision no longer kept, or unchecked. One entry per question with a figure.
 export async function proofCoverage(bankPath) {
-  const [{ readQuestion }, { chartObject, drawableChart, readSomething }, { flowGraphObject }, { circuitObject }, { logicObject }, { vennObject }, { treeObject }, { moleculeObject }, { electronObject }, { pedigreeObject }, { opticsObject }, { fieldObject }, { waveObject }, { pieObject }, { forcesObject }, { geometryObject }] = await Promise.all([
-    import("../webui/browse-questions.js"), import("../webui/native/chart.js"), import("../webui/native/flow-graph.js"), import("../webui/native/circuit.js"), import("../webui/native/logic.js"), import("../webui/native/venn.js"), import("../webui/native/tree.js"), import("../webui/native/molecule.js"), import("../webui/native/electrons.js"), import("../webui/native/pedigree.js"), import("../webui/native/optics.js"), import("../webui/native/fields.js"), import("../webui/native/waves.js"), import("../webui/native/pie.js"), import("../webui/native/forces.js"), import("../webui/native/geometry.js")]);
+  const [{ readQuestion }, { chartObject, drawableChart, readSomething }, { flowGraphObject }, { circuitObject }, { logicObject }, { vennObject }, { treeObject }, { moleculeObject }, { electronObject }, { pedigreeObject }, { opticsObject }, { fieldObject }, { waveObject }, { pieObject }, { stemLeafObject }, { forcesObject }, { geometryObject }] = await Promise.all([
+    import("../webui/browse-questions.js"), import("../webui/native/chart.js"), import("../webui/native/flow-graph.js"), import("../webui/native/circuit.js"), import("../webui/native/logic.js"), import("../webui/native/venn.js"), import("../webui/native/tree.js"), import("../webui/native/molecule.js"), import("../webui/native/electrons.js"), import("../webui/native/pedigree.js"), import("../webui/native/optics.js"), import("../webui/native/fields.js"), import("../webui/native/waves.js"), import("../webui/native/pie.js"), import("../webui/native/stem-leaf.js"), import("../webui/native/forces.js"), import("../webui/native/geometry.js")]);
   const reading = (block) => {
     const native = block.native ?? [], chart = native.find((item) => item.format === "chart");
     if (chart) {
@@ -232,6 +232,7 @@ export async function proofCoverage(bankPath) {
     if (native.some((item) => item.format === "optics")) return { kind: "ray_diagram", drawn: opticsObject(block) ? "fully_read" : "not_drawn" };
     if (native.some((item) => item.format === "field")) return { kind: "field_diagram", drawn: fieldObject(block) ? "fully_read" : "not_drawn" };
     if (native.some((item) => item.format === "wave")) return { kind: "wave_diagram", drawn: waveObject(block) ? "fully_read" : "not_drawn" };
+    if (native.some((item) => item.format === "stem_leaf")) return { kind: "stem_and_leaf_diagram", drawn: stemLeafObject(block) ? "fully_read" : "not_drawn" };
     if (native.some((item) => item.format === "pie")) return { kind: "pie_chart", drawn: pieObject(block) ? "fully_read" : "not_drawn" };
     if (native.some((item) => item.format === "forces")) return { kind: "force_diagram", drawn: forcesObject(block) ? "fully_read" : "not_drawn" };
     if (native.some((item) => item.format === "geometry")) return { kind: "geometry", drawn: geometryObject(block) ? "fully_read" : "not_drawn" };

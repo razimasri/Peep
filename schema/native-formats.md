@@ -1363,6 +1363,14 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   `lines`, `arcs`, `leaders`, `ticks`, `hatching`. `partial` with reasons
   `unread_mark`, `unclear_shading` or `unlinked_label`. Several pies in one figure
   are not read. Drawn by `webui/native/pie.js`; no Live view yet.
+- **Stem-and-leaf diagrams:** format `stem_leaf`. *As implemented (v1,
+  `webui/whiskers/stem-leaf.js`, component `stem_leaf_reading`, 2026-12-26):* three
+  or more level rules crossed by one upright line. `rows` (`row:n`, top to bottom),
+  each with its printed `stem` and `leaves`; `empty: true` when no row has a leaf.
+  The key printed beside it is the diagram's own (D13): `key`, its words. Links:
+  roles `stem` and `leaves` to a row, `key`. `layout`: page, box, `rules`, `across`,
+  `upright`, `width`. `partial` with reasons `unread_stem` or `unlinked_label`.
+  Two diagrams back to back are not read. Drawn by `webui/native/stem-leaf.js`.
 - **Geometry:** format `geometry`; the points, lines, angles and marks of a figure
   in a mathematics paper, as printed. When "NOT TO SCALE" is printed, measured
   geometry is not meaning. When it is not printed and the question says "measure",
