@@ -146,9 +146,10 @@ export function parseFirstPage(text) {
     // included. Its own heading is in capitals ("INSERT", "READING BOOKLET
     // INSERT", "INSTRUCTIONS (Resource Booklet)"); a question paper lists
     // "Insert (enclosed)" among its materials in lower case. The printed code
-    // is the paper's own (0538/01), with no insert marker.
+    // is the paper's own (0538/01), with no insert marker. pdf.js may join the
+    // printed duration before it ("1 hour 30 minutes INSERT").
     else if (
-      /^[ \t]*(?:(?:READING BOOKLET )?INSERT\b|RESOURCE BOOKLET\b|INSTRUCTIONS \(Resource Booklet\))/m.test(
+      /^[ \t]*(?:(?:\d+ hours?[ \t]+)?(?:\d+ minutes[ \t]+)?(?:READING BOOKLET )?INSERT\b|RESOURCE BOOKLET\b|INSTRUCTIONS \(Resource Booklet\))/m.test(
         text,
       )
     )
