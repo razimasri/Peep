@@ -1,6 +1,7 @@
 // What the exam in the timeline is made of: source syllabus, Core or Extended,
 // the spread of correct answers, repeated questions, and what is unknown.
 // Facts come from the open library only; nothing is saved.
+import { LEVELS, demandsOf } from "./question-demands.js";
 import { TAUGHT } from "./teaching-plan.js";
 import { element, syllabusLabel } from "./ui.js";
 
@@ -41,12 +42,15 @@ export function examBalance(items, details, difficulty) {
     const rated = detail && difficulty
       ? difficulty.rateDifficulty(difficulty.difficultyEvidence(detail, tiers.length === 1 ? entries.find(entry => TIERS[entry.tier])?.tier : null))
       : null;
+    // By marks: a multiple-choice question counts whole.
+    const asks = detail ? demandsOf(detail, tiers.length === 1 ? entries.find(entry => TIERS[entry.tier])?.tier : null, item.paths).map(each => ({ ...each, marks: each.marks ?? item.marks ?? 1 })) : [];
+    const written = asks.some(({ path }) => path), levels = LEVELS.map(level => [level, asks.reduce((sum, each) => sum + (each.level === level ? each.marks : 0), 0)]).filter(([, marks]) => marks);
     return {
       number: index + 1, source: item.source,
       syllabus: entries.length ? [...new Set(entries.map(entry => syllabusLabel(entry.paper[0], entry.paper[1], entry.title)))].join(" / ") : UNKNOWN,
       tier, answer: answerLetter(item, detail) ?? UNKNOWN,
-      difficulty: rated ? rated.rating[0].toUpperCase() + rated.rating.slice(1) : UNKNOWN,
-      reasons: rated?.reasons ?? [],
+      difficulty: written ? levels.map(([level, marks]) => `${level[0].toUpperCase() + level.slice(1)} ${marks}`).join(" · ") || UNKNOWN : rated ? rated.rating[0].toUpperCase() + rated.rating.slice(1) : UNKNOWN,
+      reasons: written ? [] : rated?.reasons ?? [], asks,
       key: item.key, text: item.paths.length ? "" : wording(question?.text),
     };
   });
@@ -103,9 +107,11 @@ export function createBalance(host, { read }) {
       `In order: ${rows.map(row => row.answer === UNKNOWN ? "?" : row.answer).join(" ")}. From linked mark schemes; check each against its original.`);
     line(list, "Repeated questions", [], repeats.map(([a, b]) =>
       `Q${a.number} and Q${b.number}${a.key === b.key ? " (same question)" : " (same wording)"}`).join(" · ") || "None found.");
-    if (difficulty) line(list, "Difficulty", tally(rows.map(row => row.difficulty), ["Easy", "Medium", "Hard", UNKNOWN]),
-      `Not read: ${difficulty.NOT_ASSESSED.join(", ")}.`);
-    else line(list, "Difficulty", [], "Not rated yet.");
+    // Marks by command term and by level, which question-demands.js reads for written parts too.
+    const asked = rows.flatMap(row => row.asks), sum = (of, order) => tally(asked.flatMap(each => Array(each.marks).fill(of(each))), order).filter(([, count]) => count);
+    const word = text => text ? text[0].toUpperCase() + text.slice(1) : UNKNOWN;
+    line(list, "Command terms", sum(({ command }) => command ? word(command) : null, []).filter(([key]) => key !== null).sort((a, b) => b[1] - a[1]), "In marks. Multiple choice has none.");
+    line(list, "Difficulty", sum(({ level }) => word(level), [...LEVELS.map(word), UNKNOWN]), "In marks. An estimate from the wording and marks" + (difficulty ? `; not read: ${difficulty.NOT_ASSESSED.join(", ")}.` : "."));
     // Known for a paper of a scheme of work, which says what has been taught.
     const plans = items.map(item => item.question?.plan?.on(item.paths)).filter(Boolean);
     if (plans.length) line(list, "Topics", tally(plans.map(plan => TAUGHT[plan.taught]), Object.values(TAUGHT)).filter(([, count]) => count), "From proposed syllabus tags.");

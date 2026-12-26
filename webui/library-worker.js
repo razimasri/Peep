@@ -320,9 +320,14 @@ const operations = {
     return { editions, points: nodes.filter(({ id }) => isContent(id)).map(({ id, edition, key, parent, kind, title }) => [id, edition, key, parent, title, HEADINGS.includes(kind)]),
       tags: tagged.filter(([, node]) => isContent(node)), outside: outsideMarks(db, { syllabuses }) };
   },
-  // The marks printed on each part of the given revisions: [[revision, path, marks or null]].
-  partMarks: ({ revisions }) => rows(current.db, `SELECT revision_id, part_path, maximum_marks FROM question_part
-    WHERE revision_id IN (SELECT value FROM json_each(?)) AND part_path<>''`, [JSON.stringify(revisions)]),
+  // What question-demands.js detailsOf reads of the given revisions: { parts:
+  // [[id, revision, path, marks or null]], blocks: [[part, choice, its label, kind, text]] }.
+  suggestionFacts({ revisions }) {
+    const chosen = JSON.stringify(revisions), db = current.db, own = "SELECT id FROM question_part WHERE revision_id IN (SELECT value FROM json_each(?))";
+    return { parts: rows(db, `SELECT id, revision_id, part_path, maximum_marks FROM question_part WHERE revision_id IN (SELECT value FROM json_each(?)) ORDER BY revision_id, part_path`, [chosen]),
+      blocks: [...rows(db, `SELECT part_id, NULL, NULL, kind, plain_text FROM content_block WHERE part_id IN (${own}) AND choice_id IS NULL AND kind<>'response_space' ORDER BY part_id, position`, [chosen]),
+        ...rows(db, `SELECT c.part_id, c.id, c.label, b.kind, b.plain_text FROM question_choice c JOIN content_block b ON b.choice_id=c.id WHERE c.part_id IN (${own}) ORDER BY c.part_id, c.position, b.position`, [chosen])] };
+  },
   // The content of one saved edition: its points (syllabus-points.js) in tree
   // order, each with its address, what a tag on it is about and whether the
   // syllabus still has it; the changes recorded for it (editionChanges); its

@@ -211,22 +211,26 @@ export function paginate(paper, { size: [width, height], margin, forced = () => 
   const spaces = pages.map(({ start, end }) => [...new Set(blocks.slice(start, end + 1).map(block => block.space).filter(Boolean))]);
   for (let page = pages.length - 1; page > 0; page--) openers[page] = blocks[pages[page].start].start();
 
-  // Spare room goes to the answer spaces of the page, a line each in turn.
+  // Spare room goes to the answer spaces of the page, a line at a time to the one
+  // with the least room for its marks, and none to one with plenty.
   pages.forEach((page, index) => {
     if (index === pages.length - 1) return;
     const own = spaces[index].filter(space => !(spaces[index + 1] ?? []).includes(space) && !(spaces[index - 1] ?? []).includes(space))
       .map(space => ({ space, line: space.querySelector(space.matches(".answer-set") ? ":scope > .answer-line" : ".answer-line") })).filter(({ line }) => line)
-      .map(each => ({ ...each, height: each.line.getBoundingClientRect().height, more: Math.ceil(each.space.querySelectorAll(".answer-line").length * .5) }));
+      .map(each => ({ ...each, height: each.line.getBoundingClientRect().height, more: Math.ceil(each.space.querySelectorAll(".answer-line").length * .5) }))
+      .map(each => ({ ...each, lines: each.space.querySelectorAll(".answer-line").length, need: !each.space.dataset.marks ? null : "working" in each.space.dataset ? Number(each.space.dataset.marks) + 2 : 1.5 * each.space.dataset.marks + 1 }));
     for (let grown = true; grown;) {
       grown = false;
-      for (const each of own) {
-        if (!each.more || page.left < each.height + 2) continue;
+      for (const each of own.sort((a, b) => (a.need ? a.lines / a.need : 1) - (b.need ? b.lines / b.need : 1))) {
+        if (!each.more || each.need && each.lines >= 1.25 * each.need || page.left < each.height + 2) continue;
         const line = each.line.cloneNode(false);
         // Under its own label in a set answer, otherwise at the top.
         if (each.space.matches(".answer-set")) each.line.before(line); else each.space.prepend(line);
         each.more--;
+        each.lines++;
         page.left -= each.height;
         grown = true;
+        break;
       }
     }
     if (page.left > inner * .35 && !blocks[pages[index + 1].start].forced) result.gaps.push({ page: index + 1, share: page.left / inner, item: blocks[pages[index + 1].start].item });

@@ -276,7 +276,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       syllabusLinks: (edition, other) => view("syllabusLinks", { edition, other }),
       prepareLinkReview: (file, verdicts) => library.ask("reviewSyllabusLinks", { file, verdicts }),
       topicTags: (syllabuses) => view("topicTags", { syllabuses }),
-      partMarks: (revisions) => view("partMarks", { revisions }),
+      suggestionFacts: (revisions) => view("suggestionFacts", { revisions }),
       syllabusList: () => view("syllabusList", {}),
       savedReadings: (digests) => view("savedReadings", { digests }),
       contentFacts: (revisions) => view("contentFacts", { revisions }),

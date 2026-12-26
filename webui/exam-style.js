@@ -16,6 +16,10 @@ export const styleOf = (settings, item) => settings.style !== "own" ? settings.s
 
 // Drawn, circled or completed on the question itself: no writing lines.
 const answeredInPlace = /(?:^|[.,;:]\s+)(?:on\s+(?:the|fig)|complete|draw|sketch|plot|label|shade|circle|tick|underline|join|mark|measure|use\s+the\s+grid)\b/i;
+// Worked out in steps, or answered after "energy =": the student needs room to
+// show the working, whatever the original left.
+const workedOut = /(?:^|[.,;:]\s+)(?:calculate|determine|work\s+out|show\s+that|estimate)\b/i, answerAfter = /^[^.?!]{1,70}=/;
+const workingLines = (marks) => marks + 2;
 const longest = 20, longestPrinted = 60;
 // Height of a line in each style, in mm (exam-preview.css).
 const pitch = { cambridge: 8.5, ib: 7.6 };
@@ -72,7 +76,10 @@ function stylePart(part, style, factor, printed) {
   const inPlace = !/\bworking space\b/i.test(words) && answeredInPlace.test(words) || (!rows.length && !words && own(part, ".question-table, .question-answer-row, .question-fill-paragraph").length > 0);
   // Open working is kept open in Cambridge style and ruled in an IB box.
   const open = printed && Math.round(printed.blank / pitch[style]);
-  const wanted = printed ? Math.min(longestPrinted, Math.round((printed.lines + open) * factor)) : factor === 0 || (inPlace && factor <= 1) ? 0 : Math.max(1, Math.min(longest, Math.round((style === "ib" ? 2 * marks : rows.length ? 1.5 * marks + 1 : 1.5 * marks + .5) * factor)));
+  const given = printed ? Math.min(longestPrinted, Math.round((printed.lines + open) * factor)) : factor === 0 || (inPlace && factor <= 1) ? 0 : Math.max(1, Math.min(longest, Math.round((style === "ib" ? 2 * marks : rows.length ? 1.5 * marks + 1 : 1.5 * marks + .5) * factor)));
+  // "gain in energy = … J" set as a sentence: its working goes above it.
+  const ending = !after && !rows.length && part.lastElementChild?.matches(".question-fill-paragraph") && answerAfter.test(part.lastElementChild.textContent.trim()) ? part.lastElementChild : null;
+  const working = marks > 0 && workedOut.test(words) && (rows.length > 0 || ending) ? Math.round(workingLines(marks) * factor) : 0;
   // "Reason 1 …" with lines of its own below: a set answer keeps its order.
   const set = rows.length > 0 && all.indexOf(rows[0]) < all.findLastIndex(row => !rows.includes(row));
   const setRows = () => {
@@ -85,6 +92,7 @@ function stylePart(part, style, factor, printed) {
     }
     return nodes;
   };
+  const wanted = Math.max(given, working);
   const last = after ? after.previousElementSibling : part.lastElementChild;
   const place = (node) => { part.insertBefore(node, after); return node; };
   if (style === "ib") {
@@ -113,8 +121,10 @@ function stylePart(part, style, factor, printed) {
     place(space);
     return;
   }
+  space.dataset.marks = marks;
+  if (working) space.dataset.working = "";
   const ruled = lines(wanted);
-  const blank = printed ? Math.round(wanted * open / Math.max(1, printed.lines + open)) : rows.length ? wanted : 0;
+  const blank = working && wanted > given ? wanted - (printed ? Math.min(given, Math.round(printed.lines * factor)) : 0) : printed ? Math.round(wanted * open / Math.max(1, printed.lines + open)) : rows.length ? wanted : 0;
   for (const line of ruled.slice(0, blank)) line.classList.add("answer-blank");
   space.append(...ruled);
   const end = rows.pop() ?? (wanted > blank ? space.lastElementChild : null);
@@ -122,6 +132,13 @@ function stylePart(part, style, factor, printed) {
   const final = element("div", "", "answer-end");
   if (end) final.append(end);
   final.append(marksNode);
+  if (ending && wanted) {
+    space.replaceChildren(...ruled.map(line => { line.classList.add("answer-blank"); return line; }));
+    ending.before(space);
+    ending.classList.add("marked-text");
+    ending.append(marksNode);
+    return;
+  }
   if (!end && last?.matches("p")) { last.classList.add("marked-text"); last.append(marksNode); return; }
   space.append(final);
   place(space);

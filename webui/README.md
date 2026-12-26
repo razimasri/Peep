@@ -24,8 +24,8 @@ with the arrow buttons or with Alt+Left/Right; remove with × or Delete.
 **Balance**, above the timeline (`exam-balance.js`), shows what the exam is made of: source
 syllabus, Core or Extended, how often each letter is the correct answer and the key in order,
 questions used twice or with the same wording, and each question's unknowns. Answers come from
-linked mark schemes and are not checked. Difficulty appears when `question-difficulty.js` is
-present; topic waits for syllabus tags. Nothing is saved.
+linked mark schemes and are not checked. Command terms and difficulty are read by rule from the wording
+and marks of each part (`question-demands.js`, `question-difficulty.js`), so they are estimates; topic waits for syllabus tags. Nothing is saved.
 
 **Preview exam** shows the paper or linked mark-scheme entries in timeline order.
 The paper is laid out on real pages (`exam-pages.js`): breaks are chosen from measured
@@ -40,7 +40,9 @@ of them in the question and its mark scheme, take the exam's question number ("F
 a mention of a figure the question does not hold keeps its number, and the toolbar says so. **Answer space** is sized *As the original*: `exam-space.js` measures the lines
 and open working from the stored positions of the source's answer rows and text. Where the
 source shows none (a separate booklet) or the room is unclear, and with *From the marks*, it is
-estimated from the marks and wording. **Amount** scales either. **Reading** can
+estimated from the marks and wording. A calculation gets at least a line for each mark and two more,
+above its answer, and spare room on a page goes first to the answers with least for their marks.
+**Amount** scales either. **Reading** can
 set the paper with wider spacing for dyslexic readers, and text goes up to 24 pt for large
 print. **Paper heading** adds a school, lines for name, class, date and mark, the time allowed
 and instructions; the school is remembered in this browser. These, margins, paper
@@ -99,6 +101,11 @@ as near the marks set as they can come, spread over the topics, from the
 newest papers for exams and the oldest for other material. A question counts as used if another
 paper of the scheme has it or the same wording. Repeats and topics not taught yet are pointed out,
 never refused.
+
+What it chooses (`question-choice.js`) is weighed by marks: spread over topics and syllabus points, a mix
+of command terms, about a quarter easy, half medium and a quarter hard, and above all no skill asked for
+twice: the same command term on the same point, in two questions. Skills that do repeat are named on the
+paper, and **Exchange** puts a question of the same marks in place of the later one.
 
 Few Paper 4 questions are wholly on one topic, so a question also counts by its parts (`partsThatFit`):
 the list keeps those with "Only some parts fit", and where whole questions do not reach the marks,

@@ -132,7 +132,7 @@ const same = (a, b) => (a ?? "").replace(/\s+/g, " ").trim().toLocaleLowerCase()
 // points: [[id, edition, key, parent, title, whether a heading]],
 // tags: [[question, point, relation, part path]] }. cover: { index, topics }, what a test
 // or chosen points at that step cover, if it is their standing that is asked.
-// Returns question id → [{ part, places, title, syllabus, needed }], one per tag:
+// Returns question id → [{ part, point, relation, places, title, syllabus, needed }], one per tag:
 // places, the steps that teach it or a point above it, nearest first, as
 // { step (its position), topic, cover (whether it is the cover, not a unit) }
 // (none: not in the plan); title, of the heading it stands under.
@@ -180,7 +180,7 @@ export function placeTopics(plan, { editions, points, tags }, cover = null) {
     const { plan: known, places, title } = standing(id);
     if (!known) continue;
     if (!questions.has(question)) questions.set(question, []);
-    questions.get(question).push({ part, places, title, syllabus: syllabusOf(point.get(id).edition), needed: relation === "primary" || relation === "combination" });
+    questions.get(question).push({ part, relation, point: `${point.get(id).edition.code} ${point.get(id).key}`, places, title, syllabus: syllabusOf(point.get(id).edition), needed: relation === "primary" || relation === "combination" });
   }
   return questions;
 }
@@ -306,58 +306,4 @@ export function usage(plan, questions, except) {
     const wording = wordingOf(question);
     return [...new Set([...(uses.get(question.key) ?? []), ...(wording ? uses.get("text:" + wording) ?? [] : [])])];
   };
-}
-
-// Which totals up to `most` some of these marks add up to.
-function totals(marks, most) {
-  const reach = new Uint8Array(most + 1);
-  reach[0] = 1;
-  for (const each of marks) for (let sum = most; sum >= each; sum--) if (reach[sum - each]) reach[sum] = 1;
-  return reach;
-}
-
-// Questions for a paper from a list: up to `count`, or whole questions that come
-// as near as they can to `marks`. Spread evenly over the topics, from as many
-// source papers as possible, none used elsewhere or alike. Parts of a question
-// (a candidate with paths) come only where whole questions do not reach, and
-// questions with parts outside the syllabus after those. Exams take the newest
-// papers first, class and revision material the oldest, which leaves recent
-// papers for the exams.
-export function suggest(candidates, { count = Infinity, marks = null, kind, chosen = [] }) {
-  const topics = new Map(), sources = new Map(), taken = new Set();
-  const year = question => Math.max(0, ...question.entries.map(({ paper }) => Number(paper[2]) || 0));
-  const alike = question => wordingOf(question) ?? question.key;
-  const rank = question => question.plan.outside?.length ? 2 : question.paths?.length ? 1 : 0;
-  const take = question => {
-    for (const topic of question.plan?.topics ?? []) topics.set(topic, (topics.get(topic) ?? 0) + 1);
-    sources.set(question.paper, (sources.get(question.paper) ?? 0) + 1);
-    taken.add(question.key).add(alike(question));
-  };
-  chosen.forEach(take);
-  const newest = kind === "series" ? -1 : 1, picked = [], seen = new Set();
-  // Of questions alike, the one from the paper wanted first.
-  let left = candidates.filter(question => !taken.has(question.key) && !taken.has(alike(question)) && (marks == null || Number.isInteger(question.marks) && question.marks > 0))
-    .sort((a, b) => newest * (year(a) - year(b))).filter(question => !seen.has(alike(question)) && seen.add(alike(question)));
-  let wanted = null;
-  if (marks != null && left.length) {
-    const most = Math.max(marks * 2, Math.min(...left.map(question => question.marks))), reach = totals(left.map(question => question.marks), most);
-    for (let sum = 1; sum <= most; sum++) if (reach[sum] && (wanted == null || Math.abs(sum - marks) < Math.abs(wanted - marks))) wanted = sum;
-    for (const most of [0, 1]) {
-      const within = left.filter(question => rank(question) <= most);
-      if (totals(within.map(question => question.marks), wanted)[wanted]) { left = within; break; }
-    }
-  }
-  while (left.length && picked.length < count && wanted !== 0) {
-    const score = new Map(left.map(question => [question, [rank(question), Math.min(...question.plan.topics.map(topic => topics.get(topic) ?? 0)), sources.get(question.paper) ?? 0, newest * year(question)]]));
-    left.sort((a, b) => { const x = score.get(a), y = score.get(b), at = x.findIndex((value, index) => value !== y[index]); return at < 0 ? 0 : x[at] - y[at]; });
-    // The best question that still lets the rest reach the marks wanted.
-    const best = marks == null ? left[0] : left.find(question => question.marks <= wanted &&
-      totals(left.filter(other => other !== question).map(other => other.marks), wanted)[wanted - question.marks]);
-    if (!best) break;
-    take(best);
-    picked.push(best);
-    left = left.filter(question => question !== best);
-    if (marks != null) wanted -= best.marks;
-  }
-  return picked;
 }

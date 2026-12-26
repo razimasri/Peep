@@ -226,6 +226,13 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex,
       render();
     },
     items: () => items,
+    // Put one question in the place of another: { key, paths, marks } as append takes.
+    replace(index, { key, paths = [], marks }) {
+      const revision = questions.get(key)?.revision;
+      if (revision == null || !items[index]) return;
+      items[index] = resolve({ key, revision, reading: reading(key), paths, ...(paths.length ? { marks } : {}) });
+      update(index);
+    },
     // chosen: [{ key, paths, marks }], paths and marks for parts of a question only.
     append(chosen) {
       for (const { key, paths = [], marks } of chosen) {
