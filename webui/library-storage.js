@@ -58,6 +58,7 @@ export async function publishInitialJsAppend(bank, source, options = {}, signal,
     // Don't open a baseline while a queued PDF is still extracting.
     stage("waitPDF");
     await ready;
+    if (slot.timedOut) throw slot.timedOut;
     if (slot.prepMs != null) detail({ ahead: slot.prepMs });
     stage("original");
     publicationStage = "Preparing import";
@@ -611,6 +612,7 @@ export async function publishSchemeIntake(bank, file, intakePath, slot, follower
   stage("waitPDF");
   await slot?.ready;
   if (slot?.prepMs != null) detail({ ahead: slot.prepMs });
+  if (slot?.timedOut) throw slot.timedOut;
   let saved, group = [];
   const gather = followers && (async () => (group = await followers()));
   try { saved = await publishSchemeSource(bank, file, { sourcePath: intakePath, slot, followers: gather }); }

@@ -1074,6 +1074,9 @@ Hosted intake runs in a private Ubuntu renderer managed by `tools/hosted/import-
 preferences are serialized separately from native browser handles. Only one
 interactive session owns the tree at once. Closing the viewer leaves the importer running.
 
+A file whose reading gives no sign for five minutes is stopped and marked failed, and the
+queue goes on (`TimeLimit` in `extraction-client.js`, for every import and library update).
+
 `tools/hosted/listener.mjs` settles recordings waiting for confirmation. With no browser open
 it hears the opening minutes of each recording whose paper has a printed transcript in the
 library (`listen-worker.mjs`: lowest priority, one at a time, stopped by Pause) and compares

@@ -158,6 +158,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
         timingStage("waitPDF");
         await slot.ready;
         detail({ ahead: slot.prepMs });
+        if (slot.timedOut) throw slot.timedOut;
       }
       timingStage("original");
       if (candidate.kind === 'mark_scheme') {
