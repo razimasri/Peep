@@ -285,7 +285,7 @@ async function reloadLibrary(progress, full) {
   // A slow reload says where its time went.
   const rebuild = Math.round(performance.now() - rebuilding);
   if (times && times.read + rebuild > 1000)
-    console.info(`[Peep timing] library reload | ms: read=${times.read} accept=${times.accept} attach=${times.attach} merge=${times.merge} rebuild=${rebuild} | detail: attempts=${times.attempts}`);
+    console.info(`[Peep timing] library reload | ms: read=${times.read} accept=${times.accept} attach=${times.attach} merge=${times.merge} rebuild=${rebuild} | detail: attempts=${times.attempts} documents=${times.changed}`);
   return !storageError;
 }
 

@@ -148,6 +148,9 @@ async function stageReader(file, read) {
   } catch (error) { next.db.close(); throw error; }
 }
 
+// A reload reads the changed documents alone up to this many; beyond it the
+// stored list, read whole, is quicker.
+const SINCE_LIMIT = 150;
 // The last plan's assessments and the place in the library's saves they are from.
 let assessed;
 // The stored list's sources, kept from opening until the first plan, which then
@@ -156,9 +159,18 @@ let listed;
 
 const operations = {
   // A full open uses the library's stored list when it is current.
-  async open({ file, scope }, report) {
+  // since: the page holds the view this worker last gave it, and wants what was
+  // saved after it. When the list names those documents, and they are few, only
+  // they are read (a scoped read the page merges); otherwise the open is full.
+  async open({ file, scope, since }, report) {
     const started = performance.now();
     return stageReader(file, next => {
+      const changed = since && !scope && current?.mark ? changedDocuments(next.db, current.mark) : null;
+      const caughtUp = Boolean(changed && changed.length <= SINCE_LIMIT);
+      if (caughtUp) scope = { documents: changed };
+      // The place in the list's saves the page's view is from. A scope the page
+      // chose leaves other saves unread, so the place stays where it was.
+      next.mark = scope && !caughtUp ? current?.mark : listingMark(next.db);
       const stored = scope ? null : readListing(next.db, report);
       const contents = stored?.contents ?? readBank(next.db, scope, report);
       console.log(`Peep library opened${stored ? " from its stored list" : ""} in ${((performance.now() - started) / 1000).toFixed(1)} s (${contents.questions.length} questions)`);
@@ -206,7 +218,11 @@ const operations = {
     staged = undefined;
   },
   // Same contents as far as the view is concerned, in a newly saved file.
-  async rebase({ file }) { replace(await openReader(file)); },
+  async rebase({ file }) {
+    const mark = current?.mark;
+    replace(await openReader(file));
+    current.mark = mark;
+  },
   question: ({ revision, document }) => readQuestion(current.db, revision, document),
   // List filters read on first use (question-explorer.js deferred facts).
   contentFacts: ({ revisions }) => readContentFacts(current.db, revisions),

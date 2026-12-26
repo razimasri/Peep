@@ -94,6 +94,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   const follow = file => { current = file; return reader.ask("rebase", { file }); };
   let generation = 0;
   let closed = false;
+  // The worker accepted a view this page has not finished taking.
+  let behind = false;
   // A sync client, or a Hosted server's own importer publishing every few
   // seconds, can change the file between reads. Look again before failing:
   // soon, since a change has just landed and the next is likeliest later.
@@ -152,6 +154,9 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       // scope: { documents } when only those documents changed; their papers'
       // rows are read again and merged into the current view.
       // progress: as for prepareBank, for a reload that reads the library in full.
+      // A reload without a scope asks only for what was saved since this view
+      // was read (the worker's open, since); the worker reads in full when it
+      // cannot tell, and this asks in full after a reload that did not finish.
       async reload(visibleQuestion, published, scope, progress, full = false) {
         if (!dbHandle && !full) return;
         const requested = ++generation;
@@ -167,7 +172,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         let contents = await settled(async () => {
           times.attempts++;
           opened = published ?? (dbHandle ? await dbHandle.getFile() : file);
-          if (!paged) return library.ask("open", { file: opened, scope }, progress);
+          if (!paged) return library.ask("open", { file: opened, scope, since: !scope && !full && !behind }, progress);
           const anchor = paging.anchor();
           return library.ask("openPaged", { file: opened, explorer: true,
             aroundId: previous.rows.some(row => row.id === anchor) ? anchor : previous.rows[0]?.id });
@@ -177,13 +182,16 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         const pin = visible?.();
         if (pin && pin.bank !== this) throw new Error("The visible question revision no longer matches this library.");
         let since = lap("read", clock);
+        behind = !paged;
         await library.ask("accept", { snapshot: contents.window?.snapshot, pin: pin && { key: pin.key, revision: pin.revision } });
         since = lap("accept", since);
         await attach(opened);
         since = lap("attach", since);
+        times.changed = contents.scope ? contents.scope.documents.length : "all";
         if (contents.scope) contents = mergeBank(this, contents);
         if (full) delete this.window;
         Object.assign(this, contents);
+        behind = false;
         lap("merge", since);
         this.reloadTimes = times;
         return true;
