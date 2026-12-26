@@ -1933,7 +1933,9 @@ export const components = Object.freeze({
   // become its own.
   // v2: circles and the arcs of sectors; a distance's far end and head are kept;
   // an arc's angle where the corner stands off its centre; labels printed twice.
-  geometry_reading: { version: 2, dependencies: ["figure_capture"] },
+  // v3: solids (geometry-solids.js): rims, and cylinders, cones, frustums,
+  // hemispheres, spheres, cuboids, prisms and pyramids by their edges.
+  geometry_reading: { version: 3, dependencies: ["figure_capture"] },
   // Population pyramids (chart kind "pyramid"), written and MCQ (pyramid.js):
   // ages, two sides of bars and their mirrored scale, keys, named age ranges.
   // A pyramid the layout cut into a male and a female figure is joined.

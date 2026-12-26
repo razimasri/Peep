@@ -1,5 +1,5 @@
 // Native geometry renderer (schema/native-formats.md §5 "Geometry", §8.3).
-// Host code: draws the sides, circles, arcs, angles, marks and distances of a `complete`
+// Host code: draws the sides, circles, arcs, rims, angles, marks and distances of a `complete`
 // geometry object at their printed places (the layout hint), as an SVG picture
 // in the paper's page points. Nothing is measured or put to scale. Names and
 // sizes are the figure's own label blocks, composited over the picture as in
@@ -21,8 +21,9 @@ export function geometryObject(block) {
   if (layout.page != null && region.page != null && layout.page - 1 !== region.page) return null;
   const lines = list(object.value.lines);
   const round = list(object.value.circles).every(({ key }) => layout.circles?.[key]?.centre?.every(Number.isFinite) && layout.circles[key].radius > 0) &&
-    list(object.value.arcs).every(({ key }) => line([layout.arcs?.[key]?.from, layout.arcs?.[key]?.to]) && layout.arcs[key].radius > 0);
-  return round && (lines.length || layout.circles) && lines.every(({ key }) => line(layout.lines?.[key]?.line)) ? object : null;
+    list(object.value.arcs).every(({ key }) => line([layout.arcs?.[key]?.from, layout.arcs?.[key]?.to]) && layout.arcs[key].radius > 0) &&
+    list(object.value.rims).every(({ key }) => line([layout.rims?.[key]?.centre, layout.rims?.[key]?.radii]));
+  return round && (lines.length || layout.circles || layout.rims) && lines.every(({ key }) => line(layout.lines?.[key]?.line)) ? object : null;
 }
 
 const polyline = (look, l) => (line(l) ? `<polyline class="${look}" points="${points(l)}"/>` : "");
@@ -39,6 +40,13 @@ const sharpen = (l, heads) => {
   return [end(a, b), end(b, a)];
 };
 
+// A solid's rim: the upper and lower half of a flat ellipse, or the left and
+// right half of an upright one, each drawn whole, dashed or not at all.
+const rim = ({ centre: [x, y], radii: [rx, ry], halves }, look) => {
+  const [from, to] = ry > rx ? [[x, y - ry], [x, y + ry]] : [[x - rx, y], [x + rx, y]];
+  return list(halves).map((half, i) => (half ? `<path class="${look(half)}" d="M${from} A${rx},${ry} 0 0 ${(ry > rx) === Boolean(i) ? 1 : 0} ${to}"/>` : "")).join("");
+};
+
 // SVG markup of the drawing (no text), viewBox = the region box.
 export function geometrySvg(object, box) {
   const { lines, layout } = object.value, [x0, y0, x1, y1] = box, all = part => Object.values(layout[part] ?? {});
@@ -47,6 +55,7 @@ export function geometrySvg(object, box) {
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-geometry")}${[
       ...all("shaded").filter(line).map(l => `<polygon class="shade" points="${points(l)}"/>`),
       ...all("circles").map(one => `<ellipse class="${look(one)}" cx="${one.centre[0]}" cy="${one.centre[1]}" rx="${one.radii?.[0] ?? one.radius}" ry="${one.radii?.[1] ?? one.radius}"/>`),
+      ...all("rims").map(one => rim(one, look)),
       ...all("arcs").map(one => `<path class="${look(one)}" d="M${one.from} A${one.radius},${one.radius} 0 ${one.large ? 1 : 0} ${one.clockwise ? 1 : 0} ${one.to}"/>`),
       ...lines.flatMap(({ key }) => [polyline(look(layout.lines[key]), sharpen(layout.lines[key].line, layout.lines[key].heads)), ...list(layout.lines[key].heads).map(tip)]),
       ...all("angles").flatMap(drawn => list(drawn).map(l => polyline("fine", l))),

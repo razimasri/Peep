@@ -40,7 +40,7 @@ export function nativeTypeTags(block) {
   const optics = find("optics");
   if (optics) return [`Ray diagram · ${count((optics.value?.rays ?? []).length, "ray")}${partial(optics)}`];
   const geometry = find("geometry");
-  if (geometry) return [`Geometry figure · ${count((geometry.value?.lines ?? []).length, "line")}${partial(geometry)}`];
+  if (geometry) return [`Geometry figure${(geometry.value?.solids ?? []).map(({ kind }) => ` · ${kind}`).filter((kind, i, all) => all.indexOf(kind) === i).join("")} · ${count((geometry.value?.lines ?? []).length, "line")}${partial(geometry)}`];
   const pedigree = find("pedigree");
   if (pedigree) return [`Pedigree · ${count((pedigree.value?.individuals ?? []).length, "person", "people")}${partial(pedigree)}`];
   const table = find("table");

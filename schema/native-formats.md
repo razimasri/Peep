@@ -1312,15 +1312,21 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   it, `touching` the lines that touch it. `arcs` (`arc:n`), arcs that are sides
   (sectors, semicircles): `between` their two ends, `centre`, `through`, `touching`
   and `major` when more than half a circle; `size` links give an arc's length.
-  Nothing is measured or worked out: no shape is named
+  `rims` (`rim:n`, since version 3, `geometry-solids.js`): the circles of a solid
+  seen from the side, drawn as flat ellipses, with `centre` like a circle's and
+  `upright` when the solid lies on its side. `solids` (`solid:n`): what the edges
+  make, `kind` `cylinder`, `frustum`, `cone`, `hemisphere`, `sphere` (with their
+  `rims`, a cone its `apex`), `cuboid` (cubes too), `prism` or `pyramid` (with their
+  `corners`); a solid made of two is two entries that share a rim. Only what the edges
+  settle is named; nets and flat shapes are not, a pyramid needs a dashed edge.
+  Nothing else is measured or worked out: no flat shape is named
   and no missing angle is given. Links: `name`, `size`, `north`, and for the whole
   figure `note` and `caption`; loose text beside the figure that names or sizes a
   part becomes the figure's own. `layout`: page, box and the drawn strokes of each.
   `partial` with reasons `unread_line`, `unread_shape`, `unread_angle` or
-  `unlinked_label`. Left alone: curves that are part of no circle (the rims of cylinders
-  and cones), circles with words in them (pie charts), circles that cross in a frame
-  (Venn diagrams), axes, ruled grids and tables, pictures. Solids with straight edges
-  are read as their lines. Native only
+  `unlinked_label`. Left alone: curves that are part of no circle or level or upright
+  rim (a hole through a sloping face), circles with words in them (pie charts), circles that cross in a frame
+  (Venn diagrams), axes, ruled grids and tables, pictures. Native only
   (`webui/native/geometry.js`); no Live view or validators yet.
 - **Pedigrees:** format `pedigree`; individuals (sex, affected), matings and
   generations. *As implemented (v1, `webui/whiskers/pedigree.js`, component
