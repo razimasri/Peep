@@ -258,6 +258,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       contentFacts: (revisions) => view("contentFacts", { revisions }),
       syllabusTagWords: () => view("syllabusTagWords", {}),
       paperNames: () => view("paperNames", {}),
+      syllabusTagTree: () => view("syllabusTagTree", {}),
       humanReadings: (revisions) => view("humanReadings", { revisions }),
       correction: (ids) => view("correction", { ids }),
       relatedSources: ({ paper, document, entries }) => view("relatedSources", { paper, document, entries }),

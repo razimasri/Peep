@@ -196,6 +196,13 @@ general document editing is provided.
   name: "Paper 2 · Multiple Choice (Extended)" (`question-hierarchy.js` `paperTitle`; the names
   are read after the list, `syllabus-tags.js` `paperNames`). An IB paper code gives its level:
   "Paper 1 (HL)". The Paper filter lists papers by number.
+- **By syllabus** lists each syllabus with tagged questions, then what its points are about
+  (Content, Assessment objectives, Command words, Skills…), then the points as the syllabus nests
+  them (`question-points.js`, from `syllabus-tags.js` `tagTree`, read after the list). A branch
+  counts the questions tagged with it or anything below it; proposed and approved tags both
+  count. Each point has a tick box: the list holds the questions of any ticked point of one
+  group and of every group ticked (B1 or B4, and AO2). The ticks are the scope, so they are kept
+  with it and cleared from "All questions". "Confident tags only" leaves out proposals below 0.6.
 
 Versions of one paper (`paper-versions.js`, projected from stored identities with the index):
 

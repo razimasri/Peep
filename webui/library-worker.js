@@ -13,7 +13,7 @@ import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
 import { isLater } from "./syllabus-identity.js";
-import { paperNames, placeTags, readTagFile, savedTagFiles, saveTags, tagWords } from "./syllabus-tags.js";
+import { paperNames, placeTags, readTagFile, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
 import { HEADINGS, blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -233,6 +233,7 @@ const operations = {
   syllabusTagWords: () => tagWords(current.db),
   // The names saved syllabuses give their papers (question-hierarchy.js).
   paperNames: () => paperNames(current.db),
+  syllabusTagTree: () => tagTree(current.db),
   // The given shown revisions whose question the Peep / LLM / Human switch
   // offers a Human reading: only revisions extracted from a corrected document
   // can, and humanEntry decides each of those exactly as interpretations does.
