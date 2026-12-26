@@ -657,6 +657,13 @@ a title over the plot become `annotations` (a title has `role:"title"` and no
 over makes the chart `partial` (`unread_labels`). A line that runs left to
 right keeps its points when its shape cannot be said in words, without `shape`.
 
+Since `mcq_chart` 36 one label may name several marks or lines ("Q₁ Q₂" under two
+guides): each gets its own name, and the label's block is linked once for each;
+a line's place in it is `layout.series[key].label`.
+An annotation may have `role:"note"` ("NOT TO SCALE", no `at`) or `role:"area"`
+(a letter between the lines, `at` its own place). Words with a leader are an
+annotation at the leader's tip, with `layout.annotations[key].leader`.
+
 A graph with scales has guides too (`chart_series` 24): level or upright dashed
 lines from an axis to a line, a plotted point, another guide or the plot's far
 edge, such as those that show where a speed–time graph bends. Their `points`

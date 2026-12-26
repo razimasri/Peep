@@ -732,7 +732,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       .some((p) => [a, b, ...ends(line)].every((end) => distance(p, end) >= 3))) &&
       !others.some(({ points }) => points.some((p, i) => i && offSegment(far, points[i - 1], p) <= 1));
   };
-  const lines = [], gridlike = [], leaders = [], candidates = [];
+  const lines = [], gridlike = [], leaders = [], candidates = [], heavy = [];
   // A line one side of a shaded region lies on.
   const bounds = ([a, b]) => shapes.some(({ points, outlined }) => !outlined && points.some((p, i) => {
     const q = points[(i + 1) % points.length];
@@ -807,6 +807,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         byLabel(parts[0][0]) !== byLabel(parts[0][1])) && !namedLine(path, parts[0])) {
       unread.delete(path);
       leaders.push(parts[0]);
+      if (sketch && path.lineWidth >= 0.66 * (chart.weight ?? Infinity) && distance(...parts[0]) >= 0.25 * diagonal) heavy.push({ path, parts, curved: false });
       continue;
     }
     // A long straight line may run on a little past the plot, by up to a tenth of it.
@@ -825,6 +826,13 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       }
     }
     lines.push({ path, parts, curved: path.segments.some(([op]) => op === "C"), dashed, period: dashed ? dashPeriod(path) : 0 });
+  }
+  // A sketch with no other line: its strokes as heavy as the axes are its lines
+  // ("S₁" and "S₂" at their ends), not leaders (chart_series 25).
+  if (!lines.length && !gridlike.length) for (const line of heavy) {
+    lines.push(line);
+    unread.add(line.path);
+    leaders.splice(leaders.indexOf(line.parts[0]), 1);
   }
   // So is a full-width line bounding a region, or on axes named by letters
   // alone one clearly heavier than the grid (the line x = 5).
@@ -1453,6 +1461,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     },
     completeness: unrepresented.length ? "partial" : "complete",
     links,
+    ...(sketch ? { leaders } : {}),
     series_paints: seriesPaints,
     series_regions: regions,
   };

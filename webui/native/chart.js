@@ -101,6 +101,9 @@ export function chartTitles(block, blocks, object = chartObject(block)) {
     place.spans.push(...spans);
   }
   return Object.fromEntries(Object.entries(found).map(([key, { box, lines, spans }]) => {
+    // One label may hold the names of several lines; each has its own place.
+    const own = object?.value?.layout?.series?.[key]?.label;
+    if (finite(own) && own.length === 4) [box, lines] = [own, [[own[0], own[2]]]];
     const sizes = spans.map(span => span.size).filter(size => size > 0), turn = textTurn(spans);
     return [key, { box, lines, size: sizes.length ? Math.max(...sizes) : null, rotated: Math.abs(Math.abs(turn) - 90) < 3 && Math.sign(turn) * 90 }];
   }));

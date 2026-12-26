@@ -1556,7 +1556,10 @@ export const components = Object.freeze({
   // v33: chart_series 22.
   // v34: written_chart 20 and chart_series 23.
   // v35: chart_series 24.
-  mcq_chart: { version: 35, dependencies: ["mcq_layout"] },
+  // v36: chart_series 25; more of a sketch's labels find what they name: names
+  // set as one label ("Q₁ Q₂"), stacked beside line ends or below arrows' tails,
+  // words with leaders, coordinates by dots, area letters, "NOT TO SCALE".
+  mcq_chart: { version: 36, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1838,7 +1841,8 @@ export const components = Object.freeze({
   // v24: level and upright dashed lines from an axis to a point of the graph are
   // guides (`marks`), as on sketches, also along the plot's edges; the caps of
   // two dashed gridlines at a corner are part of them.
-  chart_series: { version: 24, dependencies: ["written_chart"] },
+  // v25: a sketch's only strokes, as heavy as its axes, are lines, not leaders.
+  chart_series: { version: 25, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

@@ -342,6 +342,10 @@ export async function renderLiveChart(object) {
   const marginBottom = crowded ? 20 + Math.min(120, longest * 5) : 30;
   // A pyramid's ages each keep a line of their own.
   const plotHeight = Math.max(pyramid ? 17 * yAxis.categories.length : 160, Math.min(520, plotWidth * (y1 - y0) / (x1 - x0)));
+  // Room for a sketch's names printed right of the plot ("NOT TO SCALE").
+  const marginRight = Math.max(16, ...(sketch && xs.toFraction ? [...(value.annotations ?? []).map(note => [note.label_ref, value.layout?.annotations?.[note.key]?.label]),
+    ...(value.marks ?? []).map(mark => [mark.label, value.layout?.marks?.[mark.key]?.label])] : [])
+    .filter(([text, box]) => text && finite(box) && box.length === 4).map(([text, box]) => (xs.toFraction((box[0] + box[2]) / 2) - 1) * plotWidth + String(text).length * 3.6 + 6));
   const shown = new Set(read.map(s => s.series.key));
   const colours = seriesColours(read);
   // Gridlines printed one way only (a spacing of 0 the other way) stay so.
@@ -351,8 +355,8 @@ export async function renderLiveChart(object) {
   const scale = (s, extra) => ({ type: s.type, domain: s.domain, ticks: s.ticks, tickFormat: s.label, label: null, nice: false, ...extra });
   const draw = () => {
     const next = Plot.plot({
-      width: plotWidth + marginLeft + 16, height: plotHeight + marginBottom + 12,
-      marginLeft, marginBottom, marginTop: 12, marginRight: 16,
+      width: plotWidth + marginLeft + marginRight, height: plotHeight + marginBottom + 12,
+      marginLeft, marginBottom, marginTop: 12, marginRight,
       style: { background: "transparent", color: "currentColor", fontSize: "12px", fontFamily: "inherit", overflow: "visible" },
       x: scale(xs, crowded ? { tickRotate: -35 } : {}), y: scale(ys),
       marks: [...shapeMarks(Plot, value, layout, xs, ys), ...marks(Plot, read, shown, colours, xs, ys, gridded), ...sketchMarks(Plot, value, layout, xs, ys)],
