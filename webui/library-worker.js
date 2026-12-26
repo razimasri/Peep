@@ -187,15 +187,25 @@ const operations = {
   },
   // Each token belongs to exactly one opened File/RemoteFile, including
   // across worker restarts. Rebase and ordinary open never inherit it.
-  openPaged({ file, limit, aroundId, explorer, ...unsupported }) {
+  openPaged({ file, limit, aroundId, explorer, move, ...unsupported }) {
     if (Object.keys(unsupported).length) throw new Error("Only unfiltered paper order is supported.");
     return stageReader(file, next => {
       next.snapshot = "paper-v1:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
-      const page = readQuestionPage(next.db, next.snapshot, { limit, aroundId });
+      const position = { limit, aroundId };
+      if (move?.direction === "last") position.last = true;
+      if (move?.direction === "prev" || move?.direction === "next") {
+        position[move.direction === "prev" ? "before" : "after"] = { snapshot: next.snapshot, id: move.edge };
+      }
+      let page = readQuestionPage(next.db, next.snapshot, position);
       if (!explorer) return { ...page, capabilities: { sort: "paper", forward: true, backward: true, maxLimit: 100 } };
       next.explorer = true;
       const total = rows(next.db, "SELECT count(*) FROM question")[0][0];
+      // The old boundary or everything beyond it may have disappeared.
+      if (move && total && !page.rows.length)
+        page = readQuestionPage(next.db, next.snapshot, { limit, last: move.direction === "next" });
       const start = page.prev ? rows(next.db, "SELECT count(*) FROM question WHERE id < ?", [page.rows[0].id])[0][0] : 0;
+      if (!start) page.prev = null;
+      if (start + page.rows.length === total) page.next = null;
       return { window: { ...enrichQuestionPage(next.db, page), total, start } };
     });
   },

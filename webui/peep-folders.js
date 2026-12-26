@@ -90,8 +90,12 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   // update planning or save preparation in the main library worker.
   const reader = new LibraryClient();
   // The database file the view last accepted, so callers can skip a redundant reload.
-  let current;
-  const follow = file => { current = file; return reader.ask("rebase", { file }); };
+  let current, materials;
+  const follow = file => {
+    current = file;
+    materials = undefined;
+    return reader.ask("rebase", { file });
+  };
   let generation = 0;
   let closed = false;
   // The worker accepted a view this page has not finished taking.
@@ -112,6 +116,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   // may be saved again meanwhile: question reads then start from the newer file,
   // as view does, while the list stays that of the file it was read from.
   async function attach(file) {
+    materials = undefined;
     let next = file;
     await settled(async () => {
       const latest = next ?? await dbHandle.getFile();
@@ -157,7 +162,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       // A reload without a scope asks only for what was saved since this view
       // was read (the worker's open, since); the worker reads in full when it
       // cannot tell, and this asks in full after a reload that did not finish.
-      async reload(visibleQuestion, published, scope, progress, full = false) {
+      async reload(visibleQuestion, published, scope, progress, full = false, move) {
         if (!dbHandle && !full) return;
         const requested = ++generation;
         if (dbHandle) await checkSidecars(dbDirectory, filename);
@@ -173,6 +178,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
           times.attempts++;
           opened = published ?? (dbHandle ? await dbHandle.getFile() : file);
           if (!paged) return library.ask("open", { file: opened, scope, since: !scope && !full && !behind }, progress);
+          if (move) return library.ask("openPaged", { file: opened, explorer: true, move });
           const anchor = paging.anchor();
           return library.ask("openPaged", { file: opened, explorer: true,
             aroundId: previous.rows.some(row => row.id === anchor) ? anchor : previous.rows[0]?.id });
@@ -187,7 +193,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         since = lap("accept", since);
         await attach(opened);
         since = lap("attach", since);
-        times.changed = contents.scope ? contents.scope.documents.length : "all";
+        times.changed = paged ? "paged" : contents.scope ? contents.scope.documents.length : "all";
         if (contents.scope) contents = mergeBank(this, contents);
         if (full) delete this.window;
         Object.assign(this, contents);
@@ -200,7 +206,18 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         const previous = this.window, version = generation;
         const position = direction === "next" ? { after: previous.next } :
           direction === "prev" ? { before: previous.prev } : { last: direction === "last" };
-        const page = await library.ask("page", { snapshot: previous.snapshot, ...position });
+        let page;
+        try {
+          page = await library.ask("page", { snapshot: previous.snapshot, ...position });
+        } catch (error) {
+          if (closed || previous !== this.window || version !== generation) return;
+          if (error.name !== "LibraryChanged" || !dbHandle) throw error;
+          // A save invalidates the cursor. Reopen at the requested edge by
+          // stable ID instead of dropping the keystroke or reusing its rank.
+          const move = { direction, edge: (position.after ?? position.before)?.id };
+          if (await this.reload(undefined, undefined, undefined, undefined, false, move)) return this.window;
+          return;
+        }
         if (closed || previous !== this.window || version !== generation) return;
         const start = direction === "next" ? previous.start + previous.rows.length :
           direction === "prev" ? previous.start - page.rows.length :
@@ -260,7 +277,17 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       paperNames: () => view("paperNames", {}),
       humanReadings: (revisions) => view("humanReadings", { revisions }),
       correction: (ids) => view("correction", { ids }),
-      relatedSources: ({ paper, document, entries }) => view("relatedSources", { paper, document, entries }),
+      // Keep just the current paper's materials. The detail reader is
+      // replaced on every attach/rebase, even if the visible IDs survive.
+      relatedSources({ paper, document, entries }) {
+        const key = JSON.stringify([paper, document, entries.map(entry => entry.paper)]);
+        if (materials?.key !== key) {
+          const result = view("relatedSources", { paper, document, entries });
+          materials = { key, result };
+          result.catch(() => { if (materials?.result === result) materials = undefined; });
+        }
+        return materials.result;
+      },
       source: document => view("source", { document }),
       lookupSources: items => view("lookupSources", {
         hashes: [...new Set(items.map(item => item.sha256).filter(Boolean))],

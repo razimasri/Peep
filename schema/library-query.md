@@ -120,18 +120,23 @@ labelTruncated.
 
 **C2 viewer:** use `?paged=1` on Web or Hosted, with All questions,
 paper order, no search, filters or collapsed sections. This passes
-`explorer: true` to openPaged, returning documents, identities and a window
-with exact total and zero-based start. Only the visible window receives
-snippets; sibling parts and sections are read for paper-wide marks and
-counts. Previous/Next and keyboard navigation replace the window. A refresh
-re-seeks by selected or first visible question ID, checking the pinned
-revision on accept. An invalidated read refreshes rather than combining pages.
+`explorer: true` to openPaged, returning a window with exact total and
+zero-based start, not the document catalogue. Only displayed questions
+receive snippets and original filenames; sibling parts and sections supply
+paper-wide marks and counts. Selecting a question loads its related sources,
+including series reports. The detail reader reuses the last paper's materials
+until its file changes. Intake queries hashes and paper keys independently.
 
-This is **not** constant-cost open: documents, placements, origins and run
-metadata still load in full on open and refresh. Exact count and restored
-rank can visit many index pages. Search, filters, grouping, section collapse,
-Catalogue and exam actions switch to the full reader for the session rather
-than using partial data. The headless importer never opts in.
+Previous/Next and keyboard navigation replace the window. A refresh re-seeks
+by selected or first visible ID and checks the pinned revision on accept.
+If a save invalidates a navigation request, reopen on the requested side of
+the old boundary ID and calculate the rank on the new snapshot.
+
+Exact count and restored rank can still visit many index pages. Search
+(including syllabus tags), filters, grouping, section collapse, Catalogue,
+Syllabuses and planning/assessment actions use the full reader. Its incremental
+reloads use the listing's save history; paged reads do not depend on it.
+The headless importer never opts in.
 
 For unfiltered paper order (currently ascending numeric question ID), bind
 :take to limit + 1; omit the WHERE on first page. Keep null revisions and
