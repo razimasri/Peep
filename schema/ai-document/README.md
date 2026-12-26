@@ -389,7 +389,8 @@ Only the contract (schema, example, prompt, docs) exists.
   saved as a proposal of the file's one derivation run (purpose `syllabus-linking`).
   Two points already linked, in either direction, are left alone, so a file saved
   twice changes nothing; links that cannot be placed are reported and do not hold
-  back the others. Nothing shows or reviews a link yet.
+  back the others. The Explorer's By syllabus view counts a question under the
+  points its tags are linked to; nothing lists or reviews the links themselves yet.
 - **Rule links:** `node tools/syllabus-rule-links.mjs LIBRARY/database/bank.sqlite BOARD
   CODE FIRST_EXAM_YEAR BOARD CODE FIRST_EXAM_YEAR > out.peep-links.json` writes the
   links that identical wording gives, with no model: the same address and words,
