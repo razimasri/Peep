@@ -173,7 +173,7 @@ export function forceDiagram(block, page, owned, text, paths, excluded, images =
 
   // 5. Points where arrows meet, and the angles between lines.
   const points = [];
-  for (const l of forces) if ((forces.some((m) => m !== l && dist(m.a, l.a) <= 3) || lines.some((m) => Math.min(dist(m.a, l.a), dist(m.b, l.a)) <= 3)) && !points.some((p) => dist(p.at, l.a) <= 3) && !bodies.some((one) => touches(l.a, one, 2))) points.push({ at: l.a });
+  for (const l of forces) if ((forces.some((m) => m !== l && dist(m.a, l.a) <= 3) || lines.some((m) => segDist(l.a, m.a, m.b) <= 3)) && !points.some((p) => dist(p.at, l.a) <= 3) && !bodies.some((one) => touches(l.a, one, 2))) points.push({ at: l.a });
   const rays = [...forces.map((l) => ({ l, kind: "force" })), ...axes.map((l) => ({ l, kind: "axis" })), ...lines.map((l) => ({ l, kind: "line" }))];
   const angles = [], vertices = rays.flatMap(({ l }) => [l.a, l.b]);
   rays.forEach(({ l }, i) => rays.slice(i + 1).forEach(({ l: m }) => { const u = minus(l.b, l.a), v = minus(m.b, m.a), k = cross(u, v); if (Math.abs(k) > 1e-6) { const s = cross(minus(m.a, l.a), v) / k; const at = [l.a[0] + s * u[0], l.a[1] + s * u[1]]; if ([l, m].every((one) => along(one, at) > -4 && along(one, at) < size(one) + 4)) vertices.push(at); } }));
