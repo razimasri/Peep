@@ -1376,7 +1376,10 @@ export const components = Object.freeze({
   // ("Questions 13 and 14 are about …", every Design technology case study) are
   // a section of those questions; their figures, tables and equations head each
   // one, and the question before no longer takes them.
-  ib_mcq_layout: { version: 5, dependencies: ["page_text", "mcq_layout"] },
+  // ib_mcq_layout 6 (contentEnd): the German source list headed "Quellen:"
+  // ends the questions, as "Quellenangaben:" does.
+  // Sources that run on to a further page (kernel.js) end them there too.
+  ib_mcq_layout: { version: 6, dependencies: ["page_text", "mcq_layout"] },
   // IB multiple-choice markschemes (boards/ib/scheme.js): the answer grid.
   ib_scheme_layout: { version: 2, dependencies: ["page_text"] },
   // IB written markschemes (boards/ib/markscheme.js): the Question | Answers |

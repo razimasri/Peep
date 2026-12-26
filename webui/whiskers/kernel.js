@@ -215,6 +215,8 @@ async function reconstruct(
   let openStem = null;
   // Labelled questions: the section picture, introduction and option list now in force.
   let introduction = null, optionList = null, picture = null;
+  // Set once a page's closing sources begin: they may run on to later pages.
+  let closed = false;
   for (let number = 1; number <= document.pageCount; number++) {
     onProgress(number, document.pageCount);
     const evidenceStarted = performance.now();
@@ -479,7 +481,8 @@ async function reconstruct(
         const board = route.path === "ib/mcq" ? ibMcq : null;
         let lines = contentLines(data.lines);
         lines = board ? board.optionLines(lines) : joinNumbers(lines);
-        const end = board ? board.contentEnd(lines) : Infinity;
+        const end = closed ? -Infinity : board ? board.contentEnd(lines) : Infinity;
+        if (end < Infinity) closed = true;
         const shift = board ? board.pageShift(data.width) : 0;
         const standard = board ? board.questionMarkers(lines, shift) : questionMarkers(lines);
         const running = board ? [] : runningMarkers(lines, Number(questions.at(-1)?.label ?? 0));
