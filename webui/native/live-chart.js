@@ -205,7 +205,7 @@ function readSeries(value, layout, xAxis, yAxis, xs, ys) {
 }
 const errorCell = error => (Array.isArray(error) && error.some(Number.isFinite) ? error.map(v => (Number.isFinite(v) ? number(v) : "—")).join(" to ") : null);
 
-// A sketch's arrows and guides, and the names of its points, levels and marks
+// Arrows and guides, and on a sketch the names of its points, levels and marks
 // where they are printed, in axis fractions.
 function sketchMarks(Plot, value, layout, xs, ys) {
   const out = [], names = [];
@@ -220,6 +220,8 @@ function sketchMarks(Plot, value, layout, xs, ys) {
       out.push(Plot.arrow([to], { x1: from[0], y1: from[1], x2: to[0], y2: to[1], stroke: "currentColor", strokeWidth: 1, headLength: 8 }));
     name(mark.label, lay.label);
   }
+  // Names on a chart with scales are placed by its values (shapeMarks).
+  if (value.kind !== "sketch") return out;
   for (const note of value.annotations ?? []) name(note.label_ref, layout.annotations?.[note.key]?.label);
   if (names.length) out.push(Plot.text(names, { x: "0", y: "1", text: "2" }));
   return out;
@@ -353,7 +355,7 @@ export async function renderLiveChart(object) {
       marginLeft, marginBottom, marginTop: 12, marginRight: 16,
       style: { background: "transparent", color: "currentColor", fontSize: "12px", fontFamily: "inherit", overflow: "visible" },
       x: scale(xs, crowded ? { tickRotate: -35 } : {}), y: scale(ys),
-      marks: [...shapeMarks(Plot, value, layout, xs, ys), ...marks(Plot, read, shown, colours, xs, ys, gridded), ...(sketch ? sketchMarks(Plot, value, layout, xs, ys) : [])],
+      marks: [...shapeMarks(Plot, value, layout, xs, ys), ...marks(Plot, read, shown, colours, xs, ys, gridded), ...sketchMarks(Plot, value, layout, xs, ys)],
     });
     next.setAttribute("aria-hidden", "true");
     if (svg) svg.replaceWith(next); else holder.append(next);

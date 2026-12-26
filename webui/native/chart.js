@@ -238,13 +238,13 @@ function drawAnnotations(svg, value, layout, labels) {
   }
 }
 
-// A sketch's marks that are no plotted line (schema/native-formats.md §5
+// Marks on a graph that are no plotted line (schema/native-formats.md §5
 // `marks`): arrows with their heads and the guides that mark a level or a
 // place, at their printed width and dashes, each name where it is printed.
 function drawMarks(svg, value, layout, px, py, labels) {
-  if (value.kind !== "sketch" || !px || !py) return;
+  if (!px || !py) return;
   for (const mark of value.marks ?? []) {
-    const at = (mark.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]), lay = layout.marks?.[mark.key] ?? {};
+    const lay = layout.marks?.[mark.key] ?? {}, at = lay.points?.every(point) ? lay.points : (mark.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]);
     if (at.length < 2) continue;
     const group = svgElement("g", { class: "mark mark-" + mark.kind + (lay.dashed === "dotted" ? " dotted" : lay.dashed ? " dashed" : ""), ...printedWidth(lay.width) }, svg);
     const [length, half] = GEOMETRY.arrow.map(size => size * 0.8);

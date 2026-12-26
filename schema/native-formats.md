@@ -656,6 +656,13 @@ a title over the plot become `annotations` (a title has `role:"title"` and no
 `at`); a name at a line's end or beside it is the series' `label`. A label left
 over makes the chart `partial` (`unread_labels`). A line that runs left to
 right keeps its points when its shape cannot be said in words, without `shape`.
+
+A graph with scales has guides too (`chart_series` 24): level or upright dashed
+lines from an axis to a line, a plotted point, another guide or the plot's far
+edge, such as those that show where a speed–time graph bends. Their `points`
+are data values, `layout.marks[key].points` the page points Native draws, and
+they have no label. Three or more right across the plot at printed numbers are
+a grid, not guides, and stay unread.
 Native draws marks at their printed width and dashes with each name where it is
 printed; Live draws the same marks and names over its lines.
 
