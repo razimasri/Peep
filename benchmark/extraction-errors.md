@@ -12207,7 +12207,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 ### Figure labels that lost their dashes and gained no fraction (written_layout 94, glyphs 36)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`). The two
-  bracket shapes await the owner's confirmation.
+  bracket shapes were confirmed by the owner on the check page, 2026-12-26.
 - **Component:** written_layout (written-display.js displayRows and its
   row reader; written-math.js dashRules); glyphs (glyph-outlines.js).
 - **Examples:** 0606 s10 Paper 21, p2, Q1: the axis label y/x² was "$y$" and

@@ -304,8 +304,8 @@ export default Object.freeze({
   // rows they cost the MCQ reader the fraction (Nov 2024 Q20).
   // The brackets of a figure's label drawn as filled shapes around a
   // fraction, "B (π/4, 7)": Cambridge 0606 s10 Paper 12 Q12 EITHER, PDF p6.
-  // Rendered and compared by Claude on 2026-12-26; awaiting the owner's
-  // confirmation.
+  // Rendered and compared by Claude on 2026-12-26; confirmed by the owner on
+  // the check page, 2026-12-26.
   "path:eaf17a08ada9876d2c0b1db96d2e50fca2d20acd576f11d759403c54e7b8bf08": "(",
   "path:7ce6096df816ae22ba6d524054ed6979250e7b7c1aaf725c82cc3f30c04f6158": ")",
   "path:8327fab0242a4e95d75e0d8b05e8363fc3fd02116dcac3453344f9f5bedbe4b9": "\u00d7",

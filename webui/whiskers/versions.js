@@ -148,7 +148,7 @@ export const components = Object.freeze({
   // codes, a glyph that draws nothing is a blank (0654 s14 MS Paper 23).
   // glyphs 36 also (glyph-outlines.js): the brackets drawn as filled shapes
   // around the coordinates of a figure's label read "(" and ")" (0606 s10
-  // Paper 12, "B (π/4, 7)"); awaiting the owner's confirmation.
+  // Paper 12, "B (π/4, 7)"); confirmed by the owner, 2026-12-26.
   glyphs: { version: 36, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
