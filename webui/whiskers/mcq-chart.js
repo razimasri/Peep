@@ -3,7 +3,7 @@
 // (chart-axes.js, chart-series.js); this only adapts an MCQ figure: its owned
 // labels and the drawn paths inside its box.
 import { arrowShape, chartOfBlock, chartRegions, mixedSegments } from "./chart-axes.js";
-import { bezierSegments, chartSeries, crossings, dashRun, offSegment, penInPoints, scale, sketchShape, snap, subpaths, white } from "./chart-series.js";
+import { nameLeaders, bezierSegments, chartSeries, crossings, dashRun, offSegment, penInPoints, scale, sketchShape, snap, subpaths, white } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
 import { isItalic } from "./text-styles.js";
 
@@ -55,7 +55,7 @@ function torn(chart) {
   for (const link of chart.links) {
     const source = link.block.split_of;
     if (!source) continue;
-    const role = link.role === "tick_label" && link.key.startsWith("tick:") ? "tick" : link.role === "mark_label" ? "mark" : chart.value.kind === "sketch" && link.role === "series_label" ? "series" : link.role + " " + link.key;
+    const role = link.role === "tick_label" && link.key.startsWith("tick:") ? "tick" : link.role === "mark_label" ? "mark" : link.role === "series_label" ? "series" : link.role + " " + link.key;
     parts.set(source, new Set([...(parts.get(source) ?? []), role]));
   }
   return new Set([...parts].filter(([, roles]) => roles.size > 1).map(([source]) => source));
@@ -373,7 +373,7 @@ function sketchSeries(chart, block, owned, text, paths, excluded, images = [], s
   });
   const reasons = [...new Set([...(pictured ? ["raster"] : []), ...(read.value.unrepresented?.[0]?.reasons ?? []),
     ...(series?.length ? [] : ["unread_marks"]), ...(named.links.some((link) => link.role === "label") ? ["unread_labels"] : [])])];
-  const { annotations: _, unrepresented: __, ...value } = read.value, { annotations: ___, ...placed } = value.layout;
+  const { annotations: _, unrepresented: __, ...value } = read.value, { annotations: ___, leaders: ____, ...placed } = value.layout;
   return { ...read, links: named.links, completeness: reasons.length ? "partial" : "complete",
     series_paints: { ...read.series_paints, ...Object.fromEntries(marks.map((mark, i) => ["mark:" + (i + 1), mark.paints])) },
     value: { ...value, axes: chart.value.axes, ...(series ? { series } : {}), ...(marks.length ? { marks: drawnMarks } : {}),
@@ -383,7 +383,8 @@ function sketchSeries(chart, block, owned, text, paths, excluded, images = [], s
         ...(marks.length ? { marks: Object.fromEntries(marks.map(({ width, dashed, box, lines }, i) => ["mark:" + (i + 1),
           { width: round(width), ...(dashed ? { dashed } : {}), ...(box ? { label: box.map(round), ...(lines ? { lines } : {}) } : {}) }])) } : {}),
         ...(named.names.size ? { series: Object.fromEntries(Object.entries(placed.series ?? {}).map(([key, lay]) => [key, named.names.has(key) ? { ...lay, label: named.names.get(key).map(round) } : lay])) } : {}),
-        ...(named.annotations.length ? { annotations: named.placed } : {}) } } };
+        ...(named.annotations.length ? { annotations: named.placed } : {}),
+        ...nameLeaders(leaders, named.links) } } };
 }
 
 const round = (value) => Math.round(value * 1000) / 1000;

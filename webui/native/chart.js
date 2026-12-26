@@ -99,7 +99,11 @@ export function chartTitles(block, blocks, object = chartObject(block)) {
     }
     for (const id of rows.keys()) {
       const own = spans.filter(span => span.line_id === id), at = k => own.map(span => span.bbox[k]);
+      const size = Math.max(...own.map(span => span.size ?? 0)), middle = span => (span.bbox[1] + span.bbox[3]) / 2, full = own.filter(span => span.size > 0.85 * size);
+      // Smaller letters set lower are a subscript ("S" with a low "X").
+      const low = own.map(span => span.size <= 0.85 * size && full.every(other => middle(span) > middle(other) + 0.5));
       place.rows.push({ text: own.map(span => span.text).join("").replace(/\s+/g, " ").trim(),
+        ...(low.some(Boolean) ? { parts: own.map((span, i) => ({ text: span.text.trim(), low: low[i] })) } : {}),
         box: [Math.min(...at(0)), Math.min(...at(1)), Math.max(...at(2)), Math.max(...at(3))] });
     }
     place.lines.push(...(rows.size ? rows.values() : [[box[0], box[2]]]));
@@ -301,7 +305,9 @@ function nameAt([bx0, by0, bx1, by1], text, [x0, , x1]) {
 // The group a series, or its sample in the key, is drawn in.
 function seriesGroup(svg, series, style) {
   // A filled square, triangle, diamond or outlined dot keeps its printed fill.
-  const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${style.fill}`].filter(Boolean);
+  const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${style.fill}`,
+    // Dashes as printed (layout.series[key].dash), where recorded.
+    style.dashed && finite(style.dash) && `stroke-dasharray:${style.dash.join(" ")}`].filter(Boolean);
   // A line or curve printed dashed (layout.series[key].dashed) is drawn dashed; "dotted", dotted.
   return svgElement("g", { class: "series series-" + series.kind + (style.dashed === "dotted" ? " dotted" : style.dashed ? " dashed" : ""), ...(look.length ? { style: look.join(";") } : {}) }, svg);
 }
@@ -687,13 +693,13 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   const names = (value.series ?? []).filter(series => series.label && !layout.legend?.entries?.[series.key] && finite(titles?.[series.key]?.box)).flatMap(series => {
     // One printed over several lines keeps them.
     const { box, rows = [] } = titles[series.key], plain = text => String(text).replace(/\s+/g, " ").trim();
-    return rows.length > 1 && plain(rows.map(row => row.text).join(" ")) === plain(series.label) ? rows : [{ text: series.label, box }];
-  }).map(({ text, box }) => {
+    return rows.length && plain(rows.map(row => row.text).join(" ")) === plain(series.label) ? rows.length > 1 ? rows : [{ ...rows[0], box }] : [{ text: series.label, box }];
+  }).map(({ text, box, parts }) => {
     const [bx0, by0, bx1, by1] = box, middle = (bx0 + bx1) / 2, long = String(text).length * FONT * 0.55;
     const [x, anchor, from] = middle > x1 ? [bx0, "start", bx0] : middle < x0 ? [bx1, "end", bx1 - long] : [middle, "middle", middle - long / 2];
     const y = (by0 + by1) / 2;
     [left, top, right, bottom] = [Math.min(left, from - 2), Math.min(top, y - FONT), Math.max(right, from + long + 4), Math.max(bottom, y + FONT)];
-    return { text, x, y: y + FONT * 0.35, anchor };
+    return { text, parts, x, y: y + FONT * 0.35, anchor };
   });
   // The names of marks, points and lines stay inside the drawing, and a sketch's
   // x title goes below those under the axis ("Q₁").
@@ -703,7 +709,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     ...(sketch ? value.series ?? [] : []).map(series => [series.label, { label: titles?.[series.key]?.box }])]) {
     if (!text || !finite(box) || box.length !== 4) continue;
     const long = Math.max(...(lines?.length ? lines.map(line => line.text) : [text]).map(name => String(name).length)) * FONT * 0.55, x = (box[0] + box[2]) / 2, y = (box[1] + box[3]) / 2, reach = Math.max(long, box[2] - box[0]);
-    if (sketch && box[1] >= xLine[0][1] - 1 && box[2] > x0 + 2) below = Math.max(below, y + FONT * 0.6);
+    if (sketch && box[1] >= xLine[0][1] - 1 && x + reach / 2 >= Math.max(xLine[0][0], xLine[1][0]) - titleLength(xAxis)) below = Math.max(below, y + FONT * 0.6);
     [left, top, right, bottom] = [Math.min(left, x - reach / 2 - 2, box[2] - long - 2), Math.min(top, y - FONT), Math.max(right, x + reach / 2 + 2, box[0] + long + 2), Math.max(bottom, y + FONT)];
   }
   if (sketch) bottom = Math.max(bottom, below + FONT + 10);
@@ -796,7 +802,20 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   if (xEnd) symbolAt(xEnd, xLine[1][0] + 12 - FONT + halfOf(xEnd), xBase + FONT * 0.35);
   if (yEnd) symbolAt(yEnd, yBase, yt - yReach - 4);
   drawLegend(svg, value, layout, labels);
-  for (const { text, x, y, anchor } of names) label(text, { class: "series-label", x, y, "text-anchor": anchor });
+  for (const { text, parts, x, y, anchor } of names) {
+    const at = { class: "series-label", x, y, "text-anchor": anchor };
+    if (!parts) label(text, at);
+    else {
+      const name = svgElement("text", at, labels);
+      parts.forEach((part, i) => {
+        const shift = (part.low ? FONT * 0.25 : 0) - (parts[i - 1]?.low ? FONT * 0.25 : 0);
+        svgElement("tspan", { ...(shift ? { dy: shift } : {}), ...(part.low ? { "font-size": "72%" } : {}) }, name).textContent = part.text;
+      });
+    }
+  }
+  // The printed lines from names to the lines they name.
+  for (const ends of layout.leaders ?? []) if (Array.isArray(ends) && ends.length === 2 && ends.every(point))
+    svgElement("line", { class: "leader", x1: ends[0][0], y1: ends[0][1], x2: ends[1][0], y2: ends[1][1] }, svg);
   drawMarks(svg, value, layout, px, py, labels);
   drawShapes(svg, value, layout, labels);
   drawAnnotations(svg, value, layout, labels);

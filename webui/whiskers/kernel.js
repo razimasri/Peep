@@ -461,8 +461,11 @@ async function reconstruct(
               drawn = Boolean(flow) || readDrawing(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
             }
             // Sketch graphs and two graphs in one figure, in what is still left (mcq-chart.js).
-            const chart = drawn ? null : leftChart(block, number, part.blocks.get(number) ?? [], part.text_overrides, lines,
-              paths.filter((path) => !excluded.has(path.seqno)), page.evidence.images);
+            const leftOf = () => leftChart(block, number, part.blocks.get(number) ?? [], part.text_overrides, lines, free, page.evidence.images);
+            let chart = drawn ? null : leftOf();
+            // One with scales is read among the text round it too.
+            if (chart && !Array.isArray(chart) && chart.value.kind !== "sketch")
+              chart = chartAmong(block, part.blocks.get(number) ?? [], part.text_overrides, lines, free, page.evidence.images, leftOf);
             if (Array.isArray(chart)) [block.chart] = block.charts = chart;
             else if (chart) block.chart = chart;
           }
