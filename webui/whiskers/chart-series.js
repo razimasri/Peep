@@ -17,6 +17,8 @@ const MAX_LINES = 6;
 const MARKER = { min: 2, max: 10 };
 // A curve's own equation as its name ("y = f(x)", "g(x) = …").
 export const CURVE_EQUATION = /^(?:y|[a-z]\s*\(\s*x\s*\))\s*=\s*\S/;
+// A letter or a digit as a line's name ("L", "L₁", "2").
+const LINE_LETTER = /^(?:\p{L}[\p{N}′']{0,2}|\d)$/u;
 const MARKER_GLYPHS = /^[×✕✗+•●○∘]$/u;
 
 const round = (value, places = 3) => Math.round(value * 10 ** places) / 10 ** places;
@@ -685,7 +687,9 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const sketch = value.kind === "sketch" && !categorical, diagonal = Math.hypot(x1 - x0, y1 - y0);
   const solid = !sketch ? [] : [...unread].filter((path) => path.paint === "stroke" && !path.dash?.length)
     .flatMap((path) => subpaths(path).map((points) => ({ path, points }))).filter(({ points }) => distance(points[0], points.at(-1)) > MARKER.max);
+  // On a plot with scales, no pointer is half as long as its diagonal (chart_series 20).
   const namedLine = (path, [a, b]) => {
+    if (!sketch && !categorical && distance(a, b) >= 0.5 * diagonal) return true;
     const length = distance(a, b), others = solid.filter((line) => line.path !== path);
     if (!sketch || !(path.lineWidth >= 0.66 * (chart.weight ?? 0)) || length < 0.25 * diagonal) return false;
     if (onAxis(a) || onAxis(b)) return true;
@@ -765,7 +769,10 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       leaders.push(parts[0]);
       continue;
     }
-    if (parts.some((points) => points.closed) || !parts.every((points) => points.every((p) => inside(p)))) continue;
+    // A long straight line may run on a little past the plot, by up to a tenth of it.
+    const past = !sketch && !categorical && parts.length === 1 && parts[0].length === 2 && distance(...parts[0]) >= 0.5 * diagonal
+      ? 0.1 * Math.min(x1 - x0, y1 - y0) : undefined;
+    if (parts.some((points) => points.closed) || !parts.every((points) => points.every((p) => inside(p, past)))) continue;
     // Long straight axis-parallel strokes across the plot are gridlines the
     // axes reading did not recognise; one alone stays unread (on a sketch,
     // whose axes record no grid, one or two are lines).
@@ -1221,6 +1228,45 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const own = capitals.map(({ block: { box } }) => corners.filter((p) => boxDistance(box, p) <= box[3] - box[1]));
   if (own.every((list) => list.length === 1) && new Set(own.map(([p]) => p)).size === own.length)
     capitals.forEach((link, i) => cornered.set(link, own[i][0]));
+  // Letters beside lines, and words with an arrow to each, name them (chart_series 20).
+  if (!sketch && !categorical && lineKeys.length) {
+    const entry = (k) => series.find((s) => s.key === k), high = ({ block: { box } }) => box[3] - box[1];
+    const nearest = (off, reach) => {
+      const [first, second] = lineKeys.map(([k, chain]) => ({ key: k, off: off(chain.points) })).sort((p, q) => p.off - q.off);
+      return first.off <= reach && !entry(first.key).label && !(second?.off < Math.max(2 * first.off, first.off + reach / 2)) ? first.key : null;
+    };
+    const give = (link, k) => {
+      entry(k).label = String(text.get(link.block)).trim();
+      link.role = "series_label";
+      link.key = k;
+    };
+    const labels = links.filter((l) => l.role === "label"), pointer = ({ block }) => leaders.flatMap((ends) => [ends, [...ends].reverse()])
+      .filter(([from, to]) => within(from, padded(block)) && !byLabel(to));
+    // The one letter by a graph's one straight line is the line's name, also at
+    // its end. Otherwise a letter by a corner, a crest, a crossing, a plotted
+    // point or the end of the only line may name that point.
+    const letters = labels.filter((l) => LINE_LETTER.test(String(text.get(l.block) ?? "").trim()) && !pointer(l).length);
+    const lone = lineKeys.length === 1 && lineKeys[0][1].points.length === 2 && letters.length === 1;
+    const places = [...plotted.map((m) => m.centre), ...lineKeys.flatMap(([, { points }], i) => [
+      ...(lineKeys.length > 1 || lone ? [] : [points[0], points.at(-1)]),
+      ...points.slice(1, -1).filter((p, j) => points.length <= 8 || (p[1] - points[j][1]) * (points[j + 2][1] - p[1]) <= 0),
+      ...points.slice(1).flatMap((q, j) => [...axisLines, ...lineKeys.slice(i + 1).flatMap(([, other]) => other.points.slice(1).map((v, k) => [other.points[k], v]))]
+        .flatMap((line) => crossings([points[j], q], line))),
+    ])];
+    if (lone || !cornered.size) {
+      const own = letters.map((link) => (places.some((p) => boxDistance(link.block.box, p) <= high(link)) ? null
+        : nearest((points) => lineGap(link.block.box, points), high(link))));
+      letters.forEach((link, i) => own[i] && own.filter((k) => k === own[i]).length === 1 && give(link, own[i]));
+    }
+    // As many arrows from words as unnamed lines, each ending by one of them.
+    const arrows = labels.filter((l) => /\p{L}{2}/u.test(String(text.get(l.block) ?? "")) && pointer(l).length === 1), tips = arrows.map((l) => pointer(l)[0][1]);
+    const ends = tips.map((tip) => nearest((points) => offLine(tip, points), MARKER.max));
+    if (lineKeys.length > 1 && arrows.length === lineKeys.filter(([k]) => !entry(k).label).length && ends.every(Boolean) && new Set(ends).size === ends.length) {
+      arrows.forEach((link, i) => give(link, ends[i]));
+      for (const path of [...unread]) if (path.paint !== "stroke" && Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) <= 12 &&
+        tips.some((tip) => boxDistance(path.bbox, tip) <= 1)) unread.delete(path);
+    }
+  }
   for (const link of categorical ? [] : links.filter((l) => l.role === "label")) {
     const label = link.block, printed = String(text.get(label) ?? "").trim();
     // Words name a point only when set level just beside its marker (chart_series 16).
@@ -1417,7 +1463,7 @@ function sampleKey(labels, paths, text) {
   for (const label of labels) {
     const printed = String(text.get(label) ?? "").trim().replace(/^=\s*/, ""), [a, b, , d] = label.box, high = d - b, mid = (b + d) / 2;
     if (high > 20 || KEY_TITLE.test(printed) || !/\p{L}/u.test(printed) || printed.replace(/\s/g, "").length < 2) continue;
-    const near = paths.filter(({ bbox: [x0, y0, x1, y1] }) => x0 >= a - 5 * high && x1 <= a + 1 && y0 >= b - 3 && y1 <= d + 3);
+    const near = paths.filter(({ paint, bbox: [x0, y0, x1, y1] }) => (paint === "stroke" || Math.min(x1 - x0, y1 - y0) >= 0.05) && x0 >= a - 5 * high && x1 <= a + 1 && y0 >= b - 3 && y1 <= d + 3);
     const levels = [];
     for (const path of near.filter((p) => p.paint === "stroke"))
       for (const points of subpaths(path)) {

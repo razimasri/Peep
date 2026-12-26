@@ -448,6 +448,13 @@ mark (`mcq_chart` 21). A unit printed as a word
 is stored as printed (`\text{minutes}`), never converted to a symbol
 (`\pu{min}`): papers for younger children may spell units out on purpose
 (owner decision, 2026-12-20).
+**Letters and arrows naming lines** (`chart_series` 20). On a chart with scales a
+letter or digit within its own height of one line, and at least twice as far
+from any other, is that line's `label` ("L", "L₁", "2"). The one letter by a
+graph's one straight line names the line, also at its end. A letter by a
+plotted point, corner, crest or crossing is not given to a line. Words with an
+arrow each, as many as there are unnamed lines, name the lines the arrows end by.
+
 **Named axes and blank grids** (`written_chart` 18, `chart_series` 19). An axis
 is named by a quantity, unit, title or symbol; a letter, a power or a logarithm
 at its end ("x", "x²", "ln y") is enough. `untitled_axis` is given only when

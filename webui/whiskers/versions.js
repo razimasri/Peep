@@ -1532,7 +1532,8 @@ export const components = Object.freeze({
   // levels, places, lines and marks take their printed names. The sketch rules
   // in chart-series.js touch no other chart, so chart_series stays.
   // v30: written_chart 18 and chart_series 19.
-  mcq_chart: { version: 30, dependencies: ["mcq_layout"] },
+  // v31: chart_series 20.
+  mcq_chart: { version: 31, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1791,7 +1792,11 @@ export const components = Object.freeze({
   // v19: an axis named by a letter alone is named; an axis with a printed title
   // nobody read is `untitled_axis`, words left over are `unplaced_label`, and
   // a grid with nothing plotted is read whole (`empty`).
-  chart_series: { version: 19, dependencies: ["written_chart"] },
+  // v20: a stroke half as long as the plot's diagonal is a line, not a pointer,
+  // also when it runs on a little past the plot; a letter or digit beside a line
+  // names it, as words with an arrow to each line do; a key's sample drawn over
+  // by a fill of no height is read.
+  chart_series: { version: 20, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);
