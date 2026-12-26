@@ -11978,3 +11978,24 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Open, 0606 s10 P22:** Q9's fractions over (4x + 12) to the power 3/2 and
   Q1's integral are still in pieces; "logp $X$ = 6" and "logY $X$" keep a
   plain subscript. Held-out, older and dev sets not run.
+
+### A logarithm's letter base left as plain text (written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Asked by the
+  owner, 2026-12-26.
+- **Component:** written_notation (inline-math.js lineScripts,
+  expressionSpans).
+- **Examples:** 0606 s10 Paper 22, p5: "Given that logp $X$ = 6 and logp $Y$
+  = 4", "logY $X$."
+- **Cause:** a lowered letter was a subscript only on a symbol (one letter
+  that ends no word) or a number; "log" is neither. (A digit base, log₂3,
+  was already read.)
+- **Now:** one italic letter lowered on an upright "log" is its base
+  (\log _{p}); that span is a function's name in the expression pass, and
+  with one term after it is a formula by itself: "Given that $\log _{p}
+  X=6$ and $\log _{p} Y=4$", "$\log _{Y} X$."
+- **Runs:** the paper's two lines read. 0606 s10 P21 and P12, w10 P21, w09
+  P2, s13 P13, 9709 s08 P3 and the 73 readable papers of the 77: no line
+  changed.
+- **Open:** the corpus holds no other letter-base logarithm, so the rule is
+  seen on one paper. Held-out, older and dev sets not run.

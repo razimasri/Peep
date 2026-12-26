@@ -1428,6 +1428,10 @@ export const components = Object.freeze({
   // 16 pt bars is |2x+10|=7, once "|²x ⁺¹⁰| = 7".
   // A root after its coefficient across the two spaces left for a drawn sign
   // is one term (inline-math.js expressionSpans: "7  √3" is 7\sqrt{3}).
+  // A logarithm's base set as one italic letter lowered on an upright "log"
+  // is its subscript, and the name with its base heads its formula
+  // (inline-math.js lineScripts, expressionSpans: "logp X = 6" is
+  // \log _{p} X=6, "logY X" is \log _{Y} X).
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

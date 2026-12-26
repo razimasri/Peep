@@ -387,9 +387,12 @@ function lineScripts(line, glyphs) {
         (drop > 0 && /^[A-Z]$/.test(script) && italic(base) && /(?<!\p{L})[A-Za-z]{2,3}$/.test(spans[index - 1]) ? before.at(-1) : undefined),
       number =
         drop < 0 && !power ? spans[index - 1].match(/(?<![\d.])\d+$/)?.[0] : null;
-    if (!symbol && !number) continue;
+    // A logarithm's base: one italic letter lowered on an upright "log"
+    // (log_p X, log_Y X).
+    const log = drop > 0 && !symbol && /^[A-Za-z]$/.test(script) && italic(span) && !italic(base) && /(?<!\p{L})log$/u.test(before) ? "log" : null;
+    if (!symbol && !number && !log) continue;
     if (power ? drop > 0 : endless ? drop < 0 : drop < 0 && !greek && (!italic(span) || script.length > 1)) continue;
-    const printed = symbol ?? number,
+    const printed = symbol ?? number ?? log,
       end = before.replace(/\s/gu, "").length;
     const baseGlyphs = glyphs.filter(
       (glyph) =>
@@ -401,7 +404,7 @@ function lineScripts(line, glyphs) {
       start: end - printed.length,
       end: end + script.length,
       latex:
-        (symbol ? (symbol.length > 1 ? "\\Delta " : "") + (/^[\u0391-\u03c9]$/u.test(symbol.at(-1)) ? symbol.at(-1) : letters(symbol.at(-1), base)) : number) +
+        (log ? "\\log " : symbol ? (symbol.length > 1 ? "\\Delta " : "") + (/^[\u0391-\u03c9]$/u.test(symbol.at(-1)) ? symbol.at(-1) : letters(symbol.at(-1), base)) : number) +
         (drop > 0 ? "_" : "^") +
         "{" +
         (power ? script : endless ? "\\infty" : letters(script, span)) +
@@ -1075,7 +1078,9 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     if (span) {
       j = span.end;
       const built = singleTerm(span.latex) ? null : builtLatex(span.latex);
-      token = singleTerm(span.latex) ? { kind: "term", latex: span.latex, symbol: termSpan.test(span.latex), span }
+      // (A logarithm with its base, \log _{p}, is a function's name.)
+      token = /^\\log _\{[A-Za-z]\}$/.test(span.latex) ? { kind: "function", latex: span.latex + " ", span }
+        : singleTerm(span.latex) ? { kind: "term", latex: span.latex, symbol: termSpan.test(span.latex), span }
         // A built-up span is one term of the run, a symbol when it holds a
         // letter (\frac{dy}{dx}, \frac{1}{2}\pi), a number otherwise.
         : built ? { kind: "term", latex: built, built: true, span, joined: /[=<>+-]|\\(?:le|ge|leqslant|geqslant|neq|times|div|pm)(?![A-Za-z])/.test(topLevel(built)),
@@ -1288,7 +1293,9 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
           (gapWidth === 1 ||
           // (Two spaces where a drawn sign stands in the room left for it: 7  √3.)
           (gapWidth === 2 && placed?.[ink.at(-1).start]?.glyph?.font === "drawn outline"))));
-    const whole = applied || product || coefficient || (ink.length === 1 && ink[0].root);
+    // So is a logarithm with its base before its one term (\log _{Y}X).
+    const logged = ink.length === 2 && ink[0].kind === "function" && Boolean(ink[0].span) && ink[1].kind === "term";
+    const whole = applied || product || coefficient || logged || (ink.length === 1 && ink[0].root);
     // (A built span may open with the relation: the "= ½" of tₙ₊₁ = ½e^{½tₙ}.)
     const related = ink.slice(1).some((token) => token.built && /^\s*=/.test(token.latex));
     if ((!ink.some((token) => token.symbol) && !rooted) ||
