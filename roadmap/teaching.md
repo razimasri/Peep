@@ -445,7 +445,8 @@ questions filtered to what has been taught and not yet used, suggestions, and re
 topics pointed out. Kept in the browser and in files, so no schema change. Tried in a browser on
 4,109 questions of 0654. Topics are known only for tagged questions: so far the 2025 papers of 0654.
 Added the same day: tests on whole units with topics left out or added, and lists and suggestions
-matched to the type of paper.
+matched to the type of paper; then marks from each type of question, a time for each paper, and tests
+and material on chosen syllabus points.
 Not built: dates and teaching time beyond a free text, a share for new and earlier topics, balance
 across a series, echo exams, marking a repeat as meant, and storing schemes in the library (schema
 change, owner approval needed).

@@ -71,7 +71,7 @@ export const FILTERS = [
     option: (key) => key === "yes" ? "Used in other material" : "Not used yet" },
   { id: "fits", name: "Paper type", group: "Scheme of work", kind: "set", order: ["yes", "no"],
     keys: (question) => question.plan?.fits == null ? [] : [question.plan.fits ? "yes" : "no"],
-    option: (key) => key === "yes" ? "The type this paper takes" : "Another type" },
+    option: (key) => key === "yes" ? "A type this paper takes" : "Another type" },
   { id: "status", name: "Extraction", group: "Status", kind: "set", keys: (question) => [question.runState ?? ""],
     option: (key) => states[key] ?? (key || "No extraction run") },
   // The Catalogue's version states of the question paper the shown revision was extracted from.
