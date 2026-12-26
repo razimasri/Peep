@@ -13,7 +13,7 @@ import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
 import { isLater } from "./syllabus-identity.js";
-import { addTags, paperNames, placeTags, pointChoices, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
+import { addTags, outsideMarks, paperNames, placeTags, pointChoices, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
 import { HEADINGS, blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -302,7 +302,8 @@ const operations = {
   // For a scheme of work: which points the library's questions are tagged with,
   // in every edition of the given syllabuses, each [board, code]; and the
   // content of those editions, with whether each point is a heading. Rejected
-  // tags are left out.
+  // tags are left out. outside: the parts on content a syllabus does not have
+  // (outsideMarks).
   topicTags({ syllabuses }) {
     const db = current.db;
     const editions = rows(db, `SELECT e.id, s.awarding_body, s.code, e.first_exam_year FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id
@@ -316,7 +317,7 @@ const operations = {
       FROM part_syllabus_tag WHERE node_id IN (SELECT id FROM syllabus_node WHERE edition_id IN (SELECT value FROM json_each(?)))
         AND review_state IN ('proposed', 'approved')`, [ids]) : [];
     return { editions, points: nodes.filter(({ id }) => isContent(id)).map(({ id, edition, key, parent, kind, title }) => [id, edition, key, parent, title, HEADINGS.includes(kind)]),
-      tags: tagged.filter(([, node]) => isContent(node)) };
+      tags: tagged.filter(([, node]) => isContent(node)), outside: outsideMarks(db, { syllabuses }) };
   },
   // The content of one saved edition: its points (syllabus-points.js) in tree
   // order, each with its address, what a tag on it is about and whether the
@@ -855,7 +856,7 @@ const operations = {
   },
   // The syllabus tags of one question (syllabus-tags.js questionTags).
   // taggable: the library holds points of the question's syllabus to tag it with.
-  questionTags: ({ question, board, code }) => ({ tags: questionTags(current.db, question),
+  questionTags: ({ question, board, code }) => ({ tags: questionTags(current.db, question), outside: outsideMarks(current.db, { question }),
     taggable: board != null && pointChoices(current.db, board, code).editions.length > 0 }),
   pointChoices: ({ board, code }) => pointChoices(current.db, board, code),
   // A person accepts or rejects tags of one question, takes a verdict back, or

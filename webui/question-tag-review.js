@@ -10,9 +10,10 @@ const STATES = { approved: "Accepted", rejected: "Rejected" };
 // target: the <details> for it. tags: syllabus-tags.js questionTags. review:
 // async ([{ id, state }]) saves verdicts, or null where the library is read only.
 // add: opens the point picker for a tag of the person's own, or null where
-// the library holds no points of the question's syllabus.
-export function showQuestionTags(target, tags, { review, add, partName }) {
-  target.hidden = !tags.length && !(review && add);
+// the library holds no points of the question's syllabus. outside: the parts on
+// content a syllabus does not have (syllabus-tags.js outsideMarks).
+export function showQuestionTags(target, tags, { review, add, partName, outside = [] }) {
+  target.hidden = !tags.length && !outside.length && !(review && add);
   if (target.hidden) return target.replaceChildren();
   const count = (state) => tags.filter((tag) => tag.state === state).length;
   const parts = [count("approved") && `${count("approved")} accepted`, count("rejected") && `${count("rejected")} rejected`,
@@ -38,6 +39,17 @@ export function showQuestionTags(target, tags, { review, add, partName }) {
     const own = button("Add a tag…", add);
     own.title = "Tag a part of this question with a syllabus point yourself";
     body.push(own);
+  }
+  if (outside.length) {
+    body.push(element("h3", "Not in the syllabus now"));
+    for (const { part, board, code, first, topic, partly } of outside) {
+      const row = element("div", "", "tag-row"), words = element("div", "", "tag-words");
+      words.append(element("strong", `${part ? partName(part) : "Whole question"}: ${topic}`),
+        element("span", `${partly ? "Partly outside" : "Outside"} ${board} ${code} for exams from ${first} · AI`, "muted"));
+      row.append(words);
+      if (!partly) row.title = "Tag this part with a point of the syllabus to take this mark away";
+      body.push(row);
+    }
   }
   let part;
   for (const tag of tags) {
@@ -72,7 +84,7 @@ export function showQuestionTags(target, tags, { review, add, partName }) {
     row.append(tools);
     body.push(row);
   }
-  const summary = element("summary", `Syllabus · ${parts.join(", ") || "no tags"}`);
+  const summary = element("summary", `Syllabus · ${[...parts, outside.length && "not all in the syllabus now"].filter(Boolean).join(", ") || "no tags"}`);
   target.replaceChildren(summary, ...body, status);
 }
 

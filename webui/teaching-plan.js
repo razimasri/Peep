@@ -202,6 +202,20 @@ export function standingAt(found, index, covered = false) {
     return { taught, missing, topics: [...new Set(reached.flatMap(({ places }) => places.filter(place => covered ? place.cover : place.step <= index).map(({ topic }) => topic)))] };
   }).sort((a, b) => order.indexOf(a.taught) - order.indexOf(b.taught))[0];
 }
+// The parts of each question on content that a plan's edition does not have:
+// question id → [{ part, topic, partly }]. outside: syllabus-tags.js outsideMarks,
+// whose marks count for the edition they name and those after it.
+export function outsideOf(plan, outside = []) {
+  const latest = new Map(), found = new Map();
+  for (const step of plan.steps) for (const { topics } of [step, ...step.sets]) for (const topic of topics)
+    latest.set(syllabusOf(topic), Math.max(latest.get(syllabusOf(topic)) ?? 0, topic.first));
+  for (const { question, part, topic, partly, first, ...syllabus } of outside)
+    if (latest.get(syllabusOf(syllabus)) >= first) found.set(question, [...(found.get(question) ?? []), { part, topic, partly }]);
+  return found;
+}
+// Those that a paper has, when it takes only the parts at these paths ([]: all).
+export const outsideIn = (marks, paths) => (marks ?? []).filter(({ part }) => !paths?.length || !part ||
+  paths.some(path => path === part || path.startsWith(part + "/") || part.startsWith(path + "/")));
 export const inScope = (taught, scope) => taught === "now" || (scope === "taught" && taught === "earlier");
 
 // Whether a question is of the type a paper takes: a test for one question, or
@@ -274,7 +288,8 @@ function totals(marks, most) {
 
 // Questions for a paper from a list: up to `count`, or whole questions that come
 // as near as they can to `marks`. Spread evenly over the topics, from as many
-// source papers as possible, none used elsewhere or alike. Exams take the newest
+// source papers as possible, none used elsewhere or alike, and those with parts
+// outside the syllabus only where the others do not reach. Exams take the newest
 // papers first, class and revision material the oldest, which leaves recent
 // papers for the exams.
 export function suggest(candidates, { count = Infinity, marks = null, kind, chosen = [] }) {
@@ -295,9 +310,11 @@ export function suggest(candidates, { count = Infinity, marks = null, kind, chos
   if (marks != null && left.length) {
     const most = Math.max(marks * 2, Math.min(...left.map(question => question.marks))), reach = totals(left.map(question => question.marks), most);
     for (let sum = 1; sum <= most; sum++) if (reach[sum] && (wanted == null || Math.abs(sum - marks) < Math.abs(wanted - marks))) wanted = sum;
+    const within = left.filter(question => !question.plan.outside?.length);
+    if (totals(within.map(question => question.marks), wanted)[wanted]) left = within;
   }
   while (left.length && picked.length < count && wanted !== 0) {
-    const score = new Map(left.map(question => [question, [Math.min(...question.plan.topics.map(topic => topics.get(topic) ?? 0)), sources.get(question.paper) ?? 0, newest * year(question)]]));
+    const score = new Map(left.map(question => [question, [question.plan.outside?.length ? 1 : 0, Math.min(...question.plan.topics.map(topic => topics.get(topic) ?? 0)), sources.get(question.paper) ?? 0, newest * year(question)]]));
     left.sort((a, b) => { const x = score.get(a), y = score.get(b), at = x.findIndex((value, index) => value !== y[index]); return at < 0 ? 0 : x[at] - y[at]; });
     // The best question that still lets the rest reach the marks wanted.
     const best = marks == null ? left[0] : left.find(question => question.marks <= wanted &&

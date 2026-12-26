@@ -363,7 +363,23 @@ Only the contract (schema, example, prompt, docs) exists.
   live for its question part and point is left alone, whatever its state, so a file
   saved twice changes nothing. Tags that cannot be placed are reported with their
   reasons and do not hold back the others; a file waits while an edition it names
-  is not saved. Nothing reviews a proposal yet.
+  is not saved. A person reviews proposals under the question in the Preview.
+- **Content a syllabus does not have:** a tag file may also list, in `outside`, parts of
+  older papers on content that an edition does not have:
+
+  ```json
+  "outside": [{"paper": {…}, "question": "3", "part_path": "b",
+               "syllabus": {"board": "Cambridge", "code": "0654", "first_exam_year": 2025},
+               "topic": "eutrophication", "partly": false}]
+  ```
+
+  `paper`, `question`, `part_path` and `syllabus` are as in a tag (no `question_id`); `topic` names the
+  content in a few words; `partly` says that the part also tests something the edition has. No
+  point can carry this, so the list is kept as given in the file's
+  `derivation_run.configuration_json` and placed when it is read (`outsideMarks`). It counts for
+  that edition and later ones. Of several files on one part, the last saved counts. A person's own or accepted
+  content tag on a part takes away its mark, unless the mark is `partly`. An entry whose question is not
+  in the library is passed over, not reported. A part without an entry is unknown, not inside.
 - **Rule tags:** `node tools/syllabus-rule-tags.mjs LIBRARY/database/bank.sqlite BOARD
   CODE FIRST_EXAM_YEAR > out.peep-tags.json` reads a library and writes a tag file,
   with no model: for the papers the edition covers, the command word that begins a

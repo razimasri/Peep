@@ -1828,7 +1828,7 @@ function showChecks(checks, revision) {
 // (question-tag-review.js). A verdict changes search and the By syllabus tree.
 async function refreshTags(bank, question, sequence = renderSequence) {
   const id = savedQuestionId(question), [board, code] = question.entries[0]?.paper ?? [];
-  const { tags, taggable } = await bank.questionTags(id, board, code).catch(() => ({ tags: [], taggable: false }));
+  const { tags, outside, taggable } = await bank.questionTags(id, board, code).catch(() => ({ tags: [], outside: [], taggable: false }));
   if (sequence !== renderSequence || bank !== saved || selected !== question.key) return;
   const { showQuestionTags, openTagPicker } = await import("./question-tag-review.js");
   const save = async (review) => {
@@ -1837,7 +1837,7 @@ async function refreshTags(bank, question, sequence = renderSequence) {
     await refreshTags(bank, question);
     void readTagWords();
   };
-  showQuestionTags($("question-tags"), tags, { partName: partPathName, review: !bank.dbHandle ? null : (verdicts) => save({ verdicts }),
+  showQuestionTags($("question-tags"), tags, { outside, partName: partPathName, review: !bank.dbHandle ? null : (verdicts) => save({ verdicts }),
     add: !taggable ? null : async () => {
       // The parts as read now, and any a tag already names.
       const paths = new Set([""]);

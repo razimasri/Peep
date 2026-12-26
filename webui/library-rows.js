@@ -76,7 +76,14 @@ export function chooseEvidence({ set, present, newDocuments = "SELECT id FROM te
     WHERE t.review_state <> 'superseded' AND t.node_id IN (SELECT id FROM temp.node_) AND (t.crosswalk_id IS NULL OR t.crosswalk_id IN (SELECT id FROM temp.crosswalk_))`);
   set("derivation_", `SELECT derivation_run_id FROM src.question_revision WHERE id IN (SELECT id FROM temp.revision_) AND derivation_run_id IS NOT NULL
     UNION SELECT derivation_run_id FROM src.part_syllabus_tag WHERE id IN (SELECT id FROM temp.tag_) AND derivation_run_id IS NOT NULL
-    UNION SELECT derivation_run_id FROM src.syllabus_crosswalk WHERE id IN (SELECT id FROM temp.crosswalk_) AND derivation_run_id IS NOT NULL`);
+    UNION SELECT derivation_run_id FROM src.syllabus_crosswalk WHERE id IN (SELECT id FROM temp.crosswalk_) AND derivation_run_id IS NOT NULL
+    -- Runs that hold marks of content outside a syllabus (syllabus-tags.js) on these questions' papers.
+    UNION SELECT d.id FROM src.derivation_run d WHERE d.purpose = 'syllabus-tagging' AND json_type(d.configuration_json, '$.outside') = 'array'
+      AND EXISTS (SELECT 1 FROM json_each(d.configuration_json, '$.outside') m JOIN src.syllabus s ON s.awarding_body = json_extract(m.value, '$.paper.board')
+        AND s.code = CAST(json_extract(m.value, '$.paper.code') AS TEXT) JOIN src.syllabus_edition e ON e.syllabus_id = s.id
+        JOIN src.paper_entry pe ON pe.edition_id = e.id AND pe.exam_year = json_extract(m.value, '$.paper.year') AND pe.series_code = json_extract(m.value, '$.paper.series')
+          AND pe.component_code = CAST(json_extract(m.value, '$.paper.paper') AS TEXT) AND pe.variant_code = CAST(json_extract(m.value, '$.paper.variant') AS TEXT)
+        JOIN src.question q ON q.paper_id = pe.paper_id JOIN temp.question_ k ON k.id = q.id)`);
 
   set("region_", `SELECT x.region_id FROM temp.part_ k CROSS JOIN src.part_source x ON x.part_id = k.id
     UNION SELECT x.region_id FROM temp.block_ k CROSS JOIN src.block_source x ON x.block_id = k.id

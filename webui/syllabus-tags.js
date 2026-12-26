@@ -4,6 +4,8 @@
 // given and saves those it can as proposals. Pure: no DOM; the database arrives
 // from the library worker (importSyllabusTags) or a Node tool.
 
+import { facetsOf } from "./syllabus-points.js";
+
 export const TAG_CONTRACT = "peep.syllabus-tags";
 export const RELATIONS = ["primary", "supporting", "alternative", "combination"];
 // A file's producer, as the origin of its tags.
@@ -19,12 +21,15 @@ const text = (value) => typeof value === "string" || typeof value === "number" ?
 export function readTagFile(source) {
   let file;
   try { file = JSON.parse(source); } catch { throw new Error("This tags file is not valid JSON."); }
-  const { contract, version, producer, tags } = file ?? {};
+  const { contract, version, producer, tags, outside } = file ?? {};
   if (contract !== TAG_CONTRACT || version !== 1) throw new Error(`This is not a tags file Peep can read (contract "${TAG_CONTRACT}", version 1).`);
   if (!ORIGINS[producer?.kind] || !text(producer.ref)) throw new Error("The tags file does not say what made it: producer.kind (ai, rule or human) and producer.ref.");
   if (producer.kind === "ai" && !(text(producer.model) && /^[0-9a-f]{64}$/.test(producer.prompt_sha256 ?? "")))
     throw new Error("Tags made by a model need producer.model and producer.prompt_sha256.");
   if (!Array.isArray(tags) || !tags.length) throw new Error("The tags file holds no tags.");
+  if (outside !== undefined && !(Array.isArray(outside) && outside.every((mark) => mark?.paper && text(mark.question) && typeof (mark.part_path ?? "") === "string" &&
+    mark.syllabus?.board && text(mark.syllabus.code) && Number.isInteger(mark.syllabus.first_exam_year) && typeof mark.topic === "string" && mark.topic.trim())))
+    throw new Error("In a tags file, each entry of outside needs a paper, a question, a syllabus and a topic.");
   return file;
 }
 
@@ -57,13 +62,35 @@ function judgedWords(db, part) {
     .map(([id, path]) => [path, ...partWords(db, id)]));
 }
 
+// The question a file's entry names, as { question } or { reason } for none.
+// once: (key, look) keeps what was looked up.
+const questionFinder = (db, once) => (item) => {
+  const { paper } = item ?? {};
+  if (Number.isInteger(item?.question_id)) {
+    const question = one(db, "SELECT id FROM question WHERE id=?", [item.question_id])?.[0];
+    return question ? { question } : { reason: "The library has no question with this number." };
+  }
+  if (!paper || !text(item.question)) return { reason: "The tag names no paper and question." };
+  const entry = [paper.board, text(paper.code), Number(paper.year), text(paper.series), text(paper.paper), text(paper.variant), text(paper.language)];
+  const papers = once("paper " + JSON.stringify(entry), () => rows(db, `SELECT DISTINCT pe.paper_id FROM paper_entry pe
+    JOIN syllabus_edition e ON e.id=pe.edition_id JOIN syllabus s ON s.id=e.syllabus_id WHERE s.awarding_body=? AND s.code=?
+      AND pe.exam_year=? AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=? AND pe.language=?`, entry));
+  if (papers.length !== 1) return { reason: papers.length ? "More than one paper in the library answers to this." : "The paper is not in the library." };
+  const found = once(`question ${papers[0][0]} ${item.question}`, () => {
+    const keyed = rows(db, "SELECT id FROM question WHERE paper_id=? AND source_key=?", [papers[0][0], text(item.question)]);
+    return keyed.length ? keyed : rows(db, "SELECT id FROM question WHERE paper_id=? AND printed_label=?", [papers[0][0], text(item.question)]);
+  });
+  if (found.length !== 1) return { reason: found.length ? "More than one question of the paper has this label; name it by its source key." : "The paper has no such question in the library." };
+  return { question: found[0][0] };
+};
+
 // Place every tag of a file in this library. placed: { question, path, node,
 // relation, confidence, rationale, words } of those that can be saved; unplaced:
 // { tag (its number in the file, from 1), name, reason } of the others.
 export function placeTags(db, file) {
   const placed = [], unplaced = [], cache = new Map();
-  const once = (key, find) => { if (!cache.has(key)) cache.set(key, find()); return cache.get(key); };
-  const editions = hasTable(db, "syllabus_edition_span");
+  const once = (key, look) => { if (!cache.has(key)) cache.set(key, look()); return cache.get(key); };
+  const find = questionFinder(db, once), editions = hasTable(db, "syllabus_edition_span");
   file.tags.forEach((tag, index) => {
     const { paper, syllabus } = tag ?? {}, path = tag?.part_path ?? "", confidence = tag?.confidence ?? null;
     const name = [paper ? [paper.code, paper.year, paper.series, paper.paper, paper.variant].map(text).filter(Boolean).join(" ") : tag?.question_id != null ? "question " + tag.question_id : "",
@@ -74,24 +101,8 @@ export function placeTags(db, file) {
     if (confidence !== null && !(typeof confidence === "number" && confidence >= 0 && confidence <= 1)) return refuse("The confidence must be a number from 0 to 1.");
     if (tag.rationale != null && typeof tag.rationale !== "string") return refuse("The rationale must be text.");
 
-    let question;
-    if (Number.isInteger(tag.question_id)) {
-      question = one(db, "SELECT id FROM question WHERE id=?", [tag.question_id])?.[0];
-      if (!question) return refuse("The library has no question with this number.");
-    } else {
-      if (!paper || !text(tag.question)) return refuse("The tag names no paper and question.");
-      const entry = [paper.board, text(paper.code), Number(paper.year), text(paper.series), text(paper.paper), text(paper.variant), text(paper.language)];
-      const papers = once("paper " + JSON.stringify(entry), () => rows(db, `SELECT DISTINCT pe.paper_id FROM paper_entry pe
-        JOIN syllabus_edition e ON e.id=pe.edition_id JOIN syllabus s ON s.id=e.syllabus_id WHERE s.awarding_body=? AND s.code=?
-          AND pe.exam_year=? AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=? AND pe.language=?`, entry));
-      if (papers.length !== 1) return refuse(papers.length ? "More than one paper in the library answers to this." : "The paper is not in the library.");
-      const found = once(`question ${papers[0][0]} ${tag.question}`, () => {
-        const keyed = rows(db, "SELECT id FROM question WHERE paper_id=? AND source_key=?", [papers[0][0], text(tag.question)]);
-        return keyed.length ? keyed : rows(db, "SELECT id FROM question WHERE paper_id=? AND printed_label=?", [papers[0][0], text(tag.question)]);
-      });
-      if (found.length !== 1) return refuse(found.length ? "More than one question of the paper has this label; name it by its source key." : "The paper has no such question in the library.");
-      question = found[0][0];
-    }
+    const { question, reason } = find(tag);
+    if (reason) return refuse(reason);
     const part = once(`part ${question} ${path}`, () => one(db, `SELECT p.id FROM question q JOIN question_part p ON p.revision_id=${SHOWN_REVISION} AND p.part_path=?
       WHERE q.id=?`, [path, question])?.[0]);
     if (!part) return refuse("The question as it is shown has no such part.");
@@ -124,7 +135,9 @@ export function saveTags(db, { file, sha256, placed, unplaced, fingerprints, cre
     !one(db, "SELECT 1 FROM part_syllabus_tag WHERE question_id=? AND part_path=? AND node_id=? AND review_state<>'superseded'", [question, path, node]));
   const summary = { added: fresh.length, present: placed.length - fresh.length, unplaced, already: !placed.length || (Boolean(run) && !fresh.length && run[1] === unplaced.length) };
   if (summary.already) return summary;
-  const configuration = JSON.stringify({ contract: TAG_CONTRACT, version: file.version, file_sha256: sha256, tags: file.tags.length, unplaced: unplaced.length });
+  const configuration = JSON.stringify({ contract: TAG_CONTRACT, version: file.version, file_sha256: sha256, tags: file.tags.length, unplaced: unplaced.length,
+    ...(file.outside?.length ? { outside: file.outside.map(({ paper, question, part_path, syllabus, topic, partly }) =>
+      ({ paper, question: text(question), part_path: part_path ?? "", syllabus, topic: topic.trim(), partly: partly === true })) } : {}) });
   if (run) db.run("UPDATE derivation_run SET configuration_json=? WHERE id=?", [configuration, run[0]]);
   else {
     db.run(`INSERT INTO derivation_run (purpose, producer_kind, producer_ref, model_ref, prompt_sha256, configuration_json, created_at) VALUES (?,?,?,?,?,?,?)`,
@@ -135,6 +148,49 @@ export function saveTags(db, { file, sha256, placed, unplaced, fingerprints, cre
     db.run(`INSERT INTO part_syllabus_tag (question_id, part_path, node_id, relation, origin, derivation_run_id, review_state, rationale, confidence, read_sha256)
       VALUES (?,?,?,?,?,?,'proposed',?,?,?)`, [question, path, node, relation, ORIGINS[producer.kind], run[0], rationale, confidence, fingerprints.get(words)]);
   return summary;
+}
+
+// The parts on content a syllabus does not have, from the outside lists of saved
+// tag files: [{ question, part, board, code, first, topic, partly }]. first: the
+// first exam year of the edition it is not in; partly: the part also tests
+// something that edition has. They stay in the file's derivation run under the
+// names the file gives, which hold in any library. syllabuses: [[board, code]],
+// or question: its id. Of several files on one part the last saved counts, and
+// none does where a person has accepted a tag for content of that syllabus on
+// a part marked as wholly outside it.
+export function outsideMarks(db, { syllabuses = null, question = null }) {
+  if (!hasTable(db, "derivation_run") || !one(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'")) return [];
+  const papers = question == null ? null : JSON.stringify(rows(db, `SELECT s.awarding_body, s.code, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code
+    FROM question q JOIN paper_entry pe ON pe.paper_id=q.paper_id JOIN syllabus_edition e ON e.id=pe.edition_id JOIN syllabus s ON s.id=e.syllabus_id WHERE q.id=?`, [question]));
+  const field = (path) => `json_extract(m.value, '$.${path}')`;
+  const named = rows(db, `SELECT m.value FROM derivation_run d JOIN json_each(d.configuration_json, '$.outside') m WHERE d.purpose=?
+    AND EXISTS (SELECT 1 FROM json_each(?) w WHERE ${papers
+      ? ["board", "code", "year", "series", "paper", "variant"].map((name, at) => `CAST(json_extract(w.value, '$[${at}]') AS TEXT)=CAST(${field("paper." + name)} AS TEXT)`).join(" AND ")
+      : `json_extract(w.value, '$[0]')=${field("syllabus.board")} AND json_extract(w.value, '$[1]')=CAST(${field("syllabus.code")} AS TEXT)`})
+    ORDER BY d.id DESC`, [PURPOSE, papers ?? JSON.stringify(syllabuses)]).map(([mark]) => JSON.parse(mark));
+  const cache = new Map(), once = (key, look) => { if (!cache.has(key)) cache.set(key, look()); return cache.get(key); };
+  const find = questionFinder(db, once), marks = new Map();
+  for (const mark of named) {
+    const { question: id } = find(mark);
+    if (id == null || (question != null && id !== question)) continue;
+    const { board, code, first_exam_year: first } = mark.syllabus, key = JSON.stringify([id, mark.part_path, board, text(code)]);
+    if (!marks.has(key)) marks.set(key, { question: id, part: mark.part_path, board, code: text(code), first, topic: mark.topic, partly: mark.partly });
+  }
+  if (!marks.size) return [];
+  const accepted = new Map(), content = new Map();
+  for (const [id, part, node, board, code] of rows(db, `SELECT t.question_id, t.part_path, t.node_id, s.awarding_body, s.code FROM part_syllabus_tag t
+      JOIN syllabus_node n ON n.id=t.node_id JOIN syllabus_edition e ON e.id=n.edition_id JOIN syllabus s ON s.id=e.syllabus_id
+      WHERE t.review_state='approved' AND t.question_id IN (SELECT value FROM json_each(?))`, [JSON.stringify([...new Set([...marks.values()].map((mark) => mark.question))])])) {
+    const key = JSON.stringify([id, part, board, code]);
+    accepted.set(key, [...(accepted.get(key) ?? []), node]);
+  }
+  const isContent = (node) => {
+    if (!content.has(node)) content.set(node, facetsOf(rows(db, `WITH RECURSIVE up(id, parent_id, kind) AS (SELECT id, parent_id, kind FROM syllabus_node WHERE id=?
+      UNION ALL SELECT n.id, n.parent_id, n.kind FROM syllabus_node n JOIN up ON n.id=up.parent_id) SELECT id, parent_id, kind FROM up`, [node])
+      .map(([id, parent, kind]) => ({ id, parent, kind }))).get(node) === "content");
+    return content.get(node);
+  };
+  return [...marks].filter(([key, { partly }]) => partly || !accepted.get(key)?.some(isContent)).map(([, mark]) => mark);
 }
 
 // Which of these tag files, by the digest of their text, are saved with every tag placed.

@@ -4,11 +4,12 @@
 // browser for each library, as the exam draft is, and can be saved to a file.
 import { fileRefs, matchRefs, readRefs, readSettings } from "./exam-save.js";
 import { saveFile } from "./exam-files.js";
+import { partNames } from "./exam-parts.js";
 import { paperTitle } from "./syllabus-projection.js";
 import { pins, syllabusMark } from "./syllabus-marks.js";
 import { boardValue } from "./question-hierarchy.js";
 import { KINDS, SCOPES, cleanPlan, copyPlan, coverOf, filled, findPaper, coverTopics, inScope, isTest, likeness, makePaper, makePlan, makeSet, makeStep, makeTake, makeTest, marksOf, newId, paperName, papersOf,
-  placeTopics, standingAt, stepName, suggest, syllabusOf, topicId, topicsAt, unitTopics, usage, wordingOf } from "./teaching-plan.js";
+  outsideIn, outsideOf, placeTopics, standingAt, stepName, suggest, syllabusOf, topicId, topicsAt, unitTopics, usage, wordingOf } from "./teaching-plan.js";
 import { mathElement } from "./math.js";
 import { button, element, icon, syllabusLabel } from "./ui.js";
 
@@ -98,9 +99,9 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     const place = openPlace();
     if (!place) { for (const question of questions.values()) delete question.plan; return; }
     const { plan, step, set, paper, index } = place, cover = coverOf(plan, step, set), any = paper.takes.some(({ like }) => !like);
-    const topics = topicsOf(plan, cover && { index, topics: cover }), uses = usage(place.plan, questions, place.paper.id);
+    const topics = topicsOf(plan, cover && { index, topics: cover }), uses = usage(place.plan, questions, place.paper.id), outside = outsideOf(plan, tags?.found?.outside);
     for (const question of questions.values())
-      question.plan = { ...standingAt(topics.get(idOf(question.key)), index, Boolean(cover)), used: uses(question).map(paperName),
+      question.plan = { ...standingAt(topics.get(idOf(question.key)), index, Boolean(cover)), used: uses(question).map(paperName), outside: outside.get(idOf(question.key)) ?? [],
         ...(any ? {} : { fits: takesFor(paper, question).length > 0 }) };
   }
 
@@ -190,6 +191,9 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     const reused = named(plan => plan.used.length, plan => plan.used.join("; ")), early = named(plan => plan.missing.length && plan.taught === "later", plan => plan.missing.join(", "));
     const left = coverOf(plan, step, set) && named(plan => plan.taught === "earlier", () => "left out");
     if (left) warnings.append(element("p", `Partly or wholly on what this leaves out: ${left.replaceAll(" (left out)", "")}`));
+    const gone = items.flatMap(({ question, paths }, index) => { const marks = outsideIn(question?.plan?.outside, paths);
+      return marks.length ? [`Q${index + 1} (${marks.map(({ part, topic, partly }) => `${part ? `${partNames([part])}: ` : ""}${partly ? "partly " : ""}${topic}`).join("; ")})`] : []; });
+    if (gone.length) warnings.append(element("p", `Not in the syllabus now: ${gone.slice(0, 6).join(", ")}${gone.length > 6 ? ` and ${gone.length - 6} more` : ""}`));
     if (reused) warnings.append(element("p", `Also used elsewhere: ${reused}`));
     if (early) warnings.append(element("p", `Not taught by then: ${early}`));
     banner.replaceChildren(icon("plan"), where, facts, ...(open ? [label] : []), add, close, said, ...(warnings.childElementCount ? [warnings] : []));
@@ -197,7 +201,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
   // What the banner was drawn for, and what the last suggestion did.
   let bannerFor = null, message = "";
   function paperChanged(items) {
-    const next = JSON.stringify([store.open, items.map(item => [item.id, item.question?.plan?.taught, item.question?.plan?.used])]);
+    const next = JSON.stringify([store.open, items.map(item => [item.id, item.question?.plan?.taught, item.question?.plan?.used, item.question?.plan?.outside])]);
     if (next === bannerFor) return;
     bannerFor = next;
     drawBanner(items);
@@ -611,7 +615,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
       if (choosing) box.append(drawPicker(plan, { id: set.id, topics: set.topics, save: topics => editSet(set.id, set => { set.topics = topics; }),
         within: test ? topicsAt(plan, step) : [...step.topics, ...plan.steps.slice(0, index).filter(step => !isTest(step)).flatMap(({ topics }) => topics)] }));
     }
-    const rows = element("ul", "", "plan-papers"), inPlan = new Set((cover ?? (set.scope === "step" ? step.topics : plan.steps.slice(0, index + 1).filter(step => !isTest(step)).flatMap(({ topics }) => topics))).map(topicId));
+    const outside = outsideOf(plan, tags?.found?.outside), rows = element("ul", "", "plan-papers"), inPlan = new Set((cover ?? (set.scope === "step" ? step.topics : plan.steps.slice(0, index + 1).filter(step => !isTest(step)).flatMap(({ topics }) => topics))).map(topicId));
     if (cover && set.papers.some(({ refs }) => refs.length)) topics = topicsOf(plan, { index, topics: cover });
     for (const paper of set.papers) {
       const row = element("li"), top = element("div", "", "plan-paper"), found = paper.refs.flatMap(ref => { const question = questions.get(ref.key); return question ? [{ question, marks: ref.paths?.length ? ref.marks : question.marks ?? ref.marks }] : []; });
@@ -619,6 +623,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
       if (set.papers.length > 1) top.append(field(paper.title, "Name of the paper", value => { edit(paper => { paper.title = value; }); }));
       const stands = found.map(({ question }) => standingAt(topics.get(idOf(question.key)), index, Boolean(cover))), covered = new Set(stands.flatMap(({ topics }) => topics).filter(id => inPlan.has(id)));
       const uses = usage(plan, questions, paper.id), again = found.filter(({ question }) => uses(question).length).length, standing = name => stands.filter(({ taught }) => taught === name).length;
+      const gone = paper.refs.filter(({ key, paths }) => questions.has(key) && outsideIn(outside.get(idOf(key)), paths).length).length;
       const early = standing("later"), unknown = standing("unknown"), left = cover ? standing("earlier") : 0;
       const facts = element("span", "", "muted"), chosen = paper.refs.length ? found.map(({ question, marks }) => ({ marks, takes: takesFor(paper, question) })) : [];
       const describe = () => { const now = findPaper(store.plans.find(({ id }) => id === plan.id), paper.id)?.paper ?? paper, total = marksOf(now);
@@ -626,7 +631,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
           inPlan.size && `${covered.size} of ${plural(inPlan.size, set.scope === "some" ? "point" : "topic")}`, unknown && `topics not known for ${unknown}`] : ["No questions yet", total && plural(total, "mark")]).filter(Boolean).join(" · "); };
       describe();
       top.append(facts);
-      const warn = [again && `${again} also used elsewhere`, early && `${early} with topics not taught by then`, left && `${left} on what this leaves out`, paper.refs.length > found.length && questions.size && `${paper.refs.length - found.length} not in this library`].filter(Boolean).join(" · ");
+      const warn = [again && `${again} also used elsewhere`, early && `${early} with topics not taught by then`, left && `${left} on what this leaves out`, gone && `${gone} not wholly in the syllabus now`, paper.refs.length > found.length && questions.size && `${paper.refs.length - found.length} not in this library`].filter(Boolean).join(" · ");
       if (warn) top.append(element("span", warn, "plan-warning"));
       top.append(button(paper.refs.length ? "Open" : "Choose questions", () => void openPaper(store.plans.find(({ id }) => id === plan.id), paper.id)));
       if (set.papers.length > 1) top.append(small(act("×", () => {

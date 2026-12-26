@@ -327,6 +327,11 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
         used.title = "Used in " + question.plan.used.join("; ");
         heading.append(used);
       }
+      if (planning && question.plan?.outside?.length) {
+        const outside = element("span", "Not all in syllabus", "result-used");
+        outside.title = "Not in the syllabus now: " + question.plan.outside.map(({ topic }) => topic).join("; ");
+        heading.append(outside);
+      }
       if (question.marks != null) heading.append(element("span", question.marks + marksLabel(question.marks), "result-marks"));
       row.append(heading, element("p", snippet, "result-snippet"));
     }
@@ -721,7 +726,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       if (setPlanFilters(active ? planFilters : {})) renderResults({ start: true });
       resultWindow.set(resultItems, resultIndex);
     },
-    // question.plan has changed. filters: { taught, reuse, fits } to list by from now on, if given.
+    // question.plan has changed. filters: { taught, reuse, outside, fits } to list by from now on, if given.
     planChanged(filters) {
       if (filters) { if (planning) setPlanFilters(filters); else planFilters = filters; }
       domains = filterDomains(model.questions);

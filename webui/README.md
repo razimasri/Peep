@@ -97,6 +97,11 @@ newest papers for exams and the oldest for other material. A question counts as 
 paper of the scheme has it or the same wording. Repeats and topics not taught yet are pointed out,
 never refused.
 
+A part on content its syllabus no longer has is marked in the list, on the paper and under the
+question in the Preview ("Not in the syllabus now"). Suggestions take such a question only where the
+others cannot make up the marks. The marks come with tag files
+([`outside`](../schema/ai-document/README.md)); a part without one is not known to be in the syllabus.
+
 Topics come from syllabus tags, proposals included, read by the worker's `topicTags`. A tag on
 another edition counts where the topic or point has the same address and title. Untagged questions are
 "not known". Schemes are kept in this browser for each library (`peep:schemes:<library>`), not in

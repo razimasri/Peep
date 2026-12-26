@@ -69,6 +69,9 @@ export const FILTERS = [
   { id: "reuse", name: "Use in the scheme", group: "Scheme of work", kind: "set", order: ["no", "yes"],
     keys: (question) => question.plan ? [question.plan.used.length ? "yes" : "no"] : [],
     option: (key) => key === "yes" ? "Used in other material" : "Not used yet" },
+  { id: "outside", name: "Syllabus content", group: "Scheme of work", kind: "set", order: ["no", "yes"],
+    keys: (question) => question.plan ? [question.plan.outside.length ? "yes" : "no"] : [],
+    option: (key) => key === "yes" ? "Parts not in the syllabus now" : "No part known to be outside" },
   { id: "fits", name: "Paper type", group: "Scheme of work", kind: "set", order: ["yes", "no"],
     keys: (question) => question.plan?.fits == null ? [] : [question.plan.fits ? "yes" : "no"],
     option: (key) => key === "yes" ? "A type this paper takes" : "Another type" },
@@ -83,7 +86,7 @@ export const FILTERS = [
   { id: "report", name: "Examiner report", group: "Status", ...link(LINKS.report, "Examiner report linked", "No examiner report linked") },
 ];
 // The filters that need an open paper of a scheme of work.
-export const PLAN_FILTERS = ["taught", "reuse", "fits"];
+export const PLAN_FILTERS = ["taught", "reuse", "outside", "fits"];
 export const filterById = new Map(FILTERS.map((filter) => [filter.id, filter]));
 
 const keysOf = (filter, subject) => filter.kind === "range" ? [JSON.stringify(filter.value(subject))] : filter.keys(subject);
