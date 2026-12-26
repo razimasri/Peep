@@ -3,7 +3,7 @@
 // (schema/ai-document/README.md), one edition at a time; papers and question
 // counts come from the explorer's index. Every level has an address, so Back works:
 //   #syllabus, #syllabus/<board>/<code>, …/papers, …/make-up, …/topic/<node id>,
-//   …/<group> (GROUPS)
+//   …/<group> (GROUPS), …/related, …/related/<this edition id>-<other edition id>
 import { isLater } from './syllabus-identity.js';
 import { objectiveGroups, paperName, paperTitle, shareText } from './syllabus-projection.js';
 import { boardLabel, boardValue } from './question-hierarchy.js';
@@ -171,7 +171,11 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
   const contents = new Map(), nowhere = new Set(), asked = new Set();
   let reading, failure = '';
   const chosen = new Map();
-  const forget = () => { contents.clear(); nowhere.clear(); asked.clear(); };
+  // The map of related syllabuses (syllabus-links.js linkSummary) and the links
+  // of the pairs opened so far, by "<this edition>-<other edition>".
+  let map = [];
+  const linkPages = new Map();
+  const forget = () => { contents.clear(); nowhere.clear(); asked.clear(); linkPages.clear(); };
 
   // Syllabuses with questions, with saved content, or both.
   function syllabuses() {
@@ -195,12 +199,15 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
     const work = busy(view, { label: 'Reading saved syllabuses…' });
     const mine = loading = (async () => {
       let read = null, problem = '';
-      try { read = await current.syllabusEditions(); }
+      let links = [];
+      try { read = await current.syllabusEditions(); links = await current.syllabusLinkSummary?.() ?? []; }
       catch (cause) { problem = `The saved syllabuses could not be read: ${cause.message}`; }
+      const linked = JSON.stringify(links) !== JSON.stringify(map);
+      map = links;
       work.done();
       if (loading !== mine) return;
       loading = null; listedFrom = from;
-      if (read && read.reading === reading && !error) return;
+      if (read && read.reading === reading && !error && !linked) return;
       if (read) { ({ reading, editions } = read); forget(); }
       error = problem;
       const typing = document.activeElement?.id === 'syllabus-search';
@@ -333,15 +340,17 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
   // ---- One syllabus ----
   function renderSyllabus(syllabus, tab, id) {
     if (syllabus.path) $('syllabus-actions').append(button('Browse its questions', () => { explorer.openScope(syllabus.path); openQuestions(); }));
-    const here = tab === 'papers' || tab === 'make-up' ? tab : 'topics', point = tab === 'topic' ? Number(id) : null, page = element('div');
+    const pairs = related(syllabus);
+    const here = tab === 'papers' || tab === 'make-up' || (tab === 'related' && pairs.length) ? tab : 'topics', point = tab === 'topic' ? Number(id) : null, page = element('div');
     let edition = syllabus.editions.find(e => e.id === chosen.get(syllabus.key)) ?? syllabus.editions[0];
     // The papers' own page needs no more than the edition's years.
-    const content = edition && (here !== 'papers' || edition.outstanding) ? contentOf(syllabus, edition, point, here === 'papers' ? null : page) : null;
+    const content = edition && here !== 'related' && (here !== 'papers' || edition.outstanding) ? contentOf(syllabus, edition, point, here === 'papers' ? null : page) : null;
     if (content) edition = syllabus.editions.find(e => e.id === content.id);
     if (edition) chosen.set(syllabus.key, edition.id);
     const tabs = element('nav', '', 'syllabus-tabs');
     tabs.setAttribute('aria-label', 'Syllabus sections');
-    for (const [name, label, target] of [['topics', 'Topics', []], ['papers', 'Papers', ['papers']], ['make-up', 'Exam make-up', ['make-up']]]) {
+    for (const [name, label, target] of [['topics', 'Topics', []], ['papers', 'Papers', ['papers']], ['make-up', 'Exam make-up', ['make-up']],
+      ...(pairs.length ? [['related', 'Related syllabuses', ['related']]] : [])]) {
       const a = link(label, routeTo(syllabus, ...target));
       if (name === here) a.setAttribute('aria-current', 'page');
       tabs.append(a);
@@ -357,13 +366,113 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
     } else if (edition) about.append(element('span', `Examinations ${editionYears(edition)} · version ${edition.version}`));
     const ctx = content && context(syllabus, content), scrolled = view.querySelector('.syllabus-contents')?.scrollTop;
     view.replaceChildren(about, ...(ctx ? outstanding(ctx, edition, tab == null) : []), tabs, page);
-    if (here === 'papers') renderPapers(page, syllabus, edition);
+    if (here === 'related') renderRelated(page, syllabus, pairs, id);
+    else if (here === 'papers') renderPapers(page, syllabus, edition);
     else if (!edition) page.append(element('p', loading ? 'Reading saved syllabuses…'
       : 'No syllabus content is saved for this subject yet. Use Add a syllabus to save its topics and exam make-up.', 'empty-state'));
     else if (ctx && here === 'make-up') {
       const parts = [...syllabusMakeup(ctx), ...objectives(ctx)];
       page.append(...(parts.length ? parts : [element('p', 'The saved reading does not describe the exam.', 'empty-state')]));
     } else if (ctx) renderTopics(page, about, ctx, tab, point, scrolled);
+  }
+
+  // ---- Related syllabuses: the map, and the links of one pair ----
+  // The pairs of the map that one of this syllabus's editions is in, as this
+  // syllabus sees them: { mine, other, links, relations, linked, of, otherLinked, otherOf }.
+  const turned = { broader: 'narrower', narrower: 'broader' };
+  function related(syllabus) {
+    const ids = new Set(syllabus.editions.map(({ id }) => id));
+    return map.flatMap(pair => {
+      const forward = ids.has(pair.a.id);
+      if (!forward && !ids.has(pair.b.id)) return [];
+      const relations = forward ? pair.relations : Object.fromEntries(Object.entries(pair.relations).map(([name, count]) => [turned[name] ?? name, count]));
+      return [forward ? { mine: pair.a, other: pair.b, links: pair.links, relations, linked: pair.aLinked, of: pair.aOf, otherLinked: pair.bLinked, otherOf: pair.bOf }
+        : { mine: pair.b, other: pair.a, links: pair.links, relations, linked: pair.bLinked, of: pair.bOf, otherLinked: pair.aLinked, otherOf: pair.aOf }];
+    });
+  }
+  const editionName = e => `${syllabusLabel(e.board, e.code, e.title)} · ${editionYears(e)}`;
+  const share = (linked, of) => of ? `${linked.toLocaleString()} of ${of.toLocaleString()} (${Math.round(linked / of * 100)}%)` : '—';
+  const relationWords = { equivalent: 'the same as', narrower: 'narrower than', broader: 'broader than', overlaps: 'overlaps with' };
+  const kinds = relations => ['equivalent', 'narrower', 'broader', 'overlaps'].filter(name => relations[name])
+    .map(name => `${relations[name].toLocaleString()} ${name === 'overlaps' ? 'overlapping' : name}`).join(' · ');
+  function renderRelated(page, syllabus, pairs, id) {
+    const pair = id && pairs.find(({ mine, other }) => `${mine.id}-${other.id}` === id);
+    if (!pair) {
+      page.append(element('p', 'Syllabuses whose points are linked to points of this one. A question tagged with a point counts for the points it is linked to as the same or broader. '
+        + 'Shares are of the content points in the sections that have any link.', 'muted'),
+      tableOf([['Related syllabus', item => link(editionName(item.other), routeTo(syllabus, 'related', `${item.mine.id}-${item.other.id}`))],
+        ['This syllabus', item => syllabus.editions.length > 1 ? editionYears(item.mine) : null],
+        ['Links', item => item.links.toLocaleString()],
+        ['Of this syllabus', item => share(item.linked, item.of)],
+        ['Of the other', item => share(item.otherLinked, item.otherOf)],
+        ['This point is', item => kinds(item.relations)]], pairs));
+      return;
+    }
+    const key = `${pair.mine.id}-${pair.other.id}`, held = linkPages.get(key);
+    page.append(link('All related syllabuses', routeTo(syllabus, 'related')), element('h2', `${editionName(pair.mine)} and ${editionName(pair.other)}`));
+    if (!held) {
+      page.append(element('p', failure ? '' : 'Reading the links…', 'muted'));
+      if (asked.has(key) || failure) return;
+      asked.add(key);
+      const current = bank;
+      current.syllabusLinks(pair.mine.id, pair.other.id).then(found => { if (bank === current) linkPages.set(key, found); },
+        cause => { if (bank === current) failure = `The links could not be read: ${cause.message}`; })
+        .finally(() => { asked.delete(key); if (bank === current && route !== 'syllabus') render(); });
+      return;
+    }
+    const { links, unlinked } = held, status = element('p', '', 'muted');
+    status.setAttribute('role', 'status');
+    // A verdict is saved, then the pair and the map are read again.
+    const review = verdicts => async () => {
+      const current = bank;
+      for (const control of page.querySelectorAll('button')) control.disabled = true;
+      status.textContent = 'Saving…';
+      try {
+        const { publishLinkReview } = await import('./library-storage.js');
+        await publishLinkReview(current, verdicts);
+        if (bank !== current) return;
+        linkPages.delete(key);
+        map = await current.syllabusLinkSummary();
+        render();
+      } catch (cause) {
+        status.textContent = `Could not save. ${cause.message}`;
+        for (const control of page.querySelectorAll('button')) control.disabled = false;
+      }
+    };
+    const proposed = links.filter(({ state }) => state === 'proposed'), writable = Boolean(bank?.dbHandle);
+    const count = state => links.filter(link => link.state === state).length;
+    page.append(element('p', [`${plural(links.length, 'link')}`, count('approved') && `${count('approved')} accepted`, count('rejected') && `${count('rejected')} rejected`,
+      proposed.length && `${proposed.length} to review`, `of this syllabus ${share(pair.linked, pair.of)}`, `of the other ${share(pair.otherLinked, pair.otherOf)}`].filter(Boolean).join(' · '), 'muted'));
+    if (writable && proposed.length > 1) page.append(button(`Accept all ${proposed.length.toLocaleString()} to review`, review(proposed.map(({ id }) => ({ id, state: 'approved' })))));
+    page.append(status);
+    const where = point => point.above.join(' › ');
+    const list = element('div', '', 'link-list');
+    let section;
+    for (const item of links) {
+      const top = item.here.above.slice(0, 2).join(' › ') || item.here.label;
+      if (top !== section) { section = top; list.append(element('h3', top)); }
+      const line = element('div', '', 'link-row');
+      line.dataset.state = item.state;
+      const here = element('span', item.here.label, 'link-point'), there = element('span', item.there.label, 'link-point');
+      here.title = [where(item.here), item.here.label].filter(Boolean).join(' › ');
+      there.title = [where(item.there), item.there.label].filter(Boolean).join(' › ');
+      const relation = element('span', relationWords[item.relation], 'link-relation');
+      relation.title = [item.rationale, item.limitations].filter(Boolean).join(' ');
+      const place = element('span', where(item.there), 'muted link-where');
+      const tools = element('span', '', 'tag-tools');
+      if (item.state !== 'proposed') tools.append(element('span', item.state === 'approved' ? 'Accepted' : 'Rejected', 'tag-state'));
+      if (writable) tools.append(...(item.state === 'proposed'
+        ? [button('Accept', review([{ id: item.id, state: 'approved' }])), button('Reject', review([{ id: item.id, state: 'rejected' }]))]
+        : [button('Undo', review([{ id: item.id, state: 'proposed' }]))]));
+      line.append(here, relation, there, place, tools);
+      list.append(line);
+    }
+    const linkedBox = element('details', '', 'link-section'), unlinkedBox = element('details', '', 'link-section');
+    linkedBox.open = true;
+    linkedBox.append(element('summary', `Linked points (${links.length.toLocaleString()})`), list);
+    unlinkedBox.append(element('summary', `Points of this syllabus with no link to the other (${unlinked.length.toLocaleString()})`),
+      ...unlinked.map(point => { const line = element('div', '', 'link-row'); line.append(element('span', point.label, 'link-point'), element('span', where(point), 'muted link-where')); return line; }));
+    page.append(linkedBox, unlinkedBox);
   }
 
   // A later version of the syllabus is known from its update notice, while what

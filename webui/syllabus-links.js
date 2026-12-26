@@ -158,3 +158,88 @@ export function identicalLinks(db, from, to) {
         : `The ${relation === "narrower" ? "second" : "first"} has points below it that the other does not.` }) };
   });
 }
+
+const facetNames = ["discipline", "topic", "example_topic", "outcome", "item", "formula", "required_diagram", "required_calculation"];
+// The points of an edition by id, each with what it is called and, for the map,
+// whether it is subject content (as against objectives, command words and skills).
+function editionPoints(db, edition) {
+  const points = new Map(rows(db, "SELECT id, parent_id, kind, printed_label, title FROM syllabus_node WHERE edition_id=? ORDER BY position, id", [edition])
+    .map(([id, parent, kind, printed, title]) => [id, { id, parent, kind, label: !printed || title.startsWith(printed) ? title : `${printed} ${title}` }]));
+  for (const point of points.values()) {
+    const above = [];
+    let top = point;
+    for (let up = points.get(point.parent); up; up = points.get(up.parent)) { above.unshift(up.label); top = up; }
+    point.above = above;
+    point.top = top.id;
+    // Content hangs from a discipline or a topic; an entry under an objective or a skill does not.
+    point.content = facetNames.includes(point.kind) && ["discipline", "topic"].includes(top.kind);
+  }
+  return points;
+}
+const liveLinks = `c.review_state IN ('proposed', 'approved')`;
+
+// The map of related syllabuses: every pair of editions with live links, as
+// { a, b: { id, board, code, title, first, last, content: content points },
+//   links, relations: { equivalent, … }, aLinked, bLinked: content points with a
+//   link, aOf, bOf: the content points of the sections that have any (the
+//   Physics of a science syllabus beside a physics syllabus) }.
+export function linkSummary(db) {
+  if (!one(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='syllabus_crosswalk'")) return [];
+  const pairs = new Map(), points = new Map();
+  const of = (edition) => { if (!points.has(edition)) points.set(edition, editionPoints(db, edition)); return points.get(edition); };
+  for (const [source, target, relation, from, to] of rows(db, `SELECT c.source_node_id, c.target_node_id, c.relation, a.edition_id, b.edition_id
+      FROM syllabus_crosswalk c JOIN syllabus_node a ON a.id=c.source_node_id JOIN syllabus_node b ON b.id=c.target_node_id WHERE ${liveLinks}`)) {
+    const [a, b, x, y] = from <= to ? [from, to, source, target] : [to, from, target, source], key = `${a} ${b}`;
+    if (!pairs.has(key)) pairs.set(key, { a, b, links: 0, relations: {}, aSeen: new Set(), bSeen: new Set() });
+    const pair = pairs.get(key);
+    pair.links++;
+    pair.relations[relation] = (pair.relations[relation] ?? 0) + 1;
+    if (of(a).get(x)?.content) pair.aSeen.add(x);
+    if (of(b).get(y)?.content) pair.bSeen.add(y);
+  }
+  const edition = (id) => {
+    const [board, code, title, first, last] = one(db, `SELECT s.awarding_body, s.code, s.title, e.first_exam_year, e.last_exam_year
+      FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id WHERE e.id=?`, [id]);
+    return { id, board, code, title, first, last, content: [...of(id).values()].filter((point) => point.content).length };
+  };
+  const within = (id, seen) => {
+    const tops = new Set([...seen].map((point) => of(id).get(point).top));
+    return [...of(id).values()].filter((point) => point.content && tops.has(point.top)).length;
+  };
+  return [...pairs.values()].map(({ a, b, links, relations, aSeen, bSeen }) => ({ a: edition(a), b: edition(b), links, relations,
+    aLinked: aSeen.size, bLinked: bSeen.size, aOf: within(a, aSeen), bOf: within(b, bSeen) }));
+}
+
+// The links between two editions as one of them sees them: { links: [{ id,
+// state, relation (this point as it stands to the other), rationale, limitations,
+// here, there: { label, above } }], unlinked: content points of this edition
+// with no link to the other, in the sections that have any, [{ label, above }] }.
+// Both in this edition's order.
+export function linksBetween(db, edition, other) {
+  const mine = editionPoints(db, edition), theirs = editionPoints(db, other);
+  const turned = { broader: "narrower", narrower: "broader" }, order = new Map([...mine.keys()].map((id, index) => [id, index]));
+  const named = (point) => ({ label: point.label, above: point.above });
+  const links = rows(db, `SELECT c.id, c.review_state, c.relation, c.rationale, c.limitations, c.source_node_id, c.target_node_id FROM syllabus_crosswalk c
+      JOIN syllabus_node a ON a.id=c.source_node_id JOIN syllabus_node b ON b.id=c.target_node_id
+      WHERE c.review_state IN ('proposed', 'approved', 'rejected') AND ((a.edition_id=?1 AND b.edition_id=?2) OR (a.edition_id=?2 AND b.edition_id=?1))`, [edition, other])
+    .map(([id, state, relation, rationale, limitations, source, target]) => {
+      const forward = mine.has(source) && theirs.has(target), here = forward ? source : target, there = forward ? target : source;
+      return { id, state, relation: forward ? relation : turned[relation] ?? relation, rationale, limitations, at: order.get(here), hereId: here,
+        here: named(mine.get(here)), there: named(theirs.get(there)), content: mine.get(here).content };
+    }).sort((x, y) => x.at - y.at);
+  const linked = new Set(links.filter(({ state }) => state !== "rejected").map(({ hereId }) => hereId));
+  const tops = new Set([...linked].map((id) => mine.get(id).top));
+  return { links: links.map(({ at, hereId, ...link }) => link),
+    unlinked: [...mine.values()].filter((point) => point.content && tops.has(point.top) && !linked.has(point.id)).map(named) };
+}
+
+// A person's verdict on links: [{ id, state }], state 'approved', 'rejected' or
+// 'proposed' (the verdict withdrawn).
+export function reviewLinks(db, verdicts) {
+  for (const { id, state } of verdicts) {
+    if (!["approved", "rejected", "proposed"].includes(state)) throw new Error("Unknown verdict on a link.");
+    const now = one(db, "SELECT review_state FROM syllabus_crosswalk WHERE id=?", [id])?.[0];
+    if (!now || now === "superseded") throw new Error("This link is no longer in the library. Open the page again.");
+    if (now !== state) db.run("UPDATE syllabus_crosswalk SET review_state=?, reviewed_by=? WHERE id=?", [state, state === "proposed" ? null : "person", id]);
+  }
+}

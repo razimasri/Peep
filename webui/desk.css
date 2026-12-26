@@ -1173,6 +1173,15 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .syllabus-tabs { display: flex; gap: 1.2rem; margin: .6rem 0 .8rem; border-bottom: 1px solid var(--line); }
 .syllabus-tabs a { padding: .3rem .1rem; margin-bottom: -1px; border-bottom: 2px solid transparent; text-decoration: none; }
 .syllabus-tabs a[aria-current] { border-color: var(--orange); font-weight: 700; }
+/* Related syllabuses: the links of one pair. */
+.link-section { margin: .8rem 0; }
+.link-section > summary { cursor: pointer; font-weight: 600; }
+.link-list h3 { margin: .9rem 0 .2rem; font-size: .9rem; }
+.link-row { display: grid; grid-template-columns: minmax(0, 5fr) 7.5rem minmax(0, 5fr) minmax(0, 3fr) auto; gap: .2rem .7rem; align-items: baseline; padding: .2rem 0; border-top: 1px solid var(--line); font-size: .86rem; }
+.link-row[data-state="rejected"] .link-point { opacity: .55; text-decoration: line-through; }
+.link-relation { color: var(--muted); font-style: italic; }
+.link-where { font-size: .8rem; }
+@media (max-width: 60rem) { .link-row { grid-template-columns: minmax(0, 1fr); } }
 .syllabus-columns { display: grid; grid-template-columns: minmax(13rem, 19rem) minmax(0, 1fr); gap: 1.4rem; align-items: start; }
 .syllabus-contents { position: sticky; top: .5rem; max-height: 85vh; overflow: auto; font-size: .88rem; }
 .syllabus-contents ul { list-style: none; margin: 0; padding: 0; }

@@ -406,7 +406,8 @@ Only the contract (schema, example, prompt, docs) exists.
   Two points already linked, in either direction, are left alone, so a file saved
   twice changes nothing; links that cannot be placed are reported and do not hold
   back the others. The Explorer's By syllabus view counts a question under the
-  points its tags are linked to; nothing lists or reviews the links themselves yet.
+  points its tags are linked to, and a syllabus's Related syllabuses page lists the
+  links of each pair, with the share of points linked, for a person to accept or reject.
 - **Rule links:** `node tools/syllabus-rule-links.mjs LIBRARY/database/bank.sqlite BOARD
   CODE FIRST_EXAM_YEAR BOARD CODE FIRST_EXAM_YEAR > out.peep-links.json` writes the
   links that identical wording gives, with no model: the same address and words,

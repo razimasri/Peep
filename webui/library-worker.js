@@ -14,7 +14,7 @@ import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
 import { isLater } from "./syllabus-identity.js";
 import { addTags, outsideMarks, paperNames, placeTags, pointChoices, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
-import { placeLinks, readPointFile, saveLinks } from "./syllabus-links.js";
+import { linkSummary, linksBetween, placeLinks, readPointFile, reviewLinks, saveLinks } from "./syllabus-links.js";
 import { HEADINGS, blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -855,6 +855,19 @@ const operations = {
         listing.keep();
       });
     } finally { reference.close(); }
+  },
+  // The map of related syllabuses and the links of one pair (syllabus-links.js).
+  syllabusLinkSummary: () => linkSummary(current.db),
+  syllabusLinks: ({ edition, other }) => linksBetween(current.db, edition, other),
+  // A person accepts or rejects links between syllabuses, or takes a verdict back.
+  async reviewSyllabusLinks({ file, verdicts }) {
+    if (!Array.isArray(verdicts)) throw new Error("No verdicts were given.");
+    return await edit(file, (db, listing) => {
+      db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+      reviewLinks(db, verdicts);
+      db.run("COMMIT");
+      listing.keep();
+    });
   },
   // The syllabus tags of one question (syllabus-tags.js questionTags).
   // taggable: the library holds points of the question's syllabus to tag it with.

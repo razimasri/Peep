@@ -413,6 +413,10 @@ export const publishQuestionFlag = (bank, flag) =>
 export const publishQuestionCheck = (bank, check) =>
   personalSave(bank, (baseline, schema) => bank.prepareQuestionCheck(baseline, schema, check));
 
+// A person's verdicts on links between syllabuses.
+export const publishLinkReview = (bank, verdicts) =>
+  personalSave(bank, (baseline) => bank.prepareLinkReview(baseline, verdicts));
+
 // A person's verdicts on the syllabus tags of one question.
 export const publishTagReview = (bank, review) =>
   personalSave(bank, (baseline) => bank.prepareTagReview(baseline, review));

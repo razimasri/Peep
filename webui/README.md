@@ -881,6 +881,13 @@ select a variant to open it in Questions, where **Browse its questions** opens t
 syllabus. **Exam make-up** shows papers (time, marks, questions, content, grades, share and
 objective weightings, and how many library papers fall under the edition), entry routes and
 assessment objectives. **Edition** appears when more than one is saved.
+**Related syllabuses** appears where points of the syllabus are linked to points of another
+edition or syllabus (`syllabus-links.js` `linkSummary`, read with the list of editions): a row
+for each with the number of links, the share of each side's content points that have one, counted
+within the sections that have any, and how the points stand to each other. A row opens the pair
+(`…/related/<this edition>-<other>`, `linksBetween`): its links in this syllabus's order, each with
+**Accept**, **Reject** or **Undo** and "Accept all" (saved through the personal save), and the
+points of this syllabus that have no link to the other. A rejected link carries no questions.
 
 Topics and exam make-up come from saved syllabus readings; papers and counts come from the
 explorer's index. Questions are not matched to topics yet, and the topic page says so.
