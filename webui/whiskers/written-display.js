@@ -1109,8 +1109,10 @@ function algebraAt(row, vector, pick, forced = -1) {
       ? { ...term, latex: "\\binom{" + rows[1].trim() + "}{" + rows[2].trim() + "}" } : term;
   };
   terms.splice(0, terms.length, ...terms.map(chosen));
-  const values = terms.map((term, i) => mathPiece(term, i > 0 && /\d\s*$/.test(terms[i - 1].text), i > 0 && !terms[i - 1].latex &&
-    (/\d\s*$/.test(terms[i - 1].text) || (i > 1 && lone(terms[i - 1]) && terms.slice(i + 1).every((t) => /^[.,;]?$/.test((t.text ?? "").trim()))))));
+  // (A unit may follow a column vector: "(27 48) km".)
+  const values = terms.map((term, i) => mathPiece(term, i > 0 && /\d\s*$/.test(terms[i - 1].text), i > 0 && (terms[i - 1].latex
+    ? /^\\begin\{pmatrix\}.*\\end\{pmatrix\}$/.test(terms[i - 1].latex) : true) && (Boolean(terms[i - 1].latex) ||
+    (/\d\s*$/.test(terms[i - 1].text) || (i > 1 && lone(terms[i - 1]) && terms.slice(i + 1).every((t) => /^[.,;]?$/.test((t.text ?? "").trim())))))));
   if (!values.every(Boolean)) return null;
   const text = values.map((term) => term.text).join("");
   // An integral ends with its differential (dx, dθ): without it the

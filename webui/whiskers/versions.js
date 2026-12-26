@@ -963,6 +963,9 @@ export const components = Object.freeze({
   // formula with it ("$\log _{p}(\frac{1}{X})$,").
   // written_layout 94 also (written-display.js): a fraction and the unit
   // printed after it are one quantity ("$\frac{1}{\pi}\,\pu{cm s-1}$").
+  // written_layout 94 also (written-display.js): upright letters that spell
+  // a unit after a column vector are its unit ("(27 48) km" is
+  // "\begin{pmatrix}27 \\ 48\end{pmatrix}\,\pu{km}", not the letters km).
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
@@ -1487,7 +1490,7 @@ export const components = Object.freeze({
   // formula of a list and begin the next (inline-math.js expressionSpans:
   // "i + 9j, 5i − 3j and k(i + 3j)" are three formulas of bold vectors).
   // written_notation 76 also (inline-math.js tightStops, kernel.js): a
-  // formula set off its comma or stop by less than a fifth of an em takes
+  // formula set off its comma or stop by less than 0.24 em takes
   // that padding ("$\log _{p} \sqrt{X}$," not "… ,").
   // written_notation 76 also (inline-math.js inlineQuantities,
   // expressionSpans): one letter to the power −1 is no unit before a bracket

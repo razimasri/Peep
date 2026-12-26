@@ -12264,7 +12264,8 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   under the root and the comma; it stayed in the text after the formula.
 - **Now:** where a formula in a text block is followed by one space and a
   comma, stop, semicolon or colon that ends its word, and the mark is
-  printed less than 0.2 em from the formula's box with no ink between, the
+  printed less than 0.24 em from the formula's box (0.2 em at first; the
+  comma after "64√x" of 0606 s10 P21 stands 0.21 em off) with no ink between, the
   space is taken into the formula's stretch of text: "$\log _{p}
   \sqrt{X}$,".
 - **Runs:** 0606 s09 P2 read: this line alone changed. The 73 readable
@@ -12321,3 +12322,25 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   confirmation) and an arrow printed as a glyph read as drawn ones are.
   Also "sec x", "cos x", "lg p" and "3A – 2B" stay plain, and "$x$ = 12{1n
   (2t + 3)}" (printed with a digit 1 for l) is as printed.
+
+### A unit after a column vector read as letters (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`).
+- **Component:** written_layout (written-display.js, the row's terms).
+- **Example:** 0606 s10 Paper 21, p5, Q9: "position vector
+  $\begin{pmatrix}27 \\ 48\end{pmatrix}km$" and "$\begin{pmatrix}4+8t \\
+  12+6t\end{pmatrix}km$".
+- **Cause:** a piece of upright letters that spells a unit is a unit only
+  after a number; after a built vector it was read as the letters k and m.
+- **Now:** it is a unit after a column vector too:
+  "$\begin{pmatrix}27 \\ 48\end{pmatrix}\,\pu{km}$".
+- **Runs:** 0606 s10 P21 read: these lines and "$y=x^{2}+64\sqrt{x}$," (the
+  comma's space) alone changed. The 73 readable papers of the 77: one line
+  changed, 9709 s24 P52 p7, "for $X$ ." to "for $X$." (the same space
+  rule). Confirmed lines 627 of 627. Held-out, older and dev sets not run.
+- **Open (0606 s10 P21):** Q9, "In this question, (1 0) is a unit vector due
+  east and (0 1) is a unit vector due north." is stored in pieces ("In this
+  question, (", "0) is a unit vector due east and (", "1) is …"): column
+  vectors in a sentence with no relation. The bold matrices of Q7 stay
+  plain ("find C⁻¹", "XC = D"), as do "3A – 2B" and "XB⁻¹ = A" of 0606 s10
+  P12, and "cosec x".
