@@ -757,6 +757,33 @@ const variableText = new WeakMap();
 // when nothing mathematical it cannot read (a built-up formula, a root over
 // more than a number, a slash, a prime) touches either end: then the join is
 // not certain and the run is left as it was.
+// A function's name printed upright before its bracket (f(x), g⁻¹(x), E(X))
+// is written upright, whichever reader made the formula: a single letter
+// before "(" (and its scripts or primes) whose every glyph inside the
+// formula's box is upright and not bold.
+const namedHead = /(^|[^A-Za-z\\{])([A-Za-z])(?=(?:\^\{-1\}|\^\{\\prime\}|'+|′+)?\()/g;
+export function uprightFunctionNames(blocks, raw, formulas) {
+  for (const block of blocks) {
+    const spans = formulas.get(block);
+    if (!spans?.length) continue;
+    const glyphs = (block.lines ?? []).flatMap((id) => raw[id] ?? []).filter((glyph) => glyph.c?.trim());
+    for (const span of spans) {
+      if (!span.box || !span.latex || /\\(?:pu|ce)\{/.test(span.latex) || !namedHead.test(span.latex)) continue;
+      namedHead.lastIndex = 0;
+      const [x0, y0, x1, y1] = span.box,
+        own = glyphs.filter(({ bbox }) => (bbox[0] + bbox[2]) / 2 >= x0 && (bbox[0] + bbox[2]) / 2 <= x1 && (bbox[1] + bbox[3]) / 2 >= y0 && (bbox[1] + bbox[3]) / 2 <= y1);
+      span.latex = span.latex.replace(namedHead, (whole, before, letter) => {
+        // (A box may hold only part of its formula, the x of f⁻¹(x): the
+        // letter is then looked for on its row, just before the box.)
+        const named = (glyph) => (glyph.decoded ?? glyph.c) === letter,
+          near = glyphs.filter((glyph) => named(glyph) && (glyph.bbox[1] + glyph.bbox[3]) / 2 >= y0 && (glyph.bbox[1] + glyph.bbox[3]) / 2 <= y1 &&
+            glyph.bbox[2] <= x1 && glyph.bbox[0] >= x0 - 3 * (y1 - y0));
+        const set = own.some(named) ? own.filter(named) : near;
+        return set.length && set.every((glyph) => !isItalic(glyph) && !/bold/i.test(glyph.font ?? "")) ? before + "\\mathrm{" + letter + "}" : whole;
+      });
+    }
+  }
+}
 export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new Map(), arrows = new Map()) {
   const detect = (line, glyphs) => italicVariables(line, glyphs, bars, arrows);
   for (const block of blocks) {

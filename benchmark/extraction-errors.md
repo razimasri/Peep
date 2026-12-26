@@ -11769,9 +11769,9 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   `$\theta$`: 0625 s05 P5 p2 ("the temperature θ"), 9709 s08 P3 p3 ("where θ
   takes all values"), and the labels 0606 w11 P22 p9, 0606 s13 P13 p10, 0606
   w16 P11 p10 ("θ rad").
-- **Open: a function's name set italic.** Printed upright: "$y=f(x)$" should
-  have an upright f (0580 w10 P43 p10); "f : x ↦ 2x² – 20x + 37" should be one
-  formula with an upright f (0606 s12 P21 p14).
+- **Fixed since (see "A function's name printed upright written italic" and
+  the mapping entry):** "$y=f(x)$" (0580 w10 P43 p10) and "f : x ↦ 2x² – 20x +
+  37" (0606 s12 P21 p14).
 - **Fixed since (see "An integral in a sentence left as plain text"):**
   "∫x² ln xdx." (0606 w04 P1 p4) and "find ∫xlnx dx." (0606 s12 P21 p6).
   Their d is still italic, as in every integral Peep writes.
@@ -11871,4 +11871,30 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   italic (\,dx), as in every integral Peep writes; changing it changes
   confirmed lines and needs the owner's ruling. The corpus holds no other
   paper with background-band frames, so the frame rule is seen on one paper.
+  Held-out, older and dev sets not run.
+
+### A function's name printed upright written italic (written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Ruled by the
+  owner on the check page, 2026-12-26 (0580 w10 Paper 43: "y = f(x)" wants an
+  upright f).
+- **Component:** written_notation (inline-math.js uprightFunctionNames, called
+  from kernel.js after the formula readers).
+- **Examples:** 0580 w10 Paper 43, p10: "$y=f(x)$"; 9709 s09 Paper 1, p4:
+  "Express $f(x)$ in the form"; 0580 s21 Paper 41, p18: "$f(x)=3-2x$",
+  "Find $f^{-1}(x)$".
+- **Cause:** every reader wrote the name as a bare letter, which LaTeX sets
+  italic. Cambridge prints f, g, h, p, E and P upright before their bracket.
+- **Now:** one pass over a page's formulas: a single letter before "(" (with
+  ⁻¹ or primes between) is \mathrm{…} when every glyph of that letter inside
+  the formula's box is upright and not bold; where the box holds only part
+  of the formula (the x of f⁻¹(x)), the letter is looked for on its row just
+  before the box. Chemistry (\pu, \ce) is left alone.
+- **Runs:** 0580 w10 P43 read. The 73 readable papers of the 77: 75 lines
+  changed in 18 papers; with the new \mathrm removed they equal the old lines,
+  so nothing else moved. Letters made upright: f, g, h, j, p, E, P. Ten were
+  confirmed lines: rewritten, and put on the check page ("Upright function
+  names") for the owner. Confirmed lines 627 of 627 after rewriting.
+- **Open:** names left as plain text are untouched ("Find f(-5).", "hf($x$) +
+  g($x$)."). Multiple-choice papers and mark schemes do not run this pass.
   Held-out, older and dev sets not run.

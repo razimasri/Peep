@@ -57,7 +57,7 @@ import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts, writtenScriptRuns } from "./scripts.js";
-import { inlineExpressions, inlineNotation, inlineVariables, joinNuclides, joinNuclideEquations } from "./inline-math.js";
+import { inlineExpressions, uprightFunctionNames, inlineNotation, inlineVariables, joinNuclides, joinNuclideEquations } from "./inline-math.js";
 import { joinParagraphs } from "./paragraphs.js";
 import { settleSymbols } from "./unread-symbols.js";
 import { captureTypography, textRuns } from "./text-styles.js";
@@ -382,6 +382,7 @@ async function reconstruct(
         // Expressions in prose as one formula, on the text in its final order.
         for (const part of parts)
           inlineExpressions(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means, arrows);
+        for (const part of parts) uprightFunctionNames(part.blocks.get(number) ?? [], data.raw, part.formulas);
         joinParagraphs(number, lines, parts);
         // Numeric axes of written graphs (native chart, partial when plotted).
         for (const part of parts) {

@@ -1412,6 +1412,9 @@ export const components = Object.freeze({
   // its arrow stands where a relation does, its name and colon join it, the
   // name upright as printed, and modulus bars after a sign open and close as
   // brackets do ("f: x ↦ |x² – 8x + 7|": \mathrm{f}:x\mapsto |x^{2}-8x+7|).
+  // A function's name printed upright before its bracket is written upright
+  // (inline-math.js uprightFunctionNames, after every formula reader, from
+  // kernel.js): "y = f(x)" is y=\mathrm{f}(x), also g⁻¹(x), p'(x), E(X), P(Y > 2).
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
