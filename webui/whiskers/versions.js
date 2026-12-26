@@ -1495,6 +1495,9 @@ export const components = Object.freeze({
   // "represents h⁻¹" after "y = h(x)" are as printed, not \pu{g-1},
   // \pu{h-1}); modulus bars printed with the extension piece ⏐ open and
   // close as "|" does ("$y=|3x+9|$").
+  // written_notation 76 also (inline-math.js lineScripts): one raised italic
+  // letter on the last of two italic letters is its exponent ("p = kvn" is
+  // "$p=kv^{n}$").
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

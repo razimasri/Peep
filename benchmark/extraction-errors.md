@@ -12298,3 +12298,26 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Open (0606 s10 P22):** "fg($x$) = g⁻¹ (15)" is right but not one
   formula; "Find tan θ in the form", "n(P ∪ Q)′ = 2", "A ∪ (B ∩ C′)", "$x$
   ∈ ℝ" and "Q (x, $y$)" stay plain or partly plain.
+
+### A letter exponent on a product of two letters lost (written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`).
+- **Component:** written_notation (inline-math.js lineScripts).
+- **Example:** 0606 s10 Paper 12, p4, Q7: "related by the equation  p = kvn,"
+  for p = kvⁿ.
+- **Cause:** a lone raised letter is a script only of a letter that ends
+  no word; the v of "kv" follows another letter, so the n stayed on the
+  line and the relation read no formula.
+- **Now:** one raised italic lowercase letter set against the last of
+  exactly two italic letters is that letter's exponent: "$p=kv^{n}$,".
+- **Runs:** 0606 s10 P12 read: this line alone changed. The 73 readable
+  papers of the 77: no line changed. Confirmed lines 627 of 627. Held-out,
+  older and dev sets not run.
+- **Open (0606 s10 P12):** Q3, p3, "Given that OA = (−17, 25) and OB = (4,
+  5), find": the vector arrows are glyphs of Wingdings3 and the tall
+  brackets glyphs of another font, none with a usable code ("�"); the line
+  is stored in pieces ("25) and  �", "5), find") and the arrows over AB, OC
+  and AC are lost. It needs the glyphs' shapes identified (owner's
+  confirmation) and an arrow printed as a glyph read as drawn ones are.
+  Also "sec x", "cos x", "lg p" and "3A – 2B" stay plain, and "$x$ = 12{1n
+  (2t + 3)}" (printed with a digit 1 for l) is as printed.

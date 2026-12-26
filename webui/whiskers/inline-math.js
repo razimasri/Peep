@@ -410,7 +410,10 @@ function lineScripts(line, glyphs) {
     // of two or three italic letters, a product of symbols, before a lowered
     // capital (BT_P).
     const symbol = before.match(/(?<!\p{L})Δ?[A-Za-z\u0391-\u03c9]$/u)?.[0] ??
-        (drop > 0 && /^[A-Z]$/.test(script) && italic(base) && /(?<!\p{L})[A-Za-z]{2,3}$/.test(spans[index - 1]) ? before.at(-1) : undefined),
+        (drop > 0 && /^[A-Z]$/.test(script) && italic(base) && /(?<!\p{L})[A-Za-z]{2,3}$/.test(spans[index - 1]) ? before.at(-1)
+          // (Or the last of two italic letters under one raised italic
+          // letter, its exponent: the v of kvⁿ.)
+          : drop < 0 && /^[a-z]$/.test(script) && italic(span) && italic(base) && /(?<!\p{L})[A-Za-z]{2}$/.test(spans[index - 1]) ? before.at(-1) : undefined),
       number =
         drop < 0 && !power ? spans[index - 1].match(/(?<![\d.])\d+$/)?.[0] : null;
     // A logarithm's base: one italic letter lowered on an upright "log"
