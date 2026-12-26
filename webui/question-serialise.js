@@ -207,6 +207,21 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "ray_diagram", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some rays, surfaces, angles or labels in this ray diagram were not read; look at the picture or the original." });
     }
+    // Geometry figures: named points, lines, angles and the sizes printed on them.
+    const geometry = native(block, "geometry");
+    if (geometry) {
+      const { unrepresented: missing, layout: _, ...value } = geometry.value, called = new Map((value.points ?? []).map(({ key, name }) => [key, name ?? key]));
+      const said = list => list.map(one => {
+        const size = geometry.links.filter(link => link.element_key === one.key && link.role === "size").map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
+        const names = Object.fromEntries(["points", "between", "corners"].filter(name => one[name]).map(name => [name, one[name].map(key => called.get(key) ?? key)]));
+        return { ...one, ...names, ...(one.at ? { at: called.get(one.at) ?? one.at } : {}), ...(size ? { size } : {}) };
+      });
+      item.geometry = { ...Object.fromEntries(Object.entries(value).filter(([name]) => name !== "v" && name !== "points").map(([name, own]) => [name, Array.isArray(own) ? said(own) : own])),
+        points: [...called.values()], completeness: geometry.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "geometry", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some lines, angles or labels in this figure were not read; look at the picture or the original." });
+    }
     // Pedigrees: who is whose child, and what each symbol means by the key.
     const pedigree = native(block, "pedigree");
     if (pedigree) {

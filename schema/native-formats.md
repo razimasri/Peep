@@ -1291,11 +1291,28 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   `unlinked_label` or `picture`. Ellipses and sets drawn otherwise are not read.
   Drawn by `webui/native/venn.js`; Live (`webui/native/live-venn.js`) reads a chosen
   region or set in notation, in words and with what is printed there.
-- **Geometry constructions:** format `geometry`; points, segments, circles,
-  angles with values and marks, equal or parallel ticks, right-angle marks, and
-  `not_to_scale`. When "NOT TO SCALE" is printed, measured geometry is not
-  meaning. When it is not printed and the question says "measure", the figure is
-  `measurable` and the Paper picture is authoritative.
+- **Geometry:** format `geometry`; the points, lines, angles and marks of a figure
+  in a mathematics paper, as printed. When "NOT TO SCALE" is printed, measured
+  geometry is not meaning. When it is not printed and the question says "measure",
+  the Paper picture is authoritative. *As implemented (v1,
+  `webui/whiskers/geometry-figure.js`, component `geometry_reading`, 2026-12-26),
+  straight-sided figures as Cambridge 0580 and 0607 print them:* `points`
+  (`point:n`, `name` where printed), `lines` (`line:n`, every named or used point on
+  it in order; `dashed`, `arrow`, `north`), `angles` (`angle:n`, `at` a point,
+  `between` a point on each arm, `right`, `reflex`, `arcs` when two or more),
+  `lengths` (`length:n`, `between` two points: a size printed beside a side),
+  `distances` (`distance:n`, a size on its own arrowed line), `marks` (`mark:n`,
+  `kind` `equal` (ticks), `parallel` (arrowheads on sides that are) or `direction`
+  (an arrowhead alone, a vector, from the first point to the second), `between`,
+  `count`), `shaded` (`corners`) and `not_to_scale`. A crossing is a point only when
+  something names or uses it. Nothing is measured or worked out: no shape is named
+  and no missing angle is given. Links: `name`, `size`, `north`, and for the whole
+  figure `note` and `caption`; loose text beside the figure that names or sizes a
+  part becomes the figure's own. `layout`: page, box and the drawn strokes of each.
+  `partial` with reasons `unread_line`, `unread_shape`, `unread_angle` or
+  `unlinked_label`. Left alone: circles, sectors and curved sides, axes, ruled grids
+  and tables, pictures. Solids are read as their lines. Native only
+  (`webui/native/geometry.js`); no Live view or validators yet.
 - **Pedigrees:** format `pedigree`; individuals (sex, affected), matings and
   generations. *As implemented (v1, `webui/whiskers/pedigree.js`, component
   `pedigree_reading`, written and MCQ figures, 2026-12-24):* squares and circles joined

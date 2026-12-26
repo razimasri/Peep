@@ -1923,6 +1923,11 @@ export const components = Object.freeze({
   // 4: graph paper keeps its heavier lines; the tall head of an object's arrow
   // is no prism.
   optics_reading: { version: 4, dependencies: ["figure_capture"] },
+  // Geometry figures (geometry) of mathematics papers (geometry-figure.js), in what no
+  // other reader knows: points, straight lines, angles, equal and parallel
+  // marks, printed sizes and distances. Names and sizes loose beside the figure
+  // become its own. Circles and curved sides are not read yet.
+  geometry_reading: { version: 1, dependencies: ["figure_capture"] },
   // Population pyramids (chart kind "pyramid"), written and MCQ (pyramid.js):
   // ages, two sides of bars and their mirrored scale, keys, named age ranges.
   // A pyramid the layout cut into a male and a female figure is joined.
@@ -1974,18 +1979,18 @@ export const checks = Object.freeze({
 const registry = { ...components, ...checks };
 const pipelines = {
   second_opinion: ["maths_second_opinion"],
-  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "pyramid_reading"],
-  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "pyramid_reading"],
+  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "pyramid_reading"],
+  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "pyramid_reading"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
   scheme: ["scheme_layout", "scheme_notation"],
   // IB runs are published but not maintained yet (maintenance skips them).
-  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "pyramid_reading"],
+  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "pyramid_reading"],
   ib_scheme: ["ib_scheme_layout"],
   ib_markscheme: ["ib_markscheme_layout"],
   ib_maths_markscheme: ["ib_maths_markscheme_layout"],
   ib_text_markscheme: ["ib_maths_markscheme_layout", "ib_text_markscheme_layout"],
   // No IB wording cues yet, so intent_cues is not part of it.
-  ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "pyramid_reading"],
+  ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "pyramid_reading"],
   // Capture only: examiner reports are read, not stored.
   report: ["examiner_report_layout"],
 };

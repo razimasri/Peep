@@ -1,0 +1,55 @@
+// Native geometry renderer (schema/native-formats.md §5 "Geometry", §8.3).
+// Host code: draws the sides, angles, marks and distances of a `complete`
+// geometry object at their printed places (the layout hint), as an SVG picture
+// in the paper's page points. Nothing is measured or put to scale. Names and
+// sizes are the figure's own label blocks, composited over the picture as in
+// Paper. The look comes from webui/native/paper.css (D6). No Live view yet.
+import { singleRegion } from "../spatial.js";
+import { sheetStyle } from "./flow-graph.js";
+
+const line = l => Array.isArray(l) && l.length >= 2 && l.every(p => p?.length === 2 && p.every(Number.isFinite));
+const points = l => l.map(([x, y]) => `${x},${y}`).join(" ");
+const list = value => (Array.isArray(value) ? value : []);
+
+// The block's drawable geometry figure, or null: complete, with a layout on the
+// page of the block's single source region.
+export function geometryObject(block) {
+  const object = list(block?.native).find(item => item.format === "geometry");
+  const layout = object?.value?.layout, region = singleRegion(block);
+  if (object?.completeness !== "complete" || !layout || !region || !block.asset) return null;
+  // layout.page is the page number; a region's page is its index.
+  if (layout.page != null && region.page != null && layout.page - 1 !== region.page) return null;
+  const lines = list(object.value.lines);
+  return lines.length && lines.every(({ key }) => line(layout.lines?.[key]?.line)) ? object : null;
+}
+
+const polyline = (look, l) => (line(l) ? `<polyline class="${look}" points="${points(l)}"/>` : "");
+const tip = l => (line(l) ? `<polygon class="tip" points="${points(l)}"/>` : "");
+// A line stops inside a filled head at its end, so that the point stays sharp.
+const sharpen = (l, heads) => {
+  if (!line(l) || !list(heads).length) return l;
+  const [a, b] = [l[0], l.at(-1)], length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const end = (at, to) => {
+    const head = heads.find(h => line(h) && h.some(p => Math.hypot(p[0] - at[0], p[1] - at[1]) <= 0.8));
+    const back = head ? Math.min(length / 2, Math.max(...head.map(p => Math.hypot(p[0] - at[0], p[1] - at[1]))) / 2) / length : 0;
+    return [at[0] + (to[0] - at[0]) * back, at[1] + (to[1] - at[1]) * back];
+  };
+  return [end(a, b), end(b, a)];
+};
+
+// SVG markup of the drawing (no text), viewBox = the region box.
+export function geometrySvg(object, box) {
+  const { lines, layout } = object.value, [x0, y0, x1, y1] = box, all = part => Object.values(layout[part] ?? {});
+  const look = ({ width, dashed }) => (width < 0.8 && !dashed ? "fine" : "side") + (dashed ? " dashed" : "");
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="native-geometry" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
+    `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-geometry")}${[
+      ...all("shaded").filter(line).map(l => `<polygon class="shade" points="${points(l)}"/>`),
+      ...lines.flatMap(({ key }) => [polyline(look(layout.lines[key]), sharpen(layout.lines[key].line, layout.lines[key].heads)), ...list(layout.lines[key].heads).map(tip)]),
+      ...all("angles").flatMap(drawn => list(drawn).map(l => polyline("fine", l))),
+      ...all("distances").flatMap(({ lines: own, heads }) => [...list(own).map(l => polyline("fine", l.length === 2 ? sharpen(l, heads) : l)), ...list(heads).map(tip)]),
+      ...all("marks").flatMap(drawn => list(drawn).map(({ line: l, filled }) => (filled ? tip(l) : polyline("side", l)))),
+      ...all("points").filter(p => p?.dot && p.at?.every(Number.isFinite)).map(({ at }) => `<circle class="tip" cx="${at[0]}" cy="${at[1]}" r="1.7"/>`)].join("")}</svg>`;
+}
+
+// The drawing as a URL for the figure compositor's picture.
+export const geometryPicture = (object, box) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(geometrySvg(object, box));

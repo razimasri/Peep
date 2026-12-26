@@ -1,0 +1,381 @@
+// Native geometry figures (schema/native-formats.md §5 "Geometry"): the points,
+// straight lines, angles, equal and parallel marks and printed sizes of a
+// figure, as printed.
+// Learned from Cambridge 0580 and 0607 papers of 2023 to 2025 (D12): sides are
+// 1 pt lines; an angle is a thin arc centred on its corner, a right angle a thin
+// square corner; equal sides carry short ticks, parallel ones open arrowheads;
+// a distance is a thin line with a filled head at each end. Figures are often
+// "NOT TO SCALE", so nothing is measured: a size is said only where printed.
+// First slice: straight-sided figures. One with a circle or a curved side is
+// left alone (null).
+// Pure: geometry in, a "geometry" value out, or null when the figure is none.
+// What cannot be explained is listed under `unrepresented`.
+import { subpaths, white } from "./chart-series.js";
+import { boxBox, boxOf, centre, dist, mid, plain, point, pointBox, r1, segDist } from "./circuit.js";
+
+const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const unit = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l]; };
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
+const way = (l) => unit(minus(l.b, l.a));
+const along = (l, p) => dot(minus(p, l.a), way(l));
+const off = (l, p) => cross(way(l), minus(p, l.a));
+
+const NAME = /^\p{Lu}(?:[′'’]|[₀-₉])?$/u;
+const NOTE = /^(?:NOT (?:DRAWN )?TO|(?:DRAWN )?(?:TO )?SCALE|NOT (?:DRAWN )?TO SCALE)$/i;
+const ANGLE = /^[^A-Z]{1,18}\s?°\)?$/;
+// "8 cm", "(2x + 1) cm", "x", "4.5": numbers, single letters and a unit.
+const SIZE = /^[\d\s.,()+\-–−×√²³/π]*(?:(?<!\p{L})\p{Ll}(?!\p{L})[\d\s.,()+\-–−×√²³/π]*)*(?:mm|cm|km|m|units?)?$/u;
+const CAPTION = /^(?:(?:rectangle|triangle|square|shape|figure|solid|polygon|pentagon|hexagon|quadrilateral|trapezium|parallelogram)\s*\p{Lu}?|(?:fig(?:ure)?\.?|diagram)\s*\d+(?:\.\d+)?)$/iu;
+
+// Strokes along one straight line that touch or overlap are one line.
+function joined(strokes) {
+  const lines = [], left = [...strokes].sort((p, q) => dist(q.a, q.b) - dist(p.a, p.b));
+  while (left.length) {
+    const line = { ...left.shift() };
+    for (let i = 0; i < left.length; i++) {
+      const next = left[i];
+      if (Boolean(next.dashed) !== Boolean(line.dashed) || Math.max(Math.abs(off(line, next.a)), Math.abs(off(line, next.b))) > 0.7) continue;
+      const [lo, hi] = [along(line, next.a), along(line, next.b)].sort((p, q) => p - q), length = dist(line.a, line.b);
+      if (lo > length + 0.6 || hi < -0.6) continue;
+      const ends = [line.a, line.b, next.a, next.b].sort((p, q) => along(line, p) - along(line, q));
+      [line.a, line.b] = [ends[0], ends[3]];
+      line.width = Math.max(line.width, next.width);
+      left.splice(i, 1);
+      i = -1;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+// Where two lines cross, within both, or null.
+function meeting(l, m, slack = 1) {
+  const u = minus(l.b, l.a), v = minus(m.b, m.a), k = cross(u, v);
+  if (Math.abs(k) < 0.02 * Math.hypot(...u) * Math.hypot(...v)) return null;
+  const s = cross(minus(m.a, l.a), v) / k, at = [l.a[0] + s * u[0], l.a[1] + s * u[1]];
+  return [l, m].every((one) => along(one, at) >= -slack && along(one, at) <= dist(one.a, one.b) + slack) ? at : null;
+}
+
+// block: a figure no other reader knows; owned: the labels it owns; text: their
+// printed text; paths: the page's vector paths; images: its raster images;
+// loose: text of the question that no figure owns, which may name parts of this one.
+export function geometryFigure(block, page, owned, text, paths, excluded, images = [], loose = []) {
+  const [bx0, by0, bx1, by1] = block.box, frame = [bx0 - 3, by0 - 3, bx1 + 3, by1 + 3];
+  if (images.some((image) => { const box = "visibleBox" in image ? image.visibleBox : image.bbox; return box && boxBox(box, block.box) === 0; })) return null;
+  const printed = (b) => String(text.get(b) ?? "").replace(/\s+/g, " ").trim(), reasons = new Set();
+
+  // 1. Ink: long straight strokes, thin arcs, small open and closed shapes.
+  const strokes = [], small = [], arcs = [], heads = [], dots = [], shaded = [], stubs = [], squares = [];
+  for (const path of paths) {
+    if (excluded.has(path.seqno) || path.paint === "endPath" || !path.bbox || boxBox(path.bbox, frame) !== 0 || white(path)) continue;
+    const width = path.lineWidth ?? 0, dashed = Boolean(path.dash?.length), fill = path.paint !== "stroke";
+    let pieces = subpaths(path).filter((points) => points.length >= 2);
+    // Dashes drawn one by one in one path: a dashed line each time they turn.
+    const dashes = !fill && pieces.length >= 3 && pieces.every((p) => p.length <= 3 && p.slice(1).every((q, i) => dist(p[i], q) <= 10));
+    if (dashes) {
+      const runs = [];
+      for (const [a, b] of pieces.flatMap((p) => p.slice(1).map((q, i) => [p[i], q]))) {
+        const run = runs.at(-1), straight = run && (run.n < 2 || Math.abs(off(run, b)) <= 0.7) && dist(run.b, a) <= 6 && dot(unit(minus(b, run.a)), way(run)) > 0.98;
+        if (straight) { run.b = b; run.n += 1; } else runs.push({ a, b, n: 1 });
+      }
+      if (runs.every((run) => run.n >= 2 && boxBox(boxOf([run.a, run.b]), frame) === 0)) { strokes.push(...runs.map(({ a, b }) => ({ a, b, width, dashed: true }))); continue; }
+    }
+    for (const points of pieces) {
+      const box = boxOf(points), w = box[2] - box[0], h = box[3] - box[1];
+      if (box[0] < frame[0] || box[1] < frame[1] || box[2] > frame[2] || box[3] > frame[3]) return null;
+      const shape = plain(points), closed = dist(points[0], points.at(-1)) <= 0.6;
+      if (fill) {
+        if (points.curved && Math.max(w, h) <= 7) dots.push(centre(box));
+        else if (Math.max(w, h) <= 14) heads.push({ points: shape, box, at: centre(box), curved: points.curved });
+        else if (closed && !points.curved) shaded.push(shape.slice(0, -1));
+        else return null;
+        continue;
+      }
+      if (points.curved && Math.max(w, h) <= 6 && closed) { dots.push(centre(box)); continue; }
+      if (points.curved) {
+        if (closed || Math.max(w, h) > 170) return null;
+        arcs.push({ points, width });
+        continue;
+      }
+      const sides = shape.slice(1).map((p, i) => ({ a: shape[i], b: p, width, dashed })).filter((s) => dist(s.a, s.b) > 0.3);
+      // A right angle drawn as a whole little square.
+      if (closed && shape.length === 5 && Math.max(w, h) <= 16 && width <= 0.7) { squares.push({ shape: shape.slice(0, 4), width }); continue; }
+      // The solid end of a dashed line, at a corner the ends of two.
+      if (!closed && !dashed && sides.length && sides.length <= 2 && sides.every((s) => dist(s.a, s.b) <= 4.2)) { stubs.push(...sides); continue; }
+      if (!closed && sides.length <= 2 && sides.every((s) => dist(s.a, s.b) <= 17)) small.push({ points: shape, sides, width });
+      else strokes.push(...sides);
+    }
+  }
+  if (strokes.length < 2 || strokes.length > 60) return null;
+  let lines = joined(strokes);
+  for (let grown = true; grown; ) {
+    grown = false;
+    for (const stub of [...stubs]) {
+      const l = lines.find((one) => one.dashed && [stub.a, stub.b].every((p) => Math.abs(off(one, p)) <= 1) && Math.min(...[stub.a, stub.b].flatMap((p) => [dist(p, one.a), dist(p, one.b)])) <= 6);
+      if (!l) continue;
+      const ends = [l.a, l.b, stub.a, stub.b].sort((p, q) => along(l, p) - along(l, q));
+      [l.a, l.b] = [ends[0], ends[3]];
+      stubs.splice(stubs.indexOf(stub), 1);
+      grown = true;
+    }
+  }
+  // What is left of them lies on a side, or is a short side itself.
+  for (const stub of stubs) if (!lines.some((l) => Math.max(Math.abs(off(l, stub.a)), Math.abs(off(l, stub.b))) <= 0.8 && along(l, mid(stub.a, stub.b)) > -2 && along(l, mid(stub.a, stub.b)) < dist(l.a, l.b) + 2)) small.push({ points: [stub.a, stub.b], sides: [stub], width: stub.width });
+  // A ruled grid or a table is no such figure.
+  if ([0, 1].every((k) => lines.filter((l) => Math.abs(l.a[k] - l.b[k]) <= 0.3).length >= 5)) return null;
+  const limit = Math.max(...lines.map((l) => dist(l.a, l.b)));
+  if (limit < 25) return null;
+
+  // 2. Thin lines with filled heads: a distance (both ends) or an arrow (one).
+  const distances = [];
+  for (const l of [...lines]) {
+    const at = [l.a, l.b].map((end, i) => heads.find((head) => !head.used && !head.curved && pointBox(end, head.box) <= 1.5 && Math.abs(off(l, head.at)) <= 1.2 &&
+      (i ? along(l, head.at) > dist(l.a, l.b) - 7 : along(l, head.at) < 7)));
+    if (!at[0] && !at[1]) continue;
+    for (const head of at) if (head) head.used = true;
+    const tip = (head, end, from) => (head ? [...head.points].sort((p, q) => dist(q, from) - dist(p, from))[0] : end);
+    [l.a, l.b] = [tip(at[0], l.a, l.b), tip(at[1], l.b, l.a)];
+    l.heads = at.filter(Boolean).map((head) => head.points);
+    if (at[0] && at[1]) { distances.push(l); lines.splice(lines.indexOf(l), 1); } else l.arrow = at[0] ? "a" : "b";
+  }
+  // A distance drawn in two parts, either side of its size.
+  for (const l of [...lines]) {
+    const other = l.arrow && lines.find((m) => m !== l && m.arrow && Math.abs(cross(way(l), way(m))) <= 0.02 && Math.abs(off(l, m.a)) <= 0.8 && dist(l[l.arrow], m[m.arrow]) > dist(l[l.arrow === "a" ? "b" : "a"], m[m.arrow === "a" ? "b" : "a"]));
+    if (!other || !lines.includes(l)) continue;
+    distances.push({ a: l[l.arrow], b: other[other.arrow], width: l.width, heads: [...l.heads, ...other.heads], gap: [l[l.arrow === "a" ? "b" : "a"], other[other.arrow === "a" ? "b" : "a"]] });
+    lines = lines.filter((m) => m !== l && m !== other);
+  }
+  if (!lines.length) return null;
+  // A level and an upright arrow that meet are axes.
+  const axial = (k) => lines.filter((l) => l.arrow && Math.abs(l.a[k] - l.b[k]) <= 0.5);
+  if (axial(0).some((l) => axial(1).some((m) => meeting(l, m, 3)))) return null;
+
+  // 3. Points: the ends of lines, where one ends on or crosses another, and dots.
+  const points = [], crossings = [];
+  const placed = (at, by = 1.6) => points.filter((p) => dist(p.at, at) <= by).sort((p, q) => dist(p.at, at) - dist(q.at, at))[0];
+  const add = (at) => placed(at) ?? (points.push({ at }), points.at(-1));
+  for (const l of lines) for (const end of [l.a, l.b]) add(end);
+  lines.forEach((l, i) => lines.slice(i + 1).forEach((m) => {
+    const at = meeting(l, m);
+    if (at && !placed(at)) crossings.push(at);
+  }));
+  // A crossing counts as a point only when something names or uses it.
+  const pointAt = (at, by = 1.6) => placed(at, by) ?? crossings.filter((c) => dist(c, at) <= by).slice(0, 1).map(add)[0];
+  for (const at of dots) (pointAt(at, 2.5) ?? add(at)).dot = true;
+  const on = (l, p) => Math.abs(off(l, p)) <= 1.3 && along(l, p) >= -1.6 && along(l, p) <= dist(l.a, l.b) + 1.6;
+
+  // 4. Angles: an arc centred on a point, its ends on two lines through it;
+  // a square corner for a right angle.
+  const angles = [], rays = (p) => lines.filter((l) => on(l, p)).flatMap((l) => [l.a, l.b].filter((end) => dist(end, p) > 3).map((end) => ({ l, end, d: unit(minus(end, p)) })));
+  const corner = (p, from, to, more) => {
+    const facing = (at) => ({ d }) => dot(d, unit(minus(at, p.at)));
+    const pick = (at) => rays(p.at).filter((ray) => facing(at)(ray) > 0.985).sort((q, r) => facing(at)(r) - facing(at)(q))[0];
+    const between = [pick(from), pick(to)];
+    if (!between[0] || !between[1] || between[0] === between[1]) return false;
+    const same = angles.find((one) => one.p === p && !one.right && !more.right && between.every((ray) => one.between.some((other) => dot(other.d, ray.d) > 0.999)));
+    if (same) { same.arcs += 1; same.drawn.push(...more.drawn); return true; }
+    angles.push({ p, between, arcs: 1, ...more });
+    return true;
+  };
+  const centres = () => [...points, ...crossings.map((at) => ({ at }))];
+  for (const arc of arcs) {
+    const from = arc.points[0], to = arc.points.at(-1), known = centres().map((c) => {
+      const r = arc.points.map((p) => dist(p, c.at)), mean = r.reduce((s, v) => s + v, 0) / r.length;
+      return { c, mean, spread: Math.max(...r) - Math.min(...r) };
+    }).filter(({ mean, spread }) => mean >= 4 && spread <= Math.max(0.8, 0.15 * mean)).sort((p, q) => p.spread / p.mean - q.spread / q.mean);
+    // A curve that runs on from a side at both ends is a side of the shape.
+    if ([from, to].every((end) => lines.some((l) => Math.min(dist(end, l.a), dist(end, l.b)) <= 1.6))) return null;
+    let sweep = 0;
+    const read = known.some(({ c }) => {
+      sweep = arc.points.slice(1).reduce((sum, p, i) => sum + Math.atan2(cross(minus(arc.points[i], c.at), minus(p, c.at)), dot(minus(arc.points[i], c.at), minus(p, c.at))), 0);
+      const p = points.includes(c) ? c : pointAt(c.at);
+      return corner(p, from, to, { drawn: [arc.points], ...(Math.abs(sweep) > Math.PI * 1.01 ? { reflex: true } : {}) });
+    });
+    // A curved side or a sector is not read yet.
+    if (!read && (arc.width >= 0.9 || Math.max(...minus(from, to).map(Math.abs)) > 45)) return null;
+    if (!read) reasons.add("unread_angle");
+  }
+
+  // 5. Small strokes: square corners, open arrowheads on parallel sides, ticks
+  // on equal ones, else short sides.
+  const marks = [], stem = (at, by = 1) => lines.filter((l) => on(l, at) && Math.abs(off(l, at)) <= by);
+  const chevron = (tip, legs) => stem(tip).find((l) => {
+    const [p, q] = legs.map((leg) => off(l, leg));
+    return p * q < 0 && Math.abs(p + q) <= 1.6 && Math.abs(along(l, legs[0]) - along(l, legs[1])) <= 1.6;
+  });
+  for (const { shape, width } of squares) {
+    const i = shape.findIndex((at) => pointAt(at)), next = (k) => shape[(i + k) % 4];
+    if (i < 0) reasons.add("unread_shape"); else small.push({ points: [next(1), next(2), next(3)], sides: [], width });
+  }
+  // An open arrowhead drawn as two strokes from its tip.
+  for (let i = 0; i < small.length; i++) for (let j = i + 1; j < small.length && small[i].points.length === 2; j++) {
+    const [p, q] = [small[i].points, small[j].points], tip = q.length === 2 && p.find((at) => q.some((other) => dist(at, other) <= 0.5));
+    if (!tip || Math.abs(dist(...p) - dist(...q)) > 1) continue;
+    const [m, n] = [p, q].map((l) => l.find((at) => dist(at, tip) > 0.5));
+    if (m && n && chevron(tip, [m, n])) small[i] = { ...small[i], points: [m, tip, n], sides: [...small[i].sides, ...small.splice(j, 1)[0].sides] };
+  }
+  for (const { points: shape, sides, width } of small) {
+    if (shape.length === 3) {
+      const [p, c, q] = shape, far = [p[0] + q[0] - c[0], p[1] + q[1] - c[1]], turn = dot(unit(minus(p, c)), unit(minus(q, c)));
+      const l = chevron(c, [p, q]);
+      if (l) { marks.push({ l, kind: "parallel", at: along(l, c), drawn: shape }); continue; }
+      const at = Math.abs(turn) <= 0.35 && pointAt(far, 2.5);
+      if (at && corner(at, p, q, { right: true, drawn: [shape] })) continue;
+      // Between a side and a distance: part of the distance's drawing.
+      const beside = Math.abs(turn) <= 0.35 && distances.find((d) => segDist(far, d.a, d.b) <= 1.6);
+      if (beside) { (beside.corners ??= []).push(shape); continue; }
+    } else if (shape.length === 2) {
+      // A piece of a side, drawn again under its arrowhead.
+      if (lines.some((one) => shape.every((end) => on(one, end) && Math.abs(off(one, end)) <= 0.8))) continue;
+      const middle = mid(...shape), l = stem(middle, 1.6).find((one) => Math.abs(cross(way(one), unit(minus(shape[1], shape[0])))) > 0.5 && off(one, shape[0]) * off(one, shape[1]) < 0);
+      if (l) { marks.push({ l, kind: "equal", at: along(l, middle), drawn: shape }); continue; }
+    }
+    if (sides.every((s) => [s.a, s.b].some((end) => placed(end)))) { for (const s of sides) { const l = { ...s, width }; lines.push(l); add(s.a); add(s.b); } continue; }
+    reasons.add("unread_line");
+  }
+  // An arrowhead painted as a filled shape, on a side.
+  for (const head of heads.filter((one) => !one.used)) {
+    const l = stem(head.at, 2.5)[0];
+    if (l) marks.push({ l, kind: "parallel", at: along(l, head.at), drawn: head.points, filled: true }); else reasons.add("unread_shape");
+  }
+
+  // 6. Labels: the figure's own, and loose text beside it. Names go to points.
+  const drawing = boxOf([...lines, ...distances].flatMap((l) => [l.a, l.b]));
+  const near = loose.filter((b) => b.box && printed(b) && (NOTE.test(printed(b)) ? boxBox(b.box, drawing) <= 110 && b.box[1] < drawing[3] && b.box[3] > drawing[1] - 12
+    : printed(b).length <= 14 && (NAME.test(printed(b)) || ANGLE.test(printed(b)) || SIZE.test(printed(b))) && boxBox(b.box, drawing) <= 14));
+  const labels = [...owned, ...near].filter((b) => b.box && printed(b)), links = [], open = new Set(labels), fits = [];
+  const link = (role, b, key) => { links.push({ role, block: b, key }); open.delete(b); };
+  const settle = (list, take) => { const done = new Set(); for (const one of list.sort((p, q) => p.cost - q.cost)) if (open.has(one.b) && !done.has(one.to)) { done.add(one.to); take(one); } };
+  // The box of the letters themselves: a text line stands taller than its capitals.
+  const tight = (b) => { const h = b.box[3] - b.box[1], trim = Math.min(0.15 * h, 2.5); return [b.box[0], b.box[1] + trim, b.box[2], b.box[3] - trim]; };
+  for (const b of open) if (NAME.test(printed(b))) for (const c of centres()) {
+    const gap = pointBox(c.at, tight(b));
+    if (gap <= 11) fits.push({ b, to: String(point(c.at)), at: c.at, cost: gap + 0.4 * dist(centre(b.box), c.at) + (points.includes(c) ? 0 : 3) - (c.dot ? 2 : 0) });
+  }
+  settle(fits, ({ b, at }) => { const p = pointAt(at); p.name = printed(b); p.label = b; open.delete(b); });
+  for (const b of [...open]) if (NOTE.test(printed(b))) link("note", b, "figure");
+  const scaled = !links.some((l) => l.role === "note");
+  for (const b of [...open]) if (CAPTION.test(printed(b))) link("caption", b, "figure");
+  // A capital in the middle of a shape is the shape's name.
+  for (const b of [...open]) if (NAME.test(printed(b)) && boxBox([...centre(b.box), ...centre(b.box)], drawing) === 0 && !lines.some((l) => segDist(centre(b.box), l.a, l.b) < 8)) link("caption", b, "figure");
+  // A "0" stands on an axis or a scale, never by a side.
+  if (labels.some((b) => /^0$/.test(printed(b)))) return null;
+  // "North" at the head of its arrow, else at the top of an upright line.
+  for (const b of [...open]) if (/^N(?:orth)?$/.test(printed(b))) {
+    const l = lines.find((one) => Math.abs(one.a[0] - one.b[0]) <= 1 && pointBox(one.a[1] < one.b[1] ? one.a : one.b, b.box) <= 12);
+    if (l) { l.north = b; open.delete(b); }
+  }
+  if (points.some((p) => p.name === "N")) for (const l of lines) if (l.arrow && Math.abs(l.a[0] - l.b[0]) <= 1) { const top = placed(l.a[1] < l.b[1] ? l.a : l.b); if (top?.name === "N") { l.north = top.label; delete top.name; delete top.label; } }
+
+  // 7. The points on each line, in order, and the keys.
+  for (const l of lines) l.points = points.filter((p) => on(l, p.at)).sort((p, q) => along(l, p.at) - along(l, q.at));
+  points.sort((p, q) => (p.name ? 0 : 1) - (q.name ? 0 : 1) || (p.name && q.name ? p.name.localeCompare(q.name) : p.at[1] - q.at[1] || p.at[0] - q.at[0]));
+  points.forEach((p, i) => { p.key = "point:" + (i + 1); });
+  lines.sort((l, m) => Math.min(l.a[1], l.b[1]) - Math.min(m.a[1], m.b[1]) || Math.min(l.a[0], l.b[0]) - Math.min(m.a[0], m.b[0]));
+  lines.forEach((l, i) => { l.key = "line:" + (i + 1); });
+  distances.forEach((d, i) => { d.key = "distance:" + (i + 1); });
+  for (const p of points) if (p.label) link("name", p.label, p.key);
+  for (const l of lines) if (l.north) link("north", l.north, l.key);
+  // The point a ray runs to first; an angle is said by three points.
+  const toward = (p, { l, d }) => l.points.filter((q) => q !== p && dot(minus(q.at, p.at), d) > 1).sort((q, r) => (q.name ? 0 : 1) - (r.name ? 0 : 1) || dist(q.at, p.at) - dist(r.at, p.at))[0];
+
+  // One arc drawn across several angles, each with its size: an angle each.
+  for (const a of [...angles]) {
+    if (a.right || a.reflex) continue;
+    const [{ d: d0 }, { d: d1 }] = a.between, turn = (d) => Math.atan2(cross(d0, d), dot(d0, d)), full = turn(d1);
+    const within = rays(a.p.at).filter(({ d }) => turn(d) / full > 0.06 && turn(d) / full < 0.94).sort((p, q) => turn(p.d) / full - turn(q.d) / full);
+    if (!within.length) continue;
+    const edges = [a.between[0], ...within, a.between[1]], sizes = [...open].filter((b) => ANGLE.test(printed(b)) && Math.min(...a.drawn.flat().map((p) => pointBox(p, b.box))) <= 9).map((b) => turn(minus(centre(b.box), a.p.at)) / full);
+    const parts = edges.slice(1).map((ray, i) => ({ between: [edges[i], ray], n: sizes.filter((t) => t > turn(edges[i].d) / full && t < turn(ray.d) / full).length }));
+    if (parts.length !== sizes.length || parts.some((part) => part.n !== 1)) continue;
+    angles.splice(angles.indexOf(a), 1, ...parts.map(({ between }, i) => ({ ...a, between, drawn: i ? [] : a.drawn, reach: a.drawn })));
+  }
+  angles.forEach((a, i) => { a.key = "angle:" + (i + 1); });
+
+  // 8. Sizes: at an angle's arc, along a distance, or beside a side.
+  const lengths = [], sized = [];
+  for (const b of open) {
+    const said = printed(b);
+    if (!said || said.length > 24 || !(ANGLE.test(said) || SIZE.test(said))) continue;
+    const c = centre(b.box), box = tight(b);
+    for (const a of angles) {
+      const inner = Math.min(...(a.reach ?? a.drawn).flat().map((p) => pointBox(p, box))), v = minus(c, a.p.at), bisector = a.between.reduce((s, { d }) => [s[0] + d[0], s[1] + d[1]], [0, 0]);
+      const facing = Math.abs(dot(unit(v), unit(bisector)) * (a.reflex ? -1 : 1)), within = (dot(v, bisector) > 0) !== Boolean(a.reflex);
+      if (inner <= 15 && (within || a.reflex)) sized.push({ b, to: a, cost: inner + 4 * (1 - facing) + (ANGLE.test(said) ? 0 : 3) });
+    }
+    if (ANGLE.test(said)) continue;
+    for (const d of distances) {
+      const gap = d.gap ? segDist(c, ...d.gap) : segDist(c, d.a, d.b), size = Math.min(b.box[3] - b.box[1], b.box[2] - b.box[0]) / 2;
+      if (gap <= size + 8) sized.push({ b, to: d, cost: Math.max(0, gap - size) - 2 });
+    }
+    // Which piece of a line: the one whose middle is nearest, whole sides and
+    // neighbouring points first.
+    for (const l of lines) l.points.forEach((p, i) => l.points.slice(i + 1).forEach((q, j) => {
+      const s = { a: p.at, b: q.at }, reach = Math.max(4, dist(p.at, q.at)), t = along(s, c);
+      const gap = segDist(c, p.at, q.at), half = Math.abs(way(s)[0]) * (box[3] - box[1]) / 2 + Math.abs(way(s)[1]) * (box[2] - box[0]) / 2;
+      if (t < 0 || t > reach || gap - half > 12) return;
+      const named = lengths.find((one) => one.p === p && one.q === q) ?? { p, q, l };
+      if (!lengths.includes(named)) lengths.push(named);
+      sized.push({ b, to: named, cost: Math.max(0, gap - half) + 0.25 * Math.abs(t - reach / 2) + 2 * j });
+    }));
+  }
+  settle(sized, ({ b, to }) => { to.b = b; open.delete(b); });
+  const sizes = lengths.filter((one) => one.b);
+  sizes.forEach((one, i) => { one.key = "length:" + (i + 1); });
+  for (const one of [...angles, ...distances, ...sizes]) if (one.b) link("size", one.b, one.key);
+  for (const b of open) { links.push({ role: "label", block: b, key: "" }); reasons.add("unlinked_label"); }
+
+  // 9. Marks on one piece of a side count together (two ticks, two arrowheads).
+  const counted = [];
+  for (const m of marks) {
+    const stops = m.l.points.map((p) => along(m.l, p.at)), i = Math.max(0, stops.findLastIndex((at) => at <= m.at + 0.5)), piece = m.kind === "equal" ? [m.l.points[i], m.l.points[i + 1]] : [m.l.points[0], m.l.points.at(-1)];
+    if (!piece[0] || !piece[1]) { reasons.add("unread_line"); continue; }
+    const known = counted.find((one) => one.kind === m.kind && one.piece[0] === piece[0] && one.piece[1] === piece[1]);
+    if (known) { known.count += 1; known.drawn.push(m); } else counted.push({ kind: m.kind, l: m.l, piece, count: 1, drawn: [m] });
+  }
+
+  // Arrowheads say parallel only of sides that are; one alone gives a side a
+  // direction (a vector), from its first point to its second.
+  for (const c of counted) if (c.kind === "parallel" && !counted.some((other) => other !== c && ["parallel", "direction"].includes(other.kind) && other.count === c.count && other.l !== c.l && Math.abs(cross(way(other.l), way(c.l))) <= 0.12)) {
+    // The tip of a filled head stands alone at its end, its back has two corners.
+    const { drawn, filled } = c.drawn[0], at = (filled ? plain(drawn).slice(0, -1) : drawn).map((p) => along(c.l, p)), reach = [...at].sort((p, q) => p - q);
+    const forward = filled ? reach.at(-1) - reach.at(-2) > reach[1] - reach[0] : at[1] > at[0];
+    c.kind = "direction";
+    if (!forward) c.piece = [...c.piece].reverse();
+  }
+
+  const pointing = (k) => counted.filter((c) => c.kind === "direction" && Math.abs(c.l.a[k] - c.l.b[k]) <= 0.5);
+  if (pointing(0).some((c) => pointing(1).some((d) => meeting(c.l, d.l, 3))) && [...labels].some((b) => /^[xy]$/.test(printed(b)) && open.has(b))) return null;
+
+  // 10. Whether this is a geometry figure at all: something printed must say so.
+  const told = angles.length + sizes.length + distances.filter((d) => d.b).length + counted.length + points.filter((p) => p.name).length;
+  // Plain numbers in or beside boxes (a table, a bar, a spinner) say nothing of sides.
+  const said = [...sizes, ...distances].some((one) => one.b && /\p{L}/u.test(printed(one.b)));
+  if (scaled && !said && !angles.length && !counted.length && points.filter((p) => p.name).length < 2) return null;
+  if (!told || (!angles.length && !sizes.length && !distances.length && !counted.length && points.filter((p) => p.name).length < 2)) return null;
+  if (open.size > links.length - open.size || reasons.size > 2) return null;
+
+  const l2 = (l) => [point(l.a), point(l.b)], corners = (shape) => shape.map((at) => pointAt(at, 2)?.key);
+  const value = {
+    ...(scaled ? {} : { not_to_scale: true }),
+    points: points.map((p) => ({ key: p.key, ...(p.name ? { name: p.name } : {}) })),
+    lines: lines.map((l) => ({ key: l.key, points: (l.arrow === "a" ? [...l.points].reverse() : l.points).map((p) => p.key), ...(l.dashed ? { dashed: true } : {}), ...(l.north ? { north: true } : l.arrow ? { arrow: true } : {}) })),
+    ...(angles.length ? { angles: angles.map((a) => ({ key: a.key, at: a.p.key, between: a.between.map((ray) => toward(a.p, ray)?.key), ...(a.right ? { right: true } : {}), ...(a.reflex ? { reflex: true } : {}), ...(a.arcs > 1 ? { arcs: a.arcs } : {}) })) } : {}),
+    ...(sizes.length ? { lengths: sizes.map((s) => ({ key: s.key, between: [s.p.key, s.q.key] })) } : {}),
+    ...(distances.length ? { distances: distances.map((d) => ({ key: d.key })) } : {}),
+    ...(counted.length ? { marks: counted.map((c, i) => ({ key: "mark:" + (i + 1), kind: c.kind, between: c.piece.map((p) => p.key), count: c.count })) } : {}),
+    ...(shaded.length ? { shaded: shaded.map((shape, i) => ({ key: "shaded:" + (i + 1), corners: corners(shape).filter(Boolean) })) } : {}),
+    ...(reasons.size ? { unrepresented: [{ key: "geometry", reasons: [...reasons] }] } : {}),
+    layout: {
+      page,
+      box: block.box.map(r1),
+      points: Object.fromEntries(points.map((p) => [p.key, { at: point(p.at), ...(p.dot ? { dot: true } : {}) }])),
+      lines: Object.fromEntries(lines.map((l) => [l.key, { line: l2(l), width: r1(l.width), ...(l.dashed ? { dashed: true } : {}), ...(l.heads ? { heads: l.heads.map((h) => h.map(point)) } : {}) }])),
+      ...(angles.length ? { angles: Object.fromEntries(angles.map((a) => [a.key, a.drawn.map((d) => d.map(point))])) } : {}),
+      ...(distances.length ? { distances: Object.fromEntries(distances.map((d) => [d.key, { lines: [...(d.gap ? [[point(d.a), point(d.gap[0])], [point(d.gap[1]), point(d.b)]] : [l2(d)]), ...(d.corners ?? []).map((c) => c.map(point))], heads: d.heads.map((h) => h.map(point)) }])) } : {}),
+      ...(counted.length ? { marks: Object.fromEntries(counted.map((c, i) => ["mark:" + (i + 1), c.drawn.map((m) => ({ line: m.drawn.map(point), ...(m.filled ? { filled: true } : {}) }))])) } : {}),
+      ...(shaded.length ? { shaded: Object.fromEntries(shaded.map((shape, i) => ["shaded:" + (i + 1), shape.map(point)])) } : {}),
+    },
+  };
+  return { value, links, claims: near.filter((b) => !open.has(b)), completeness: reasons.size ? "partial" : "complete" };
+}

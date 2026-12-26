@@ -7,6 +7,7 @@ import { electronDiagram } from "./electrons.js";
 import { logic } from "./logic.js";
 import { molecule } from "./molecule.js";
 import { optics } from "./optics.js";
+import { geometryFigure } from "./geometry-figure.js";
 import { pedigree } from "./pedigree.js";
 import { claimPyramids, joinSides } from "./pyramid.js";
 import { tree } from "./tree.js";
@@ -99,6 +100,20 @@ function readDrawing(block, ...page) {
   return false;
 }
 
+// Geometry figures, in what no other reader knows: with the loose text of the
+// question that stands nearer this figure than another, which becomes its own.
+function readGeometry(block, number, blocks, text, paths, excluded, images) {
+  const gap = (a, b) => Math.hypot(Math.max(a[0] - b[2], 0, b[0] - a[2]), Math.max(a[1] - b[3], 0, b[1] - a[3]));
+  const figures = blocks.filter((other) => other !== block && artworkKinds.includes(other.kind) && other.box);
+  const loose = blocks.filter((other) => ["text", "equation"].includes(other.kind) && !other.owner && other.box &&
+    figures.every((figure) => gap(other.box, figure.box) > gap(other.box, block.box)));
+  const found = geometryFigure(block, number, blocks.filter((other) => other.owner === block), text, paths, excluded, images, loose);
+  if (!found) return;
+  const { claims, ...geometry } = found;
+  for (const label of claims) label.owner = block;
+  block.geometry = geometry;
+}
+
 export async function reconstructDocument(document, ...rest) {
   return settleSymbols(await reconstruct(document, ...rest), document.symbols?.());
 }
@@ -132,6 +147,8 @@ async function reconstruct(
     box: [...coverLines.find((line) => line.text.includes(code)).bbox],
   }));
   const route = resolveRoute(filename, cover, options);
+  // Geometry figures are read in mathematics papers: elsewhere such drawings are apparatus, forces or sketch graphs.
+  const mathsPaper = /\bmathematics\b/i.test(cover);
   // A board module supplies its written stages; Cambridge uses the defaults.
   const writtenBoard = route.path === "ib/written" ? ibWritten : null;
   // Language A1 and A2 papers (IB) have questions without parts: "(1)" or "(a)"
@@ -468,6 +485,8 @@ async function reconstruct(
               chart = chartAmong(block, part.blocks.get(number) ?? [], part.text_overrides, lines, free, page.evidence.images, leftOf);
             if (Array.isArray(chart)) [block.chart] = block.charts = chart;
             else if (chart) block.chart = chart;
+            else if (!drawn && mathsPaper && block.kind === "figure")
+              readGeometry(block, number, part.blocks.get(number) ?? [], part.text_overrides, paths, excluded, page.evidence.images);
           }
         }
         for (const part of parts) {
@@ -699,7 +718,8 @@ async function reconstruct(
                 else {
                   const owned = blocks.filter((other) => other.owner === block);
                   const others = blocks.filter((other) => other.kind === "text" && other.owner !== block);
-                  readDrawing(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others);
+                  if (!readDrawing(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others) && mathsPaper)
+                    readGeometry(block, number, blocks, text, drawings.paths, new Set(), page.evidence.images);
                 }
               }
             }

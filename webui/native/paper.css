@@ -172,6 +172,18 @@
 .native-optics .body { fill: var(--paper-background); }
 .native-optics .tip { fill: var(--paper-ink); stroke: none; }
 
+/* Geometry figures, as pictures too: geometry.js copies these rules. */
+.native-geometry :is(.side, .fine) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+  stroke-linejoin: round;
+}
+.native-geometry .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+.native-geometry .dashed { stroke-dasharray: 3 3; }
+.native-geometry .shade { fill: var(--paper-ink); fill-opacity: .2; stroke: none; }
+.native-geometry .tip { fill: var(--paper-ink); stroke: none; }
+
 /* Tables are rebuilt as HTML (question-layout.js nativeTable) and styled by the
    sheet as charts are: ink, font, rule weight and spacing, never the cells,
    their order or their spans. Text follows the sheet's text size relative to
