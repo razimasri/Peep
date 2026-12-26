@@ -221,6 +221,7 @@ function drawGrid(parent, layout, [x0, y0, x1, y1], xTicks, yTicks) {
     const [dx, dy] = grid[kind + "_pt"] ?? [];
     const [ax, ay] = kind === "major" && point(grid.major_at) ? grid.major_at : [xTicks[0] ?? x0, yTicks[0] ?? y1];
     const lines = svgElement("g", { class: "gridline-" + kind + (grid.dashed?.[kind] ? " dashed" : ""), ...printedWidth(widths[kind]) }, parent);
+    if (grid.dashed?.[kind] && finite(grid.dash?.[kind])) lines.style.strokeDasharray = grid.dash[kind].join(" ");
     for (const x of steps(ax, dx, x0, x1)) svgElement("line", { x1: x, y1: y0, x2: x, y2: y1 }, lines);
     for (const y of steps(ay, dy, y0, y1)) svgElement("line", { x1: x0, y1: y, x2: x1, y2: y }, lines);
   }
@@ -236,8 +237,15 @@ function drawAnnotations(svg, value, layout, labels) {
     if (Array.isArray(lay.leader) && lay.leader.length === 2 && lay.leader.every(point))
       svgElement("line", { class: "leader",
         x1: lay.leader[0][0], y1: lay.leader[0][1], x2: lay.leader[1][0], y2: lay.leader[1][1] }, group);
-    svgElement("text", { class: "annotation-label", x: (box[0] + box[2]) / 2, y: (box[1] + box[3]) / 2 + FONT * 0.35, "text-anchor": "middle" }, labels)
-      .textContent = note.label_ref;
+    drawName(labels, lay.lines, box, note.label_ref);
+  }
+}
+// A name in its printed box, over the lines it was printed on.
+function drawName(labels, lines, box, text, plot) {
+  for (const line of lines?.length ? lines : [{ text, box }]) {
+    if (!finite(line.box) || line.box.length !== 4) continue;
+    const at = plot ? nameAt(line.box, line.text, plot) : { x: (line.box[0] + line.box[2]) / 2, y: (line.box[1] + line.box[3]) / 2 + FONT * 0.35, "text-anchor": "middle" };
+    svgElement("text", { class: "annotation-label", ...at }, labels).textContent = line.text;
   }
 }
 
@@ -263,7 +271,7 @@ function drawMarks(svg, value, layout, px, py, labels) {
     if (mark.heads?.includes("start")) line[0] = head(at[0], at[1]);
     svgElement("polyline", { points: line.map(p => p.join(",")).join(" ") }, group);
     if (mark.label && finite(lay.label) && lay.label.length === 4)
-      svgElement("text", { class: "annotation-label", ...nameAt(lay.label, mark.label, layout.plot) }, labels).textContent = mark.label;
+      drawName(labels, lay.lines, lay.label, mark.label, layout.plot);
   }
 }
 // Shapes and shaded regions, in their printed tint and outline, under the lines.
@@ -651,7 +659,9 @@ export function renderChart(object, { picture, region, overlay = false, titles =
       const edges = { left: spread(l => l[0]), right: spread(l => l[1]), center: spread(l => l[0] + l[1]) / 2 };
       const axisX = yLine[0][0], printed = Object.keys(edges).sort((a, b) => edges[a] - edges[b])[0];
       const align = lines.length > 1 ? printed : bx1 <= axisX + 2 ? "right" : bx0 >= axisX - 2 ? "left" : "center";
-      const x = align === "right" ? bx1 - w : align === "left" ? bx0 : (bx0 + bx1 - w) / 2;
+      const start = align === "right" ? bx1 - w : align === "left" ? bx0 : (bx0 + bx1 - w) / 2;
+      // Printed left of the axis, it stays clear of it.
+      const x = bx1 <= axisX + 2 ? Math.min(start, Math.max(bx1, axisX - 3) - w) : start;
       yTitle = { x, y: by0 - 1, width: w, height: h, align, wrap: lines.length > 1 };
       left = Math.min(left, x - 2);
       top = Math.min(top, by0 - 3);
@@ -676,13 +686,14 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     [left, top, right, bottom] = [Math.min(left, from - 2), Math.min(top, y - FONT), Math.max(right, from + long + 4), Math.max(bottom, y + FONT)];
     return { text: series.label, x, y: y + FONT * 0.35, anchor };
   });
-  // The names of a sketch's marks and points stay inside the drawing, and its
+  // The names of a sketch's marks, points and lines stay inside the drawing, and its
   // x title goes below those under the axis ("Q₁").
   let below = xLine[0][1] + TICK + 1;
-  if (sketch) for (const [text, box] of [...(value.marks ?? []).map(mark => [mark.label, layout.marks?.[mark.key]?.label]),
-    ...(value.annotations ?? []).map(note => [note.label_ref, layout.annotations?.[note.key]?.label])]) {
+  if (sketch) for (const [text, { label: box, lines } = {}] of [...(value.marks ?? []).map(mark => [mark.label, layout.marks?.[mark.key]]),
+    ...(value.annotations ?? []).map(note => [note.label_ref, layout.annotations?.[note.key]]),
+    ...(value.series ?? []).map(series => [series.label, { label: titles?.[series.key]?.box }])]) {
     if (!text || !finite(box) || box.length !== 4) continue;
-    const long = String(text).length * FONT * 0.55, x = (box[0] + box[2]) / 2, y = (box[1] + box[3]) / 2, reach = Math.max(long, box[2] - box[0]);
+    const long = Math.max(...(lines?.length ? lines.map(line => line.text) : [text]).map(name => String(name).length)) * FONT * 0.55, x = (box[0] + box[2]) / 2, y = (box[1] + box[3]) / 2, reach = Math.max(long, box[2] - box[0]);
     if (box[1] >= xLine[0][1] - 1 && box[2] > x0 + 2) below = Math.max(below, y + FONT * 0.6);
     [left, top, right, bottom] = [Math.min(left, x - reach / 2 - 2, box[2] - long - 2), Math.min(top, y - FONT), Math.max(right, x + reach / 2 + 2, box[0] + long + 2), Math.max(bottom, y + FONT)];
   }

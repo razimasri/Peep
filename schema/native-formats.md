@@ -526,6 +526,9 @@ x symbol. Number lines keep `variable` (below).
 label step; `major_at` (page points, one heavy line per axis) is present only
 when those lines are off the first tick's lattice. Gridlines of a middle
 weight are drawn at the minor width.
+Where only the lines one way are heavy, the other way's `major_pt` is 0
+(`written_chart` 21), and `layout.grid.dash` (`{"minor":[2,1],"major":[6,3]}`)
+is a dashed class's printed pattern in points.
 **Dashes, arrowheads, digit groups** (`written_chart` 8, optional additions,
 so `chart` stays at version 1): `layout.grid.dashed` is `{"minor":true}`,
 `{"major":true}` or both when every gridline of that class is printed dashed
@@ -663,6 +666,12 @@ a line's place in it is `layout.series[key].label`.
 An annotation may have `role:"note"` ("NOT TO SCALE", no `at`) or `role:"area"`
 (a letter between the lines, `at` its own place). Words with a leader are an
 annotation at the leader's tip, with `layout.annotations[key].leader`.
+Since `mcq_chart` 37 a name printed over several lines keeps them in
+`layout.annotations[key].lines` or `layout.marks[key].lines`
+(`[{"text":…,"box":[…]}]`), and Native draws each where it is printed.
+A sketch's straight line may run below the x axis (a marginal revenue line),
+its end a negative fraction, and a long sloping dashed line from an axis is a
+line (`chart_series` 26).
 
 A graph with scales has guides too (`chart_series` 24): level or upright dashed
 lines from an axis to a line, a plotted point, another guide or the plot's far

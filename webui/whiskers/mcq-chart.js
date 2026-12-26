@@ -378,8 +378,8 @@ function sketchSeries(chart, block, owned, text, paths, excluded, images = [], s
       ...(named.annotations.length ? { annotations: named.annotations } : {}),
       ...(reasons.length ? { unrepresented: [{ key: "series", reasons }] } : {}),
       layout: { ...placed, axes: layout.axes,
-        ...(marks.length ? { marks: Object.fromEntries(marks.map(({ width, dashed, box }, i) => ["mark:" + (i + 1),
-          { width: round(width), ...(dashed ? { dashed } : {}), ...(box ? { label: box.map(round) } : {}) }])) } : {}),
+        ...(marks.length ? { marks: Object.fromEntries(marks.map(({ width, dashed, box, lines }, i) => ["mark:" + (i + 1),
+          { width: round(width), ...(dashed ? { dashed } : {}), ...(box ? { label: box.map(round), ...(lines ? { lines } : {}) } : {}) }])) } : {}),
         ...(named.names.size ? { series: Object.fromEntries(Object.entries(placed.series ?? {}).map(([key, lay]) => [key, named.names.has(key) ? { ...lay, label: named.names.get(key).map(round) } : lay])) } : {}),
         ...(named.annotations.length ? { annotations: named.placed } : {}) } } };
 }
@@ -519,7 +519,7 @@ function sketchMarks(chart, block, owned, ink) {
 // - A name nearest to the end of an unnamed line, or the last name beside the
 //   last unnamed line, names that line.
 // - Printed coordinates and values beside a dot name it.
-// - Three or more capitals left in the areas between lines name those areas.
+// - Three or more letters left in the areas between lines name those areas.
 // - "NOT TO SCALE" is a note on the drawing.
 // - One line of text centred over the plot, the last label left, is the
 //   graph's title.
@@ -540,11 +540,14 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
     Object.assign(link, { role: "annotation", key });
     return key;
   };
-  // Labels that say one thing over several lines, as one annotation.
+  const linesOf = (group) => group.map((link) => ({ text: printed(link), box: link.block.box.map(round) }));
+  // Labels that say one thing over several lines, as one annotation, which
+  // keeps its printed lines.
   const annotateAll = (group, at, extra) => {
     const whole = { role: "label", key: "", block: { ...group[0].block, box: joinBoxes(group.map((link) => link.block.box)) } };
     text = new Map([...text, [whole.block, group.map(printed).join(" ")]]);
     const key = annotate(whole, at, extra);
+    if (group.length > 1) placed[key].lines = linesOf(group);
     for (const link of group) Object.assign(link, { role: "annotation", key });
     return key;
   };
@@ -650,7 +653,7 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
   })) annotate(link, [(link.block.box[0] + link.block.box[2]) / 2, level.y]);
 
   const name = (group, mark) => {
-    Object.assign(mark, { name: group.map(printed).join(" "), box: joinBoxes(group.map((link) => link.block.box)) });
+    Object.assign(mark, { name: group.map(printed).join(" "), box: joinBoxes(group.map((link) => link.block.box)), ...(group.length > 1 ? { lines: linesOf(group) } : {}) });
     for (const link of group) Object.assign(link, { role: "mark_label", key: "mark:" + (marks.indexOf(mark) + 1) });
   };
   // Words of one label set over several lines ("activation" over "energy") name
@@ -757,17 +760,27 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
 
   // A name nearest to the end of a line without one, and the last name beside
   // the last such line.
-  const titled = short, nameless = () => plotted.filter(({ entry }) => !entry.label);
+  const titled = (one) => short(one) || /^\p{Lu}[\p{L}\p{N}₀-₉]{0,4}(?:\s?=\s?\p{Lu}[\p{L}\p{N}₀-₉]{0,4})+$/u.test(one), nameless = () => plotted.filter(({ entry }) => !entry.label);
   const nameLine = (link, entry) => {
     entry.label = printed(link);
     Object.assign(link, { role: "series_label", key: entry.key });
   };
+  // A line that starts level with a name outside the y axis ("W₂") and has
+  // another at its far end is named by that one; the first names the place.
+  for (const link of links.filter((one) => one.role === "series_label" && one.block.box && one.block.box[2] <= origin[0] + 1 && letter(printed(one)))) {
+    const line = plotted.find(({ entry }) => entry.key === link.key), [a, b] = line ? [line.points[0], line.points.at(-1)].sort((p, q) => p[0] - q[0]) : [];
+    if (!line || Math.abs(a[0] - origin[0]) > 1.5) continue;
+    const own = free((one, box) => (titled(one) || /\p{L}{3}/u.test(one)) && offBox(b, box) <= 1.2 * high(box));
+    if (own.length !== 1) continue;
+    annotate(link, a);
+    nameLine(own[0], line.entry);
+  }
   for (const [link, { entry }] of pairs(free(titled), nameless(), (box, { points }) => {
     const gap = Math.min(offBox(points[0], box), offBox(points.at(-1), box));
     return gap <= high(box) ? gap : Infinity;
   })) nameLine(link, entry);
   // Words at a line's end, level with it ("long-term GDP").
-  const worded = free((one) => /\p{L}{3}/u.test(one));
+  const worded = free((one) => /\p{L}{3}/u.test(one) || /^\d+\s?°$/.test(one));
   for (const [link, { entry }] of worded.length > nameless().length ? [] : pairs(worded, nameless(), (box, { points }) => {
     const gap = Math.min(...[points[0], points.at(-1)].map((p) => (box[1] <= p[1] && p[1] <= box[3] ? offBox(p, box) : Infinity)));
     return gap <= high(box) / 2 ? gap : Infinity;
@@ -810,7 +823,7 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
   // stands in an area's corner.
   const areas = free();
   if (areas.length > 1) areas.push(...cornered.filter((link) => /^\p{Lu}$/u.test(printed(link))));
-  if (areas.length > 2 && plotted.length > 1 && areas.every((link) => /^\p{Lu}$/u.test(printed(link)) && x0 < link.block.box[0] && link.block.box[2] < x1 && y0 < link.block.box[1] && link.block.box[3] < origin[1]) &&
+  if (areas.length > 2 && plotted.length > 1 && areas.every((link) => /^\p{L}$/u.test(printed(link)) && x0 < link.block.box[0] && link.block.box[2] < x1 && y0 < link.block.box[1] && link.block.box[3] < origin[1]) &&
     new Set(areas.map(printed)).size === areas.length)
     for (const link of areas) {
       annotations = annotations.filter(({ key }) => key !== link.key);

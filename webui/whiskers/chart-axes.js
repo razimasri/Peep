@@ -500,9 +500,9 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       return [];
     const [dx, dy] = [s.b[0] - s.a[0], s.b[1] - s.a[1]];
     if (Math.abs(dx) <= 0.3 && Math.abs(dy) >= 1)
-      return [{ index, vertical: true, at: (s.a[0] + s.b[0]) / 2, lo: Math.min(s.a[1], s.b[1]), hi: Math.max(s.a[1], s.b[1]), width: s.width, dashed: Boolean(s.dashed) && !s.joined }];
+      return [{ index, vertical: true, at: (s.a[0] + s.b[0]) / 2, lo: Math.min(s.a[1], s.b[1]), hi: Math.max(s.a[1], s.b[1]), width: s.width, dashed: Boolean(s.dashed) && !s.joined, dash: s.dash }];
     if (Math.abs(dy) <= 0.3 && Math.abs(dx) >= 1)
-      return [{ index, vertical: false, at: (s.a[1] + s.b[1]) / 2, lo: Math.min(s.a[0], s.b[0]), hi: Math.max(s.a[0], s.b[0]), width: s.width, dashed: Boolean(s.dashed) && !s.joined }];
+      return [{ index, vertical: false, at: (s.a[1] + s.b[1]) / 2, lo: Math.min(s.a[0], s.b[0]), hi: Math.max(s.a[0], s.b[0]), width: s.width, dashed: Boolean(s.dashed) && !s.joined, dash: s.dash }];
     return [];
   });
   const merge = (list) => {
@@ -1173,7 +1173,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
         last.width = Math.max(last.width, s.width);
         last.dashed &&= s.dashed;
         last.indices.push(s.index);
-      } else found.push({ at: s.at, width: s.width, dashed: s.dashed, indices: [s.index] });
+      } else found.push({ at: s.at, width: s.width, dashed: s.dashed, dash: s.dash, indices: [s.index] });
     }
     return found;
   };
@@ -1218,6 +1218,11 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       // The heaviest gridlines keep their own spacing and place on the minor
       // lattice; they need not fall on the labelled ticks (0654_s23_qp_43 Q4).
       const bold = widest - narrowest < 0.05 ? [] : gridLines[n].filter((l) => l.width >= widest - 0.05);
+      // None across this way: only the lines the other way are heavy.
+      if (!bold.length && widest - narrowest >= 0.05) {
+        heavy[n] = { pt: 0, at: first };
+        return true;
+      }
       if (bold.length < 2) {
         heavy[n] = { pt: major, at: first };
         return bold.every((l) => whole((l.at - first) / major, tol / major));
@@ -1341,12 +1346,16 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // Gridlines printed dashed, by class: the heaviest are major and the rest
   // minor (with one weight every line is both). A class is dashed only when
   // all its lines are.
-  const dashed = {};
+  const dashed = {}, dash = {};
   if (grid) {
     const all = ["x", "y"].flatMap((n) => gridLines[n]), weighted = grid.widest - grid.narrowest >= 0.05;
     const classes = { minor: weighted ? all.filter((l) => l.width < grid.widest - 0.05) : all,
       major: weighted ? all.filter((l) => l.width >= grid.widest - 0.05) : all };
-    for (const [kind, list] of Object.entries(classes)) if (list.length && list.every((l) => l.dashed)) dashed[kind] = true;
+    for (const [kind, list] of Object.entries(classes)) if (list.length && list.every((l) => l.dashed)) {
+      dashed[kind] = true;
+      // The printed pattern, where its lines share one.
+      if (list[0].dash?.length === 2 && list.every((l) => l.dash?.every((d, i) => Math.abs(d - list[0].dash[i]) <= 0.1))) dash[kind] = list[0].dash.map((d) => round(d));
+    }
   }
   // Arrowheads printed at an axis end (min: the left or bottom end, max: the
   // right or top end): a small filled triangle or dart straddling the axis
@@ -1423,6 +1432,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       ...(offset ? { major_at: [round(grid.heavy.x.at), round(grid.heavy.y.at)] } : {}),
       widths,
       ...(Object.keys(dashed).length ? { dashed } : {}),
+      ...(Object.keys(dash).length ? { dash } : {}),
     } } : {}),
     aspect: round((plot[2] - plot[0]) / (plot[3] - plot[1])),
   };
@@ -1517,7 +1527,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
       // A line drawn as dashes also counts whole (the dashes stay, as before).
       const pieces = lineSegments(path), dashes = dashedLine(pieces);
       for (const [from, to] of dashes ? [...pieces, dashes] : pieces)
-        segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, dashed: path.dash?.length > 0, ...(bar ? { bar: true } : {}) });
+        segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, dashed: path.dash?.length > 0, ...(path.dash?.length === 2 ? { dash: path.dash.map((d) => d * scale) } : {}), ...(bar ? { bar: true } : {}) });
       // Pieces that touch are a solid line drawn in parts, not printed dashes.
       if (dashes) Object.assign(segments.at(-1), { dashed: true, whole: true, ...(dashes.gapped || path.dash?.length ? {} : { joined: true }) });
     }

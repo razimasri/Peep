@@ -1559,7 +1559,10 @@ export const components = Object.freeze({
   // v36: chart_series 25; more of a sketch's labels find what they name: names
   // set as one label ("Q₁ Q₂"), stacked beside line ends or below arrows' tails,
   // words with leaders, coordinates by dots, area letters, "NOT TO SCALE".
-  mcq_chart: { version: 36, dependencies: ["mcq_layout"] },
+  // v37: written_chart 21 and chart_series 26; names over several lines keep
+  //      them, "AR = P = D" and "45°" are names, and a line named by a letter
+  //      outside the y axis takes the name at its far end.
+  mcq_chart: { version: 37, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1772,7 +1775,8 @@ export const components = Object.freeze({
   // some; the axes known by the most numbers when nothing else marks them; clock
   // times (`clock`) and degrees; blank lettered axes to sketch on (`empty`);
   // sketches with neither arrowheads nor a 0 when their quantities are known.
-  written_chart: { version: 20, dependencies: ["written_artwork"] },
+  // v21: a grid's dash patterns; heavy gridlines one way only stay that way.
+  written_chart: { version: 21, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -1842,7 +1846,10 @@ export const components = Object.freeze({
   // guides (`marks`), as on sketches, also along the plot's edges; the caps of
   // two dashed gridlines at a corner are part of them.
   // v25: a sketch's only strokes, as heavy as its axes, are lines, not leaders.
-  chart_series: { version: 25, dependencies: ["written_chart"] },
+  // v26: sketch lines fanning out from one point stay apart, may run below the
+  //      x axis (MR) or slope dashed from an axis; a scale takes its one missing
+  //      number from the loose text.
+  chart_series: { version: 26, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

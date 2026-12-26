@@ -810,10 +810,16 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       if (sketch && path.lineWidth >= 0.66 * (chart.weight ?? Infinity) && distance(...parts[0]) >= 0.25 * diagonal) heavy.push({ path, parts, curved: false });
       continue;
     }
+    // A sketch's straight line may run on below its x axis (marginal revenue).
+    const below = (points, p) => sketch && points.length === 2 && !dashed && inside(points[0][1] < points[1][1] ? points[0] : points[1]) &&
+      p[0] <= x1 && p[0] >= x0 && p[1] > y1 && p[1] - y1 <= 0.2 * (y1 - y0) && Math.abs(points[0][1] - points[1][1]) >= 0.5 * (y1 - y0);
     // A long straight line may run on a little past the plot, by up to a tenth of it.
     const past = !sketch && !categorical && parts.length === 1 && parts[0].length === 2 && distance(...parts[0]) >= 0.5 * diagonal
-      ? 0.1 * Math.min(x1 - x0, y1 - y0) : undefined;
-    if (parts.some((points) => points.closed) || !parts.every((points) => points.every((p) => inside(p, past)))) continue;
+      ? 0.1 * Math.min(x1 - x0, y1 - y0)
+      // So may a long curve, by less.
+      : !sketch && !categorical && !dashed && path.segments.some(([op]) => op === "C") && parts.every((points) => !points.closed && distance(points[0], points.at(-1)) >= 0.4 * diagonal)
+        ? 0.04 * Math.min(x1 - x0, y1 - y0) : undefined;
+    if (parts.some((points) => points.closed) || !parts.every((points) => points.every((p) => inside(p, past) || below(points, p)))) continue;
     // Long straight axis-parallel strokes across the plot are gridlines the
     // axes reading did not recognise; one alone stays unread (on a sketch,
     // whose axes record no grid, one or two are lines).
@@ -888,7 +894,13 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       const labels = loose.filter((block) => reach.some((p) => within(p, padded(block))));
       return labels.length > 0 && labels.every(named);
     });
-    if (accepted) lines.push(candidate);
+    // On a sketch, so is a long sloping one from an axis (a 45° line, a second
+    // budget line; chart_series 26).
+    const [start, end] = [points[0], points.at(-1)];
+    const sloping = sketch && candidate.parts.length === 1 && points.length === 2 && distance(start, end) >= 0.4 * diagonal &&
+      Math.min(Math.abs(start[0] - end[0]), Math.abs(start[1] - end[1])) > 5 &&
+      [start, end].some((p) => axisLines.some(([a, b]) => offSegment(p, a, b) <= gap));
+    if (accepted || sloping) lines.push(candidate);
   }
   // Straight lines through the markers of several series may be drawn in one
   // stroke, running out along one series and back along the next
@@ -896,10 +908,12 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // and pieces that would turn back there never join below.
   const several = !categorical && styles.filter((style) => plottedStyle(style).length >= MIN_MARKERS).length >= 2;
   const marked = (p) => markers.some(({ centre, size }) => distance(centre, p) <= size / 2 + 0.5);
-  const back = (a, b, c) => several && (b[0] - a[0]) * (c[0] - b[0]) < 0;
-  if (several) for (const line of lines) if (!line.curved && !line.dashed)
+  // So do two pieces of a sketch: lines that fan out from one point (a demand
+  // line and its marginal revenue) stay apart (chart_series 26).
+  const back = (a, b, c) => (several || sketch) && (b[0] - a[0]) * (c[0] - b[0]) < 0;
+  if (several || sketch) for (const line of lines) if (!line.curved && !line.dashed)
     line.parts = line.parts.flatMap((points) => {
-      const cuts = points.flatMap((p, i) => (i && i < points.length - 1 && back(points[i - 1], p, points[i + 1]) && marked(p) ? [i] : []));
+      const cuts = points.flatMap((p, i) => (i && i < points.length - 1 && back(points[i - 1], p, points[i + 1]) && (sketch ? onAxis(p) : marked(p)) ? [i] : []));
       return [0, ...cuts].map((from, i) => points.slice(from, (cuts[i] ?? points.length - 1) + 1));
     });
   // Pieces of one line drawn as separate paths or subpaths join end to end,
@@ -1000,6 +1014,9 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       small.splice(small.indexOf(small.find((c) => c.path === cap.path)), 1);
     }
   }
+  // A sketch's straight dashed line with its caps is one straight line.
+  if (sketch) for (const chain of chains) if (chain.dashed && !chain.curved && chain.points.length > 2 &&
+    chain.points.every((p) => offSegment(p, chain.points[0], chain.points.at(-1)) <= 0.5)) chain.points = [chain.points[0], chain.points.at(-1)];
   // Over a categorical axis (chart_series 9) a line or curve counts only when
   // it reaches across two or more category centres and is not level: bar
   // outlines, stacked-bar rules, error bars, key samples and gridline pieces
@@ -1990,11 +2007,35 @@ function withScale(figure, blocks, text, read) {
   const scale = [...new Set([...column, ...row])];
   if (!scale.length) return null;
   const letters = loose.filter((block) => /^\p{L}$/u.test(printed(block)) && block.box[0] >= x0 - 12 && block.box[2] <= x1 + 24 && block.box[1] >= y0 - 24 && block.box[3] <= y1 + 14);
-  const taken = [...scale, ...letters];
+  return taking([...scale, ...letters], scale, figure, read);
+}
+
+// The chart with these loose blocks as the figure's own, when it then reads
+// every one of the numbers among them as a tick; else null, and they stay loose.
+function taking(taken, scale, figure, read) {
   for (const block of taken) block.owner = figure;
   const chart = read();
   if (chart && !Array.isArray(chart) && scale.every((block) => chart.links.some((link) => link.block === block && link.role === "tick_label"))) return chart;
   for (const block of taken) delete block.owner;
+  return null;
+}
+
+// The chart with the one number a scale lacks ("80", "100") taken from the
+// loose text: it stands in line with the scale's other numbers.
+function withGap(chart, figure, blocks, text, read) {
+  const value = (block) => Number(String(text.get(block) ?? "").trim() || NaN);
+  for (const { key, scale, major, ticks } of chart.value.axes) {
+    if (scale !== "linear" || !major || ticks.length < 4) continue;
+    const gaps = ticks.slice(1).flatMap((tick, i) => Math.abs(tick.value - ticks[i].value - 2 * major) <= major / 100 ? [ticks[i].value + major] : []);
+    const boxes = chart.links.filter((link) => link.role === "tick_label" && ticks.some((tick) => tick.key === link.key) && link.block.box).map((link) => link.block.box);
+    if (gaps.length !== 1 || !boxes.length) continue;
+    const near = (box) => key === "axis:y" ? boxes.some((other) => Math.abs(other[2] - box[2]) <= 3) && box[1] >= figure.box[1] - 6 && box[3] <= figure.box[3] + 6
+      : boxes.some((other) => Math.abs(other[1] - box[1]) <= 3) && box[0] >= figure.box[0] - 6 && box[2] <= figure.box[2] + 6;
+    const found = blocks.filter((block) => block.kind === "text" && !block.owner && block.box && (block.choice ?? null) === (figure.choice ?? null) &&
+      Math.abs(value(block) - gaps[0]) <= major / 100 && near(block.box));
+    const whole = found.length === 1 && taking(found, found, figure, read);
+    if (whole) return whole;
+  }
   return null;
 }
 
@@ -2016,6 +2057,7 @@ export function chartAmong(figure, blocks, text, lines, paths, images, read) {
   // A scale read with a few of its numbers may have the others loose.
   if (!chart || (!Array.isArray(chart) && chart.value.axes.some((axis) => axis.scale === "linear" && axis.major === undefined)))
     chart = withScale(figure, blocks, text, read) ?? chart;
+  else if (!Array.isArray(chart)) chart = withGap(chart, figure, blocks, text, read) ?? chart;
   if (!chart || Array.isArray(chart) || ["number_line", "sketch"].includes(chart.value.kind)) return chart;
   const printed = (block) => String(text.get(block) ?? "").replace(/\s+/g, " ").trim();
   const loose = () => blocks.filter((block) => block !== figure && ["text", "equation"].includes(block.kind) && !block.owner && block.box);
