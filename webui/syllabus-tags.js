@@ -193,10 +193,10 @@ export function outsideMarks(db, { syllabuses = null, question = null }) {
   return [...marks].filter(([key, { partly }]) => partly || !accepted.get(key)?.some(isContent)).map(([, mark]) => mark);
 }
 
-// Which of these tag files, by the digest of their text, are saved with every tag placed.
+// Which of these tag and link files (syllabus-links.js), by the digest of their text, are saved with every tag placed.
 export function savedTagFiles(db, digests) {
   if (!hasTable(db, "derivation_run")) return [];
-  return rows(db, `SELECT json_extract(configuration_json, '$.file_sha256') FROM derivation_run WHERE purpose=?
+  return rows(db, `SELECT json_extract(configuration_json, '$.file_sha256') FROM derivation_run WHERE purpose IN (?, 'syllabus-linking')
     AND json_extract(configuration_json, '$.unplaced')=0 AND json_extract(configuration_json, '$.file_sha256') IN (SELECT value FROM json_each(?))`,
   [PURPOSE, JSON.stringify(digests)]).map(([sha256]) => sha256);
 }
@@ -236,15 +236,28 @@ export function paperNames(db) {
     WHERE c.parent_component_id IS NULL AND coalesce(c.title, '')<>'' ORDER BY 1, 2, 3, 5`);
 }
 
-// For the Explorer's By syllabus view: every edition with tagged questions, its
-// points in printed order and the live tags.
+// For the Explorer's By syllabus view: every edition with tagged questions or
+// linked to one that has (syllabus-links.js), its points in printed order, the
+// live tags and the live links that carry a question from one point to another.
+// A link [from, to] says a question about the first is about the second:
+// equivalent points both ways, a narrower point to its broader one.
 // { editions: [[id, board, code, title, first exam year, last]],
 //   points: [[id, edition, parent, kind, printed label, title]],
-//   tags: [[question id, point id, confidence or null]] }
+//   tags: [[question id, point id, confidence or null]], links: [[from point id, to point id]] }
 export function tagTree(db) {
-  if (!one(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'")) return { editions: [], points: [], tags: [] };
-  const tagged = "SELECT DISTINCT n.edition_id FROM part_syllabus_tag t JOIN syllabus_node n ON n.id=t.node_id";
+  if (!one(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'")) return { editions: [], points: [], tags: [], links: [] };
+  const direct = "SELECT DISTINCT n.edition_id FROM part_syllabus_tag t JOIN syllabus_node n ON n.id=t.node_id";
+  const live = hasTable(db, "syllabus_crosswalk") ? rows(db, `SELECT c.source_node_id, c.target_node_id, c.relation, a.edition_id, b.edition_id
+    FROM syllabus_crosswalk c JOIN syllabus_node a ON a.id=c.source_node_id JOIN syllabus_node b ON b.id=c.target_node_id
+    WHERE c.review_state IN ('proposed', 'approved') AND c.relation<>'overlaps'`) : [];
+  const has = new Set(rows(db, direct).map(([id]) => id)), reached = new Set(), links = [];
+  for (const [from, to, relation, fromEdition, toEdition] of live) {
+    if (relation !== "broader" && has.has(fromEdition)) { links.push([from, to]); reached.add(toEdition); }
+    if (relation !== "narrower" && has.has(toEdition)) { links.push([to, from]); reached.add(fromEdition); }
+  }
+  const tagged = `SELECT value FROM json_each('${JSON.stringify([...new Set([...has, ...reached])])}')`;
   return {
+    links,
     editions: rows(db, `SELECT e.id, s.awarding_body, s.code, s.title, e.first_exam_year, e.last_exam_year FROM syllabus_edition e
       JOIN syllabus s ON s.id=e.syllabus_id WHERE e.id IN (${tagged}) ORDER BY 2, 3, 5`),
     points: rows(db, `SELECT id, edition_id, parent_id, kind, printed_label, title FROM syllabus_node

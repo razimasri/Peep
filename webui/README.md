@@ -211,6 +211,9 @@ general document editing is provided.
   count. Each point has a tick box: the list holds the questions of any ticked point of one
   group and of every group ticked (B1 or B4, and AO2). The ticks are the scope, so they are kept
   with it and cleared from "All questions". "Confident tags only" leaves out proposals below 0.6.
+  A link between two points (`syllabus-links.js`) carries the questions of one to the other, one
+  step only: equivalent points both ways, a narrower point to its broader one. So an edition, or a
+  related syllabus, linked to a tagged one is listed with the questions that reach it.
 - Under the question in the Preview, **Syllabus** lists the question's tags by part: the point,
   what it sits under, its relation, who proposed it and why (`question-tag-review.js`, from
   `syllabus-tags.js` `questionTags`). **Accept**, **Reject** and **Undo** save a person's verdict

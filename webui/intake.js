@@ -1637,7 +1637,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     for (const reading of readings.waiting()) {
       if (readingsTold.has(reading.path)) continue;
       readingsTold.add(reading.path);
-      finishJob({ document: reading, state: "held", waiting: true, message: isTags(reading.path) ? "Waiting for the syllabus its tags name to be saved." : "Waiting for the syllabus it updates to be saved." });
+      finishJob({ document: reading, state: "held", waiting: true, message: isTags(reading.path) ? "Waiting for the syllabus it names to be saved." : "Waiting for the syllabus it updates to be saved." });
     }
     renderReview();
   }
@@ -1656,7 +1656,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       await navigator.locks.request("peep-whiskers:" + getBank().id, async () => {
         if (interrupted) return;
         job.began = true;
-        job.message = isTags(reading.path) ? "Checking and saving syllabus tags" : "Checking and saving a syllabus reading";
+        job.message = isTags(reading.path) ? "Checking and saving syllabus tags or links" : "Checking and saving a syllabus reading";
         renderActivity();
         beginJob("import reading", reading.file.name, { lock: performance.now() - waiting });
         try {

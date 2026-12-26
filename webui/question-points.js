@@ -38,6 +38,9 @@ export function createPointIndex(questions, data, confident = false) {
     if (ordinal == null || !point || (confident && confidence != null && confidence < CONFIDENT)) continue;
     point.own.add(ordinal);
   }
+  // A link carries the questions tagged with one point to another, one step only.
+  const carried = (data?.links ?? []).map(([from, to]) => [points.get(to), [...points.get(from)?.own ?? []]]);
+  for (const [point, ordinals] of carried) for (const ordinal of point ? ordinals : []) point.own.add(ordinal);
   const membersOf = (point) => point.members ??= union([[...point.own].sort((a, b) => a - b), ...point.below.map(membersOf)]);
   const label = ({ printed, title }) => !printed || title.startsWith(printed) ? title : `${printed} ${title}`;
 

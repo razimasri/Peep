@@ -387,6 +387,32 @@ Only the contract (schema, example, prompt, docs) exists.
   "Use the graph to determine"; confidence 0.8), multiple-choice parts aside, and the
   objectives an edition classifies that command word under (IB guides). A paper in
   another language takes the tags of its English version, part for part (0.7).
+- **Links:** `syllabus_crosswalk` joins two points, of two editions of one syllabus
+  or of two related syllabuses, as `equivalent`, `broader`, `narrower` or `overlaps`
+  (the first point as it stands to the second), with a reason. A links file
+  `<anything>.peep-links.json` in the import folder takes the route of a tag file
+  (`webui/syllabus-links.js`) and waits for the editions it names:
+
+  ```json
+  { "contract": "peep.syllabus-links", "version": 1,
+    "producer": { "kind": "rule", "ref": "tools/syllabus-rule-links.mjs@1" },
+    "links": [ { "from": { "syllabus": { "board": "Cambridge", "code": "0654", "first_exam_year": 2025 }, "address": "B6.1.9" },
+                 "to": { "syllabus": { "board": "Cambridge", "code": "0654", "first_exam_year": 2028 }, "address": "B6.1.9" },
+                 "relation": "equivalent", "rationale": "The wording is identical.", "limitations": null } ] }
+  ```
+
+  A producer of kind `ai` gives `model` and `prompt_sha256`, as for tags. Each link is
+  saved as a proposal of the file's one derivation run (purpose `syllabus-linking`).
+  Two points already linked, in either direction, are left alone, so a file saved
+  twice changes nothing; links that cannot be placed are reported and do not hold
+  back the others. The Explorer's By syllabus view counts a question under the
+  points its tags are linked to; nothing lists or reviews the links themselves yet.
+- **Rule links:** `node tools/syllabus-rule-links.mjs LIBRARY/database/bank.sqlite BOARD
+  CODE FIRST_EXAM_YEAR BOARD CODE FIRST_EXAM_YEAR > out.peep-links.json` writes the
+  links that identical wording gives, with no model: the same address and words,
+  then words that occur once on each side (whole statements and headings only),
+  then the same words below two linked points. Two points whose points below all
+  match are equivalent; where only one side's all do, that side is narrower.
 - **Existing libraries** get these definitions when they are next written to
   (`webui/whiskers/private-append.js`), without a scan of a large table.
 - **Export and merge** copy the points and their tags. The make-up, level, detail, link
