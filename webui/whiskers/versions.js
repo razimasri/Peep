@@ -1415,6 +1415,9 @@ export const components = Object.freeze({
   // A function's name printed upright before its bracket is written upright
   // (inline-math.js uprightFunctionNames, after every formula reader, from
   // kernel.js): "y = f(x)" is y=\mathrm{f}(x), also g⁻¹(x), p'(x), E(X), P(Y > 2).
+  // Tall modulus bars set no size for their line (scripts.js largest,
+  // inline-math.js italicVariables, expressionSpans): "|2x + 10| = 7" with
+  // 16 pt bars is |2x+10|=7, once "|²x ⁺¹⁰| = 7".
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

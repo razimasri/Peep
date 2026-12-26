@@ -11775,7 +11775,8 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Fixed since (see "An integral in a sentence left as plain text"):**
   "∫x² ln xdx." (0606 w04 P1 p4) and "find ∫xlnx dx." (0606 s12 P21 p6).
   Their d is still italic, as in every integral Peep writes.
-- **Open: a modulus with scripts gone astray.** "Solve the equation |²x ⁺¹⁰| =
+- **Fixed since (see "Figures between tall modulus bars read as scripts"): a
+  modulus with scripts gone astray.** "Solve the equation |²x ⁺¹⁰| =
   7." for `$|2x+10| = 7$` (0606 w10 P21 p3): figures between tall bars are
   taken for scripts.
 - **Open: tall brackets around a fraction in pieces.** "logp (X²" / "Y )," for
@@ -11899,3 +11900,23 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Open:** names left as plain text are untouched ("Find f(-5).", "hf($x$) +
   g($x$)."). Multiple-choice papers and mark schemes do not run this pass.
   Held-out, older and dev sets not run.
+
+### Figures between tall modulus bars read as scripts (written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Ruled by the
+  owner on the check page, 2026-12-26.
+- **Component:** written_notation (scripts.js largest; inline-math.js
+  italicVariables, expressionSpans).
+- **Example:** 0606 w10 Paper 21, p3: "Solve the equation |²x ⁺¹⁰| = 7." for
+  |2x + 10| = 7.
+- **Cause:** the bars are 16 pt beside 11.5 pt text on a lower baseline. The
+  line's full size was taken from the bars, so the figures were small and
+  raised: scripts. The same size kept x from being a variable and the run
+  from being a formula.
+- **Now:** a span of bars alone, like one of enlarged brackets alone, sets no
+  size in a line of words, in all three places; the bars then open and close
+  the formula (mapping entry): "Solve the equation $|2x+10|=7$."
+- **Runs:** the paper's line read; 0606 w04 P2 (mappings with a modulus)
+  unchanged apart from upright names. The 73 readable papers of the 77: no
+  line changed.
+- **Open:** held-out, older and dev sets not run.

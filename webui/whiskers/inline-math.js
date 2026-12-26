@@ -3,7 +3,7 @@
 // says how those characters are typeset.
 import { union, within } from "./geometry.js";
 import { nuclides, nuclearEquation } from "./nuclides.js";
-import { superscripts, subscripts, scriptText, scriptClusters, standardState, mathFunctions, functionLatex, rootOpening } from "./scripts.js";
+import { superscripts, subscripts, scriptText, scriptClusters, standardState, mathFunctions, functionLatex, rootOpening, largest } from "./scripts.js";
 import { chemicalSpans, isElement, mhchem } from "./chemistry.js";
 import { textRuns, isItalic } from "./text-styles.js";
 import { quantitySpans, unitOnly, variablesBeforeUnits } from "./quantities.js";
@@ -531,7 +531,8 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
     ink = line.spans.filter((span, index) => texts[index].trim()),
     found = [];
   if (!ink.length) return found;
-  const main = ink.reduce((a, b) => (b.size > a.size ? b : a)),
+  // (Enlarged bars and brackets in a line of words set no size: scripts.js.)
+  const main = largest(ink),
     bold = (span) => Boolean(span.flags & 16) || /bold/i.test(span.font ?? ""),
     word = (index) => index >= 0 && index < texts.length && italic(line.spans[index]) && /\p{L}{2,}/u.test(texts[index]),
     boldWord = (index) => index >= 0 && index < texts.length && bold(line.spans[index]) && /\p{L}{2,}/u.test(texts[index]),
@@ -1327,7 +1328,8 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       printed.push(chars[k]);
       scripted.push(body.some((token) => token.span && token.start <= k && k < token.end));
     }
-    const size = Math.max(0, ...own.map((glyph) => glyph.size));
+    // (Tall bars and brackets set no size: 16 pt bars round |2x + 10|.)
+    const size = Math.max(0, ...own.filter((glyph) => !/^[|()[\]]$/.test(glyph.c)).map((glyph) => glyph.size));
     if (own.some((glyph, k) => !scripted[k] && glyph.size < size * 0.85 && /\d/.test(printed[k]))) continue;
     const boxes = own.length ? [...own.map((glyph) => glyph.bbox), ...body.filter((token) => token.built).map((token) => token.span.box).filter(Boolean)]
       : [...marks.filter((mark) => mark.start >= start && mark.end <= end), ...body.filter((token) => token.span).map((token) => token.span)]
