@@ -481,6 +481,17 @@ name nothing read are `unplaced_label`; a printed grid that was not measured is
 `unread_grid`. A grid with its axes read and nothing plotted, for the candidate
 to draw on, is complete and has `"empty": true`.
 
+**Axes with few numbers** (`written_chart` 20, `chart_series` 23). An axis may
+print only some numbers, such as the times at which a speed–time graph bends.
+Each must stand at a tick mark, a dashed guide or the end of a plotted line, and
+three or more, the 0 included, must be in proportion. It has `min`, `max` and its
+`ticks` but no `major`. An axis of clock times ("14 00") has `"clock": true`
+and values in minutes after midnight. Degree signs stay in the tick's `label`.
+Two axes with only their letters, printed for the candidate to sketch on, are a
+complete `sketch` with `"empty": true`; a printed "O" at their crossing is an
+annotation at `[0,0]`. Numbers set outside the figure, in a column at its left or
+a row under it, are used only when every one of them reads as a tick.
+
 **Axis titles** (`written_chart` 5) read as `quantity [symbol] / unit`,
 `quantity [symbol] (unit)` or `quantity [symbol] in unit`, on one line or
 stacked as above. `symbol` is optional inline maths, the printed letter in

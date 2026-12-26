@@ -12,7 +12,7 @@ import { claimPyramids, joinSides } from "./pyramid.js";
 import { tree } from "./tree.js";
 import { venn } from "./venn.js";
 import { flowGraph } from "./flow-graph.js";
-import { claimSplitTitles, mcqChart, mcqFlow } from "./mcq-chart.js";
+import { claimSplitTitles, leftChart, mcqChart, mcqFlow } from "./mcq-chart.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
   columnArithmetic,
@@ -94,8 +94,9 @@ import { answerPage, choiceLines, contentsPage, namedLines, oneTask, scriptHeadi
 function readDrawing(block, ...page) {
   for (const [name, read] of [["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit]]) {
     const found = read(block, ...page);
-    if (found) { block[name] = found; return; }
+    if (found) { block[name] = found; return true; }
   }
+  return false;
 }
 
 export async function reconstructDocument(document, ...rest) {
@@ -448,14 +449,20 @@ async function reconstruct(
               }
             }
             // Flowcharts, food webs and cycles (flow_graph) in figures that are not charts.
-            if (!block.chart && block.kind === "figure") {
+            let drawn = Boolean(block.chart);
+            if (!drawn && block.kind === "figure") {
               const others = (part.blocks.get(number) ?? []).filter((other) => other.kind === "text" && other.owner !== block);
               const spaces = (part.blocks.get(number) ?? []).filter((other) => other.kind === "response_space");
               const flow = flowGraph(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
               if (flow) block.flow = flow;
               // Other drawings, in figures that are neither.
-              else readDrawing(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
+              drawn = Boolean(flow) || readDrawing(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
             }
+            // Sketch graphs and two graphs in one figure, in what is still left (mcq-chart.js).
+            const chart = drawn ? null : leftChart(block, number, part.blocks.get(number) ?? [], part.text_overrides, lines,
+              paths.filter((path) => !excluded.has(path.seqno)), page.evidence.images);
+            if (Array.isArray(chart)) [block.chart] = block.charts = chart;
+            else if (chart) block.chart = chart;
           }
         }
         for (const part of parts) {

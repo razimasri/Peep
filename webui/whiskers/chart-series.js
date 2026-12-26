@@ -618,6 +618,16 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     inside([(label.box[0] + label.box[2]) / 2, (label.box[1] + label.box[3]) / 2]));
   if (line) return numberLineMarks(chart, unread, { axis: axis("x"), sx, inside, raster, glyphs });
 
+  // The short solid ends of a gridline printed in dashes are part of it.
+  const short = [...unread].filter((path) => path.paint === "stroke" && path.segments.length === 2 && path.bbox[2] - path.bbox[0] + path.bbox[3] - path.bbox[1] <= 2.5);
+  const ruled = short.length && layout.grid ? paths.filter((path) => path.paint === "stroke" && path.bbox && !unread.has(path) && (path.dash?.length || path.segments.length >= 8) &&
+    Math.min(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) <= 0.3) : [];
+  for (const path of short) if (ruled.some((rule) => {
+    const k = rule.bbox[2] - rule.bbox[0] > rule.bbox[3] - rule.bbox[1] ? 0 : 1;
+    return Math.abs(rule.bbox[1 - k] - path.bbox[1 - k]) <= 0.3 && Math.abs(rule.bbox[3 - k] - path.bbox[3 - k]) <= 0.3 && Math.abs(rule.lineWidth - path.lineWidth) <= 0.02 &&
+      Math.max(rule.bbox[k] - path.bbox[k + 2], path.bbox[k] - rule.bbox[k + 2]) <= 3;
+  })) unread.delete(path);
+
   // Bars standing on an axis come first: their outlines are not lines.
   // Axes named by letters alone: a coordinate grid.
   const coordinates = !categorical && ["x", "y"].every((o) => axis(o)?.symbol && !axis(o).quantity && !axis(o).title);
@@ -1268,7 +1278,10 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     link.role = "shape_label";
     link.key = shape.key;
   };
-  const lettersLeft = () => (shapes.length ? links.filter((l) => l.role === "label" && LINE_LETTER.test(String(text.get(l.block) ?? "").trim()) &&
+  // Three or more numbers past the plot's right side are a second scale, no names.
+  const second = owned.filter((label) => label.box && label.box[0] >= layout.plot[2] - 2 && /^\d+$/.test(String(text.get(label) ?? "").trim()));
+  const names = (link) => LINE_LETTER.test(String(text.get(link.block) ?? "").trim()) && !(second.length >= 3 && second.includes(link.block));
+  const lettersLeft = () => (shapes.length ? links.filter((l) => l.role === "label" && names(l) &&
     !plotted.some((m) => boxDistance(l.block.box, m.centre) <= Math.max(l.block.box[3] - l.block.box[1], m.size))) : []);
   const middle = ({ block: { box: [a, b, c, d] } }) => [(a + c) / 2, (b + d) / 2];
   const held = lettersLeft().map((link) => {
@@ -1293,7 +1306,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     // The one letter by a graph's one straight line is the line's name, also at
     // its end. Otherwise a letter by a corner, a crest, a crossing, a plotted
     // point or the end of the only line may name that point.
-    const letters = labels.filter((l) => LINE_LETTER.test(String(text.get(l.block) ?? "").trim()) && !pointer(l).length);
+    const letters = labels.filter((l) => names(l) && !pointer(l).length);
     const lone = lineKeys.length === 1 && lineKeys[0][1].points.length === 2 && letters.length === 1;
     const places = [...plotted.map((m) => m.centre), ...lineKeys.flatMap(([, { points }], i) => [
       ...(lineKeys.length > 1 || lone ? [] : [points[0], points.at(-1)]),
@@ -1863,6 +1876,32 @@ function titlePlace(chart, name) {
   };
 }
 
+// The chart of a figure whose scale the layout left loose in the text: numbers
+// ending one under another just left of it, and numbers or times in a row just
+// under it, with the single letters at the axes' ends. They are the figure's
+// when its chart then reads every number as a tick; otherwise all stay loose.
+function withScale(figure, blocks, text, read) {
+  const [x0, y0, x1, y1] = figure.box, printed = (block) => String(text.get(block) ?? "").replace(/\s+/g, " ").trim();
+  const loose = blocks.filter((block) => ["text", "equation"].includes(block.kind) && !block.owner && block.box && (block.choice ?? null) === (figure.choice ?? null));
+  const numbers = loose.filter((block) => /^[−–-]?\s?\d[\d ,.:°−–-]*$/.test(printed(block)) && block.box[3] - block.box[1] <= 24);
+  const left = numbers.filter(({ box: [a, b, c, d] }) => c <= x0 + 12 && x0 - c <= 24 && b >= y0 - 12 && d <= y1 + 12);
+  // Two are enough where one of them is a 0 ("0", "1").
+  const few = numbers.some((block) => printed(block) === "0");
+  const column = left.filter((block) => left.filter((other) => Math.abs(other.box[2] - block.box[2]) <= 1.5).length >= (few ? 2 : 3));
+  const under = numbers.filter(({ box: [a, b, c, d] }) => b >= y1 - 24 && b - y1 <= 14 && a >= x0 - 16 && c <= x1 + 16);
+  const row = under.filter((block) => under.filter((other) => Math.abs(other.box[1] - block.box[1]) <= 1.5)
+    .reduce((n, other) => n + printed(other).split(" ").length, 0) >= (few ? 2 : 3));
+  const scale = [...new Set([...column, ...row])];
+  if (!scale.length) return null;
+  const letters = loose.filter((block) => /^\p{L}$/u.test(printed(block)) && block.box[0] >= x0 - 12 && block.box[2] <= x1 + 24 && block.box[1] >= y0 - 24 && block.box[3] <= y1 + 14);
+  const taken = [...scale, ...letters];
+  for (const block of taken) block.owner = figure;
+  const chart = read();
+  if (chart && !Array.isArray(chart) && scale.every((block) => chart.links.some((link) => link.block === block && link.role === "tick_label"))) return chart;
+  for (const block of taken) delete block.owner;
+  return null;
+}
+
 // The chart of a figure with the text the page's layout left round it.
 // read(): the chart from the labels the figure owns now (chartSeries's).
 // An axis with no title first takes one from the question's loose text
@@ -1878,6 +1917,9 @@ function titlePlace(chart, name) {
 // figure means that it is not empty.
 export function chartAmong(figure, blocks, text, lines, paths, images, read) {
   let chart = read();
+  // A scale read with a few of its numbers may have the others loose.
+  if (!chart || (!Array.isArray(chart) && chart.value.axes.some((axis) => axis.scale === "linear" && axis.major === undefined)))
+    chart = withScale(figure, blocks, text, read) ?? chart;
   if (!chart || Array.isArray(chart) || ["number_line", "sketch"].includes(chart.value.kind)) return chart;
   const printed = (block) => String(text.get(block) ?? "").replace(/\s+/g, " ").trim();
   const loose = () => blocks.filter((block) => block !== figure && ["text", "equation"].includes(block.kind) && !block.owner && block.box);

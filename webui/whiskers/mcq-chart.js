@@ -85,6 +85,43 @@ export function mcqChart(block, number, blocks, text, lines, paths, images = [],
   return figureChart(block, block, owned, number, blocks, text, lines, paths, images, symbolLabels);
 }
 
+// The chart of a written figure that the written axes (chart-axes.js alone) and
+// the other native readers left unread: a sketch graph, a graph drawn in one
+// path with its axes, or two graphs in one figure, by the rules above. A
+// sketch's titles may stand loose beside it in the text ("Time" past the x
+// axis's end): short lines near the figure join it only when its chart then
+// links each as an axis title. A printed scale (a ruler, a meter) is no graph
+// here: null.
+export function leftChart(block, number, blocks, text, lines, paths, images = []) {
+  const read = () => {
+    const chart = mcqChart(block, number, blocks, text, lines, paths, images);
+    if (Array.isArray(chart)) return chart;
+    // Bars over names nobody read have no x axis; an angle printed in the
+    // figure ("A = 30°") makes it a drawing of arrows, not a graph.
+    return chart && !["number_line", "histogram", "bar"].includes(chart.value.kind) &&
+      !chart.links.some((link) => link.role !== "tick_label" && /\d\s?°/.test(String(text.get(link.block) ?? ""))) ? chart : null;
+  };
+  const found = read();
+  if (found) return found;
+  const [x0, y0, x1, y1] = block.box, words = (b) => String(text.get(b) ?? "").trim();
+  const loose = blocks.filter((b) => {
+    if (b.kind !== "text" || b.owner || b.choice || !b.box) return false;
+    const [a, c, d, e] = b.box, h = (e - c) / Math.max(1, b.lines?.length ?? 1), printed = words(b);
+    return h > 0 && printed && printed.length <= 30 && !/[.?:;,]$|^\[|^(?:Fig(?:ure)?|Table)\b|^NOT TO|SCALE$/i.test(printed) &&
+      a < x1 + 3 * h && d > x0 - 3 * h && c < y1 + 2 * h && e > y0 - 2 * h;
+  });
+  if (!loose.length || loose.length > 6) return null;
+  for (const b of loose) b.owner = block;
+  const titled = (chart) => chart && !Array.isArray(chart) && chart.value.kind === "sketch"
+    ? loose.filter((b) => chart.links.some((link) => link.block === b && link.role === "axis_caption")) : [];
+  const titles = titled(read());
+  for (const b of loose) if (!titles.includes(b)) delete b.owner;
+  const chart = titles.length ? read() : null;
+  if (chart && titled(chart).length === titles.length) return chart;
+  for (const b of titles) delete b.owner;
+  return null;
+}
+
 // The chart read from one area of a figure (the whole figure, or one side of
 // it) and the figure's labels in that area.
 function figureChart(block, area, owned, number, blocks, text, lines, paths, images, symbolLabels) {
