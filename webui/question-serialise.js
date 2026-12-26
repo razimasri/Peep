@@ -207,17 +207,32 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "ray_diagram", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some rays, surfaces, angles or labels in this ray diagram were not read; look at the picture or the original." });
     }
+    // Force diagrams: arrows with their directions and printed sizes, and what they act on.
+    const forces = native(block, "forces");
+    if (forces) {
+      const { unrepresented: missing, layout: _, not_to_scale, ...value } = forces.value;
+      const named = list => list.map(one => {
+        const label = forces.links.filter(link => link.element_key === one.key).map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
+        return label ? { ...one, label } : one;
+      });
+      item.force_diagram = { ...(not_to_scale ? { not_to_scale } : {}), ...Object.fromEntries(Object.entries(value).filter(([, list]) => Array.isArray(list)).map(([name, list]) => [name, named(list)])), completeness: forces.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "force_diagram", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some arrows, angles or labels in this force diagram were not read; look at the picture or the original." });
+    }
     // Geometry figures: named points, lines, angles and the sizes printed on them.
     const geometry = native(block, "geometry");
     if (geometry) {
       const { unrepresented: missing, layout: _, ...value } = geometry.value, called = new Map((value.points ?? []).map(({ key, name }) => [key, name ?? key]));
+      // Where a point stands in the picture, in hundredths of its width, across and up from the bottom left.
+      const [x0, , x1, y1] = _?.box ?? [], place = at => (at && x1 > x0 ? { near: [at[0] - x0, y1 - at[1]].map(v => Math.round(100 * v / (x1 - x0))) } : {});
       const said = list => list.map(one => {
         const size = geometry.links.filter(link => link.element_key === one.key && link.role === "size").map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
         const names = Object.fromEntries(["points", "between", "corners", "through"].filter(name => one[name]).map(name => [name, one[name].map(key => called.get(key) ?? key)]));
         return { ...one, ...names, ...(one.at ? { at: called.get(one.at) ?? one.at } : {}), ...(one.centre ? { centre: called.get(one.centre) ?? one.centre } : {}), ...(one.apex ? { apex: called.get(one.apex) ?? one.apex } : {}), ...(size ? { size } : {}) };
       });
       item.geometry = { ...Object.fromEntries(Object.entries(value).filter(([name]) => name !== "v" && name !== "points").map(([name, own]) => [name, Array.isArray(own) ? said(own) : own])),
-        points: (value.points ?? []).some(p => p.on_grid) ? value.points.map(({ key, name, on_grid }) => ({ name: name ?? key, on_grid })) : [...called.values()], completeness: geometry.completeness };
+        points: (value.points ?? []).map(({ key, name, on_grid }) => ({ name: name ?? key, ...(on_grid ? { on_grid } : place(_?.points?.[key]?.at)) })), completeness: geometry.completeness };
       if (missing?.length)
         unrepresented.push({ kind: "geometry", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some lines, angles or labels in this figure were not read; look at the picture or the original." });

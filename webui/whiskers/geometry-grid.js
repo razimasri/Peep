@@ -1,5 +1,5 @@
 // The square grid a geometry figure is drawn on (geometry-figure.js): ruled or
-// dotted lines evenly apart both ways, or tiles set side by side, with the
+// dotted lines evenly apart both ways, tiles set side by side, or dots, with the
 // squares painted on it. Places on it are counted in squares from its bottom
 // left corner, across and up, as on a graph.
 // Pure: page paths in, plain values out.
@@ -67,6 +67,13 @@ export function squareGrid(paths) {
     if (same.length < 4) continue;
     const places = [0, 1].map((k) => spread(same.flatMap(({ box }) => [box[k], box[k + 2]])));
     if (places.every(step) && (places[0].length - 1) * (places[1].length - 1) === same.length) return laid(places, new Set(same.map(({ path }) => path)), same[0].width, null, paths);
+  }
+  // Dotted: small dots at every corner of the squares, and no lines.
+  const dots = paths.filter((path) => path.bbox && Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) <= 7 && path.segments.some(([op]) => op === "C") && !path.segments.some(([op]) => op === "L"));
+  const middle = (path, k) => (path.bbox[k] + path.bbox[k + 2]) / 2, places = [0, 1].map((k) => spread(dots.map((path) => middle(path, k)))), [xs, ys] = places;
+  if (dots.length >= 12 && places.every(step) && new Set(dots.map((path) => places.map((list, k) => list.findIndex((at) => Math.abs(at - middle(path, k)) <= 0.6)).join())).size === xs.length * ys.length) {
+    const fill = dots.find((path) => path.paint !== "stroke"), [x0, , x1] = dots[0].bbox;
+    return { ...laid(places, new Set(dots), dots.find((path) => path.paint !== "fill")?.lineWidth ?? 0, null, []), dots: (x1 - x0) / 2, painted: fill ?? null };
   }
   return null;
 }

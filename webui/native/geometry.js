@@ -28,10 +28,10 @@ export function geometryObject(block) {
   return round && (lines.length || layout.circles || layout.rims || layout.grid) && lines.every(({ key }) => line(layout.lines?.[key]?.line)) ? object : null;
 }
 
-const polyline = (look, l) => (line(l) ? `<polyline class="${look}" points="${points(l)}"/>` : "");
+export const polyline = (look, l) => (line(l) ? `<polyline class="${look}" points="${points(l)}"/>` : "");
 const tip = l => (line(l) ? `<polygon class="tip" points="${points(l)}"/>` : "");
 // A line stops inside a filled head at its end, so that the point stays sharp.
-const sharpen = (l, heads) => {
+export const sharpen = (l, heads) => {
   if (!line(l) || !list(heads).length) return l;
   const [a, b] = [l[0], l.at(-1)], length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
   const end = (at, to) => {
@@ -45,7 +45,7 @@ const sharpen = (l, heads) => {
 // The pieces of a line that stops either side of the sizes printed over it,
 // with a little room around each.
 const ROOM = 1.75;
-const pieces = (l, breaks) => {
+export const pieces = (l, breaks) => {
   const [a, b] = [l[0], l.at(-1)], length = Math.hypot(b[0] - a[0], b[1] - a[1]), from = p => Math.hypot(p[0] - a[0], p[1] - a[1]);
   const at = t => [0, 1].map(k => a[k] + (b[k] - a[k]) * t / length);
   const ends = [0, ...list(breaks).filter(line).flatMap(([p, q]) => [from(p) - ROOM, from(q) + ROOM]), length];
@@ -59,10 +59,13 @@ const rim = ({ centre: [x, y], radii: [rx, ry], halves }, look) => {
   return list(halves).map((half, i) => (half ? `<path class="${look(half)}" d="M${from} A${rx},${ry} 0 0 ${(ry > rx) === Boolean(i) ? 1 : 0} ${to}"/>` : "")).join("");
 };
 
+export const tint = colour => (/^#[0-9a-f]{6}$/i.test(colour) ? colour : "#ccc");
+
 // The square grid under a figure: its painted squares, then its lines.
-const squares = ({ columns, rows, shaded }, { box: [x0, y0, x1, y1], width, dash, colour }) => {
+const squares = ({ columns, rows, shaded, dots }, { box: [x0, y0, x1, y1], width, dash, colour, radius }) => {
   const [w, h] = [(x1 - x0) / columns, (y1 - y0) / rows], count = n => Array.from({ length: n + 1 }, (_, i) => i);
-  return list(shaded).map(([x, y]) => `<rect class="painted" x="${x0 + (x - 1) * w}" y="${y1 - y * h}" width="${w}" height="${h}" style="fill:${/^#[0-9a-f]{6}$/i.test(colour) ? colour : "#ccc"}"/>`).join("") +
+  if (dots) return count(columns).flatMap(i => count(rows).map(j => `<circle class="${width ? "fine" : "dot"}" cx="${x0 + i * w}" cy="${y0 + j * h}" r="${Number(radius) || 1.5}" style="fill:${tint(colour)}"/>`)).join("");
+  return list(shaded).map(([x, y]) => `<rect class="painted" x="${x0 + (x - 1) * w}" y="${y1 - y * h}" width="${w}" height="${h}" style="fill:${tint(colour)}"/>`).join("") +
     `<path class="${width < 0.4 ? "hair" : width < 0.8 ? "fine" : "side"}"${dash ? ` style="stroke-dasharray:${dash.map(Number).join(" ")}"` : ""} d="${count(columns).map(i => `M${x0 + i * w},${y0}V${y1}`).join("")}${count(rows).map(i => `M${x0},${y0 + i * h}H${x1}`).join("")}"/>`;
 };
 

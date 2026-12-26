@@ -1063,6 +1063,22 @@ tension, drag, thrust, upthrust, magnetic, electric) and a magnitude quantity.
 media, rays through the focus, and the resultant force. Exams draw wrong rays on
 purpose, so the same printed / validity / intent split applies. Later stage.
 
+*As implemented (`forces` v1, `webui/whiskers/forces.js`, component `forces_reading`,
+written and MCQ figures, 2026-12-26), as Cambridge IGCSE, AS & A Level Mechanics and IB
+print them:* `forces` (`force:n`; `direction` in degrees anticlockwise from the right, as
+drawn; `on` a body or point, `towards` when the arrow points at it, `at` its place along
+a bar as a share of the length from the left end), `bodies` (`body:n`, `kind` `box`,
+`bar`, `surface`, `shape` or `dot`), `pivots` (`on`, `at`), `points` (where arrows meet),
+`distances` (arrows with two heads; `along` the bar from one share to another), `ticks`
+(marks along a bar, `on`, `at`), `angles` (`between` two arrows or lines, `right`),
+`axes` (dashed arrows, or named x or y), `lines` (`slope`, `dashed`) and
+`not_to_scale`. The kind of a force is not named, and nothing is measured, balanced or
+judged. Links: `force`, `angle`, `distance`, `tick`, `label`, `note`. `layout`: page, box
+and the drawn lines of each, with `breaks` where a size is printed over one. `partial`
+with reasons `unread_shape`, `unread_angle`, `unlinked_label`. Figures with curves
+(cars, people), pictures, magnets, or arrows on squared paper are refused. Native only:
+`webui/native/forces.js`; no Live view or validators yet.
+
 *As implemented (`optics` v1, `webui/whiskers/optics.js`, component `optics_reading`,
 written and MCQ figures, 2026-12-24), ray diagrams as Cambridge IGCSE prints them:*
 `elements` (`element:n`, `kind` `surface`, `mirror` (hatched), `block` or `lens`, a
@@ -1320,11 +1336,14 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   `corners`); a solid made of two is two entries that share a rim. Only what the edges
   settle is named; nets and flat shapes are not, a pyramid needs a dashed edge.
   `grid` (since version 5, `geometry-grid.js`): a plain square grid under the figure or
-  alone (an answer space), `columns`, `rows`, `oblong` when its cells are not square,
+  alone (an answer space), `columns`, `rows`, `dots` when dots mark its corners, `oblong` when its cells are not square,
   and `shaded`, the painted squares as `[column, row]` counted from 1 at the bottom
   left. On a grid every point has `on_grid`, squares across and up from the bottom
   left corner, and a painted shape its corners the same way. Grids with numbers
   beside them are charts, with numbers or words in them tables.
+  `shapes` (since version 6): a figure that is one closed outline with nothing printed on
+  it (a symmetry question) has its number of `sides`, `corners` in order, and `regular`
+  when sides and corners are all alike.
   Nothing else is measured or worked out: no flat shape is named
   and no missing angle is given. Links: `name`, `size`, `north`, and for the whole
   figure `note` and `caption`; loose text beside the figure that names or sizes a

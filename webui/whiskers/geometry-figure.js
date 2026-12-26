@@ -123,6 +123,19 @@ const about = (one, p) => (one.stretch ? [one.c[0] + (p[0] - one.c[0]) * one.str
 const round = (one, p) => Math.abs(dist(about(one, p), one.c) - one.r);
 const turned = (points, c) => points.slice(1).reduce((sum, p, i) => sum + Math.atan2(cross(minus(points[i], c), minus(p, c)), dot(minus(points[i], c), minus(p, c))), 0);
 
+// A line stops either side of a size printed over it.
+export function breaksAt({ a, b }, boxes) {
+  const length = dist(a, b), breaks = boxes.flatMap(([x0, y0, x1, y1]) => {
+    const trim = 0.25 * (y1 - y0), near = [0, length];
+    for (const [k, lo, hi] of [[0, x0 + 1, x1 - 1], [1, y0 + trim, y1 - trim]]) {
+      const step = (b[k] - a[k]) / length, ends = Math.abs(step) < 1e-6 ? (a[k] > lo && a[k] < hi ? near : [1, 0]) : [(lo - a[k]) / step, (hi - a[k]) / step].sort((p, q) => p - q);
+      near.splice(0, 2, Math.max(near[0], ends[0]), Math.min(near[1], ends[1]));
+    }
+    return near[1] - near[0] > 2 ? [[Math.max(0, near[0] - 2), Math.min(length, near[1] + 2)]] : [];
+  }).sort((p, q) => p[0] - q[0]);
+  return breaks.length ? { breaks: breaks.map((ends) => ends.map((t) => point([a[0] + (b[0] - a[0]) * t / length, a[1] + (b[1] - a[1]) * t / length]))) } : {};
+}
+
 // block: a figure no other reader knows; owned: the labels it owns; text: their
 // printed text; paths: the page's vector paths; images: its raster images;
 // loose: text of the question that no figure owns, which may name parts of this one.
@@ -246,7 +259,8 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
   // What is left of them lies on a side, or is a short side itself.
   for (const stub of stubs) if (!lines.some((l) => Math.max(Math.abs(off(l, stub.a)), Math.abs(off(l, stub.b))) <= 0.8 && along(l, mid(stub.a, stub.b)) > -2 && along(l, mid(stub.a, stub.b)) < dist(l.a, l.b) + 2)) small.push({ points: [stub.a, stub.b], sides: [stub], width: stub.width });
   // A ruled grid or a table is no such figure.
-  if ([0, 1].every((k) => lines.filter((l) => Math.abs(l.a[k] - l.b[k]) <= 0.3).length >= 5)) return null;
+  const across = (l, m) => { const at = meeting(l, m); return at && [l, m].every((one) => Math.min(dist(at, one.a), dist(at, one.b)) > 2); };
+  if ([0, 1].every((k) => lines.filter((l) => Math.abs(l.a[k] - l.b[k]) <= 0.3).length >= 5) && lines.some((l, i) => lines.slice(i + 1).some((m) => across(l, m)))) return null;
   const limit = Math.max(...lines.map((l) => dist(l.a, l.b)), ...circles.map(({ r }) => 2 * r), ...rims.map(({ a }) => 2 * a));
   if (!grid && limit < 25) return null;
 
@@ -523,18 +537,7 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
   const pointing = (k) => counted.filter((c) => c.kind === "direction" && Math.abs(c.l.a[k] - c.l.b[k]) <= 0.5);
   if (pointing(0).some((c) => pointing(1).some((d) => meeting(c.l, d.l, 3))) && [...labels].some((b) => /^[xy]$/.test(printed(b)) && open.has(b))) return null;
 
-  // A line stops either side of a size printed over it.
-  const broken = ({ a, b }) => {
-    const length = dist(a, b), breaks = links.filter((l) => l.role === "size").flatMap(({ block: { box: [x0, y0, x1, y1] } }) => {
-      const trim = 0.25 * (y1 - y0), near = [0, length];
-      for (const [k, lo, hi] of [[0, x0 + 1, x1 - 1], [1, y0 + trim, y1 - trim]]) {
-        const step = (b[k] - a[k]) / length, ends = Math.abs(step) < 1e-6 ? (a[k] > lo && a[k] < hi ? near : [1, 0]) : [(lo - a[k]) / step, (hi - a[k]) / step].sort((p, q) => p - q);
-        near.splice(0, 2, Math.max(near[0], ends[0]), Math.min(near[1], ends[1]));
-      }
-      return near[1] - near[0] > 2 ? [[Math.max(0, near[0] - 2), Math.min(length, near[1] + 2)]] : [];
-    }).sort((p, q) => p[0] - q[0]);
-    return breaks.length ? { breaks: breaks.map((ends) => ends.map((t) => point([a[0] + (b[0] - a[0]) * t / length, a[1] + (b[1] - a[1]) * t / length]))) } : {};
-  };
+  const broken = (l) => breaksAt(l, links.filter(({ role }) => role === "size").map(({ block }) => block.box));
 
   // 10. Whether this is a geometry figure at all: something printed must say so.
   const names = points.filter((p) => p.name).length + (circles.some((one) => placed(one.c)?.name) ? 1 : 0);
@@ -542,7 +545,23 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
   // Plain numbers in or beside boxes (a table, a bar, a spinner) say nothing of sides.
   const said = [...sizes, ...distances, ...curves].some((one) => one.size && /\p{L}/u.test(printed(one.size)));
   if (!solids.length && rims.length) return null;
-  const plainly = solids.length || grid;
+  // A shape with nothing printed on it, for its symmetry or its name: every side
+  // read, and none that ends in the open.
+  const ends = lines.flatMap((l) => [l.points[0], l.points.at(-1)].map((p) => ({ l, p }))), unmarked = !labels.some((b) => !NOTE.test(printed(b))) && !reasons.size && !circles.length && !curves.length && !counted.length && !distances.length;
+  // Not a box ruled round some words, or a thin symbol.
+  const boxed = loose.some((b) => b.box && printed(b) && boxBox([...centre(b.box), ...centre(b.box)], drawing) === 0) || lines.every((l) => l.width <= 0.6 && Math.min(Math.abs(l.a[0] - l.b[0]), Math.abs(l.a[1] - l.b[1])) <= 0.5);
+  const plainShape = unmarked && !boxed && lines.length >= 3 && !lines.some((l) => l.arrow) && ends.every(({ l, p }) => lines.some((other) => other !== l && other.points.includes(p)));
+  // One outline and nothing else: how many sides it has, and whether they and its corners are all alike.
+  const outlined = [];
+  if (plainShape && points.length === lines.length && lines.every((l) => l.points.length === 2) && points.every((p) => ends.filter((end) => end.p === p).length === 2)) {
+    const ring = [points[0]];
+    for (let l = null, next; ; ring.push(next)) { l = lines.find((one) => one !== l && one.points.includes(ring.at(-1))); next = l.points.find((p) => p !== ring.at(-1)); if (next === ring[0] || ring.length > lines.length) break; }
+    if (ring.length === lines.length) {
+      const c = [0, 1].map((k) => ring.reduce((sum, p) => sum + p.at[k], 0) / ring.length), alike = (list) => Math.max(...list) - Math.min(...list) <= 0.02 * Math.max(...list);
+      outlined.push({ key: "shape:1", sides: ring.length, ...(alike(ring.map((p) => dist(p.at, c))) && alike(lines.map((l) => dist(l.a, l.b))) ? { regular: true } : {}), corners: ring.map((p) => p.key) });
+    }
+  }
+  const plainly = solids.length || grid || plainShape;
   if (scaled && !plainly && !said && !angles.length && !counted.length && names < 2) return null;
   if (!plainly && (!told || !angles.length && !sizes.length && !distances.length && !counted.length && names < 2)) return null;
   if (open.size > links.length - open.size || reasons.size > 2) return null;
@@ -559,13 +578,14 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
   const l2 = (l) => [point(l.a), point(l.b)], corners = (shape) => shape.map((at) => pointAt(at, 2)?.key);
   const value = {
     ...(scaled ? {} : { not_to_scale: true }),
-    ...(grid ? { grid: { columns: grid.columns, rows: grid.rows, ...(Math.abs(grid.cell[0] - grid.cell[1]) > 0.5 ? { oblong: true } : {}), ...(grid.shaded.length ? { shaded: grid.shaded } : {}) } } : {}),
+    ...(grid ? { grid: { columns: grid.columns, rows: grid.rows, ...(grid.dots ? { dots: true } : {}), ...(Math.abs(grid.cell[0] - grid.cell[1]) > 0.5 ? { oblong: true } : {}), ...(grid.shaded.length ? { shaded: grid.shaded } : {}) } } : {}),
     points: points.map((p) => ({ key: p.key, ...(p.name ? { name: p.name } : {}), ...(grid ? { on_grid: grid.at(p.at) } : {}) })),
     lines: lines.map((l) => ({ key: l.key, points: (l.arrow === "a" ? [...l.points].reverse() : l.points).map((p) => p.key), ...(l.dashed ? { dashed: true } : {}), ...(l.north ? { north: true } : l.arrow ? { arrow: true } : {}) })),
     ...(circles.length ? { circles: circles.map((one) => ({ key: one.key, ...ringed(one) })) } : {}),
     ...(curves.length ? { arcs: curves.map((one) => ({ key: one.key, ...ringed(one), ...(Math.abs(turned(one.points, one.c)) > Math.PI * 1.01 ? { major: true } : {}) })) } : {}),
     ...(rims.length ? { rims: rims.map(({ key, c, k }) => ({ key, ...(placed(c) ? { centre: placed(c).key } : {}), ...(k ? { upright: true } : {}) })) } : {}),
     ...(solids.length ? { solids: solids.map(({ kind, rims: own, apex, corners: at, dashed }, i) => ({ key: "solid:" + (i + 1), kind, ...(own ? { rims: own.map((rim) => rim.key) } : {}), ...(apex ? { apex: apex.key } : {}), ...(at ? { corners: at.map((p) => p.key) } : {}), ...(dashed ? { dashed: true } : {}) })) } : {}),
+    ...(outlined.length && !grid ? { shapes: outlined } : {}),
     ...(angles.length ? { angles: angles.map((a) => ({ key: a.key, at: a.p.key, between: a.between.map((ray) => toward(a.p, ray)?.key), ...(a.right ? { right: true } : {}), ...(a.reflex ? { reflex: true } : {}), ...(a.arcs > 1 ? { arcs: a.arcs } : {}) })) } : {}),
     ...(sizes.length ? { lengths: sizes.map((s) => ({ key: s.key, between: [s.p.key, s.q.key] })) } : {}),
     ...(distances.length ? { distances: distances.map((d) => ({ key: d.key })) } : {}),
@@ -575,7 +595,7 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
     layout: {
       page,
       box: block.box.map(r1),
-      ...(grid ? { grid: { box: grid.box.map(r1), width: r1(grid.width), ...(grid.dash ? { dash: grid.dash.map(r1) } : {}), ...(grid.painted ? { colour: paintColour(grid.painted) } : {}) } } : {}),
+      ...(grid ? { grid: { box: grid.box.map(r1), width: r1(grid.width), ...(grid.dots ? { radius: r1(grid.dots) } : {}), ...(grid.dash ? { dash: grid.dash.map(r1) } : {}), ...(grid.painted ? { colour: paintColour(grid.painted) } : {}) } } : {}),
       points: Object.fromEntries(points.map((p) => [p.key, { at: point(p.at), ...(p.dot ? { dot: true } : {}) }])),
       lines: Object.fromEntries(lines.map((l) => [l.key, { line: l2(l), ...broken(l), width: r1(l.width), ...(l.dashed ? { dashed: true } : {}), ...(l.heads ? { heads: l.heads.map((h) => h.map(point)) } : {}) }])),
       ...(circles.length ? { circles: Object.fromEntries(circles.map((one) => [one.key, { centre: point(one.c), radius: r1(one.r), ...(one.stretch ? { radii: [r1(one.r / one.stretch[0]), r1(one.r / one.stretch[1])] } : {}), width: r1(one.width), ...(one.dashed ? { dashed: true } : {}) }])) } : {}),

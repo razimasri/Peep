@@ -39,6 +39,8 @@ export function nativeTypeTags(block) {
   if (electrons) return [`Electron diagram · ${count((electrons.value?.atoms ?? []).length, "atom")}${partial(electrons)}`];
   const optics = find("optics");
   if (optics) return [`Ray diagram · ${count((optics.value?.rays ?? []).length, "ray")}${partial(optics)}`];
+  const forces = find("forces");
+  if (forces) return [`Force diagram · ${count((forces.value?.forces ?? []).length, "force")}${partial(forces)}`];
   const geometry = find("geometry");
   if (geometry) return [`Geometry figure${geometry.value?.grid ? ` · ${geometry.value.grid.columns} by ${geometry.value.grid.rows} grid` : ""}${(geometry.value?.solids ?? []).map(({ kind }) => ` · ${kind}`).filter((kind, i, all) => all.indexOf(kind) === i).join("")} · ${count((geometry.value?.lines ?? []).length, "line")}${partial(geometry)}`];
   const pedigree = find("pedigree");
@@ -63,7 +65,7 @@ export function nativeAssigned(block) {
   const native = block?.native ?? [];
   const charts = native.filter(item => item.format === "chart");
   if (charts.length) return [...new Set(charts.map(formatKey))].join("+");
-  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "tree", "molecule", "reaction", "electron_diagram", "pedigree", "optics", "geometry", "table", "labelled_figure"]) {
+  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "tree", "molecule", "reaction", "electron_diagram", "pedigree", "optics", "forces", "geometry", "table", "labelled_figure"]) {
     const item = native.find(item => item.format === format);
     if (item) return formatKey(item);
   }
@@ -89,6 +91,7 @@ const FAMILIES = {
   electron_diagram: { noun: "electron diagram", faults: ["labels", "missing_line"] },
   pedigree: { noun: "pedigree", faults: ["labels", "missing_line"] },
   optics: { noun: "ray diagram", faults: ["labels", "missing_line"] },
+  forces: { noun: "force diagram", faults: ["labels", "missing_line"] },
   geometry: { noun: "geometry figure", faults: ["labels", "missing_line"] },
   table: { noun: "table", faults: ["cells", "labels"] },
   labelled_figure: { noun: "labelled figure", faults: ["labels", "arrows"] },

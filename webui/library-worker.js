@@ -815,11 +815,11 @@ const operations = {
       (SELECT MAX(e.exam_year) FROM paper_entry e WHERE e.paper_id = q.paper_id),
       (SELECT MIN(e.series_code) FROM paper_entry e WHERE e.paper_id = q.paper_id), q.printed_label`;
     const item = ([question, paper, syllabus, year, series, label, ...rest]) => ({ question, paper, syllabus, year, series, label, rest });
-    const charts = rows(current.db, `SELECT q.id, ${about}, group_concat(DISTINCT CASE n.format WHEN 'chart' THEN coalesce(json_extract(n.value, '$.kind'), 'chart') WHEN 'netlist.logic' THEN 'logic' WHEN 'venn' THEN 'venn' WHEN 'tree' THEN 'tree' WHEN 'molecule' THEN 'molecule' WHEN 'electron_diagram' THEN 'electrons' WHEN 'pedigree' THEN 'pedigree' WHEN 'optics' THEN 'optics' WHEN 'geometry' THEN 'geometry' ELSE 'circuit' END)
+    const charts = rows(current.db, `SELECT q.id, ${about}, group_concat(DISTINCT CASE n.format WHEN 'chart' THEN coalesce(json_extract(n.value, '$.kind'), 'chart') WHEN 'netlist.logic' THEN 'logic' WHEN 'venn' THEN 'venn' WHEN 'tree' THEN 'tree' WHEN 'molecule' THEN 'molecule' WHEN 'electron_diagram' THEN 'electrons' WHEN 'pedigree' THEN 'pedigree' WHEN 'optics' THEN 'optics' WHEN 'geometry' THEN 'geometry' WHEN 'forces' THEN 'forces' ELSE 'circuit' END)
       FROM question q JOIN question_part p ON p.revision_id = coalesce(q.active_revision_id,
         (SELECT max(r.id) FROM question_revision r WHERE r.question_id = q.id))
       JOIN content_block b ON b.part_id = p.id JOIN native_object n ON n.block_id = b.id
-      WHERE n.format IN ('chart', 'netlist.electric', 'netlist.logic', 'venn', 'tree', 'molecule', 'electron_diagram', 'pedigree', 'optics', 'geometry') AND n.completeness = 'complete'
+      WHERE n.format IN ('chart', 'netlist.electric', 'netlist.logic', 'venn', 'tree', 'molecule', 'electron_diagram', 'pedigree', 'optics', 'geometry', 'forces') AND n.completeness = 'complete'
         AND NOT EXISTS (SELECT 1 FROM paper_entry e WHERE e.paper_id = q.paper_id AND e.language <> '')
         ${checks ? "AND NOT EXISTS (SELECT 1 FROM question_check k WHERE k.question_id = q.id AND k.withdrawn_at IS NULL)" : ""}
         ${flags ? "AND NOT EXISTS (SELECT 1 FROM question_flag f WHERE f.question_id = q.id AND f.resolved_at IS NULL)" : ""}

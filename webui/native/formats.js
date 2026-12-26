@@ -30,7 +30,7 @@ export const FORMATS = Object.freeze({
   pedigree: { version: 1, status: "active", content: "family diagram: individuals, couples, children and key", storage: "native_object; native_link: label, generation, key, response by element_key" },
   reaction: { version: 1, status: "active", content: "chemical equation with drawn structures: species, signs and reaction SMILES", storage: "native_object; native_link: atom, sign, count, formula, condition, energy, label by element_key" },
   optics: { version: 1, status: "active", content: "ray diagram: surfaces, rays, normals, angles and media, as printed", storage: "native_object; native_link: label, angle, medium, note, response by element_key" },
-  forces: { version: 1, status: "planned", content: "force diagram" },
+  forces: { version: 1, status: "active", content: "force diagram: forces on a body, a bar or a point, pivots, distances and angles, as printed", storage: "native_object; native_link: force, angle, distance, tick, label, note by element_key" },
   geometry: { version: 1, status: "active", content: "geometry figure: points, lines, angles, equal and parallel marks and printed sizes", storage: "native_object; native_link: name, size, note, caption, north, label by element_key" },
 });
 
