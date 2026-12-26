@@ -1938,7 +1938,8 @@ export const components = Object.freeze({
   // v3: solids (geometry-solids.js): rims, and cylinders, cones, frustums,
   // hemispheres, spheres, cuboids, prisms and pyramids by their edges.
   // v4: lines break where a size is printed over them.
-  geometry_reading: { version: 4, dependencies: ["figure_capture"] },
+  // v5: square grids (geometry-grid.js), their painted squares, and places on them.
+  geometry_reading: { version: 5, dependencies: ["figure_capture"] },
   // Population pyramids (chart kind "pyramid"), written and MCQ (pyramid.js):
   // ages, two sides of bars and their mirrored scale, keys, named age ranges.
   // A pyramid the layout cut into a male and a female figure is joined.

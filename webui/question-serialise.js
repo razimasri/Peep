@@ -217,7 +217,7 @@ function blockItem(block, blocks, unrepresented) {
         return { ...one, ...names, ...(one.at ? { at: called.get(one.at) ?? one.at } : {}), ...(one.centre ? { centre: called.get(one.centre) ?? one.centre } : {}), ...(one.apex ? { apex: called.get(one.apex) ?? one.apex } : {}), ...(size ? { size } : {}) };
       });
       item.geometry = { ...Object.fromEntries(Object.entries(value).filter(([name]) => name !== "v" && name !== "points").map(([name, own]) => [name, Array.isArray(own) ? said(own) : own])),
-        points: [...called.values()], completeness: geometry.completeness };
+        points: (value.points ?? []).some(p => p.on_grid) ? value.points.map(({ key, name, on_grid }) => ({ name: name ?? key, on_grid })) : [...called.values()], completeness: geometry.completeness };
       if (missing?.length)
         unrepresented.push({ kind: "geometry", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some lines, angles or labels in this figure were not read; look at the picture or the original." });

@@ -1319,6 +1319,12 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   `rims`, a cone its `apex`), `cuboid` (cubes too), `prism` or `pyramid` (with their
   `corners`); a solid made of two is two entries that share a rim. Only what the edges
   settle is named; nets and flat shapes are not, a pyramid needs a dashed edge.
+  `grid` (since version 5, `geometry-grid.js`): a plain square grid under the figure or
+  alone (an answer space), `columns`, `rows`, `oblong` when its cells are not square,
+  and `shaded`, the painted squares as `[column, row]` counted from 1 at the bottom
+  left. On a grid every point has `on_grid`, squares across and up from the bottom
+  left corner, and a painted shape its corners the same way. Grids with numbers
+  beside them are charts, with numbers or words in them tables.
   Nothing else is measured or worked out: no flat shape is named
   and no missing angle is given. Links: `name`, `size`, `north`, and for the whole
   figure `note` and `caption`; loose text beside the figure that names or sizes a
@@ -1327,7 +1333,7 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   `partial` with reasons `unread_line`, `unread_shape`, `unread_angle` or
   `unlinked_label`. Left alone: curves that are part of no circle or level or upright
   rim (a hole through a sloping face), circles with words in them (pie charts), circles that cross in a frame
-  (Venn diagrams), axes, ruled grids and tables, pictures. Native only
+  (Venn diagrams), axes and tables, pictures. Native only
   (`webui/native/geometry.js`); no Live view or validators yet.
 - **Pedigrees:** format `pedigree`; individuals (sex, affected), matings and
   generations. *As implemented (v1, `webui/whiskers/pedigree.js`, component

@@ -23,7 +23,9 @@ export function geometryObject(block) {
   const round = list(object.value.circles).every(({ key }) => layout.circles?.[key]?.centre?.every(Number.isFinite) && layout.circles[key].radius > 0) &&
     list(object.value.arcs).every(({ key }) => line([layout.arcs?.[key]?.from, layout.arcs?.[key]?.to]) && layout.arcs[key].radius > 0) &&
     list(object.value.rims).every(({ key }) => line([layout.rims?.[key]?.centre, layout.rims?.[key]?.radii]));
-  return round && (lines.length || layout.circles || layout.rims) && lines.every(({ key }) => line(layout.lines?.[key]?.line)) ? object : null;
+  const grid = object.value.grid;
+  if (grid && !(grid.columns > 0 && grid.rows > 0 && layout.grid?.box?.length === 4)) return null;
+  return round && (lines.length || layout.circles || layout.rims || layout.grid) && lines.every(({ key }) => line(layout.lines?.[key]?.line)) ? object : null;
 }
 
 const polyline = (look, l) => (line(l) ? `<polyline class="${look}" points="${points(l)}"/>` : "");
@@ -57,12 +59,20 @@ const rim = ({ centre: [x, y], radii: [rx, ry], halves }, look) => {
   return list(halves).map((half, i) => (half ? `<path class="${look(half)}" d="M${from} A${rx},${ry} 0 0 ${(ry > rx) === Boolean(i) ? 1 : 0} ${to}"/>` : "")).join("");
 };
 
+// The square grid under a figure: its painted squares, then its lines.
+const squares = ({ columns, rows, shaded }, { box: [x0, y0, x1, y1], width, dash, colour }) => {
+  const [w, h] = [(x1 - x0) / columns, (y1 - y0) / rows], count = n => Array.from({ length: n + 1 }, (_, i) => i);
+  return list(shaded).map(([x, y]) => `<rect class="painted" x="${x0 + (x - 1) * w}" y="${y1 - y * h}" width="${w}" height="${h}" style="fill:${/^#[0-9a-f]{6}$/i.test(colour) ? colour : "#ccc"}"/>`).join("") +
+    `<path class="${width < 0.4 ? "hair" : width < 0.8 ? "fine" : "side"}"${dash ? ` style="stroke-dasharray:${dash.map(Number).join(" ")}"` : ""} d="${count(columns).map(i => `M${x0 + i * w},${y0}V${y1}`).join("")}${count(rows).map(i => `M${x0},${y0 + i * h}H${x1}`).join("")}"/>`;
+};
+
 // SVG markup of the drawing (no text), viewBox = the region box.
 export function geometrySvg(object, box) {
   const { lines, layout } = object.value, [x0, y0, x1, y1] = box, all = part => Object.values(layout[part] ?? {});
   const look = ({ width, dashed }) => (width < 0.8 && !dashed ? "fine" : "side") + (dashed ? " dashed" : "");
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-geometry" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-geometry")}${[
+      ...(object.value.grid ? [squares(object.value.grid, layout.grid)] : []),
       ...all("shaded").filter(line).map(l => `<polygon class="shade" points="${points(l)}"/>`),
       ...all("circles").map(one => `<ellipse class="${look(one)}" cx="${one.centre[0]}" cy="${one.centre[1]}" rx="${one.radii?.[0] ?? one.radius}" ry="${one.radii?.[1] ?? one.radius}"/>`),
       ...all("rims").map(one => rim(one, look)),
