@@ -146,6 +146,9 @@ export const components = Object.freeze({
   // glyphs 36 (glyph-outlines.js, mupdf-evidence.js): an equation font whose
   // code "R" draws "=" reads "="; in a font so shown to print other than its
   // codes, a glyph that draws nothing is a blank (0654 s14 MS Paper 23).
+  // glyphs 36 also (glyph-outlines.js): the brackets drawn as filled shapes
+  // around the coordinates of a figure's label read "(" and ")" (0606 s10
+  // Paper 12, "B (π/4, 7)"); awaiting the owner's confirmation.
   glyphs: { version: 36, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
@@ -948,6 +951,13 @@ export const components = Object.freeze({
   // ends are one line, joined without a space, and the digits lead the
   // formula that begins there ("with roots 3" + "α + 1, …" is
   // "with roots $3\alpha+1$, …").
+  // written_layout 94 also (written-display.js, written-math.js dashRules):
+  // a bar printed as dashes is no axis nor tick, so a letter over a letter
+  // on it is a fraction where nothing stands beside it (the axis label
+  // y/x²); a point's italic name before its coordinates' bracket, the first
+  // of them a fraction, is a variable and the bracket the sentence's
+  // ("$B$ ($\frac{\pi}{4}$, 7)"); dashes are taken from a line whose spans
+  // stand in another order than its glyphs by the span that holds each.
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

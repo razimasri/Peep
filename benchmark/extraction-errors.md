@@ -12053,7 +12053,8 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Runs:** 0606 s10 P22, P21 and P12, every changed line read, Q8(b)
   against a render. 0606 w10 P21, w09 P2, s13 P13, w04 P1, s12 P21, 9709
   s08 P3 and the 73 readable papers of the 77: no line changed.
-- **Open:** labels inside a figure are not read for fractions, so two lost
+- **Fixed since (see "Figure labels that lost their dashes and gained no
+  fraction"):** labels inside a figure were not read for fractions, so two lost
   their dashes and gained nothing: "$B$   π––4 , 7" is now "$B$   π4 , 7"
   (0606 s10 P12 p6, for B(π/4, 7)) and "–y–" is "$y$" (0606 s10 P21 p3). A
   bar of one dash is not taken ("π–4, 7)." for (π/4, 7), 0606 s10 P12 p6).
@@ -12090,8 +12091,8 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   the bracket of coordinates whose first is a formula already set is now
   marked alone ("the point $B$ ($\frac{\pi}{4}$, 7)"; inline-math.js
   placeLineItems; the 73 corpus papers and five older papers unchanged).
-- **Open:** the figure label "$B$   π4 , 7" (0606 s10 P12) is
-  as before. The logarithm-base rule on 0606 s09 P2 reads "$\log _{p}
+- **Fixed since:** the figure label "$B$   π4 , 7" (0606 s10 P12).
+- **Open:** the logarithm-base rule on 0606 s09 P2 reads "$\log _{p}
   X=9$" but leaves "$\log _{p}$Y = 6" and "$\log _{p}$ (XY )," in two
   pieces. Held-out, older and dev sets not run.
 
@@ -12202,3 +12203,35 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   "+ 3H (g ⇋"; "2" / "NH (g" is "2NH (g"); the equations are still in
   pieces, as before. Confirmed lines 627 of 627. Held-out, older and dev
   sets not run.
+
+### Figure labels that lost their dashes and gained no fraction (written_layout 94, glyphs 36)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). The two
+  bracket shapes await the owner's confirmation.
+- **Component:** written_layout (written-display.js displayRows and its
+  row reader; written-math.js dashRules); glyphs (glyph-outlines.js).
+- **Examples:** 0606 s10 Paper 21, p2, Q1: the axis label y/x² was "$y$" and
+  "$x^{2}$"; 0606 s10 Paper 12, p6, Q12 EITHER: the label B (π/4, 7) was
+  "$B$   π4 , 7". Both since the bars printed as dashes became rules (see
+  "single-dash bar" and "dash bars" above): the dashes left the text and no
+  fraction was read.
+- **Cause:** (1) a fraction alone on its row needs two glyphs in each part,
+  so that a letter over a letter beside an axis or a tick is not read as
+  one; a bar printed as dashes was held to the same test. (2) The brackets
+  of "B (π/4, 7)" are filled shapes, not text; a formula with unread drawn
+  ink in it is left to the text route. (3) With the brackets read into the
+  line, its spans stood in another order than its glyphs and the dashes
+  were taken from the wrong places ("–" kept, "4" lost). (4) The formula
+  read was "B(π/4", an open bracket, with B its factor.
+- **Now:** (1) on a bar printed as dashes any fraction that reads alone is
+  taken: "$\frac{y}{x^{2}}$" (stored as an equation block of the figure).
+  (2) The two shapes are entered as "(" and ")" in glyph-outlines.js.
+  (3) Where spans and glyphs differ in order each dash is found in the span
+  that holds it, or the line is left as it is. (4) A capital before a
+  bracket that opens on a fraction and closes after a comma in the text
+  that follows is a point's name: the name (a variable where italic) and
+  the bracket are the sentence's: "$B$ ($\frac{\pi}{4}$, 7)".
+- **Runs:** 0606 s10 P12 and P21 read: these two labels alone changed (and
+  the picture of P12's figure, which no longer holds the two brackets). The
+  73 readable papers of the 77: no line changed. Confirmed lines 627 of
+  627. Held-out, older and dev sets not run.

@@ -236,7 +236,7 @@ export function dashRules(data, paths) {
   // bar and one no more than 1.2 em under it (a line of prose above or below
   // stands further off). The dashes leave the line's glyphs and spans.
   for (const [id, line] of Object.entries(data.lines)) {
-    const glyphs = raw[id] ?? [], chars = line.spans.flatMap((span, k) => Array.from(span.text, (c, at) => ({ k, at })));
+    const glyphs = raw[id] ?? [], chars = line.spans.flatMap((span, k) => Array.from(span.text, (c, at) => ({ k, at, c })));
     const trimmed = line.text !== line.spans.map((span) => span.text).join("");
     if (trimmed && line.text !== line.spans.map((span) => span.text).join("").trim()) continue;
     if (chars.length !== glyphs.length || line.spans.some((span) => span.decoded_text != null && Array.from(span.decoded_text).length !== Array.from(span.text).length)) continue;
@@ -259,8 +259,19 @@ export function dashRules(data, paths) {
       for (const { index } of run) gone.add(index);
     }
     if (!gone.size) continue;
+    // (The spans may stand in another order than the glyphs, a drawn bracket
+    // set among them: each dash is then found in the span that holds it.)
+    const ordered = chars.every((char, index) => char.c === glyphs[index].c), taken = new Set();
+    if (!ordered)
+      for (const index of gone) {
+        const g = glyphs[index], x = (g.bbox[0] + g.bbox[2]) / 2;
+        const at = chars.findIndex((char, i) => !taken.has(i) && char.c === g.c && x > line.spans[char.k].bbox[0] - 0.1 && x < line.spans[char.k].bbox[2] + 0.1);
+        if (at >= 0) taken.add(at);
+      }
+    if (!ordered && taken.size !== gone.size) continue;
+    const lost = ordered ? gone : taken;
     for (const [k, span] of line.spans.entries()) {
-      const drop = new Set(chars.flatMap((char, index) => (char.k === k && gone.has(index) ? [char.at] : [])));
+      const drop = new Set(chars.flatMap((char, index) => (char.k === k && lost.has(index) ? [char.at] : [])));
       if (!drop.size) continue;
       span.text = Array.from(span.text).filter((c, at) => !drop.has(at)).join("");
       if (span.decoded_text != null) span.decoded_text = Array.from(span.decoded_text).filter((c, at) => !drop.has(at)).join("");
@@ -274,7 +285,7 @@ export function dashRules(data, paths) {
 // drawn as a few level segments in one path (the bars of 5/w = 3/(w + 1)).
 export function rules(paths) {
   return paths.flatMap((path) => {
-    if (path.paint === "fill") return filledRule(path);
+    if (path.paint === "fill") return path.printed_dashes ? filledRule(path).map((rule) => ({ ...rule, dashes: true })) : filledRule(path);
     const pairs = path.paint === "stroke" && path.segments.length % 2 === 0 ? path.segments.length / 2 : 0;
     if (
       !pairs ||

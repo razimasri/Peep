@@ -2389,7 +2389,9 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     const near = 0.8 * base.size, marked = alone && term && ink.some((g) => g.c === "√" || (/[\p{L}\d]/u.test(g.c) && g.size < 0.85 * base.size)) &&
       !drawn.some(({ seqno, bbox: b }) => seqno !== rule.seqno && b[0] < term.box[2] + near && b[2] > term.box[0] - near && b[1] < term.box[3] + near && b[3] > term.box[1] - near &&
         !within(term.box, b));
-    if (alone && (ink.length < (marked ? 3 : worked ? 4 : 5) || !term || term.members.length < 2 || /[A-Za-z]{4}/.test(term.latex.replace(/\\[A-Za-z]+/g, "")) ||
+    // (A bar printed as dashes is no axis nor tick: a letter over a letter
+    // is its fraction, the y/x² that names an axis.)
+    if (alone && rule.dashes ? !term || term.members.length < 2 : alone && (ink.length < (marked ? 3 : worked ? 4 : 5) || !term || term.members.length < 2 || /[A-Za-z]{4}/.test(term.latex.replace(/\\[A-Za-z]+/g, "")) ||
         (!worked && !marked && [0, 1].some((side) => partInk(side).length < 2))))
       continue;
     // Words over words with only the sentence's stop or comma beside the
@@ -2853,6 +2855,10 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       if (!value || /[[\]]/.test(value.latex)) return value;
       const count = (text, c) => text.split(c).length - 1, open = count(value.latex, "("), close = count(value.latex, ")");
       if (open === close) return value;
+      // (A point's name before its coordinates, "B (π/4, 7)": the name and
+      // the bracket are the sentence's, the first coordinate the formula.)
+      const point = open === close + 1 && typeof value.prefix === "string" && typeof value.suffix === "string" && /^,[^()]*\)/.test(value.suffix.trim()) ? /^([A-Z])\((?=\\frac)/.exec(value.latex) : null;
+      if (point && value.terms?.length > 1 && !value.terms[0].latex) return { ...value, terms: value.terms.slice(1), box: union(value.terms.slice(1).map((t) => t.box)), named: value.terms[0].glyphs?.find((g) => g.c === point[1]), latex: value.latex.slice(2), text: value.text.replace(/^[A-Z]\s*\(/, ""), prefix: (value.prefix ? value.prefix + " " : "") + point[1] + " (" };
       if (open === close + 1 && value.latex.startsWith("(") && typeof value.prefix === "string") return { ...value, latex: value.latex.slice(1), text: value.text.replace(/^\(/, ""), prefix: value.prefix + " (" };
       if (close === open + 1 && value.latex.endsWith(")") && typeof value.suffix === "string") return { ...value, latex: value.latex.slice(0, -1), text: value.text.replace(/\)$/, ""), suffix: closing(value.suffix), closes: true };
       return value;
@@ -2923,6 +2929,8 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
         for (const g of w.glyphs) owned.add(g);
       }
     }
+    // (The italic name of a point before its coordinates is a variable.)
+    for (const { named } of segments) if (named && isItalic(named)) worded.push({ text: named.c, latex: named.c, box: named.bbox, members: [] });
     if (!reacting && row.some((p) => p.glyphs?.some((g) => loose(p, g)))) continue;
     // (A dot of the answer line after the formula, set in the row's line,
     // is the answer line's.)

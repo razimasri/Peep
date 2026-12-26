@@ -302,6 +302,12 @@ export default Object.freeze({
   // awaiting the owner's confirmation. The drawn "=" and "+" of the same
   // equations are identified but not shipped: read into "ln k = … + ln A"
   // rows they cost the MCQ reader the fraction (Nov 2024 Q20).
+  // The brackets of a figure's label drawn as filled shapes around a
+  // fraction, "B (π/4, 7)": Cambridge 0606 s10 Paper 12 Q12 EITHER, PDF p6.
+  // Rendered and compared by Claude on 2026-12-26; awaiting the owner's
+  // confirmation.
+  "path:eaf17a08ada9876d2c0b1db96d2e50fca2d20acd576f11d759403c54e7b8bf08": "(",
+  "path:7ce6096df816ae22ba6d524054ed6979250e7b7c1aaf725c82cc3f30c04f6158": ")",
   "path:8327fab0242a4e95d75e0d8b05e8363fc3fd02116dcac3453344f9f5bedbe4b9": "\u00d7",
   "path:b3c442cc75cd0e776953ae7bd2ac03d499220a8aa1853273193ddb46fe269b01": "\u00d7",
   "path:4588eb4b45f3f4803e822ab4863fa07a1539d7ebdcd9cfec93d4a52f747d027f": "\u2212",
