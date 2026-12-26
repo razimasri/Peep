@@ -7,6 +7,7 @@ import { defaultEndpoint, isLocalUrl, thinkingFor } from "./llm-endpoints.js";
 import { chat } from "./llm-client.js";
 import { renderTutorText } from "./suko-text.js";
 import { serialiseQuestion } from "./question-serialise.js";
+import { briefGuide } from "./native/guides.js";
 import { canChooseFolder, chooseSukoFolder, downloadSukoRecord, saveSukoConversation, sukoFileName, sukoFolder } from "./suko-store.js";
 
 const SYSTEM = `You are Suko, a friendly, concise tutor helping a student work through one past exam question, mainly Cambridge IGCSE.
@@ -40,7 +41,7 @@ function contextOf(shown) {
       const json = JSON.stringify({ question: envelope.question, papers: envelope.source.papers,
         section: envelope.section, parts: envelope.parts, mark_scheme: answers, figures_not_visible: figures },
       (key, value) => DROP.has(key) ? undefined : value);
-      contexts.set(shown, { json, answers: answers.length, figures, papers });
+      contexts.set(shown, { json, guide: briefGuide(envelope.parts), answers: answers.length, figures, papers });
     } catch { contexts.set(shown, undefined); }
   }
   return contexts.get(shown);
@@ -219,7 +220,7 @@ export function createSuko({ bank = () => undefined } = {}) {
     const turnsBefore = record.length;
     if (!before) {
       conversation.push({ role: "system", content: SYSTEM }, { role: "user",
-        content: `Question and mark scheme (JSON; "printed" is the exact printed text, "notation" is maths as LaTeX):\n${context.json}\n\n${instruction}` });
+        content: `Question and mark scheme (JSON; "printed" is the exact printed text, "notation" is maths as LaTeX):\n${context.json}\n\n${context.guide}\n\n${instruction}` });
     } else conversation.push({ role: "user", content: instruction });
     record.push({ role: "user", text: label, at: new Date().toISOString() });
     const question = addTurn("user", label);

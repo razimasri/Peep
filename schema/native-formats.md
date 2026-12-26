@@ -1947,6 +1947,17 @@ question**, not a transcription of any paper.
 }
 ```
 
+**Guide for the model** (`webui/native/guides.js`). The envelope's
+`conventions.guide` tells a model that has never seen Peep how to read it:
+`general` rules, `remix` rules, and `formats`, an entry for each format this
+question uses, inline ones too. An entry has `fields` (the names the reading has in
+the envelope), `read` (what they mean and what cannot be guessed), a made-up
+`example` and `remix` (what must stay consistent in a changed question). Suko gets
+only the `read` texts (`briefGuide`), after the question. A new or changed format, or
+a change to what the serialiser emits for it, needs its guide updated with it;
+`fields` is also how its use is found. In `unrepresented`, kind `picture` marks a
+figure that has a structured reading, `picture_only` one that has none.
+
 What a consumer can rely on:
 
 - `printed` is always the paper's own text. `native.value`, `latex` and
