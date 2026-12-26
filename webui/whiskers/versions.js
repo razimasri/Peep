@@ -1524,6 +1524,10 @@ export const components = Object.freeze({
   // a sign and before a function is the imaginary unit; functions composed
   // are one name and an inverse may stand a space off its bracket
   // ("$\mathrm{fg}(x)=\mathrm{g}^{-1}(15)$").
+  // written_notation 76 also (inline-math.js expressionSpans): set notation is
+  // a formula ("$A\cup (B\cap C^{\prime})$", "$\mathrm{n}(P\cup Q)^{\prime}=2$",
+  // "$x\in \mathbb{R}$"), a set given by its rule, and a mapping between
+  // number sets ("$\mathrm{T}:\mathbb{R}^{4}\to \mathbb{R}^{3}$").
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

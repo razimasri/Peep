@@ -12298,8 +12298,9 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   Held-out, older and dev sets not run.
 - **Fixed since (see "Functions composed" and "A function of one letter"),
   0606 s10 P22:** "fg($x$) = g⁻¹ (15)" was right but not one
-  formula; "Find tan θ in the form". **Open:** "n(P ∪ Q)′ = 2", "A ∪ (B ∩ C′)", "$x$
-  ∈ ℝ" and "Q (x, $y$)" stay plain or partly plain.
+  formula; "Find tan θ in the form". **Fixed since (see "Set
+  notation left plain"):** "n(P ∪ Q)′ = 2", "A ∪ (B ∩ C′)", "$x$ ∈ ℝ".
+  **Open:** "Q (x, $y$)" stays partly plain.
 
 ### A letter exponent on a product of two letters lost (written_notation 76)
 
@@ -12497,3 +12498,32 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Runs:** five of those papers read: their nine lines with a number set
   alone changed. The 73 readable papers of the 77: no line changed. Confirmed
   lines 627 of 627. Held-out, older and dev sets not run.
+
+### Set notation left plain: A ∪ (B ∩ C′), n(P ∪ Q)′ = 2, x ∈ ℝ, {x | …} (written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Asked for by
+  the owner, 2026-12-26.
+- **Component:** written_notation (inline-math.js expressionSpans).
+- **Examples:** 0606 s10 Paper 22: "shade the region which represents the set
+  A ∪ (B ∩ C′)." (PDF p3, Q2), "Given that n(P ∪ Q)′ = 2, find n(P ∩ Q)." (p3), "defined, for
+  $x$ ∈ ℝ, by" (p6); 0607 s09 Paper 2, p4: "A = {x | x∈ℤ, – 4 < $x$ ⩽1}".
+- **Cause:** the set signs were no operators, a prime was no script, the
+  number sets no terms, and a set's letter in a line of its own notation is
+  no single italic letter of a sentence.
+- **Now:** ∪ ∩ ∈ ∉ ⊂ ⊆ ⊄ are signs of an expression and ℝ ℤ ℕ ℚ ∅ its terms.
+  In a line with such a sign a letter beside it (past brackets and primes)
+  is a set or an element, upright where printed so, and ′ or ' after a
+  capital or a bracket is its complement's prime: "$A\cup (B\cap
+  C^{\prime})$", "$\mathrm{n}(P\cup Q)^{\prime}=2$", "$x\in \mathbb{R}$". A
+  set given by its rule is one formula: "$A=\{x\mid x\in \mathbb{Z},\
+  -4<x\leqslant 1\}$". The "=" before an answer line or the "{" of a list
+  stays the text's: "$A\cap B$ = {". A mapping between number sets:
+  "$\mathrm{T}:\mathbb{R}^{4}\to \mathbb{R}^{3}$".
+- **Runs:** 17 papers with set notation (0580, 0606, 0607, 2006 to 2024) read
+  before and after, 40 lines changed, each read; 14 more read after it alone.
+  The 73 readable papers of the 77: five lines changed (0580 s21 P41 p8; 9231
+  s16 P11, s18 P12, w13 P12; 9709 w22 P12), all of these kinds. Confirmed
+  lines 627 of 627. Held-out, older and dev sets not run.
+- **Open:** ℰ stays the text's ("n(ℰ) = 30"): a formula would draw another
+  letter than the printed one. A list ("{2, 3, 5}") stays plain. ϵ printed
+  for ∈ stays ϵ. The sans U of 0607 s10 P4 is set italic.

@@ -876,7 +876,7 @@ export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new
       block.lines.map((id) => (lines[id]?.spans ?? []).map((span) => span.decoded_text ?? span.text).join("")).join(" "));
     places ??= direct.places;
     // (A drawn root is maths with no symbol under it: √42.)
-    if (!located?.length && !/[√∛∜]/.test(value)) continue;
+    if (!located?.length && !/[√∛∜]/.test(value) && !setSign.test(value) && !/ℝ/u.test(value)) continue;
     const marks = (located ?? []).filter(({ item }) => item.mark)
       .map(({ item, first, last }) => ({ ...item, start: places[first][1], end: places[last][1] + 1 }));
     const spans = formulas.get(block) ?? [],
@@ -957,7 +957,11 @@ const composed = /^\\mathrm\{[fgh]{2,3}\}$/, functionStart = new RegExp("^(?:" +
 const expressionOperators = {
   "+": "+", "-": "-", "−": "-", "–": "-", "=": "=", "<": "<", ">": ">", "×": "\\times ", "÷": "\\div ",
   "±": "\\pm ", "≤": "\\le ", "≥": "\\ge ", "⩽": "\\leqslant ", "⩾": "\\geqslant ", "≠": "\\neq ", "↦": "\\mapsto ",
+  "∪": "\\cup ", "∩": "\\cap ", "∈": "\\in ", "∉": "\\notin ", "⊂": "\\subset ", "⊆": "\\subseteq ", "⊄": "\\not\\subset ", "⊈": "\\nsubseteq ",
 };
+// Set notation: the signs that make a line's capitals sets, and the number
+// sets.
+const setSign = /[∪∩∈∉⊂⊆⊄⊈]/u, numberSets = { "ℝ": "R", "ℤ": "Z", "ℕ": "N", "ℚ": "Q", "ℂ": "C" };
 // A span already set for one symbol and its scripts (x, 2t, x^{2},
 // R_{\text{f}}, \mathrm{e}^{rx}, \mathrm{G}_{X}, \bar{x}).
 const termSpan = /^(?:\d+)?(?:[A-Za-z]|\\(?:mathrm|bar|mathbf)\{[A-Za-z]\})(?:[\^_]\{(?:[^{}]|\{[^{}]*\})*\})*$/;
@@ -1138,8 +1142,21 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
   const indexed = (at) => Boolean(placed?.[at]?.glyph?.rootIndex && chars[at + 1] === "√");
   // Whether a mapping's colon, its variable and its arrow follow `at`.
   const mapping = (at) => /^\s*:\s*\S{1,2}\s*↦/u.test(chars.slice(at, at + 12).join(""));
+  // In a line with set signs: whether a letter stands beside one, past
+  // brackets and primes ((A ∪ B)′ ∩ C, x ∈ ℝ), or names a set given by its
+  // rule (U = {x | …}).
+  const sets = setSign.test(value) || /\{\s*[A-Za-z]\s*[|:][^{}]*\}/u.test(value), builder = /^\{\s*[A-Za-z]\s*[|:][^{}]*\}/u,
+    ruled = (at) => builder.test(chars.slice(at).join("")) && !/[A-Za-z]{2}/.test(chars.slice(at, chars.indexOf("}", at)).join("")),
+    beside = (from, to) => {
+      let a = from - 1, b = to;
+      while (/[\s()'′]/u.test(chars[a] ?? "")) a--;
+      while (/[\s()'′]/u.test(chars[b] ?? "")) b++;
+      const equal = /^\s*=\s*(?=\{)/u.exec(chars.slice(to).join(""));
+      return setSign.test(chars[a] ?? "") || setSign.test(chars[b] ?? "") || Boolean(equal && ruled(to + equal[0].length));
+    },
+    lastInk = () => tokens.findLast((made) => made.kind !== "space");
   const tokens = [];
-  let bars = 0;
+  let bars = 0, ruling = 0;
   for (let i = 0; i < n;) {
     const span = starts.get(i), c = chars[i];
     let j = i + 1, token;
@@ -1160,6 +1177,25 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
         : { kind: "unread" };
     } else if (covered[i]) token = { kind: "unread" };
     else if (/\s/u.test(c)) token = { kind: "space" };
+    else if (c in numberSets) token = { kind: "term", latex: "\\mathbb{" + numberSets[c] + "}", numbers: true };
+    else if (c === "∅" || (sets && c === "Ø")) token = { kind: "term", latex: "\\varnothing " };
+    // A set given by its rule: {x | x ∈ ℝ, −4 < x ⩽ 1}.
+    else if (sets && c === "{" && ruled(i)) {
+      ruling = 1;
+      token = { kind: "open", latex: "\\{" };
+    } else if (ruling && c === "}") {
+      ruling = 0;
+      token = { kind: "close", latex: "\\}" };
+    } else if (ruling === 1 && /[|:]/.test(c)) {
+      ruling = 2;
+      token = { kind: "operator", latex: c === "|" ? "\\mid " : ":", char: c };
+    } else if (ruling && c === ",") token = { kind: "operator", latex: ",\\ ", char: c };
+    // A complement's prime: A′, (A ∪ B)′ (an apostrophe in some papers).
+    else if (sets && /['′]/.test(c) && ["term", "close"].includes(lastInk()?.kind) && lastInk().end >= i - 1 &&
+      (lastInk().kind === "close" || /^(?:[A-Z]{1,2}|\\mathrm\{[A-Z]{1,2}\})$/.test(lastInk().latex))) token = { kind: "script", latex: "^{\\prime}" };
+    // A mapping between number sets: T : ℝ⁴ → ℝ³.
+    else if ((c === ":" && /^\s*[ℝℤℕℚℂ]/u.test(chars.slice(j, j + 4).join("")) || (c === "→" && /^\s*[ℝℤℕℚℂ]/u.test(chars.slice(j, j + 4).join("")))) &&
+      ["term", "script"].includes(lastInk()?.kind)) token = { kind: "operator", latex: c === ":" ? ":" : "\\to ", char: c };
     else if (/\d/.test(c))
       token = { kind: "term", latex: take((d, k) => /\d/.test(d) || (d === "." && /\d/.test(chars[k + 1] ?? ""))) };
     else if (/\p{L}/u.test(c)) {
@@ -1175,6 +1211,12 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       if (argument) token = { kind: "term", latex: word, symbol: true };
       else if (/^[A-Za-z]$/.test(word) && mapping(j)) token = { kind: "term", latex: symbol[i] ? letters(i, word) : "\\mathrm{" + word + "}", symbol: true };
       else if (symbol.subarray(i, j).every(Boolean)) token = { kind: "term", latex: letters(i, word), symbol: true };
+      else if ((sets && /^(?:[A-Z]{1,2}|[a-z])$/.test(word) && beside(i, j)) || (/^[A-Z]$/.test(word) && /^\s*:\s*ℝ/u.test(chars.slice(j, j + 6).join("")))) {
+        const own = Array.from({ length: j - i }, (_, k) => placed?.[i + k]?.glyph);
+        token = { kind: "term", latex: own.every((glyph) => glyph && !isItalic(glyph)) ? "\\mathrm{" + word + "}" : word, symbol: true };
+      }
+      // (The number of elements, n (A ∪ B).)
+      else if (sets && word === "n" && /^ \(/.test(chars.slice(j, j + 2).join(""))) token = { kind: "term", latex: word, head: true };
       else if (name === word) token = { kind: "function", latex: nameLatex(word) };
       // An upright i after a sign and before a function's name is the
       // imaginary unit: cos θ + i sin θ.
@@ -1216,7 +1258,7 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     // So does a symbol no reader could name (unread-symbols.js), as itself.
     else if (c === "…" || c === "⋯" || /[\ufdd0-\ufdef]/.test(c)) token = { kind: "term", latex: c === "…" ? "\\ldots " : c === "⋯" ? "\\cdots " : c };
     else if (c in expressionOperators)
-      token = { kind: "operator", latex: expressionOperators[c], relation: /[=<>≤≥⩽⩾≠↦]/.test(c), dash: /[-–−]/.test(c), char: c };
+      token = { kind: "operator", latex: expressionOperators[c], relation: /[=<>≤≥⩽⩾≠↦∈∉⊂⊆⊄⊈]/u.test(c), dash: /[-–−]/.test(c), char: c };
     else if (c === ":" && mapping(i) && tokens.findLast((made) => made.kind !== "space")?.kind === "term") token = { kind: "operator", latex: ":", char: c };
     // Modulus bars around what a sign or the run's start is followed by
     // (x ↦ |x² − 8x + 7|) open and close as brackets do.
@@ -1327,7 +1369,7 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     if (!token) return "stop";
     if (token.kind !== "word") return token.kind;
     const beside = tokens[side === "left" ? k + 1 : k - 1];
-    return beside && beside.kind !== "space" && !(side === "right" && beside.kind === "close") ? "unread" : "word";
+    return beside && beside.kind !== "space" && !(side === "right" && (beside.kind === "close" || beside.numbers)) ? "unread" : "word";
   };
   let begin = 0;
   tokens.forEach((token, k) => {
@@ -1336,10 +1378,16 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     begin = k + 1;
   });
   balanced(tokens.slice(begin), edge(begin - 1, "left"), "stop");
-  for (const { run, left, right } of runs) {
+  for (let { run, left, right } of runs) {
     let a = 0, b = run.length;
     while (a < b && run[a].kind === "space") a++;
     while (b > a && run[b - 1].kind === "space") b--;
+    // The "=" before an answer line or the bracket of a list ("A ∩ B = {")
+    // is left to the text.
+    if (b - a > 2 && run[b - 1].char === "=" && run[b - 2].kind === "space" && run.some((token) => /[∪∩]/u.test(token.char ?? ""))) {
+      for (b -= 2; run[b - 1].kind === "space"; b--);
+      right = "stop";
+    }
     const body = run.slice(a, b), ink = body.filter((token) => token.kind !== "space");
     // It must start with a term, a bracket, a function or a sign before
     // one, end with a term, bracket or script, and set each script on
