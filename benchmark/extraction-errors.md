@@ -12479,3 +12479,21 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   627 of 627. Held-out, older and dev sets not run.
 - **Open:** a value with no letter, "gf(3)" or "gf(2) = 11", stays plain, as
   "f(3)" does.
+
+### ℤ, ℕ and ℝ stored as the letters w, k and o (glyphs 36)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). The three shapes
+  await the owner's confirmation (check page, "Sign shapes"). Was silent.
+- **Component:** glyphs (glyph-outlines.js, three shapes).
+- **Examples:** Cambridge 0607 s10 Paper 4, PDF p5: "U = { x | 0 < x ⩽ 12, x ∈
+  w}" for x ∈ ℤ; s11 Paper 22, p4: "x ∈ k" for ℕ; s11 Paper 42, p9: "the range
+  of f(x) for x ∈ o" for ℝ, and P22 p8 "when the domain is o."
+- **Cause:** Word's converted subsets (TT26B7o00 and the like) set the number
+  sets under letter codes; their outlines were not among the reviewed ones.
+- **Now:** the three outlines are named. Every letter printed after ∈ in the
+  0607 papers not held for checks was gathered: these three shapes, in six
+  papers of 2009 to 2011 (s09 P2, P4; s10 P4; s11 P22, P32, P42), and one real
+  P ("2 ∈ P", s13 P21).
+- **Runs:** five of those papers read: their nine lines with a number set
+  alone changed. The 73 readable papers of the 77: no line changed. Confirmed
+  lines 627 of 627. Held-out, older and dev sets not run.

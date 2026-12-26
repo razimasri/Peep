@@ -152,6 +152,8 @@ export const components = Object.freeze({
   // glyphs 36 also (glyph-identity.js): a TrueType glyph made of other glyphs
   // (Wingdings 3's →, its ← mirrored) has the outline of its parts, so a
   // reviewed shape can name it.
+  // glyphs 36 also (glyph-outlines.js): ℤ, ℕ and ℝ printed under the codes
+  // "w", "k" and "o" in the 0607 papers of 2009 to 2011.
   glyphs: { version: 36, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
