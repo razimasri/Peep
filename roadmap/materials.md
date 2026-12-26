@@ -173,11 +173,20 @@ that a teacher can build a listening exam from separate questions. Waits for the
 
 ### Confirm a recording by its opening
 
-> Read AGENTS.md and "Confirm a recording by its opening" in roadmap/materials.md,
-> and the P2 audio section of schema/materials.md. The trial is done; its results are
-> below. Compare ways to run Whisper `base` from Node without Python, then add
-> the check to Hosted's importer with the rules below. Test on a scratch library.
-> No bulk run on the live library.
+**Built for Hosted, 26 December 2026** (`tools/hosted/listener.mjs`; how it works is in the
+[Web UI guide](../webui/README.md#direct-server-storage)). It runs whisper.cpp, not
+the trial's Python tool. Tested with 52 recordings of 15 syllabuses, with the library's own
+transcripts:
+
+- All 46 correctly named recordings matched, scoring 0.78 to 0.98 against at most 0.57 for
+  the best wrong transcript.
+- All six deliberately misnamed ones were refused, each naming the paper it really is.
+- About 13 seconds a recording. In a scratch Hosted, matches were imported with their
+  evidence, and Pause stopped the listening at once.
+
+**Still to do:** listen to the first 30 automatic imports by ear; settle recordings that have
+no transcript (their question paper is not enough for English and Chinese), IB
+recordings and free-text names; Web does not listen.
 
 Owner request, 26 December 2026. Recordings wait in intake because only the filename
 says which paper they belong to. This can be built before the rest of M7: it needs only
@@ -250,13 +259,10 @@ of those have their transcript in the library and 165 have it waiting in the imp
 folder, so about 470 can be tried. The other 332 have no transcript, and 519 have other
 names (IB and specimen files among them); both groups wait as now.
 
-**Next step:** choose how Peep runs the model (the trial used a Python tool, which Peep
-should not depend on), check the model's licence, then build it into Hosted's importer.
-
 ### Order of work
 
-First [confirm recordings by their opening](#confirm-a-recording-by-its-opening), which
-chooses the speech model. Then one paper by hand, with times typed in, to prove
+[Confirming recordings by their opening](#confirm-a-recording-by-its-opening) is built.
+Next, one paper by hand, with times typed in, to prove
 spans, playback and the joined file. Then the full transcripts with times.
 
 **Done when** a teacher picks questions from two listening papers and gets a printed

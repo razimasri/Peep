@@ -3,6 +3,7 @@ import { importWorker } from './import-worker.mjs';
 import { exporter } from './exporter.mjs';
 import { snapshots } from './snapshot.mjs';
 import { backups } from './backup.mjs';
+import { listener } from './listener.mjs';
 // Direct LAN UI: authenticated HTTPS and a confined filesystem adapter.
 import { createServer } from 'node:https';
 import { promises as fs, constants } from 'node:fs';
@@ -240,7 +241,7 @@ async function api(req, res, url) {
   if (req.worker && url.pathname === '/api/report' && req.method === 'POST') {
     claim(req);
     worker.report(JSON.parse((await body(req, 1024 * 1024)).toString()));
-    return json(res, worker.job);
+    return json(res, { ...worker.job, confirm:hearing.confirmations(worker.job.path, worker.job.confirm) });
   }
   if (!req.worker && url.pathname === '/api/update') {
     if (req.method === 'POST') { claim(req); await startUpdate(); }
@@ -307,7 +308,8 @@ async function api(req, res, url) {
         }
       }
     }
-    return json(res,worker.state(rel));
+    const state = worker.state(rel);
+    return json(res, { ...state, recordings:hearing.describe(rel, state.recordings) });
   }
   if (url.pathname === '/api/entries' && req.method === 'GET') {
     const dir = await pathFor(rel);
@@ -496,6 +498,9 @@ async function serve(req, res) {
   }
 }
 const worker = importWorker(serve);
+// Recordings are heard for the library being imported, never while a person has it paused.
+const hearing = await listener({ config, folder:rel => pathFor(rel),
+  active:() => worker.job && !worker.job.paused && !updater && !worker.state(worker.job.path).error ? worker.job.path : undefined });
 const server = createServer({ key:await fs.readFile(join(config,'tls.key')), cert:await fs.readFile(join(config,'tls.crt')) }, serve);
 server.listen(Number(process.env.PEEP_PORT || 8000), process.env.PEEP_BIND || '0.0.0.0', () => console.log('Peep direct HTTPS UI ready.'));
 // An update restarts the importer itself once the server is back.

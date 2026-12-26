@@ -977,3 +977,13 @@ The server supplies folder browsing and atomic, version-checked file publication
 Hosted intake runs in a private Ubuntu renderer managed by `tools/hosted/import-worker.mjs`. Server handle
 preferences are serialized separately from native browser handles. Only one
 interactive session owns the tree at once. Closing the viewer leaves the importer running.
+
+`tools/hosted/listener.mjs` settles recordings waiting for confirmation. With no browser open
+it hears the opening minutes of each recording whose paper has a printed transcript in the
+library (`listen-worker.mjs`: lowest priority, one at a time, stopped by Pause) and compares
+them with every transcript of that syllabus. A clear match is imported as if a person had
+pressed **Confirm**, with what was heard saved as its evidence. The others wait, with
+the reason and the words heard beside them. Audio never leaves the server. On first start
+`build-listener.sh` builds whisper.cpp and fetches its model (about 150 MB, pinned by checksum);
+without cmake, a compiler or a connection, recordings simply wait for a person. Findings are kept
+in `~/.config/peep-hosted/listening.json`; deleting it only makes Peep listen again. Web does not listen.

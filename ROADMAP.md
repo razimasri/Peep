@@ -92,7 +92,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [M4 · Source texts and lines](roadmap/materials.md#m4-source-texts-and-lines) | Next · exact, revision-safe citations | Claude high |
 | [M5 · Examiner reports](roadmap/materials.md#m5-examiner-reports) | Next · comments with verifiable scope | Claude high |
 | [M6 · Grade thresholds](roadmap/materials.md#m6-grade-thresholds) | Next · distinguish components from options | GPT medium |
-| [M7 · Listening exams](roadmap/materials.md#m7-listening-exams) | Later, after the MVP · first confirm recordings by their spoken opening, then clips and one exam recording | Claude high |
+| [M7 · Listening exams](roadmap/materials.md#m7-listening-exams) | Later, after the MVP · recordings confirm themselves by their spoken opening (built); clips and one exam recording next | Claude high |
 
 ## 3. Whiskers extraction
 

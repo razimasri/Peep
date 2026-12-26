@@ -188,19 +188,29 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       void remote("priority", list);
     }), waiting, recordings.length);
   }
+  // Opens a recording still in the import folder, to hear it before confirming.
+  async function waitingFile(path) {
+    let folder = getBank().handle;
+    const parts = pathParts(path, true), name = parts.pop();
+    for (const part of parts) folder = await folder.getDirectoryHandle(part);
+    return (await folder.getFileHandle(name)).getFile();
+  }
   // Hosted: recordings waiting in the importer's review, confirmed from here.
   // The importer applies a confirmation only to the same path and bytes.
   function showRemoteRecordings(list) {
     const send = (items) => void remote("confirm", items.map(({ path, sha256 }) => ({ path, sha256 })));
     renderRows("import-confirm", "Recordings to confirm", list.slice(0, listLimit), list.length, (item) => {
       const row = element("li", "", "import-row");
-      row.append(element("strong", item.path), element("p", item.message, "muted"), button("Confirm", () => send([item])));
+      const name = element("strong");
+      name.append(pdfNameLink(item.path, () => waitingFile(item.path), "audio/mpeg"));
+      row.append(name, element("p", item.message, "muted"), button("Confirm", () => send([item])));
       return row;
     });
-    const all = $("import-confirm-all");
-    all.hidden = list.length < 2;
-    all.textContent = `Confirm all ${list.length.toLocaleString()}`;
-    all.onclick = () => send(list);
+    // One whose sound speaks against its name is confirmed only by itself.
+    const sure = list.filter((item) => !item.doubt), all = $("import-confirm-all");
+    all.hidden = sure.length < 2;
+    all.textContent = `Confirm all ${sure.length.toLocaleString()}`;
+    all.onclick = () => send(sure);
   }
   async function remote(action, value) {
     const bank = getBank(), sequence = generation;
@@ -403,10 +413,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   // Remember the confirmation with this file's check, then import it. atFor:
   // when the person decided (Hosted relays the time the server received it).
-  async function confirmRecordings(items, atFor = () => new Date().toISOString()) {
+  // heardFor: what Hosted heard, when it and not a person decided (tools/hosted/listener.mjs).
+  async function confirmRecordings(items, atFor = () => new Date().toISOString(), heardFor = () => undefined) {
     for (const item of items) {
       if (!recordingClaim(item) || item.rival) continue;
-      const confirmed = { paper: paperKey(item.classification.paper), at: atFor(item) };
+      const confirmed = { paper: paperKey(item.classification.paper), at: atFor(item), heard: heardFor(item) };
       item.confirmed = confirmed;
       for (const record of [inventory?.rows.get(item.path), item.record]) if (record) record.confirmed = confirmed;
     }
@@ -1292,12 +1303,15 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     renderActivity();
     const confirmed = document.confirmed ?? document.record?.confirmed;
     const identified = recordingClaim(document) && confirmed
-      ? { ...document.classification, confirmation: { evidence: "filename", by: "library user", at: confirmed.at } } : document.classification;
+      ? { ...document.classification, confirmation: confirmed.heard
+          ? { evidence: "opening matched to transcript", by: "Peep", at: confirmed.at, heard: confirmed.heard }
+          : { evidence: "filename", by: "library user", at: confirmed.at } } : document.classification;
     const saved = await publishMaterialIntake(getBank(), document.file, document.path, identified,
       globalThis.PEEP_WORKER ? job.slot : undefined);
     job.state = saved.warning ? "partial" : "saved";
     const kind = document.classification.kind;
     job.message = (kind === "grade_threshold" ? "Grade thresholds saved for their series." : kind === "examiner_report" ? "Examiner report saved for its series."
+      : identified.confirmation?.heard ? "Recording saved: its opening matched the paper's printed transcript."
       : "Source material saved for its paper.")
       + (saved.warning ? " " + saved.warning : "");
     try { stage("refresh"); await refresh(); }
@@ -1914,7 +1928,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           const decided = Array.isArray(command.confirm) ? command.confirm : [];
           const match = (item) => decided.find(c => c.path === item.path && c.sha256 === item.sha256);
           const confirming = review.filter(item => item.awaiting && !item.confirmed && match(item));
-          if (confirming.length && !working && !checking) void confirmRecordings(confirming, item => match(item).at);
+          if (confirming.length && !working && !checking) void confirmRecordings(confirming, item => match(item).at, item => match(item).heard);
         }
       } catch (error) { console.warn(error.message); }
       finally { setTimeout(report,1500); }

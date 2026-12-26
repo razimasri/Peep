@@ -1,0 +1,188 @@
+// Hears the opening of recordings waiting in a library's import folder and
+// compares it with the printed transcripts already in its repository. Reads the
+// library only; each finding is one JSON line on stdout (listener.mjs).
+// node listen-worker.mjs LIBRARY PROGRAM MODEL THREADS, known findings on stdin.
+import { promises as fs, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseFileName } from '../../webui/whiskers/identification.js';
+import { probeMp3 } from '../../webui/whiskers/media.js';
+
+// Raise when the rules below change, so unsettled recordings are heard again.
+export const RULES = 1;
+// A clear match: most of what was heard is in the transcript, and far less of it
+// is in any transcript with other words (roadmap/materials.md, M7).
+const SCORE = .7, LEAD = 1.5;
+const recordingTypes = ['sf', 'su'];
+
+export function claimOf(name) {
+  const m = parseFileName(name);
+  if (!m?.syllabus || m.syllabus.length !== 1 || !m.year || !m.session || !m.paper) return null;
+  return { type:m.type, code:m.syllabus[0], session:m.session, year:m.year, paper:m.paper, variant:m.timezone ?? '',
+    key:`${m.syllabus[0]}_${m.session}${m.year}_${m.paper}${m.timezone ?? ''}` };
+}
+
+const letters = text => text.normalize('NFKD').toLowerCase().replace(/[^\p{L}]+/gu, '');
+// Runs of five letters; of three where a letter is a whole syllable or word.
+function runs(text, size) {
+  const plain = letters(text), found = new Set();
+  for (let i = 0; i + size <= plain.length; i++) found.add(plain.slice(i, i + size));
+  return found;
+}
+const shared = (a, b) => { let n = 0; for (const run of a) if (b.has(run)) n++; return n; };
+
+// texts: transcript text by paper key, all of one syllabus. Runs that every
+// transcript has (the instructions) count for little.
+export function library(texts) {
+  const joined = [...texts.values()].join('').slice(0, 20000);
+  const size = (joined.match(/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/gu)?.length ?? 0) > joined.length / 10 ? 3 : 5;
+  const papers = new Map([...texts].map(([key, text]) => [key, runs(text, size)]).filter(([, found]) => found.size > 300));
+  const count = new Map();
+  for (const found of papers.values()) for (const run of found) count.set(run, (count.get(run) ?? 0) + 1);
+  return { size, papers, count };
+}
+
+export function compare(heard, own, { size, papers, count }) {
+  const mine = papers.get(own), said = [...runs(heard, size)].filter(run => count.has(run));
+  if (!mine) return null;
+  const weight = run => Math.log(1 + papers.size / count.get(run)), total = said.reduce((sum, run) => sum + weight(run), 0) || 1;
+  let next = { key:null, score:0 }, score = 0;
+  const same = [];
+  for (const [key, found] of papers) {
+    const value = said.reduce((sum, run) => found.has(run) ? sum + weight(run) : sum, 0) / total;
+    if (key === own) score = value;
+    // Several papers can print the same words; the filename chooses among those.
+    else if (shared(mine, found) > .9 * Math.min(mine.size, found.size)) same.push(key);
+    else if (value > next.score) next = { key, score:value };
+  }
+  return { runs:said.length, score, next, same, clear:said.length >= 150 && score >= SCORE && score >= LEAD * next.score };
+}
+
+// What the announcement says against the filename. Silence is not a contradiction.
+const months = { march:'m', june:'s', november:'w' }, digits = { one:'1', two:'2', three:'3', four:'4', five:'5' };
+export function contradiction(announcement, claim) {
+  const text = announcement.toLowerCase(), found = [];
+  const session = /\b(march|june|november)\W{0,3}(20\d\d)\b/.exec(text);
+  if (session && (months[session[1]] !== claim.session || session[2].slice(2) !== claim.year)) found.push(session[0]);
+  const paper = /\bpaper\W{0,3}(\d|one|two|three|four|five)\b/.exec(text);
+  if (paper && (digits[paper[1]] ?? paper[1]) !== claim.paper) found.push(paper[0]);
+  return found.join(', ');
+}
+
+let program, model, threads, area;
+async function hear(bytes, language) {
+  const file = join(area, 'opening.mp3');
+  await fs.writeFile(file, bytes);
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, ['-m', model, '-f', file, '-l', language, '-t', threads, '-np', '-nt', '-sns', '-mc', '0', '-bs', '1', '-bo', '1', '-nf'], { stdio:['ignore', 'pipe', 'ignore'] });
+    const parts = [];
+    child.stdout.on('data', part => parts.push(part));
+    child.on('error', reject);
+    child.on('close', code => code === 0 ? resolve(Buffer.concat(parts).toString().replace(/\s+/g, ' ').trim()) : reject(new Error(`The speech recogniser stopped (${code}).`)));
+  });
+}
+
+export async function listen(bytes, claim, transcripts) {
+  const probe = probeMp3(bytes);
+  if (!probe) throw new Error('Not a readable MP3.');
+  // Cut on time without decoding: a decoder finds the next frame by itself.
+  const first = probe.evidence.first_frame, rate = probe.duration_ms ? (bytes.length - first) / (probe.duration_ms / 1000) : 16000;
+  // The first frame can state the whole recording's length: a cut that kept it
+  // would be padded with that much silence.
+  const start = first + (probe.evidence.header ? 1500 : 0);
+  const cut = (from, to) => bytes.subarray(start + Math.floor(from * rate), start + Math.floor(to * rate));
+  // The announcement is in English; the language after it is found from the sound.
+  const announcement = await hear(cut(0, 30), 'en');
+  let text = await hear(cut(25, 300), 'auto'), match = compare(text, claim.key, transcripts);
+  // Some begin with minutes of instructions every paper shares.
+  if (!match.clear && match.score > match.next.score) {
+    text += ' ' + await hear(cut(300, 600), 'auto');
+    match = compare(text, claim.key, transcripts);
+  }
+  const against = contradiction(announcement, claim);
+  const { runs:amount, score, next, same, clear } = match;
+  return { result:against ? 'contradicts' : clear ? 'match' : 'unclear', announcement:announcement.slice(0, 300), against, opening:text.slice(0, 300),
+    score:Number(score.toFixed(2)), next:next.key, next_score:Number(next.score.toFixed(2)), same, runs:amount };
+}
+
+async function* files(folder) {
+  for (const entry of await fs.readdir(folder, { withFileTypes:true }).catch(() => [])) {
+    if (entry.name.startsWith('.')) continue;
+    if (entry.isDirectory()) yield* files(join(folder, entry.name));
+    else if (entry.isFile()) yield join(folder, entry.name);
+  }
+}
+
+export async function readTranscript(path) {
+  const { Document } = await import('../../webui/vendor/mupdf-1.28.6/dist/mupdf.js');
+  const document = Document.openDocument(await fs.readFile(path), 'application/pdf');
+  try {
+    let text = '';
+    for (let i = 0; i < document.countPages(); i++) {
+      const page = document.loadPage(i);
+      text += page.toStructuredText().asText() + '\n';
+      page.destroy();
+    }
+    return text;
+  } finally { document.destroy(); }
+}
+
+async function main(root) {
+  const known = JSON.parse(await new Response(process.stdin).text() || '{}');
+  const say = value => process.stdout.write(JSON.stringify(value) + '\n');
+  // A verified transcript is kept under its paper's own name (sourcePath in whiskers/catalogue.js).
+  const printed = new Map();
+  async function readFolders(code) {
+    const cambridge = join(root, 'repository', 'Cambridge'), found = new Map();
+    for (const level of await fs.readdir(cambridge).catch(() => []))
+      for (const folder of await fs.readdir(join(cambridge, level)).catch(() => []))
+        if (folder.split('+').includes(code)) for await (const path of files(join(cambridge, level, folder))) {
+          const name = path.split('/').pop(), claim = /_qr_\d+\.pdf$/.test(name) && claimOf(name);
+          if (claim) found.set(claim.key, path);
+        }
+    printed.set(code, found);
+  }
+  const waiting = [], seen = [];
+  for await (const path of files(join(root, 'import'))) {
+    if (!/\.mp3$/i.test(path)) continue;
+    const at = relative(root, path), claim = claimOf(path.split('/').pop());
+    seen.push(at);
+    if (!claim || !recordingTypes.includes(claim.type)) continue;
+    const { size, mtimeMs } = await fs.stat(path), modified = Math.floor(mtimeMs), old = known[at];
+    if (old && old.size === size && old.modified === modified && (old.rules === RULES || old.result === 'match')) continue;
+    if (!printed.has(claim.code)) await readFolders(claim.code);
+    if (printed.get(claim.code).has(claim.key)) waiting.push({ path, at, claim, size, modified });
+  }
+  say({ seen, waiting:waiting.length });
+  // Newest first, one syllabus at a time so its transcripts are read once.
+  const newest = claim => claim.year + { m:1, s:2, w:3 }[claim.session];
+  const codes = new Map();
+  for (const item of waiting) codes.set(item.claim.code, [...codes.get(item.claim.code) ?? [], item]);
+  for (const [code, items] of codes) {
+    const texts = new Map();
+    for (const [key, path] of printed.get(code)) texts.set(key, await readTranscript(path).catch(() => ''));
+    const transcripts = library(texts);
+    for (const { path, at, claim, size, modified } of items.sort((a, b) => newest(b.claim).localeCompare(newest(a.claim)))) {
+      const found = { at, size, modified, rules:RULES, paper:claim.key };
+      try {
+        if (!transcripts.papers.has(claim.key)) throw new Error('Its transcript has too little readable text.');
+        const bytes = await fs.readFile(path);
+        found.sha256 = createHash('sha256').update(bytes).digest('hex');
+        Object.assign(found, await listen(bytes, claim, transcripts));
+        if (found.result === 'match') found.transcript = createHash('sha256').update(await fs.readFile(printed.get(code).get(claim.key))).digest('hex');
+      } catch (error) { Object.assign(found, { result:'failed', message:error.message.slice(0, 200) }); }
+      say(found);
+    }
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  let root;
+  [root, program, model, threads] = process.argv.slice(2);
+  area = await fs.mkdtemp(join(tmpdir(), 'peep-listen-'));
+  process.once('SIGTERM', () => { rmSync(area, { recursive:true, force:true }); process.exit(); });
+  try { await main(root); } finally { await fs.rm(area, { recursive:true, force:true }); }
+}
