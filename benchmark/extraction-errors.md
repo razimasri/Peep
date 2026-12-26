@@ -11735,3 +11735,26 @@ then the outlines (`scheme-outline.js`), then the legacy fallback.
   "3 + 2i"). The four IB papers whose copies lay in the cleared scratch folder
   were not read in this run; held-out, older and dev sets not run.
 
+### Round of 2026-12-26: the owner's answers on the check page (localhost:4190)
+
+- **Upright i:** the three other lines with "x + iy" / "a + ib" (9709 w11 P32,
+  w19 P33) are right as now read; they are confirmed lines.
+- **Joined sentences:** 0580 s05 P1 Q18 and 9709 s11 P61 Q4(iii) are right as
+  one paragraph.
+- **Sign shapes:** 35 of the 38 outlines added in this round are confirmed
+  (comments in glyph-outlines.js). Not shown rightly, still awaiting: the tall
+  "(" and ")" of MathematicalPi-Three (the card outlined the bracket of a part
+  label on that page) and the "≠" struck through "=" (no card).
+- **Open, from the same answers:**
+  - 0625 s05 Paper 5, p4 (c): "R = V/I." is stored "$--I$." (the formula is
+    misread; the stop joined to it is right).
+  - 0606 w09 Paper 2, p3 2(ii): should read "Find the coefficient of $x^3$ in
+    the expansion of $(1 + x)^2(2-\frac{x}{2})^6$."; stored "x3 … (l + x)2 ²
+    – $\frac{x}{2}$." with two unread bracket pieces.
+  - A Greek letter that stands for a quantity should be set as maths, in
+    italic, with the expression it belongs to: θ (0606 w11 P22 p9, 0625 s05 P5
+    p2, 0606 s13 P13 p10, 0606 w16 P11 p10), $\mu_0$ and $\epsilon_0$ (9702
+    w05 P4 p2). The owner's note on most signs: the sign is right but is part
+    of a longer expression, which the cards did not show whole; those
+    expressions have not been checked.
+
