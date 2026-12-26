@@ -12057,3 +12057,34 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   (0606 s10 P12 p6, for B(π/4, 7)) and "–y–" is "$y$" (0606 s10 P21 p3). A
   bar of one dash is not taken ("π–4, 7)." for (π/4, 7), 0606 s10 P12 p6).
   Held-out, older and dev sets not run.
+
+### A fraction bar of one dash read as a minus sign (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Asked by the
+  owner, 2026-12-26.
+- **Component:** written_layout (written-math.js dashRules; written-display.js
+  algebra, algebraAt).
+- **Examples:** 0606 s10 Paper 12, p6: "point $B$ (" / "π–4, 7). The line
+  $y=5$ meets" for B(π/4, 7); p4: "$y=6-3-x$" for y = 6 − 3/x. 0606 s10
+  Paper 22, p3: "$V=4-3\pi r^{3}$" for V = 4/3 πr³ and "1–π" for 1/π. The
+  two "=" lines were wrong maths, not only loose text.
+- **Cause:** a short fraction's bar is one en dash, with numerator and
+  denominator set on its middle in the same line. The dash rules wanted two
+  dashes; and a fraction standing before a relation that the display reader
+  does not read was never placed in its sentence.
+- **Now:** one dash is a bar when a glyph stands on its middle (within 0.25
+  em) with its baseline no more than 0.6 em over the bar, and another no
+  more than 1.2 em under it. Where no relation of a row reads, a fraction
+  before the first of them is read alone, taking nothing beside it.
+  "$V=\frac{4}{3}\pi r^{3}$", "a constant rate of
+  $\frac{1}{\pi}\pu{cm s-1}$", "$y=6-\frac{3}{x}$", "the point B
+  ($\frac{\pi}{4}$, 7). The line $y=5$ meets".
+- **Runs:** 0606 s10 P12, P22 and P21, every changed line read. Ten other
+  older papers (0606 w10 P21 and P22, w09 P2, s09 P2, w11 P22, s13 P13, w04
+  P1, s12 P21; 9709 s08 P3; 0580 s11 P23) and the 73 readable papers of the
+  77: no line changed by this.
+- **Open:** in "the point B ($\frac{\pi}{4}$, 7)" the B lost its variable
+  marking (was "$B$ ("). The figure label "$B$   π4 , 7" (0606 s10 P12) is
+  as before. The logarithm-base rule on 0606 s09 P2 reads "$\log _{p}
+  X=9$" but leaves "$\log _{p}$Y = 6" and "$\log _{p}$ (XY )," in two
+  pieces. Held-out, older and dev sets not run.

@@ -936,13 +936,23 @@ const mapping = (p) => !p.latex && compact(p.text ?? "") === "↦";
 function algebra(row, vector = false) {
   for (let pick = 0; ; pick++) {
     const value = algebraAt(row, vector, pick);
-    if (value !== null) return value || null;
+    if (value !== null) {
+      if (value || vector) return value || null;
+      break;
+    }
   }
+  // No relation of the row reads, and a fraction stands before the first of
+  // them ("point B (π/4, 7). The line y = 5 meets …"): the fraction alone is
+  // read, the relation left to the sentence.
+  const first = row.findIndex((p) => p.integral || p.latex?.startsWith("\\sum") || relations.test(p.text) || mapping(p)),
+    lone = row.findIndex((p) => p.rule && p.latex?.startsWith("\\frac"));
+  if (vector || lone < 0 || first < 0 || lone >= first) return null;
+  return algebraAt(row.map((p, i) => (i === lone ? { ...p, bare: true } : p)), false, 0, lone) || null;
 }
-function algebraAt(row, vector, pick) {
+function algebraAt(row, vector, pick, forced = -1) {
   const single = row.length === 1;
   // (A mapping's arrow, f : x ↦ (2x + 3)², stands where a relation does.)
-  let anchor = vector ? row.findIndex((p) => p.vector || p.matrix) : row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral || relations.test(p.text) || mapping(p));
+  let anchor = forced >= 0 ? forced : vector ? row.findIndex((p) => p.vector || p.matrix) : row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral || relations.test(p.text) || mapping(p));
   // A fraction or a matrix alone in a sentence anchors only a row without a
   // relation ("Translate triangle T by the vector (0; −2).").
   if (anchor < 0) anchor = row.findIndex((p) => p.bare || p.matrix || p.vector || p.root || p.enclosure);
@@ -998,8 +1008,9 @@ function algebraAt(row, vector, pick) {
     return value && (operand || !list.some(proseWord)) ? value : null;
   };
   let lo = anchor, hi = anchor;
-  while (lo > 0 && maths(lo - 1)) lo--;
-  while (hi + 1 < row.length && maths(hi + 1)) hi++;
+  // (A fraction read alone, `forced`, takes nothing beside it.)
+  while (forced < 0 && lo > 0 && maths(lo - 1)) lo--;
+  while (forced < 0 && hi + 1 < row.length && maths(hi + 1)) hi++;
   const terms = row.slice(lo, hi + 1), context = [...row.slice(0, lo), ...row.slice(hi + 1)].map((p) => p.box);
   let prefix = row.slice(0, lo).map((p) => p.text), rest = row.slice(hi + 1);
   // The pieces either side may hold the formula's first or last words.

@@ -237,16 +237,21 @@ export function dashRules(data, paths) {
   // stands further off). The dashes leave the line's glyphs and spans.
   for (const [id, line] of Object.entries(data.lines)) {
     const glyphs = raw[id] ?? [], chars = line.spans.flatMap((span, k) => Array.from(span.text, (c, at) => ({ k, at })));
-    if (line.text !== line.spans.map((span) => span.text).join("")) continue;
+    const trimmed = line.text !== line.spans.map((span) => span.text).join("");
+    if (trimmed && line.text !== line.spans.map((span) => span.text).join("").trim()) continue;
     if (chars.length !== glyphs.length || line.spans.some((span) => span.decoded_text != null && Array.from(span.decoded_text).length !== Array.from(span.text).length)) continue;
     const dashes = glyphs.map((g, index) => ({ g, index })).filter(({ g }) => /^[–—―]$/.test(g.c)).sort((a, b) => a.g.bbox[0] - b.g.bbox[0]), gone = new Set();
     for (let i = 0, j; i < dashes.length; i = j) {
       for (j = i + 1; j < dashes.length && Math.abs(dashes[j].g.origin[1] - dashes[i].g.origin[1]) < 0.5 &&
         dashes[j].g.bbox[0] - dashes[j - 1].g.bbox[2] < 0.15 * dashes[i].g.size; j++);
       const run = dashes.slice(i, j);
-      if (run.length < 2) continue;
       const em = run[0].g.size, x0 = run[0].g.bbox[0], x1 = run.at(-1).g.bbox[2], y = run[0].g.origin[1] - 0.27 * em;
-      const inside = ({ g }) => !/^[–—―_.]$/.test(g.c) && (g.bbox[0] + g.bbox[2]) / 2 > x0 && (g.bbox[0] + g.bbox[2]) / 2 < x1;
+      // (One dash is a bar only between two glyphs set on its middle, the π
+      // and 4 of π/4: a minus sign has no such pair so close.)
+      const single = run.length === 1, middle = (x0 + x1) / 2;
+      const inside = ({ g }) => !/^[–—―_.]$/.test(g.c) && (single
+        ? Math.abs((g.bbox[0] + g.bbox[2]) / 2 - middle) < 0.25 * em
+        : (g.bbox[0] + g.bbox[2]) / 2 > x0 && (g.bbox[0] + g.bbox[2]) / 2 < x1);
       if (x1 - x0 > 80 || !ink.some((item) => inside(item) && item.g.origin[1] < y && item.g.origin[1] > y - 0.6 * em) ||
           !ink.some((item) => inside(item) && item.g.origin[1] > y + 0.4 * em && item.g.origin[1] < y + 1.2 * em)) continue;
       paths.push({ seqno: next++, paint: "fill", bbox: [x0, y - 0.25, x1, y + 0.25], matrix: [1, 0, 0, 1, 0, 0], color: [0, 0, 0], printed_dashes: true,
@@ -262,6 +267,7 @@ export function dashRules(data, paths) {
     }
     raw[id] = glyphs.filter((g, index) => !gone.has(index));
     line.text = line.spans.map((span) => span.text).join("");
+    if (trimmed) line.text = line.text.trim();
   }
 }
 // A stroke of one straight segment is a rule; so is each piece of a stroke

@@ -930,6 +930,11 @@ export const components = Object.freeze({
   // one line with its numerator and denominator ("+ –2–x )" for + 2/x) is a
   // rule too: two or more touching dashes with a baseline within 0.6 em over
   // and one within 1.2 em under ((x² + 2/x)⁹, 0606 s10 Paper 22).
+  // written_layout 94 also (written-math.js dashRules; written-display.js
+  // algebra): one dash between two glyphs set on its middle, close over and
+  // under it, is a fraction bar ("4–3 πr³" is \frac{4}{3}\pi r^{3}, not 4 − 3);
+  // where no relation of a row reads, a fraction standing before the first
+  // of them is read alone ("point B (π/4, 7). The line y = 5 …").
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
