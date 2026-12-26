@@ -12373,7 +12373,8 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   inverse of $\mathbf{M}$."; 9231 s16 P11 p2 "$\mathbf{P}^{-1}\mathbf{A}
   \mathbf{P}=\mathbf{D}$"; 9231 w13 P12 p2 "$\mathbf{B}^{4}+2\mathbf{B}^{2}
   +3\mathbf{I}$"). One confirmed line was rewritten with them (0580 s16 P22,
-  "Find M⁻¹, the inverse of M."; on the check page for the owner):
+  "Find M⁻¹, the inverse of M."; confirmed by the owner on the check
+  page, 2026-12-26):
   confirmed lines 627 of 627 with it. Held-out, older and dev sets not run.
 - **Open:** a bold capital alone on a line with no such evidence stays
   plain ("where I is the 3 × 3 identity matrix", 9231 w13 P12).
