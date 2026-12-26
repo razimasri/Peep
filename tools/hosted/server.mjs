@@ -243,6 +243,23 @@ async function api(req, res, url) {
     worker.report(JSON.parse((await body(req, 1024 * 1024)).toString()));
     return json(res, { ...worker.job, confirm:hearing.confirmations(worker.job.path, worker.job.confirm) });
   }
+  // The importer's browser is new at every start: the files it could not
+  // import are kept here, or each start would try them all again.
+  if (req.worker && url.pathname === '/api/failures') {
+    claim(req);
+    const file = join(config, 'import-failures.json');
+    if (req.method === 'GET') {
+      const saved = JSON.parse(await fs.readFile(file, 'utf8').catch(() => 'null'));
+      return json(res, saved?.path === worker.job.path && Array.isArray(saved.rows) ? saved.rows : []);
+    }
+    if (req.method === 'PUT') {
+      const rows = JSON.parse((await body(req, 64 * 1024 * 1024)).toString());
+      if (!Array.isArray(rows)) throw fail(400, 'Invalid failures.');
+      await fs.writeFile(file + '.new', JSON.stringify({ path:worker.job.path, rows }), { mode:0o600 });
+      await fs.rename(file + '.new', file);
+      return json(res, {});
+    }
+  }
   if (!req.worker && url.pathname === '/api/update') {
     if (req.method === 'POST') { claim(req); await startUpdate(); }
     const log = await fs.readFile(updateLog, 'utf8').catch(() => '');

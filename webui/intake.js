@@ -52,6 +52,12 @@ function alreadyHasSource(item, bank) {
 
 // readingSaved: called when syllabus readings of the import folder were saved;
 // resolves once a page that shows them has read them.
+// The Hosted importer's failed files, kept by the server (tools/hosted/server.mjs).
+const keptFailures = {
+  read: async () => (await request("failures")).json(),
+  write: rows => request("failures", "", { method: "PUT", body: JSON.stringify(rows) }),
+};
+
 export function installImport({ bank: getBank, existing, refresh, reload, openActivity, showPaper, showSources, blocked, maintenanceActive = () => false, readingSaved = () => {} }) {
   // reopenReason: the document and message that stopped the import, reported
   // by Hosted's importer so its server can log why it needed a reopen.
@@ -103,6 +109,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   let checking = false;
   let streaming = false;
   let discoveryWalks = false;
+  // Recordings Hosted heard and matched, by path: they need not wait for the
+  // walk to reach their folder (tools/hosted/listener.mjs).
+  const matched = new Map();
   // Newest exam first over the whole import folder. Threshold sheets take
   // seconds and every year of them makes the history, so they come before the papers.
   // Syllabus readings are not documents: they have turns of their own.
@@ -422,6 +431,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       for (const record of [inventory?.rows.get(item.path), item.record]) if (record) record.confirmed = confirmed;
     }
     await checkpoint(items);
+    // An import under way takes them with its next batch.
+    if (checking) return;
     fingerprint = undefined;
     importRequested = true;
     await scanImport(true);
@@ -731,6 +742,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         }
       }
       let seenPriority = priorityChanges();
+      const fetched = new Set();
       async function checkChunk(start) {
         // A changed priority re-walks what is not yet discovered and reorders
         // what is discovered but not yet checked.
@@ -744,9 +756,22 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           tail.sort(prioritisedOrder(readPriority(getBank().id)));
           eligible.push(...tail);
         }
+        // Always leaves the walk half of the batch.
+        const early = [...matched.keys()].filter(path => !fetched.has(path)).slice(0, checkBatchSize / 2);
+        const known = early.length ? new Set(eligible.map(item => item.path)) : undefined;
+        for (const path of early) {
+          fetched.add(path);
+          if (known.has(path)) continue;
+          // Gone when already imported; any other error leaves it to the walk.
+          const file = await waitingFile(path).catch(error => { if (error.name !== "NotFoundError") fetched.delete(path); matched.delete(path); });
+          if (!file) continue;
+          entries.push({ path, file });
+          eligible.splice(start, 0, { path, file });
+        }
         while (discovery && !interrupted && eligible.length < start + checkBatchSize) {
           const next = await discovery.next();
           if (next.done) { discovery = undefined; break; }
+          if (fetched.has(next.value.path)) continue;
           entries.push(next.value);
           eligible.push({ ...next.value });
         }
@@ -775,6 +800,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         const end = await chunk;
         if (interrupted) break;
         for (; offset < end; offset++) pending.push(eligible[offset]);
+        // Recordings confirmed since they were set aside.
+        for (let i = deferred.length - 1; i >= 0; i--) if (confirmedRecording(deferred[i]) && deferred[i].awaiting) pending.push(...deferred.splice(i, 1));
         const finished = !discovery && end >= eligible.length;
         if (importRequested || streaming || finished) {
           const approved = importRequested || streaming;
@@ -820,6 +847,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       if (streaming) {
         review = deferred;
         omitted = deferred.length;
+        // Confirmed after the last batch: the next look at the folder takes them.
+        if (deferred.some(item => item.awaiting && confirmedRecording(item))) fingerprint = undefined;
         if (batchSize) $("save-status").textContent = failed || needsReview ? "Import needs attention" : "Import complete";
       } else omitted = review.filter(item => !item.include && item.classification).length;
       if (!entries.length) reportCheck("The import folder is empty. Watching for new files.");
@@ -1714,7 +1743,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         databaseStamp = nextStamp;
       }
       if (!inventory) {
-        try { inventory = await openIntake({ id: "dev-js:" + bank.id }); }
+        // Hosted's importer keeps its failures with the server: its own browser is new at every start.
+        try { inventory = await openIntake({ id: "dev-js:" + bank.id }, globalThis.PEEP_WORKER ? keptFailures : undefined); }
         catch { cacheWarning(); }
       }
       if (interrupted) { setWorking(undefined); return; }
@@ -1928,7 +1958,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           const decided = Array.isArray(command.confirm) ? command.confirm : [];
           const match = (item) => decided.find(c => c.path === item.path && c.sha256 === item.sha256);
           const confirming = review.filter(item => item.awaiting && !item.confirmed && match(item));
-          if (confirming.length && !working && !checking) void confirmRecordings(confirming, item => match(item).at, item => match(item).heard);
+          for (const { path, heard } of decided) if (heard) matched.set(path, heard);
+          if (confirming.length && (streaming || (!working && !checking))) void confirmRecordings(confirming, item => match(item).at, item => match(item).heard);
         }
       } catch (error) { console.warn(error.message); }
       finally { setTimeout(report,1500); }

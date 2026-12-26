@@ -1005,7 +1005,9 @@ interactive session owns the tree at once. Closing the viewer leaves the importe
 it hears the opening minutes of each recording whose paper has a printed transcript in the
 library (`listen-worker.mjs`: lowest priority, one at a time, stopped by Pause) and compares
 them with every transcript of that syllabus. A clear match is imported as if a person had
-pressed **Confirm**, with what was heard saved as its evidence. The others wait, with
+pressed **Confirm**, with what was heard saved as its evidence. It joins an
+import already under way within a few batches, ahead of papers still queued, as does a person's **Confirm**
+for a recording the importer has reached. The others wait, with
 the reason and the words heard beside them. Audio never leaves the server. On first start
 `build-listener.sh` builds whisper.cpp and fetches its model (about 150 MB, pinned by checksum);
 without cmake, a compiler or a connection, recordings simply wait for a person. Findings are kept
