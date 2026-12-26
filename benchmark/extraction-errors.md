@@ -11818,3 +11818,28 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   cells are not reached (the θ in the instruction table of 0625 s05 P5 p2 was
   stored as a table). Held-out, older and dev sets not run.
 
+### A mapping in a sentence left as plain text (written_notation 76, mcq_notation 47)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Ruled by the
+  owner, 2026-12-26: "f: x ↦ |x² – 8x + 7| should be in latex".
+- **Component:** written_notation, mcq_notation (inline-math.js
+  expressionSpans).
+- **Examples:** 0606 w04 Paper 2, p3: "f: x ↦|x² – 8x + 7 |"; 0606 s12 Paper
+  21, p13: "f : x ↦ 2x² – 20x + 37", "g : x ↦ 5(x – 4)² + q", "h : x ↦ ln x";
+  9709 s09 Paper 1, p3: "f : x ↦2x² −12x + 13".
+- **Cause:** the arrow was no sign the sentence reader knew, the upright name
+  and its colon were unread, and so was a modulus bar. (Displayed mappings
+  were already read, written-display.js.)
+- **Now:** ↦ is a relation (\mapsto); a single letter before a colon, a
+  variable and the arrow is the mapping's name (upright: \mathrm{f}; italic
+  if printed so) and the colon joins it; a bar after a sign or at a run's
+  start, with a closing bar after a letter, digit or bracket before any stop,
+  opens and closes as a bracket: "$\mathrm{f}:x\mapsto |x^{2}-8x+7|$",
+  "$\mathrm{h}:x\mapsto \ln x$".
+- **Runs:** the three papers above, each mapping line read. The 73 readable
+  papers of the 77: two lines changed (9709 s09 P1), both right; no confirmed
+  line changed.
+- **Open:** 0606 w04 P2 prints no space character after the closing bar, so
+  the formula touches the next word ("…+7|$for the domain"). Function names
+  elsewhere stay as they were ("$y=f(x)$" italic, "gh($x$) = 12" plain).
+  Held-out, older and dev sets not run.

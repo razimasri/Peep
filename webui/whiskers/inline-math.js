@@ -853,7 +853,7 @@ const functionStart = new RegExp("^(?:" + functions.source.slice(4, -2).split("|
   nameLatex = (name) => (mathFunctions.includes(name) ? functionLatex(name) : "\\operatorname{" + name + "}");
 const expressionOperators = {
   "+": "+", "-": "-", "−": "-", "–": "-", "=": "=", "<": "<", ">": ">", "×": "\\times ", "÷": "\\div ",
-  "±": "\\pm ", "≤": "\\le ", "≥": "\\ge ", "⩽": "\\leqslant ", "⩾": "\\geqslant ", "≠": "\\neq ",
+  "±": "\\pm ", "≤": "\\le ", "≥": "\\ge ", "⩽": "\\leqslant ", "⩾": "\\geqslant ", "≠": "\\neq ", "↦": "\\mapsto ",
 };
 // A span already set for one symbol and its scripts (x, 2t, x^{2},
 // R_{\text{f}}, \mathrm{e}^{rx}, \mathrm{G}_{X}, \bar{x}).
@@ -1033,7 +1033,10 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     return others.some((glyph) => glyph.c?.trim() && inside(glyph.bbox));
   };
   const indexed = (at) => Boolean(placed?.[at]?.glyph?.rootIndex && chars[at + 1] === "√");
+  // Whether a mapping's colon, its variable and its arrow follow `at`.
+  const mapping = (at) => /^\s*:\s*\S{1,2}\s*↦/u.test(chars.slice(at, at + 12).join(""));
   const tokens = [];
+  let bars = 0;
   for (let i = 0; i < n;) {
     const span = starts.get(i), c = chars[i];
     let j = i + 1, token;
@@ -1057,7 +1060,10 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     else if (/\p{L}/u.test(c)) {
       const word = take((d) => /\p{L}/u.test(d)),
         name = word.match(functionStart)?.[0];
-      if (symbol.subarray(i, j).every(Boolean)) token = { kind: "term", latex: letters(i, word), symbol: true };
+      // A mapping's name before its colon (f : x ↦ 2x² − 3) is part of the
+      // mapping, upright as printed.
+      if (/^[A-Za-z]$/.test(word) && mapping(j)) token = { kind: "term", latex: symbol[i] ? letters(i, word) : "\\mathrm{" + word + "}", symbol: true };
+      else if (symbol.subarray(i, j).every(Boolean)) token = { kind: "term", latex: letters(i, word), symbol: true };
       else if (name === word) token = { kind: "function", latex: nameLatex(word) };
       else if (word.length === 1 && /^[⁰¹²³⁴-⁹⁺⁻]*\(/u.test(chars.slice(j, j + 4).join(""))) token = { kind: "term", latex: word, head: true };
       // Upright Var set tight before its bracket is the variance: Var(X).
@@ -1092,8 +1098,18 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     // So does a symbol no reader could name (unread-symbols.js), as itself.
     else if (c === "…" || c === "⋯" || /[\ufdd0-\ufdef]/.test(c)) token = { kind: "term", latex: c === "…" ? "\\ldots " : c === "⋯" ? "\\cdots " : c };
     else if (c in expressionOperators)
-      token = { kind: "operator", latex: expressionOperators[c], relation: /[=<>≤≥⩽⩾≠]/.test(c), dash: /[-–−]/.test(c), char: c };
-    else if ("([".includes(c)) token = { kind: "open", latex: c };
+      token = { kind: "operator", latex: expressionOperators[c], relation: /[=<>≤≥⩽⩾≠↦]/.test(c), dash: /[-–−]/.test(c), char: c };
+    else if (c === ":" && mapping(i) && tokens.findLast((made) => made.kind !== "space")?.kind === "term") token = { kind: "operator", latex: ":", char: c };
+    // Modulus bars around what a sign or the run's start is followed by
+    // (x ↦ |x² − 8x + 7|) open and close as brackets do.
+    else if (c === "|" && bars) {
+      bars--;
+      token = { kind: "close", latex: "|" };
+    } else if (c === "|" && ["operator", "stop", "word", undefined].includes(tokens.findLast((made) => made.kind !== "space")?.kind) &&
+        /^[^|.,;?]*[\p{L}\d)⁰¹²³⁴-⁹]\s*\|/u.test(chars.slice(j).join(""))) {
+      bars++;
+      token = { kind: "open", latex: "|" };
+    } else if ("([".includes(c)) token = { kind: "open", latex: c };
     else if (")]".includes(c)) token = { kind: "close", latex: c };
     // A root's index in its sign (∛x) or standing before it (⁶√x) is the
     // drawn sign's (radicals.js).
