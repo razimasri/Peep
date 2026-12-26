@@ -20,7 +20,7 @@ import {
   caseFractions,
   inlineRows,
   looseFragments, scriptLevels,
-  textBarPaths, dashRules,
+  textBarPaths, dashRules, arrowGlyphs,
   mixedNumbers,
   inlineRowOrder,
   imageRules,
@@ -251,6 +251,7 @@ async function reconstruct(
       }
       if (route.path === "cambridge/written" || writtenBoard) {
         dashRules(data, page.evidence.paths);
+        arrowGlyphs(data, page.evidence.paths);
         // Short horizontal rules: candidate bars of stacked fractions, never
         // rules of a ruled grid.
         const gridRule = gridRuleTest(page.evidence.paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox), 1, true);

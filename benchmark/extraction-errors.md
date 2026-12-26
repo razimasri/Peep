@@ -12314,7 +12314,8 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Runs:** 0606 s10 P12 read: this line alone changed. The 73 readable
   papers of the 77: no line changed. Confirmed lines 627 of 627. Held-out,
   older and dev sets not run.
-- **Open (0606 s10 P12):** Q3, p3, "Given that OA = (−17, 25) and OB = (4,
+- **Fixed since (see "Vector arrows printed as one glyph"), Q3:**
+  p3, "Given that OA = (−17, 25) and OB = (4,
   5), find": the vector arrows are glyphs of Wingdings3 and the tall
   brackets glyphs of another font, none with a usable code ("�"); the line
   is stored in pieces ("25) and  �", "5), find") and the arrows over AB, OC
@@ -12378,3 +12379,34 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   confirmed lines 627 of 627 with it. Held-out, older and dev sets not run.
 - **Open:** a bold capital alone on a line with no such evidence stays
   plain ("where I is the 3 × 3 identity matrix", 9231 w13 P12).
+
+### Vector arrows printed as one glyph, with no code and no outline (glyphs 36, written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). The arrow's
+  shape awaits the owner's confirmation (check page, "Sign shapes").
+- **Component:** glyphs (glyph-identity.js trueTypeOutline, compositeOutline;
+  one shape in glyph-outlines.js); written_layout (written-math.js
+  arrowGlyphs, called from kernel.js).
+- **Example:** 0606 s10 Paper 12, PDF p3, Q3: "Given that OA = (−17, 25) and
+  OB = (4, 5), find (i) the unit vector parallel to AB, (ii) the vector OC,
+  such that AC = 3AB." with an arrow over each pair of letters, stored in
+  eight pieces with six "�".
+- **Cause:** the arrow is Wingdings 3's, a composite glyph (its ← mirrored),
+  whose outline was not resolved: no fingerprint, so no reviewed shape could
+  name it. Read, it was still a "→" beside its letters, one of them at the
+  end of another line ("25) and →"): arrows of several glyphs (−−→) and
+  drawn arrows were known, not one glyph. The tall brackets were read
+  already; the row lacked only its vectors.
+- **Now:** a TrueType glyph made of others has the outline of its parts,
+  scaled and moved (null where parts are matched by points). A "→" 0.65 to
+  1.2 em above the baseline of capitals it spans within half an em at each
+  end, alone in its line or a span of its own, leaves the text and joins the
+  page's paths as a drawn arrow over exactly those capitals: "Given that
+  $\overrightarrow{OA}=\begin{pmatrix}-17 \\ 25\end{pmatrix}$ and
+  $\overrightarrow{OB}=\begin{pmatrix}4 \\ 5\end{pmatrix}$, find", "the unit
+  vector parallel to $\overrightarrow{AB}$,", "the vector
+  $\overrightarrow{OC}$, such that
+  $\overrightarrow{AC}=3\overrightarrow{AB}$."
+- **Runs:** 0606 s10 P12 read: Q3 alone changed; compared with the print by
+  Claude. The 73 readable papers of the 77: no line changed. Confirmed lines
+  627 of 627. Held-out, older and dev sets not run.

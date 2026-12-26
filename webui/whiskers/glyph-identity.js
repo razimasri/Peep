@@ -350,8 +350,10 @@ function postNames(bytes, [at]) {
 }
 
 // Simple TrueType glyph outline in font units: contour ends, on-curve flags
-// and absolute points. Composite glyphs are not resolved (null).
-function trueTypeOutline(bytes, tables, gid) {
+// and absolute points. A composite glyph (an accented letter; Wingdings 3's →,
+// its ← mirrored) is the outline of its parts, each scaled and moved into
+// place; null where a part is placed by matching points or cannot be read.
+function trueTypeOutline(bytes, tables, gid, depth = 0) {
   const { head, loca, glyf } = tables;
   if (!head || !loca || !glyf) return null;
   const long = card(bytes, head[0] + 50, 2) === 1;
@@ -363,7 +365,7 @@ function trueTypeOutline(bytes, tables, gid) {
     end = glyf[0] + offset(gid + 1);
   if (end <= start) return { empty: true };
   const contours = (card(bytes, start, 2) << 16) >> 16;
-  if (contours < 0) return null;
+  if (contours < 0) return depth < 5 ? compositeOutline(bytes, tables, start + 10, depth) : null;
   const ends = [];
   for (let i = 0; i < contours; i++) ends.push(card(bytes, start + 10 + i * 2, 2));
   const points = contours ? ends.at(-1) + 1 : 0;
@@ -398,6 +400,33 @@ function trueTypeOutline(bytes, tables, gid) {
     on: flags.map((flag) => flag & 1),
     points: xs.map((x, i) => [x, ys[i]]),
   };
+}
+
+function compositeOutline(bytes, tables, at, depth) {
+  const whole = { unitsPerEm: card(bytes, tables.head[0] + 18, 2), ends: [], on: [], points: [] };
+  const signed = (length) => {
+    const value = card(bytes, at, length);
+    at += length;
+    return length === 1 ? (value << 24) >> 24 : (value << 16) >> 16;
+  };
+  for (let more = true; more; ) {
+    const flags = card(bytes, at, 2), part = trueTypeOutline(bytes, tables, card(bytes, at + 2, 2), depth + 1);
+    at += 4;
+    // Offsets (0x2), not matched points, and not themselves scaled (0x800).
+    if (!part || !(flags & 0x2) || flags & 0x800) return null;
+    const dx = signed(flags & 0x1 ? 2 : 1), dy = signed(flags & 0x1 ? 2 : 1), scale = () => signed(2) / 16384;
+    let a = 1, b = 0, c = 0, d = 1;
+    if (flags & 0x8) a = d = scale();
+    else if (flags & 0x40) { a = scale(); d = scale(); }
+    else if (flags & 0x80) { a = scale(); b = scale(); c = scale(); d = scale(); }
+    if (!part.empty) {
+      whole.ends.push(...part.ends.map((end) => end + whole.points.length));
+      whole.on.push(...part.on);
+      whole.points.push(...part.points.map(([x, y]) => [a * x + c * y + dx, b * x + d * y + dy]));
+    }
+    more = Boolean(flags & 0x20);
+  }
+  return whole.points.length ? whole : { empty: true };
 }
 
 // Exact fingerprint of a normalised outline, independent of font name, glyph
@@ -614,7 +643,7 @@ export function fontProgram({ kind, bytes, symbolic }) {
       if (!outline)
         return {
           text: null, name, key: nameKey,
-          reason: kind === "truetype" ? "composite or unreadable outline" : "unreadable charstring",
+          reason: kind === "truetype" ? "unreadable outline" : "unreadable charstring",
         };
       if (outline.empty) return { text: null, name, empty: true };
       const fingerprint = await outlineFingerprint(outline);

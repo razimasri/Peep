@@ -149,6 +149,9 @@ export const components = Object.freeze({
   // glyphs 36 also (glyph-outlines.js): the brackets drawn as filled shapes
   // around the coordinates of a figure's label read "(" and ")" (0606 s10
   // Paper 12, "B (π/4, 7)"); confirmed by the owner, 2026-12-26.
+  // glyphs 36 also (glyph-identity.js): a TrueType glyph made of other glyphs
+  // (Wingdings 3's →, its ← mirrored) has the outline of its parts, so a
+  // reviewed shape can name it.
   glyphs: { version: 36, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
@@ -966,6 +969,10 @@ export const components = Object.freeze({
   // written_layout 94 also (written-display.js): upright letters that spell
   // a unit after a column vector are its unit ("(27 48) km" is
   // "\begin{pmatrix}27 \\ 48\end{pmatrix}\,\pu{km}", not the letters km).
+  // written_layout 94 also (written-math.js arrowGlyphs, from kernel.js): a
+  // vector's arrow printed as one glyph over its capitals, alone in a line or
+  // a span of another, is an arrow like a drawn one ("$\overrightarrow{OA}=
+  // \begin{pmatrix}-17 \\ 25\end{pmatrix}$", "parallel to $\overrightarrow{AB}$,").
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

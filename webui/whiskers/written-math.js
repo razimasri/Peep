@@ -193,6 +193,41 @@ export function vectorArrows(raw = {}, paths = []) {
   }
   return found;
 }
+// A vector's arrow printed as one glyph over the capitals it spans, alone in
+// its line or in a span of another line's (Wingdings 3's → over OA, 0606 s10
+// Paper 12), is an arrow like a drawn one: taken out of the page's text and
+// added to its paths over exactly those capitals, where vectorArrows finds it.
+export function arrowGlyphs(data, paths) {
+  const raw = data.raw ?? {}, letters = Object.values(raw).flat().filter((g) => /^[A-Z]$/.test(g.c));
+  let next = 2e6 + paths.length;
+  for (const [id, line] of Object.entries(data.lines))
+    for (const arrow of (raw[id] ?? []).filter((g) => g.c === "→")) {
+      const [x0, top, x1, bottom] = arrow.bbox, y = (top + bottom) / 2;
+      const under = letters.filter((g) => (g.bbox[0] + g.bbox[2]) / 2 > x0 && (g.bbox[0] + g.bbox[2]) / 2 < x1 &&
+        g.origin[1] - y >= 0.65 * g.size && g.origin[1] - y <= 1.2 * g.size).sort((a, b) => a.bbox[0] - b.bbox[0]);
+      const em = under[0]?.size, left = under[0]?.bbox[0], right = under.at(-1)?.bbox[2];
+      if (!under.length || Math.abs(left - x0) > 0.5 * em || Math.abs(right - x1) > 0.5 * em) continue;
+      const span = line.spans.find((span) => (span.decoded_text ?? span.text).trim() === "→" && span.bbox[0] < (x0 + x1) / 2 && span.bbox[2] > (x0 + x1) / 2);
+      const text = (spans) => spans.map((item) => item.text).join("");
+      if (!span || line.text.trim() !== text(line.spans).trim()) continue;
+      const h = 0.1 * em, path = { seqno: next, paint: "fill", bbox: [left, y - h, right, y + h], matrix: [1, 0, 0, 1, 0, 0], color: [0, 0, 0], printed_arrow: true,
+        segments: [["M", left, y - 0.25], ["L", right - 2 * h, y - 0.25], ["L", right - 2 * h, y - h], ["L", right, y], ["L", right - 2 * h, y + h],
+          ["L", right - 2 * h, y + 0.25], ["L", left, y + 0.25], ["Z"]] };
+      if (vectorArrows(raw, [path]).size !== under.length) continue;
+      next++;
+      paths.push(path);
+      raw[id] = raw[id].filter((g) => g !== arrow);
+      const kept = raw[id].filter((g) => g.c.trim());
+      if (!kept.length) {
+        delete data.lines[id];
+        delete raw[id];
+        break;
+      }
+      line.spans = line.spans.filter((other) => other !== span);
+      line.text = text(line.spans).trimEnd();
+      line.bbox = [Math.min(...kept.map((g) => g.bbox[0])), line.bbox[1], Math.max(...kept.map((g) => g.bbox[2])), line.bbox[3]];
+    }
+}
 // A fraction bar printed as a run of dashes ("–––" between X² and Y, 0606
 // s10 Paper 22) is a rule like a drawn one: a line, or a line's first span,
 // of two or more dashes alone, with ink over it and under it within 1.6 em,

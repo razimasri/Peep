@@ -442,6 +442,7 @@ export default Object.freeze({
   "f615da25987a6a6d8a97418242a35e3e54c8305a5cbd617f37a300567839410f": ")", // ) NewMathExtn no text: 9709_s21_qp_33 PDF p5; awaiting the owner's confirmation
   "6b5897d517998ee0093c319a67465339a1c87cf857e6d6a1cb1dc50df019e691": "\u2229", // ∩ NewMathSymb no text: 9709_w20_qp_52 PDF p9; awaiting the owner's confirmation
   "2cb1f2da26b7829710ed5ec52e4af8b3ec5f17461b2de5bc9f9c7f9d9b2f07f9": "\u2192", // → NewMathSymb no text: 9709_s21_qp_33 PDF p14; awaiting the owner's confirmation
+  "ae4297e18b80df501fbddfa5879c392f0bdcc01aed20d46b6e49cba532b8705b": "\u2192", // → Wingdings3 no text (a composite glyph): 0606_s10_qp_12 PDF p3 (the arrow over OA); awaiting the owner's confirmation
   "4d73da6dc7acb2b8ccd558fb0c41492d5a6265fafecba5446aab592af7cfc41a": "\u221a", // √ NewMathExtn no text: 9709_w22_qp_31 PDF p10; awaiting the owner's confirmation
   "12d94d9b5cd21feb4d53f7fcf77e25da41b3c23e1b20b273c96032fd4d19cc39": "\u221a", // √ NewMathExtn no text: 9231_w19_qp_23 PDF p11; awaiting the owner's confirmation
   // Older Cambridge papers (2004–2018): the pi fonts of their typesetter
