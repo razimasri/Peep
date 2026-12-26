@@ -11,6 +11,7 @@ import { geometryFigure } from "./geometry-figure.js";
 import { fieldDiagram } from "./fields.js";
 import { waveDiagram } from "./waves.js";
 import { pieChart } from "./pie.js";
+import { panels } from "./panels.js";
 import { particles } from "./particles.js";
 import { stemLeaf } from "./stem-leaf.js";
 import { forceDiagram } from "./forces.js";
@@ -99,7 +100,7 @@ import { answerPage, choiceLines, contentsPage, namedLines, oneTask, scriptHeadi
 // diagrams, electron diagrams, displayed formulae (molecule), logic gates (netlist.logic), electrical circuits (netlist.electric), field diagrams (field), wave diagrams (wave), force diagrams (forces), then particles and counters (particles). The first
 // reader to know the drawing keeps it.
 function readDrawing(block, ...page) {
-  for (const [name, read] of [["pie", pieChart], ["stem_leaf", stemLeaf], ["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit], ["field", fieldDiagram], ["wave", waveDiagram], ["forces", forceDiagram], ["particles", particles]]) {
+  for (const [name, read] of [["pie", pieChart], ["stem_leaf", stemLeaf], ["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit], ["field", fieldDiagram], ["wave", waveDiagram], ["forces", forceDiagram], ["particles", particles], ["panel", panels]]) {
     const found = read(block, ...page);
     if (found) { for (const label of found.claims ?? []) label.owner ??= block; block[name] = found; return true; }
   }
@@ -481,7 +482,7 @@ async function reconstruct(
               const flow = flowGraph(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
               if (flow) block.flow = flow;
               // Other drawings, in figures that are neither.
-              drawn = Boolean(flow) || readDrawing(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces, page.evidence);
+              drawn = Boolean(flow) || readDrawing(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces, page.evidence, (part.blocks.get(number) ?? []).filter((other) => other.kind === "equation"));
             }
             // Sketch graphs and two graphs in one figure, in what is still left (mcq-chart.js).
             const leftOf = () => leftChart(block, number, part.blocks.get(number) ?? [], part.text_overrides, lines, free, page.evidence.images);
@@ -726,7 +727,7 @@ async function reconstruct(
                 else {
                   const owned = blocks.filter((other) => other.owner === block);
                   const others = blocks.filter((other) => other.kind === "text" && other.owner !== block);
-                  if (!readDrawing(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others, [], page.evidence) && mathsPaper)
+                  if (!readDrawing(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others, [], page.evidence, blocks.filter((other) => other.kind === "equation")) && mathsPaper)
                     readGeometry(block, number, blocks, text, drawings.paths, new Set(), page.evidence.images);
                 }
               }

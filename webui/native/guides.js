@@ -147,6 +147,12 @@ export const GUIDES = Object.freeze({
     example: { rows: [{ stem: "2", leaves: ["3", "5", "7"] }, { stem: "3", leaves: ["4", "6"] }], key: "2 | 5 represents 25", completeness: "complete" },
     remix: "Keep leaves in order, one digit each, and include every stem in the range, even one with no leaves. The key must fit the values and their unit.",
   },
+  panel: {
+    fields: ["text_boxes"],
+    read: "Ruled boxes with words in them, in reading order: a list of numbers to choose from, a rule or formula, a worked calculation, a notice, or number cards side by side. text holds the lines of each box from top to bottom; … is a space where the student writes.",
+    example: { boxes: [{ text: ["2  3  5  8  13  21"] }], completeness: "complete" },
+    remix: "Change the words or numbers with the question that uses them: every number the question asks for must still be in the box, and only as often as it should be.",
+  },
   particles: {
     fields: ["particle_diagram"],
     read: "Circles as drawn: atoms and molecules, or balls and counters. kinds are the different circles, by shade and size (a percentage of the largest), with how many there are. groups say which kinds are joined: of lists the circles of one group (one entry is a single circle), count how many such groups, and in the box or bag they are in. touching means the circles are packed against each other, as in a solid. What a kind stands for is in the question or its key.",

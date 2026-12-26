@@ -247,6 +247,17 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "stem_and_leaf", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some stems or labels in this stem-and-leaf diagram were not read; look at the picture or the original." });
     }
+    // Boxes of text: the lines of each.
+    const panel = native(block, "panel");
+    if (panel) {
+      // The links of a box stand in reading order; lines says how many are on each line.
+      const linked = key => panel.links.filter(link => link.element_key === key).map(link => link.role === "response" ? "…" : blocks.get(link.block_id)?.printed ?? "");
+      const said = ({ key, lines }) => { const all = linked(key); return lines.map(count => all.splice(0, count).join(" ")); };
+      item.text_boxes = {
+        boxes: panels.map(({ shaded, ...one }) => ({ text: said(one), ...(shaded ? { shaded } : {}) })),
+        completeness: panel.completeness,
+      };
+    }
     // Particles and counters: how many circles of each kind, and how they are joined.
     const particles = native(block, "particles");
     if (particles) {

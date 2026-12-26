@@ -53,6 +53,8 @@ export function nativeTypeTags(block) {
   }
   const stemLeaf = find("stem_leaf");
   if (stemLeaf) return [`Stem-and-leaf diagram · ${count((stemLeaf.value?.rows ?? []).length, "row")}${partial(stemLeaf)}`];
+  const panel = find("panel"), boxes = panel?.value?.panels?.length ?? 0;
+  if (panel) return [`${boxes > 1 ? `Text boxes · ${boxes}` : "Text box"}${partial(panel)}`];
   const particles = find("particles");
   if (particles) return [`Particle diagram · ${count((particles.value?.kinds ?? []).reduce((sum, kind) => sum + (kind.count ?? 0), 0), "circle")}${partial(particles)}`];
   const pie = find("pie");
@@ -81,7 +83,7 @@ export function nativeAssigned(block) {
   const native = block?.native ?? [];
   const charts = native.filter(item => item.format === "chart");
   if (charts.length) return [...new Set(charts.map(formatKey))].join("+");
-  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "tree", "molecule", "reaction", "electron_diagram", "pedigree", "optics", "field", "wave", "pie", "particles", "stem_leaf", "forces", "geometry", "table", "labelled_figure"]) {
+  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "tree", "molecule", "reaction", "electron_diagram", "pedigree", "optics", "field", "wave", "pie", "panel", "particles", "stem_leaf", "forces", "geometry", "table", "labelled_figure"]) {
     const item = native.find(item => item.format === format);
     if (item) return formatKey(item);
   }
@@ -111,6 +113,7 @@ const FAMILIES = {
   field: { noun: "field diagram", faults: ["labels", "missing_line", "arrows"] },
   wave: { noun: "wave diagram", faults: ["labels", "missing_line", "arrows"] },
   stem_leaf: { noun: "stem-and-leaf diagram", faults: ["labels", "missing_line"] },
+  panel: { noun: "text box", faults: ["labels", "missing_line"] },
   particles: { noun: "particle diagram", faults: ["labels", "missing_line"] },
   pie: { noun: "pie chart", faults: ["labels", "missing_line"] },
   geometry: { noun: "geometry figure", faults: ["labels", "missing_line"] },

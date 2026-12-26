@@ -1377,6 +1377,14 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   roles `stem` and `leaves` to a row, `key`. `layout`: page, box, `rules`, `across`,
   `upright`, `width`. `partial` with reasons `unread_stem` or `unlinked_label`.
   Two diagrams back to back are not read. Drawn by `webui/native/stem-leaf.js`.
+- **Boxes of text:** format `panel`. *As implemented (v1, `webui/whiskers/panels.js`,
+  component `panel_reading`, 2026-12-26):* a ruled box with words in it, or several side
+  by side: a list of numbers, a rule, a worked calculation, a notice, number cards.
+  `panels` (`panel:n`, `lines`: how many pieces of text stand on each line, `corners`
+  "round", `shaded`); links `text` and `response` in reading order; `layout` with each
+  box, its radius, width and colour, and the answer `spaces`. The words, also when the
+  question kept them as its own text, belong to the figure. A shape with sizes or with
+  names beside it is no panel. Native draws it with `webui/native/panels.js`; no Live view.
 - **Particles and counters:** format `particles`. *As implemented (v1,
   `webui/whiskers/particles.js`, component `particles_reading`, 2026-12-26):* three or
   more circles, alone or in boxes or bags, in a question that speaks of particles,

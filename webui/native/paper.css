@@ -241,6 +241,15 @@
 }
 .native-stem .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
 
+/* Boxes of text, as pictures too: panels.js copies these rules. */
+.native-panel :is(.side, .fine) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+}
+.native-panel .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+.native-panel .space { stroke: var(--paper-ink); stroke-width: 1; stroke-dasharray: 0 3; stroke-linecap: round; }
+
 /* Particles and counters, as pictures too: particles.js copies these rules. */
 .native-particles :is(.side, .fine) {
   fill: none;
