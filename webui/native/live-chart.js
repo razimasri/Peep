@@ -223,6 +223,25 @@ function sketchMarks(Plot, value, layout, xs, ys) {
   return out;
 }
 
+// Shapes and shaded regions, and the names of shapes and points of a chart
+// with scales, where they are printed.
+function shapeMarks(Plot, value, layout, xs, ys) {
+  const out = [], names = [];
+  const name = (text, box) => {
+    if (text && finite(box) && box.length === 4 && xs.toValue && ys.toValue)
+      names.push([xs.toValue((box[0] + box[2]) / 2), ys.toValue((box[1] + box[3]) / 2), String(text)]);
+  };
+  for (const shape of value.shapes ?? []) {
+    const at = (shape.points ?? []).filter(point), lay = layout.shapes?.[shape.key] ?? {};
+    if (at.length < 3) continue;
+    out.push(Plot.line([...at, at[0]], { fill: shape.filled ? "currentColor" : "none", fillOpacity: 0.15, stroke: shape.outlined ? "currentColor" : "none", strokeWidth: 1.5 }));
+    name(shape.label, lay.label);
+  }
+  for (const note of value.annotations ?? []) name(note.label_ref, layout.annotations?.[note.key]?.label);
+  if (names.length) out.push(Plot.text(names, { x: "0", y: "1", text: "2" }));
+  return out;
+}
+
 // Plot marks for the shown series.
 function marks(Plot, read, shown, colours, xs, ys, gridded) {
   const out = [];
@@ -332,7 +351,7 @@ export async function renderLiveChart(object) {
       marginLeft, marginBottom, marginTop: 12, marginRight: 16,
       style: { background: "transparent", color: "currentColor", fontSize: "12px", fontFamily: "inherit", overflow: "visible" },
       x: scale(xs, crowded ? { tickRotate: -35 } : {}), y: scale(ys),
-      marks: [...marks(Plot, read, shown, colours, xs, ys, gridded), ...(sketch ? sketchMarks(Plot, value, layout, xs, ys) : [])],
+      marks: [...shapeMarks(Plot, value, layout, xs, ys), ...marks(Plot, read, shown, colours, xs, ys, gridded), ...(sketch ? sketchMarks(Plot, value, layout, xs, ys) : [])],
     });
     next.setAttribute("aria-hidden", "true");
     if (svg) svg.replaceWith(next); else holder.append(next);
@@ -403,13 +422,13 @@ export async function renderLiveChart(object) {
     root.append(legend);
   }
   root.append(readout);
-  root.append(dataTable(read, xAxis, yAxis, xs, ys, sketch));
+  root.append(dataTable(read, xAxis, yAxis, xs, ys, sketch, value.shapes));
   return root;
 }
 
 // "Show data": the plotted values of each series as a table, in the printed
 // units; a sketch says it has no scale and gives its described shape.
-function dataTable(read, xAxis, yAxis, xs, ys, sketch) {
+function dataTable(read, xAxis, yAxis, xs, ys, sketch, shapes = []) {
   const details = document.createElement("details");
   details.className = "live-data";
   const summary = document.createElement("summary");
@@ -421,6 +440,10 @@ function dataTable(read, xAxis, yAxis, xs, ys, sketch) {
     for (const item of read) if (item.series.shape) add("p", `${read.length > 1 || item.series.label ? item.name + ": " : ""}${item.series.shape}.`, details);
     return details;
   }
+  shapes.forEach((shape, i) => {
+    const corners = (shape.points ?? []).filter(point).map(p => `(${p.map(number).join(", ")})`).join(", ");
+    add("p", `${shape.filled && !shape.outlined ? "Shaded region" : "Shape"} ${shape.label || i + 1}${shape.curved ? "." : `: corners ${corners}.`}`, details);
+  });
   const head = (axis, fallback) => [axisName(axis, fallback), plainUnit(axis.unit)].filter(Boolean).join(" / ");
   for (const item of read) {
     const wrap = document.createElement("div");

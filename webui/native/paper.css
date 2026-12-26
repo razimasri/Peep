@@ -59,6 +59,11 @@
   stroke-width: calc(var(--printed-width, var(--paper-grid-major-width)) * var(--paper-stroke-scale));
   opacity: var(--paper-grid-major-opacity);
 }
+.native-chart .shape { fill: var(--printed-fill, none); stroke: none; stroke-linejoin: round; }
+.native-chart .shape.outlined {
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--printed-width, 1px) * var(--paper-stroke-scale));
+}
 .native-chart :is(.bar, .legend-swatch) {
   fill: var(--printed-fill, var(--paper-background));
   stroke: var(--paper-ink);

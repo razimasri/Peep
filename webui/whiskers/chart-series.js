@@ -549,7 +549,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const around = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
 
   // A paper-coloured stroke round a label's own glyphs only masks what is behind them.
-  const halo = (path) => path.paint === "stroke" && white(path) && owned.some(({ box: [a, b, c, d] }) =>
+  // So does a short, broad one behind a minus sign.
+  const halo = (path) => path.paint === "stroke" && white(path) && (path.lineWidth >= 4 && Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) <= 12) || path.paint === "stroke" && white(path) && owned.some(({ box: [a, b, c, d] }) =>
     a - 3 <= path.bbox[0] && path.bbox[2] <= c + 3 && b - 3 <= path.bbox[1] && path.bbox[3] <= d + 3);
 
   // 1. Ink inside the plot that the axes did not use.
@@ -626,6 +627,11 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       bars.boxes.some((b) => b[0] <= path.bbox[0] && path.bbox[2] <= b[2] && b[1] <= path.bbox[1] && path.bbox[3] <= b[3])) &&
       owned.some(({ box: [a, b, c, d] }) => a - 3 <= path.bbox[0] && path.bbox[2] <= c + 3 && b - 3 <= path.bbox[1] && path.bbox[3] <= d + 3))
       unread.delete(path);
+
+  // Shapes and shaded regions (chart_series 21) come before lines.
+  const coordinates = !categorical && ["x", "y"].every((o) => axis(o)?.symbol && !axis(o).quantity && !axis(o).title);
+  const shapes = value.kind === "sketch" || categorical || barred || !sx || !sy ? []
+    : readShapes(unread, { labels: owned, inside, base: axisLines, coordinates });
 
   // A key of points and lines (chart_series 16): its samples plot nothing.
   const key = categorical || barred ? null : sampleKey(loose, paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint !== "endPath" && !(path.paint !== "stroke" && white(path))), text);
@@ -704,11 +710,22 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       !others.some(({ points }) => points.some((p, i) => i && offSegment(far, points[i - 1], p) <= 1));
   };
   const lines = [], gridlike = [], leaders = [], candidates = [];
+  // A line one side of a shaded region lies on.
+  const bounds = ([a, b]) => shapes.some(({ points, outlined }) => !outlined && points.some((p, i) => {
+    const q = points[(i + 1) % points.length];
+    return distance(p, q) > MARKER.max && offSegment(p, a, b) <= 1 && offSegment(q, a, b) <= 1;
+  }));
   for (const path of unread) {
     // An unread bar's outline is not a line.
     const dashed = Boolean(path.dash?.length), straightStyle = dashed && !dashedCurve(path) ? straightDashed(path) : null;
     if (path.paint !== "stroke" || (dashed && !dashedCurve(path) && !straightStyle) || markerPaths.has(path) || barOutline(path) || withheld.has(path)) continue;
-    if (dashRun(subpaths(path))) continue;
+    // A line drawn in dashes along the edge of a region bounds it.
+    if (dashRun(subpaths(path)) && !dashed) {
+      const pieces = subpaths(path).flat(), k = Math.abs(pieces[0][0] - pieces.at(-1)[0]) > Math.abs(pieces[0][1] - pieces.at(-1)[1]) ? 0 : 1;
+      const ends = [pieces.reduce((p, q) => (q[k] < p[k] ? q : p)), pieces.reduce((p, q) => (q[k] > p[k] ? q : p))];
+      if (bounds(ends) && ends.every((p) => inside(p))) lines.push({ path, parts: [ends], curved: false, dashed: true, period: 0 });
+      continue;
+    }
     if (dashCaps(subpaths(path), dashedPieces)) {
       // Still a cap if its dashed line is read as a series (step 3).
       if (!dashed && subpaths(path).length === 1) small.push({ path, points: subpaths(path)[0] });
@@ -785,6 +802,12 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       }
     }
     lines.push({ path, parts, curved: path.segments.some(([op]) => op === "C"), dashed, period: dashed ? dashPeriod(path) : 0 });
+  }
+  // So is a full-width line bounding a region, or on axes named by letters
+  // alone one clearly heavier than the grid (the line x = 5).
+  for (const path of [...gridlike]) if (bounds(subpaths(path)[0]) || (coordinates && layout.grid?.widths && path.lineWidth >= 1.3 * layout.grid.widths.major)) {
+    gridlike.splice(gridlike.indexOf(path), 1);
+    lines.push({ path, parts: subpaths(path), curved: false });
   }
   // One level line across the plot, solid or dashed, is a line of the graph
   // when words stand just right of its end, level with it, outside the plot
@@ -1228,6 +1251,22 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const own = capitals.map(({ block: { box } }) => corners.filter((p) => boxDistance(box, p) <= box[3] - box[1]));
   if (own.every((list) => list.length === 1) && new Set(own.map(([p]) => p)).size === own.length)
     capitals.forEach((link, i) => cornered.set(link, own[i][0]));
+  // A letter in a shape, or beside just one that no other letter stands by,
+  // names it; letters round one shape name its corners.
+  const nameShape = (link, shape) => {
+    shape.label = String(text.get(link.block)).trim();
+    shape.label_box = link.block.box.map((v) => round(v));
+    link.role = "shape_label";
+    link.key = shape.key;
+  };
+  const lettersLeft = () => (shapes.length ? links.filter((l) => l.role === "label" && LINE_LETTER.test(String(text.get(l.block) ?? "").trim()) &&
+    !plotted.some((m) => boxDistance(l.block.box, m.centre) <= Math.max(l.block.box[3] - l.block.box[1], m.size))) : []);
+  const middle = ({ block: { box: [a, b, c, d] } }) => [(a + c) / 2, (b + d) / 2];
+  const held = lettersLeft().map((link) => {
+    const over = shapes.filter(({ points }) => inShape(middle(link), points));
+    return [link, over.length > 1 ? over.sort((p, q) => area(p.points) - area(q.points)).slice(0, 1) : over];
+  });
+  for (const [link, [shape]] of held) if (shape && held.filter(([, [other]]) => other === shape).length === 1) nameShape(link, shape);
   // Letters beside lines, and words with an arrow to each, name them (chart_series 20).
   if (!sketch && !categorical && lineKeys.length) {
     const entry = (k) => series.find((s) => s.key === k), high = ({ block: { box } }) => box[3] - box[1];
@@ -1265,6 +1304,17 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       arrows.forEach((link, i) => give(link, ends[i]));
       for (const path of [...unread]) if (path.paint !== "stroke" && Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) <= 12 &&
         tips.some((tip) => boxDistance(path.bbox, tip) <= 1)) unread.delete(path);
+    }
+  }
+  const outside = lettersLeft().map((link) => [link, shapes.map((shape) => [shape, lineGap(link.block.box, [...shape.points, shape.points[0]])])
+    .filter(([, off]) => off <= link.block.box[3] - link.block.box[1]).sort((p, q) => p[1] - q[1])[0]?.[0]]);
+  for (const [link, shape] of outside) {
+    if (!shape) continue;
+    const alike = outside.filter(([, other]) => other === shape);
+    if (alike.length === 1 && !shape.label && !leaders.some((ends) => ends.some((p) => within(p, padded(link.block))))) nameShape(link, shape);
+    else if (alike.length > 1) {
+      const { box } = link.block, near = shape.points.filter((p) => boxDistance(box, p) <= box[3] - box[1]);
+      if (near.length === 1) cornered.set(link, near[0]);
     }
   }
   for (const link of categorical ? [] : links.filter((l) => l.role === "label")) {
@@ -1335,12 +1385,16 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       ...(legend || sampled ? { legend: { key: "legend", ...((legend || sampled).title ? { title: String(text.get((legend || sampled).title.block) ?? "").trim() } : {}) } } : {}),
       ...(annotations.length ? { annotations } : {}),
       // Nothing plotted and no ink left: the axes and grid are all there is.
-      ...(!series.length && !reasons.length ? { empty: true } : {}),
+      ...(!series.length && !shapes.length && !reasons.length ? { empty: true } : {}),
+      ...(shapes.length ? { shapes: shapes.map(({ key: k, points, curved, filled, outlined, label }) => ({ key: k, points: points.map(toData).filter((p, i, all) => String(p) !== String(all.at(i - 1))),
+        ...(curved ? { curved: true } : {}), filled, outlined, ...(label ? { label } : {}) })) } : {}),
       ...(unrepresented.length ? { unrepresented } : {}),
       layout: {
         ...layout,
         ...(overBars ? { grid: { ...layout.grid, over_bars: true } } : {}),
         ...(series.length ? { series: seriesLayout } : {}),
+        ...(shapes.length ? { shapes: Object.fromEntries(shapes.map(({ key: k, points, fill, width, label_box: at }) => [k, {
+          points: points.map((p) => p.map((v) => round(v, 2))), ...(fill ? { fill } : {}), ...(width ? { width: round(width) } : {}), ...(at ? { label: at } : {}) }])) } : {}),
         ...(sampled ? { legend: {
           entries: Object.fromEntries(Object.entries(sampled.boxes).map(([k, box]) => [k, box.map((v) => round(v))])),
           ...(sampled.title ? { title: sampled.title.block.box.map((v) => round(v)) } : {}),
@@ -1358,6 +1412,65 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     series_paints: seriesPaints,
     series_regions: regions,
   };
+}
+
+const area = (points) => Math.abs(points.reduce((sum, [x, y], i) => {
+  const [u, v] = points[(i + 1) % points.length];
+  return sum + x * v - u * y;
+}, 0)) / 2;
+// Whether a point lies in a closed shape.
+const inShape = ([x, y], points) => points.reduce((odd, [a, b], i) => {
+  const [c, d] = points[(i + 1) % points.length];
+  return (b > y) !== (d > y) && x < a + ((y - b) * (c - a)) / (d - b) ? !odd : odd;
+}, false);
+
+// Shapes and shaded regions (chart_series 21): on axes named by letters alone,
+// closed straight-sided outlines and tinted fills of at most 12 corners; on
+// any axes, tinted fills other than a bar standing on the x axis. A fill and
+// an outline through the same corners are one shape. The paths read leave
+// `unread`, with a patch of a region's own tint behind a label on it.
+// points: the corners on the page, the first not repeated.
+function readShapes(unread, { labels, inside, base, coordinates }) {
+  const out = [], own = new Set();
+  const clean = (points) => {
+    let list = points.filter((p, i) => !i || distance(p, points[i - 1]) > 0.5);
+    if (list.length > 1 && distance(list[0], list.at(-1)) <= 0.5) list = list.slice(0, -1);
+    return points.curved ? list : list.filter((p, i) => offSegment(p, list.at(i - 1), list[(i + 1) % list.length]) > 0.2);
+  };
+  const dark = (path) => /^#[0-2][0-9a-f][0-2][0-9a-f][0-2]/.test(paintColour(path) ?? "#000000");
+  const patch = (path) => labels.some(({ box: [a, b, c, d] }) => path.bbox[0] <= a + 2 && c - 2 <= path.bbox[2] && path.bbox[3] - path.bbox[1] <= 1.5 * (d - b) &&
+    path.bbox[2] - path.bbox[0] <= c - a + (d - b) && path.bbox[1] <= (b + d) / 2 && (b + d) / 2 <= path.bbox[3]);
+  for (const path of unread) {
+    const stroke = path.paint === "stroke";
+    if (path.dash?.length || white(path) || (stroke ? !coordinates : dark(path) || patch(path))) continue;
+    const parts = subpaths(path).map((points) => {
+      const curved = Boolean(points.curved), corners = clean(points), box = [0, 1].flatMap((k) => [Math.min(...corners.map((p) => p[k])), Math.max(...corners.map((p) => p[k]))]);
+      const closed = !stroke || points.closed || distance(points[0], points.at(-1)) <= 0.5, [w, h] = [box[1] - box[0], box[3] - box[2]];
+      const bar = !coordinates && barOutline(path) && base.some(([a, b]) => Math.abs(a[1] - b[1]) < 0.5 && Math.abs(box[3] - a[1]) <= 1.5);
+      return closed && !bar && corners.length >= 3 && (curved ? !stroke : corners.length <= 12) && Math.max(w, h) > MARKER.max && Math.min(w, h) > 2 &&
+        corners.every((p) => inside(p)) ? { points: corners, curved } : null;
+    });
+    if (!parts.length || !parts.every(Boolean)) continue;
+    own.add(path);
+    for (const { points, curved } of parts) {
+      const same = out.find((shape) => (stroke ? !shape.outlined : !shape.filled) && [[points, shape.points], [shape.points, points]]
+        .every(([list, other]) => list.every((p) => other.some((q) => distance(p, q) <= 1))));
+      const shape = same ?? { points: curved && points.length > 60 ? points.filter((_, i) => i % Math.ceil(points.length / 60) === 0) : points, curved, filled: false, outlined: false };
+      if (stroke) Object.assign(shape, { outlined: true, width: path.lineWidth });
+      else Object.assign(shape, { filled: true, fill: paintColour(path) });
+      if (!same) out.push(shape);
+    }
+  }
+  for (const path of unread) if (path.paint !== "stroke" && !own.has(path) && patch(path) && out.some((shape) => shape.fill === paintColour(path))) own.add(path);
+  // A tint wholly inside another of the same tint shows nothing.
+  for (const shape of [...out]) if (!shape.outlined && out.some((other) => other !== shape && other.fill === shape.fill && !other.curved && area(other.points) > area(shape.points) &&
+    shape.points.every((p) => inShape(p, other.points) || lineGap([...p, ...p], [...other.points, other.points[0]]) <= 1))) out.splice(out.indexOf(shape), 1);
+  if (out.length > 12) return [];
+  for (const path of own) unread.delete(path);
+  // Specks where an outline's corner was drawn.
+  if (out.length) for (const path of unread) if (path.paint === "stroke" && Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) <= 2 &&
+    out.some(({ points }) => points.some((p) => boxDistance(path.bbox, p) <= 1))) unread.delete(path);
+  return out.map((shape, i) => ({ key: "shape:" + (i + 1), ...shape }));
 }
 
 // Bars (kinds bar and histogram): straight-sided outlines or fills through the

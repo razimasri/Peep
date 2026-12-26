@@ -794,6 +794,17 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     const near = strokes.filter((s) => s.vertical === (name === "x") && s.hi - s.lo >= 1 && s.hi - s.lo <= 10 &&
       s.lo - 1 <= along.at && along.at <= s.hi + 1 && !used.has(s.index));
     const predicted = (c) => axis.first.pos + axis.slope * (axis.u(c) - axis.u(axis.first));
+    // The label one step past either end, set off the corner of the plot by its
+    // wide minus ("-6" under the left end of the x axis), stands at its own mark.
+    if (name === "x" && axis.scale === "linear" && axis.sorted.length >= 3) for (const label of sized) {
+      const value = claimed.has(label) ? null : number(label.text), first = axis.sorted[0], last = axis.sorted.at(-1);
+      if (!value || value.places > axis.places) continue;
+      const c = { ...value, int: value.int * 10 ** (axis.places - value.places), printed: label.text, label }, at = predicted(c), [x0, y0, x1, y1] = label.lineBox;
+      if ((c.int !== first.int - axis.step && c.int !== last.int + axis.step) || !(near.some((s) => Math.abs(s.at - at) <= 1) || Math.abs(at - along.lo) <= label.height / 2) || at < x0 || at > x1 ||
+        Math.abs((y0 + y1 - last.label.lineBox[1] - last.label.lineBox[3]) / 2) > label.height / 4) continue;
+      axis.sorted = [...axis.sorted, { ...c, pos: at }].sort((a, b) => a.int - b.int);
+      claimed.add(label);
+    }
     // With input.corner, a gridline of a full grid crossing or meeting the
     // axis (one of three or more of one span) confirms a label with no mark.
     const spanning = strokes.filter((s) => s.vertical === (name === "x") && s.hi - s.lo >= 30 &&
@@ -1019,7 +1030,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const lighter = long.filter((s) => (s.width < heaviest - 0.05 || heavyGrid.has(s.index)) && !used.has(s.index));
   const lines = (vertical_, span) => {
     const found = [];
-    for (const s of lighter.filter((l) => l.vertical === vertical_ && (l.hi - l.lo >= 0.9 * span || heavyGrid.has(l.index)) &&
+    for (const s of lighter.filter((l) => l.vertical === vertical_ && (l.hi - l.lo >= 0.85 * span || heavyGrid.has(l.index)) &&
       (vertical_ ? hx.lo - 1 <= l.at && l.at <= hx.hi + 1 : vy.lo - 1 <= l.at && l.at <= vy.hi + 1))
       .sort((a, b) => a.at - b.at)) {
       const last = found.at(-1);

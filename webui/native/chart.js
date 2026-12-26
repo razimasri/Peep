@@ -263,6 +263,17 @@ function drawMarks(svg, value, layout, px, py, labels) {
       svgElement("text", { class: "annotation-label", ...nameAt(lay.label, mark.label, layout.plot) }, labels).textContent = mark.label;
   }
 }
+// Shapes and shaded regions, in their printed tint and outline, under the lines.
+function drawShapes(svg, value, layout, labels) {
+  for (const shape of value.shapes ?? []) {
+    const lay = layout.shapes?.[shape.key], at = (lay?.points ?? []).filter(point);
+    if (at.length < 3) continue;
+    const look = [printedWidth(lay.width).style, shape.filled && /^#[0-9a-f]{6}$/i.test(lay.fill ?? "") && `--printed-fill:${lay.fill}`].filter(Boolean);
+    if (!labels) svgElement("polygon", { class: "shape" + (shape.outlined ? " outlined" : ""), points: at.map(p => p.join(",")).join(" "), ...(look.length ? { style: look.join(";") } : {}) }, svg);
+    else if (shape.label && finite(lay.label) && lay.label.length === 4)
+      svgElement("text", { class: "annotation-label", ...nameAt(lay.label, shape.label, layout.plot) }, labels).textContent = shape.label;
+  }
+}
 // Where a name printed in a box is drawn: centred in it, or from its side
 // nearer the plot when it stands beside it.
 function nameAt([bx0, by0, bx1, by1], text, [x0, , x1]) {
@@ -683,6 +694,8 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   const widths = layout.grid?.widths ?? {};
   const xTicks = layout.axes[xAxis.key].ticks ?? [], yTicks = layout.axes[yAxis.key].ticks ?? [];
   const gridded = value.grid?.printed !== false;
+  // Under the gridlines, which show across a tint as printed.
+  drawShapes(svg, value, layout);
   if (gridded) drawGrid(svg, layout, layout.plot, xTicks, yTicks);
   const filled = drawBars(svg, value, layout, xAxis, yAxis);
   // Gridlines painted after the bars show across the filled ones, as printed.
@@ -762,6 +775,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   drawLegend(svg, value, layout, labels);
   for (const { text, x, y, anchor } of names) label(text, { class: "series-label", x, y, "text-anchor": anchor });
   drawMarks(svg, value, layout, px, py, labels);
+  drawShapes(svg, value, layout, labels);
   drawAnnotations(svg, value, layout, labels);
 
   // Titles as printed: "quantity symbol / unit" ("mass m / kg"), "(unit)" or

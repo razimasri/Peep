@@ -448,6 +448,23 @@ mark (`mcq_chart` 21). A unit printed as a word
 is stored as printed (`\text{minutes}`), never converted to a symbol
 (`\pu{min}`): papers for younger children may spell units out on purpose
 (owner decision, 2026-12-20).
+**Shapes and shaded regions** (`chart_series` 21, on charts with scales):
+
+```json
+{"shapes":[{"key":"shape:1","points":[[1,3],[1,1],[4,1]],"filled":true,"outlined":true,"label":"T"}],
+ "layout":{"shapes":{"shape:1":{"points":[[x,y]],"fill":"#cccccc","width":1.25,"label":[x0,y0,x1,y1]}}}}
+```
+
+`points` are the corners in data units, the first not repeated; `layout` has
+them in page points with the printed tint and outline width. A fill with no
+outline is a shaded region; one with a curved side has `"curved": true` and its
+edge sampled. Straight-sided outlines are read only on axes named by letters
+alone (x and y); a tinted bar standing on the x axis is never a shape. A letter
+inside a shape, or the only one beside it, is its `label` (link role
+`shape_label`); letters round one shape are `annotations` at its corners. A
+letter beside a plotted point names the point. Full-width lines bounding a
+region, solid or dashed, are line series.
+
 **Letters and arrows naming lines** (`chart_series` 20). On a chart with scales a
 letter or digit within its own height of one line, and at least twice as far
 from any other, is that line's `label` ("L", "L₁", "2"). The one letter by a
