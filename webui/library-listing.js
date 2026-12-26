@@ -120,8 +120,9 @@ export function readListing(db, report) {
   starting("its list");
   // The base is one long record whose pages lie far apart, a few together:
   // large pieces (Database.scan) would fetch many times what the record holds.
+  // Where they do lie together they are out of order: Database.near.
   const contents = mergeBanks(newestFirst(), () => {
-    const piece = read(base, base !== PLAIN);
+    const piece = db.near(() => read(base, base !== PLAIN));
     starting("later saves", base === PLAIN ? "list read" : "unpacked");
     return piece;
   });

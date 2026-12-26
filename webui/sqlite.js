@@ -6,6 +6,8 @@ import { t as initialize } from "./vendor/sqlite-wasm-3.55.0/sqlite3.mjs";
 const BLOCK = 65536;
 // Sequential reads fetch up to this many blocks at once.
 const AHEAD = 64;
+// A shorter stretch, for reads that land near one another (PagedFile.block).
+const NEAR = 16;
 
 class PagedFile {
   // overlay: the changes() of an earlier database opened on the same source,
@@ -45,9 +47,22 @@ class PagedFile {
     if (this.whole) {
       index -= index % AHEAD;
       this.ahead = AHEAD;
-    } else {
-      this.ahead = index === this.next ? Math.min(this.ahead * 2, AHEAD) : 1;
+    } else if (index === this.next) {
+      this.ahead = Math.min(this.ahead * 2, AHEAD);
       this.next = index + this.ahead;
+    } else {
+      // While one long record is read (Database.near): once a quarter of a
+      // stretch is held, fetch all of it, which reads at most four times what
+      // was wanted there.
+      const held = (from, count) => {
+        let found = 0;
+        for (let i = from; i < from + count; i++) if (this.blocks.has(i)) found++;
+        return found * 4 >= count;
+      };
+      const span = this.near ? [AHEAD, NEAR].find(count => held(index - index % count, count)) : undefined;
+      if (span) index -= index % span;
+      this.ahead = span ?? 1;
+      this.next = span ? -1 : index + 1;
     }
     const start = index * BLOCK;
     const length = Math.min(this.ahead * BLOCK, this.sourceSize - start);
@@ -298,6 +313,16 @@ async function load(wasm) {
         this.file.whole = false;
         this.file.blocks.clear();
       }
+    }
+    // For reading one long record. Its pages are often the free ones of a few
+    // stretches of the file, taken out of order: each read lands near earlier
+    // ones without following any, and would fetch one small piece. Not for
+    // ordinary queries, whose reads it only makes larger.
+    near(operation) {
+      if (!this.file) return operation();
+      this.file.near = true;
+      try { return operation(); }
+      finally { this.file.near = false; }
     }
     getRowsModified() { return this.db.changes(); }
     // The file's change counter (header bytes 24 to 27), which SQLite advances
