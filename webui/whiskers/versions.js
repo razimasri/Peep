@@ -1391,7 +1391,10 @@ export const components = Object.freeze({
   // ib_markscheme_layout 7: a part split by a page break ("continued …") reprints
   // its label; science schemes to 2015 without a table are read as
   // ib_text_markscheme (sections lettered "A1", "B2" included).
-  ib_markscheme_layout: { version: 7, dependencies: ["page_text"] },
+  // ib_markscheme_layout 9: a table not headed "Question" is a new table; it was read with
+  // the page before's columns, which lost its answers. (Revision 8 is on the
+  // unmerged branch night-r11-all.)
+  ib_markscheme_layout: { version: 9, dependencies: ["page_text"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
   // ib_maths_markscheme_layout 7: also Mathematics HL and SL, Mathematical studies and
   // Further mathematics (to 2021); "2. Part A" and "Part B" (to 2013) hold their

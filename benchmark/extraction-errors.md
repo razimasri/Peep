@@ -11193,3 +11193,17 @@ Only explicit human review approves a snapshot.
   to a library corrects the six stored names (records.js repairBarcodeNames).
 - **No revision bump:** only cover lines change. The stored output of three
   papers compared before and after differed in the syllabus name alone.
+
+### IB science markschemes: a table whose first column is not headed "Question" (ib_markscheme_layout 9)
+
+- **Status:** fixed, awaiting review.
+- **Component:** ib_markscheme_layout (boards/ib/markscheme.js headerFrame).
+- **Examples:** Biology P3 HL N20 p8, headed "Q": 7(a) to 9 were lost;
+  Biology P2 HL TZ1 M21 p5, that column without a heading: 1(a)(i) to 1(c) were lost;
+  Physics P1B M25 TZ2 (HL and SL), headed "Q" over three cells (1 | b | i): every answer was lost.
+- **Cause:** the heading row was known by the word "Question", so such a table was
+  read with the columns of the page before, or not at all.
+- **Rule:** a row with "Answers" (or "Question") and "Total" is a heading row; the
+  cells before "Answers" are one label column.
+- **Checked:** 39 markschemes before and after: these four gained their answers, 35 are identical.
+- **Open:** Physics P1B HL TZ1 M25 has the usual heading and still reads no entries (cause not looked for).

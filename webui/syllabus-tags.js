@@ -245,7 +245,7 @@ export function paperNames(db) {
 // agree stays on the link for later analysis.
 // { editions: [[id, board, code, title, first exam year, last]],
 //   points: [[id, edition, parent, kind, printed label, title]],
-//   tags: [[question id, point id, confidence or null]], links: [[from point id, to point id]] }
+//   tags: [[question id, point id, confidence or null, the lowest confidence still proposed or null]], links: [[from point id, to point id]] }
 export function tagTree(db) {
   if (!one(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'")) return { editions: [], points: [], tags: [], links: [] };
   const direct = "SELECT DISTINCT n.edition_id FROM part_syllabus_tag t JOIN syllabus_node n ON n.id=t.node_id";
@@ -264,7 +264,7 @@ export function tagTree(db) {
       JOIN syllabus s ON s.id=e.syllabus_id WHERE e.id IN (${tagged}) ORDER BY 2, 3, 5`),
     points: rows(db, `SELECT id, edition_id, parent_id, kind, printed_label, title FROM syllabus_node
       WHERE edition_id IN (${tagged}) ORDER BY edition_id, position, id`),
-    tags: rows(db, `SELECT question_id, node_id, max(confidence) FROM part_syllabus_tag
+    tags: rows(db, `SELECT question_id, node_id, max(confidence), min(CASE WHEN review_state='proposed' THEN confidence END) FROM part_syllabus_tag
       WHERE review_state IN ('proposed', 'approved') GROUP BY 1, 2`),
   };
 }

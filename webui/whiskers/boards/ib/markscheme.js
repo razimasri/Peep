@@ -21,8 +21,15 @@ const clean = (text) => text.replace(controls, "");
 function headerFrame(table, spans) {
   const row = table.rows[0];
   const cells = row.cells.filter(Boolean).sort((a, b) => a[0] - b[0]);
-  const words = spans.filter((span) => span.y > row.bbox[1] && span.y < row.bbox[3]).map((span) => span.text.trim());
-  if (!words.includes("Question") || !words.includes("Total") || cells.length < 3 || cells.length > 4) return null;
+  const heads = spans.filter((span) => span.y > row.bbox[1] && span.y < row.bbox[3]).map((span) => ({ ...span, text: span.text.trim() }));
+  // The label's heading varies: "Question", "Q" (Biology P3 N20 HL page 8), a "ti" ligature read
+  // as another letter, or none; its number, letter and numeral may each have a cell (Physics P1B
+  // M25 TZ2). So the columns are known from the cell headed "Answers" where there is one.
+  const answers = heads.find((span) => /^Answers?$/.test(span.text));
+  const at = answers ? cells.findIndex((cell) => answers.box[0] >= cell[0] - 1 && answers.box[0] < cell[2]) : -1;
+  if (at > 1) cells.splice(1, at - 1);
+  if (!(at > 0 || heads.some((span) => span.text === "Question")) || !heads.some((span) => span.text === "Total") ||
+    cells.length < 3 || cells.length > 4) return null;
   return {
     answers: cells[1][0],
     notes: cells.length === 4 ? cells[2][0] : cells.at(-1)[0],
