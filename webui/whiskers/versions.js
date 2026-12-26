@@ -1086,7 +1086,8 @@ export const components = Object.freeze({
   // mcq_notation 44: see written_notation 72 (scripts.js), shared.
   // mcq_notation 45: see written_notation 74 (scripts.js, quantities.js), shared.
   // mcq_notation 46: see written_notation 75 (inline-math.js), shared.
-  mcq_notation: { version: 46, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 47: see written_notation 76 (the upright i), shared.
+  mcq_notation: { version: 47, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1395,6 +1396,9 @@ export const components = Object.freeze({
   // opens its row, its numerator alone over the denominator that starts the
   // row's line and no ink left of it, is read on the row (⅓ × area of base ×
   // perpendicular height; ¼π alone beside a graph's line).
+  // written_notation 76 also (inline-math.js italicVariables): an upright i
+  // set tight before an italic letter, after a sign, is the imaginary unit of
+  // that term and joins its formula ("in the form x + iy": x+\mathrm{i}y).
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

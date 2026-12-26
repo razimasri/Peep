@@ -11715,3 +11715,23 @@ then the outlines (`scheme-outline.js`), then the legacy fallback.
   a formula with an upright i (`$x + \pu{i}y$`, the owner's text); it is read
   as plain text. The confirmed line holds the owner's text, so the check reads
   626 of 627 until this is mended.
+
+### "x + iy" left as plain text beside its typeset x and y (written_notation 76, mcq_notation 47)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Found by the
+  owner on the line check page, 2026-12-26.
+- **Component:** written_notation, mcq_notation (inline-math.js
+  italicVariables).
+- **Example:** 9709 s17 Paper 31, p12: "find in the form x + iy, where $x$ and
+  $y$ are real". The i is printed upright, so the expression broke at it and
+  only the lone letters after it were set.
+- **Now:** an upright i, not bold, of the line's size, set tight before a
+  single italic letter and after a sign (= + − or an opening bracket) is the
+  imaginary unit: "in the form $x+\mathrm{i}y$". The 77 papers: four lines
+  changed, all this construct (9709 s17 P31; w11 P32 Q?, p3; w19 P33 p10 and
+  p11 "$a+\mathrm{i}b$"); confirmed lines 627 of 627 after the four were
+  rewritten (three of them not looked at again by the owner).
+- **Open:** an i after its factor stays plain ("1 − (2√6)i", 9709 w11 P32;
+  "3 + 2i"). The four IB papers whose copies lay in the cleared scratch folder
+  were not read in this run; held-out, older and dev sets not run.
+

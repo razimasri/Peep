@@ -563,6 +563,17 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
         decor[at] = "\\mathbf{" + value + "}";
       }
     }
+    // An upright i set tight before an italic letter, after a sign, is the
+    // imaginary unit of that term: the i of "x + iy".
+    if (text.trim() === "i" && !symbol[at] && !bold(span) && !italic(span) && span.size >= main.size * 0.85 && !/\s$/.test(text) &&
+        /[=+(\-–−]\s*$/.test(all.slice(0, at)) && /^[A-Za-z]$/.test((texts[index + 1] ?? "").trim()) && italic(line.spans[index + 1]) &&
+        !/^\s/.test(texts[index + 1])) {
+      const own = glyphs.filter((glyph) => glyph.c === "i" && inside(span)(glyph));
+      if (own.length === 1 && !isItalic(own[0])) {
+        symbol[at] = 1;
+        decor[at] = "\\mathrm{i}";
+      }
+    }
     for (let i = 0; i < text.length; i++)
       if (/[\u0391-\u03a8\u03b1-\u03bb\u03bd-\u03c9]/u.test(text[i])) symbol[offset - text.length + i] = 1;
   });
