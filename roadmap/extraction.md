@@ -25,6 +25,17 @@ Examples to check for continued relevance: EITHER/OR inside a question,
 nested labels, and a total below the usual page boundary. Never force the
 sum to match the cover. For an absent text layer, hand off to E4.
 
+**Papers still failing in Hosted's import folder** (26 December 2026, from a sample of 74
+failing papers from 2021 on, after `written_layout` 95):
+
+- "No multiple-choice questions found.": 0544_s21_qp_11, 0544_s22_qp_13, 0544_s24_qp_11,
+  0531_w25_qp_02, 0548_w25_qp_02. The cause is not known yet.
+- A duplicate question number (UNIQUE constraint on `question`): 0985_w25_qp_12 and
+  0546_s25_qp_12. Trace where the second question with that number comes from.
+- "No written questions found.": 0516_s21_qp_02.
+- 0445 and 0979 Paper 5 hold only their cover; the questions are on separate sheets. Nothing
+  to fix.
+
 ## E2: IB papers
 
 > Read AGENTS.md and E2 in roadmap/extraction.md. Compare the latest IB
@@ -99,6 +110,15 @@ Try an OCR reader on a few Nastaliq pages before choosing one. Separate fault: i
 Literature Paper 2, May 2024, a ligature gives only its last letters; the earlier ones are
 ActualText on a blank glyph mapped to U+FFFD, so that glyph must not be dropped. Word
 spacing and overlapping letters are wrong too, and digits are mapped to tabs.
+
+**Also waiting for text recognition** (26 December 2026):
+
+- **Covers that are a picture.** About 49 question papers of November 2025 (0408, 0475, 0511,
+  0680, 8291, 9093 and others) have no text on the cover, so intake cannot identify them;
+  their other pages do have text. Reading the cover alone would be enough. The read identity
+  must still agree with the file name before the paper is imported.
+- **Papers that are pictures of text.** 19 of 74 sampled failing papers: 8686, 9676 and 9686
+  Papers 2 to 4, and 0518 Paper 2. They now fail with that reason; the rule above applies.
 
 ## E5: Formula fidelity
 

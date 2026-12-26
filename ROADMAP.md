@@ -40,12 +40,13 @@ before the MVP. Most raise an extraction version, which has stored papers
 | Unread symbols drawn as printed ([E5](roadmap/extraction.md#e5-formula-fidelity)) | On main since 25 December, at the owner's request; also reaches exams and their Word files | None |
 | Maths second opinion ([T7](roadmap/teaching.md#t7-ai-second-opinion)) | On main, version 5: a question shows the second reading, marked as unchecked, where Peep left a formula in pieces | Off until its model files (about 120 MB) are beside the app; Hosted has none |
 | Arabic, Urdu and Tamil letter shapes ([E4](roadmap/extraction.md#e4-scans-and-independent-readings)) | `readers-glyphs` (191675f) | Owner confirms the glyph sheets |
-| Literature Either/Or, questions numbered in words, one-task papers ([E1](roadmap/extraction.md#e1-cambridge-papers)) | `attention-written` (b9ffecf) | Take new `written_layout` and `page_text` numbers; main has 90 and 37 |
+| Literature Either/Or, questions numbered in words, one-task papers ([E1](roadmap/extraction.md#e1-cambridge-papers)) | On main and Hosted since 26 December, at the owner's request | Papers that still fail are listed in E1 |
 | Papers stopped by heavy artwork, a digit on the cover or two graphs in one figure ([E1](roadmap/extraction.md#e1-cambridge-papers)) | `attention-mcq` (b3fed2d). Its known papers are IB Biology, PE and Economics. Merge early only if a paper the MVP needs stops this way | Take a new `mcq_layout` number; main has 40 |
 | IB listening and reading as separate papers ([E2](roadmap/extraction.md#e2-ib-papers)) | `attention-dec25` (d8eed7a) | Review and merge |
 | Fraction bars that are not figures ([E5](roadmap/extraction.md#e5-formula-fidelity)) | `whiskers-maths-out-of-figures` (d1bf81a), older than main's radical reader | Do not merge alone; see E5 |
 | English listening, Paper 2 from 2024 ([E1](roadmap/extraction.md#e1-cambridge-papers), [M2](roadmap/materials.md#m2-listening-and-video)) | On main; 36 papers read and match their mark schemes | Look at the pictures of Q1–8 in one paper; read the tick, now "(3)", with the next `glyphs` change; try the PDF.js reader |
 | Arabic writing, 0508 Paper 2 ([E1](roadmap/extraction.md#e1-cambridge-papers)) | On main; 12 papers read | Check their mark schemes; headings printed as pictures; unread letters in w24, s25 and w25 |
+| Covers and papers that are pictures of text ([E4](roadmap/extraction.md#e4-scans-and-independent-readings)) | About 49 papers of November 2025 cannot be identified; others fail with that reason | Text recognition on the cover alone |
 | Schemes on the wrong paper; Urdu pages without readable text | Described in [E3](roadmap/extraction.md#e3-mark-schemes) and [E4](roadmap/extraction.md#e4-scans-and-independent-readings) | As written there |
 
 The [error register](benchmark/extraction-errors.md) on each branch holds its cases and limits.
