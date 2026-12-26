@@ -257,6 +257,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       prepareSyllabusTags: (file, schema, request) => library.ask("importSyllabusTags", { file, schema, ...request }),
       prepareQuestionFlag: (file, schema, flag) => library.ask("flagQuestion", { file, schema, flag }),
       prepareQuestionCheck: (file, schema, check) => library.ask("checkQuestion", { file, schema, check }),
+      prepareTagReview: (file, review) => library.ask("reviewSyllabusTags", { file, review }),
+      questionTags: (question) => view("questionTags", { question }),
       glyphAssignments: () => view("glyphAssignments", {}),
       prepareReadingChoice: (file, choice) => library.ask("chooseReading", { file, choice }),
       questionFlags: (question) => view("questionFlags", { question }),
@@ -275,6 +277,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       contentFacts: (revisions) => view("contentFacts", { revisions }),
       syllabusTagWords: () => view("syllabusTagWords", {}),
       paperNames: () => view("paperNames", {}),
+      syllabusTagTree: () => view("syllabusTagTree", {}),
       humanReadings: (revisions) => view("humanReadings", { revisions }),
       correction: (ids) => view("correction", { ids }),
       // Keep just the current paper's materials. The detail reader is

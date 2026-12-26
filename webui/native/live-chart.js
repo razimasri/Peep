@@ -40,7 +40,9 @@ export function plainUnit(latex) {
     .replace(/\\Omega\b/g, "Ω").replace(/\\[a-zA-Z]+/g, "").replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
 }
 const number = v => (Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(6))));
-const withUnit = (v, unit) => number(v) + (unit ? (unit.startsWith("%") ? "" : " ") + unit : "");
+// A clock axis counts minutes after midnight: "14 30".
+const clockTime = v => `${String(Math.floor(Math.round(v) / 60)).padStart(2, "0")} ${String(Math.round(v) % 60).padStart(2, "0")}`;
+const withUnit = (v, unit) => typeof unit === "function" ? unit(v) : number(v) + (unit ? (unit.startsWith("%") ? "" : " ") + unit : "");
 const axisName = (axis, fallback) => axis.title || axis.quantity
   || axis.symbol?.replace(/\\(?=l(?:n|g|og) )/, "").replace(/\^2$/, "²").replace(/\^3$/, "³") || axis.variable || fallback;
 
@@ -143,7 +145,7 @@ function drawnRows(value, series, xs, ys) {
 function readSeries(value, layout, xAxis, yAxis, xs, ys) {
   const sketch = value.kind === "sketch", flat = ys.categorical && !xs.categorical;
   const numeric = flat ? xs : ys, across = flat ? ys : xs;
-  const names = [axisName(xAxis, "x"), axisName(yAxis, "y")], units = [plainUnit(xAxis.unit), plainUnit(yAxis.unit)];
+  const names = [axisName(xAxis, "x"), axisName(yAxis, "y")], units = [xAxis.clock ? clockTime : plainUnit(xAxis.unit), plainUnit(yAxis.unit)];
   const all = (value.series ?? []).filter(s => !sketch || (s.coordinates === "axis_fraction" && ["line", "curve", "points"].includes(s.kind)))
     .sort((a, b) => (sketch ? (a.kind === "points") - (b.kind === "points") : 0));
   const freeBars = all.filter(s => s.kind === "bars" && !(s.bars ?? []).some(b => b.from != null && !("height" in b)));
@@ -196,7 +198,7 @@ function readSeries(value, layout, xAxis, yAxis, xs, ys) {
       if (Array.isArray(error) && error.some(Number.isFinite))
         parts.push(`error bar: ${error.map(v => (Number.isFinite(v) ? withUnit(v, units[1]) : "—")).join(" to ")}`);
       out.rows.push({ x: p[0], y: p[1], error: Array.isArray(error) ? error : null, text: [name, ...parts].join("\n"),
-        cells: [xs.categorical ? null : number(p[0]), ys.categorical ? null : number(p[1]), errorCell(error)] });
+        cells: [xs.categorical ? null : xAxis.clock ? clockTime(p[0]) : number(p[0]), ys.categorical ? null : number(p[1]), errorCell(error)] });
     });
     return out;
   }).filter(s => s.rows.length);

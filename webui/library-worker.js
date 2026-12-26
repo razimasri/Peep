@@ -13,7 +13,7 @@ import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
 import { isLater } from "./syllabus-identity.js";
-import { paperNames, placeTags, readTagFile, savedTagFiles, saveTags, tagWords } from "./syllabus-tags.js";
+import { paperNames, placeTags, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
 import { HEADINGS, blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -243,6 +243,7 @@ const operations = {
   syllabusTagWords: () => tagWords(current.db),
   // The names saved syllabuses give their papers (question-hierarchy.js).
   paperNames: () => paperNames(current.db),
+  syllabusTagTree: () => tagTree(current.db),
   // The given shown revisions whose question the Peep / LLM / Human switch
   // offers a Human reading: only revisions extracted from a corrected document
   // can, and humanEntry decides each of those exactly as interpretations does.
@@ -298,25 +299,24 @@ const operations = {
       ({ id, board, code, qualification, title, first, last, version, topics: topics.get(id) ?? 0,
         outstanding: (versions.get(id) ?? []).some((other) => isLater(other, version)) })) };
   },
-  // For a scheme of work: which topics the library's questions are tagged with,
-  // in every edition of the given syllabuses, each [board, code]. A tag on a
-  // statement counts for the heading it stands under. Rejected tags are left out.
+  // For a scheme of work: which points the library's questions are tagged with,
+  // in every edition of the given syllabuses, each [board, code]; and the
+  // content of those editions, with whether each point is a heading. Rejected
+  // tags are left out.
   topicTags({ syllabuses }) {
     const db = current.db;
     const editions = rows(db, `SELECT e.id, s.awarding_body, s.code, e.first_exam_year FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id
       WHERE EXISTS (SELECT 1 FROM json_each(?) w WHERE json_extract(w.value, '$[0]')=s.awarding_body AND json_extract(w.value, '$[1]')=s.code)
         AND EXISTS (SELECT 1 FROM syllabus_node n WHERE n.edition_id=e.id)`, [JSON.stringify(syllabuses)]);
     const ids = JSON.stringify(editions.map(([id]) => id));
-    const nodes = rows(db, "SELECT id, edition_id, parent_id, node_key, kind, title FROM syllabus_node WHERE edition_id IN (SELECT value FROM json_each(?))", [ids])
+    const nodes = rows(db, "SELECT id, edition_id, parent_id, node_key, kind, coalesce(title, outcome_text) FROM syllabus_node WHERE edition_id IN (SELECT value FROM json_each(?))", [ids])
       .map(([id, edition, parent, key, kind, title]) => ({ id, edition, parent, key, kind, title }));
-    const byId = new Map(nodes.map((node) => [node.id, node])), facets = facetsOf(nodes);
-    const isHeading = ({ id, kind }) => facets.get(id) === "content" && HEADINGS.includes(kind);
-    const headingOf = (id) => { let node = byId.get(id); while (node && !isHeading(node)) node = byId.get(node.parent); return node?.id; };
+    const facets = facetsOf(nodes), isContent = (id) => facets.get(id) === "content";
     const tagged = rows(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'").length ? rows(db, `SELECT DISTINCT question_id, node_id, relation
       FROM part_syllabus_tag WHERE node_id IN (SELECT id FROM syllabus_node WHERE edition_id IN (SELECT value FROM json_each(?)))
         AND review_state IN ('proposed', 'approved')`, [ids]) : [];
-    return { editions, headings: nodes.filter(isHeading).map(({ id, edition, key, parent, title }) => [id, edition, key, parent, title]),
-      tags: tagged.filter(([, node]) => facets.get(node) === "content").map(([question, node, relation]) => [question, headingOf(node), relation]).filter(([, node]) => node != null) };
+    return { editions, points: nodes.filter(({ id }) => isContent(id)).map(({ id, edition, key, parent, kind, title }) => [id, edition, key, parent, title, HEADINGS.includes(kind)]),
+      tags: tagged.filter(([, node]) => isContent(node)) };
   },
   // The content of one saved edition: its points (syllabus-points.js) in tree
   // order, each with its address, what a tag on it is about and whether the
@@ -852,6 +852,19 @@ const operations = {
         listing.keep();
       });
     } finally { reference.close(); }
+  },
+  // The syllabus tags of one question (syllabus-tags.js questionTags).
+  questionTags: ({ question }) => questionTags(current.db, question),
+  // A person accepts or rejects tags of one question, or takes a verdict back.
+  // The list's own rows are unchanged; its tag words and tree are read again.
+  async reviewSyllabusTags({ file, review: { question, verdicts } }) {
+    if (!Number.isInteger(question) || !Array.isArray(verdicts)) throw new Error("This question is not saved in the library.");
+    return await edit(file, (db, listing) => {
+      db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+      reviewTags(db, question, verdicts);
+      db.run("COMMIT");
+      listing.keep();
+    });
   },
   async create({ schema }) {
     const { Database } = await openSqlite();

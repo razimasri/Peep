@@ -444,6 +444,9 @@ order with topics from any saved syllabuses, class material, revision and exam s
 questions filtered to what has been taught and not yet used, suggestions, and repeats and early
 topics pointed out. Kept in the browser and in files, so no schema change. Tried in a browser on
 4,109 questions of 0654. Topics are known only for tagged questions: so far the 2025 papers of 0654.
+Added the same day: tests on whole units with topics left out or added, and lists and suggestions
+matched to the type of paper; then marks from each type of question, a time for each paper, and tests
+and material on chosen syllabus points.
 Not built: dates and teaching time beyond a free text, a share for new and earlier topics, balance
 across a series, echo exams, marking a repeat as meant, and storing schemes in the library (schema
 change, owner approval needed).
@@ -470,3 +473,21 @@ several exams kept together ([T6](#t6-exam-series)): T6 balances the papers of o
 series, T9 the whole year. Untagged questions count as unknown, never as gaps. Storing
 plans needs a schema change, with owner approval. This plans exams; it is not a learning
 management system: no classes, students, attendance or results. Not to be confused with a mark scheme.
+
+## T10: Questions for thin syllabus points
+
+> Read AGENTS.md and T10 in roadmap/teaching.md. For one current syllabus, list the
+> points with too few questions to set a test from, then design how suitable questions
+> are made for one such point from very few examples. Stop at the design and name the
+> smallest first slice.
+
+Owner idea, 26 December 2026. A question bank is the history of a syllabus: the syllabus
+keeps changing, and tests are made from every past paper, so past papers are tagged with
+the points of the syllabus taught now, whatever edition they were set on. Where the
+current syllabus has a point with few or no past questions, Peep should be able to offer
+suitable ones. Routes the owner named: translating questions from other exam boards,
+adapting questions from other syllabuses, and a model that understands the style of the
+exam. Depends on question tags ([T0](#t0-exam-builder-mvp)), on links between related
+syllabuses ([C4](discovery.md#c4-syllabus-explorer)) and on the remixer
+([T2](#t2-explainer-and-remixer)). A made question is marked as made, with its source,
+and never mixed unmarked with printed exam questions.

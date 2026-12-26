@@ -1554,7 +1554,8 @@ export const components = Object.freeze({
   // v31: chart_series 20.
   // v32: written_chart 19 and chart_series 21.
   // v33: chart_series 22.
-  mcq_chart: { version: 33, dependencies: ["mcq_layout"] },
+  // v34: written_chart 20 and chart_series 23.
+  mcq_chart: { version: 34, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1763,7 +1764,11 @@ export const components = Object.freeze({
   // as an amount of money ("earnings $") or "counts / s" are read whole.
   // v19: an x axis's end label set off its mark by a wide minus is a tick;
   // gridlines may stop at 85% of an axis that runs on to its arrow.
-  written_chart: { version: 19, dependencies: ["written_artwork"] },
+  // v20: axes that print only a few numbers besides their 0 (no `major`), or skip
+  // some; the axes known by the most numbers when nothing else marks them; clock
+  // times (`clock`) and degrees; blank lettered axes to sketch on (`empty`);
+  // sketches with neither arrowheads nor a 0 when their quantities are known.
+  written_chart: { version: 20, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -1825,7 +1830,11 @@ export const components = Object.freeze({
   // v22: a histogram begun with one bar; equal bars centred on ticks stand for
   // single numbers (`at`, a bar chart); a key printed inside a bar chart's plot;
   // brackets for names under the axis; bars on the y axis are not shapes.
-  chart_series: { version: 22, dependencies: ["written_chart"] },
+  // v23: numbers printed beside a figure but outside it are its scale when every
+  // one reads as a tick; short ends of dashed gridlines are no marks; numbers in
+  // a column past the plot are a second scale, not names. A written figure that
+  // nothing else reads is tried as an MCQ graph (leftChart in mcq-chart.js).
+  chart_series: { version: 23, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

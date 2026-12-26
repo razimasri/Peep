@@ -228,8 +228,8 @@ let tagWords = new Map(), tagWordsOf = null, tagWordsSize = -1;
 async function readTagWords() {
   const bank = saved;
   if (!bank?.syllabusTagWords || bank.window || globalThis.PEEP_WORKER) return;
-  let found, names;
-  try { [found, names] = [await bank.syllabusTagWords(), await bank.paperNames?.() ?? []]; } catch { return; }
+  let found, names, tree;
+  try { [found, names, tree] = [await bank.syllabusTagWords(), await bank.paperNames?.() ?? [], await bank.syllabusTagTree?.() ?? null]; } catch { return; }
   if (bank !== saved) return;
   // The names saved syllabuses give their papers, for the Explorer's branches.
   const renamed = setPaperNames(names);
@@ -237,6 +237,8 @@ async function readTagWords() {
   const same = tagWordsOf === bank && (size === tagWordsSize || (!found.length && !tagWords.size));
   if (!same) [tagWords, tagWordsOf, tagWordsSize] = [new Map(found.map(([id, words]) => [`saved:${id}`, words])), bank, size];
   if (renamed || !same) rebuildBank(true);
+  // The Explorer's By syllabus tree.
+  explorer.setTags(tree);
 }
 
 function rebuildBank(tagged = false) {
@@ -1822,6 +1824,20 @@ function showChecks(checks, revision) {
   mark.title = `Looks right in Native: checked ${current.created}`;
   meta.append(mark);
 }
+// The question's syllabus tags under it, with a person's Accept and Reject
+// (question-tag-review.js). A verdict changes search and the By syllabus tree.
+async function refreshTags(bank, question, sequence = renderSequence) {
+  const id = savedQuestionId(question);
+  const tags = await bank.questionTags(id).catch(() => []);
+  if (sequence !== renderSequence || bank !== saved || selected !== question.key) return;
+  const { showQuestionTags } = await import("./question-tag-review.js");
+  showQuestionTags($("question-tags"), tags, { partName: partPathName, review: !bank.dbHandle ? null : async (verdicts) => {
+    const { publishTagReview } = await import("./library-storage.js");
+    await publishTagReview(bank, { question: id, verdicts });
+    await refreshTags(bank, question);
+    void readTagWords();
+  } });
+}
 async function refreshChecks(bank, question, revision, sequence = renderSequence) {
   const checks = await bank.questionChecks(savedQuestionId(question)).catch(() => []);
   if (sequence === renderSequence && bank === saved && selected === question.key) showChecks(checks, revision);
@@ -2130,6 +2146,8 @@ async function renderPreview(question) {
   if (flaggable) void refreshFlags(saved, question, sequence);
   $("question-check").hidden = true;
   showChecks([], null);
+  $("question-tags").hidden = true;
+  if (saved?.questionTags && Number.isInteger(savedQuestionId(question))) void refreshTags(saved, question, sequence);
   try {
     const bank = saved;
     if (bank.window) {

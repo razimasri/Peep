@@ -73,20 +73,32 @@ selected parts are kept only while the same revision is shown.
 ## Scheme of work
 
 **Scheme of work** (`plan-view.js`, with its rules in `teaching-plan.js`) lists units in teaching
-order. A unit holds topics from any saved syllabuses, and a topic can return in a later unit. After
-a unit come class material, revision and exam series; a series can start with the papers of a
-syllabus route. Each covers its unit, or everything taught up to there.
+order. A unit holds topics, or single points of them, from any saved syllabuses, and a topic can
+return in a later unit. A unit has class material, revision, and tests or exam series; a series can
+start with the papers of a syllabus route. Each covers its unit, everything taught up to there, or
+chosen points, as for a test in the middle of a unit.
+
+A **test on several units**, such as an end-of-year test, sits between units and holds papers and
+revision of its own. It covers whole units, all those before it at first. Topics can be left out or
+added; only these differences are kept, so a later change to a unit reaches the test. Its questions
+must be wholly on its topics.
+
+Each paper has a time, which starts its **Time allowed**, and is made of so many marks from each type
+of question: any, multiple choice, written, or that of a paper of the syllabus, such as 20 marks from
+Paper 4 and 20 from Paper 6. "From Paper 2" means the same component, with the format
+and tier that component has in its newest year, as papers are renumbered (`likeness`).
 
 Opening one of its papers shows it in Assessments in place of the browser's exam draft, which
 returns with **Leave this paper**. The list is then filtered to questions on the topics taught by
-then and not used elsewhere in the scheme; both are ordinary filters, set aside outside
-Assessments. **Suggest from the list** adds unused questions spread over the topics, from the
+then, not used elsewhere in the scheme and of the paper's type; these are ordinary filters, set
+aside outside Assessments. **Suggest questions** adds unused whole questions from the list,
+as near the marks set as they can come, spread over the topics, from the
 newest papers for exams and the oldest for other material. A question counts as used if another
 paper of the scheme has it or the same wording. Repeats and topics not taught yet are pointed out,
 never refused.
 
 Topics come from syllabus tags, proposals included, read by the worker's `topicTags`. A tag on
-another edition counts where the topic has the same address and title. Untagged questions are
+another edition counts where the topic or point has the same address and title. Untagged questions are
 "not known". Schemes are kept in this browser for each library (`peep:schemes:<library>`), not in
 the library, and can be saved to a file. They change neither the syllabus nor the questions.
 
@@ -187,6 +199,18 @@ general document editing is provided.
   name: "Paper 2 · Multiple Choice (Extended)" (`question-hierarchy.js` `paperTitle`; the names
   are read after the list, `syllabus-tags.js` `paperNames`). An IB paper code gives its level:
   "Paper 1 (HL)". The Paper filter lists papers by number.
+- **By syllabus** lists each syllabus with tagged questions, then what its points are about
+  (Content, Assessment objectives, Command words, Skills…), then the points as the syllabus nests
+  them (`question-points.js`, from `syllabus-tags.js` `tagTree`, read after the list). A branch
+  counts the questions tagged with it or anything below it; proposed and approved tags both
+  count. Each point has a tick box: the list holds the questions of any ticked point of one
+  group and of every group ticked (B1 or B4, and AO2). The ticks are the scope, so they are kept
+  with it and cleared from "All questions". "Confident tags only" leaves out proposals below 0.6.
+- Under the question in the Preview, **Syllabus** lists the question's tags by part: the point,
+  what it sits under, its relation, who proposed it and why (`question-tag-review.js`, from
+  `syllabus-tags.js` `questionTags`). **Accept**, **Reject** and **Undo** save a person's verdict
+  (`review_state`, `reviewed_by`) through the personal save; "Accept all" takes every proposal of
+  the question at once. A rejected tag leaves search and By syllabus; a proposal counts until then.
 
 Versions of one paper (`paper-versions.js`, projected from stored identities with the index):
 

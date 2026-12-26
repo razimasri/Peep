@@ -413,6 +413,10 @@ export const publishQuestionFlag = (bank, flag) =>
 export const publishQuestionCheck = (bank, check) =>
   personalSave(bank, (baseline, schema) => bank.prepareQuestionCheck(baseline, schema, check));
 
+// A person's verdicts on the syllabus tags of one question.
+export const publishTagReview = (bank, review) =>
+  personalSave(bank, (baseline) => bank.prepareTagReview(baseline, review));
+
 // A person's choice between Peep's pieces and the second reading of a formula.
 export const publishReadingChoice = (bank, choice) =>
   personalSave(bank, (baseline) => bank.prepareReadingChoice(baseline, choice));
