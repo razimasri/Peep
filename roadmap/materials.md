@@ -78,6 +78,10 @@ Plan bounded reads and authenticated seeking on Hosted; the database range
 reader does not by itself provide media playback. Offer the original file
 when a codec is unavailable. A mismatched recording must not silently attach.
 
+**Built since (P2):** recordings are matched, confirmed by a person, kept and played
+beside their paper's questions; see [P2 audio](../schema/materials.md#p2-audio-first-listening-set-0510-march-2024-paper-22).
+Transcripts with times and clips for exams are [M7](#m7-listening-exams).
+
 ## M3: Data files and archives
 
 > Read AGENTS.md and M3 in roadmap/materials.md. Trace current file discovery
@@ -130,3 +134,48 @@ Separate raw component marks from weighted qualification totals, tiers and
 options. Preserve printed blanks, scales and amendments. Thresholds describe
 a specific examination series, not a predicted grade for an assembled exam.
 Start with [paper entries and series links](../schema/question_bank.sql).
+
+## M7: Listening exams
+
+> Read AGENTS.md, M2 and M7 in roadmap/materials.md and the P2 audio section of
+> schema/materials.md. Take one confirmed recording with its printed transcript,
+> such as 0510 March 2024 Paper 22. Design how each question gets the span of the
+> recording it needs, how a teacher checks and corrects that span, and how the
+> spans chosen for an exam become one recording. List the storage it needs for
+> approval. Stop at the design; no transcription service, bulk run or schema change.
+
+Owner request, 26 December 2026: transcribe the audio of listening papers and clip it, so
+that a teacher can build a listening exam from separate questions. Waits for the
+[exam builder MVP](teaching.md#t0-exam-builder-mvp).
+
+1. **Transcript with times.** Where a printed transcript exists, keep its wording and
+   find when each line is spoken. Otherwise make a machine draft, marked as
+   unchecked. Keep the printed script, machine draft and reviewed text distinct (M2).
+   Prefer a speech model that runs on the owner's machine: recordings are private
+   and are not sent out without approval. Check its licence, size, speed and
+   accuracy in each language first. Name uncertain words and speakers.
+2. **Spans.** Suggest the start and end of each question's extract from the transcript,
+   the spoken "Question 3" and the pauses. A question often shares its extract with
+   others, and the instructions, reading pause and repeat are separate spans. The
+   teacher listens and adjusts the ends. Never invent a time: a question
+   without a confirmed span says so.
+3. **Clips.** A clip is a start and end in the original, identified by its hash; the
+   original is never cut or changed. Questions play their own clip in the preview.
+4. **Exam recording.** Choosing a question in the exam maker brings its extract, and Peep offers the
+   other questions on that extract. Peep then joins the clips in exam order with
+   the teacher's choice of reading pause, repeats and gap for checking, evens out the
+   loudness and exports one file. Spoken numbers that no longer match the paper
+   ("Question 7" now printed as 3) are left out or flagged; a synthetic voice for new
+   announcements is a later choice and must be labelled as such.
+5. **With the paper.** Print the running order with times for the teacher, and the
+   transcript with the mark scheme only, never in the student paper. Time allowed
+   follows the finished recording. Allow longer pauses for access arrangements.
+
+**First step:** one paper by hand, with times typed in and no speech model, to prove
+spans, playback and the joined file. Then compare speech models on that paper.
+
+**Done when** a teacher picks questions from two listening papers and gets a printed
+paper, one recording that matches its numbering, and a transcript for marking.
+
+Depends on complete listening questions ([E1](extraction.md#e1-cambridge-papers),
+[E2](extraction.md#e2-ib-papers)) and M2. Video can follow the same design.

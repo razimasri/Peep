@@ -2,7 +2,7 @@
 
 Peep is a recursive acronym: **PEEP** = Pedantic Exam Examining PEEP.
 
-**One roadmap · six areas · 38 independent thread briefs.** Pick a row and
+**One roadmap · six areas · 39 independent thread briefs.** Pick a row and
 paste its quoted prompt into a new Claude or GPT thread in this repository.
 Use the ID as the thread title. The prompts are small assignments, not a request
 to implement an entire area.
@@ -14,7 +14,7 @@ paper with its answer key. **Next step, in its own thread: syllabuses and the ma
 between them** (T0 steps 1 to 3). The first case is IGCSE science multiple choice: 0654,
 with 0625, 0970 and 0971 (for 0610 and 0620) and 0653. Until the MVP works, start other
 work only if it blocks it. Other languages, other syllabuses and the new ideas
-(T6, T7, T8, T9, remixing, L6) wait, whatever their Start column says.
+(T6, T7, T8, T9, M7, remixing, L6) wait, whatever their Start column says.
 
 **Versions (owner, 25 December 2026):** alpha 0.7 begins with the Syllabuses pages. Peep
 becomes 1.0 once the exam builder is complete and tested.
@@ -23,7 +23,7 @@ becomes 1.0 once the exam builder is complete and tested.
 for the large bank, [M1](roadmap/materials.md#m1-supporting-document-identity)
 for supporting materials, and [N1](roadmap/native.md#n1-proof-bank) for
 the owner's proof-bank priority. These first assignments can run independently.
-For the first listening workflow, follow **M1 → M2**. For responsive browsing,
+For the first listening workflow, follow **M1 → M2 → M7**. For responsive browsing,
 follow **L1 → C2**. Prove figures **before** starting export work.
 
 ## Parked until the exam builder MVP
@@ -92,6 +92,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [M4 · Source texts and lines](roadmap/materials.md#m4-source-texts-and-lines) | Next · exact, revision-safe citations | Claude high |
 | [M5 · Examiner reports](roadmap/materials.md#m5-examiner-reports) | Next · comments with verifiable scope | Claude high |
 | [M6 · Grade thresholds](roadmap/materials.md#m6-grade-thresholds) | Next · distinguish components from options | GPT medium |
+| [M7 · Listening exams](roadmap/materials.md#m7-listening-exams) | Later, after the MVP · transcripts with times, clips, one exam recording | Claude high |
 
 ## 3. Whiskers extraction
 
