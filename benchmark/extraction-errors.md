@@ -12296,8 +12296,9 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Runs:** 0606 s10 P22 read: these five lines alone changed. The 73
   readable papers of the 77: no line changed. Confirmed lines 627 of 627.
   Held-out, older and dev sets not run.
-- **Open (0606 s10 P22):** "fg($x$) = g⁻¹ (15)" is right but not one
-  formula; "Find tan θ in the form", "n(P ∪ Q)′ = 2", "A ∪ (B ∩ C′)", "$x$
+- **Fixed since (see "Functions composed" and "A function of one letter"),
+  0606 s10 P22:** "fg($x$) = g⁻¹ (15)" was right but not one
+  formula; "Find tan θ in the form". **Open:** "n(P ∪ Q)′ = 2", "A ∪ (B ∩ C′)", "$x$
   ∈ ℝ" and "Q (x, $y$)" stay plain or partly plain.
 
 ### A letter exponent on a product of two letters lost (written_notation 76)
@@ -12430,3 +12431,51 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Runs:** 0606 s10 P21 read: this sentence alone changed; compared with the
   print by Claude. The 73 readable papers of the 77: no line changed.
   Confirmed lines 627 of 627. Held-out, older and dev sets not run.
+
+### A function of one letter left plain: sec x, tan θ, lg p (written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Asked for by
+  the owner, 2026-12-26.
+- **Component:** written_notation (inline-math.js expressionSpans).
+- **Examples:** 0606 s10 Paper 12: "in terms of sec x.", "the exact value of
+  cos x", "plot lg p against lg v"; P21 "cosec x"; P22 "Find tan θ in the
+  form".
+- **Cause:** a run without a sign or relation was a formula only where it was
+  a function's value, a product, a root or a logarithm with its base.
+- **Now:** so is a function's name before its one argument, a symbol with its
+  coefficient ("$\sec x$", "$\lg p$", "$\cot 7\theta$", "$\cos AOP$"), such
+  functions side by side ("$\sec ^{4}x\tan ^{2}x$") and one before its
+  bracket ("$\cot (\frac{1}{14}k\pi)$"). A built-up fraction may be a
+  function's argument. An upright i after a sign and before a function's name
+  is the imaginary unit: "$\cos \theta+\mathrm{i}\sin \theta$".
+- **Runs:** 0606 s10 P12, P21 and P22 read: the lines above alone changed.
+  The 73 readable papers of the 77: 11 changed, 22 lines, each read, all of
+  these kinds (0606 s25 P12 and w23 P22; 9231 s16 P11, s18 P12, s19 P21, s22
+  P13, s25 P24, w13 P12; 9709 s17 P31, w11 P32, w24 P32). Confirmed lines 627
+  of 627. Held-out, older and dev sets not run.
+- **Open:** a function of a number, "tan 60°" (0580 s25 P22), stays plain: a
+  confirmed line holds it so; asked on the check page. The multiple-choice
+  reader is another one: "against sin $\theta$" and the axis label "sinθ"
+  (9702 s25 P12 p12) and "ln $k$" (IB Chemistry Nov 2024 HL P1) are as before.
+  "x − [cos ⅖π − i sin ⅖π])" (9231 w13 P12 p3) is a formula now, but still in
+  a piece without the bracket that opens it.
+
+### Functions composed, and an inverse a space off its bracket, left in pieces (written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Asked for by
+  the owner, 2026-12-26.
+- **Component:** written_notation (inline-math.js expressionSpans).
+- **Example:** 0606 s10 Paper 22, PDF p6, Q11 OR (iii): "Solve the equation
+  fg($x$) = g⁻¹ (15)."
+- **Cause:** a word before a bracket is not read, "fg" as any other; a single
+  letter was a function's name only with its bracket right after its scripts.
+- **Now:** two or three of the letters f, g, h, upright, right before a
+  bracket are functions composed, and a letter to the power −1 may stand a
+  space off its bracket: "$\mathrm{fg}(x)=\mathrm{g}^{-1}(15)$".
+- **Runs:** 0606 s10 P22 read: this line alone changed. The 73 readable
+  papers of the 77: three changed ("$\mathrm{ff}(x)$",
+  "$\mathrm{hf}(x)+\mathrm{g}(x)$", "$\mathrm{gf}(x)-3\mathrm{g}(x)$",
+  "$\mathrm{gf}(x)$": 0580 s21 P41, w24 P42, 9709 w22 P12). Confirmed lines
+  627 of 627. Held-out, older and dev sets not run.
+- **Open:** a value with no letter, "gf(3)" or "gf(2) = 11", stays plain, as
+  "f(3)" does.

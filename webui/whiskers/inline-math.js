@@ -952,7 +952,7 @@ function carryMarks({ located, places }, value) {
   });
   return { located: carried, places: now };
 }
-const functionStart = new RegExp("^(?:" + functions.source.slice(4, -2).split("|").sort((a, b) => b.length - a.length).join("|") + ")"),
+const composed = /^\\mathrm\{[fgh]{2,3}\}$/, functionStart = new RegExp("^(?:" + functions.source.slice(4, -2).split("|").sort((a, b) => b.length - a.length).join("|") + ")"),
   nameLatex = (name) => (mathFunctions.includes(name) ? functionLatex(name) : "\\operatorname{" + name + "}");
 const expressionOperators = {
   "+": "+", "-": "-", "−": "-", "–": "-", "=": "=", "<": "<", ">": ">", "×": "\\times ", "÷": "\\div ",
@@ -1176,7 +1176,14 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       else if (/^[A-Za-z]$/.test(word) && mapping(j)) token = { kind: "term", latex: symbol[i] ? letters(i, word) : "\\mathrm{" + word + "}", symbol: true };
       else if (symbol.subarray(i, j).every(Boolean)) token = { kind: "term", latex: letters(i, word), symbol: true };
       else if (name === word) token = { kind: "function", latex: nameLatex(word) };
-      else if (word.length === 1 && /^[⁰¹²³⁴-⁹⁺⁻]*\(/u.test(chars.slice(j, j + 4).join(""))) token = { kind: "term", latex: word, head: true };
+      // An upright i after a sign and before a function's name is the
+      // imaginary unit: cos θ + i sin θ.
+      else if (word === "i" && back.at(-1)?.kind === "operator" && !back.at(-1).relation &&
+        functions.test(/^\s*(\p{L}+)/u.exec(chars.slice(j, j + 8).join(""))?.[1] ?? "")) token = { kind: "term", latex: "\\mathrm{i}" };
+      // (An inverse function may stand a space off its bracket: g⁻¹ (15).)
+      else if (word.length === 1 && /^(?:[⁰¹²³⁴-⁹⁺⁻]*|⁻¹ )\(/u.test(chars.slice(j, j + 4).join(""))) token = { kind: "term", latex: word, head: true };
+      // Functions composed, upright before their bracket: fg(x), gff(x).
+      else if (/^[fgh]{2,3}$/.test(word) && chars[j] === "(") token = { kind: "term", latex: "\\mathrm{" + word + "}", head: true };
       // Upright Var set tight before its bracket is the variance: Var(X).
       else if (word === "Var" && chars[j] === "(" && !symbol.subarray(i, j).some(Boolean))
         token = { kind: "function", latex: "\\operatorname{Var}", head: true };
@@ -1353,7 +1360,7 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     if (ink.some((token, k) => token.kind === "script" && !["term", "close", "function", "script"].includes(ink[k - 1]?.kind))) continue;
     // A symbol, or a letter set before its bracket, applied to a bracket set
     // tight after it (and its scripts) is a function's value and needs no
-    // operator: f⁻¹(x), \mathrm{G}_{X}(t), \operatorname{Var}(X); a symbol
+    // operator: f⁻¹(x), \mathrm{G}_{X}(t), \operatorname{Var}(X), cot(kπ); a symbol
     // must be in it somewhere.
     let open = 1;
     while (ink[open]?.kind === "script") open++;
@@ -1361,8 +1368,8 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     for (let k = open; k < ink.length && shut < 0; k++)
       if (ink[k].kind === "open") depth++;
       else if (ink[k].kind === "close" && !--depth) shut = k;
-    const applied = ((ink[0].kind === "term" && (ink[0].symbol || ink[0].head) && termSpan.test(ink[0].latex) && !/^\d/.test(ink[0].latex)) ||
-        (ink[0].kind === "function" && ink[0].head)) &&
+    const applied = ((ink[0].kind === "term" && (ink[0].symbol || ink[0].head) && (termSpan.test(ink[0].latex) || composed.test(ink[0].latex)) && !/^\d/.test(ink[0].latex)) ||
+        ink[0].kind === "function") &&
       ink[open]?.kind === "open" && ink[open].start === ink[open - 1].end && shut === ink.length - 1 &&
       ink.slice(open + 1, shut).some((token) => token.kind === "term");
     // A root alone is maths by itself: a drawn one over an expression
@@ -1385,7 +1392,13 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     // (Or before its bracket: \log _{p}(XY).)
     const logged = ink[0].kind === "function" && Boolean(ink[0].span) && ((ink.length === 2 && ink[1].kind === "term") ||
       (ink[1]?.kind === "open" && shut === ink.length - 1 && ink.slice(2, -1).some((token) => token.kind === "term")));
-    const whole = applied || product || coefficient || logged || (ink.length === 1 && ink[0].root);
+    // So is a function's name before its one argument, a symbol with its
+    // coefficient (sec x, lg p, 2 cos 3θ, ln tan ½x), or such functions side
+    // by side (sec⁴x tan²x).
+    const kinds = ink.map((token) => token.kind === "function" && !token.head ? "f" : token.kind === "script" ? "s"
+      : token.kind !== "term" ? "-" : token.symbol ? "y" : /^[\d.]+$|^\\frac/.test(token.latex) ? "n" : "-").join("");
+    const named = /^n?y?(?:(?:fs*)+n?ys*)+$/.test(kinds);
+    const whole = applied || product || coefficient || logged || named || (ink.length === 1 && ink[0].root);
     // (A built span may open with the relation: the "= ½" of tₙ₊₁ = ½e^{½tₙ}.)
     const related = ink.slice(1).some((token) => token.built && /^\s*=/.test(token.latex));
     if ((!ink.some((token) => token.symbol) && !rooted) ||
@@ -1403,8 +1416,14 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     if (left === "unread" || right === "unread") continue;
     // A built-up span is joined to the run by a sign or relation beside it
     // (y = \frac{1}{3}x + 1, 5\frac{dx}{dt} = …) or in it ($y = \frac{9}{4}$x²
-    // − 12x), not only set beside it.
-    if (ink.some((token, k) => token.built && !token.joined && ink[k - 1]?.kind !== "operator" && ink[k + 1]?.kind !== "operator")) continue;
+    // − 12x), not only set beside it. (A function's argument is: tan ½x,
+    // cot(\frac{1}{14}k\pi).)
+    const argued = (k) => {
+      if (ink[--k]?.kind === "open") k--;
+      while (ink[k]?.kind === "script") k--;
+      return ink[k]?.kind === "function";
+    };
+    if (ink.some((token, k) => token.built && !token.joined && ink[k - 1]?.kind !== "operator" && ink[k + 1]?.kind !== "operator" && !argued(k))) continue;
     const start = body[0].start, end = body.at(-1).end,
       // A micro sign among its symbols is the Greek letter (µ(3i + j)).
       latex = ink.map((token) => token.latex).join("").trim().replace(/\u00b5/g, "\u03bc");

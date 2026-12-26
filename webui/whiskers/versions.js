@@ -1516,6 +1516,12 @@ export const components = Object.freeze({
   // them stands against a coefficient, a power or a relation with both its
   // sides ("$3\mathbf{A}-2\mathbf{B}$", "$\mathbf{M}^{-1}$", "the matrix
   // $\mathbf{X}$ such that $\mathbf{X}\mathbf{C}=\mathbf{D}$").
+  // written_notation 76 also (inline-math.js expressionSpans): a function's
+  // name before its one argument needs no sign ("$\sec x$", "$\lg p$",
+  // "$\sec ^{4}x\tan ^{2}x$", "$\cot (\frac{1}{14}k\pi)$"); an upright i after
+  // a sign and before a function is the imaginary unit; functions composed
+  // are one name and an inverse may stand a space off its bracket
+  // ("$\mathrm{fg}(x)=\mathrm{g}^{-1}(15)$").
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
