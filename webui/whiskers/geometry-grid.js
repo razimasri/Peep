@@ -31,7 +31,7 @@ export function squareGrid(paths) {
       if (k === null) { own.length = 0; break; }
       const [lo, hi] = [a[1 - k], b[1 - k]].sort((p, q) => p - q), last = own.find((one) => one.k === k && Math.abs(one.at - a[k]) <= LEVEL);
       if (hi - lo <= 0.05) continue;
-      if (last) { last.gap ??= lo - last.hi; last.lo = Math.min(last.lo, lo); last.hi = Math.max(last.hi, hi); last.n += 1; } else own.push({ k, at: a[k], lo, hi, width, path, on: hi - lo, n: 1 });
+      if (last) { last.gap ??= Math.max(lo - last.hi, last.lo - hi); last.lo = Math.min(last.lo, lo); last.hi = Math.max(last.hi, hi); last.n += 1; } else own.push({ k, at: a[k], lo, hi, width, path, on: hi - lo, n: 1 });
     }
     rulings.push(...own);
   }

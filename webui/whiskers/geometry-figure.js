@@ -177,8 +177,8 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
         if (points.curved && Math.max(w, h) <= 7 && points.own.some(([op]) => op === "L")) heads.push({ points: shape, box, at: centre(box) });
         else if (points.curved && Math.max(w, h) <= 7) dots.push(centre(box));
         else if (Math.max(w, h) <= 14) heads.push({ points: shape, box, at: centre(box), curved: points.curved });
-        else if (closed && !points.curved) shaded.push(shape.slice(0, -1));
-        else if (points.curved) { shaded.push(points.slice(0, closed ? -1 : undefined)); if (pieces.length > 1) reasons.add("unread_shape"); }
+        else if (closed && !points.curved) shaded.push(Object.assign(shape.slice(0, -1), { tint: paintColour(path) }));
+        else if (points.curved) { shaded.push(Object.assign(points.slice(0, closed ? -1 : undefined), { tint: paintColour(path) })); if (pieces.length > 1) reasons.add("unread_shape"); }
         else return null;
         continue;
       }
@@ -575,6 +575,8 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
     return { ...(mid ? { centre: mid.key } : {}), ...(one.points ? { between: [from, one.points.at(-1)].map((p) => placed(p).key) } : {}), ...(own.length ? { through: own.map((p) => p.key) } : {}),
       ...(touching.length ? { touching: touching.map((l) => l.key) } : {}), ...(one.dashed ? { dashed: true } : {}) };
   };
+  // Painted black, as a question may say, rather than shaded grey.
+  const black = ({ tint }) => tint && [1, 3, 5].every((i) => parseInt(tint.slice(i, i + 2), 16) < 64);
   const l2 = (l) => [point(l.a), point(l.b)], corners = (shape) => shape.map((at) => pointAt(at, 2)?.key);
   const value = {
     ...(scaled ? {} : { not_to_scale: true }),
@@ -590,7 +592,7 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
     ...(sizes.length ? { lengths: sizes.map((s) => ({ key: s.key, between: [s.p.key, s.q.key] })) } : {}),
     ...(distances.length ? { distances: distances.map((d) => ({ key: d.key })) } : {}),
     ...(counted.length ? { marks: counted.map((c, i) => ({ key: "mark:" + (i + 1), kind: c.kind, between: c.piece.map((p) => p.key), count: c.count })) } : {}),
-    ...(shaded.length ? { shaded: shaded.map((shape, i) => ({ key: "shaded:" + (i + 1), corners: corners(shape).filter((key, i, all) => key && all.indexOf(key) === i), ...(grid && shape.length <= 12 ? { on_grid: shape.map(grid.at) } : {}) })) } : {}),
+    ...(shaded.length ? { shaded: shaded.map((shape, i) => ({ key: "shaded:" + (i + 1), corners: corners(shape).filter((key, i, all) => key && all.indexOf(key) === i), ...(grid && shape.length <= 12 ? { on_grid: shape.map(grid.at) } : {}), ...(black(shape) ? { black: true } : {}) })) } : {}),
     ...(reasons.size ? { unrepresented: [{ key: "geometry", reasons: [...reasons] }] } : {}),
     layout: {
       page,
@@ -605,6 +607,7 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
       ...(distances.length ? { distances: Object.fromEntries(distances.map((d) => [d.key, { lines: [...(d.gap ? [[point(d.a), point(d.gap[0])], [point(d.gap[1]), point(d.b)]] : [l2(d)]), ...(d.corners ?? []).map((c) => c.map(point))], ...(d.gap ? {} : broken(d)), heads: d.heads.map((h) => h.map(point)) }])) } : {}),
       ...(counted.length ? { marks: Object.fromEntries(counted.map((c, i) => ["mark:" + (i + 1), c.drawn.map((m) => ({ line: m.drawn.map(point), ...(m.filled ? { filled: true } : {}) }))])) } : {}),
       ...(shaded.length ? { shaded: Object.fromEntries(shaded.map((shape, i) => ["shaded:" + (i + 1), shape.map(point)])) } : {}),
+      ...(shaded.some((shape) => shape.tint) ? { fills: Object.fromEntries(shaded.flatMap((shape, i) => (shape.tint ? [["shaded:" + (i + 1), shape.tint]] : []))) } : {}),
     },
   };
   return { value, links, claims: near.filter((b) => !open.has(b)), completeness: reasons.size ? "partial" : "complete" };

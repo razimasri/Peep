@@ -76,7 +76,7 @@ export function geometrySvg(object, box) {
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-geometry" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-geometry")}${[
       ...(object.value.grid ? [squares(object.value.grid, layout.grid)] : []),
-      ...all("shaded").filter(line).map(l => `<polygon class="shade" points="${points(l)}"/>`),
+      ...Object.entries(layout.shaded ?? {}).filter(([, l]) => line(l)).map(([key, l]) => `<polygon class="shade" points="${points(l)}"${layout.fills?.[key] ? ` style="fill:${tint(layout.fills[key])};fill-opacity:1"` : ""}/>`),
       ...all("circles").map(one => `<ellipse class="${look(one)}" cx="${one.centre[0]}" cy="${one.centre[1]}" rx="${one.radii?.[0] ?? one.radius}" ry="${one.radii?.[1] ?? one.radius}"/>`),
       ...all("rims").map(one => rim(one, look)),
       ...all("arcs").map(one => `<path class="${look(one)}" d="M${one.from} A${one.radius},${one.radius} 0 ${one.large ? 1 : 0} ${one.clockwise ? 1 : 0} ${one.to}"/>`),
