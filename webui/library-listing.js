@@ -97,6 +97,15 @@ function stamp(db) {
     [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter() })]);
 }
 
+// A save that renames a syllabus records only its own paper; the questions of
+// the syllabus's other papers take the present name from the library.
+function currentNames(db, { questions }) {
+  const names = new Map(rows(db, "SELECT awarding_body, code, title FROM syllabus")
+    .map(([board, code, title]) => [`${board}\n${code}`, title]));
+  for (const { entries } of questions)
+    for (const entry of entries) entry.title = names.get(`${entry.paper[0]}\n${entry.paper[1]}`) ?? entry.title;
+}
+
 // { contents, deltas, packed } when the library holds a current list, otherwise
 // null. packed: false for a base stored as plain JSON, which saveListing packs.
 // report: told { label, value, max } as each step starts.
@@ -140,6 +149,7 @@ export function readListing(db, report) {
     starting("later saves", base === PLAIN ? "list read" : "unpacked");
     return piece;
   });
+  currentNames(db, contents);
   starting("showing the questions", "later saves merged");
   console.log(`Peep library list read: ${timings.join(", ")}`);
   return { contents, deltas: deltas.length, packed: base !== PLAIN };
