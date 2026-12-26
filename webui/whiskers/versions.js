@@ -21,7 +21,9 @@ export const components = Object.freeze({
   // IB covers per ib-identification.js revision 18.
   // metadata 11: pdf.js joins the duration before an insert's heading ("2 hours
   // INSERT"), so browsers and the importer identify it too.
-  metadata: { version: 11, dependencies: [] },
+  // metadata 12: a mark scheme printed with a placeholder in its code
+  // ("0530/COMP", "CODE/21") takes the missing half from its filename.
+  metadata: { version: 12, dependencies: [] },
   // Facts read from an audio file's head (whiskers/media.js); not in a pipeline.
   media_probe: { version: 1, dependencies: [] },
   // Grade threshold tables (whiskers/threshold-layout.js); not in a pipeline.
