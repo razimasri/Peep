@@ -52,6 +52,12 @@ function alreadyHasSource(item, bank) {
 
 // readingSaved: called when syllabus readings of the import folder were saved;
 // resolves once a page that shows them has read them.
+// The Hosted importer's failed files, kept by the server (tools/hosted/server.mjs).
+const keptFailures = {
+  read: async () => (await request("failures")).json(),
+  write: rows => request("failures", "", { method: "PUT", body: JSON.stringify(rows) }),
+};
+
 export function installImport({ bank: getBank, existing, refresh, reload, openActivity, showPaper, showSources, blocked, maintenanceActive = () => false, readingSaved = () => {} }) {
   // reopenReason: the document and message that stopped the import, reported
   // by Hosted's importer so its server can log why it needed a reopen.
@@ -1737,7 +1743,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         databaseStamp = nextStamp;
       }
       if (!inventory) {
-        try { inventory = await openIntake({ id: "dev-js:" + bank.id }); }
+        // Hosted's importer keeps its failures with the server: its own browser is new at every start.
+        try { inventory = await openIntake({ id: "dev-js:" + bank.id }, globalThis.PEEP_WORKER ? keptFailures : undefined); }
         catch { cacheWarning(); }
       }
       if (interrupted) { setWorking(undefined); return; }
