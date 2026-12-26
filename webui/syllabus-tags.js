@@ -144,3 +144,28 @@ export function savedTagFiles(db, digests) {
     AND json_extract(configuration_json, '$.unplaced')=0 AND json_extract(configuration_json, '$.file_sha256') IN (SELECT value FROM json_each(?))`,
   [PURPOSE, JSON.stringify(digests)]).map(([sha256]) => sha256);
 }
+
+// What each tagged question is tagged with, in words, for the list's search:
+// [[question id, words]], lower case. A point gives its address and words and
+// the address and title of each point above it, so a question is found by its
+// topic, its statement or its objective though its own text names none of them.
+// Rejected and superseded tags are left out.
+export function tagWords(db) {
+  if (!one(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'")) return [];
+  const points = new Map(rows(db, `SELECT id, parent_id, node_key, coalesce(title, ''), coalesce(outcome_text, '') FROM syllabus_node
+    WHERE edition_id IN (SELECT DISTINCT n.edition_id FROM part_syllabus_tag t JOIN syllabus_node n ON n.id=t.node_id)`)
+    .map(([id, parent, key, title, text]) => [id, { parent, key, title, text }]));
+  const words = new Map(), wordsOf = (id) => {
+    if (words.has(id)) return words.get(id);
+    const { parent, key, title, text } = points.get(id), above = [];
+    for (let up = points.get(parent); up; up = points.get(up.parent)) above.push(`${up.key} ${up.title}`);
+    const own = ` ${key} ${text.startsWith(title) ? text : `${title} ${text}`} ${above.join(" ")}`.replace(/\s+/g, " ").toLocaleLowerCase();
+    words.set(id, own);
+    return own;
+  };
+  const found = new Map();
+  for (const [question, point] of rows(db, `SELECT DISTINCT question_id, node_id FROM part_syllabus_tag
+      WHERE review_state IN ('proposed', 'approved') ORDER BY question_id`))
+    if (points.has(point)) found.set(question, (found.get(question) ?? "") + wordsOf(point));
+  return [...found];
+}

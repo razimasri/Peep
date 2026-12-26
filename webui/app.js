@@ -218,7 +218,24 @@ function notify(message) {
   $("bank-status").hidden = !message;
 }
 
-function rebuildBank() {
+// The words of the syllabus points each question is tagged with (syllabus-tags.js
+// tagWords), by question: search finds a question by them too. Read after each
+// load of the list, which is rebuilt only when they have changed.
+let tagWords = new Map(), tagWordsOf = null, tagWordsSize = -1;
+async function readTagWords() {
+  const bank = saved;
+  if (!bank?.syllabusTagWords || bank.window || globalThis.PEEP_WORKER) return;
+  let found;
+  try { found = await bank.syllabusTagWords(); } catch { return; }
+  if (bank !== saved) return;
+  const size = found.reduce((sum, [, words]) => sum + words.length, found.length);
+  if (tagWordsOf === bank && (size === tagWordsSize || (!found.length && !tagWords.size))) return;
+  [tagWords, tagWordsOf, tagWordsSize] = [new Map(found.map(([id, words]) => [`saved:${id}`, words])), bank, size];
+  rebuildBank(true);
+}
+
+function rebuildBank(tagged = false) {
+  if (tagWordsOf !== saved) [tagWords, tagWordsOf, tagWordsSize] = [new Map(), saved, -1];
   const savedSources = new Map(saved.documents?.map(source => [source.sha256, source]));
   if (!saved.window) documents = [...savedSources.values()].sort((a, b) => a.name.localeCompare(b.name));
   $("source-tools").hidden = !savedSources.size;
@@ -238,7 +255,7 @@ function rebuildBank() {
         ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper, entry.title)].filter(Boolean).join(" "))]
         .join(" ").toLocaleLowerCase();
     }
-    question.search = question.ownSearch;
+    question.search = question.ownSearch + (tagWords.get(question.key) ?? "");
   }
   listed = saved.window ? questions : listVersions(questions);
   if (!saved.window) {
@@ -259,6 +276,7 @@ function rebuildBank() {
   if (!saved.window && !$("sources").hidden) renderSources();
   if (!saved.window && !$("syllabus-view").hidden) syllabusView.questionsChanged();
   if (shownWorkspace === "reports" || shownWorkspace === "thresholds") renderSeriesView(shownWorkspace);
+  if (!tagged) void readTagWords();
 }
 
 async function refreshLibrary(full = false) {

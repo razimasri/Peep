@@ -187,7 +187,10 @@ children independently. In the tree, arrow keys move focus and expand or collaps
 branches. Enter or Space selects the focused scope. Breadcrumbs beside the
 Questions title move up that scope; in a narrow window the crumbs shorten and the row
 scrolls sideways.
-Search uses the current branch unless **Search entire library** is checked. The results
+Search uses the current branch unless **Search entire library** is checked. It also finds a
+question by what it is tagged with (`syllabus-tags.js` `tagWords`): the address and words of each
+syllabus point or objective and of the points above it, proposals included, rejected tags not.
+The results
 show the source, question number, available marks, and an excerpt of stored text.
 The lines button in the Questions header switches to compact one-line rows, where the
 excerpt and then the paper reference shorten to fit. **Sort** orders the matches after
