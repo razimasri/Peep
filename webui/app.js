@@ -1827,16 +1827,24 @@ function showChecks(checks, revision) {
 // The question's syllabus tags under it, with a person's Accept and Reject
 // (question-tag-review.js). A verdict changes search and the By syllabus tree.
 async function refreshTags(bank, question, sequence = renderSequence) {
-  const id = savedQuestionId(question);
-  const tags = await bank.questionTags(id).catch(() => []);
+  const id = savedQuestionId(question), [board, code] = question.entries[0]?.paper ?? [];
+  const { tags, taggable } = await bank.questionTags(id, board, code).catch(() => ({ tags: [], taggable: false }));
   if (sequence !== renderSequence || bank !== saved || selected !== question.key) return;
-  const { showQuestionTags } = await import("./question-tag-review.js");
-  showQuestionTags($("question-tags"), tags, { partName: partPathName, review: !bank.dbHandle ? null : async (verdicts) => {
+  const { showQuestionTags, openTagPicker } = await import("./question-tag-review.js");
+  const save = async (review) => {
     const { publishTagReview } = await import("./library-storage.js");
-    await publishTagReview(bank, { question: id, verdicts });
+    await publishTagReview(bank, { question: id, ...review });
     await refreshTags(bank, question);
     void readTagWords();
-  } });
+  };
+  showQuestionTags($("question-tags"), tags, { partName: partPathName, review: !bank.dbHandle ? null : (verdicts) => save({ verdicts }),
+    add: !taggable ? null : async () => {
+      // The parts as read now, and any a tag already names.
+      const paths = new Set([""]);
+      (function walk(list) { for (const part of list ?? []) { if (part.path) paths.add(part.path); walk(part.parts); } })(questionDetail?.detail?.parts);
+      for (const tag of tags) paths.add(tag.part);
+      openTagPicker({ parts: [...paths], choices: await bank.pointChoices(board, code), partName: partPathName, save: (tag) => save({ add: [tag] }) });
+    } });
 }
 async function refreshChecks(bank, question, revision, sequence = renderSequence) {
   const checks = await bank.questionChecks(savedQuestionId(question)).catch(() => []);

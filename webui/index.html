@@ -569,6 +569,23 @@
       <div class="actions"><button type="submit" class="primary" id="flag-submit">Flag</button></div>
     </form>
   </dialog>
+  <dialog id="tag-dialog" aria-labelledby="tag-title">
+    <header class="panel-header"><h2 id="tag-title">Add a syllabus tag</h2><button type="button" data-close-dialog>Cancel</button></header>
+    <form id="tag-form" class="dialog-body tag-form">
+      <label>Part of the question<select id="tag-part"></select></label>
+      <label>Syllabus for exams in<select id="tag-edition"></select></label>
+      <label>Find a point<input id="tag-search" type="search" placeholder="Topic, statement, objective or command word" autocomplete="off"></label>
+      <div id="tag-points" class="tag-points" role="listbox" aria-label="Syllabus points" tabindex="0"></div>
+      <label>How the part relates to it<select id="tag-relation">
+        <option value="primary">Main point: what the part is mainly about</option>
+        <option value="supporting">Also needed</option>
+        <option value="alternative">One of several accepted answers</option>
+        <option value="combination">Needed together with other points</option>
+      </select></label>
+      <p id="tag-status" class="muted" role="status"></p>
+      <div class="actions"><button type="submit" class="primary" id="tag-submit" disabled>Add tag</button></div>
+    </form>
+  </dialog>
   <dialog id="maths-dialog" aria-labelledby="maths-title">
     <header class="panel-header"><h2 id="maths-title">Maths to check</h2><button type="button" data-close-dialog>Close</button></header>
     <div class="dialog-body">

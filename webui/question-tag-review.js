@@ -9,9 +9,11 @@ const STATES = { approved: "Accepted", rejected: "Rejected" };
 
 // target: the <details> for it. tags: syllabus-tags.js questionTags. review:
 // async ([{ id, state }]) saves verdicts, or null where the library is read only.
-export function showQuestionTags(target, tags, { review, partName }) {
-  target.hidden = !tags.length;
-  if (!tags.length) return target.replaceChildren();
+// add: opens the point picker for a tag of the person's own, or null where
+// the library holds no points of the question's syllabus.
+export function showQuestionTags(target, tags, { review, add, partName }) {
+  target.hidden = !tags.length && !(review && add);
+  if (target.hidden) return target.replaceChildren();
   const count = (state) => tags.filter((tag) => tag.state === state).length;
   const parts = [count("approved") && `${count("approved")} accepted`, count("rejected") && `${count("rejected")} rejected`,
     count("proposed") && `${count("proposed")} to review`].filter(Boolean);
@@ -31,6 +33,11 @@ export function showQuestionTags(target, tags, { review, partName }) {
     const all = button(`Accept all ${proposed.length} to review`, null);
     all.onclick = act(all, proposed.map(({ id }) => ({ id, state: "approved" })));
     body.push(all);
+  }
+  if (review && add) {
+    const own = button("Add a tag…", add);
+    own.title = "Tag a part of this question with a syllabus point yourself";
+    body.push(own);
   }
   let part;
   for (const tag of tags) {
@@ -65,6 +72,64 @@ export function showQuestionTags(target, tags, { review, partName }) {
     row.append(tools);
     body.push(row);
   }
-  const summary = element("summary", `Syllabus · ${parts.join(", ")}`);
+  const summary = element("summary", `Syllabus · ${parts.join(", ") || "no tags"}`);
   target.replaceChildren(summary, ...body, status);
+}
+
+const $ = (id) => document.getElementById(id);
+const named = (printed, title) => !printed || title.startsWith(printed) ? title : `${printed} ${title}`;
+
+// The dialog for a tag of the person's own: the part, the syllabus edition, a
+// point found by its words or by what it sits under, and the relation.
+// parts: the question's part paths ("" is the whole question). choices:
+// syllabus-tags.js pointChoices. save: async ({ part, node, relation }).
+export function openTagPicker({ parts, choices, partName, save }) {
+  const dialog = $("tag-dialog"), list = $("tag-points"), search = $("tag-search"), submit = $("tag-submit"), status = $("tag-status");
+  const points = new Map(choices.points.map(([id, edition, parent, kind, printed, title]) => [id, { id, edition, parent, label: named(printed, title) }]));
+  for (const point of points.values()) {
+    const above = points.get(point.parent);
+    point.depth = above ? above.depth + 1 : 0;
+    point.path = above ? [...above.path, above.label] : [];
+    point.words = [...point.path, point.label].join(" ").toLocaleLowerCase();
+  }
+  $("tag-part").replaceChildren(...parts.map((path) => new Option(path ? partName(path) : "Whole question", path)));
+  $("tag-edition").replaceChildren(...choices.editions.map(([id, first, last]) => new Option(last && last !== first ? `${first}–${last}` : String(first), id)));
+  $("tag-edition").closest("label").hidden = choices.editions.length < 2;
+  search.value = status.textContent = "";
+  let chosen = null;
+  function draw() {
+    const edition = Number($("tag-edition").value), terms = search.value.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const found = [...points.values()].filter((point) => point.edition === edition && terms.every((term) => point.words.includes(term)));
+    list.replaceChildren(...found.slice(0, 400).map((point) => {
+      const row = element("div", "", "tag-point");
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", String(point.id === chosen));
+      // In full the points are nested as printed; found ones say where they sit.
+      if (terms.length) row.append(element("span", point.label), element("span", point.path.join(" › "), "muted"));
+      else { row.style.setProperty("--depth", point.depth); row.append(element("span", point.label)); }
+      row.title = [...point.path, point.label].join(" › ");
+      row.onclick = () => { chosen = point.id; submit.disabled = false; draw(); };
+      return row;
+    }));
+    if (found.length > 400) list.append(element("p", `${(found.length - 400).toLocaleString()} more: type to narrow the list.`, "muted"));
+    if (!found.length) list.append(element("p", "No point of this syllabus has these words.", "muted"));
+    if (!found.some((point) => point.id === chosen)) { chosen = null; submit.disabled = true; }
+  }
+  search.oninput = $("tag-edition").onchange = draw;
+  $("tag-form").onsubmit = async (event) => {
+    event.preventDefault();
+    if (chosen == null) return;
+    submit.disabled = true;
+    status.textContent = "Saving…";
+    try {
+      await save({ part: $("tag-part").value, node: chosen, relation: $("tag-relation").value });
+      dialog.close();
+    } catch (error) {
+      status.textContent = "Could not save the tag. " + error.message;
+      submit.disabled = false;
+    }
+  };
+  draw();
+  dialog.showModal();
+  search.focus();
 }

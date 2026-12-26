@@ -211,6 +211,10 @@ general document editing is provided.
   `syllabus-tags.js` `questionTags`). **Accept**, **Reject** and **Undo** save a person's verdict
   (`review_state`, `reviewed_by`) through the personal save; "Accept all" takes every proposal of
   the question at once. A rejected tag leaves search and By syllabus; a proposal counts until then.
+  **Add a tag…** opens a dialog for a tag of the person's own: the part, the edition where several
+  are saved (newest first), a point found by its words or by what it sits under, and the relation.
+  It is saved accepted, with origin `manual`; a tag already there for that part and point is
+  accepted instead. It is offered where the library holds points of the question's own syllabus.
 
 Versions of one paper (`paper-versions.js`, projected from stored identities with the index):
 

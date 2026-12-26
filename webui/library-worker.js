@@ -13,7 +13,7 @@ import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
 import { isLater } from "./syllabus-identity.js";
-import { paperNames, placeTags, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
+import { addTags, paperNames, placeTags, pointChoices, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
 import { HEADINGS, blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -854,14 +854,19 @@ const operations = {
     } finally { reference.close(); }
   },
   // The syllabus tags of one question (syllabus-tags.js questionTags).
-  questionTags: ({ question }) => questionTags(current.db, question),
-  // A person accepts or rejects tags of one question, or takes a verdict back.
+  // taggable: the library holds points of the question's syllabus to tag it with.
+  questionTags: ({ question, board, code }) => ({ tags: questionTags(current.db, question),
+    taggable: board != null && pointChoices(current.db, board, code).editions.length > 0 }),
+  pointChoices: ({ board, code }) => pointChoices(current.db, board, code),
+  // A person accepts or rejects tags of one question, takes a verdict back, or
+  // adds tags of their own (add).
   // The list's own rows are unchanged; its tag words and tree are read again.
-  async reviewSyllabusTags({ file, review: { question, verdicts } }) {
-    if (!Number.isInteger(question) || !Array.isArray(verdicts)) throw new Error("This question is not saved in the library.");
+  async reviewSyllabusTags({ file, review: { question, verdicts = [], add = [] } }) {
+    if (!Number.isInteger(question) || !Array.isArray(verdicts) || !Array.isArray(add)) throw new Error("This question is not saved in the library.");
     return await edit(file, (db, listing) => {
       db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
       reviewTags(db, question, verdicts);
+      addTags(db, question, add);
       db.run("COMMIT");
       listing.keep();
     });

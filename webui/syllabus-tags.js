@@ -231,3 +231,29 @@ export function reviewTags(db, question, verdicts) {
   }
   return changed;
 }
+
+// The points a person can tag a question of this syllabus with: every saved
+// edition of it, newest first, and its points in printed order.
+// { editions: [[id, first exam year, last]], points: [[id, edition, parent, kind, printed label, title]] }
+export function pointChoices(db, board, code) {
+  if (!one(db, "SELECT 1 FROM sqlite_schema WHERE name='syllabus_node'")) return { editions: [], points: [] };
+  const editions = rows(db, `SELECT e.id, e.first_exam_year, e.last_exam_year FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id
+    WHERE s.awarding_body=? AND s.code=? AND EXISTS (SELECT 1 FROM syllabus_node n WHERE n.edition_id=e.id) ORDER BY 2 DESC`, [board, String(code)]);
+  return { editions, points: editions.flatMap(([id]) => rows(db, `SELECT id, edition_id, parent_id, kind, printed_label, title FROM syllabus_node
+    WHERE edition_id=? ORDER BY position, id`, [id])) };
+}
+
+// A person's own tags on one question: [{ part, node, relation }], saved as
+// accepted. A tag already there for the part and point is accepted instead,
+// with the relation now given.
+export function addTags(db, question, tags) {
+  if (!one(db, "SELECT 1 FROM question WHERE id=?", [question])) throw new Error("This question is not saved in the library.");
+  for (const { part, node, relation } of tags) {
+    if (!["primary", "supporting", "alternative", "combination"].includes(relation) || typeof part !== "string") throw new Error("This tag cannot be saved as given.");
+    if (!one(db, "SELECT 1 FROM syllabus_node WHERE id=?", [node])) throw new Error("This syllabus point is no longer in the library.");
+    const live = one(db, "SELECT id FROM part_syllabus_tag WHERE question_id=? AND part_path=? AND node_id=? AND review_state<>'superseded'", [question, part, node]);
+    if (live) db.run("UPDATE part_syllabus_tag SET review_state='approved', relation=?, reviewed_by='person' WHERE id=?", [relation, live[0]]);
+    else db.run(`INSERT INTO part_syllabus_tag (question_id, part_path, node_id, relation, origin, review_state, reviewed_by)
+      VALUES (?,?,?,?,'manual','approved','person')`, [question, part, node, relation]);
+  }
+}

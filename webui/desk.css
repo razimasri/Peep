@@ -359,6 +359,12 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .tag-reason { font-style: italic; }
 .tag-tools { display: flex; align-items: center; gap: .3rem; flex: none; }
 .tag-state { color: var(--muted); }
+.tag-form label { display: grid; gap: .2rem; }
+.tag-points { height: min(40dvh, 22rem); overflow: auto; border: 1px solid var(--line); font-size: .86rem; }
+.tag-point { display: grid; gap: .05rem; padding: .2rem .5rem .2rem calc(.5rem + var(--depth, 0) * .8rem); cursor: pointer; }
+.tag-point:hover { background: var(--paper); }
+.tag-point[aria-selected="true"] { background: var(--accent-wash); box-shadow: inset .22rem 0 var(--orange); }
+.tag-points > p { margin: .4rem .5rem; }
 .question-section-instruction { margin: .3rem 0 0; color: var(--muted); font-size: .8rem; }
 .question-section-instruction p { margin: 0 0 .25rem; }
 /* A printed response key: letters over their statements, as on the paper. */
