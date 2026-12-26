@@ -12027,6 +12027,6 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   and Q9. 0606 s10 P21 and P12, w10 P21, w09 P2, s13 P13, w04 P1, s12 P21,
   9709 s08 P3 and the 73 readable papers of the 77: no line changed.
 - **Open:** the two powers are written as printed, one as a built fraction
-  and one with a solidus. Q8(b) of the paper is still wrong ("⁹." and
-  "$(x^{2}+-2-x)$" for (x² + 2/x)⁹, not looked into). Held-out, older and
+  and one with a solidus. Q8(b) of the paper still looks wrong ("⁹." and
+  "$(x^{2}+-2-x)$"; the page was not looked at). Held-out, older and
   dev sets not run.
