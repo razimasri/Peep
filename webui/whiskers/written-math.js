@@ -197,7 +197,7 @@ export function vectorArrows(raw = {}, paths = []) {
 // s10 Paper 22) is a rule like a drawn one: a line, or a line's first span,
 // of two or more dashes alone, with ink over it and under it within 1.6 em,
 // is taken out of the page's text and added to its paths as a filled bar at
-// the dashes' level.
+// the dashes' level. (`ink` is read before any line is changed.)
 export function dashRules(data, paths) {
   const raw = data.raw ?? {}, ink = Object.entries(raw).flatMap(([id, glyphs]) => glyphs.filter((g) => g.c.trim()).map((g) => ({ g, id })));
   let next = 1e6 + paths.length;
@@ -229,6 +229,39 @@ export function dashRules(data, paths) {
       line.text = line.text.replace(/^\s*[–—―]+/, "");
       if (line.bbox && kept.length) line.bbox = [kept[0].bbox[0], line.bbox[1], line.bbox[2], line.bbox[3]];
     }
+  }
+  // A bar set inside a line, its dashes among the numerator and denominator
+  // MuPDF read into the same line ("+ –2–x )" for + 2/x): two or more dashes
+  // touching on one baseline, with a baseline no more than 0.6 em over the
+  // bar and one no more than 1.2 em under it (a line of prose above or below
+  // stands further off). The dashes leave the line's glyphs and spans.
+  for (const [id, line] of Object.entries(data.lines)) {
+    const glyphs = raw[id] ?? [], chars = line.spans.flatMap((span, k) => Array.from(span.text, (c, at) => ({ k, at })));
+    if (line.text !== line.spans.map((span) => span.text).join("")) continue;
+    if (chars.length !== glyphs.length || line.spans.some((span) => span.decoded_text != null && Array.from(span.decoded_text).length !== Array.from(span.text).length)) continue;
+    const dashes = glyphs.map((g, index) => ({ g, index })).filter(({ g }) => /^[–—―]$/.test(g.c)).sort((a, b) => a.g.bbox[0] - b.g.bbox[0]), gone = new Set();
+    for (let i = 0, j; i < dashes.length; i = j) {
+      for (j = i + 1; j < dashes.length && Math.abs(dashes[j].g.origin[1] - dashes[i].g.origin[1]) < 0.5 &&
+        dashes[j].g.bbox[0] - dashes[j - 1].g.bbox[2] < 0.15 * dashes[i].g.size; j++);
+      const run = dashes.slice(i, j);
+      if (run.length < 2) continue;
+      const em = run[0].g.size, x0 = run[0].g.bbox[0], x1 = run.at(-1).g.bbox[2], y = run[0].g.origin[1] - 0.27 * em;
+      const inside = ({ g }) => !/^[–—―_.]$/.test(g.c) && (g.bbox[0] + g.bbox[2]) / 2 > x0 && (g.bbox[0] + g.bbox[2]) / 2 < x1;
+      if (x1 - x0 > 80 || !ink.some((item) => inside(item) && item.g.origin[1] < y && item.g.origin[1] > y - 0.6 * em) ||
+          !ink.some((item) => inside(item) && item.g.origin[1] > y + 0.4 * em && item.g.origin[1] < y + 1.2 * em)) continue;
+      paths.push({ seqno: next++, paint: "fill", bbox: [x0, y - 0.25, x1, y + 0.25], matrix: [1, 0, 0, 1, 0, 0], color: [0, 0, 0], printed_dashes: true,
+        segments: [["M", x0, y - 0.25], ["L", x1, y - 0.25], ["L", x1, y + 0.25], ["L", x0, y + 0.25], ["Z"]] });
+      for (const { index } of run) gone.add(index);
+    }
+    if (!gone.size) continue;
+    for (const [k, span] of line.spans.entries()) {
+      const drop = new Set(chars.flatMap((char, index) => (char.k === k && gone.has(index) ? [char.at] : [])));
+      if (!drop.size) continue;
+      span.text = Array.from(span.text).filter((c, at) => !drop.has(at)).join("");
+      if (span.decoded_text != null) span.decoded_text = Array.from(span.decoded_text).filter((c, at) => !drop.has(at)).join("");
+    }
+    raw[id] = glyphs.filter((g, index) => !gone.has(index));
+    line.text = line.spans.map((span) => span.text).join("");
   }
 }
 // A stroke of one straight segment is a rule; so is each piece of a stroke

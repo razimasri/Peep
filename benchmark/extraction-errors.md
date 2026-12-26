@@ -12030,3 +12030,30 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   and one with a solidus. Q8(b) of the paper still looks wrong ("⁹." and
   "$(x^{2}+-2-x)$"; the page was not looked at). Held-out, older and
   dev sets not run.
+
+### A dash bar read into one line with its fraction (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Asked by the
+  owner, 2026-12-26.
+- **Component:** written_layout (written-math.js dashRules).
+- **Examples:** 0606 s10 Paper 22, Q8(b) (p5): "⁹." and "in the expansion
+  of $(x^{2}+-2-x)$" for (x² + 2/x)⁹; 0606 s10 Paper 21, p3: "when $y$––"
+  / "$x^{2}$" for y/x².
+- **Cause:** MuPDF put the bar's two dashes, the numerator over them and the
+  denominator under them into one line ("–2–x"), so the dashes were no line
+  or span of their own and the first dash rule passed them by.
+- **Now:** inside any line, two or more dashes touching on one baseline,
+  with a baseline no more than 0.6 em over the bar and one no more than 1.2
+  em under it (prose lines above and below stand further off), are taken
+  out of the line's glyphs and spans and added as a bar. "Find the term
+  which is independent of $x$ in the expansion of
+  $(x^{2}+\frac{2}{x})^{9}$.", "when $\frac{y}{x^{2}}$ is plotted against
+  $x^{3}$".
+- **Runs:** 0606 s10 P22, P21 and P12, every changed line read, Q8(b)
+  against a render. 0606 w10 P21, w09 P2, s13 P13, w04 P1, s12 P21, 9709
+  s08 P3 and the 73 readable papers of the 77: no line changed.
+- **Open:** labels inside a figure are not read for fractions, so two lost
+  their dashes and gained nothing: "$B$   π––4 , 7" is now "$B$   π4 , 7"
+  (0606 s10 P12 p6, for B(π/4, 7)) and "–y–" is "$y$" (0606 s10 P21 p3). A
+  bar of one dash is not taken ("π–4, 7)." for (π/4, 7), 0606 s10 P12 p6).
+  Held-out, older and dev sets not run.

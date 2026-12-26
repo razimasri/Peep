@@ -926,6 +926,10 @@ export const components = Object.freeze({
   // \frac{1}{2}); a pi font's integral sign, its box far taller than its ink
   // and set a little under the row, is told by its size; a tall bracket alone
   // is no row for the sign (∫(2 + 5x − 1/(x − 2)²) dx).
+  // written_layout 94 also (written-math.js dashRules): a dash bar read into
+  // one line with its numerator and denominator ("+ –2–x )" for + 2/x) is a
+  // rule too: two or more touching dashes with a baseline within 0.6 em over
+  // and one within 1.2 em under ((x² + 2/x)⁹, 0606 s10 Paper 22).
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
