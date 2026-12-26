@@ -580,9 +580,10 @@ full, with progress, and the list is stored again in the background.
   160 s open on Hosted). A list stored as plain JSON is still read, then packed.
 - Opening reports its steps (`readListing`'s `report`), and logs their times.
 - A reload without a scope (a Hosted viewer catching up with the importer)
-  reads only the documents the list records as saved since the view on show,
-  and merges them; it reads the list whole when that cannot be known or more
-  than 150 documents changed. The page still rebuilds its indexes in full.
+  takes the list's own record of the saves since the view on show
+  (`readSince`) and merges it, reading none of the library's tables; it reads
+  the list whole when that cannot be known or more than 60 saves were made.
+  The page still rebuilds its indexes in full.
 - The first plan after opening takes each document's latest run and paths from
   the list, and keeps its place (`listingMark`) when the list is stored again
   straight after opening. It leaves out the maths second opinion, which reads

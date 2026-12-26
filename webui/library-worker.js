@@ -2,7 +2,7 @@
 // edits are prepared here and returned as changed pages for the host to save.
 import { fileSource, openSqlite } from "./sqlite.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestion, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
-import { changedDocuments, listingMark, readListing, saveListing, trackListing } from "./library-listing.js";
+import { changedDocuments, listingMark, readListing, readSince, saveListing, trackListing } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
@@ -148,9 +148,9 @@ async function stageReader(file, read) {
   } catch (error) { next.db.close(); throw error; }
 }
 
-// A reload reads the changed documents alone up to this many; beyond it the
-// stored list, read whole, is quicker.
-const SINCE_LIMIT = 150;
+// A reload reads the list's record of the saves since its view up to this
+// many; beyond it the stored list, read whole, is quicker.
+const SINCE_LIMIT = 60;
 // The last plan's assessments and the place in the library's saves they are from.
 let assessed;
 // The stored list's sources, kept from opening until the first plan, which then
@@ -160,17 +160,20 @@ let listed;
 const operations = {
   // A full open uses the library's stored list when it is current.
   // since: the page holds the view this worker last gave it, and wants what was
-  // saved after it. When the list names those documents, and they are few, only
-  // they are read (a scoped read the page merges); otherwise the open is full.
+  // saved after it. The list's record of those saves is returned as one scoped
+  // read, which the page merges; when the list cannot tell, or the saves are
+  // many, the open is full.
   async open({ file, scope, since }, report) {
     const started = performance.now();
     return stageReader(file, next => {
-      const changed = since && !scope && current?.mark ? changedDocuments(next.db, current.mark) : null;
-      const caughtUp = Boolean(changed && changed.length <= SINCE_LIMIT);
-      if (caughtUp) scope = { documents: changed };
+      const later = since && !scope && current?.mark ? readSince(next.db, current.mark, SINCE_LIMIT) : null;
       // The place in the list's saves the page's view is from. A scope the page
       // chose leaves other saves unread, so the place stays where it was.
-      next.mark = scope && !caughtUp ? current?.mark : listingMark(next.db);
+      next.mark = scope ? current?.mark : listingMark(next.db);
+      if (later) {
+        console.log(`Peep library caught up from its stored list in ${((performance.now() - started) / 1000).toFixed(1)} s (${later.questions.length} questions)`);
+        return later;
+      }
       const stored = scope ? null : readListing(next.db, report);
       const contents = stored?.contents ?? readBank(next.db, scope, report);
       console.log(`Peep library opened${stored ? " from its stored list" : ""} in ${((performance.now() - started) / 1000).toFixed(1)} s (${contents.questions.length} questions)`);

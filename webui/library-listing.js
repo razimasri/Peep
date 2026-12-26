@@ -77,6 +77,20 @@ export function changedDocuments(db, mark) {
     .flatMap(([value]) => JSON.parse(value).scope.documents))];
 }
 
+// What the saves since a mark changed, as one scoped read for mergeBank: the
+// list's own record of each save, with nothing read from the library's tables,
+// which lie scattered. null as for changedDocuments, or past `limit` saves,
+// when the list read whole costs less.
+export function readSince(db, mark, limit = Infinity) {
+  if (!changedDocuments(db, mark)) return null;
+  const ids = rows(db, "SELECT id FROM library_listing WHERE part='delta' AND id>? ORDER BY id DESC", [mark.top]);
+  if (ids.length > limit) return null;
+  const pieces = ids.map(([id]) => JSON.parse(rows(db, "SELECT value FROM library_listing WHERE id=?", [id])[0][0]));
+  const scope = name => [...new Set(pieces.flatMap(piece => piece.scope[name]))];
+  return { ...mergeBanks(pieces, () => ({ documents: [], questions: [], identities: [] })),
+    scope: { documents: scope("documents"), papers: scope("papers") } };
+}
+
 // Inside the transaction that ends a save: its commit advances the counter once.
 function stamp(db) {
   db.run("INSERT OR REPLACE INTO library_listing (id, part, value) VALUES (?, 'state', ?)",
