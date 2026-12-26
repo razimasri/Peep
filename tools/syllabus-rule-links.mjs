@@ -18,4 +18,4 @@ const links = await readLibrary(bank, (db) => identicalLinks(db, edition(ends.sl
 if (!links.length) { process.stderr.write("No two points of these editions have the same wording.\n"); process.exit(1); }
 const count = (relation) => links.filter((link) => link.relation === relation).length;
 process.stderr.write(`${links.length} links: ${["equivalent", "narrower", "broader", "overlaps"].map((relation) => `${count(relation)} ${relation}`).join(", ")}\n`);
-process.stdout.write(JSON.stringify({ contract: LINK_CONTRACT, version: 1, producer: { kind: "rule", ref: "tools/syllabus-rule-links.mjs@1" }, links }, null, 1) + "\n");
+process.stdout.write(JSON.stringify({ contract: LINK_CONTRACT, version: 1, producer: { kind: "rule", ref: "tools/syllabus-rule-links.mjs@2" }, links }, null, 1) + "\n");

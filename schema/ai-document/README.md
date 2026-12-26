@@ -410,7 +410,7 @@ Only the contract (schema, example, prompt, docs) exists.
 - **Rule links:** `node tools/syllabus-rule-links.mjs LIBRARY/database/bank.sqlite BOARD
   CODE FIRST_EXAM_YEAR BOARD CODE FIRST_EXAM_YEAR > out.peep-links.json` writes the
   links that identical wording gives, with no model: the same address and words,
-  then words that occur once on each side (whole statements and headings only),
+  then words of 25 characters or more that occur once on each side,
   then the same words below two linked points. Two points whose points below all
   match are equivalent; where only one side's all do, that side is narrower.
 - **Existing libraries** get these definitions when they are next written to

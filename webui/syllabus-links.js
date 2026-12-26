@@ -121,8 +121,9 @@ export function identicalLinks(db, from, to) {
   // 1. The same address and words.
   const byKey = new Map(b.points.map((point) => [point.key, point]));
   for (const x of a.points) { const y = byKey.get(x.key); if (y && !y.match && same(x, y)) join(x, y); }
-  // 2. Words that occur once on each side: whole statements and headings only,
-  // since a short entry of a list ("water") says nothing about where it sits.
+  // 2. Words that occur once on each side, where they are long enough to say
+  // what the point is: a short entry ("water") or opening ("State that:") says
+  // nothing about where it sits, and is left to step 3.
   const index = (points) => {
     const found = new Map();
     for (const point of points) found.set(point.kind + "\n" + point.words, [...(found.get(point.kind + "\n" + point.words) ?? []), point]);
@@ -131,7 +132,7 @@ export function identicalLinks(db, from, to) {
   const inA = index(a.points), inB = index(b.points);
   for (const [words, [x, more]] of inA) {
     const [y, other] = inB.get(words) ?? [];
-    if (!more && y && !other && !x.match && !y.match && (x.words.length >= 25 || x.below.length || y.below.length)) join(x, y);
+    if (!more && y && !other && !x.match && !y.match && x.words.length >= 25) join(x, y);
   }
   // 3. Below two linked points, or at the top of both: the one with the same words.
   for (let changed = true; changed;) {
