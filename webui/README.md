@@ -239,6 +239,8 @@ general document editing is provided.
   With points ticked, **Accept confident tags…** accepts together every proposal of 0.6 and above on
   those points and the points below them, after saying how many (`syllabus-tags.js` `acceptBelow`,
   recorded as reviewed by "person, together"); weaker proposals stay to be read one by one.
+  **Weak tags to review** turns the tree into that work list: only proposals below 0.6 that nobody has
+  accepted or rejected, on the point they were proposed for, with no questions carried over links.
 - Under the question in the Preview, **Syllabus** lists the question's tags by part: the point,
   what it sits under, its relation, who proposed it and why (`question-tag-review.js`, from
   `syllabus-tags.js` `questionTags`). **Accept**, **Reject** and **Undo** save a person's verdict

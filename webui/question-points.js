@@ -22,7 +22,9 @@ export const isPointScope = (path) => ["ticks", "edition"].includes(path[0]?.dim
 
 // data: what the library worker's syllabusTagTree gives. questions: the list's
 // questions, whose place in it is their ordinal.
-export function createPointIndex(questions, data, confident = false) {
+// confident: leave out proposals below 0.6. weak: only those, while they wait
+// for a person, on the point they were proposed for (links carry nothing).
+export function createPointIndex(questions, data, confident = false, weak = false) {
   const ordinalOf = new Map();
   for (const [ordinal, question] of questions.entries()) {
     ordinalOf.set(question.key, ordinal);
@@ -33,13 +35,14 @@ export function createPointIndex(questions, data, confident = false) {
     [id, { id, edition, parent, kind, printed, title, own: new Set(), below: [] }]));
   const facets = facetsOf([...points.values()]);
   for (const point of points.values()) points.get(point.parent)?.below.push(point);
-  for (const [question, id, confidence] of data?.tags ?? []) {
+  for (const [question, id, confidence, waiting] of data?.tags ?? []) {
     const ordinal = ordinalOf.get(`saved:${question}`), point = points.get(id);
-    if (ordinal == null || !point || (confident && confidence != null && confidence < CONFIDENT)) continue;
+    if (ordinal == null || !point) continue;
+    if (weak ? !(waiting != null && waiting < CONFIDENT) : confident && confidence != null && confidence < CONFIDENT) continue;
     point.own.add(ordinal);
   }
   // A link carries the questions tagged with one point to another, one step only.
-  const carried = (data?.links ?? []).map(([from, to]) => [points.get(to), [...points.get(from)?.own ?? []]]);
+  const carried = (weak ? [] : data?.links ?? []).map(([from, to]) => [points.get(to), [...points.get(from)?.own ?? []]]);
   for (const [point, ordinals] of carried) for (const ordinal of point ? ordinals : []) point.own.add(ordinal);
   const membersOf = (point) => point.members ??= union([[...point.own].sort((a, b) => a - b), ...point.below.map(membersOf)]);
   const label = ({ printed, title }) => !printed || title.startsWith(printed) ? title : `${printed} ${title}`;

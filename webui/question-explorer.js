@@ -91,7 +91,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
   const density = $("question-density");
   const scopeNav = $("question-navigation");
   for (const [key, name] of Object.entries(groupings)) grouping.add(new Option(name, key));
-  const confident = $("confident-tags");
+  const confident = $("confident-tags"), weak = $("weak-tags");
   for (const [key, { name }] of Object.entries(SORTS)) sort.add(new Option(name, key));
 
   let storageKey;
@@ -99,15 +99,19 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
   let model = createQuestionIndex([]);
   // The By syllabus tree, from the tags the library holds (setTags).
   let tagData = null, tagKey = "";
+  // By syllabus shows only weak proposals still to review; not kept between visits.
+  let reviewing = false;
   let points = createPointIndex([], null);
   const byPoints = () => state.grouping === POINTS;
   // The index the tree is drawn from, and the questions of a scope in any grouping.
   const shown = () => byPoints() ? points : model;
   const membersAt = (path) => isPointScope(path) ? points.members(path) : model.members(path, byPoints() ? "syllabus" : state.grouping);
   function indexPoints() {
-    points = createPointIndex(model.questions, tagData, state.confident);
+    points = createPointIndex(model.questions, tagData, state.confident, reviewing);
     $("no-tagged").hidden = !byPoints() || Boolean(windowPage) || !points.empty;
-    confident.closest("label").hidden = !byPoints() || Boolean(windowPage) || (points.empty && !state.confident);
+    $("no-tagged").textContent = reviewing ? "No weak tags are waiting for review." : "No questions are tagged with syllabus points yet.";
+    confident.closest("label").hidden = !byPoints() || Boolean(windowPage) || (points.empty && !state.confident && !reviewing);
+    weak.closest("label").hidden = confident.closest("label").hidden;
   }
   let windowPage;
   let moving = false;
@@ -704,8 +708,11 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     renderResults();
     remember();
   };
-  confident.onchange = () => {
-    state.confident = confident.checked;
+  confident.onchange = weak.onchange = (event) => {
+    // One or the other: the confident tags, or the weak ones left to review.
+    if (event.target === weak && weak.checked) confident.checked = false;
+    if (event.target === confident && confident.checked) weak.checked = false;
+    [state.confident, reviewing] = [confident.checked, weak.checked];
     indexPoints();
     scoped = membersAt(state.scope);
     renderTree(selectedPath());
@@ -767,6 +774,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       displayedScope = null;
       grouping.value = state.grouping;
       confident.checked = state.confident;
+      weak.checked = reviewing = false;
       search.value = state.search;
       entireBank.checked = state.entireBank;
       sort.value = state.sort;
