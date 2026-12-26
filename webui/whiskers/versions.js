@@ -947,7 +947,7 @@ export const components = Object.freeze({
   // ending in a digit and a line that begins on the same baseline where it
   // ends are one line, joined without a space, and the digits lead the
   // formula that begins there ("with roots 3" + "α + 1, …" is
-  // "with roots $3\\alpha+1$, …").
+  // "with roots $3\alpha+1$, …").
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
