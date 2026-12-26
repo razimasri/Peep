@@ -36,7 +36,7 @@ export const FILTERS = [
     ...identity(1, (code, entry) => code == null ? "Unknown syllabus" : syllabusLabel(entry?.paper[0], code, entry?.title)) },
   { id: "year", name: "Year", group: "Paper", identity: 2, kind: "range", value: (entry) => entry.paper[2] ?? null },
   { id: "session", name: "Session", group: "Paper", ...identity(3, (code, entry) => code == null ? "Unknown session" : sessionLabel(entry?.paper[0], code)) },
-  { id: "component", name: "Component", group: "Paper", ...identity(4, (code) => code == null ? "Unknown component" : `Component ${code}`) },
+  { id: "component", name: "Paper", group: "Paper", ...identity(4, (code, entry) => code == null ? "Unknown paper" : entry?.paper[0] === "IB" ? String(code) : `Paper ${code}`) },
   { id: "variant", name: "Variant", group: "Paper",
     ...identity(5, (code, entry) => code == null ? "Unknown variant" : code === "" ? "No variant"
       : entry?.paper[0] === "IB" ? variantName(entry.paper) : `Variant ${code}`) },

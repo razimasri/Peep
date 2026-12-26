@@ -181,9 +181,12 @@ general document editing is provided.
 
 ## Question explorer
 
-- **By syllabus** groups by exam board, syllabus, year, session, component and variant.
+- **By exam paper** groups by exam board, syllabus, year, session, paper and variant.
 - **By year** puts year before exam board and syllabus.
-- **By component** groups first by component, then board, syllabus, year, session and variant.
+- A paper is called by its number and, where a saved syllabus names it for that exam year, its
+  name: "Paper 2 · Multiple Choice (Extended)" (`question-hierarchy.js` `paperTitle`; the names
+  are read after the list, `syllabus-tags.js` `paperNames`). An IB paper code gives its level:
+  "Paper 1 (HL)". The Paper filter lists papers by number.
 
 Versions of one paper (`paper-versions.js`, projected from stored identities with the index):
 
@@ -247,7 +250,7 @@ Filters narrow the list further, after the scope (or the whole library) and the 
 show how many questions in the scope and search would match, given the other filters.
 Active filters show as chips. Select a chip to change it, or × to remove it. **Clear all** removes them all.
 Filters combine with AND. Options within a filter combine with OR. Paper filters (board,
-syllabus, year range, session, component, variant) must all hold for one placement.
+syllabus, year range, session, paper, variant) must all hold for one placement.
 **Available in** names every language a question is held in, not only the one listed.
 **Right-to-left script** marks every question of a paper whose stored question text has
 Arabic, Hebrew, Syriac or Thaana letters (the test Whiskers uses in `bidi.js`).

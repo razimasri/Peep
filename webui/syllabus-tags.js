@@ -169,3 +169,13 @@ export function tagWords(db) {
     if (points.has(point)) found.set(question, (found.get(question) ?? "") + wordsOf(point));
   return [...found];
 }
+
+// The name each saved syllabus gives its papers, for the years it is examined:
+// [[board, syllabus code, first exam year, last or null, paper code, name]].
+export function paperNames(db) {
+  if (!one(db, "SELECT 1 FROM sqlite_schema WHERE name='syllabus_component'") || !one(db, "SELECT 1 FROM sqlite_schema WHERE name='syllabus_edition_span'")) return [];
+  return rows(db, `SELECT s.awarding_body, s.code, sp.first_exam_year, sp.last_exam_year, c.component_code, c.title
+    FROM syllabus_component c JOIN syllabus_edition_span sp ON sp.edition_id=c.edition_id
+    JOIN syllabus_edition e ON e.id=c.edition_id JOIN syllabus s ON s.id=e.syllabus_id
+    WHERE c.parent_component_id IS NULL AND coalesce(c.title, '')<>'' ORDER BY 1, 2, 3, 5`);
+}

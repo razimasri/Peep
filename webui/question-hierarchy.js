@@ -17,6 +17,33 @@ export function boardLabel(body, qualification) {
   return level ? `${level} · ${body}` : body;
 }
 
+// What a paper is called: "Paper 2", with the name its syllabus gives it for
+// that exam year where one is saved ("Paper 2 · Multiple Choice (Extended)").
+// An IB paper code tells its level: "HP1" is "Paper 1 (HL)".
+const LEVELS = { H: "HL", S: "SL", B: "HL and SL" };
+let paperNames = new Map(), paperNamesKey = "[]";
+export function paperTitle([board, syllabus, year, , code]) {
+  const named = paperNames.get(`${board}\n${syllabus}\n${code}`)?.find(([first, last]) => year >= first && year <= (last ?? Infinity))?.[2];
+  const ib = board === "IB" && /^([HSB])P(\d.*)$/.exec(code);
+  if (board === "IB") return named && !/^paper\b/i.test(named) ? `${code} · ${named}` : named || (ib ? `Paper ${ib[2]} (${LEVELS[ib[1]]})` : String(code));
+  return named && !/^paper\b/i.test(named) ? `Paper ${code} · ${named}` : named || `Paper ${code}`;
+}
+// names: [[board, syllabus code, first exam year, last or null, paper code, name]],
+// as the library worker's paperNames gives them. True when they changed, and
+// the labels worked out from the earlier ones are forgotten.
+export function setPaperNames(names) {
+  const key = JSON.stringify(names);
+  if (key === paperNamesKey) return false;
+  paperNamesKey = key;
+  paperNames = new Map();
+  for (const [board, syllabus, first, last, code, name] of names) {
+    const at = `${board}\n${syllabus}\n${code}`;
+    paperNames.set(at, [...(paperNames.get(at) ?? []), [first, last, name]]);
+  }
+  descriptors = new WeakMap();
+  return true;
+}
+
 const dimensions = {
   board: {
     title: "Exam board",
@@ -29,14 +56,14 @@ const dimensions = {
   },
   year: { title: "Year", value: ({ paper }) => paper[2], sort: (a, b) => byLabel(b, a) },
   session: { title: "Session", value: ({ paper }) => paper[3], label: (code, { paper }) => sessionLabel(paper[0], code) },
-  component: { title: "Component", value: ({ paper }) => paper[4], label: (code) => `Component ${code}` },
+  component: { title: "Paper", value: ({ paper }) => paper[4], label: (code, { paper }) => paperTitle(paper) },
   variant: { title: "Variant", value: ({ paper }) => paper[5], label: (code, { paper }) => code === "" ? "No variant" : paper[0] === "IB" ? variantName(paper) : `Variant ${code}` },
 };
 
+// Both groupings browse exam papers; the keys are the ones browsers have stored.
 export const hierarchies = {
-  syllabus: { name: "By syllabus", order: ["board", "syllabus", "year", "session", "component", "variant"] },
+  syllabus: { name: "By exam paper", order: ["board", "syllabus", "year", "session", "component", "variant"] },
   year: { name: "By year", order: ["year", "board", "syllabus", "session", "component", "variant"] },
-  component: { name: "By component", order: ["component", "board", "syllabus", "year", "session", "variant"] },
 };
 
 const unclassified = { dimension: "unclassified", value: null, label: "Unclassified" };
@@ -56,7 +83,7 @@ export function paperScope(placement, hierarchy) {
 
 // A placement's facets depend on the placement alone, and a paper's questions
 // share theirs through every reload that leaves the paper as it was.
-const descriptors = new WeakMap();
+let descriptors = new WeakMap();
 
 export function createQuestionIndex(questions) {
   // Keep one placement object per distinct metadata path and compact postings

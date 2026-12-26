@@ -1,4 +1,5 @@
 ﻿import { createCatalogue, documentStates } from "./catalogue.js";
+import { setPaperNames } from "./question-hierarchy.js";
 import { createExamMaker } from "./exam-maker.js";
 import { createSourceDiscovery } from "./source-discovery.js";
 import { figureNumbers, renumberFigures } from "./exam-figures.js";
@@ -227,13 +228,15 @@ let tagWords = new Map(), tagWordsOf = null, tagWordsSize = -1;
 async function readTagWords() {
   const bank = saved;
   if (!bank?.syllabusTagWords || bank.window || globalThis.PEEP_WORKER) return;
-  let found;
-  try { found = await bank.syllabusTagWords(); } catch { return; }
+  let found, names;
+  try { [found, names] = [await bank.syllabusTagWords(), await bank.paperNames?.() ?? []]; } catch { return; }
   if (bank !== saved) return;
+  // The names saved syllabuses give their papers, for the Explorer's branches.
+  const renamed = setPaperNames(names);
   const size = found.reduce((sum, [, words]) => sum + words.length, found.length);
-  if (tagWordsOf === bank && (size === tagWordsSize || (!found.length && !tagWords.size))) return;
-  [tagWords, tagWordsOf, tagWordsSize] = [new Map(found.map(([id, words]) => [`saved:${id}`, words])), bank, size];
-  rebuildBank(true);
+  const same = tagWordsOf === bank && (size === tagWordsSize || (!found.length && !tagWords.size));
+  if (!same) [tagWords, tagWordsOf, tagWordsSize] = [new Map(found.map(([id, words]) => [`saved:${id}`, words])), bank, size];
+  if (renamed || !same) rebuildBank(true);
 }
 
 function rebuildBank(tagged = false) {
