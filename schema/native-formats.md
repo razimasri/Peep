@@ -402,8 +402,9 @@ off its chord), its pattern regular with a period of at most 20 line widths
 (`chart_series` 12; 12 before);
 the solid caps drawn apart at its ends (each at most one period long,
 starting within one period beyond the end and running on) complete it.
-`layout.series[key].dashed: true` records the style, and Native draws it
-dashed. A straight line stroked with such a pattern (one subpath, collinear
+`layout.series[key].dashed: true` records the style and `layout.series[key].dash`
+the printed pattern in points (`chart_series` 29), and Native draws it so. The
+lines printed from names to the lines they name are `layout.leaders`. A straight line stroked with such a pattern (one subpath, collinear
 within 0.3 pt, at least 20 pt long, sloping between 5° and 85°) is a series
 only on two cues together (`chart_series` 12): one end meets another line's
 end (within one period and 2 pt), and the line carried on past its other end
@@ -677,6 +678,12 @@ Since `chart_series` 28 the arc of a printed angle ("45°") is a mark of kind
 scales; the angle itself is an annotation. Since `mcq_chart` 39 an annotation
 may also stand at a line's foot on the x axis ("Y₁" under LRAS₁), at the far end
 of a line that has another name, or at a guide's end or crossing.
+
+Since `chart_series` 29 a number printed on a bar or over a point is an
+annotation with `role:"value"`, and the bar's or point's value is that number.
+Years or numbers under groups of bars, or under stacked bars, are the
+`categories` of a bar chart, not a scale. A key printed over the chart belongs
+to it (`legend`), and so does its text.
 
 A graph with scales has guides too (`chart_series` 24): level or upright dashed
 lines from an axis to a line, a plotted point, another guide or the plot's far

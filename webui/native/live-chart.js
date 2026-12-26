@@ -273,7 +273,7 @@ function marks(Plot, read, shown, colours, xs, ys, gridded) {
       }
       continue;
     }
-    const dash = style.dashed === "dotted" ? "0 3" : style.dashed ? "5 3" : undefined;
+    const dash = style.dashed === "dotted" ? "0 3" : style.dashed ? (finite(style.dash) ? style.dash.map(v => v * 1.5).join(" ") : "5 3") : undefined;
     if (item.kind === "line" || item.kind === "curve")
       out.push(Plot.line(item.drawn, { x: "0", y: "1", stroke: colour, strokeWidth: 2, strokeDasharray: dash }));
     if (item.kind === "points") {

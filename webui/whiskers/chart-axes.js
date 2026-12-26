@@ -54,7 +54,7 @@ const captionUnit = (text, words) => {
   const share = words && /^%\s+of\s+(\p{L}+(?:\s+\p{L}+)?)$/u.exec(value);
   if (share) return "\\%\\text{ of " + share[1] + "}";
   // An amount of money ("$", "US$ million").
-  if (/^\p{Lu}{0,3}[$£€¥](?:\s*(?:thousand|million|billion|trillion))?$/u.test(value)) return "\\text{" + value.replace("$", "\\$") + "}";
+  if (/^\p{Lu}{0,3}[$£€¥](?:\s*(?:thousand|million|billion|trillion|bn|mn?))?$/u.test(value)) return "\\text{" + value.replace("$", "\\$") + "}";
   // A multiple of a unit, its multiplier kept as printed: a power of ten
   // ("× 10⁻³ mol") or, where words may be the unit, a number word ("thousand km²").
   const many = /^((?:×\s*)?10[⁻⁺]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+\s*)(\S.*)$/u.exec(value) ??
@@ -127,7 +127,7 @@ const joinLines = (texts) => texts.reduce((all, text) => all + (/\p{L}-$/u.test(
 // unit, never a sentence, a question, a figure's number ("Fig. 2.4"), a part
 // label, marks or a number.
 export const titleLike = (value) => value.length <= 62 && /\p{L}/u.test(value) && !/[.?:;,/]$/.test(value) && value.split(/\s+/).length <= 12 &&
-  !/^(?:Fig(?:ure)?|Table)\.?\s*\d/i.test(value) && !/^[(\[](?:\d+|\p{Ll}|[ivx]+)[)\]]/u.test(value) && !/^key$/i.test(value);
+  !/^(?:Fig(?:ure)?|Table)\.?\s*\d|^Sources?\s*:/i.test(value) && !/^[(\[](?:\d+|\p{Ll}|[ivx]+)[)\]]/u.test(value) && !/^key$/i.test(value);
 // What names an axis at its end: a letter, or a function or power of one ("ln y", "x²").
 const END_SYMBOL = /^(?:(ln|lg|log)\s*)?(\p{L})([²³])?$/u;
 const endLatex = (text) => {
@@ -207,6 +207,13 @@ function categories(labels, name, hx, vy, marked) {
     else if (starts.includes(label)) groups.push({ labels: [label] });
   }
   if (groups.length < 2) return null;
+  // Names printed over two lines, the second a number ("bottom / 20%"): one
+  // number centred just under every name.
+  const seconds = name !== "x" ? [] : groups.map(({ labels: list }) => labels.filter((label) => {
+    const above = list.at(-1).lineBox, [x0, y0, x1] = label.lineBox;
+    return list.length === 1 && !placed.includes(label) && /%$/.test(label.text) && Math.abs(x0 + x1 - above[0] - above[2]) <= 6 && y0 > (above[1] + above[3]) / 2 && y0 - above[3] <= 0.5 * height(label);
+  }));
+  if (seconds.length && seconds.every((found) => found.length === 1)) groups.forEach((group, i) => group.labels.push(seconds[i][0]));
   for (const group of groups) {
     const box = union(group.labels.map((l) => l.lineBox));
     group.text = group.labels.map((l) => l.text).join(" ");
@@ -1133,7 +1140,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     for (const label of area) {
       const stack = stacks.find((list) => {
         const last = list.at(-1);
-        return label.lineBox[1] > centreY(last) && label.lineBox[1] - last.lineBox[3] <= 0.5 * last.height &&
+        return label.lineBox[1] > centreY(last) && label.lineBox[1] - last.lineBox[3] <= (name === "y" ? 0.8 : 0.5) * last.height &&
           Math.min(label.lineBox[2], last.lineBox[2]) > Math.max(label.lineBox[0], last.lineBox[0]);
       });
       if (stack) stack.push(label);
@@ -1141,6 +1148,8 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     }
     const parsed = stacks.map(readStack).filter(Boolean), titled = parsed.filter((p) => !p.unitless);
     if (titled.length) return titled.length === 1 ? titled[0] : null;
+    // A lone "%" beside the scale.
+    if (stacks.length === 1 && stacks[0].length === 1 && stacks[0][0].text.trim() === "%") return { unit: captionUnit("%", false), labels: stacks[0] };
     const bare = parsed.filter((p) => unitless || unscaled || centred(p.labels, name));
     if (bare.length === 1) return { quantity: bare[0].quantity, labels: bare[0].labels };
     // A few words standing alone beside the scale need not be centred on it
@@ -1180,7 +1189,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       const at = union(stacks[0].map((label) => label.lineBox));
       return name === "y" && stacks[0].length > 1 && at[1] >= plot[1] - 2 && at[3] <= plot[3] + 2 && at[3] - at[1] <= 0.6 * (plot[3] - plot[1]);
     };
-    return titleLike(printed) && /\p{L}{2}/u.test(printed) && !printed.includes("=") && (centred(stacks[0], name) || beside()) ? { title: printed, labels: stacks[0] } : null;
+    // Nor a few words under the numbers, within the x axis's length ("quantity (000s)").
+    const under = () => {
+      const [a, , c] = union(stacks[0].map((label) => label.lineBox));
+      return name === "x" && stacks[0].length === 1 && printed.split(" ").length <= 6 && a >= hx.lo - 2 && c <= hx.hi + 2 && c - a <= 0.6 * lengths.x;
+    };
+    return titleLike(printed) && /\p{L}{2}/u.test(printed) && !printed.includes("=") && (centred(stacks[0], name) || beside() || under()) ? { title: printed, labels: stacks[0] } : null;
   };
   const captions = { x: caption("x"), y: caption("y") };
   if (captions.x && captions.y && captions.x.labels.some((l) => captions.y.labels.includes(l))) return null;
@@ -1272,6 +1286,16 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       list.some((l) => Math.abs(l.at - t.pos) <= tol) || Math.abs(t.pos - hx.at) <= tol))
       grid = { step: { x: 0, y: step }, widest: Math.max(...list.map((l) => l.width)), narrowest: Math.min(...list.map((l) => l.width)),
         heavy: { x: { pt: 0, at: vy.at }, y: { pt: major, at: first } } };
+  }
+  // Or only upright ones between the names of a categorical x axis.
+  // (the sides of bars as high as the plot are none).
+  if (!grid && !unscaled && categorical === "x" && !gridLines.y.length) {
+    const list = gridLines.x.filter(({ at }) => !barBoxes.some(([a, , c]) => Math.abs(a - at) <= 0.5 || Math.abs(c - at) <= 0.5));
+    const step = list.length < 4 ? 0 : (list.at(-1).at - list[0].at) / (list.length - 1), off = (list[0]?.at - vy.at) / step;
+    if (step > 0 && gaps(list).every((g) => Math.abs(g - step) <= 0.05 * step) && Math.abs(off - Math.round(off)) * step <= Math.max(0.75, 0.01 * lengths.x))
+      grid = { step: { x: step, y: 0 }, widest: Math.max(...list.map((l) => l.width)), narrowest: Math.min(...list.map((l) => l.width)),
+        heavy: { x: { pt: step, at: vy.at }, y: { pt: 0, at: hx.at } } };
+    if (grid) gridLines.x = list;
   }
   if (grid) for (const n of ["x", "y"]) for (const l of gridLines[n]) l.indices.forEach((i) => used.add(i));
   // Unlabelled tick marks are kept only where no gridline is printed (a grid
@@ -1715,14 +1739,14 @@ function dashedLine(pieces) {
 // A bar's outline: one straight-sided path through the four corners of its
 // box (closed, or open on one side where it stands on an axis), at least 2 pt
 // each way. Its page box, or null.
-export function barOutline(path) {
+export function barOutline(path, thin = 2) {
   if (!path.bbox || !["stroke", "fill", "eoFill"].includes(path.paint) ||
     path.segments.some(([op]) => !["M", "L", "Z"].includes(op)) || path.segments.filter(([op]) => op === "M").length !== 1) return null;
   const points = path.segments.filter(([op]) => op !== "Z").map(([, ...values]) => transformPoint(values, path.matrix));
   // A closed outline may repeat its first corner.
   if (points.length === 5 && Math.hypot(points[0][0] - points[4][0], points[0][1] - points[4][1]) <= 0.5) points.pop();
   const [x0, y0, x1, y1] = path.bbox;
-  if (points.length !== 4 || x1 - x0 < 2 || y1 - y0 < 2) return null;
+  if (points.length !== 4 || x1 - x0 < thin || y1 - y0 < thin) return null;
   const corner = ([x, y]) => (Math.abs(x - x0) <= 0.5 || Math.abs(x - x1) <= 0.5) && (Math.abs(y - y0) <= 0.5 || Math.abs(y - y1) <= 0.5);
   const key = ([x, y]) => (Math.abs(x - x0) <= 0.5 ? "l" : "r") + (Math.abs(y - y0) <= 0.5 ? "t" : "b");
   return points.every(corner) && new Set(points.map(key)).size === 4 &&
