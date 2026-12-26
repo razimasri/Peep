@@ -1526,7 +1526,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       job.slot.ready = prepare()
         // A stale File or failed worker isn't an import failure. Retry from
         // the verified intake copy during this paper's normal turn.
-        .catch(() => job.slot.client.cancel())
+        // One stopped by the time limit would only take as long again: it fails then.
+        .catch((error) => {
+          if (error.name === "TimeLimit") job.slot.timedOut = error;
+          job.slot.client.cancel();
+        })
         .finally(() => {
           job.slot.prepMs = Math.round(performance.now() - started);
           preparing.delete(job);

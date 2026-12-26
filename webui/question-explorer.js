@@ -428,6 +428,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       if (index && hidden.has(hideKey(node))) state.expanded[state.grouping].add(moreKey(path[index - 1].key));
     }
     $("scope-carried").hidden = !state.scope.length || Boolean(path.length) || (byPoints() && ticksOf(state.scope).length > 0);
+    $("accept-ticked").hidden = !byPoints() || Boolean(windowPage) || !ticksOf(state.scope).length;
     return selectedNode;
   }
 
@@ -834,6 +835,8 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       renderResults({ reveal: false });
     },
     // The tags the library holds (syllabus-tags.js tagTree), after each load of the list.
+    // The ticked points of the By syllabus view.
+    ticks: () => byPoints() ? [...ticksOf(state.scope)] : [],
     setTags(data) {
       const key = JSON.stringify(data);
       if (key === tagKey) return;

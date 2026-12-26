@@ -260,6 +260,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       prepareTagReview: (file, review) => library.ask("reviewSyllabusTags", { file, review }),
       questionTags: (question, board, code) => view("questionTags", { question, board, code }),
       pointChoices: (board, code) => view("pointChoices", { board, code }),
+      proposedBelow: (points, least) => view("proposedBelow", { points, least }),
       glyphAssignments: () => view("glyphAssignments", {}),
       prepareReadingChoice: (file, choice) => library.ask("chooseReading", { file, choice }),
       questionFlags: (question) => view("questionFlags", { question }),

@@ -15,6 +15,9 @@ async function withPermit(client, send) {
     else available++;
   }
 }
+// A worker busy this long without a word is on a file it will never finish:
+// papers take seconds. Counted in ticks, so a computer's sleep is not time spent.
+const TICK = 15000, TICKS = 20;
 export class ExtractionClient {
   constructor(onProgress = () => {}, { keepAlive = false } = {}) {
     this.keepAlive = keepAlive;
@@ -33,11 +36,13 @@ export class ExtractionClient {
     if (this.sourceHash) url.searchParams.set("source", this.sourceHash);
     this.worker = new Worker(url);
     this.worker.onmessage = ({ data }) => {
+      this.quiet = 0;
       if (data.type === "progress") { this.onProgress(data); return; }
       const pending = this.pending.get(data.id);
       if (!pending) return;
       if (this.pending.size === 1) this.onIdle?.();
       this.pending.delete(data.id);
+      if (!this.pending.size) this.unwatch();
       this.releaseWhenIdle();
       if (data.type === "error") {
         const error = new Error(data.message);
@@ -50,6 +55,18 @@ export class ExtractionClient {
     this.worker.onerror = (event) => event.message
       ? this.cancel(event.message)
       : this.cancel("Extraction worker failed to load.", "WorkerLoadError");
+  }
+
+  watch() {
+    if (this.watchdog) return;
+    this.quiet = 0;
+    this.watchdog = setInterval(() => {
+      if (++this.quiet >= TICKS) this.cancel(`Peep stopped reading this file: it had not finished after ${TICK * TICKS / 60000} minutes.`, "TimeLimit");
+    }, TICK);
+  }
+  unwatch() {
+    clearInterval(this.watchdog);
+    this.watchdog = undefined;
   }
 
   releaseWhenIdle() {
@@ -72,7 +89,7 @@ export class ExtractionClient {
     const id = ++this.sequence;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      try { this.worker.postMessage({ api_version: 1, id, type, ...fields }, transfers); }
+      try { this.worker.postMessage({ api_version: 1, id, type, ...fields }, transfers); this.watch(); }
       catch (error) { this.pending.delete(id); this.releaseWhenIdle(); reject(error); }
     });
   }
@@ -131,6 +148,7 @@ export class ExtractionClient {
   }
   cancel(message = "Extraction cancelled. The next request will start a fresh worker.", name) {
     clearTimeout(this.idleTimer);
+    this.unwatch();
     this.generation++;
     this.worker?.terminate();
     this.worker = null;
