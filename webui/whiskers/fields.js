@@ -46,6 +46,8 @@ export function fieldDiagram(block, page, owned, text, paths, excluded, images =
     if (excluded.has(path.seqno) || path.paint === "endPath" || !path.bbox || boxBox(path.bbox, frame) !== 0 || white(path)) continue;
     const width = path.lineWidth ?? 0, fill = path.paint !== "stroke", colour = fill ? paintColour(path) : null, dark = colour && parseInt(colour.slice(1, 3), 16) < 90;
     if (!fill && width < 0.05) continue;
+    // A very thick stroke is a painted body, such as a bent magnet, not a line.
+    if (!fill && width > 5) { reasons.add("unread_shape"); continue; }
     for (const points of subpaths(path)) {
       const box = boxOf(points), w = box[2] - box[0], h = box[3] - box[1], most = Math.max(w, h);
       if (box[2] < frame[0] || box[3] < frame[1] || box[0] > frame[2] || box[1] > frame[3] || most <= 0.2) continue;
@@ -115,14 +117,14 @@ export function fieldDiagram(block, page, owned, text, paths, excluded, images =
     const [a, b, c] = head.points, sides = [dist(a, b), dist(b, c), dist(c, a)].sort((p, q) => p - q), skew = sides[1] - sides[0] > 0.8 && sides[2] - sides[1] > 0.8;
     const tip = head.open ? b : skew ? [a, b, c].map((p) => ({ p, d: Math.min(...all.map((l) => lineDist(p, l.points))) })).sort((p, q) => p.d - q.d)[0].p : [a, b, c].map((p, i, own) => ({ p, d: Math.abs(dist(p, own[(i + 1) % 3]) - dist(p, own[(i + 2) % 3])), far: dist(p, own[(i + 1) % 3]) })).sort((p, q) => Math.round(p.d - q.d) || q.far - p.far)[0].p;
     const back = head.points.filter((p) => p !== tip), base = [(back[0][0] + back[1][0]) / 2, (back[0][1] + back[1][1]) / 2], way = unit(minus(tip, base));
-    const [best] = all.map((l) => ({ l, d: Math.min(lineDist(tip, l.points), lineDist(base, l.points)) + 0.2 * Math.max(lineDist(tip, l.points), lineDist(base, l.points)) })).filter(({ d }) => d <= 2.6).sort((p, q) => p.d - q.d);
+    const [best] = all.map((l) => ({ l, d: Math.min(lineDist(tip, l.points), lineDist(base, l.points)) + 0.2 * Math.max(lineDist(tip, l.points), lineDist(base, l.points)), ends: !l.loop && [l.points[0], l.points.at(-1)].some((p) => Math.min(dist(p, base), dist(p, tip)) <= (l.dashed ? 4 : 1.5)) ? (l.dashed ? 5 : 2.5) : 0 })).filter(({ d, ends }) => d - ends <= 2.6).sort((p, q) => p.d - p.ends - q.d + q.ends);
     if (!best) { reasons.add("unread_shape"); continue; }
     const { l } = best, near = l.points.slice(1).map((p, i) => ({ v: unit(minus(p, l.points[i])), d: segDist(lineDist(tip, l.points) < lineDist(base, l.points) - 0.5 ? tip : base, p, l.points[i]) })).sort((p, q) => p.d - q.d)[0];
     const lean = dot(near.v, way);
     if (Math.abs(lean) < 0.7) { reasons.add("unread_shape"); continue; }
     (l.heads ??= []).push({ points: head.points, ...(head.open ? { open: true } : {}), at: tip, forward: lean > 0 });
     // A line that stops at the back of its head runs on to the point.
-    for (const k of l.loop || head.open ? [] : [0, l.points.length - 1]) if (dist(l.points[k], tip) <= 12 && dist(l.points[k], base) <= 2.6) l.points = k ? [...l.points, tip] : [tip, ...l.points];
+    for (const k of l.loop || head.open ? [] : [0, l.points.length - 1]) if (dist(l.points[k], tip) <= 12 && dist(l.points[k], base) <= (l.dashed ? 4 : 2.6)) l.points = k ? [...l.points, tip] : [tip, ...l.points];
   }
   for (const l of all) if (l.heads) {
     const runs = new Set(l.heads.map((head) => head.forward));
@@ -146,6 +148,7 @@ export function fieldDiagram(block, page, owned, text, paths, excluded, images =
   for (const q of quads) {
     const [a, b, c] = q.points, sides = [dist(a, b), dist(b, c)], square = Math.abs(dot(unit(minus(b, a)), unit(minus(c, b)))) <= 0.05;
     q.colour = shades.find((s) => s.points && s.points.every((p) => q.points.some((o) => dist(o, p) <= 1.2)))?.colour;
+    q.painted = q.colour ? [] : shades.filter((s) => s.points?.every((p) => reach(p, q) <= 1.2));
     q.kind = !square ? "card" : Math.min(...sides) <= 6 && Math.max(...sides) >= 5 * Math.min(...sides) ? "plate" : "block";
     q.long = sides[0] >= sides[1] ? unit(minus(b, a)) : unit(minus(c, b));
     sources.push(q);
@@ -156,6 +159,17 @@ export function fieldDiagram(block, page, owned, text, paths, excluded, images =
     const at = centre(b.box), [thing] = quads.filter((q) => q.kind === "block" || q.kind === "magnet").map((q) => ({ q, d: reach(at, q) })).filter(({ d }) => d <= 9).sort((p, q) => p.d - q.d);
     if (!thing) continue;
     (thing.q.found ??= []).push({ name: printed(b), at }); thing.q.kind = "magnet"; give("pole", b, thing.q);
+  }
+  // A pole and the name of a place printed close together are one text, "P S".
+  const places = [];
+  for (const b of [...open]) if (/^(?:[A-Z] [NS]|[NS] [A-Z])$/.test(printed(b))) {
+    const [bx0, by0, bx1, by1] = b.box, y = (by0 + by1) / 2, half = Math.min((by1 - by0) / 3, (bx1 - bx0) / 4), ends = [[bx0 + half, y], [bx1 - half, y]], names = printed(b).split(" ");
+    const [hit] = ends.flatMap((at, i) => quads.filter((q) => /^[NS]$/.test(names[i]) && (q.kind === "block" || q.kind === "magnet") && reach(at, q) === 0 && reach(ends[1 - i], q) > 0).map((q) => ({ i, q })));
+    if (!hit) continue;
+    (hit.q.found ??= []).push({ name: names[hit.i], at: ends[hit.i] }); hit.q.kind = "magnet"; give("pole", b, hit.q);
+    // The place's own letter is often a text of its own as well.
+    const at = ends[1 - hit.i], own = [...open].find((o) => printed(o) === names[1 - hit.i] && pointBox(at, o.box) <= 2), spot = own ? { at } : { at, name: names[1 - hit.i] };
+    places.push(spot); if (own) give("label", own, spot);
   }
   for (const q of quads) if (q.found) {
     q.poles = q.found.length === 1 && reach(q.found[0].at, q) === 0 && dist(q.found[0].at, middleOf(q)) <= 0.12 * lengthOf(q.points) / 2 ? { all: q.found[0].name } : Object.fromEntries(q.found.map(({ name, at }) => [end(q, at), name]));
@@ -195,20 +209,32 @@ export function fieldDiagram(block, page, owned, text, paths, excluded, images =
     }).find(Boolean);
     if (found) { give("label", found.b, found.s); (found.s.leaders ??= []).push(l); lines.splice(lines.indexOf(l), 1); }
   }
+  // Two letters inside one block name its ends.
+  for (const q of quads) if (q.kind === "block" || q.kind === "magnet") {
+    const own = [...open].filter((b) => /^[A-Z]$/.test(printed(b)) && reach(centre(b.box), q) === 0);
+    if (own.length > 1) for (const b of own) { const spot = { at: centre(b.box), on: q, end: end(q, centre(b.box)) }; places.push(spot); give("label", b, spot); }
+  }
+  // A thin line to a text kept outside the figure is that text's leader.
+  for (const l of [...lines]) if (l.points.length === 2 && l.width <= 0.75 && !l.heads) {
+    const foot = [0, 1].find((i) => others.some((b) => b.box && printed(b) && pointBox(l.points[i], b.box) <= 5)), [thing] = foot == null ? [] : things.filter((s) => reach(l.points[1 - foot], s) <= 2);
+    if (thing) { (thing.leaders ??= []).push(l); lines.splice(lines.indexOf(l), 1); }
+  }
   const fits = [];
   for (const b of open) {
     const c = centre(b.box);
     for (const s of things) { const d = s.at ? Math.max(0, pointBox(s.at, b.box) - s.r) : inside(c, s.points) ? 0 : Math.min(...s.points.map((p, i) => segDist(c, p, s.points[(i + 1) % s.points.length]))) - Math.min(b.box[2] - b.box[0], b.box[3] - b.box[1]) / 2; if (d <= (/^[A-Z]$/.test(printed(b)) ? 14 : 9) && s.kind !== "card") fits.push({ b, s, d: Math.max(0, d) }); }
-    for (const s of [...lines, ...loops]) { const d = boxLine(s.points, b.box); if (d <= 9 && /[a-z]{4}|^[A-Z]$/.test(printed(b))) fits.push({ b, s, d: d + (/[a-z]/.test(printed(b)) ? 1 : 6) }); }
+    // A capital names a line at its free end, or a dashed path; elsewhere it is a place.
+    const free = (s) => !s.loop && [s.points[0], s.points.at(-1)].some((p) => pointBox(p, b.box) <= 9 && !sources.some((o) => o.kind !== "card" && reach(p, o) <= 2.5));
+    for (const s of [...lines, ...loops]) { const d = boxLine(s.points, b.box), word = /[a-z]{4}/.test(printed(b)); if (d <= 9 && (word || (/^[A-Z]$/.test(printed(b)) && (s.dashed || free(s))))) fits.push({ b, s, d: d + (word ? 1 : s.dashed ? 3 : 6) }); }
   }
   const named = new Set();
   for (const { b, s } of fits.sort((p, q) => p.d - q.d)) if (open.has(b) && !named.has(s)) { named.add(s); give("label", b, s); }
   // The word "key", and what it explains beside or below it.
   for (const b of [...open]) if (/^key:?$/i.test(printed(b))) { give("label", b, { key: "figure" }); for (const s of sources) if (s.at && s.at[1] > b.box[1] && s.at[0] > b.box[0] - 40 && links.some(({ one }) => one === s)) s.legend = true; }
   // A capital by itself among the lines names the place where it stands.
-  const places = [];
   for (const b of [...open]) if (/^[A-Z]$/.test(printed(b)) && pointBox(centre(b.box), block.box) === 0) { const spot = { at: centre(b.box) }; places.push(spot); give("label", b, spot); }
   if (open.size) reasons.add("unlinked_label");
+  if (shades.some((s) => s.colour !== "#000000" && !(s.points ? quads.some((q) => (q.colour && s.points.every((p) => reach(p, q) <= 1.2)) || q.painted.includes(s)) : [...sources, ...compasses].some((c) => c.at && dist(c.at, s.at) <= 1 && Math.abs(c.r - s.r) <= 1)))) reasons.add("unread_shape");
 
   // 8. Where each line begins, ends or goes round; a line that does neither and has no arrow is not a field line.
   const holds = (p) => sources.filter((s) => s.kind !== "card").map((s) => ({ s, d: reach(p, s) })).filter(({ d }) => d <= 2.5).sort((p1, q1) => p1.d - q1.d)[0]?.s;
@@ -251,12 +277,12 @@ export function fieldDiagram(block, page, owned, text, paths, excluded, images =
     ...(l.heads ? (l.both ? { arrows: "both ways" } : {}) : { arrows: "none" }), ...(l.dashed ? { dashed: true } : {}) });
   const ink = (l) => ({ line: l.points.map(point), width: r1(l.width), ...(l.curved ? { curved: true } : {}), ...(l.dashed ? { dashed: true } : {}), ...(l.heads ? { heads: l.heads.map((h) => ({ points: h.points.map(point), ...(h.open ? { open: true } : {}) })) } : {}) });
   const body = (s) => ({ ...(s.at ? { at: point(s.at), radius: r1(s.r) } : { points: s.points.map(point), ...(s.open ? { open: true } : {}) }), ...(s.solid ? { solid: true } : { width: r1(s.width) }), ...(s.colour && !s.solid ? { colour: s.colour } : {}),
-    ...(s.ink?.length ? { ink: s.ink.map((l) => l.map(point)) } : {}), ...(s.spot ? { spot: r1(s.spot.r) } : {}) });
+    ...(s.painted?.length ? { painted: s.painted.map(({ points, colour }) => ({ points: points.map(point), colour })) } : {}), ...(s.ink?.length ? { ink: s.ink.map((l) => l.map(point)) } : {}), ...(s.spot ? { spot: r1(s.spot.r) } : {}) });
   const leaders = [...things, ...drawn].flatMap((s) => s.leaders ?? []), each = (list, make) => Object.fromEntries(list.map((one) => [one.key, make(one)]));
   const value = {
     sources: sources.map((s) => ({ key: s.key, kind: s.kind, ...(s.poles ? { poles: s.poles } : {}), ...(s.current ? { current: s.current } : {}), ...(s.sign ? { sign: s.sign } : {}), ...(s.legend ? { in_key: true } : {}) })),
     lines: drawn.map(says),
-    ...(places.length ? { places: places.map(({ key }) => ({ key })) } : {}),
+    ...(places.length ? { places: places.map(({ key, name, on, end: side }) => ({ key, ...(name ? { name } : {}), ...(on ? { on: on.key, end: side } : {}) })) } : {}),
     ...(leads.length ? { leads: leads.map(({ of }, i) => ({ key: `lead:${i + 1}`, of: of.key })) } : {}),
     ...(compasses.length ? { compasses: compasses.map((c) => ({ key: c.key, direction: facing(minus(c.needle.points.at(-1), c.needle.points[0])) })) } : {}),
     ...(reasons.size ? { unrepresented: [{ key: "field", reasons: [...reasons] }] } : {}),

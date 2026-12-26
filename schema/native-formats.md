@@ -1079,6 +1079,23 @@ with reasons `unread_shape`, `unread_angle`, `unlinked_label`. Figures with curv
 (cars, people), pictures, magnets, or arrows on squared paper are refused. Native only:
 `webui/native/forces.js`; no Live view or validators yet.
 
+*As implemented (`field` v1, `webui/whiskers/fields.js`, component `field_reading`,
+written and MCQ figures, 2026-12-26), magnetic and electric fields as Cambridge IGCSE and
+IB print them:* `sources` (`kind` `magnet` with `poles` by end, `plate` or `charge` with
+its `sign`, `wire` seen end-on with its `current` `in` or `out`, `card` in perspective,
+`block`, `circle` or `point`; `in_key` for a sign in the printed key), `lines` (`line:n`,
+`shape` `straight`, `curved` or `loop`; `from` and `to` a source and its pole, `around`
+and `turn` for a loop, `direction` or `slope` in degrees anticlockwise from the right,
+`arrows` `none` or `both ways`, `dashed`), `compasses` (`direction` of the needle),
+`places` (named positions; `on` and `end` for a letter at one end of a block, `name` only
+when it is printed in one text with a pole) and
+`leads` (the wire or thread a source hangs on). A line may also be a wire or a path: its
+label says so. Wrong patterns are read as printed, and nothing is judged. Links: `pole`,
+`sign`, `label`. `layout`: page, box and the drawn shape of each, and `guides` (leaders to
+names). `partial` with reasons `unread_shape`, `unread_line`, `unlinked_label`. Coils,
+motors, meters and apparatus are refused. Native only: `webui/native/fields.js`; no Live
+view or validators yet.
+
 *As implemented (`optics` v1, `webui/whiskers/optics.js`, component `optics_reading`,
 written and MCQ figures, 2026-12-24), ray diagrams as Cambridge IGCSE prints them:*
 `elements` (`element:n`, `kind` `surface`, `mirror` (hatched), `block` or `lens`, a

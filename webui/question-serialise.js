@@ -212,6 +212,19 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "ray_diagram", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some rays, surfaces, angles or labels in this ray diagram were not read; look at the picture or the original." });
     }
+    // Field diagrams: magnets, charges and wires, the lines round them and compasses, right or wrong.
+    const field = native(block, "field");
+    if (field) {
+      const { unrepresented: missing, layout: _, ...value } = field.value;
+      const named = list => list.map(one => {
+        const label = field.links.filter(link => link.element_key === one.key && link.role === "label").map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
+        return label ? { ...one, label } : one;
+      });
+      item.field_diagram = { ...Object.fromEntries(Object.entries(value).filter(([, list]) => Array.isArray(list) && list.length).map(([name, list]) => [name, named(list)])), completeness: field.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "field_diagram", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some lines, objects or labels in this field diagram were not read; look at the picture or the original." });
+    }
     // Force diagrams: arrows with their directions and printed sizes, and what they act on.
     const forces = native(block, "forces");
     if (forces) {
