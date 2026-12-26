@@ -11782,7 +11782,8 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Fixed since (see "A fraction bar printed as dashes left as text"): tall
   brackets around a fraction in pieces.** "logp (X²" / "Y )," for
   `$\log_p(\frac{X^2}{Y})$` (0606 s10 P22 p5).
-- **Open: vectors in upright bold left plain beside a typeset one.** "i + 9j,
+- **Fixed since (see "Formulas of a list parted by a comma before a
+  number"): vectors in upright bold left plain beside a typeset one.** "i + 9j,
   5i − 3j and $k(\mathbf{i}+3\mathbf{j})$" (0606 w04 P1 p3): the first two
   should be bold vectors too.
 - **Open: a modulus of a vector inside a figure.** `$|\overrightarrow{AB}|$`
@@ -12153,3 +12154,27 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   9709 s23 P33 p10; "$\frac{\mathrm{e}^{\sin x}}{\cos ^{2}x}$", 9709 s24 P31
   p6). No rule was added without a printed example. Held-out and older sets
   not run.
+
+### Formulas of a list parted by a comma before a number left plain (written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Ruled by the
+  owner on the check page, 2026-12-26 (bold vectors of 0606 w04 Paper 1).
+- **Component:** written_notation (inline-math.js expressionSpans).
+- **Examples:** 0606 w04 Paper 1, p3: "are i + 9j, 5i − 3j and
+  $k(\mathbf{i}+3\mathbf{j})$"; 9231 w23 Paper 12, p6: "α+ 1, 3β+ 1, 3γ+ 1
+  is".
+- **Cause:** not the bold letters, which were already vectors. A comma
+  before a number is not read (it may part thousands or the values of one
+  symbol), and an unread mark touching a run makes the run uncertain: so
+  "i + 9j" and "5i − 3j", on either side of ", 5", both stayed plain.
+- **Now:** a comma followed by a space and a number that is the coefficient
+  of a symbol is a stop between two formulas: "are $\mathbf{i}+9\mathbf{j}$,
+  $5\mathbf{i}-3\mathbf{j}$ and $k(\mathbf{i}+3\mathbf{j})$", "$\alpha+1$,
+  $3\beta+1$, $3\gamma+1$ is".
+- **Runs:** 0606 w04 P1 read. The 73 readable papers of the 77: the 9231 w23
+  P12 line alone changed. Confirmed lines 627 of 627.
+- **Open:** in 9231 w23 P12 the first root's 3 ends the line before ("with
+  roots 3" / "$\alpha+1$, …"), as before the change: it should be
+  $3\alpha+1$. 0606 w04 P1 stores its question numbers and marks as text
+  lines ("�1", "[4]", "�2"), on this branch and before. Held-out, older and
+  dev sets not run.

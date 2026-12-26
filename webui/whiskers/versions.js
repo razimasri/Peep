@@ -1463,6 +1463,9 @@ export const components = Object.freeze({
   // A function of one letter raised on an upright e is its exponent
   // (inline-math.js lineScripts: "y = ecos x sin³x" is
   // y=\mathrm{e}^{\cos x}\sin ^{3}x).
+  // A comma, a space and a number that is a symbol's coefficient end one
+  // formula of a list and begin the next (inline-math.js expressionSpans:
+  // "i + 9j, 5i − 3j and k(i + 3j)" are three formulas of bold vectors).
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

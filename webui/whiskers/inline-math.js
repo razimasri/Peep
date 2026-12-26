@@ -1197,7 +1197,16 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
         j = next.end;
       } else token = under ? { kind: "term", latex: "\\sqrt{" + under.latex + "}", symbol: under.symbol, root: true }
         : alone ? { kind: "term", latex: "\\sqrt{" + digits + "}", root: true } : { kind: "unread" };
-    } else if (c === "," && /^\s*\d/.test(chars.slice(j, j + 3).join(""))) token = { kind: "unread" };
+    } else if (c === "," && /^\s*\d/.test(chars.slice(j, j + 3).join(""))) {
+      // (A comma before a number is not read, unless a space follows it and
+      // the number is the coefficient of a symbol, the next term of a list:
+      // "i + 9j, 5i − 3j and k(i + 3j)".)
+      let k = j;
+      while (/\s/u.test(chars[k] ?? "")) k++;
+      const spaced = k > j;
+      while (/[\d.]/.test(chars[k] ?? "")) k++;
+      token = { kind: spaced && symbol[k] ? "stop" : "unread" };
+    }
     else token = { kind: /[,.;?"“”‘’]/.test(c) ? "stop" : "unread" };
     tokens.push({ ...token, start: i, end: j });
     i = j;
