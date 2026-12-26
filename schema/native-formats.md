@@ -591,6 +591,30 @@ at the corners and ends of straight lines are annotations when each has one
 corner to itself. One or two dots with letters beside them, on a line, are a
 points series. An end label with no tick mark is placed by the marked ones.
 
+**Marks and names on a sketch graph** (`mcq_chart` 29, `mcq-chart.js`
+`sketchMarks` and `sketchLabels`). Strokes that are no plotted line are kept
+apart from `series`:
+```json
+{"marks":[{"key":"mark:1","kind":"arrow","points":[[0.32,0.24],[0.32,0.91]],"heads":["end"],"label":"activation energy"},
+          {"key":"mark:2","kind":"guide","points":[[0,0.46],[0.33,0.46],[0.33,0]],"label":"P₁"}],
+ "layout":{"marks":{"mark:1":{"width":1,"label":[x0,y0,x1,y1]},"mark:2":{"width":0.5,"dashed":true}}}}
+```
+`points` are axis fractions as for `series`. An `arrow` is a straight stroke
+ending in a filled head at one end or both (`heads`: `start`, `end`), never an
+axis's own. A `guide` marks a level or a place: a level or upright line, dashed
+(`dashed`: true or `"dotted"`) or thinner than two thirds of the axes and
+starting on one of them, its solid end caps and corners joined to it.
+`label` is the printed name, its block linked with the role `mark_label` and
+the mark's key. A label is given to what it names only when each is the other's
+clear nearest: the origin "O", a dot, the crossing of two lines, a level
+("reactants"), a place on the x axis ("X"), points along one line (A to D) and
+a title over the plot become `annotations` (a title has `role:"title"` and no
+`at`); a name at a line's end or beside it is the series' `label`. A label left
+over makes the chart `partial` (`unread_labels`). A line that runs left to
+right keeps its points when its shape cannot be said in words, without `shape`.
+Native draws marks at their printed width and dashes with each name where it is
+printed; Live draws the same marks and names over its lines.
+
 **Population pyramids** (`pyramid_reading` 1, `webui/whiskers/pyramid.js`).
 `kind:"pyramid"`, one chart for each pyramid, found from its bars and ages,
 since many papers print no axes. `axis:y` is categorical, the ages from the

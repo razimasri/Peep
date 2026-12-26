@@ -118,7 +118,7 @@ function underlined(rule, raw, lines) {
 function joined(rule, path, thin) {
   const ends = [rule.x0, rule.x1];
   return (thin.get(Math.floor(rule.y / BAND)) ?? []).some((other) => {
-    if (other === path) return false;
+    if (other === path || other.path === path) return false;
     const [x0, y0, x1, y1] = other.bbox;
     return y0 - 1 <= rule.y && rule.y <= y1 + 1 &&
       ends.some((x) => x0 - 1 <= x && x <= x1 + 1);
@@ -127,12 +127,23 @@ function joined(rule, path, thin) {
 
 // The thin drawn rules a rule's end could meet, by the bands of page height
 // each reaches (a point beyond its box, as joined() allows), so a rule is
-// compared with the rules at its own height and not with every path.
+// compared with the rules at its own height and not with every path. An open
+// line of level and upright pieces (a graph's two axes, a level and the shaft
+// that rises from it) is met at any of its pieces: a level of an energy
+// diagram, close under its name, starts on the axis and is no underline.
 const BAND = 8;
+function pieces(path) {
+  const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0], { segments = [] } = path;
+  if (path.paint !== "stroke" || segments.length < 3 || segments.length > 8 || segments.some(([op]) => op !== "M" && op !== "L")) return [path];
+  const points = segments.map(([, x, y]) => [a * x + c * y + e, b * x + d * y + f]);
+  return points.flatMap((q, i) => {
+    const p = points[i - 1];
+    return segments[i][0] === "M" ? [] : [{ path, bbox: [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])] }];
+  });
+}
 function thinRules(paths) {
   const bands = new Map();
-  for (const other of paths) {
-    if (other.paint === "endPath" || !other.bbox) continue;
+  for (const other of paths.flatMap((path) => (path.paint === "endPath" || !path.bbox ? [] : pieces(path)))) {
     const [x0, y0, x1, y1] = other.bbox;
     if (Math.min(x1 - x0, y1 - y0) > 1.5 || !Number.isFinite(y0) || !Number.isFinite(y1)) continue;
     for (let band = Math.floor((y0 - 1) / BAND); band <= Math.floor((y1 + 1) / BAND); band += 1)

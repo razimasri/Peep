@@ -39,12 +39,13 @@
   font-family: var(--paper-font, var(--preview-font, var(--font)));
   color: var(--paper-ink);
 }
-.native-chart :is(.axis, .tick, .series, .error-bar, .leader) {
+.native-chart :is(.axis, .tick, .series, .error-bar, .leader, .mark) {
   fill: none;
   stroke: var(--paper-ink);
   stroke-width: calc(var(--printed-width, var(--paper-line-width)) * var(--paper-stroke-scale));
 }
 .native-chart .series polyline { stroke-linejoin: round; }
+.native-chart .mark polyline { fill: none; }
 .native-chart .marker-dot { fill: var(--printed-fill, var(--paper-ink)); }
 .native-chart :is(.marker-square, .marker-triangle, .marker-diamond) { fill: var(--printed-fill, none); }
 .native-chart .arrowhead { fill: var(--paper-ink); stroke: none; }

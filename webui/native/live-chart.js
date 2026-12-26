@@ -99,7 +99,7 @@ function sketchScales(value, layout, xAxis, yAxis) {
   return [xAxis, yAxis].map((axis, k) => {
     const positions = layout.axes[axis.key]?.ticks ?? [], labels = new Map();
     (axis.ticks ?? []).forEach((tick, i) => { if (Number.isFinite(positions[i])) labels.set(toFraction[k](positions[i]), tick.label ?? ""); });
-    return { sketch: true, domain: [0, 1], ticks: [...labels.keys()], label: f => labels.get(f) ?? "", type: "linear" };
+    return { sketch: true, toFraction: toFraction[k], domain: [0, 1], ticks: [...labels.keys()], label: f => labels.get(f) ?? "", type: "linear" };
   });
 }
 
@@ -138,12 +138,13 @@ function drawnRows(value, series, xs, ys) {
 
 // The readable marks of the chart: each series' points and bars as data rows
 // in plot units, with a read-out line in the printed units. Nothing unread is
-// added; a sketch keeps only axis-fraction lines and curves, with no values.
+// added; a sketch keeps only what is placed in axis fractions, with no values.
 function readSeries(value, layout, xAxis, yAxis, xs, ys) {
   const sketch = value.kind === "sketch", flat = ys.categorical && !xs.categorical;
   const numeric = flat ? xs : ys, across = flat ? ys : xs;
   const names = [axisName(xAxis, "x"), axisName(yAxis, "y")], units = [plainUnit(xAxis.unit), plainUnit(yAxis.unit)];
-  const all = (value.series ?? []).filter(s => !sketch || (s.coordinates === "axis_fraction" && ["line", "curve"].includes(s.kind)));
+  const all = (value.series ?? []).filter(s => !sketch || (s.coordinates === "axis_fraction" && ["line", "curve", "points"].includes(s.kind)))
+    .sort((a, b) => (sketch ? (a.kind === "points") - (b.kind === "points") : 0));
   const freeBars = all.filter(s => s.kind === "bars" && !(s.bars ?? []).some(b => b.from != null && !("height" in b)));
   // Bars stand on 0, or on the axis end nearer 0 when 0 is off the scale.
   const [lo, hi] = [Math.min(...numeric.domain), Math.max(...numeric.domain)];
@@ -201,6 +202,26 @@ function readSeries(value, layout, xAxis, yAxis, xs, ys) {
 }
 const errorCell = error => (Array.isArray(error) && error.some(Number.isFinite) ? error.map(v => (Number.isFinite(v) ? number(v) : "—")).join(" to ") : null);
 
+// A sketch's arrows and guides, and the names of its points, levels and marks
+// where they are printed, in axis fractions.
+function sketchMarks(Plot, value, layout, xs, ys) {
+  const out = [], names = [];
+  const name = (text, box) => {
+    if (text && finite(box) && box.length === 4) names.push([xs.toFraction((box[0] + box[2]) / 2), ys.toFraction((box[1] + box[3]) / 2), String(text)]);
+  };
+  for (const mark of value.marks ?? []) {
+    const at = (mark.points ?? []).filter(point), lay = layout.marks?.[mark.key] ?? {};
+    if (at.length < 2) continue;
+    out.push(Plot.line(at, { stroke: "currentColor", strokeWidth: 1, strokeDasharray: lay.dashed === "dotted" ? "1 3" : lay.dashed ? "4 3" : undefined }));
+    for (const [to, from] of [mark.heads?.includes("end") && [at.at(-1), at.at(-2)], mark.heads?.includes("start") && [at[0], at[1]]].filter(Boolean))
+      out.push(Plot.arrow([to], { x1: from[0], y1: from[1], x2: to[0], y2: to[1], stroke: "currentColor", strokeWidth: 1, headLength: 8 }));
+    name(mark.label, lay.label);
+  }
+  for (const note of value.annotations ?? []) name(note.label_ref, layout.annotations?.[note.key]?.label);
+  if (names.length) out.push(Plot.text(names, { x: "0", y: "1", text: "2" }));
+  return out;
+}
+
 // Plot marks for the shown series.
 function marks(Plot, read, shown, colours, xs, ys, gridded) {
   const out = [];
@@ -211,7 +232,7 @@ function marks(Plot, read, shown, colours, xs, ys, gridded) {
   const tips = [];
   for (const item of read) {
     if (!shown.has(item.series.key)) continue;
-    const colour = colours[item.index], style = item.style;
+    const colour = xs.sketch && item.kind === "points" ? "currentColor" : colours[item.index], style = item.style;
     if (item.kind === "bars") {
       const f = item.flat;
       const rect = f ? { y1: "a0", y2: "a1", x1: "v0", x2: "v1" } : { x1: "a0", x2: "a1", y1: "v0", y2: "v1" };
@@ -310,7 +331,7 @@ export async function renderLiveChart(object) {
       marginLeft, marginBottom, marginTop: 12, marginRight: 16,
       style: { background: "transparent", color: "currentColor", fontSize: "12px", fontFamily: "inherit", overflow: "visible" },
       x: scale(xs, crowded ? { tickRotate: -35 } : {}), y: scale(ys),
-      marks: marks(Plot, read, shown, colours, xs, ys, gridded),
+      marks: [...marks(Plot, read, shown, colours, xs, ys, gridded), ...(sketch ? sketchMarks(Plot, value, layout, xs, ys) : [])],
     });
     next.setAttribute("aria-hidden", "true");
     if (svg) svg.replaceWith(next); else holder.append(next);
@@ -351,12 +372,14 @@ export async function renderLiveChart(object) {
   }
   root.append(yTitle, holder, xTitle);
   // Several series: a legend whose buttons show or hide each one.
-  if (read.length > 1) {
+  // A sketch's dots are named on it, not in the legend.
+  const listed = read.filter(item => !sketch || item.kind !== "points");
+  if (listed.length > 1) {
     const legend = document.createElement("div");
     legend.className = "live-legend";
     legend.setAttribute("role", "group");
     legend.setAttribute("aria-label", value.legend?.title || "Series");
-    for (const item of read) {
+    for (const item of listed) {
       // One name in the key is one button, for its points and its line.
       const alike = read.filter(other => item.series.label && other.series.label === item.series.label);
       if (alike.length && alike[0] !== item) continue;
@@ -394,7 +417,7 @@ function dataTable(read, xAxis, yAxis, xs, ys, sketch) {
   const add = (tag, text, parent) => { const node = document.createElement(tag); node.textContent = text; parent.append(node); return node; };
   if (sketch) {
     add("p", "A sketch graph: its axes have no scale, so it shows a shape, not values.", details);
-    for (const item of read) if (item.series.shape) add("p", `${read.length > 1 ? item.name + ": " : ""}${item.series.shape}.`, details);
+    for (const item of read) if (item.series.shape) add("p", `${read.length > 1 || item.series.label ? item.name + ": " : ""}${item.series.shape}.`, details);
     return details;
   }
   const head = (axis, fallback) => [axisName(axis, fallback), plainUnit(axis.unit)].filter(Boolean).join(" / ");

@@ -238,6 +238,39 @@ function drawAnnotations(svg, value, layout, labels) {
   }
 }
 
+// A sketch's marks that are no plotted line (schema/native-formats.md §5
+// `marks`): arrows with their heads and the guides that mark a level or a
+// place, at their printed width and dashes, each name where it is printed.
+function drawMarks(svg, value, layout, px, py, labels) {
+  if (value.kind !== "sketch" || !px || !py) return;
+  for (const mark of value.marks ?? []) {
+    const at = (mark.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]), lay = layout.marks?.[mark.key] ?? {};
+    if (at.length < 2) continue;
+    const group = svgElement("g", { class: "mark mark-" + mark.kind + (lay.dashed === "dotted" ? " dotted" : lay.dashed ? " dashed" : ""), ...printedWidth(lay.width) }, svg);
+    const [length, half] = GEOMETRY.arrow.map(size => size * 0.8);
+    // Each head's tip is the arrow's end; the shaft stops inside the head.
+    const head = (tip, from) => {
+      const reach = Math.hypot(tip[0] - from[0], tip[1] - from[1]) || 1, [ux, uy] = [(tip[0] - from[0]) / reach, (tip[1] - from[1]) / reach];
+      const size = Math.min(length, reach / 2), wide = half * size / length, back = [tip[0] - ux * size, tip[1] - uy * size];
+      svgElement("polygon", { class: "arrowhead", points: `${tip} ${back[0] - uy * wide},${back[1] + ux * wide} ${back[0] + uy * wide},${back[1] - ux * wide}` }, group);
+      return back;
+    };
+    const line = [...at];
+    if (mark.heads?.includes("end")) line[line.length - 1] = head(at.at(-1), at.at(-2));
+    if (mark.heads?.includes("start")) line[0] = head(at[0], at[1]);
+    svgElement("polyline", { points: line.map(p => p.join(",")).join(" ") }, group);
+    if (mark.label && finite(lay.label) && lay.label.length === 4)
+      svgElement("text", { class: "annotation-label", ...nameAt(lay.label, mark.label, layout.plot) }, labels).textContent = mark.label;
+  }
+}
+// Where a name printed in a box is drawn: centred in it, or from its side
+// nearer the plot when it stands beside it.
+function nameAt([bx0, by0, bx1, by1], text, [x0, , x1]) {
+  const y = (by0 + by1) / 2 + FONT * 0.35;
+  return bx1 <= x0 + 1 ? { x: bx1, y, "text-anchor": "end" } : bx0 >= x1 - 1 ? { x: bx0, y, "text-anchor": "start" }
+    : { x: (bx0 + bx1) / 2, y, "text-anchor": "middle" };
+}
+
 // The group a series, or its sample in the key, is drawn in.
 function seriesGroup(svg, series, style) {
   // A filled square, triangle, diamond or outlined dot keeps its printed fill.
@@ -626,6 +659,17 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     [left, top, right, bottom] = [Math.min(left, from - 2), Math.min(top, y - FONT), Math.max(right, from + long + 4), Math.max(bottom, y + FONT)];
     return { text: series.label, x, y: y + FONT * 0.35, anchor };
   });
+  // The names of a sketch's marks and points stay inside the drawing, and its
+  // x title goes below those under the axis ("Q₁").
+  let below = xLine[0][1] + TICK + 1;
+  if (sketch) for (const [text, box] of [...(value.marks ?? []).map(mark => [mark.label, layout.marks?.[mark.key]?.label]),
+    ...(value.annotations ?? []).map(note => [note.label_ref, layout.annotations?.[note.key]?.label])]) {
+    if (!text || !finite(box) || box.length !== 4) continue;
+    const long = String(text).length * FONT * 0.55, x = (box[0] + box[2]) / 2, y = (box[1] + box[3]) / 2, reach = Math.max(long, box[2] - box[0]);
+    if (box[1] >= xLine[0][1] - 1 && box[2] > x0 + 2) below = Math.max(below, y + FONT * 0.6);
+    [left, top, right, bottom] = [Math.min(left, x - reach / 2 - 2, box[2] - long - 2), Math.min(top, y - FONT), Math.max(right, x + reach / 2 + 2, box[0] + long + 2), Math.max(bottom, y + FONT)];
+  }
+  if (sketch) bottom = Math.max(bottom, below + FONT + 10);
   const width = right - left, height = bottom - top;
 
   const svg = svgElement("svg", { class: "native-chart", viewBox: `${left} ${top} ${width} ${height}`, role: "img",
@@ -707,6 +751,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   if (yEnd) symbolAt(yEnd, yBase, yt - yReach - 4);
   drawLegend(svg, value, layout, labels);
   for (const { text, x, y, anchor } of names) label(text, { class: "series-label", x, y, "text-anchor": anchor });
+  drawMarks(svg, value, layout, px, py, labels);
   drawAnnotations(svg, value, layout, labels);
 
   // Titles as printed: "quantity symbol / unit" ("mass m / kg"), "(unit)" or
@@ -727,7 +772,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // A sketch's x title ends under the arrow, just below the axis, which may
   // cross at mid-height, clear of lines below it; a sketch x axis with a
   // printed scale has its title below its tick labels, as on any chart.
-  if (sketch && !xAxis.scale) caption(xAxis, { x: xr - (x1 - x0), y: xBase + TICK + 3, width: x1 - x0, height: FONT + 6 }, null, "right");
+  if (sketch && !xAxis.scale) caption(xAxis, { x: xr - (x1 - x0), y: below + 2, width: x1 - x0, height: FONT + 6 }, null, "right");
   else caption(xAxis, { x: (x0 + x1 - xTitleWidth) / 2, y: xTitleY, width: xTitleWidth, height: FONT + 6 });
   if (yTitle && !("cx" in yTitle))
     caption(yAxis, { x: yTitle.x, y: yTitle.y, width: yTitle.width, height: yTitle.height }, null, yTitle.align, yTitle.wrap);

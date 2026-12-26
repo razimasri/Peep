@@ -269,7 +269,10 @@ export const components = Object.freeze({
   // their own, and so is the start of a raised fraction's part that ends a
   // full-size line (the x of e^{1/(x + 2)}); a root's index other than 3 or 4
   // stands before its sign (⁶√x, ⁿ√x).
-  page_text: { version: 39, dependencies: ["glyphs"] },
+  // page_text 40 (underlines.js): a rule whose end meets a graph's axis or the
+  // shaft of an arrow drawn in one stroke with other pieces is no underline
+  // ("reactants" set close over its level on an energy diagram).
+  page_text: { version: 40, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -1522,7 +1525,11 @@ export const components = Object.freeze({
   // v26: chart_series 16 (keys of points and lines).
   // v27: chart_series 17 (markers by their shape).
   // v28: written_chart 17 and chart_series 18.
-  mcq_chart: { version: 28, dependencies: ["mcq_layout"] },
+  // v29: sketch graphs keep every line read, also without a shape in words;
+  // arrows and guides are marks of their own (`marks`), and the origin, points,
+  // levels, places, lines and marks take their printed names. The sketch rules
+  // in chart-series.js touch no other chart, so chart_series stays.
+  mcq_chart: { version: 29, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a

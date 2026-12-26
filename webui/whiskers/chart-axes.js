@@ -860,7 +860,14 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // under line read as one caption: words over a fraction bar (or over a bare
   // unit) are quantity over unit; otherwise a "quantity / unit" wrapped over
   // lines, its slash on the last line.
-  const rest = sized.filter((label) => !claimed.has(label));
+  // On an unscaled axis a short name ("P1", "Wn") level with a dashed line
+  // that starts on the y axis, or centred under one that starts on the x axis,
+  // names that guide (mcq-chart.js sketchMarks), never the axis.
+  const guided = ({ text, lineBox: [x0, y0, x1, y1], height: h }) => unscaled && /^\p{L}[\p{L}\p{N}′'₀-₉]{0,2}$/u.test(text) &&
+    strokes.some((s) => s.dashed && (s.vertical
+      ? Math.abs(s.hi - hx.at) <= 4 && Math.abs((x0 + x1) / 2 - s.at) <= h / 2 && y0 >= hx.at - 1 && y0 - hx.at <= h
+      : Math.abs(s.lo - vy.at) <= 4 && Math.abs((y0 + y1) / 2 - s.at) <= h / 2 && x1 <= vy.at + 1 && vy.at - x1 <= h));
+  const rest = sized.filter((label) => !claimed.has(label) && !guided(label));
   const tickBox = (name) => union(name === categorical
     ? axes[name].groups.flatMap((g) => g.labels.map((l) => l.lineBox))
     : axes[name].ticks.map(({ c }) => c.label.lineBox));
@@ -1208,6 +1215,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     grid_paints: gridPaints,
     fit_pt: Object.fromEntries(["x", "y"].filter((n) => n !== categorical && (!unscaled || n === scaledSide)).map((n) => ["axis:" + n, round(axes[n].error)])),
     used,
+    weight: heaviest,
     ...(lettered ? { lettered: true } : {}),
     // With input.corner, a labelled tick placed by the fit alone (no mark).
     ...(corner && unsnapped ? { unsnapped: true } : {}),
@@ -1403,7 +1411,7 @@ function groupedDigits(spans) {
 // triangle or a dart, its back straight or curved), or up to twelve for an
 // open V outlined as a fill (its caps rounded), 2 to 12 pt across. Its
 // sharp corners (both sides straight), where a tip may be, or null.
-function arrowShape(path) {
+export function arrowShape(path) {
   if (!["fill", "eoFill"].includes(path.paint) || !path.bbox ||
     path.segments.some(([op]) => !["M", "L", "C", "Z"].includes(op)) || path.segments.filter(([op]) => op === "M").length !== 1) return null;
   const size = Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]);

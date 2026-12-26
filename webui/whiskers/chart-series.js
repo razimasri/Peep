@@ -100,7 +100,7 @@ export function subpaths(path) {
 // A run of short collinear dashes: three or more straight pieces, each at
 // most 6 pt, on one line, with gaps of 0.5 to 4 pt between neighbours
 // (pieces that touch are one line drawn in parts).
-function dashRun(parts) {
+export function dashRun(parts) {
   if (parts.length < 3 || parts.some((points) => points.length !== 2 || distance(...points) > 6 || distance(...points) < 0.2)) return false;
   const [a, b] = [parts[0][0], parts.at(-1)[1]], length = distance(a, b);
   if (length < 1) return false;
@@ -237,6 +237,21 @@ function ringTriangle(path, parts) {
     !(outer[0] < inner[0] && outer[1] < inner[1] && inner[2] < outer[2] && inner[3] < outer[3]) ||
     Math.abs(outer[0] + outer[2] - inner[0] - inner[2]) > 0.5) return null;
   return { box: outer.map((v, i) => (v + inner[i]) / 2), width: round(outer[3] - inner[3]) };
+}
+
+// Where a straight segment crosses a line of points.
+export function crossings([a, b], points) {
+  return points.slice(1).flatMap((q, i) => {
+    const p = points[i], [ux, uy] = [b[0] - a[0], b[1] - a[1]], [vx, vy] = [q[0] - p[0], q[1] - p[1]], d = ux * vy - uy * vx;
+    if (Math.abs(d) < 1e-9) return [];
+    const t = ((p[0] - a[0]) * vy - (p[1] - a[1]) * vx) / d, s = ((p[0] - a[0]) * uy - (p[1] - a[1]) * ux) / d;
+    return t >= 0 && t <= 1 && s >= 0 && s <= 1 ? [[a[0] + t * ux, a[1] + t * uy]] : [];
+  });
+}
+// Distance from a point to a segment.
+export function offSegment(p, a, b) {
+  const [ux, uy] = [b[0] - a[0], b[1] - a[1]], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) / (ux * ux + uy * uy || 1)));
+  return distance(p, [a[0] + t * ux, a[1] + t * uy]);
 }
 
 // Data value at a page position along one axis, from its printed ticks.
@@ -514,7 +529,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const across = categorical && categoryScale(layout.axes[categorical.key]?.categories);
   const toData = ([x, y]) => categorical?.orientation === "x" ? [across(x), snap(sy.at(y), sy)]
     : categorical ? [snap(sx.at(x), sx), across(y)] : [snap(sx.at(x), sx), snap(sy.at(y), sy)];
-  const inside = ([x, y], pad = 1.5) => x0 - pad <= x && x <= x1 + pad && y0 - pad <= y && y <= y1 + pad;
+  // A sketch's curve may run on a little beside an axis's arrowhead.
+  const inside = ([x, y], pad = value.kind === "sketch" && !categorical ? 4 : 1.5) => x0 - pad <= x && x <= x1 + pad && y0 - pad <= y && y <= y1 + pad;
   const overlaps = (b) => b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0;
   const used = new Set([...chart.paints, ...excluded]);
   const axisLines = Object.values(layout.axes).map(({ line }) => line);
@@ -659,6 +675,30 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // (dashedCurve) is a line, marked dashed.
   const dashedPieces = [...unread].filter((path) => path.paint === "stroke" && path.dash?.length)
     .flatMap((path) => subpaths(path).filter((points) => points.length === 2));
+  // On a sketch a line is named at its end ("S", "D"), so a straight stroke
+  // from beside a label is a plotted line, not a leader, when it is no thinner
+  // than two thirds of the axes, and either runs from an axis over a quarter
+  // of the plot's diagonal, or over three tenths of it crosses another line
+  // (both running on 3 pt past the crossing) with its far end on no line,
+  // or carries two dots or is the like of one that does
+  // (mcq_chart 29).
+  const sketch = value.kind === "sketch" && !categorical, diagonal = Math.hypot(x1 - x0, y1 - y0);
+  const solid = !sketch ? [] : [...unread].filter((path) => path.paint === "stroke" && !path.dash?.length)
+    .flatMap((path) => subpaths(path).map((points) => ({ path, points }))).filter(({ points }) => distance(points[0], points.at(-1)) > MARKER.max);
+  const namedLine = (path, [a, b]) => {
+    const length = distance(a, b), others = solid.filter((line) => line.path !== path);
+    if (!sketch || !(path.lineWidth >= 0.66 * (chart.weight ?? 0)) || length < 0.25 * diagonal) return false;
+    if (onAxis(a) || onAxis(b)) return true;
+    // Two dots of named points on it, away from its ends, or on its like: a
+    // stroke of its width, set beside it (D₁ and D₂).
+    const dotted = ([p, q]) => markers.filter(({ centre }) => offSegment(centre, p, q) <= 1 && distance(centre, p) > 3 && distance(centre, q) > 3).length >= 2;
+    if (dotted([a, b]) || others.some(({ path: like, points: [p, q, ...more] }) => !more.length && Math.abs(like.lineWidth - path.lineWidth) <= 0.05 &&
+      Math.abs(Math.abs(p[0] - q[0]) - Math.abs(a[0] - b[0])) <= 1 && Math.abs(Math.abs(p[1] - q[1]) - Math.abs(a[1] - b[1])) <= 1 && dotted([p, q]))) return true;
+    const far = byLabel(a) ? b : a, ends = ({ points }) => [points[0], points.at(-1)];
+    return length >= 0.3 * diagonal && others.some((line) => crossings([a, b], line.points)
+      .some((p) => [a, b, ...ends(line)].every((end) => distance(p, end) >= 3))) &&
+      !others.some(({ points }) => points.some((p, i) => i && offSegment(far, points[i - 1], p) <= 1));
+  };
   const lines = [], gridlike = [], leaders = [], candidates = [];
   for (const path of unread) {
     // An unread bar's outline is not a line.
@@ -720,7 +760,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     // line, so its label is left for a person.
     if (parts.length === 1 && parts[0].length === 2 &&
       (leaderEnds.some((end) => parts[0].some((p) => distance(p, end) <= 0.5)) ||
-        byLabel(parts[0][0]) !== byLabel(parts[0][1]))) {
+        byLabel(parts[0][0]) !== byLabel(parts[0][1])) && !namedLine(path, parts[0])) {
       unread.delete(path);
       leaders.push(parts[0]);
       continue;
@@ -803,6 +843,15 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     });
   // Pieces of one line drawn as separate paths or subpaths join end to end,
   // listed in either order.
+  // On a sketch a short curved piece that starts or ends where a line of its
+  // width does is part of it (the last quarter of a wave drawn in pieces).
+  if (sketch) for (const piece of [...small]) {
+    // Shorter ones may be a dashed curve's cap (below).
+    if (distance(piece.points[0], piece.points.at(-1)) < 4 || !piece.path.segments.some(([op]) => op === "C") || !lines.some((line) => line.path.lineWidth === piece.path.lineWidth && !line.dashed && line.parts.some((points) =>
+      [points[0], points.at(-1)].some((p) => [piece.points[0], piece.points.at(-1)].some((q) => distance(p, q) <= 0.5))))) continue;
+    small.splice(small.indexOf(piece), 1);
+    lines.push({ path: piece.path, parts: [piece.points], curved: true, dashed: false, period: 0 });
+  }
   const chains = [];
   for (const line of lines)
     for (const points of line.parts) {
@@ -816,6 +865,27 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         join.curved ||= line.curved;
       } else chains.push({ points: [...points], paths: new Set([line.path]), curved: line.curved, width: line.path.lineWidth, vertices: points.length, dashed: line.dashed || false, period: line.period });
     }
+  // A sketch's pieces may be drawn towards each other: two (and no more) that
+  // end at one point, one left of it and one right of it, are one line. Lines
+  // that fan out from a point lie on one side of it and stay apart.
+  for (let joined = sketch; joined;) {
+    joined = false;
+    const ends = chains.flatMap((c) => [[c, c.points[0], c.points.at(-1)], [c, c.points.at(-1), c.points[0]]]);
+    for (const [c, at, away] of ends) {
+      const met = ends.filter(([other, p]) => other !== c && distance(p, at) <= 0.5);
+      if (met.length !== 1 || !chains.includes(c)) continue;
+      const [[d, , beyond]] = met;
+      if (d.width !== c.width || d.dashed !== c.dashed || !(away[0] < at[0] - 0.5 && at[0] + 0.5 < beyond[0])) continue;
+      const left = c.points.at(-1) === at ? c.points : [...c.points].reverse(), right = distance(d.points[0], at) <= 0.5 ? d.points : [...d.points].reverse();
+      c.points = [...left, ...right.slice(1)];
+      d.paths.forEach((path) => c.paths.add(path));
+      c.curved ||= d.curved;
+      c.vertices = c.points.length;
+      chains.splice(chains.indexOf(d), 1);
+      joined = true;
+      break;
+    }
+  }
   // A dashed line's caps: the solid pieces drawn apart at its ends (where
   // the dash pattern would leave the end open), each no longer than one dash
   // period, of the line's width, starting within one period (and a line
@@ -969,7 +1039,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     const found = plottedStyle(style).filter((m) => (m.at = placed(m)));
     // A marker that cannot be placed stays unread, with its error bar.
     for (const m of plottedStyle(style)) if (!m.at) for (const path of [...m.paths, ...(errors.byMarker.get(m)?.paths ?? [])]) unread.add(path);
-    if (!found.length || (found.length < MIN_MARKERS && !found.every(lettered))) continue;
+    // On a sketch one dot is a named point, not a series' stray marker.
+    if (!found.length || (!sketch && found.length < MIN_MARKERS && !found.every(lettered))) continue;
     plotted.push(...found);
     keyStyles.set(style, "s" + (series.length + 1));
     found.sort((a, b) => a.at[0] - b.at[0]);
