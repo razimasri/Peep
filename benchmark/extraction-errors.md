@@ -11709,3 +11709,9 @@ then the outlines (`scheme-outline.js`), then the legacy fallback.
 - **Not run:** dev 400, the IB scheme samples of o and p on the joined engine
   (their code is untouched by the others, but `glyphs`, `page_text` and
   `scheme_notation` beneath them changed), a browser.
+- **Confirmed lines, 2026-12-26:** the owner looked at the eleven lines beside
+  the print. Ten are right as now read and are the confirmed lines from here
+  on. One is wrong, **open:** 9709 s17 P31, p12: "in the form x + iy" should be
+  a formula with an upright i (`$x + \pu{i}y$`, the owner's text); it is read
+  as plain text. The confirmed line holds the owner's text, so the check reads
+  626 of 627 until this is mended.
