@@ -11728,7 +11728,7 @@ then the outlines (`scheme-outline.js`), then the legacy fallback.
 - **Now:** an upright i, not bold, of the line's size, set tight before a
   single italic letter and after a sign (= + − or an opening bracket) is the
   imaginary unit: "in the form $x+\mathrm{i}y$". The 77 papers: four lines
-  changed, all this construct (9709 s17 P31; w11 P32 Q?, p3; w19 P33 p10 and
+  changed, all this construct (9709 s17 P31; w11 P32 p3; w19 P33 p10 and
   p11 "$a+\mathrm{i}b$"); confirmed lines 627 of 627 after the four were
   rewritten (three of them not looked at again by the owner).
 - **Open:** an i after its factor stays plain ("1 − (2√6)i", 9709 w11 P32;
