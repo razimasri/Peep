@@ -19,7 +19,7 @@ const drawn = list => and(list.map(({ mark, count }) => `${count} ${MARKS[mark][
 // The diagram in words. textOf(block_id) gives a linked block's text.
 export function electronWords(object, textOf) {
   const { atoms, bonds } = object.value, symbols = new Map(atoms.map(({ key, symbol }) => [key, symbol]));
-  const what = key => NAMES[symbols.get(key)] ?? symbols.get(key);
+  const what = key => NAMES[symbols.get(key)] ?? symbols.get(key) ?? "atom";
   const bondsOf = key => bonds.filter(({ between }) => between.includes(key));
   const name = key => (object.links ?? []).filter(link => link.role === "label" && link.element_key === key)
     .map(link => String(textOf(link.block_id) ?? "").replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
@@ -35,6 +35,8 @@ export function electronWords(object, textOf) {
       for (const { mark, count } of atom.lone ?? []) lone.set(mark, (lone.get(mark) ?? 0) + count);
       said.push(lone.size ? `${drawn([...lone].map(([mark, count]) => ({ mark, count })))} not shared` : "none unshared");
     }
+    if (atom.holds) said.unshift(`nucleus: ${atom.holds}`);
+    if (atom.particles) said.unshift(`nucleus: ${and(atom.particles.map(({ sign, count }) => `${count} ${sign === "none" ? "empty" : `“${sign.replace("-", "−")}”`} circle${count === 1 ? "" : "s"}`))}`);
     // The same sharing with several atoms is said once.
     const sharing = new Map();
     for (const bond of shared) {

@@ -314,6 +314,12 @@ formula, SMILES) is not built. Native draws it with `webui/native/electrons.js`;
 (`webui/native/live-electrons.js`) counts a chosen atom's electrons as drawn, without
 saying whether they are right.
 
+*Version 2 of `electron_reading` (2026-12-26):* an atom can have no `symbol`, only a name
+below it. `holds` is what its nucleus prints ("9p 9n"; link `nucleus`), and `particles`
+counts the circles drawn as its nucleus by the `sign` in them ("+", "n", or "none" for an
+empty circle; links `sign`, places in `layout.particles`). What an empty circle stands for
+is left to the paper's key.
+
 **Graphs and charts: chart description.** *Wanted; native graphs are the goal*
 (§8.3). Format `chart`, version 1:
 ```json

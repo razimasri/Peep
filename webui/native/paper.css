@@ -140,12 +140,13 @@
 .native-molecule .rule { fill: none; stroke: var(--paper-ink); stroke-width: .5px; }
 
 /* Electron diagrams, as pictures too: electrons.js copies these rules. */
-.native-electrons :is(.shell, .bracket, .cross, .ring) {
+.native-electrons :is(.shell, .bracket, .cross, .ring, .particle) {
   fill: none;
   stroke: var(--paper-ink);
   stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
 }
 .native-electrons .dot { fill: var(--paper-ink); }
+.native-electrons .particle { fill: var(--paper-background); }
 .native-electrons .space { stroke: var(--paper-ink); stroke-width: 1; stroke-dasharray: 0 3; stroke-linecap: round; }
 
 /* Pedigrees, as pictures too: pedigree.js copies these rules. */

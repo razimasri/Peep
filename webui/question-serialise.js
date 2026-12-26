@@ -190,7 +190,7 @@ function blockItem(block, blocks, unrepresented) {
       const { style, atoms = [], bonds = [], unrepresented: missing } = electrons.value;
       const tally = list => Object.fromEntries((list ?? []).map(({ mark, count }) => [mark, count]));
       const label = (key, role) => electrons.links.filter(link => link.element_key === key && link.role === role).map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ");
-      item.electron_diagram = { style, atoms: atoms.map(({ key, symbol, shells, lone, nucleus, brackets, charge }) => ({ key, symbol, ...(label(key, "label") ? { name: label(key, "label") } : {}),
+      item.electron_diagram = { style, atoms: atoms.map(({ key, symbol, holds, particles, shells, lone, nucleus, brackets, charge }) => ({ key, ...(symbol ? { symbol } : {}), ...(holds ? { nucleus_holds: holds } : {}), ...(particles ? { nucleus_drawn: particles } : {}), ...(label(key, "label") ? { name: label(key, "label") } : {}),
         ...(shells ? { shells: shells.map(tally) } : { beside: (lone ?? []).map(({ mark, count, side }) => ({ side, [mark]: count })) }),
         ...(nucleus ? { nucleus: true } : {}), ...(brackets ? { brackets: true } : {}), ...(charge ? { charge } : {}),
         ...(electrons.links.some(link => link.element_key === key && link.role === "response") ? { charge_to_fill_in: true } : {}) })),

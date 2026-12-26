@@ -40,6 +40,7 @@ export function electronSvg(object, box) {
       ...Object.values(layout.atoms).flatMap(({ at: [x, y], shells = [] }) => shells.map(r => `<circle class="shell" cx="${x}" cy="${y}" r="${r}"/>`)),
       ...(layout.brackets ?? []).filter(line).map(l => `<polyline class="bracket" points="${points(l)}"/>`),
       ...(layout.marks ?? []).map(mark),
+      ...(layout.particles ?? []).filter(({ at, radius }) => pair(at) && radius > 0).map(({ at: [x, y], radius }) => `<circle class="particle" cx="${x}" cy="${y}" r="${radius}"/>`),
       ...Object.values(layout.spaces ?? {}).flat().filter(area).map(([p, , q, y]) => `<line class="space" x1="${n(p)}" y1="${n(y - 2)}" x2="${n(q)}" y2="${n(y - 2)}"/>`)].join("")}</svg>`;
 }
 

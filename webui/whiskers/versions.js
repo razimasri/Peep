@@ -1921,7 +1921,9 @@ export const components = Object.freeze({
   molecule_reading: { version: 3, dependencies: ["figure_capture"] },
   // Electron diagrams (electron_diagram), written and MCQ (electrons.js): the
   // electrons on each shell or beside each symbol, and those shared.
-  electron_reading: { version: 1, dependencies: ["figure_capture"] },
+  // 2: atoms without a symbol, with their nucleus printed ("9p 9n") or drawn as
+  // circles, and symbols off the middle of their shell.
+  electron_reading: { version: 2, dependencies: ["figure_capture"] },
   // Pedigrees (pedigree), written and MCQ (pedigree.js): individuals, couples,
   // their children and the key.
   // 2: the words of a key past the edge of the figure are linked too.

@@ -36,6 +36,45 @@ function outlined(points) {
   return [[a, far], rest.filter((p) => p !== far)];
 }
 
+// Atoms drawn with every particle as a small circle (electron_reading 2): "+"
+// and "n" or empty circles together in the middle of a ring, "-" circles on it.
+// The counts are the drawing's; a key elsewhere may say what each circle is.
+function drawnAtom(block, page, labels, others, printed, paths, excluded) {
+  const frame = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3], circles = [];
+  for (const path of paths) {
+    if (excluded.has(path.seqno) || path.paint === "endPath" || !path.bbox || boxBox(path.bbox, frame) !== 0 || white(path)) continue;
+    for (const points of subpaths(path)) {
+      const box = boxOf(points), circle = path.paint === "stroke" && points.curved ? round(points) : null;
+      if (boxBox(box, frame) !== 0) continue;
+      if (!circle || circle.radius < 3) return null;
+      if (!circles.some((c) => dist(c.at, circle.at) <= 0.8 && Math.abs(c.radius - circle.radius) <= 0.8)) circles.push(circle);
+    }
+  }
+  const [ring, ...small] = circles.sort((a, b) => b.radius - a.radius);
+  if (small.length < 2 || small.some((c) => c.radius > 0.3 * ring.radius || c.radius < 0.6 * small[0].radius)) return null;
+  const on = small.filter((c) => Math.abs(dist(c.at, ring.at) - ring.radius) <= 0.4 * c.radius), middle = small.filter((c) => dist(c.at, ring.at) <= 0.5 * ring.radius);
+  if (!middle.length || on.length + middle.length !== small.length) return null;
+  const signs = new Map(), names = [];
+  // Signs of neighbouring circles can be one text ("+ +"), which then crosses them in turn.
+  for (const b of labels) {
+    const parts = printed(b).replace(/[–−]/g, "-").split(/\s+/), [x0, y0, x1, y1] = b.box, y = (y0 + y1) / 2;
+    const under = small.filter((c) => !signs.has(c) && Math.abs(c.at[1] - y) <= c.radius && c.at[0] >= x0 - 1 && c.at[0] <= x1 + 1).sort((p, q) => p.at[0] - q.at[0]);
+    if (under.length === parts.length) under.forEach((c, i) => signs.set(c, { block: b, sign: parts[i] }));
+    else names.push(b);
+  }
+  const sign = (c) => signs.get(c)?.sign ?? "";
+  if (on.some((c) => !["-", ""].includes(sign(c))) || middle.some((c) => !["+", "n", "p", ""].includes(sign(c))) || !middle.some((c) => sign(c))) return null;
+  const count = (list) => [...new Set(list.map(sign))].sort().map((s) => ({ sign: s || "none", count: list.filter((c) => sign(c) === s).length })), key = "atom:1";
+  const value = {
+    style: "shells",
+    atoms: [{ key, shells: [on.length ? [{ mark: "circle", count: on.length }] : []], nucleus: true, particles: count(middle) }], bonds: [],
+    ...(names.length ? { unrepresented: [{ key: "electrons", reasons: ["unlinked_label"] }] } : {}),
+    layout: { page, box: block.box.map(r1), atoms: { [key]: { at: point(ring.at), shells: [r1(ring.radius)] } }, particles: small.map((c) => ({ at: point(c.at), radius: r1(c.radius) })) },
+  };
+  const links = [...new Set([...signs.values()].map(({ block: b }) => b))].map((b) => ({ role: "sign", key, block: b })).concat(names.map((b) => ({ role: "label", key: "", block: b })));
+  return { value, links, completeness: names.length ? "partial" : "complete" };
+}
+
 // block: a figure that is neither a chart nor a flow graph; owned: the labels
 // it owns; text: their printed text; paths: the page's vector paths; images:
 // its raster images; others: the page's text blocks the figure does not own;
@@ -45,6 +84,8 @@ export function electronDiagram(block, page, owned, text, paths, excluded, image
   const within = (b, [x0, y0, x1, y1]) => b && b[0] >= x0 && b[1] >= y0 && b[2] <= x1 && b[3] <= y1;
   const reasons = new Set(), links = [], printed = (b) => String(text.get(b) ?? "").trim();
 
+  const drawn = drawnAtom(block, page, owned.filter((b) => b.kind !== "response_space" && b.box && printed(b)), others, printed, paths, excluded);
+  if (drawn) return drawn;
   // 1. Ink: shells, electrons (dots, open circles and crosses) and brackets.
   const rings = [], spots = [], arms = [], brackets = [], frames = [], covers = [];
   let odd = 0;
@@ -92,12 +133,24 @@ export function electronDiagram(block, page, owned, text, paths, excluded, image
   const atoms = [], notes = [], style = rings.length ? "shells" : "lewis";
   for (const b of labels) {
     const symbol = printed(b), at = centre(b.box);
-    const shells = rings.filter((ring) => !ring.atom && dist(ring.at, at) <= Math.max(4, 0.16 * ring.radius));
+    const about = rings.filter((ring) => !ring.atom && dist(ring.at, at) <= Math.max(4, 0.16 * ring.radius)), inside = rings.filter((ring) => dist(ring.at, at) < ring.radius);
+    // In a molecule a symbol can stand off the middle of its only shell, clear of the others.
+    const shells = about.length ? about : inside.length === 1 && !inside[0].atom && dist(inside[0].at, at) <= 0.5 * inside[0].radius ? inside : [];
     if (/^[A-Z][a-z]?[₂-₈]?$/.test(symbol) && (shells.length || (style === "lewis" && ELEMENTS.test(symbol)))) {
       const atom = { symbol, block: b, at: shells.length ? shells[0].at : at, box: b.box, rings: shells.sort((p, q) => p.radius - q.radius), own: new Map() };
       for (const ring of shells) ring.atom = atom;
       atoms.push(atom);
     } else notes.push(b);
+  }
+  // Shells round no symbol: round what the nucleus holds ("9p", "9n") or nothing.
+  for (const ring of [...rings].sort((p, q) => p.radius - q.radius)) if (!ring.atom) {
+    const shells = rings.filter((one) => !one.atom && dist(one.at, ring.at) <= 1).sort((p, q) => p.radius - q.radius);
+    const held = notes.filter((b) => dist(centre(b.box), ring.at) <= 0.6 * ring.radius), counted = held.length > 0 && held.every((b) => /^\d{1,3}\s?[pne](?:\s*\d{1,3}\s?[pne])*$/.test(printed(b)));
+    if ((held.length && !counted) || (!held.length && shells.length < 2)) continue;
+    const [x, y] = ring.at, atom = { at: ring.at, box: [x - 3, y - 3, x + 3, y + 3], rings: shells, own: new Map(), held };
+    for (const one of shells) one.atom = atom;
+    for (const b of held) notes.splice(notes.indexOf(b), 1);
+    atoms.push(atom);
   }
   if (!atoms.length || (style === "lewis" && marks.length < 4)) return null;
   const free = rings.filter(({ atom }) => !atom).length;
@@ -139,7 +192,7 @@ export function electronDiagram(block, page, owned, text, paths, excluded, image
       } else stray += 1;
     }
   }
-  const placed = marks.length - stray, elements = atoms.every(({ symbol }) => ELEMENTS.test(symbol));
+  const placed = marks.length - stray, elements = atoms.every(({ symbol }) => symbol && ELEMENTS.test(symbol));
   if (style === "lewis" ? placed < 4 || !elements || odd > 2
     : (!placed && !(elements && (bonds.length || atoms.some((atom) => atom.rings.length > 1)))) || odd + free + stray > placed + rings.length - free) return null;
   if (odd || free || stray) reasons.add("unread_mark");
@@ -192,7 +245,7 @@ export function electronDiagram(block, page, owned, text, paths, excluded, image
   const whole = groups.map(span), found = names.every((b) => printed(b).length <= 40) && namedBy(names.map((b) => b.box), groups.map((members, i) => (members.pair ? boxOf([[members.pair[0].x, members.pair[0].y0], [members.pair[1].x, members.pair[0].y1]]) : whole[i])));
   if (names.length && !found) reasons.add("unlinked_label");
   names.forEach((b, i) => links.push({ role: "label", key: found ? groups[found[i]][0].key : "", block: b }));
-  for (const atom of atoms) links.push({ role: "atom", key: atom.key, block: atom.block });
+  for (const atom of atoms) for (const b of atom.held ?? [atom.block]) links.push({ role: atom.held ? "nucleus" : "atom", key: atom.key, block: b });
   if (images.some((image) => image.bbox && boxBox(image.bbox, block.box) === 0)) reasons.add("picture");
 
   const tally = (list) => ["dot", "cross", "circle"].map((mark) => ({ mark, count: list.filter((item) => item.mark === mark).length })).filter(({ count }) => count);
@@ -205,7 +258,7 @@ export function electronDiagram(block, page, owned, text, paths, excluded, image
     style,
     atoms: atoms.map((atom) => {
       const own = marks.filter((mark) => mark.on === atom), skip = nucleus(atom) ? 1 : 0;
-      return { key: atom.key, symbol: atom.symbol,
+      return { key: atom.key, ...(atom.symbol ? { symbol: atom.symbol } : {}), ...(atom.held?.length ? { holds: atom.held.map(printed).join(" ").replace(/\s+/g, " ") } : {}),
         ...(style === "shells" ? { shells: atom.rings.slice(skip).map((_, i) => tally(own.filter(({ shell }) => shell === i + skip))) }
           : { lone: ["top", "right", "bottom", "left"].flatMap((side) => tally(own.filter((mark) => mark.side === side)).map((entry) => ({ ...entry, side }))) }),
         ...(skip ? { nucleus: true } : {}),
