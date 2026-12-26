@@ -11177,3 +11177,19 @@ Only explicit human review approves a snapshot.
 - **Examples:** 0445 Paper 5, 0979 Paper 5 (the file is only the cover of
   separate pre-printed sheets); 9676, 9686 Paper 4 (the Urdu is pictures).
 - **Rule:** they fail with that reason instead of "No written questions found."
+
+### A cover's barcode read as "=" and "≡" (syllabus names)
+
+- **Status:** fixed (branch `cover-barcode`).
+- **Component:** glyphs (glyph-identity.js barcodes); records.js for the names.
+- **Examples:** 0516 s21 Paper 1 p1 "≡== FIRST LANGUAGE RUSSIAN"; 0515, 0521,
+  0540, 0543 and 0545 s21; 9701 s25 Paper 41 p1 "≡≡ CHEMISTRY".
+- **Cause:** the stripes of the barcode in the margin are two or three equal
+  stacked bars, as a drawn bond is. A syllabus missing from
+  `cambridge_syllabi.json` took its name from that line.
+- **Rule:** ten or more separately painted stacks of bars with the same two
+  ends, each close under the last, are a barcode and never read as signs.
+- **Names:** the six syllabuses are in the reference list; the next paper saved
+  to a library corrects the six stored names (records.js repairBarcodeNames).
+- **No revision bump:** only cover lines change. The stored output of three
+  papers compared before and after differed in the syllabus name alone.

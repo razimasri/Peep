@@ -709,6 +709,43 @@ export function drawnArrow(path) {
     : null;
 }
 
+// The bars of a stroked path of horizontal lines sharing both ends, or null.
+function stackedBars(path) {
+  if (path.paint !== "stroke" || !path.segments?.length || path.segments.length % 2) return null;
+  const matrix = path.matrix ?? [1, 0, 0, 1, 0, 0], ys = [];
+  let x0, x1;
+  for (let i = 0; i < path.segments.length; i += 2) {
+    const [from, to] = [path.segments[i], path.segments[i + 1]];
+    if (from[0] !== "M" || to[0] !== "L") return null;
+    const [ax, ay] = transformPoint(from.slice(1), matrix), [bx, by] = transformPoint(to.slice(1), matrix),
+      left = Math.min(ax, bx), right = Math.max(ax, bx);
+    if (right <= left || Math.abs(by - ay) > (right - left) * 0.05) return null;
+    x0 ??= left;
+    x1 ??= right;
+    if (Math.abs(left - x0) > (x1 - x0) * 0.05 || Math.abs(right - x1) > (x1 - x0) * 0.05) return null;
+    ys.push(ay);
+  }
+  return { path, x0, x1, top: Math.min(...ys), bottom: Math.max(...ys) };
+}
+
+// The stripes of a barcode set on its side in the margin (Cambridge covers):
+// ten or more separately painted stacks of bars with the same two ends, each
+// within half a bar's length of the next. A bond is never one of so many.
+function barcodes(paths) {
+  const stripes = new Set(), columns = [];
+  for (const bars of paths.map(stackedBars).filter(Boolean).sort((a, b) => a.top - b.top)) {
+    const length = bars.x1 - bars.x0,
+      column = columns.find(({ x0, x1, bottom }) => Math.abs(x0 - bars.x0) <= length * 0.05 &&
+        Math.abs(x1 - bars.x1) <= length * 0.05 && bars.top - bottom <= length * 0.5);
+    if (column) {
+      column.paths.push(bars.path);
+      column.bottom = Math.max(column.bottom, bars.bottom);
+    } else columns.push({ ...bars, paths: [bars.path] });
+  }
+  for (const { paths: own } of columns) if (own.length >= 10) own.forEach((path) => stripes.add(path));
+  return stripes;
+}
+
 // A separate open head is a symmetric V whose tip meets a shaft endpoint.
 function openHead(path, x0, x1, y) {
   const [[ax, ay], [tx, ty], [bx, by]] = path.segments.map((segment) =>
@@ -826,7 +863,8 @@ export async function readDrawnGlyphs(evidence) {
   if (!lines.length) return;
   const found = new Map(), loose = new Map();
   const paired = pairedArrows(evidence.paths),
-    pairedParts = new Set(paired.flatMap((arrow) => arrow.parts));
+    pairedParts = new Set(paired.flatMap((arrow) => arrow.parts)),
+    stripes = barcodes(evidence.paths);
   const candidates = [
     ...paired.map(({ text, bbox, paints }) => ({ arrow: text, bbox, paints, between: true })),
   ];
@@ -836,7 +874,7 @@ export async function readDrawnGlyphs(evidence) {
     if (separate)
       for (const { segments, bbox } of separate)
         candidates.push({ path: { ...path, segments, bbox }, arrow: null, bbox, paints: [path.seqno] });
-    else candidates.push({ path, arrow: path.paint === "stroke" ? drawnArrow(path) : null, bbox: path.bbox, paints: [path.seqno] });
+    else candidates.push({ path, arrow: path.paint === "stroke" && !stripes.has(path) ? drawnArrow(path) : null, bbox: path.bbox, paints: [path.seqno] });
   }
   // Two half arrows painted apart, → over ←, stacked and aligned, are one
   // equilibrium sign ⇌ (a reaction set as text, each harpoon a path).

@@ -261,6 +261,16 @@ export function nameSyllabus(db, id, { code, title, qualification }) {
   if (title && title !== code)
     db.run("UPDATE syllabus SET title=?, qualification=COALESCE(?, qualification) WHERE id=? AND title=code", [title, qualification, id]);
 }
+// Names stored with the stripes of the cover's barcode read as "=" and "≡"
+// ("≡== First Language Russian"), before glyph-identity.js barcodes().
+const barcodeNames = {
+  "0515": "Dutch – Foreign Language", "0516": "Russian – First Language", "0521": "Korean – First Language",
+  "0540": "Portuguese – Foreign Language", "0543": "Greek – Foreign Language", "0545": "Indonesian – Foreign Language",
+};
+export function repairBarcodeNames(db) {
+  for (const [code, title] of Object.entries(barcodeNames))
+    db.run("UPDATE syllabus SET title=? WHERE awarding_body='Cambridge' AND code=? AND title GLOB '[=≡]*'", [title, code]);
+}
 function paperFormat(metadata, cover, pipeline, assigned) {
   // Cover labels never block an import: what is not printed gets a default
   // and a review note, and a reviewer's assignment replaces it.
