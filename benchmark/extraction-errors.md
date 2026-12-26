@@ -11894,7 +11894,8 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   changed in 18 papers; with the new \mathrm removed they equal the old lines,
   so nothing else moved. Letters made upright: f, g, h, j, p, E, P. Ten were
   confirmed lines: rewritten, and put on the check page ("Upright function
-  names") for the owner. Confirmed lines 627 of 627 after rewriting.
+  names"): the owner confirmed nine, 2026-12-26; "$\mathrm{P}(Y>2)$" (9709 s23
+  Paper 62, p3) is unanswered. Confirmed lines 627 of 627 after rewriting.
 - **Open:** names left as plain text are untouched ("Find f(-5).", "hf($x$) +
   g($x$)."). Multiple-choice papers and mark schemes do not run this pass.
   Held-out, older and dev sets not run.
