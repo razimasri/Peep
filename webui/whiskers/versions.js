@@ -299,6 +299,9 @@ export const components = Object.freeze({
   // of its own height, stands before them in their line (∫ √(4 + x²) dx is
   // then one row). A page without drawn rules is read too (its fraction bars
   // are one-pixel images).
+  // page_text 41 also (radicals.js filledRadical): a filled radical whose
+  // overbar is traced again in short pieces inside the bar already drawn is
+  // still one sign (the √ of a√6/b and 16/√2, 0606 s10 Paper 22).
   page_text: { version: 41, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
@@ -1423,6 +1426,8 @@ export const components = Object.freeze({
   // Tall modulus bars set no size for their line (scripts.js largest,
   // inline-math.js italicVariables, expressionSpans): "|2x + 10| = 7" with
   // 16 pt bars is |2x+10|=7, once "|²x ⁺¹⁰| = 7".
+  // A root after its coefficient across the two spaces left for a drawn sign
+  // is one term (inline-math.js expressionSpans: "7  √3" is 7\sqrt{3}).
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

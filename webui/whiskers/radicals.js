@@ -310,10 +310,17 @@ function filledRadical(path) {
   // thin rectangles running on from the top of the rise at its height.
   const points = subpaths[0] ?? [], top = Math.min(...points.map(([, y]) => y));
   if (points.length < 7 || points.length > 16) return null;
+  const rise = Math.max(...points.map(([x]) => x));
   for (const bar of subpaths.slice(1)) {
     const bx = bar.map(([x]) => x), by = bar.map(([, y]) => y), edge = Math.max(...points.map(([x]) => x));
     if (bar.length !== 4 || Math.abs(Math.min(...by) - top) > 0.3 || Math.max(...by) - Math.min(...by) > 1.2 ||
-        Math.min(...bx) > edge + 0.5 || Math.max(...bx) <= edge) return null;
+        Math.min(...bx) > edge + 0.5) return null;
+    // (A piece traced again inside the bar already drawn adds nothing: the
+    // short rectangles over the overbar of √6, 0606 s10 Paper 22.)
+    if (Math.max(...bx) <= edge) {
+      if (Math.min(...bx) < rise - 0.5) return null;
+      continue;
+    }
     points.push(...bar);
   }
   const xs = points.map(([x]) => x), ys = points.map(([, y]) => y),

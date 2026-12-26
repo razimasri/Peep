@@ -1282,8 +1282,12 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     // most one space, before the root (a list "√3   2   π" is no product).
     const rooted = ink.some((token) => token.root),
       spaces = body.filter((token) => token.kind === "space"),
+      gapWidth = spaces.reduce((sum, space) => sum + space.end - space.start, 0),
       coefficient = ink.length > 1 && ink.at(-1).root && ink.slice(0, -1).every((token) => token.kind === "term" && !token.root) &&
-        (!spaces.length || (spaces.length === 1 && spaces[0].end - spaces[0].start === 1 && body.at(-2) === spaces[0]));
+        (!spaces.length || (body.at(-2) === spaces.at(-1) && spaces.every((space, k) => space === body[body.length - 1 - spaces.length + k]) &&
+          (gapWidth === 1 ||
+          // (Two spaces where a drawn sign stands in the room left for it: 7  √3.)
+          (gapWidth === 2 && placed?.[ink.at(-1).start]?.glyph?.font === "drawn outline"))));
     const whole = applied || product || coefficient || (ink.length === 1 && ink[0].root);
     // (A built span may open with the relation: the "= ½" of tₙ₊₁ = ½e^{½tₙ}.)
     const related = ink.slice(1).some((token) => token.built && /^\s*=/.test(token.latex));

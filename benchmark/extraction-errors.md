@@ -11954,3 +11954,27 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   (4x + 12) to the power 3/2 and Q1's integral are still in pieces, now
   without their dash lines. "logp $X$ = 6" and "logY $X$" keep a plain
   subscript. Held-out, older and dev sets not run.
+
+### A filled root sign with its overbar traced in pieces not read (page_text 41, written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Asked by the
+  owner, 2026-12-26, after the dash-bar entry above.
+- **Component:** page_text (radicals.js filledRadical); written_notation
+  (inline-math.js expressionSpans, a root's coefficient).
+- **Examples:** 0606 s10 Paper 22, p4: "$\frac{16}{2}$" for 16/√2, "7  3" for
+  7√3, "$\frac{a6}{b}$" for a√6/b, "$c$  $d$" for c√d; 0606 s10 Paper 21,
+  p4: "$y=x^{2}+64x$" for y = x² + 64√x.
+- **Cause:** the sign is one filled path: hook and rise, the overbar as a
+  thin rectangle, then one or two short rectangles traced again inside that
+  bar. Each rectangle had to reach past everything before it, so the short
+  ones refused the whole sign, and its radicand was read without a root.
+- **Now:** a rectangle lying inside the bar already drawn, at its height and
+  not left of the rise, is passed over. A root set after its coefficient
+  across the two spaces left for a drawn sign is one term. "$\frac{16}{\sqrt{2}}$",
+  "$7\sqrt{3}$", "$\frac{a\sqrt{6}}{b}$", "$c\sqrt{d}$", "$y=x^{2}+64\sqrt{x}$".
+- **Runs:** 0606 s10 P22 and P21, every changed line read; 0606 s10 P12, w10
+  P21, w09 P2, s13 P13 and 9709 s08 P3: no line changed. The 73 readable
+  papers of the 77: no line changed.
+- **Open, 0606 s10 P22:** Q9's fractions over (4x + 12) to the power 3/2 and
+  Q1's integral are still in pieces; "logp $X$ = 6" and "logY $X$" keep a
+  plain subscript. Held-out, older and dev sets not run.
