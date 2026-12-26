@@ -4,6 +4,7 @@ import { exporter } from './exporter.mjs';
 import { snapshots } from './snapshot.mjs';
 import { backups } from './backup.mjs';
 import { listener } from './listener.mjs';
+import { checkedFiles } from './checked-files.mjs';
 // Direct LAN UI: authenticated HTTPS and a confined filesystem adapter.
 import { createServer } from 'node:https';
 import { promises as fs, constants } from 'node:fs';
@@ -29,6 +30,7 @@ let owner, lastSeen = 0;
 // An in-app update runs as its own user unit so it survives stopping this service.
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const updateLog = join(config, 'update.log'), updateClient = join(config, 'update-client');
+const checked = checkedFiles(config);
 // Import priority per library path, kept across importer and server restarts.
 const priorityFile = join(config, 'priority.json');
 const savedPriority = async () => JSON.parse(await fs.readFile(priorityFile, 'utf8').catch(() => '{}'));
@@ -243,20 +245,18 @@ async function api(req, res, url) {
     worker.report(JSON.parse((await body(req, 1024 * 1024)).toString()));
     return json(res, { ...worker.job, confirm:hearing.confirmations(worker.job.path, worker.job.confirm) });
   }
-  // The importer's browser is new at every start: the files it could not
-  // import are kept here, or each start would try them all again.
-  if (req.worker && url.pathname === '/api/failures') {
+  // The importer's browser is new at every start: the files it has checked are
+  // kept here, or each start would read them all again.
+  if (req.worker && url.pathname === '/api/checked') {
     claim(req);
-    const file = join(config, 'import-failures.json');
     if (req.method === 'GET') {
-      const saved = JSON.parse(await fs.readFile(file, 'utf8').catch(() => 'null'));
-      return json(res, saved?.path === worker.job.path && Array.isArray(saved.rows) ? saved.rows : []);
+      res.writeHead(200, { 'Content-Type':'application/x-ndjson' });
+      return res.end(await checked.read(worker.job.path));
     }
-    if (req.method === 'PUT') {
-      const rows = JSON.parse((await body(req, 64 * 1024 * 1024)).toString());
-      if (!Array.isArray(rows)) throw fail(400, 'Invalid failures.');
-      await fs.writeFile(file + '.new', JSON.stringify({ path:worker.job.path, rows }), { mode:0o600 });
-      await fs.rename(file + '.new', file);
+    if (req.method === 'POST') {
+      const { path } = worker.job, { rows, removed } = JSON.parse((await body(req, 64 * 1024 * 1024)).toString());
+      if (!Array.isArray(rows) || !Array.isArray(removed)) throw fail(400, 'Invalid checks.');
+      await checked.write(path, rows, removed);
       return json(res, {});
     }
   }

@@ -526,7 +526,9 @@ has no classification evidence.
    read from file and folder names; undated files come last). Pause discards any work
    prepared ahead; those files stay in the import folder for Resume.
    A disposable IndexedDB queue remembers checks and failures by path, size and
-   modification time, so unchanged files are not re-identified. SQLite and
+   modification time, so unchanged files are not re-identified. Hosted's importer
+   starts in a new browser each time, so its server keeps that queue too
+   (`import-checked.jsonl` in its configuration folder). SQLite and
    verified originals determine what was published.
    If the extraction worker itself cannot start (Peep is no longer being served,
    or a module fails to load), the scan stops without marking any file and
