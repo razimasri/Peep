@@ -12146,4 +12146,10 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Runs:** the 73 readable papers of the 77: this line alone changed.
   Confirmed lines 627 of 627.
 - **Open:** an exponent of more than a name and one letter (e^{sin 2x}) is
-  not taken. Held-out, older and dev sets not run.
+  not taken by this sentence rule. Looked for a failing case, 2026-12-26:
+  none in the 73 corpus papers, 116 dev papers (9709 P1 to P3, 9231, 0606)
+  or 78 more 9709 Paper 3 papers of 2012 to 2024; the longer exponents met
+  there are already read by the display reader ("$\mathrm{e}^{2\cos x}$",
+  9709 s23 P33 p10; "$\frac{\mathrm{e}^{\sin x}}{\cos ^{2}x}$", 9709 s24 P31
+  p6). No rule was added without a printed example. Held-out and older sets
+  not run.
