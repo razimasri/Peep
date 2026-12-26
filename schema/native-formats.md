@@ -816,6 +816,15 @@ sort into one series per paint; a stacked part keeps its base as `from`. On a
 bar chart each column must centre within half a step of one category and
 one paint appears once per category; a histogram needs two or more
 unstacked columns. Anything else leaves the bars unread (`unread_marks`).
+Since `chart_series` 22 one column alone is read on axes that name quantities
+(a histogram the candidate completes). Bars of one width on a numeric x axis,
+each centred on a tick with neither side on one, stand for single numbers:
+the chart is `kind:"bar"` and each bar adds that number as `at` beside `from`
+and `to` (`{"at":0,"from":-0.2,"to":0.2,"height":5}`); renderers name the bar
+by `at` when given. Small boxes inside a categorical plot that stand on
+nothing are the samples of its key when the key names them, and otherwise
+stay unread. Low empty boxes hanging under a categorical x axis only mark
+where names go and are no part of the chart.
 Category labels may be class intervals or bounds in place of words
 (`written_chart` 11: "20.0–20.9", "≥ 30", "40+"; a single number never is)
 and may be set at a slant, measured then by font size, not by box. Names

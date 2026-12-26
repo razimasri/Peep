@@ -172,7 +172,7 @@ function readSeries(value, layout, xAxis, yAxis, xs, ys) {
           top = away * bar.value; from = bar.from ?? base;
         }
         if (!finite(span) || !Number.isFinite(top) || !Number.isFinite(from)) return;
-        const label = "height" in bar ? `${number(bar.from)}–${withUnit(bar.to, flat ? units[1] : units[0])}` : bar.category ?? "";
+        const label = Number.isFinite(bar.at) ? withUnit(bar.at, flat ? units[1] : units[0]) : "height" in bar ? `${number(bar.from)}–${withUnit(bar.to, flat ? units[1] : units[0])}` : bar.category ?? "";
         const unit = flat ? units[0] : units[1], numericName = flat ? names[0] : names[1];
         const error = errors[i];
         const lines = [`${name}`, label, bar.from != null && !("height" in bar)

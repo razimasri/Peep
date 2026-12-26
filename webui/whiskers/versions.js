@@ -1553,7 +1553,8 @@ export const components = Object.freeze({
   // v30: written_chart 18 and chart_series 19.
   // v31: chart_series 20.
   // v32: written_chart 19 and chart_series 21.
-  mcq_chart: { version: 32, dependencies: ["mcq_layout"] },
+  // v33: chart_series 22.
+  mcq_chart: { version: 33, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1821,7 +1822,10 @@ export const components = Object.freeze({
   // v21: shapes and shaded regions (`shapes`), named by their letters; lines
   // bounding a region, or heavier than the grid on axes named by letters, are
   // lines though they cross the whole plot; white strokes behind a minus are no ink.
-  chart_series: { version: 21, dependencies: ["written_chart"] },
+  // v22: a histogram begun with one bar; equal bars centred on ticks stand for
+  // single numbers (`at`, a bar chart); a key printed inside a bar chart's plot;
+  // brackets for names under the axis; bars on the y axis are not shapes.
+  chart_series: { version: 22, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

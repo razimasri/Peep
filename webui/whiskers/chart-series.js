@@ -619,7 +619,16 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   if (line) return numberLineMarks(chart, unread, { axis: axis("x"), sx, inside, raster, glyphs });
 
   // Bars standing on an axis come first: their outlines are not lines.
-  const barred = readBars(value, unread, { sx, sy, categorical });
+  // Axes named by letters alone: a coordinate grid.
+  const coordinates = !categorical && ["x", "y"].every((o) => axis(o)?.symbol && !axis(o).quantity && !axis(o).title);
+  // Low boxes hanging under the x axis mark where each category's name goes
+  // (chart_series 22): furniture, not bars.
+  if (categorical?.orientation === "x") {
+    const under = [...unread].filter((path) => path.paint === "stroke" && barOutline(path) && path.bbox[3] - path.bbox[1] <= 10 &&
+      Math.abs(path.bbox[1] - layout.axes["axis:x"].line[0][1]) <= 1);
+    if (under.length >= 2) for (const path of under) unread.delete(path);
+  }
+  const barred = readBars(value, unread, { sx, sy, categorical, coordinates });
   for (const path of barred?.paths ?? []) unread.delete(path);
   // A halo in a bar's paint round a label set on the bar masks the gridlines.
   for (const path of barred ? unread : [])
@@ -629,7 +638,6 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       unread.delete(path);
 
   // Shapes and shaded regions (chart_series 21) come before lines.
-  const coordinates = !categorical && ["x", "y"].every((o) => axis(o)?.symbol && !axis(o).quantity && !axis(o).title);
   const shapes = value.kind === "sketch" || categorical || barred || !sx || !sy ? []
     : readShapes(unread, { labels: owned, inside, base: axisLines, coordinates });
 
@@ -1216,7 +1224,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // Failing that, a key printed as separate small figures near the chart.
   const legend = barred && (keyOf(barred.series, free, paths.filter((path) => path.bbox && !used.has(path.seqno) &&
     around[0] <= path.bbox[0] && path.bbox[2] <= around[2] && around[1] <= path.bbox[1] && path.bbox[3] <= around[3] &&
-    !overlaps(path.bbox)), text) ?? separateKey(barred.series, block, siblings, paths, used, text));
+    (!overlaps(path.bbox) || barred.floating.has(path))), text) ?? separateKey(barred.series, block, siblings, paths, used, text));
   // A key of points and lines records where each series' sample is printed.
   const keyTitles = keyed ? free.filter((link) => link.role === "label" && KEY_TITLE.test(String(text.get(link.block) ?? "").trim())) : [];
   const sampled = keyed && { title: keyTitles.length === 1 ? keyTitles[0] : null,
@@ -1227,6 +1235,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   }
   for (const link of legend?.separate ? [...legend.entries.map((e) => e.link), legend.title].filter(Boolean) : []) links.push(link);
   if (legend) {
+    for (const path of barred.floating) if (!legend.separate) unread.delete(path);
     for (const entry of legend.entries) {
       series.find((s) => s.key === entry.series.key).label = entry.text;
       entry.link.role = "series_label";
@@ -1426,7 +1435,7 @@ const inShape = ([x, y], points) => points.reduce((odd, [a, b], i) => {
 
 // Shapes and shaded regions (chart_series 21): on axes named by letters alone,
 // closed straight-sided outlines and tinted fills of at most 12 corners; on
-// any axes, tinted fills other than a bar standing on the x axis. A fill and
+// any axes, tinted fills other than a bar standing on an axis. A fill and
 // an outline through the same corners are one shape. The paths read leave
 // `unread`, with a patch of a region's own tint behind a label on it.
 // points: the corners on the page, the first not repeated.
@@ -1446,7 +1455,7 @@ function readShapes(unread, { labels, inside, base, coordinates }) {
     const parts = subpaths(path).map((points) => {
       const curved = Boolean(points.curved), corners = clean(points), box = [0, 1].flatMap((k) => [Math.min(...corners.map((p) => p[k])), Math.max(...corners.map((p) => p[k]))]);
       const closed = !stroke || points.closed || distance(points[0], points.at(-1)) <= 0.5, [w, h] = [box[1] - box[0], box[3] - box[2]];
-      const bar = !coordinates && barOutline(path) && base.some(([a, b]) => Math.abs(a[1] - b[1]) < 0.5 && Math.abs(box[3] - a[1]) <= 1.5);
+      const bar = !coordinates && barOutline(path) && base.some(([a, b]) => (Math.abs(a[1] - b[1]) < 0.5 ? Math.abs(box[3] - a[1]) : Math.abs(box[0] - a[0])) <= 1.5);
       return closed && !bar && corners.length >= 3 && (curved ? !stroke : corners.length <= 12) && Math.max(w, h) > MARKER.max && Math.min(w, h) > 2 &&
         corners.every((p) => inside(p)) ? { points: corners, curved } : null;
     });
@@ -1482,7 +1491,7 @@ function readShapes(unread, { labels, inside, base, coordinates }) {
 // needs two or more columns, none stacked. Parts sort into one series per
 // paint; two parts of one paint in one category give nothing. Null when there
 // are no bar shapes or they cannot be read; then they stay unread.
-function readBars(value, unread, { sx, sy, categorical }) {
+function readBars(value, unread, { sx, sy, categorical, coordinates }) {
   const layout = value.layout, flat = categorical?.orientation === "y";
   const numeric = flat ? sx : sy;
   if (!numeric || (!categorical && !sx)) return null;
@@ -1509,11 +1518,17 @@ function readBars(value, unread, { sx, sy, categorical }) {
   const read = (axis, pos) => snap(axis.at(pos), axis);
   const positions = categorical && layout.axes[categorical.key].categories;
   const stepOf = positions && Math.min(...positions.slice(1).map((p, i) => p - positions[i]));
-  const parts = [];
+  const parts = [], floating = [];
   for (const column of columns.sort((a, b) => a.c0 - b.c0)) {
     const ends = column.shapes.flatMap((s) => along(s.box));
     const near = flat ? Math.min(...ends) : Math.max(...ends);
-    if (Math.abs(near - base) > 1.5) return null;
+    if (Math.abs(near - base) > 1.5) {
+      // Small boxes standing on nothing may be the samples of a key printed
+      // inside the plot (chart_series 22): keyOf names them.
+      if (!categorical || column.shapes.some(({ box }) => Math.max(box[2] - box[0], box[3] - box[1]) > 40)) return null;
+      floating.push(column);
+      continue;
+    }
     for (const rule of rules) {
       const [r0, r1] = cross(rule.box), [a0, a1] = along(rule.box);
       if (Math.abs(a1 - a0) <= 0.3 && Math.abs(r0 - column.c0) <= 0.75 && Math.abs(r1 - column.c1) <= 0.75) column.rules.push(rule);
@@ -1535,7 +1550,13 @@ function readBars(value, unread, { sx, sy, categorical }) {
       parts.push({ column, category, stacked: i > 1, from: cuts[i - 1], to: cuts[i], fill: painted?.fill ?? null });
     }
   }
-  if (!categorical && (columns.length < 2 || parts.some((p) => p.stacked))) return null;
+  // One bar alone is the start of a histogram to finish, on axes that name
+  // quantities (chart_series 22).
+  if (!parts.length || (!categorical && ((columns.length < 2 && coordinates) || parts.some((p) => p.stacked)))) return null;
+  // Bars of one width, each centred on a tick and with neither side on one,
+  // stand for that number (`at`), not for a class of values.
+  const ticks = categorical ? [] : layout.axes["axis:x"].ticks ?? [], onTick = (pos) => ticks.some((tick) => Math.abs(tick - pos) <= 1);
+  const single = !categorical && columns.every(({ c0, c1 }) => onTick((c0 + c1) / 2) && !onTick(c0) && !onTick(c1) && Math.abs(c1 - c0 - columns[0].c1 + columns[0].c0) <= 1);
   const series = [];
   for (const part of parts) {
     let entry = series.find((s) => s.fill === part.fill);
@@ -1551,7 +1572,7 @@ function readBars(value, unread, { sx, sy, categorical }) {
       ? { bar: true, ...(flat ? { flat: true } : {}), centre: flat ? [part.to, middle] : [middle, part.to], size: 1.5 } : null);
     entry.entries.push(categorical
       ? { category: part.category, value: read(numeric, part.to), ...(part.stacked ? { from: read(numeric, part.from) } : {}) }
-      : { from: read(sx, part.column.c0), to: read(sx, part.column.c1), height: read(sy, part.to) });
+      : { ...(single ? { at: read(sx, middle) } : {}), from: read(sx, part.column.c0), to: read(sx, part.column.c1), height: read(sy, part.to) });
   }
   for (const entry of series) {
     const shapes = [...entry.columns].flatMap((c) => c.shapes), strokes = shapes.filter((s) => !s.fill);
@@ -1562,7 +1583,8 @@ function readBars(value, unread, { sx, sy, categorical }) {
   }
   // Shapes of a column shared by two series (one outline round stacked parts)
   // are each series' evidence; every bar shape is read.
-  return { kind: categorical ? "bar" : "histogram", series, paths: shapes.map((s) => s.path).concat(columns.flatMap((c) => c.rules.map((r) => r.path))) };
+  const loose = new Set(floating.flatMap((c) => c.shapes.map((s) => s.path)));
+  return { kind: categorical || single ? "bar" : "histogram", series, floating: loose, paths: shapes.map((s) => s.path).filter((path) => !loose.has(path)).concat(columns.flatMap((c) => c.rules.map((r) => r.path))) };
 }
 
 // The rows of a key of points and lines (chart_series 16), or null. Each row
