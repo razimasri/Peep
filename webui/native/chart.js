@@ -705,19 +705,24 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   const labels = svgElement("g", { class: "labels" }, svg);
   const label = (text, attributes) => { if (text != null && text !== "") svgElement("text", attributes, labels).textContent = text; };
   const xBase = xLine[0][1], yBase = yLine[0][0];
+  // Where the axes cross at zero one "0" stands for both, below and left of
+  // the crossing, however many the paper printed.
+  const zeroAt = (axis, ticks, at) => (axis.ticks ?? []).findIndex((tick, i) => tick.label === "0" && Math.abs(ticks[i] - at) < 2);
+  const xZero = zeroAt(xAxis, xTicks, yBase), yZero = zeroAt(yAxis, yTicks, xBase), oneZero = xZero >= 0 && yZero >= 0;
   (xAxis.ticks ?? []).forEach((tick, i) => {
     const x = xTicks[i];
     if (!Number.isFinite(x)) return;
     if (!sketch || xAxis.scale) svgElement("line", { class: "tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + TICK }, svg);
     // A y axis running on below the x axis has the number beside it, not over it.
     const crossed = Math.abs(x - yBase) < 2 && Math.max(yLine[0][1], yLine[1][1]) > xBase + TICK + 2;
-    label(tick.label, { class: "tick-label", x: crossed ? x - 3 : x, y: xBase + TICK + FONT, "text-anchor": crossed ? "end" : "middle" });
+    if (oneZero && i === xZero) label(tick.label, { class: "tick-label", x: x - TICK - 2, y: xBase + TICK + FONT, "text-anchor": "end" });
+    else label(tick.label, { class: "tick-label", x: crossed ? x - 3 : x, y: xBase + TICK + FONT, "text-anchor": crossed ? "end" : "middle" });
   });
   (yAxis.ticks ?? []).forEach((tick, i) => {
     const y = yTicks[i];
     if (!Number.isFinite(y)) return;
     if (!sketch || yAxis.scale) svgElement("line", { class: "tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, svg);
-    label(tick.label, { class: "tick-label", x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
+    if (!oneZero || i !== yZero) label(tick.label, { class: "tick-label", x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
   });
   // Unlabelled tick marks, as long as the labelled ones or shorter in the
   // printed proportion (tick_pt and minor_tick_pt).
