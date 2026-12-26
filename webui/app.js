@@ -228,8 +228,8 @@ let tagWords = new Map(), tagWordsOf = null, tagWordsSize = -1;
 async function readTagWords() {
   const bank = saved;
   if (!bank?.syllabusTagWords || bank.window || globalThis.PEEP_WORKER) return;
-  let found, names;
-  try { [found, names] = [await bank.syllabusTagWords(), await bank.paperNames?.() ?? []]; } catch { return; }
+  let found, names, tree;
+  try { [found, names, tree] = [await bank.syllabusTagWords(), await bank.paperNames?.() ?? [], await bank.syllabusTagTree?.() ?? null]; } catch { return; }
   if (bank !== saved) return;
   // The names saved syllabuses give their papers, for the Explorer's branches.
   const renamed = setPaperNames(names);
@@ -237,6 +237,8 @@ async function readTagWords() {
   const same = tagWordsOf === bank && (size === tagWordsSize || (!found.length && !tagWords.size));
   if (!same) [tagWords, tagWordsOf, tagWordsSize] = [new Map(found.map(([id, words]) => [`saved:${id}`, words])), bank, size];
   if (renamed || !same) rebuildBank(true);
+  // The Explorer's By syllabus tree.
+  explorer.setTags(tree);
 }
 
 function rebuildBank(tagged = false) {

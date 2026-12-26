@@ -3,12 +3,20 @@
 .plan-title { width: min(100%, 34rem); font-size: 1.15rem; font-weight: 700; }
 .plan-steps { display: grid; gap: .8rem; margin: .8rem 0; padding: 0; list-style: none; }
 .plan-step { display: grid; gap: .55rem; padding: .7rem .85rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
-.plan-step-head, .plan-set-head, .plan-topics, .plan-add, .plan-papers > li, #exam-plan { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+.plan-step-head, .plan-set-head, .plan-topics, .plan-add, .plan-units, .plan-papers > li, #exam-plan { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
 .plan-number { min-width: 1.5rem; color: var(--muted); font-weight: 700; text-align: center; }
 .plan-step-title { flex: 1 1 14rem; font-weight: 700; }
+.plan-test { border-left: 3px solid var(--accent, var(--orange)); }
+.plan-test > details > summary { cursor: pointer; }
+.plan-test > details > .plan-topics { margin-top: .4rem; }
+.plan-units .check { display: inline-flex; align-items: center; gap: .35rem; }
+.plan-units small { color: var(--orange-dark); }
+.plan-without { background: none; color: var(--muted); }
+.plan-papers label { display: inline-flex; align-items: center; gap: .35rem; }
+.plan-papers select { max-width: 17rem; }
 .plan-when { flex: 1 1 14rem; }
 .plan-small { min-height: 1.6rem; padding: 0 .4rem; }
-.plan-topics, .plan-add, .plan-set { font-size: .88rem; }
+.plan-topics, .plan-add, .plan-units, .plan-test > details, .plan-set { font-size: .88rem; }
 .plan-topic { display: inline-flex; align-items: center; gap: .35rem; padding: .05rem .15rem .05rem .55rem; background: var(--warm); border: 1px solid var(--line); border-radius: 999px; }
 .plan-topic small, .plan-picker small { color: var(--orange-dark); }
 .plan-topic .plan-small { min-height: 1.3rem; border-color: transparent; background: none; }

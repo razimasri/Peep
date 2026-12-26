@@ -179,3 +179,21 @@ export function paperNames(db) {
     JOIN syllabus_edition e ON e.id=c.edition_id JOIN syllabus s ON s.id=e.syllabus_id
     WHERE c.parent_component_id IS NULL AND coalesce(c.title, '')<>'' ORDER BY 1, 2, 3, 5`);
 }
+
+// For the Explorer's By syllabus view: every edition with tagged questions, its
+// points in printed order and the live tags.
+// { editions: [[id, board, code, title, first exam year, last]],
+//   points: [[id, edition, parent, kind, printed label, title]],
+//   tags: [[question id, point id, confidence or null]] }
+export function tagTree(db) {
+  if (!one(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'")) return { editions: [], points: [], tags: [] };
+  const tagged = "SELECT DISTINCT n.edition_id FROM part_syllabus_tag t JOIN syllabus_node n ON n.id=t.node_id";
+  return {
+    editions: rows(db, `SELECT e.id, s.awarding_body, s.code, s.title, e.first_exam_year, e.last_exam_year FROM syllabus_edition e
+      JOIN syllabus s ON s.id=e.syllabus_id WHERE e.id IN (${tagged}) ORDER BY 2, 3, 5`),
+    points: rows(db, `SELECT id, edition_id, parent_id, kind, printed_label, title FROM syllabus_node
+      WHERE edition_id IN (${tagged}) ORDER BY edition_id, position, id`),
+    tags: rows(db, `SELECT question_id, node_id, max(confidence) FROM part_syllabus_tag
+      WHERE review_state IN ('proposed', 'approved') GROUP BY 1, 2`),
+  };
+}
