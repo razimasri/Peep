@@ -160,7 +160,12 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         const previous = this.window;
         const paged = previous && !full;
         const visible = visibleQuestion ?? (this.window && paging.visible);
+        // Where a reload's time went, for the page's timing line: reading (with
+        // the copy to the page, over every attempt), accepting and attaching.
+        const times = { attempts: 0 }, clock = performance.now();
+        const lap = (name, since) => { times[name] = Math.round(performance.now() - since); return performance.now(); };
         let contents = await settled(async () => {
+          times.attempts++;
           opened = published ?? (dbHandle ? await dbHandle.getFile() : file);
           if (!paged) return library.ask("open", { file: opened, scope }, progress);
           const anchor = paging.anchor();
@@ -171,11 +176,16 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         // Sample after the slow read so intervening navigation wins.
         const pin = visible?.();
         if (pin && pin.bank !== this) throw new Error("The visible question revision no longer matches this library.");
+        let since = lap("read", clock);
         await library.ask("accept", { snapshot: contents.window?.snapshot, pin: pin && { key: pin.key, revision: pin.revision } });
+        since = lap("accept", since);
         await attach(opened);
+        since = lap("attach", since);
         if (contents.scope) contents = mergeBank(this, contents);
         if (full) delete this.window;
         Object.assign(this, contents);
+        lap("merge", since);
+        this.reloadTimes = times;
         return true;
       },
       async page(direction) {

@@ -268,9 +268,11 @@ async function refreshLibrary(full = false) {
 async function reloadLibrary(progress, full) {
   const sequence = ++refreshSequence;
   const bank = saved;
+  let times;
   try {
     await bank.reload(undefined, undefined, undefined, progress, full);
     if (sequence !== refreshSequence || bank !== saved) return;
+    times = bank.reloadTimes;
     storageError = bank.storageIssue ?? "";
   } catch (error) {
     if (sequence !== refreshSequence || bank !== saved) return;
@@ -278,7 +280,12 @@ async function reloadLibrary(progress, full) {
   }
   if (storageError) notify(storageError);
   loaded = true;
+  const rebuilding = performance.now();
   rebuildBank();
+  // A slow reload says where its time went.
+  const rebuild = Math.round(performance.now() - rebuilding);
+  if (times && times.read + rebuild > 1000)
+    console.info(`[Peep timing] library reload | ms: read=${times.read} accept=${times.accept} attach=${times.attach} merge=${times.merge} rebuild=${rebuild} | detail: attempts=${times.attempts}`);
   return !storageError;
 }
 
