@@ -102,14 +102,20 @@ newest papers for exams and the oldest for other material. A question counts as 
 paper of the scheme has it or the same wording. Repeats and topics not taught yet are pointed out,
 never refused.
 
-What it chooses (`question-choice.js`) is weighed by marks: spread over topics and syllabus points, a mix
-of command terms, about a quarter easy, half medium and a quarter hard, and above all no skill asked for
-twice: the same command term on the same point, in two questions. Skills that do repeat are named on the
+What it chooses (`question-choice.js`) is weighed by marks: toward the paper's make-up, spread over
+syllabus points, and above all no skill asked for twice: the same command term on the same point, in two questions. Skills that do repeat are named on the
 paper, and **Exchange** puts a question of the same marks in place of the later one.
+
+**Make-up** (`exam-mix.js`), on each paper and above the open one, sets the share of marks aimed for of
+each assessment objective, topic, command term and difficulty, beside what the paper now has. It starts
+from the usual values: objectives from the syllabus's weightings for the paper type, or where it has none
+from recent papers, as for the rest: papers of the same type in the newest three years held. A paper of several types blends
+them by marks. Only the teacher's changes are stored, with the paper; the other shares are scaled to fit.
+Each part can be ignored, followed or followed closely. It is an aim: the unused questions may not allow it.
 
 Few Paper 4 questions are wholly on one topic, so a question also counts by its parts (`partsThatFit`):
 the list keeps those with "Only some parts fit", and where whole questions do not reach the marks,
-suggestions add just the largest parts whose tags all fit. If nothing fits, the message names the
+repeat a skill or stray from the make-up, suggestions add just the largest parts whose tags all fit. If nothing fits, the message names the
 search and filters that narrow the list.
 
 A part on content its syllabus no longer has is marked in the list, on the paper and under the

@@ -2,6 +2,7 @@
 // A scheme says what is taught with what, in order, and holds the exams, class
 // material and revision set along the way (teaching-plan.js). It is kept in this
 // browser for each library, as the exam draft is, and can be saved to a file.
+import { DIMENSIONS, FOLLOW, aimsOf, blend, cleanMix, groupFinder, sharesOf } from "./exam-mix.js";
 import { fileRefs, matchRefs, readRefs, readSettings } from "./exam-save.js";
 import { saveFile } from "./exam-files.js";
 import { partNames } from "./exam-parts.js";
@@ -10,13 +11,13 @@ import { pins, syllabusMark } from "./syllabus-marks.js";
 import { boardValue } from "./question-hierarchy.js";
 import { KINDS, SCOPES, cleanPlan, copyPlan, coverOf, filled, findPaper, coverTopics, inScope, isTest, likeness, makePaper, makePlan, makeSet, makeStep, makeTake, makeTest, marksAt, marksOf, newId, paperName, papersOf,
   onParts, outsideIn, outsideOf, partsThatFit, placeTopics, standingAt, stepName, syllabusOf, topicId, topicsAt, unitTopics, usage, wordingOf } from "./teaching-plan.js";
-import { alternative, repeatedSkills, skillsOf, suggest } from "./question-choice.js";
-import { demandsOf, detailsOf } from "./question-demands.js";
+import { LEVEL_MIX, alternative, repeatedSkills, skillsOf, suggest } from "./question-choice.js";
+import { LEVELS, demandsOf, detailsOf } from "./question-demands.js";
 import { mathElement } from "./math.js";
 import { button, element, icon, syllabusLabel } from "./ui.js";
 
 const $ = id => document.getElementById(id);
-const FILE = "peep-scheme", VERSION = 3; // 2: tests across units. 3: chosen points, and papers of several types of question
+const FILE = "peep-scheme", VERSION = 4; // 4: the make-up of a paper. 2: tests across units. 3: chosen points, and papers of several types of question
 const plural = (count, one, many = one + "s") => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 const choiceName = { choice: "Multiple choice", written: "Written" };
 const likeName = like => !like ? "any type" : like.type ? choiceName[like.type].toLowerCase() : `${like.code} Paper ${like.components.join(" or ")}`;
@@ -39,6 +40,8 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
   let picking = null, pickEdition = null, addingSeries = null;
   const unfolded = new Set(), folds = new Map(); // folds: a heading being chosen from → whether open
   let likes = new Map(); // likeness, by type, for the questions loaded
+
+  const small = node => { node.classList.add("plan-small"); return node; };
 
   // ---- Keeping the schemes ----
   function read() {
@@ -164,13 +167,153 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     return bank === getBank() && from === facts;
   }
   // The skills a question asks for, or those of the parts taken of it.
-  const asks = question => {
-    const tiers = new Set(question.entries.map(({ tier }) => tier)), tags = question.plan?.tags ?? [];
+  // groupOf: a point → the topic of the paper's make-up it is under.
+  const asks = (question, tags = question.plan?.tags ?? [], groupOf) => {
+    const tiers = new Set(question.entries.map(({ tier }) => tier)), aims = objectivesBy().get(idOf(question.key)) ?? [];
     return skillsOf(demandsOf(facts.get(question.revision), tiers.size === 1 ? [...tiers][0] : null, question.paths), path => {
       const own = path ? onParts(tags, [path]) : tags;
       return own.length ? own : tags.filter(({ part }) => !part);
-    }, question.marks);
+    }, question.marks, { groupOf, objectivesOn(path) { const own = path ? onParts(aims, [path]) : aims; return [...new Set((own.length ? own : aims.filter(({ part }) => !part)).map(({ key }) => key))]; } });
   };
+  // The assessment objectives the library's tags give, by question.
+  let objectivesFrom = null, objectives = new Map();
+  function objectivesBy() {
+    if (objectivesFrom !== tags?.found) {
+      objectivesFrom = tags?.found; objectives = new Map();
+      for (const [question, part, key] of tags?.found?.objectives ?? []) objectives.set(question, [...(objectives.get(question) ?? []), { part, key }]);
+    }
+    return objectives;
+  }
+
+  // ---- The make-up of a paper (exam-mix.js) ----
+  // The topics its marks are shared over: those it covers, or where that is one
+  // alone, the headings under it. Each { id, code, key, name }.
+  function mixTopics(plan, step, set, index) {
+    const covered = coveredBy(plan, step, set, index), all = [...new Map(covered.map(topic => [topicId(topic), topic])).values()];
+    const below = all.length === 1 ? contents.get(editionOf(all[0])?.id)?.headings.find(({ key }) => key === all[0].key)?.below.filter(({ point }) => !point) ?? [] : [];
+    return (below.length > 1 ? below.map(heading => ({ ...all[0], key: heading.key, label: heading.label, title: heading.title })) : all)
+      .map(topic => ({ id: topicId(topic), code: topic.code, key: topic.key, name: topicName(topic) }));
+  }
+  const coveredBy = (plan, step, set, index) => coverOf(plan, step, set) ?? (set.scope === "step" ? step.topics : plan.steps.slice(0, index + 1).filter(step => !isTest(step)).flatMap(({ topics }) => topics));
+  // The usual make-up of such a paper: { name: { shares, from } }. Objectives come
+  // from the syllabus where it weighs them by paper; the rest from the questions
+  // of the last three years of the same type.
+  let usualBy = new Map(), usualOf = null;
+  function usualMix(plan, paper, groups) {
+    if (usualOf !== tags?.found) { usualBy = new Map(); usualOf = tags?.found; }
+    const key = JSON.stringify([plan.id, paper.takes, groups.map(({ id }) => id)]);
+    if (!usualBy.has(key)) usualBy.set(key, readUsual(plan, paper, groups).catch(cause => { usualBy.delete(key); throw cause; }));
+    return usualBy.get(key);
+  }
+  async function readUsual(plan, paper, groups) {
+    await readEditions();
+    await Promise.all(usedEditions(plan).map(contentOf));
+    const placed = topicsOf(plan), groupOf = groupFinder(groups), found = Object.fromEntries(Object.keys(DIMENSIONS).map(name => [name, { parts: [], from: new Set() }]));
+    const syllabuses = new Set(plan.steps.flatMap(step => [step, ...step.sets].flatMap(({ topics }) => topics.map(syllabusOf))));
+    for (const { like, marks } of paper.takes) {
+      const fits = likenessOf(like), year = question => Math.max(0, ...question.entries.filter(({ paper: [board, code] }) => syllabuses.has(syllabusOf({ board, code }))).map(({ paper }) => Number(paper[2]) || 0));
+      const alike = [...questions.values()].filter(question => question.revision != null && year(question) && (fits?.(question) ?? true));
+      const last = alike.reduce((most, question) => Math.max(most, year(question)), 0), first = last - 2;
+      const recent = alike.filter(question => year(question) >= first).sort((a, b) => year(b) - year(a)).slice(0, 600);
+      await readFacts(recent);
+      const skills = recent.flatMap(question => asks(question, placed.get(idOf(question.key)) ?? [], groupOf)), weight = marks ?? 10;
+      for (const name of Object.keys(DIMENSIONS)) {
+        const set = name === "objective" ? syllabusAims(plan, like) : null, { shares, known } = set ?? sharesOf(skills, name);
+        if (!shares.size) continue;
+        found[name].parts.push([shares, weight]);
+        found[name].from.add(set ? set.from : `${likeName(like) === "any type" ? "all papers" : likeName(like)}, ${first}–${last} (${plural(Math.round(known), "mark")})`);
+      }
+    }
+    if (!found.level.parts.length) { found.level.parts.push([new Map(Object.entries(LEVEL_MIX)), 1]); found.level.from.add("no recent papers: a general mix"); }
+    // A topic no recent paper has still gets a share.
+    if (groups.length > 1) found.topic.parts.push([new Map(groups.map(({ id }) => [id, 1 / groups.length])), found.topic.parts.reduce((sum, [, weight]) => sum + weight, 0) * .1 || 1]);
+    return Object.fromEntries(Object.entries(found).map(([name, { parts, from }]) => [name, { shares: parts.length ? blend(parts) : new Map(), from: [...from].join("; ") }]));
+  }
+  // The weight of each objective that the newest edition used gives these papers.
+  function syllabusAims(plan, like) {
+    if (!like?.components) return null;
+    const edition = usedEditions(plan).filter(({ board, code }) => board === like.board && code === like.code).sort((a, b) => b.first - a.first)[0], content = contents.get(edition?.id);
+    if (!content?.makeup) return null;
+    const each = like.components.map(code => {
+      const part = content.makeup.components.find(component => component.parent == null && component.code === code), shares = new Map();
+      for (const { component, objectives, percentage } of content.makeup.weightings) if (part && component === part.id && objectives.length === 1 && content.objectives.has(objectives[0]))
+        shares.set(content.objectives.get(objectives[0]).key, percentage / 100);
+      const total = [...shares.values()].reduce((sum, share) => sum + share, 0);
+      return total ? new Map([...shares].map(([key, share]) => [key, share / total])) : null;
+    });
+    return each.every(Boolean) ? { shares: blend(each.map(shares => [shares, 1])), known: 1, from: `${edition.code} syllabus ${edition.first}${edition.last && edition.last !== edition.first ? `–${edition.last}` : ""}` } : null;
+  }
+  // What the suggestions follow: the usual make-up with the teacher's changes.
+  async function aimsFor(plan, step, set, index, paper) {
+    const groups = mixTopics(plan, step, set, index), usual = await usualMix(plan, paper, groups);
+    return { groupOf: groupFinder(groups), aims: Object.fromEntries(Object.keys(DIMENSIONS).map(name => [name,
+      { shares: name === "topic" && groups.length < 2 ? new Map() : aimsOf(usual[name].shares, paper.mix?.[name]?.aims), follow: paper.mix?.[name]?.follow ?? 1 }])) };
+  }
+
+  // The make-up as a fold: for each share the aim, which can be changed, and what
+  // the questions chosen come to.
+  function drawMix(plan, step, set, index, paper) {
+    const fold = element("details", "", "plan-mix"), summary = element("summary"), body = element("div", "", "plan-mix-body"), id = "mix:" + paper.id;
+    const paperNow = () => findPaper(store.plans.find(({ id }) => id === plan.id) ?? plan, paper.id)?.paper ?? paper;
+    const title = () => { summary.textContent = `Make-up${paperNow().mix ? " · changed from the usual" : ""}`; };
+    const save = edit => { editSet(set.id, set => { const at = set.papers.find(({ id }) => id === paper.id); if (!at) return; const mix = structuredClone(at.mix ?? {}); edit(mix); at.mix = cleanMix(mix); }); title(); };
+    async function fill() {
+      body.replaceChildren(element("p", "Reading the syllabus and recent papers…", "muted"));
+      try {
+        await readTags(plan);
+        const place = findPaper(plan, paper.id), groups = mixTopics(plan, step, set, index), usual = await usualMix(plan, paper, groups);
+        const placed = topicsOf(plan, coverOf(plan, step, set) && { index, topics: coverOf(plan, step, set) }), groupOf = groupFinder(groups);
+        const chosen = paper.refs.flatMap(({ key, paths, marks }) => { const question = questions.get(key); return question ? [{ ...question, paths, marks: paths?.length ? marks : question.marks ?? marks }] : []; });
+        await readFacts(chosen);
+        if (!fold.isConnected || !place) return;
+        const skills = chosen.flatMap(question => asks(question, placed.get(idOf(question.key)) ?? [], groupOf)), names = new Map(groups.map(({ id, name }) => [id, name]));
+        const objectives = new Map([...contents.values()].flatMap(content => [...content.objectives.values()].map(({ key, title }) => [key, title])));
+        body.replaceChildren(...Object.entries(DIMENSIONS).flatMap(([name, heading]) => {
+          const base = name === "topic" && groups.length < 2 ? new Map() : usual[name].shares, now = sharesOf(skills, name).shares;
+          if (!base.size) return [];
+          const word = key => name === "topic" ? names.get(key) ?? key : name === "objective" ? `${key} ${short(objectives.get(key) ?? "")}` : key[0].toUpperCase() + key.slice(1);
+          const own = () => paperNow().mix?.[name]?.aims ?? {}, order = name === "topic" ? groups.map(({ id }) => id) : name === "level" ? LEVELS : name === "objective" ? [...base.keys()].sort() : [...new Set([...[...base].sort((a, b) => b[1] - a[1]).map(([key]) => key), ...now.keys()])];
+          // Rare terms are one line, unless set or in the paper.
+          const shown = order.filter(key => name !== "command" || base.get(key) >= .03 || Object.hasOwn(own(), key) || now.has(key)), rows = [];
+          const box = element("section", "", "plan-mix-part"), head = element("div", "", "plan-mix-head"), table = element("table");
+          const refresh = () => { const aims = aimsOf(base, own()); for (const [key, input] of rows) input.placeholder = String(Math.round((aims.get(key) ?? 0) * 100)); reset.hidden = !Object.keys(own()).length;
+            total.textContent = (sum => sum > 100 ? `These add up to ${sum}%, so each is scaled down.` : "")(Object.values(own()).reduce((all, value) => all + value, 0)); };
+          const reset = button("Usual values", () => { save(mix => { if (mix[name]) mix[name].aims = {}; }); for (const [, input] of rows) input.value = ""; refresh(); }), total = element("p", "", "plan-warning");
+          const follow = element("select");
+          for (const [value, label] of Object.entries(FOLLOW)) follow.append(new Option(label, value, false, Number(value) === (paperNow().mix?.[name]?.follow ?? 1)));
+          follow.setAttribute("aria-label", `How suggestions treat ${heading.toLowerCase()}`);
+          follow.onchange = () => save(mix => { mix[name] = { aims: {}, ...mix[name], follow: Number(follow.value) }; });
+          head.append(element("strong", heading), follow, small(reset));
+          const top = table.insertRow();
+          for (const label of ["", "Aim %", "Now %"]) top.append(element("th", label));
+          for (const key of [...shown, ...order.filter(key => !shown.includes(key))]) {
+            const row = table.insertRow(), input = element("input", "", "plan-amount");
+            input.type = "number"; input.min = 0; input.max = 100; input.value = own()[key] ?? "";
+            input.setAttribute("aria-label", `${heading}: ${word(key)}, percent of the marks`);
+            input.oninput = () => { const value = input.value === "" ? null : Math.min(100, Math.max(0, Number(input.value) || 0));
+              save(mix => { mix[name] = { follow: 1, ...mix[name], aims: { ...mix[name]?.aims } }; if (value == null) delete mix[name].aims[key]; else mix[name].aims[key] = value; }); refresh(); };
+            rows.push([key, input]);
+            row.hidden = !shown.includes(key);
+            row.insertCell().append(...typeset(word(key))); row.insertCell().append(input); row.insertCell().textContent = skills.length ? Math.round((now.get(key) ?? 0) * 100) : "–";
+          }
+          const rare = order.length - shown.length, more = small(button(`Show ${plural(rare, "rarer term")}`, () => { for (const row of table.rows) row.hidden = false; more.remove(); }));
+          box.append(head, table, ...(rare ? [more] : []), total, element("p", `Usual values: ${usual[name].from}.`, "muted"));
+          refresh();
+          return [box];
+        }));
+        if (!body.childElementCount) body.replaceChildren(element("p", "Choose topics from a saved syllabus first.", "muted"));
+      } catch (cause) { body.replaceChildren(element("p", `The make-up could not be read: ${cause.message}`, "muted")); }
+    }
+    title();
+    fold.append(summary, body);
+    fold.open = folds.get(id) ?? false;
+    let filled = false;
+    const show = () => { if (fold.open && !filled) { filled = true; void fill(); } };
+    fold.ontoggle = () => { folds.set(id, fold.open); show(); };
+    if (fold.open) queueMicrotask(show);
+    return fold;
+  }
+
   // An item of the paper as such a question.
   const asTaken = ({ question, paths, marks }) => ({ ...question, paths, marks });
   // What the list offers a paper, whose items are given: whole questions, or the
@@ -195,7 +338,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     const place = openPlace();
     banner.hidden = !place;
     if (!place) return banner.replaceChildren();
-    const { plan, step, set, paper } = place, where = element("a", `${plan.title || "Scheme of work"} · ${paperName(place)}`);
+    const { plan, step, set, paper, index: at } = place, where = element("a", `${plan.title || "Scheme of work"} · ${paperName(place)}`);
     where.href = "#plan";
     const summary = element("span", [`Covers ${set.scope === "some" ? plural(set.topics.length, "chosen point") : isTest(step) ? "the topics of this test" : SCOPES[set.scope]}`,
       ...aims(paper, items.filter(({ question }) => question).map(({ question, marks }) => ({ marks, takes: takesFor(paper, question) }))), paper.minutes && `${paper.minutes} min`].filter(Boolean).join(" · "), "muted");
@@ -203,14 +346,15 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     const add = button("Suggest questions", async () => {
       const held = exam.items().filter(item => item.question), chosen = held.map(asTaken);
       add.disabled = true;
-      const offers = await offersFor(set, paper, held);
+      const offers = await offersFor(set, paper, held), current = openPlace()?.paper ?? paper, follow = offers && await aimsFor(plan, step, set, at, current).catch(() => null);
       add.disabled = false;
-      if (!offers) return;
+      if (!offers || store.open?.paper !== paper.id) return;
+      const wants = { asks: question => asks(question, undefined, follow?.groupOf), whole: marksOf(paper), ...(follow ? { aims: follow.aims } : {}) };
       const before = filled(paper, held.map(({ question, marks }) => ({ marks, takes: takesFor(paper, question) }))), picked = [], misses = [];
       paper.takes.forEach(({ marks, like }, index) => {
         if (marks && before[index] >= marks) return;
         const fit = offers.filter(question => !picked.includes(question) && takesFor(paper, question).includes(index));
-        const found = suggest(fit, { ...(marks ? { marks: marks - before[index] } : { count: Math.min(100, Math.max(1, Number(count.value) || 1)) }), kind: set.kind, chosen: [...chosen, ...picked], asks });
+        const found = suggest(fit, { ...(marks ? { marks: marks - before[index] } : { count: Math.min(100, Math.max(1, Number(count.value) || 1)) }), kind: set.kind, chosen: [...chosen, ...picked], ...wants });
         const now = before[index] + found.reduce((sum, question) => sum + (question.marks ?? 0), 0);
         if (marks && now !== marks) misses.push(`${likeName(like)} ${found.length ? "comes to" : "stays at"} ${now} of ${marks} marks`);
         else if (!marks && found.length < count.value) misses.push(`the list had only ${found.length} for ${likeName(like)}`);
@@ -242,11 +386,11 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     if (gone.length) warnings.append(element("p", `Not in the syllabus now: ${gone.slice(0, 6).join(", ")}${gone.length > 6 ? ` and ${gone.length - 6} more` : ""}`));
     if (reused) warnings.append(element("p", `Also used elsewhere: ${reused}`));
     if (early) warnings.append(element("p", `Not taught by then: ${early}`));
-    banner.replaceChildren(icon("plan"), where, summary, ...(open ? [label] : []), add, close, said, warnings);
-    void drawRepeats(items, set, paper, warnings);
+    banner.replaceChildren(icon("plan"), where, summary, ...(open ? [label] : []), add, close, said, warnings, drawMix(plan, step, set, at, { ...paper, refs: items.map(({ key, paths, marks }) => ({ key, paths, marks })) }));
+    void drawRepeats(items, place, warnings);
   }
   // Questions of the paper that ask for the same skill, each with an exchange.
-  async function drawRepeats(items, set, paper, warnings) {
+  async function drawRepeats(items, { plan, step, set, paper, index: position }, warnings) {
     const known = items.flatMap((item, index) => item.question?.plan ? [{ item, index }] : []);
     if (known.length < 2 || !await readFacts(known.map(({ item }) => item.question)).catch(() => false) || !warnings.isConnected) return;
     const pairs = repeatedSkills(known.map(({ item }) => asks(asTaken(item))));
@@ -258,10 +402,10 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     for (const at of [...new Set(pairs.map(({ b }) => b))].slice(0, 3)) {
       const { item, index } = known[at], swap = button(`Exchange Q${index + 1}`, async () => {
         swap.disabled = true;
-        const offers = await offersFor(set, paper, items), old = asTaken(item);
+        const offers = await offersFor(set, paper, items), old = asTaken(item), follow = await aimsFor(plan, step, set, position, openPlace()?.paper ?? paper).catch(() => null);
         if (!offers || !banner.contains(swap)) return;
         const fits = takesFor(paper, item.question), found = alternative(offers.filter(question => takesFor(paper, question).some(take => fits.includes(take))), old,
-          known.filter(other => other.item !== item).map(({ item }) => asTaken(item)), { kind: set.kind, asks });
+          known.filter(other => other.item !== item).map(({ item }) => asTaken(item)), { kind: set.kind, asks: question => asks(question, undefined, follow?.groupOf), whole: marksOf(paper), ...(follow ? { aims: follow.aims } : {}) });
         message = found ? `Q${index + 1} exchanged for ${found.paths?.length ? "parts of " : ""}another question of ${plural(old.marks, "mark")}.` : `No question of ${plural(old.marks, "mark")} in the list repeats less than Q${index + 1}.`;
         if (found) exam.replace(index, found); else drawBanner(exam.items());
       });
@@ -300,7 +444,10 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
         return [id, { key: address, label: point ? address : label ?? "", title: title ?? text ?? "", point, parent, below: [] }]; }));
     const roots = [];
     for (const heading of headings.values()) { heading.above = headings.get(heading.parent) ?? null; (heading.above?.below ?? roots).push(heading); }
-    const content = { edition, roots, headings: [...headings.values()], makeup };
+    // Assessment objectives by node, each as the topmost it is under.
+    const aims = new Map(nodes.filter(({ facet }) => facet === "objective").map(node => [node.id, node])), objectives = new Map();
+    for (const node of aims.values()) { let top = node; while (aims.has(top.parent)) top = aims.get(top.parent); objectives.set(node.id, { key: top.address, title: top.title ?? top.text ?? "" }); }
+    const content = { edition, roots, headings: [...headings.values()], makeup, objectives };
     contents.set(edition.id, content);
     return content;
   }
@@ -352,7 +499,6 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     node.dataset.focus = focus ?? title ?? label;
     return node;
   }
-  const small = node => { node.classList.add("plan-small"); return node; };
   const questionCount = papers => papers.reduce((sum, paper) => sum + paper.refs.length, 0);
   const agree = (count, what) => !count || confirm(`Remove ${what}? ${plural(count, "chosen question")} will be lost from the scheme.`);
 
@@ -687,7 +833,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
       if (choosing) box.append(drawPicker(plan, { id: set.id, topics: set.topics, save: topics => editSet(set.id, set => { set.topics = topics; }),
         within: test ? topicsAt(plan, step) : [...step.topics, ...plan.steps.slice(0, index).filter(step => !isTest(step)).flatMap(({ topics }) => topics)] }));
     }
-    const outside = outsideOf(plan, tags?.found?.outside), rows = element("ul", "", "plan-papers"), inPlan = new Set((cover ?? (set.scope === "step" ? step.topics : plan.steps.slice(0, index + 1).filter(step => !isTest(step)).flatMap(({ topics }) => topics))).map(topicId));
+    const outside = outsideOf(plan, tags?.found?.outside), rows = element("ul", "", "plan-papers"), inPlan = new Set(coveredBy(plan, step, set, index).map(topicId));
     if (cover && set.papers.some(({ refs }) => refs.length)) topics = topicsOf(plan, { index, topics: cover });
     for (const paper of set.papers) {
       const row = element("li"), top = element("div", "", "plan-paper"), found = paper.refs.flatMap(ref => { const question = questions.get(ref.key); return question ? [{ question, paths: ref.paths, marks: ref.paths?.length ? ref.marks : question.marks ?? ref.marks }] : []; });
@@ -711,7 +857,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
         editSet(set.id, set => { set.papers = set.papers.filter(({ id }) => id !== paper.id); });
         closeIfGone();
       }, `Remove ${paper.title || "this paper"}`)));
-      row.append(top, drawTakes(plan, set, paper, edit, describe));
+      row.append(top, drawTakes(plan, set, paper, edit, describe), drawMix(plan, step, set, index, paper));
       rows.append(row);
     }
     box.append(rows);

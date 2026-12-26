@@ -40,6 +40,16 @@
 .plan-warning, .plan-warnings { color: var(--orange-dark); }
 .plan-warnings { flex-basis: 100%; }
 .plan-warnings p { margin: 0; }
+.plan-mix { flex-basis: 100%; font-size: .88rem; }
+.plan-mix > summary { cursor: pointer; }
+.plan-mix-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .6rem 1.2rem; align-items: start; margin-top: .4rem; }
+.plan-mix-head { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.plan-mix-part { min-width: 0; }
+.plan-mix-part table { width: 100%; border-collapse: collapse; }
+.plan-mix-part td { padding: .1rem .3rem .1rem 0; }
+.plan-mix-part th { font-weight: 600; text-align: right; }
+.plan-mix-part td:not(:first-child) { width: 4.6rem; text-align: right; }
+.plan-mix-part p { margin: .2rem 0 0; }
 .plan-left { margin-top: .6rem; }
 .plan-left summary { cursor: pointer; }
 #exam-plan { margin-bottom: .5rem; padding: .35rem .6rem; background: var(--warm); border: 1px solid var(--line); border-radius: var(--radius); font-size: .85rem; }

@@ -9,7 +9,8 @@
 //        point of the syllabus, holding all below it
 // set    { id, kind, title, scope, topics, papers }  kind: series, class or revision; topics: the
 //        points chosen, where scope is some
-// paper  { id, title, minutes, takes, refs, settings }   refs as an exam draft keeps them
+// paper  { id, title, minutes, takes, mix, refs, settings }   refs as an exam draft keeps them; mix:
+//        the make-up aimed for where the teacher changed it (exam-mix.js), or null
 // takes  what the paper is made of, at least one { marks, like }: so many marks (null: any) of
 //        one type of question
 // like   the type of question it takes: null (any), { type: "choice" or "written" }, or
@@ -19,6 +20,7 @@
 // Nothing here is a rule: a repeat or an untaught topic is shown, not refused.
 
 import { FLAGS } from "./browse-questions.js";
+import { cleanMix } from "./exam-mix.js";
 
 export const KINDS = {
   class: { name: "Class material", scope: "step" },
@@ -37,7 +39,7 @@ const list = value => Array.isArray(value) ? value : [];
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
 export const makeTake = (like = null, marks = null) => ({ marks: number(marks), like });
-export const makePaper = (title, { minutes, takes = [makeTake()] } = {}) => ({ id: newId(), title, minutes: number(minutes), takes, refs: [], settings: null });
+export const makePaper = (title, { minutes, takes = [makeTake()] } = {}) => ({ id: newId(), title, minutes: number(minutes), takes, mix: null, refs: [], settings: null });
 export const makeSet = (kind, title, papers, scope = KINDS[kind].scope) => ({ id: newId(), kind, title, scope, topics: [], papers });
 export const marksOf = paper => paper.takes.reduce((sum, { marks }) => sum + (marks ?? 0), 0) || null;
 export const makeStep = title => ({ id: newId(), title, when: "", topics: [], sets: [] });
@@ -70,7 +72,7 @@ export function cleanPlan(plan) {
     sets: list(step?.sets).filter(set => Object.hasOwn(KINDS, set?.kind)).map(set => ({
       id: text(set.id, 40) || newId(), kind: set.kind, title: text(set.title), topics: cleanTopics(set.topics),
       scope: step.kind === "test" ? (set.scope === "some" ? "some" : "step") : Object.hasOwn(SCOPES, set.scope) ? set.scope : KINDS[set.kind].scope,
-      papers: list(set.papers).map(paper => ({ id: text(paper?.id, 40) || newId(), title: text(paper?.title), minutes: number(paper?.minutes), takes: cleanTakes(paper),
+      papers: list(set.papers).map(paper => ({ id: text(paper?.id, 40) || newId(), title: text(paper?.title), minutes: number(paper?.minutes), takes: cleanTakes(paper), mix: cleanMix(paper?.mix),
         refs: list(paper?.refs).filter(validRef), settings: paper?.settings && typeof paper.settings === "object" ? paper.settings : null })),
     })),
   })) };

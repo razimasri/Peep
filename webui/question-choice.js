@@ -2,21 +2,25 @@
 // It weighs what a set of questions covers: the topics and syllabus points, the
 // command terms and the difficulty of its marks, and above all whether two
 // questions ask for the same skill. Pure: no DOM, no database.
+import { DIMENSIONS, keysOf } from "./exam-mix.js";
 import { wordingOf } from "./teaching-plan.js";
 
-// The share of marks aimed for at each level.
-export const MIX = { easy: .25, medium: .5, hard: .25 };
-const WEIGHTS = { topic: 1, point: .8, command: .4, level: .4, repeat: 6, source: .15, part: .4, item: .8 };
+// The share of marks aimed for at each level where nothing else is known.
+export const LEVEL_MIX = { easy: .25, medium: .5, hard: .25 };
+const WEIGHTS = { objective: 1.5, topic: 1, command: .7, level: .7, chosen: .5, point: .8, repeat: 6, source: .15, part: .12, item: .8 };
 
-// One thing a question asks for: { path, marks, command, level, topics, main, also }.
+// One thing a question asks for: { path, marks, command, level, topics, main, also,
+// objectives, groups }: groups, the topics of the paper's make-up it is on.
 // demands: question-demands.js demandsOf. tagsOn: path → the tags of that part,
 // as placeTopics gives them. main: the points it is chiefly about; also:
 // others the mark scheme accepts in their place.
-export function skillsOf(demands, tagsOn, marks) {
+export function skillsOf(demands, tagsOn, marks, { objectivesOn = () => [], groupOf = () => null } = {}) {
   const known = demands.length ? demands : [{ path: "", marks: null, command: null, level: null }];
   return known.map(demand => {
     const tags = tagsOn(demand.path), of = relations => [...new Set(tags.filter(({ relation }) => relations.includes(relation)).map(({ point }) => point))];
-    return { ...demand, marks: demand.marks ?? (known.length === 1 ? marks : null) ?? 1, main: of(["primary", "combination"]), also: of(["alternative"]),
+    const main = of(["primary", "combination"]);
+    return { ...demand, marks: demand.marks ?? (known.length === 1 ? marks : null) ?? 1, main, also: of(["alternative"]),
+      objectives: objectivesOn(demand.path), groups: [...new Set(main.map(groupOf))].filter(Boolean),
       topics: [...new Set(tags.filter(({ needed }) => needed).flatMap(({ places }) => places.map(({ topic }) => topic)))] };
   });
 }
@@ -41,21 +45,38 @@ export function repeatedSkills(asked) {
 }
 
 // What the questions chosen so far hold, and what one more would cost.
-function ledger(total) {
+// aims: { objective, topic, command, level }, each { shares: key → share, follow }.
+function ledger(total, aims) {
   const held = new Map(), skills = [], sources = new Map();
   const statement = point => point.replace(/\.[a-z]+$/, "");
   const entries = ({ asks }) => asks.flatMap(skill => {
     const share = (list, kind, weight) => list.map(each => [kind + each, skill.marks / list.length, weight]);
-    return [...share(skill.topics, "topic ", WEIGHTS.topic), ...share([...new Set(skill.main.map(statement))], "point ", WEIGHTS.point),
-      ...(skill.command ? [["command " + skill.command, skill.marks, WEIGHTS.command]] : []),
-      ...(skill.level ? [["level " + skill.level, skill.marks, WEIGHTS.level * .25 / MIX[skill.level]]] : [])];
+    // Cheap while a share is short of its aim, dear beyond it; an aim of nothing dearest.
+    const toward = name => { const { shares, follow } = aims[name] ?? {};
+      return shares?.size && follow ? share(keysOf(skill, name), name + " ", 1).map(([key, marks]) => { const aim = shares.get(key.slice(name.length + 1)) ?? 0;
+        return [key, marks, WEIGHTS[name] * follow / (aim ? aim + .03 : .01)]; }) : []; };
+    return [...Object.keys(DIMENSIONS).flatMap(toward), ...share(skill.topics, "chosen ", WEIGHTS.chosen), ...share([...new Set(skill.main.map(statement))], "point ", WEIGHTS.point)];
   });
+  // What is not known of a question costs what a fitting one would.
+  const unknown = ({ asks }) => asks.reduce((sum, skill) => sum + Object.keys(DIMENSIONS).reduce((all, name) =>
+    all + (aims[name]?.shares.size && aims[name].follow && !keysOf(skill, name).length ? WEIGHTS[name] * aims[name].follow * skill.marks : 0), 0), 0);
   const repeated = ({ asks }) => asks.reduce((sum, skill) => sum + (skills.some(other => sameSkill(skill, other)) ? skill.marks : 0), 0);
   return {
     repeated,
+    // The marks that would have to be on something else to meet the aims.
+    astray() {
+      let sum = 0, over = 0;
+      for (const [name, { shares, follow }] of Object.entries(aims)) {
+        const own = [...held].filter(([key]) => key.startsWith(name + " ")).map(([key, marks]) => [key.slice(name.length + 1), marks]), known = own.reduce((all, [, marks]) => all + marks, 0);
+        if (!shares.size || !follow || !known) continue;
+        sum += follow * own.reduce((all, [key, marks]) => all + Math.max(0, marks / known - (shares.get(key) ?? 0)), 0);
+        over += follow;
+      }
+      return over ? sum / over * total : 0;
+    },
     cost(item) {
       const added = new Map();
-      let sum = WEIGHTS.repeat * repeated(item) + WEIGHTS.source * item.marks * (sources.get(item.question.paper) ?? 0) + (item.rank ? WEIGHTS.part * item.marks : 0) + WEIGHTS.item + item.age;
+      let sum = unknown(item) + WEIGHTS.repeat * repeated(item) + WEIGHTS.source * item.marks * (sources.get(item.question.paper) ?? 0) + (item.rank ? WEIGHTS.part * item.marks : 0) + WEIGHTS.item + item.age;
       for (const [key, marks, weight] of entries(item)) {
         const now = (held.get(key) ?? 0) + (added.get(key) ?? 0);
         sum += weight * ((now + marks) ** 2 - now ** 2) / total;
@@ -82,10 +103,11 @@ function totals(marks, most) {
 // Questions for a paper from a list: up to `count`, or as near as they can come to
 // `marks`; none alike or already chosen. asks: question → skillsOf. Parts of a
 // question (a candidate with paths) come only where whole questions do not reach
-// or ask for the same skill again, and questions with parts outside the syllabus
-// only where nothing else reaches. Exams take the newest papers first, class
+// ask for the same skill again or stray from the aims, and questions with parts outside the syllabus
+// only where nothing else reaches. aims: the make-up to follow (ledger), of a
+// paper of `whole` marks. Exams take the newest papers first, class
 // and revision material the oldest, which leaves recent papers for the exams.
-export function suggest(candidates, { count = Infinity, marks = null, kind, chosen = [], asks }) {
+export function suggest(candidates, { count = Infinity, marks = null, kind, chosen = [], asks, whole = null, aims = { level: { shares: new Map(Object.entries(LEVEL_MIX)), follow: 1 } } }) {
   const year = question => Math.max(0, ...question.entries.map(({ paper }) => Number(paper[2]) || 0));
   const alike = question => wordingOf(question) ?? question.key, newest = kind === "series" ? -1 : 1;
   const taken = new Set(chosen.flatMap(question => [question.key, alike(question)])), seen = new Set();
@@ -101,8 +123,8 @@ export function suggest(candidates, { count = Infinity, marks = null, kind, chos
     for (let sum = 1; sum <= most; sum++) if (reach[sum] && (wanted == null || Math.abs(sum - marks) < Math.abs(wanted - marks))) wanted = sum;
   }
   const mean = pool.reduce((sum, { marks }) => sum + marks, 0) / pool.length;
-  const total = before.reduce((sum, { marks }) => sum + marks, 0) + (wanted ?? mean * Math.min(count, pool.length));
-  const opened = items => { const book = ledger(total); for (const each of [...before, ...items]) book.add(each); return book; };
+  const total = Math.max(whole ?? 0, before.reduce((sum, { marks }) => sum + marks, 0) + (wanted ?? mean * Math.min(count, pool.length)));
+  const opened = items => { const book = ledger(total, aims); for (const each of [...before, ...items]) book.add(each); return book; };
 
   function choose(from) {
     const picked = [];
@@ -118,30 +140,40 @@ export function suggest(candidates, { count = Infinity, marks = null, kind, chos
       left = left.filter(each => each !== best);
       if (wanted != null) need -= best.marks;
     }
-    // Then exchange any for one of the same marks that suits the others better.
-    for (let pass = 0, better = true; better && pass < 3; pass++) {
+    // Then exchange one for one or two others, or two for one, of the same marks,
+    // where that suits the rest better.
+    const varied = new Set(from.map(({ marks }) => marks)).size > 1;
+    for (let pass = 0, better = true; better && pass < 5; pass++) {
       better = false;
-      for (const [at, old] of picked.entries()) {
-        const book = opened(picked.filter(each => each !== old));
-        let best = old, least = book.cost(old) - 1e-9;
-        for (const each of left) if (each.marks === old.marks && book.cost(each) < least) { best = each; least = book.cost(each); }
-        if (best === old) continue;
-        picked[at] = best;
-        left = [...left.filter(each => each !== best), old];
+      const outs = picked.map(each => [each]);
+      if (varied && picked.length <= 20) for (const [at, a] of picked.entries()) for (const b of picked.slice(at + 1)) outs.push([a, b]);
+      for (const out of outs) {
+        if (!out.every(each => picked.includes(each))) continue;
+        const kept = picked.filter(each => !out.includes(each)), book = opened(kept), marks = out.reduce((sum, each) => sum + each.marks, 0);
+        const cost = new Map(left.map(each => [each, book.cost(each)]));
+        let best = null, least = out.reduce((sum, each) => { const more = book.cost(each); book.add(each); return sum + more; }, 0) - 1e-6;
+        for (const each of left) if (each.marks === marks && cost.get(each) < least) { best = [each]; least = cost.get(each); }
+        if (varied && out.length === 1) for (const a of left.filter(each => each.marks < marks).sort((a, b) => cost.get(a) / a.marks - cost.get(b) / b.marks).slice(0, 12)) {
+          const two = opened([...kept, a]);
+          for (const b of left) if (b !== a && a.marks + b.marks === marks) { const sum = cost.get(a) + two.cost(b); if (sum < least) { best = [a, b]; least = sum; } }
+        }
+        if (!best || kept.length + best.length > count) continue;
+        picked.splice(0, picked.length, ...kept, ...best);
+        left = [...left.filter(each => !best.includes(each)), ...out];
         better = true;
       }
     }
     const repeats = picked.reduce((sum, each) => sum + opened(picked.filter(other => other !== each)).repeated(each), 0) / 2;
-    return { picked, repeats };
+    return { picked, repeats, off: repeats + opened(picked).astray() };
   }
   if (wanted == null) return choose(pool).picked.sort((a, b) => a.rank - b.rank).map(({ question }) => question);
   let best = null;
   for (const most of [0, 1, 2]) {
-    if (best && (most === 2 || best.repeats <= total * .05)) break;
+    if (best && (most === 2 || best.repeats <= total * .05 && best.off <= total * .12)) break;
     const from = pool.filter(({ rank }) => rank <= most);
     if (!totals(from.map(({ marks }) => marks), wanted)[wanted]) continue;
     const found = choose(from);
-    if (!best || found.repeats < best.repeats * .6) best = found;
+    if (!best || found.off < best.off * .8) best = found;
   }
   return best.picked.map(({ question }) => question);
 }
