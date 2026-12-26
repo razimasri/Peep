@@ -171,8 +171,60 @@ that a teacher can build a listening exam from separate questions. Waits for the
    transcript with the mark scheme only, never in the student paper. Time allowed
    follows the finished recording. Allow longer pauses for access arrangements.
 
-**First step:** one paper by hand, with times typed in and no speech model, to prove
-spans, playback and the joined file. Then compare speech models on that paper.
+### Confirm a recording by its opening
+
+> Read AGENTS.md and "Confirm a recording by its opening" in roadmap/materials.md,
+> and the P2 audio section of schema/materials.md. On about ten recordings with a
+> printed transcript, in several languages and including two variants of one paper,
+> compare speech models that run locally on the opening minutes. Report what each
+> heard, whether paper, session and variant came out right, time and memory per
+> file, model size and licence. Then propose the intake change. No bulk run.
+
+Owner request, 26 December 2026. Recordings wait in intake because only the filename
+says which paper they belong to. This can be built before the rest of M7: it needs only
+the opening minutes, and proves the speech model for the full transcripts.
+
+**What the opening says.** Printed transcripts of eight Cambridge IGCSE papers (2021 to
+2025) were read on 26 December 2026; the recordings themselves were not yet listened to:
+
+| Printed opening | Papers |
+| --- | --- |
+| Subject, paper number and session ("June 2023 examination in French. Paper 1, Listening") | 0510 s21, 0511 s23, 0520 s23, 0525 s24, 0530 w25, 0544 s25 |
+| Subject and paper number, no session | 0510 s24 |
+| No announcement; begins with Exercise 1 | 0549 m23 |
+
+**None names the variant** (12 or 13) or the syllabus code. The announcement alone
+therefore cannot confirm the exact paper, only support or contradict the filename.
+
+**Two checks, both compared with the filename:**
+
+1. **Announcement:** board, qualification, subject, paper number, month and year.
+2. **First questions:** what is said is compared with the printed transcript of every variant of
+   that paper and session in the library or the import folder; without a transcript,
+   with the question papers. The right variant should match clearly better than the
+   others. This settles the variant, a missing session and a missing announcement.
+
+| Result | What intake does |
+| --- | --- |
+| Announcement agrees or is absent, and one variant's transcript clearly matches | Kept without asking, with the evidence |
+| Announcement agrees, variant not settled | Waits to be confirmed, showing the words heard and a button to play the opening |
+| Variants share the same recording or text | Waits; offers to link it to each of them |
+| Anything contradicts the filename | Held with both readings shown; never renamed or linked by guess |
+| Nothing usable heard, or language not supported | Waits as now, by filename |
+
+Save the words heard, model and version, matched transcript's hash and scores with the
+file's check, as a machine reading that can be wrong. It must not replace a person's
+confirmation. The speech model runs after papers, one file at a time, and yields to anything a
+person does. Without a model installed, confirming by hand works as today.
+
+**Owner decision needed:** whether a clear match may be kept without a person, as
+proposed in the first row, once the trial shows how often it is wrong.
+
+### Order of work
+
+First [confirm recordings by their opening](#confirm-a-recording-by-its-opening), which
+chooses the speech model. Then one paper by hand, with times typed in, to prove
+spans, playback and the joined file. Then the full transcripts with times.
 
 **Done when** a teacher picks questions from two listening papers and gets a printed
 paper, one recording that matches its numbering, and a transcript for marking.
