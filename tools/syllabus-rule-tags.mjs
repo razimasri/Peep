@@ -3,15 +3,16 @@
 // saved edition found in the words of its papers' question parts and, where the
 // edition classifies its command words under objectives (IB guides), those
 // objectives. A paper in another language takes the tags of its English version. Reads the library and writes a tags file (schema/ai-document,
-// Tags) for the library's import folder; it never changes a library.
-//   node tools/syllabus-rule-tags.mjs LIBRARY/database/bank.sqlite BOARD CODE FIRST_EXAM_YEAR > out.peep-tags.json
+// Tags) for the library's import folder; it never changes a library. With "all" it reads every paper of the
+// syllabus, of any year: a question bank tags its history with the syllabus taught now.
+//   node tools/syllabus-rule-tags.mjs LIBRARY/database/bank.sqlite BOARD CODE FIRST_EXAM_YEAR [all] > out.peep-tags.json
 import { readLibrary } from "./whiskers.mjs";
 import { editionPaperEntries } from "../webui/syllabus-projection.js";
 import { SHOWN_REVISION, TAG_CONTRACT } from "../webui/syllabus-tags.js";
 
-const [bank, board, code, first] = process.argv.slice(2);
-if (!bank || !board || !code || !/^\d{4}$/.test(first ?? "")) {
-  process.stderr.write("Usage: node tools/syllabus-rule-tags.mjs LIBRARY/database/bank.sqlite BOARD CODE FIRST_EXAM_YEAR > out.peep-tags.json\n");
+const [bank, board, code, first, every] = process.argv.slice(2);
+if (!bank || !board || !code || !/^\d{4}$/.test(first ?? "") || (every && every !== "all")) {
+  process.stderr.write("Usage: node tools/syllabus-rule-tags.mjs LIBRARY/database/bank.sqlite BOARD CODE FIRST_EXAM_YEAR [all] > out.peep-tags.json\n");
   process.exit(2);
 }
 const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
@@ -34,7 +35,10 @@ const tags = await readLibrary(bank, (db) => {
   // After a lead-in: "Using a diagram, explain …", "Use the graph to determine …".
   const inner = (phrase) => new RegExp("(?:,\\s+|^Use\\b[^.?!]*?\\sto\\s+)" + phrase[0].toLowerCase() + pattern(phrase).source.slice(2), "u");
   for (const word of words) word.inner = inner(word.phrase);
-  const syllabus = { board, code, first_exam_year: Number(first) }, found = [], entries = editionPaperEntries(db, edition);
+  const syllabus = { board, code, first_exam_year: Number(first) }, found = [];
+  const entries = every ? rows(db, `SELECT pe.paper_id, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code, pe.language
+    FROM paper_entry pe JOIN syllabus_edition e ON e.id=pe.edition_id JOIN syllabus s ON s.id=e.syllabus_id WHERE s.awarding_body=? AND s.code=?
+    GROUP BY pe.paper_id ORDER BY pe.exam_year, pe.series_code, pe.component_code, pe.variant_code, pe.language`, [board, code]) : editionPaperEntries(db, edition);
   const parts = (paper) => rows(db, `SELECT q.source_key, p.id, p.part_path FROM question q JOIN question_part p ON p.revision_id=${SHOWN_REVISION}
     WHERE q.paper_id=? AND coalesce(p.response_kind, '') NOT IN ('single_choice', 'multiple_choice')
       AND NOT EXISTS (SELECT 1 FROM question_choice c WHERE c.part_id=p.id) ORDER BY q.id, p.part_path`, [paper]);
