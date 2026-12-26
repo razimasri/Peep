@@ -35,6 +35,7 @@ export function readSettings(given) {
   settings.text = within(given.text, 9, 24, defaults.text);
   settings.space = within(given.space, 0, 1.5, defaults.space);
   settings.newPage = given.newPage === true;
+  settings.boundaries = given.boundaries !== false;
   if (Array.isArray(given.fields)) settings.fields = Object.keys(fields).filter(name => given.fields.includes(name));
   for (const name of ["time", "instructions", "school"]) if (typeof given[name] === "string") settings[name] = given[name];
   return settings;

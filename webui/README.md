@@ -57,6 +57,9 @@ from its stored shape (`unread-symbol.js`) wherever its text or formula appears,
 baseline in these files. `exam-flow.js` holds the
 paragraphs and tab stops Word and OpenDocument share.
 In the mark scheme, two or more questions whose linked answer is one letter share a single answer key.
+Above it, on the front, `exam-boundaries.js` suggests grade thresholds for the exam: for the marks taken from
+each paper, the estimate of the Grade thresholds workspace, with the margin chosen there for that syllabus. It
+uses saved sheets only, says it is an estimate, and can be turned off; without thresholds or marks it says why.
 Expand fills the window; Restore returns to the popup. Unknown marks are reported
 separately. Minutes are estimated per selection from its share of the source
 paper's marks and duration, then summed. Missing timings are flagged.

@@ -304,7 +304,7 @@ export async function readExam(cover, sections, settings) {
       return { label: text[0], after: text[1] ?? "", wide: node.matches(".student-name") };
     }),
     instructions: [...cover.querySelectorAll(".exam-preview-instructions li")].map(node => node.textContent),
-    key: cover.querySelector(".exam-key") ? read(cover.querySelector(".exam-key")) : [],
+    key: [...cover.querySelectorAll(".exam-boundaries, .exam-key")].flatMap(read),
     questions: [...sections].map(([section, newPage]) => ({ number: section.querySelector(".exam-preview-number").lastChild.data + (section.dataset.style === "ib" ? "." : ""),
       ib: section.dataset.style === "ib", newPage, blocks: read(section.querySelector(".exam-preview-details")) })),
     serif: [...sections.keys()].filter(section => /serif/i.test(getComputedStyle(section.querySelector(".question-content") ?? section).fontFamily) &&

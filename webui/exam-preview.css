@@ -238,6 +238,11 @@
 /* A second setting of the paper, read for a downloaded file. */
 .exam-copy { position: absolute; left: -400vw; top: 0; }
 .exam-download-menu { width: max-content; }
+.exam-boundaries { margin-top: 1em; }
+.exam-boundaries table { width: 100%; margin: .4em 0; border-collapse: collapse; }
+.exam-paged .exam-boundaries tr > :is(th, td), .exam-paged .exam-boundaries tr:last-child > :is(th, td) { padding: .2em .4em; border: 1px solid #000; text-align: center; }
+.exam-paged .exam-boundaries tr > th:first-child { width: 32%; text-align: left; }
+.exam-boundaries p { margin: .3em 0; font-size: .85em; }
 .exam-key { margin-top: 1em; }
 .exam-key table { width: 100%; margin-bottom: .6em; border-collapse: collapse; }
 .exam-paged .exam-key tr > :is(th, td), .exam-paged .exam-key tr:last-child > :is(th, td) { width: 10%; padding: .2em .6em; border: 1px solid #000; text-align: center; }

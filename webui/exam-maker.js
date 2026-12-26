@@ -19,7 +19,7 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex,
   const track = $("exam-track"), storage = $("exam-storage");
   const saveButton = $("exam-save"), loadButton = $("exam-load"), picker = $("exam-file");
   let settings = { ...defaults };
-  const preview = createExamPreview({ changed: () => save() });
+  const preview = createExamPreview({ changed: () => save(), bank });
   const previewAdd = $("exam-preview-add");
   const paces = new Map();
   let choice, dragging;
