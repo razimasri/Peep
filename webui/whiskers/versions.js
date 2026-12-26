@@ -973,6 +973,9 @@ export const components = Object.freeze({
   // vector's arrow printed as one glyph over its capitals, alone in a line or
   // a span of another, is an arrow like a drawn one ("$\overrightarrow{OA}=
   // \begin{pmatrix}-17 \\ 25\end{pmatrix}$", "parallel to $\overrightarrow{AB}$,").
+  // written_layout 94 also (written-display.js matrices): a tall bracket's
+  // partner may stand one digit off, a quarter of the bracket's size ("(1 0)
+  // is a unit vector due east" in 24 pt brackets).
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

@@ -1549,7 +1549,9 @@ function matrices(pieces, bars, taken, strokes) {
   for (const open of brackets("(")) {
     if (!open.holders.every((p) => pieces.includes(p))) continue;
     const em = open.size, y = open.origin[1];
-    const close = brackets(")").filter((g) => Math.abs(g.origin[1] - y) < 0.15 * em && g.bbox[0] > open.bbox[2] + 0.3 * em)
+    // (A bracket scaled to its grid may be over twice the size of its one
+    // digit: (1 0) in 24 pt brackets, 0.25 em wide.)
+    const close = brackets(")").filter((g) => Math.abs(g.origin[1] - y) < 0.15 * em && g.bbox[0] > open.bbox[2] + 0.15 * em)
       .sort((a, b) => a.bbox[0] - b.bbox[0])[0];
     if (!close || !close.holders.every((p) => pieces.includes(p))) continue;
     const left = open.bbox[2], right = close.bbox[0], holders = new Set([...open.holders, ...close.holders]);

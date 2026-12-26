@@ -12339,7 +12339,8 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   comma's space) alone changed. The 73 readable papers of the 77: one line
   changed, 9709 s24 P52 p7, "for $X$ ." to "for $X$." (the same space
   rule). Confirmed lines 627 of 627. Held-out, older and dev sets not run.
-- **Open (0606 s10 P21):** Q9, "In this question, (1 0) is a unit vector due
+- **Fixed since (see "A column vector of single digits" and "Bold matrices
+  left plain"; "cosec x" is open), 0606 s10 P21:** Q9, "In this question, (1 0) is a unit vector due
   east and (0 1) is a unit vector due north." is stored in pieces ("In this
   question, (", "0) is a unit vector due east and (", "1) is …"): column
   vectors in a sentence with no relation. The bold matrices of Q7 stay
@@ -12410,3 +12411,22 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Runs:** 0606 s10 P12 read: Q3 alone changed; compared with the print by
   Claude. The 73 readable papers of the 77: no line changed. Confirmed lines
   627 of 627. Held-out, older and dev sets not run.
+
+### A column vector of single digits in brackets twice their size left in pieces (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`).
+- **Component:** written_layout (written-display.js matrices).
+- **Example:** 0606 s10 Paper 21, PDF p5, Q10: "In this question, (1 0) is a
+  unit vector due east and (0 1) is a unit vector due north." stored as "1",
+  "0", "In this question, (", "0) is a unit vector due east and (" and "1) is
+  a unit vector due north." (noted before as Q9 and as a sentence with no
+  relation; the relation was not the cause).
+- **Cause:** a "(" took its ")" from 0.3 of the bracket's size on. These
+  brackets are 24 pt around digits of 11.5 pt, 5.8 pt wide: the ")" 0.25 of
+  the size off was passed over for the next vector's.
+- **Now:** from 0.15 of the size on: "In this question,
+  $\begin{pmatrix}1 \\ 0\end{pmatrix}$ is a unit vector due east and
+  $\begin{pmatrix}0 \\ 1\end{pmatrix}$ is a unit vector due north."
+- **Runs:** 0606 s10 P21 read: this sentence alone changed; compared with the
+  print by Claude. The 73 readable papers of the 77: no line changed.
+  Confirmed lines 627 of 627. Held-out, older and dev sets not run.
