@@ -155,7 +155,10 @@ function expression(glyphs, base) {
     let word = ink[i].c;
     for (let j = i + 1; j < ink.length && adjacent(ink[j - 1], ink[j]); j++) word += ink[j].c;
     // A letter set against a function name ("i sin θ") is the letter, then the name.
-    const at = mathFunctions.some((f) => word.startsWith(f)) ? i : mathFunctions.includes(word.slice(1)) ? i + 1 : -1;
+    // So is an upright name after italic letters set against it (xlnx).
+    let at = mathFunctions.some((f) => word.startsWith(f)) ? i : mathFunctions.includes(word.slice(1)) ? i + 1 : -1;
+    for (let k = 1; at < 0 && k < word.length - 1; k++)
+      if (ink.slice(i, i + k).every(isItalic) && mathFunctions.some((f) => word.startsWith(f, k) && !ink.slice(i + k, i + k + f.length).some(isItalic))) at = i + k;
     const name = at < 0 ? null : mathFunctions.find((f) => word.slice(at - i).startsWith(f));
     if (name && !ink.slice(at, at + name.length).some(isItalic)) names.set(at, name);
     // A word of four or more upright letters at the row's size, no
@@ -604,7 +607,7 @@ function integral(sign, pieces, bars) {
   const side = (p) => Math.min(Math.abs(gap(sign, p)), Math.abs(gap(p, sign)));
   const row = pieces.filter((p) => p !== sign && ((p.glyphs && !p.latex) || (p.rule && p.latex && p.box[0] >= x0)) &&
     Math.abs(p.base.origin[1] - g.origin[1]) <= 0.3 * p.base.size &&
-    tall >= 1.5 * p.base.size && tall <= 2.9 * p.base.size &&
+    tall >= 1.4 * p.base.size && tall <= 2.9 * p.base.size &&
     ((gap(p, sign) >= -0.1 * p.base.size && gap(p, sign) < 1.5 * p.base.size) ||
      (gap(sign, p) >= -0.1 * p.base.size && gap(sign, p) < 1.5 * p.base.size)))
     .sort((a, b) => side(a) - side(b))[0];
@@ -967,7 +970,9 @@ function algebraAt(row, vector, pick) {
   const letterRuns = (text) => text.normalize("NFKC").match(/[A-Za-z]+/g) ?? [];
   const integrandWord = (w) => !/^[,.;:]/.test(w.text) && letterRuns(w.text).every((run) => {
     const name = mathFunctions.filter((f) => run.startsWith(f) || run.endsWith(f)).sort((x, y) => y.length - x.length)[0];
-    return run.length === 1 || (run.length === 2 && !shortWords.has(run.toLowerCase())) || (name && run.length - name.length <= 1) ||
+    // (A name set tight between two letters: the "xlnx" of ∫x ln x dx.)
+    const held = mathFunctions.some((f) => run.length === f.length + 2 && run.slice(1, -1) === f);
+    return run.length === 1 || (run.length === 2 && !shortWords.has(run.toLowerCase())) || (name && run.length - name.length <= 1) || held ||
       /^[a-z]?d[a-z]$/.test(run);
   });
   const integrand = (i) => i > 0 && row.slice(0, i).some((p) => p.integral) && !row[i].latex &&
@@ -1896,7 +1901,9 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       .sort((a, b) => a.origin[0] - b.origin[0]) : null;
   };
   for (const [id, line] of entries) {
-    if (!raw[id]?.length || tables.some((t) => within(t.bbox, line.bbox))) continue;
+    // (A frame of one column is no table: a page's background bands, 0606
+    // w04 Paper 1, would hide every formula on it.)
+    if (!raw[id]?.length || tables.some((t) => within(t.bbox, line.bbox) && (t.rows?.some((row) => row.cells.length > 1) ?? true))) continue;
     // (A span of spaces sets no size for ink as large as it is, a numerator
     // set off its row's baseline; smaller ink beside it is a script of that
     // baseline.)

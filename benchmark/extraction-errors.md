@@ -11772,8 +11772,9 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Open: a function's name set italic.** Printed upright: "$y=f(x)$" should
   have an upright f (0580 w10 P43 p10); "f : x ↦ 2x² – 20x + 37" should be one
   formula with an upright f (0606 s12 P21 p14).
-- **Open: an integral left as text.** "∫x² ln xdx." (0606 w04 P1 p4) and
-  "find ∫xlnx dx." (0606 s12 P21 p6) should be formulas with an upright d.
+- **Fixed since (see "An integral in a sentence left as plain text"):**
+  "∫x² ln xdx." (0606 w04 P1 p4) and "find ∫xlnx dx." (0606 s12 P21 p6).
+  Their d is still italic, as in every integral Peep writes.
 - **Open: a modulus with scripts gone astray.** "Solve the equation |²x ⁺¹⁰| =
   7." for `$|2x+10| = 7$` (0606 w10 P21 p3): figures between tall bars are
   taken for scripts.
@@ -11842,4 +11843,32 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Open:** 0606 w04 P2 prints no space character after the closing bar, so
   the formula touches the next word ("…+7|$for the domain"). Function names
   elsewhere stay as they were ("$y=f(x)$" italic, "gh($x$) = 12" plain).
+  Held-out, older and dev sets not run.
+
+### An integral in a sentence left as plain text (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Ruled by the
+  owner on the check page, 2026-12-26.
+- **Component:** written_layout (written-display.js integral, algebraAt,
+  expression, displayRows).
+- **Examples:** 0606 s12 Paper 21, p6: "Hence, or otherwise, find ∫xlnx dx.";
+  0606 w04 Paper 1, p4: "∫x² ln xdx."
+- **Cause:** three gates. (1) An integrand word had to begin or end with a
+  function's name: "xlnx" does neither. (2) The sign had to be 1.5 lines
+  high: the 2004 paper's is 16 pt beside 11 pt text. (3) On 0606 w04 P1 the
+  table finder makes a one-column frame of each page's background bands, and
+  lines inside a table are not read for formulas, so no formula on those
+  pages was read.
+- **Now:** a name set tight between two letters is an integrand word, and an
+  upright name after italic letters is written as the function (x\ln x); the
+  sign may be 1.4 lines high; a table with no row of two cells is a frame and
+  hides nothing. "$\int x\ln x\,dx$", "$\int x^{2}\ln x\,dx.$".
+- **Runs:** the two papers, every changed line read: 0606 w04 P1 also gains
+  "$3^{4x}\times (\frac{1}{9})^{y-1}=81.$" (was three pieces with the power
+  astray) and three rows now set as equations with the same reading. The 73
+  readable papers of the 77: no line changed.
+- **Open:** the d of dx is printed upright in these papers and written
+  italic (\,dx), as in every integral Peep writes; changing it changes
+  confirmed lines and needs the owner's ruling. The corpus holds no other
+  paper with background-band frames, so the frame rule is seen on one paper.
   Held-out, older and dev sets not run.

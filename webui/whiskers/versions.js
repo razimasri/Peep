@@ -908,6 +908,11 @@ export const components = Object.freeze({
   // sentence's stop or comma beside it are a ratio of two named quantities,
   // each part \text (intensity of transmitted beam over intensity of incident
   // beam); alone on its row, with nothing beside it, such a pair stays prose.
+  // written_layout 94 also (written-display.js): an integral in a sentence
+  // whose name is set tight between its letters ("∫xlnx dx": \int x\ln x\,dx);
+  // an integral sign 1.4 lines high (the older papers' ∫ of 16 pt beside 11 pt
+  // text); a one-column frame the table finder makes of a page's background
+  // bands hides no formula (0606 w04 Paper 1).
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
