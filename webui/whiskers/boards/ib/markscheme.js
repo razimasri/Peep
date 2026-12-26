@@ -51,7 +51,9 @@ const romans = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
 function rowLabel(spans, previous) {
   // A stray guillemet from the answer column: "1.(d)(vii) «" (Chemistry N22).
   const text = [...spans].sort((a, b) => a.box[0] - b.box[0]).map((span) => span.text).join(" ").replace(/[«»]/g, "").trim();
-  const match = /^([1-9]\d?)\.?((?:\s*\(?[a-z]{1,4}\)?\.?)*)$/.exec(text);
+  // Each run of letters is taken whole: free to split it, the pattern tries
+  // every way on a long phrase and never ends (Biology HL P3 N20).
+  const match = /^([1-9]\d?)\.?((?:\s*\(?[a-z]+(?![a-z])\)?\.?)*)$/.exec(text);
   if (match) return match[1] + [...match[2].matchAll(/\(?([a-z]{1,4})\)?\.?/g)].map((part) => "(" + part[1] + ")").join("");
   const last = /^(\d+)(?:\(([a-z])\))?(?:\(([ivx]+)\))?$/.exec(previous ?? "");
   if (!last) return null;
