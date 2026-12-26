@@ -961,6 +961,8 @@ export const components = Object.freeze({
   // written_layout 94 also (written-display.js): a logarithm with its base
   // before a bracket of the sentence that holds one formula alone is one
   // formula with it ("$\log _{p}(\frac{1}{X})$,").
+  // written_layout 94 also (written-display.js): a fraction and the unit
+  // printed after it are one quantity ("$\frac{1}{\pi}\,\pu{cm s-1}$").
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
@@ -1487,6 +1489,12 @@ export const components = Object.freeze({
   // written_notation 76 also (inline-math.js tightStops, kernel.js): a
   // formula set off its comma or stop by less than a fifth of an em takes
   // that padding ("$\log _{p} \sqrt{X}$," not "… ,").
+  // written_notation 76 also (inline-math.js inlineQuantities,
+  // expressionSpans): one letter to the power −1 is no unit before a bracket
+  // or where the question applies that letter to a bracket ("g⁻¹ (15)",
+  // "represents h⁻¹" after "y = h(x)" are as printed, not \pu{g-1},
+  // \pu{h-1}); modulus bars printed with the extension piece ⏐ open and
+  // close as "|" does ("$y=|3x+9|$").
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

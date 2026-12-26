@@ -3068,6 +3068,13 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     // one formula alone, is one formula: its argument ("log_p (1/X),").
     for (let i = 0; i + 1 < formulas.length; i++) {
       const [head, held] = [formulas[i], formulas[i + 1]], chars = Array.from(text);
+      // (A fraction and the unit printed after it are one quantity: "a
+      // constant rate of 1/π cm s⁻¹".)
+      if (/^\\frac\{[^{}]*\}\{[^{}]*\}$/.test(head.latex) && /^\\pu\{[^\d{}+-][^{}]*\}$/.test(held.latex) && chars.slice(head.end, held.start).join("") === " ") {
+        formulas.splice(i, 2, { ...head, end: held.end, latex: head.latex + "\\," + held.latex, box: union([head.box, held.box].filter(Boolean)),
+          source_paths: [...(head.source_paths ?? []), ...(held.source_paths ?? [])] });
+        continue;
+      }
       if (!/\\log _\{[^{}]*\}$/.test(head.latex) || !/^\s*\($/.test(chars.slice(head.end, held.start).join("")) || chars[held.end] !== ")") continue;
       formulas.splice(i, 2, { ...head, end: held.end + 1, latex: head.latex + "(" + held.latex + ")", box: union([head.box, held.box]),
         source_paths: [...(head.source_paths ?? []), ...(held.source_paths ?? [])] });

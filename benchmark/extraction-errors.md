@@ -12271,3 +12271,30 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   papers of the 77: one line changed, 0580 s25 P22 p13, "$4^{-\frac{5}{2}}$
   ." to "$4^{-\frac{5}{2}}$.". Confirmed lines 627 of 627. Held-out, older
   and dev sets not run.
+
+### 0606 s10 Paper 22: inverse functions read as units, ⏐ modulus bars, a fraction parted from its unit (written_notation 76, written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`).
+- **Component:** written_notation (inline-math.js inlineQuantities,
+  expressionSpans); written_layout (written-display.js).
+- **Examples:** p5, Q11 OR: "fg($x$) = $\pu{g-1}$ (15)." and "which graph
+  represents $\pu{h-1}$." (g⁻¹ and h⁻¹ are inverse functions, written as
+  per gram and per hour); p4, Q7: "$y$ = ⏐3x + 9⏐" and "⏐3x + 9⏐= x + 6.";
+  p2, Q4: "a constant rate of $\frac{1}{\pi}$ $\pu{cm s-1}$".
+- **Cause:** a unit symbol with a power is notation wherever it stands
+  alone, unless a bracket follows it directly; a space stood before "(15)"
+  and nothing after "h⁻¹". The bars are the extension piece U+23D0, which
+  the modulus rule did not know. The fraction is read by the display
+  reader and the unit by the quantity reader, each a formula.
+- **Now:** one letter to the power −1 is no unit before a bracket, across
+  spaces, or where the question's text applies that letter to a bracket
+  ("h(x)", "g⁻¹(x)"): "g⁻¹ (15)", "h⁻¹" stay as printed. ⏐ opens and closes
+  a modulus as "|" does: "$y=|3x+9|$", "$|3x+9|=x+6$". A simple fraction,
+  one space and a unit without a number are one formula:
+  "$\frac{1}{\pi}\,\pu{cm s-1}$".
+- **Runs:** 0606 s10 P22 read: these five lines alone changed. The 73
+  readable papers of the 77: no line changed. Confirmed lines 627 of 627.
+  Held-out, older and dev sets not run.
+- **Open (0606 s10 P22):** "fg($x$) = g⁻¹ (15)" is right but not one
+  formula; "Find tan θ in the form", "n(P ∪ Q)′ = 2", "A ∪ (B ∩ C′)", "$x$
+  ∈ ℝ" and "Q (x, $y$)" stay plain or partly plain.

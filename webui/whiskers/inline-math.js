@@ -252,7 +252,15 @@ export function inlineQuantities(value, glyphs, spans = [], context = "") {
   const tight = /\p{L}{2}⁻/u.test(value) ? placeGlyphs(value, glyphs) ?? (spans.length ? placeGlyphs(value, glyphs, spans) : null) : null,
     variables = tight ? variablesBeforeUnits(value, (k) => (tight[k].glyph ? isItalic(tight[k].glyph) : null)) : new Set(),
     // The variable and its unit are one formula: v\,\pu{m s-1}.
-    measured = quantitySpans(value, variables).map(([start, end, latex]) => {
+    // (One letter to the power −1 is a function's inverse, no unit, before a
+    // bracket or where the question's text applies that letter to a bracket:
+    // "g⁻¹ (15)", "which graph represents h⁻¹" after "y = h(x)".)
+    inverse = ([start, end, latex]) => {
+      const letter = /^\\pu\{([A-Za-z])-1\}$/.exec(latex)?.[1];
+      return Boolean(letter) && (/^\s*\(/.test(Array.from(value).slice(end).join("")) ||
+        new RegExp("(?<![\\p{L}\\p{N}])" + letter + "(?:⁻¹)?\\(", "u").test(value + "\n" + context));
+    },
+    measured = quantitySpans(value, variables).filter((span) => !inverse(span)).map(([start, end, latex]) => {
       let from = start;
       while (variables.has(from - 1)) from--;
       return from < start ? [from, end, Array.from(value).slice(from, start).join("") + "\\," + latex, start - from] : [start, end, latex, 0];
@@ -1178,11 +1186,12 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     else if (c === ":" && mapping(i) && tokens.findLast((made) => made.kind !== "space")?.kind === "term") token = { kind: "operator", latex: ":", char: c };
     // Modulus bars around what a sign or the run's start is followed by
     // (x ↦ |x² − 8x + 7|) open and close as brackets do.
-    else if (c === "|" && bars) {
+    // (A bar may be printed with the extension piece ⏐, U+23D0.)
+    else if ("|⏐".includes(c) && bars) {
       bars--;
       token = { kind: "close", latex: "|" };
-    } else if (c === "|" && ["operator", "stop", "word", undefined].includes(tokens.findLast((made) => made.kind !== "space")?.kind) &&
-        /^[^|.,;?]*[\p{L}\d)⁰¹²³⁴-⁹]\s*\|/u.test(chars.slice(j).join(""))) {
+    } else if ("|⏐".includes(c) && ["operator", "stop", "word", undefined].includes(tokens.findLast((made) => made.kind !== "space")?.kind) &&
+        /^[^|⏐.,;?]*[\p{L}\d)⁰¹²³⁴-⁹]\s*[|⏐]/u.test(chars.slice(j).join(""))) {
       bars++;
       token = { kind: "open", latex: "|" };
     } else if ("([".includes(c)) token = { kind: "open", latex: c };
