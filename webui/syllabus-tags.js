@@ -303,6 +303,23 @@ export function reviewTags(db, question, verdicts) {
   return changed;
 }
 
+// Accepting many proposals at once: every proposal on the given points and the
+// points below them whose confidence is at least `least` (a tag with no stated
+// confidence, such as a rule's, counts as certain). proposedBelow counts them
+// by who proposed them; acceptBelow accepts them and says how many.
+const BELOW = (points) => `WITH RECURSIVE below(id) AS (SELECT value FROM json_each('${JSON.stringify(points.map(Number).filter(Number.isInteger))}')
+  UNION SELECT n.id FROM syllabus_node n JOIN below b ON n.parent_id=b.id)`;
+const WAITING = "review_state='proposed' AND coalesce(confidence, 1)>=? AND node_id IN (SELECT id FROM below)";
+export const proposedBelow = (db, points, least) => ({
+  tags: rows(db, `${BELOW(points)} SELECT origin, count(*) FROM part_syllabus_tag WHERE ${WAITING} GROUP BY 1`, [least]),
+  questions: one(db, `${BELOW(points)} SELECT count(DISTINCT question_id) FROM part_syllabus_tag WHERE ${WAITING}`, [least])?.[0] ?? 0,
+});
+export function acceptBelow(db, points, least) {
+  const count = one(db, `${BELOW(points)} SELECT count(*) FROM part_syllabus_tag WHERE ${WAITING}`, [least])?.[0] ?? 0;
+  db.run(`${BELOW(points)} UPDATE part_syllabus_tag SET review_state='approved', reviewed_by='person, together' WHERE ${WAITING}`, [least]);
+  return count;
+}
+
 // The points a person can tag a question of this syllabus with: every saved
 // edition of it, and its points in printed order. The edition questions are
 // already tagged with comes first, so that one syllabus's tags stay together;

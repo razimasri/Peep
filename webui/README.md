@@ -236,6 +236,9 @@ general document editing is provided.
   step only, both ways and whatever the link's relation: the list is every question a teacher can
   use for the point, and how closely the points agree stays on the link. So an edition, or a
   related syllabus, linked to a tagged one is listed with the questions that reach it.
+  With points ticked, **Accept confident tags…** accepts together every proposal of 0.6 and above on
+  those points and the points below them, after saying how many (`syllabus-tags.js` `acceptBelow`,
+  recorded as reviewed by "person, together"); weaker proposals stay to be read one by one.
 - Under the question in the Preview, **Syllabus** lists the question's tags by part: the point,
   what it sits under, its relation, who proposed it and why (`question-tag-review.js`, from
   `syllabus-tags.js` `questionTags`). **Accept**, **Reject** and **Undo** save a person's verdict

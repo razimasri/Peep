@@ -13,7 +13,7 @@ import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
 import { isLater } from "./syllabus-identity.js";
-import { addTags, outsideMarks, paperNames, placeTags, pointChoices, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
+import { acceptBelow, addTags, outsideMarks, paperNames, placeTags, pointChoices, proposedBelow, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
 import { linkSummary, linksBetween, placeLinks, readPointFile, reviewLinks, saveLinks } from "./syllabus-links.js";
 import { HEADINGS, blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
@@ -887,15 +887,22 @@ const operations = {
   questionTags: ({ question, board, code }) => ({ tags: questionTags(current.db, question), outside: outsideMarks(current.db, { question }),
     taggable: board != null && pointChoices(current.db, board, code).editions.length > 0 }),
   pointChoices: ({ board, code }) => pointChoices(current.db, board, code),
+  proposedBelow: ({ points, least }) => proposedBelow(current.db, points, least),
   // A person accepts or rejects tags of one question, takes a verdict back, or
   // adds tags of their own (add).
   // The list's own rows are unchanged; its tag words and tree are read again.
-  async reviewSyllabusTags({ file, review: { question, verdicts = [], add = [] } }) {
-    if (!Number.isInteger(question) || !Array.isArray(verdicts) || !Array.isArray(add)) throw new Error("This question is not saved in the library.");
+  // Or, with accept { points, least }, every confident proposal on those points
+  // and below them is accepted (syllabus-tags.js acceptBelow).
+  async reviewSyllabusTags({ file, review: { question, verdicts = [], add = [], accept } }) {
+    if (accept ? !Array.isArray(accept.points) || !accept.points.length || typeof accept.least !== "number"
+      : !Number.isInteger(question) || !Array.isArray(verdicts) || !Array.isArray(add)) throw new Error("This question is not saved in the library.");
     return await edit(file, (db, listing) => {
       db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
-      reviewTags(db, question, verdicts);
-      addTags(db, question, add);
+      if (accept) acceptBelow(db, accept.points, accept.least);
+      else {
+        reviewTags(db, question, verdicts);
+        addTags(db, question, add);
+      }
       db.run("COMMIT");
       listing.keep();
     });

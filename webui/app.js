@@ -1854,6 +1854,29 @@ async function refreshChecks(bank, question, revision, sequence = renderSequence
   const checks = await bank.questionChecks(savedQuestionId(question)).catch(() => []);
   if (sequence === renderSequence && bank === saved && selected === question.key) showChecks(checks, revision);
 }
+// By syllabus: accept together every confident proposal on the ticked points
+// and below them. Proposals under 0.6 stay for a person to read one by one.
+$("accept-ticked").addEventListener("click", async () => {
+  const control = $("accept-ticked"), bank = saved, points = explorer.ticks(), label = control.textContent;
+  if (!points.length || control.disabled) return;
+  const say = (text) => { control.textContent = text; setTimeout(() => { control.textContent = label; control.disabled = false; }, 4000); };
+  control.disabled = true;
+  if (!bank?.dbHandle) return say("This library is read only.");
+  try {
+    const { tags, questions } = await bank.proposedBelow(points, 0.6);
+    const total = tags.reduce((sum, [, count]) => sum + count, 0), names = { ai: "by AI", rule: "by rule", import: "imported", crosswalk: "from a linked syllabus", manual: "by a person" };
+    if (!total) return say("Nothing to accept here.");
+    if (!window.confirm(`Accept ${total.toLocaleString()} proposed tag${total === 1 ? "" : "s"} on ${questions.toLocaleString()} question${questions === 1 ? "" : "s"}?\n\n`
+      + `${tags.map(([origin, count]) => `${count.toLocaleString()} ${names[origin] ?? origin}`).join(", ")}, on the ticked points and the points below them. `
+      + "Proposals below 60% stay to review. Each can still be rejected under its question.")) { control.disabled = false; return; }
+    control.textContent = "Saving…";
+    const { publishTagReview } = await import("./library-storage.js");
+    await publishTagReview(bank, { accept: { points, least: 0.6 } });
+    void readTagWords();
+    if (questionDetail?.question?.key === selected && bank === saved) void refreshTags(bank, questionDetail.question);
+    say(`Accepted ${total.toLocaleString()}.`);
+  } catch (error) { say("Could not save. " + error.message); }
+});
 $("question-check").addEventListener("click", async () => {
   const control = $("question-check"), bank = saved, question = questionDetail?.question;
   const revision = questionDetail?.chosen?.revision ?? question?.revision;
