@@ -111,11 +111,16 @@ export function questionLayout(
   // typed) keeps its span box: its glyphs do not cover all its ink.
   const rawOf = new Map(Object.entries(lines).map(([number, line]) => [line, raw[number]])),
     shapes = drawings.filter((drawing) => drawing.type === "f").map((drawing) => drawing.bbox),
+    // Worked out once a line: a page can hold thousands of filled shapes.
+    inks = new Map(),
     ink = (line) => {
-      const box = inked(line, rawOf.get(line));
-      return shapes.some((shape) => shape[0] < box[2] && shape[2] > box[0] && shape[1] < box[3] && shape[3] > box[1])
+      if (inks.has(line)) return inks.get(line);
+      const glyphs = inked(line, rawOf.get(line));
+      const box = shapes.some((shape) => shape[0] < glyphs[2] && shape[2] > glyphs[0] && shape[1] < glyphs[3] && shape[3] > glyphs[1])
         ? inked(line)
-        : box;
+        : glyphs;
+      inks.set(line, box);
+      return box;
     };
   // Letters a board marks as leading their options (`leads`, set by its
   // optionLines: boards/ib/mcq.js) stand at the left of what they name, so
