@@ -1,5 +1,5 @@
 // Native geometry renderer (schema/native-formats.md §5 "Geometry", §8.3).
-// Host code: draws the sides, angles, marks and distances of a `complete`
+// Host code: draws the sides, circles, arcs, angles, marks and distances of a `complete`
 // geometry object at their printed places (the layout hint), as an SVG picture
 // in the paper's page points. Nothing is measured or put to scale. Names and
 // sizes are the figure's own label blocks, composited over the picture as in
@@ -20,7 +20,9 @@ export function geometryObject(block) {
   // layout.page is the page number; a region's page is its index.
   if (layout.page != null && region.page != null && layout.page - 1 !== region.page) return null;
   const lines = list(object.value.lines);
-  return lines.length && lines.every(({ key }) => line(layout.lines?.[key]?.line)) ? object : null;
+  const round = list(object.value.circles).every(({ key }) => layout.circles?.[key]?.centre?.every(Number.isFinite) && layout.circles[key].radius > 0) &&
+    list(object.value.arcs).every(({ key }) => line([layout.arcs?.[key]?.from, layout.arcs?.[key]?.to]) && layout.arcs[key].radius > 0);
+  return round && (lines.length || layout.circles) && lines.every(({ key }) => line(layout.lines?.[key]?.line)) ? object : null;
 }
 
 const polyline = (look, l) => (line(l) ? `<polyline class="${look}" points="${points(l)}"/>` : "");
@@ -44,6 +46,8 @@ export function geometrySvg(object, box) {
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-geometry" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-geometry")}${[
       ...all("shaded").filter(line).map(l => `<polygon class="shade" points="${points(l)}"/>`),
+      ...all("circles").map(one => `<ellipse class="${look(one)}" cx="${one.centre[0]}" cy="${one.centre[1]}" rx="${one.radii?.[0] ?? one.radius}" ry="${one.radii?.[1] ?? one.radius}"/>`),
+      ...all("arcs").map(one => `<path class="${look(one)}" d="M${one.from} A${one.radius},${one.radius} 0 ${one.large ? 1 : 0} ${one.clockwise ? 1 : 0} ${one.to}"/>`),
       ...lines.flatMap(({ key }) => [polyline(look(layout.lines[key]), sharpen(layout.lines[key].line, layout.lines[key].heads)), ...list(layout.lines[key].heads).map(tip)]),
       ...all("angles").flatMap(drawn => list(drawn).map(l => polyline("fine", l))),
       ...all("distances").flatMap(({ lines: own, heads }) => [...list(own).map(l => polyline("fine", l.length === 2 ? sharpen(l, heads) : l)), ...list(heads).map(tip)]),

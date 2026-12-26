@@ -305,7 +305,7 @@ function nameAt([bx0, by0, bx1, by1], text, [x0, , x1]) {
 // The group a series, or its sample in the key, is drawn in.
 function seriesGroup(svg, series, style) {
   // A filled square, triangle, diamond or outlined dot keeps its printed fill.
-  const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${style.fill}`,
+  const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${series.marker === "circle" ? "var(--paper-background)" : style.fill}`,
     // Dashes as printed (layout.series[key].dash), where recorded.
     style.dashed && finite(style.dash) && `stroke-dasharray:${style.dash.join(" ")}`].filter(Boolean);
   // A line or curve printed dashed (layout.series[key].dashed) is drawn dashed; "dotted", dotted.
@@ -330,7 +330,7 @@ function drawMarker(group, marker, x, y, r) {
 function drawLegend(svg, value, layout, labels) {
   const legend = layout.legend;
   if (!legend?.entries || legend.separate) return;
-  for (const series of value.series ?? []) {
+  for (const series of inOrder(value, layout)) {
     const box = legend.entries[series.key];
     if (!finite(box) || box.length !== 4) continue;
     // A point series' sample is its marker, a line's a piece of the line; one
@@ -464,11 +464,16 @@ export function drawnLine(value, series, [px, py] = placers(value)) {
   return series.kind === "curve" ? curveThrough(points) : points;
 }
 
+// Markers stand over the lines, those painted with paper under the others.
+const inOrder = (value, layout) => {
+  const over = ({ key, kind }) => (kind !== "points" ? 0 : layout.series?.[key]?.fill === "#ffffff" ? 1 : 2);
+  return [...value.series ?? []].sort((a, b) => over(a) - over(b));
+};
 // Plotted series through the axes' placers: markers in their printed style
 // and size, lines and curves at their printed width.
 function drawSeries(svg, value, layout, px, py) {
   if (!px || !py) return;
-  for (const series of value.series ?? []) {
+  for (const series of inOrder(value, layout)) {
     // A sketch places only axis fractions; other points there would be guesses.
     if (value.kind === "sketch" && series.coordinates !== "axis_fraction") continue;
     const style = layout.series?.[series.key] ?? {};

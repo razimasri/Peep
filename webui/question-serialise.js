@@ -213,8 +213,8 @@ function blockItem(block, blocks, unrepresented) {
       const { unrepresented: missing, layout: _, ...value } = geometry.value, called = new Map((value.points ?? []).map(({ key, name }) => [key, name ?? key]));
       const said = list => list.map(one => {
         const size = geometry.links.filter(link => link.element_key === one.key && link.role === "size").map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
-        const names = Object.fromEntries(["points", "between", "corners"].filter(name => one[name]).map(name => [name, one[name].map(key => called.get(key) ?? key)]));
-        return { ...one, ...names, ...(one.at ? { at: called.get(one.at) ?? one.at } : {}), ...(size ? { size } : {}) };
+        const names = Object.fromEntries(["points", "between", "corners", "through"].filter(name => one[name]).map(name => [name, one[name].map(key => called.get(key) ?? key)]));
+        return { ...one, ...names, ...(one.at ? { at: called.get(one.at) ?? one.at } : {}), ...(one.centre ? { centre: called.get(one.centre) ?? one.centre } : {}), ...(size ? { size } : {}) };
       });
       item.geometry = { ...Object.fromEntries(Object.entries(value).filter(([name]) => name !== "v" && name !== "points").map(([name, own]) => [name, Array.isArray(own) ? said(own) : own])),
         points: [...called.values()], completeness: geometry.completeness };

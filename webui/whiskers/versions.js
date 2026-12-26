@@ -1570,7 +1570,9 @@ export const components = Object.freeze({
   //      line's other end or foot, letters at guide crossings, words at a
   //      guide's end and raised or lowered figures of a name.
   // v40: written_chart 24 and chart_series 29; leaders of names on sketches.
-  mcq_chart: { version: 40, dependencies: ["mcq_layout"] },
+  // v41: chart_series 30; the arrow at the right end of a sketch's x axis is a
+  // second y axis (`axis`), named by the text beside it.
+  mcq_chart: { version: 41, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1873,7 +1875,9 @@ export const components = Object.freeze({
   // thinner than 2 pt; a key over the chart; numbers printed on bars and points
   // are their values; dashed lines of several pieces; the line at 0; printed dashes
   // and the leaders of lines' names are kept.
-  chart_series: { version: 29, dependencies: ["written_chart"] },
+  // v30: tints of black ink as a page shows them; a key's title set just outside
+  // the figure is its own; open circles painted with paper say so.
+  chart_series: { version: 30, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);
@@ -1926,8 +1930,10 @@ export const components = Object.freeze({
   // Geometry figures (geometry) of mathematics papers (geometry-figure.js), in what no
   // other reader knows: points, straight lines, angles, equal and parallel
   // marks, printed sizes and distances. Names and sizes loose beside the figure
-  // become its own. Circles and curved sides are not read yet.
-  geometry_reading: { version: 1, dependencies: ["figure_capture"] },
+  // become its own.
+  // v2: circles and the arcs of sectors; a distance's far end and head are kept;
+  // an arc's angle where the corner stands off its centre; labels printed twice.
+  geometry_reading: { version: 2, dependencies: ["figure_capture"] },
   // Population pyramids (chart kind "pyramid"), written and MCQ (pyramid.js):
   // ages, two sides of bars and their mirrored scale, keys, named age ranges.
   // A pyramid the layout cut into a male and a female figure is joined.

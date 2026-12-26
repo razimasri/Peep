@@ -653,7 +653,9 @@ axis's own. A `guide` marks a level or a place: a level or upright line, dashed
 (`dashed`: true or `"dotted"`) or thinner than two thirds of the axes and
 starting on one of them, its solid end caps and corners joined to it.
 `label` is the printed name, its block linked with the role `mark_label` and
-the mark's key. A label is given to what it names only when each is the other's
+the mark's key. An arrow that stands at the right end of the x axis is a second y
+axis (`axis: true`), its `label` the text printed beside it (`mcq_chart` 41).
+A label is given to what it names only when each is the other's
 clear nearest: the origin "O", a dot, the crossing of two lines, a level
 ("reactants"), a place on the x axis ("X"), points along one line (A to D) and
 a title over the plot become `annotations` (a title has `role:"title"` and no
@@ -1296,7 +1298,7 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   geometry is not meaning. When it is not printed and the question says "measure",
   the Paper picture is authoritative. *As implemented (v1,
   `webui/whiskers/geometry-figure.js`, component `geometry_reading`, 2026-12-26),
-  straight-sided figures as Cambridge 0580 and 0607 print them:* `points`
+  straight-sided figures and circles as Cambridge 0580 and 0607 print them:* `points`
   (`point:n`, `name` where printed), `lines` (`line:n`, every named or used point on
   it in order; `dashed`, `arrow`, `north`), `angles` (`angle:n`, `at` a point,
   `between` a point on each arm, `right`, `reflex`, `arcs` when two or more),
@@ -1305,13 +1307,20 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   `kind` `equal` (ticks), `parallel` (arrowheads on sides that are) or `direction`
   (an arrowhead alone, a vector, from the first point to the second), `between`,
   `count`), `shaded` (`corners`) and `not_to_scale`. A crossing is a point only when
-  something names or uses it. Nothing is measured or worked out: no shape is named
+  something names or uses it. `circles` (`circle:n`, since version 2): `centre` a
+  point when it is marked, named or used, `through` the points on it in order round
+  it, `touching` the lines that touch it. `arcs` (`arc:n`), arcs that are sides
+  (sectors, semicircles): `between` their two ends, `centre`, `through`, `touching`
+  and `major` when more than half a circle; `size` links give an arc's length.
+  Nothing is measured or worked out: no shape is named
   and no missing angle is given. Links: `name`, `size`, `north`, and for the whole
   figure `note` and `caption`; loose text beside the figure that names or sizes a
   part becomes the figure's own. `layout`: page, box and the drawn strokes of each.
   `partial` with reasons `unread_line`, `unread_shape`, `unread_angle` or
-  `unlinked_label`. Left alone: circles, sectors and curved sides, axes, ruled grids
-  and tables, pictures. Solids are read as their lines. Native only
+  `unlinked_label`. Left alone: curves that are part of no circle (the rims of cylinders
+  and cones), circles with words in them (pie charts), circles that cross in a frame
+  (Venn diagrams), axes, ruled grids and tables, pictures. Solids with straight edges
+  are read as their lines. Native only
   (`webui/native/geometry.js`); no Live view or validators yet.
 - **Pedigrees:** format `pedigree`; individuals (sex, affected), matings and
   generations. *As implemented (v1, `webui/whiskers/pedigree.js`, component
@@ -1627,7 +1636,9 @@ native output, so the two must coexist.
   bars (`errors`) are drawn under their markers from low to high at the
   point's x with caps of `error_cap_pt`; a half bar runs from the point to
   its one cap. A bar's error bar is drawn over the bars, centred on its top.
-  Squares, triangles and outlined dots take their printed `fill`. A key
+  Squares, triangles and outlined dots take their printed `fill`,
+  and open circles painted with paper `#ffffff`, which hides the line under them
+  (`chart_series` 30). A key
   printed as separate figures (`layout.legend.separate`) is left to the
   page's own blocks. A number line is drawn from its one axis: the line (dashed when
   printed so), its arrowheads, ticks and minor ticks at their printed lengths,

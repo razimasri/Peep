@@ -36,11 +36,17 @@ export function white(path) {
   return color.length > 0 && color.every((v) => v >= 0.98);
 }
 
+// Black ink as a page shows it: a tint of 80% is no near-black but a dark grey
+// (chart_series 30; ink amounts, a tenth apart, as sRGB greys).
+const GREYS = [255, 230, 210, 189, 169, 149, 130, 109, 88, 65, 0];
+const inked = (k) => { const at = Math.max(0, Math.min(1, k)) * 10, i = Math.min(9, Math.floor(at)); return (GREYS[i] + (GREYS[i + 1] - GREYS[i]) * (at - i)) / 255; };
+
 // A fill's printed paint as #rrggbb.
 export function paintColour(path) {
   const c = path.color ?? [];
+  if (path.colorSpace === "DeviceCMYK" && c.length === 4 && c[0] === 0 && c[1] === 0 && c[2] === 0) return "#" + Math.round(inked(c[3]) * 255).toString(16).padStart(2, "0").repeat(3);
   const rgb = path.colorSpace === "DeviceCMYK" && c.length === 4 ? [0, 1, 2].map((i) => (1 - c[i]) * (1 - c[3]))
-    : blackInk(path) ? [1 - c[0], 1 - c[0], 1 - c[0]] : c.length === 3 ? c : c.length === 1 ? [c[0], c[0], c[0]] : null;
+    : blackInk(path) ? [inked(c[0]), inked(c[0]), inked(c[0])] : c.length === 3 ? c : c.length === 1 ? [c[0], c[0], c[0]] : null;
   return rgb && "#" + rgb.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("");
 }
 
@@ -1363,6 +1369,13 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     (!overlaps(path.bbox) || barred.floating.has(path))), text) ?? separateKey(barred.series, block, siblings, paths, used, text) ?? looseKey(barred.series, block, siblings, paths, used, text));
   // A key of points and lines records where each series' sample is printed.
   const keyTitles = keyed ? free.filter((link) => link.role === "label" && KEY_TITLE.test(String(text.get(link.block) ?? "").trim())) : [];
+  // One set loose just outside the figure, over or beside the key's rows, is its title too.
+  const titled = keyed && !keyTitles.length ? siblings.filter((other) => other.kind === "text" && !other.owner && other.box && KEY_TITLE.test(String(text.get(other) ?? "").trim()) &&
+    keyed.some(({ row: { label: { box } } }) => Math.max(other.box[0] - box[2], box[0] - other.box[2], box[1] - other.box[3], other.box[1] - box[3]) <= 2 * (box[3] - box[1]))) : [];
+  if (titled.length === 1) { keyTitles.push({ role: "label", block: titled[0], key: "" }); links.push(keyTitles[0]); }
+  // Open circles painted with paper hide the line under them.
+  for (const { key, marker } of series) if (marker === "circle" && seriesLayout[key].points?.every((p) => paths.some((path) => path.bbox && path.paint !== "stroke" && white(path) &&
+    distance(p, [(path.bbox[0] + path.bbox[2]) / 2, (path.bbox[1] + path.bbox[3]) / 2]) <= 0.4 && Math.abs(path.bbox[2] - path.bbox[0] - seriesLayout[key].marker_pt) <= 1.5))) seriesLayout[key].fill = "#ffffff";
   const sampled = keyed && { title: keyTitles.length === 1 ? keyTitles[0] : null,
     boxes: Object.fromEntries(keyed.flatMap(({ row, keys }) => keys.map((k) => [k, series.find((s) => s.key === k).kind === "points" ? row.marker : row.stroke]))) };
   if (sampled?.title) {
@@ -1682,7 +1695,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     completeness: unrepresented.length ? "partial" : "complete",
     links,
     // The loose text of its key becomes the figure's (chartAmong).
-    ...(legend?.claimed ? { claims: legend.claimed.map(({ block: own }) => own) } : {}),
+    ...(legend?.claimed || titled.length === 1 ? { claims: [...(legend?.claimed ?? []).map(({ block: own }) => own), ...titled] } : {}),
     ...(sketch ? { leaders, arcs: angleArcs.map((path) => ({ points: subpaths(path)[0], width: path.lineWidth })) } : {}),
     series_paints: seriesPaints,
     series_regions: regions,
@@ -1786,7 +1799,7 @@ function readShapes(unread, { labels, inside, base, coordinates }) {
     if (list.length > 1 && distance(list[0], list.at(-1)) <= 0.5) list = list.slice(0, -1);
     return points.curved ? list : list.filter((p, i) => offSegment(p, list.at(i - 1), list[(i + 1) % list.length]) > 0.2);
   };
-  const dark = (path) => /^#[0-2][0-9a-f][0-2][0-9a-f][0-2]/.test(paintColour(path) ?? "#000000");
+  const dark = (path) => ((path.colorSpace === "DeviceCMYK" || blackInk(path)) && path.color?.at(-1) >= 0.84) || /^#[0-2][0-9a-f][0-2][0-9a-f][0-2]/.test(paintColour(path) ?? "#000000");
   const patch = (path) => labels.some(({ box: [a, b, c, d] }) => path.bbox[0] <= a + 2 && c - 2 <= path.bbox[2] && path.bbox[3] - path.bbox[1] <= 1.5 * (d - b) &&
     path.bbox[2] - path.bbox[0] <= c - a + (d - b) && path.bbox[1] <= (b + d) / 2 && (b + d) / 2 <= path.bbox[3]);
   for (const path of unread) {
@@ -2302,6 +2315,36 @@ function withGap(chart, figure, blocks, text, read) {
   return null;
 }
 
+// chartAmong's sketch: its second y axis.
+function rightAxis(chart, figure, blocks, text) {
+  const printed = (block) => String(text.get(block) ?? "").replace(/\s+/g, " ").trim();
+  const loose = () => blocks.filter((block) => block !== figure && ["text", "equation"].includes(block.kind) && !block.owner && block.box);
+  // A second y axis: the arrow that stands at the right end of a sketch's x
+  // axis, named by the loose text beside it (mcq_chart 41).
+  const right = (chart.value.marks ?? []).filter((mark) => {
+    const at = chart.value.layout.marks?.[mark.key]?.points ?? [], [, , edge, foot] = chart.value.layout.plot;
+    const [p, q] = at.length ? at : mark.points.map(([x, y]) => [chart.value.layout.plot[0] + x * (edge - chart.value.layout.plot[0]), foot - y * (foot - chart.value.layout.plot[1])]);
+    return mark.kind === "arrow" && String(mark.heads) === "end" && Math.abs(p[0] - edge) <= 2 && Math.abs(q[0] - edge) <= 2 && Math.abs(p[1] - foot) <= 2 && foot - q[1] >= 0.8 * (foot - chart.value.layout.plot[1]);
+  });
+  if (right.length === 1) {
+    const [, top, edge, foot] = chart.value.layout.plot, [mark] = right;
+    if (mark.label) { mark.axis = true; return chart; }
+    const words = loose().filter(({ box }) => box[0] >= edge - 1 && box[0] - edge <= 12 && box[1] >= top - 12 && box[3] <= foot + 2).sort((a, b) => a.box[1] - b.box[1]);
+    if (words.length && words.every((block, i) => /\p{L}{3}/u.test(printed(block)) && (!i || (Math.abs(block.box[0] - words[0].box[0]) <= 2 && block.box[1] - words[i - 1].box[3] <= block.box[3] - block.box[1])))) {
+      const rows = words.flatMap((block) => String(text.get(block)).split("\n").map((row, i, all) => { const [a, b, c, d] = block.box, h = (d - b) / all.length; return { text: row.trim(), box: [a, b + i * h, c, b + (i + 1) * h].map((v) => Math.round(v * 1000) / 1000) }; }));
+      Object.assign(mark, { label: rows.map((row) => row.text).join(" "), axis: true });
+      const lay = ((chart.value.layout.marks ??= {})[mark.key] ??= {});
+      Object.assign(lay, { label: [Math.min(...rows.map((row) => row.box[0])), rows[0].box[1], Math.max(...rows.map((row) => row.box[2])), rows.at(-1).box[3]], ...(rows.length > 1 ? { lines: rows } : {}) });
+      for (const block of words) {
+        block.owner = figure;
+        if (figure.choice != null) block.choice = figure.choice;
+        chart.links.push({ role: "mark_label", block, key: mark.key });
+      }
+    }
+  }
+  return chart;
+}
+
 // The chart of a figure with the text the page's layout left round it.
 // read(): the chart from the labels the figure owns now (chartSeries's).
 // An axis with no title first takes one from the question's loose text
@@ -2321,7 +2364,8 @@ export function chartAmong(figure, blocks, text, lines, paths, images, read) {
   if (!chart || (!Array.isArray(chart) && chart.value.axes.some((axis) => axis.scale === "linear" && axis.major === undefined)))
     chart = withScale(figure, blocks, text, read) ?? chart;
   else if (!Array.isArray(chart)) chart = withGap(chart, figure, blocks, text, read) ?? chart;
-  if (!chart || Array.isArray(chart) || ["number_line", "sketch"].includes(chart.value.kind)) return chart;
+  if (chart?.value?.kind === "sketch") return rightAxis(chart, figure, blocks, text);
+  if (!chart || Array.isArray(chart) || chart.value.kind === "number_line") return chart;
   const printed = (block) => String(text.get(block) ?? "").replace(/\s+/g, " ").trim();
   const loose = () => blocks.filter((block) => block !== figure && ["text", "equation"].includes(block.kind) && !block.owner && block.box);
   const untitled = () => chart.value.axes.filter((axis) => !axisNamed(axis));
