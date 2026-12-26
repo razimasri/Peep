@@ -233,12 +233,15 @@ export function reviewTags(db, question, verdicts) {
 }
 
 // The points a person can tag a question of this syllabus with: every saved
-// edition of it, newest first, and its points in printed order.
+// edition of it, and its points in printed order. The edition questions are
+// already tagged with comes first, so that one syllabus's tags stay together;
+// then the newest.
 // { editions: [[id, first exam year, last]], points: [[id, edition, parent, kind, printed label, title]] }
 export function pointChoices(db, board, code) {
   if (!one(db, "SELECT 1 FROM sqlite_schema WHERE name='syllabus_node'")) return { editions: [], points: [] };
   const editions = rows(db, `SELECT e.id, e.first_exam_year, e.last_exam_year FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id
-    WHERE s.awarding_body=? AND s.code=? AND EXISTS (SELECT 1 FROM syllabus_node n WHERE n.edition_id=e.id) ORDER BY 2 DESC`, [board, String(code)]);
+    WHERE s.awarding_body=? AND s.code=? AND EXISTS (SELECT 1 FROM syllabus_node n WHERE n.edition_id=e.id)
+    ORDER BY EXISTS (SELECT 1 FROM part_syllabus_tag t JOIN syllabus_node n ON n.id=t.node_id WHERE n.edition_id=e.id) DESC, 2 DESC`, [board, String(code)]);
   return { editions, points: editions.flatMap(([id]) => rows(db, `SELECT id, edition_id, parent_id, kind, printed_label, title FROM syllabus_node
     WHERE edition_id=? ORDER BY position, id`, [id])) };
 }
