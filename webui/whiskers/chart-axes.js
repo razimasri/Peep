@@ -123,6 +123,8 @@ const QUANTITY_WORDS = /^(?=.*\p{L})[\p{L}\p{N}-]+(?:\s+[\p{L}\p{N}-]+){0,7}$/u;
 const STACKED_WORDS = /^(?=.*\p{L})[\p{L}\p{N}-]+(?:\s+[\p{L}\p{N}-]+){0,11}$/u;
 // The lines of a title as one text; a hyphen at a line's end stays, with no space.
 const joinLines = (texts) => texts.reduce((all, text) => all + (/\p{L}-$/u.test(all) ? "" : " ") + text).trim();
+// Names of places on an axis, one or several set as one label ("Q₂ Q₃", "80 100").
+const PLACES = /^(?:(?:\p{Lu}(?:\p{Lu}{0,3}[\d₀-₉])?|\d+(?:\.\d+)?)(?:\s|$))+$/u;
 // Text that may be an axis title, by its form: words or a quantity with its
 // unit, never a sentence, a question, a figure's number ("Fig. 2.4"), a part
 // label, marks or a number.
@@ -736,16 +738,49 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // beside it, fitted and confirmed by tick marks below like any scale, when
   // the other axis prints at most its origin "0" (never a run of numbers set
   // as one label under the x axis, an unread scale).
+  // Numbers beside a sketch's axis that each stand where a dashed guide or a
+  // plotted line reaches it, with no tick mark, name those places ("5000",
+  // "100" and "120"), as letters do (written_chart 25).
   let scaledSide = null;
+  const placeNames = new Set();
+  const reaches = (name) => {
+    const k = name === "x" ? 0 : 1, along = k ? vy : hx, lines = [];
+    // Strokes on one line with gaps of a dash are one line; a short one by itself is a tick mark.
+    for (const s of strokes.filter((one) => one.vertical === !k).sort((a, b) => a.lo - b.lo)) {
+      const line = lines.find((one) => Math.abs(one.at - s.at) <= 0.3 && s.lo - one.hi <= 4);
+      if (line) line.hi = Math.max(line.hi, s.hi);
+      else lines.push({ at: s.at, lo: s.lo, hi: s.hi });
+    }
+    const met = lines.filter(({ lo, hi }) => lo - 4 <= along.at && along.at <= hi + 4), near = (at) => candidates[name].some((c) => Math.abs(c.pos - at) <= 1.5);
+    if (met.some(({ at, lo, hi }) => hi - lo <= 10 && near(at))) return [];
+    return met.filter(({ lo, hi }) => hi - lo > 10).map(({ at }) => at)
+      .concat(segments.filter((s) => Math.abs(s.a[k] - s.b[k]) > 0.3 && Math.abs(s.a[1 - k] - s.b[1 - k]) > 0.3).flatMap((s) => [s.a, s.b]).filter((p) => Math.abs(p[1 - k] - along.at) <= 4).map((p) => p[k]));
+  };
   if (unscaled) {
     for (const name of ["x", "y"]) {
-      const list = candidates[name], at = name === "x" ? vy.at : hx.at;
+      const at = name === "x" ? vy.at : hx.at, own = candidates[name].filter((c) => !(c.int === 0 && Math.abs(c.pos - at) <= Math.max(1.5, c.label.height)));
+      // Three or more on one scale are that scale's.
+      const scale = [...candidates[name]].sort((p, q) => worth(p) - worth(q)), [first, last] = [scale[0], scale.at(-1)];
+      const even = scale.length >= 3 && worth(last) > worth(first) && scale.every((c) =>
+        Math.abs(c.pos - first.pos - (last.pos - first.pos) * (worth(c) - worth(first)) / (worth(last) - worth(first))) <= 1.5);
+      const places = own.length && !even ? reaches(name) : [];
+      if (places.length && own.every((c) => places.some((pos) => Math.abs(pos - c.pos) <= c.label.height / 2))) {
+        for (const c of own) claimed.delete(c.label), placeNames.add(c.label);
+        candidates[name] = candidates[name].filter((c) => !own.includes(c));
+      }
+      const list = candidates[name];
       if (list.length >= 3 && !scaledSide) {
         scaledSide = name;
         continue;
       }
       if (list.length > 1 || list.some((c) => c.int !== 0 || Math.abs(c.pos - at) > Math.max(1.5, c.label.height))) return null;
       axes[name] = { unscaled: true, name, sorted: list };
+    }
+    // A run of numbers under guides, one each, names them ("950 1050").
+    if (rows.length && scaledSide !== "x") {
+      const feet = [...new Set(reaches("x").map((at) => Math.round(at)))];
+      if (rows.every((row) => row.text.split(/\s+/).length === feet.filter((at) => row.lineBox[0] - 3 <= at && at <= row.lineBox[2] + 3).length))
+        rows.splice(0).forEach((row) => placeNames.add(row));
     }
     if (scaledSide && rows.length) return null;
   }
@@ -1055,11 +1090,11 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // On an unscaled axis a short name ("P1", "Wn") level with a dashed line
   // that starts on the y axis, or centred under one that starts on the x axis,
   // names that guide (mcq-chart.js sketchMarks), never the axis.
-  const guided = ({ text, lineBox: [x0, y0, x1, y1], height: h }) => unscaled && /^\p{L}[\p{L}\p{N}′'₀-₉]{0,2}$/u.test(text) &&
+  const guided = ({ text, lineBox: [x0, y0, x1, y1], height: h }) => unscaled && /^\p{L}(?:[\p{L}\p{N}′'₀-₉]{0,2}|max|min)$/u.test(text) &&
     strokes.some((s) => s.dashed && (s.vertical
       ? Math.abs(s.hi - hx.at) <= 4 && Math.abs((x0 + x1) / 2 - s.at) <= h / 2 && y0 >= hx.at - 1 && y0 - hx.at <= h
       : Math.abs(s.lo - vy.at) <= 4 && Math.abs((y0 + y1) / 2 - s.at) <= h / 2 && x1 <= vy.at + 1 && vy.at - x1 <= h));
-  const rest = sized.filter((label) => !claimed.has(label) && !guided(label));
+  const rest = sized.filter((label) => !claimed.has(label) && !placeNames.has(label) && !guided(label));
   const tickBox = (name) => union(name === categorical
     ? axes[name].groups.flatMap((g) => g.labels.map((l) => l.lineBox))
     : axes[name].ticks.map(({ c }) => c.label.lineBox));
@@ -1115,13 +1150,18 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   };
   const caption = (name) => {
     const ticks = (!unscaled || name === scaledSide) && tickBox(name);
+    // A row of names between a sketch's x axis and its title sets the title lower.
+    const namesUnder = unscaled && name === "x" && sized.some((label) => (placeNames.has(label) || guided(label) || PLACES.test(label.text)) &&
+      label.lineBox[1] >= hx.at - 1 && label.lineBox[1] - hx.at <= label.height);
     // The y caption may sit between two tick labels, beside the ticks' column.
     // An unscaled axis's title may also sit level with its origin "0", past
     // the x axis's end level with it, or over the y axis's top.
+    // Words at the usual distance leave what stands lower alone.
+    const reach = namesUnder ? 5 : unscaled && rest.some(({ text, lineBox: [x0, y0, x1], height: h }) => /\p{L}{3}/u.test(text) && y0 >= hx.at && y0 - hx.at <= 3 * h && hx.lo - 20 <= x0 && x1 <= hx.hi + 20) ? 3 : 3.5;
     let area = rest.filter((label) => {
       const [x0, y0, x1, y1] = label.lineBox, h = label.height;
       if (unscaled && name !== scaledSide) return name === "x"
-        ? centreY(label) >= hx.at - 0.5 * h && y0 - hx.at <= 3 * h && hx.lo - 20 <= x0 && x0 <= hx.hi + 2 * h
+        ? centreY(label) >= hx.at - 0.5 * h && y0 - hx.at <= reach * h && hx.lo - 20 <= x0 && x0 <= hx.hi + 2 * h
         : (x1 <= vy.at - 1 && vy.lo - 20 <= y0 && y1 <= hx.at - 0.5 * h) ||
           (y1 <= vy.lo + 2 && vy.lo - y1 <= 2 * h && x0 <= vy.at + h && x1 >= vy.at - h);
       return name === "x"
@@ -1132,7 +1172,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     // its title's words and are no part of them.
     if (unscaled && name === "x") {
       const first = area.findIndex((label) => /\p{L}{3}/u.test(label.text));
-      area = area.filter((label, i) => i >= first || !/^(?:\p{Lu}(?:\p{Lu}{0,3}[\d₀-₉])?(?:\s|$))+$/u.test(label.text));
+      area = area.filter((label, i) => i >= first || !PLACES.test(label.text));
     }
     // Stacks: each line starts below the last one's middle, within half a
     // line of it, and overlaps it across.
@@ -1140,7 +1180,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     for (const label of area) {
       const stack = stacks.find((list) => {
         const last = list.at(-1);
-        return label.lineBox[1] > centreY(last) && label.lineBox[1] - last.lineBox[3] <= (name === "y" ? 0.8 : 0.5) * last.height &&
+        return label.lineBox[1] > centreY(last) && label.lineBox[1] - last.lineBox[3] <= (name === "y" || (unscaled && /\p{L}{3}/u.test(last.text)) ? 0.8 : 0.5) * last.height &&
           Math.min(label.lineBox[2], last.lineBox[2]) > Math.max(label.lineBox[0], last.lineBox[0]);
       });
       if (stack) stack.push(label);
@@ -1162,7 +1202,15 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       // Beside point names and guides' names ("O", "Q₁ Q₂") the title is the
       // one text with a word of three letters; it may carry a currency sign or
       // a comma ("price of S$ in X", "cost, revenue").
-      const worded = stacks.filter((stack) => stack.some((label) => /\p{L}{3}/u.test(label.text)));
+      let worded = stacks.filter((stack) => stack.some((label) => /\p{L}{3}/u.test(label.text)));
+      // The graph's own name may stand below its x title, centred under the plot ("good X").
+      if (name === "x" && worded.length === 2) {
+        const mid = (stack) => { const [a, , c] = union(stack.map((label) => label.lineBox)); return Math.abs((a + c) / 2 - (hx.lo + hx.hi) / 2); };
+        if (worded[1][0].lineBox[1] >= worded[0].at(-1).lineBox[3] && mid(worded[1]) <= 5 && mid(worded[0]) > 5) worded = worded.slice(0, 1);
+      }
+      // A currency alone ("$").
+      const money = worded.length ? [] : area.filter((label) => /^\p{Lu}{0,3}[$£€¥]$/u.test(label.text));
+      if (money.length === 1) return { unit: captionUnit(money[0].text, false), labels: money };
       const printed = worded.length === 1 ? joinLines(worded[0].map((label) => label.text)) : "";
       if (!titleLike(printed) || printed.includes("=")) return null;
       const read = readStack(worded[0]);
@@ -1176,6 +1224,10 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
         : y1 <= vy.lo + 2 && vy.lo - y1 <= 2 * h && x0 <= vy.at + h && x1 >= vy.at - h;
     }).map((label) => readUnits([label])).filter((found) => found?.unit);
     if (!stacks.length && ended.length) return ended.length === 1 ? ended[0] : null;
+    // Or, past the end of the x axis, its quantity in words ("year").
+    const past = name === "x" && !stacks.length ? rest.filter(({ text, lineBox: [x0, y0, , y1], height: h }) => /\p{L}{3}/u.test(text) && QUANTITY_WORDS.test(text) &&
+      x0 >= hx.hi - 2 && x0 - hx.hi <= 3 * h && y0 <= hx.at && hx.at <= y1) : [];
+    if (past.length === 1) return { quantity: past[0].text, labels: past };
     // Under the names or numbers of an x axis and centred on it, the first of
     // several texts is the title when the others all start below it (a key).
     const first = name === "x" && bare.find((p) => centred(p.labels, name) && union(p.labels.map((l) => l.lineBox))[1] - ticks[3] <= 1.5 * p.labels[0].height &&
@@ -1192,7 +1244,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     // Nor a few words under the numbers, within the x axis's length ("quantity (000s)").
     const under = () => {
       const [a, , c] = union(stacks[0].map((label) => label.lineBox));
-      return name === "x" && stacks[0].length === 1 && printed.split(" ").length <= 6 && a >= hx.lo - 2 && c <= hx.hi + 2 && c - a <= 0.6 * lengths.x;
+      return name === "x" && stacks[0].length <= 2 && printed.split(" ").length <= 6 && a >= hx.lo - 2 && c <= hx.hi + 2 && c - a <= 0.6 * lengths.x;
     };
     return titleLike(printed) && /\p{L}{2}/u.test(printed) && !printed.includes("=") && (centred(stacks[0], name) || beside() || under()) ? { title: printed, labels: stacks[0] } : null;
   };
@@ -1443,7 +1495,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // With neither arrowheads nor an origin, both titles must be known quantities
   // or carry a unit ("displacement" over "distance"), never any two labels.
   const measured = (n) => Boolean(captions[n] && (captions[n].unit || (captions[n].quantity && quantityRows(captions[n].quantity).length)));
-  if (unscaled && !(named("x") && named("y") && (arrowed || axes.x.ticks.length || axes.y.ticks.length || (plotted && measured("x") && measured("y"))))) return null;
+  // An "O" at the corner is an origin as a "0" is.
+  const cornered = sized.some(({ text, lineBox: [, y0, x1, y1], height: h }) => text === "O" && x1 <= vy.at + 1.5 && vy.at - x1 <= 2 * h && y0 >= hx.at - 0.5 * h && y1 - hx.at <= 2 * h);
+  // Two arrowed axes from an "O" with ink between them are a sketch whatever
+  // became of their titles (the caller keeps it only when a line is read).
+  const rooted = arrowed && cornered && plotted;
+  if (unscaled && !rooted && !(named("x") && named("y") && (arrowed || cornered || axes.x.ticks.length || axes.y.ticks.length || (plotted && measured("x") && measured("y"))))) return null;
   const lettered = unscaled && !blank && !(captions.x && captions.y);
   // Category names printed at one slant: the angle of their writing (degrees,
   // clockwise in page space, so rising text is negative) and how far their

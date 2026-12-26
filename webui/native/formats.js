@@ -32,6 +32,7 @@ export const FORMATS = Object.freeze({
   optics: { version: 1, status: "active", content: "ray diagram: surfaces, rays, normals, angles and media, as printed", storage: "native_object; native_link: label, angle, medium, note, response by element_key" },
   field: { version: 1, status: "active", content: "field diagram: magnets, plates, charges, wires, field lines and plotting compasses, as printed", storage: "native_object; native_link: pole, sign, label by element_key" },
   wave: { version: 1, status: "active", content: "wave diagram: wavefronts with barriers and boundaries, or a wave as a curve with its marked distances, as printed", storage: "native_object; native_link: label by element_key" },
+  pie: { version: 1, status: "active", content: "pie chart: sectors with their drawn sizes, names, printed sizes and shading, or a circle to complete, as printed", storage: "native_object; native_link: label by element_key" },
   forces: { version: 1, status: "active", content: "force diagram: forces on a body, a bar or a point, pivots, distances and angles, as printed", storage: "native_object; native_link: force, angle, distance, tick, label, note by element_key" },
   geometry: { version: 1, status: "active", content: "geometry figure: points, lines, angles, equal and parallel marks and printed sizes", storage: "native_object; native_link: name, size, note, caption, north, label by element_key" },
 });

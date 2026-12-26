@@ -238,6 +238,20 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "wave_diagram", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some lines, shapes or labels in this wave diagram were not read; look at the picture or the original." });
     }
+    // Pie charts: sectors as drawn, with their names and printed sizes.
+    const pie = native(block, "pie");
+    if (pie) {
+      const { sectors = [], unrepresented: missing } = pie.value;
+      const words = (key, role) => pie.links.filter(link => link.element_key === key && link.role === role).map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
+      item.pie_chart = {
+        ...(sectors.length ? { sectors: sectors.map(one => ({ ...one, ...(words(one.key, "label") ? { label: words(one.key, "label") } : {}), ...(words(one.key, "size") ? { printed_size: words(one.key, "size") } : {}) })) } : { empty: true }),
+        ...(pie.value.start != null ? { start: pie.value.start } : {}),
+        ...(pie.value.ticks ? { ticks: pie.value.ticks } : {}), completeness: pie.completeness,
+      };
+      if (missing?.length)
+        unrepresented.push({ kind: "pie_chart", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some lines, shading or labels in this pie chart were not read; look at the picture or the original." });
+    }
     // Force diagrams: arrows with their directions and printed sizes, and what they act on.
     const forces = native(block, "forces");
     if (forces) {

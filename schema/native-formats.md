@@ -317,7 +317,7 @@ saying whether they are right.
 **Graphs and charts: chart description.** *Wanted; native graphs are the goal*
 (§8.3). Format `chart`, version 1:
 ```json
-{"v":1,"kind":"line|scatter|bar|histogram|pie|box|number_line|sketch",
+{"v":1,"kind":"line|scatter|bar|histogram|box|number_line|sketch",
  "axes":[{"key":"axis:x","orientation":"x","quantity":"time","symbol":"t","unit":"\\pu{s}","scale":"linear",
           "min":0,"max":800,"major":200,"minor":20,
           "ticks":[{"key":"tick:x:0","label":"0","value":0},
@@ -638,6 +638,12 @@ words at the end of a level line across the plot ("baseline"). Capital letters
 at the corners and ends of straight lines are annotations when each has one
 corner to itself. One or two dots with letters beside them, on a line, are a
 points series. An end label with no tick mark is placed by the marked ones.
+
+**Places on a sketch's axes** (`written_chart` 25, `mcq_chart` 42,
+`chart-axes.js` `placeNames`). A number or name beside a sketch's axis where a
+dashed guide or plotted line meets it (P1, 950, Qe) names that place and gives
+no scale; three or more numbers on one even scale remain a scale. Option letters
+printed on the graph itself become its labels only when every letter is read.
 
 **Marks and names on a sketch graph** (`mcq_chart` 29, `mcq-chart.js`
 `sketchMarks` and `sketchLabels`). Strokes that are no plotted line are kept
@@ -1333,19 +1339,30 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   `webui/native/tree.js`; Live (`webui/native/live-tree.js`) marks the path to a
   chosen outcome and multiplies its probabilities when all are printed.
 - **Venn diagrams:** format `venn`; sets and region contents (counts or members),
-  with shading as a response form. *As implemented (v1, `webui/whiskers/venn.js`,
-  component `venn_reading`, written and MCQ figures, 2026-12-24):* one to four circles
-  in one rectangle. `sets` (`set:n`, left to right) and `regions` (`region:n`, each
+  with shading as a response form. *As implemented (v3, `webui/whiskers/venn.js`,
+  component `venn_reading`, written and MCQ figures, 2026-12-26):* one to four circles
+  or upright ellipses in one rectangle. `sets` (`set:n`, left to right) and `regions` (`region:n`, each
   with `in`: the sets it lies in, and `shaded`), every region that exists, by
   sampling the printed fills. Links: role `label` to a set or to `universal`,
   `content` to a region (each printed number, member or expression), `response` to a
   region with a blank to fill. Whether numbers are members or counts is not said.
   A caption outside the frame links to no key. `layout`: page, box, `frame`, each
-  set's `centre`, `radius` and `name` box, `universal` (a drawn ℰ) and `spaces`.
+  set's `centre`, `radius` (with `radius_y` for an ellipse) and `name` box, `universal` (a drawn ℰ) and `spaces`.
   `partial` with reasons `unnamed_set`, `unclear_shading`, `unread_mark`,
-  `unlinked_label` or `picture`. Ellipses and sets drawn otherwise are not read.
+  `unlinked_label` or `picture`. Tilted ellipses and sets drawn otherwise are not read.
   Drawn by `webui/native/venn.js`; Live (`webui/native/live-venn.js`) reads a chosen
   region or set in notation, in words and with what is printed there.
+- **Pie charts:** format `pie`. *As implemented (v1, `webui/whiskers/pie.js`,
+  component `pie_reading`, written and MCQ figures, 2026-12-26):* one circle divided
+  from its centre, in a question that speaks of a pie chart. `sectors` (`sector:n`,
+  clockwise), each with `from` (degrees clockwise from the top) and `size` as drawn,
+  and `shading` (a colour, or `hatched`). A circle to complete has no sectors and
+  `empty: true`, with `start` when one line is drawn. `ticks` (`tick:n`) are a scale
+  round the rim. Links: role `label` (a name) and `size` (a printed angle or
+  percentage) to a sector, `tick`, `title`. `layout`: page, box, `centre`, `radius`,
+  `lines`, `arcs`, `leaders`, `ticks`, `hatching`. `partial` with reasons
+  `unread_mark`, `unclear_shading` or `unlinked_label`. Several pies in one figure
+  are not read. Drawn by `webui/native/pie.js`; no Live view yet.
 - **Geometry:** format `geometry`; the points, lines, angles and marks of a figure
   in a mathematics paper, as printed. When "NOT TO SCALE" is printed, measured
   geometry is not meaning. When it is not printed and the question says "measure",

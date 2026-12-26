@@ -103,7 +103,7 @@ function addNativeObjects(database, document, page, blocks, stored) {
   // and nets, not left as plain figure labels.
   // A figure printing two graphs has a chart for each (block.charts).
   const chartsOf = (block) => block.charts ?? (block.chart ? [block.chart] : []);
-  const charted = new Set(blocks.flatMap((block) => [...chartsOf(block).flatMap((chart) => chart.links), ...(block.flow?.links ?? []), ...(block.circuit?.links ?? []), ...(block.logic?.links ?? []), ...(block.venn?.links ?? []), ...(block.tree?.links ?? []), ...(block.molecule?.links ?? []), ...(block.electrons?.links ?? []), ...(block.pedigree?.links ?? []), ...(block.optics?.links ?? []), ...(block.geometry?.links ?? []), ...(block.forces?.links ?? []), ...(block.field?.links ?? []), ...(block.wave?.links ?? [])]
+  const charted = new Set(blocks.flatMap((block) => [...chartsOf(block).flatMap((chart) => chart.links), ...(block.flow?.links ?? []), ...(block.circuit?.links ?? []), ...(block.logic?.links ?? []), ...(block.venn?.links ?? []), ...(block.tree?.links ?? []), ...(block.molecule?.links ?? []), ...(block.electrons?.links ?? []), ...(block.pedigree?.links ?? []), ...(block.optics?.links ?? []), ...(block.geometry?.links ?? []), ...(block.forces?.links ?? []), ...(block.field?.links ?? []), ...(block.wave?.links ?? []), ...(block.pie?.links ?? [])]
     .map((link) => link.block)));
   for (const block of blocks) {
     // Typed dot leaders carry no shape: they are a line.
@@ -156,6 +156,8 @@ function addNativeObjects(database, document, page, blocks, stored) {
       object(block, "optics", block.optics.value, block.optics.links, { completeness: block.optics.completeness });
     if (block.field)
       object(block, "field", block.field.value, block.field.links, { completeness: block.field.completeness });
+    if (block.pie)
+      object(block, "pie", block.pie.value, block.pie.links, { completeness: block.pie.completeness });
     if (block.wave)
       object(block, "wave", block.wave.value, block.wave.links, { completeness: block.wave.completeness });
     if (block.forces)

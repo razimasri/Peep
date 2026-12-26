@@ -1577,7 +1577,9 @@ export const components = Object.freeze({
   // v40: written_chart 24 and chart_series 29; leaders of names on sketches.
   // v41: chart_series 30; the arrow at the right end of a sketch's x axis is a
   // second y axis (`axis`), named by the text beside it.
-  mcq_chart: { version: 41, dependencies: ["mcq_layout"] },
+  // v42: option letters printed on the graph, names of several lines beside or
+  // below a sketch, and the places a sketch marks on its axes (written_chart 25).
+  mcq_chart: { version: 42, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1797,7 +1799,9 @@ export const components = Object.freeze({
   // v24: "%" or "$m" alone as a y title, a title off the middle of the x axis,
   // bars' names with a number under each, upright gridlines between names; a
   // "Source:" line is no title.
-  written_chart: { version: 24, dependencies: ["written_artwork"] },
+  // v25: numbers and names where a sketch's guides or lines meet an axis are
+  // places, not a scale; axis titles of two lines and past the axis's end.
+  written_chart: { version: 25, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -1904,7 +1908,8 @@ export const components = Object.freeze({
   logic_reading: { version: 1, dependencies: ["figure_capture"] },
   // Venn diagrams (venn), written and MCQ (venn.js): sets, regions, contents and shading.
   // 2: the universal set's letter past the figure's edge is linked too.
-  venn_reading: { version: 2, dependencies: ["figure_capture"] },
+  // 3: sets drawn as upright ellipses (`radius_y`).
+  venn_reading: { version: 3, dependencies: ["figure_capture"] },
   // Probability trees (tree), written and MCQ (tree.js): outcomes, branches,
   // stages and the probability or blank on each branch.
   tree_reading: { version: 1, dependencies: ["figure_capture"] },
@@ -1955,6 +1960,9 @@ export const components = Object.freeze({
   // Wave diagrams (wave), written and MCQ (waves.js): wavefronts with barriers,
   // gaps and boundaries, and waves drawn as curves with their marked distances.
   wave_reading: { version: 1, dependencies: ["figure_capture"] },
+  // Pie charts (pie), written and MCQ (pie.js): sectors with their names, sizes
+  // and shading, and circles to complete.
+  pie_reading: { version: 1, dependencies: ["figure_capture"] },
   // Population pyramids (chart kind "pyramid"), written and MCQ (pyramid.js):
   // ages, two sides of bars and their mirrored scale, keys, named age ranges.
   // A pyramid the layout cut into a male and a female figure is joined.
@@ -2006,18 +2014,18 @@ export const checks = Object.freeze({
 const registry = { ...components, ...checks };
 const pipelines = {
   second_opinion: ["maths_second_opinion"],
-  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pyramid_reading"],
-  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pyramid_reading"],
+  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "pyramid_reading"],
+  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "pyramid_reading"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
   scheme: ["scheme_layout", "scheme_notation"],
   // IB runs are published but not maintained yet (maintenance skips them).
-  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pyramid_reading"],
+  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "pyramid_reading"],
   ib_scheme: ["ib_scheme_layout"],
   ib_markscheme: ["ib_markscheme_layout"],
   ib_maths_markscheme: ["ib_maths_markscheme_layout"],
   ib_text_markscheme: ["ib_maths_markscheme_layout", "ib_text_markscheme_layout"],
   // No IB wording cues yet, so intent_cues is not part of it.
-  ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pyramid_reading"],
+  ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "pyramid_reading"],
   // Capture only: examiner reports are read, not stored.
   report: ["examiner_report_layout"],
 };

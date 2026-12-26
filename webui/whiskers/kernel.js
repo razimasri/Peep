@@ -10,13 +10,14 @@ import { optics } from "./optics.js";
 import { geometryFigure } from "./geometry-figure.js";
 import { fieldDiagram } from "./fields.js";
 import { waveDiagram } from "./waves.js";
+import { pieChart } from "./pie.js";
 import { forceDiagram } from "./forces.js";
 import { pedigree } from "./pedigree.js";
 import { claimPyramids, joinSides } from "./pyramid.js";
 import { tree } from "./tree.js";
 import { venn } from "./venn.js";
 import { flowGraph } from "./flow-graph.js";
-import { claimSplitTitles, leftChart, mcqChart, mcqFlow } from "./mcq-chart.js";
+import { claimLetterOptions, claimSplitTitles, leftChart, mcqChart, mcqFlow } from "./mcq-chart.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
   columnArithmetic,
@@ -92,11 +93,11 @@ import { answerPage, choiceLines, contentsPage, namedLines, oneTask, scriptHeadi
 
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
-// Figures that are neither charts nor flow graphs: probability trees, pedigrees, ray diagrams, Venn
+// Figures that are neither charts nor flow graphs: pie charts, probability trees, pedigrees, ray diagrams, Venn
 // diagrams, electron diagrams, displayed formulae (molecule), logic gates (netlist.logic), electrical circuits (netlist.electric), field diagrams (field), wave diagrams (wave), then force diagrams (forces). The first
 // reader to know the drawing keeps it.
 function readDrawing(block, ...page) {
-  for (const [name, read] of [["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit], ["field", fieldDiagram], ["wave", waveDiagram], ["forces", forceDiagram]]) {
+  for (const [name, read] of [["pie", pieChart], ["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit], ["field", fieldDiagram], ["wave", waveDiagram], ["forces", forceDiagram]]) {
     const found = read(block, ...page);
     if (found) { for (const label of found.claims ?? []) label.owner ??= block; block[name] = found; return true; }
   }
@@ -478,7 +479,7 @@ async function reconstruct(
               const flow = flowGraph(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
               if (flow) block.flow = flow;
               // Other drawings, in figures that are neither.
-              drawn = Boolean(flow) || readDrawing(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
+              drawn = Boolean(flow) || readDrawing(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces, page.evidence);
             }
             // Sketch graphs and two graphs in one figure, in what is still left (mcq-chart.js).
             const leftOf = () => leftChart(block, number, part.blocks.get(number) ?? [], part.text_overrides, lines, free, page.evidence.images);
@@ -700,6 +701,8 @@ async function reconstruct(
           const blocks = math.blocks.filter((block) => text.has(block));
           // Numeric axes and plotted series of multiple-choice graphs (native chart),
           // after sketch graphs take back title lines the layout split from them.
+          claimLetterOptions(number, blocks, text, result.lines, drawings.paths, page.evidence.images,
+            { symbolLabels: Boolean(board?.symbolLabels) });
           claimSplitTitles(number, blocks, text, result.lines, drawings.paths, page.evidence.images,
             { symbolLabels: Boolean(board?.symbolLabels) });
           joinSides(number, blocks, text, result.lines, drawings.paths);
@@ -721,7 +724,7 @@ async function reconstruct(
                 else {
                   const owned = blocks.filter((other) => other.owner === block);
                   const others = blocks.filter((other) => other.kind === "text" && other.owner !== block);
-                  if (!readDrawing(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others) && mathsPaper)
+                  if (!readDrawing(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others, [], page.evidence) && mathsPaper)
                     readGeometry(block, number, blocks, text, drawings.paths, new Set(), page.evidence.images);
                 }
               }

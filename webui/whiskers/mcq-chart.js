@@ -103,24 +103,30 @@ export function leftChart(block, number, blocks, text, lines, paths, images = []
       !chart.links.some((link) => link.role !== "tick_label" && !(link.role === "annotation" && chart.value.kind !== "sketch") && /\d\s?°/.test(String(text.get(link.block) ?? ""))) ? chart : null;
   };
   const found = read();
-  if (found) return found;
+  // A sketch read without its titles is read again with the text that may be them.
+  const untitled = found && !Array.isArray(found) && found.value.kind === "sketch" &&
+    found.value.axes.some(({ title, quantity, symbol, unit }) => !title && !quantity && !symbol && !unit);
+  if (found && !untitled) return found;
   const [x0, y0, x1, y1] = block.box, words = (b) => String(text.get(b) ?? "").trim();
-  const loose = blocks.filter((b) => {
-    if (b.kind !== "text" || b.owner || b.choice || !b.box) return false;
-    const [a, c, d, e] = b.box, h = (e - c) / Math.max(1, b.lines?.length ?? 1), printed = words(b);
-    return h > 0 && printed && printed.length <= 30 && !/[.?:;,]$|^\[|^(?:Fig(?:ure)?|Table)\b|^NOT TO|SCALE$/i.test(printed) &&
-      a < x1 + 3 * h && d > x0 - 3 * h && c < y1 + 2 * h && e > y0 - 2 * h;
-  });
-  if (!loose.length || loose.length > 6) return null;
-  for (const b of loose) b.owner = block;
-  const titled = (chart) => chart && !Array.isArray(chart) && chart.value.kind === "sketch"
-    ? loose.filter((b) => chart.links.some((link) => link.block === b && link.role === "axis_caption")) : [];
-  const titles = titled(read());
-  for (const b of loose) if (!titles.includes(b)) delete b.owner;
-  const chart = titles.length ? read() : null;
-  if (chart && titled(chart).length === titles.length) return chart;
-  for (const b of titles) delete b.owner;
-  return null;
+  // First what stands close, then a title further below, under a row of names.
+  for (const reach of [2, 3.5]) {
+    const loose = blocks.filter((b) => {
+      if (b.kind !== "text" || b.owner || b.choice || !b.box) return false;
+      const [a, c, d, e] = b.box, h = (e - c) / Math.max(1, b.lines?.length ?? 1), printed = words(b);
+      return h > 0 && printed && printed.length <= 30 && !/[.?:;,]$|^\[|^(?:Fig(?:ure)?|Table)\b|^NOT TO|SCALE$/i.test(printed) &&
+        a < x1 + 3 * h && d > x0 - 3 * h && c < y1 + reach * h && e > y0 - 2 * h;
+    });
+    if (!loose.length || loose.length > 6) return found;
+    for (const b of loose) b.owner = block;
+    const titled = (chart) => chart && !Array.isArray(chart) && chart.value.kind === "sketch"
+      ? loose.filter((b) => chart.links.some((link) => link.block === b && link.role === "axis_caption")) : [];
+    const titles = titled(read());
+    for (const b of loose) if (!titles.includes(b)) delete b.owner;
+    const chart = titles.length ? read() : null;
+    if (chart && titled(chart).length === titles.length) return chart;
+    for (const b of titles) delete b.owner;
+  }
+  return found;
 }
 
 // The chart read from one area of a figure (the whole figure, or one side of
@@ -146,6 +152,29 @@ function figureChart(block, area, owned, number, blocks, text, lines, paths, ima
   return chart;
 }
 
+// A graph whose options are letters printed on it ("A" to "D" under its x
+// axis): the MCQ layout gives each letter to its option, and the origin's "O"
+// and the axis's title to the option nearest. The graph takes them back as its
+// labels (a letter stays its option's answer) only when it then reads as a
+// sketch in which every letter names something.
+export function claimLetterOptions(number, blocks, text, lines, paths, images = [], options = {}) {
+  const printed = (b) => String(text.get(b) ?? "").trim(), high = (b) => (b.box[3] - b.box[1]) / (b.lines?.length || 1);
+  const held = blocks.filter((b) => b.choice), names = new Set(held.map((b) => b.choice));
+  const letters = held.filter((b) => b.kind === "text" && b.box && printed(b) === String(b.choice));
+  if (names.size < 3 || letters.length !== names.size || new Set(letters.map((b) => b.choice)).size !== names.size) return;
+  const figures = blocks.filter((b) => ["graph", "figure"].includes(b.kind) && b.box && !b.choice);
+  if (figures.length !== 1 || held.some((b) => b.kind !== "text" || !b.box || (b.owner && b.owner !== figures[0]))) return;
+  const [figure] = figures, near = (b, reach) => b.box[0] < figure.box[2] + 3 * high(b) && b.box[2] > figure.box[0] - 6 * high(b) &&
+    b.box[1] < figure.box[3] + reach * high(b) && b.box[3] > figure.box[1] - high(b);
+  if (!letters.every((b) => near(b, 1.5)) || !held.every((b) => near(b, 4.5))) return;
+  const before = held.map((b) => [b, b.owner]);
+  for (const b of held) b.owner = figure;
+  const chart = mcqChart(figure, number, blocks, text, lines, paths, images, options);
+  const read = (b) => !Array.isArray(chart) && chart?.links.some((link) => link.block === b && link.role !== "label");
+  if (chart?.value?.kind === "sketch" && held.every(read)) for (const b of held) { if (!letters.includes(b)) delete b.choice; }
+  else for (const [b, owner] of before) if (owner) b.owner = owner; else delete b.owner;
+}
+
 // Axis title lines the MCQ layout split from their sketch graph (a longer
 // title set over two lines: "rate of" over "photosynthesis", "speed" over
 // "m / s"). A candidate is a one-line text block the figure does not own,
@@ -163,7 +192,7 @@ export function claimSplitTitles(number, blocks, text, lines, paths, images = []
   const printed = (b) => String(text.get(b) ?? "").trim();
   const aligned = (a, b) => {
     const h = Math.min(height(a), height(b));
-    return stacked(a.box, b.box) && [Math.abs(a.box[0] - b.box[0]), Math.abs(a.box[2] - b.box[2]),
+    return stacked(a.box, b.box, 0.75 * h / height(a)) && [Math.abs(a.box[0] - b.box[0]), Math.abs(a.box[2] - b.box[2]),
       Math.abs(a.box[0] + a.box[2] - b.box[0] - b.box[2]) / 2].some((d) => d <= 0.3 * h);
   };
   const unplaced = (owner, label) => figures.includes(owner) &&
@@ -172,13 +201,19 @@ export function claimSplitTitles(number, blocks, text, lines, paths, images = []
   for (const figure of figures) {
     const free = (b) => b.kind === "text" && b.owner !== figure && b.box && b.lines?.length === 1 && height(b) > 0 &&
       printed(b) && !/[.?:]$/.test(printed(b));
-    const loose = blocks.filter((b) => free(b) && !b.owner && (b.choice ?? null) === (figure.choice ?? null));
+    // A whole title may be one block of two or three lines ("quantity" over "of money").
+    const high = (b) => height(b) / (b.lines?.length || 1);
+    const open = (b) => !b.owner && (b.choice ?? null) === (figure.choice ?? null), loose = blocks.filter((b) => free(b) && open(b));
+    const whole = blocks.filter((b) => b.kind === "text" && open(b) && b.box && height(b) > 0 && b.lines?.length <= 3 && printed(b) && !/[.?:]$/.test(printed(b)) && printed(b).length <= 40);
     const owned = blocks.filter((b) => b.kind === "text" && b.owner === figure && b.box && height(b) > 0);
     // The figure's left edge, or that of the names it owns there (a guide's "P1").
     const left = Math.min(figure.box[0], ...owned.filter((b) => b.box[2] <= figure.box[0] + 0.5 * height(b) &&
       figure.box[1] <= b.box[1] && b.box[3] <= figure.box[3]).map((b) => b.box[0]));
-    const beside = loose.filter((b) => [figure.box[0], left].some((edge) => edge - 2 * height(b) <= b.box[2] && b.box[2] <= edge + 0.5 * height(b)) &&
+    const beside = whole.filter((b) => [figure.box[0], left].some((edge) => edge - 2 * high(b) <= b.box[2] && b.box[2] <= edge + 0.5 * high(b)) &&
       figure.box[1] <= (b.box[1] + b.box[3]) / 2 && (b.box[1] + b.box[3]) / 2 <= figure.box[3]);
+    // The x axis's title left loose under the figure's right half, below a row of names.
+    const below = whole.filter((b) => b.box[1] >= figure.box[3] - 0.5 * high(b) && b.box[1] - figure.box[3] <= 3.5 * high(b) &&
+      b.box[0] >= (figure.box[0] + figure.box[2]) / 2 - 1.5 * high(b) && b.box[2] <= figure.box[2] + 3 * high(b));
     const lent = blocks.filter((b) => free(b) && b.owner && b.owner !== figure &&
       owned.some((line) => aligned(line, b)) && unplaced(b.owner, b));
     const pool = [...loose, ...lent];
@@ -193,27 +228,36 @@ export function claimSplitTitles(number, blocks, text, lines, paths, images = []
         else if (next.length) taken.push(next[0]), queue.push(next[0]);
       }
     }
-    // A title left wholly loose: one stacked group beside the figure.
-    if (!taken.length && beside.length) {
-      const group = [beside[0]];
-      for (let grown = true; grown;) {
+    if (doubtful) continue;
+    // A title left wholly loose: one stacked group beside the figure or under it.
+    const sides = [beside, below].map((side) => {
+      const group = side.filter((b) => !taken.includes(b)).slice(0, 1);
+      for (let grown = group.length > 0; grown;) {
         grown = false;
-        for (const b of beside) if (!group.includes(b) && group.some((line) => aligned(line, b))) group.push(b), grown = true;
+        for (const b of whole) if (!group.includes(b) && !taken.includes(b) && group.some((line) => aligned(line, b))) group.push(b), grown = true;
       }
-      if (group.length === beside.length) taken.push(...group);
-    }
-    if (doubtful || !taken.length) continue;
-    const before = taken.map((b) => [b, b.owner]);
-    for (const b of taken) b.owner = figure;
-    const chart = mcqChart(figure, number, blocks, text, lines, paths, images, options);
-    if (chart?.value.kind === "sketch" && taken.every((b) => chart.links.some((link) => link.block === b && link.role === "axis_caption")))
-      for (const b of taken) {
-        if (figure.choice) b.choice = figure.choice;
-        else delete b.choice;
+      return side.every((b) => taken.includes(b) || group.includes(b)) ? group : [];
+    });
+    // The name of a line that reaches out of the figure ("world supply of steel plus tariff").
+    const jutting = whole.filter((b) => b.lines.length === 1 && b.box[0] < figure.box[2] && b.box[2] > figure.box[2] + high(b) && b.box[0] > (figure.box[0] + figure.box[2]) / 2 &&
+      b.box[1] >= figure.box[1] && b.box[3] <= figure.box[3]);
+    const tries = [[...taken, ...sides.flat(), ...jutting], [...taken, ...sides.flat()], taken, ...sides].map((list) => [...new Set(list)])
+      .filter((list, k, all) => list.length && all.findIndex((other) => other.length === list.length && other.every((b) => list.includes(b))) === k);
+    for (const list of tries) {
+      const before = list.map((b) => [b, b.owner]);
+      for (const b of list) b.owner = figure;
+      const chart = mcqChart(figure, number, blocks, text, lines, paths, images, options);
+      if (chart?.value?.kind === "sketch" && list.every((b) => chart.links.some((link) => link.block === b && (link.role === "axis_caption" || (jutting.includes(b) && link.role !== "label"))))) {
+        for (const b of list) {
+          if (figure.choice) b.choice = figure.choice;
+          else delete b.choice;
+        }
+        break;
       }
-    else for (const [b, owner] of before) {
-      if (owner) b.owner = owner;
-      else delete b.owner;
+      for (const [b, owner] of before) {
+        if (owner) b.owner = owner;
+        else delete b.owner;
+      }
     }
   }
 }
@@ -232,9 +276,9 @@ function italicSymbol(label, lines) {
 
 // Two text boxes set line over line: overlapping across, the gap between
 // them under half the first's height.
-function stacked([x0, y0, x1, y1], [a0, b0, a1, b1]) {
+function stacked([x0, y0, x1, y1], [a0, b0, a1, b1], most = 0.5) {
   const gap = Math.max(b0 - y1, y0 - b1);
-  return Math.min(x1, a1) > Math.max(x0, a0) && gap >= -0.5 * (y1 - y0) && gap <= 0.5 * (y1 - y0);
+  return Math.min(x1, a1) > Math.max(x0, a0) && gap >= -0.5 * (y1 - y0) && gap <= most * (y1 - y0);
 }
 
 function readChart(block, number, blocks, owned, text, lines, paths, images, whole) {
@@ -609,13 +653,15 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
     // "Y₃Y₄" may be set with no space.
     const words = printed(link).split(/\s+/), names = words.length === 1 ? words[0].match(/\p{Lu}{1,4}[₀-₉]/gu) ?? words : words, box = link.block.box, half = high(box) / 2;
     const over = targets.filter(({ at }) => box[0] - 3 <= at[0] && at[0] <= box[2] + 3).sort((p, q) => p.at[0] - q.at[0]);
-    if (names.length < 2 || over.length !== names.length || names.join("") !== words.join("") || !names.every((one) => /^\p{Lu}{1,4}[′'\d₀-₉]{0,2}$/u.test(one)) ||
+    if (names.length < 2 || over.length !== names.length || names.join("") !== words.join("") || !names.every((one) => /^(?:\p{Lu}{1,4}[′'\d₀-₉]{0,2}|\d+(?:\.\d+)?)$/u.test(one)) ||
       over.some(({ at }, i) => i && at[0] - over[i - 1].at[0] < 4)) return false;
     Object.assign(link, { role: "label", key: "" });
+    // Names on places closer than they are wide keep their own share of the label.
+    const whole = printed(link), wide = (box[2] - box[0]) / whole.length, tight = over.some(({ at }, i) => i && at[0] - over[i - 1].at[0] < wide * names[i].length);
     over.forEach((target, i) => {
-      const own = i ? { ...link } : link;
+      const own = i ? { ...link } : link, from = box[0] + whole.indexOf(names[i], i ? names.slice(0, i).join("").length : 0) * wide;
       if (i) links.push(own);
-      give(own, target, names[i], [target.at[0] - half, box[1], target.at[0] + half, box[3]]);
+      give(own, target, names[i], tight ? [from, box[1], from + wide * names[i].length, box[3]] : [target.at[0] - half, box[1], target.at[0] + half, box[3]]);
     });
     return true;
   };
@@ -757,9 +803,17 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
 
   // A name outside an axis, level with where a line starts on it ("P₁").
   const starts = plotted.flatMap(({ points }) => [points[0], points.at(-1)]).filter(([x, y]) => Math.abs(x - origin[0]) <= 1.5 && origin[1] - y > 5);
-  for (const [link, at] of pairs(free(letter), starts.filter((p, i) => starts.findIndex((q) => distance(p, q) <= 1.5) === i), (box, at) => {
+  const spot = (one) => letter(one) || /^\d[\d .,]*$/.test(one);
+  for (const [link, at] of pairs(free(spot), starts.filter((p, i) => starts.findIndex((q) => distance(p, q) <= 1.5) === i), (box, at) => {
     const gap = at[0] - box[2];
     return gap >= -1 && gap <= 1.5 * high(box) && Math.abs((box[1] + box[3]) / 2 - at[1]) <= high(box) / 2 ? Math.max(0, gap) + Math.abs((box[1] + box[3]) / 2 - at[1]) : Infinity;
+  })) annotate(link, at);
+
+  // A number under the x axis where a line ends on it ("25").
+  const landings = plotted.flatMap(({ points }) => [points[0], points.at(-1)]).filter(([x, y]) => Math.abs(y - origin[1]) <= 1.5 && x - origin[0] > 5);
+  for (const [link, at] of pairs(free((one) => spot(one) && !letter(one)), landings.filter((p, i) => landings.findIndex((q) => distance(p, q) <= 1.5) === i), (box, at) => {
+    const gap = box[1] - at[1], off = Math.abs((box[0] + box[2]) / 2 - at[0]);
+    return gap >= -1 && gap <= high(box) && off <= high(box) / 2 ? Math.max(0, gap) + off : Infinity;
   })) annotate(link, at);
 
   // A lone letter centred just under the x axis names a place on it ("X").
@@ -949,7 +1003,7 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
   if (inside.length === free().length) for (const link of inside)
     annotate(link, [(link.block.box[0] + link.block.box[2]) / 2, (link.block.box[1] + link.block.box[3]) / 2], { role: "area" });
 
-  const over = free((_, box) => box[3] <= y0 + 1 && box[0] > x0 - high(box) && box[2] < x1 + high(box));
+  const over = free((_, box) => (box[3] <= y0 + 1 || box[1] >= origin[1] + 2 * high(box)) && box[0] > x0 - high(box) && box[2] < x1 + high(box));
   if (over.length === 1 && free().length === 1 && Math.abs((over[0].block.box[0] + over[0].block.box[2]) / 2 - (x0 + x1) / 2) <= 0.05 * (x1 - x0) &&
     (over[0].block.lines ?? []).length <= 1) annotate(over[0], null, { role: "title" });
   // Where each line's name is printed, when one label holds several of them.
