@@ -12253,3 +12253,21 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Runs:** 0606 s09 P2 read: this line alone changed. The 73 readable
   papers of the 77: no line changed. Confirmed lines 627 of 627. Held-out,
   older and dev sets not run.
+
+### A space kept between a formula and its comma (written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`).
+- **Component:** written_notation (inline-math.js tightStops, called from
+  kernel.js after the formulas of a page are set).
+- **Example:** 0606 s09 Paper 2, p3, Q5(i): "$\log _{p} \sqrt{X}$ ,".
+- **Cause:** the file sets a hair's space (1.7 pt at 11.5 pt) between the X
+  under the root and the comma; it stayed in the text after the formula.
+- **Now:** where a formula in a text block is followed by one space and a
+  comma, stop, semicolon or colon that ends its word, and the mark is
+  printed less than 0.2 em from the formula's box with no ink between, the
+  space is taken into the formula's stretch of text: "$\log _{p}
+  \sqrt{X}$,".
+- **Runs:** 0606 s09 P2 read: this line alone changed. The 73 readable
+  papers of the 77: one line changed, 0580 s25 P22 p13, "$4^{-\frac{5}{2}}$
+  ." to "$4^{-\frac{5}{2}}$.". Confirmed lines 627 of 627. Held-out, older
+  and dev sets not run.

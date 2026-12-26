@@ -1484,6 +1484,9 @@ export const components = Object.freeze({
   // A comma, a space and a number that is a symbol's coefficient end one
   // formula of a list and begin the next (inline-math.js expressionSpans:
   // "i + 9j, 5i − 3j and k(i + 3j)" are three formulas of bold vectors).
+  // written_notation 76 also (inline-math.js tightStops, kernel.js): a
+  // formula set off its comma or stop by less than a fifth of an em takes
+  // that padding ("$\log _{p} \sqrt{X}$," not "… ,").
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

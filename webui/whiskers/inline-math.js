@@ -806,6 +806,25 @@ export function uprightFunctionNames(blocks, raw, formulas) {
     }
   }
 }
+// A formula set off its comma or stop by less than a space (a hair's
+// padding after a root's bar, "log_p √X ,") takes the padding: the mark
+// follows it directly.
+export function tightStops(blocks, raw, text, formulas) {
+  for (const block of blocks) {
+    const spans = formulas.get(block), chars = Array.from(text.get(block) ?? "");
+    if (block.kind !== "text" || !spans?.length) continue;
+    const glyphs = (block.lines ?? []).flatMap((id) => raw[id] ?? []).filter((glyph) => glyph.c?.trim());
+    for (const span of spans) {
+      if (!span.box || chars[span.end] !== " " || !/^[,.;:]$/.test(chars[span.end + 1] ?? "") || (chars[span.end + 2] ?? " ").trim() ||
+          spans.some((other) => other !== span && other.start <= span.end + 1 && other.end > span.end)) continue;
+      const [, y0, x1, y1] = span.box,
+        mark = glyphs.filter((glyph) => glyph.c === chars[span.end + 1] && glyph.bbox[0] >= x1 - 0.5 && glyph.origin[1] > y0 && glyph.origin[1] < y1 + 0.3 * glyph.size)
+          .sort((a, b) => a.bbox[0] - b.bbox[0])[0];
+      if (mark && mark.bbox[0] - x1 < 0.2 * mark.size && !glyphs.some((glyph) => glyph !== mark && glyph.bbox[0] >= x1 - 0.5 && glyph.bbox[2] <= mark.bbox[0] + 0.5 &&
+          glyph.origin[1] > y0 && glyph.origin[1] < y1 + 0.3 * glyph.size)) span.end += 1;
+    }
+  }
+}
 export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new Map(), arrows = new Map()) {
   const detect = (line, glyphs) => italicVariables(line, glyphs, bars, arrows);
   for (const block of blocks) {
