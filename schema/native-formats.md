@@ -679,6 +679,9 @@ edge, such as those that show where a speed–time graph bends. Their `points`
 are data values, `layout.marks[key].points` the page points Native draws, and
 they have no label. Three or more right across the plot at printed numbers are
 a grid, not guides, and stay unread.
+Since `chart_series` 27 the solid sides of a plot's frame are guides too (without
+`dashed`), and letters between the lines of such a graph ("X", "area Z" on a
+Lorenz diagram) are annotations with `role:"area"`, as on a sketch.
 Native draws marks at their printed width and dashes with each name where it is
 printed; Live draws the same marks and names over its lines.
 

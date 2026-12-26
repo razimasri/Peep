@@ -789,10 +789,17 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     return placed;
   };
   // Marks for a few numbers (input.sparse): strokes across the axis, and dashed
-  // guides starting on it, and a plotted line's end on it.
+  // guides starting on it, a plotted line's end on it, and the far side of the
+  // plot's frame ("100" where the box of a Lorenz diagram ends).
+  // The frame's sides that tell where a number stands.
+  const farSide = (s, name) => {
+    const across = name === "x" ? vy : hx;
+    return s.vertical === (name === "x") && Math.abs(s.at - (name === "x" ? hx.hi : vy.lo)) <= 1 && Math.abs(s.lo - across.lo) <= 2 && Math.abs(s.hi - across.hi) <= 2;
+  };
   const sparseMarks = (name) => {
     const along = name === "x" ? hx : vy;
     return strokes.filter((s) => s.vertical === (name === "x") && s.lo - 1 <= along.at && along.at <= s.hi + 1 && s.hi - s.lo <= 10 ||
+      farSide(s, name) ||
       s.vertical === (name === "x") && s.dashed && Math.min(Math.abs(s.lo - along.at), Math.abs(s.hi - along.at)) <= 6).map((s) => s.at)
       .concat(segments.filter((s) => !s.curve && Math.abs(s.a[0] - s.b[0]) > 1 && Math.abs(s.a[1] - s.b[1]) > 1)
         .flatMap((s) => [s.a, s.b]).filter((p) => Math.abs(p[name === "x" ? 1 : 0] - along.at) <= 1).map((p) => p[name === "x" ? 0 : 1]));
@@ -905,6 +912,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // Short perpendicular marks at the axis snap predicted tick positions.
   const used = new Set([...vertical[0].indices, ...horizontal[0].indices]);
   let unsnapped = false;
+  const frame = [];
   for (const name of ["x", "y"]) {
     if (name === categorical) continue;
     const axis = axes[name], along = name === "x" ? hx : vy, across = name === "x" ? vy : hx;
@@ -952,6 +960,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
         // With input.corner, the other axis confirms the label printed at its
         // foot (the first x label under the y axis), as a mark would (1 pt).
         if (corner && Math.abs(predicted(c) - across.at) <= 1) return { c, pos: across.at };
+        // So does the far side of the plot's frame the label printed at it.
+        const side = corner && sparse && strokes.find((s) => farSide(s, name) && Math.abs(s.at - predicted(c)) <= 1);
+        if (side) {
+          if (!side.dashed) frame.push({ points: name === "x" ? [[side.at, hx.at], [side.at, vy.lo]] : [[vy.at, side.at], [hx.hi, side.at]], width: side.width });
+          return { c, pos: side.at };
+        }
         unsnapped = true;
       }
       return { c, pos: mark ? mark.at : predicted(c), mark };
@@ -1155,7 +1169,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     // Words no rule splits stay whole as the title, when they stand alone in
     // its place and centred on the axis.
     const printed = stacks.length === 1 ? joinLines(stacks[0].map((label) => label.text)) : "";
-    return titleLike(printed) && /\p{L}{2}/u.test(printed) && !printed.includes("=") && centred(stacks[0], name) ? { title: printed, labels: stacks[0] } : null;
+    // One set over several lines beside the y axis need not be ("cumulative / % of income").
+    const beside = () => {
+      const at = union(stacks[0].map((label) => label.lineBox));
+      return name === "y" && stacks[0].length > 1 && at[1] >= plot[1] - 2 && at[3] <= plot[3] + 2 && at[3] - at[1] <= 0.6 * (plot[3] - plot[1]);
+    };
+    return titleLike(printed) && /\p{L}{2}/u.test(printed) && !printed.includes("=") && (centred(stacks[0], name) || beside()) ? { title: printed, labels: stacks[0] } : null;
   };
   const captions = { x: caption("x"), y: caption("y") };
   if (captions.x && captions.y && captions.x.labels.some((l) => captions.y.labels.includes(l))) return null;
@@ -1450,6 +1469,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     fit_pt: Object.fromEntries(["x", "y"].filter((n) => n !== categorical && (!unscaled || n === scaledSide)).map((n) => ["axis:" + n, round(axes[n].error)])),
     used,
     weight: heaviest,
+    ...(frame.length ? { frame } : {}),
     ...(lettered ? { lettered: true } : {}),
     // With input.corner, a labelled tick placed by the fit alone (no mark).
     ...(corner && unsnapped ? { unsnapped: true } : {}),

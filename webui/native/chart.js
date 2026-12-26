@@ -86,7 +86,7 @@ export function chartTitles(block, blocks, object = chartObject(block)) {
     const box = regions.get(link.block_id), label = blocks?.get?.(link.block_id);
     if (!["axis_caption", "series_label"].includes(link.role) || !finite(box) || box.length !== 4) continue;
     if (link.role === "axis_caption" && /^\p{L}$/u.test(String(label?.printed ?? "").trim())) continue;
-    const place = found[link.element_key] ??= { ids: new Set(), box: [...box], lines: [], spans: [] };
+    const place = found[link.element_key] ??= { ids: new Set(), box: [...box], lines: [], spans: [], rows: [] };
     if (place.ids.has(link.block_id)) continue;
     place.ids.add(link.block_id);
     place.box = [Math.min(place.box[0], box[0]), Math.min(place.box[1], box[1]), Math.max(place.box[2], box[2]), Math.max(place.box[3], box[3])];
@@ -97,15 +97,20 @@ export function chartTitles(block, blocks, object = chartObject(block)) {
       const row = rows.get(span.line_id) ?? [Infinity, -Infinity];
       rows.set(span.line_id, [Math.min(row[0], span.bbox[0]), Math.max(row[1], span.bbox[2])]);
     }
+    for (const id of rows.keys()) {
+      const own = spans.filter(span => span.line_id === id), at = k => own.map(span => span.bbox[k]);
+      place.rows.push({ text: own.map(span => span.text).join("").replace(/\s+/g, " ").trim(),
+        box: [Math.min(...at(0)), Math.min(...at(1)), Math.max(...at(2)), Math.max(...at(3))] });
+    }
     place.lines.push(...(rows.size ? rows.values() : [[box[0], box[2]]]));
     place.spans.push(...spans);
   }
-  return Object.fromEntries(Object.entries(found).map(([key, { box, lines, spans }]) => {
+  return Object.fromEntries(Object.entries(found).map(([key, { box, lines, spans, rows }]) => {
     // One label may hold the names of several lines; each has its own place.
     const own = object?.value?.layout?.series?.[key]?.label;
     if (finite(own) && own.length === 4) [box, lines] = [own, [[own[0], own[2]]]];
     const sizes = spans.map(span => span.size).filter(size => size > 0), turn = textTurn(spans);
-    return [key, { box, lines, size: sizes.length ? Math.max(...sizes) : null, rotated: Math.abs(Math.abs(turn) - 90) < 3 && Math.sign(turn) * 90 }];
+    return [key, { box, lines, rows, size: sizes.length ? Math.max(...sizes) : null, rotated: Math.abs(Math.abs(turn) - 90) < 3 && Math.sign(turn) * 90 }];
   }));
 }
 
@@ -679,22 +684,26 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // A name printed beside its line stands where it was printed, starting at its
   // left past the plot's right side and ending at its right past the left one.
   // The key draws the names it holds (drawLegend).
-  const names = (value.series ?? []).filter(series => series.label && !layout.legend?.entries?.[series.key] && finite(titles?.[series.key]?.box)).map(series => {
-    const [bx0, by0, bx1, by1] = titles[series.key].box, middle = (bx0 + bx1) / 2, long = String(series.label).length * FONT * 0.55;
+  const names = (value.series ?? []).filter(series => series.label && !layout.legend?.entries?.[series.key] && finite(titles?.[series.key]?.box)).flatMap(series => {
+    // One printed over several lines keeps them.
+    const { box, rows = [] } = titles[series.key], plain = text => String(text).replace(/\s+/g, " ").trim();
+    return rows.length > 1 && plain(rows.map(row => row.text).join(" ")) === plain(series.label) ? rows : [{ text: series.label, box }];
+  }).map(({ text, box }) => {
+    const [bx0, by0, bx1, by1] = box, middle = (bx0 + bx1) / 2, long = String(text).length * FONT * 0.55;
     const [x, anchor, from] = middle > x1 ? [bx0, "start", bx0] : middle < x0 ? [bx1, "end", bx1 - long] : [middle, "middle", middle - long / 2];
     const y = (by0 + by1) / 2;
     [left, top, right, bottom] = [Math.min(left, from - 2), Math.min(top, y - FONT), Math.max(right, from + long + 4), Math.max(bottom, y + FONT)];
-    return { text: series.label, x, y: y + FONT * 0.35, anchor };
+    return { text, x, y: y + FONT * 0.35, anchor };
   });
-  // The names of a sketch's marks, points and lines stay inside the drawing, and its
+  // The names of marks, points and lines stay inside the drawing, and a sketch's
   // x title goes below those under the axis ("Q₁").
   let below = xLine[0][1] + TICK + 1;
-  if (sketch) for (const [text, { label: box, lines } = {}] of [...(value.marks ?? []).map(mark => [mark.label, layout.marks?.[mark.key]]),
+  for (const [text, { label: box, lines } = {}] of [...(value.marks ?? []).map(mark => [mark.label, layout.marks?.[mark.key]]),
     ...(value.annotations ?? []).map(note => [note.label_ref, layout.annotations?.[note.key]]),
-    ...(value.series ?? []).map(series => [series.label, { label: titles?.[series.key]?.box }])]) {
+    ...(sketch ? value.series ?? [] : []).map(series => [series.label, { label: titles?.[series.key]?.box }])]) {
     if (!text || !finite(box) || box.length !== 4) continue;
     const long = Math.max(...(lines?.length ? lines.map(line => line.text) : [text]).map(name => String(name).length)) * FONT * 0.55, x = (box[0] + box[2]) / 2, y = (box[1] + box[3]) / 2, reach = Math.max(long, box[2] - box[0]);
-    if (box[1] >= xLine[0][1] - 1 && box[2] > x0 + 2) below = Math.max(below, y + FONT * 0.6);
+    if (sketch && box[1] >= xLine[0][1] - 1 && box[2] > x0 + 2) below = Math.max(below, y + FONT * 0.6);
     [left, top, right, bottom] = [Math.min(left, x - reach / 2 - 2, box[2] - long - 2), Math.min(top, y - FONT), Math.max(right, x + reach / 2 + 2, box[0] + long + 2), Math.max(bottom, y + FONT)];
   }
   if (sketch) bottom = Math.max(bottom, below + FONT + 10);

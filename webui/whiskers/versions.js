@@ -1562,7 +1562,8 @@ export const components = Object.freeze({
   // v37: written_chart 21 and chart_series 26; names over several lines keep
   //      them, "AR = P = D" and "45°" are names, and a line named by a letter
   //      outside the y axis takes the name at its far end.
-  mcq_chart: { version: 37, dependencies: ["mcq_layout"] },
+  // v38: written_chart 22 and chart_series 27 (Lorenz diagrams).
+  mcq_chart: { version: 38, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1776,7 +1777,9 @@ export const components = Object.freeze({
   // times (`clock`) and degrees; blank lettered axes to sketch on (`empty`);
   // sketches with neither arrowheads nor a 0 when their quantities are known.
   // v21: a grid's dash patterns; heavy gridlines one way only stay that way.
-  written_chart: { version: 21, dependencies: ["written_artwork"] },
+  // v22: the far sides of a framed plot place the numbers printed at them; a
+  // title over several lines beside the y axis need not be centred on it.
+  written_chart: { version: 22, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -1849,7 +1852,10 @@ export const components = Object.freeze({
   // v26: sketch lines fanning out from one point stay apart, may run below the
   //      x axis (MR) or slope dashed from an axis; a scale takes its one missing
   //      number from the loose text.
-  chart_series: { version: 26, dependencies: ["written_chart"] },
+  // v27: Lorenz diagrams: a dashed line from corner to corner, curves that share
+  //      both ends, names with arrows ("line of perfect equality"), letters of
+  //      close lines, areas between lines, and an angle at its arc.
+  chart_series: { version: 27, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

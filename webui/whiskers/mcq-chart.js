@@ -97,9 +97,10 @@ export function leftChart(block, number, blocks, text, lines, paths, images = []
     const chart = mcqChart(block, number, blocks, text, lines, paths, images);
     if (Array.isArray(chart)) return chart;
     // Bars over names nobody read have no x axis; an angle printed in the
-    // figure ("A = 30°") makes it a drawing of arrows, not a graph.
+    // figure ("A = 30°") makes it a drawing of arrows, not a graph, unless it
+    // stands at its arc between axes with scales (45° on a Lorenz diagram).
     return chart && !["number_line", "histogram", "bar"].includes(chart.value.kind) &&
-      !chart.links.some((link) => link.role !== "tick_label" && /\d\s?°/.test(String(text.get(link.block) ?? ""))) ? chart : null;
+      !chart.links.some((link) => link.role !== "tick_label" && !(link.role === "annotation" && chart.value.kind !== "sketch") && /\d\s?°/.test(String(text.get(link.block) ?? ""))) ? chart : null;
   };
   const found = read();
   if (found) return found;
