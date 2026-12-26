@@ -306,7 +306,8 @@ function sketchSeries(chart, block, owned, text, paths, excluded, images = [], s
     "axis:y": { ...layout.axes["axis:y"], ticks: [origin[1], far[1]] },
   } } } }, block, owned, text, ink, excluded, images, siblings);
   if (!found) return null;
-  const { leaders = [], ...read } = found;
+  const { leaders = [], arcs = [], ...read } = found;
+  marks.push(...arcs.map((arc) => ({ kind: "arc", ...arc })));
   // An upright line (an arrow marking a height, "Ea") is not a plotted
   // function. Lines that meet end to end are one drawing read in pieces (a
   // wave): one's end is the other's start. Lines that share a start (or an
@@ -339,7 +340,7 @@ function sketchSeries(chart, block, owned, text, paths, excluded, images = [], s
   // partly read; only what is no line at all is dropped.
   // A straight upright line over half the plot's height (a perfectly inelastic
   // supply) is one too, its shape without words.
-  const tall = (entry) => entry.kind === "line" && upright(entry) && !joined(entry) && Math.abs(entry.points[0][1] - entry.points.at(-1)[1]) >= 0.5;
+  const tall = (entry) => entry.kind === "line" && upright(entry) && !joined(entry) && Math.abs(entry.points[0][1] - entry.points.at(-1)[1]) >= 0.45;
   const odd = drawn.some((entry) => !shapes.has(entry) && !tall(entry) && !(entry.kind === "curve" && !upright(entry) && !joined(entry) && onward(entry)));
   if (odd) read.value.unrepresented = [{ key: "series", reasons: [...new Set([...(read.value.unrepresented?.[0]?.reasons ?? []), "unread_marks"])] }];
   const unread = new Set((read.value.series ?? []).filter((entry) => !drawn.includes(entry) && entry.kind !== "points"));
@@ -572,7 +573,31 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
   const dots = series.filter((entry) => entry.kind === "points").flatMap((entry) => entry.points)
     .map(([x, y]) => [origin[0] + x * lengths[0], origin[1] - y * lengths[1]]);
 
-  for (const link of free((name, box) => name === "O" && box[0] < origin[0] && box[3] > origin[1] - 2 && offBox(origin, box) <= high(box))) annotate(link, origin);
+  // Also when a line from the origin was given it as its name.
+  const atOrigin = (name, box) => name === "O" && box[0] < origin[0] && box[3] > origin[1] - 2 && offBox(origin, box) <= high(box);
+  for (const link of links.filter((one) => one.role === "series_label" && one.block.box && atOrigin(printed(one), one.block.box))) {
+    for (const { entry } of plotted) if (entry.key === link.key) delete entry.label;
+    Object.assign(link, { role: "label", key: "" });
+  }
+  // A name linked to both lines of one stroke is still printed once.
+  for (const link of free(atOrigin)) {
+    if (annotations.some(({ key }) => /^annotation:O(?::|$)/.test(key) && offBox(origin, placed[key]?.label ?? link.block.box) <= high(link.block.box))) links.splice(links.indexOf(link), 1);
+    else annotate(link, origin);
+  }
+  // An angle ("45°") stands at its arc.
+  for (const [link, { points }] of pairs(free((name) => /^\d+\s?°$/.test(name)), marks.filter(({ kind }) => kind === "arc"), (box, { points }) =>
+    Math.min(...points.map((p) => offBox(p, box))) <= high(box) ? 0 : Infinity)) annotate(link, points[Math.floor(points.length / 2)]);
+  // An index set as a label of its own belongs to the name it stands after.
+  for (const link of free((name, box) => /^\d$/.test(name) && high(box) <= 7)) {
+    const { box } = link.block, whole = links.filter((one) => one !== link && ["label", "series_label"].includes(one.role) && one.block.box && high(one.block.box) > high(box) &&
+      box[0] - one.block.box[2] >= -1.5 && box[0] - one.block.box[2] <= 3 && box[1] < one.block.box[3] + 3 && box[3] > one.block.box[1] + 2);
+    if (whole.length !== 1) continue;
+    const [own] = whole, raised = box[1] + box[3] < own.block.box[1] + own.block.box[3], name = printed(own) + (raised ? "⁰¹²³⁴⁵⁶⁷⁸⁹" : "₀₁₂₃₄₅₆₇₈₉")[Number(printed(link))];
+    text = new Map([...text, [own.block, name]]);
+    if (own.role !== "series_label") continue;
+    for (const { entry } of plotted) if (entry.key === own.key) entry.label = name;
+    Object.assign(link, { role: "series_label", key: own.key });
+  }
 
   const notes = free((name) => /^(?:NOT (?:DRAWN )?TO|SCALE|NOT (?:DRAWN )?TO SCALE)$/.test(name)).sort((p, q) => p.block.box[1] - q.block.box[1]);
   if (/^NOT (?:DRAWN )?TO SCALE$/.test(notes.map(printed).join(" "))) annotateAll(notes, null, { role: "note" });
@@ -580,9 +605,10 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
   // Names of several guides or lines set as one label. The label may have been
   // given whole to one of them.
   const spread = (link, targets, give) => {
-    const names = printed(link).split(/\s+/), box = link.block.box, half = high(box) / 2;
+    // "Y₃Y₄" may be set with no space.
+    const words = printed(link).split(/\s+/), names = words.length === 1 ? words[0].match(/\p{Lu}{1,4}[₀-₉]/gu) ?? words : words, box = link.block.box, half = high(box) / 2;
     const over = targets.filter(({ at }) => box[0] - 3 <= at[0] && at[0] <= box[2] + 3).sort((p, q) => p.at[0] - q.at[0]);
-    if (names.length < 2 || over.length !== names.length || !names.every((one) => /^\p{Lu}{1,2}[′'\d₀-₉]{0,2}$/u.test(one)) ||
+    if (names.length < 2 || over.length !== names.length || names.join("") !== words.join("") || !names.every((one) => /^\p{Lu}{1,4}[′'\d₀-₉]{0,2}$/u.test(one)) ||
       over.some(({ at }, i) => i && at[0] - over[i - 1].at[0] < 4)) return false;
     Object.assign(link, { role: "label", key: "" });
     over.forEach((target, i) => {
@@ -623,13 +649,15 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
     Object.assign(own[0], { role: "series_label", key: line.entry.key });
   }
 
+  // A name under a line's foot on the x axis names that place ("N"), not the line.
+  const namesEnd = (end, box) => Math.abs(end[1] - origin[1]) > 2 || box[1] < origin[1] - 3;
   // The one line of a graph is named by the one short name at its end ("S",
   // "AC"), unless a dot stands there or another letter stands along the line.
   if (plotted.length === 1 && !plotted[0].entry.label) {
     const [{ entry, points }] = plotted, reach = (link, p) => offBox(p, link.block.box) <= Math.max(4, 0.75 * high(link.block.box));
     const short = links.filter((link) => ["label", "annotation"].includes(link.role) && link.block.box && letter(printed(link)) && printed(link) !== "O");
     const dotted = dots.some((dot) => short.some((link) => reach(link, dot) && [points[0], points.at(-1)].some((end) => reach(link, end))));
-    const at = short.filter((link) => reach(link, points[0]) || reach(link, points.at(-1)));
+    const at = short.filter((link) => [points[0], points.at(-1)].some((end) => reach(link, end) && namesEnd(end, link.block.box)));
     const along = short.filter((link) => !at.includes(link) && offBox(nearest(link.block.box, points), link.block.box) <= high(link.block.box) &&
       !dots.some((dot) => offBox(dot, link.block.box) <= high(link.block.box)));
     if (at.length === 1 && !dotted && !along.length) {
@@ -768,16 +796,19 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
   };
   // A line that starts level with a name outside the y axis ("W₂") and has
   // another at its far end is named by that one; the first names the place.
-  for (const link of links.filter((one) => one.role === "series_label" && one.block.box && one.block.box[2] <= origin[0] + 1 && letter(printed(one)))) {
+  const placeName = () => {
+    for (const link of links.filter((one) => one.role === "series_label" && one.block.box && one.block.box[2] <= origin[0] + 1 && letter(printed(one)))) {
     const line = plotted.find(({ entry }) => entry.key === link.key), [a, b] = line ? [line.points[0], line.points.at(-1)].sort((p, q) => p[0] - q[0]) : [];
     if (!line || Math.abs(a[0] - origin[0]) > 1.5) continue;
-    const own = free((one, box) => (titled(one) || /\p{L}{3}/u.test(one)) && offBox(b, box) <= 1.2 * high(box));
+    const own = free((one, box) => (titled(one) || /\p{L}{3}/u.test(one)) && offBox(b, box) <= 1.2 * high(box) && box[1] < origin[1] - 3);
     if (own.length !== 1) continue;
     annotate(link, a);
     nameLine(own[0], line.entry);
-  }
+    }
+  };
+  placeName();
   for (const [link, { entry }] of pairs(free(titled), nameless(), (box, { points }) => {
-    const gap = Math.min(offBox(points[0], box), offBox(points.at(-1), box));
+    const gap = Math.min(...[points[0], points.at(-1)].map((end) => (namesEnd(end, box) ? offBox(end, box) : Infinity)));
     return gap <= high(box) ? gap : Infinity;
   })) nameLine(link, entry);
   // Words at a line's end, level with it ("long-term GDP").
@@ -799,6 +830,64 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
     if (offBox(nearest(box, points), box) <= high(box)) nameLine(last[0], entry);
   }
 
+  // Names still left: several set as one label ("B C", "Y₁ Y₂") are several.
+  for (const link of free((one) => /^\p{Lu}[₀-₉]?(?:\s\p{Lu}[₀-₉]?)+$/u.test(one))) {
+    const whole = printed(link), names = whole.split(/\s/), { block } = link, box = block.box, wide = (box[2] - box[0]) / whole.length;
+    const starts = names.map((_, i) => names.slice(0, i).join(" ").length + (i ? 1 : 0));
+    const own = names.map((one, i) => ({ ...link, block: { ...block, piece_of: block, box: [box[0] + starts[i] * wide, box[1], box[0] + (starts[i] + names[i].length) * wide, box[3]] } }));
+    text = new Map([...text, ...own.map((one, i) => [one.block, names[i]])]);
+    links.splice(links.indexOf(link), 1, ...own);
+  }
+  const strokes = [...plotted.map(({ points }) => points), ...marks.filter(({ kind }) => kind === "guide").map(({ points }) => points)];
+  const meets = (list, all) => list.flatMap((one) => all.flatMap((two) => (one === two ? [] : one.slice(1).flatMap((q, k) => crossings([one[k], q], two)))));
+  const ofGuides = [...marks.filter(({ kind }) => kind === "guide").flatMap(({ points }) => [points[0], points.at(-1)]),
+    ...meets(strokes.slice(plotted.length), strokes)];
+  const spots = [...dots, ...ofGuides, ...meets(strokes.slice(0, plotted.length), strokes)]
+    .filter(([x, y], i, all) => x > origin[0] + 2 && y < origin[1] - 2 && all.findIndex((q) => distance(q, [x, y]) <= 4) === i);
+  const open = () => spots.filter((p) => !annotations.some(({ at }) => at && distance(fraction(p).map((v, k) => v * lengths[k]), at.map((v, k) => v * lengths[k])) <= 4));
+  const within = (one, box) => /^(?:\p{L}[′'₀-₉]?|[1-9])$/u.test(one) && x0 < box[0] && box[2] < x1 && y0 < box[1] && box[3] < origin[1];
+  // A letter close to a guide's end or crossing names that point.
+  let pointed = false;
+  for (const [link, at] of pairs(free(within), open().filter((p) => ofGuides.some((q) => distance(p, q) <= 4)), (box, p) => (offBox(p, box) <= 0.4 * high(box) ? offBox(p, box) : Infinity))) {
+    annotate(link, at);
+    pointed = true;
+  }
+  placeName();
+  // Names a little further from the ends of the lines still without one; the
+  // one name in words left beside the only such line; and words just right of
+  // a line's or a guide's end, level with it ("world supply and tariff").
+  for (const [link, { entry }] of pairs(free(titled), nameless(), (box, { points }) => {
+    const at = nearest(box, points), gap = offBox(at, box);
+    return gap <= high(box) / 2 && namesEnd(at, box) && Math.min(distance(at, points[0]), distance(at, points.at(-1))) <= 2 * high(box) ? gap : Infinity;
+  })) nameLine(link, entry);
+  if (nameless().length === 1) {
+    const [{ entry, points }] = nameless(), beside = free((one, box) => {
+      const gap = offBox(nearest(box, points), box) / high(box);
+      return /\p{L}{3}/u.test(one) ? box[2] > origin[0] && gap <= 2 : /^\p{Lu}[′'₀-₉]?$/u.test(one) && box[2] > origin[0] && box[3] < origin[1] && gap <= 0.5 && !open().some((p) => offBox(p, box) <= high(box) / 2);
+    });
+    if (beside.length === 1 && free((one) => /\p{L}{3}/u.test(one) || one === printed(beside[0])).length === 1) nameLine(beside[0], entry);
+  }
+  const levelEnds = [...nameless().map(({ entry, points }) => ({ entry, at: [points[0], points.at(-1)].reduce((p, q) => (q[0] > p[0] ? q : p)) })),
+    ...marks.filter(({ kind, points: [a, b] }) => kind === "guide" && Math.abs(a[1] - b[1]) <= 0.3).map(({ points }) => ({ at: points.reduce((p, q) => (q[0] > p[0] ? q : p)) }))];
+  for (const [link, { entry, at }] of pairs(free((one) => /\p{L}{3}/u.test(one)), levelEnds, (box, { at }) =>
+    box[0] >= at[0] - 1 && box[0] - at[0] <= high(box) && Math.abs((box[1] + box[3]) / 2 - at[1]) <= high(box) / 2 ? Math.abs((box[1] + box[3]) / 2 - at[1]) : Infinity)) {
+    if (entry) nameLine(link, entry);
+    else annotate(link, at);
+  }
+  // A name left under an unnamed guide's foot is its name.
+  for (const [link, { mark }] of pairs(free((one, box) => letter(one) && box[1] >= origin[1] - 3 && box[1] - origin[1] <= high(box)), feet.filter(({ mark }) => !mark.name), (box, { at: [x] }) =>
+    box[0] - 1 <= x && x <= box[2] + 1 ? Math.abs((box[0] + box[2]) / 2 - x) : Infinity)) name([link], mark);
+  // Names left over beside the axes: of the guides without one, in their
+  // printed order ("P₂" over "P₁" on guides set close).
+  for (const k of [0, 1]) {
+    const side = free((one, box) => letter(one) && (k ? box[1] >= origin[1] - 3 && box[1] - origin[1] <= high(box) : box[2] <= origin[0] + 1 && origin[0] - box[2] <= 1.5 * high(box)));
+    const starts = marks.filter(({ kind, name: own }) => kind === "guide" && !own).flatMap((mark) => mark.points.filter((p) => Math.abs(p[1 - (1 - k)] - origin[k]) <= 1.5).slice(0, 1).map((at) => ({ mark, at: at[1 - k] })))
+      .sort((p, q) => p.at - q.at);
+    const middle = ({ block: { box } }) => (box[1 - k] + box[3 - k]) / 2;
+    side.sort((p, q) => middle(p) - middle(q));
+    if (side.length && side.length === starts.length && side.every((link, i) => Math.abs(middle(link) - starts[i].at) <= high(link.block.box)))
+      side.forEach((link, i) => name([link], starts[i].mark));
+  }
   // As many names beside the lines ("50 °C") as lines without one.
   const bare = plotted.filter(({ entry }) => !entry.label), phrases = free((one) => one.length > 1);
   const found = bare.length > 1 && phrases.length === bare.length && free().length === bare.length ? pairs(phrases, bare, (box, { points }) => {
@@ -824,7 +913,7 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
   // stands in an area's corner.
   const areas = free();
   if (areas.length > 1) areas.push(...cornered.filter((link) => /^\p{Lu}$/u.test(printed(link))));
-  if (areas.length > 2 && plotted.length > 1 && areas.every((link) => /^\p{L}$/u.test(printed(link)) && x0 < link.block.box[0] && link.block.box[2] < x1 && y0 < link.block.box[1] && link.block.box[3] < origin[1]) &&
+  if (areas.length > 2 && !pointed && plotted.length > 1 && areas.every((link) => /^\p{L}$/u.test(printed(link)) && x0 < link.block.box[0] && link.block.box[2] < x1 && y0 < link.block.box[1] && link.block.box[3] < origin[1]) &&
     new Set(areas.map(printed)).size === areas.length)
     for (const link of areas) {
       annotations = annotations.filter(({ key }) => key !== link.key);
@@ -832,13 +921,40 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
       annotate(link, [(link.block.box[0] + link.block.box[2]) / 2, (link.block.box[1] + link.block.box[3]) / 2], { role: "area" });
     }
 
+  // A name under the axis at a line's foot ("Y₁" under LRAS₁), and a second
+  // name at a named line's other end or the same one again, tell that place.
+  const feetOf = plotted.flatMap(({ points }) => [points[0], points.at(-1)]).filter((p) => Math.abs(p[1] - origin[1]) <= 2);
+  for (const [link, at] of pairs(free((one, box) => letter(one) && box[1] >= origin[1] - 3 && box[1] - origin[1] <= high(box)), feetOf, (box, [x]) =>
+    box[0] - 1 <= x && x <= box[2] + 1 ? Math.abs((box[0] + box[2]) / 2 - x) : Infinity)) annotate(link, at);
+  for (const link of free((one) => /^[\p{Lu}\d][\p{L}\p{N}₀-₉′'”’]{0,4}$/u.test(one))) {
+    const { box } = link.block, own = links.filter((one) => one.role === "series_label").map((one) => ({ key: one.key, box: one.name_box ?? one.block.box }));
+    const same = plotted.filter(({ entry }) => entry.label === printed(link));
+    const by = (same.length ? same : plotted.filter(({ entry }) => entry.label)).flatMap(({ entry, points }) => same.length
+      ? [{ at: nearest(box, points), reach: high(box) }]
+      : [points[0], points.at(-1)].filter((end) => !own.some((one) => one.key === entry.key && offBox(end, one.box) <= high(one.box))).map((at) => ({ at, reach: 0.8 * high(box) })))
+      .filter(({ at, reach }) => offBox(at, box) <= reach);
+    if (by.length && by.every(({ at }) => distance(at, by[0].at) <= 3)) annotate(link, by[0].at);
+  }
+
+  // Each letter left names the one crossing of lines or guides, guide's end or
+  // dot without a name that stands within about a line of it; and one clear of
+  // all of them, the area it is in.
+  for (let more = true; more;) {
+    const found = pairs(free(within), open(), (box, p) => (offBox(p, box) <= high(box) ? offBox(p, box) : Infinity));
+    for (const [link, at] of found) annotate(link, at);
+    more = found.length > 0;
+  }
+  const inside = plotted.length > 1 ? free((one, box) => within(one, box) && !spots.some((p) => offBox(p, box) <= high(box)) && strokes.every((points) => offBox(nearest(box, points), box) > 2)) : [];
+  if (inside.length === free().length) for (const link of inside)
+    annotate(link, [(link.block.box[0] + link.block.box[2]) / 2, (link.block.box[1] + link.block.box[3]) / 2], { role: "area" });
+
   const over = free((_, box) => box[3] <= y0 + 1 && box[0] > x0 - high(box) && box[2] < x1 + high(box));
   if (over.length === 1 && free().length === 1 && Math.abs((over[0].block.box[0] + over[0].block.box[2]) / 2 - (x0 + x1) / 2) <= 0.05 * (x1 - x0) &&
     (over[0].block.lines ?? []).length <= 1) annotate(over[0], null, { role: "title" });
   // Where each line's name is printed, when one label holds several of them.
   const named = links.filter((link) => link.role === "series_label" && links.some((other) => other.role === "series_label" && other.key !== link.key &&
     (other.block.split_of ?? other.block) === (link.block.split_of ?? link.block)));
-  return { links: links.map(({ name_box, ...link }) => link), annotations, placed, names: new Map(named.map((link) => [link.key, link.name_box ?? link.block.box])) };
+  return { links: links.map(({ name_box, ...link }) => ({ ...link, block: link.block.piece_of ?? link.block })), annotations, placed, names: new Map(named.map((link) => [link.key, link.name_box ?? link.block.box])) };
 }
 
 // A sketch curve's one turning point, for a curve whose shape is confirmed

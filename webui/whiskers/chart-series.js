@@ -813,7 +813,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       continue;
     }
     // A small arc beside an angle ("45°") marks it (chart_series 27).
-    if (!sketch && !categorical && !dashed && parts.length === 1 && path.segments.some(([op]) => op === "C") && loose.some((label) => {
+    if (!categorical && !dashed && parts.length === 1 && path.segments.some(([op]) => op === "C") && loose.some((label) => {
       const high = label.box[3] - label.box[1];
       return ANGLE.test(String(text.get(label) ?? "").trim()) && Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) <= 2.5 * high &&
         parts[0].some((p) => boxDistance(label.box, p) <= high);
@@ -828,8 +828,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       continue;
     }
     // A sketch's straight line may run on below its x axis (marginal revenue).
-    const below = (points, p) => sketch && points.length === 2 && !dashed && inside(points[0][1] < points[1][1] ? points[0] : points[1]) &&
-      p[0] <= x1 && p[0] >= x0 && p[1] > y1 && p[1] - y1 <= 0.2 * (y1 - y0) && Math.abs(points[0][1] - points[1][1]) >= 0.5 * (y1 - y0);
+    const below = (points, p) => sketch && !points.closed && !dashed && inside(points[0][1] < points.at(-1)[1] ? points[0] : points.at(-1)) &&
+      p[0] <= x1 && p[0] >= x0 && p[1] > y1 && p[1] - y1 <= 0.2 * (y1 - y0) && Math.abs(points[0][1] - points.at(-1)[1]) >= 0.5 * (y1 - y0);
     // A long straight line may run on a little past the plot, by up to a tenth of it.
     const past = !sketch && !categorical && parts.length === 1 && parts[0].length === 2 && distance(...parts[0]) >= 0.5 * diagonal
       ? 0.1 * Math.min(x1 - x0, y1 - y0)
@@ -889,6 +889,13 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         subpaths(other).every((piece) => piece.length === 2 && piece.every((p) => Math.abs(p[1] - y) <= 0.3))) unread.delete(other);
     }
   }
+  // On a sketch, upright strokes with a name at the top of each are its lines
+  // ("S₁", "S₂", "S₃"), however many (chart_series 28).
+  if (sketch && gridlike.length >= 3 && gridlike.length <= MAX_LINES) {
+    const tops = gridlike.map((path) => subpaths(path)[0].reduce((p, q) => (q[1] < p[1] ? q : p)));
+    if (gridlike.every((path) => path.bbox[2] - path.bbox[0] <= 0.5) && tops.every(([x, y]) => loose.filter(({ box: [a, b, c, d] }) => a - 3 <= x && x <= c + 3 && Math.abs(d - y) <= d - b).length === 1))
+      lines.push(...gridlike.splice(0).map((path) => ({ path, parts: subpaths(path), curved: false })));
+  }
   if (gridlike.length >= 3) gridlike.forEach((path) => unread.delete(path));
   else if (value.kind === "sketch" && !categorical) lines.push(...gridlike.map((path) => ({ path, parts: subpaths(path), curved: false })));
   // A straight dashed or dotted line is a series only on two cues that a
@@ -938,10 +945,15 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // line and its marginal revenue) stay apart (chart_series 26).
   // And a curve and a line that meet in a corner of the plot (chart_series 27).
   const atCorner = ([x, y]) => !categorical && Math.min(Math.abs(x - x0), Math.abs(x - x1)) <= 1 && Math.min(Math.abs(y - y0), Math.abs(y - y1)) <= 1;
-  const back = (a, b, c) => (several || sketch || atCorner(b)) && (b[0] - a[0]) * (c[0] - b[0]) < 0;
-  if (several || sketch) for (const line of lines) if (!line.curved && !line.dashed)
+  // So do lines of any graph that meet on an axis (chart_series 28).
+  const met = (p) => !categorical && onAxis(p), split = several || !categorical;
+  const back = (a, b, c) => (several || sketch || atCorner(b) || met(b)) && (b[0] - a[0]) * (c[0] - b[0]) < 0;
+  // Two lines of a sketch drawn there and back in one stroke part where it
+  // turns sharply back on itself.
+  const sharp = (a, b, c) => sketch && (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) < 0;
+  if (split) for (const line of lines) if (!line.dashed && (sketch || !line.curved))
     line.parts = line.parts.flatMap((points) => {
-      const cuts = points.flatMap((p, i) => (i && i < points.length - 1 && back(points[i - 1], p, points[i + 1]) && (sketch ? onAxis(p) : marked(p)) ? [i] : []));
+      const cuts = points.flatMap((p, i) => (i && i < points.length - 1 && back(points[i - 1], p, points[i + 1]) && (line.curved ? sharp(points[i - 1], p, points[i + 1]) : met(p) || (several && marked(p)) || sharp(points[i - 1], p, points[i + 1])) ? [i] : []));
       return [0, ...cuts].map((from, i) => points.slice(from, (cuts[i] ?? points.length - 1) + 1));
     });
   // Pieces of one line drawn as separate paths or subpaths join end to end,
@@ -1322,6 +1334,9 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // Capital letters printed beside the corners and ends of straight lines name
   // those points when each has one corner to itself, within a line of it; all
   // of them or none (chart_series 18).
+  // Arcs of printed angles, drawn as they are; a sketch's labels find theirs in mcq-chart.js.
+  const angleArcs = sketch ? arcs : [];
+  if (sketch) for (const path of arcs) unread.delete(path);
   const cornered = new Map(), angles = new Map(), capitals = links.filter((l) => l.role === "label" && /^\p{Lu}[\p{N}′']{0,2}$/u.test(String(text.get(l.block) ?? "").trim()));
   const corners = lineKeys.filter(([k, chain]) => !levels.has([...chain.paths][0]) && series.find((s) => s.key === k).kind === "line" && chain.points.length <= 8)
     .flatMap(([, chain]) => chain.points).filter((p, i, all) => all.findIndex((q) => distance(p, q) <= 1) === i);
@@ -1435,6 +1450,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       const near = arcs.filter((path) => subpaths(path)[0].some((p) => boxDistance(box, p) <= high)), arc = near.length === 1 && subpaths(near[0])[0];
       if (arc && [arc[0], arc.at(-1)].some((p) => lineKeys.some(([, { points }]) => offLine(p, points) <= 3))) {
         unread.delete(near[0]);
+        angleArcs.push(near[0]);
         angles.set(link, arc[Math.floor(arc.length / 2)]);
       }
       // With no arc, on the one sloping straight line it stands by.
@@ -1507,6 +1523,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     meets: (p) => lineKeys.some(([, chain]) => offLine(p, chain.points) <= 1.5) || leaders.some(([a, b]) => offSegment(p, a, b) <= 1.5) || plotted.some((m) => distance(m.centre, p) <= m.size / 2 + 1.5) });
   // The solid sides of the plot's frame that its numbers stand at are drawn too.
   for (const { points, width } of !sketch && !categorical && readable ? chart.frame ?? [] : []) guides.push({ points, width, dashed: false, paths: new Set() });
+  if (!sketch) for (const path of angleArcs) guides.push({ kind: "arc", points: subpaths(path)[0], width: path.lineWidth, dashed: false, paths: new Set([path]) });
   guides.forEach((guide, i) => {
     guide.key = "mark:" + (i + 1);
     guide.paths.forEach((path) => unread.delete(path));
@@ -1548,7 +1565,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       ...(annotations.length ? { annotations } : {}),
       // Nothing plotted and no ink left: the axes and grid are all there is.
       ...(!series.length && !shapes.length && !guides.length && !reasons.length ? { empty: true } : {}),
-      ...(guides.length ? { marks: guides.map(({ key: k, points }) => ({ key: k, kind: "guide", points: points.map(toData) })) } : {}),
+      ...(guides.length ? { marks: guides.map(({ key: k, kind, points }) => ({ key: k, kind: kind ?? "guide", points: points.map(toData) })) } : {}),
       ...(shapes.length ? { shapes: shapes.map(({ key: k, points, curved, filled, outlined, label }) => ({ key: k, points: points.map(toData).filter((p, i, all) => String(p) !== String(all.at(i - 1))),
         ...(curved ? { curved: true } : {}), filled, outlined, ...(label ? { label } : {}) })) } : {}),
       ...(unrepresented.length ? { unrepresented } : {}),
@@ -1573,7 +1590,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     },
     completeness: unrepresented.length ? "partial" : "complete",
     links,
-    ...(sketch ? { leaders } : {}),
+    ...(sketch ? { leaders, arcs: angleArcs.map((path) => ({ points: subpaths(path)[0], width: path.lineWidth })) } : {}),
     series_paints: seriesPaints,
     series_regions: regions,
   };

@@ -1111,7 +1111,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     // The y caption may sit between two tick labels, beside the ticks' column.
     // An unscaled axis's title may also sit level with its origin "0", past
     // the x axis's end level with it, or over the y axis's top.
-    const area = rest.filter((label) => {
+    let area = rest.filter((label) => {
       const [x0, y0, x1, y1] = label.lineBox, h = label.height;
       if (unscaled && name !== scaledSide) return name === "x"
         ? centreY(label) >= hx.at - 0.5 * h && y0 - hx.at <= 3 * h && hx.lo - 20 <= x0 && x0 <= hx.hi + 2 * h
@@ -1121,6 +1121,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
         ? centreY(label) >= ticks[3] && hx.lo - 20 <= x0 && x1 <= hx.hi + 30
         : x1 <= vy.at - 1 && vy.lo - 20 <= y0 && y1 <= vy.hi + 20;
     }).sort((a, b) => a.lineBox[1] - b.lineBox[1]);
+    // Names of guides or lines just under a sketch's x axis ("Q₂ Q₃") stand over
+    // its title's words and are no part of them.
+    if (unscaled && name === "x") {
+      const first = area.findIndex((label) => /\p{L}{3}/u.test(label.text));
+      area = area.filter((label, i) => i >= first || !/^(?:\p{Lu}(?:\p{Lu}{0,3}[\d₀-₉])?(?:\s|$))+$/u.test(label.text));
+    }
     // Stacks: each line starts below the last one's middle, within half a
     // line of it, and overlaps it across.
     const stacks = [];

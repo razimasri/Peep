@@ -672,6 +672,11 @@ Since `mcq_chart` 37 a name printed over several lines keeps them in
 A sketch's straight line may run below the x axis (a marginal revenue line),
 its end a negative fraction, and a long sloping dashed line from an axis is a
 line (`chart_series` 26).
+Since `chart_series` 28 the arc of a printed angle ("45°") is a mark of kind
+`arc`, with several `points` and no label, on sketches and on graphs with
+scales; the angle itself is an annotation. Since `mcq_chart` 39 an annotation
+may also stand at a line's foot on the x axis ("Y₁" under LRAS₁), at the far end
+of a line that has another name, or at a guide's end or crossing.
 
 A graph with scales has guides too (`chart_series` 24): level or upright dashed
 lines from an axis to a line, a plotted point, another guide or the plot's far
