@@ -538,6 +538,8 @@ paper is ruled in three weights, `medium_pt` and `medium_at` (`written_chart`
 over it. A way without such lines has 0, and both are absent when the paper
 has none. `extent` (`written_chart` 31) is the box the gridlines fill, present
 where an axis runs on more than a point past them, as to its arrowhead.
+`minor_at` (`written_chart` 33) is a page point the gridlines pass through,
+present when they stand between the x axis's numbers, as beside bars.
 A letter, number or part of π under or beside a sketch's axis (`mcq_chart` 51)
 is an annotation at that place on it; `layout.annotations[key].tick` is the
 short stroke printed there, as its two ends.
@@ -723,6 +725,12 @@ Since `chart_series` 37 periods named in a row over the graph are marks of kind
 `points` are two opposite corners and `label` the name. A stretch keeps its
 printed `pattern` in `layout.marks[key]`. An arrow from it has no label; one with
 an open head has `open`.
+Since `chart_series` 38 one or two plotted crosses are a series too, and a dot
+with a name on a grid with lettered axes is a point with an annotation; so are
+points numbered 1, 2, 3. A name inside a histogram's bar is an annotation with
+`role:"area"`. A brace or bracket by a name is a mark of kind `bracket` on charts
+with scales too. An arrow of kind `arrow` may point down from words above the graph.
+A key tells dashed lines apart by their printed dashes.
 
 A graph with scales has guides too (`chart_series` 24): level or upright dashed
 lines from an axis to a line, a plotted point, another guide or the plot's far
