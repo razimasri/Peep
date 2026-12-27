@@ -567,6 +567,8 @@ readers that could never accept it, and the cost of a page has no limit.
    reason, until the engine changes or a person retries it. This is the
    importer's side, shared with
    [L3](library.md#l3-unattended-hosted-imports).
+   *Built 27 December 2026 (6989b54), ahead of the other steps; not yet run in
+   a browser or on Hosted. Its open limits are listed in L3.*
 4. **Build the order and the limits** decided in step 2, one reader at a
    time, the slow ray-diagram comparison first.
 5. **Keep it checked.** The E7 runner reports time and peak memory for each
