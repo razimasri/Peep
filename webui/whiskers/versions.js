@@ -1692,7 +1692,13 @@ export const components = Object.freeze({
   // ("$\mathrm{e}^{x}=1+6\mathrm{e}^{-x}$").
   // written_notation 82 (inline-math.js): a bold run of three capitals is a
   // product of matrices where the line has one ("$\mathbf{P}\mathbf{D}\mathbf{P}^{-1}$").
-  written_notation: { version: 82, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 83 (inline-math.js): a product with a script in it, set
+  // tight, is a formula ("$0.40A_{0}$", "$(3a^{2}c^{3})^{4}$"); so is a product
+  // of symbols with a Greek letter ("$n\pi$") or one that stands with a script
+  // elsewhere in the block ("$ar$ and $ar^{-1}$"); composed inverses
+  // ("$\mathrm{g}^{-1}\mathrm{f}(x)$", "$(\mathrm{gf})^{-1}(x)$"); and a number
+  // set with its "=" joins the symbol before it ("$\Sigma x^{2}= 5663.5$").
+  written_notation: { version: 83, dependencies: ["written_layout", "glyphs"] },
   // typography v2: turned writing keeps its direction (source_spans text_matrix).
   mcq_typography: { version: 2, dependencies: ["mcq_notation"] },
   written_typography: { version: 2, dependencies: ["written_notation"] },

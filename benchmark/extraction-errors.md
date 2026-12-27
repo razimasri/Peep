@@ -13040,7 +13040,18 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
     A matrix run held two capitals at most. The 73 papers: this line alone.
     9231 s25 P24 p12 prints the same in a font that sets the line as one run,
     with no bold to see: as before.
-  - **Still open:** "ar" beside "$ar^{-1}$"; "f⁻¹ exists" (0606 s25 P12, its −1
-    in pieces no glyph is placed for); "g⁻¹f(x)"; "kv² N";
-    "(3a²c³)⁴"; "6 - 8i". The ∪ of 0606 w17 P23. Plain "ΔH⦵" duplicates of
-    chemistry tables.
+  - **Products and composed inverses (written_notation 83):** "$0.40A_{0}$"
+    (9702 s19 P42 p26, p27), "$(3a^{2}c^{3})^{4}$" (0580 w24 P42 p6), "$n\pi$
+    cm" (0580 s25 P22 p8), "$a$, $ar$ and $ar^{-1}$" (9231 s18 P12 p6),
+    "$\mathrm{g}^{-1}\mathrm{f}(x)$" (9709 w22 P12 p15),
+    "$(\mathrm{gf})^{-1}(x)$" (9709 s25 P12 p17), "$\Sigma x^{2}= 5663.5$"
+    (9709 s23 P62 p4). A run with no sign was no formula; these forms are.
+    The 73 papers: 7 papers, 9 lines, each read, all of these kinds; ten
+    sample mark schemes unchanged; confirmed lines as before (624 of 627).
+  - **Still open:** "f⁻¹ exists" (0606 s25 P12, its −1 in pieces no glyph is
+    placed for); "kv² N" (9709 s24 P42, no run reaches the expression pass);
+    "(2+√3) m" (0606 w23 P22, the unit letter after it counts as unread);
+    "0.5³ and 0.5⁵" (a number to a power: tried, read one of the two, taken
+    out); "6 - 8i" (9709 w24 P32); "$t$ = 0" in multiple choice; the bold
+    matrices of 9231 s25 P24 (one run for the line); the ∪ of 0606 w17 P23;
+    plain "ΔH⦵" duplicates of chemistry tables (in no corpus paper).

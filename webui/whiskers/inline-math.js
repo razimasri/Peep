@@ -910,7 +910,7 @@ export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new
       block.lines.map((id) => (lines[id]?.spans ?? []).map((span) => span.decoded_text ?? span.text).join("")).join(" "));
     places ??= direct.places;
     // (A drawn root is maths with no symbol under it: √42.)
-    if (!located?.length && !/[√∛∜]/.test(value) && !setSign.test(value) && !/ℝ/u.test(value) && !functionOfNumber.test(value) && !functionValue.test(value) && !/(?<![\p{L}\p{N}])[fgh]⁻¹/u.test(value) &&
+    if (!located?.length && !/[√∛∜]/.test(value) && !setSign.test(value) && !/ℝ/u.test(value) && !functionOfNumber.test(value) && !functionValue.test(value) && !/(?<![\p{L}\p{N}])[fgh]⁻¹|\([fgh]{2,3}\)⁻¹/u.test(value) &&
         !(/[|⏐]/u.test(value) && (formulas.get(block) ?? []).some((span) => vectorSpan.test(span.latex))) &&
         // (Or a symbol already set that "=" and a number follow: "At t = 0 the object is at rest".)
         !(formulas.get(block) ?? []).some((span) => termSpan.test(span.latex) && /^\s*=\s*[-−–]?\d/u.test(value.slice(span.end)))) continue;
@@ -1216,6 +1216,8 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
         : singleTerm(span.latex) ? { kind: "term", latex: span.latex, symbol: termSpan.test(span.latex), span }
         // A number in standard form already set is one number of the run: T = 9.3 × 10⁻¹⁰ × β.
         : standardForm.test(span.latex) ? { kind: "term", latex: span.latex, built: true, span }
+        // A number set with its "=" joins the symbol before it: Σx² = 5663.5.
+        : /^= ?[-+]?\d+(?:\.\d+)?$/.test(span.latex) ? { kind: "term", latex: span.latex, built: true, joined: true, span }
         // A vector under its arrow between modulus bars is their one term: |AB|.
         : vectorSpan.test(span.latex) && "|⏐".includes(chars[i - 1] ?? "") && /^\s*[|⏐]/u.test(chars.slice(span.end, span.end + 3).join(""))
           ? { kind: "term", latex: span.latex, symbol: true, span, vector: true }
@@ -1280,7 +1282,10 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       // (An inverse function may stand a space off its bracket: g⁻¹ (15).)
       else if (word.length === 1 && /^(?:[⁰¹²³⁴-⁹⁺⁻]*|⁻¹ )\(/u.test(chars.slice(j, j + 4).join(""))) token = { kind: "term", latex: word, head: true };
       // The inverse of f, g or h named alone, upright: "the function f⁻¹".
-      else if (/^[fgh]$/.test(word) && !symbol[i] && /^⁻¹(?![\p{L}\p{N}(⁰¹²³⁴-⁹])/u.test(chars.slice(j, j + 3).join(""))) token = { kind: "term", latex: "\\mathrm{" + word + "}", head: true, inverse: true };
+      else if (/^[fgh]$/.test(word) && !symbol[i] && /^⁻¹(?:[fgh]{1,2}\(|(?![\p{L}\p{N}(⁰¹²³⁴-⁹]))/u.test(chars.slice(j, j + 5).join(""))) token = { kind: "term", latex: "\\mathrm{" + word + "}", head: true, inverse: true };
+      // Functions composed in brackets before the inverse sign: (gf)⁻¹(x).
+      else if (/^[fgh]{2,3}$/.test(word) && chars[i - 1] === "(" && chars.slice(j, j + 4).join("") === ")⁻¹(" && !symbol.subarray(i, j).some(Boolean))
+        token = { kind: "term", latex: "\\mathrm{" + word + "}", head: true };
       // Functions composed, upright before their bracket: fg(x), gff(x).
       else if (/^[fgh]{2,3}$/.test(word) && chars[j] === "(") token = { kind: "term", latex: "\\mathrm{" + word + "}", head: true };
       // Upright Var set tight before its bracket is the variance: Var(X).
@@ -1435,6 +1440,9 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     begin = k + 1;
   });
   balanced(tokens.slice(begin), edge(begin - 1, "left"), "stop");
+  // Products of symbols that stand with a script somewhere in the block.
+  const scriptedProducts = new Set(runs.flatMap(({ run }) => run.flatMap((token, k) =>
+    token.kind === "term" && token.symbol && !token.span && /^\p{L}{2,3}$/u.test(token.latex) && run[k + 1]?.kind === "script" ? [token.latex] : [])));
   for (let { run, left, right } of runs) {
     let a = 0, b = run.length;
     while (a < b && run[a].kind === "space") a++;
@@ -1475,11 +1483,16 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     // must be in it somewhere.
     let open = 1;
     while (ink[open]?.kind === "script") open++;
+    // (Functions composed after an inverse: g⁻¹f(x). Or in brackets under one: (gf)⁻¹(x).)
+    const bracketed = ink[0].kind === "open" && ink[1]?.head && ink[2]?.kind === "close" && ink[3]?.kind === "script";
+    if (bracketed) for (open = 3; ink[open]?.kind === "script"; open++);
+    else while (ink[0].head && ink[open]?.kind === "term" && ink[open].head && ink[open].start === ink[open - 1].end)
+      for (open++; ink[open]?.kind === "script"; open++);
     let depth = 0, shut = -1;
     for (let k = open; k < ink.length && shut < 0; k++)
       if (ink[k].kind === "open") depth++;
       else if (ink[k].kind === "close" && !--depth) shut = k;
-    const applied = ((ink[0].kind === "term" && (ink[0].symbol || ink[0].head) && (termSpan.test(ink[0].latex) || composed.test(ink[0].latex)) && !/^\d/.test(ink[0].latex)) ||
+    const applied = (bracketed || (ink[0].kind === "term" && (ink[0].symbol || ink[0].head) && (termSpan.test(ink[0].latex) || composed.test(ink[0].latex)) && !/^\d/.test(ink[0].latex)) ||
         ink[0].kind === "function") &&
       ink[open]?.kind === "open" && ink[open].start === ink[open - 1].end && shut === ink.length - 1 &&
       ink.slice(open + 1, shut).some((token) => token.kind === "term");
@@ -1515,12 +1528,20 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     // So is one symbol with its scripts, where they hold a figure or a letter
     // (β⁻¹ beside α⁻¹, ar⁻¹; never the charge of "β⁻ decay").
     const powered = ink.length > 1 && ink[0].kind === "term" && (ink[0].symbol || ink[0].inverse) && !ink[0].span && ink.slice(1).every((token) => token.kind === "script" && /[\dA-Za-z]/.test(token.latex.replace(/\\[A-Za-z]+/g, "")));
-    const whole = applied || product || coefficient || logged || named || modulus || powered || (ink.length === 1 && ink[0].root);
+    // So is a product with a script in it, set tight with no sign: 0.40A₀, (3a²c³)⁴, kv².
+    const tight = body.every((token) => token.kind !== "space"),
+      monomial = tight && ink.length > 2 && ink.some((token) => token.symbol) && ink.some((token) => token.kind === "script" && /[\dA-Za-z]/.test(token.latex.replace(/\\[A-Za-z]+/g, ""))) &&
+        ink.every((token) => (token.kind === "term" && !token.span && !token.root && (token.symbol || /^[\d.]+$/.test(token.latex))) || token.kind === "script" || (["open", "close"].includes(token.kind) && "()".includes(token.latex)));
+    // So is a product of symbols with a Greek letter among them (nπ), which no word holds,
+    // and one that stands with a script elsewhere in the block (ar beside ar⁻¹).
+    const lettered = ink.length === 1 && ink[0].kind === "term" && ink[0].symbol && !ink[0].span && /^\p{L}{2,3}$/u.test(ink[0].latex) &&
+      ((/\p{Script=Greek}/u.test(ink[0].latex) && /[A-Za-z]/.test(ink[0].latex)) || scriptedProducts.has(ink[0].latex));
+    const whole = applied || product || coefficient || logged || named || modulus || powered || monomial || lettered || (ink.length === 1 && ink[0].root);
     // (A built span may open with the relation: the "= ½" of tₙ₊₁ = ½e^{½tₙ}.)
     const related = ink.slice(1).some((token) => token.built && /^\s*=/.test(token.latex));
     // (Or f, g or h set before its bracket, of a number: gf(3), "gf(2) = 11".)
     const headed = ink[0].kind === "term" && ink[0].head && valueHead.test(ink[0].latex) && ink[1]?.kind === "open" && ink[1].start === ink[0].end;
-    if ((!ink.some((token) => token.symbol) && !rooted && !valued && !headed && !(powered && ink[0].inverse)) ||
+    if ((!ink.some((token) => token.symbol) && !rooted && !valued && !headed && !(powered && ink[0].inverse) && !(applied && bracketed)) ||
         (!whole && !related && !ink.slice(1).some((token) => token.kind === "operator"))) continue;
     // A dash tight between letters joins words (the x-y plane), and a
     // hyphen tight after a letter a name (I-123), unless another operator
