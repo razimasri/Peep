@@ -109,13 +109,16 @@ export function chartTitles(block, blocks, object = chartObject(block)) {
     }
     place.lines.push(...(rows.size ? rows.values() : [[box[0], box[2]]]));
     place.spans.push(...spans);
+    // A formula with a root or a fraction needs setting: "√4x+1" as plain
+    // text would not say how far the root reaches.
+    if (label?.kind === "equation" && label.runs?.length === 1 && /\\(sqrt|frac)/.test(label.runs[0].latex ?? "")) place.latex = label.runs[0].latex;
   }
-  return Object.fromEntries(Object.entries(found).map(([key, { box, lines, spans, rows }]) => {
+  return Object.fromEntries(Object.entries(found).map(([key, { ids, box, lines, spans, rows, latex }]) => {
     // One label may hold the names of several lines; each has its own place.
     const own = object?.value?.layout?.series?.[key]?.label;
     if (finite(own) && own.length === 4) [box, lines] = [own, [[own[0], own[2]]]];
     const sizes = spans.map(span => span.size).filter(size => size > 0), turn = textTurn(spans);
-    return [key, { box, lines, rows, size: sizes.length ? Math.max(...sizes) : null, rotated: Math.abs(Math.abs(turn) - 90) < 3 && Math.sign(turn) * 90 }];
+    return [key, { box, lines, rows, ...(latex && ids.size === 1 && !finite(own) ? { latex } : {}), size: sizes.length ? Math.max(...sizes) : null, rotated: Math.abs(Math.abs(turn) - 90) < 3 && Math.sign(turn) * 90 }];
   }));
 }
 
@@ -821,14 +824,15 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // The key draws the names it holds (drawLegend).
   const names = (value.series ?? []).filter(series => series.label && !layout.legend?.entries?.[series.key] && finite(titles?.[series.key]?.box)).flatMap(series => {
     // One printed over several lines keeps them.
-    const { box, rows = [] } = titles[series.key], plain = text => String(text).replace(/\s+/g, " ").trim();
+    const { box, rows = [], latex } = titles[series.key], plain = text => String(text).replace(/\s+/g, " ").trim();
+    if (latex) return [{ text: series.label, box, latex }];
     return rows.length && plain(rows.map(row => row.text).join(" ")) === plain(series.label) ? rows.length > 1 ? rows : [{ ...rows[0], box }] : [{ text: series.label, box }];
-  }).map(({ text, box, parts }) => {
+  }).map(({ text, box, parts, latex }) => {
     const [bx0, by0, bx1, by1] = box, middle = (bx0 + bx1) / 2, long = String(text).length * FONT * 0.55;
     const [x, anchor, from] = middle > x1 ? [bx0, "start", bx0] : middle < x0 ? [bx1, "end", bx1 - long] : [middle, "middle", middle - long / 2];
     const y = (by0 + by1) / 2;
     [left, top, right, bottom] = [Math.min(left, from - 2), Math.min(top, y - FONT), Math.max(right, from + long + 4), Math.max(bottom, y + FONT)];
-    return { text, parts, x, y: y + FONT * 0.35, anchor };
+    return { text, parts, latex, middle: anchor === "middle" ? x : from + long / 2, x, y: y + FONT * 0.35, anchor };
   });
   // The names of marks, points and lines stay inside the drawing, and a sketch's
   // x title goes below those under the axis ("Q₁").
@@ -960,7 +964,13 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   if (xEnd) symbolAt(xEnd, xLine[1][0] + 12 - FONT + halfOf(xEnd), xBase + FONT * 0.35);
   if (yEnd) symbolAt(yEnd, yBase, yt - yReach - 4);
   drawLegend(svg, value, layout, labels);
-  for (const { text, parts, x, y, anchor } of names) {
+  for (const { text, parts, latex, middle, x, y, anchor } of names) {
+    if (latex) {
+      const wide = latex.length * FONT, holder = svgElement("foreignObject", { class: "axis-title", x: middle - wide / 2, y: y - 1.35 * FONT, width: wide, height: 2 * FONT }, svg), line = document.createElement("div");
+      line.append(mathElement(latex));
+      holder.append(line);
+      continue;
+    }
     const at = { class: "series-label", x, y, "text-anchor": anchor };
     if (!parts) label(text, at);
     else drawParts(svgElement("text", at, labels), parts);

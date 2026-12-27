@@ -1954,7 +1954,9 @@ export const components = Object.freeze({
   // v60: written_chart 38, chart_series 45.
   // v61: written_chart 39, chart_series 46.
   // v62: written_chart 40.
-  mcq_chart: { version: 62, dependencies: ["mcq_layout"] },
+  // v63: written_chart 41, chart_series 47; names on and beside the axes, of several lines, and formulae
+  // each go to the line or axis they stand by.
+  mcq_chart: { version: 63, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -2228,7 +2230,9 @@ export const components = Object.freeze({
   // written_chart 39: an x axis with a number at each end alone, over a ruled grid.
   // written_chart 40: a grid ends where most of its lines do, its heavy and light lines share one spacing,
   // and numbers with no tick mark stand on their gridlines.
-  written_chart: { version: 40, dependencies: ["written_artwork"] },
+  // written_chart 41: axis numbers run together are split by the step; a bent line drawn dash by dash
+  // is no axis; the one solid line over a dashed grid is plotted.
+  written_chart: { version: 41, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -2343,7 +2347,8 @@ export const components = Object.freeze({
   // chart_series 45: words led to a place from outside the plot; the tip of a peak drawn in
   // dashes; dashed lines keep their gentle bends.
   // chart_series 46: stacked areas.
-  chart_series: { version: 46, dependencies: ["written_chart"] },
+  // chart_series 47: names beside a line's end, key names over two lines, a loose "Key:" heading.
+  chart_series: { version: 47, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

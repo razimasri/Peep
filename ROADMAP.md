@@ -18,8 +18,10 @@ work only if it blocks it. Other languages, other syllabuses and the new ideas
 
 **Versions (owner, 25 December 2026):** alpha 0.7 begins with the Syllabuses pages. Peep
 becomes 1.0 once the exam builder is complete and tested. Alpha 0.8 (owner, 26 December)
-begins once the native figures and the maths are merged; a code audit follows, then the
-exam builder continues. The font check in
+begins once the native figures, the maths and pagination are merged. Pagination is
+complete (owner, 27 December); the figures and the maths are still in work. Features
+then stop for an architecture review and the consolidation it finds, and the exam
+builder continues after that. The font check in
 [E5](roadmap/extraction.md#e5-formula-fidelity) comes after the maths and before E7. [E7](roadmap/extraction.md#e7-regression-checking-and-maintainability)
 holds the plan from a first static scan.
 
@@ -143,7 +145,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [E4 · Scans and independent readings](roadmap/extraction.md#e4-scans-and-independent-readings) | Next · separate missing evidence from bad layout. Check · the maths picture reader has not been seen working on Hosted | GPT high |
 | [E5 · Formula fidelity](roadmap/extraction.md#e5-formula-fidelity) | Now · finish the maths; then check every font before reading, report first (before E7) | Claude high |
 | [E6 · Distributor watermarks](roadmap/extraction.md#e6-distributor-watermarks) | Now · cleaner, then intake, then maintenance | Claude high |
-| [E7 · Regression checking and maintainability](roadmap/extraction.md#e7-regression-checking-and-maintainability) | Next · after the maths and native figures are merged; the runner first | Claude high |
+| [E7 · Regression checking and maintainability](roadmap/extraction.md#e7-regression-checking-and-maintainability) | Next · after the maths, native figures and pagination (done) are merged; the runner first | Claude high |
 
 ## 4. Native content and review
 

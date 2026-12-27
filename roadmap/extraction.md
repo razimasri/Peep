@@ -283,8 +283,8 @@ invisible OCR text over scanned pages.
 > fixtures, and keep every report short enough to be read whole. Report what
 > ran, on how many papers, what changed and what was not checked.
 
-**Plan only, nothing built (owner, 27 Dec 2026).** Start once the maths and
-the native figures are merged. Step 1 also waits for the testing rule below.
+**Plan only, nothing built (owner, 27 Dec 2026).** Start once the maths, the
+native figures and pagination are merged; pagination is complete. Step 1 also waits for the testing rule below.
 
 **Why.** Whiskers is a deterministic reader of badly made PDFs. A static scan
 of main on 27 December 2026 (about 290 JavaScript files and 92,000 lines
