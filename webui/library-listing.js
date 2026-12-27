@@ -3,7 +3,7 @@
 // through the whole file. Derived data, never the source: it is used only while
 // the file is exactly as the last writer of the list left it.
 //
-// library_listing rows: 'state' { reader, change_counter }, 'base' (the whole
+// library_listing rows: 'state' { reader, change_counter, questions? }, 'base' (the whole
 // list) and, in id order, one 'delta' per later save (a scoped read). Rows per
 // paper would lie as scattered as the tables; a long tail of deltas is folded
 // into the base by saveListing.
@@ -45,7 +45,7 @@ function current(db) {
   const counter = db.changeCounter?.();
   if (counter == null || !rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='library_listing'").length) return null;
   try {
-    const state = JSON.parse(rows(db, "SELECT value FROM library_listing WHERE id=?", [STATE])[0]?.[0] ?? "null");
+    const state = JSON.parse(rows(db, "SELECT value FROM library_listing WHERE id=? AND part='state'", [STATE])[0]?.[0] ?? "null");
     return state?.reader === LIST_VERSION && state.change_counter === counter ? state : null;
   } catch (error) {
     if (error.name === "LibraryChanged") throw error;
@@ -174,16 +174,18 @@ export function readListing(db, report) {
 function trackQuestionTotal(db, total) {
   if (!Number.isSafeInteger(total) || total < 0) return;
   try {
-    db.run(`CREATE TEMP TABLE peep_total (n INTEGER NOT NULL);
-      CREATE TEMP TRIGGER peep_count_conflict BEFORE INSERT ON main.question
+    db.run(`CREATE TEMP TABLE IF NOT EXISTS peep_total (n INTEGER NOT NULL);
+      DELETE FROM temp.peep_total;
+      CREATE TEMP TRIGGER IF NOT EXISTS peep_count_conflict BEFORE INSERT ON main.question
         WHEN EXISTS (SELECT 1 FROM question WHERE id=NEW.id)
           OR EXISTS (SELECT 1 FROM question WHERE paper_id=NEW.paper_id AND source_key=NEW.source_key)
         BEGIN DELETE FROM peep_total; END;
-      CREATE TEMP TRIGGER peep_count_rekey BEFORE UPDATE OF id, paper_id, source_key ON main.question
+      CREATE TEMP TRIGGER IF NOT EXISTS peep_count_rekey BEFORE UPDATE OF id, paper_id, source_key ON main.question
+        WHEN OLD.id IS NOT NEW.id OR OLD.paper_id IS NOT NEW.paper_id OR OLD.source_key IS NOT NEW.source_key
         BEGIN DELETE FROM peep_total; END;
-      CREATE TEMP TRIGGER peep_count_insert AFTER INSERT ON main.question
+      CREATE TEMP TRIGGER IF NOT EXISTS peep_count_insert AFTER INSERT ON main.question
         BEGIN UPDATE peep_total SET n=n+1; END;
-      CREATE TEMP TRIGGER peep_count_delete AFTER DELETE ON main.question
+      CREATE TEMP TRIGGER IF NOT EXISTS peep_count_delete AFTER DELETE ON main.question
         BEGIN UPDATE peep_total SET n=n-1; END;`);
     db.run("INSERT INTO temp.peep_total VALUES (?)", [total]);
     return () => rows(db, "SELECT n FROM temp.peep_total")[0]?.[0];
@@ -198,6 +200,12 @@ function trackQuestionTotal(db, total) {
 // next open reads the library instead. Neither can fail the save.
 export function trackListing(db) {
   const tracked = current(db);
+  // A following paper can start from an earlier paper's private pages.
+  // Native publication gives both the SAME final counter. Retire the earlier
+  // stamp in this private copy before editing: if the delta cannot be written,
+  // neither the earlier list nor its count may appear current after publication.
+  if (tracked && tracked.change_counter === db.nextChangeCounter())
+    db.run("DELETE FROM library_listing WHERE id=?", [STATE]);
   const count = trackQuestionTotal(db, tracked?.questions);
   const finish = add => {
     if (!tracked) return;
