@@ -4,7 +4,7 @@
 // labels and the drawn paths inside its box.
 import { bestRead } from "./dash-stitch.js";
 import { arrowShape, chartOfBlock, chartRegions, mixedSegments } from "./chart-axes.js";
-import { nameLeaders, bezierSegments, chartSeries, crossings, dashRun, offSegment, penInPoints, roundPath, scale, sketchShape, snap, subpaths, white, kin } from "./chart-series.js";
+import { nameLeaders, bezierSegments, chartSeries, crossings, dashRun, offSegment, paleInk, penInPoints, roundPath, scale, sketchShape, snap, subpaths, white, kin } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
 import { isItalic } from "./text-styles.js";
 
@@ -215,6 +215,21 @@ export function claimSplitTitles(number, blocks, text, lines, paths, images = []
     return stacked(a.box, b.box, 0.75 * h / height(a)) && [Math.abs(a.box[0] - b.box[0]), Math.abs(a.box[2] - b.box[2]),
       Math.abs(a.box[0] + a.box[2] - b.box[0] - b.box[2]) / 2].some((d) => d <= 0.3 * h);
   };
+  // Graphs side by side that repeat one y title: the words between two of them that
+  // say what stands left of the first are the second's (mcq_chart 64).
+  for (const figure of figures) {
+    const next = figures.filter((other) => other !== figure && other.box[0] > figure.box[2] && Math.abs(other.box[1] - figure.box[1]) <= 5 && Math.abs(other.box[3] - figure.box[3]) <= 5).sort((p, q) => p.box[0] - q.box[0])[0];
+    if (!next) continue;
+    const worded = blocks.filter((b) => b.kind === "text" && b.box && /\p{L}/u.test(printed(b)) && b.box[1] >= figure.box[1] - 3 && b.box[3] <= figure.box[3] + 3).sort((p, q) => p.box[1] - q.box[1] || p.box[0] - q.box[0]);
+    const between = worded.filter((b) => b.box[0] >= figure.box[2] && b.box[2] <= next.box[0] + 1), own = worded.filter((b) => b.box[2] <= figure.box[0] + 1 && (b.owner === figure || !b.owner) && !/^[A-D]$/.test(printed(b)));
+    const say = (list) => list.map(printed).join(" ").replace(/\s+/g, " ");
+    if (!between.length || say(between).length < 3 || say(between) !== say(own)) continue;
+    for (const b of between) {
+      b.owner = next;
+      if (next.choice) b.choice = next.choice;
+      else delete b.choice;
+    }
+  }
   const unplaced = (owner, label) => figures.includes(owner) &&
     Boolean(mcqChart(owner, number, blocks, text, lines, paths, images, options)?.links
       .some((link) => link.block === label && link.role === "label"));
@@ -641,6 +656,14 @@ function sketchMarks(chart, block, owned, ink, text) {
     const dash = run.run.dash ?? [], dots = dash.length > 0 && dash.every((d, i) => i % 2 || d <= run.width);
     mark(found, { kind: "guide", points, ...(run.dashed ? { dashed: dots ? "dotted" : true } : {}) });
   }
+  // A thin filled bar standing on the x axis is a guide too, from there up.
+  for (const path of ink) {
+    if (!path.bbox || own.has(path.seqno) || taken.has(path) || path.paint === "stroke" || path.paint === "endPath" || white(path)) continue;
+    const [a, b, c, d] = path.bbox, x = (a + c) / 2;
+    if (c - a > 1.5 || d - b < 20 || x < x0 + 2 || x > x1 || !onAxis([x, d])) continue;
+    mark([{ path, width: paleInk(path) ? 0.4 * (c - a) : c - a }], { kind: "guide", points: [[x, y1], [x, b]] });
+    taken.add(path);
+  }
   for (const run of runs) {
     const [a, b, c] = run.points, straight = (p, q) => Math.min(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])) <= 0.3;
     if (!taken.has(run) && run.dashed && run.points.length === 3 && straight(a, b) && straight(b, c) && onAxis(a) && onAxis(c)) mark([run], { kind: "guide", points: run.points, dashed: true });
@@ -854,7 +877,7 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
   // Words of one label set over several lines ("activation" over "energy") name
   // an arrow together.
   const groups = [...Map.groupBy(free(), (link) => link.block.split_of ?? link)].flatMap(([, group]) =>
-    group.every((link) => /\p{L}{3}/u.test(printed(link))) ? [group] : group.map((link) => [link]))
+    group.every((link) => /\p{L}{3}/u.test(printed(link))) ? [group.sort((p, q) => p.block.box[1] - q.block.box[1])] : group.map((link) => [link]))
     .sort(([p], [q]) => p.block.box[1] - q.block.box[1]).reduce((all, group) => {
       // Labels set line under line ("second", "injection of", "vaccine") are one,
       // with the value a last line gives ("= +250 kJ / mol").

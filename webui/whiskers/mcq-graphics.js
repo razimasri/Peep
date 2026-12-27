@@ -173,7 +173,18 @@ function artworkSlots(bounds, markers, lead = false) {
   }
   return result;
 }
+// White fills with nothing under them (the cells of a table without rules) cannot
+// be seen: they are no drawing. Those thinner than a line of print (the ground of
+// an arrow) stay with what is drawn on them.
+function withoutBlankFills(paths) {
+  const paper = ({ paint, color, bbox }) => (paint === "fill" || paint === "eoFill") && Array.isArray(color) && color.every((v) => v === (color.length === 4 ? 0 : 1))
+    && bbox && Math.min(bbox[2] - bbox[0], bbox[3] - bbox[1]) >= 8;
+  if (!paths.some(paper)) return paths;
+  const ink = paths.filter((path) => !paper(path) && path.bbox && path.paint !== "endPath");
+  return paths.filter((path) => !paper(path) || ink.some((other) => other.seqno < path.seqno && intersection(other.bbox, path.bbox)));
+}
 export function graphicBlocks(bounds, paths, images, markers, regular, lead = false) {
+  paths = withoutBlankFills(paths);
   let slots = regular ? artworkSlots(bounds, markers, lead) : [];
   if (regular && slots.length === 4) {
     const anchors = Object.entries(markers)
@@ -242,7 +253,7 @@ export function graphicBlocks(bounds, paths, images, markers, regular, lead = fa
         .map((box) => slots.find(([, slot]) => holds(slot, box))?.[0])
         .filter(Boolean);
       const most = Math.max(0, ...[...new Set(reached)].map((key) => reached.filter((other) => other === key).length));
-      group.whole = most >= reached.length * 0.8;
+      group.whole = most >= reached.length * 0.75;
     }
     return groups;
   };

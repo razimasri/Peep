@@ -946,6 +946,9 @@ of their own), drawn as printed, and no value of a series. An error bar printed 
 `layout.legend.bars[key]`, and a set of triangles has `rise_pt`, how far apex and
 base stand from the point. A level arrow under the names of the x axis is a
 mark of `kind:"arrow"` (`chart_series` 40); its place is `layout.marks[key].points`.
+A line's `dash` (and `stagger`, every second line half a dash on) and marks drawn as a
+`cross` are kept. `grid_through` says the gridlines show across a bar without a tint, and
+`layout.legend.under` that a key's names stand under their swatches.
 
 **A second y axis** (`written_chart` 34) is an axis `axis:y2` with `side:"right"` and
 its own `title`, `min`, `max` and `major`; `layout.axes["axis:y2"]` has its `line`,
@@ -977,6 +980,11 @@ the end of its second key. `label_start` is how far below the axis upright names
 unlike lengths all begin, and `category_ticks` the tick marks at the names.
 Lines hung under the x axis between its names are `layout.axes["axis:x"].dividers`,
 each `[x, top, foot]`.
+An x scale printed a second time along the top has `layout.axes["axis:x"].repeated`
+(`ticks` the length of its marks, `labels` the height of its numbers, `title` the box of
+its title); its blocks link to the same ticks. Number axes may have `label_angle` too.
+A break with only `at` is a lowest number printed off the even scale, with no zigzag.
+A word beside the y axis with an arrow to a place on it is a mark of kind `arrow`.
 
 One label left alone over the middle of the plot is the chart's title,
 an annotation with `role:"title"`.

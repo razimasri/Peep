@@ -567,11 +567,15 @@ export function placeTables(
     }));
     const previous = part.blocks.get(page) ?? [],
       smallGraph = coordinateGrid(box, rows, previous, part.text_overrides);
+    // A table of words and numbers, every cell filled, printed over the grid of a
+    // graph (the values to plot on it) is no part of the figure.
+    const given = (bottom) => rows.length >= 2 && rows[0].length >= 2 && table.cell_boxes.every((row, i) => row.every((cell, j) => cell && String(rows[i][j] ?? "").trim())) &&
+      [0, 1].every((k) => paths.filter(({ bbox, paint }) => paint === "stroke" && bbox && bbox[1] >= box[3] + 15 && bbox[3] <= bottom && bbox[3 - k] - bbox[1 - k] <= 0.5 && bbox[2 + k] - bbox[k] >= 60).length >= 12);
     if (
       windows
         .get(part)
         .some(
-          ([top, bottom]) => top <= centre(box)[1] && centre(box)[1] <= bottom,
+          ([top, bottom]) => top <= centre(box)[1] && centre(box)[1] <= bottom && !given(bottom),
         )
     )
       continue;
