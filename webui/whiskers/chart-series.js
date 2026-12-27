@@ -234,7 +234,9 @@ function drawnDashes(paths, inside, least) {
   for (const seed of [...items].sort((p, q) => q.run.length - p.run.length)) {
     if (used.has(seed) || seed.run.length < 5) continue;
     let run = seed.run;
-    const own = [seed];
+    // The next piece is the one about a gap away, not the nearest: at a sharp
+    // peak the far side stands nearer than the tip between them (chart_series 45).
+    const own = [seed], apart = run.slice(1).map((points, i) => distance(run[i].at(-1), points[0])).sort((p, q) => p - q), gap = apart[Math.floor(apart.length / 2)];
     for (let next = true; next;) {
       next = null;
       const [head, tail] = ends(run);
@@ -243,7 +245,7 @@ function drawnDashes(paths, inside, least) {
         const [a, b] = ends(item.run), flipped = [...item.run].reverse().map((points) => [...points].reverse());
         for (const [off, join] of [[distance(tail, a), () => [...run, ...item.run]], [distance(tail, b), () => [...run, ...flipped]],
           [distance(head, b), () => [...item.run, ...run]], [distance(head, a), () => [...flipped, ...run]]])
-          if (off <= 4 && !(next?.off <= off)) next = { off, join, item };
+          if (off <= 4 && !(next?.off <= Math.abs(off - gap))) next = { off: Math.abs(off - gap), join, item };
       }
       if (next) run = next.join(), own.push(next.item);
     }
@@ -257,11 +259,18 @@ function drawnDashes(paths, inside, least) {
     const length = points.slice(1).reduce((sum, p, i) => sum + distance(p, points[i]), 0);
     if (length < least || points.every((p) => offSegment(p, points[0], points.at(-1)) <= 0.5)) continue;
     // Only its bends are kept.
-    for (let i = points.length - 2; i > 0; i--) if (offSegment(points[i], points[i - 1], points[i + 1]) <= 0.12) points.splice(i, 1);
+    points = bendsOf(points, 0.12);
     own.forEach((item) => used.add(item));
     found.push({ points, paths: own.map(({ path }) => path), dash: [round(long, 2), round(middle, 2)] });
   }
   return found;
+}
+
+// The points of a line that keep every other within `off` of it.
+function bendsOf(points, off) {
+  if (points.length < 3) return points;
+  const far = points.map((p, i) => (i && i < points.length - 1 ? offSegment(p, points[0], points.at(-1)) : 0)), most = Math.max(...far), at = far.indexOf(most);
+  return most <= off ? [points[0], points.at(-1)] : [...bendsOf(points.slice(0, at + 1), off).slice(0, -1), ...bendsOf(points.slice(at), off)];
 }
 
 // Caps of dashed strokes: every piece straight, at most 3 pt, on the line of
@@ -1784,15 +1793,18 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     const label = link.block, printed = String(text.get(label) ?? "").trim();
     // Words name a point only when set level just beside its marker (chart_series 16).
     const words = !POINT_LABEL.test(printed) && !PLACE.test(printed) && !angles.has(link);
-    if (words && !(/^\p{L}{3}[\p{L}\p{N} ]*$/u.test(printed) && label.box[3] - label.box[1] <= 20 &&
-      inside([(label.box[0] + label.box[2]) / 2, (label.box[1] + label.box[3]) / 2]))) continue;
+    const wordy = words && /^\p{L}{3}[\p{L}\p{N} ]*$/u.test(printed) && label.box[3] - label.box[1] <= 20;
+    if (words && !wordy) continue;
     const [a, b, c, d] = label.box, pad = Math.max(3, (d - b) / 2);
     const near = (p) => a - pad <= p[0] && p[0] <= c + pad && b - pad <= p[1] && p[1] <= d + pad;
     const led = leaders.flatMap((ends) => [ends, [...ends].reverse()])
       .filter(([from, to]) => near(from) && !byLabel(to) && inside(to));
     let at = angles.get(link) ?? null, leader = null;
     if (at) ;
-    else if (led.length === 1 && !words) [leader, at] = [led[0], led[0][1]];
+    // Words set outside the plot name the place their one leader ends at (chart_series 45); a
+    // sketch's are placed in mcq-chart.js.
+    else if (led.length === 1 && (!words || !sketch && !inside([(a + c) / 2, (b + d) / 2]))) [leader, at] = [led[0], led[0][1]];
+    else if (words && !inside([(a + c) / 2, (b + d) / 2])) continue;
     else if (!led.length && !leaders.some((ends) => ends.some(near))) {
       // Beside a marker: the only marker within a line of the label, and no
       // other free label as near to it.

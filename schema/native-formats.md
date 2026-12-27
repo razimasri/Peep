@@ -1220,6 +1220,10 @@ points) and `layout.grid.tones` (`minor`, `major`) of a chart. A line printed in
 more than one; the series' `label` is the whole name.
 A series named by the key printed beside another option's graph (`mcq_chart` 59) has
 `label_from`, that option's letter; nothing is drawn for it, as nothing is printed there.
+An x axis counted both ways from a 0 between its ends ("80 60 … 0 … 60 80") has
+`mirrored: true` (`written_chart` 38): values left of the 0 are negative, tick labels stay as
+printed. Words outside the plot whose one leader ends in it are an annotation there
+(`chart_series` 45).
 
 *Since `field_reading` 2:* bodies painted over field lines (`cover`), lines broken by white
 strokes (`under`, `breaks`), names clear of lines (`clear`), and a name printed beside the

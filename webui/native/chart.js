@@ -670,7 +670,8 @@ export function appendAxisTitle(parent, axis, lay = {}) {
   if (symbol) parent.append(axis.quantity ? " " : "", mathElement(symbol));
   const named = axis.quantity || symbol, form = lay.title_form;
   if (named && axis.unit) parent.append(form === "bracket" ? " (" : form === "in" ? " in " : " / ");
-  if (axis.unit) parent.append(mathElement(axis.unit));
+  // A unit in words ("arbitrary units") is set as the title's own text.
+  if (axis.unit) parent.append(/^\\text\{([^{}\\$]*)\}$/.exec(axis.unit)?.[1] ?? mathElement(axis.unit));
   if (named && axis.unit && form === "bracket") parent.append(")");
 }
 

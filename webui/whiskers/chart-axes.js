@@ -786,6 +786,14 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       shift = off[Math.floor(off.length / 2)];
     if (shift < 0 && shift >= -0.3 * negative[0].label.height && off.at(-1) - off[0] <= 1) for (const c of negative) c.pos -= shift;
   }
+  // A scale counted both ways from a 0 between its ends ("80 60 … 0 … 60 80",
+  // distance either side of a place): two or more evenly spaced numbers each
+  // side, the same ones, falling to it and rising again. Those left of the 0
+  // are below it on the scale; their labels stay as printed (written_chart 38).
+  const both = [...candidates.x].sort((a, b) => a.pos - b.pos), centre = (both.length - 1) / 2, apart = both.length > 1 ? (both.at(-1).pos - both[0].pos) / (both.length - 1) : 0;
+  const mirrored = both.length >= 5 && Number.isInteger(centre) && both[centre].int === 0 && both.every((c, i) => c.places === both[0].places &&
+    c.int === Math.abs(i - centre) * both[centre + 1].int && c.int >= 0 && (i === centre || c.int > 0) && Math.abs(c.pos - both[0].pos - i * apart) <= 0.3 * c.label.height);
+  if (mirrored) for (const c of both.slice(0, centre)) c.int = -c.int;
   const axes = {};
   // Unscaled: each axis has at most one number, a zero at the origin (the
   // corner "0", or a "0" beside the origin on that axis), placed there.
@@ -1491,6 +1499,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       words = {
         key: "axis:" + name,
         orientation: name,
+        ...(name === "x" && mirrored && !axes[name].unscaled ? { mirrored: true } : {}),
         ...(caption_?.title ? { title: caption_.title } : {}),
         ...(caption_?.quantity ? { quantity: caption_.quantity } : {}),
         ...(symbol ? { symbol } : {}),
