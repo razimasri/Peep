@@ -1311,7 +1311,11 @@ export const components = Object.freeze({
   // object is at rest", "If $\Delta G^{\ominus}<0$, then $K>1$").
   // mcq_notation 54 (mcq-math.js): two symbols with only "=", "<" or ">"
   // between them are one formula ("$t=2T$").
-  mcq_notation: { version: 54, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 55 (inline-math.js plainScripts; kernel.js): a raised or
+  // lowered figure no rule set as a formula is set last, never left as a
+  // Unicode character (owner's ruling, 2026-12-28): a number to a power, a
+  // whole chemical formula, a unit with its power, a letter with its script.
+  mcq_notation: { version: 55, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1727,7 +1731,10 @@ export const components = Object.freeze({
   // symbol's superscript (owner's ruling): a little higher or further than a
   // script, over a label that comes first in the source ("E", "cell", "o"),
   // or leading its label in a table cell ("$\Delta H^{\ominus}_{\text{f}}$ / kJ mol⁻¹").
-  written_notation: { version: 85, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 86 (inline-math.js plainScripts; kernel.js): the same
+  // last rule as mcq_notation 55: "$0.5$, $0.5^{3}$ and $0.5^{5}$" is not
+  // reached (the first 0.5 has no script), "0.5³" becomes "$0.5^{3}$".
+  written_notation: { version: 86, dependencies: ["written_layout", "glyphs"] },
   // typography v2: turned writing keeps its direction (source_spans text_matrix).
   mcq_typography: { version: 2, dependencies: ["mcq_notation"] },
   written_typography: { version: 2, dependencies: ["written_notation"] },

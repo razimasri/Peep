@@ -246,6 +246,22 @@ inked separates some letters (bold a 0.58 against 0.43 regular) and not others (
 thickness from the outline, and a run over the merged-font papers first, because bold
 also guides the reading of question numbers and part labels.
 
+**Raised and lowered figures still left as Unicode characters** (owner, 28 December
+2026: these should not be; use them as test cases in the maths consolidation). The
+owner's rule is that a raised or lowered figure is never a Unicode character in text,
+always a formula. The last-resort rule (`plainScripts`, mcq_notation 55,
+written_notation 86) took 94 sample papers from 587 such figures to 152. What is left,
+by kind, with an example each:
+
+- Electron configurations: "1s²2s²2p⁶", "[Ar] 4s²", "s²p³".
+- Concentrations in brackets: "rate = k[CH₃CH₂CBr(CH₃)₂]", "k[NO₂]²", "[F₂]".
+- Scripts that broke off their base: "Br ⁻", "²⁻ (aq)", "m⁻)".
+- Table cells: "v₁", "v₂" (the rule runs on text blocks only).
+- "PDP⁻¹" (9231 s25 P24, bold matrices) and "sin³x".
+
+A fix is done when none of these kinds is left in the sample papers and footnote marks
+("beacon¹", 0475 s23 P12) still stay text.
+
 ## E6: Distributor watermarks
 
 > Read AGENTS.md and E6 in roadmap/extraction.md. Take the next unfinished

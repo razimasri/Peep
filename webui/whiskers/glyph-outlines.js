@@ -234,16 +234,16 @@ export default Object.freeze({
   "28d6b7cec96aff4e4a63ef9eeab23daaecd4e29e2472b564426d2864e13db77f": "z", // z AllAndNone "ᴢ": 9231_w25_qp_21 PDF p16; awaiting the owner's confirmation
   "ef383bc7daffe73fbea53b7aeae2af80049dbdb0026c857b6ac1bc4a352b193d": "\u00b0", // ° MathSymb "◦": 9709_s09_qp_1 PDF p3; awaiting the owner's confirmation
   "dd9cbac20dae931bb9b2aea55bbd10633ad171f49c15bae2f0aef294e4bd8d66": ".", // . AllAndNone no text: 0607_s24_qp_12 PDF p4; awaiting the owner's confirmation
-  "726ac6b02e13dad58ce5ceb14a9adc30c5e33e70016945e45ce199f62968968b": "\u221a", // √ NewMathExtn no text: 9709_s22_qp_13 PDF p7; awaiting the owner's confirmation
-  "595a681efec13e07887e5e3c2b6802194f561c243f3c53f8d203f95c902e042d": "\u221a", // √ NewMathExtn no text: 9709_w22_qp_21 PDF p6; awaiting the owner's confirmation
+  "726ac6b02e13dad58ce5ceb14a9adc30c5e33e70016945e45ce199f62968968b": "\u221a", // √ NewMathExtn no text: 9709_s22_qp_13 PDF p7; shape confirmed by the owner 2026-12-28
+  "595a681efec13e07887e5e3c2b6802194f561c243f3c53f8d203f95c902e042d": "\u221a", // √ NewMathExtn no text: 9709_w22_qp_21 PDF p6; shape confirmed by the owner 2026-12-28 (the glyph is the root's hook; the owner: "a fragment of the root, but it is a root")
   "48a9ebb4dac050106fb48af2d43e034c3035266476361010f0b1e964bf7f48c8": "\u2130", // ℰ MathematicalPi-Two no text: 0580_s24_qp_23 PDF p5; awaiting the owner's confirmation
   // MathematicalPi-Three's brackets and MathematicalPi-Four's set signs in a
   // subset with no text (Cambridge 0606 w17 Paper 23 Q2, PDF p3: "(A ∪ B) ∩ C′",
   // "(A ∩ B′) ∪ C"). Rendered and compared by Claude on 2026-12-28.
-  "3e30d40893eeb19fdff74c302392c6d55972edfa805f077110a49245bd374dc3": "\u0028", // ( MathematicalPi-Three no text: 0606_w17_qp_23 PDF p3; awaiting the owner's confirmation
-  "68ba82a3b3f84820411fdd865f03d359cb753c163f63347e55658ca0ce6d84e8": "\u0029", // ) MathematicalPi-Three no text: 0606_w17_qp_23 PDF p3; awaiting the owner's confirmation
-  "01bfd2975543d36e7f702aff7ed7d805dd1cd645758a84e328fd3e56c8e01840": "\u222a", // ∪ MathematicalPi-Four no text: 0606_w17_qp_23 PDF p3; awaiting the owner's confirmation
-  "36c257338360b4ff4039213a87467996cbe00f37cc6196d713f7fde6457c27be": "\u2229", // ∩ MathematicalPi-Four no text: 0606_w17_qp_23 PDF p3; awaiting the owner's confirmation
+  "3e30d40893eeb19fdff74c302392c6d55972edfa805f077110a49245bd374dc3": "\u0028", // ( MathematicalPi-Three no text: 0606_w17_qp_23 PDF p3; shape confirmed by the owner 2026-12-28
+  "68ba82a3b3f84820411fdd865f03d359cb753c163f63347e55658ca0ce6d84e8": "\u0029", // ) MathematicalPi-Three no text: 0606_w17_qp_23 PDF p3; shape confirmed by the owner 2026-12-28
+  "01bfd2975543d36e7f702aff7ed7d805dd1cd645758a84e328fd3e56c8e01840": "\u222a", // ∪ MathematicalPi-Four no text: 0606_w17_qp_23 PDF p3; shape confirmed by the owner 2026-12-28
+  "36c257338360b4ff4039213a87467996cbe00f37cc6196d713f7fde6457c27be": "\u2229", // ∩ MathematicalPi-Four no text: 0606_w17_qp_23 PDF p3; shape confirmed by the owner 2026-12-28
   "9a324f275ea9e3a50f89f2189504ce77f8a7548df672056a9c448b87d72bd70c": "\u0394", // Δ MathematicalPi-One no text: 9702_w11_qp_21 PDF p3; awaiting the owner's confirmation
   "e87b46b901d8ef284c1836ad241be1c3cd246039acd1963f4cb8dc86320dc26c": "\u2a7d", // ⩽ MathematicalPi-One "Ğ": 0580_w13_qp_41 PDF p10; awaiting the owner's confirmation
   "a6392a43a3b9ef9efae157d07c1eeeb19a3c5b5d4d19d7889494ee2a9fd7345c": "(", // ( MMVariableA "a" (AllAndNone: 9709_w24_qp_21 PDF p4): 9231_w20_qp_23 PDF p15; awaiting the owner's confirmation
@@ -658,7 +658,7 @@ export const drawnShapes = Object.freeze([
   { text: "b", key: "path:a4949d0e44f47a2e5fba658d7379c7946093202e68f54ef2546fe4f7323ad1d5", // b: 9701_w23_qp_11 PDF p6
     outline: [["M",11,50],["L",11,28],["C",12,32,16,34,21,34],["C",28,34,34,27,34,18],["C",34,7,26,0,17,0],["C",11,0,5,2,5,5],["L",5,42],["C",5,45,4,46,1,46],["C",1,46,0,46,0,46],["L",0,47],["L",2,47],["C",6,48,7,49,10,50],["Z"],["M",11,24],["L",11,6],["C",11,4,14,2,18,2],["C",21,2,23,3,25,5],["C",26,8,27,11,27,15],["C",27,19,26,23,24,26],["C",23,28,21,29,18,29],["C",14,29,11,27,11,24]] },
   // (The ring of a ⦵ drawn from its outer edge first: "ΔG⦵ = −36.2 kJ mol⁻¹", "ΔH⦵f", "S⦵". Compared by Claude on 2026-12-28; awaiting the owner's confirmation.)
-  { text: "o", key: "path:ac7b63170352c0bb3f33fc158b682356699fff80409e68707e0dc2577c6345fa", // o: 9701_s25_qp_42 PDF p7
+  { text: "o", key: "path:ac7b63170352c0bb3f33fc158b682356699fff80409e68707e0dc2577c6345fa", // o: 9701_s25_qp_42 PDF p7; shape confirmed by the owner 2026-12-28
     outline: [["M",6,44],["C",10,48,16,50,22,50],["C",27,50,30,49,34,47],["C",38,45,40,42,42,39],["C",44,35,45,30,45,24],["C",45,17,43,11,39,6],["C",34,2,29,0,22,0],["C",17,0,12,2,7,5],["C",2,10,0,16,0,25],["C",0,33,2,39,6,44],["Z"],["M",12,11],["C",15,8,18,7,22,7],["C",26,7,30,8,32,11],["C",35,14,36,19,36,25],["C",36,31,35,36,32,39],["C",30,42,26,43,22,43],["C",18,43,15,42,12,39],["C",10,36,8,31,8,25],["C",8,19,10,14,12,11],["Z"]] },
   { text: "o", key: "path:c3e179a7d665106d309ff979bc14db7bc56819675a7cd2b6dc3f401c8ebb1726", // o: 9701_w23_qp_11 PDF p6
     outline: [["M",47,26],["C",47,11,37,0,23,0],["C",10,0,0,11,0,25],["C",0,40,10,50,24,50],["C",37,50,47,40,47,26],["Z"],["M",37,23],["C",37,30,35,37,32,42],["C",29,45,26,47,22,47],["C",15,47,10,41,10,30],["C",10,22,11,14,15,8],["C",18,5,21,3,25,3],["C",33,3,37,10,37,23]] },

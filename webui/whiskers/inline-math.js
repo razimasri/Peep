@@ -4,7 +4,7 @@
 import { union, within } from "./geometry.js";
 import { nuclides, nuclearEquation } from "./nuclides.js";
 import { superscripts, subscripts, scriptText, scriptClusters, standardState, mathFunctions, functionLatex, rootOpening, largest } from "./scripts.js";
-import { chemicalSpans, isElement, mhchem } from "./chemistry.js";
+import { chemicalSpans, chemicalFormula, indexedElement, isElement, mhchem } from "./chemistry.js";
 import { textRuns, isItalic, isBold } from "./text-styles.js";
 import { quantitySpans, unitOnly, variablesBeforeUnits } from "./quantities.js";
 import { matchingBlocks } from "./sequence-matcher.js";
@@ -1972,4 +1972,78 @@ export function tableScripts(cellLines, lines, raw) {
     // Cells given lines are those the caller found in more than one size.
     unsure: read.map((row, i) => row.map((cell, j) => Boolean(cellLines[i][j]?.length && !cell?.sure))),
   };
+}
+
+// A raised or lowered figure is never left in text as a Unicode character
+// (owner's ruling, 2026-12-28: "always use real maths expressions"): what no
+// earlier rule set as a formula is set here, last, where it is one of
+//  - a number to a power, with the number it multiplies: 0.5³, 4.0 × 10⁻³;
+//  - a whole chemical formula, ion, electron or nuclide: CH₃, Mg²⁺, 2e⁻, ¹H;
+//  - a unit with its power: m⁻¹;
+//  - one to three letters with one script, upright or italic as printed:
+//    x², mv², sp², S₁, β⁻.
+// A pair of brackets round it and a stop after it stay text. Anything else
+// (a script with nothing before it, a broken piece) is left as it is.
+const RAISED = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ", LOWERED = "₀₁₂₃₄₅₆₇₈₉₊₋", LEVEL = "0123456789+-n";
+const levelled = (run, set) => Array.from(run, (c) => LEVEL[set.indexOf(c)]).join("");
+export function plainScripts(value, glyphs, spans, box, notes = new Set()) {
+  const chars = Array.from(value), found = [], taken = (a, b) => spans.some((span) => span.start < b && a < span.end);
+  if (!chars.some((c) => RAISED.includes(c) || LOWERED.includes(c))) return found;
+  const placed = alignGlyphs(value, glyphs, spans), chemistry = spans.some((span) => /\\ce\{/.test(span.latex));
+  for (let a = 0; a < chars.length; a++) {
+    if (!chars[a].trim()) continue;
+    let b = a;
+    while (b < chars.length && chars[b].trim()) b++;
+    let from = a, to = b;
+    a = b;
+    while (to > from && /[.,;:?]/.test(chars[to - 1])) to--;
+    while (to > from && /[→⟶⇌+=]/u.test(chars[from])) from++;
+    while (to - from > 2 && ((chars[from] === "(" && chars[to - 1] === ")") || (chars[from] === "[" && chars[to - 1] === "]")) &&
+        !/[()[\]]/.test(chars.slice(from + 1, to - 1).join(""))) { from++; to--; }
+    const token = chars.slice(from, to).join("");
+    if (!Array.from(token).some((c) => RAISED.includes(c) || LOWERED.includes(c)) || taken(from, to)) continue;
+    const own = (placed ?? []).slice(from, to).flatMap(({ glyph }) => glyph ?? []);
+    // A footnote's mark is not a power: a raised figure that opens a note on
+    // the page (notes), one after a year, and one after an upright word of
+    // two or three letters ("war²"), which only a unit or an orbital ("sp²")
+    // carries as a power.
+    const mark = /[¹²³⁴-⁹]+$/u.exec(token)?.[0];
+    if (mark && (notes.has(mark) || /^(?:1[0-9]|20)\d\d[¹²³⁴-⁹]$/u.test(token))) continue;
+    let latex = null;
+    const power = /^([-−]?\d[\d.]*)([⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]+)$/u.exec(token), scripted = /^(\p{L}{1,3})([⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ]+)$|^(\p{L}{1,4})([₀₁₂₃₄₅₆₇₈₉₊₋]+)$/u.exec(token)?.filter((part) => part !== undefined);
+    if (power) {
+      latex = power[1].replace("−", "-") + "^{" + levelled(power[2], RAISED) + "}";
+      const lead = /(?<![\p{L}\p{N}.,])([-−]?\d[\d.]*) × $/u.exec(chars.slice(0, from).join(""));
+      if (lead && !taken(from - Array.from(lead[0]).length, from)) {
+        latex = lead[1].replace("−", "-") + " \\times " + latex;
+        from -= Array.from(lead[0]).length;
+      }
+    } else if (chemicalFormula(token) && (!indexedElement(token) || chemistry)) latex = chemicalFormula(token);
+    else if (unitOnly(token) && !own.some(isItalic)) latex = unitOnly(token);
+    else if (scripted) {
+      const base = (placed ?? []).slice(from, from + Array.from(scripted[1]).length).map(({ glyph }) => glyph), raised = RAISED.includes(Array.from(scripted[2])[0]),
+        script = (raised ? "^{" : "_{") + levelled(scripted[2], raised ? RAISED : LOWERED) + "}";
+      if (base.length && base.every(Boolean) ? base.every(isItalic) : scripted[1].length === 1) latex = scripted[1] + script;
+      // (A Greek letter is set as it is; a bare sign after a small upright
+      // letter is a piece of a script that broke off, left as text: "m⁻".)
+      else if (/^[\u03b1-\u03c9]$/u.test(scripted[1])) latex = scripted[1] + script;
+      else if (/^[⁺⁻]$/u.test(scripted[2]) && /^\p{Ll}+$/u.test(scripted[1])) latex = null;
+      else if (base.length && base.every(Boolean) && (!raised || scripted[1].length === 1 || /^d?sp$/.test(scripted[1]))) latex = (base.every(isBold) ? "\\mathbf{" : "\\mathrm{") + scripted[1] + "}" + script;
+    }
+    if (!latex) continue;
+    const seen = (placed ?? []).slice(from, to).flatMap(({ glyph }) => glyph ?? []);
+    if (!seen.length && !box) continue;
+    found.push(seen.length ? formulaSpan(from, to, latex, seen) : { start: from, end: to, latex, box, bounds_evidence: "glyph_boxes" });
+    // A plain number listed before a power is one of the same list (owner's
+    // ruling, 2026-12-28): "$0.5$, $0.5^{3}$ and $0.5^{5}$".
+    for (let at = from; power;) {
+      const listed = /(?<![\p{L}\p{N}.,])(\d[\d.]*)(?:, | and )$/u.exec(chars.slice(0, at).join(""));
+      if (!listed) break;
+      const start = at - Array.from(listed[0]).length, end = start + listed[1].length, glyphs = (placed ?? []).slice(start, end).flatMap(({ glyph }) => glyph ?? []);
+      if (taken(start, end) || found.some((span) => span.start < end && start < span.end) || (!glyphs.length && !box)) break;
+      found.push(glyphs.length ? formulaSpan(start, end, listed[1], glyphs) : { start, end, latex: listed[1], box, bounds_evidence: "glyph_boxes" });
+      at = start;
+    }
+  }
+  return found;
 }

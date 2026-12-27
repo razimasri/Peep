@@ -79,7 +79,7 @@ import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts, writtenScriptRuns } from "./scripts.js";
-import { inlineExpressions, uprightFunctionNames, tightStops, inlineNotation, inlineVariables, joinNuclides, joinNuclideEquations } from "./inline-math.js";
+import { plainScripts, inlineExpressions, uprightFunctionNames, tightStops, inlineNotation, inlineVariables, joinNuclides, joinNuclideEquations } from "./inline-math.js";
 import { joinParagraphs } from "./paragraphs.js";
 import { settleSymbols } from "./unread-symbols.js";
 import { captureTypography, textRuns } from "./text-styles.js";
@@ -884,8 +884,12 @@ async function reconstruct(
           }
           if (!["text", "equation"].includes(block.kind)) continue;
           // Greek letters in notation are LaTeX commands (prose keeps them).
-          const formulas = (layout.formulas.get(block) ?? []).map((formula) =>
-            ({ ...formula, latex: greekLatex(formula.latex) }));
+          // (With the raised and lowered figures no rule set: never left as Unicode.)
+          const set = layout.formulas.get(block) ?? [],
+            formulas = [...set, ...(block.kind === "text" ? plainScripts(block.text, block.lines.flatMap((id) => data.raw?.[id] ?? []), set, block.box,
+              // (A raised figure that also opens a block on the page is a footnote's mark.)
+              new Set(layouts.flatMap((other) => other.blocks).flatMap((other) => /^([¹²³⁴-⁹]+)\s*\S/u.exec(other.text ?? "")?.[1] ?? []))) : [])]
+              .sort((a, b) => a.start - b.start).map((formula) => ({ ...formula, latex: greekLatex(formula.latex) }));
           if (
             formulas.some(
               (formula) => formula.bounds_evidence === "glyph_boxes",
@@ -903,7 +907,7 @@ async function reconstruct(
           });
           block.formulas = formulas;
           // The written snapshot reads its part's formulas: keep them the same.
-          if (layout.formulas.has(block)) layout.formulas.set(block, formulas);
+          if (layout.formulas.has(block) || formulas.length) layout.formulas.set(block, formulas);
           block.source_style_evidence = captured.evidence;
           block.typography = captured.mappings;
           block.runs = textRuns(block.text, formulas, block.kind === "text");
