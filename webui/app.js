@@ -1,4 +1,5 @@
 ﻿import { createCatalogue, documentStates } from "./catalogue.js";
+import { setPaperNames } from "./question-hierarchy.js";
 import { createExamMaker } from "./exam-maker.js";
 import { createSourceDiscovery } from "./source-discovery.js";
 import { figureNumbers, renumberFigures } from "./exam-figures.js";
@@ -27,11 +28,20 @@ import { vennObject, vennPicture } from "./native/venn.js";
 import { enlivenVenn, liveVennObject } from "./native/live-venn.js";
 import { treeObject, treePicture } from "./native/tree.js";
 import { enlivenTree, liveTreeObject } from "./native/live-tree.js";
-import { moleculeObject, moleculePicture } from "./native/molecule.js";
+import { moleculeObject, moleculePicture, withDrawnBonds } from "./native/molecule.js";
 import { enlivenMolecule, liveMoleculeObject } from "./native/live-molecule.js";
 import { electronObject, electronPicture } from "./native/electrons.js";
 import { enlivenElectrons, liveElectronObject } from "./native/live-electrons.js";
 import { opticsObject, opticsPicture } from "./native/optics.js";
+import { fieldObject, fieldPicture } from "./native/fields.js";
+import { waveObject, wavePicture } from "./native/waves.js";
+import { pieObject, piePicture } from "./native/pie.js";
+import { panelsObject, panelsPicture } from "./native/panels.js";
+import { chromatogramObject, chromatogramPicture } from "./native/chromatogram.js";
+import { particlesObject, particlesPicture } from "./native/particles.js";
+import { stemLeafObject, stemLeafPicture } from "./native/stem-leaf.js";
+import { forcesObject, forcesPicture } from "./native/forces.js";
+import { geometryObject, geometryPicture } from "./native/geometry.js";
 import { pedigreeObject, pedigreePicture } from "./native/pedigree.js";
 import { enlivenPedigree, livePedigreeObject } from "./native/live-pedigree.js";
 import { enlivenFlowGraph, liveFlowGraphObject } from "./native/live-flow-graph.js";
@@ -49,6 +59,7 @@ import { currentRun, installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
 import { installSyllabusDialog } from "./syllabus-dialog.js";
 import { createSyllabusView } from "./syllabus-view.js";
+import { createPlanView } from "./plan-view.js";
 import { installExportDialog } from "./export-dialog.js";
 import { installMergeDialog } from "./merge-dialog.js";
 import { installBackupDialog } from "./backup-dialog.js";
@@ -128,12 +139,12 @@ async function renderReview() {
     box.append(list);
     return box;
   };
-  const circuits = queue.charts.filter(entry => /\b(?:circuit|logic|venn|tree|molecule|electrons|pedigree|optics)\b/.test(entry.kind));
-  const charts = queue.charts.filter(entry => entry.kind.split(",").some(kind => !["circuit", "logic", "venn", "tree", "molecule", "electrons", "pedigree", "optics"].includes(kind)));
+  const circuits = queue.charts.filter(entry => /\b(?:circuit|logic|venn|tree|molecule|electrons|pedigree|optics|geometry|forces|field|wave|pie|panel|chromatogram|particles|stem_leaf)\b/.test(entry.kind));
+  const charts = queue.charts.filter(entry => entry.kind.split(",").some(kind => !["circuit", "logic", "venn", "tree", "molecule", "electrons", "pedigree", "optics", "geometry", "forces", "field", "wave", "pie", "panel", "chromatogram", "particles", "stem_leaf"].includes(kind)));
   count.textContent = `${queue.charts.length} to judge`;
   lists.replaceChildren(
     section("Charts to judge", "Complete chart readings on the revision each question shows, not yet checked or flagged. Cambridge IGCSE and IB DP first, newest first.", charts, e => e.kind),
-    section("Diagrams to judge", "Complete circuit, logic gate, Venn diagram, probability tree, displayed formula, electron diagram, pedigree and ray diagram readings, in the same order. Compare the symbols, lines, names and values with Paper.", circuits, e => /\boptics\b/.test(e.kind) ? "ray diagram" : /\bpedigree\b/.test(e.kind) ? "pedigree" : /\belectrons\b/.test(e.kind) ? "electron diagram" : /\bmolecule\b/.test(e.kind) ? "displayed formula" : /\btree\b/.test(e.kind) ? "probability tree" : /\bvenn\b/.test(e.kind) ? "Venn diagram" : /\blogic\b/.test(e.kind) ? "logic gates" : "circuit"),
+    section("Diagrams to judge", "Complete circuit, logic gate, Venn diagram, probability tree, displayed formula, electron diagram, pedigree, ray diagram, field diagram, wave diagram, pie chart, stem-and-leaf diagram, particle diagram, text box, chromatogram, force diagram and geometry figure readings, in the same order. Compare the symbols, lines, names and values with Paper.", circuits, e => /\boptics\b/.test(e.kind) ? "ray diagram" : /\bfield\b/.test(e.kind) ? "field diagram" : /\bwave\b/.test(e.kind) ? "wave diagram" : /\bpie\b/.test(e.kind) ? "pie chart" : /\bpanel\b/.test(e.kind) ? "text box" : /\bchromatogram\b/.test(e.kind) ? "chromatogram" : /\bparticles\b/.test(e.kind) ? "particle diagram" : /\bstem_leaf\b/.test(e.kind) ? "stem-and-leaf diagram" : /\bforces\b/.test(e.kind) ? "force diagram" : /\bgeometry\b/.test(e.kind) ? "geometry figure" : /\bpedigree\b/.test(e.kind) ? "pedigree" : /\belectrons\b/.test(e.kind) ? "electron diagram" : /\bmolecule\b/.test(e.kind) ? "displayed formula" : /\btree\b/.test(e.kind) ? "probability tree" : /\bvenn\b/.test(e.kind) ? "Venn diagram" : /\blogic\b/.test(e.kind) ? "logic gates" : "circuit"),
     section("Flagged", "Open problem reports, newest first.", queue.flagged, e => e.note),
     section("Checked", "Standing checks: Native matched Paper on the checked revision.", queue.checked, e => e.created));
 }
@@ -159,7 +170,7 @@ let shownRoute;
 function showView(route, focus = false) {
   const [view] = route.split("/");
   shownRoute = route;
-  if (saved?.window && ["assessments", "sources", "syllabus"].includes(view)) {
+  if (saved?.window && ["assessments", "sources", "syllabus", "plan"].includes(view)) {
     void fullIndex().then(ready => {
       if (location.hash === "#" + route) {
         if (ready) showView(route, focus);
@@ -177,7 +188,7 @@ function showView(route, focus = false) {
     $("exam-planner").hidden = !planning;
     dock.useLayout(planning ? "peep:exam-layout" : "peep:layout", planning ? examLayout : layoutPresets[0].layout);
     explorer.setPlanning(planning);
-    if (planning) exam.render();
+    if (planning) { planView.enter(); exam.render(); }
     else exam.close();
   }
   shownWorkspace = name;
@@ -187,6 +198,7 @@ function showView(route, focus = false) {
     else link.removeAttribute("aria-current");
   }
   if (name === "syllabus") syllabusView.open(route);
+  if (name === "plan") planView.open();
   const heading = active.querySelector("h1");
   document.title = `${hosted ? "Peep Hosted" : "Peep"} · ${heading.textContent}`;
   if (name === "sources") renderSources();
@@ -218,24 +230,53 @@ function notify(message) {
   $("bank-status").hidden = !message;
 }
 
-function rebuildBank() {
+// The words of the syllabus points each question is tagged with (syllabus-tags.js
+// tagWords), by question: search finds a question by them too. Read after each
+// load of the list, which is rebuilt only when they have changed.
+let tagWords = new Map(), tagWordsOf = null, tagWordsSize = -1;
+async function readTagWords() {
+  const bank = saved;
+  if (!bank?.syllabusTagWords || bank.window || globalThis.PEEP_WORKER) return;
+  let found, names, tree;
+  try { [found, names, tree] = [await bank.syllabusTagWords(), await bank.paperNames?.() ?? [], await bank.syllabusTagTree?.() ?? null]; } catch { return; }
+  if (bank !== saved) return;
+  // The names saved syllabuses give their papers, for the Explorer's branches.
+  const renamed = setPaperNames(names);
+  const size = found.reduce((sum, [, words]) => sum + words.length, found.length);
+  const same = tagWordsOf === bank && (size === tagWordsSize || (!found.length && !tagWords.size));
+  if (!same) [tagWords, tagWordsOf, tagWordsSize] = [new Map(found.map(([id, words]) => [`saved:${id}`, words])), bank, size];
+  if (renamed || !same) rebuildBank(true);
+  // The Explorer's By syllabus tree.
+  explorer.setTags(tree);
+}
+
+function rebuildBank(tagged = false) {
+  if (tagWordsOf !== saved) [tagWords, tagWordsOf, tagWordsSize] = [new Map(), saved, -1];
   const savedSources = new Map(saved.documents?.map(source => [source.sha256, source]));
   if (!saved.window) documents = [...savedSources.values()].sort((a, b) => a.name.localeCompare(b.name));
   $("source-tools").hidden = !savedSources.size;
   questions = saved.questions ?? [];
   const total = saved.window?.total ?? questions.length;
   for (const question of questions) {
-    const source = savedSources.get(question.original);
-    question.name = source?.name ?? "";
-    const text = question.text.replace(/\s+/g, " ").trim();
-    question.snippet = text.length > 165 ? text.slice(0, 165).trimEnd() + "…" : text;
-    question.search = [question.name, `Question ${question.label}`, question.section?.title ?? "", text,
-      ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper, entry.title)].filter(Boolean).join(" "))]
-      .join(" ").toLocaleLowerCase();
+    // A question kept through a reload of other papers has these already: the
+    // library gives a new record for every question of a paper that changed.
+    // listVersions adds its translations' text to search, so that starts from
+    // the question's own each time.
+    if (question.ownSearch === undefined) {
+      const source = savedSources.get(question.original);
+      question.name = source?.name ?? "";
+      const text = question.text.replace(/\s+/g, " ").trim();
+      question.snippet = text.length > 165 ? text.slice(0, 165).trimEnd() + "…" : text;
+      question.ownSearch = [question.name, `Question ${question.label}`, question.section?.title ?? "", text,
+        ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper, entry.title)].filter(Boolean).join(" "))]
+        .join(" ").toLocaleLowerCase();
+    }
+    question.search = question.ownSearch + (tagWords.get(question.key) ?? "");
   }
   listed = saved.window ? questions : listVersions(questions);
   if (!saved.window) {
     linkStudyAids(questions, documents);
+    planView.load(questions);
     exam.load(questions);
   }
   $("bank-name").textContent = saved?.name ?? "";
@@ -252,6 +293,7 @@ function rebuildBank() {
   if (!saved.window && !$("sources").hidden) renderSources();
   if (!saved.window && !$("syllabus-view").hidden) syllabusView.questionsChanged();
   if (shownWorkspace === "reports" || shownWorkspace === "thresholds") renderSeriesView(shownWorkspace);
+  if (!tagged) void readTagWords();
 }
 
 async function refreshLibrary(full = false) {
@@ -268,9 +310,11 @@ async function refreshLibrary(full = false) {
 async function reloadLibrary(progress, full) {
   const sequence = ++refreshSequence;
   const bank = saved;
+  let times;
   try {
     await bank.reload(undefined, undefined, undefined, progress, full);
     if (sequence !== refreshSequence || bank !== saved) return;
+    times = bank.reloadTimes;
     storageError = bank.storageIssue ?? "";
   } catch (error) {
     if (sequence !== refreshSequence || bank !== saved) return;
@@ -278,7 +322,12 @@ async function reloadLibrary(progress, full) {
   }
   if (storageError) notify(storageError);
   loaded = true;
+  const rebuilding = performance.now();
   rebuildBank();
+  // A slow reload says where its time went.
+  const rebuild = Math.round(performance.now() - rebuilding);
+  if (times && times.read + rebuild > 1000)
+    console.info(`[Peep timing] library reload | ms: read=${times.read} accept=${times.accept} attach=${times.attach} merge=${times.merge} rebuild=${rebuild} | detail: attempts=${times.attempts} documents=${times.changed}`);
   return !storageError;
 }
 
@@ -1066,12 +1115,21 @@ const DRAWINGS = [
   [electronObject, electronPicture, liveElectronObject, enlivenElectrons],
   [pedigreeObject, pedigreePicture, livePedigreeObject, enlivenPedigree],
   [opticsObject, opticsPicture, () => null], // Native only: Live shows this drawing
+  [fieldObject, fieldPicture, () => null], // no Live view yet
+  [waveObject, wavePicture, () => null], // no Live view yet
+  [pieObject, piePicture, () => null], // no Live view yet
+  [panelsObject, panelsPicture, () => null], // no Live view yet
+  [chromatogramObject, chromatogramPicture, () => null], // no Live view yet
+  [particlesObject, particlesPicture, () => null], // no Live view yet
+  [stemLeafObject, stemLeafPicture, () => null], // no Live view yet
+  [forcesObject, forcesPicture, () => null], // no Live view yet
+  [geometryObject, geometryPicture, () => null], // no Live view yet
   [moleculeObject, moleculePicture, liveMoleculeObject, enlivenMolecule],
   [logicObject, logicPicture, liveLogicObject, enlivenLogic],
   [circuitObject, circuitPicture, liveCircuitObject, enlivenCircuit],
 ];
 // The drawing of a complete flow graph, circuit, Venn diagram, tree, displayed formula,
-// electron diagram, pedigree or ray diagram: its object,
+// electron diagram, pedigree, ray diagram, field diagram, wave diagram, pie chart, stem-and-leaf diagram, particle diagram, text box, chromatogram, force diagram or geometry figure: its object,
 // and its picture for the current sheet; or null.
 function nativeDrawing(block) {
   for (const [find, picture, live, enliven] of DRAWINGS) {
@@ -1096,7 +1154,9 @@ function appendNativeDrawing(block, parent, context, sequence) {
   const { object } = drawn, url = drawn.picture();
   const boxed = boxText(block, context.blocks).map(id => ({ kind: "label", block_id: id, region: context.blocks.get(id).regions[0] }));
   const composed = boxed.length ? { ...block, components: [...(block.components ?? []), ...boxed] } : block;
-  if (!compositeFigure(composed, parent, context.blocks, () => Promise.resolve(url), () => !stale(sequence), true)) return false;
+  const compose = (figure, blocks) => compositeFigure(figure, parent, blocks, () => Promise.resolve(url), () => !stale(sequence), true) &&
+    parent.lastElementChild?.querySelector("svg");
+  if (!(["molecule", "reaction"].includes(object.format) ? withDrawnBonds(composed, context.blocks, compose) : compose(composed, context.blocks))) return false;
   // The compositor's figure is the last appended; its artwork is the picture.
   // As for charts, the sheet sizes the whole drawing, labels included
   // (--paper-px-per-pt, page points wide), and inks its labels.
@@ -1782,10 +1842,55 @@ function showChecks(checks, revision) {
   mark.title = `Looks right in Native: checked ${current.created}`;
   meta.append(mark);
 }
+// The question's syllabus tags under it, with a person's Accept and Reject
+// (question-tag-review.js). A verdict changes search and the By syllabus tree.
+async function refreshTags(bank, question, sequence = renderSequence) {
+  const id = savedQuestionId(question), [board, code] = question.entries[0]?.paper ?? [];
+  const { tags, outside, taggable } = await bank.questionTags(id, board, code).catch(() => ({ tags: [], outside: [], taggable: false }));
+  if (sequence !== renderSequence || bank !== saved || selected !== question.key) return;
+  const { showQuestionTags, openTagPicker } = await import("./question-tag-review.js");
+  const save = async (review) => {
+    const { publishTagReview } = await import("./library-storage.js");
+    await publishTagReview(bank, { question: id, ...review });
+    await refreshTags(bank, question);
+    void readTagWords();
+  };
+  showQuestionTags($("question-tags"), tags, { outside, partName: partPathName, review: !bank.dbHandle ? null : (verdicts) => save({ verdicts }),
+    add: !taggable ? null : async () => {
+      // The parts as read now, and any a tag already names.
+      const paths = new Set([""]);
+      (function walk(list) { for (const part of list ?? []) { if (part.path) paths.add(part.path); walk(part.parts); } })(questionDetail?.detail?.parts);
+      for (const tag of tags) paths.add(tag.part);
+      openTagPicker({ parts: [...paths], choices: await bank.pointChoices(board, code), partName: partPathName, save: (tag) => save({ add: [tag] }) });
+    } });
+}
 async function refreshChecks(bank, question, revision, sequence = renderSequence) {
   const checks = await bank.questionChecks(savedQuestionId(question)).catch(() => []);
   if (sequence === renderSequence && bank === saved && selected === question.key) showChecks(checks, revision);
 }
+// By syllabus: accept together every confident proposal on the ticked points
+// and below them. Proposals under 0.6 stay for a person to read one by one.
+$("accept-ticked").addEventListener("click", async () => {
+  const control = $("accept-ticked"), bank = saved, points = explorer.ticks(), label = control.textContent;
+  if (!points.length || control.disabled) return;
+  const say = (text) => { control.textContent = text; setTimeout(() => { control.textContent = label; control.disabled = false; }, 4000); };
+  control.disabled = true;
+  if (!bank?.dbHandle) return say("This library is read only.");
+  try {
+    const { tags, questions } = await bank.proposedBelow(points, 0.6);
+    const total = tags.reduce((sum, [, count]) => sum + count, 0), names = { ai: "by AI", rule: "by rule", import: "imported", crosswalk: "from a linked syllabus", manual: "by a person" };
+    if (!total) return say("Nothing to accept here.");
+    if (!window.confirm(`Accept ${total.toLocaleString()} proposed tag${total === 1 ? "" : "s"} on ${questions.toLocaleString()} question${questions === 1 ? "" : "s"}?\n\n`
+      + `${tags.map(([origin, count]) => `${count.toLocaleString()} ${names[origin] ?? origin}`).join(", ")}, on the ticked points and the points below them. `
+      + "Proposals below 60% stay to review. Each can still be rejected under its question.")) { control.disabled = false; return; }
+    control.textContent = "Saving…";
+    const { publishTagReview } = await import("./library-storage.js");
+    await publishTagReview(bank, { accept: { points, least: 0.6 } });
+    void readTagWords();
+    if (questionDetail?.question?.key === selected && bank === saved) void refreshTags(bank, questionDetail.question);
+    say(`Accepted ${total.toLocaleString()}.`);
+  } catch (error) { say("Could not save. " + error.message); }
+});
 $("question-check").addEventListener("click", async () => {
   const control = $("question-check"), bank = saved, question = questionDetail?.question;
   const revision = questionDetail?.chosen?.revision ?? question?.revision;
@@ -2090,6 +2195,8 @@ async function renderPreview(question) {
   if (flaggable) void refreshFlags(saved, question, sequence);
   $("question-check").hidden = true;
   showChecks([], null);
+  $("question-tags").hidden = true;
+  if (saved?.questionTags && Number.isInteger(savedQuestionId(question))) void refreshTags(saved, question, sequence);
   try {
     const bank = saved;
     if (bank.window) {
@@ -2411,7 +2518,7 @@ const intake = installImport({ existing, openActivity: setActivity, showPaper, s
     if (refreshed && !$("sources").hidden) renderSources(true);
     return refreshed;
   },
-  maintenanceActive: () => whiskers.isBusy() });
+  maintenanceActive: () => whiskers.isBusy(), readingSaved: () => syllabusView.reload() });
 const sourceDiscovery = createSourceDiscovery({ getBank: () => saved, staged: () => intake.watch() });
 $("developer-mode").checked = developerMode;
 $("developer-routing").hidden = !developerMode;
@@ -2574,6 +2681,7 @@ const explorer = createQuestionExplorer({ preview, previewScope, clearPreview, f
 const exam = createExamMaker({
   fullIndex,
   bank: () => saved,
+  changed: items => planView.paperChanged(items),
   renderItem: renderExamItem,
   reading: id => shownVersion.get(id),
   inspect(item) {
@@ -2593,6 +2701,7 @@ const exam = createExamMaker({
   },
 });
 const syllabusView = createSyllabusView({ getBank: () => saved, explorer, openQuestions: () => navigate("questions") });
+const planView = createPlanView({ getBank: () => saved, exam, explorer, openAssessments: () => navigate("assessments") });
 window.addEventListener("hashchange", currentRoute);
 currentRoute();
 installLlmSettings();
@@ -2636,6 +2745,7 @@ manageSavedBank({
       $("source-search").value = "";
       catalogue?.clearFilters("type");
       exam.openBank(bank.id);
+      planView.openBank(bank.id);
       explorer.openBank(bank.id);
       notify("");
       loaded = true;

@@ -1,0 +1,58 @@
+#plan-body { max-width: 72rem; }
+#plan-body h2 { margin: 1.1rem 0 .3rem; font-size: 1rem; }
+.plan-title { width: min(100%, 34rem); font-size: 1.15rem; font-weight: 700; }
+.plan-steps { display: grid; gap: .8rem; margin: .8rem 0; padding: 0; list-style: none; }
+.plan-step { display: grid; gap: .55rem; padding: .7rem .85rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
+.plan-step-head, .plan-set-head, .plan-topics, .plan-add, .plan-units, #exam-plan { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+.plan-number { min-width: 1.5rem; color: var(--muted); font-weight: 700; text-align: center; }
+.plan-step-title { flex: 1 1 14rem; font-weight: 700; }
+.plan-test { border-left: 3px solid var(--accent, var(--orange)); }
+.plan-test > details > summary { cursor: pointer; }
+.plan-test > details > .plan-topics { margin-top: .4rem; }
+.plan-units .check { display: inline-flex; align-items: center; gap: .35rem; }
+.plan-units small { color: var(--orange-dark); }
+.plan-without { background: none; color: var(--muted); }
+.plan-paper, .plan-takes, .plan-take { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
+.plan-take { padding: .15rem .3rem .15rem .15rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.plan-take select { max-width: 19rem; border-color: transparent; }
+.plan-takes > label { display: inline-flex; align-items: center; gap: .4rem; }
+.plan-amount { width: 4.2rem; }
+.plan-topic.plan-point { padding-right: .55rem; }
+.plan-when { flex: 1 1 14rem; }
+.plan-small { min-height: 1.6rem; padding: 0 .4rem; }
+.plan-topics, .plan-add, .plan-units, .plan-test > details, .plan-set { font-size: .88rem; }
+.plan-topic { display: inline-flex; align-items: center; gap: .35rem; padding: .05rem .15rem .05rem .55rem; background: var(--warm); border: 1px solid var(--line); border-radius: 999px; }
+.plan-topic small, .plan-picker small { color: var(--orange-dark); }
+.plan-topic .plan-small { min-height: 1.3rem; border-color: transparent; background: none; }
+.plan-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; padding: .6rem .7rem; background: var(--warm); border: 1px solid var(--line); border-radius: var(--radius); font-size: .88rem; }
+.plan-picker-tree { flex: 1 1 100%; max-height: 24rem; overflow: auto; }
+.plan-picker-tree ul { margin: 0; padding: 0; list-style: none; }
+.plan-picker-tree ul ul { padding-left: 1.4rem; }
+.plan-picker-tree .check { display: inline-flex; align-items: center; gap: .4rem; padding-block: .1rem; }
+.plan-picker-tree summary { cursor: pointer; }
+.plan-set { display: grid; gap: .5rem; justify-items: start; padding: .55rem .65rem; border-left: 3px solid var(--orange); background: var(--warm); }
+.plan-set-head input { flex: 1 1 11rem; }
+.plan-set > :not(button) { width: 100%; }
+.plan-papers { display: grid; gap: .6rem; margin: 0; padding: 0; list-style: none; }
+.plan-papers > li { display: grid; gap: .35rem; }
+.plan-paper > input { flex: 1 1 18rem; }
+.plan-paper > .muted { flex: 1 1 14rem; }
+.plan-warning, .plan-warnings { color: var(--orange-dark); }
+.plan-warnings { flex-basis: 100%; }
+.plan-warnings p { margin: 0; }
+.plan-mix { flex-basis: 100%; font-size: .88rem; }
+.plan-mix > summary { cursor: pointer; }
+.plan-mix-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: .6rem 1.2rem; align-items: start; margin-top: .4rem; }
+.plan-mix-head { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.plan-mix-part { min-width: 0; }
+.plan-mix-part table { width: 100%; border-collapse: collapse; }
+.plan-mix-part td { padding: .1rem .3rem .1rem 0; }
+.plan-mix-part th { font-weight: 600; text-align: right; }
+.plan-mix-part td:not(:first-child) { width: 4.6rem; text-align: right; }
+.plan-mix-part p { margin: .2rem 0 0; }
+.plan-left { margin-top: .6rem; }
+.plan-left summary { cursor: pointer; }
+#exam-plan { margin-bottom: .5rem; padding: .35rem .6rem; background: var(--warm); border: 1px solid var(--line); border-radius: var(--radius); font-size: .85rem; }
+#exam-plan[hidden] { display: none; }
+#exam-plan input { width: 4rem; }
+.result-used { flex: none; padding: 0 .4rem; border-radius: 999px; background: var(--accent-wash); color: var(--orange-dark); font-size: .72rem; font-weight: 700; }

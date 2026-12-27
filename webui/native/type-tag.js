@@ -39,6 +39,30 @@ export function nativeTypeTags(block) {
   if (electrons) return [`Electron diagram · ${count((electrons.value?.atoms ?? []).length, "atom")}${partial(electrons)}`];
   const optics = find("optics");
   if (optics) return [`Ray diagram · ${count((optics.value?.rays ?? []).length, "ray")}${partial(optics)}`];
+  const forces = find("forces");
+  if (forces) return [`Force diagram · ${count((forces.value?.forces ?? []).length, "force")}${partial(forces)}`];
+  const field = find("field");
+  if (field) {
+    const { sources = [], lines = [], compasses = [] } = field.value ?? {};
+    return [`Field diagram · ${lines.length ? count(lines.length, "line") : compasses.length ? count(compasses.length, "compass", "compasses") : count(sources.length, "object")}${partial(field)}`];
+  }
+  const wave = find("wave");
+  if (wave) {
+    const { waves = [], fronts = [] } = wave.value ?? {};
+    return [`${waves.length && wave.value.axes?.some(({ kind }) => kind === "upright") ? "Wave graph" : "Wave diagram"} · ${fronts.length ? count(fronts.reduce((sum, row) => sum + (row.count ?? 0), 0), "wavefront") : count(waves.length, "wave")}${partial(wave)}`];
+  }
+  const stemLeaf = find("stem_leaf");
+  if (stemLeaf) return [`Stem-and-leaf diagram · ${count((stemLeaf.value?.rows ?? []).length, "row")}${partial(stemLeaf)}`];
+  const chromatogram = find("chromatogram"), dots = chromatogram?.value?.spots?.length ?? 0;
+  if (chromatogram) return [`Chromatogram${dots ? ` · ${dots} spot${dots > 1 ? "s" : ""}` : ""}${partial(chromatogram)}`];
+  const panel = find("panel"), boxes = panel?.value?.panels?.length ?? 0;
+  if (panel) return [`${boxes > 1 ? `Text boxes · ${boxes}` : "Text box"}${partial(panel)}`];
+  const particles = find("particles");
+  if (particles) return [`Particle diagram · ${count((particles.value?.kinds ?? []).reduce((sum, kind) => sum + (kind.count ?? 0), 0), "circle")}${partial(particles)}`];
+  const pie = find("pie");
+  if (pie) return [`Pie chart · ${pie.value?.empty ? "to complete" : count((pie.value?.sectors ?? []).length, "sector")}${partial(pie)}`];
+  const geometry = find("geometry");
+  if (geometry) return [`Geometry figure${geometry.value?.grid ? ` · ${geometry.value.grid.columns} by ${geometry.value.grid.rows} grid` : ""}${(geometry.value?.solids ?? []).map(({ kind }) => ` · ${kind}`).filter((kind, i, all) => all.indexOf(kind) === i).join("")} · ${count((geometry.value?.lines ?? []).length, "line")}${partial(geometry)}`];
   const pedigree = find("pedigree");
   if (pedigree) return [`Pedigree · ${count((pedigree.value?.individuals ?? []).length, "person", "people")}${partial(pedigree)}`];
   const table = find("table");
@@ -61,7 +85,7 @@ export function nativeAssigned(block) {
   const native = block?.native ?? [];
   const charts = native.filter(item => item.format === "chart");
   if (charts.length) return [...new Set(charts.map(formatKey))].join("+");
-  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "tree", "molecule", "reaction", "electron_diagram", "pedigree", "optics", "table", "labelled_figure"]) {
+  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "tree", "molecule", "reaction", "electron_diagram", "pedigree", "optics", "field", "wave", "pie", "panel", "chromatogram", "particles", "stem_leaf", "forces", "geometry", "table", "labelled_figure"]) {
     const item = native.find(item => item.format === format);
     if (item) return formatKey(item);
   }
@@ -70,7 +94,7 @@ export function nativeAssigned(block) {
 }
 // What a misidentified figure should have been.
 export const NATIVE_TYPES = [["sketch_graph", "Sketch graph"], ["scaled_graph", "Scaled graph"], ["bar_chart", "Bar chart"],
-  ["histogram", "Histogram"], ["number_line", "Number line"], ["flow_diagram", "Flow diagram"], ["circuit", "Circuit"], ["logic_circuit", "Logic circuit"], ["venn_diagram", "Venn diagram"], ["probability_tree", "Probability tree"], ["displayed_formula", "Displayed formula"], ["reaction", "Reaction"], ["electron_diagram", "Electron diagram"], ["pedigree", "Pedigree"], ["ray_diagram", "Ray diagram"], ["table", "Table"],
+  ["histogram", "Histogram"], ["pyramid", "Population pyramid"], ["number_line", "Number line"], ["flow_diagram", "Flow diagram"], ["circuit", "Circuit"], ["logic_circuit", "Logic circuit"], ["venn_diagram", "Venn diagram"], ["probability_tree", "Probability tree"], ["displayed_formula", "Displayed formula"], ["reaction", "Reaction"], ["electron_diagram", "Electron diagram"], ["pedigree", "Pedigree"], ["ray_diagram", "Ray diagram"], ["table", "Table"],
   ["labelled_figure", "Labelled figure"], ["picture", "Picture"]];
 // What is wrong in a reading of the right type.
 export const NATIVE_FAULTS = [["axis", "Axis"], ["scale_values", "Scale values"], ["line_or_points", "Line or points"],
@@ -87,6 +111,15 @@ const FAMILIES = {
   electron_diagram: { noun: "electron diagram", faults: ["labels", "missing_line"] },
   pedigree: { noun: "pedigree", faults: ["labels", "missing_line"] },
   optics: { noun: "ray diagram", faults: ["labels", "missing_line"] },
+  forces: { noun: "force diagram", faults: ["labels", "missing_line"] },
+  field: { noun: "field diagram", faults: ["labels", "missing_line", "arrows"] },
+  wave: { noun: "wave diagram", faults: ["labels", "missing_line", "arrows"] },
+  stem_leaf: { noun: "stem-and-leaf diagram", faults: ["labels", "missing_line"] },
+  panel: { noun: "text box", faults: ["labels", "missing_line"] },
+  chromatogram: { noun: "chromatogram", faults: ["labels", "missing_line"] },
+  particles: { noun: "particle diagram", faults: ["labels", "missing_line"] },
+  pie: { noun: "pie chart", faults: ["labels", "missing_line"] },
+  geometry: { noun: "geometry figure", faults: ["labels", "missing_line"] },
   table: { noun: "table", faults: ["cells", "labels"] },
   labelled_figure: { noun: "labelled figure", faults: ["labels", "arrows"] },
 };

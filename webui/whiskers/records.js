@@ -41,7 +41,7 @@ function tableReading(cells, headerRows) {
 function tableCompleteness(block, blocks) {
   if (!Array.isArray(block.table_reasons)) return { completeness: "partial", reasons: [] };
   const reasons = [...block.table_reasons];
-  if (block.formulas?.length || blocks.some((other) => other.owner === block && other.formulas?.length))
+  if (!reasons.includes("maths") && (block.formulas?.length || blocks.some((other) => other.owner === block && other.formulas?.length)))
     reasons.push("maths");
   return { completeness: reasons.length ? "partial" : "complete", reasons };
 }
@@ -103,7 +103,7 @@ function addNativeObjects(database, document, page, blocks, stored) {
   // and nets, not left as plain figure labels.
   // A figure printing two graphs has a chart for each (block.charts).
   const chartsOf = (block) => block.charts ?? (block.chart ? [block.chart] : []);
-  const charted = new Set(blocks.flatMap((block) => [...chartsOf(block).flatMap((chart) => chart.links), ...(block.flow?.links ?? []), ...(block.circuit?.links ?? []), ...(block.logic?.links ?? []), ...(block.venn?.links ?? []), ...(block.tree?.links ?? []), ...(block.molecule?.links ?? []), ...(block.electrons?.links ?? []), ...(block.pedigree?.links ?? []), ...(block.optics?.links ?? [])]
+  const charted = new Set(blocks.flatMap((block) => [...chartsOf(block).flatMap((chart) => chart.links), ...(block.flow?.links ?? []), ...(block.circuit?.links ?? []), ...(block.logic?.links ?? []), ...(block.venn?.links ?? []), ...(block.tree?.links ?? []), ...(block.molecule?.links ?? []), ...(block.electrons?.links ?? []), ...(block.pedigree?.links ?? []), ...(block.optics?.links ?? []), ...(block.geometry?.links ?? []), ...(block.forces?.links ?? []), ...(block.field?.links ?? []), ...(block.wave?.links ?? []), ...(block.pie?.links ?? []), ...(block.panel?.links ?? []), ...(block.chromatogram?.links ?? []), ...(block.particles?.links ?? []), ...(block.stem_leaf?.links ?? [])]
     .map((link) => link.block)));
   for (const block of blocks) {
     // Typed dot leaders carry no shape: they are a line.
@@ -154,6 +154,24 @@ function addNativeObjects(database, document, page, blocks, stored) {
       object(block, "pedigree", block.pedigree.value, block.pedigree.links, { completeness: block.pedigree.completeness });
     if (block.optics)
       object(block, "optics", block.optics.value, block.optics.links, { completeness: block.optics.completeness });
+    if (block.field)
+      object(block, "field", block.field.value, block.field.links, { completeness: block.field.completeness });
+    if (block.stem_leaf)
+      object(block, "stem_leaf", block.stem_leaf.value, block.stem_leaf.links, { completeness: block.stem_leaf.completeness });
+    if (block.particles)
+      object(block, "particles", block.particles.value, block.particles.links, { completeness: block.particles.completeness });
+    if (block.chromatogram)
+      object(block, "chromatogram", block.chromatogram.value, block.chromatogram.links, { completeness: block.chromatogram.completeness });
+    if (block.panel)
+      object(block, "panel", block.panel.value, block.panel.links, { completeness: block.panel.completeness });
+    if (block.pie)
+      object(block, "pie", block.pie.value, block.pie.links, { completeness: block.pie.completeness });
+    if (block.wave)
+      object(block, "wave", block.wave.value, block.wave.links, { completeness: block.wave.completeness });
+    if (block.forces)
+      object(block, "forces", block.forces.value, block.forces.links, { completeness: block.forces.completeness });
+    if (block.geometry)
+      object(block, "geometry", block.geometry.value, block.geometry.links, { completeness: block.geometry.completeness });
     // A number line with nothing on it is where the student draws (a printed
     // scale is read, not drawn on).
     if (block.chart?.value.kind === "number_line" && !block.chart.value.scale && !block.chart.value.series && !block.chart.value.unrepresented)
@@ -260,6 +278,16 @@ function coverSyllabus(cover, code) {
 export function nameSyllabus(db, id, { code, title, qualification }) {
   if (title && title !== code)
     db.run("UPDATE syllabus SET title=?, qualification=COALESCE(?, qualification) WHERE id=? AND title=code", [title, qualification, id]);
+}
+// Names stored with the stripes of the cover's barcode read as "=" and "≡"
+// ("≡== First Language Russian"), before glyph-identity.js barcodes().
+const barcodeNames = {
+  "0515": "Dutch – Foreign Language", "0516": "Russian – First Language", "0521": "Korean – First Language",
+  "0540": "Portuguese – Foreign Language", "0543": "Greek – Foreign Language", "0545": "Indonesian – Foreign Language",
+};
+export function repairBarcodeNames(db) {
+  for (const [code, title] of Object.entries(barcodeNames))
+    db.run("UPDATE syllabus SET title=? WHERE awarding_body='Cambridge' AND code=? AND title GLOB '[=≡]*'", [title, code]);
 }
 function paperFormat(metadata, cover, pipeline, assigned) {
   // Cover labels never block an import: what is not printed gets a default
@@ -412,7 +440,7 @@ function storeBlocks(
       block.lines[0] === markers[block.choice]?.[0]
     )
       payload.choice_marker = true;
-    for (const key of ["cells", "header_rows", "cell_bold", "cell_runs", "math_layout", "response_shape", "symbols"])
+    for (const key of ["cells", "header_rows", "cell_bold", "cell_runs", "cell_spans", "open_cells", "math_layout", "response_shape", "symbols"])
       if (block[key] != null) payload[key] = block[key];
     const source = region(database, document, page, block.box),
       choice = choices.get(block.choice) ?? null;

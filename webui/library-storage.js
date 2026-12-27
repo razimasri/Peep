@@ -58,6 +58,7 @@ export async function publishInitialJsAppend(bank, source, options = {}, signal,
     // Don't open a baseline while a queued PDF is still extracting.
     stage("waitPDF");
     await ready;
+    if (slot.timedOut) throw slot.timedOut;
     if (slot.prepMs != null) detail({ ahead: slot.prepMs });
     stage("original");
     publicationStage = "Preparing import";
@@ -342,7 +343,7 @@ async function savedChanges(dbHandle, { size, ranges }) {
 // prepared, and reads of the old file then fail. Prepare again from the new
 // file. A busy library (LibraryBusy) saved nothing either. Once committed, or
 // when the outcome is unknown, the save is never repeated.
-const changedUnderneath = error => ["LibraryChanged", "NotReadableError"].includes(error?.name)
+export const changedUnderneath = error => ["LibraryChanged", "NotReadableError"].includes(error?.name)
   || /SQLITE_IOERR|library (file )?changed/i.test(error?.message ?? "");
 // A person's action goes before background work, and the newest of them first:
 // saves waiting in this tab are taken last in, first out. After one save has
@@ -412,6 +413,14 @@ export const publishQuestionFlag = (bank, flag) =>
 // A person's check that a question looks right in Native, or its withdrawal.
 export const publishQuestionCheck = (bank, check) =>
   personalSave(bank, (baseline, schema) => bank.prepareQuestionCheck(baseline, schema, check));
+
+// A person's verdicts on links between syllabuses.
+export const publishLinkReview = (bank, verdicts) =>
+  personalSave(bank, (baseline) => bank.prepareLinkReview(baseline, verdicts));
+
+// A person's verdicts on the syllabus tags of one question.
+export const publishTagReview = (bank, review) =>
+  personalSave(bank, (baseline) => bank.prepareTagReview(baseline, review));
 
 // A person's choice between Peep's pieces and the second reading of a formula.
 export const publishReadingChoice = (bank, choice) =>
@@ -603,6 +612,7 @@ export async function publishSchemeIntake(bank, file, intakePath, slot, follower
   stage("waitPDF");
   await slot?.ready;
   if (slot?.prepMs != null) detail({ ahead: slot.prepMs });
+  if (slot?.timedOut) throw slot.timedOut;
   let saved, group = [];
   const gather = followers && (async () => (group = await followers()));
   try { saved = await publishSchemeSource(bank, file, { sourcePath: intakePath, slot, followers: gather }); }
@@ -725,18 +735,32 @@ export async function publishSchemeExtraction(bank, source, file, slot) {
   });
 }
 
-// Save a syllabus reading the person has reviewed (syllabus-dialog.js).
+// Save a syllabus reading: one the person has reviewed (syllabus-dialog.js), or
+// one from the import folder, whose reviewer says so (syllabus-intake.js).
 // verified: source key -> SHA-256 of the original PDF that was checked.
 // Imports and updates keep saving, so this waits its turn and prepares again
 // on the library as it then is.
-export async function publishSyllabusReading(bank, text, verified, identity, onRetry) {
+export async function publishSyllabusReading(bank, text, verified, identity, { reviewer = "library user", attempts = 20, onRetry } = {}) {
   const { dbHandle, dbDirectory } = bank;
   if (!dbHandle || !bank.handle) throw new Error("Open the library folder with write access to save a syllabus.");
   const payloadSha256 = await digest(new TextEncoder().encode(text));
   const changes = await personalSave(bank, async (baseline, schema) => {
     await checkSidecars(dbDirectory, dbHandle.name);
-    return bank.prepareSyllabus(baseline, schema, { text, payloadSha256, verified, identity, reviewer: "library user" });
-  }, { attempts: 20, onRetry });
+    return bank.prepareSyllabus(baseline, schema, { text, payloadSha256, verified, identity, reviewer });
+  }, { attempts, onRetry });
+  return changes.summary;
+}
+
+// Save a file of syllabus tags from the import folder (syllabus-intake.js), by
+// the same route. Resolves to { added, present, unplaced, already }.
+export async function publishSyllabusTags(bank, text, { attempts = 2 } = {}) {
+  const { dbHandle, dbDirectory } = bank;
+  if (!dbHandle || !bank.handle) throw new Error("Open the library folder with write access to save syllabus tags.");
+  const payloadSha256 = await digest(new TextEncoder().encode(text));
+  const changes = await personalSave(bank, async (baseline, schema) => {
+    await checkSidecars(dbDirectory, dbHandle.name);
+    return bank.prepareSyllabusTags(baseline, schema, { text, payloadSha256 });
+  }, { attempts });
   return changes.summary;
 }
 
@@ -756,7 +780,7 @@ export function publishListing(bank) {
     const changes = await bank.prepareListing(baseline, schema);
     if (!changes || bank.closed) return false;
     await bank.rebase(await commitLibrary(bank, baseline, changes));
-    bank.listing = { stored: true, deltas: 0 };
+    bank.listing = { stored: true, deltas: 0, packed: true };
     console.log(`Peep library list stored in ${((performance.now() - started) / 1000).toFixed(1)} s`);
     return true;
   }));

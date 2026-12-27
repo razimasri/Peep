@@ -47,10 +47,10 @@ export const symbolLabels = true;
 
 // The last page ends with a disclaimer and numbered source references; nothing
 // from there on belongs to a question. Returns the top of that block. Translated:
-// "Quellenangaben:", "Avertissement :", "Références :", "Advertencia:", "Referencias:".
+// "Quellenangaben:" or "Quellen:", "Avertissement :", "Références :", "Advertencia:", "Referencias:".
 export function contentEnd(lines) {
   return Math.min(Infinity, ...Object.values(lines)
-    .filter((line) => /^(?:Disclaimer|References|Quellenangaben|Avertissement|Références|Advertencia|Referencias)\s?:?$/i.test(line.text.trim()))
+    .filter((line) => /^(?:Disclaimer|References|Quellen(?:angaben)?|Avertissement|Références|Advertencia|Referencias)\s?:?$/i.test(line.text.trim()))
     .map((line) => line.bbox[1]));
 }
 

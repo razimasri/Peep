@@ -16,11 +16,15 @@ export const LEFT_OUT = {
   syllabus_component: "Exam make-up, levels, links and other content of saved syllabus readings",
   syllabus_edition_span: "", syllabus_content_set: "", syllabus_track: "", syllabus_track_content_set: "", syllabus_node_content_set: "",
   syllabus_node_detail: "", syllabus_route: "", syllabus_route_component: "", syllabus_weighting: "", syllabus_weighting_objective: "",
-  syllabus_other: "", syllabus_relation: "",
+  syllabus_other: "", syllabus_relation: "", syllabus_lineage: "",
   whiskers_job: "Update failure messages",
   library_listing: "", // Derived; Peep builds it again.
 };
 
+// The tables of the library copied from. Its tag table counts only where tags
+// are on questions; before that nothing wrote any.
+export const sourceTables = (db) => new Set((db.exec(`SELECT name FROM src.sqlite_schema WHERE type='table'
+  AND NOT (name='part_syllabus_tag' AND instr(sql, 'part_id'))`)[0]?.values ?? []).map(([name]) => name));
 // set(name, sql): adds the IDs a query returns to a temporary table.
 export const idSets = (db) => (name, sql) => db.run(`CREATE TEMP TABLE IF NOT EXISTS "${name}" (id INTEGER PRIMARY KEY);
   WITH chosen_(id) AS (${sql}) INSERT OR IGNORE INTO temp."${name}" SELECT id FROM chosen_ WHERE id IS NOT NULL`);
@@ -68,11 +72,18 @@ export function chooseContent({ set, present, withoutSchemes }) {
 export function chooseEvidence({ set, present, newDocuments = "SELECT id FROM temp.document_" }) {
   set("crosswalk_", `SELECT id FROM src.syllabus_crosswalk WHERE source_node_id IN (SELECT id FROM temp.node_) AND target_node_id IN (SELECT id FROM temp.node_)
     AND (source_node_id IN (SELECT id FROM temp.newnode_) OR target_node_id IN (SELECT id FROM temp.newnode_))`);
-  set("tag_", `SELECT t.id FROM temp.part_ p CROSS JOIN src.part_syllabus_tag t ON t.part_id = p.id WHERE t.node_id IN (SELECT id FROM temp.node_)
-    AND (t.crosswalk_id IS NULL OR t.crosswalk_id IN (SELECT id FROM temp.crosswalk_))`);
+  set("tag_", !present.has("part_syllabus_tag") ? "SELECT NULL WHERE 0" : `SELECT t.id FROM temp.question_ k CROSS JOIN src.part_syllabus_tag t ON t.question_id = k.id
+    WHERE t.review_state <> 'superseded' AND t.node_id IN (SELECT id FROM temp.node_) AND (t.crosswalk_id IS NULL OR t.crosswalk_id IN (SELECT id FROM temp.crosswalk_))`);
   set("derivation_", `SELECT derivation_run_id FROM src.question_revision WHERE id IN (SELECT id FROM temp.revision_) AND derivation_run_id IS NOT NULL
     UNION SELECT derivation_run_id FROM src.part_syllabus_tag WHERE id IN (SELECT id FROM temp.tag_) AND derivation_run_id IS NOT NULL
-    UNION SELECT derivation_run_id FROM src.syllabus_crosswalk WHERE id IN (SELECT id FROM temp.crosswalk_) AND derivation_run_id IS NOT NULL`);
+    UNION SELECT derivation_run_id FROM src.syllabus_crosswalk WHERE id IN (SELECT id FROM temp.crosswalk_) AND derivation_run_id IS NOT NULL
+    -- Runs that hold marks of content outside a syllabus (syllabus-tags.js) on these questions' papers.
+    UNION SELECT d.id FROM src.derivation_run d WHERE d.purpose = 'syllabus-tagging' AND json_type(d.configuration_json, '$.outside') = 'array'
+      AND EXISTS (SELECT 1 FROM json_each(d.configuration_json, '$.outside') m JOIN src.syllabus s ON s.awarding_body = json_extract(m.value, '$.paper.board')
+        AND s.code = CAST(json_extract(m.value, '$.paper.code') AS TEXT) JOIN src.syllabus_edition e ON e.syllabus_id = s.id
+        JOIN src.paper_entry pe ON pe.edition_id = e.id AND pe.exam_year = json_extract(m.value, '$.paper.year') AND pe.series_code = json_extract(m.value, '$.paper.series')
+          AND pe.component_code = CAST(json_extract(m.value, '$.paper.paper') AS TEXT) AND pe.variant_code = CAST(json_extract(m.value, '$.paper.variant') AS TEXT)
+        JOIN src.question q ON q.paper_id = pe.paper_id JOIN temp.question_ k ON k.id = q.id)`);
 
   set("region_", `SELECT x.region_id FROM temp.part_ k CROSS JOIN src.part_source x ON x.part_id = k.id
     UNION SELECT x.region_id FROM temp.block_ k CROSS JOIN src.block_source x ON x.block_id = k.id

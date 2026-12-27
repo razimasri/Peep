@@ -146,9 +146,10 @@ export function parseFirstPage(text) {
     // included. Its own heading is in capitals ("INSERT", "READING BOOKLET
     // INSERT", "INSTRUCTIONS (Resource Booklet)"); a question paper lists
     // "Insert (enclosed)" among its materials in lower case. The printed code
-    // is the paper's own (0538/01), with no insert marker.
+    // is the paper's own (0538/01), with no insert marker. pdf.js may join the
+    // printed duration before it ("1 hour 30 minutes INSERT").
     else if (
-      /^[ \t]*(?:(?:READING BOOKLET )?INSERT\b|RESOURCE BOOKLET\b|INSTRUCTIONS \(Resource Booklet\))/m.test(
+      /^[ \t]*(?:(?:\d+ hours?[ \t]+)?(?:\d+ minutes[ \t]+)?(?:READING BOOKLET )?INSERT\b|RESOURCE BOOKLET\b|INSTRUCTIONS \(Resource Booklet\))/m.test(
         text,
       )
     )
@@ -210,12 +211,32 @@ export const isVariantNotice = (text) =>
   /Location Entry Codes/.test(text) && /variant Question Paper/.test(text.replace(/\s+/g, " "));
 const cambridgeEvidence = (text) =>
   /\bCAMBRIDGE\b|\bUCLES\b|\bCIE\b|INTERNATIONAL GCSE/.test(text.toUpperCase());
+// A few mark schemes were published with a placeholder in their code on every
+// page: "0530/COMP", "CODE/21". The half that is printed and the cover's own
+// "Paper 2" must be the filename's; the missing half is then the filename's too.
+// Returns what is printed, or null.
+function misprintedCode(text, printed, claims) {
+  if (printed.type !== "ms" || printed.syllabus.length || claims?.type !== "ms" ||
+    claims.syllabus.length !== 1 || !claims.paper) return null;
+  const upper = text.toUpperCase(),
+    codes = new Set([...upper.matchAll(/\b(?:\d{4}\/COMP|CODE\/\d{1,2})\b/g)].map((m) => m[0])),
+    papers = new Set([...upper.matchAll(/^[ \t]*PAPER (\d{1,2})\b/gm)].map((m) => String(Number(m[1]))));
+  if (codes.size !== 1 || papers.size !== 1 || !papers.has(claims.paper)) return null;
+  const [code] = codes, [first, second] = code.split("/");
+  const agrees = first === "CODE"
+    ? JSON.stringify(component(second)) === JSON.stringify([claims.paper, claims.timezone])
+    : first === claims.syllabus[0];
+  return agrees ? code : null;
+}
 export function identifyDocument(filename, text) {
   if (!cambridgeEvidence(text) && hasIbEvidence(text))
     return identifyIbDocument(filename, text);
   const printed = parseFirstPage(text),
     claims = parseFileName(filename),
-    issues = [];
+    issues = [],
+    misprint = misprintedCode(text, printed, claims);
+  if (misprint)
+    Object.assign(printed, { syllabus: [...claims.syllabus], paper: claims.paper, timezone: claims.timezone });
   if (!cambridgeEvidence(text))
     issues.push(
       "No Cambridge publisher or qualification evidence on the cover.",
@@ -259,7 +280,8 @@ export function identifyDocument(filename, text) {
     kind: kinds[printed.type] ?? "other",
     metadata: printed,
     filename_metadata: claims,
-    validation: { state: issues.length ? "unverified" : "verified", issues },
+    // misprint: the code as printed, where the filename completed it.
+    validation: { state: issues.length ? "unverified" : "verified", issues, ...(misprint ? { misprint } : {}) },
     specimen: printed.session === "y",
   };
 }

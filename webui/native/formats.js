@@ -11,7 +11,7 @@ export const FORMATS = Object.freeze({
   latex: { version: 1, status: "active", content: "maths", storage: "content_math" },
   mhchem: { version: 1, status: "active", content: "chemistry: formulas, ions, equations, nuclides", storage: "content_math", marker: "\\ce{" },
   quantity: { version: 1, status: "active", content: "number with unit", storage: "content_math", marker: "\\pu{" },
-  table: { version: 1, status: "active", content: "table grid", storage: "content_block.payload_json cells, header_rows, cell_bold, cell_runs; native_object: cell roles, column quantities" },
+  table: { version: 1, status: "active", content: "table grid", storage: "content_block.payload_json cells, header_rows, cell_bold, cell_runs, cell_spans, open_cells; native_object: cell roles, column quantities" },
   response: { version: 1, status: "active", content: "answer space", storage: "content_block kind response_space; native_object: form, unit; native_link: prompt, unit" },
   picture: { version: 1, status: "active", content: "captured figure: evidence, not meaning", storage: "content_block asset" },
   labelled_figure: { version: 1, status: "active", content: "figure elements and the labels that name them", storage: "native_object; native_link: label, leader anchor" },
@@ -30,8 +30,15 @@ export const FORMATS = Object.freeze({
   pedigree: { version: 1, status: "active", content: "family diagram: individuals, couples, children and key", storage: "native_object; native_link: label, generation, key, response by element_key" },
   reaction: { version: 1, status: "active", content: "chemical equation with drawn structures: species, signs and reaction SMILES", storage: "native_object; native_link: atom, sign, count, formula, condition, energy, label by element_key" },
   optics: { version: 1, status: "active", content: "ray diagram: surfaces, rays, normals, angles and media, as printed", storage: "native_object; native_link: label, angle, medium, note, response by element_key" },
-  forces: { version: 1, status: "planned", content: "force diagram" },
-  geometry: { version: 1, status: "planned", content: "geometry construction" },
+  field: { version: 1, status: "active", content: "field diagram: magnets, plates, charges, wires, field lines and plotting compasses, as printed", storage: "native_object; native_link: pole, sign, label by element_key" },
+  wave: { version: 1, status: "active", content: "wave diagram: wavefronts with barriers and boundaries, or a wave as a curve with its marked distances, as printed", storage: "native_object; native_link: label by element_key" },
+  stem_leaf: { version: 1, status: "active", content: "stem-and-leaf diagram: rows of stems and leaves as printed, or left to fill, with their key", storage: "native_object; native_link: label by element_key" },
+  chromatogram: { version: 1, status: "active", content: "a paper chromatogram: baseline, solvent front, the spots of each substance with their Rf as drawn, printed scale and measured distances", storage: "native_object; native_link: label, tick_label and axis_caption by element_key" },
+  panel: { version: 1, status: "active", content: "ruled boxes with words in them (number lists, rules, worked lines, number cards), as printed", storage: "native_object; native_link: text and response by element_key" },
+  particles: { version: 1, status: "active", content: "circles in boxes or bags (atoms and molecules, balls and counters), counted by kind and by how they are joined, as printed", storage: "native_object; native_link: label by element_key" },
+  pie: { version: 1, status: "active", content: "pie chart: sectors with their drawn sizes, names, printed sizes and shading, or a circle to complete, as printed", storage: "native_object; native_link: label by element_key" },
+  forces: { version: 1, status: "active", content: "force diagram: forces on a body, a bar or a point, pivots, distances and angles, as printed", storage: "native_object; native_link: force, angle, distance, tick, label, note by element_key" },
+  geometry: { version: 1, status: "active", content: "geometry figure: points, lines, angles, equal and parallel marks and printed sizes", storage: "native_object; native_link: name, size, note, caption, north, label by element_key" },
 });
 
 // The format of a content_math span, by its canonical marker. A span that is

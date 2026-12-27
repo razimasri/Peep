@@ -39,14 +39,15 @@
   font-family: var(--paper-font, var(--preview-font, var(--font)));
   color: var(--paper-ink);
 }
-.native-chart :is(.axis, .tick, .series, .error-bar, .leader) {
+.native-chart :is(.axis, .tick, .series, .error-bar, .leader, .mark) {
   fill: none;
   stroke: var(--paper-ink);
   stroke-width: calc(var(--printed-width, var(--paper-line-width)) * var(--paper-stroke-scale));
 }
 .native-chart .series polyline { stroke-linejoin: round; }
+.native-chart .mark polyline { fill: none; }
 .native-chart .marker-dot { fill: var(--printed-fill, var(--paper-ink)); }
-.native-chart :is(.marker-square, .marker-triangle) { fill: var(--printed-fill, none); }
+.native-chart :is(.marker-circle, .marker-square, .marker-triangle, .marker-diamond) { fill: var(--printed-fill, none); }
 .native-chart .arrowhead { fill: var(--paper-ink); stroke: none; }
 .native-chart .gridline-minor {
   stroke: var(--paper-ink);
@@ -57,6 +58,11 @@
   stroke: var(--paper-ink);
   stroke-width: calc(var(--printed-width, var(--paper-grid-major-width)) * var(--paper-stroke-scale));
   opacity: var(--paper-grid-major-opacity);
+}
+.native-chart .shape { fill: var(--printed-fill, none); stroke: none; stroke-linejoin: round; }
+.native-chart .shape.outlined {
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--printed-width, 1px) * var(--paper-stroke-scale));
 }
 .native-chart :is(.bar, .legend-swatch) {
   fill: var(--printed-fill, var(--paper-background));
@@ -134,12 +140,13 @@
 .native-molecule .rule { fill: none; stroke: var(--paper-ink); stroke-width: .5px; }
 
 /* Electron diagrams, as pictures too: electrons.js copies these rules. */
-.native-electrons :is(.shell, .bracket, .cross, .ring) {
+.native-electrons :is(.shell, .bracket, .cross, .ring, .particle) {
   fill: none;
   stroke: var(--paper-ink);
   stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
 }
 .native-electrons .dot { fill: var(--paper-ink); }
+.native-electrons .particle { fill: var(--paper-background); }
 .native-electrons .space { stroke: var(--paper-ink); stroke-width: 1; stroke-dasharray: 0 3; stroke-linecap: round; }
 
 /* Pedigrees, as pictures too: pedigree.js copies these rules. */
@@ -161,7 +168,116 @@
 .native-optics .dashed { stroke-dasharray: 4 3; }
 .native-optics .rule { fill: none; stroke: var(--paper-ink); stroke-width: .5px; }
 .native-optics .grid { fill: none; stroke: var(--paper-ink); stroke-width: .3px; stroke-opacity: .35; }
+.native-optics .grid.mid { stroke-width: .4px; stroke-opacity: .5; }
+.native-optics .grid.bold { stroke-width: .6px; stroke-opacity: .6; }
+.native-optics .body { fill: var(--paper-background); }
 .native-optics .tip { fill: var(--paper-ink); stroke: none; }
+
+/* Geometry figures, as pictures too: geometry.js copies these rules. */
+.native-geometry :is(.side, .fine, .hair) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+  stroke-linejoin: round;
+}
+.native-geometry .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+.native-geometry .hair { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .3); }
+.native-geometry .dashed { stroke-dasharray: 3 3; }
+.native-geometry .shade { fill: var(--paper-ink); fill-opacity: .2; stroke: none; }
+/* Labels over the lines of a drawing (question-layout.js compositeFigure). */
+.figure-label.over-lines .math-source { -webkit-text-stroke: 0; }
+.figure-label.over-lines mjx-container path { stroke: var(--paper-background); stroke-width: 300px; paint-order: stroke fill; }
+.figure-label.over-lines { -webkit-text-stroke: .36em var(--paper-background); paint-order: stroke fill; }
+.native-geometry .paper { fill: var(--paper-background); stroke: none; }
+.native-geometry .tip { fill: var(--paper-ink); stroke: none; }
+
+/* Force diagrams, as pictures too: forces.js copies these rules. */
+.native-forces :is(.side, .fine) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+  stroke-linejoin: round;
+}
+.native-forces .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+.native-forces .dashed { stroke-dasharray: 3 3; }
+.native-forces .bare { fill: none; stroke: none; }
+.native-forces .tip { fill: var(--paper-ink); stroke: none; }
+
+/* Field diagrams, as pictures too: fields.js copies these rules. */
+.native-field :is(.side, .fine) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+  stroke-linejoin: round;
+}
+.native-field .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+.native-field .heavy { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * 1.5); }
+.native-field .dashed { stroke-dasharray: 3 3; }
+.native-field .hide { fill: none; stroke: var(--paper-background); }
+.native-field .clear { fill: var(--paper-background); stroke: none; }
+.native-field .tip { fill: var(--paper-ink); stroke: none; }
+
+/* Wave diagrams, as pictures too: waves.js copies these rules. */
+.native-wave :is(.side, .fine) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+  stroke-linejoin: round;
+}
+.native-wave .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+.native-wave .dashed { stroke-dasharray: 3 3; }
+.native-wave .bare { fill: none; stroke: none; }
+.native-wave .tip { fill: var(--paper-ink); stroke: none; }
+
+/* Pie charts, as pictures too: pie.js copies these rules. */
+.native-pie :is(.side, .fine) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+  stroke-linejoin: round;
+}
+.native-pie .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+.native-pie .tip { fill: var(--paper-ink); stroke: none; }
+
+/* Stem-and-leaf diagrams, as pictures too: stem-leaf.js copies these rules. */
+.native-stem :is(.side, .fine) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+}
+.native-stem .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+
+/* Boxes of text, as pictures too: panels.js copies these rules. */
+.native-panel :is(.side, .fine) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+}
+.native-panel .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+.native-panel .space { stroke: var(--paper-ink); stroke-width: 1; stroke-dasharray: 0 3; stroke-linecap: round; }
+
+/* Particles and counters, as pictures too: particles.js copies these rules. */
+.native-particles :is(.side, .fine) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+  stroke-linejoin: round;
+}
+.native-particles .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+.native-particles .clear { fill: none; stroke: var(--paper-background); stroke-width: 2.6; }
+.native-particles .white { fill: var(--paper-background); }
+.native-particles .solid { fill: var(--paper-ink); }
+
+/* Chromatograms, as pictures too: chromatogram.js copies these rules. */
+.native-chromatogram :is(.side, .fine) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+  stroke-linejoin: round;
+}
+.native-chromatogram .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+.native-chromatogram .dashed { stroke-dasharray: 3 3; }
+.native-chromatogram :is(.tip, .solid) { fill: var(--paper-ink); stroke: none; }
 
 /* Tables are rebuilt as HTML (question-layout.js nativeTable) and styled by the
    sheet as charts are: ink, font, rule weight and spacing, never the cells,
@@ -187,6 +303,7 @@
   border: calc(var(--paper-line-width) * var(--paper-stroke-scale)) solid var(--paper-ink);
   background: none;
 }
+.question-table .question-semantic-table td.question-table-open { border-style: none; }
 /* Headings take the weight of the text around them, not the browser's bold
    for th. Cells printed bold are set bold by nativeTable from cell_bold. */
 .question-table .question-semantic-table th { text-align: center; font-weight: inherit; }

@@ -7,6 +7,7 @@ import * as pdfjs from "./vendor/pdfjs-6.5.438/pdf.min.mjs";
 import { digest } from "./ui.js";
 import { chat } from "./llm-client.js";
 import { thinkingFor } from "./llm-endpoints.js";
+import { NOT_REQUESTED, withPapers } from "./syllabus-projection.js";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs-6.5.438/pdf.worker.min.mjs", import.meta.url).href;
 
@@ -115,7 +116,8 @@ function mergeBatch(merged, response, batch) {
   const rename = (id) => id == null || known.has(id) ? id : `b${batch}.${id}`;
   for (const node of response.nodes ?? []) {
     if (known.has(node.id)) continue;
-    merged.nodes.push({ ...node, id: rename(node.id), parent_id: rename(node.parent_id) });
+    merged.nodes.push({ ...node, id: rename(node.id), parent_id: rename(node.parent_id),
+      attributes: withPapers(node.attributes, (entry) => ({ ...entry, component_ids: entry.component_ids.map(rename) })) });
   }
   for (const relation of response.relations ?? []) {
     const weight = relation.attributes?.["peep.weight.v1"];
@@ -193,11 +195,11 @@ export async function readInBatches(endpoint, { file, source, pages, images, sig
   onProgress?.({ label: "", done, total: pages.length, characters: 0 });
   const requested = new Set(pages);
   const skipped = [...Array(source.page_count).keys()].filter((index) => !requested.has(index));
-  if (skipped.length) merged.coverage.push({ scope: "pages not requested", source_id: source.id, page_indexes: skipped, state: "not_extracted", node_ids: [], reason: "Not included in this reading." });
+  if (skipped.length) merged.coverage.push({ scope: NOT_REQUESTED, source_id: source.id, page_indexes: skipped, state: "not_extracted", node_ids: [], reason: "Not included in this reading." });
   for (const { index, reason } of failed)
     merged.coverage.push({ scope: `page ${index + 1}`, source_id: source.id, page_indexes: [index], state: "failed", node_ids: [], reason });
-  // A relation or coverage entry naming a node no request returned would fail
-  // the whole reading; it is dropped and recorded instead.
+  // A relation, paper list or coverage entry naming a node no request returned
+  // would fail the whole reading; it is dropped and recorded instead.
   const ids = new Set(merged.nodes.map((node) => node.id));
   const whole = (relation) => ids.has(relation.from) && ids.has(relation.to) && (relation.attributes?.["peep.weight.v1"]?.joint_with ?? []).every((id) => ids.has(id));
   const dangling = merged.relations.filter((relation) => !whole(relation));
@@ -206,6 +208,11 @@ export async function readInBatches(endpoint, { file, source, pages, images, sig
     merged.issues.push({ code: "peep.dropped_relations", message: `${dangling.length} relation(s) named a node that was not read and were dropped: ` +
       dangling.slice(0, 10).map((relation) => `${relation.from} ${relation.predicate} ${relation.to}`).join("; "), node_ids: [], evidence: [] });
   }
+  for (const node of merged.nodes) node.attributes = withPapers(node.attributes, (entry) => {
+    const unread = entry.component_ids.filter((id) => !ids.has(id));
+    if (unread.length) merged.issues.push({ code: "peep.dropped_papers", message: `${node.id} named ${unread.join(", ")}, which was not read.`, node_ids: [node.id], evidence: [] });
+    return { ...entry, component_ids: entry.component_ids.filter((id) => ids.has(id)) };
+  });
   for (const entry of merged.coverage) entry.node_ids = (entry.node_ids ?? []).filter((id) => ids.has(id));
   for (const node of merged.nodes) if (node.parent_id != null && !ids.has(node.parent_id)) {
     merged.issues.push({ code: "peep.unknown_parent", message: `${node.id} named parent ${node.parent_id}, which was not read; it was placed at the top level.`, node_ids: [node.id], evidence: [] });

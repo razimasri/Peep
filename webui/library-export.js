@@ -3,7 +3,7 @@
 // ZIP of an ordinary library folder. Host-neutral: the browser worker
 // (library-export-worker.js) and the Hosted server (tools/hosted/export-worker.mjs)
 // supply the files. Nothing is ever copied whole and then deleted.
-import { chooseContent, chooseEvidence, copyTables, idSets, LEFT_OUT, within } from "./library-rows.js";
+import { chooseContent, chooseEvidence, copyTables, idSets, LEFT_OUT, sourceTables, within } from "./library-rows.js";
 import { ZipWriter, crc32 } from "./zip-writer.js";
 
 // Documents that may be shared. Everything else a chosen syllabus owns
@@ -122,7 +122,7 @@ function copyRows(out, source, schema, selection, reference, report) {
   // Text removed below must not survive in a page's unused bytes.
   run("PRAGMA secure_delete=ON");
   run("ATTACH DATABASE ? AS src", [source]);
-  const present = new Set(rows(out, "SELECT name FROM src.sqlite_schema WHERE type='table'").map(([name]) => name));
+  const present = sourceTables(out);
   run("BEGIN");
   for (const [, sql] of definitions("'table','view'")) run(sql);
 

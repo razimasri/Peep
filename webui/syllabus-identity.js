@@ -8,11 +8,16 @@ import { subjects } from "./whiskers/ib-identification.js";
 const same = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
 const months = "January February March April May June July August September October November December".split(" ");
 
+// The dates a text names, latest first.
+const dates = (text) => [...String(text ?? "").matchAll(new RegExp(`\\b(${months.join("|")}) (\\d{4})\\b`, "g"))]
+  .map(([label, month, year]) => ({ label, at: Number(year) * 12 + months.indexOf(month) })).sort((a, b) => b.at - a.at);
 // "Published February 2023; Updated May 2023, September 2026" → "September 2026".
-export function latestDate(text) {
-  const dates = [...String(text ?? "").matchAll(new RegExp(`\\b(${months.join("|")}) (\\d{4})\\b`, "g"))]
-    .map(([label, month, year]) => ({ label, at: Number(year) * 12 + months.indexOf(month) }));
-  return dates.sort((a, b) => b.at - a.at)[0]?.label ?? null;
+export const latestDate = (text) => dates(text)[0]?.label ?? null;
+// Whether one version is later than another: two numbers, or two of the dates
+// that stand in for a number. Versions of different sorts cannot be compared.
+export function isLater(version, than) {
+  const [a, b] = [version, than].map((text) => /^\d+(\.\d+)?$/.test(text ?? "") ? { number: Number(text) } : { date: dates(text)[0]?.at });
+  return a.number > b.number || a.date > b.date;
 }
 
 // known: the library's syllabuses, { board, code, qualification, title }.
@@ -25,7 +30,8 @@ export function suggestIdentity(identity, known) {
   if (!values.board) notes.board = "Not in the reading.";
   const onBoard = known.filter((entry) => same(entry.board, values.board));
   const filed = onBoard.find((entry) => printed.code ? same(entry.code, printed.code) : same(entry.title, printed.title));
-  const listed = values.board === "IB" && !printed.code ? subjects[String(printed.title ?? "").trim().toLowerCase()] : null;
+  // Theory of Knowledge has no examination papers, so the list does not have it.
+  const listed = values.board === "IB" && !printed.code ? { ...subjects, "theory of knowledge": "TOK" }[String(printed.title ?? "").trim().toLowerCase()] : null;
   values.code = printed.code ?? filed?.code ?? listed ?? "";
   if (!printed.code) notes.code = filed ? "Not in the reading. This is how the library files the subject."
     : listed ? "Not in the reading. This is Peep's code for the subject." : "Not in the reading. Enter the code the library should file it under.";

@@ -9,6 +9,7 @@
   <link rel="icon" href="./assets/Peep.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./desk.css">
   <link rel="stylesheet" href="./exam-maker.css">
+  <link rel="stylesheet" href="./plan-view.css">
   <link rel="stylesheet" href="./exam-timeline.css">
   <link rel="stylesheet" href="./exam-preview.css">
   <link rel="stylesheet" href="./native/paper.css">
@@ -48,6 +49,7 @@
         <a href="#questions" data-view="questions" aria-current="page"><svg class="icon" data-icon="questions" aria-hidden="true"></svg><span class="nav-label">Questions</span></a>
         <a href="#sources" data-view="sources"><svg class="icon" data-icon="catalogue" aria-hidden="true"></svg><span class="nav-label">Catalogue</span></a>
         <a href="#assessments" data-view="assessments"><svg class="icon" data-icon="assessments" aria-hidden="true"></svg><span class="nav-label">Assessments</span></a>
+        <a href="#plan" data-view="plan"><svg class="icon" data-icon="plan" aria-hidden="true"></svg><span class="nav-label">Scheme of work</span></a>
         <a href="#reports" data-view="reports"><svg class="icon" data-icon="examiner_report" aria-hidden="true"></svg><span class="nav-label">Examiner reports</span></a>
         <a href="#thresholds" data-view="thresholds"><svg class="icon" data-icon="grade_threshold" aria-hidden="true"></svg><span class="nav-label">Grade thresholds</span></a>
         <a href="#review" data-view="review" id="review-link" hidden><svg class="icon" data-icon="debugger" aria-hidden="true"></svg><span class="nav-label">Review</span></a>
@@ -96,6 +98,10 @@
                 <button type="button" id="load-explorer">Load full explorer</button>
                 <p class="muted">Search, filters and grouping load the full question index.</p>
               </div>
+              <label class="scope-notice tree-option" hidden><input type="checkbox" id="confident-tags"> Confident tags only</label>
+              <label class="scope-notice tree-option" hidden title="Only questions with a proposed tag below 60% that nobody has accepted or rejected yet"><input type="checkbox" id="weak-tags"> Weak tags to review</label>
+              <button type="button" id="accept-ticked" class="scope-notice" hidden title="Accept every confident proposal on the ticked points and the points below them">Accept confident tags…</button>
+              <p id="no-tagged" class="scope-notice muted" hidden>No questions are tagged with syllabus points yet.</p>
               <div id="question-tree" class="virtual-scroll" role="tree" aria-labelledby="explorer-title" tabindex="0"></div>
             </aside>
             <section id="question-results" class="question-index" aria-labelledby="results-title">
@@ -166,6 +172,7 @@
                   <div id="question-section-instruction" class="question-section-instruction"></div>
                 </details>
                 <div id="question-content" class="question-content"></div>
+                <details id="question-tags" class="question-tags" hidden></details>
               </article>
             </div>
             </section>
@@ -194,6 +201,7 @@
               <button type="button" id="exam-add" disabled>Add selected</button>
               <button type="button" id="exam-open" class="primary" disabled>Preview exam</button>
             </header>
+            <div id="exam-plan" hidden></div>
             <div id="exam-track"></div>
           </section>
         </section>
@@ -202,6 +210,11 @@
           <nav id="syllabus-crumbs" class="catalogue-crumbs" aria-label="Syllabus level"></nav>
           <header class="view-heading"><h1 id="syllabus-page-title" tabindex="-1">My syllabuses</h1><div class="actions"><span id="syllabus-actions" class="actions"></span><button type="button" id="syllabus-add">Add a syllabus…</button></div></header>
           <div id="syllabus-body"></div>
+        </section>
+
+        <section id="plan-view" class="work-view" data-workspace-view="plan" aria-labelledby="plan-page-title" hidden>
+          <header class="view-heading"><h1 id="plan-page-title" tabindex="-1">Scheme of work</h1><div id="plan-actions" class="actions"></div></header>
+          <div id="plan-body"></div>
         </section>
 
         <section id="sources" class="work-view" data-workspace-view="sources" aria-labelledby="sources-title" hidden>
@@ -556,6 +569,23 @@
       <label>Note (optional)<textarea id="flag-note" rows="4" maxlength="2000" placeholder="What looks wrong?"></textarea></label>
       <p id="flag-status" class="muted" role="status"></p>
       <div class="actions"><button type="submit" class="primary" id="flag-submit">Flag</button></div>
+    </form>
+  </dialog>
+  <dialog id="tag-dialog" aria-labelledby="tag-title">
+    <header class="panel-header"><h2 id="tag-title">Add a syllabus tag</h2><button type="button" data-close-dialog>Cancel</button></header>
+    <form id="tag-form" class="dialog-body tag-form">
+      <label>Part of the question<select id="tag-part"></select></label>
+      <label>Syllabus for exams in<select id="tag-edition"></select></label>
+      <label>Find a point<input id="tag-search" type="search" placeholder="Topic, statement, objective or command word" autocomplete="off"></label>
+      <div id="tag-points" class="tag-points" role="listbox" aria-label="Syllabus points" tabindex="0"></div>
+      <label>How the part relates to it<select id="tag-relation">
+        <option value="primary">Main point: what the part is mainly about</option>
+        <option value="supporting">Also needed</option>
+        <option value="alternative">One of several accepted answers</option>
+        <option value="combination">Needed together with other points</option>
+      </select></label>
+      <p id="tag-status" class="muted" role="status"></p>
+      <div class="actions"><button type="submit" class="primary" id="tag-submit" disabled>Add tag</button></div>
     </form>
   </dialog>
   <dialog id="maths-dialog" aria-labelledby="maths-title">

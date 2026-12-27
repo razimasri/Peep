@@ -314,10 +314,16 @@ formula, SMILES) is not built. Native draws it with `webui/native/electrons.js`;
 (`webui/native/live-electrons.js`) counts a chosen atom's electrons as drawn, without
 saying whether they are right.
 
+*Version 2 of `electron_reading` (2026-12-26):* an atom can have no `symbol`, only a name
+below it. `holds` is what its nucleus prints ("9p 9n"; link `nucleus`), and `particles`
+counts the circles drawn as its nucleus by the `sign` in them ("+", "n", or "none" for an
+empty circle; links `sign`, places in `layout.particles`). What an empty circle stands for
+is left to the paper's key.
+
 **Graphs and charts: chart description.** *Wanted; native graphs are the goal*
 (§8.3). Format `chart`, version 1:
 ```json
-{"v":1,"kind":"line|scatter|bar|histogram|pie|box|number_line|sketch",
+{"v":1,"kind":"line|scatter|bar|histogram|box|number_line|sketch",
  "axes":[{"key":"axis:x","orientation":"x","quantity":"time","symbol":"t","unit":"\\pu{s}","scale":"linear",
           "min":0,"max":800,"major":200,"minor":20,
           "ticks":[{"key":"tick:x:0","label":"0","value":0},
@@ -402,8 +408,9 @@ off its chord), its pattern regular with a period of at most 20 line widths
 (`chart_series` 12; 12 before);
 the solid caps drawn apart at its ends (each at most one period long,
 starting within one period beyond the end and running on) complete it.
-`layout.series[key].dashed: true` records the style, and Native draws it
-dashed. A straight line stroked with such a pattern (one subpath, collinear
+`layout.series[key].dashed: true` records the style and `layout.series[key].dash`
+the printed pattern in points (`chart_series` 29), and Native draws it so. The
+lines printed from names to the lines they name are `layout.leaders`. A straight line stroked with such a pattern (one subpath, collinear
 within 0.3 pt, at least 20 pt long, sloping between 5° and 85°) is a series
 only on two cues together (`chart_series` 12): one end meets another line's
 end (within one period and 2 pt), and the line carried on past its other end
@@ -448,6 +455,50 @@ mark (`mcq_chart` 21). A unit printed as a word
 is stored as printed (`\text{minutes}`), never converted to a symbol
 (`\pu{min}`): papers for younger children may spell units out on purpose
 (owner decision, 2026-12-20).
+**Shapes and shaded regions** (`chart_series` 21, on charts with scales):
+
+```json
+{"shapes":[{"key":"shape:1","points":[[1,3],[1,1],[4,1]],"filled":true,"outlined":true,"label":"T"}],
+ "layout":{"shapes":{"shape:1":{"points":[[x,y]],"fill":"#cccccc","width":1.25,"label":[x0,y0,x1,y1]}}}}
+```
+
+`points` are the corners in data units, the first not repeated; `layout` has
+them in page points with the printed tint and outline width. A fill with no
+outline is a shaded region; one with a curved side has `"curved": true` and its
+edge sampled. Straight-sided outlines are read only on axes named by letters
+alone (x and y); a tinted bar standing on the x axis is never a shape. A letter
+inside a shape, or the only one beside it, is its `label` (link role
+`shape_label`); letters round one shape are `annotations` at its corners. A
+letter beside a plotted point names the point. Full-width lines bounding a
+region, solid or dashed, are line series.
+
+**Letters and arrows naming lines** (`chart_series` 20). On a chart with scales a
+letter or digit within its own height of one line, and at least twice as far
+from any other, is that line's `label` ("L", "L₁", "2"). The one letter by a
+graph's one straight line names the line, also at its end. A letter by a
+plotted point, corner, crest or crossing is not given to a line. Words with an
+arrow each, as many as there are unnamed lines, name the lines the arrows end by.
+
+**Named axes and blank grids** (`written_chart` 18, `chart_series` 19). An axis
+is named by a quantity, unit, title or symbol; a letter, a power or a logarithm
+at its end ("x", "x²", "ln y") is enough. `untitled_axis` is given only when
+something that could be its title is printed beside it and was not read, so
+years or a plain x–y grid with no title are no fault. Words in the figure that
+name nothing read are `unplaced_label`; a printed grid that was not measured is
+`unread_grid`. A grid with its axes read and nothing plotted, for the candidate
+to draw on, is complete and has `"empty": true`.
+
+**Axes with few numbers** (`written_chart` 20, `chart_series` 23). An axis may
+print only some numbers, such as the times at which a speed–time graph bends.
+Each must stand at a tick mark, a dashed guide or the end of a plotted line, and
+three or more, the 0 included, must be in proportion. It has `min`, `max` and its
+`ticks` but no `major`. An axis of clock times ("14 00") has `"clock": true`
+and values in minutes after midnight. Degree signs stay in the tick's `label`.
+Two axes with only their letters, printed for the candidate to sketch on, are a
+complete `sketch` with `"empty": true`; a printed "O" at their crossing is an
+annotation at `[0,0]`. Numbers set outside the figure, in a column at its left or
+a row under it, are used only when every one of them reads as a tick.
+
 **Axis titles** (`written_chart` 5) read as `quantity [symbol] / unit`,
 `quantity [symbol] (unit)` or `quantity [symbol] in unit`, on one line or
 stacked as above. `symbol` is optional inline maths, the printed letter in
@@ -482,6 +533,9 @@ x symbol. Number lines keep `variable` (below).
 label step; `major_at` (page points, one heavy line per axis) is present only
 when those lines are off the first tick's lattice. Gridlines of a middle
 weight are drawn at the minor width.
+Where only the lines one way are heavy, the other way's `major_pt` is 0
+(`written_chart` 21), and `layout.grid.dash` (`{"minor":[2,1],"major":[6,3]}`)
+is a dashed class's printed pattern in points.
 **Dashes, arrowheads, digit groups** (`written_chart` 8, optional additions,
 so `chart` stays at version 1): `layout.grid.dashed` is `{"minor":true}`,
 `{"major":true}` or both when every gridline of that class is printed dashed
@@ -561,6 +615,157 @@ paints over each other (same box within 0.3 pt, paired one to one) are one
 `dot` keeping the fill's paint as `layout.series[key].fill`, as squares do
 (`chart_series` 13, `mcq_chart` 21); dots of different fills are different
 series, and a fill or outline with more than one partner stays as printed.
+
+**Keys of points and lines** (`chart_series` 16, `mcq_chart` 26). Two or more
+one-line names, each with its sample just left of it (a point marker, a short
+level line, or both), samples and names each standing under each other, are a
+key. A row names the point series of its marker's style, and the line through
+those points, else the only line drawn as its sample is (whole or dashed);
+both series take the name as `label`. The `series_label` link goes to the
+point series when there is one. `layout.legend.entries[key]` is that series'
+own sample box: the marker's, or the level line's. If any row matches no
+series, or one whose marker style several series share, the samples stay unread and are never drawn as data. `marker` may
+also be `diamond`. Words set level just beside one marker, inside the plot,
+are an annotation of that point ("egg cell bursts").
+
+**Marker shapes** (`chart_series` 17, `mcq_chart` 27). A `dot` or `circle` is
+round: every point of its outline lies on its box's ellipse (within 15%). A
+`cross` or `plus` may be printed as a filled outline, such as the letter "x"
+turned into a shape; `layout.series[key].width` is then its arms' thickness.
+
+**Lines, names and grids** (`written_chart` 17, `chart_series` 18,
+`mcq_chart` 28). A grid of level rules only has 0 for its upright spacing in
+`layout.grid.minor_pt` and `major_pt`. Lines of several series drawn in one
+stroke are cut at the markers where they turn back along x. Names in words
+printed beside lines, as many as the unnamed lines and each clearly nearest one
+of them, are series labels, also of the points on that line; so are a single
+line's own equation ("y = f(x)", an equation block the figure then owns) and
+words at the end of a level line across the plot ("baseline"). Capital letters
+at the corners and ends of straight lines are annotations when each has one
+corner to itself. One or two dots with letters beside them, on a line, are a
+points series. An end label with no tick mark is placed by the marked ones.
+
+**Places on a sketch's axes** (`written_chart` 25, `mcq_chart` 42,
+`chart-axes.js` `placeNames`). A number or name beside a sketch's axis where a
+dashed guide or plotted line meets it (P1, 950, Qe) names that place and gives
+no scale; three or more numbers on one even scale remain a scale. Option letters
+printed on the graph itself become its labels only when every letter is read.
+
+**Marks and names on a sketch graph** (`mcq_chart` 29, `mcq-chart.js`
+`sketchMarks` and `sketchLabels`). Strokes that are no plotted line are kept
+apart from `series`:
+```json
+{"marks":[{"key":"mark:1","kind":"arrow","points":[[0.32,0.24],[0.32,0.91]],"heads":["end"],"label":"activation energy"},
+          {"key":"mark:2","kind":"guide","points":[[0,0.46],[0.33,0.46],[0.33,0]],"label":"P₁"}],
+ "layout":{"marks":{"mark:1":{"width":1,"label":[x0,y0,x1,y1]},"mark:2":{"width":0.5,"dashed":true}}}}
+```
+`points` are axis fractions as for `series`. An `arrow` is a straight stroke
+ending in a filled head at one end or both (`heads`: `start`, `end`), never an
+axis's own. A `guide` marks a level or a place: a level or upright line, dashed
+(`dashed`: true or `"dotted"`) or thinner than two thirds of the axes and
+starting on one of them, its solid end caps and corners joined to it.
+`label` is the printed name, its block linked with the role `mark_label` and
+the mark's key. An arrow that stands at the right end of the x axis is a second y
+axis (`axis: true`), its `label` the text printed beside it (`mcq_chart` 41).
+A label is given to what it names only when each is the other's
+clear nearest: the origin "O", a dot, the crossing of two lines, a level
+("reactants"), a place on the x axis ("X"), points along one line (A to D) and
+a title over the plot become `annotations` (a title has `role:"title"` and no
+`at`); a name at a line's end or beside it is the series' `label`. A label left
+over makes the chart `partial` (`unread_labels`). A line that runs left to
+right keeps its points when its shape cannot be said in words, without `shape`.
+
+Since `mcq_chart` 36 one label may name several marks or lines ("Q₁ Q₂" under two
+guides): each gets its own name, and the label's block is linked once for each;
+a line's place in it is `layout.series[key].label`.
+An annotation may have `role:"note"` ("NOT TO SCALE", no `at`) or `role:"area"`
+(a letter between the lines, `at` its own place). Words with a leader are an
+annotation at the leader's tip, with `layout.annotations[key].leader`.
+Since `mcq_chart` 37 a name printed over several lines keeps them in
+`layout.annotations[key].lines` or `layout.marks[key].lines`
+(`[{"text":…,"box":[…]}]`), and Native draws each where it is printed.
+A sketch's straight line may run below the x axis (a marginal revenue line),
+its end a negative fraction, and a long sloping dashed line from an axis is a
+line (`chart_series` 26).
+Since `chart_series` 28 the arc of a printed angle ("45°") is a mark of kind
+`arc`, with several `points` and no label, on sketches and on graphs with
+scales; the angle itself is an annotation. Since `mcq_chart` 39 an annotation
+may also stand at a line's foot on the x axis ("Y₁" under LRAS₁), at the far end
+of a line that has another name, or at a guide's end or crossing.
+
+Since `chart_series` 29 a number printed on a bar or over a point is an
+annotation with `role:"value"`, and the bar's or point's value is that number.
+Years or numbers under groups of bars, or under stacked bars, are the
+`categories` of a bar chart, not a scale. A key printed over the chart belongs
+to it (`legend`), and so does its text.
+Since `chart_series` 35 a key of points and lines that the layout set apart as a
+small figure, in the chart or within 40 pt of it, is the chart's too when its
+rows name every sample's series; that figure is no block of its own then. An
+arrow under the x axis from words to the value it points at is a mark of kind
+`arrow` with its `label`, on charts with scales; `layout.marks[key].head` is its
+printed head as `[length, half width]`.
+Since `chart_series` 36 a photo the layout put in one figure with a graph is a
+figure of its own, and a key's row names every piece of a line drawn in pieces:
+several series then have one `label`. Since `mcq_chart` 48 a bracket over a
+stretch of a sketch is a mark of kind `bracket`, its `points` the whole outline
+with both end strokes, its `label` the name printed at it.
+Since `chart_series` 37 periods named in a row over the graph are marks of kind
+`band`, and a low bar drawn over a stretch of the x axis is one of kind `stretch`;
+`points` are two opposite corners and `label` the name. A stretch keeps its
+printed `pattern` in `layout.marks[key]`. An arrow from it has no label; one with
+an open head has `open`.
+
+A graph with scales has guides too (`chart_series` 24): level or upright dashed
+lines from an axis to a line, a plotted point, another guide or the plot's far
+edge, such as those that show where a speed–time graph bends. Their `points`
+are data values, `layout.marks[key].points` the page points Native draws, and
+they have no label. Three or more right across the plot at printed numbers are
+a grid, not guides, and stay unread.
+Since `chart_series` 27 the solid sides of a plot's frame are guides too (without
+`dashed`), and letters between the lines of such a graph ("X", "area Z" on a
+Lorenz diagram) are annotations with `role:"area"`, as on a sketch.
+Native draws marks at their printed width and dashes with each name where it is
+printed; Live draws the same marks and names over its lines.
+
+**Population pyramids** (`pyramid_reading` 1, `webui/whiskers/pyramid.js`).
+`kind:"pyramid"`, one chart for each pyramid, found from its bars and ages,
+since many papers print no axes. `axis:y` is categorical, the ages from the
+youngest up; `axis:x` is linear and never negative, counting out from 0 on both
+sides. Two `bars` series have `side:"left"|"right"` and the printed name; an age
+with no bar has no entry. Values printed at the bars are kept as they are. A
+printed heading is `title`, and ages named beside a brace or between ruled lines
+are `bands`:
+
+```json
+{"v":1,"kind":"pyramid","title":"country 1",
+ "axes":[{"key":"axis:x","orientation":"x","scale":"linear","quantity":"percentage","ticks":[…]},
+         {"key":"axis:y","orientation":"y","scale":"categorical","quantity":"age (years)","categories":[…]}],
+ "series":[{"key":"series:left","kind":"bars","side":"left","label":"male","bars":[{"category":"0–4","value":2.2}]}],
+ "bands":[{"key":"band:0","label":"young dependent","from":"0–4","to":"15–19"}],
+ "layout":{"axes":{"axis:x":{"left":[…],"right":[…],"per_pt":19.6},
+                   "axis:y":{"bases":[155.4,189.7],"categories":[…],"labels_at":"centre|left|right"}}}}
+```
+
+`left` and `right` are where each tick stands on that side. The figure takes
+ages, names and amounts printed past its edge, and a pyramid the layout cut into
+a male and a female figure is joined. No pyramid is read when a row has no age
+or the two scales disagree. Live plots the left side below 0 and shows every
+amount without a sign.
+
+**Turned writing** (`written_typography` 2, `mcq_typography` 2). A label's
+`source_spans` keep `text_matrix` (y up) where the writing is not level. The
+composed SVG and Native turn titles and names by it (`textTurn`,
+webui/spatial.js). Labels saved without it are turned upwards when their box
+is clearly a line on its side, and slanted names by `label_angle`.
+
+**Printed positions** (`chart_series` 15, `mcq_chart` 25). Values are rounded
+to what the axes can be read to, so a curve drawn through them is jagged.
+`layout.series[key].points` keeps where each point is printed, in page points
+parallel to `points` (`[x, y]`, two decimals), for point series, lines and
+curves. Native and Live draw the line and Native its markers there, while each
+position agrees with its value; read-outs always give the values. A chart
+without them (saved earlier, or edited) is drawn from its values, a curve's
+moved within their rounding to where it bends most evenly.
 
 **Squares, triangles and bar error bars** (`chart_series` 7, `mcq_chart`
 10). Optional additions, so `chart` stays at version 1. `marker` may be
@@ -690,6 +895,29 @@ sort into one series per paint; a stacked part keeps its base as `from`. On a
 bar chart each column must centre within half a step of one category and
 one paint appears once per category; a histogram needs two or more
 unstacked columns. Anything else leaves the bars unread (`unread_marks`).
+Since `chart_series` 22 one column alone is read on axes that name quantities
+(a histogram the candidate completes). Bars of one width on a numeric x axis,
+each centred on a tick with neither side on one, stand for single numbers:
+the chart is `kind:"bar"` and each bar adds that number as `at` beside `from`
+and `to` (`{"at":0,"from":-0.2,"to":0.2,"height":5}`); renderers name the bar
+by `at` when given. Small boxes inside a categorical plot that stand on
+nothing are the samples of its key when the key names them, and otherwise
+stay unread. Low empty boxes hanging under a categorical x axis only mark
+where names go and are no part of the chart.
+Bars filled with hatching or dots (`chart_series` 33, written charts) have
+`layout.series[key].pattern` in place of `fill`: `lines`, each
+`{turn, step, at}` (degrees clockwise from level on the page, pt between lines, a point
+of one of them), with `width`; or `dots` (their places in a `cell` of
+`[width, height]` that repeats from `at`) with `size`. The key's samples are
+matched by pattern. `assumed: true` says the hatching was printed as small
+pictures: its slope is read, its spacing and width are not.
+A bar printed with its sides and no end is for the candidate to finish: it is a
+`marks` entry of `kind:"unfinished_bar"` (one for each side when they are lines
+of their own), drawn as printed, and no value of a series. An error bar printed with no point on it is a mark of `kind:"error_bar"`
+(`chart_series` 34), a key's sample with one has its two ends in
+`layout.legend.bars[key]`, and a set of triangles has `rise_pt`, how far apex and
+base stand from the point. One label left alone over the middle of the plot is the chart's title,
+an annotation with `role:"title"`.
 Category labels may be class intervals or bounds in place of words
 (`written_chart` 11: "20.0–20.9", "≥ 30", "40+"; a single number never is)
 and may be set at a slant, measured then by font size, not by box. Names
@@ -877,6 +1105,72 @@ tension, drag, thrust, upthrust, magnetic, electric) and a magnitude quantity.
 media, rays through the focus, and the resultant force. Exams draw wrong rays on
 purpose, so the same printed / validity / intent split applies. Later stage.
 
+*As implemented (`forces` v1, `webui/whiskers/forces.js`, component `forces_reading`,
+written and MCQ figures, 2026-12-26), as Cambridge IGCSE, AS & A Level Mechanics and IB
+print them:* `forces` (`force:n`; `direction` in degrees anticlockwise from the right, as
+drawn; `on` a body or point, `towards` when the arrow points at it, `at` its place along
+a bar as a share of the length from the left end), `bodies` (`body:n`, `kind` `box`,
+`bar`, `surface`, `shape` or `dot`), `pivots` (`on`, `at`), `points` (where arrows meet),
+`distances` (arrows with two heads; `along` the bar from one share to another), `ticks`
+(marks along a bar, `on`, `at`), `angles` (`between` two arrows or lines, `right`),
+`axes` (dashed arrows, or named x or y), `lines` (`slope`, `dashed`) and
+`not_to_scale`. The kind of a force is not named, and nothing is measured, balanced or
+judged. Links: `force`, `angle`, `distance`, `tick`, `label`, `note`. `layout`: page, box
+and the drawn lines of each, with `breaks` where a size is printed over one. `partial`
+with reasons `unread_shape`, `unread_angle`, `unlinked_label`. Figures with curves
+(cars, people), pictures, magnets, or arrows on squared paper are refused. Native only:
+`webui/native/forces.js`; no Live view or validators yet.
+
+*As implemented (`field` v1, `webui/whiskers/fields.js`, component `field_reading`,
+written and MCQ figures, 2026-12-26), magnetic and electric fields as Cambridge IGCSE and
+IB print them:* `sources` (`kind` `magnet` with `poles` by end, `plate` or `charge` with
+its `sign`, `wire` seen end-on with its `current` `in` or `out`, `card` in perspective,
+`block`, `circle` or `point`; `in_key` for a sign in the printed key), `lines` (`line:n`,
+`shape` `straight`, `curved` or `loop`; `from` and `to` a source and its pole, `around`
+and `turn` for a loop, `direction` or `slope` in degrees anticlockwise from the right,
+`arrows` `none` or `both ways`, `dashed`), `compasses` (`direction` of the needle),
+`places` (named positions; `on` and `end` for a letter at one end of a block, `name` only
+when it is printed in one text with a pole) and
+`leads` (the wire or thread a source hangs on). A line may also be a wire or a path: its
+label says so. Wrong patterns are read as printed, and nothing is judged. Links: `pole`,
+`sign`, `label`. `layout`: page, box and the drawn shape of each, and `guides` (leaders to
+names). `partial` with reasons `unread_shape`, `unread_line`, `unlinked_label`. Coils,
+motors, meters and apparatus are refused. Native only: `webui/native/fields.js`; no Live
+view or validators yet.
+
+*As implemented (`wave` v1, `webui/whiskers/waves.js`, component `wave_reading`, written
+and MCQ figures, 2026-12-26), as Cambridge IGCSE and IB print them:* `fronts` (rows of
+wavefronts: `count`, `shape` `straight`, `arc`, `circle` or `loop`, `slope`, the way arcs
+`bulges`, `spacing` in hundredths of the picture's width, `uneven`, `dashed`), `waves`
+(a wave drawn as a curve: `crests`, `troughs`, `uneven` heights), `arrows` (`direction`,
+or `both_ways` for a distance; `across` a row and its `spaces`, or `of` a wave `from` one
+feature `to` another: `crest n`, `trough n`, `crossing n`, or the levels `crest`, `trough`,
+`rest`), `axes` (`rest level`, `upright`), `bodies` (`bar`, `area`, `shape`, `ring`),
+`gaps` between bars, `lines` (boundaries; `hatched`), `angles`, `points` (`on` a wave `at`
+a feature or a `height`), `places` (words and letters where they stand, `in` a body) and
+`grid`. Which distance is a wavelength or an amplitude is not said, and nothing is judged.
+Links: `label`. `layout`: page, box and the drawn lines of each, `guides` and `hatching`.
+`partial` with reasons `unread_shape`, `unread_line`. Ropes, hands, boats, graphs with a
+scale, tables, energy levels and spectra are refused. Native only: `webui/native/waves.js`;
+no Live view or validators yet.
+
+*Since 2026-12-27:* `wave_reading` 2 and `optics_reading` 5 read hatching printed as a
+painted pattern (a hatched line, or a `mirror`; its side in `layout` `back`/`backs`), and a
+body painted after the wavefronts has `over` in `layout` and is drawn over them.
+`geometry_reading` 9 stores `layout.covers`: the white faces of an opaque solid (`points`)
+and the lines each one `hides`, drawn first. `electron_reading` 3 owns the answer space for a
+charge beside its brackets (`layout.spaces`). Labels over the lines of geometry, wave and ray
+drawings keep an edge of paper round their letters.
+Later that day: hatching printed as a pattern keeps its `depth`, `step`, `lean` (how far along
+the line for each point away from it) and `width` (`layout.hatchings`, or `hatching` on a wave's
+line), and the figure's box takes it in. Greys are kept in `layout.tones` (rays, guides, image
+points) and `layout.grid.tones` (`minor`, `major`) of a chart. A line printed in round dots has
+`dots`, the space between them. `layout.legend.marks` holds the places of a key's two markers.
+
+*Since `field_reading` 2:* bodies painted over field lines (`cover`), lines broken by white
+strokes (`under`, `breaks`), names clear of lines (`clear`), and a name printed beside the
+figure joins it.
+
 *As implemented (`optics` v1, `webui/whiskers/optics.js`, component `optics_reading`,
 written and MCQ figures, 2026-12-24), ray diagrams as Cambridge IGCSE prints them:*
 `elements` (`element:n`, `kind` `surface`, `mirror` (hatched), `block` or `lens`, a
@@ -897,7 +1191,8 @@ circle; `dashed` for an image), `ranges` (`range:n`, a name for what lies `betwe
 rays, such as a spectrum), `grid` (graph paper, apart from the drawing), mirrors by
 name or hatching (one element; `layout.backs` says which side is hatched), and dashed
 rays behind a mirror as `extension` lines. Since 3: `layout.rules`, the table whose cells
-hold the drawings, with links `option` (a row's letter) and `heading` (a column's words).
+hold the drawings, with links `option` (a row's letter) and `heading` (a column's words). Since 4: `layout.grid.bold`
+and `mid` (`{x,y}`), the heavier lines of graph paper. Native hatches every straight mirror.
 
 **Labelled diagrams.** Format `labelled_figure`: the figure's named elements,
 each with a key, an optional controlled-vocabulary `type` (apparatus: beaker,
@@ -944,8 +1239,9 @@ headers), `truth_table`, `results`, `frequency`. Rendering is the existing
 *Completeness (written_layout 17, mcq_layout 24, 2026-12-21).* A `table`
 object is `complete` only when the layout confirmed its cells are the whole
 printed table; otherwise it is `partial` with
-`"unrepresented":[{"key":"table","reasons":[…]}]`: `merged_cell` (a spanning
-or unruled cell), `picture` (ink that is not ruling, or a raster),
+`"unrepresented":[{"key":"table","reasons":[…]}]`: `merged_cell` (cells that
+fit no one grid; merged cells that do are kept as `cell_spans`, and places
+printed without a box as `open_cells`, beside `cells` in the payload), `picture` (ink that is not ruling, or a raster),
 `unclaimed_text` (a printed line in no cell), `unread_text` (a cell's
 detector text differs from its decoded lines, e.g. a glyph read only through
 glyph identity), `scripts` (a cell or header set in more than one size whose
@@ -1093,24 +1389,114 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   `webui/native/tree.js`; Live (`webui/native/live-tree.js`) marks the path to a
   chosen outcome and multiplies its probabilities when all are printed.
 - **Venn diagrams:** format `venn`; sets and region contents (counts or members),
-  with shading as a response form. *As implemented (v1, `webui/whiskers/venn.js`,
-  component `venn_reading`, written and MCQ figures, 2026-12-24):* one to four circles
-  in one rectangle. `sets` (`set:n`, left to right) and `regions` (`region:n`, each
+  with shading as a response form. *As implemented (v3, `webui/whiskers/venn.js`,
+  component `venn_reading`, written and MCQ figures, 2026-12-26):* one to four circles
+  or upright ellipses in one rectangle. `sets` (`set:n`, left to right) and `regions` (`region:n`, each
   with `in`: the sets it lies in, and `shaded`), every region that exists, by
   sampling the printed fills. Links: role `label` to a set or to `universal`,
   `content` to a region (each printed number, member or expression), `response` to a
   region with a blank to fill. Whether numbers are members or counts is not said.
   A caption outside the frame links to no key. `layout`: page, box, `frame`, each
-  set's `centre`, `radius` and `name` box, `universal` (a drawn ℰ) and `spaces`.
+  set's `centre`, `radius` (with `radius_y` for an ellipse) and `name` box, `universal` (a drawn ℰ) and `spaces`.
   `partial` with reasons `unnamed_set`, `unclear_shading`, `unread_mark`,
-  `unlinked_label` or `picture`. Ellipses and sets drawn otherwise are not read.
+  `unlinked_label` or `picture`. Tilted ellipses and sets drawn otherwise are not read.
   Drawn by `webui/native/venn.js`; Live (`webui/native/live-venn.js`) reads a chosen
   region or set in notation, in words and with what is printed there.
-- **Geometry constructions:** format `geometry`; points, segments, circles,
-  angles with values and marks, equal or parallel ticks, right-angle marks, and
-  `not_to_scale`. When "NOT TO SCALE" is printed, measured geometry is not
-  meaning. When it is not printed and the question says "measure", the figure is
-  `measurable` and the Paper picture is authoritative.
+- **Pie charts:** format `pie`. *As implemented (v1, `webui/whiskers/pie.js`,
+  component `pie_reading`, written and MCQ figures, 2026-12-26):* one circle divided
+  from its centre, in a question that speaks of a pie chart. `sectors` (`sector:n`,
+  clockwise), each with `from` (degrees clockwise from the top) and `size` as drawn,
+  and `shading` (a colour, or `hatched`). A circle to complete has no sectors and
+  `empty: true`, with `start` when one line is drawn. `ticks` (`tick:n`) are a scale
+  round the rim. Links: role `label` (a name) and `size` (a printed angle or
+  percentage) to a sector, `tick`, `title`. `layout`: page, box, `centre`, `radius`,
+  `lines`, `arcs`, `leaders`, `ticks`, `hatching`. `partial` with reasons
+  `unread_mark`, `unclear_shading` or `unlinked_label`. Several pies in one figure
+  are not read. Drawn by `webui/native/pie.js`; no Live view yet.
+- **Stem-and-leaf diagrams:** format `stem_leaf`. *As implemented (v1,
+  `webui/whiskers/stem-leaf.js`, component `stem_leaf_reading`, 2026-12-26):* three
+  or more level rules crossed by one upright line. `rows` (`row:n`, top to bottom),
+  each with its printed `stem` and `leaves`; `empty: true` when no row has a leaf.
+  The key printed beside it is the diagram's own (D13): `key`, its words. Links:
+  roles `stem` and `leaves` to a row, `key`. `layout`: page, box, `rules`, `across`,
+  `upright`, `width`. `partial` with reasons `unread_stem` or `unlinked_label`.
+  Two diagrams back to back are not read. Drawn by `webui/native/stem-leaf.js`.
+- **Boxes of text:** format `panel`. *As implemented (v1, `webui/whiskers/panels.js`,
+  component `panel_reading`, 2026-12-26):* a ruled box with words in it, or several side
+  by side: a list of numbers, a rule, a worked calculation, a notice, number cards.
+  `panels` (`panel:n`, `lines`: how many pieces of text stand on each line, `corners`
+  "round", `shaded`); links `text` and `response` in reading order; `layout` with each
+  box, its radius, width and colour, and the answer `spaces`. The words, also when the
+  question kept them as its own text, belong to the figure. A shape with sizes or with
+  names beside it is no panel. Native draws it with `webui/native/panels.js`; no Live view.
+- **Chromatograms:** format `chromatogram`. *As implemented (v1,
+  `webui/whiskers/chromatogram.js`, component `chromatogram_reading`, 2026-12-26):* a paper
+  chromatogram, in a question that speaks of one. `lanes` (`lane:n`, left to right, `start`
+  "cross" or "dot"), `spots` (`spot:n`, its `lane`, `rf` as drawn from the baseline to the
+  solvent front, `at` on a printed scale), `front` when that line is drawn, `scale` (`from`,
+  `to`, `step`, `side`), `distances` (`from` and `to`: "baseline", "front" or a spot). Links:
+  `label` to a lane, a spot, a distance, "baseline" or "front"; `tick_label` and
+  `axis_caption` to "scale". `layout`: page, box, `paper`, `lines` (baseline, front, stops and
+  pointers), `lanes`, `spots`, `scale`, `distances`. `partial` with reasons `unread_scale`,
+  `unlinked_label` or `unread_ink`. Drawn by `webui/native/chromatogram.js`; no Live view.
+- **Particles and counters:** format `particles`. *As implemented (v1,
+  `webui/whiskers/particles.js`, component `particles_reading`, 2026-12-26):* three or
+  more circles, alone or in boxes or bags, in a question that speaks of particles,
+  atoms, balls and the like. `containers` (`container:n`: `box` or `outline`), `kinds`
+  (`kind:n`: `fill` white, grey or black, `size` as a percentage of the largest,
+  `count`) and `groups` (`group:n`: the kinds joined by touching or by a bond, `count`,
+  `in` a container). Packed circles have `touching: true` and no groups. Links: role
+  `label` to a container. `layout`: page, box, `containers`, `circles` in painting
+  order, `bonds`. `partial` with reason `unlinked_label`. What the circles stand for
+  is not said. Drawn by `webui/native/particles.js`; no Live view yet.
+  *Version 2:* `mark` of a kind is the sign or symbol in its circles (links `mark`), and
+  circles all bonded into one structure have `lattice` in place of `groups`: how many
+  bonds join which two kinds.
+- **Geometry:** format `geometry`; the points, lines, angles and marks of a figure
+  in a mathematics paper, as printed. When "NOT TO SCALE" is printed, measured
+  geometry is not meaning. When it is not printed and the question says "measure",
+  the Paper picture is authoritative. *As implemented (v1,
+  `webui/whiskers/geometry-figure.js`, component `geometry_reading`, 2026-12-26),
+  straight-sided figures and circles as Cambridge 0580 and 0607 print them:* `points`
+  (`point:n`, `name` where printed), `lines` (`line:n`, every named or used point on
+  it in order; `dashed`, `arrow`, `north`), `angles` (`angle:n`, `at` a point,
+  `between` a point on each arm, `right`, `reflex`, `arcs` when two or more),
+  `lengths` (`length:n`, `between` two points: a size printed beside a side),
+  `distances` (`distance:n`, a size on its own arrowed line), `marks` (`mark:n`,
+  `kind` `equal` (ticks), `parallel` (arrowheads on sides that are) or `direction`
+  (an arrowhead alone, a vector, from the first point to the second), `between`,
+  `count`), `shaded` (`corners`) and `not_to_scale`. A crossing is a point only when
+  something names or uses it. `circles` (`circle:n`, since version 2): `centre` a
+  point when it is marked, named or used, `through` the points on it in order round
+  it, `touching` the lines that touch it. `arcs` (`arc:n`), arcs that are sides
+  (sectors, semicircles): `between` their two ends, `centre`, `through`, `touching`
+  and `major` when more than half a circle; `size` links give an arc's length.
+  `rims` (`rim:n`, since version 3, `geometry-solids.js`): the circles of a solid
+  seen from the side, drawn as flat ellipses, with `centre` like a circle's and
+  `upright` when the solid lies on its side. `solids` (`solid:n`): what the edges
+  make, `kind` `cylinder`, `frustum`, `cone`, `hemisphere`, `sphere` (with their
+  `rims`, a cone its `apex`), `cuboid` (cubes too), `prism` or `pyramid` (with their
+  `corners`); a solid made of two is two entries that share a rim. Only what the edges
+  settle is named; nets and flat shapes are not, a pyramid needs a dashed edge.
+  `grid` (since version 5, `geometry-grid.js`): a plain square grid under the figure or
+  alone (an answer space), `columns`, `rows`, `dots` when dots mark its corners, `oblong` when its cells are not square,
+  and `shaded`, the painted squares as `[column, row]` counted from 1 at the bottom
+  left. On a grid every point has `on_grid`, squares across and up from the bottom
+  left corner, and a painted shape its corners the same way. Grids with numbers
+  beside them are charts, with numbers or words in them tables.
+  `shapes` (since version 6): a figure that is one closed outline with nothing printed on
+  it (a symmetry question) has its number of `sides`, `corners` in order, and `regular`
+  when sides and corners are all alike.
+  Nothing else is measured or worked out: no flat shape is named
+  and no missing angle is given. Links: `name`, `size`, `north`, and for the whole
+  figure `note` and `caption`; loose text beside the figure that names or sizes a
+  part becomes the figure's own. `layout`: page, box and the drawn strokes of each;
+  `breaks` on a line or distance are the stretches left blank under a size (since version 4).
+  `partial` with reasons `unread_line`, `unread_shape`, `unread_angle` or
+  `unlinked_label`. Left alone: curves that are part of no circle or level or upright
+  rim (a hole through a sloping face), circles with words in them (pie charts), circles that cross in a frame
+  (Venn diagrams), axes and tables, pictures. Native only
+  (`webui/native/geometry.js`); no Live view or validators yet.
 - **Pedigrees:** format `pedigree`; individuals (sex, affected), matings and
   generations. *As implemented (v1, `webui/whiskers/pedigree.js`, component
   `pedigree_reading`, written and MCQ figures, 2026-12-24):* squares and circles joined
@@ -1311,9 +1697,10 @@ freeze Peep's extraction for every question an AI or person has read.
   question identities (split or merge), competing originals, a run that did not
   succeed. Holds that only protected *other people's work* (derived, manual or
   pinned revisions) are removed, because that work now keeps its base.
-  Annotations, syllabus tags, exemplars and scheme mappings refer to parts of a
-  revision, so they need the same treatment (keep their revision, or re-anchor
-  by source key) before their holds go. That is part of the stage-4 work.
+  Annotations, exemplars and scheme mappings refer to parts of a revision, so
+  they need the same treatment (keep their revision, or re-anchor by source key)
+  before their holds go. That is part of the stage-4 work. Syllabus tags name the
+  question and part path instead, and hold nothing back.
 - When Peep's head is newer than a human diff's base, the Human view still
   applies the hints to their own base. A later tool may offer to re-apply them
   to the new head, as hints for review, never automatically.
@@ -1424,7 +1811,11 @@ native output, so the two must coexist.
   bars (`errors`) are drawn under their markers from low to high at the
   point's x with caps of `error_cap_pt`; a half bar runs from the point to
   its one cap. A bar's error bar is drawn over the bars, centred on its top.
-  Squares, triangles and outlined dots take their printed `fill`. A key
+  Squares, triangles and outlined dots take their printed `fill`,
+  and open markers painted with paper `#ffffff`, which hides the line under them
+  (`painted`, 1 for the first, then gives the order the page paints the sets of points in,
+  taken where two of them lie on each other when they do)
+  (`chart_series` 30). A key
   printed as separate figures (`layout.legend.separate`) is left to the
   page's own blocks. A number line is drawn from its one axis: the line (dashed when
   printed so), its arrowheads, ticks and minor ticks at their printed lengths,
@@ -1494,7 +1885,7 @@ native output, so the two must coexist.
   `minor-tick`, `tick-label`, `category-label`, `axis-title`, `axis-symbol`,
   `gridline-minor`, `gridline-major`, `bar`, `series series-<kind>`,
   `marker marker-<style>`, `error-bar`, `arrowhead`, `legend-swatch`, `legend-label`,
-  `legend-title`, `annotation`, `annotation-label`, `leader`, `dashed`;
+  `legend-title`, `series-label`, `annotation`, `annotation-label`, `leader`, `dashed`;
   `native-flow-graph`, `node`, `edge`) and put measured values on the element
   (`--printed-width`, `--printed-fill`). Tunables are `:root` custom
   properties: `--paper-ink`, `--paper-background`, `--paper-font`,
@@ -1700,6 +2091,17 @@ question**, not a transcription of any paper.
                     "base_producer": "peep", "base_run": 1398, "created": "2026-12-20"}]
 }
 ```
+
+**Guide for the model** (`webui/native/guides.js`). The envelope's
+`conventions.guide` tells a model that has never seen Peep how to read it:
+`general` rules, `remix` rules, and `formats`, an entry for each format this
+question uses, inline ones too. An entry has `fields` (the names the reading has in
+the envelope), `read` (what they mean and what cannot be guessed), a made-up
+`example` and `remix` (what must stay consistent in a changed question). Suko gets
+only the `read` texts (`briefGuide`), after the question. A new or changed format, or
+a change to what the serialiser emits for it, needs its guide updated with it;
+`fields` is also how its use is found. In `unrepresented`, kind `picture` marks a
+figure that has a structured reading, `picture_only` one that has none.
 
 What a consumer can rely on:
 

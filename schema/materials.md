@@ -545,6 +545,13 @@ The set is `0510_m24_qp_22.pdf` (verified question paper),
    - Not yet done: a size check in Hosted, labelling the source as "Recording"
      rather than "Resource", and the PDF-style name link in the import review.
 
+3. **Confirm by listening (Hosted, done 26 December 2026).** A recording whose opening
+   clearly matches its paper's printed transcript is confirmed without a person:
+   `confirmation` then has `evidence: "opening matched to transcript"`, `by: "Peep"`, `at`
+   and `heard` (engine, model, rules version, transcript hash, score, best other transcript and
+   its score, papers with the same words, and the words heard). See
+   [M7](../roadmap/materials.md#confirm-a-recording-by-its-opening).
+
 **Scratch-library test (22 December 2026).** This was headless Chromium
 156 against copies of `0510_m23_{qp,qr}_42.pdf` and `0510_m23_sf_42.mp3`;
 the live library was only read.

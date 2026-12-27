@@ -4,6 +4,7 @@
 // "unrepresented" so a reader knows to look at it. Read-only and transient:
 // the envelope is never stored. Contract: schema/native-formats.md §10.
 import { FORMATS, inlineFormat } from "./native/formats.js";
+import { guideFor, hasReading } from "./native/guides.js";
 import { validate } from "./native/validators.js";
 
 const RESPONSE_FORMS = { dotted: "line", box: "box" };
@@ -41,9 +42,14 @@ function blockItem(block, blocks, unrepresented) {
   if (block.kind === "table" && block.table) {
     const item = { type: "table", format: "table", cells: block.table.cells };
     if (Array.isArray(block.table.header_rows) && block.table.header_rows.length) item.header_rows = block.table.header_rows;
-    const reading = native(block, "table")?.value;
+    if (block.table.cell_spans) item.cell_spans = block.table.cell_spans;
+    if (block.table.open_cells) item.open_cells = block.table.open_cells;
+    const table = native(block, "table"), reading = table?.value;
     if (Array.isArray(reading?.cell_roles)) item.cell_roles = reading.cell_roles;
     if (Array.isArray(reading?.column_quantities)) item.column_quantities = reading.column_quantities;
+    if (table?.completeness) item.completeness = table.completeness;
+    const missing = reading?.unrepresented?.flatMap(entry => entry.reasons ?? []);
+    if (missing?.length) item.not_read = missing;
     if (block.regions?.length) item.evidence = evidence(block.regions);
     return item;
   }
@@ -82,7 +88,8 @@ function blockItem(block, blocks, unrepresented) {
         .map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join("\n");
       item.flow_graph = {
         ...(flow.value.kind ? { kind: flow.value.kind } : {}),
-        nodes: (flow.value.nodes ?? []).map(node => ({ ...node, text: printed(node.key, "node_text") })),
+        nodes: (flow.value.nodes ?? []).map(node => ({ ...node, text: printed(node.key, "node_text"),
+          ...(flow.links.some(link => link.element_key === node.key && link.role === "node_response") ? { blank: true } : {}) })),
         edges: (flow.value.edges ?? []).map(edge => {
           const label = printed(edge.key, "edge_label");
           return label ? { ...edge, label } : edge;
@@ -97,7 +104,7 @@ function blockItem(block, blocks, unrepresented) {
     // A circuit: components and the nets they join; names and values are the printed labels.
     const circuit = native(block, "netlist.electric");
     if (circuit) {
-      const { components = [], arrows, spans, gaps, open, unrepresented: missing } = circuit.value;
+      const { arrangement, components = [], arrows, spans, gaps, open, unrepresented: missing } = circuit.value;
       const named = entry => {
         const printed = role => circuit.links.filter(link => link.element_key === entry.key && link.role === role)
           .map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ");
@@ -105,7 +112,7 @@ function blockItem(block, blocks, unrepresented) {
         return { ...entry, ...(label ? { label } : {}), ...(value ? { value } : {}) };
       };
       const nets = [...new Set(components.flatMap(({ terminals }) => Object.values(terminals)))].map(key => named({ key })).filter(net => net.label);
-      item.circuit = { components: components.map(component => ({ ...named(component), ...(component.coils ? { coils: component.coils.map(key => named({ key })) } : {}) })), ...(nets.length ? { nets } : {}), ...(open ? { open } : {}),
+      item.circuit = { ...(arrangement ? { arrangement } : {}), components: components.map(component => ({ ...named(component), ...(component.coils ? { coils: component.coils.map(key => named({ key })) } : {}) })), ...(nets.length ? { nets } : {}), ...(open ? { open } : {}),
         ...(arrows ? { arrows: arrows.map(named) } : {}), ...(spans ? { spans: spans.map(named) } : {}), ...(gaps ? { gaps: gaps.map(named) } : {}), completeness: circuit.completeness };
       if (missing?.length)
         unrepresented.push({ kind: "circuit", figure: block.asset.path, reasons: missing[0].reasons,
@@ -133,7 +140,7 @@ function blockItem(block, blocks, unrepresented) {
       const linked = (key, role) => venn.links.filter(link => link.element_key === key && link.role === role);
       const printed = (key, role) => linked(key, role).map(link => blocks.get(link.block_id)?.printed).filter(Boolean);
       const name = key => printed(key, "label").join(" ") || key;
-      item.venn = { sets: sets.map(({ key }) => name(key)), regions: regions.map(region => ({ in: region.in.map(name),
+      item.venn = { sets: sets.map(({ key }) => name(key)), ...(printed("universal", "label").length ? { universal: name("universal") } : {}), regions: regions.map(region => ({ in: region.in.map(name),
         ...(region.shaded ? { shaded: true } : {}), ...(printed(region.key, "content").length ? { content: printed(region.key, "content") } : {}),
         ...(linked(region.key, "response").length ? { blank: true } : {}) })), completeness: venn.completeness };
       if (missing?.length)
@@ -185,7 +192,7 @@ function blockItem(block, blocks, unrepresented) {
       const { style, atoms = [], bonds = [], unrepresented: missing } = electrons.value;
       const tally = list => Object.fromEntries((list ?? []).map(({ mark, count }) => [mark, count]));
       const label = (key, role) => electrons.links.filter(link => link.element_key === key && link.role === role).map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ");
-      item.electron_diagram = { style, atoms: atoms.map(({ key, symbol, shells, lone, nucleus, brackets, charge }) => ({ key, symbol, ...(label(key, "label") ? { name: label(key, "label") } : {}),
+      item.electron_diagram = { style, atoms: atoms.map(({ key, symbol, holds, particles, shells, lone, nucleus, brackets, charge }) => ({ key, ...(symbol ? { symbol } : {}), ...(holds ? { nucleus_holds: holds } : {}), ...(particles ? { nucleus_drawn: particles } : {}), ...(label(key, "label") ? { name: label(key, "label") } : {}),
         ...(shells ? { shells: shells.map(tally) } : { beside: (lone ?? []).map(({ mark, count, side }) => ({ side, [mark]: count })) }),
         ...(nucleus ? { nucleus: true } : {}), ...(brackets ? { brackets: true } : {}), ...(charge ? { charge } : {}),
         ...(electrons.links.some(link => link.element_key === key && link.role === "response") ? { charge_to_fill_in: true } : {}) })),
@@ -200,21 +207,145 @@ function blockItem(block, blocks, unrepresented) {
       const { unrepresented: missing, layout: _, ...value } = optics.value;
       const named = list => list.map(one => {
         const label = optics.links.filter(link => link.element_key === one.key && link.role !== "response").map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
-        return label ? { ...one, label } : one;
+        return { ...one, ...(label ? { label } : {}), ...(optics.links.some(link => link.element_key === one.key && link.role === "response") ? { blank: true } : {}) };
       });
       item.ray_diagram = { ...Object.fromEntries(Object.entries(value).filter(([, list]) => Array.isArray(list) && list.length).map(([name, list]) => [name, named(list)])), completeness: optics.completeness };
       if (missing?.length)
         unrepresented.push({ kind: "ray_diagram", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some rays, surfaces, angles or labels in this ray diagram were not read; look at the picture or the original." });
     }
+    // Field diagrams: magnets, charges and wires, the lines round them and compasses, right or wrong.
+    const field = native(block, "field");
+    if (field) {
+      const { unrepresented: missing, layout: _, ...value } = field.value;
+      const named = list => list.map(one => {
+        const label = field.links.filter(link => link.element_key === one.key && link.role === "label").map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
+        return label ? { ...one, label } : one;
+      });
+      item.field_diagram = { ...Object.fromEntries(Object.entries(value).filter(([, list]) => Array.isArray(list) && list.length).map(([name, list]) => [name, named(list)])), completeness: field.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "field_diagram", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some lines, objects or labels in this field diagram were not read; look at the picture or the original." });
+    }
+    // Wave diagrams: wavefronts, or waves as curves, and what is marked on them.
+    const wave = native(block, "wave");
+    if (wave) {
+      const { unrepresented: missing, layout: _, ...value } = wave.value;
+      const named = list => list.map(one => {
+        const label = wave.links.filter(link => one.key && link.element_key === one.key).map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
+        return label ? { ...one, label } : one;
+      });
+      item.wave_diagram = { ...Object.fromEntries(Object.entries(value).filter(([, list]) => Array.isArray(list) && list.length).map(([name, list]) => [name, named(list)])), completeness: wave.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "wave_diagram", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some lines, shapes or labels in this wave diagram were not read; look at the picture or the original." });
+    }
+    // Stem-and-leaf diagrams: the rows as printed, and the key.
+    const stemLeaf = native(block, "stem_leaf");
+    if (stemLeaf) {
+      const { rows, key, empty, unrepresented: missing } = stemLeaf.value;
+      item.stem_and_leaf = { rows: rows.map(({ stem, leaves }) => ({ stem, leaves })), ...(empty ? { empty } : {}), ...(key ? { key } : {}), completeness: stemLeaf.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "stem_and_leaf", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some stems or labels in this stem-and-leaf diagram were not read; look at the picture or the original." });
+    }
+    // Chromatograms: the spots of each substance, with the names printed.
+    const chromatogram = native(block, "chromatogram");
+    if (chromatogram) {
+      const { lanes, spots, scale, distances, unrepresented: missing } = chromatogram.value;
+      const names = (key, role = "label") => chromatogram.links.filter(link => link.element_key === key && link.role === role).map(link => blocks.get(link.block_id)?.printed).filter(Boolean);
+      const name = key => (names(key).length ? { name: names(key).join(" ") } : {});
+      const place = key => ["baseline", "front"].includes(key) ? key : { spot: names(key)[0] ?? spots.findIndex(one => one.key === key) + 1 };
+      item.chromatogram = {
+        lanes: lanes.map(({ key }) => ({ ...name(key), spots: spots.filter(one => one.lane === key).map(one => ({ ...name(one.key), ...(one.rf != null ? { rf: one.rf } : {}), ...(one.at != null ? { at: one.at } : {}) })) })),
+        ...Object.fromEntries(["baseline", "front"].filter(key => names(key).length).map(key => [key, names(key)])),
+        ...(scale ? { scale: { from: scale.from, to: scale.to, step: scale.step, ...(names("scale", "axis_caption").length ? { title: names("scale", "axis_caption").join(" ") } : {}) } } : {}),
+        ...(distances ? { distances: distances.map(({ key, from, to }) => ({ ...name(key), from: place(from), to: place(to) })) } : {}),
+        completeness: chromatogram.completeness,
+      };
+      if (missing?.length)
+        unrepresented.push({ kind: "chromatogram", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some lines, marks or labels in this chromatogram were not read; look at the picture or the original." });
+    }
+    // Boxes of text: the lines of each.
+    const panel = native(block, "panel");
+    if (panel) {
+      // The links of a box stand in reading order; lines says how many are on each line.
+      const linked = key => panel.links.filter(link => link.element_key === key).map(link => link.role === "response" ? "…" : blocks.get(link.block_id)?.printed ?? "");
+      const said = ({ key, lines }) => { const all = linked(key); return lines.map(count => all.splice(0, count).join(" ")); };
+      item.text_boxes = {
+        boxes: panel.value.panels.map(({ shaded, ...one }) => ({ text: said(one), ...(shaded ? { shaded } : {}) })),
+        completeness: panel.completeness,
+      };
+    }
+    // Particles and counters: how many circles of each kind, and how they are joined.
+    const particles = native(block, "particles");
+    if (particles) {
+      const { containers, kinds, groups, touching, lattice, unrepresented: missing } = particles.value;
+      const name = key => particles.links.filter(link => link.element_key === key).map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
+      item.particle_diagram = {
+        ...(containers ? { containers: containers.map(one => ({ ...one, ...(name(one.key) ? { label: name(one.key) } : {}) })) } : {}),
+        kinds, ...(groups ? { groups: groups.map(({ key: _, ...group }) => group) } : {}), ...(touching ? { touching } : {}), ...(lattice ? { lattice } : {}), completeness: particles.completeness,
+      };
+      if (missing?.length)
+        unrepresented.push({ kind: "particle_diagram", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some labels in this diagram were not read; look at the picture or the original." });
+    }
+    // Pie charts: sectors as drawn, with their names and printed sizes.
+    const pie = native(block, "pie");
+    if (pie) {
+      const { sectors = [], unrepresented: missing } = pie.value;
+      const words = (key, role) => pie.links.filter(link => link.element_key === key && link.role === role).map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
+      item.pie_chart = {
+        ...(sectors.length ? { sectors: sectors.map(one => ({ ...one, ...(words(one.key, "label") ? { label: words(one.key, "label") } : {}), ...(words(one.key, "size") ? { printed_size: words(one.key, "size") } : {}) })) } : { empty: true }),
+        ...(pie.value.start != null ? { start: pie.value.start } : {}),
+        ...(pie.value.ticks ? { ticks: pie.value.ticks } : {}), completeness: pie.completeness,
+      };
+      if (missing?.length)
+        unrepresented.push({ kind: "pie_chart", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some lines, shading or labels in this pie chart were not read; look at the picture or the original." });
+    }
+    // Force diagrams: arrows with their directions and printed sizes, and what they act on.
+    const forces = native(block, "forces");
+    if (forces) {
+      const { unrepresented: missing, layout: _, not_to_scale, ...value } = forces.value;
+      const named = list => list.map(one => {
+        const label = forces.links.filter(link => link.element_key === one.key).map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
+        return label ? { ...one, label } : one;
+      });
+      item.force_diagram = { ...(not_to_scale ? { not_to_scale } : {}), ...Object.fromEntries(Object.entries(value).filter(([, list]) => Array.isArray(list)).map(([name, list]) => [name, named(list)])), completeness: forces.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "force_diagram", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some arrows, angles or labels in this force diagram were not read; look at the picture or the original." });
+    }
+    // Geometry figures: named points, lines, angles and the sizes printed on them.
+    const geometry = native(block, "geometry");
+    if (geometry) {
+      const { unrepresented: missing, layout: _, ...value } = geometry.value, called = new Map((value.points ?? []).map(({ key, name }) => [key, name ?? key]));
+      // Where a point stands in the picture, in hundredths of its width, across and up from the bottom left.
+      const [x0, , x1, y1] = _?.box ?? [], place = at => (at && x1 > x0 ? { near: [at[0] - x0, y1 - at[1]].map(v => Math.round(100 * v / (x1 - x0))) } : {});
+      const said = list => list.map(one => {
+        const size = geometry.links.filter(link => link.element_key === one.key && link.role === "size").map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ").replace(/\s+/g, " ");
+        const names = Object.fromEntries(["points", "between", "corners", "through"].filter(name => one[name]).map(name => [name, one[name].map(key => called.get(key) ?? key)]));
+        return { ...one, ...names, ...(one.at ? { at: called.get(one.at) ?? one.at } : {}), ...(one.centre ? { centre: called.get(one.centre) ?? one.centre } : {}), ...(one.apex ? { apex: called.get(one.apex) ?? one.apex } : {}), ...(size ? { size } : {}) };
+      });
+      item.geometry = { ...Object.fromEntries(Object.entries(value).filter(([name]) => name !== "v" && name !== "points").map(([name, own]) => [name, Array.isArray(own) ? said(own) : own])),
+        points: (value.points ?? []).map(({ key, name, on_grid }) => ({ name: name ?? key, ...(on_grid ? { on_grid } : place(_?.points?.[key]?.at)) })), completeness: geometry.completeness };
+      if (missing?.length)
+        unrepresented.push({ kind: "geometry", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some lines, angles or labels in this figure were not read; look at the picture or the original." });
+    }
     // Pedigrees: who is whose child, and what each symbol means by the key.
     const pedigree = native(block, "pedigree");
     if (pedigree) {
-      const { individuals = [], unions = [], key = [], unrepresented: missing } = pedigree.value;
+      const { individuals = [], unions = [], key = [], boxes = [], unrepresented: missing } = pedigree.value;
+      const symbol = ({ shape, shaded, half }) => `${half ? "half-shaded" : shaded ? "shaded" : "open"} ${shape}`;
       const name = id => pedigree.links.filter(link => link.element_key === id && link.role === "label").map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join(" ");
-      item.pedigree = { individuals: individuals.map(({ key: id, shape, shaded, generation, meaning }) => ({ key: id, ...(name(id) ? { label: name(id) } : {}), symbol: `${shaded ? "shaded" : "open"} ${shape}`, ...(meaning ? { meaning } : {}), generation })),
+      item.pedigree = { individuals: individuals.map(({ key: id, generation, meaning, ...drawn }) => ({ key: id, ...(name(id) ? { label: name(id) } : {}), symbol: symbol(drawn), ...(meaning ? { meaning } : {}), generation,
+          ...(pedigree.links.some(link => link.element_key === id && link.role === "response") ? { blank: true } : {}) })),
         couples: unions.map(({ parents, children }) => ({ parents, children })),
-        ...(key.length ? { key: key.map(({ shape, shaded, meaning }) => ({ symbol: `${shaded ? "shaded" : "open"} ${shape}`, meaning })) } : {}), completeness: pedigree.completeness };
+        ...(key.length ? { key: key.map(({ meaning, ...drawn }) => ({ symbol: symbol(drawn), meaning })) } : {}),
+        ...(boxes.length ? { boxed: boxes.map(({ key: id, around }) => ({ around, ...(name(id) ? { label: name(id) } : {}) })) } : {}), completeness: pedigree.completeness };
       if (missing?.length)
         unrepresented.push({ kind: "pedigree", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some symbols, lines or labels in this family diagram were not read; look at the picture or the original." });
@@ -234,8 +365,9 @@ function blockItem(block, blocks, unrepresented) {
       (item[component.kind === "label" ? "labels" : "captions"] ??= []).push(entry);
     }
     if (block.regions?.length) item.evidence = evidence(block.regions);
-    unrepresented.push({ kind: "picture_only", figure: block.asset.path,
-      note: "No structured reading of this figure yet; look at the picture or the original." });
+    unrepresented.push(hasReading(item)
+      ? { kind: "picture", figure: block.asset.path, note: "This figure has a structured reading; how it looks exactly is only in the picture or the original." }
+      : { kind: "picture_only", figure: block.asset.path, note: "No structured reading of this figure yet; look at the picture or the original." });
     return item;
   }
   if (block.kind === "equation") return textItem(block, "equation");
@@ -300,6 +432,7 @@ export function serialiseQuestion({ question, detail, chosen = null, versions = 
       run: { id: chosen.run?.id ?? null, producer_ref: chosen.run?.producer_ref ?? "peep-debugger", created: chosen.run?.created ?? null },
       base_revision: chosen.revision, stale: Boolean(chosen.stale), current_revision: chosen.head ?? chosen.revision });
   }
+  const parts = (detail.parts ?? []).map(part => partItem(part, blocks, owned, unrepresented));
   const envelope = {
     peep_question: 1,
     conventions: {
@@ -307,12 +440,14 @@ export function serialiseQuestion({ question, detail, chosen = null, versions = 
       printed: "printed is the paper's own text, never corrected; deliberate errors stay as printed",
       formats: Object.fromEntries(Object.entries(FORMATS).filter(([, f]) => f.status === "active")
         .map(([id, f]) => [id, { version: f.version, content: f.content }])),
+      // How to read the formats this question uses (native/guides.js).
+      guide: guideFor(parts),
     },
     interpretation,
     source: { papers, page: detail.page ?? null },
     question: question.label ?? null,
     section: question.section ?? null,
-    parts: (detail.parts ?? []).map(part => partItem(part, blocks, owned, unrepresented)),
+    parts,
   };
   if (producer === "human") {
     // A person's corrections are hints over the base revision, not a finished reading.

@@ -1,5 +1,5 @@
 // Native Venn renderer (schema/native-formats.md §5 "Venn diagrams", §8.3).
-// Host code: draws a `complete` venn object, its frame, circles and shaded
+// Host code: draws a `complete` venn object, its frame, circles or ellipses and shaded
 // regions, at the printed places (the layout hint), as an SVG picture in the
 // paper's page points. Names and contents are the figure's own label blocks,
 // composited over the picture as in Paper. The look comes from
@@ -13,25 +13,28 @@ const n = value => Math.round(value * 100) / 100;
 const FULL = 2 * Math.PI;
 
 // The outline of a region as SVG path data for the even-odd rule: the arcs of
-// the circles that have the region on one side only, joined end to end, and
+// the outlines that have the region on one side only, joined end to end, and
 // the frame for the region outside every set.
 export function regionPath({ in: within }, { frame, sets }) {
-  const circles = Object.entries(sets).map(([key, { centre: [x, y], radius: r }]) => ({ key, x, y, r }));
-  const isRegion = (px, py) => circles.every(({ key, x, y, r }) => (Math.hypot(px - x, py - y) < r) === within.includes(key));
+  // Each set's outline, a circle or an upright ellipse, by its angle.
+  const outlines = Object.entries(sets).map(([key, { centre: [x, y], radius: r, radius_y: ry = r }]) => ({ key, x, y, r, ry, at: (t, out = 0) => [x + (r + out) * Math.cos(t), y + (ry + out) * Math.sin(t)] }));
+  const isIn = ([px, py], { x, y, r, ry }) => Math.hypot((px - x) / r, (py - y) / ry) < 1;
+  const isRegion = p => outlines.every(set => isIn(p, set) === within.includes(set.key));
   const arcs = [], whole = [];
-  for (const a of circles) {
-    const cuts = circles.filter(b => b !== a).flatMap(b => {
-      const d = Math.hypot(b.x - a.x, b.y - a.y), cosine = (a.r * a.r + d * d - b.r * b.r) / (2 * a.r * d);
-      if (!d || Math.abs(cosine) >= 1) return [];
-      const to = Math.atan2(b.y - a.y, b.x - a.x), half = Math.acos(cosine);
-      return [to - half, to + half];
-    }).map(angle => (angle % FULL + FULL) % FULL).sort((p, q) => p - q);
+  for (const a of outlines) {
+    // Where the others cross it, between two of 180 steps round it.
+    const cuts = outlines.filter(b => b !== a).flatMap(b => Array.from({ length: 180 }, (_, i) => {
+      let [from, to] = [i * FULL / 180, (i + 1) * FULL / 180];
+      const side = isIn(a.at(from), b);
+      if (side === isIn(a.at(to), b)) return null;
+      for (let k = 0; k < 40; k++) { const middle = (from + to) / 2; if (isIn(a.at(middle), b) === side) from = middle; else to = middle; }
+      return to;
+    }).filter(t => t !== null)).sort((p, q) => p - q);
     const spans = cuts.length ? cuts.map((from, i) => [from, i + 1 < cuts.length ? cuts[i + 1] : cuts[0] + FULL]) : [[0, FULL]];
     for (const [from, to] of spans) {
-      const middle = (from + to) / 2, beside = r => isRegion(a.x + r * Math.cos(middle), a.y + r * Math.sin(middle));
-      if (to - from < 1e-6 || beside(a.r - 0.5) === beside(a.r + 0.5)) continue;
-      const count = Math.max(2, Math.ceil((to - from) / 0.07));
-      const points = Array.from({ length: count + 1 }, (_, i) => { const t = from + (to - from) * i / count; return [a.x + a.r * Math.cos(t), a.y + a.r * Math.sin(t)]; });
+      const middle = (from + to) / 2;
+      if (to - from < 1e-6 || isRegion(a.at(middle, -0.5)) === isRegion(a.at(middle, 0.5))) continue;
+      const count = Math.max(2, Math.ceil((to - from) / 0.07)), points = Array.from({ length: count + 1 }, (_, i) => a.at(from + (to - from) * i / count));
       (cuts.length ? arcs : whole).push(points);
     }
   }
@@ -76,7 +79,7 @@ export function vennSvg(object, box) {
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-venn")}${[
       ...regions.filter(({ shaded }) => shaded).map(region => `<path class="shaded" fill-rule="evenodd" d="${regionPath(region, layout)}"/>`),
       `<path class="outline" d="M${a},${b}L${c},${b}L${c},${d}L${a},${d}Z"/>`,
-      ...Object.values(layout.sets).map(({ centre: [x, y], radius }) => `<circle class="outline" cx="${x}" cy="${y}" r="${radius}"/>`),
+      ...Object.values(layout.sets).map(({ centre: [x, y], radius, radius_y: ry }) => ry > 0 ? `<ellipse class="outline" cx="${x}" cy="${y}" rx="${radius}" ry="${ry}"/>` : `<circle class="outline" cx="${x}" cy="${y}" r="${radius}"/>`),
       ...spaces, e ? `<path class="universal" transform="translate(${n(e[0])} ${n(e[3])}) scale(${size.toFixed(5)} ${(-size).toFixed(5)})" d="${UNIVERSAL_SET}"/>` : ""].join("")}</svg>`;
 }
 

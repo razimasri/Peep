@@ -7,7 +7,8 @@
 // with the other library attached as "src". Nothing is remembered between
 // calls: each one works out again what is still missing, so a merge can stop
 // anywhere and be repeated.
-import { chooseContent, chooseEvidence, copyTables, idSets, LEFT_OUT, within } from "./library-rows.js";
+import { chooseContent, chooseEvidence, copyTables, idSets, LEFT_OUT, sourceTables, within } from "./library-rows.js";
+import { alike } from "./syllabus-points.js";
 import { addMissingTables } from "./whiskers/private-append.js";
 import { linkSchemeEntries } from "./whiskers/scheme-links.js";
 import { shownReading } from "./whiskers/reconciliation.js";
@@ -222,7 +223,7 @@ const WITH_NEW = { file_content: ["file_id", "local_file"], document_occurrence:
 // figures kept as files, which the host copies before it saves.
 function addUnits(db, units, target) {
   const run = (sql, params) => db.run(sql, params);
-  const set = idSets(db), present = new Set(rows(db, "SELECT name FROM src.sqlite_schema WHERE type='table'").map(([name]) => name));
+  const set = idSets(db), present = sourceTables(db);
   for (const name of SETS) { run(`CREATE TEMP TABLE IF NOT EXISTS "${name}" (id INTEGER PRIMARY KEY)`); run(`DELETE FROM temp."${name}"`); }
   for (const [name] of rows(db, "SELECT name FROM temp.sqlite_schema WHERE type='table' AND name LIKE 'map\\_%' ESCAPE '\\'")) run(`DROP TABLE temp."${name}"`);
   const mapped = new Set();
@@ -244,16 +245,24 @@ function addUnits(db, units, target) {
   chooseContent({ set, present, withoutSchemes: `SELECT m.id FROM src.mark_scheme m JOIN src.extraction_run r ON r.id = m.extraction_run_id
     JOIN temp.same_ s ON s.old = r.document_id JOIN main.extraction_run mr ON mr.document_id = s.new JOIN main.mark_scheme mm ON mm.extraction_run_id = mr.id` });
 
-  // Syllabuses and editions by what is printed; topics by their key.
+  // Syllabuses and editions by what is printed; topics by their address. Peep
+  // may have made that up, so the label must agree too, or without one the wording.
   const missingEntry = `EXISTS (SELECT 1 FROM temp.there_ x WHERE x.paper = t.paper_id AND x.edition = t.edition_id AND NOT EXISTS (SELECT 1 FROM temp.here_ h WHERE h.k = x.k))`;
   set("edition_", `SELECT edition_id FROM src.paper_entry WHERE paper_id IN (SELECT id FROM temp.paper_)
     UNION SELECT t.edition_id FROM src.paper_entry t WHERE t.paper_id IN (SELECT id FROM temp.known_) AND ${missingEntry}
     UNION SELECT edition_id FROM src.series_document WHERE document_id IN (SELECT id FROM temp.unit_)`);
   put("edition_", units.filter((unit) => unit.edition).map((unit) => unit.edition));
+  // The editions whose points the questions are tagged with; papers are filed under others.
+  if (present.has("part_syllabus_tag")) set("edition_", `SELECT n.edition_id FROM temp.question_ k CROSS JOIN src.part_syllabus_tag t ON t.question_id = k.id
+    JOIN src.syllabus_node n ON n.id = t.node_id WHERE t.review_state <> 'superseded'`);
   match("syllabus", "SELECT s.id AS old, m.id AS new FROM src.syllabus s JOIN main.syllabus m ON m.awarding_body = s.awarding_body AND m.code = s.code");
   match("syllabus_edition", `SELECT s.id AS old, m.id AS new FROM src.syllabus_edition s JOIN temp.map_syllabus y ON y.old = s.syllabus_id JOIN main.syllabus_edition m ON m.syllabus_id = y.new
     AND m.first_exam_year = s.first_exam_year AND m.last_exam_year = s.last_exam_year AND m.publication_version = s.publication_version WHERE s.id IN (SELECT id FROM temp.edition_)`);
-  match("syllabus_node", `SELECT s.id AS old, m.id AS new FROM src.syllabus_node s JOIN temp.map_syllabus_edition e ON e.old = s.edition_id JOIN main.syllabus_node m ON m.edition_id = e.new AND m.node_key = s.node_key`);
+  const twins = rows(db, `SELECT s.id, m.id, s.printed_label, m.printed_label, coalesce(s.outcome_text, s.title), coalesce(m.outcome_text, m.title)
+    FROM src.syllabus_node s JOIN temp.map_syllabus_edition e ON e.old = s.edition_id JOIN main.syllabus_node m ON m.edition_id = e.new AND m.node_key = s.node_key`)
+    .filter(([, , theirs, ours, said, says]) => theirs === ours && (ours != null || alike(said, says) > 0.6));
+  map("syllabus_node");
+  for (const [old, now] of twins) run(`INSERT INTO temp.map_syllabus_node VALUES (?, ?, 0)`, [old, now]);
   // An edition with topics here keeps its own list; one without takes the other's.
   set("newnode_", `SELECT id FROM src.syllabus_node WHERE edition_id IN (SELECT id FROM temp.edition_) AND edition_id NOT IN
     (SELECT e.old FROM temp.map_syllabus_edition e WHERE EXISTS (SELECT 1 FROM main.syllabus_node n WHERE n.edition_id = e.new))`);

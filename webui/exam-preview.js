@@ -1,4 +1,5 @@
 import { busy } from "./busy.js";
+import { boundaryTable, examBoundaries, thresholdReader } from "./exam-boundaries.js";
 import { paginate } from "./exam-pages.js";
 import { downloadExam, examFormats } from "./exam-files.js";
 import { defaults, fields, papers, styleOf, styleQuestion, styles } from "./exam-style.js";
@@ -68,7 +69,8 @@ function answerKey(answers) {
 }
 
 // changed(): a layout choice was made, so the draft should be saved.
-export function createExamPreview({ changed = () => {} } = {}) {
+// bank(): the open library, for its grade thresholds.
+export function createExamPreview({ changed = () => {}, bank = () => null } = {}) {
   const dialog = element("dialog", "", "exam-preview");
   const header = element("header", "", "panel-header exam-preview-toolbar");
   const heading = element("h2", "Exam preview");
@@ -168,7 +170,13 @@ export function createExamPreview({ changed = () => {} } = {}) {
   top.append(element("summary", "Paper heading"), topFields);
   const pageCount = element("p", "", "exam-preview-pages muted");
   pageCount.setAttribute("role", "status");
-  layoutBar.append(each, top, pageCount);
+  // On the front of the mark scheme (exam-boundaries.js), unless turned off.
+  const thresholds = element("label", "", "exam-preview-check"), showThresholds = element("input"), whyNone = element("span", "", "muted");
+  showThresholds.type = "checkbox";
+  showThresholds.onchange = () => { exam.settings.boundaries = showThresholds.checked; changed(); void arrange(); };
+  thresholds.append(showThresholds, "Grade thresholds", whyNone);
+  thresholds.title = "Suggested from past thresholds. The margin above the average is the one chosen in Grade thresholds.";
+  layoutBar.append(each, thresholds, top, pageCount);
 
   const status = element("p", "", "visually-hidden");
   status.setAttribute("role", "status");
@@ -197,6 +205,7 @@ export function createExamPreview({ changed = () => {} } = {}) {
   async function selectView(showScheme) {
     if (!exam || showingScheme === showScheme) return;
     showingScheme = showScheme;
+    thresholds.hidden = !showScheme;
     controller?.abort();
     controller = new AbortController();
     status.textContent = "";
@@ -295,6 +304,16 @@ export function createExamPreview({ changed = () => {} } = {}) {
     cover.replaceChildren(...nodes);
   }
 
+  let boundaries = null;
+  async function readBoundaries() {
+    if (!showingScheme || !exam.settings.boundaries) { whyNone.textContent = ""; return null; }
+    const own = exam;
+    own.thresholds ??= thresholdReader(bank());
+    const found = await examBoundaries(own.items, own.thresholds).catch(() => ({ reason: "the library's thresholds could not be read" }));
+    if (exam === own) whyNone.textContent = found.reason ? ` (none: ${found.reason})` : "";
+    return found;
+  }
+
   // Sets the drawn questions in the chosen style on a paper, before its pages.
   // Returns each question's section with its item.
   async function compose(paper, cover) {
@@ -305,6 +324,7 @@ export function createExamPreview({ changed = () => {} } = {}) {
     paper.dataset.reading = settings.reading;
     drawCover(cover);
     const sections = new Map(drawn.map(({ item, section }) => [section.cloneNode(true), item]));
+    if (showingScheme && boundaries?.rows) cover.append(boundaryTable(boundaries));
     if (showingScheme) {
       const answers = [...sections].map(([section, item]) => ({ section, letter: answerLetter(section), source: item.source, number: String(exam.items.indexOf(item) + 1) })).filter(({ letter }) => letter);
       if (answers.length > 1) {
@@ -355,7 +375,10 @@ export function createExamPreview({ changed = () => {} } = {}) {
   // Lays the styled questions out on pages.
   async function arrange() {
     if (!drawn.length) return;
-    const own = ++arranging, { settings, items } = exam, kept = scroll.scrollTop / Math.max(1, scroll.scrollHeight);
+    const own = ++arranging, found = await readBoundaries();
+    if (own !== arranging || !exam || !drawn.length) return;
+    boundaries = found;
+    const { settings, items } = exam, kept = scroll.scrollTop / Math.max(1, scroll.scrollHeight);
     // Measured from the top: a scrolled window would shift as the paper changes.
     scroll.scrollTop = 0;
     const sections = await compose(paper, paper.querySelector(".exam-preview-cover"));
@@ -440,6 +463,7 @@ export function createExamPreview({ changed = () => {} } = {}) {
     for (const [name, control] of Object.entries(controls)) control.value = settings[name];
     for (const tick of ticks) tick.checked = settings.fields.includes(tick.value);
     newPage.checked = settings.newPage;
+    showThresholds.checked = settings.boundaries;
     showingScheme = undefined;
     setExpanded(false);
     if (!dialog.open) dialog.showModal();
@@ -468,6 +492,8 @@ export function createExamPreview({ changed = () => {} } = {}) {
   function refreshTotals() {
     const total = paper.querySelector(".exam-preview-total");
     if (exam && total) total.textContent = totals();
+    // A multiple-choice question can get its mark late.
+    if (exam && showingScheme && boundaries?.unmarked && exam.items.every(({ marks }) => hasMarks(marks))) void arrange();
   }
   return { open, close, refreshTotals };
 }

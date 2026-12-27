@@ -161,3 +161,23 @@ export function linkScaleNotes(blocks, text) {
     }
   }
 }
+
+// The page's paths less a watermark: faint fills of one see-through ink (at
+// most a fifth of full strength), twenty or more, that together run nearly the
+// whole width and height of the page or past them. Fills that cannot be seen
+// at all go too.
+export function withoutWatermark(paths, width, height) {
+  const inks = new Map();
+  for (const path of paths) {
+    if (!path.bbox || !["fill", "eoFill"].includes(path.paint) || !((path.fillAlpha ?? 1) <= 0.2)) continue;
+    const ink = `${path.colorSpace} ${path.color} ${path.fillAlpha}`;
+    if (!inks.has(ink)) inks.set(ink, []);
+    inks.get(ink).push(path);
+  }
+  const gone = new Set();
+  for (const group of inks.values()) {
+    const [x0, y0, x1, y1] = union(group.map((path) => path.bbox));
+    if (group[0].fillAlpha === 0 || (group.length >= 20 && x1 - x0 >= 0.8 * width && y1 - y0 >= 0.8 * height)) group.forEach((path) => gone.add(path));
+  }
+  return gone.size ? paths.filter((path) => !gone.has(path)) : paths;
+}

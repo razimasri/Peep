@@ -23,8 +23,15 @@ const clean = (text) => text.replace(controls, "");
 function headerFrame(table, spans) {
   const row = table.rows[0];
   const cells = row.cells.filter(Boolean).sort((a, b) => a[0] - b[0]);
-  const words = spans.filter((span) => span.y > row.bbox[1] && span.y < row.bbox[3]).map((span) => span.text.trim());
-  if (!words.includes("Question") || !words.includes("Total") || cells.length < 3 || cells.length > 4) return null;
+  const heads = spans.filter((span) => span.y > row.bbox[1] && span.y < row.bbox[3]).map((span) => ({ ...span, text: span.text.trim() }));
+  // The label's heading varies: "Question", "Q" (Biology P3 N20 HL page 8), a "ti" ligature read
+  // as another letter, or none; its number, letter and numeral may each have a cell (Physics P1B
+  // M25 TZ2). So the columns are known from the cell headed "Answers" where there is one.
+  const answers = heads.find((span) => /^Answers?$/.test(span.text));
+  const at = answers ? cells.findIndex((cell) => answers.box[0] >= cell[0] - 1 && answers.box[0] < cell[2]) : -1;
+  if (at > 1) cells.splice(1, at - 1);
+  if (!(at > 0 || heads.some((span) => span.text === "Question")) || !heads.some((span) => span.text === "Total") ||
+    cells.length < 3 || cells.length > 4) return null;
   return {
     answers: cells[1][0],
     notes: cells.length === 4 ? cells[2][0] : cells.at(-1)[0],
@@ -53,10 +60,12 @@ const romans = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
 function rowLabel(spans, previous) {
   // A stray guillemet from the answer column: "1.(d)(vii) «" (Chemistry N22).
   const text = [...spans].sort((a, b) => a.box[0] - b.box[0]).map((span) => span.text).join(" ").replace(/[«»]/g, "").trim();
-  // (A label is short. Answers that stand in the question column, where a page's own header was not read, are none:
-  // the pattern below would not finish on a long sentence. Biology P3 N20 HL page 8.)
+  // (A label is short: answers that stand in the question column, where a page's own header was not read, are none.
+  // Biology P3 N20 HL page 8.)
   if (text.length > 30) return null;
-  const match = /^([1-9]\d?)\.?((?:\s*\(?[a-z]{1,4}\)?\.?)*)$/.exec(text);
+  // Each run of letters is taken whole: free to split it, the pattern tries
+  // every way on a long phrase and never ends (Biology HL P3 N20).
+  const match = /^([1-9]\d?)\.?((?:\s*\(?[a-z]+(?![a-z])\)?\.?)*)$/.exec(text);
   if (match) return match[1] + [...match[2].matchAll(/\(?([a-z]{1,4})\)?\.?/g)].map((part) => "(" + part[1] + ")").join("");
   const last = /^(\d+)(?:\(([a-z])\))?(?:\(([ivx]+)\))?$/.exec(previous ?? "");
   if (!last) return null;
@@ -74,7 +83,7 @@ function rowLabel(spans, previous) {
   return null;
 }
 
-// Marking points of one row (ib_markscheme_layout 8). In the answers cell each
+// Marking points of one row (ib_markscheme_layout 10). In the answers cell each
 // point ends with a tick; the print up to it is the point, worth one mark. A
 // built formula stands on several baselines with its tick on the main one, so
 // the cell is first cut into bands: rows of full-size print whose baselines

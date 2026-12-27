@@ -1,0 +1,130 @@
+// Patterned bars: hatching, dots and the like printed inside a bar or its key
+// swatch. A paper lays them as a repeated cell, as that cell's own ink when
+// one is enough, or as small pictures; each is cut to the bar by a clip of the
+// bar's box. A pattern is known by what repeats, not by how it was printed, so
+// that the bars of one series and their swatch agree.
+import { subpaths, white } from "./chart-series.js";
+import { boxOf, centre, dist } from "./circuit.js";
+
+// A page may hold more ink than a call takes arguments.
+const addAll = (list, more) => { for (const one of more) list.push(one); };
+const r2 = (v) => Math.round(v * 100) / 100;
+const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+const MOST = 1500; // lines and specks in one bar's pattern; a clip with more holds a drawing
+const MARK = 3; // the largest dot or speck, in points
+
+// The lines of one direction, evenly spaced: how they turn (degrees, 0 to 180,
+// clockwise on the page), how far apart they stand and a point on one. Else null.
+function family(lines) {
+  const turn = ([p, q]) => ((Math.atan2(q[1] - p[1], q[0] - p[0]) * 180) / Math.PI + 360) % 180, first = turn(lines[0]);
+  const near = (v) => Math.abs(((v - first + 270) % 180) - 90) <= 2;
+  if (!lines.every((l) => near(turn(l)))) return null;
+  const [c, s] = [Math.cos((first * Math.PI) / 180), Math.sin((first * Math.PI) / 180)], off = lines.map(([p]) => p[1] * c - p[0] * s).sort((a, b) => a - b);
+  const gaps = off.slice(1).map((v, i) => v - off[i]).filter((v) => v > 0.2), step = gaps.length ? median(gaps) : 0;
+  if (step < 0.8 || step > 20 || gaps.filter((v) => Math.abs(v / step - Math.round(v / step)) <= 0.15).length < 0.8 * gaps.length) return null;
+  return { turn: Math.round(first >= 179 ? 0 : first), step: r2(step), at: lines[0][0].map(r2) };
+}
+
+// What a clip holds, as a pattern: lines of one or two directions, or marks
+// standing in a cell. cell: its width and height where it was laid as one.
+function patternOf(paths, cell) {
+  const lines = [], specks = [];
+  let width = 0;
+  for (const path of paths) {
+    if (path.paint === "endPath" || !path.bbox || white(path)) continue;
+    for (const points of subpaths(path)) {
+      if (lines.length + specks.length >= MOST) return null;
+      const box = boxOf(points), size = Math.max(box[2] - box[0], box[3] - box[1]);
+      if (size <= MARK) specks.push({ at: centre(box), box, size: Math.max(size, path.paint === "stroke" ? path.lineWidth ?? 0 : 0) });
+      else if (path.paint === "stroke" && points.length === 2) { lines.push(points); width = Math.max(width, path.lineWidth ?? 0); } else return null;
+    }
+  }
+  if (lines.length && specks.length) return null;
+  if (lines.length) {
+    const flat = (l) => ((Math.atan2(l[1][1] - l[0][1], l[1][0] - l[0][0]) * 180) / Math.PI + 360) % 180, first = flat(lines[0]);
+    const same = lines.filter((l) => Math.abs(((flat(l) - first + 270) % 180) - 90) <= 2), rest = lines.filter((l) => !same.includes(l));
+    const found = [same, rest].filter((list) => list.length).map(family);
+    return found.every(Boolean) ? { lines: found.sort((a, b) => a.turn - b.turn), width: r2(width) } : null;
+  }
+  // Specks that touch are one mark (a small star drawn stroke by stroke).
+  const marks = [];
+  for (const speck of specks) {
+    const mark = marks.find((one) => dist(one.at, speck.at) <= 1);
+    if (mark) { mark.box = boxOf([mark.box.slice(0, 2), mark.box.slice(2), speck.box.slice(0, 2), speck.box.slice(2)]); mark.at = centre(mark.box); } else marks.push(speck);
+  }
+  if (marks.length < 2) return null;
+  // Marks laid without a cell repeat along their rows and columns.
+  let period = cell;
+  if (!period) {
+    const apart = (k) => marks.flatMap((m) => marks.filter((o) => Math.abs(o.at[1 - k] - m.at[1 - k]) <= 0.4 && o.at[k] - m.at[k] > 1).map((o) => o.at[k] - m.at[k]));
+    const [across, down] = [apart(0), apart(1)];
+    if (!across.length || !down.length) return null;
+    // The common one of the shortest: a mark cut or doubled at an edge stands off its row.
+    const least = (list) => { const low = list.reduce((a, b) => Math.min(a, b)); return median(list.filter((v) => v <= 1.25 * low)); };
+    period = [least(across), least(down)];
+  }
+  const [x, y] = marks[0].at, dots = [];
+  for (const { at } of marks) {
+    const own = [(((at[0] - x) % period[0]) + period[0]) % period[0], (((at[1] - y) % period[1]) + period[1]) % period[1]];
+    if (!dots.some((other) => [0, 1].every((k) => { const d = Math.abs(other[k] - own[k]); return Math.min(d, period[k] - d) <= 0.5; }))) dots.push(own.map(r2));
+  }
+  return { dots, cell: period.map(r2), size: r2(median(marks.map(({ size }) => size))), at: [r2(x), r2(y)] };
+}
+
+// Whether two patterns are one, allowing for how each was printed.
+function alike(a, b) {
+  const close = (p, q, by) => Math.abs(p - q) <= by * Math.max(p, q);
+  if (a.lines && b.lines) return a.lines.length === b.lines.length && a.lines.every((l, i) => Math.abs(((l.turn - b.lines[i].turn + 270) % 180) - 90) <= 4 && close(l.step, b.lines[i].step, 0.15));
+  const thick = ({ dots, cell }) => dots.length / (cell[0] * cell[1]);
+  return Boolean(a.dots && b.dots) && close(thick(a), thick(b), 0.25) && close(a.size, b.size, 0.35);
+}
+
+// The patterns of a page: where each is laid (its clip's box), which of the
+// page's patterns it is, and the ink it accounts for.
+export function barPatterns({ operations = [], paths = [], images = [] } = {}) {
+  const at = new Map(), kinds = [], found = [], open = [];
+  for (const path of paths) { if (!at.has(path.seqno)) at.set(path.seqno, []); at.get(path.seqno).push(path); }
+  const pictures = new Map(images.map((image) => [image.seqno, image]));
+  let tile = null;
+  const close = (clip) => {
+    if (!clip?.box) return;
+    let pattern = clip.tile ? clip.tile : clip.ink.length >= 2 && clip.ink.length <= MOST ? patternOf(clip.ink) : null;
+    // A picture turned on the page is hatching along its rows; what it shows is not in the evidence.
+    if (!pattern && !clip.ink.length && clip.pictures.length) {
+      const [a, b] = clip.pictures[0].matrix, turn = Math.round(((Math.atan2(b, a) * 180) / Math.PI + 360) % 180);
+      if (turn % 90 > 5 && turn % 90 < 85) pattern = { lines: [{ turn, step: 4, at: clip.box.slice(0, 2).map(r2) }], width: 0.5, assumed: true };
+    }
+    if (!pattern) return;
+    let kind = kinds.findIndex((one) => alike(one, pattern));
+    if (kind < 0) kind = kinds.push(pattern) - 1;
+    found.push({ box: clip.box, kind, seqnos: clip.seqnos, last: clip.seqnos.reduce((a, b) => Math.max(a, b), 0) });
+  };
+  for (const { op, seqno, xStep, yStep, matrix } of operations) {
+    const own = at.get(seqno) ?? [], top = open.at(-1);
+    if (tile) {
+      if (op === "endTile") {
+        const holder = open.at(-1), [a, b, c, d] = tile.matrix, cell = [Math.hypot(tile.xStep * a, tile.yStep * c), Math.hypot(tile.xStep * b, tile.yStep * d)];
+        if (holder) { holder.tile = Math.min(...cell) > 0.5 ? patternOf(tile.ink, cell) : null; addAll(holder.seqnos, tile.ink.map((path) => path.seqno)); }
+        tile = null;
+      } else tile.ink.push(...own);
+      continue;
+    }
+    if (op === "beginTile") tile = { matrix, xStep, yStep, ink: [] };
+    else if (op.startsWith("clip")) {
+      const path = own.find((one) => one.paint === "endPath"), square = path && path.segments.length <= 6 && path.segments.every(([s]) => "MLZ".includes(s));
+      // A clip within another shares its ink with it.
+      open.push({ box: square ? path.bbox : null, ink: [], pictures: pictures.has(seqno) ? [pictures.get(seqno)] : [], seqnos: [] });
+    } else if (op === "popClip") {
+      const clip = open.pop(), under = open.at(-1);
+      close(clip);
+      if (under) { addAll(under.ink, clip.ink); addAll(under.pictures, clip.pictures); addAll(under.seqnos, clip.seqnos); under.tile ??= clip.tile; }
+    } else if (top) {
+      if (own.length) { top.ink.push(...own); top.seqnos.push(...own.map((path) => path.seqno)); }
+      if (pictures.has(seqno)) { top.pictures.push(pictures.get(seqno)); top.seqnos.push(seqno); }
+    }
+  }
+  return { kinds, found };
+}
+
+// The pattern laid in a bar of this box, or undefined.
+export const patternIn = (patterns, box) => patterns?.found.findLast((one) => one.box.every((v, k) => Math.abs(v - box[k]) <= 1));

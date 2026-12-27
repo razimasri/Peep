@@ -90,10 +90,16 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   // update planning or save preparation in the main library worker.
   const reader = new LibraryClient();
   // The database file the view last accepted, so callers can skip a redundant reload.
-  let current;
-  const follow = file => { current = file; return reader.ask("rebase", { file }); };
+  let current, materials;
+  const follow = file => {
+    current = file;
+    materials = undefined;
+    return reader.ask("rebase", { file });
+  };
   let generation = 0;
   let closed = false;
+  // The worker accepted a view this page has not finished taking.
+  let behind = false;
   // A sync client, or a Hosted server's own importer publishing every few
   // seconds, can change the file between reads. Look again before failing:
   // soon, since a change has just landed and the next is likeliest later.
@@ -110,6 +116,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   // may be saved again meanwhile: question reads then start from the newer file,
   // as view does, while the list stays that of the file it was read from.
   async function attach(file) {
+    materials = undefined;
     let next = file;
     await settled(async () => {
       const latest = next ?? await dbHandle.getFile();
@@ -152,7 +159,10 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       // scope: { documents } when only those documents changed; their papers'
       // rows are read again and merged into the current view.
       // progress: as for prepareBank, for a reload that reads the library in full.
-      async reload(visibleQuestion, published, scope, progress, full = false) {
+      // A reload without a scope asks only for what was saved since this view
+      // was read (the worker's open, since); the worker reads in full when it
+      // cannot tell, and this asks in full after a reload that did not finish.
+      async reload(visibleQuestion, published, scope, progress, full = false, move) {
         if (!dbHandle && !full) return;
         const requested = ++generation;
         if (dbHandle) await checkSidecars(dbDirectory, filename);
@@ -160,9 +170,15 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         const previous = this.window;
         const paged = previous && !full;
         const visible = visibleQuestion ?? (this.window && paging.visible);
+        // Where a reload's time went, for the page's timing line: reading (with
+        // the copy to the page, over every attempt), accepting and attaching.
+        const times = { attempts: 0 }, clock = performance.now();
+        const lap = (name, since) => { times[name] = Math.round(performance.now() - since); return performance.now(); };
         let contents = await settled(async () => {
+          times.attempts++;
           opened = published ?? (dbHandle ? await dbHandle.getFile() : file);
-          if (!paged) return library.ask("open", { file: opened, scope }, progress);
+          if (!paged) return library.ask("open", { file: opened, scope, since: !scope && !full && !behind }, progress);
+          if (move) return library.ask("openPaged", { file: opened, explorer: true, move });
           const anchor = paging.anchor();
           return library.ask("openPaged", { file: opened, explorer: true,
             aroundId: previous.rows.some(row => row.id === anchor) ? anchor : previous.rows[0]?.id });
@@ -171,18 +187,37 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         // Sample after the slow read so intervening navigation wins.
         const pin = visible?.();
         if (pin && pin.bank !== this) throw new Error("The visible question revision no longer matches this library.");
+        let since = lap("read", clock);
+        behind = !paged;
         await library.ask("accept", { snapshot: contents.window?.snapshot, pin: pin && { key: pin.key, revision: pin.revision } });
+        since = lap("accept", since);
         await attach(opened);
+        since = lap("attach", since);
+        times.changed = paged ? "paged" : contents.scope ? contents.scope.documents.length : "all";
         if (contents.scope) contents = mergeBank(this, contents);
         if (full) delete this.window;
         Object.assign(this, contents);
+        behind = false;
+        lap("merge", since);
+        this.reloadTimes = times;
         return true;
       },
       async page(direction) {
         const previous = this.window, version = generation;
         const position = direction === "next" ? { after: previous.next } :
           direction === "prev" ? { before: previous.prev } : { last: direction === "last" };
-        const page = await library.ask("page", { snapshot: previous.snapshot, ...position });
+        let page;
+        try {
+          page = await library.ask("page", { snapshot: previous.snapshot, ...position });
+        } catch (error) {
+          if (closed || previous !== this.window || version !== generation) return;
+          if (error.name !== "LibraryChanged" || !dbHandle) throw error;
+          // A save invalidates the cursor. Reopen at the requested edge by
+          // stable ID instead of dropping the keystroke or reusing its rank.
+          const move = { direction, edge: (position.after ?? position.before)?.id };
+          if (await this.reload(undefined, undefined, undefined, undefined, false, move)) return this.window;
+          return;
+        }
         if (closed || previous !== this.window || version !== generation) return;
         const start = direction === "next" ? previous.start + previous.rows.length :
           direction === "prev" ? previous.start - page.rows.length :
@@ -219,8 +254,13 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       prepareSource: (file, schema, source, overlay) => library.ask("catalogueSource", { file, schema, source, overlay }),
       prepareSchemeExtraction: (file, schema, request) => library.ask("extractScheme", { file, schema, ...request }),
       prepareSyllabus: (file, schema, request) => library.ask("importSyllabus", { file, schema, ...request }),
+      prepareSyllabusTags: (file, schema, request) => library.ask("importSyllabusTags", { file, schema, ...request }),
       prepareQuestionFlag: (file, schema, flag) => library.ask("flagQuestion", { file, schema, flag }),
       prepareQuestionCheck: (file, schema, check) => library.ask("checkQuestion", { file, schema, check }),
+      prepareTagReview: (file, review) => library.ask("reviewSyllabusTags", { file, review }),
+      questionTags: (question, board, code) => view("questionTags", { question, board, code }),
+      pointChoices: (board, code) => view("pointChoices", { board, code }),
+      proposedBelow: (points, least) => view("proposedBelow", { points, least }),
       glyphAssignments: () => view("glyphAssignments", {}),
       prepareReadingChoice: (file, choice) => library.ask("chooseReading", { file, choice }),
       questionFlags: (question) => view("questionFlags", { question }),
@@ -231,12 +271,33 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       seriesDocuments: (syllabus) => view("seriesDocuments", syllabus),
       exportChoices: () => view("exportChoices", {}),
       exportSummary: (selection) => view("exportSummary", { selection }),
-      syllabusTrees: () => view("syllabusTrees", {}),
+      syllabusEditions: () => view("syllabusEditions", {}),
+      syllabusEdition: (request) => view("syllabusEdition", request),
+      syllabusLinkSummary: () => view("syllabusLinkSummary", {}),
+      syllabusLinks: (edition, other) => view("syllabusLinks", { edition, other }),
+      syllabusChanges: (edition, parent) => view("syllabusChanges", { edition, parent }),
+      prepareLinkReview: (file, verdicts) => library.ask("reviewSyllabusLinks", { file, verdicts }),
+      topicTags: (syllabuses) => view("topicTags", { syllabuses }),
+      suggestionFacts: (revisions) => view("suggestionFacts", { revisions }),
       syllabusList: () => view("syllabusList", {}),
+      savedReadings: (digests) => view("savedReadings", { digests }),
       contentFacts: (revisions) => view("contentFacts", { revisions }),
+      syllabusTagWords: () => view("syllabusTagWords", {}),
+      paperNames: () => view("paperNames", {}),
+      syllabusTagTree: () => view("syllabusTagTree", {}),
       humanReadings: (revisions) => view("humanReadings", { revisions }),
       correction: (ids) => view("correction", { ids }),
-      relatedSources: ({ paper, document, entries }) => view("relatedSources", { paper, document, entries }),
+      // Keep just the current paper's materials. The detail reader is
+      // replaced on every attach/rebase, even if the visible IDs survive.
+      relatedSources({ paper, document, entries }) {
+        const key = JSON.stringify([paper, document, entries.map(entry => entry.paper)]);
+        if (materials?.key !== key) {
+          const result = view("relatedSources", { paper, document, entries });
+          materials = { key, result };
+          result.catch(() => { if (materials?.result === result) materials = undefined; });
+        }
+        return materials.result;
+      },
       source: document => view("source", { document }),
       lookupSources: items => view("lookupSources", {
         hashes: [...new Set(items.map(item => item.sha256).filter(Boolean))],
@@ -280,8 +341,12 @@ export async function findOriginal(bank, source) {
   return bank.matches.get(source.sha256);
 }
 
+// A listed file. Hosted lists files without downloading them; their bytes are read when checked.
+export const openEntry = (entry) => entry.lazyFile ? entry.lazyFile() : entry.getFile();
+
 // onSkip: called when an entry vanished mid-walk, so the listing is incomplete.
-// known: paths already discovered, skipped before they are opened.
+// known: paths already discovered, skipped before they are opened. It is asked
+// about every file, with its entry.
 // first: intake's order. Names matching it come before the rest, such as small
 // files a workspace needs, and each part runs newest exam first. That lists every
 // folder before the first file, by name only. Without it, files come as found.
@@ -308,7 +373,7 @@ export async function* importEntries(bank, onSkip = () => {}, known = () => fals
         const path = prefix + entry.name;
         if (isCovered(path)) continue;
         if (entry.kind === "directory") { yield* walk(entry, path + "/"); continue; }
-        if (!known(path)) yield { path, entry };
+        if (!known(path, entry)) yield { path, entry };
       }
     } catch (error) {
       if (!gone(error)) throw error;
@@ -326,8 +391,7 @@ export async function* importEntries(bank, onSkip = () => {}, known = () => fals
     for await (const { path, entry } of found) {
       if (stopped()) return;
       let file;
-      // Hosted lists files without downloading them; their bytes are read when checked.
-      try { file = entry.lazyFile ? await entry.lazyFile() : await entry.getFile(); }
+      try { file = await openEntry(entry); }
       catch (error) { if (gone(error)) { onSkip(); continue; } throw error; }
       yield { path, file };
     }
@@ -343,7 +407,10 @@ export async function* importEntries(bank, onSkip = () => {}, known = () => fals
       try { child = await handle.getDirectoryHandle(last); }
       catch (error) { if (error.name !== "TypeMismatchError" && error.name !== "NotFoundError") throw error; }
       if (child) yield* files(child, prefix + "/");
-      else if (!known(prefix)) yield { path: prefix, file: await (await handle.getFileHandle(last)).getFile() };
+      else {
+        const entry = await handle.getFileHandle(last);
+        if (!known(prefix, entry)) yield { path: prefix, file: await entry.getFile() };
+      }
     } catch (error) {
       if (!gone(error) && error.name !== "TypeMismatchError") throw error;
     }
@@ -451,7 +518,8 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     }
   }
 
-  // A library without a current stored list is read in full, and says how far it is.
+  // Opening says how far it is: the steps of the stored list, or those of a
+  // library read in full because it has no current one.
   function reading({ label, value, max }) {
     report(`Reading the library: ${label} (step ${value + 1} of ${max})…`);
     Object.assign($("folder-progress"), { max, value, hidden: false });
@@ -470,10 +538,10 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
       recent = bank.handle;
       void settings("last-bank", recent).catch(() => {});
     }
-    // A library opened without a current stored list, or with a long tail of
-    // additions to it, has the list stored now: requested before maintenance and
+    // A library opened without a current stored list, with a long tail of
+    // additions to it, or with one not yet packed, has the list stored now: requested before maintenance and
     // imports queue for the library, so that they build on the file this saves.
-    const listed = !bank.window && !hostedViewer && (!bank.listing?.stored || bank.listing.deltas > 30)
+    const listed = !bank.window && !hostedViewer && (!bank.listing?.stored || bank.listing.deltas > 30 || !bank.listing.packed)
       ? publishListing(bank).catch((error) => console.warn("Peep library list not stored: " + error.message)) : Promise.resolve();
     if (!bank.window && !hostedViewer && bank.handle)
       void listed.then(() => refileOriginals(bank)).catch((error) => console.warn("Originals not refiled: " + error.message));

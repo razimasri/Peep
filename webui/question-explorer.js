@@ -1,6 +1,7 @@
 ﻿import { createQuestionIndex, hasChildren, hierarchies, paperScope, scopeKey } from "./question-hierarchy.js";
+import { POINTS, createPointIndex, isPointScope, ticksOf } from "./question-points.js";
 import { createFilterBar } from "./question-filter-bar.js";
-import { filterById, filterDomains, matcher, validFilters } from "./question-filters.js";
+import { FILTERS, PLAN_FILTERS, filterById, filterDomains, isActive, matcher, validFilters } from "./question-filters.js";
 import { placementsOf, translationsOf } from "./paper-versions.js";
 import { busy } from "./busy.js";
 import { boardBadge, button, element, paperLabel, typeSlot } from "./ui.js";
@@ -42,12 +43,15 @@ function hideKey(node) {
 }
 const moreKey = (parentKey) => "more:" + parentKey;
 
+// The paper groupings of question-hierarchy.js, and the syllabus's own points.
+const groupings = { ...Object.fromEntries(Object.entries(hierarchies).map(([key, { name }]) => [key, name])), [POINTS]: "By syllabus" };
+
 function preferences(key) {
   let saved;
   try { if (key) saved = JSON.parse(localStorage.getItem(key)); } catch {}
   return {
-    grouping: Object.hasOwn(hierarchies, saved?.grouping) ? saved.grouping : "syllabus",
-    expanded: Object.fromEntries(Object.keys(hierarchies).map((group) => [
+    grouping: Object.hasOwn(groupings, saved?.grouping) ? saved.grouping : "syllabus",
+    expanded: Object.fromEntries(Object.keys(groupings).map((group) => [
       group, new Set(Array.isArray(saved?.expanded?.[group]) ? saved.expanded[group] : [rootKey]),
     ])),
     scope: Array.isArray(saved?.scope) ? saved.scope.filter((field) => field?.dimension && typeof field.label === "string") : [],
@@ -58,6 +62,7 @@ function preferences(key) {
     collapsedSections: new Set(Array.isArray(saved?.collapsedSections) ? saved.collapsedSections : []),
     density: saved?.density === "compact" ? "compact" : "comfortable",
     sort: Object.hasOwn(SORTS, saved?.sort) ? saved.sort : "paper",
+    confident: Boolean(saved?.confident),
   };
 }
 
@@ -85,12 +90,29 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
   const sort = $("question-sort");
   const density = $("question-density");
   const scopeNav = $("question-navigation");
-  for (const [key, { name }] of Object.entries(hierarchies)) grouping.add(new Option(name, key));
+  for (const [key, name] of Object.entries(groupings)) grouping.add(new Option(name, key));
+  const confident = $("confident-tags"), weak = $("weak-tags");
   for (const [key, { name }] of Object.entries(SORTS)) sort.add(new Option(name, key));
 
   let storageKey;
   let state = preferences();
   let model = createQuestionIndex([]);
+  // The By syllabus tree, from the tags the library holds (setTags).
+  let tagData = null, tagKey = "";
+  // By syllabus shows only weak proposals still to review; not kept between visits.
+  let reviewing = false;
+  let points = createPointIndex([], null);
+  const byPoints = () => state.grouping === POINTS;
+  // The index the tree is drawn from, and the questions of a scope in any grouping.
+  const shown = () => byPoints() ? points : model;
+  const membersAt = (path) => isPointScope(path) ? points.members(path) : model.members(path, byPoints() ? "syllabus" : state.grouping);
+  function indexPoints() {
+    points = createPointIndex(model.questions, tagData, state.confident, reviewing);
+    $("no-tagged").hidden = !byPoints() || Boolean(windowPage) || !points.empty;
+    $("no-tagged").textContent = reviewing ? "No weak tags are waiting for review." : "No questions are tagged with syllabus points yet.";
+    confident.closest("label").hidden = !byPoints() || Boolean(windowPage) || (points.empty && !state.confident && !reviewing);
+    weak.closest("label").hidden = confident.closest("label").hidden;
+  }
   let windowPage;
   let moving = false;
   let selectedNode;
@@ -169,13 +191,25 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     return "Counting…";
   }
 
+  // Filters over a scheme of work belong to Assessments with one of its papers
+  // open. They are set aside elsewhere and brought back on return.
+  let planFilters = {};
+  function setPlanFilters(filters) {
+    const next = { ...state.filters };
+    for (const id of PLAN_FILTERS) { delete next[id]; if (filters[id]) next[id] = filters[id]; }
+    const changed = PLAN_FILTERS.some((id) => JSON.stringify(next[id]) !== JSON.stringify(state.filters[id]));
+    state.filters = next;
+    return changed;
+  }
+  const ownPlanFilters = () => Object.fromEntries(PLAN_FILTERS.filter((id) => state.filters[id]).map((id) => [id, state.filters[id]]));
+
   function remember() {
     if (!storageKey) return;
     const expanded = Object.fromEntries(Object.entries(state.expanded).map(([key, keys]) => [key, [...keys]]));
     try { localStorage.setItem(storageKey, JSON.stringify({ ...state, expanded, collapsedSections: [...state.collapsedSections] })); } catch {}
   }
 
-  const opens = (node) => Boolean(node.more) || hasChildren(node, state.grouping);
+  const opens = (node) => Boolean(node.more) || (node.opens ?? (!byPoints() && hasChildren(node, state.grouping)));
 
   function drawBranch({ node, depth, position, siblings, hue, shade }, index) {
     const expanded = state.expanded[state.grouping].has(node.key);
@@ -205,7 +239,19 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     }
     const label = element("span", node.label, "tree-label");
     label.title = node.label;
-    row.append(arrow, label);
+    row.append(arrow);
+    // A point can be ticked: the list then holds the questions of every ticked point.
+    let tick;
+    if (node.point != null) {
+      tick = element("input", "", "tree-tick");
+      tick.type = "checkbox";
+      tick.tabIndex = -1;
+      tick.checked = ticksOf(state.scope).includes(node.point);
+      tick.title = "List the questions of every ticked point";
+      tick.setAttribute("aria-label", "Tick " + node.label);
+      row.append(tick);
+    }
+    row.append(label);
     const pinKey = syllabusPin(node);
     let pin;
     if (pinKey) {
@@ -230,7 +276,9 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     row.onclick = (event) => {
       tree.focus({ preventScroll: true });
       treeIndex = index;
-      if (pin && event.target === pin) {
+      if (tick && event.target === tick) {
+        toggleTick(node);
+      } else if (pin && event.target === pin) {
         togglePin(pinKey);
         renderTree(node.key);
       } else if (hide && event.target === hide) {
@@ -278,6 +326,16 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     } else {
       const heading = element("div", "", "result-heading");
       heading.append(typeSlot(question.assessment), element("strong", "Question " + question.label), ...badge, source);
+      if (planning && question.plan?.used.length) {
+        const used = element("span", "Used", "result-used");
+        used.title = "Used in " + question.plan.used.join("; ");
+        heading.append(used);
+      }
+      if (planning && question.plan?.outside?.length) {
+        const outside = element("span", "Not all in syllabus", "result-used");
+        outside.title = "Not in the syllabus now: " + question.plan.outside.map(({ topic }) => topic).join("; ");
+        heading.append(outside);
+      }
       if (question.marks != null) heading.append(element("span", question.marks + marksLabel(question.marks), "result-marks"));
       row.append(heading, element("p", snippet, "result-snippet"));
     }
@@ -341,13 +399,21 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
         const branchHue = dimension === "syllabus" ? [34, 155, 210, 275][syllabusIndex++ % 4] : hue;
         const branchShade = dimension === "component" ? index : shade;
         treeItems.push({ node, parentKey, depth, position: index + 1, siblings: nodes.length, hue: branchHue, shade: branchShade });
-        if (expanded.has(node.key)) add(model.children(node, state.grouping), node.key, depth + 1, branchHue, branchShade);
+        if (expanded.has(node.key)) add(shown().children(node, state.grouping), node.key, depth + 1, branchHue, branchShade);
       }
     }
-    add([model.root(state.grouping)]);
+    add([shown().root(state.grouping)]);
     const keepFocus = treeItems.findIndex(({ node }) => node.key === oldKey);
     treeIndex = keepFocus >= 0 ? keepFocus : 0;
     treeWindow.set(treeItems, treeIndex, { start, reveal });
+  }
+
+  // Ticking a first point starts from the point selected, if one is.
+  function toggleTick(node) {
+    const selected = state.scope.at(-1)?.dimension === "point" ? [state.scope.at(-1).value] : [];
+    const before = state.scope[0]?.dimension === "ticks" ? ticksOf(state.scope) : selected.filter((id) => id !== node.point);
+    const ids = before.includes(node.point) ? before.filter((id) => id !== node.point) : [...before, node.point];
+    selectScope(ids.length ? [{ dimension: "ticks", value: ids, label: points.tickLabel(ids) }] : []);
   }
 
   function toggleBranch(node) {
@@ -359,13 +425,14 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
   }
 
   function selectedPath(reveal = false) {
-    const path = model.findPath(state.scope, state.grouping);
+    const path = shown().findPath(state.scope, state.grouping);
     selectedNode = path.at(-1)?.key;
     if (reveal) for (const [index, node] of path.entries()) {
       if (index < path.length - 1) state.expanded[state.grouping].add(node.key);
       if (index && hidden.has(hideKey(node))) state.expanded[state.grouping].add(moreKey(path[index - 1].key));
     }
-    $("scope-carried").hidden = !state.scope.length || Boolean(path.length);
+    $("scope-carried").hidden = !state.scope.length || Boolean(path.length) || (byPoints() && ticksOf(state.scope).length > 0);
+    $("accept-ticked").hidden = !byPoints() || Boolean(windowPage) || !ticksOf(state.scope).length;
     return selectedNode;
   }
 
@@ -533,11 +600,18 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     currentQuestion = undefined;
     displayedScope = null;
     if (path.length >= 6) showResults();
-    scoped = model.members(state.scope, state.grouping);
+    scoped = membersAt(state.scope);
     renderBreadcrumbs();
     renderTree(selectedPath(reveal), { reveal });
     renderResults({ start: true });
     remember();
+  }
+
+  // A paper is shown in a grouping of papers.
+  function paperGrouping() {
+    if (!byPoints()) return;
+    grouping.value = state.grouping = "syllabus";
+    indexPoints();
   }
 
   function selectResult(index) {
@@ -574,7 +648,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
         else if (parentKey) setTreeFocus(treeItems.findIndex(({ node: parent }) => parent.key === parentKey));
         break;
       case "Enter":
-      case " ": node.more ? toggleBranch(node) : selectScope(node.path); break;
+      case " ": node.more ? toggleBranch(node) : event.key === " " && node.point != null ? toggleTick(node) : selectScope(node.path); break;
       default: return;
     }
     event.preventDefault();
@@ -608,7 +682,8 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
   grouping.onchange = async () => {
     if (windowPage && !await fullIndex()) { grouping.value = state.grouping; return; }
     state.grouping = grouping.value;
-    const projected = model.findPath(state.scope, state.grouping).at(-1);
+    indexPoints();
+    const projected = shown().findPath(state.scope, state.grouping).at(-1);
     if (projected) state.scope = projected.path;
     const branch = selectedPath(true);
     renderBreadcrumbs();
@@ -633,6 +708,17 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     renderResults();
     remember();
   };
+  confident.onchange = weak.onchange = (event) => {
+    // One or the other: the confident tags, or the weak ones left to review.
+    if (event.target === weak && weak.checked) confident.checked = false;
+    if (event.target === confident && confident.checked) weak.checked = false;
+    [state.confident, reviewing] = [confident.checked, weak.checked];
+    indexPoints();
+    scoped = membersAt(state.scope);
+    renderTree(selectedPath());
+    renderResults();
+    remember();
+  };
   density.onclick = () => {
     state.density = state.density === "compact" ? "comfortable" : "compact";
     density.setAttribute("aria-pressed", String(state.density === "compact"));
@@ -644,8 +730,22 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     anchor: () => questionId(state.question),
     setPlanning(active) {
       planning = active;
+      if (!active) planFilters = ownPlanFilters();
+      if (setPlanFilters(active ? planFilters : {})) renderResults({ start: true });
       resultWindow.set(resultItems, resultIndex);
     },
+    // question.plan has changed. filters: { taught, reuse, outside, fits } to list by from now on, if given.
+    planChanged(filters) {
+      if (filters) { if (planning) setPlanFilters(filters); else planFilters = filters; }
+      domains = filterDomains(model.questions);
+      renderResults({ start: Boolean(filters), reveal: false });
+      remember();
+    },
+    // The questions the list shows now, in its order.
+    listed: () => matches,
+    // What narrows it besides the filters of an open paper, in words.
+    narrowing: () => [state.search.trim() && `the search “${state.search.trim()}”`, state.scope.length && !(state.search.trim() && state.entireBank) && "the choice in the Explorer",
+      ...FILTERS.filter(filter => !PLAN_FILTERS.includes(filter.id) && isActive(filter, state.filters[filter.id])).map(({ name }) => `the filter ${name}`)].filter(Boolean),
     inspect(question) {
       const index = resultItems.findIndex(item => !item.breaker && withKey(item, question.key));
       if (index >= 0 && resultItems[index].key === question.key) return selectResult(index);
@@ -669,8 +769,12 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       factStatus.clear();
       storageKey = id ? "peep:explorer:" + id : null;
       state = preferences(storageKey);
+      planFilters = ownPlanFilters();
+      if (!planning) setPlanFilters({});
       displayedScope = null;
       grouping.value = state.grouping;
+      confident.checked = state.confident;
+      weak.checked = reviewing = false;
       search.value = state.search;
       entireBank.checked = state.entireBank;
       sort.value = state.sort;
@@ -685,6 +789,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     loadPage(page) {
       pageMode(page);
       model = createQuestionIndex([]);
+      indexPoints();
       sortKeys = {};
       scoped = [];
       searched = [];
@@ -697,11 +802,14 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     },
     load(questions) {
       pageMode(null);
+      // Without an open paper of a scheme of work its filters match nothing.
+      if (questions.length && !questions[0].plan) { planFilters = {}; setPlanFilters({}); }
       model = createQuestionIndex(questions);
+      indexPoints();
       sortKeys = {};
       for (const status of factStatus.values()) status.recheck = true;
       domains = filterDomains(questions);
-      scoped = model.members(state.scope, state.grouping);
+      scoped = membersAt(state.scope);
       renderBreadcrumbs();
       renderTree(selectedPath(!treeItems.length), { reveal: !treeItems.length });
       renderResults();
@@ -724,7 +832,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     // Another version of the shown paper: follow it when the scope names one variant.
     openVersion(question) {
       const last = state.scope.at(-1), entry = placementsOf(question)[0];
-      if (last?.dimension === "variant" && last.value !== entry.paper[5]) selectScope(paperScope(entry, state.grouping), true);
+      if (!byPoints() && last?.dimension === "variant" && last.value !== entry.paper[5]) selectScope(paperScope(entry, state.grouping), true);
       this.inspect(question);
     },
     // A deferred fact changed without a reload (a saved debugger correction).
@@ -733,6 +841,19 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       factStatus.delete(name);
       domains = filterDomains(model.questions);
       renderResults({ reveal: false });
+    },
+    // The tags the library holds (syllabus-tags.js tagTree), after each load of the list.
+    // The ticked points of the By syllabus view.
+    ticks: () => byPoints() ? [...ticksOf(state.scope)] : [],
+    setTags(data) {
+      const key = JSON.stringify(data);
+      if (key === tagKey) return;
+      [tagData, tagKey] = [data, key];
+      indexPoints();
+      if (windowPage || (!byPoints() && !isPointScope(state.scope))) return;
+      scoped = membersAt(state.scope);
+      renderTree(selectedPath());
+      renderResults();
     },
     hasPaper: (key) => Boolean(model.paper(key)),
     showPaper(key) {
@@ -743,6 +864,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       sort.value = state.sort = "paper";
       state.filters = {};
       // Show the paper's questions: open any printed section collapsed before.
+      paperGrouping();
       const scope = paperScope(placement, state.grouping);
       for (const ordinal of model.members(scope, state.grouping)) state.collapsedSections.delete(model.questions[ordinal].section?.key);
       selectScope(scope, true);

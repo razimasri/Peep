@@ -115,8 +115,9 @@ adding it to the schema.
 the open one. It never updates or deletes a row that is already there.
 
 - Rows are matched by identity, never by row ID: files by SHA-256, papers by a
-  shared question-paper original, questions by `source_key`, syllabuses,
-  editions and topics by their printed keys. Copied rows get new IDs, and every
+  shared question-paper original, questions by `source_key`, syllabuses and
+  editions by their printed keys, a syllabus's points by their address where the
+  label (or, without one, the wording) agrees. Copied rows get new IDs, and every
   declared foreign key is rewritten. A reference to a row that was not copied
   fails that paper's transaction; the other papers continue. **A new column
   that holds a row ID needs a declared foreign key**, or a merge copies it
@@ -163,7 +164,7 @@ the [maintenance contract](extraction-versioning.md).
 | Extract and reconstruct | `whiskers/kernel.js` and its stages: source-linked records with versioned components. |
 | Persist | `whiskers/records.js` projects records; `private-append.js` and `reconciliation.js` validate; `library-storage.js` and `revision-preflight.js` publish. |
 | Render and consume | The shell in `webui/index.html` and its readers. Other applications can read SQLite, resolve the repository and pin revisions. |
-| Ingest syllabuses, classify | Future work; see the [AI document contract](ai-document/README.md). |
+| Syllabuses | Readings are reviewed and saved ([AI document contract](ai-document/README.md)); classifying questions by them is future work. |
 
 Public software includes the engine, schemas and independently authored rules.
 Local documents, reconstructed questions, answers, reports, syllabus content and

@@ -1,5 +1,6 @@
 // MCQ table interpretation from mcq_layout.py at 1ba451e.
 import { centre, union, within } from "./geometry.js";
+import { white } from "./chart-series.js";
 import { choiceFor } from "./mcq-boundaries.js";
 import { boldCells } from "./text-styles.js";
 import { tableScripts } from "./inline-math.js";
@@ -40,9 +41,26 @@ export function stackedHeading(cell, drawings, lines) {
     text = barHeading(ids, bar, lines);
   return text ? { text, bar } : null;
 }
-// The drawings that are bars inside a table's cells (see cellBar).
-export const tableBars = (table, drawings, lines) =>
-  drawings.filter((path) => table.cell_boxes.flat().some((cell) => cell && cellBar(cell, [path], lines) === path));
+// An arrow drawn in a heading from the words left of it to those right of it
+// ("first → last" over the columns between them): its paths and the text, or null.
+function headingArrow(cell, drawings, lines) {
+  const paths = drawings.filter((path) => within(cell, path.bbox) && !(path.paint === "fill" && white(path)) &&
+    cell[0] + 2 < path.bbox[0] && path.bbox[2] < cell[2] - 2 && cell[1] + 2 < path.bbox[1] && path.bbox[3] < cell[3] - 2);
+  if (!paths.length || paths.length > 3 || paths.some((path) => path.dash?.length)) return null;
+  const [x0, y0, x1, y1] = union(paths.map((path) => path.bbox)), tips = paths.filter((path) => path.bbox[2] - path.bbox[0] < 15);
+  if (x1 - x0 < 20 || y1 - y0 > 12 || !tips.length || tips.some((path) => path.bbox[2] < x1 - 1) ||
+    !paths.some((path) => !tips.includes(path) && path.bbox[3] - path.bbox[1] < 1.5 && Math.abs(centre(path.bbox)[1] - (y0 + y1) / 2) < 1)) return null;
+  const ids = Object.keys(lines).filter((id) => within(cell, lines[id].bbox) && normalize(lines[id])),
+    said = (side) => ids.filter(side).sort((a, b) => lines[a].bbox[1] - lines[b].bbox[1]).map((id) => normalize(lines[id])).join(" "),
+    left = said((id) => lines[id].bbox[2] <= x0 + 2), right = said((id) => lines[id].bbox[0] >= x1 - 2);
+  return left && right && ids.every((id) => lines[id].bbox[2] <= x0 + 2 || lines[id].bbox[0] >= x1 - 2) ? { paths, text: `${left} → ${right}` } : null;
+}
+const headingArrows = (table, drawings, lines) => table.cell_boxes[0].filter(Boolean).flatMap((cell) => headingArrow(cell, drawings, lines)?.paths ?? []);
+// The drawings that are bars inside a table's cells (see cellBar), or a heading's arrow.
+export const tableBars = (table, drawings, lines) => {
+  const arrows = headingArrows(table, drawings, lines);
+  return drawings.filter((path) => arrows.includes(path) || table.cell_boxes.flat().some((cell) => cell && cellBar(cell, [path], lines) === path));
+};
 // A heading printed as a quantity over a bar over its unit (IGCSE "change of
 // momentum" over "kg m/s") means "quantity / unit": the quantity's rows joined
 // by "\n" (same-row lines by a space), then "/ " and the unit in reading
@@ -130,7 +148,7 @@ function tableHeaders(cellBoxes, columns, bodyTop, lines, drawings = []) {
       within(cell, lines[number].bbox),
     );
     const bar = cellBar(cell, drawings, lines),
-      heading = bar && barHeading(ids, bar, lines),
+      heading = bar ? barHeading(ids, bar, lines) : headingArrow(cell, drawings, lines)?.text ?? null,
       text = heading ?? ids.map((number) => normalize(lines[number])).join("\n"),
       column = covered[0],
       entry = {
@@ -159,6 +177,25 @@ function tableHeaders(cellBoxes, columns, bodyTop, lines, drawings = []) {
     leafLines,
     headers: headers.length > 1 || hasSpans ? headers : null,
     entries,
+  };
+}
+// A table whose option letters stand just outside it, one beside each of its
+// last rows (IB): the letters become its first column.
+export function lettersBeside(table, markers) {
+  const box = table.bbox, anchors = Object.values(markers).map(([, anchor]) => anchor);
+  if (anchors.length !== 4 || anchors.some((anchor) => anchor[2] > box[0] + 2 || box[0] - anchor[2] > 30)) return table;
+  const rowOf = (anchor) => table.cell_boxes.findIndex((row) => row.some((cell) => cell && cell[1] <= centre(anchor)[1] && centre(anchor)[1] <= cell[3]));
+  const rows = anchors.map(rowOf);
+  if (rows.includes(-1) || new Set(rows).size !== 4) return table;
+  const left = Math.min(...anchors.map((anchor) => anchor[0])) - 1;
+  return {
+    ...table,
+    bbox: [left, ...box.slice(1)],
+    cells: table.cells.map((row) => [null, ...row]),
+    cell_boxes: table.cell_boxes.map((row) => {
+      const first = row.find(Boolean);
+      return [first ? [left, first[1], box[0], first[3]] : null, ...row];
+    }),
   };
 }
 export function choiceTable(table, markers, lines, raw = {}, drawings = []) {
@@ -255,6 +292,8 @@ export function choiceTable(table, markers, lines, raw = {}, drawings = []) {
       table_reasons: tableReasons(box, lines,
         [...markerIds, ...header.anchors, ...[...cells.values()].flat()], headerScripts),
     });
+  // A fraction in a cell is maths, whether or not its block was typeset.
+  if (table.cell_boxes.flat().some((cell) => cell && cell[1] >= bodyTop - 0.5 && cellBar(cell, drawings, lines))) tableBlock.table_reasons.push("maths");
   // Each cell block's place in the matrix, so the cells can take the block's
   // final text and notation once it is read (kernel); not stored.
   Object.defineProperty(tableBlock, "cellBlocks", { value: [], configurable: true });
@@ -297,28 +336,35 @@ export function choiceTable(table, markers, lines, raw = {}, drawings = []) {
 }
 // A ruled data table in the stem, above every choice: numbered statements or
 // any other grid whose cells all hold text (not a choice table).
-export function stemTable(table, markers, lines, raw = {}, drawings = []) {
+// `choice`: the option it is, where each option is a table of its own.
+export function stemTable(table, markers, lines, raw = {}, drawings = [], choice = null) {
   const box = table.bbox,
     rows = table.cell_boxes;
   if (
-    Object.keys(markers).length !== 4 ||
-    Object.values(markers).some(([, anchor]) => anchor[1] < box[3])
+    !choice && (Object.keys(markers).length !== 4 ||
+    Object.values(markers).some(([, anchor]) => anchor[1] < box[3]))
   )
     return null;
-  if (
-    rows.length < 2 ||
-    rows[0].length < 2 ||
-    rows.some(
-      (row) =>
-        row.length !== rows[0].length || row.some((cell) => cell === null),
-    )
-  )
-    return null;
+  if (rows.length < 2 || rows[0].length < 2 || rows.some((row) => row.length !== rows[0].length)) return null;
+  // Merged cells belong to the header only: the rows to the last with one, and
+  // the row that names the columns under a merged heading.
+  const wide = (row) => rows.at(-1).filter((cell) => cell && row.some((one) => one && one[2] - one[0] > cell[2] - cell[0] + 3 && one[0] <= cell[0] + 1 && one[2] >= cell[2] - 1)).length > 1;
+  const merged = rows.findLastIndex((row) => row.includes(null)) + 1,
+    headRows = merged && wide(rows[merged - 1]) ? merged + 1 : merged;
+  if (headRows > 3 || headRows >= rows.length) return null;
   const matrix = [],
     matrixLines = [],
     ids = [],
     headings = new Set();
-  for (let index = 0; index < rows.length; index++) {
+  const header = headRows
+    ? tableHeaders(rows, rows.at(-1).map((cell) => [cell[0], cell[2]]), rows[headRows][0][1], lines, drawings) : null;
+  if (header) {
+    matrix.push(header.leaf);
+    matrixLines.push(header.leafLines);
+    ids.push(...header.anchors);
+    header.entries.forEach(({ entry, heading }) => heading && headings.add(entry.column));
+  }
+  for (let index = headRows; index < rows.length; index++) {
     const columns = rows[index].map((cell) =>
       Object.keys(lines)
         .filter((number) => within(cell, lines[number].bbox))
@@ -376,12 +422,13 @@ export function stemTable(table, markers, lines, raw = {}, drawings = []) {
   scripts.texts.forEach((row, i) => row.forEach((text, j) => {
     if (text != null) matrix[i][j] = text;
   }));
-  return block("table", box, ids, null, null, {
+  return block("table", box, ids, choice, null, {
     cells: matrix,
     ...(bold ? { cell_bold: bold } : {}),
     ...(scripts.runs ? { cell_runs: scripts.runs } : {}),
-    table_reasons: tableReasons(box, lines, ids, scripts.unsure.flat().some(Boolean)),
-    header_rows: [
+    table_reasons: tableReasons(box, lines, ids, scripts.unsure.flat().some(Boolean) || Boolean(header?.entries.some(({ entry, ids: own }) =>
+      header.leafLines[entry.column] !== own && mixedSizes(own, lines)))),
+    header_rows: header ? header.headers ?? [matrix[0].map((text, column) => ({ column, colspan: 1, rowspan: 1, text }))] : [
       matrix[0].map((text, column) => ({
         column,
         colspan: 1,
@@ -390,6 +437,20 @@ export function stemTable(table, markers, lines, raw = {}, drawings = []) {
       })),
     ],
   });
+}
+// Four tables that are the four options: each has its letter just over it or
+// just left of it, and no other table's. Returns the letter of each table.
+export function optionTables(tables, markers) {
+  const keys = Object.keys(markers), found = new Map();
+  if (keys.length !== 4 || tables.length < 4) return found;
+  for (const key of keys) {
+    const [x0, y0, x1, y1] = markers[key][1];
+    const near = tables.filter(({ bbox: [a, b, c, d] }) => (y1 <= b + 2 && b - y1 <= 30 && a <= (x0 + x1) / 2 && (x0 + x1) / 2 <= c) ||
+      (x1 <= a + 2 && a - x1 <= 40 && b - 4 <= (y0 + y1) / 2 && (y0 + y1) / 2 <= d));
+    if (near.length !== 1 || found.has(near[0])) return new Map();
+    found.set(near[0], key);
+  }
+  return found;
 }
 export function illustratedChoiceTable(
   table,
@@ -404,10 +465,12 @@ export function illustratedChoiceTable(
       cell[1] + 1 < box[1] &&
       box[2] < cell[2] - 1 &&
       box[3] < cell[3] - 1;
-  // A stacked heading's or fraction's bar is not a picture.
+  // A stacked heading's or fraction's bar is not a picture, nor is a white patch.
+  const arrows = headingArrows(table, drawings, lines);
   if (
     !drawings.some(
       (path) =>
+        !(path.paint === "fill" && white(path)) && !arrows.includes(path) &&
         cells.some((cell) => inside(path.bbox, cell) && cellBar(cell, [path], lines) !== path) &&
         Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) > 3,
     ) &&

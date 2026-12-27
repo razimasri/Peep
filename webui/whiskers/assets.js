@@ -8,9 +8,9 @@ export async function vectorAsset(document, page, box, exclusions) {
     );
   const hash = await digest(asset.bytes);
   let binary = "";
-  for (let offset = 0; offset < asset.bytes.length; offset += 16384) {
+  for (let offset = 0; offset < asset.bytes.length; offset += 4096) {
     binary += String.fromCharCode(
-      ...asset.bytes.subarray(offset, offset + 16384),
+      ...asset.bytes.subarray(offset, offset + 4096),
     );
   }
   return {

@@ -2,7 +2,7 @@
 // edits are prepared here and returned as changed pages for the host to save.
 import { fileSource, openSqlite } from "./sqlite.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestion, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
-import { changedDocuments, listingMark, readListing, saveListing, trackListing } from "./library-listing.js";
+import { changedDocuments, listingMark, readListing, readSince, saveListing, trackListing } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
@@ -11,13 +11,36 @@ import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/iden
 import { refiledPath } from "./whiskers/catalogue.js";
 import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
-import { editionPapers, projectSyllabus } from "./syllabus-projection.js";
+import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
+import { isLater } from "./syllabus-identity.js";
+import { acceptBelow, addTags, outsideMarks, paperNames, placeTags, pointChoices, proposedBelow, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
+import { editionChanges as changesSince } from "./syllabus-changes.js";
+import { linkSummary, linksBetween, placeLinks, readPointFile, reviewLinks, saveLinks } from "./syllabus-links.js";
+import { HEADINGS, blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 
 let current, staged;
 const sameFile = (a, b) => a.size === b.size && a.lastModified === b.lastModified;
 const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
+// The syllabus tables arrive, or change, with the first save after an update; a
+// library saved before the current ones shows its syllabuses' trees alone.
+const syllabusTables = (db) => rows(db, "SELECT 1 FROM pragma_table_info('syllabus_edition_span') WHERE name='batch_id'").length > 0;
+// The order of a point's text and lists as printed, where text follows a list:
+// { text } or { items }, how many of the rows below it that list is. Null where
+// the rows simply follow the text.
+function textPieces(blocks) {
+  const pieces = [];
+  for (const block of blocks ?? []) {
+    const items = block.kind === "list" && block.data?.items, last = pieces.at(-1), text = items ? null : blockText([block]);
+    if (Array.isArray(items)) {
+      const levels = block.data.levels ?? [], first = Math.min(...items.map((_, i) => levels[i] ?? 0));
+      pieces.push({ items: items.filter((_, i) => (levels[i] ?? 0) === first).length });
+    } else if (text) last?.text ? last.text += "\n" + text : pieces.push({ text });
+  }
+  const list = pieces.findIndex((piece) => piece.items);
+  return list >= 0 && pieces.slice(list).some((piece) => piece.text) ? pieces : null;
+}
 
 // Debugger corrections as JSON (v4): only the fields hints need. The large
 // originalEvidence and pageCaptures stay in the database.
@@ -127,6 +150,9 @@ async function stageReader(file, read) {
   } catch (error) { next.db.close(); throw error; }
 }
 
+// A reload reads the list's record of the saves since its view up to this
+// many; beyond it the stored list, read whole, is quicker.
+const SINCE_LIMIT = 60;
 // The last plan's assessments and the place in the library's saves they are from.
 let assessed;
 // The stored list's sources, kept from opening until the first plan, which then
@@ -135,15 +161,27 @@ let listed;
 
 const operations = {
   // A full open uses the library's stored list when it is current.
-  async open({ file, scope }, report) {
+  // since: the page holds the view this worker last gave it, and wants what was
+  // saved after it. The list's record of those saves is returned as one scoped
+  // read, which the page merges; when the list cannot tell, or the saves are
+  // many, the open is full.
+  async open({ file, scope, since }, report) {
     const started = performance.now();
     return stageReader(file, next => {
-      const stored = scope ? null : readListing(next.db);
+      const later = since && !scope && current?.mark ? readSince(next.db, current.mark, SINCE_LIMIT) : null;
+      // The place in the list's saves the page's view is from. A scope the page
+      // chose leaves other saves unread, so the place stays where it was.
+      next.mark = scope ? current?.mark : listingMark(next.db);
+      if (later) {
+        console.log(`Peep library caught up from its stored list in ${((performance.now() - started) / 1000).toFixed(1)} s (${later.questions.length} questions)`);
+        return later;
+      }
+      const stored = scope ? null : readListing(next.db, report);
       const contents = stored?.contents ?? readBank(next.db, scope, report);
       console.log(`Peep library opened${stored ? " from its stored list" : ""} in ${((performance.now() - started) / 1000).toFixed(1)} s (${contents.questions.length} questions)`);
       // listing: what the page needs to decide whether to store the list again.
       // A list read in full is held for that save, until another file is accepted.
-      if (!scope) contents.listing = { stored: Boolean(stored), deltas: stored?.deltas ?? 0 };
+      if (!scope) contents.listing = { stored: Boolean(stored), deltas: stored?.deltas ?? 0, packed: stored?.packed };
       if (!scope && !stored) next.held = contents;
       if (!scope) listed = stored && { mark: listingMark(next.db), sources: contents.documents };
       return contents;
@@ -151,15 +189,25 @@ const operations = {
   },
   // Each token belongs to exactly one opened File/RemoteFile, including
   // across worker restarts. Rebase and ordinary open never inherit it.
-  openPaged({ file, limit, aroundId, explorer, ...unsupported }) {
+  openPaged({ file, limit, aroundId, explorer, move, ...unsupported }) {
     if (Object.keys(unsupported).length) throw new Error("Only unfiltered paper order is supported.");
     return stageReader(file, next => {
       next.snapshot = "paper-v1:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
-      const page = readQuestionPage(next.db, next.snapshot, { limit, aroundId });
+      const position = { limit, aroundId };
+      if (move?.direction === "last") position.last = true;
+      if (move?.direction === "prev" || move?.direction === "next") {
+        position[move.direction === "prev" ? "before" : "after"] = { snapshot: next.snapshot, id: move.edge };
+      }
+      let page = readQuestionPage(next.db, next.snapshot, position);
       if (!explorer) return { ...page, capabilities: { sort: "paper", forward: true, backward: true, maxLimit: 100 } };
       next.explorer = true;
       const total = rows(next.db, "SELECT count(*) FROM question")[0][0];
+      // The old boundary or everything beyond it may have disappeared.
+      if (move && total && !page.rows.length)
+        page = readQuestionPage(next.db, next.snapshot, { limit, last: move.direction === "next" });
       const start = page.prev ? rows(next.db, "SELECT count(*) FROM question WHERE id < ?", [page.rows[0].id])[0][0] : 0;
+      if (!start) page.prev = null;
+      if (start + page.rows.length === total) page.next = null;
       return { window: { ...enrichQuestionPage(next.db, page), total, start } };
     });
   },
@@ -185,10 +233,19 @@ const operations = {
     staged = undefined;
   },
   // Same contents as far as the view is concerned, in a newly saved file.
-  async rebase({ file }) { replace(await openReader(file)); },
+  async rebase({ file }) {
+    const mark = current?.mark;
+    replace(await openReader(file));
+    current.mark = mark;
+  },
   question: ({ revision, document }) => readQuestion(current.db, revision, document),
   // List filters read on first use (question-explorer.js deferred facts).
   contentFacts: ({ revisions }) => readContentFacts(current.db, revisions),
+  // The words of the syllabus points each question is tagged with, for search.
+  syllabusTagWords: () => tagWords(current.db),
+  // The names saved syllabuses give their papers (question-hierarchy.js).
+  paperNames: () => paperNames(current.db),
+  syllabusTagTree: () => tagTree(current.db),
   // The given shown revisions whose question the Peep / LLM / Human switch
   // offers a Human reading: only revisions extracted from a corrected document
   // can, and humanEntry decides each of those exactly as interpretations does.
@@ -206,38 +263,106 @@ const operations = {
     return found;
   },
   // How the library files its syllabuses, to suggest an edition for a reading.
+  // editions: the first exam years of those whose content is saved.
   syllabusList() {
-    return rows(current.db, "SELECT awarding_body, code, qualification, title FROM syllabus ORDER BY awarding_body, code")
-      .map(([board, code, qualification, title]) => ({ board, code, qualification, title }));
+    const db = current.db, saved = new Map();
+    if (rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='syllabus_edition_span'").length)
+      for (const [syllabus, first] of rows(db, "SELECT e.syllabus_id, s.first_exam_year FROM syllabus_edition_span s JOIN syllabus_edition e ON e.id=s.edition_id"))
+        saved.set(syllabus, [...(saved.get(syllabus) ?? []), first]);
+    return rows(db, "SELECT id, awarding_body, code, qualification, title FROM syllabus ORDER BY awarding_body, code")
+      .map(([id, board, code, qualification, title]) => ({ board, code, qualification, title, editions: saved.get(id) ?? [] }));
   },
-  // Saved syllabus editions that have nodes, newest first, each with its
-  // projected nodes (syllabus-projection.js) in tree order.
-  syllabusTrees() {
+  // Which of these document readings and tag files, by the digest of their text, are saved.
+  savedReadings({ digests }) {
+    const tags = savedTagFiles(current.db, digests);
+    if (!rows(current.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='document_import_batch'").length) return tags;
+    return [...tags, ...rows(current.db, "SELECT payload_sha256 FROM document_import_batch WHERE payload_sha256 IN (SELECT value FROM json_each(?))",
+      [JSON.stringify(digests)]).map(([sha256]) => sha256)];
+  },
+  // Saved syllabus editions, newest first, without their content: what each is,
+  // the version held (editionChanges), how many topics it has, those since
+  // withdrawn included, and whether a later version is known. There may be
+  // hundreds, so each question is asked once for all of them. reading: the last
+  // reading saved; while it stays the same, so does every edition's content.
+  syllabusEditions() {
+    const db = current.db, full = syllabusTables(db);
+    const topics = new Map(rows(db, "SELECT edition_id, count(*) FROM syllabus_node WHERE kind='topic' GROUP BY edition_id"));
+    const versions = new Map();
+    if (full) for (const [edition, version] of rows(db, `SELECT DISTINCT edition_id, json_extract(data_json, '$.attributes."peep.change.v1".version')
+      FROM syllabus_other WHERE category='change'`)) versions.set(edition, [...(versions.get(edition) ?? []), version]);
+    const editions = rows(db, full ? `SELECT e.id, s.awarding_body, s.code, s.qualification, s.title, e.first_exam_year,
+          CASE WHEN p.edition_id IS NULL THEN e.last_exam_year ELSE p.last_exam_year END, coalesce(p.publication_version, e.publication_version)
+        FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id LEFT JOIN syllabus_edition_span p ON p.edition_id=e.id
+        WHERE p.edition_id IS NOT NULL OR e.id IN (SELECT value FROM json_each(?)) ORDER BY 2, 3, 6 DESC, 1`
+      : `SELECT e.id, s.awarding_body, s.code, s.qualification, s.title, e.first_exam_year, e.last_exam_year, e.publication_version
+        FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id WHERE e.id IN (SELECT value FROM json_each(?)) ORDER BY 2, 3, 6 DESC, 1`,
+      [JSON.stringify([...topics.keys()])]);
+    // The editions each is recorded as following (syllabus_lineage), where it is not its own syllabus's previous one.
+    const follows = new Map();
+    if (rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='syllabus_lineage'").length)
+      for (const [edition, parent] of rows(db, "SELECT edition_id, parent_edition_id FROM syllabus_lineage WHERE review_state<>'rejected'"))
+        follows.set(edition, [...(follows.get(edition) ?? []), parent]);
+    return { reading: JSON.stringify([full, rows(db, "SELECT max(id) FROM document_import_batch")[0][0], [...follows]]), editions: editions.map(([id, board, code, qualification, title, first, last, version]) =>
+      ({ id, board, code, qualification, title, first, last, version, topics: topics.get(id) ?? 0, follows: follows.get(id) ?? [],
+        outstanding: (versions.get(id) ?? []).some((other) => isLater(other, version)) })) };
+  },
+  // For a scheme of work: which points the library's questions are tagged with,
+  // in every edition of the given syllabuses, each [board, code]; and the
+  // content of those editions, with whether each point is a heading. Rejected
+  // tags are left out. outside: the parts on content a syllabus does not have
+  // (outsideMarks). objectives: the assessment objective each tagged part is
+  // chiefly about, as the topmost one its tag is under: [[question, part, address]].
+  topicTags({ syllabuses }) {
     const db = current.db;
-    const editions = rows(db, `SELECT e.id, s.awarding_body, s.code, s.qualification, s.title,
-        e.first_exam_year, e.last_exam_year, e.publication_version
-      FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id
-      WHERE EXISTS (SELECT 1 FROM syllabus_node n WHERE n.edition_id=e.id)
-      ORDER BY s.awarding_body, s.code, e.first_exam_year DESC, e.id`);
-    // The syllabus tables arrive with the first save after they were added; a
-    // library saved before the current ones shows its tree alone.
-    const has = (table) => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [table]).length > 0;
-    const full = has("syllabus_relation") && has("syllabus_edition_span");
-    const makeup = (id) => {
-      const weightings = rows(db, "SELECT id, component_id, percentage, approximate FROM syllabus_weighting WHERE edition_id=?", [id])
-        .map(([weighting, component, percentage, approximate]) => ({ component, percentage, approximate: Boolean(approximate),
+    const editions = rows(db, `SELECT e.id, s.awarding_body, s.code, e.first_exam_year FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id
+      WHERE EXISTS (SELECT 1 FROM json_each(?) w WHERE json_extract(w.value, '$[0]')=s.awarding_body AND json_extract(w.value, '$[1]')=s.code)
+        AND EXISTS (SELECT 1 FROM syllabus_node n WHERE n.edition_id=e.id)`, [JSON.stringify(syllabuses)]);
+    const ids = JSON.stringify(editions.map(([id]) => id));
+    const nodes = rows(db, "SELECT id, edition_id, parent_id, node_key, kind, coalesce(title, outcome_text) FROM syllabus_node WHERE edition_id IN (SELECT value FROM json_each(?))", [ids])
+      .map(([id, edition, parent, key, kind, title]) => ({ id, edition, parent, key, kind, title }));
+    const facets = facetsOf(nodes), isContent = (id) => facets.get(id) === "content";
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const objective = (id) => { let node = byId.get(id); while (facets.get(node.parent) === "objective") node = byId.get(node.parent); return node.key; };
+    const tagged = rows(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'").length ? rows(db, `SELECT DISTINCT question_id, node_id, relation, part_path
+      FROM part_syllabus_tag WHERE node_id IN (SELECT id FROM syllabus_node WHERE edition_id IN (SELECT value FROM json_each(?)))
+        AND review_state IN ('proposed', 'approved')`, [ids]) : [];
+    return { editions, points: nodes.filter(({ id }) => isContent(id)).map(({ id, edition, key, parent, kind, title }) => [id, edition, key, parent, title, HEADINGS.includes(kind)]),
+      tags: tagged.filter(([, node]) => isContent(node)), outside: outsideMarks(db, { syllabuses }),
+      objectives: [...new Set(tagged.filter(([, node, relation]) => facets.get(node) === "objective" && ["primary", "combination"].includes(relation))
+        .map(([question, node, , part]) => JSON.stringify([question, part, objective(node)])))].map((each) => JSON.parse(each)) };
+  },
+  // What question-demands.js detailsOf reads of the given revisions: { parts:
+  // [[id, revision, path, marks or null]], blocks: [[part, choice, its label, kind, text]] }.
+  suggestionFacts({ revisions }) {
+    const chosen = JSON.stringify(revisions), db = current.db, own = "SELECT id FROM question_part WHERE revision_id IN (SELECT value FROM json_each(?))";
+    return { parts: rows(db, `SELECT id, revision_id, part_path, maximum_marks FROM question_part WHERE revision_id IN (SELECT value FROM json_each(?)) ORDER BY revision_id, part_path`, [chosen]),
+      blocks: [...rows(db, `SELECT part_id, NULL, NULL, kind, plain_text FROM content_block WHERE part_id IN (${own}) AND choice_id IS NULL AND kind<>'response_space' ORDER BY part_id, position`, [chosen]),
+        ...rows(db, `SELECT c.part_id, c.id, c.label, b.kind, b.plain_text FROM question_choice c JOIN content_block b ON b.choice_id=c.id WHERE c.part_id IN (${own}) ORDER BY c.part_id, c.position, b.position`, [chosen])] };
+  },
+  // The content of one saved edition: its points (syllabus-points.js) in tree
+  // order, each with its address, what a tag on it is about and whether the
+  // syllabus still has it; the changes recorded for it (editionChanges); its
+  // choices of content; its exam make-up. Of several editions, the one that has
+  // the given point, or else the first.
+  syllabusEdition({ editions, point = null }) {
+    const db = current.db, full = syllabusTables(db);
+    const holder = rows(db, "SELECT edition_id FROM syllabus_node WHERE id=?", [point])[0]?.[0];
+    const id = editions.includes(holder) ? holder : editions[0];
+    const makeup = () => {
+      const weightings = rows(db, "SELECT id, component_id, route_id, percentage, approximate FROM syllabus_weighting WHERE edition_id=? ORDER BY id", [id])
+        .map(([weighting, component, route, percentage, approximate]) => ({ component, route, percentage, approximate: Boolean(approximate),
           objectives: rows(db, "SELECT node_id FROM syllabus_weighting_objective WHERE weighting_id=? ORDER BY node_id", [weighting]).map(([node]) => node) }));
       const papers = editionPapers(db, id);
       return {
         components: rows(db, `SELECT id, component_code, parent_component_id, printed_label, title, method, duration_minutes, maximum_marks, question_count,
-            question_format, content_sets_json, grade_range FROM syllabus_component WHERE edition_id=? ORDER BY component_code`, [id])
+            question_format, content_sets_json, grade_range FROM syllabus_component WHERE edition_id=? ORDER BY id`, [id])
           .map(([id, code, parent, label, title, method, duration, marks, questionCount, questionFormat, sets, gradeRange]) =>
             ({ id, code, parent, label, title, method, duration, marks, questionCount, questionFormat, sets: JSON.parse(sets), gradeRange, papers: papers.codes[code] ?? 0 })),
         routes: rows(db, "SELECT id, title, grade_range FROM syllabus_route WHERE edition_id=? ORDER BY id", [id]).map(([route, title, gradeRange]) => ({
-          title, gradeRange, members: rows(db, `SELECT c.component_code, rc.choice_group FROM syllabus_route_component rc
-            JOIN syllabus_component c ON c.id=rc.component_id WHERE rc.route_id=? ORDER BY c.component_code`, [route]).map(([code, group]) => ({ code, group })) })),
+          id: route, title, gradeRange, members: rows(db, `SELECT c.component_code, rc.choice_group FROM syllabus_route_component rc
+            JOIN syllabus_component c ON c.id=rc.component_id WHERE rc.route_id=? ORDER BY c.id`, [route]).map(([code, group]) => ({ code, group })) })),
         weightings, papers: papers.total,
-        other: rows(db, `SELECT category, count(*), sum(reconciliation_state='unreconciled') FROM syllabus_other WHERE edition_id=?
+        other: rows(db, `SELECT category, count(*), sum(reconciliation_state='unreconciled') FROM syllabus_other WHERE edition_id=? AND category<>'item'
           GROUP BY category ORDER BY category`, [id]).map(([category, count, waiting]) => ({ category, count, waiting })),
         links: rows(db, "SELECT predicate, count(*) FROM syllabus_relation WHERE edition_id=? GROUP BY predicate ORDER BY predicate", [id])
           .map(([predicate, count]) => ({ predicate, count })),
@@ -246,42 +371,44 @@ const operations = {
           sets: rows(db, `SELECT s.set_key FROM syllabus_track_content_set t JOIN syllabus_content_set s ON s.id=t.content_set_id WHERE t.track_id=?`, [track]).map(([key]) => key) })),
       };
     };
-    // Each node's content sets, teaching hours and what the reading attaches to
-    // it, by node: items printed under it (guiding and linking questions) and
-    // items that name it (guidance, changes). about: the other nodes such an
-    // item is printed under, names, or shares with its counterpart elsewhere.
-    const extras = (id) => {
-      const sets = new Map(), hours = new Map(), links = new Map();
-      const add = (map, node, value) => map.set(node, [...(map.get(node) ?? []), value]);
+    // Each point's content sets, details and what the reading attaches to it, by
+    // point: items printed under it (guiding and linking questions) and items
+    // that name it (guidance). about: the other points such an item is printed
+    // under, names, or shares with its counterpart elsewhere. Changes and choices
+    // are told apart from these.
+    const add = (map, node, value) => map.set(node, [...(map.get(node) ?? []), value]);
+    const sets = new Map(), links = new Map(), details = new Map(), options = new Map();
+    if (full) {
       for (const [node, key] of rows(db, `SELECT ns.node_id, s.set_key FROM syllabus_node_content_set ns JOIN syllabus_content_set s ON s.id=ns.content_set_id
         WHERE s.edition_id=? ORDER BY s.position, s.id`, [id])) add(sets, node, key);
-      for (const [node, entries] of rows(db, `SELECT d.node_id, json_extract(d.data_json, '$.attributes."peep.teaching_hours.v1".entries') FROM syllabus_node_detail d
-        JOIN syllabus_node n ON n.id=d.node_id WHERE n.edition_id=? AND json_extract(d.data_json, '$.attributes."peep.teaching_hours.v1".entries') IS NOT NULL`, [id]))
-        hours.set(node, JSON.parse(entries));
+      for (const [node, withdrawn, hours, availability, blocks] of rows(db, `SELECT d.node_id, d.batch_id<s.batch_id,
+          json_extract(d.data_json, '$.attributes."peep.teaching_hours.v1".entries'), json_extract(d.data_json, '$.attributes."peep.availability.v1".entries'),
+          json_extract(d.data_json, '$.blocks')
+        FROM syllabus_node n JOIN syllabus_node_detail d ON d.node_id=n.id JOIN syllabus_edition_span s ON s.edition_id=n.edition_id WHERE n.edition_id=?`, [id]))
+        details.set(node, { withdrawn: Boolean(withdrawn), hours: JSON.parse(hours) ?? [], availability: JSON.parse(availability), pieces: textPieces(JSON.parse(blocks)) });
       const items = new Map(rows(db, `SELECT id, parent_node_id, category, printed_label, title, content_text FROM syllabus_other
-        WHERE edition_id=? ORDER BY position, id`, [id]).map(([item, parent, category, label, title, text]) =>
-        [item, { parent, category, label, title, text, on: new Set(parent == null ? [] : [parent]), about: new Set(parent == null ? [] : [parent]) }]));
-      for (const [from, node, other] of rows(db, `SELECT from_other_id, to_node_id, to_other_id FROM syllabus_relation
+        WHERE edition_id=? AND category NOT IN ('item','change','choice_group') ORDER BY position, id`, [id]).map(([item, parent, category, label, title, text]) =>
+        [item, { id: item, category, label, title, text, parent, on: new Set(parent == null ? [] : [parent]), about: new Set(parent == null ? [] : [parent]) }]));
+      for (const [from, node, other, predicate] of rows(db, `SELECT from_other_id, to_node_id, to_other_id, predicate FROM syllabus_relation
         WHERE edition_id=? AND from_other_id IS NOT NULL AND (to_node_id IS NOT NULL OR to_other_id IS NOT NULL)`, [id])) {
         const item = items.get(from), counterpart = items.get(other);
-        if (node != null) { item?.on.add(node); item?.about.add(node); }
+        if (node != null) { item?.on.add(node); item?.about.add(node); if (predicate === "option") add(options, from, node); }
         else if (item?.parent != null && counterpart?.parent != null) { item.about.add(counterpart.parent); counterpart.about.add(item.parent); }
       }
-      for (const { category, label, title, text, on, about } of items.values())
-        for (const node of on) add(links, node, { category, label, title, text, about: [...about].filter((other) => other !== node) });
-      return { sets, hours, links };
-    };
-    return editions.map(([id, board, code, qualification, title, first, last, version]) => {
-      const extra = full ? extras(id) : null;
-      const span = full ? rows(db, "SELECT last_exam_year FROM syllabus_edition_span WHERE edition_id=?", [id])[0] : null;
-      return {
-        id, board, code, qualification, title, first, last: span ? span[0] : last, version, makeup: full ? makeup(id) : null,
-        nodes: rows(db, `SELECT id, parent_id, printed_label, kind, tier, title, outcome_text
-          FROM syllabus_node WHERE edition_id=? ORDER BY position, id`, [id])
-          .map(([id, parent, label, kind, tier, title, text]) => ({ id, parent, label, kind, tier, title, text,
-            sets: extra?.sets.get(id) ?? [], hours: extra?.hours.get(id) ?? [], links: extra?.links.get(id) ?? [] })),
-      };
-    });
+      for (const { id, category, label, title, text, on, about } of items.values())
+        for (const node of on) add(links, node, { id, category, label, title, text, about: [...about].filter((other) => other !== node) });
+    }
+    const nodes = rows(db, `SELECT id, parent_id, node_key, printed_label, kind, tier, title, outcome_text
+      FROM syllabus_node WHERE edition_id=? ORDER BY position, id`, [id])
+      .map(([id, parent, key, label, kind, tier, title, text]) => ({ id, parent, address: isAddress(key) ? key : null, label, kind, tier, title, text,
+        withdrawn: false, hours: [], ...details.get(id), sets: sets.get(id) ?? [], links: links.get(id) ?? [] }));
+    const facets = facetsOf(nodes);
+    for (const node of nodes) node.facet = facets.get(node.id);
+    return { id, nodes, changes: full ? editionChanges(db, id).changes : [], makeup: full ? makeup() : null,
+      choices: full ? rows(db, `SELECT id, title, content_text, json_extract(data_json, '$.attributes."peep.availability.v1".entries') FROM syllabus_other
+        WHERE edition_id=? AND category='choice_group' ORDER BY position, id`, [id])
+        .map(([choice, title, text, availability]) => ({ title, text, availability: JSON.parse(availability), options: options.get(choice) ?? [] }))
+        .filter((choice) => choice.options.length) : [] };
   },
   // Syllabuses with examiner reports or grade threshold sheets, by code.
   seriesSubjects() {
@@ -322,10 +449,11 @@ const operations = {
       const mark = listingMark(db);
       const assessments = assess(db, changed ? { documents: changed, previous: assessed.assessments }
         : since ? { documents: since, listed: listed.sources } : {});
-      listed = undefined;
       // Paths are read only while a priority asks for them, then kept the same way.
       const paths = options?.priority?.length
-        ? documentPaths(db, changed && assessed.paths ? { documents: changed, previous: assessed.paths } : {}) : undefined;
+        ? documentPaths(db, changed && assessed.paths ? { documents: changed, previous: assessed.paths }
+          : since ? { documents: since, listed: listed.sources } : {}) : undefined;
+      listed = undefined;
       assessed = mark && { mark, glyphs, assessments, paths };
       return { reverted: revertedUpdate(assessments), candidates: scan(db, options, assessments, paths),
         // The maths second opinion is planned only when asked: it reads every latest run's diagnostics.
@@ -582,13 +710,49 @@ const operations = {
     let summary;
     try {
       reference.run(schema);
-      return await edit(file, db => {
+      return await edit(file, (db, listing) => {
         db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
         addMissingTables(db, reference);
+        syncIndexes(db, reference);
         summary = projectSyllabus(db, { text, payloadSha256, verified, receivedAt: timestamp(), reviewer, identity });
         db.run("COMMIT");
+        // Of all this, the library's list shows only the syllabus's name, beside the
+        // papers filed under it; a first reading can supply it.
+        if (!summary.renamed) listing.keep();
+        else listing.append({ documents: rows(db, `SELECT DISTINCT pd.document_id FROM paper_document pd JOIN paper_entry pe ON pe.paper_id=pd.paper_id
+          JOIN syllabus_edition e ON e.id=pe.edition_id JOIN syllabus s ON s.id=e.syllabus_id WHERE s.awarding_body=? AND s.code=?`,
+        [identity.board, identity.code]).map(([id]) => id) });
       }).then((changes) => Object.assign(changes, { summary }));
     } finally { reference.close(); }
+  },
+  // A file of syllabus tags (syllabus-tags.js): those that can be placed are
+  // saved as proposals, the others are told in the summary. The words each was
+  // judged on are fingerprinted between the reading and the write, which the
+  // one holder of the file makes on the same pages.
+  async importSyllabusTags({ file, schema, text, payloadSha256 }) {
+    if (!/^[0-9a-f]{64}$/.test(payloadSha256 ?? "")) throw new Error("Invalid tags file digest.");
+    const tagFile = readPointFile(text);
+    const { Database } = await openSqlite();
+    const reference = new Database();
+    const { db } = await openFile(file);
+    try {
+      reference.run(schema);
+      const listing = trackListing(db);
+      // A file of links between syllabuses takes the same route (syllabus-links.js).
+      const { placed, unplaced } = tagFile.links ? placeLinks(db, tagFile) : placeTags(db, tagFile);
+      const fingerprints = new Map();
+      for (const { words } of tagFile.links ? [] : placed)
+        if (!fingerprints.has(words)) fingerprints.set(words, Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(words))),
+          (byte) => byte.toString(16).padStart(2, "0")).join(""));
+      db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+      addMissingTables(db, reference);
+      syncIndexes(db, reference);
+      const summary = (tagFile.links ? saveLinks : saveTags)(db, { file: tagFile, sha256: payloadSha256, placed, unplaced, fingerprints, createdAt: timestamp() });
+      db.run("COMMIT");
+      // Nothing the library's list shows.
+      listing.keep();
+      return Object.assign(db.changes(), { summary });
+    } finally { db.close(); reference.close(); }
   },
   // Confirmed glyph readings, by assignment key.
   glyphAssignments: () => glyphAssignments(current.db),
@@ -657,11 +821,11 @@ const operations = {
       (SELECT MAX(e.exam_year) FROM paper_entry e WHERE e.paper_id = q.paper_id),
       (SELECT MIN(e.series_code) FROM paper_entry e WHERE e.paper_id = q.paper_id), q.printed_label`;
     const item = ([question, paper, syllabus, year, series, label, ...rest]) => ({ question, paper, syllabus, year, series, label, rest });
-    const charts = rows(current.db, `SELECT q.id, ${about}, group_concat(DISTINCT CASE n.format WHEN 'chart' THEN coalesce(json_extract(n.value, '$.kind'), 'chart') WHEN 'netlist.logic' THEN 'logic' WHEN 'venn' THEN 'venn' WHEN 'tree' THEN 'tree' WHEN 'molecule' THEN 'molecule' WHEN 'electron_diagram' THEN 'electrons' WHEN 'pedigree' THEN 'pedigree' WHEN 'optics' THEN 'optics' ELSE 'circuit' END)
+    const charts = rows(current.db, `SELECT q.id, ${about}, group_concat(DISTINCT CASE n.format WHEN 'chart' THEN coalesce(json_extract(n.value, '$.kind'), 'chart') WHEN 'netlist.logic' THEN 'logic' WHEN 'venn' THEN 'venn' WHEN 'tree' THEN 'tree' WHEN 'molecule' THEN 'molecule' WHEN 'electron_diagram' THEN 'electrons' WHEN 'pedigree' THEN 'pedigree' WHEN 'optics' THEN 'optics' WHEN 'geometry' THEN 'geometry' WHEN 'forces' THEN 'forces' WHEN 'field' THEN 'field' WHEN 'wave' THEN 'wave' WHEN 'pie' THEN 'pie' WHEN 'panel' THEN 'panel' WHEN 'chromatogram' THEN 'chromatogram' WHEN 'particles' THEN 'particles' WHEN 'stem_leaf' THEN 'stem_leaf' ELSE 'circuit' END)
       FROM question q JOIN question_part p ON p.revision_id = coalesce(q.active_revision_id,
         (SELECT max(r.id) FROM question_revision r WHERE r.question_id = q.id))
       JOIN content_block b ON b.part_id = p.id JOIN native_object n ON n.block_id = b.id
-      WHERE n.format IN ('chart', 'netlist.electric', 'netlist.logic', 'venn', 'tree', 'molecule', 'electron_diagram', 'pedigree', 'optics') AND n.completeness = 'complete'
+      WHERE n.format IN ('chart', 'netlist.electric', 'netlist.logic', 'venn', 'tree', 'molecule', 'electron_diagram', 'pedigree', 'optics', 'geometry', 'forces', 'field', 'wave', 'pie', 'panel', 'chromatogram', 'particles', 'stem_leaf') AND n.completeness = 'complete'
         AND NOT EXISTS (SELECT 1 FROM paper_entry e WHERE e.paper_id = q.paper_id AND e.language <> '')
         ${checks ? "AND NOT EXISTS (SELECT 1 FROM question_check k WHERE k.question_id = q.id AND k.withdrawn_at IS NULL)" : ""}
         ${flags ? "AND NOT EXISTS (SELECT 1 FROM question_flag f WHERE f.question_id = q.id AND f.resolved_at IS NULL)" : ""}
@@ -710,6 +874,45 @@ const operations = {
         listing.keep();
       });
     } finally { reference.close(); }
+  },
+  // The map of related syllabuses and the links of one pair (syllabus-links.js).
+  syllabusLinkSummary: () => linkSummary(current.db),
+  syllabusLinks: ({ edition, other }) => linksBetween(current.db, edition, other),
+  syllabusChanges: ({ edition, parent }) => changesSince(current.db, edition, parent),
+  // A person accepts or rejects links between syllabuses, or takes a verdict back.
+  async reviewSyllabusLinks({ file, verdicts }) {
+    if (!Array.isArray(verdicts)) throw new Error("No verdicts were given.");
+    return await edit(file, (db, listing) => {
+      db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+      reviewLinks(db, verdicts);
+      db.run("COMMIT");
+      listing.keep();
+    });
+  },
+  // The syllabus tags of one question (syllabus-tags.js questionTags).
+  // taggable: the library holds points of the question's syllabus to tag it with.
+  questionTags: ({ question, board, code }) => ({ tags: questionTags(current.db, question), outside: outsideMarks(current.db, { question }),
+    taggable: board != null && pointChoices(current.db, board, code).editions.length > 0 }),
+  pointChoices: ({ board, code }) => pointChoices(current.db, board, code),
+  proposedBelow: ({ points, least }) => proposedBelow(current.db, points, least),
+  // A person accepts or rejects tags of one question, takes a verdict back, or
+  // adds tags of their own (add).
+  // The list's own rows are unchanged; its tag words and tree are read again.
+  // Or, with accept { points, least }, every confident proposal on those points
+  // and below them is accepted (syllabus-tags.js acceptBelow).
+  async reviewSyllabusTags({ file, review: { question, verdicts = [], add = [], accept } }) {
+    if (accept ? !Array.isArray(accept.points) || !accept.points.length || typeof accept.least !== "number"
+      : !Number.isInteger(question) || !Array.isArray(verdicts) || !Array.isArray(add)) throw new Error("This question is not saved in the library.");
+    return await edit(file, (db, listing) => {
+      db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+      if (accept) acceptBelow(db, accept.points, accept.least);
+      else {
+        reviewTags(db, question, verdicts);
+        addTags(db, question, add);
+      }
+      db.run("COMMIT");
+      listing.keep();
+    });
   },
   async create({ schema }) {
     const { Database } = await openSqlite();

@@ -57,6 +57,36 @@ reading** in the [Catalogue](../webui/README.md#catalogue-coverage). The schema 
 tables for question tags and links between syllabuses, but Peep has no way to make,
 review or search them yet.
 
+**Hand-over from the syllabus thread, 26 December 2026.** The paragraph above is out of
+date: steps 1 to 3 below now exist in the main library and on Hosted. What the exam
+builder can use, without rebuilding any of it:
+
+- **Points.** 0654 (2025–2027 and 2028–2029), 0625, 0970, 0971 (2026–2028) and 0653
+  (2025–2027) are saved, each point with a stable address (`P4.2.4.1`, `B7.1.2.d`),
+  its kind and its level (Core or Supplement): `syllabus_node`.
+- **Tags.** `part_syllabus_tag` links a question part to a point, with a relation
+  (primary, supporting, alternative, combination), a confidence, a reason and who
+  proposed it. All are **proposed**, not yet approved by a person. Content tags: every
+  0654 paper of 2021–2025 and every 0625 paper of 2025; a standing session adds older
+  0654 papers, then 0625, 0970, 0971 and 0653, a paper at a time. Command-word tags by
+  rule are being saved for every paper of every saved syllabus. Past papers of any year
+  are tagged with the syllabus taught now, on the owner's word: never treat that as a
+  mismatch. Count through the shown revision, as elsewhere.
+- **Links.** `syllabus_crosswalk` joins points of 0654 to 0625, 0970, 0971, 0653 and to
+  its own next edition (4,022 links, all proposed). A question tagged in one syllabus
+  can be used for the linked point of another; how closely the points agree is on the link.
+- **Reading them.** `tagTree(db)` in `webui/syllabus-tags.js` gives editions, points,
+  tags and links in one read; `createPointIndex` in `webui/question-points.js` turns
+  that into the questions of each point, links included, and is what the Explorer's
+  **By syllabus** view uses. Ticked points there are an ordinary scope
+  (`dimension: "ticks"`), so a builder that takes a scope already takes "B1 or B4,
+  and AO2". "Confident tags only" leaves out proposals below 0.6.
+- **Not done.** No bulk approval of tags; no browser run of the accept, reject and
+  own-tag saves by the syllabus thread; questions on points 0654 does not teach (momentum,
+  specific heat capacity) are tagged in 0625 but reach no 0654 point, which is the
+  "deliberate stretch" list of step 3; 0972 and 0973 are being read, and their papers
+  are twins of 0625 and 0654, so a builder must not pick both copies of a question.
+
 Owner direction, 23 December 2026: the point is to make Peep viable for at least one
 real test, so the syllabus, difficulty and balance are built, not worked around.
 Changing the import order was declined for now. Build only what the MVP uses.
@@ -439,6 +469,19 @@ Owner idea, 25 December 2026, for near the end of the roadmap: teachers define t
 curriculum, and that decides what their exams contain through the year. The whole year
 can then be checked for overlap and repetition.
 
+**First slice built** (26 December 2026; [guide](../webui/README.md#scheme-of-work)): units in
+order with topics from any saved syllabuses, class material, revision and exam series after a unit,
+questions filtered to what has been taught and not yet used, suggestions, and repeats and early
+topics pointed out. Kept in the browser and in files, so no schema change. Tried in a browser on
+4,109 questions of 0654. Topics are known only for tagged questions: so far the 2025 papers of 0654.
+Added the same day: tests on whole units with topics left out or added, and lists and suggestions
+matched to the type of paper; then marks from each type of question, a time for each paper, and tests
+and material on chosen syllabus points. Then warnings on parts of older questions whose content the
+2025 syllabus of 0654 no longer has, for the 2022 to 2024 papers.
+Not built: dates and teaching time beyond a free text, a share for new and earlier topics, balance
+across a series, echo exams, marking a repeat as meant, and storing schemes in the library (schema
+change, owner approval needed).
+
 - **Plan.** The teacher groups syllabus topics into units, in teaching order, with dates
   or terms and teaching time. A plan covers one year, may draw on several
   syllabuses, and can be copied and changed for the next. It never changes the
@@ -461,3 +504,21 @@ several exams kept together ([T6](#t6-exam-series)): T6 balances the papers of o
 series, T9 the whole year. Untagged questions count as unknown, never as gaps. Storing
 plans needs a schema change, with owner approval. This plans exams; it is not a learning
 management system: no classes, students, attendance or results. Not to be confused with a mark scheme.
+
+## T10: Questions for thin syllabus points
+
+> Read AGENTS.md and T10 in roadmap/teaching.md. For one current syllabus, list the
+> points with too few questions to set a test from, then design how suitable questions
+> are made for one such point from very few examples. Stop at the design and name the
+> smallest first slice.
+
+Owner idea, 26 December 2026. A question bank is the history of a syllabus: the syllabus
+keeps changing, and tests are made from every past paper, so past papers are tagged with
+the points of the syllabus taught now, whatever edition they were set on. Where the
+current syllabus has a point with few or no past questions, Peep should be able to offer
+suitable ones. Routes the owner named: translating questions from other exam boards,
+adapting questions from other syllabuses, and a model that understands the style of the
+exam. Depends on question tags ([T0](#t0-exam-builder-mvp)), on links between related
+syllabuses ([C4](discovery.md#c4-syllabus-explorer)) and on the remixer
+([T2](#t2-explainer-and-remixer)). A made question is marked as made, with its source,
+and never mixed unmarked with printed exam questions.

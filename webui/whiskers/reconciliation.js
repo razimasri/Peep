@@ -63,13 +63,13 @@ export function revisionTarget(db, hash, filename) {
       (q.active_revision_id != null && !q.keepActive && q.active_revision_id !== q.previous)))
     hold("Missing, competing or pinned question revisions require review.");
 
-  // Annotations cannot yet follow a new revision, so they still hold. LLM,
-  // human and approved revisions, and the bases LLM work read, are kept by
-  // pruneRevisions instead. Check all history, not just the displayed draft.
+  // Annotations cannot yet follow a new revision, so they still hold; syllabus
+  // tags are on the question itself and stay. LLM, human and approved
+  // revisions, and the bases LLM work read, are kept by pruneRevisions instead.
+  // Check all history, not just the displayed draft.
   if (rows(db, `SELECT 1 FROM question q JOIN question_revision r ON r.question_id=q.id
     LEFT JOIN question_part p ON p.revision_id=r.id WHERE q.paper_id=? AND (
       EXISTS (SELECT 1 FROM mark_scheme WHERE ${authoredOnly(db)}authored_revision_id=r.id) OR
-      EXISTS (SELECT 1 FROM part_syllabus_tag WHERE part_id=p.id) OR
       EXISTS (SELECT 1 FROM exemplar_target WHERE part_id=p.id) OR
       EXISTS (SELECT 1 FROM part_mark_entry WHERE part_id=p.id AND review_state='approved'))
     LIMIT 1`, [paperId]).length)

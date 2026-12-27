@@ -2,7 +2,7 @@
 
 Peep is a recursive acronym: **PEEP** = Pedantic Exam Examining PEEP.
 
-**One roadmap · six areas · 38 independent thread briefs.** Pick a row and
+**One roadmap · six areas · 39 independent thread briefs.** Pick a row and
 paste its quoted prompt into a new Claude or GPT thread in this repository.
 Use the ID as the thread title. The prompts are small assignments, not a request
 to implement an entire area.
@@ -14,16 +14,19 @@ paper with its answer key. **Next step, in its own thread: syllabuses and the ma
 between them** (T0 steps 1 to 3). The first case is IGCSE science multiple choice: 0654,
 with 0625, 0970 and 0971 (for 0610 and 0620) and 0653. Until the MVP works, start other
 work only if it blocks it. Other languages, other syllabuses and the new ideas
-(T6, T7, T8, T9, remixing, L6) wait, whatever their Start column says.
+(T6, T7, T8, T9, M7, remixing, L6) wait, whatever their Start column says.
 
 **Versions (owner, 25 December 2026):** alpha 0.7 begins with the Syllabuses pages. Peep
-becomes 1.0 once the exam builder is complete and tested.
+becomes 1.0 once the exam builder is complete and tested. Alpha 0.8 (owner, 26 December)
+begins once the native figures and the maths are merged; a code audit follows, then the
+exam builder continues. [E7](roadmap/extraction.md#e7-regression-checking-and-maintainability)
+holds the plan from a first static scan.
 
 **After the MVP, where to start:** [L1](roadmap/library.md#l1-library-size-and-opening)
 for the large bank, [M1](roadmap/materials.md#m1-supporting-document-identity)
 for supporting materials, and [N1](roadmap/native.md#n1-proof-bank) for
 the owner's proof-bank priority. These first assignments can run independently.
-For the first listening workflow, follow **M1 → M2**. For responsive browsing,
+For the first listening workflow, follow **M1 → M2 → M7**. For responsive browsing,
 follow **L1 → C2**. Prove figures **before** starting export work.
 
 ## Parked until the exam builder MVP
@@ -40,12 +43,13 @@ before the MVP. Most raise an extraction version, which has stored papers
 | Unread symbols drawn as printed ([E5](roadmap/extraction.md#e5-formula-fidelity)) | On main since 25 December, at the owner's request; also reaches exams and their Word files | None |
 | Maths second opinion ([T7](roadmap/teaching.md#t7-ai-second-opinion)) | On main, version 5: a question shows the second reading, marked as unchecked, where Peep left a formula in pieces | Off until its model files (about 120 MB) are beside the app; Hosted has none |
 | Arabic, Urdu and Tamil letter shapes ([E4](roadmap/extraction.md#e4-scans-and-independent-readings)) | `readers-glyphs` (191675f) | Owner confirms the glyph sheets |
-| Literature Either/Or, questions numbered in words, one-task papers ([E1](roadmap/extraction.md#e1-cambridge-papers)) | `attention-written` (b9ffecf) | Take new `written_layout` and `page_text` numbers; main has 90 and 37 |
+| Literature Either/Or, questions numbered in words, one-task papers ([E1](roadmap/extraction.md#e1-cambridge-papers)) | On main and Hosted since 26 December, at the owner's request | Papers that still fail are listed in E1 |
 | Papers stopped by heavy artwork, a digit on the cover or two graphs in one figure ([E1](roadmap/extraction.md#e1-cambridge-papers)) | `attention-mcq` (b3fed2d). Its known papers are IB Biology, PE and Economics. Merge early only if a paper the MVP needs stops this way | Take a new `mcq_layout` number; main has 40 |
 | IB listening and reading as separate papers ([E2](roadmap/extraction.md#e2-ib-papers)) | `attention-dec25` (d8eed7a) | Review and merge |
 | Fraction bars that are not figures ([E5](roadmap/extraction.md#e5-formula-fidelity)) | `whiskers-maths-out-of-figures` (d1bf81a), older than main's radical reader | Do not merge alone; see E5 |
 | English listening, Paper 2 from 2024 ([E1](roadmap/extraction.md#e1-cambridge-papers), [M2](roadmap/materials.md#m2-listening-and-video)) | On main; 36 papers read and match their mark schemes | Look at the pictures of Q1–8 in one paper; read the tick, now "(3)", with the next `glyphs` change; try the PDF.js reader |
 | Arabic writing, 0508 Paper 2 ([E1](roadmap/extraction.md#e1-cambridge-papers)) | On main; 12 papers read | Check their mark schemes; headings printed as pictures; unread letters in w24, s25 and w25 |
+| Covers and papers that are pictures of text ([E4](roadmap/extraction.md#e4-scans-and-independent-readings)) | About 49 papers of November 2025 cannot be identified; others fail with that reason | Text recognition on the cover alone |
 | Schemes on the wrong paper; Urdu pages without readable text | Described in [E3](roadmap/extraction.md#e3-mark-schemes) and [E4](roadmap/extraction.md#e4-scans-and-independent-readings) | As written there |
 
 The [error register](benchmark/extraction-errors.md) on each branch holds its cases and limits.
@@ -92,6 +96,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [M4 · Source texts and lines](roadmap/materials.md#m4-source-texts-and-lines) | Next · exact, revision-safe citations | Claude high |
 | [M5 · Examiner reports](roadmap/materials.md#m5-examiner-reports) | Next · comments with verifiable scope | Claude high |
 | [M6 · Grade thresholds](roadmap/materials.md#m6-grade-thresholds) | Next · distinguish components from options | GPT medium |
+| [M7 · Listening exams](roadmap/materials.md#m7-listening-exams) | Later, after the MVP · recordings confirm themselves by their spoken opening (built); clips and one exam recording next | Claude high |
 
 ## 3. Whiskers extraction
 
@@ -103,6 +108,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [E4 · Scans and independent readings](roadmap/extraction.md#e4-scans-and-independent-readings) | Next · separate missing evidence from bad layout | GPT high |
 | [E5 · Formula fidelity](roadmap/extraction.md#e5-formula-fidelity) | Later · owner-gated glyph and structure work | Claude high |
 | [E6 · Distributor watermarks](roadmap/extraction.md#e6-distributor-watermarks) | Now · cleaner, then intake, then maintenance | Claude high |
+| [E7 · Regression checking and maintainability](roadmap/extraction.md#e7-regression-checking-and-maintainability) | Next · after the maths and native figures are merged; the runner first | Claude high |
 
 ## 4. Native content and review
 
@@ -138,6 +144,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [T7 · AI second opinion](roadmap/teaching.md#t7-ai-second-opinion) | Now · give the AI Peep's result and reasoning to improve on | Claude high |
 | [T8 · Question simulations](roadmap/teaching.md#t8-question-simulations) | Next · show the events of one particular question | Claude high |
 | [T9 · Scheme of work](roadmap/teaching.md#t9-scheme-of-work) | Later, near the end · the teacher's year plan sets each exam's make-up | Claude high |
+| [T10 · Questions for thin syllabus points](roadmap/teaching.md#t10-questions-for-thin-syllabus-points) | Later · new questions where the bank has few for a point | Claude high |
 
 ## Previous roadmap links
 

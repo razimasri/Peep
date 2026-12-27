@@ -25,6 +25,17 @@ Examples to check for continued relevance: EITHER/OR inside a question,
 nested labels, and a total below the usual page boundary. Never force the
 sum to match the cover. For an absent text layer, hand off to E4.
 
+**Papers still failing in Hosted's import folder** (26 December 2026, from a sample of 74
+failing papers from 2021 on, after `written_layout` 95):
+
+- "No multiple-choice questions found.": 0544_s21_qp_11, 0544_s22_qp_13, 0544_s24_qp_11,
+  0531_w25_qp_02, 0548_w25_qp_02. The cause is not known yet.
+- A duplicate question number (UNIQUE constraint on `question`): 0985_w25_qp_12 and
+  0546_s25_qp_12. Trace where the second question with that number comes from.
+- "No written questions found.": 0516_s21_qp_02.
+- 0445 and 0979 Paper 5 hold only their cover; the questions are on separate sheets. Nothing
+  to fix.
+
 ## E2: IB papers
 
 > Read AGENTS.md and E2 in roadmap/extraction.md. Compare the latest IB
@@ -99,6 +110,15 @@ Try an OCR reader on a few Nastaliq pages before choosing one. Separate fault: i
 Literature Paper 2, May 2024, a ligature gives only its last letters; the earlier ones are
 ActualText on a blank glyph mapped to U+FFFD, so that glyph must not be dropped. Word
 spacing and overlapping letters are wrong too, and digits are mapped to tabs.
+
+**Also waiting for text recognition** (26 December 2026):
+
+- **Covers that are a picture.** About 49 question papers of November 2025 (0408, 0475, 0511,
+  0680, 8291, 9093 and others) have no text on the cover, so intake cannot identify them;
+  their other pages do have text. Reading the cover alone would be enough. The read identity
+  must still agree with the file name before the paper is imported.
+- **Papers that are pictures of text.** 19 of 74 sampled failing papers: 8686, 9676 and 9686
+  Papers 2 to 4, and 0518 Paper 2. They now fail with that reason; the rule above applies.
 
 ## E5: Formula fidelity
 
@@ -204,3 +224,170 @@ change. With the download gone a wrong removal cannot be undone, so leave a
 file uncleaned whenever the before/after check fails. Must not change:
 Cambridge's headers, footers, copyright lines, logos and barcodes, or
 invisible OCR text over scanned pages.
+
+## E7: Regression checking and maintainability
+
+> Read AGENTS.md and E7 in roadmap/extraction.md. Take the next unfinished
+> step below and nothing after it. Commit no PDFs, outputs, baselines or
+> fixtures, and keep every report short enough to be read whole. Report what
+> ran, on how many papers, what changed and what was not checked.
+
+**Plan only, nothing built (owner, 27 Dec 2026).** Start once the maths and
+the native figures are merged. Step 1 also waits for the testing rule below.
+
+**Why.** Whiskers is a deterministic reader of badly made PDFs. A static scan
+of main on 27 December 2026 (about 290 JavaScript files and 92,000 lines
+without vendored code) found the architecture sound and the largest readers
+hard to change safely. About 60 functions are longer than 200 lines, and as
+many have a cyclomatic complexity above 60: `displayRows` (1,139 lines),
+`chartSeries` (1,157), `readChart` (1,094), the kernel's `reconstruct` (892),
+the written layout's `page` (565). Each is an ordered cascade of rules in one
+scope, so a fix for one paper can silently change another. The register has
+[no automated check](../benchmark/extraction-errors.md#checking-a-change), and
+regression checks run by an agent used up a session's quota after about two
+changes.
+
+**The testing rule.** [AGENTS.md](../AGENTS.md) forbids new test harnesses and
+verification scripts unless explicitly requested, and bulk regression runs
+without permission; `.github/copilot-instructions.md` repeats it. Step 1 waits
+until the owner has amended both to allow this one runner and to say who runs
+it. As planned, the owner runs it and an agent reads only its report.
+Suggested, for the owner to decide: an agent may also start the smoke set,
+whose report is short by construction, but never the full run, and never
+approves a change. The rest of the rule stays: no fixtures, no synthetic
+papers, no reading of outputs in bulk by an AI.
+
+1. **Runner.** A plain Node script on the modules of the CLI
+   (`tools/whiskers.mjs`), one process per worker, over local PDFs. No AI in
+   the loop.
+   - **What is hashed:** the validated snapshot that `extract` gives, with
+     keys sorted, coordinates rounded to a hundredth of a point and timings
+     left out, so that a refactoring that only reorders work shows no change.
+     Apart from those timings the engine reads no clock and no random source.
+   - **Hashes per paper:** one for the whole output and one for each part of
+     it: the page text as the evidence layer gives it, question structure and
+     marks, text, notation, typography, tables, each native format, figure
+     regions, pictures, and the reason when a paper is not read. A hash per
+     component is not available, because the output is one model: the parts
+     name the components that own them, and a layout change moves several.
+   - **Baselines:** hashes only, kept outside the repository in one place that
+     every worktree shares, one per commit. A branch is compared with the
+     baseline of the main commit it left, which the runner makes for the set
+     if it is missing. One shared "current" baseline would show each session
+     the changes of the others as its own. Approving a change is then the owner
+     approving its merge: there is no separate baseline to accept.
+   - **Report:** counts only, such as "32,000 checked, 41 changed: 39 only in
+     charts, 2 in structure; 1 no longer read; none over the time limit". The
+     list of changed papers goes to a file, and the register entry of the
+     change can quote the report.
+   - **Looking at a change:** a hash says that a paper changed, not what
+     changed. For a named paper the runner reads it with both commits and
+     prints the lines that differ, up to a limit. Judge a few papers of each
+     kind of change, not every paper.
+   - **At a merge:** a paper whose hashes match neither side is an interaction
+     between the two.
+   - **First check:** run the smoke set twice on one commit. A paper that
+     differs shows a field to leave out or an unstable rule to mend.
+   - **What it does not show:** a baseline records what the engine did, not
+     what is right. The golden lines, the blind held-out sets and the owner's
+     check pages stay the measure of that. Blind sets are run and counted;
+     their differences are never shown to an agent that fixes rules.
+2. **Sets.**
+   - **Fitted papers:** every paper a rule was fitted to, with its register
+     category. The register names about 690 and `glyph-outlines.js` about 190.
+     The comments in `versions.js` name two, so they are no source.
+   - **Smoke set, at every change:** a few hundred papers across boards,
+     subjects, paper types and year bands, with a share of the fitted papers.
+     Start from the paper lists of the night rounds, whose runs the register
+     records.
+   - **Affected set, before a commit:** all fitted papers of the changed
+     component and of the components that depend on it in `versions.js`, the
+     papers whose baseline has output from it, and a sample of the other
+     papers on its pipelines. The sample is needed for figure readers: the
+     first reader to know a drawing keeps it (`readDrawing` in `kernel.js`),
+     so a loosened reader takes figures in papers where it read nothing before.
+   - **Full run, overnight or weekly:** every paper, in parallel. It makes the
+     baseline of main.
+3. **Full run on Hosted, and an evidence cache.**
+   - Hosted holds the 32,000 files and is in use. The run reads originals
+     only, never the bank or `import/`; it works from its own checkout of the
+     commit under test, not the deployed code; it runs at low priority, one
+     run at a time, and gives way to the importer and to anyone using Hosted.
+   - Measure before caching evidence. Every run already reports its time for
+     evidence, pictures and reconstruction (`timings` in `kernel.js`); if
+     evidence is a small share, build no cache. The provider also identifies
+     glyphs and renders pictures when asked, so a cache holds those answers
+     too or leaves them live. Its key is the PDF's hash, the provider, the
+     versions of `glyphs` and `page_text`, which belong to that layer, and
+     the reviewed outline entries, which change without a bump. Maths rounds
+     change these often, and then every paper is parsed again. The size is
+     unknown: begin with the smoke set and the fitted papers.
+4. **Follow-ups from the code review.** After step 1 works, and in a file only
+   while no unmerged branch touches it. Each is pure refactoring: no version
+   bump, a commit of its own, and a run without a changed hash as its proof.
+   - **Cascades:** split the largest into named stages with explicit inputs
+     and outputs, in the same order. What the rules share, such as claimed
+     glyphs and used paths, is passed in, not reached from the enclosing
+     scope. Largest first; `schemeCellRuns` (1,066 lines) belongs with them.
+   - **Tolerances:** name those that state one fact in several files, such as
+     a hair space or the thickness of a bar. The same number in two readers is
+     not the same tolerance: values fitted apart stay apart, and commented
+     one-off thresholds are left alone.
+   - **Helpers:** share those that are the same. `normalize` is identical in
+     10 of its 11 files. The box helpers (`union`, `inside`, `area`, `boxOf`,
+     `segDist`) are defined 56 times, mostly differently: no two of the 22
+     `inside` are written alike. Identical groups are few (five of `area`, a
+     pair of `union`, both `segDist`). Compare the others one at a time, as
+     some differ on purpose; `whiskers/geometry.js` is where shared ones live.
+   - **Empty `catch` blocks** in the engine: `glyph-identity.js` (5),
+     `mcq-math.js` (3), `mupdf-evidence.js` (1). Each gets a comment saying
+     why nothing is lost, or counts its failure in the run's diagnostics. At
+     least one in `mcq-math.js` drops a formula that failed to build, with no
+     note.
+   - **Schema copy:** remove `webui/question_bank.sql`; do not reconcile it.
+     It is 259 lines behind [the schema](../schema/question_bank.sql) and was
+     last changed on 24 December. The alpha build writes the canonical file
+     over it, and the local and Hosted servers answer its address with the
+     canonical file, so the copy reaches only a server that is neither. Check
+     that no such reader exists, then delete it.
+
+**Cohesion of the figure and maths readers** (27 Dec 2026, from the structure
+of main alone: nothing was run and no output judged). Both are still being
+worked on. Change nothing here until their branches are merged, then check
+these findings again; they belong to step 4 and wait for the runner.
+
+- **Figure readers: one pattern, kept.** About 18 readers, most of 70 to 680
+  lines, each with its own component. Those sampled return the same result: the
+  reading, its links to printed labels and its completeness. The kernel tries
+  them in a fixed order (`readDrawing`) and the first to know a drawing keeps it.
+  - *Shared primitives sit in two readers.* Sixteen readers import distances,
+    boxes and points from `circuit.js` and stroke handling from
+    `chart-series.js`; some take more from `fields.js`. Move them to a neutral
+    module, so that a change to the circuit reader cannot reach every format.
+  - *A format is registered by hand.* It is named in the kernel, in `records.js`
+    (27 places), in `tools/whiskers.mjs` (21 places), in the renderers and in
+    the guides, and `tree` stands twice in `webui/native/formats.js`. Aim for
+    one registration per format.
+  - *Charts differ.* `chart-axes.js`, `chart-series.js` and `mcq-chart.js` are
+    long cascades of 1,100 to 2,600 lines: see Cascades above.
+- **Maths: four readers on a thin shared base.** Multiple choice
+  (`mcq-math.js`), written papers (`written-math.js`, `written-display.js`,
+  `inline-math.js`) and mark schemes (`scheme-notation.js`) each build formulas
+  themselves, in 1,300 to 3,000 lines apiece. All use `scripts.js` for raised
+  and lowered text and function names; above that, fractions, roots and
+  brackets are built in each, fractions in at least six files. A fix to one
+  context does not reach the others.
+  - *Dependencies cross.* `written-math.js` and `written-display.js` import
+    each other; `scheme-notation.js` calls `displayRows` of the written reader;
+    only `mcq-math.js` uses `math-glyphs.js`.
+  - *Grow the shared base upward*, one construct at a time: fractions, then
+    roots, then brackets, each called by every context, each step proved by a
+    run without a changed hash.
+  - The unmerged maths branch adds two scheme readers (`scheme-ruled.js`,
+    `scheme-outline.js`) and several hundred lines in the same files.
+
+The runner covers the engine only. The large functions of the browser
+application, such as `installImport` in `intake.js` (1,974 lines), wait for the
+code audit. Once step 1 works, rewrite
+[Checking a change](../benchmark/extraction-errors.md#checking-a-change) in
+the register.

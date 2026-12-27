@@ -161,7 +161,8 @@ Activation is withheld, and the job recorded as failed with the reason, when:
 
 - question identities changed (split/merge) or the paper has competing originals;
 - any revision is approved, manual, derived, pinned or not a draft;
-- questions carry annotations, syllabus tags, exemplars or approved scheme mappings;
+- questions carry annotations, exemplars or approved scheme mappings (syllabus tags
+  are on the question itself, so they stay and hold nothing back);
 - the paper has protected scheme work (other importers, reviewed mappings or
   alignments); proposed Whiskers links can be rebuilt;
 - the run is not `succeeded`.

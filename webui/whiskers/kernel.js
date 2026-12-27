@@ -1,17 +1,27 @@
-import { gridRuleTest, registrationMarks, union, within } from "./geometry.js";
+import { gridRuleTest, registrationMarks, union, within, withoutWatermark } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock, chartRows, onRows } from "./chart-axes.js";
-import { chartSeries } from "./chart-series.js";
+import { chartAmong, chartSeries, CURVE_EQUATION } from "./chart-series.js";
 import { circuit } from "./circuit.js";
 import { electronDiagram } from "./electrons.js";
 import { logic } from "./logic.js";
 import { molecule } from "./molecule.js";
 import { optics } from "./optics.js";
+import { geometryFigure } from "./geometry-figure.js";
+import { fieldDiagram } from "./fields.js";
+import { waveDiagram } from "./waves.js";
+import { pieChart } from "./pie.js";
+import { panels } from "./panels.js";
+import { chromatogram } from "./chromatogram.js";
+import { particles } from "./particles.js";
+import { stemLeaf } from "./stem-leaf.js";
+import { forceDiagram } from "./forces.js";
 import { pedigree } from "./pedigree.js";
+import { claimPyramids, joinSides } from "./pyramid.js";
 import { tree } from "./tree.js";
 import { venn } from "./venn.js";
 import { flowGraph } from "./flow-graph.js";
-import { claimSplitTitles, mcqChart, mcqFlow } from "./mcq-chart.js";
+import { claimLetterOptions, claimSplitTitles, leftChart, mcqChart, mcqFlow } from "./mcq-chart.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
   columnArithmetic,
@@ -32,6 +42,7 @@ import { resolveRoute } from "./identification.js";
 import {
   WrittenLayout,
   contentLines,
+  bodyLine,
   referencePage,
   responseKind,
 } from "./written-layout.js";
@@ -39,6 +50,17 @@ import { choiceMarkers, joinNumbers, questionMarkers, runningMarkers } from "./m
 import * as ibMcq from "./boards/ib/mcq.js";
 import * as ibWritten from "./boards/ib/written.js";
 
+// What is laid over text withheld from a page. A page that draws nothing but
+// white fills prints none of them; the box behind a notice ("Awaiting copyright
+// clearance.") is no figure, and the text it hides is not printed.
+const withheld = /^(?:Awaiting copyright clearance|Content removed (?:due to copyright restrictions|for copyright reasons))\.?$/i;
+function textCovers({ paths, images, pageText }) {
+  const shown = paths.filter((path) => path.paint !== "endPath" && path.visibleBox);
+  if (!images.length && shown.every((path) => path.paint === "fill" && path.fill === "#ffffff")) return { covers: shown, hidden: new Set() };
+  const lines = Object.entries(pageText.lines), notices = lines.filter(([, line]) => withheld.test(line.text.trim()));
+  const covers = shown.filter((path) => path.paint === "fill" && notices.some(([, line]) => within(path.visibleBox, line.bbox)));
+  return { covers, hidden: new Set(lines.filter((entry) => !notices.includes(entry) && covers.some((path) => within(path.visibleBox, entry[1].bbox))).map(([key]) => key)) };
+}
 // A manuscript answer grid (genkō yōshi, 8281 essays) prints only character
 // counts ("5", "10", "(600)") and a box for the chosen question's number.
 const gridCount = /^\(?\d{1,4}\)?$/;
@@ -70,18 +92,35 @@ import { mcqExpressions } from "./mcq-math.js";
 import { sectionPreamble } from "./mcq-sections.js";
 import { answerFurniture, isFrame, labelledMarkers, framedPictures, labelledPage, optionLabels, outsidePictures, sectionPicture, tickBoxes } from "./mcq-labelled.js";
 import { greekLatex } from "./greek.js";
+import { barPatterns } from "./bar-patterns.js";
 import { coverMarks } from "./cover-marks.js";
+import { answerPage, choiceLines, contentsPage, namedLines, oneTask, scriptHeading, unreadableReason } from "./choice-layout.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
-// Figures that are neither charts nor flow graphs: probability trees, pedigrees, ray diagrams, Venn
-// diagrams, electron diagrams, displayed formulae (molecule), logic gates (netlist.logic), then electrical circuits (netlist.electric). The first
+// Figures that are neither charts nor flow graphs: pie charts, probability trees, pedigrees, ray diagrams, Venn
+// diagrams, electron diagrams, displayed formulae (molecule), logic gates (netlist.logic), electrical circuits (netlist.electric), field diagrams (field), wave diagrams (wave), force diagrams (forces), then particles and counters (particles). The first
 // reader to know the drawing keeps it.
 function readDrawing(block, ...page) {
-  for (const [name, read] of [["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit]]) {
+  for (const [name, read] of [["pie", pieChart], ["chromatogram", chromatogram], ["stem_leaf", stemLeaf], ["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit], ["field", fieldDiagram], ["wave", waveDiagram], ["forces", forceDiagram], ["particles", particles], ["panel", panels]]) {
     const found = read(block, ...page);
-    if (found) { block[name] = found; return; }
+    if (found) { for (const label of found.claims ?? []) label.owner ??= block; if (found.box) block.box = found.box; block[name] = found; return true; }
   }
+  return false;
+}
+
+// Geometry figures, in what no other reader knows: with the loose text of the
+// question that stands nearer this figure than another, which becomes its own.
+function readGeometry(block, number, blocks, text, paths, excluded, images, maths = true) {
+  const gap = (a, b) => Math.hypot(Math.max(a[0] - b[2], 0, b[0] - a[2]), Math.max(a[1] - b[3], 0, b[1] - a[3]));
+  const figures = blocks.filter((other) => other !== block && artworkKinds.includes(other.kind) && other.box);
+  const loose = blocks.filter((other) => ["text", "equation"].includes(other.kind) && !other.owner && other.box &&
+    figures.every((figure) => gap(other.box, figure.box) > gap(other.box, block.box)));
+  const found = geometryFigure(block, number, blocks.filter((other) => other.owner === block), text, paths, excluded, images, loose);
+  if (!found || !maths && (found.completeness !== "complete" || !found.value.solids || Object.values(found.value.layout.points).some(({ dot }) => dot))) return;
+  const { claims, ...geometry } = found;
+  for (const label of claims) label.owner = block;
+  block.geometry = geometry;
 }
 
 export async function reconstructDocument(document, ...rest) {
@@ -117,6 +156,8 @@ async function reconstruct(
     box: [...coverLines.find((line) => line.text.includes(code)).bbox],
   }));
   const route = resolveRoute(filename, cover, options);
+  // Geometry figures are read in mathematics papers: elsewhere such drawings are apparatus, forces or sketch graphs.
+  const mathsPaper = /\bmathematics\b/i.test(cover);
   // A board module supplies its written stages; Cambridge uses the defaults.
   const writtenBoard = route.path === "ib/written" ? ibWritten : null;
   // Language A1 and A2 papers (IB) have questions without parts: "(1)" or "(a)"
@@ -125,7 +166,7 @@ async function reconstruct(
   const genres = Boolean(writtenBoard?.genrePaper(route));
   const rightward = writtenBoard?.rightToLeftPaper(route) ?? null;
   const numbered = writtenBoard?.numberedPaper(route) ?? null;
-  const written = new WrittenLayout(writtenBoard ? { partMargin: languagePaper ? 0 : writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered), sourceText: writtenBoard.sourceText && !options.unnumbered && !languagePaper } : { groups: true, resumed: options.resumed, headless: options.headless }),
+  const written = new WrittenLayout(writtenBoard ? { partMargin: languagePaper ? 0 : writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered), sourceText: writtenBoard.sourceText && !options.unnumbered && !languagePaper } : { groups: true, named: options.named, unnumbered: options.unnumbered, resumed: options.resumed, headless: options.headless }),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],
     // Text and figures printed once for several multiple-choice questions.
@@ -194,10 +235,14 @@ async function reconstruct(
     };
   }
   let versionPages = 0, repeated = false;
+  // Whether a Cambridge paper prints "Either" and "Or" beside its numbers.
+  const choices = { active: false }, bodies = [];
   // Shared material still running when a page ends.
   let openStem = null;
   // Labelled questions: the section picture, introduction and option list now in force.
   let introduction = null, optionList = null, picture = null;
+  // Set once a page's closing sources begin: they may run on to later pages.
+  let closed = false;
   for (let number = 1; number <= document.pageCount; number++) {
     onProgress(number, document.pageCount);
     const evidenceStarted = performance.now();
@@ -205,6 +250,7 @@ async function reconstruct(
     evidenceMs += performance.now() - evidenceStarted;
     try {
       const data = page.evidence.pageText;
+      page.evidence.paths = withoutWatermark(page.evidence.paths, data.width, data.height);
       pages.push({
         page_index: number - 1,
         width: data.width,
@@ -220,7 +266,14 @@ async function reconstruct(
       glyphs.unresolved.push(...(page.evidence.glyphs?.unresolved ?? []));
       // Written papers: the cover (Cambridge page 1; IB licence and cover pages).
       if (route.path === "cambridge/written" && number === 1) continue;
-      if (route.path === "cambridge/written" && answerGrid(data)) continue;
+      if (route.path === "cambridge/written" && (answerGrid(data) || contentsPage(data.lines, data.width))) continue;
+      if (route.path === "cambridge/written") {
+        const foot = Math.min(...Object.values(data.lines).filter((line) => /^Permission to reproduce\b/.test(line.text.trim())).map((line) => line.bbox[1]));
+        const body = Object.values(data.lines).filter((line) => bodyLine(line) && line.bbox[1] < foot);
+        bodies.push({ letters: body.reduce((total, line) => total + (line.text.match(/\p{L}/gu)?.length ?? 0), 0), images: page.evidence.images.length });
+        if (options.named && answerPage(data.lines, data.height)) continue;
+        if (options.named && scriptHeading(data.lines) && versionPages++) repeated = true;
+      }
       // A booklet in two scripts (IB Chinese B) repeats the paper after its
       // second version title page; only the first version is read.
       if (writtenBoard?.versionPage?.(data.lines) && versionPages++) repeated = true;
@@ -270,12 +323,14 @@ async function reconstruct(
           // Bars some editors paint as one-pixel image masks.
           .concat(imageRules(page.evidence.images).map((rule) => rule.ink)
             .filter((box) => box[2] - box[0] <= 80 && !gridRule(box)));
-        const tables = page.tables().tables;
+        const { covers, hidden } = writtenBoard ? { covers: [], hidden: new Set() } : textCovers(page.evidence);
         const shift = writtenBoard ? writtenBoard.pageShift(data.width) : 0;
+        const pageLines = writtenBoard ? writtenBoard.pageLines(data.lines, shift, data.width, languagePaper, genres, rightward, numbered) : (options.named ? namedLines : choiceLines)(hidden.size ? Object.fromEntries(Object.entries(data.lines).filter(([key]) => !hidden.has(key))) : data.lines, data.width, choices, data.raw);
+        const tables = covers.length ? page.tables().tables.filter((table) => !covers.some((path) => within(path.visibleBox, table.bbox, 2))) : page.tables().tables;
         if (writtenBoard) { written.indent = writtenBoard.textEdge - 49.6 + shift; written.shift = shift; }
         for (const [question, marks] of writtenBoard?.questionMaximum(data.lines, shift) ?? []) maxima.set(question, marks);
         const { boundaries, lines, displayPaints } = written.page(number, {
-          ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines, shift, data.width, languagePaper, genres, rightward, numbered) : data.lines,
+          ...data, lines: pageLines,
           bars, paths: page.evidence.paths, images: page.evidence.images, tables,
         });
         // The cover's instructions are not a question's sources.
@@ -283,7 +338,8 @@ async function reconstruct(
         const parts = [
           ...new Set(boundaries.map(([, part]) => part).filter(Boolean)),
         ];
-        const paths = page.evidence.paths.filter((path) => !displayPaints.has(path.seqno));
+        // Nothing on a page left blank is a question's.
+        const paths = writtenBoard?.leftBlank(data.lines, languagePaper, numbered) ? [] : page.evidence.paths.filter((path) => !displayPaints.has(path.seqno));
         const across = written.acrossChoices(number),
           overlaid = page.evidence.images.filter((image) => across(image.bbox));
         if (overlaid.length) missing.add(`A picture laid over the choices on page ${number} was left out; words printed in it were not read`);
@@ -298,6 +354,7 @@ async function reconstruct(
         // (A bar printed as dashes is never artwork, read or not.)
         for (const path of paths) if (path.printed_dashes) excluded.add(path.seqno);
         for (const path of paths) if (across(path.bbox)) excluded.add(path.seqno);
+        for (const { seqno } of covers) excluded.add(seqno);
         if (languagePaper)
           for (const path of paths) if (writtenBoard.tracedText(path, data.lines)) excluded.add(path.seqno);
         for (const id of stackedNumericFractions(
@@ -390,51 +447,68 @@ async function reconstruct(
         for (const part of parts) uprightFunctionNames(part.blocks.get(number) ?? [], data.raw, part.formulas);
         for (const part of parts) tightStops(part.blocks.get(number) ?? [], data.raw, part.text_overrides, part.formulas);
         joinParagraphs(number, lines, parts);
+        let patterns = null; // of the page's bars, read once
         // Numeric axes of written graphs (native chart, partial when plotted).
         for (const part of parts) {
-          const unread = [];
-          for (const block of part.blocks.get(number) ?? [])
+          const unread = [], blocks = part.blocks.get(number) ?? [], free = paths.filter((path) => !excluded.has(path.seqno));
+          joinSides(number, blocks, part.text_overrides, lines, paths, excluded);
+          // The axes, then the plotted series (chart_series) read through
+          // them, among the part's text (an axis title left loose there).
+          const chartOf = (block, options = {}, equations = []) => chartAmong(block, blocks, part.text_overrides, lines, free, page.evidence.images, () => {
+            const owned = blocks.filter((other) => other.owner === block || equations.includes(other));
+            const chart = chartOfBlock(block, number, owned, part.text_overrides, lines, paths, excluded, options);
+            return chart && (chartSeries(chart, block, owned, part.text_overrides, paths, excluded,
+              page.evidence.images, blocks.filter((other) => other !== block), (patterns ??= barPatterns(page.evidence))) ?? chart);
+          });
+          for (const block of [...blocks])
             if (["graph", "figure"].includes(block.kind)) {
-              const owned = (part.blocks.get(number) ?? []).filter((other) => other.owner === block);
-              const chart = chartOfBlock(
-                block,
-                number,
-                owned,
-                part.text_overrides,
-                lines,
-                paths,
-                excluded,
-              );
-              // Plotted series (chart_series), read through the axes found.
-              if (chart)
-                block.chart = chartSeries(chart, block, owned, part.text_overrides, paths, excluded,
-                  page.evidence.images, (part.blocks.get(number) ?? []).filter((other) => other !== block)) ?? chart;
+              // A key set apart, now its chart's (chart-series.js withKey).
+              if (!blocks.includes(block)) continue;
+              // Population pyramids (pyramid_reading), one chart each.
+              if (claimPyramids(block, number, blocks, part.text_overrides, lines, paths, excluded)) continue;
+              // A curve's equation printed inside a graph is its label, once a chart is read.
+              const equations = blocks.filter((other) => other.kind === "equation" && !other.owner &&
+                block.box[0] <= other.box[0] && other.box[2] <= block.box[2] && block.box[1] <= other.box[1] && other.box[3] <= block.box[3] &&
+                CURVE_EQUATION.test(String(part.text_overrides.get(other) ?? "").trim()));
+              const chart = chartOf(block, {}, equations);
+              if (chart) block.chart = chart;
               else unread.push(block);
+              if (chart) for (const equation of equations) equation.owner = block;
             }
           // A bar chart printing no category names beside another's rows
           // takes those rows when its bars stand exactly on them (chart-axes.js
           // chartRows, onRows).
-          const rows = (part.blocks.get(number) ?? []).map((other) => chartRows(other.chart)).filter(Boolean);
+          const rows = (part.blocks.get(number) ?? []).filter((other) => other.chart?.value.kind !== "pyramid").map((other) => chartRows(other.chart)).filter(Boolean);
           for (const block of unread) {
+            if (!blocks.includes(block)) continue;
             const owned = (part.blocks.get(number) ?? []).filter((other) => other.owner === block);
             for (const shared of rows) {
-              const chart = chartOfBlock(block, number, owned, part.text_overrides, lines, paths, excluded, { rows: shared });
-              const read = chart && chartSeries(chart, block, owned, part.text_overrides, paths, excluded,
-                page.evidence.images, (part.blocks.get(number) ?? []).filter((other) => other !== block));
+              const read = chartOf(block, { rows: shared });
               if (onRows(read, shared)) {
                 block.chart = read;
                 break;
               }
             }
             // Flowcharts, food webs and cycles (flow_graph) in figures that are not charts.
-            if (!block.chart && block.kind === "figure") {
+            let drawn = Boolean(block.chart);
+            if (!drawn && block.kind === "figure") {
               const others = (part.blocks.get(number) ?? []).filter((other) => other.kind === "text" && other.owner !== block);
               const spaces = (part.blocks.get(number) ?? []).filter((other) => other.kind === "response_space");
               const flow = flowGraph(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
               if (flow) block.flow = flow;
               // Other drawings, in figures that are neither.
-              else readDrawing(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
+              drawn = Boolean(flow) || readDrawing(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces, page.evidence, (part.blocks.get(number) ?? []).filter((other) => other.kind === "equation"));
             }
+            // Sketch graphs and two graphs in one figure, in what is still left (mcq-chart.js).
+            const leftOf = () => leftChart(block, number, part.blocks.get(number) ?? [], part.text_overrides, lines, free, page.evidence.images);
+            let chart = drawn ? null : leftOf();
+            // One with scales is read among the text round it too.
+            if (chart && !Array.isArray(chart) && chart.value.kind !== "sketch")
+              chart = chartAmong(block, part.blocks.get(number) ?? [], part.text_overrides, lines, free, page.evidence.images, leftOf);
+            if (Array.isArray(chart)) [block.chart] = block.charts = chart;
+            else if (chart) block.chart = chart;
+            else if (!drawn && block.kind === "figure")
+              readGeometry(block, number, part.blocks.get(number) ?? [], part.text_overrides, paths, excluded, page.evidence.images, mathsPaper);
           }
         }
         for (const part of parts) {
@@ -451,7 +525,8 @@ async function reconstruct(
         const board = route.path === "ib/mcq" ? ibMcq : null;
         let lines = contentLines(data.lines);
         lines = board ? board.optionLines(lines) : joinNumbers(lines);
-        const end = board ? board.contentEnd(lines) : Infinity;
+        const end = closed ? -Infinity : board ? board.contentEnd(lines) : Infinity;
+        if (end < Infinity) closed = true;
         const shift = board ? board.pageShift(data.width) : 0;
         const standard = board ? board.questionMarkers(lines, shift) : questionMarkers(lines);
         const running = board ? [] : runningMarkers(lines, Number(questions.at(-1)?.label ?? 0));
@@ -644,12 +719,19 @@ async function reconstruct(
           const blocks = math.blocks.filter((block) => text.has(block));
           // Numeric axes and plotted series of multiple-choice graphs (native chart),
           // after sketch graphs take back title lines the layout split from them.
+          claimLetterOptions(number, blocks, text, result.lines, drawings.paths, page.evidence.images,
+            { symbolLabels: Boolean(board?.symbolLabels) });
           claimSplitTitles(number, blocks, text, result.lines, drawings.paths, page.evidence.images,
             { symbolLabels: Boolean(board?.symbolLabels) });
-          for (const block of blocks)
-            if (["graph", "figure"].includes(block.kind)) {
-              const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images,
-                { symbolLabels: Boolean(board?.symbolLabels) });
+          joinSides(number, blocks, text, result.lines, drawings.paths);
+          let patterns = null; // of the page's bars, read once
+          for (const block of [...blocks])
+            if (["graph", "figure"].includes(block.kind) && blocks.includes(block)) {
+              // Population pyramids (pyramid_reading), one chart each.
+              if (claimPyramids(block, number, blocks, text, result.lines, drawings.paths)) continue;
+              const chart = chartAmong(block, blocks, text, result.lines, drawings.paths, page.evidence.images,
+                () => mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images,
+                  { symbolLabels: Boolean(board?.symbolLabels), patterns: (patterns ??= barPatterns(page.evidence)) }));
               // Two graphs in one figure: a chart each (block.charts, in order).
               if (Array.isArray(chart)) [block.chart] = block.charts = chart;
               else if (chart) block.chart = chart;
@@ -661,7 +743,8 @@ async function reconstruct(
                 else {
                   const owned = blocks.filter((other) => other.owner === block);
                   const others = blocks.filter((other) => other.kind === "text" && other.owner !== block);
-                  readDrawing(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others);
+                  if (!readDrawing(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others, [], page.evidence, blocks.filter((other) => other.kind === "equation")))
+                    readGeometry(block, number, blocks, text, drawings.paths, new Set(), page.evidence.images, mathsPaper);
                 }
               }
             }
@@ -836,6 +919,14 @@ async function reconstruct(
   if (writtenBoard && !options.unnumbered && !parts.some((part) => !part.path) && !written.numbered && !choice && !languagePaper &&
       !removedContent && bodyLetters >= 200)
     return reconstruct(document, filename, onProgress, { ...options, unnumbered: true });
+  // A Cambridge paper in which no question opened is read again: as one task
+  // when its cover sets one, else with the numbers named in words.
+  if (route.path === "cambridge/written" && !parts.some((part) => !part.path) && !options.named && !options.unnumbered) {
+    const reason = unreadableReason(cover, bodies);
+    if (reason) throw new Error(reason);
+    return reconstruct(document, filename, onProgress, { ...options, [oneTask(cover) ? "unnumbered" : "named"]: true });
+  }
+  if (options.unnumbered && !writtenBoard) taskMark = coverMarks(cover).total;
   // A total printed before its question ended ("Part A … [Total: 5]", then a
   // Part B with marks and no new number), or a question only its heading
   // numbers: read again with those known.
@@ -877,8 +968,19 @@ async function reconstruct(
   // questions in this paper carry 20 marks"), or an equal share of the total
   // ("Answer three questions in total", 75).
   const each = route.path === "cambridge/written" ? coverMarks(cover).each : null;
+  if (options.named && each)
+    // Marks printed under some of the questions only ("[Total: 40]" after the
+    // answer lines of 0502 Section B) are the mark of each.
+    for (const root of parts.filter((part) => !part.path)) {
+      const own = parts.filter((part) => part.question === root.question);
+      if (own.every((part) => part.marks == null) && parts.every((part) => part.marks == null || part.path || part.marks === each) && !written.alternatives.size && parts.some((part) => part.marks != null)) root.marks = each;
+    }
   if (each && parts.every((part) => part.marks == null))
-    for (const root of parts.filter((part) => !part.path)) root.marks = each;
+    for (const root of parts.filter((part) => !part.path)) {
+      // "Either 1(a)", "Or 1(b)": each alternative is an answer with that mark.
+      const alternatives = parts.filter((part) => part.question === root.question && written.alternatives.get(root.question)?.has(part.path));
+      for (const part of alternatives.length ? alternatives : [root]) part.marks = each;
+    }
   const actualParts = [...written.parts.values()];
   for (let index = 0; index < parts.length; index++) {
     const part = parts[index];
@@ -888,7 +990,10 @@ async function reconstruct(
         other.question === part.question &&
         (!part.path || other.path.startsWith(part.path + "/")),
     );
-    part.response_kind = responseKind(actualParts[index], descendants);
+    // An essay on a printed passage is written, whatever words the passage uses.
+    // The tasks of a practical ("Task 1") are done at the computer.
+    part.response_kind = choices.active || options.named || options.unnumbered && !writtenBoard
+      ? descendants ? null : written.tasks ? "practical" : "written" : responseKind(actualParts[index], descendants);
   }
   return {
     status: "partial",

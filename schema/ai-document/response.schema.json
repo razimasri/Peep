@@ -166,7 +166,35 @@
           ]
         },
         "data": {
-          "type": "object"
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "The entries of a list block, in order, without their bullets."
+            },
+            "levels": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "description": "How deep each entry is, 0 for the first level; left out when all are 0."
+            },
+            "labels": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "description": "Each entry's printed label, such as (a), or null; left out when none is printed."
+            }
+          }
         },
         "evidence": {
           "type": "array",
@@ -456,6 +484,105 @@
                 "entries"
               ],
               "additionalProperties": false
+            },
+            "peep.availability.v1": {
+              "type": "object",
+              "properties": {
+                "entries": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "exam_years": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "integer",
+                          "minimum": 1900
+                        },
+                        "uniqueItems": true
+                      },
+                      "series": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "uniqueItems": true
+                      },
+                      "component_ids": {
+                        "type": [
+                          "array",
+                          "null"
+                        ],
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$"
+                        },
+                        "uniqueItems": true,
+                        "description": "The ids of the papers' component nodes."
+                      }
+                    },
+                    "required": [
+                      "exam_years",
+                      "series",
+                      "component_ids"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Null means every one."
+                  }
+                }
+              },
+              "required": [
+                "entries"
+              ],
+              "additionalProperties": false
+            },
+            "peep.change.v1": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The version of the syllabus that made the change, the number alone."
+                },
+                "published": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The date printed for that version."
+                },
+                "area": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The heading the change is printed under."
+                },
+                "points": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "The printed codes or names of what it changes in this syllabus; empty when it names nothing specific."
+                }
+              },
+              "required": [
+                "version",
+                "published",
+                "area",
+                "points"
+              ],
+              "additionalProperties": false
             }
           },
           "additionalProperties": true
@@ -577,7 +704,8 @@
         },
         "document_kind": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "syllabus; syllabus_update for a notice that lists changes to a published syllabus."
         }
       },
       "required": [
@@ -616,7 +744,8 @@
             "partial",
             "not_extracted",
             "failed"
-          ]
+          ],
+          "description": "not_extracted: left out on purpose. failed: should have been read and was not, with whatever remained after an output limit."
         },
         "node_ids": {
           "type": "array",

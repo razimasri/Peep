@@ -1,3 +1,4 @@
+import { isPointScope } from "./question-points.js";
 import { originalSnapshot } from "./bank-files.js";
 import { element, paperLabel, syllabusLabel, documentTypes } from "./ui.js";
 import { placementsOf } from "./paper-versions.js";
@@ -61,7 +62,8 @@ export function renderScopePreview(target, bank, path, ordinals, questions, sour
   target.replaceChildren(element("h2", title), element("p", summary.join(" · "), "muted"));
   const board = entries[0]?.paper[0];
   const positions = { syllabus: 1, year: 2, session: 3, component: 4, variant: 5 };
-  const sources = path.length ? bank.documents.filter(doc => (doc.placements ?? []).some(placement => {
+  // Syllabus points name no papers, so no source documents are listed for them.
+  const sources = path.length && !isPointScope(path) ? bank.documents.filter(doc => (doc.placements ?? []).some(placement => {
     if (fields.unclassified === null) return false;
     if (board && placement[0] !== board) return false;
     return path.every(({ dimension, value }) => {

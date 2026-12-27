@@ -34,18 +34,33 @@ function horizontalClusters(boxes, gap) {
 // Pieces of artwork within `gap` of each other (the dots of a dotted wave,
 // the strokes of one drawing) form one group.
 function nearbyGroups(boxes, gap) {
-  const parent = boxes.map((_, index) => index),
-    root = (index) => (parent[index] === index ? index : (parent[index] = root(parent[index])));
-  for (let i = 0; i < boxes.length; i++)
-    for (let j = i + 1; j < boxes.length; j++) {
-      const [a, b] = [boxes[i], boxes[j]];
-      if (a[0] - gap <= b[2] && b[0] - gap <= a[2] && a[1] - gap <= b[3] && b[1] - gap <= a[3])
-        parent[root(i)] = root(j);
+  // A page of dotted or hatched artwork has tens of thousands of pieces: the
+  // search for a group's root must not recurse (a browser's stack is shallow),
+  // and only pieces that can touch across are compared.
+  const parent = boxes.map((_, index) => index);
+  const root = (index) => {
+    let top = index;
+    while (parent[top] !== top) top = parent[top];
+    while (parent[index] !== top) [parent[index], index] = [top, parent[index]];
+    return top;
+  };
+  const order = boxes.map((_, index) => index).sort((i, j) => boxes[i][0] - boxes[j][0]);
+  for (let i = 0; i < order.length; i++) {
+    const a = boxes[order[i]];
+    for (let j = i + 1; j < order.length; j++) {
+      const b = boxes[order[j]];
+      // Sorted by left edge: no later piece starts within reach of this one.
+      if (b[0] - gap > a[2]) break;
+      if (a[0] - gap <= b[2] && a[1] - gap <= b[3] && b[1] - gap <= a[3])
+        parent[root(order[i])] = root(order[j]);
     }
+  }
+  // Groups in the order of their first piece, pieces in their own order.
   const groups = new Map();
   boxes.forEach((box, index) => {
     const key = root(index);
-    groups.set(key, [...(groups.get(key) ?? []), box]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(box);
   });
   return [...groups.values()].map((members) => ({ box: union(members), members }));
 }

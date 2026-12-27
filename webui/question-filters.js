@@ -3,6 +3,7 @@
 // (entries[].paper), never combine across a question's placements. Filters
 // combine with AND; the options selected in one filter combine with OR.
 import { CONTENT, FLAGS } from "./browse-questions.js";
+import { TAUGHT } from "./teaching-plan.js";
 import { languageOf, placementsOf, translationsOf, variantName } from "./paper-versions.js";
 import { languageName, paperKey, seriesKey, sessionLabel, syllabusLabel } from "./ui.js";
 
@@ -35,7 +36,7 @@ export const FILTERS = [
     ...identity(1, (code, entry) => code == null ? "Unknown syllabus" : syllabusLabel(entry?.paper[0], code, entry?.title)) },
   { id: "year", name: "Year", group: "Paper", identity: 2, kind: "range", value: (entry) => entry.paper[2] ?? null },
   { id: "session", name: "Session", group: "Paper", ...identity(3, (code, entry) => code == null ? "Unknown session" : sessionLabel(entry?.paper[0], code)) },
-  { id: "component", name: "Component", group: "Paper", ...identity(4, (code) => code == null ? "Unknown component" : `Component ${code}`) },
+  { id: "component", name: "Paper", group: "Paper", ...identity(4, (code, entry) => code == null ? "Unknown paper" : entry?.paper[0] === "IB" ? String(code) : `Paper ${code}`) },
   { id: "variant", name: "Variant", group: "Paper",
     ...identity(5, (code, entry) => code == null ? "Unknown variant" : code === "" ? "No variant"
       : entry?.paper[0] === "IB" ? variantName(entry.paper) : `Variant ${code}`) },
@@ -61,6 +62,19 @@ export const FILTERS = [
   { id: "table", name: "Table", group: "Content", ...later("content", (bits) => bits & CONTENT.table, "With a table", "Without a table") },
   { id: "answer", name: "Answer space", group: "Content",
     ...later("content", (bits) => bits & CONTENT.response, "With an answer space", "Without an answer space") },
+  // For the open paper of a scheme of work (plan-view.js); without one,
+  // question.plan is absent and none of these is offered.
+  { id: "taught", name: "Topics", group: "Scheme of work", kind: "set", order: Object.keys(TAUGHT),
+    keys: (question) => question.plan ? [question.plan.taught, ...(question.plan.partly ? ["part"] : [])] : [], option: (key) => TAUGHT[key] ?? key },
+  { id: "reuse", name: "Use in the scheme", group: "Scheme of work", kind: "set", order: ["no", "yes"],
+    keys: (question) => question.plan ? [question.plan.used.length ? "yes" : "no"] : [],
+    option: (key) => key === "yes" ? "Used in other material" : "Not used yet" },
+  { id: "outside", name: "Syllabus content", group: "Scheme of work", kind: "set", order: ["no", "yes"],
+    keys: (question) => question.plan ? [question.plan.outside.length ? "yes" : "no"] : [],
+    option: (key) => key === "yes" ? "Parts not in the syllabus now" : "No part known to be outside" },
+  { id: "fits", name: "Paper type", group: "Scheme of work", kind: "set", order: ["yes", "no"],
+    keys: (question) => question.plan?.fits == null ? [] : [question.plan.fits ? "yes" : "no"],
+    option: (key) => key === "yes" ? "A type this paper takes" : "Another type" },
   { id: "status", name: "Extraction", group: "Status", kind: "set", keys: (question) => [question.runState ?? ""],
     option: (key) => states[key] ?? (key || "No extraction run") },
   // The Catalogue's version states of the question paper the shown revision was extracted from.
@@ -71,6 +85,8 @@ export const FILTERS = [
   { id: "scheme", name: "Mark scheme", group: "Status", ...link(LINKS.scheme, "Mark scheme linked", "No mark scheme linked") },
   { id: "report", name: "Examiner report", group: "Status", ...link(LINKS.report, "Examiner report linked", "No examiner report linked") },
 ];
+// The filters that need an open paper of a scheme of work.
+export const PLAN_FILTERS = ["taught", "reuse", "outside", "fits"];
 export const filterById = new Map(FILTERS.map((filter) => [filter.id, filter]));
 
 const keysOf = (filter, subject) => filter.kind === "range" ? [JSON.stringify(filter.value(subject))] : filter.keys(subject);
@@ -164,9 +180,15 @@ export function filterDomains(questions) {
   };
   const placements = FILTERS.filter((filter) => filter.identity != null);
   const own = FILTERS.filter((filter) => filter.identity == null);
+  // A paper's questions share its entries: each is noted once.
+  const noted = new Set();
   for (const question of questions) {
     for (const filter of own) note(filter, question);
-    for (const entry of placementsOf(question)) for (const filter of placements) note(filter, entry);
+    for (const entry of placementsOf(question)) {
+      if (noted.has(entry)) continue;
+      noted.add(entry);
+      for (const filter of placements) note(filter, entry);
+    }
   }
   for (const filter of FILTERS) {
     if (pendingFact(filter, questions)) {
@@ -193,6 +215,15 @@ function optionLabel(filter, key, subject) {
 
 // question.links: a mark scheme linked to one of its papers; an examiner
 // report linked to one of its papers or series (as app.js renderMaterial).
+// The paper and series keys of one paper's entries, which its questions share.
+const aidKeys = new WeakMap();
+function keysOfEntries(entries) {
+  let keys = aidKeys.get(entries);
+  if (!keys) aidKeys.set(entries, keys = {
+    papers: entries.flatMap(({ paper }) => [paperKey(paper), ...(paper.length > 6 ? [paperKey(paper.slice(0, 6))] : [])]),
+    series: entries.map(({ paper }) => seriesKey(paper)) });
+  return keys;
+}
 export function linkStudyAids(questions, documents) {
   const schemes = new Set(), reports = new Set(), series = new Set();
   for (const source of documents) {
@@ -203,8 +234,9 @@ export function linkStudyAids(questions, documents) {
   }
   for (const question of questions) {
     // A translation without a scheme of its own uses the English one.
-    const papers = [...question.entries, ...placementsOf(question)].flatMap(({ paper }) => [paperKey(paper), ...(paper.length > 6 ? [paperKey(paper.slice(0, 6))] : [])]);
-    question.links = (papers.some((key) => schemes.has(key)) ? LINKS.scheme : 0) |
-      (papers.some((key) => reports.has(key)) || question.entries.some(({ paper }) => series.has(seriesKey(paper))) ? LINKS.report : 0);
+    const own = keysOfEntries(question.entries), placed = keysOfEntries(placementsOf(question));
+    const some = (found) => own.papers.some((key) => found.has(key)) || placed.papers.some((key) => found.has(key));
+    question.links = (some(schemes) ? LINKS.scheme : 0) |
+      (some(reports) || own.series.some((key) => series.has(key)) ? LINKS.report : 0);
   }
 }

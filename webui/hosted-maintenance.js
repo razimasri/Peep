@@ -38,9 +38,11 @@ export function maintenancePool(width, onSaved) {
         await client.preExtractRevision(file, candidate.name, candidate.options, assignments);
       }
       slot.prepared = generation === client.generation;
-    } catch {
+    } catch (error) {
       // Speculation isn't an attempt. Retry once on the verified original
-      // when the scheduler actually selects this document.
+      // when the scheduler actually selects this document. One stopped by the
+      // time limit would only take as long again: it fails then.
+      if (error.name === "TimeLimit") slot.timedOut = error;
       if (generation === client.generation) client.cancel();
     } finally {
       slot.prepMs = Math.round(performance.now() - started);

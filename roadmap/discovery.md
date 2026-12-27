@@ -62,7 +62,7 @@ with L1; leave storage migration there.
 > fix. No automatic approval, external upload or new extraction engine.
 
 [AI contract](../schema/ai-document/README.md) · [syllabus projection](../webui/syllabus-projection.js).
-The contract, validator and reviewed syllabus path exist. Preserve evidence,
+The contract and reviewed syllabus path exist. Preserve evidence,
 omissions, model and input provenance. Do not give AI drafts current Whiskers
 versions or persist response files beside the bank. Later compare reviewed
 accuracy, time, cost and corrections on the same documents, not raw throughput
@@ -77,7 +77,7 @@ alone. Keep optional AI interpretation separate from deterministic extraction.
 > review state visible. Do not infer equivalence from reused numbering.
 
 [Mapping model](../schema/README.md#mapping-within-and-across-syllabi) ·
-[syllabus storage](../schema/ai-document/README.md#syllabus-projection-first-slice).
+[syllabus storage](../schema/ai-document/README.md#syllabus-projection).
 Distinguish native tags, shared concepts and reviewed broader, narrower,
 equivalent or overlapping links. Support splits and merges. Extend later to
 IB subject guides and to linked scheme answers and examiner comments as their

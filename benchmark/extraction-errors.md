@@ -11122,6 +11122,99 @@ Only explicit human review approves a snapshot.
 - **Still open:** 0607 w24 Paper 21 Q2 and 0580 s19 Paper 43 Q4 have the right
   powers but no single formula; 9231 s25 Paper 14 Q2, dⁿ/dxⁿ, stays in pieces.
 
+### Literature papers with "Either" and "Or" beside the number (written_layout 94)
+
+- **Status:** fixed, awaiting review (branch `attention-written`).
+- **Component:** written_layout (choice-layout.js, written-layout.js,
+  cover-marks.js, kernel.js).
+- **Examples:** 0475 s24 Paper 11 p4 "Either 1"; 0475 s24 Paper 21 p2 "Either
+  1(a)", p3 "Or 1(b)"; 0475 m24 Paper 22 "Either 1 (a) Read this…"; 0475 2028
+  specimen Paper 1 p10 (the number under the word), p7 (a box over withheld
+  lines); 0427, 0992. 62 papers failed with "No written questions found."
+- **Cause:** the number stands at 95 pt, not in the question margin, and only
+  capital EITHER and OR led to it.
+- **Rule:** a bold "Either" or "Or" in the margin with a number on its row or
+  the next opens that question, or part (b) of the open one. Once a paper
+  prints them, no other number at the margin opens a question. The last
+  centred row over "Either" that is no sentence and no section name is the set
+  text, a section of its questions with the printed choice in its text.
+- **Now:** "Section A: POETRY – SONGS OF OURSELVES VOLUME 1: from Part 4",
+  "Either 1 Or 2", questions 1 to 22 at [25]; drama 1(a) and 1(b) at [25] each.
+- **Open:** the line numbers of a passage (5, 10, …) stay blocks of their own
+  between its lines. The marks are the cover's equal share, not printed beside
+  the questions.
+
+### Question numbers named in words or another language (written_layout 95)
+
+- **Status:** fixed, awaiting review (branch `attention-written`).
+- **Component:** written_layout (choice-layout.js namedLines, written-layout.js,
+  kernel.js); page_text 42 for the doubled letters.
+- **Examples:** 0502 s24 Paper 22 p5 "Pregunta 1", "Ó" over 3; 0509 s25 Paper 21
+  p7 "選擇 5", "或者 6"; 0500
+  2027 specimen Paper 2 "Question 1(a)"; 9626 w23 Paper 4 "Task 1".
+- **Cause:** only a bare number, "Question 1" or a heading a board marks opened
+  a question.
+- **Rule:** when a Cambridge written paper opens no question, it is read a second
+  time with these forms. Papers that open one are never read so.
+  - Chinese: text struck twice for weight reads once; answer grids and the
+    repeat in the other script are skipped.
+  - Marks come from the cover's equal share where the questions print none.
+- **Also:** a lam-alef read whole from its outline, whose alef the text layer
+  lists too, reads once ("العلاقات", was "العلااقات").
+
+### Papers of one task without a number (written_layout 95)
+
+- **Status:** fixed, awaiting review (branch `attention-written`).
+- **Component:** written_layout (choice-layout.js oneTask, kernel.js).
+- **Examples:** 9676, 9687, 9689 Paper 5 ("Translate the passage overleaf");
+  0400, 0989 2028 specimen Paper 2 (one theme).
+- **Rule:** when the cover sets one task and no number opens a question, the
+  paper is question 1 with the cover's total.
+
+### Files that hold no readable question (written_layout 95)
+
+- **Status:** reported, not readable.
+- **Examples:** 0445 Paper 5, 0979 Paper 5 (the file is only the cover of
+  separate pre-printed sheets); 9676, 9686 Paper 4 (the Urdu is pictures).
+- **Rule:** they fail with that reason instead of "No written questions found."
+
+### A cover's barcode read as "=" and "≡" (syllabus names)
+
+- **Status:** fixed (branch `cover-barcode`).
+- **Component:** glyphs (glyph-identity.js barcodes); records.js for the names.
+- **Examples:** 0516 s21 Paper 1 p1 "≡== FIRST LANGUAGE RUSSIAN"; 0515, 0521,
+  0540, 0543 and 0545 s21; 9701 s25 Paper 41 p1 "≡≡ CHEMISTRY".
+- **Cause:** the stripes of the barcode in the margin are two or three equal
+  stacked bars, as a drawn bond is. A syllabus missing from
+  `cambridge_syllabi.json` took its name from that line.
+- **Rule:** ten or more separately painted stacks of bars with the same two
+  ends, each close under the last, are a barcode and never read as signs.
+- **Names:** the six syllabuses are in the reference list; the next paper saved
+  to a library corrects the six stored names (records.js repairBarcodeNames).
+- **No revision bump:** only cover lines change. The stored output of three
+  papers compared before and after differed in the syllabus name alone.
+
+### IB science markschemes: a table whose first column is not headed "Question" (ib_markscheme_layout 9)
+
+- **Status:** fixed, awaiting review.
+- **Component:** ib_markscheme_layout (boards/ib/markscheme.js headerFrame).
+- **Examples:** Biology P3 HL N20 p8, headed "Q": 7(a) to 9 were lost;
+  Biology P2 HL TZ1 M21 p5, that column without a heading: 1(a)(i) to 1(c) were lost;
+  Physics P1B M25 TZ2 (HL and SL), headed "Q" over three cells (1 | b | i): every answer was lost.
+- **Cause:** the heading row was known by the word "Question", so such a table was
+  read with the columns of the page before, or not at all.
+- **Rule:** a row with "Answers" (or "Question") and "Total" is a heading row; the
+  cells before "Answers" are one label column.
+- **Checked:** 39 markschemes before and after: these four gained their answers, 35 are identical.
+- **Open:** Physics P1B HL TZ1 M25 has the usual heading and still reads no entries (cause not looked for).
+
+> The entries from here to the end of this file were written on the branch
+> night-r11-all (extraction round 11) and merged on 2026-12-27. Main had by then
+> used some of the branch's revision numbers for other changes, so they name the
+> numbers the merge gave: page_text 43 (40 and 41 on the branch), mcq_layout 45
+> (43), written_layout 98 (93 and 94), ib_markscheme_layout 10 (8) and
+> ib_written_layout 38 (an unnumbered change).
+
 ### Mark schemes with an unusual heading row were not read at all (scheme_layout 12)
 
 - **Reference:** 9231 s23 Paper 23, all pages (19 parts); 9702 s21 Paper 23,
@@ -11137,7 +11230,7 @@ Only explicit human review approves a snapshot.
 - **Now:** both are read as ruled tables, with their typeset maths.
 - **Not a fault:** the archive's 0580 s21 Paper 33 scheme is refused because
   the file holds Paper 31's (its cover says 0580/31).
-### Displayed formulas of the written maths papers still in pieces (written_layout 93)
+### Displayed formulas of the written maths papers still in pieces (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11c`).
 - **Component:** written_layout (written-display.js summation, algebraAt,
@@ -11153,13 +11246,13 @@ Only explicit human review approves a snapshot.
   which was only read after a term on the baseline; "g(x) = …" right under
   "f(x) = …" held a bracket either side of a fraction and so refused the row;
   "ln(cosh" counted as a word of prose.
-- **Rule:** see the versions.js comment for written_layout 93.
+- **Rule:** see the versions.js comment for written_layout 98.
 - **Now:** "$\sum_{r=1}^{N}\frac{1}{r^{2}}>\frac{3}{2}-\frac{1}{N}+\frac{1}{N^{2}}.$";
   "$\sum_{r=1}^{n}\sin (4r\theta)=\frac{\cos 2\theta-\cos (4n+2)\theta}{2\sin 2\theta}.$";
   "$\sum_{r=1}^{n}r^{2}=\frac{1}{6}n(n+1)(2n+1).$"; "$\sum_{r=1}^{N}\tanh r>\ln (\cosh N).$";
   "$\frac{d^{n}}{dx^{n}}(x\ln x)=(-1)^{n}(n-2)!x^{1-n}.$"; "$y=x\mathrm{e}^{3x+2}$";
   "$y=10^{ax+b}$"; "$a^{2y}=\mathrm{e}^{3x+k}$"; "$f(x)=3\mathrm{e}^{2x}+1$".
-### Fractions alone on a line, or beside a small ×, left as two lines (written_layout 93)
+### Fractions alone on a line, or beside a small ×, left as two lines (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11d`).
 - **Component:** written_layout (written-display.js, the fraction in a
@@ -11172,7 +11265,7 @@ Only explicit human review approves a snapshot.
   four. A × is set at 9.5 pt in these papers' rows of 11.5 pt: as the
   fraction's only neighbour it gave the row its size, and the parts were then
   too large for that row.
-- **Rule:** see the versions.js comment for written_layout 93. A root or a
+- **Rule:** see the versions.js comment for written_layout 98. A root or a
   script in a part stands for the missing glyphs, but not where anything else
   is drawn within 0.8 em: p₀/2 under a graph's axis stays its label (9702 s21
   Papers 41 and 43).
@@ -11180,7 +11273,7 @@ Only explicit human review approves a snapshot.
   "$\frac{4}{\sqrt{0.0025}}$"; "$\frac{y^{5}}{y^{2}}$";
   "$\frac{24u}{5y}\times \frac{10}{3u}.$"; "$\frac{2x}{7}\times \frac{3}{4}$";
   "$\frac{1}{n}\times \frac{13}{5}$".
-### Mathematics schemes: labels with a "Q", statements run together, lost bars, scripts and drawn signs (scheme_layout 12, scheme_notation 20, page_text 40)
+### Mathematics schemes: labels with a "Q", statements run together, lost bars, scripts and drawn signs (scheme_layout 12, scheme_notation 20, page_text 43)
 
 - **Status:** fixed, awaiting review (branch `night-r11e`). The shapes of ∓, ±
   and ℝ drawn as pictures await the owner's confirmation.
@@ -11204,7 +11297,7 @@ Only explicit human review approves a snapshot.
   x=2\lg 3$"; "$H_{0}:\mu_{A}=\mu_{B}$ $H_{1}:\mu_{A}\neq \mu_{B}$"; "Var
   $(1.5X_{1}-X_{2})=1.5^{2}\times 1050+1050$"; "$\mp ku\cos u\pm \int k\cos udu$";
   "$a\geqslant \frac{5}{4}$"; "$x\in \mathbb{R}$"; "$0.045\dot{4}\dot{5}$".
-### Lettered parts of a numeral filed beside it; page numbers and "continues" notes stored as text (written_layout 93)
+### Lettered parts of a numeral filed beside it; page numbers and "continues" notes stored as text (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11h`).
 - **Component:** written_layout (written-layout.js).
@@ -11225,7 +11318,7 @@ Only explicit human review approves a snapshot.
   the page's number, over the middle of the page and above 52 pt, is no text.
 - **Now:** Q10 (i)(a), (i)(b), (ii), (iii), (iv) with their marks.
 
-### The two alternatives of a question, EITHER and OR, mixed part by part (written_layout 93)
+### The two alternatives of a question, EITHER and OR, mixed part by part (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11h`).
 - **Component:** written_layout (written-layout.js).
@@ -11283,7 +11376,7 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
 - **Not run:** dev 400; no page was rendered for these runs
   (lines read against the earlier reading only).
 
-### Sentences cut in two where the printed line ends (written_layout 94, mcq_layout 43)
+### Sentences cut in two where the printed line ends (written_layout 98, mcq_layout 45)
 
 - **Status:** fixed in part, awaiting review (branch `night-r11n`).
 - **Component:** written_layout, mcq_layout (paragraphs.js).
@@ -11330,7 +11423,7 @@ of r11c, r11d, r11e, r11h; their unfinished last commits left out).
   below it); a sentence that runs into a displayed formula and goes on after
   it; a stop after an unbuilt fraction in words.
 
-### The rule that closes a question stored as a line of underscores (written_layout 94)
+### The rule that closes a question stored as a line of underscores (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11n`).
 - **Component:** written_layout (paragraphs.js).
@@ -11400,7 +11493,7 @@ crops rendered (9709 s11 Paper 71 Q1, 9701 w18 Paper 33 Q2(c)), the rest not.
   pi-font signs of 0606 w09 Paper 2, whose font program gives no outline, are
   still unread; 0580 w13 Paper 43 keeps "Y" for ⩽ for the same reason.
 
-### Older papers: tall brackets and braces printed in pieces left as private-use characters (glyphs 36, page_text 41, written_layout 94)
+### Older papers: tall brackets and braces printed in pieces left as private-use characters (glyphs 36, page_text 43, written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11m`).
 - **Component:** glyphs (glyph-identity.js glyphNameText), page_text
@@ -11433,7 +11526,7 @@ crops rendered (9709 s11 Paper 71 Q1, 9701 w18 Paper 33 Q2(c)), the rest not.
   and still wrong: the row vector C = (1 2) of 0580 w10 Paper 43 Q4 reads
   `$C=(12)$`.
 
-### Older papers: a root before tall brackets lost its radicand; a case fraction that opens a row left as two lines (page_text 41, written_notation 76)
+### Older papers: a root before tall brackets lost its radicand; a case fraction that opens a row left as two lines (page_text 43, written_notation 76)
 
 - **Status:** fixed, awaiting review (branch `night-r11m`).
 - **Component:** page_text (radicals.js printedSigns), written_notation
@@ -11467,7 +11560,7 @@ crops rendered (9709 s11 Paper 71 Q1, 9701 w18 Paper 33 Q2(c)), the rest not.
   tried. Only 9231 w18 Paper 21, 9231 w11 Paper 12 and 9709 s14 Paper 22 were
   compared with the print.
 
-### A ratio of two quantities named in words left as three lines (written_layout 94)
+### A ratio of two quantities named in words left as three lines (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11m`).
 - **Component:** written_layout (written-display.js, fractions in a sentence
@@ -11849,7 +11942,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   elsewhere stay as they were ("$y=f(x)$" italic, "gh($x$) = 12" plain).
   Held-out, older and dev sets not run.
 
-### An integral in a sentence left as plain text (written_layout 94)
+### An integral in a sentence left as plain text (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`). Ruled by the
   owner on the check page, 2026-12-26.
@@ -11924,7 +12017,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   line changed.
 - **Open:** held-out, older and dev sets not run.
 
-### A fraction bar printed as dashes left as text (written_layout 94)
+### A fraction bar printed as dashes left as text (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`). Ruled by the
   owner on the check page, 2026-12-26 (0606 s10 Paper 22: log_p(X²/Y)).
@@ -11957,7 +12050,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   without their dash lines. "logp $X$ = 6" and "logY $X$" keep a plain
   subscript. Held-out, older and dev sets not run.
 
-### A filled root sign with its overbar traced in pieces not read (page_text 41, written_notation 76)
+### A filled root sign with its overbar traced in pieces not read (page_text 43, written_notation 76)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`). Asked by the
   owner, 2026-12-26, after the dash-bar entry above.
@@ -12002,7 +12095,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Open:** the corpus holds no other letter-base logarithm, so the rule is
   seen on one paper. Held-out, older and dev sets not run.
 
-### Fractions and integrals of 0606 s10 Paper 22 left in pieces (written_layout 94)
+### Fractions and integrals of 0606 s10 Paper 22 left in pieces (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`). Asked by the
   owner, 2026-12-26.
@@ -12033,7 +12126,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   "$(x^{2}+-2-x)$"; the page was not looked at). Held-out, older and
   dev sets not run.
 
-### A dash bar read into one line with its fraction (written_layout 94)
+### A dash bar read into one line with its fraction (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`). Asked by the
   owner, 2026-12-26.
@@ -12061,7 +12154,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   bar of one dash is not taken ("π–4, 7)." for (π/4, 7), 0606 s10 P12 p6).
   Held-out, older and dev sets not run.
 
-### A fraction bar of one dash read as a minus sign (written_layout 94)
+### A fraction bar of one dash read as a minus sign (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`). Asked by the
   owner, 2026-12-26.
@@ -12098,7 +12191,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   (XY )," in two pieces; they now read "$\log _{p} Y=6$" and "$\log _{p}
   (XY)$,". Held-out, older and dev sets not run.
 
-### Logarithms with a letter base in pieces, 0606 s09 Paper 2 (written_notation 76, written_layout 94, page_text 41)
+### Logarithms with a letter base in pieces, 0606 s09 Paper 2 (written_notation 76, written_layout 98, page_text 43)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`). Asked by the
   owner, 2026-12-26.
@@ -12185,7 +12278,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   dev sets not run.
 
 
-### A coefficient parted from its formula by a line break of the file (written_layout 94)
+### A coefficient parted from its formula by a line break of the file (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`).
 - **Component:** written_layout (paragraphs.js joinParagraphs).
@@ -12207,7 +12300,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   pieces, as before. Confirmed lines 627 of 627. Held-out, older and dev
   sets not run.
 
-### Figure labels that lost their dashes and gained no fraction (written_layout 94, glyphs 36)
+### Figure labels that lost their dashes and gained no fraction (written_layout 98, glyphs 36)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`). The two
   bracket shapes were confirmed by the owner on the check page, 2026-12-26.
@@ -12239,7 +12332,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   73 readable papers of the 77: no line changed. Confirmed lines 627 of
   627. Held-out, older and dev sets not run.
 
-### A logarithm parted from its bracketed fraction (written_layout 94)
+### A logarithm parted from its bracketed fraction (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`).
 - **Component:** written_layout (written-display.js, where a display's
@@ -12274,7 +12367,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   ." to "$4^{-\frac{5}{2}}$.". Confirmed lines 627 of 627. Held-out, older
   and dev sets not run.
 
-### 0606 s10 Paper 22: inverse functions read as units, ⏐ modulus bars, a fraction parted from its unit (written_notation 76, written_layout 94)
+### 0606 s10 Paper 22: inverse functions read as units, ⏐ modulus bars, a fraction parted from its unit (written_notation 76, written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`).
 - **Component:** written_notation (inline-math.js inlineQuantities,
@@ -12327,7 +12420,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   Also "sec x", "cos x", "lg p" and "3A – 2B" stay plain, and "$x$ = 12{1n
   (2t + 3)}" (printed with a digit 1 for l) is as printed.
 
-### A unit after a column vector read as letters (written_layout 94)
+### A unit after a column vector read as letters (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`).
 - **Component:** written_layout (written-display.js, the row's terms).
@@ -12384,7 +12477,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Open:** a bold capital alone on a line with no such evidence stays
   plain ("where I is the 3 × 3 identity matrix", 9231 w13 P12).
 
-### Vector arrows printed as one glyph, with no code and no outline (glyphs 36, written_layout 94)
+### Vector arrows printed as one glyph, with no code and no outline (glyphs 36, written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`). The arrow's
   shape awaits the owner's confirmation (check page, "Sign shapes").
@@ -12415,7 +12508,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   Claude. The 73 readable papers of the 77: no line changed. Confirmed lines
   627 of 627. Held-out, older and dev sets not run.
 
-### A column vector of single digits in brackets twice their size left in pieces (written_layout 94)
+### A column vector of single digits in brackets twice their size left in pieces (written_layout 98)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`).
 - **Component:** written_layout (written-display.js matrices).
@@ -12529,7 +12622,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   letter than the printed one. A list ("{2, 3, 5}") stays plain. ϵ printed
   for ∈ stays ϵ. The sans U of 0607 s10 P4 is set italic.
 
-### Matrices of Word's converted papers: A⁻¹ read as "per ampere", (1 2) as 12, a "_" for a minus (written_notation 76, written_layout 94, page_text 41)
+### Matrices of Word's converted papers: A⁻¹ read as "per ampere", (1 2) as 12, a "_" for a minus (written_notation 76, written_layout 98, page_text 43)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`). Two of the
   three were silent.
@@ -12560,7 +12653,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   papers of the 77: no line changed. Confirmed lines 627 of 627. Held-out,
   older and dev sets not run.
 
-### Signs dropped without a warning: drawn as shapes, or in fonts keyed by character ids (glyphs 36, page_text 41, written_notation 76)
+### Signs dropped without a warning: drawn as shapes, or in fonts keyed by character ids (glyphs 36, page_text 43, written_notation 76)
 
 - **Status:** fixed, awaiting review (branch `night-r11-all`). Silent: the
   lines read on as if nothing were missing.
@@ -12593,7 +12686,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   0625 and 9702 has one, a root sign on the formula page (9702 w09 Paper 22),
   which is not question text. Chemistry and biology have not been searched.
 
-### The owner's rulings: ± printed as an underlined +, the upright d of dx, tan 60° (page_text 41, written_layout 94, written_notation 76)
+### The owner's rulings: ± printed as an underlined +, the upright d of dx, tan 60° (page_text 43, written_layout 98, written_notation 76)
 
 - **Status:** built as ruled on the check page, 2026-12-27 (branch
   `night-r11-all`).

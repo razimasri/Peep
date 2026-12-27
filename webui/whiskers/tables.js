@@ -1,5 +1,6 @@
 // Adapted from pdfplumber 0.11.10 table.py and utils/{clustering,geometry,text}.py.
 // See ../pdfplumber-LICENSE.txt. Input is positional evidence, not PDF content.
+import { white } from "./chart-series.js";
 const compare = (a, b) => a[0] - b[0] || a[1] - b[1];
 const key = (x, y) => x + "," + y;
 const corners = ([x, y, r, b]) => [key(x, y), key(x, b), key(r, y), key(r, b)];
@@ -379,7 +380,8 @@ export function tableInk(cellBoxes, paths, images = []) {
   };
   if (images.some(image => image.bbox && inTable(image.bbox) && !ruling(image))) return true;
   return paths.some(path => {
-    if (!path.bbox || !path.segments || path.paint === "endPath" || !inTable(path.bbox)) return false;
+    // A white patch, as behind a minus sign, shows nothing.
+    if (!path.bbox || !path.segments || path.paint === "endPath" || !inTable(path.bbox) || (path.paint === "fill" && white(path))) return false;
     if (path.segments.some(segment => segment[0] === "C" || segment[0] === "Q")) return true;
     return subpaths(path.segments).some(points => {
       const placed = points.map(p => point(p, path.matrix));
@@ -391,5 +393,17 @@ export function tableInk(cellBoxes, paths, images = []) {
         return true;
       });
     });
+  });
+}
+// Whether a curve or slanted line runs through the cells and out of the table:
+// the ruling is then a graph's axes and guides.
+export function crossedByCurve([left, top, right, bottom], paths) {
+  return paths.some(path => {
+    if (!path.bbox || !path.segments || path.paint === "endPath" || (path.paint === "fill" && white(path))) return false;
+    const [x0, y0, x1, y1] = path.bbox;
+    if (Math.min(x1, right) - Math.max(x0, left) < 6 || Math.min(y1, bottom) - Math.max(y0, top) < 6 ||
+        (x0 >= left - 3 && y0 >= top - 3 && x1 <= right + 3 && y1 <= bottom + 3)) return false;
+    return path.segments.some(segment => segment[0] === "C" || segment[0] === "Q") || subpaths(path.segments).some(points =>
+      points.slice(1).some(([x, y], index) => Math.abs(x - points[index][0]) > 6 && Math.abs(y - points[index][1]) > 6));
   });
 }

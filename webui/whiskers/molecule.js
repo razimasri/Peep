@@ -16,7 +16,9 @@ import { boxBox, boxOf, centre, dist, plain, point, pointBox, r1 } from "./circu
 // their usual bonds; and their SMILES where the string starts with them.
 const GROUPS = { CH3: ["C", 1], H3C: ["C", 1], CH2: ["C", 2], H2C: ["C", 2], CH: ["C", 3], HC: ["C", 3], OH: ["O", 1], HO: ["O", 1],
   NH2: ["N", 1], H2N: ["N", 1], NH: ["N", 2], HN: ["N", 2], COOH: ["C(=O)O", 1, "OC(=O)"], HOOC: ["C(=O)O", 1, "OC(=O)"], CHO: ["C=O", 1, "O=C"], OHC: ["C=O", 1, "O=C"],
-  CN: ["C#N", 1, "N#C"], NC: ["C#N", 1, "N#C"], C2H5: ["CC", 1], H5C2: ["CC", 1] };
+  CN: ["C#N", 1, "N#C"], NC: ["C#N", 1, "N#C"], C2H5: ["CC", 1], H5C2: ["CC", 1], CH2OH: ["CO", 1, "OC"], HOCH2: ["CO", 1, "OC"],
+  // Any group: the R of a general formula.
+  R: ["*", 1] };
 const VALENCE = { H: [1], C: [4], N: [3, 5], O: [2], F: [1], Cl: [1], Br: [1], I: [1], S: [2, 4, 6], P: [3, 5], Si: [4], B: [3] };
 const SIGNS = { "=": 2, "≡": 3, "–": 1, "—": 1, "-": 1, "−": 1 };
 const TOKEN = new RegExp(`${Object.keys(GROUPS).sort((a, b) => b.length - a.length).join("|")}|${Object.keys(VALENCE).sort((a, b) => b.length - a.length).join("|")}|[=≡–—−-]`, "g");

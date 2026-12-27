@@ -78,6 +78,10 @@ Plan bounded reads and authenticated seeking on Hosted; the database range
 reader does not by itself provide media playback. Offer the original file
 when a codec is unavailable. A mismatched recording must not silently attach.
 
+**Built since (P2):** recordings are matched, confirmed by a person, kept and played
+beside their paper's questions; see [P2 audio](../schema/materials.md#p2-audio-first-listening-set-0510-march-2024-paper-22).
+Transcripts with times and clips for exams are [M7](#m7-listening-exams).
+
 ## M3: Data files and archives
 
 > Read AGENTS.md and M3 in roadmap/materials.md. Trace current file discovery
@@ -130,3 +134,139 @@ Separate raw component marks from weighted qualification totals, tiers and
 options. Preserve printed blanks, scales and amendments. Thresholds describe
 a specific examination series, not a predicted grade for an assembled exam.
 Start with [paper entries and series links](../schema/question_bank.sql).
+
+## M7: Listening exams
+
+> Read AGENTS.md, M2 and M7 in roadmap/materials.md and the P2 audio section of
+> schema/materials.md. Take one confirmed recording with its printed transcript,
+> such as 0510 March 2024 Paper 22. Design how each question gets the span of the
+> recording it needs, how a teacher checks and corrects that span, and how the
+> spans chosen for an exam become one recording. List the storage it needs for
+> approval. Stop at the design; no transcription service, bulk run or schema change.
+
+Owner request, 26 December 2026: transcribe the audio of listening papers and clip it, so
+that a teacher can build a listening exam from separate questions. Waits for the
+[exam builder MVP](teaching.md#t0-exam-builder-mvp).
+
+1. **Transcript with times.** Where a printed transcript exists, keep its wording and
+   find when each line is spoken. Otherwise make a machine draft, marked as
+   unchecked. Keep the printed script, machine draft and reviewed text distinct (M2).
+   Prefer a speech model that runs on the owner's machine: recordings are private
+   and are not sent out without approval. Check its licence, size, speed and
+   accuracy in each language first. Name uncertain words and speakers.
+2. **Spans.** Suggest the start and end of each question's extract from the transcript,
+   the spoken "Question 3" and the pauses. A question often shares its extract with
+   others, and the instructions, reading pause and repeat are separate spans. The
+   teacher listens and adjusts the ends. Never invent a time: a question
+   without a confirmed span says so.
+3. **Clips.** A clip is a start and end in the original, identified by its hash; the
+   original is never cut or changed. Questions play their own clip in the preview.
+4. **Exam recording.** Choosing a question in the exam maker brings its extract, and Peep offers the
+   other questions on that extract. Peep then joins the clips in exam order with
+   the teacher's choice of reading pause, repeats and gap for checking, evens out the
+   loudness and exports one file. Spoken numbers that no longer match the paper
+   ("Question 7" now printed as 3) are left out or flagged; a synthetic voice for new
+   announcements is a later choice and must be labelled as such.
+5. **With the paper.** Print the running order with times for the teacher, and the
+   transcript with the mark scheme only, never in the student paper. Time allowed
+   follows the finished recording. Allow longer pauses for access arrangements.
+
+### Confirm a recording by its opening
+
+**Built for Hosted, 26 December 2026** (`tools/hosted/listener.mjs`; how it works is in the
+[Web UI guide](../webui/README.md#direct-server-storage)). It runs whisper.cpp, not
+the trial's Python tool. Tested with 52 recordings of 15 syllabuses, with the library's own
+transcripts:
+
+- All 46 correctly named recordings matched, scoring 0.78 to 0.98 against at most 0.57 for
+  the best wrong transcript.
+- All six deliberately misnamed ones were refused, each naming the paper it really is.
+- About 13 seconds a recording. In a scratch Hosted, matches were imported with their
+  evidence, and Pause stopped the listening at once.
+
+**Still to do:** listen to the first 30 automatic imports by ear; settle recordings that have
+no transcript (their question paper is not enough for English and Chinese), IB
+recordings and free-text names; Web does not listen.
+
+Owner request, 26 December 2026. Recordings wait in intake because only the filename
+says which paper they belong to. This can be built before the rest of M7: it needs only
+the opening minutes, and proves the speech model for the full transcripts.
+
+**What the opening says.** Printed transcripts of eight Cambridge IGCSE papers (2021 to
+2025) were read on 26 December 2026; the recordings themselves were not yet listened to:
+
+| Printed opening | Papers |
+| --- | --- |
+| Subject, paper number and session ("June 2023 examination in French. Paper 1, Listening") | 0510 s21, 0511 s23, 0520 s23, 0525 s24, 0530 w25, 0544 s25 |
+| Subject and paper number, no session | 0510 s24 |
+| No announcement; begins with Exercise 1 | 0549 m23 |
+
+**None names the variant** (12 or 13) or the syllabus code. The announcement alone
+therefore cannot confirm the exact paper, only support or contradict the filename.
+
+**Two checks, both compared with the filename:**
+
+1. **Announcement:** board, qualification, subject, paper number, month and year.
+2. **First questions:** what is said is compared with the printed transcript of every variant of
+   that paper and session in the library or the import folder; without a transcript,
+   with the question papers. The right variant should match clearly better than the
+   others. This settles the variant, a missing session and a missing announcement.
+
+| Result | What intake does |
+| --- | --- |
+| Announcement agrees or is absent, and one variant's transcript (or a group with the same words) clearly matches | Imported without asking, with the evidence |
+| Announcement agrees, variant not settled | Waits to be confirmed, showing the words heard and a button to play the opening |
+| Variants share the same recording or text | Waits; offers to link it to each of them |
+| Anything contradicts the filename | Held with both readings shown; never renamed or linked by guess |
+| Nothing usable heard, or language not supported | Waits as now, by filename |
+
+Save the words heard, model and version, matched transcript's hash and scores with the
+file's check, as a machine reading that can be wrong. It must not replace a person's
+confirmation. The speech model runs after papers, one file at a time, and yields to anything a
+person does. Without a model installed, confirming by hand works as today.
+
+**Owner decision (26 December 2026):** a clear match is imported without a person.
+
+**Trial (26 December 2026).** The first six minutes of ten Cambridge IGCSE recordings, in
+English (2), French (2), German, Spanish, Italian, Arabic, Malay and Chinese, heard by
+Whisper `base` (142 MB, about 700 MB of memory) on the processor alone, then compared with
+all 361 printed transcripts in the library by the letter sequences they share:
+
+- **Transcript: 10 of 10 right.** The correct one scored 0.79 to 0.94; the best wrong one,
+  0.26 to 0.57. Closest call: Chinese, 0.88 against 0.57. Three minutes were enough for the
+  eight recordings tried at that length; two minutes were not.
+- **Time:** 12 to 30 seconds a recording with four threads on the Hosted machine while it was
+  busy. The larger models were barely tried: `small` finished one recording, in 50 seconds
+  against 17. `large-v3-turbo` (1.6 GB, 2.4 GB of memory) heard two minutes of the Arabic
+  one in 55 seconds, with clearly better text (0.91 against 0.79). `base` is enough to
+  identify a recording; try the larger one for full transcripts.
+- **Announcement:** heard correctly in nine; the Arabic one came out as nonsense, though
+  its questions still matched. In the transcripts, 264 of 361 announce a session,
+  and every one agrees with its filename.
+- **Same words, several papers.** 0510, 0511, 0991 and 0993 often share a
+  recording's words, as do 0520 and 7156, 0525 and 7159, or Papers 31 and 41. Treat such
+  transcripts as one group: the match must reach the group, and the filename chooses
+  within it unless the announced paper number disagrees.
+- **Question paper instead of a transcript: not enough yet.** Right and clear in six of
+  nine; both English papers and the Chinese one were not. These still wait for a person.
+
+Ten files do not prove that errors never happen. Start strict: a score of at least 0.7,
+at least 1.5 times the best paper outside the group, and no contradiction in the
+announcement. Then check the first 30 automatic imports by ear.
+
+**What it would clear:** of 1,324 waiting recordings, 805 have a strict filename. 308
+of those have their transcript in the library and 165 have it waiting in the import
+folder, so about 470 can be tried. The other 332 have no transcript, and 519 have other
+names (IB and specimen files among them); both groups wait as now.
+
+### Order of work
+
+[Confirming recordings by their opening](#confirm-a-recording-by-its-opening) is built.
+Next, one paper by hand, with times typed in, to prove
+spans, playback and the joined file. Then the full transcripts with times.
+
+**Done when** a teacher picks questions from two listening papers and gets a printed
+paper, one recording that matches its numbering, and a transcript for marking.
+
+Depends on complete listening questions ([E1](extraction.md#e1-cambridge-papers),
+[E2](extraction.md#e2-ib-papers)) and M2. Video can follow the same design.

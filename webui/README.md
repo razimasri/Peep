@@ -24,8 +24,8 @@ with the arrow buttons or with Alt+Left/Right; remove with × or Delete.
 **Balance**, above the timeline (`exam-balance.js`), shows what the exam is made of: source
 syllabus, Core or Extended, how often each letter is the correct answer and the key in order,
 questions used twice or with the same wording, and each question's unknowns. Answers come from
-linked mark schemes and are not checked. Difficulty appears when `question-difficulty.js` is
-present; topic waits for syllabus tags. Nothing is saved.
+linked mark schemes and are not checked. Command terms and difficulty are read by rule from the wording
+and marks of each part (`question-demands.js`, `question-difficulty.js`), so they are estimates; topic waits for syllabus tags. Nothing is saved.
 
 **Preview exam** shows the paper or linked mark-scheme entries in timeline order.
 The paper is laid out on real pages (`exam-pages.js`): breaks are chosen from measured
@@ -40,7 +40,9 @@ of them in the question and its mark scheme, take the exam's question number ("F
 a mention of a figure the question does not hold keeps its number, and the toolbar says so. **Answer space** is sized *As the original*: `exam-space.js` measures the lines
 and open working from the stored positions of the source's answer rows and text. Where the
 source shows none (a separate booklet) or the room is unclear, and with *From the marks*, it is
-estimated from the marks and wording. **Amount** scales either. **Reading** can
+estimated from the marks and wording. A calculation gets at least a line for each mark and two more,
+above its answer, and spare room on a page goes first to the answers with least for their marks.
+**Amount** scales either. **Reading** can
 set the paper with wider spacing for dyslexic readers, and text goes up to 24 pt for large
 print. **Paper heading** adds a school, lines for name, class, date and mark, the time allowed
 and instructions; the school is remembered in this browser. These, margins, paper
@@ -57,6 +59,9 @@ from its stored shape (`unread-symbol.js`) wherever its text or formula appears,
 baseline in these files. `exam-flow.js` holds the
 paragraphs and tab stops Word and OpenDocument share.
 In the mark scheme, two or more questions whose linked answer is one letter share a single answer key.
+Above it, on the front, `exam-boundaries.js` suggests grade thresholds for the exam: for the marks taken from
+each paper, the estimate of the Grade thresholds workspace, with the margin chosen there for that syllabus. It
+uses saved sheets only, says it is an estimate, and can be turned off; without thresholds or marks it says why.
 Expand fills the window; Restore returns to the popup. Unknown marks are reported
 separately. Minutes are estimated per selection from its share of the source
 paper's marks and duration, then summed. Missing timings are flagged.
@@ -70,10 +75,63 @@ is found by its original PDF's hash and its number, so the file also works in an
 that has the paper; one that is not there stays in the timeline as unavailable. Marks of
 selected parts are kept only while the same revision is shown.
 
+## Scheme of work
+
+**Scheme of work** (`plan-view.js`, with its rules in `teaching-plan.js`) lists units in teaching
+order. A unit holds topics, or single points of them, from any saved syllabuses, and a topic can
+return in a later unit. A unit has class material, revision, and tests or exam series; a series can
+start with the papers of a syllabus route. Each covers its unit, everything taught up to there, or
+chosen points, as for a test in the middle of a unit.
+
+A **test on several units**, such as an end-of-year test, sits between units and holds papers and
+revision of its own. It covers whole units, all those before it at first. Topics can be left out or
+added; only these differences are kept, so a later change to a unit reaches the test. Its questions
+must be wholly on its topics.
+
+Each paper has a time, which starts its **Time allowed**, and is made of so many marks from each type
+of question: any, multiple choice, written, or that of a paper of the syllabus, such as 20 marks from
+Paper 4 and 20 from Paper 6. "From Paper 2" means the same component, with the format
+and tier that component has in its newest year, as papers are renumbered (`likeness`).
+
+Opening one of its papers shows it in Assessments in place of the browser's exam draft, which
+returns with **Leave this paper**. The list is then filtered to questions on the topics taught by
+then, not used elsewhere in the scheme and of the paper's type; these are ordinary filters, set
+aside outside Assessments. **Suggest questions** adds unused whole questions from the list,
+as near the marks set as they can come, spread over the topics, from the
+newest papers for exams and the oldest for other material. A question counts as used if another
+paper of the scheme has it or the same wording. Repeats and topics not taught yet are pointed out,
+never refused.
+
+What it chooses (`question-choice.js`) is weighed by marks: toward the paper's make-up, spread over
+syllabus points, and above all no skill asked for twice: the same command term on the same point, in two questions. Skills that do repeat are named on the
+paper, and **Exchange** puts a question of the same marks in place of the later one.
+
+**Make-up** (`exam-mix.js`), on each paper and above the open one, sets the share of marks aimed for of
+each assessment objective, topic, command term and difficulty, beside what the paper now has. It starts
+from the usual values: objectives from the syllabus's weightings for the paper type, or where it has none
+from recent papers, as for the rest: papers of the same type in the newest three years held. A paper of several types blends
+them by marks. Only the teacher's changes are stored, with the paper; the other shares are scaled to fit.
+Each part can be ignored, followed or followed closely. It is an aim: the unused questions may not allow it.
+
+Few Paper 4 questions are wholly on one topic, so a question also counts by its parts (`partsThatFit`):
+the list keeps those with "Only some parts fit", and where whole questions do not reach the marks,
+repeat a skill or stray from the make-up, suggestions add just the largest parts whose tags all fit. If nothing fits, the message names the
+search and filters that narrow the list.
+
+A part on content its syllabus no longer has is marked in the list, on the paper and under the
+question in the Preview ("Not in the syllabus now"). Suggestions take such a question only where the
+others cannot make up the marks, or takes its other parts. The marks come with tag files
+([`outside`](../schema/ai-document/README.md)); a part without one is not known to be in the syllabus.
+
+Topics come from syllabus tags, proposals included, read by the worker's `topicTags`. A tag on
+another edition counts where the topic or point has the same address and title. Untagged questions are
+"not known". Schemes are kept in this browser for each library (`peep:schemes:<library>`), not in
+the library, and can be saved to a file. They change neither the syllabus nor the questions.
+
 ## Application architecture
 
 `index.html` hosts the shared navigation, toolbar and workspace regions. Hash links
-switch between Questions, Catalogue, Assessments, Examiner reports, Grade
+switch between Questions, Catalogue, Assessments, Scheme of work, Examiner reports, Grade
 thresholds and Settings. Examiner reports and Grade thresholds show one syllabus at a time
 (`series-workspace.js`: the chooser and the teacher's own list, kept in the browser).
 Grade thresholds (`threshold-view.js`, `threshold-stats.js`, `threshold-chart.js`)
@@ -161,9 +219,37 @@ general document editing is provided.
 
 ## Question explorer
 
-- **By syllabus** groups by exam board, syllabus, year, session, component and variant.
+- **By exam paper** groups by exam board, syllabus, year, session, paper and variant.
 - **By year** puts year before exam board and syllabus.
-- **By component** groups first by component, then board, syllabus, year, session and variant.
+- A paper is called by its number and, where a saved syllabus names it for that exam year, its
+  name: "Paper 2 · Multiple Choice (Extended)" (`question-hierarchy.js` `paperTitle`; the names
+  are read after the list, `syllabus-tags.js` `paperNames`). An IB paper code gives its level:
+  "Paper 1 (HL)". The Paper filter lists papers by number.
+- **By syllabus** lists each syllabus with tagged questions, then what its points are about
+  (Content, Assessment objectives, Command words, Skills…), then the points as the syllabus nests
+  them (`question-points.js`, from `syllabus-tags.js` `tagTree`, read after the list). A branch
+  counts the questions tagged with it or anything below it; proposed and approved tags both
+  count. Each point has a tick box: the list holds the questions of any ticked point of one
+  group and of every group ticked (B1 or B4, and AO2). The ticks are the scope, so they are kept
+  with it and cleared from "All questions". "Confident tags only" leaves out proposals below 0.6.
+  A link between two points (`syllabus-links.js`) carries the questions of one to the other, one
+  step only, both ways and whatever the link's relation: the list is every question a teacher can
+  use for the point, and how closely the points agree stays on the link. So an edition, or a
+  related syllabus, linked to a tagged one is listed with the questions that reach it.
+  With points ticked, **Accept confident tags…** accepts together every proposal of 0.6 and above on
+  those points and the points below them, after saying how many (`syllabus-tags.js` `acceptBelow`,
+  recorded as reviewed by "person, together"); weaker proposals stay to be read one by one.
+  **Weak tags to review** turns the tree into that work list: only proposals below 0.6 that nobody has
+  accepted or rejected, on the point they were proposed for, with no questions carried over links.
+- Under the question in the Preview, **Syllabus** lists the question's tags by part: the point,
+  what it sits under, its relation, who proposed it and why (`question-tag-review.js`, from
+  `syllabus-tags.js` `questionTags`). **Accept**, **Reject** and **Undo** save a person's verdict
+  (`review_state`, `reviewed_by`) through the personal save; "Accept all" takes every proposal of
+  the question at once. A rejected tag leaves search and By syllabus; a proposal counts until then.
+  **Add a tag…** opens a dialog for a tag of the person's own: the part, the edition where several
+  are saved (the one already tagged with first), a point found by its words or by what it sits under, and the relation.
+  It is saved accepted, with origin `manual`; a tag already there for that part and point is
+  accepted instead. It is offered where the library holds points of the question's own syllabus.
 
 Versions of one paper (`paper-versions.js`, projected from stored identities with the index):
 
@@ -187,7 +273,10 @@ children independently. In the tree, arrow keys move focus and expand or collaps
 branches. Enter or Space selects the focused scope. Breadcrumbs beside the
 Questions title move up that scope; in a narrow window the crumbs shorten and the row
 scrolls sideways.
-Search uses the current branch unless **Search entire library** is checked. The results
+Search uses the current branch unless **Search entire library** is checked. It also finds a
+question by what it is tagged with (`syllabus-tags.js` `tagWords`): the address and words of each
+syllabus point or objective and of the points above it, proposals included, rejected tags not.
+The results
 show the source, question number, available marks, and an excerpt of stored text.
 The lines button in the Questions header switches to compact one-line rows, where the
 excerpt and then the paper reference shorten to fit. **Sort** orders the matches after
@@ -224,7 +313,7 @@ Filters narrow the list further, after the scope (or the whole library) and the 
 show how many questions in the scope and search would match, given the other filters.
 Active filters show as chips. Select a chip to change it, or × to remove it. **Clear all** removes them all.
 Filters combine with AND. Options within a filter combine with OR. Paper filters (board,
-syllabus, year range, session, component, variant) must all hold for one placement.
+syllabus, year range, session, paper, variant) must all hold for one placement.
 **Available in** names every language a question is held in, not only the one listed.
 **Right-to-left script** marks every question of a paper whose stored question text has
 Arabic, Hebrew, Syriac or Thaana letters (the test Whiskers uses in `bidi.js`).
@@ -442,7 +531,9 @@ has no classification evidence.
    read from file and folder names; undated files come last). Pause discards any work
    prepared ahead; those files stay in the import folder for Resume.
    A disposable IndexedDB queue remembers checks and failures by path, size and
-   modification time, so unchanged files are not re-identified. SQLite and
+   modification time, so unchanged files are not re-identified. Hosted's importer
+   starts in a new browser each time, so its server keeps that queue too
+   (`import-checked.jsonl` in its configuration folder). SQLite and
    verified originals determine what was published.
    If the extraction worker itself cannot start (Peep is no longer being served,
    or a module fails to load), the scan stops without marking any file and
@@ -472,6 +563,24 @@ Recognising another kind does not automatically enable publication. See
 [identification and ingestion](../schema/cambridge-identification.md).
 Associated PDFs appear next to the question when the library has a matching
 paper or series link.
+
+A file named `….peep-reading.json` anywhere under `import/` is a syllabus reading
+(see **Add a syllabus…** below) and is saved without the dialog
+(`syllabus-intake.js`). Keep the PDFs it was made from in `import/` too: they are found
+by name and checked by SHA-256. It is saved under the suggested edition, and its record
+says that no person checked it. Papers come first: readings are saved one after another
+once the folder has no paper left, or one a minute during a long import. Update notices
+follow the syllabuses, and one whose syllabus is not saved yet waits without a failure.
+The files stay where they are; Peep knows a saved one by its digest. A reading that
+cannot be saved is under **Needs attention** with the reason, and is tried again only
+when it, its PDFs or Peep's code change, or with **Try again**.
+
+A file named `….peep-tags.json` under `import/` holds syllabus tags
+([format](../schema/ai-document/README.md#syllabus-projection), `syllabus-tags.js`) and
+takes the same turns, after the readings. It waits for the syllabus editions it names.
+Each tag that can be placed is saved as a proposal, in one save for the file; a tag
+already in the library is left alone. Tags that cannot be placed are listed with their
+reasons under **Needs attention**, and the others are saved all the same.
 
 ## Save, reconnect and move
 
@@ -555,6 +664,21 @@ full, with progress, and the list is stored again in the background.
   the next open. Reading lays them over the list in one pass (`mergeBanks`).
 - The list has no run diagnostics, which outweigh the rest of a large library's
   list. A document's details read them with `bank.source(id)`.
+- The list is stored packed (gzip as base64 text), and written before the one it
+  replaces is removed, so that it lies in one run of pages where the file has
+  few free ones. Do not read it with `Database.scan`: where its pages do lie
+  scattered, that fetches many times the list (5.4 GB for a 211 MB list, a
+  160 s open on Hosted). A list stored as plain JSON is still read, then packed.
+- Opening reports its steps (`readListing`'s `report`), and logs their times.
+- A reload without a scope (a Hosted viewer catching up with the importer)
+  takes the list's own record of the saves since the view on show
+  (`readSince`) and merges it, reading none of the library's tables; it reads
+  the list whole when that cannot be known or more than 60 saves were made.
+  The page still rebuilds its indexes in full.
+- The first plan after opening takes each document's latest run and paths from
+  the list, and keeps its place (`listingMark`) when the list is stored again
+  straight after opening. It leaves out the maths second opinion, which reads
+  every latest run's diagnostics: that is planned once a plan found no update.
 
 ## AI endpoints
 
@@ -785,7 +909,21 @@ remembered in the browser. **Papers** lists the library's papers by session and 
 select a variant to open it in Questions, where **Browse its questions** opens the whole
 syllabus. **Exam make-up** shows papers (time, marks, questions, content, grades, share and
 objective weightings, and how many library papers fall under the edition), entry routes and
-assessment objectives. **Edition** appears when more than one is saved.
+assessment objectives. **Edition** appears when more than one is saved; each edition is
+named by where it stands this year: Incoming (not yet examined), Current, Outgoing (examined
+now, with a later edition saved) or Past.
+**Changes** appears where the edition follows another: those the library records for it
+(`syllabus_lineage`, a renamed, split or merged subject), or else the same syllabus's
+previous edition. It counts the points that are the same, reworded, at another level, new
+and dropped, and lists those that changed (`syllabus-changes.js`, read from the links
+between the two editions; nothing about a change is stored).
+**Related syllabuses** appears where points of the syllabus are linked to points of another
+edition or syllabus (`syllabus-links.js` `linkSummary`, read with the list of editions): a row
+for each with the number of links, the share of each side's content points that have one, counted
+within the sections that have any, and how the points stand to each other. A row opens the pair
+(`…/related/<this edition>-<other>`, `linksBetween`): its links in this syllabus's order, each with
+**Accept**, **Reject** or **Undo** and "Accept all" (saved through the personal save), and the
+points of this syllabus that have no link to the other. A rejected link carries no questions.
 
 Topics and exam make-up come from saved syllabus readings; papers and counts come from the
 explorer's index. Questions are not matched to topics yet, and the topic page says so.
@@ -867,7 +1005,7 @@ from: the library's own syllabuses, Peep's IB subject codes, or the latest publi
 date for the version. The last examination year may stay empty while the syllabus is
 current. The confirmed values are recorded with the reading's provenance;
 the reading itself is never changed. See
-[Syllabus projection](../schema/ai-document/README.md#syllabus-projection-first-slice).
+[Syllabus projection](../schema/ai-document/README.md#syllabus-projection).
 Saved readings are shown on the [Syllabuses](#syllabuses) page. The review before
 saving shows the same paper table and lists the other content; anything a
 reading holds that has no table of its own is saved under Other for later
@@ -944,3 +1082,18 @@ The server supplies folder browsing and atomic, version-checked file publication
 Hosted intake runs in a private Ubuntu renderer managed by `tools/hosted/import-worker.mjs`. Server handle
 preferences are serialized separately from native browser handles. Only one
 interactive session owns the tree at once. Closing the viewer leaves the importer running.
+
+A file whose reading gives no sign for five minutes is stopped and marked failed, and the
+queue goes on (`TimeLimit` in `extraction-client.js`, for every import and library update).
+
+`tools/hosted/listener.mjs` settles recordings waiting for confirmation. With no browser open
+it hears the opening minutes of each recording whose paper has a printed transcript in the
+library (`listen-worker.mjs`: lowest priority, one at a time, stopped by Pause) and compares
+them with every transcript of that syllabus. A clear match is imported as if a person had
+pressed **Confirm**, with what was heard saved as its evidence. It joins an
+import already under way within a few batches, ahead of papers still queued, as does a person's **Confirm**
+for a recording the importer has reached. The others wait, with
+the reason and the words heard beside them. Audio never leaves the server. On first start
+`build-listener.sh` builds whisper.cpp and fetches its model (about 150 MB, pinned by checksum);
+without cmake, a compiler or a connection, recordings simply wait for a person. Findings are kept
+in `~/.config/peep-hosted/listening.json`; deleting it only makes Peep listen again. Web does not listen.
