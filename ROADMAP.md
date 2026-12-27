@@ -29,6 +29,38 @@ the owner's proof-bank priority. These first assignments can run independently.
 For the first listening workflow, follow **M1 → M2 → M7**. For responsive browsing,
 follow **L1 → C2**. Prove figures **before** starting export work.
 
+## Larger exams first
+
+Owner, 27 December 2026, for this stage of development: where work could go to
+several exams, the exam that more candidates sit comes first. This orders work
+within a priority; it does not replace the current priority above.
+
+- **Applies to** which failures and subjects extraction takes first, which
+  syllabuses are added and mapped, which figure and maths formats are finished,
+  and the order in which papers are imported and read again.
+- **Not built.** Peep holds no candidate numbers, and where to keep them is
+  undecided. Until then, use a rough order agreed with the owner.
+- **Sources (searched 27 December 2026).**
+  - *IB:* the [statistical bulletins](https://ibo.org/about-the-ib/facts-and-figures/statistical-bulletins/diploma-programme-and-career-related-programme-statistical-bulletin/)
+    of each May and November session give candidates per subject. Not yet opened
+    to confirm the split by level in the recent layout.
+  - *Cambridge:* no candidate numbers per syllabus are published. The
+    [results statistics](https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-secondary-2/cambridge-igcse/results-statistics)
+    of each series give percentages per grade only (June 2025 checked). The
+    results news of each series gives total entries and the five most popular
+    subjects in order.
+  - *Cambridge, in place of numbers:* what the library already shows. A larger
+    syllabus has more variants of a paper, a March series, and a 9–1 twin. An
+    order from these needs no outside figures; check it against the published
+    top five.
+- **Import and re-reading order today** is manual priority, recently viewed
+  papers, priority folders, then newer years and access
+  ([L2](roadmap/library.md#l2-maintenance-planning)). Candidate numbers would rank below a person's own
+  action and above year. Changing that order is a change to the importer and
+  needs its own brief.
+- **Rule, not exception.** The number decides order only. A small exam is still
+  read by the same rules, and no rule is written for one syllabus.
+
 ## Parked until the exam builder MVP
 
 Checked 25 December 2026: none of the work below helps T0. No science

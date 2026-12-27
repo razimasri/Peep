@@ -1714,6 +1714,33 @@ function tickInTitle(labels) {
   });
 }
 
+// The numbers of a scale stored as one piece of text ("0 1 2 3 4 5", "– 2 – 1 0"),
+// each a label of its own: evenly stepping, on one level line. A number's place
+// comes from its span: figures and dashes 0.56 of the size wide, and the spaces
+// what is left.
+function numbersInRow(label, spans) {
+  if (label.direction || !/^(?:[-–−]?\s?\d+(?:\.\d+)?(?:\s+|$)){2,}$/.test(label.text.trim()) || !spans.length || spans.some((s) => !s.bbox || !(s.size > 0))) return [label];
+  const chars = spans.flatMap((span) => {
+    const all = [...String(span.decoded_text ?? span.text ?? "")], blanks = all.filter((c) => /\s/.test(c)).length, [x0, , x1] = span.bbox;
+    const figure = blanks ? Math.min(0.56 * span.size, (x1 - x0) / all.length * 1.6) : (x1 - x0) / Math.max(1, all.length), wide = (c) => (c === "." ? 0.5 : 1) * figure;
+    const blank = blanks ? (x1 - x0 - all.filter((c) => !/\s/.test(c)).reduce((sum, c) => sum + wide(c), 0)) / blanks : 0;
+    let x = x0;
+    return all.map((c) => ({ c, box: [x, span.bbox[1], x += /\s/.test(c) ? blank : wide(c), span.bbox[3]] }));
+  });
+  const level = chars.filter(({ c }) => /\d/.test(c)).map(({ box }) => (box[1] + box[3]) / 2);
+  if (Math.max(...level) - Math.min(...level) > 3) return [label];
+  const found = [];
+  for (const { c, box } of chars) {
+    const last = found.at(-1), gap = last && box[0] - last.box[2];
+    if (/\s/.test(c)) { if (last && /\d$/.test(last.text)) last.closed = true; continue; }
+    if (!last || /[-–−]/.test(c) || last.closed || (gap > 2 && /\d$/.test(last.text))) found.push({ text: c, box: [...box] });
+    else { last.text += c; last.box[2] = box[2]; }
+  }
+  const values = found.map(({ text }) => Number(text.replace(/[–−]/, "-"))), step = values[1] - values[0];
+  if (values.length < 2 || (values.length === 2 && !(values[0] < 0)) || !(step > 0) || values.some((v, i) => !Number.isFinite(v) || (i && Math.abs(v - values[i - 1] - step) > 1e-6 * step))) return [label];
+  return found.map(({ text, box }) => ({ ...label, text, lines: [box] }));
+}
+
 export function chartOfBlock(block, number, owned, text, lines, paths, excluded, options = {}) {
   const around = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
   const inBox = (path) => path.bbox && around[0] <= path.bbox[0] && path.bbox[2] <= around[2] &&
@@ -1775,7 +1802,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
   const found = chartAxes({
     box: block.box,
     page: number,
-    labels: tickInTitle(owned.map((label) => ({
+    labels: tickInTitle(owned.flatMap((label) => numbersInRow({
       block: label,
       text: text.get(label) ?? "",
       grouped: (label.lines ?? []).length === 1 && groupedDigits(lines[label.lines[0]]?.spans ?? []),
@@ -1790,7 +1817,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
       italic: (label.lines ?? []).flatMap((id) => (lines[id]?.spans ?? [])
         .filter(isItalic)
         .flatMap((span) => String(span.decoded_text ?? span.text ?? "").trim().split(/\s+/).filter(Boolean))),
-    }))),
+    }, (label.lines ?? []).flatMap((id) => lines[id]?.spans ?? [])))),
     segments,
     foreign,
     heads,
