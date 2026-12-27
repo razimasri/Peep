@@ -20,6 +20,7 @@
   --paper-grid-minor-width: .25px;  /* gridlines not measured */
   --paper-grid-major-width: .7px;
   --paper-grid-minor-opacity: .45;
+  --paper-grid-medium-opacity: .6;
   --paper-grid-major-opacity: .7;
   --paper-dash: 4 3;                /* lines printed dashed */
   --paper-dot: 0 2.5;               /* lines printed dotted (round dots) */
@@ -53,6 +54,11 @@
   stroke: var(--paper-ink);
   stroke-width: calc(var(--printed-width, var(--paper-grid-minor-width)) * var(--paper-stroke-scale));
   opacity: var(--paper-grid-minor-opacity);
+}
+.native-chart .gridline-medium {
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--printed-width, var(--paper-line-width) * .5) * var(--paper-stroke-scale));
+  opacity: var(--paper-grid-medium-opacity);
 }
 .native-chart .gridline-major {
   stroke: var(--paper-ink);
@@ -90,7 +96,7 @@
 .native-flow-graph .arrowhead { fill: var(--paper-ink); }
 :is(.native-chart, .native-flow-graph) .dashed { stroke-dasharray: var(--paper-dash); }
 .native-chart .dotted { stroke-dasharray: var(--paper-dot); stroke-linecap: round; }
-.native-chart :is(.gridline-minor, .gridline-major).dashed { stroke-dasharray: var(--paper-grid-dash); }
+.native-chart :is(.gridline-minor, .gridline-medium, .gridline-major).dashed { stroke-dasharray: var(--paper-grid-dash); }
 
 /* Circuits are drawn as pictures too: circuit.js copies these rules. */
 .native-circuit :is(.wire, .symbol, .leader) {

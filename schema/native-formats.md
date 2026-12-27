@@ -531,8 +531,12 @@ stored a histogram's end letter as `variable`; readers take it as the
 x symbol. Number lines keep `variable` (below).
 `major_pt` is the spacing of the heaviest gridlines, which need not be the
 label step; `major_at` (page points, one heavy line per axis) is present only
-when those lines are off the first tick's lattice. Gridlines of a middle
-weight are drawn at the minor width.
+when those lines are off the first tick's lattice. Where the
+paper is ruled in three weights, `medium_pt` and `medium_at` (`written_chart`
+30) say the same of the lines between the finest and the heaviest, as wide as
+`widths.medium`; the heaviest lines stand on that lattice too and are drawn
+over it. A way without such lines has 0, and both are absent when the paper
+has none.
 Where only the lines one way are heavy, the other way's `major_pt` is 0
 (`written_chart` 21), and `layout.grid.dash` (`{"minor":[2,1],"major":[6,3]}`)
 is a dashed class's printed pattern in points.
@@ -541,7 +545,8 @@ so `chart` stays at version 1): `layout.grid.dashed` is `{"minor":true}`,
 `{"major":true}` or both when every gridline of that class is printed dashed
 or dotted (a dash pattern, or pieces standing apart; pieces that touch are a
 solid line drawn in parts); the heaviest lines are major and the rest minor,
-and with one weight every line is both. A class with solid and dashed lines
+and with one weight every line is both. Lines of a middle weight, where
+recorded, are `medium` too. A class with solid and dashed lines
 records nothing. `layout.axes[key].arrows` lists the ends of a 2D axis that
 carry a printed arrowhead, as on number lines: `min` is the left (x) or bottom
 (y) end, `max` the right or top. An arrowhead is a small filled triangle or
@@ -1883,7 +1888,7 @@ native output, so the two must coexist.
   `webui/native/paper.css`, linked in `index.html`, is the paper sheet. The
   renderers emit classes (`native-chart`, `number-line`, `axis`, `tick`,
   `minor-tick`, `tick-label`, `category-label`, `axis-title`, `axis-symbol`,
-  `gridline-minor`, `gridline-major`, `bar`, `series series-<kind>`,
+  `gridline-minor`, `gridline-medium`, `gridline-major`, `bar`, `series series-<kind>`,
   `marker marker-<style>`, `error-bar`, `arrowhead`, `legend-swatch`, `legend-label`,
   `legend-title`, `series-label`, `annotation`, `annotation-label`, `leader`, `dashed`;
   `native-flow-graph`, `node`, `edge`) and put measured values on the element

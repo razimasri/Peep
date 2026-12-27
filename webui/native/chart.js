@@ -244,13 +244,14 @@ function drawBars(svg, value, layout, xAxis, yAxis) {
 }
 
 // Gridlines at the recorded spacing and widths, anchored at the first tick
-// (heavy lines at `major_at` when the paper sets them off the ticks), dashed
+// (heavy lines at `major_at` when the paper sets them off the ticks, those of a
+// middle weight at `medium_at`), dashed
 // where printed so.
 function drawGrid(parent, layout, [x0, y0, x1, y1], xTicks, yTicks) {
   const grid = layout.grid ?? {}, widths = grid.widths ?? {};
-  for (const kind of ["minor", "major"]) {
+  for (const kind of ["minor", "medium", "major"]) {
     const [dx, dy] = grid[kind + "_pt"] ?? [];
-    const [ax, ay] = kind === "major" && point(grid.major_at) ? grid.major_at : [xTicks[0] ?? x0, yTicks[0] ?? y1];
+    const [ax, ay] = kind !== "minor" && point(grid[kind + "_at"]) ? grid[kind + "_at"] : [xTicks[0] ?? x0, yTicks[0] ?? y1];
     const lines = svgElement("g", { class: "gridline-" + kind + (grid.dashed?.[kind] ? " dashed" : ""), ...printedWidth(widths[kind]) }, parent);
     if (paleness(grid.tones?.[kind])) lines.style.opacity = paleness(grid.tones[kind]);
     if (grid.dashed?.[kind] && finite(grid.dash?.[kind])) lines.style.strokeDasharray = grid.dash[kind].join(" ");
