@@ -174,7 +174,11 @@ export const components = Object.freeze({
   // glyphs 37 (mupdf-evidence.js, cover-text.js): in a file whose fonts keep no
   // codes, a glyph that draws nothing is a space, and the cover is identified
   // by its decoded text; ≡ of Arial by its outline.
-  glyphs: { version: 37, dependencies: [] },
+  // glyphs 38 (glyph-identity.js, glyph-outlines.js): Δ, σ, π and the standard
+  // state sign drawn as curves in an equation object, with the letters and
+  // figures drawn beside them (ΔH⦵, E⦵), are read from reviewed shapes and
+  // placed in the line's gap. A word with a shape not known stays a drawing.
+  glyphs: { version: 38, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -351,7 +355,9 @@ export const components = Object.freeze({
   // page_text 44 (radicals.js): a radical drawn as an outline filled by the
   // even-odd rule is read as one filled the other way is; its strokes drawn
   // one by one along that outline leave the artwork with it.
-  page_text: { version: 44, dependencies: ["glyphs"] },
+  // page_text 45 (radicals.js): strokes that left the artwork with a filled
+  // radical are not read again as a second sign ("√√11").
+  page_text: { version: 45, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -2077,7 +2083,12 @@ export const components = Object.freeze({
   // drawn as pictures are known by their shape, a dot drawn over a figure
   // marks a recurring decimal, and a picture takes the place of an unread
   // code too.
-  scheme_notation: { version: 20, dependencies: ["scheme_layout", "written_notation"] },
+  // scheme_notation 21: a formula in smaller print on the line is no subscript
+  // of the word before it, nor its letters of each other (scheme-blocks.js);
+  // a sentence wrapped only for want of room in its column runs on.
+  // A drawn root covers what its bar covers, its last power included; a minus
+  // left of an integral sign, on its lower limit's row, is the limit's.
+  scheme_notation: { version: 21, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).

@@ -985,7 +985,7 @@ export function schemeCellRuns(evidence) {
           if (!glyph.c.trim()) { gap = true; continue; }
           glyphs.push({ c: glyph.c, x0: glyph.bbox[0], x1: glyph.bbox[2], base: glyph.origin[1], size: glyph.size, italic: isItalic(glyph),
             bold: /bold/i.test(glyph.font ?? ""), extra: /MT ?Extra/i.test(glyph.font ?? ""), box: glyph.bbox, gap, item,
-            ...(glyph.font === "drawn outline" ? { sign: glyph.radicand ?? true } : {}), ...(glyph.radical ? { under: true } : {}) });
+            ...(glyph.font === "drawn outline" ? { sign: glyph.radicand ?? (glyph.extent != null ? [glyph.bbox[2], glyph.bbox[1], glyph.extent, glyph.bbox[3]] : true) } : {}), ...(glyph.radical ? { under: true } : {}) });
           gap = false;
         }
       }
@@ -1028,8 +1028,8 @@ export function schemeCellRuns(evidence) {
         rules.splice(rules.indexOf(rule), 1);
       }
       // A filled radical arrives as a "√" glyph (radicals.js) and its path is
-      // gone: over a fraction it carries the box its overbar covers, before
-      // a plain radicand the glyphs under it are marked.
+      // gone: it carries the box its overbar covers, or else the glyphs
+      // under it are marked.
       for (const [at, glyph] of glyphs.entries()) {
         if (!glyph.sign || glyph.c !== "√" || roots.some((radical) => (glyph.x0 + glyph.x1) / 2 > radical.left - 1 && (glyph.x0 + glyph.x1) / 2 < radical.start + 2 && radical.top < glyph.base && radical.bottom > glyph.base - glyph.size)) continue;
         if (glyph.sign !== true) { roots.push({ left: glyph.box[0], start: glyph.sign[0], end: glyph.sign[2], top: glyph.sign[1], bottom: glyph.sign[3] }); continue; }
@@ -1301,7 +1301,26 @@ export function schemeCellRuns(evidence) {
   // runs end with a note: the figure itself is not read.
   // (Where l and I share a shape the text gives "In2" for ln 2: before a figure or a bracket, with no space, it is the function.)
   const logs = (runs) => runs?.map((run) => (run.latex == null && /(?:^|[^\p{L}])In[\d(]/u.test(run.text) ? { ...run, text: run.text.replace(/(^|[^\p{L}])In(?=[\d(])/gu, "$1ln") } : run)) ?? runs;
-  const reader = (items = [], cell = null) => logs(cellReader(items, cell));
+  // A sentence broken only because its next word had no room left in the
+  // column runs on: the printed line's end is a space. A line that had room
+  // for the next word was ended on purpose.
+  const flowing = (runs, items, cell) => {
+    if (!runs || !cell?.box?.every(Number.isFinite)) return runs;
+    const rows = fragmentRows(items), wraps = [];
+    rows.forEach((row, at) => {
+      const next = rows[at + 1]?.[0], last = row.at(-1), word = next?.text.trim().match(/^\S+/)?.[0], end = rowText(row).match(/\S+$/)?.[0];
+      if (!word || !end || next.page !== last.page || /[.;:]$/.test(end) || !/^[\p{Ll}\d(]/u.test(word)) return;
+      const width = (next.box[2] - next.box[0]) * word.length / next.text.trim().length;
+      if (last.box[2] + 0.2 * last.size + width > cell.box[2]) wraps.push([end, word]);
+    });
+    return runs.map((run) => {
+      if (run.latex != null || !run.text.includes("\n")) return run;
+      const lines = run.text.split("\n");
+      return { ...run, text: lines.reduce((text, line, at) => text + (wraps.some(([end, word]) => (lines[at - 1].trim() ? lines[at - 1].trimEnd().endsWith(end) : false) &&
+        (line.trimStart() ? line.trimStart().startsWith(word) : false)) ? " " : "\n") + line) };
+    });
+  };
+  const reader = (items = [], cell = null) => logs(flowing(cellReader(items, cell), items, cell));
   const cellReader = (items, cell) => {
     const main = items.length ? mainSize(items) : 11, box = figureIn(cell, main);
     if (!box) return cellRuns(items);

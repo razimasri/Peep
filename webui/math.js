@@ -31,6 +31,20 @@ const NATIVE_ARROWS = {
 };
 let engine;
 
+// A sentence's line may break inside a formula, but not inside its short brackets: (A − B)x.
+function keepBrackets(node) {
+  const children = node.childNodes ?? [], open = [];
+  children.forEach((child, at) => {
+    if (!child) return;
+    if (child.isKind("mo") && child.getText() === "(") open.push(at);
+    else if (child.isKind("mo") && child.getText() === ")" && open.length) {
+      const from = open.pop();
+      if (at - from <= 10) for (const inner of children.slice(from, at + 1)) if (inner.isKind("mo")) inner.attributes.set("linebreak", "nobreak");
+    }
+    keepBrackets(child);
+  });
+}
+
 function loadEngine() {
   engine ??= new Promise((resolve, reject) => {
     window.MathJax = {
@@ -77,6 +91,7 @@ function loadEngine() {
       OutputJax: new SVG({ fontData: Fira, fontCache: "local", dynamicPrefix: "[mathjax-fira]/svg/dynamic" }),
     });
     document.head.append(MJ.svgStylesheet());
+    for (const input of [MJ.startup.document.inputJax[0], sans.inputJax[0]]) input.postFilters.add(({ data }) => keepBrackets(data.root));
     return { serif: MJ.startup.document, "sans-serif": sans, retry: MJ._.util.Retries.handleRetriesFor };
   });
   return engine;

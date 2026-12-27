@@ -613,7 +613,7 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .answer-point > .part-label { position: static; float: left; width: calc(.8em * var(--code)); margin-left: calc(-.8em * var(--code) - .4em); overflow-wrap: anywhere; }
 .answer-guidance { color: var(--muted); font-size: .93em; }
 /* Lines of tall formulas stand clear of each other. */
-.answer-entry .math mjx-container > svg { margin-top: .15em; }
+.answer-entry .math mjx-container > svg { margin-top: .3em; }
 
 .source-tools { margin-bottom: .65rem; }
 /* Source tools: one even row of buttons; any notes share one line beneath. */
