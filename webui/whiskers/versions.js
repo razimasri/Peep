@@ -165,6 +165,8 @@ export const components = Object.freeze({
   // (page_text also, underlines.js); the d of a differential is \mathrm{d}
   // where printed upright (written_layout also, written-display.js); a
   // function of a number is a formula, tan 60° (written_notation also).
+  // glyphs 36 also (glyph-outlines.js): ℕ, ℤ, ℚ, ℝ, ℂ and π of the IB maths
+  // papers (MT Extra fonts), once dropped with nothing in their place.
   glyphs: { version: 36, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
@@ -993,6 +995,13 @@ export const components = Object.freeze({
   // geometry.js): a row vector ("\begin{pmatrix}1 & 2\end{pmatrix}", not (12)),
   // a raised "_" before a number as its minus, bold known by a glyph's font
   // and not its name (page_text too), and formulas side by side as one row.
+  // written_layout 94 also (written-display.js), from IB Further Mathematics
+  // November 2020: "lim" with its limit set at full size under it, in the row
+  // of the fraction beside it; matrices in square brackets (bmatrix); a
+  // function by cases whose conditions stand close after a comma; an integral
+  // whose upper limit stands over its sign; ½ + ¾ ln 2; large brackets round
+  // a denominator, 1/(1 + x²)³; a control character ending a line is no ink.
+  // A fraction after a printed √ is left to the root (√(½ga), 9231 s24 P33).
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
@@ -1683,6 +1692,8 @@ export const components = Object.freeze({
   // mathematics question hold their labels (part-a/a) and printed totals; "… of
   // operation. [6 marks]" is a mark; a paper whose bold numbers or question totals
   // disagree with what was read fails with that reason (numberFault).
+  // ib_written_layout 36 also: a Symbol sign kept under a digit's code (the −
+  // under "3") is no footnote marker.
   ib_written_layout: { version: 36, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.

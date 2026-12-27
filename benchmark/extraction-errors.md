@@ -12625,3 +12625,27 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   the ∪ of "n((Q ∪ R) ∩ P)" (0606 w17 Paper 23, PDF p3), a silent gap. Three
   French IB papers and two of 0580 (w07 Paper 1, w08 Paper 1) give no output
   with either engine.
+
+- 2026-12-27, IB Further Mathematics HL Paper 1 November 2020 (reported by the
+  owner, Q1 "read badly"). Its limit, square-bracket matrices, the function by
+  cases and the integral of Q5, and the sum ½ + ¾ ln 2 of Q11 were left in
+  pieces; A⁻¹ = (1/β)(αI − A) read as 1/(βα); ℕ was dropped. Causes, all
+  general: "lim" with its limit at full size stood off the fraction's row; a
+  full stop in a line of its own refused the formula it ends; matrices were
+  looked for in round brackets only; case conditions had to stand 1.5 em off;
+  an upper limit set over its sign was not taken; "\b" at a line's end counted
+  as ink; a − under the code "3" was taken for a footnote marker; the MT Extra
+  set letters were unknown shapes. Also large brackets round a denominator
+  (1/(1 + x²)³, Mathematics HL Paper 1 November 2020). Paper 2 of the same
+  session and May 2021 Paper 1 gain the same. Still in pieces: the set of four
+  column vectors in Q10(a), and "αA + βI" of Q4(b)(i) without its bold.
+  73 papers: none changed, golden 627 of 627.
+- 2026-12-27, the 400 development papers, engine of 25 December against
+  3761db3, compared word by word: one fault new since then, a fraction under
+  a printed root with letters after it (√(½ga), √(⁷⁄₅ag)) read as "√ ½ ga" in
+  six 9231 mechanics papers; the lone-fraction reading of 7a94fa7 took it.
+  Fixed (a fraction after a printed √ is left to the root's reader) and the
+  six re-read right; 45 other maths papers of the set are unchanged. Every
+  other difference is a formula gained or one written as maths. A space is
+  still missing, before and after, where a formula ending in a modulus sign or
+  ℝ meets a word ("|2x − 3|and", 9709 s20 Paper 22).

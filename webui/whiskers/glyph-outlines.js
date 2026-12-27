@@ -492,6 +492,14 @@ export default Object.freeze({
   "ee4adefb92c1d49714399ad311fc0bd11dc25ae98882cf95f02b4ba03709230e": "<", // < MathematicalPi-One, private code: 0606_w09_qp_1 PDF p5 (0° < x < 360°); awaiting the owner's confirmation
   "a343cf3e73a50a80d8c63e87255b0d41fe007ae50174a4028c2ce5f17cc3c540": "\u00d7", // × MathematicalPi-One, private code: 0606_w09_qp_2 PDF p5 (1½ × (the area of …)); awaiting the owner's confirmation
   "e9638df668ec8d8da21d0547471b59bfcc06d5283063bf2d33cc5b66f60be6af": "\u222b", // ∫ MathematicalPi-Three, private code: 0606_w09_qp_2 PDF p3 (Hence evaluate); awaiting the owner's confirmation
+  "533eca12848da50295c2abcb8521e6ce4cd1224e704fa410aa8002f858167b5d": "\u211d", // ℝ MTExtraTiger U+F0A1: IB Mathematics HL Paper 1 TZ1 May 2019, PDF p3; awaiting the owner's confirmation
+  "f20db61e755d050e186ee52a2fbc14eee5d52f5aa989606291fc75d3f19047fa": "\u2124", // ℤ MT-Extra U+F0A2: IB Maths Analysis HL Paper 1 TZ1 May 2021, PDF p9; awaiting the owner's confirmation
+  "2250eb5be0a6890b0731683a00ecaded438c692e3381e7b8d7513e441217113e": "\u2124", // ℤ MTExtraTiger U+F0A2: IB Mathematics HL Paper 1 TZ1 May 2019, PDF p13; awaiting the owner's confirmation
+  "beb4adf96307c3be58fec6d672fe9b90bac20774c70891e431f9aa5031f8d7cc": "\u2102", // ℂ MT-Extra U+F0A3: IB Maths Analysis HL Paper 1 TZ1 May 2021, PDF p9; awaiting the owner's confirmation
+  "36d387cb6e85ea57ee56ffafb8d32aa98c6d2937b50f03a1a02258fd59143d85": "\u211a", // ℚ MT-Extra U+F0A4: IB Maths Analysis HL Paper 1 TZ1 May 2021, PDF p13; awaiting the owner's confirmation
+  "3213c3227b0107c6c2249760c540569212feb3a86920b3420155b651bcb6c4da": "\u2115", // ℕ MT-Extra U+F0A5: IB Maths Analysis HL Paper 1 TZ1 May 2025, PDF p15; awaiting the owner's confirmation
+  "458dec75ec1cf2aab6ae979bce94783017ac358b53bd1777fb01639c73afe98b": "\u2115", // ℕ MTExtraTiger U+F0A5: IB Further Mathematics HL Paper 1 November 2020 Q9, PDF p6; awaiting the owner's confirmation
+  "8be8df1219b12b040603ce568e6c33cb4253e86b7ebef0e611fc9b0030a0df11": "\u03c0", // π TimesNewRomanPSMT no text: IB Mathematics HL Paper 1 TZ1 May 2019, PDF p13; awaiting the owner's confirmation
   "97d78b61e28ebaa7800f7402cc25d745ef9d206c61d15373c92dd7856af05c64": "\u211d", // ℝ MathematicalPi-Six "H11938": 0606_s10_qp_22 PDF p6 (for x ∈ ℝ), 0606_w08_qp_1; shape confirmed by the owner 2026-12-26
   "356d40bd284a73c0be69e23c07fbcf66cc4b6f49b772574d8784b7dabb553c37": "\u211d", // ℝ MathPiOpen "chr82": 0606_w04_qp_1 PDF p4 (for x ∈ ℝ); shape confirmed by the owner 2026-12-26
   "b6666857459133fc5aef81231a66bb7e6b1fe92ed9c6e101738b0d28c9a60e07": "\u21a6", // ↦ MathematicalPi-Two "H21739": 0606_s12_qp_21 PDF p14 (f : x ↦ 2x² − 20x + 37); shape confirmed by the owner 2026-12-26
