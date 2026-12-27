@@ -20,7 +20,8 @@ work only if it blocks it. Other languages, other syllabuses and the new ideas
 figures, the maths and pagination are merged. Alpha 0.7 began with the Syllabuses pages
 (25 December). Peep becomes 1.0 once the exam builder is complete and tested. Features
 now stop for an architecture review and the consolidation it finds, and the exam
-builder continues after that. **Straight after the consolidation (owner, 27 December):
+builder continues after that. **The [review](roadmap/architecture-review.md) is written
+(28 December); its order of consolidation awaits the owner.** **Straight after the consolidation (owner, 27 December):
 [E8](roadmap/extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading),
 so that a paper with a very heavy page is imported and can never stop the importer.**
 The font check in
