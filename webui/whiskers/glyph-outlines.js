@@ -422,25 +422,25 @@ export default Object.freeze({
   "3f419498cf7f996e87046abcff62d0216a090221330d08d9e2e1fc443ed7e5c9": "\u03c7", // χ AllAndNone "|": 9231_w25_qp_43 PDF p3; shape confirmed by the owner 2026-12-27
   "b08ef064e076e5c468d716bc4c674520704d169b57195a08669b513def25e538": "\u03c7", // χ MMGreekItalic "|": 9231_s23_qp_43 PDF p12; shape confirmed by the owner 2026-12-27
   "fc3fcd7320ffa29e7087ae236c21b8c64192b493ede0045657e87f9bf4126513": "\u03c9", // ω AllAndNone "~": 9231_w24_qp_33 PDF p10; shape confirmed by the owner 2026-12-27
-  "856735b3444510cf445105e2a25f574a28c5fd31fc85b4eefa56e63a683d102f": "\u00d7", // × EuclidSymbol "´": 9709_m22_ms_42 PDF p7; awaiting the owner's confirmation
-  "20dde97dce50923b28a76cc884b6a271613d7cb611afde7f08b0e310a35b37d2": "\u239b", // ⎛ EuclidSymbol "æ": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
-  "08248bb32291c49346d838fc9854ebcbf80e079b18c68befa0abf5bf9e7a4a92": "\u239c", // ⎜ EuclidSymbol "ç": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
-  "860505817e858cf0e8c3e555bcb758b12f9c43cd84522038e971e2287cb88e27": "\u239d", // ⎝ EuclidSymbol "è": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
-  "e73886f38f76fe55b627f005d98f8e524e4017711e23e7495a09fd2821ae1e35": "\u23a1", // ⎡ EuclidSymbol "é": 9709_m22_ms_32 PDF p12; awaiting the owner's confirmation
-  "52d2992bc115c0e114f6ade0880abe184da3942c48480d9ca4c71672b7972317": "\u23a2", // ⎢ EuclidSymbol "ê": 9709_m22_ms_32 PDF p12; awaiting the owner's confirmation
-  "ada1783efc8c10ab1881270870a1c6303ccd2d4deb4e41881fb6cf5c1051c684": "\u23a3", // ⎣ EuclidSymbol "ë": 9709_m22_ms_32 PDF p12; awaiting the owner's confirmation
-  "3c69472218b5109c2a16bbe8295877012a83d96f9dac3b7ad94688a0ab42d0da": "\u23a7", // ⎧ EuclidSymbol "ì": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
-  "6590bea5030042d99dcafd456fad8e42a4e050ff589b4f4fc9a97906e18a2956": "\u23a8", // ⎨ EuclidSymbol "í": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
-  "c681b4f1f909bc3859e44c436281ef480f0f700c9894dc019500ecc51c6cac0e": "\u23a9", // ⎩ EuclidSymbol "î": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
+  "856735b3444510cf445105e2a25f574a28c5fd31fc85b4eefa56e63a683d102f": "\u00d7", // × EuclidSymbol "´": 9709_m22_ms_42 PDF p7; shape confirmed by the owner 2026-12-27
+  "20dde97dce50923b28a76cc884b6a271613d7cb611afde7f08b0e310a35b37d2": "\u239b", // ⎛ EuclidSymbol "æ": 9231_w21_ms_42 PDF p9; shape confirmed by the owner 2026-12-27
+  "08248bb32291c49346d838fc9854ebcbf80e079b18c68befa0abf5bf9e7a4a92": "\u239c", // ⎜ EuclidSymbol "ç": 9231_w21_ms_42 PDF p9; shape confirmed by the owner 2026-12-27
+  "860505817e858cf0e8c3e555bcb758b12f9c43cd84522038e971e2287cb88e27": "\u239d", // ⎝ EuclidSymbol "è": 9231_w21_ms_42 PDF p9; shape confirmed by the owner 2026-12-27
+  "e73886f38f76fe55b627f005d98f8e524e4017711e23e7495a09fd2821ae1e35": "\u23a1", // ⎡ EuclidSymbol "é": 9709_m22_ms_32 PDF p12; shape confirmed by the owner 2026-12-27
+  "52d2992bc115c0e114f6ade0880abe184da3942c48480d9ca4c71672b7972317": "\u23a2", // ⎢ EuclidSymbol "ê": 9709_m22_ms_32 PDF p12; shape confirmed by the owner 2026-12-27
+  "ada1783efc8c10ab1881270870a1c6303ccd2d4deb4e41881fb6cf5c1051c684": "\u23a3", // ⎣ EuclidSymbol "ë": 9709_m22_ms_32 PDF p12; shape confirmed by the owner 2026-12-27
+  "3c69472218b5109c2a16bbe8295877012a83d96f9dac3b7ad94688a0ab42d0da": "\u23a7", // ⎧ EuclidSymbol "ì": 9231_w21_ms_42 PDF p9; shape confirmed by the owner 2026-12-27
+  "6590bea5030042d99dcafd456fad8e42a4e050ff589b4f4fc9a97906e18a2956": "\u23a8", // ⎨ EuclidSymbol "í": 9231_w21_ms_42 PDF p9; shape confirmed by the owner 2026-12-27
+  "c681b4f1f909bc3859e44c436281ef480f0f700c9894dc019500ecc51c6cac0e": "\u23a9", // ⎩ EuclidSymbol "î": 9231_w21_ms_42 PDF p9; shape confirmed by the owner 2026-12-27
   "b988bd311ef20515c52a788eda8f40240e4e9573d02ba14fd6762ec32264cb5b": "\u23aa", // ⎪ EuclidSymbol "ï": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
-  "044001b247368eb2f8f426b4b898e11475e2dc1b0571bdb0e8b468dc31aa341c": "\u222b", // ∫ EuclidSymbol "ò": 9709_m22_ms_62 PDF p10; awaiting the owner's confirmation
-  "35f92773fd3dc7790e3babfa00efe32545d6eec5ea4387f3ddd3de9ebacd7b76": "\u239e", // ⎞ EuclidSymbol "ö": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
-  "19362b098f1163ed973037bd08d9f36b6594ef895ecba797ce9c18802676eccc": "\u239f", // ⎟ EuclidSymbol "÷": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
-  "5317f63b369901845ba39ff3a43981c57493a38ba2b93d68014f5f0d8752203e": "\u23a0", // ⎠ EuclidSymbol "ø": 9231_w21_ms_42 PDF p9; awaiting the owner's confirmation
-  "b1b006d5a1c2fef01d82de4e031567640020d24fe9238f5e9cfb4620201d4618": "\u23a4", // ⎤ EuclidSymbol "ù": 9709_m22_ms_32 PDF p12; awaiting the owner's confirmation
-  "014f6306fb0275cf8a5318bcc3601bfb7d3aa67cefbb39ebeca025f11fa662be": "\u23a5", // ⎥ EuclidSymbol "ú": 9709_m22_ms_32 PDF p12; awaiting the owner's confirmation
-  "ba7671da48980811a21ae2ca67ab39a8ec354c4b14ac3072cf9551a0cd576698": "\u23a6", // ⎦ EuclidSymbol "û": 9709_m22_ms_32 PDF p12; awaiting the owner's confirmation
-  "10b6b3ab39d5cef4a615089d45ea4030ca5f814ada8a26e5cc412b4357aab485": "\u0307", // dot (combining dot above) CambriaMath "ሶ": 0580_w24_ms_22 PDF p6; awaiting the owner's confirmation
+  "044001b247368eb2f8f426b4b898e11475e2dc1b0571bdb0e8b468dc31aa341c": "\u222b", // ∫ EuclidSymbol "ò": 9709_m22_ms_62 PDF p10; shape confirmed by the owner 2026-12-27
+  "35f92773fd3dc7790e3babfa00efe32545d6eec5ea4387f3ddd3de9ebacd7b76": "\u239e", // ⎞ EuclidSymbol "ö": 9231_w21_ms_42 PDF p9; shape confirmed by the owner 2026-12-27
+  "19362b098f1163ed973037bd08d9f36b6594ef895ecba797ce9c18802676eccc": "\u239f", // ⎟ EuclidSymbol "÷": 9231_w21_ms_42 PDF p9; shape confirmed by the owner 2026-12-27
+  "5317f63b369901845ba39ff3a43981c57493a38ba2b93d68014f5f0d8752203e": "\u23a0", // ⎠ EuclidSymbol "ø": 9231_w21_ms_42 PDF p9; shape confirmed by the owner 2026-12-27
+  "b1b006d5a1c2fef01d82de4e031567640020d24fe9238f5e9cfb4620201d4618": "\u23a4", // ⎤ EuclidSymbol "ù": 9709_m22_ms_32 PDF p12; shape confirmed by the owner 2026-12-27
+  "014f6306fb0275cf8a5318bcc3601bfb7d3aa67cefbb39ebeca025f11fa662be": "\u23a5", // ⎥ EuclidSymbol "ú": 9709_m22_ms_32 PDF p12; shape confirmed by the owner 2026-12-27
+  "ba7671da48980811a21ae2ca67ab39a8ec354c4b14ac3072cf9551a0cd576698": "\u23a6", // ⎦ EuclidSymbol "û": 9709_m22_ms_32 PDF p12; shape confirmed by the owner 2026-12-27
+  "10b6b3ab39d5cef4a615089d45ea4030ca5f814ada8a26e5cc412b4357aab485": "\u0307", // dot (combining dot above) CambriaMath "ሶ": 0580_w24_ms_22 PDF p6; shape confirmed by the owner 2026-12-27
   "637956639e317a625a3906bdf6deb64232fa78c053863009644b168790db8211": "z", // z AllAndNone "ᴢ": 9231_w25_qp_22 PDF p3; shape confirmed by the owner 2026-12-27
   "ae2cf84a5bb4754cbce15e94b1de6cd455ad73945742607e678a0f172584d6a3": "\u23af", // ⎯ SymbolMT U+23AF: 9701_s25_ms_44 PDF p7; awaiting the owner's confirmation
   "43527f6ff9ce36db8182d2205dfc625cff1ff4743c0996eac65d6cdf24306e0c": "\u221a", // √ MathematicalPi-Three U+E021: 0625_w22_qp_53 PDF p5; shape confirmed by the owner 2026-12-27
@@ -449,23 +449,23 @@ export default Object.freeze({
   "81f667dd3fe203014dd72c6a64292514ac6fd5b12b9fa09d6148eddce5bcaaaa": ")", // ) MathematicalPiLTStd-3 U+E032: 9702_w23_qp_42 PDF p15; shape confirmed by the owner 2026-12-27
   "8fc86b62580a4e19dd27f0c888627bcbb4013f606f2f7055e1d0e4054f1b3081": "/", // / MathematicalPi-Three U+E040: 0625_w21_qp_53 PDF p7; shape confirmed by the owner 2026-12-27
   "e3665401d6fb2d2f0c9c9bf21f14250c4dc34df2a0aed1e5c13dfafe85e4232d": "\u2a7d", // ⩽ MathematicalPi-One U+E0F8: 9702_w21_qp_31 PDF p6; shape confirmed by the owner 2026-12-27
-  "2aca6b867fab7ae0f65ec4b06113f07ad3f9b82b9ca576d285f62711976ffea6": "\u223c", // ∼ MTExtra U+F03A: 9231_s22_ms_21 PDF p12; awaiting the owner's confirmation
+  "2aca6b867fab7ae0f65ec4b06113f07ad3f9b82b9ca576d285f62711976ffea6": "\u223c", // ∼ MTExtra U+F03A: 9231_s22_ms_21 PDF p12; shape confirmed by the owner 2026-12-27
   "615619560ec315d58cb14ecd0409943ff0c8b4d08bb56d2b329d509bfa54da26": "\u2130", // ℰ EuclidMathOne U+F045: 0580_w23_ms_22 PDF p5; shape confirmed by the owner 2026-12-27
   "a164e0c886b3e64fd0f78fd4e1e11e08834d6cd42d645f6a342bd809921264b7": "\u2229", // ∩ MTExtra U+F049: 0580_w20_ms_23 PDF p5; shape confirmed by the owner 2026-12-27
-  "ada20889e179bcd8035304b62398d0bb0c6e4d76849dadd5f9c581958055c47d": "\u2026", // … MTExtra U+2026: 9231_s19_ms_11 PDF p6; awaiting the owner's confirmation
-  "ec3d7804df16ad8a0e4396b7f221b577d4c91b0ccdb324a753ee4a4eac3a19c6": "\u2026", // … EuclidExtra U+F04B: 9231_s20_ms_23 PDF p8; awaiting the owner's confirmation
-  "8a892084556be0e8d9a3a9f3b6a2483b02b2a0aff9ae8b5fcf3c6757d2d13688": "\u22ef", // ⋯ MTExtra U+F04C: 9231_s21_ms_21 PDF p7; awaiting the owner's confirmation
-  "15db9c04a5e062ae31c1402143446857548965c692d2acf5ef8b8ccfea533276": "\u22ee", // ⋮ MTExtra U+F04D: 9231_s22_ms_13 PDF p12; awaiting the owner's confirmation
-  "da1a269f3f7b9724ccd3bad31db418604bdc76f4e81e193f2bfdc0389cd63f4b": "\u2115", // ℕ EuclidMathTwo U+F04E: 9709_w20_ms_51 PDF p13; awaiting the owner's confirmation
-  "18ab7bfdec11eaf3d4fbfe043ef4848c8d77d16f4070a7494c502d71a0112ad4": "\u22c5", // ⋅ MTExtra U+F067: 9231_s20_ms_11 PDF p12; awaiting the owner's confirmation
-  "06148afebb7d61fd458e0d7fa6b779724927ee852ba0407d1cbb253c50407227": "\u2213", // ∓ MTExtra U+F06D: 9709_s22_ms_42 PDF p7; awaiting the owner's confirmation
+  "ada20889e179bcd8035304b62398d0bb0c6e4d76849dadd5f9c581958055c47d": "\u2026", // … MTExtra U+2026: 9231_s19_ms_11 PDF p6; shape confirmed by the owner 2026-12-27
+  "ec3d7804df16ad8a0e4396b7f221b577d4c91b0ccdb324a753ee4a4eac3a19c6": "\u2026", // … EuclidExtra U+F04B: 9231_s20_ms_23 PDF p8; shape confirmed by the owner 2026-12-27
+  "8a892084556be0e8d9a3a9f3b6a2483b02b2a0aff9ae8b5fcf3c6757d2d13688": "\u22ef", // ⋯ MTExtra U+F04C: 9231_s21_ms_21 PDF p7; shape confirmed by the owner 2026-12-27
+  "15db9c04a5e062ae31c1402143446857548965c692d2acf5ef8b8ccfea533276": "\u22ee", // ⋮ MTExtra U+F04D: 9231_s22_ms_13 PDF p12; shape confirmed by the owner 2026-12-27
+  "da1a269f3f7b9724ccd3bad31db418604bdc76f4e81e193f2bfdc0389cd63f4b": "\u2115", // ℕ EuclidMathTwo U+F04E: 9709_w20_ms_51 PDF p13; shape confirmed by the owner 2026-12-27
+  "18ab7bfdec11eaf3d4fbfe043ef4848c8d77d16f4070a7494c502d71a0112ad4": "\u22c5", // ⋅ MTExtra U+F067: 9231_s20_ms_11 PDF p12; shape confirmed by the owner 2026-12-27
+  "06148afebb7d61fd458e0d7fa6b779724927ee852ba0407d1cbb253c50407227": "\u2213", // ∓ MTExtra U+F06D: 9709_s22_ms_42 PDF p7; shape confirmed by the owner 2026-12-27
   "5cf1b18ca2a9344b35e604178aa428c0701fd405b450103e66c1c4ba36099963": "\u25b3", // △ Wingdings3 U+F072: 0580_w24_ms_42 PDF p8; shape confirmed by the owner 2026-12-27
   "018a1ece2a2a9e2787f8a5b0853b2c77593f858e3fd606e7039d9fb0e140de4f": "\u2a7e", // ⩾ EuclidMathTwo U+F085: 0606_s22_ms_13 PDF p7; shape confirmed by the owner 2026-12-27
   "1ab1eedb7b5eba726bc4f3ec4afba7c5bdb1d4a1bd86e060447aa9b272270c18": "\u211d", // ℝ MTExtra U+F0A1: 0606_m22_ms_12 PDF p8; shape confirmed by the owner 2026-12-27
-  "c6e6d8dbbb2a65b00043d096e526e0042077aeb85821166f69e9164340edb7d5": "\u00b1", // ± EuclidSymbol U+F0B1: 9709_m22_ms_12 PDF p12; awaiting the owner's confirmation
+  "c6e6d8dbbb2a65b00043d096e526e0042077aeb85821166f69e9164340edb7d5": "\u00b1", // ± EuclidSymbol U+F0B1: 9709_m22_ms_12 PDF p12; shape confirmed by the owner 2026-12-27
   "87aa93a8b850dfe4a97c13b8954ee666937fe004892f50289fba2017080db293": "\u00d7", // × Wingdings2 U+F0CE: 0607_s24_ms_53 PDF p4; shape confirmed by the owner 2026-12-27
-  "3cf83454efc038384b104ac86f2811d7fcf7ffd627d4916f7bcd162949edfcfb": "|", // | Symbol U+F8E6: 9231_s19_ms_21 PDF p16; awaiting the owner's confirmation
-  "7260645128fcd585f386126a19c179f82b367d692d741ab6b5a6ec31685aa1b9": "\u02d9", // ˙ MTExtra U+F026: 9231_s20_ms_23 PDF p9; awaiting the owner's confirmation
+  "3cf83454efc038384b104ac86f2811d7fcf7ffd627d4916f7bcd162949edfcfb": "|", // | Symbol U+F8E6: 9231_s19_ms_21 PDF p16; shape confirmed by the owner 2026-12-27
+  "7260645128fcd585f386126a19c179f82b367d692d741ab6b5a6ec31685aa1b9": "\u02d9", // ˙ MTExtra U+F026: 9231_s20_ms_23 PDF p9; shape confirmed by the owner 2026-12-27
   "9398f7b8203b100410bce25fea5971c72c58fbb4f3d02eef428749229ddee2c8": "\u2026", // … NewMathSymb no text: 9709_w19_qp_22 PDF p5; shape confirmed by the owner 2026-12-27
   "beb5cffb827c1b865502fe74ca8ff22df2c543188227489712d0b73ebcde6098": "(", // ( NewMathExtn no text: 9709_s21_qp_33 PDF p5; shape confirmed by the owner 2026-12-27
   "f615da25987a6a6d8a97418242a35e3e54c8305a5cbd617f37a300567839410f": ")", // ) NewMathExtn no text: 9709_s21_qp_33 PDF p5; shape confirmed by the owner 2026-12-27
@@ -766,8 +766,8 @@ export const blankOutlines = Object.freeze({
   "49859a2a404cd860cdbdec7816fd52096d218555d4ffd29c6fb4e13e7160790e": "\u2013", // – ArialMT U+2013: 9701_w21_qp_31 PDF p2; shape confirmed by the owner 2026-12-27
   "8bf4ebe608a350aa06b599ca444e74828ab118dc6155e703482c5b4848cd7430": "\u2022", // • Wingdings-Regular U+F09F: 9701_m24_ms_42 PDF p5; shape confirmed by the owner 2026-12-27
   "87fabce5f2ccbb77bc71079fc7ea54c99bf649614d7e66246295cce38de8f9e8": "\u2212", // − CambriaMath U+2212: 0580_s25_ms_31 PDF p9; shape confirmed by the owner 2026-12-27
-  "c845aac58609a631fec7c515bbf7e7227006f7b7b51bd54fb4114ee15d1cb8bf": "\u2713", // ✓ Wingdings2 U+F050: 9701_s24_ms_53 PDF p5; awaiting the owner's confirmation
-  "390822595ef59a3449eae7638bb4e9b118daa92b59dcedaf64a1681b6982f088": "\u2a7d", // ⩽ EuclidMathTwo U+F084: 9231_s23_ms_43 PDF p6; awaiting the owner's confirmation
+  "c845aac58609a631fec7c515bbf7e7227006f7b7b51bd54fb4114ee15d1cb8bf": "\u2713", // ✓ Wingdings2 U+F050: 9701_s24_ms_53 PDF p5; shape confirmed by the owner 2026-12-27
+  "390822595ef59a3449eae7638bb4e9b118daa92b59dcedaf64a1681b6982f088": "\u2a7d", // ⩽ EuclidMathTwo U+F084: 9231_s23_ms_43 PDF p6; shape confirmed by the owner 2026-12-27
   "c1a16d6ca8d75e9f8c4394a6e291ca1ef3d5c380dcd5364d05fb2694a40740b7": ".", // . AllAndNone2 no text: 0625_w24_qp_43 PDF p2; shape confirmed by the owner 2026-12-27
   "5a74f999ab7aa2712bb44c28a05d8b36184d873464202b23a90ef9ce27e453a0": "/", // / ArialMT "/": 9701_m19_qp_52 PDF p6; shape confirmed by the owner 2026-12-27
   "56a7eb93eb3a9a158ab111d90e663e4953e2956f739231ac0a0ac74c79517076": "9", // 9 ArialMT "9": 9701_s21_qp_32 PDF p4; shape confirmed by the owner 2026-12-27
@@ -805,7 +805,7 @@ export const blankOutlines = Object.freeze({
   "8a1a2324bb563a86e31bf98df66717d6d55f71d21ebc57e544175ebfe6d9e99d": "M", // M Arial,Bold no text: 9701_w23_qp_11 PDF p1; shape confirmed by the owner 2026-12-27
   "cbb1b4febb4ed55fb8124c203a3903e6ce06397a955213202dfe0bd0f7f1f68f": "/", // / Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
   "503d2acbbd4a342f8d4a76934360d7482d8abdbde3995c0c1821ea2145c5b010": "3", // 3 Ari "3": 9701_s23_qp_13 PDF p13; shape confirmed by the owner 2026-12-27
-  "d1a3ac6195e69d35549b3a9d55b3a00910adff5df8c7092ad66539d1a7cb4b6a": "d", // d CambriaMath no text: 9709_m19_ms_52 PDF p10; awaiting the owner's confirmation
+  "d1a3ac6195e69d35549b3a9d55b3a00910adff5df8c7092ad66539d1a7cb4b6a": "d", // d CambriaMath no text: 9709_m19_ms_52 PDF p10; shape confirmed by the owner 2026-12-27
   "4c69a1ee1e1f307749c0426c6976abc304758989405b86e2ff3aee78e034281c": "y", // y Arial,Bold no text: 9701_s23_qp_12 PDF p1; shape confirmed by the owner 2026-12-27
   "8cbb3a735aef687a210e3236d4abc877fe8f2c291b9db872fc3a1ad421718b47": "b", // b Arial,Bold no text: 9701_w23_qp_11 PDF p1; shape confirmed by the owner 2026-12-27
   "30f549fa913a58ba86f71e88f445f16ae93ef023542a385f3d56b60acbbe36f5": "c", // c Arial-BoldMT "c": 9701_s22_qp_34 PDF p2; shape confirmed by the owner 2026-12-27
@@ -817,7 +817,7 @@ export const blankOutlines = Object.freeze({
   "24a81e392b09a4e012dafac4a770393799f804bb2e9811b733db3a27eb981fec": "h", // h Arial-BoldMT "h": 9701_s22_qp_34 PDF p2; shape confirmed by the owner 2026-12-27
   "b94592c4fe438639ab9312724e51753c5d4609d3d30d61b0ea1e841b9bf35403": "f", // f Arial-BoldMT "f": 9701_s22_qp_34 PDF p2; shape confirmed by the owner 2026-12-27
   "9afe83ab133b64e44c3f129c09bf3fc5b479c920b4145486ed4b50bfda90d004": "\ud835\udc4e", // 𝑎 CambriaMath U+1D44E: 0606_w25_ms_23 PDF p10; shape confirmed by the owner 2026-12-27
-  "a6c079fe0038300792c449433f3883aaf6993b98d87ee03df7c4614af31c43fd": "|", // | CambriaMath no text: 9231_w21_ms_13 PDF p14; awaiting the owner's confirmation
+  "a6c079fe0038300792c449433f3883aaf6993b98d87ee03df7c4614af31c43fd": "|", // | CambriaMath no text: 9231_w21_ms_13 PDF p14; shape confirmed by the owner 2026-12-27
   "ab1da9df514aae08e509659ccccbbcc1535f2dc41714908a3ac05e7ca116e453": "\u2212", // − CambriaMath no text: 0580_w20_ms_41 PDF p7; shape confirmed by the owner 2026-12-27
   "db5c7cccfe6c50cff6422e9b85d7897fcc675e6f771f63ecdb4f5e3eb15a5efc": "g", // g Arial,Bold no text: 9701_w23_qp_11 PDF p1; shape confirmed by the owner 2026-12-27
   "8222744b0b0e2bebcdf6ac87149f8a476173ac86985f8b097ac935b2091b4440": "&", // & Arial,Bold no text: 9701_w23_qp_11 PDF p1; awaiting the owner's confirmation
@@ -834,19 +834,19 @@ export const blankOutlines = Object.freeze({
   "65d0d7e8171c28eb43db73dc763032255b50fe88c951e783e9767f953c2ca9e9": "6", // 6 CambriaMath "6": 9709_w23_ms_43 PDF p7; shape confirmed by the owner 2026-12-27
   "ee944e173bd42abedce92e5772e4ab19452be215c38689007d4ea4f5d97e9c61": "J", // J Arial,Bold no text: 9701_s23_qp_12 PDF p1; shape confirmed by the owner 2026-12-27
   "6f47c7875db4c25a153e48871df056d7600333391f0a7370712b6a1b41c37059": ",", // , Arial,Bold no text: 9701_s23_qp_12 PDF p15; shape confirmed by the owner 2026-12-27
-  "27be2eb135aa58fd124c97552a1f4041990e6ec44ef542784c6cb86386b5e6ea": "\ud835\udc63", // 𝑣 CambriaMath no text: 9709_m19_ms_52 PDF p10; awaiting the owner's confirmation
-  "fe64d1c62d680c06727d81bf4a35dac30dd353e44ea63a85d2f7e6110de0c2e5": "\ud835\udc61", // 𝑡 CambriaMath no text: 9709_m19_ms_52 PDF p10; awaiting the owner's confirmation
+  "27be2eb135aa58fd124c97552a1f4041990e6ec44ef542784c6cb86386b5e6ea": "\ud835\udc63", // 𝑣 CambriaMath no text: 9709_m19_ms_52 PDF p10; shape confirmed by the owner 2026-12-27
+  "fe64d1c62d680c06727d81bf4a35dac30dd353e44ea63a85d2f7e6110de0c2e5": "\ud835\udc61", // 𝑡 CambriaMath no text: 9709_m19_ms_52 PDF p10; shape confirmed by the owner 2026-12-27
   "6b506c5536809597c2a334e7fc31a541590a38352807c8124fda4c94592276f2": "\ud835\udc5f", // 𝑟 CambriaMath no text: 0580_w20_ms_41 PDF p7; shape confirmed by the owner 2026-12-27
   "779d62c44868438610b7397a143cec201ad249fcbe96bdc4d3f5ec5b7e356853": "6", // 6 Arial,Bold no text: 9701_s23_qp_12 PDF p1; shape confirmed by the owner 2026-12-27
-  "b485c7a2e0fcd80ad26f8426961ccfa6c0e23f760d4a87833b997112fc048523": "|", // | CambriaMath no text: 9231_w21_ms_12 PDF p14; awaiting the owner's confirmation
+  "b485c7a2e0fcd80ad26f8426961ccfa6c0e23f760d4a87833b997112fc048523": "|", // | CambriaMath no text: 9231_w21_ms_12 PDF p14; shape confirmed by the owner 2026-12-27
   "92eb10ee1c3495c281fcd04918163973718a1897fb1c4bab160a3e9630f7f4a9": "\ud835\udc4f", // 𝑏 CambriaMath U+1D44F: 0606_w25_ms_23 PDF p10; shape confirmed by the owner 2026-12-27
-  "95886d31ace1b8262e3e491724afeedb498804ce163b3164f06eb9fe5d9d8669": "\u2460", // ① Wingdings no text: 9701_m19_ms_22 PDF p5; awaiting the owner's confirmation
-  "e036e9f444f77069739f740808ed5e71f64b451eca332bb89bdf34e669167b7c": "\u2461", // ② Wingdings no text: 9701_m19_ms_22 PDF p5; awaiting the owner's confirmation
-  "8e20eba15fe5b6e5024ebcb093c46c93bfbe5ceedaedc755874ae98a37899a7b": "\u2462", // ③ Wingdings no text: 9701_m19_ms_22 PDF p5; awaiting the owner's confirmation
+  "95886d31ace1b8262e3e491724afeedb498804ce163b3164f06eb9fe5d9d8669": "\u2460", // ① Wingdings no text: 9701_m19_ms_22 PDF p5; shape confirmed by the owner 2026-12-27
+  "e036e9f444f77069739f740808ed5e71f64b451eca332bb89bdf34e669167b7c": "\u2461", // ② Wingdings no text: 9701_m19_ms_22 PDF p5; shape confirmed by the owner 2026-12-27
+  "8e20eba15fe5b6e5024ebcb093c46c93bfbe5ceedaedc755874ae98a37899a7b": "\u2462", // ③ Wingdings no text: 9701_m19_ms_22 PDF p5; shape confirmed by the owner 2026-12-27
   "c5800867d233e8514fac1bd2040e94f7aca436fd82da66c6ce66d0951b0d844a": "\ud835\udc46", // 𝑆 CambriaMath no text: 0606_w20_ms_22 PDF p6; shape confirmed by the owner 2026-12-27
   "333ddaa2b8821f34d657d9b75a4856764059ff061a108090d27aa53a5216caf7": "+", // + CambriaMath no text: 0580_w20_ms_41 PDF p7; shape confirmed by the owner 2026-12-27
   "96f6ff07f810577d6a9308c685758e8aaaf24162850b8786bcafd60997792ac9": "9", // 9 CambriaMath no text: 0580_m21_ms_12 PDF p5; shape confirmed by the owner 2026-12-27
-  "356384cfaabfe30b3775eb96fe0b187212dbb5c7a227abfcea8a17627f5bbb6c": "\ud835\udc67", // 𝑧 CambriaMath no text: 9709_w19_ms_62 PDF p10; awaiting the owner's confirmation
+  "356384cfaabfe30b3775eb96fe0b187212dbb5c7a227abfcea8a17627f5bbb6c": "\ud835\udc67", // 𝑧 CambriaMath no text: 9709_w19_ms_62 PDF p10; shape confirmed by the owner 2026-12-27
   "0966936c02b093b66c6d6a64841ca46590ef1dcd64c8105da06b903fba98dc46": "\ud835\udc93", // 𝒓 CambriaMath no text: 0606_w19_ms_22 PDF p8; shape confirmed by the owner 2026-12-27
   "68398459bb9169ad4eb87d2834ca1cc4cece9c0d29ef64f32c31e58b55458441": "\ud835\udc50", // 𝑐 CambriaMath U+1D450: 0606_w25_ms_23 PDF p10; shape confirmed by the owner 2026-12-27
   "454d583ee484f4c09c395f786a951a153652068e5cd4c66eff14b1eab1e98995": "\ud835\udc58", // 𝑘 CambriaMath U+1D458: 9709_s25_ms_12 PDF p14; shape confirmed by the owner 2026-12-27
@@ -860,9 +860,9 @@ export const blankOutlines = Object.freeze({
   "ee58d40333def6c61ef0b0b9190f3038ec2b024984e35ab6b16e1d8903eeb4aa": "\ud835\udefc", // 𝛼 CambriaMath U+1D6FC: 0625_w24_ms_43 PDF p17; shape confirmed by the owner 2026-12-27
   "c75de38b9aa149e8bec2906876283749a3a2cf3bb40062a58d628a1f5983460e": "\ud835\udf03", // 𝜃 CambriaMath U+1D703: 0625_w25_ms_41 PDF p13; shape confirmed by the owner 2026-12-27
   "80410225960467ae4047f4d3a2af179a98dbd1913af2f835c8634526c9ff2cb5": "\ud835\udf07", // 𝜇 CambriaMath U+1D707: 9231_w23_ms_42 PDF p13; shape confirmed by the owner 2026-12-27
-  "cd629a4fd77c8a0cb7ece61f5a138415764dbf252f57d272153c2ae1da6f0109": "\ud835\udf0e", // 𝜎 CambriaMath U+1D70E: 9701_s24_ms_23 PDF p6; awaiting the owner's confirmation
+  "cd629a4fd77c8a0cb7ece61f5a138415764dbf252f57d272153c2ae1da6f0109": "\ud835\udf0e", // 𝜎 CambriaMath U+1D70E: 9701_s24_ms_23 PDF p6; shape confirmed by the owner 2026-12-27
   "4042fe398ca0eb6a08bae15dfe48f2ee60b01446843c253d00809849f2fa571a": "\u2022", // • Symbol U+2022: 0625_s25_ms_31 PDF p2; awaiting the owner's confirmation
-  "c3e493c8f60108a08d54c32a2ab838ecbf7da343a68ab6458a88098a9e7403c5": "\u00d7", // × SymbolMT "×": 9709_s19_ms_73 PDF p9; awaiting the owner's confirmation
+  "c3e493c8f60108a08d54c32a2ab838ecbf7da343a68ab6458a88098a9e7403c5": "\u00d7", // × SymbolMT "×": 9709_s19_ms_73 PDF p9; shape confirmed by the owner 2026-12-27
   "5e7efd9e3052386d531e842fcf9813c6d3f910546f7510e2c0061108fe9e57ef": "\u00b0", // ° Symbol U+F0B0: 9709_w22_ms_33 PDF p11; shape confirmed by the owner 2026-12-27
   "3d1e2d608cc92e35f13cfb687bfd9474be1b9eda1af3c7b07ff0f01b48acfa3d": "\u2261", // ≡ ArialMT without codes: 9701_w23_qp_11 PDF p4 "N≡N" (its twin 9701_w23_qp_13 has the code); awaiting the owner's confirmation
 });
