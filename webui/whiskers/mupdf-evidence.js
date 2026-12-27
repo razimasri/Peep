@@ -770,7 +770,8 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
         }
         // A letter whose outline leans, in a font without styles, is italic:
         // it takes a span of its own, flagged so, as a font of its own would.
-        const leaning = gid != null && italic.has(id + ":" + gid);
+        // (The maths fonts' own z, "zmath", is an italic letter.)
+        const leaning = gid != null && (italic.has(id + ":" + gid) || identities.get(id + ":" + gid)?.name === "zmath");
         if (previous && previous.font_id === id && previous.size === size &&
             Boolean(previous.flags & 2) === Boolean((flags | (leaning ? 2 : 0)) & 2)) {
           previous.text += c;

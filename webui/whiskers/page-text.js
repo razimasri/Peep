@@ -729,7 +729,8 @@ export function marksOverGlyphs(lines, raw, read = (char) => char.c) {
 // A word set after a Greek letter or a closing bracket of another font with
 // a gap and no space character ("the value of μ" then "has", "f(θ)" then
 // "is", 0.15 em or more apart) is spaced from it: the gap is the word space
-// the typesetter left.
+// the typesetter left. So is one after a closing modulus sign, a double-struck
+// letter or the maths font's own z ("|2x − 3|" then "and", "ℝ" then "by").
 export function greekWordGaps(lines, raw) {
   for (const line of lines) {
     const all = raw.get(line);
@@ -742,7 +743,8 @@ export function greekWordGaps(lines, raw) {
       const end = (start += Array.from(span.text).length), last = chars[end - 1], next = chars[end], after = chars[end + 1];
       if (!last || !next || !after || !line.spans[index + 1] || last.font === next.font) return;
       const em = Math.max(last.size, next.size), gap = next.bbox[0] - last.bbox[2];
-      if (!/^[\u0391-\u03a9\u03b1-\u03c9)\]}]$/u.test(last.decoded ?? last.c) || !/^\p{Ll}$/u.test(next.c) || !/^\p{Ll}$/u.test(after.c) ||
+      const shown = last.decoded ?? last.c, closing = shown === "|" && chars.slice(0, end).filter((char) => (char.decoded ?? char.c) === "|").length % 2 === 0;
+      if (!(/^[\u0391-\u03a9\u03b1-\u03c9)\]}\u2102\u2115\u211a\u211d\u2124]$/u.test(shown) || closing || (shown === "z" && last.decoded_by === "glyph-name")) || !/^\p{Ll}$/u.test(next.c) || !/^\p{Ll}$/u.test(after.c) ||
           after.font !== next.font || Math.abs(next.origin[1] - last.origin[1]) > 0.05 * em || Math.min(last.size, next.size) < 0.85 * em ||
           gap < 0.15 * em || gap > 0.8 * em) return;
       added.push([span, last, { ...last, c: " ", origin: [last.bbox[2], last.origin[1]], bbox: [last.bbox[2], last.bbox[1], next.bbox[0], last.bbox[3]] }]);

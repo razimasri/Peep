@@ -640,11 +640,12 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
   // an answer or part line ("AB =", "(d) QP") that a display does not take.
   // The line's glyphs must spell its text.
   const visible = glyphs.filter((glyph) => glyph.c.trim()), flat = all.replace(/\s/gu, "");
+  const touching = (a, b) => a && b && /\p{L}/u.test(a.c) && /\p{L}/u.test(b.c) && b.bbox[0] - a.bbox[2] < 0.15 * b.size;
   for (const path of visible.map((glyph) => arrows.get(glyph)).filter((path, k, list) => path && list.indexOf(path) === k)) {
     const under = visible.filter((glyph) => arrows.get(glyph) === path), first = visible.indexOf(under[0]), end = first + under.length;
     if (visible.map((glyph) => glyph.c).join("") !== flat || visible.slice(first, end).some((glyph) => arrows.get(glyph) !== path) ||
         [...arrows.values()].filter((other) => other === path).length !== under.length || !under.every((glyph) => /^[A-Z]$/.test(glyph.c)) ||
-        /\p{L}/u.test(flat[first - 1] ?? "") || /\p{L}/u.test(flat[end] ?? "")) continue;
+        touching(visible[first - 1], under[0]) || touching(under.at(-1), visible[end])) continue;
     const span = line.spans.find((span) => inside(span)(under[0])) ?? main;
     found.push({ start: first, end, latex: "\\overrightarrow{" + flat.slice(first, end) + "}", box: union(under.map((glyph) => glyph.bbox)),
       font_family: span.font, font_size: span.size, bounds_evidence: "glyph_boxes", variable: true });
@@ -1224,6 +1225,9 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       // imaginary unit: cos θ + i sin θ.
       else if (word === "i" && back.at(-1)?.kind === "operator" && !back.at(-1).relation &&
         functions.test(/^\s*(\p{L}+)/u.exec(chars.slice(j, j + 8).join(""))?.[1] ?? "")) token = { kind: "term", latex: "\\mathrm{i}" };
+      // So is one set tight after a bracket holding a number or a root: 1 − (2√6)i.
+      else if (word === "i" && back.at(-1)?.kind === "close" && back.at(-1).end === i && back.at(-2)?.kind === "term" && (back.at(-2).root || /^[\d.]+$/.test(back.at(-2).latex)) &&
+        back.some((made) => made.kind === "operator")) token = { kind: "term", latex: "\\mathrm{i}" };
       // (An inverse function may stand a space off its bracket: g⁻¹ (15).)
       else if (word.length === 1 && /^(?:[⁰¹²³⁴-⁹⁺⁻]*|⁻¹ )\(/u.test(chars.slice(j, j + 4).join(""))) token = { kind: "term", latex: word, head: true };
       // Functions composed, upright before their bracket: fg(x), gff(x).
@@ -1646,8 +1650,10 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
   const built = formulas.get(block) ?? [],
     named = (span) => /^[A-Z]$/.test(value.slice(span.start, span.end)) &&
       built.some((other) => other.start > span.end && /^\s*\($/.test(value.slice(span.end, other.start)) && /^\s*,/.test(value.slice(other.end)));
+  // (Nor is the vector an answer line asks for a product with its label: "Answer(b) FG =".)
+  const answers = (span) => span.latex.startsWith("\\overrightarrow") && /Answer\s*(?:\([a-z]+\)\s*)+$/.test(value.slice(0, span.start));
   addSpans(formulas, block, placed.filter((span) => !variables.has(span) ||
-    !(joinedTerm(value, symbol, span.start - 1, -1, labelled(span)) || (!named(span) && joinedTerm(value, symbol, span.end, 1, labelled(span))))));
+    !((!answers(span) && joinedTerm(value, symbol, span.start - 1, -1, labelled(span))) || (!named(span) && joinedTerm(value, symbol, span.end, 1, labelled(span))))));
   return unplaced;
 }
 

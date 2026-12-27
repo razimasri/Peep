@@ -12649,3 +12649,19 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   other difference is a formula gained or one written as maths. A space is
   still missing, before and after, where a formula ending in a modulus sign or
   ℝ meets a word ("|2x − 3|and", 9709 s20 Paper 22).
+
+- 2026-12-27, small maths faults left from the comparisons of round 11, all
+  general causes. A power that is a fraction inside a function by cases
+  (9231 s05 Paper 2 Q8); letters of a column vector whose scripts stand in the
+  next row's line (9231 s04 Paper 1 Q10); a √ in a line of its own (9231 s04
+  Paper 1 Q7); a fraction beside a tall bracket, and 1/(2e) (0606 w07 Paper 1
+  Q11); an integral sign a little larger than allowed, with an en dash in its
+  lower limit (0606 w09 Paper 2 Q6); a vector's arrow drawn as a shaft and a
+  separate head (0580 w09 Paper 11, 0607 w11 Paper 2); (2√6)i (9709 w11 Paper
+  32); no space after a closing modulus sign, ℝ or z, and z not read as a
+  variable (many 9709 and 9231 papers). Still open: the mapping of a column
+  vector and the sum z₁^{3k} + … (9231 s04 Paper 1), a set of four column
+  vectors and the bold αA + βI (IB Further Mathematics HL Paper 1 November
+  2020), PQ whose Q is drawn as a shape (0607 w11 Paper 2 (a)), sin θ on a
+  graph's axis in multiple choice (9702 s25 Paper 12), and the ∪ of 0606 w17
+  Paper 23.

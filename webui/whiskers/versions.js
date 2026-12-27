@@ -326,6 +326,10 @@ export const components = Object.freeze({
   // Also (radicals.js filledRadical): the overbar's end traced as a sliver of
   // five or six points is part of the sign (the √ of log_p √X, 0606 s09
   // Paper 2, which had become a figure).
+  // page_text 41 also (page-text.js greekWordGaps, mupdf-evidence.js leaning):
+  // a space is kept after a closing modulus sign, a number set's sign or the
+  // maths font's own z where a word follows ("|2x − 3| and", "ℝ by"), and that
+  // z is an italic letter ("the complex numbers $z$ which").
   page_text: { version: 41, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
@@ -1002,6 +1006,12 @@ export const components = Object.freeze({
   // whose upper limit stands over its sign; ½ + ¾ ln 2; large brackets round
   // a denominator, 1/(1 + x²)³; a control character ending a line is no ink.
   // A fraction after a printed √ is left to the root (√(½ga), 9231 s24 P33).
+  // written_layout 94 also (written-display.js, written-math.js vectorArrows): a
+  // power that is a fraction in a function by cases (e^{−x/θ}); a matrix's
+  // scripts set in the line of the row under it; a √ alone in its line and the
+  // number after it; a fraction beside a tall bracket or under a part like 2e;
+  // an integral sign up to 2.4 times its row's size and its limit −2 with an en
+  // dash; a vector's arrow drawn as a flat shaft and a separate head.
   written_layout: { version: 94, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
@@ -1552,6 +1562,10 @@ export const components = Object.freeze({
   // a formula ("$A\cup (B\cap C^{\prime})$", "$\mathrm{n}(P\cup Q)^{\prime}=2$",
   // "$x\in \mathbb{R}$"), a set given by its rule, and a mapping between
   // number sets ("$\mathrm{T}:\mathbb{R}^{4}\to \mathbb{R}^{3}$").
+  // written_notation 76 also (inline-math.js): an upright i after a bracketed
+  // number or root is the imaginary unit ("$1-(2\sqrt{6})\mathrm{i}$"), and a
+  // vector under its arrow is read after a word or an answer's label ("Write
+  // $\overrightarrow{FG}$ as", "Answer(b) $\overrightarrow{FG}$ =").
   written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
