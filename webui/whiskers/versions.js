@@ -1115,7 +1115,8 @@ export const components = Object.freeze({
   // the middle of its A).
   // written_layout 102 (geometry.js, written-tables.js): a very faint watermark's pieces are no
   // drawing; a filled-in table printed over a graph's grid is a table, not part of the figure.
-  written_layout: { version: 102, dependencies: ["page_text", "classification"] },
+  // written_layout 103: "key:" in a figure is part of it, not a line of the text over it.
+  written_layout: { version: 103, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -1315,7 +1316,9 @@ export const components = Object.freeze({
   // lowered figure no rule set as a formula is set last, never left as a
   // Unicode character (owner's ruling, 2026-12-28): a number to a power, a
   // whole chemical formula, a unit with its power, a letter with its script.
-  mcq_notation: { version: 55, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 56: such a formula always has a font (a paper could not be saved), and one
+  // in a table's cell, whose text says the same, leaves the table whole.
+  mcq_notation: { version: 56, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1734,7 +1737,8 @@ export const components = Object.freeze({
   // written_notation 86 (inline-math.js plainScripts; kernel.js): the same
   // last rule as mcq_notation 55: "$0.5$, $0.5^{3}$ and $0.5^{5}$" is not
   // reached (the first 0.5 has no script), "0.5³" becomes "$0.5^{3}$".
-  written_notation: { version: 86, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 87: as mcq_notation 56.
+  written_notation: { version: 87, dependencies: ["written_layout", "glyphs"] },
   // typography v2: turned writing keeps its direction (source_spans text_matrix).
   mcq_typography: { version: 2, dependencies: ["mcq_notation"] },
   written_typography: { version: 2, dependencies: ["written_notation"] },
@@ -2006,7 +2010,8 @@ export const components = Object.freeze({
   // one y title printed between two graphs.
   // v66: written_chart 44, chart_series 50; symbols set one under another in one line ("r₂" over "r₁"),
   // "f" and "( )x" as one name, a circle on the axes, a currency beside two graphs.
-  mcq_chart: { version: 66, dependencies: ["mcq_layout"] },
+  // v67: chart_series 51; arrows with open heads, solid or dashed, on a sketch.
+  mcq_chart: { version: 67, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -2409,7 +2414,8 @@ export const components = Object.freeze({
   // chart_series 49: parts of one stacked bar each with its pattern, crosses and dashed hatching,
   // key names under their swatches, titles of several lines, side arrows, two graphs in one figure.
   // chart_series 50: a heavy line that runs up to the origin from the left.
-  chart_series: { version: 50, dependencies: ["written_chart"] },
+  // chart_series 51: a key's name runs on over a line set under it.
+  chart_series: { version: 51, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

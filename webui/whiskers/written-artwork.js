@@ -296,7 +296,7 @@ function storeGroup(part, page, box, members, kind, leaders = []) {
     if (
       block.kind === "text" &&
       value.length <= 62 &&
-      (!/[?:]$/.test(value) || decision) &&
+      (!/[?:]$/.test(value) || decision || /^key:$/i.test(value.trim())) &&
       !caption.test(value)
     ) {
       if (within(box, block.box, 4)) block.owner = owner;

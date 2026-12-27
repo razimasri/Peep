@@ -41,7 +41,8 @@ function tableReading(cells, headerRows) {
 function tableCompleteness(block, blocks) {
   if (!Array.isArray(block.table_reasons)) return { completeness: "partial", reasons: [] };
   const reasons = [...block.table_reasons];
-  if (!reasons.includes("maths") && (block.formulas?.length || blocks.some((other) => other.owner === block && other.formulas?.length)))
+  const maths = ({ formulas }) => formulas?.some(({ plain }) => !plain);
+  if (!reasons.includes("maths") && (maths(block) || blocks.some((other) => other.owner === block && maths(other))))
     reasons.push("maths");
   return { completeness: reasons.length ? "partial" : "complete", reasons };
 }

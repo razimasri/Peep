@@ -1989,6 +1989,8 @@ const levelled = (run, set) => Array.from(run, (c) => LEVEL[set.indexOf(c)]).joi
 export function plainScripts(value, glyphs, spans, box, notes = new Set()) {
   const chars = Array.from(value), found = [], taken = (a, b) => spans.some((span) => span.start < b && a < span.end);
   if (!chars.some((c) => RAISED.includes(c) || LOWERED.includes(c))) return found;
+  // A span whose own glyphs are not known takes its block's box and font.
+  const face = { font_family: glyphs.at(0)?.font ?? "", font_size: glyphs.at(0)?.size ?? 0 };
   const placed = alignGlyphs(value, glyphs, spans), chemistry = spans.some((span) => /\\ce\{/.test(span.latex));
   for (let a = 0; a < chars.length; a++) {
     if (!chars[a].trim()) continue;
@@ -2033,7 +2035,7 @@ export function plainScripts(value, glyphs, spans, box, notes = new Set()) {
     if (!latex) continue;
     const seen = (placed ?? []).slice(from, to).flatMap(({ glyph }) => glyph ?? []);
     if (!seen.length && !box) continue;
-    found.push(seen.length ? formulaSpan(from, to, latex, seen) : { start: from, end: to, latex, box, bounds_evidence: "glyph_boxes" });
+    found.push(seen.length ? formulaSpan(from, to, latex, seen) : { start: from, end: to, latex, box, ...face, bounds_evidence: "glyph_boxes" });
     // A plain number listed before a power is one of the same list (owner's
     // ruling, 2026-12-28): "$0.5$, $0.5^{3}$ and $0.5^{5}$".
     for (let at = from; power;) {
@@ -2041,9 +2043,10 @@ export function plainScripts(value, glyphs, spans, box, notes = new Set()) {
       if (!listed) break;
       const start = at - Array.from(listed[0]).length, end = start + listed[1].length, glyphs = (placed ?? []).slice(start, end).flatMap(({ glyph }) => glyph ?? []);
       if (taken(start, end) || found.some((span) => span.start < end && start < span.end) || (!glyphs.length && !box)) break;
-      found.push(glyphs.length ? formulaSpan(start, end, listed[1], glyphs) : { start, end, latex: listed[1], box, bounds_evidence: "glyph_boxes" });
+      found.push(glyphs.length ? formulaSpan(start, end, listed[1], glyphs) : { start, end, latex: listed[1], box, ...face, bounds_evidence: "glyph_boxes" });
       at = start;
     }
   }
-  return found;
+  // (`plain`: the text says the same in Unicode figures, so a table's cell still reads right.)
+  return found.map((span) => ({ ...span, plain: true }));
 }

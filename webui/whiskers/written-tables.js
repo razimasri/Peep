@@ -51,6 +51,8 @@ export function figureWindows(part, page) {
     } else if (
       block.kind === "text" &&
       (/[.:]$/.test(value) || value.length > 75) &&
+      // The heading of a graph's key stands in the figure.
+      !/^key:$/i.test(value.trim()) &&
       !/^\d+(?:\.\d+)?\s*[kmuµ]?V\s+(?:a\.c\.|d\.c\.)$/i.test(value)
     ) {
       lower = Math.max(lower, block.box[3]);

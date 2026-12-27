@@ -564,8 +564,8 @@ function sketchOf(chart, block, owned, text, paths, excluded, images = [], sibli
       ...(named.annotations.length ? { annotations: named.annotations } : {}),
       ...(reasons.length ? { unrepresented: [{ key: "series", reasons }] } : {}),
       layout: { ...placed, axes: layout.axes,
-        ...(marks.length ? { marks: Object.fromEntries(marks.map(({ width, dashed, box, lines }, i) => ["mark:" + (i + 1),
-          { width: round(width), ...(dashed ? { dashed } : {}), ...(box ? { label: box.map(round), ...(lines ? { lines } : {}) } : {}) }])) } : {}),
+        ...(marks.length ? { marks: Object.fromEntries(marks.map(({ width, dashed, open, box, lines }, i) => ["mark:" + (i + 1),
+          { width: round(width), ...(dashed ? { dashed } : {}), ...(open ? { open } : {}), ...(box ? { label: box.map(round), ...(lines ? { lines } : {}) } : {}) }])) } : {}),
         ...(named.names.size ? { series: Object.fromEntries(Object.entries(placed.series ?? {}).map(([key, lay]) => [key, named.names.has(key) ? { ...lay, label: named.names.get(key).map(round) } : lay])) } : {}),
         ...(named.annotations.length ? { annotations: named.placed } : {}),
         ...nameLeaders(leaders, named.links) } } };
@@ -602,6 +602,12 @@ function sketchMarks(chart, block, owned, ink, text) {
     if (head && !axes.flat().some((end, i, all) => !all.some((other, k) => Math.floor(k / 2) !== Math.floor(i / 2) && distance(end, other) <= 1.5) && head.points.some((p) => distance(p, end) <= 6))) heads.push({ path, points: head.points });
     if (path.paint !== "stroke") continue;
     const dashed = Boolean(path.dash?.length) || dashRun(subpaths(path));
+    // An open head: two short strokes of one length meeting in its tip.
+    const [open, ...rest] = subpaths(path);
+    if (open?.length === 3 && !rest.length && !dashed && Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) <= 12) {
+      const [a, tip, b] = open, legs = [distance(a, tip), distance(b, tip)];
+      if (Math.abs(legs[0] - legs[1]) <= 0.5 && legs[0] >= 3 && distance(a, b) <= 1.6 * legs[0] && distance(a, b) >= 0.5 * legs[0]) heads.push({ path, points: open, open: true });
+    }
     for (const run of apart(path, mixedSegments(path).map(([a, b, controls]) => ({ a, b, controls })))) {
       const [points] = subpaths(run);
       if (points) runs.push({ path, run, points, dashed, width: run.lineWidth });
@@ -616,7 +622,7 @@ function sketchMarks(chart, block, owned, ink, text) {
   const headAt = (from, to) => {
     const length = distance(from, to), u = [(to[0] - from[0]) / length, (to[1] - from[1]) / length];
     const along = (p) => (p[0] - to[0]) * u[0] + (p[1] - to[1]) * u[1], off = (p) => (p[0] - to[0]) * u[1] - (p[1] - to[1]) * u[0];
-    const found = heads.map(({ path, points }) => ({ path, points, tip: points.reduce((p, q) => (along(q) > along(p) ? q : p)) }))
+    const found = heads.map(({ path, points, open }) => ({ path, points, open, tip: points.reduce((p, q) => (along(q) > along(p) ? q : p)) }))
       .filter(({ points, tip }) => Math.abs(off(tip)) <= 1 && along(tip) >= -1 && along(tip) <= 12 && points.every((p) => along(p) >= -12) &&
         points.some((p) => along(p) <= 1.5 && off(p) > 0.5) && points.some((p) => along(p) <= 1.5 && off(p) < -0.5));
     return found.length === 1 ? found[0] : null;
@@ -639,11 +645,11 @@ function sketchMarks(chart, block, owned, ink, text) {
   }
   for (const run of runs) {
     const [a, b] = run.points;
-    if (run.points.length !== 2 || run.dashed || taken.has(run) || distance(a, b) < 5) continue;
-    const start = headAt(b, a), end = headAt(a, b);
-    if (!start && !end) continue;
+    if (run.points.length !== 2 || taken.has(run) || distance(a, b) < 5) continue;
+    const start = headAt(b, a), end = headAt(a, b), open = Boolean((start ?? end)?.open);
+    if ((!start && !end) || (run.dashed && !open)) continue;
     const points = [start?.tip ?? a, end?.tip ?? b], used = [start, end].filter(Boolean).map(({ path }) => path);
-    mark([run], { kind: "arrow", points: end ? points : points.reverse(), heads: start && end ? ["start", "end"] : ["end"], paints: used.map((path) => path.seqno) });
+    mark([run], { kind: "arrow", points: end ? points : points.reverse(), heads: start && end ? ["start", "end"] : ["end"], ...(run.dashed ? { dashed: true } : {}), ...(open ? { open } : {}), paints: used.map((path) => path.seqno) });
     used.forEach((path) => taken.add(path));
   }
   // A bracket over a stretch of the graph (mcq_chart 48): a level stroke with a

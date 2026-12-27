@@ -273,10 +273,6 @@ A fix is done when none of these kinds is left in the sample papers and footnote
   tens, then 125, 150, 175 and 200, all evenly spaced. The chart format holds
   only even and logarithmic scales, so the printed picture is kept. Redrawing it
   needs a scale that keeps the unevenness, which may be the point of the question.
-- *Two tables no longer whole since `written_notation` 86 / `mcq_notation` 55*
-  (reason `maths`): 0654 s24 Paper 13, page 7 (formulae such as CuFeS₂) and
-  Physics May 2025 SP1A TZ2, page 9. Found in a sample of 73 papers with
-  graphs, so there may be more.
 
 ## E6: Distributor watermarks
 

@@ -2739,7 +2739,14 @@ function sampleKey(labels, paths, text, right = false, fills = new Set()) {
   // A name may run on over the lines set under it that have no sample of their
   // own (pieces of one label, mcq-chart.js splitLabels; chart_series 44).
   for (const row of key) {
-    const rest = row.label.split_of ? labels.filter((label) => label !== row.label && label.split_of === row.label.split_of).sort((p, q) => p.box[1] - q.box[1]) : [];
+    let rest = row.label.split_of ? labels.filter((label) => label !== row.label && label.split_of === row.label.split_of).sort((p, q) => p.box[1] - q.box[1]) : [];
+    // Or a line of its own set right under it, flush with it, before the next row (chart_series 51).
+    if (!right && !rest.length) {
+      const [, , , foot] = row.label.box, high = foot - row.label.box[1];
+      const under = labels.filter((label) => label !== row.label && !rows.some((other) => other.label === label) && Math.abs(label.box[0] - row.left) <= 1 &&
+        label.box[1] > row.label.box[1] + high / 2 && label.box[1] - foot <= 0.2 * high && /^\p{Ll}{2}/u.test(String(text.get(label) ?? "").trim()));
+      if (under.length === 1) rest = under;
+    }
     if (!rest.length || rest.some((label) => label.box[1] < row.label.box[1] || rows.some((other) => other.label === label))) continue;
     row.rest = rest;
     row.lines = [row.text, ...rest.map((label) => String(text.get(label) ?? "").trim())];
