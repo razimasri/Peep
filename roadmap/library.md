@@ -143,6 +143,15 @@ publication first. No infinite crash loop or replay of a failed signature.
 Expose the last successful save, reason and retry state through existing
 [Activity](../webui/activity.js). A gap in recorded runs is not a crash diagnosis.
 
+**“Database is locked” on Hosted, after pagination.** On 27 December 2026 the
+Hosted log recorded “Hosted SQLite: database is locked” 266 times in 24 hours,
+still several a minute that afternoon. Not investigated. Look into it once
+pagination is in, since paged reading changes how long a reader holds the
+library. Find which reader or writer meets the lock (the importer writes outside
+the browser lock), whether each case was retried and saved or lost, and whether
+the count falls with pagination. Until then, treat it as noise only if saves
+are seen to succeed.
+
 ## L4: Web publication
 
 > Read AGENTS.md and L4 in roadmap/library.md. For standard Web, trace a
