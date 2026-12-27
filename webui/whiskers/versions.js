@@ -1686,7 +1686,11 @@ export const components = Object.freeze({
   // figure or a letter is a formula by itself ("$\beta^{-1}$" beside
   // "$\alpha^{-1}$", "$ar^{-1}$", "$\Pi_{1}$"; never the charge of "β⁻
   // decay"), and so is the inverse of f, g or h named alone ("$\mathrm{f}^{-1}$").
-  written_notation: { version: 80, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 81 (inline-math.js): a Greek letter already set is a
+  // term an expression can join ("$\lambda=1$", "$\alpha=0$"), and a symbol
+  // already set that "=" and a number follow opens the expression pass
+  // ("$\mathrm{e}^{x}=1+6\mathrm{e}^{-x}$").
+  written_notation: { version: 81, dependencies: ["written_layout", "glyphs"] },
   // typography v2: turned writing keeps its direction (source_spans text_matrix).
   mcq_typography: { version: 2, dependencies: ["mcq_notation"] },
   written_typography: { version: 2, dependencies: ["written_notation"] },

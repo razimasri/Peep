@@ -910,7 +910,9 @@ export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new
     places ??= direct.places;
     // (A drawn root is maths with no symbol under it: √42.)
     if (!located?.length && !/[√∛∜]/.test(value) && !setSign.test(value) && !/ℝ/u.test(value) && !functionOfNumber.test(value) && !functionValue.test(value) && !/(?<![\p{L}\p{N}])[fgh]⁻¹/u.test(value) &&
-        !(/[|⏐]/u.test(value) && (formulas.get(block) ?? []).some((span) => vectorSpan.test(span.latex)))) continue;
+        !(/[|⏐]/u.test(value) && (formulas.get(block) ?? []).some((span) => vectorSpan.test(span.latex))) &&
+        // (Or a symbol already set that "=" and a number follow: "At t = 0 the object is at rest".)
+        !(formulas.get(block) ?? []).some((span) => termSpan.test(span.latex) && /^\s*=\s*[-−–]?\d/u.test(value.slice(span.end)))) continue;
     const marks = (located ?? []).filter(({ item }) => item.mark)
       .map(({ item, first, last }) => ({ ...item, start: places[first][1], end: places[last][1] + 1 }));
     const spans = formulas.get(block) ?? [],
@@ -1004,7 +1006,8 @@ const expressionOperators = {
 const setSign = /[∪∩∈∉⊂⊆⊄⊈]/u, numberSets = { "ℝ": "R", "ℤ": "Z", "ℕ": "N", "ℚ": "Q", "ℂ": "C" };
 // A span already set for one symbol and its scripts (x, 2t, x^{2},
 // R_{\text{f}}, \mathrm{e}^{rx}, \mathrm{G}_{X}, \bar{x}).
-const termSpan = /^(?:\d+)?(?:[A-Za-z]|\\(?:mathrm|bar|mathbf)\{[A-Za-z]\})(?:[\^_]\{(?:[^{}]|\{[^{}]*\})*\})*$/;
+// (Or a Greek letter: \lambda, \Pi_{1}.)
+const termSpan = /^(?:\d+)?(?:[A-Za-z\u0391-\u03a9\u03b1-\u03c9]|\\(?:mathrm|bar|mathbf)\{[A-Za-z]\}|\\(?:alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega)(?![A-Za-z]) ?)(?:[\^_]\{(?:[^{}]|\{[^{}]*\})*\})*$/;
 // (Or a number to a decimal power, 7^{0.3}, which no Unicode script writes.)
 const numberPower = /^\d+(?:\.\d+)?\^\{[+-]?\d+\.\d+\}$/, singleTerm = (latex) => termSpan.test(latex) || numberPower.test(latex);
 // A span built up from a fraction or a root (\frac{1}{3}, \frac{dy}{dx},

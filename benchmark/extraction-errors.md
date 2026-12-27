@@ -13027,6 +13027,13 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
     (9709 s14 P11 p4). The 73 papers: 9 papers, 26 lines, each read, all of
     these kinds. One more confirmed line holds the plain form ("ar and ar⁻¹",
     9231 s18 P12): 624 of 627 until the owner rules.
+  - **A set symbol before "= number" (written_notation 81):**
+    "when $\lambda=1$" (9231 s22 P13 p15), "When $\alpha=0$" (9231 s18 P12
+    p15), "$\mathrm{e}^{x}=1+6\mathrm{e}^{-x}$" (9709 w11 P32 p2). A Greek
+    letter set as a variable was a span the expression pass could not read,
+    and a block with set symbols but no unset one never reached that pass.
+    The 73 papers: these three lines alone. "$t$ = 0" in multiple-choice
+    papers (IB Physics) is the other reader's and is as before.
   - **Still open:** "ar" beside "$ar^{-1}$"; "f⁻¹ exists" (0606 s25 P12, its −1
     in pieces no glyph is placed for); "g⁻¹f(x)"; "PDP⁻¹"; "kv² N";
     "(3a²c³)⁴"; "6 - 8i". The ∪ of 0606 w17 P23. Plain "ΔH⦵" duplicates of
