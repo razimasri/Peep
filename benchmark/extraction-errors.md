@@ -12780,9 +12780,175 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   the table; the corpus dump now prints a table's cell formulas). Still wrong, as before 43: ε₀/√2 with a drawn root in
   Q25 of the 2012 paper reads "ε", "2", "0" apart.
 
-- 2026-12-27, the small gaps left open above (branch `maths-gaps`; glyphs 37,
-  written_layout 99, written_notation 77, mcq_notation 49). Each compared with
+### A wave figure that never finished, and wavefronts cut to a shape drawn whole (wave_reading 4)
+
+- **Seen in:** 9702_s19_qp_11, Q28 option A and others (page 15): extraction
+  never returned; the paper could stop the importer.
+- **Cause:** arcs are grouped by the way they face. Whole circles, of which a
+  painted cut shows a quarter, close on themselves, face no way and were never
+  taken off the list.
+- **Fix:** such curves are no arcs, and a curve that runs out of its visible box
+  is cut to the shapes the file clips it to, so the quarter circles are read and drawn.
+- **Checked:** the paper finishes in 8 s with 40 questions, its five wave figures
+  beside the print; the 22 other papers with wave figures unchanged.
+
+- 2026-12-27, a root sign drawn by an equation editor was a picture (IB
+  Physics HL Paper 1 May 2012 TZ2: ε₀√2 and ε₀/√2 in the option table of Q25
+  read "ε", "2", "0" apart; the roots over mₚ/mₑ in Q29 were lost). The sign
+  is an outline filled by the even-odd rule, with its four strokes drawn
+  again one by one; radicals.js knew only outlines filled the other way.
+  Fixed (page_text 44): such an outline is a root sign and its strokes leave
+  the artwork. Then two faults it uncovered: a table cell's row whose
+  subscript is a line of its own was not one expression (mcq_notation 49),
+  and the last option's subscript under its fraction bar was taken for a
+  margin note once no picture reached that low (mcq_layout 47). 73 corpus
+  papers and 13 other multiple-choice papers: three papers change, every
+  changed line a root gained (also R√2, IB Physics HL Paper 1 May 2023 TZ1
+  Q4; √(F₁s₁/2m), November 2021 Q5); confirmed lines 627 of 627.
+
+### A digit of a multiple-choice cover's imprint read as question 1 (mcq_layout 48)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** multiple-choice question boundaries (kernel.js).
+- **Source:** Cambridge 0985 w25 Paper 12, PDF page 1, "11_0985_12_2025_FP".
+- **Symptom:** the paper was not read: "UNIQUE constraint failed:
+  question.paper_id, question.source_key", two questions 1.
+- **Cause:** the imprint's first digit is a run of its own at the question
+  numbers' edge, and the cover was read as a page of questions.
+- **Rule:** page 1 of a Cambridge multiple-choice paper is its cover, as for
+  written papers. (First written on the parked branch `attention-mcq`.)
+
+### A paper whose fonts keep no codes refused: no spaces, cover unread (glyphs 37)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** text evidence (mupdf-evidence.js) and
+  source identification (kernel.js, pdfjs-source.js).
+- **Source:** Cambridge 9701 w23 Paper 11, the whole file; its twin, Paper 13,
+  prints the same questions with ordinary fonts.
+- **Symptom:** "The filename and cover do not match." The importer called the
+  file "other" and never offered it for reading.
+- **Cause:** the letters were read by their outlines, but a space has none and
+  stayed U+FFFD; the cover was identified by the stored text, not the decoded.
+  In the browser, pdf.js gives such a cover as glyph codes ("&DPEULGJH").
+- **Rule:** a glyph without Unicode that draws nothing is a space. A cover is
+  read by its decoded text (cover-text.js), and one that pdf.js gives as codes
+  is read again from MuPDF's evidence.
+- **Check:** 40 questions, each line as in Paper 13. 73 corpus papers: one
+  changes, IB Chemistry HL Paper 1 November 2024, where two "�" are now the
+  spaces printed ("NaOH (aq)"); confirmed lines 627 of 627.
+- Δ, σ and π drawn as curves (Q12, Q27) were still missing: see "Δ, σ, π and ⦵ drawn as curves" (glyphs 38).
+
+### A root drawn as a filled outline and again as strokes read twice: "√√11² − 4×2" (page_text 45)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** drawn radicals (radicals.js).
+- **Source:** Cambridge 0580 s22 mark scheme 43, 0606 s23 mark scheme 23, 0607
+  s21 mark scheme 31: every drawn root.
+- **Cause:** a regression of page_text 44, which reads outlines filled by the
+  even-odd rule. Their strokes were taken out of the artwork, but the list of
+  strokes to read had been made before, so the same root was found again.
+- **Rule:** strokes that leave the artwork with a filled radical are not read.
+  In schemes (scheme_notation 21) the root covers what its bar covers: the 12 of
+  √(98x¹²) had fallen outside it.
+- **Also:** in IB Analysis HL Paper 3 November 2022 the minus of ∫ from −r to r,
+  left of the sign, was attached to the π before it (scheme-blocks.js).
+- **Note:** the 73 corpus papers are question papers and held no such root; the
+  sample mark schemes showed it. A change to page_text needs both.
+
+### Δ, σ, π and ⦵ drawn as curves missing from the text (glyphs 38)
+
+- **Status:** fixed, awaiting review; the owner has yet to confirm the shapes.
+- **Category and first failing stage:** glyph identity (glyph-identity.js).
+- **Source:** Cambridge 9701, many papers of 2013 to 2023, such as s18 Paper 42
+  (E⦵cell) and w23 Paper 11 ("How many σ and π bonds").
+- **Cause:** the equation objects were converted to curves, so the letters are
+  drawings and the line has a gap.
+- **Rule:** about 47 reviewed shapes (drawnShapes), matched to within two
+  fiftieths. Letters standing together are one word, placed in the gap or at the
+  end of its line. A word is read only with Δ, σ, π or ⦵ in it, and stays a
+  drawing when a shape nobody has named touches it.
+- **Since (glyphs 39, mcq_notation 50):** a line cut after an operator joins its
+  next piece (9701 s21 Paper 11 Q4, options B and D); that question's reaction
+  arrow, over 3 em long, is read, with ΔH⦵c over it.
+
+### A formula in smaller print read as a subscript of the word before it (scheme_notation 21)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** mark scheme notation (scheme-blocks.js).
+- **Source:** Cambridge 9709 s23 mark scheme 23, Question 4(b), PDF page 8:
+  "Consider sign of 3 − e^(−½x) + 5x − 4 or of 3 − e^(−½x) − |5x − 4|".
+- **Cause:** three print sizes on one line; the first formula, 0.78 of the
+  largest, became the subscript of "of", and the line was given up.
+- **Rule:** a small character on the line is a subscript only straight after a
+  larger one, not after a space and not after one as small as itself.
+
+### Guidance kept the line breaks of its printed column (scheme_notation 21)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** mark scheme notation (scheme-notation.js).
+- **Rule:** a printed line's end is a space where the next word had no room left
+  in the column, the line does not end in ".", ";" or ":", and the next begins
+  with a small letter, a figure or "(".
+- **Since (scheme_notation 22):** also into a line that holds a fraction; never
+  before "or M1 …", which is another way to the mark; function names stand apart
+  ("k ln(2x + 3)").
+- **Still open:** the May 2010 IB mathematics scheme prints its equations as
+  pictures: "[not read here]" is right there.
+
+### Signs printed as picture masks lost: "9 k 10" for "9 ⩽ k ⩽ 10" (page_text 46)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** text evidence (mupdf-evidence.js maskInk).
+- **Source:** Cambridge 0580 m25 mark scheme 32; IB Mathematics HL Paper 1 TZ2 May
+  2010 and Mathematical studies Paper 1 TZ2 May 2014 mark schemes ("961.617…").
+- **Cause:** a regression of chart_series 40: every mask of 100 pixels or more
+  went to the hatching reader and, when it was no hatching, was dropped.
+- **Rule:** a mask that is no hatching goes on to the sign reader.
+
+### Spaces left as "�" in a font named for its encoding (glyphs 39)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** glyph identity (mupdf-evidence.js).
+- **Source:** Cambridge 9701 s23 Paper 11, Questions 28, 37 and 40.
+- **Cause:** the composite font is "MinionPro-Regular-Identity-H", its program
+  "MinionPro-Regular", so its dictionary was not found.
+- **Rule:** when no font has the name, one whose descendant has it is taken.
+
+### IB mark schemes refused: the level stored before the subject
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** source identification (ib-identification.js).
+- **Source:** IB Biology Paper 2 mark schemes, SL November 2016 and HL November
+  2018: "The filename and cover do not match."
+- **Rule:** "Standard level / Biology / Paper 2" is read as the subject, then the
+  level. The metadata version is unchanged, as a bump rechecks a whole import
+  folder: a file already recorded as refused must be added again.
+
+### A root under another root's bar read as part of it (scheme_notation 22)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** mark scheme notation (scheme-blocks.js).
+- **Source:** Cambridge 0606 s23 mark scheme 23, "√(98x¹²)(3 − √2) / (3 + √2)(3 − √2)".
+- **Rule:** an inner root starts above the outer root's foot.
+
+### ΔH⦵f and Mᵣ left as plain text where printed twice, numbered, in cells or over two rows (mcq_notation 51, written_notation 77, mcq_layout 49, written_layout 99)
+
+- **Status:** fixed; the owner's corrections of the check cards, "Chemistry signs".
+- **Category and first failing stage:** inline notation (mcq-math.js, inline-math.js, scripts.js).
+- **Source:** Cambridge 9701 s21 Paper 11 Q4, w22 Paper 11 Q9 (options), s18 Paper
+  41 and w22 Paper 41 (tables), w23 Paper 11 ("an Mr of 84 … an Mr of 164.9").
+- **Cause:** a symbol found twice in a line was left alone; a label of digits did
+  not match the text; a cell with a raised and a lowered script together was
+  given up; options over two rows were not read for scripts.
+- **Rule:** each printing is a formula when the text has it as often; ⦵ and the
+  label under it are one symbol's scripts; text over rows is read as a cell is.
+
+- 2026-12-27, the small gaps left open above (branch `maths-gaps`; glyphs 40,
+  written_layout 100, written_notation 78, mcq_notation 52 once merged with main). Each compared with
   the print by Claude; awaiting the owner's review.
+  After the merge with main a sample was read with main and with the merged
+  code: 27 corpus papers, the four target papers and 10 mark schemes. Only the
+  lines of these fixes differ; the mark schemes are the same.
   - **9231 s04 Paper 1 Q10, PDF p4:** "T : (x; y; z; t) ↦ A(x; y; z; t)" is one
     formula. The arrow stood in one piece with its A, and "T :" counted as
     prose, so its colon made the row a ratio.

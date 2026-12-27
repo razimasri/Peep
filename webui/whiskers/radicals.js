@@ -299,7 +299,7 @@ function joinExpression(evidence, key, radicand) {
 // overbar, its right edge the bar's end; the hook stays below mid-height,
 // left of the foot. Returns { foot, top, end, left } in page space, or null.
 function filledRadical(path) {
-  if (path.paint !== "fill" || !path.segments?.length || !path.bbox) return null;
+  if (!["fill", "eoFill"].includes(path.paint) || !path.segments?.length || !path.bbox) return null;
   if (path.segments.some(([op]) => !"MLZ".includes(op))) return null;
   const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0], subpaths = [];
   for (const [op, x, y] of path.segments) {
@@ -514,8 +514,8 @@ function printedSigns(evidence) {
 export function readRadicals(evidence) {
   const raw = evidence.pageText?.raw;
   if (!raw) return;
-  const pieces = evidence.paths.flatMap((path) => polylines(path) ?? []),
-    read = new Set(),
+  let pieces = evidence.paths.flatMap((path) => polylines(path) ?? []);
+  const read = new Set(),
     filled = new Set();
   for (const path of evidence.paths) {
     const shape = filledRadical(path);
@@ -525,9 +525,29 @@ export function readRadicals(evidence) {
     filled.add(path);
   }
   // (The same outline stroked as well as filled is the same sign.)
-  const copy = (path) => path.bbox && [...filled].some((sign) => sign.bbox.every((v, k) => Math.abs(v - path.bbox[k]) <= 0.3) &&
-    Math.abs(sign.segments.length - (path.segments?.length ?? 0)) <= 3);
-  if (filled.size) evidence.paths = evidence.paths.filter((path) => !filled.has(path) && !copy(path));
+  // (So are its strokes drawn one by one, each along the outline's edges.)
+  const outlines = new Map([...filled].map((sign) => {
+    const [a, b, c, d, e, f] = sign.matrix ?? [1, 0, 0, 1, 0, 0];
+    return [sign, sign.segments.filter(([op]) => op !== "Z").map(([, x, y]) => [a * x + c * y + e, b * x + d * y + f])];
+  }));
+  const onEdge = ([x, y], points) => points.some((p, k) => {
+    const q = points[(k + 1) % points.length], dx = q[0] - p[0], dy = q[1] - p[1],
+      t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (y - p[1]) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x - p[0] - t * dx, y - p[1] - t * dy) <= 0.8;
+  });
+  const stroke = (path, sign) => {
+    const parts = polylines(path);
+    return Boolean(parts?.length) && path.bbox.every((v, k) => (k < 2 ? v >= sign.bbox[k] - 0.8 : v <= sign.bbox[k] + 0.8)) &&
+      parts.every((part) => part.points.every((point) => onEdge(point, outlines.get(sign))));
+  };
+  const copy = (path) => path.bbox && [...filled].some((sign) => (sign.bbox.every((v, k) => Math.abs(v - path.bbox[k]) <= 0.3) &&
+    Math.abs(sign.segments.length - (path.segments?.length ?? 0)) <= 3) || stroke(path, sign));
+  // (Those strokes are no second sign.)
+  if (filled.size) {
+    evidence.paths = evidence.paths.filter((path) => !filled.has(path) && !copy(path));
+    const kept = new Set(evidence.paths);
+    pieces = pieces.filter((piece) => kept.has(piece.path));
+  }
   for (const piece of pieces) {
     const points = piece.points;
     if (points.length < 3 || read.has(piece)) continue;

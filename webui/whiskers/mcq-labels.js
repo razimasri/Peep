@@ -304,9 +304,10 @@ function figureKey(figure, layout, lines, labels) {
       .filter(
         (block) =>
           block.kind === "text" &&
-          !block.owner &&
+          // An entry its sample already joined to the figure counts too, also
+          // where its name runs over two lines.
+          ((!block.owner && block.lines.length === 1) || (block.owner === figure && block !== heading)) &&
           block.choice === figure.choice &&
-          block.lines.length === 1 &&
           edge <= block.box[0] &&
           block.box[0] <= edge + height &&
           heading.box[3] <= block.box[1] &&
@@ -319,7 +320,8 @@ function figureKey(figure, layout, lines, labels) {
     for (const entry of entries) {
       const previous = aligned.at(-1) ?? heading;
       if (
-        entry.box[1] - previous.box[3] > 2 * height ||
+        // As far apart as a key's entries may be (mcq-layout.js swatchKeys).
+        entry.box[1] - previous.box[3] > 2.5 * height ||
         (aligned.length && Math.abs(entry.box[0] - aligned[0].box[0]) > 2)
       )
         break;

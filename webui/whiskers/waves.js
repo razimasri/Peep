@@ -37,6 +37,39 @@ const bends = (points) => {
   return turns.length > 0 && Math.abs(turns.reduce((a, b) => a + b, 0)) >= 0.85 * turns.reduce((a, b) => a + Math.abs(b), 0) && turns.every((t) => Math.abs(t) < 1);
 };
 
+// The shapes that cut a path as it is painted, as rings of points.
+function cutters(path, evidence) {
+  const open = [];
+  for (const { op, seqno } of evidence?.operations ?? []) {
+    if (seqno >= path.seqno) break;
+    if (op === "popClip") open.pop();
+    else if (op.startsWith("clip")) { const by = op === "clipPath" && evidence.paths.find((one) => one.seqno === seqno && one.clip), shapes = by ? subpaths(by, 8) : []; open.push(shapes.length === 1 ? shapes[0] : null); }
+  }
+  return open.filter(Boolean);
+}
+// What a cut leaves showing of a curve that runs out of its visible box: the pieces inside.
+function shown(points, path, evidence) {
+  const box = boxOf(points);
+  if (path.paint !== "stroke" || !points.curved || !path.bbox.some((v, i) => (i < 2 ? v - box[i] : box[i] - v) > 1)) return [points];
+  const rings = cutters(path, evidence), within = (p) => rings.every((ring) => inside(p, ring));
+  if (!rings.length || points.every(within)) return [points];
+  const pieces = [];
+  let own = null;
+  points.forEach((p, i) => {
+    const here = within(p), before = i > 0 && within(points[i - 1]);
+    if (i && here !== before) {
+      // Where it crosses the edge of the cut.
+      let [from, to] = here ? [p, points[i - 1]] : [points[i - 1], p];
+      for (let k = 0; k < 12; k++) { const half = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]; if (within(half)) from = half; else to = half; }
+      if (here) pieces.push((own = [from])); else own.push(from);
+    } else if (!i && here) pieces.push((own = []));
+    if (here) own.push(p);
+  });
+  // A closed curve that starts inside the cut goes on past its start.
+  if (pieces.length > 1 && dist(points[0], points.at(-1)) <= 0.1 && within(points[0])) pieces[0] = [...pieces.pop(), ...pieces[0].slice(1)];
+  return pieces.filter((piece) => piece.length > 1).map((piece) => Object.assign(piece, { curved: true }));
+}
+
 export function waveDiagram(block, page, owned, text, paths, excluded, images = [], others = [], spaces = [], evidence = null) {
   const [x0, y0, x1, y1] = block.box, frame = [x0 - 3, y0 - 3, x1 + 3, y1 + 3], wide = x1 - x0, printed = (b) => String(text.get(b) ?? "").replace(/\s+/g, " ").trim();
   const labels = owned.filter((b) => b.kind !== "response_space" && b.box && printed(b));
@@ -51,7 +84,7 @@ export function waveDiagram(block, page, owned, text, paths, excluded, images = 
     const width = path.lineWidth ?? 0, fill = path.paint !== "stroke", colour = fill ? paintColour(path) : null, dark = colour && parseInt(colour.slice(1, 3), 16) < 90, dashed = Boolean(path.dash?.length);
     if (!fill && width < 0.05) continue;
     if (!fill && width > 5) return null;
-    for (const points of subpaths(path, 8)) {
+    for (const points of subpaths(path, 8).flatMap((one) => shown(one, path, evidence))) {
       const box = boxOf(points), w = box[2] - box[0], h = box[3] - box[1], most = Math.max(w, h);
       if (box[2] < frame[0] || box[3] < frame[1] || box[0] > frame[2] || box[1] > frame[3] || most <= 0.2) continue;
       if (box[0] < frame[0] || box[1] < frame[1] || box[2] > frame[2] || box[3] > frame[3]) return null;
@@ -204,7 +237,8 @@ export function waveDiagram(block, page, owned, text, paths, excluded, images = 
     const [a, b] = ends(l), chord = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], top = l.points.map((p) => ({ p, d: Math.abs(cross(unit(minus(b, a)), minus(p, a))) })).sort((p, q) => q.d - p.d)[0];
     const n = unit(minus(b, a)), side = Math.sign(cross(n, minus(top.p, a))), out = [-n[1] * side, n[0] * side];
     return { l, out, mid: [chord[0] + out[0] * top.d, chord[1] + out[1] * top.d], long: dist(a, b) };
-  });
+    // One that closes on itself, or runs straight, faces no way.
+  }).filter(({ out }) => out[0] || out[1]);
   while (arcs.length) {
     const seed = arcs.sort((p, q) => q.long - p.long)[0], own = arcs.filter((a) => dot(a.out, seed.out) > 0.9 && Math.abs(cross(seed.out, minus(a.mid, seed.mid))) <= 0.35 * seed.long);
     for (const a of own) arcs.splice(arcs.indexOf(a), 1);

@@ -7,7 +7,7 @@
 // from webui/native/paper.css (D6). No Live view (owner, 2026-12-24).
 import { singleRegion } from "../spatial.js";
 import { sheetStyle } from "./flow-graph.js";
-import { paleness } from "./geometry.js";
+import { paleness, tint } from "./geometry.js";
 
 const line = l => Array.isArray(l) && l.length >= 2 && l.every(p => p?.length === 2 && p.every(Number.isFinite));
 const points = l => l.map(([x, y]) => `${x},${y}`).join(" ");
@@ -86,17 +86,19 @@ export function opticsSvg(object, box) {
   const { elements, rays, lines = [], layout } = object.value, [x0, y0, x1, y1] = box, sharp = l => sharpen(l, layout.filled ?? []);
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-optics" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-optics")}${[
+      ...elements.filter(({ key }) => layout.fills?.[key]).map(({ key }) => `<polygon class="shade" points="${points(layout.elements[key])}" style="fill:${tint(layout.fills[key])}"/>`),
       ...graph(layout.grid),
       ...(layout.rules ?? []).map(l => polyline("rule", l)),
       ...(layout.hatch ?? []).map(l => polyline("fine", l)),
       ...elements.flatMap(element => back(layout.elements[element.key], behind(element, layout), layout.hatchings?.[element.key])),
-      ...elements.map(({ key }) => polyline("surface", layout.elements[key])),
+      ...elements.flatMap(({ key }) => (layout.edges?.[key] ?? [layout.elements[key]]).map(l => polyline("surface", l))),
       ...lines.map(({ key }) => polyline(layout.lines[key].heavy ? "ray dashed" : layout.lines[key].dashed ? "fine dashed" : "fine", sharp(layout.lines[key].line), layout.tones?.[key])),
       ...(layout.leaders ?? []).map(l => polyline("fine", l)),
       ...Object.values(layout.angles ?? {}).map(l => polyline("fine", l)),
-      ...rays.map(({ key }) => polyline("ray", sharp(layout.rays[key]), layout.tones?.[key])),
+      ...rays.map(({ key }) => polyline(layout.fine?.includes(key) ? "fine" : "ray", sharp(layout.rays[key]), layout.tones?.[key])),
       ...Object.entries(layout.arrows ?? {}).map(([key, l]) => polyline("ray", sharp(l), layout.tones?.[key])),
       ...(layout.heads ?? []).map(l => polyline("ray", l)),
+      ...(layout.fine_heads ?? []).map(l => polyline("fine", l)),
       ...(layout.filled ?? []).map(filled),
       ...Object.entries(layout.objects ?? {}).filter(([, o]) => o?.at?.every(Number.isFinite)).map(([key, { at, r, filled, dashed }]) =>
         `<circle class="${filled ? "tip" : `ray body${dashed ? " dashed" : ""}`}" cx="${at[0]}" cy="${at[1]}" r="${r}"${pale(layout.tones?.[key])}/>`),

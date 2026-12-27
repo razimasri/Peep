@@ -19,7 +19,8 @@ work only if it blocks it. Other languages, other syllabuses and the new ideas
 **Versions (owner, 25 December 2026):** alpha 0.7 begins with the Syllabuses pages. Peep
 becomes 1.0 once the exam builder is complete and tested. Alpha 0.8 (owner, 26 December)
 begins once the native figures and the maths are merged; a code audit follows, then the
-exam builder continues. [E7](roadmap/extraction.md#e7-regression-checking-and-maintainability)
+exam builder continues. The font check in
+[E5](roadmap/extraction.md#e5-formula-fidelity) comes after the maths and before E7. [E7](roadmap/extraction.md#e7-regression-checking-and-maintainability)
 holds the plan from a first static scan.
 
 **After the MVP, where to start:** [L1](roadmap/library.md#l1-library-size-and-opening)
@@ -74,7 +75,7 @@ before the MVP. Most raise an extraction version, which has stored papers
 | --- | --- | --- |
 | Maths symbols of custom fonts ([E5](roadmap/extraction.md#e5-formula-fidelity)) | On main since 25 December, at the owner's request: 273 shapes | Owner confirms the shapes |
 | Unread symbols drawn as printed ([E5](roadmap/extraction.md#e5-formula-fidelity)) | On main since 25 December, at the owner's request; also reaches exams and their Word files | None |
-| Maths second opinion ([T7](roadmap/teaching.md#t7-ai-second-opinion)) | On main, version 5: a question shows the second reading, marked as unchecked, where Peep left a formula in pieces | Off until its model files (about 120 MB) are beside the app; Hosted has none |
+| Maths second opinion ([T7](roadmap/teaching.md#t7-ai-second-opinion)) | On main, version 5: a question shows the second reading, marked as unchecked, where Peep left a formula in pieces | Its model files are beside the app on Hosted since 27 December 2026; question papers only, mark schemes not yet |
 | Arabic, Urdu and Tamil letter shapes ([E4](roadmap/extraction.md#e4-scans-and-independent-readings)) | `readers-glyphs` (191675f) | Owner confirms the glyph sheets |
 | Literature Either/Or, questions numbered in words, one-task papers ([E1](roadmap/extraction.md#e1-cambridge-papers)) | On main and Hosted since 26 December, at the owner's request | Papers that still fail are listed in E1 |
 | Papers stopped by heavy artwork, a digit on the cover or two graphs in one figure ([E1](roadmap/extraction.md#e1-cambridge-papers)) | `attention-mcq` (b3fed2d). Its known papers are IB Biology, PE and Economics. Merge early only if a paper the MVP needs stops this way | Take a new `mcq_layout` number; main has 40 |
@@ -114,7 +115,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | --- | --- | --- |
 | [L1 · Library size and opening](roadmap/library.md#l1-library-size-and-opening) | Now · bound the single-row listing cache | GPT high |
 | [L2 · Maintenance planning](roadmap/library.md#l2-maintenance-planning) | Now · stop repeatedly looking up every run | Claude high |
-| [L3 · Unattended Hosted imports](roadmap/library.md#l3-unattended-hosted-imports) | Now · distinguish a silent worker from stalled work | GPT high |
+| [L3 · Unattended Hosted imports](roadmap/library.md#l3-unattended-hosted-imports) | Now · distinguish a silent worker from stalled work. After pagination · the “database is locked” messages | GPT high |
 | [L4 · Web publication](roadmap/library.md#l4-web-publication) | Next · evaluate fewer folder rewrites | Claude high |
 | [L5 · Merge libraries](roadmap/library.md#l5-merge-libraries) | Later · settle what a merge held back | Claude high |
 | [L6 · Backup](roadmap/library.md#l6-backup) | Now · manual and periodic, checked and restorable | Claude high |
@@ -138,9 +139,9 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | --- | --- | --- |
 | [E1 · Cambridge papers](roadmap/extraction.md#e1-cambridge-papers) | Now · one recurring structure or marks error | Claude high |
 | [E2 · IB papers](roadmap/extraction.md#e2-ib-papers) | Now · one board-specific coverage gap | GPT high |
-| [E3 · Mark schemes](roadmap/extraction.md#e3-mark-schemes) | Now · capture, linking and scoring are distinct | Claude high |
+| [E3 · Mark schemes](roadmap/extraction.md#e3-mark-schemes) | Now · capture, linking and scoring are distinct. Later · picture equations to the maths picture reader ([E4](roadmap/extraction.md#e4-scans-and-independent-readings)), after the question-paper maths | Claude high |
 | [E4 · Scans and independent readings](roadmap/extraction.md#e4-scans-and-independent-readings) | Next · separate missing evidence from bad layout | GPT high |
-| [E5 · Formula fidelity](roadmap/extraction.md#e5-formula-fidelity) | Later · owner-gated glyph and structure work | Claude high |
+| [E5 · Formula fidelity](roadmap/extraction.md#e5-formula-fidelity) | Now · finish the maths; then check every font before reading, report first (before E7) | Claude high |
 | [E6 · Distributor watermarks](roadmap/extraction.md#e6-distributor-watermarks) | Now · cleaner, then intake, then maintenance | Claude high |
 | [E7 · Regression checking and maintainability](roadmap/extraction.md#e7-regression-checking-and-maintainability) | Next · after the maths and native figures are merged; the runner first | Claude high |
 

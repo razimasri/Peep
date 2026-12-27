@@ -115,6 +115,22 @@ Literature Paper 2, May 2024, a ligature gives only its last letters; the earlie
 ActualText on a blank glyph mapped to U+FFFD, so that glyph must not be dropped. Word
 spacing and overlapping letters are wrong too, and digits are mapped to tabs.
 
+**Equations printed as pictures go to the maths picture reader** (the owner, 27 December
+2026). The IB Mathematics HL Paper 1 TZ2 mark scheme of May 2010 prints its words as text
+and the signs of its equations as small pictures: 111 places read "[not read here: … drawn
+marks]". The reader of the maths second opinion (Pix2Text MFR 1.5) read eight of eight
+trial equations right from the page picture, in 3 to 22 seconds each; given a sentence it
+spells the words letter by letter, so it must get the equation alone. Its model files are
+on Hosted since 27 December. Not yet counted: how many other schemes of those years do this.
+
+**Mark schemes to the picture reader** (the owner, 27 December 2026; after the question-paper
+maths is done, that is after the threads "Maths extraction round 11 gaps" and "Fractions
+lost in MCQ tables"). Connect mark schemes to the maths second opinion, which reads
+question papers only: where the scheme reader says "not read here", read that equation from
+the page picture and show it in its place, marked as unchecked, as a question does. The
+stored reading is never replaced. Give the reader the equation alone, never its sentence.
+First case: the May 2010 scheme above.
+
 **Also waiting for text recognition** (26 December 2026):
 
 - **Covers that are a picture.** About 49 question papers of November 2025 (0408, 0475, 0511,
@@ -188,6 +204,29 @@ change predates the radical rewrite on main (multi-line radicands,
 joinExpression) and must be re-derived there in step 3; `fractionBars`
 (written-artwork.js) follows step 4 as the fallback for bars no display read.
 Number its versions when it is merged.
+
+**Next after the maths work: check every font before reading** (owner, 27 December
+2026; before E7). Today `identifyGlyphs` (mupdf-evidence.js) checks suspicious glyphs
+page by page: the page's main font is mostly trusted, and in other fonts a glyph no
+reviewed outline names usually keeps its code's character without a warning. The
+comparison with an ordinary face (unread-symbols.js) runs only for fonts named `MM…`
+or `AllAndNone`, so a new bad font is found only when someone sees a wrong symbol.
+
+1. Report only, extraction unchanged: one pass over all fonts of a document compares
+   each glyph used with the character it claims to be. *Confirmed*: the shape matches.
+   *Known*: a reviewed outline names it. *Unread*: neither, or no embedded font to
+   check. Remember results by shape. Run it on the 73 corpus papers and a few with
+   handwriting, small capitals, Arabic and decorative fonts; count the wrong symbols
+   missed today, the false alarms and the time added.
+2. Owner decides from those counts. The threshold (0.21) was measured on maths fonts
+   only and may need to differ by kind of font.
+3. If good, turn it on in one `glyphs` update, since that makes the library due for
+   re-extraction: an unread glyph is shown as printed and reported, never as a letter.
+
+It finds wrong symbols but does not name them: new shapes still need a reviewed
+outline. It cannot part lookalikes (− and –, × and x, O and 0). Symbols drawn as
+curves (Δ, σ, π in 9701 w23 P11 and P13) are not in a font and need their own check
+for unexplained drawn shapes.
 
 ## E6: Distributor watermarks
 
@@ -312,6 +351,12 @@ papers, no reading of outputs in bulk by an AI.
      so a loosened reader takes figures in papers where it read nothing before.
    - **Full run, overnight or weekly:** every paper, in parallel. It makes the
      baseline of main.
+   - **PDF producer, when choosing the smoke set** (idea, 27 Dec 2026): count
+     once, read-only, the producer recorded in each PDF by board and year, to
+     see whether known faults cluster by producer. If they do, spread the smoke
+     set across producers too. If not, board, subject and year are enough and
+     nothing is stored. The field can be missing, or name only the last tool
+     that saved the file, so no extraction rule may depend on it.
 3. **Full run on Hosted, and an evidence cache.**
    - Hosted holds the 32,000 files and is in use. The run reads originals
      only, never the bank or `import/`; it works from its own checkout of the

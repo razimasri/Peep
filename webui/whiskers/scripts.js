@@ -361,7 +361,7 @@ export function scriptLineLatex(line, { numbers = false } = {}) {
     ink = spans.filter(({ text }) => text.trim());
   if (!ink.length) return null;
   const normal = largest(ink.map(({ span }) => span));
-  let letters = false, latex = "", base = "", upright = false;
+  let letters = false, latex = "", base = "", upright = false, open = "";
   // In a fraction part each span is read by its own style: italic letters
   // are variables, upright words text, upright function names operators.
   const segments = [];
@@ -376,8 +376,10 @@ export function scriptLineLatex(line, { numbers = false } = {}) {
       // A raised o, ° or θ on ΔH, ΔG or ΔS is the standard-state sign ⦵; a
       // script attaches to the symbol before it, across padding spaces.
       const standard = shift > 0 && standardState(span, base);
-      latex += flush("") + (shift > 0 ? "^{" : "_{") +
-        (standard ? "\\ominus" : latexPiece(text.trim(), true).trim()) + "}";
+      const main = flush(""), side = shift > 0 ? "^{" : "_{", inner = (standard ? "\\ominus" : latexPiece(text.trim(), true).trim()) + "}";
+      // (Pieces of one script stay one: the δ and + of Cδ⁺.)
+      latex = !main && side === open ? latex.slice(0, -1) + (/\\[A-Za-z]+\}$/.test(latex) && /^[A-Za-z]/.test(inner) ? " " : "") + inner : latex + main + side + inner;
+      open = side;
       base = /\s$/.test(text) ? " " : "";
       if (base) segments.push([base, true]);
       upright = false;
@@ -422,7 +424,11 @@ export function scriptClusters(line) {
     while (last + 1 < line.spans.length && script(line.spans[last + 1])) last++;
     const scripts = line.spans.slice(index, last + 1),
       latex = scriptLineLatex({ spans: [{ ...before, text: token, decoded_text: undefined }, ...scripts] });
-    if (latex) found.push([token + padding + scripts.map((span) => text(span).trim()).join(""), latex]);
+    // (As the line's text spells it: digits as Unicode scripts, ΔH⦵₁.)
+    const printed = scripts.map((span) => (/^[\d+\-–−]+$/.test(text(span).trim())
+      ? scriptText({ spans: [{ ...before, text: "x", decoded_text: undefined }, { ...span, text: text(span).trim(), decoded_text: undefined }] }).slice(1)
+      : text(span).trim())).join("");
+    if (latex) found.push([token + padding + printed, latex]);
     index = last;
   }
   return found;

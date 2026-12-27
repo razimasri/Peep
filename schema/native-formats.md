@@ -553,7 +553,9 @@ or dotted (a dash pattern, or pieces standing apart; pieces that touch are a
 solid line drawn in parts); the heaviest lines are major and the rest minor,
 and with one weight every line is both. Lines of a middle weight, where
 recorded, are `medium` too. A class with solid and dashed lines
-records nothing. `layout.axes[key].arrows` lists the ends of a 2D axis that
+records nothing. A sketch, or a graph with numbers on one axis only, records its
+grid too (`written_chart` 37): along an axis with no numbers the lines are placed
+from the other axis. `layout.axes[key].arrows` lists the ends of a 2D axis that
 carry a printed arrowhead, as on number lines: `min` is the left (x) or bottom
 (y) end, `max` the right or top. An arrowhead is a small filled triangle or
 dart (its back straight or curved) straddling the axis line, its tip a sharp
@@ -926,14 +928,45 @@ Bars filled with hatching or dots (`chart_series` 33, written charts) have
 `{turn, step, at}` (degrees clockwise from level on the page, pt between lines, a point
 of one of them), with `width`; or `dots` (their places in a `cell` of
 `[width, height]` that repeats from `at`) with `size`. The key's samples are
-matched by pattern. `assumed: true` says the hatching was printed as small
-pictures: its slope is read, its spacing and width are not.
+matched by pattern. Hatching printed as upright pictures of stripes is read from
+their pixels. `assumed: true` says the pictures were small and turned: the slope is
+read, the spacing and width are not.
 A bar printed with its sides and no end is for the candidate to finish: it is a
 `marks` entry of `kind:"unfinished_bar"` (one for each side when they are lines
 of their own), drawn as printed, and no value of a series. An error bar printed with no point on it is a mark of `kind:"error_bar"`
 (`chart_series` 34), a key's sample with one has its two ends in
 `layout.legend.bars[key]`, and a set of triangles has `rise_pt`, how far apex and
-base stand from the point. One label left alone over the middle of the plot is the chart's title,
+base stand from the point. A level arrow under the names of the x axis is a
+mark of `kind:"arrow"` (`chart_series` 40); its place is `layout.marks[key].points`.
+
+**A second y axis** (`written_chart` 34) is an axis `axis:y2` with `side:"right"` and
+its own `title`, `min`, `max` and `major`; `layout.axes["axis:y2"]` has its `line`,
+`ticks` and any `minor_ticks`. It may reach only part way up. A series read on it has
+`axis:"axis:y2"` and its values are on that scale; a series with no `axis` is on the
+left one. The words that a series and one title share tell which. Where they do not
+and both scales agree, no series has `axis`; where the scales differ, the chart is
+partial with `unread_axis`. These charts have no Live view.
+A shaded area that stands on the x axis and has a square of its tint in the key is
+also a series of `kind:"area"` (`chart_series` 41): its `points` are the upper edge
+from left to right, `shapes` the keys of the fills drawn for it, and
+`layout.series[key].fill` its tint. Dots printed along a line are its
+`layout.series[key].beads` (`size`, and `at`, each dot's place on the page);
+`layout.legend.beads[key]` are those on its sample. They mark the line and are no
+plotted points. Charts with an area have no Live view.
+A y axis broken near its foot by a zigzag (`chart_series` 42) has `break`: the `label`
+and `value` printed under it, usually 0. The axis's `ticks`, `min` and scale are
+those above the break; no value lies in it. `layout.axes[key].break` has the
+zigzag's `points`, `at`, the height of the number under it, and `torn`, the
+gridlines printed shifted there (drawn straight). These charts have no Live view.
+Names of the x axis printed in sets with places left out between them have
+`sets` on the axis, each `{key, label, from, to}` (indices into `categories`), with
+their boxes in `layout.axes["axis:x"].sets`; a name printed in two sets has `:2` at
+the end of its second key. `label_start` is how far below the axis upright names of
+unlike lengths all begin, and `category_ticks` the tick marks at the names.
+Lines hung under the x axis between its names are `layout.axes["axis:x"].dividers`,
+each `[x, top, foot]`.
+
+One label left alone over the middle of the plot is the chart's title,
 an annotation with `role:"title"`.
 Category labels may be class intervals or bounds in place of words
 (`written_chart` 11: "20.0–20.9", "≥ 30", "40+"; a single number never is)
@@ -1183,6 +1216,10 @@ the line for each point away from it) and `width` (`layout.hatchings`, or `hatch
 line), and the figure's box takes it in. Greys are kept in `layout.tones` (rays, guides, image
 points) and `layout.grid.tones` (`minor`, `major`) of a chart. A line printed in round dots has
 `dots`, the space between them. `layout.legend.marks` holds the places of a key's two markers.
+`layout.legend.lines[key]` (`chart_series` 44) holds the lines of a key's name printed over
+more than one; the series' `label` is the whole name.
+A series named by the key printed beside another option's graph (`mcq_chart` 59) has
+`label_from`, that option's letter; nothing is drawn for it, as nothing is printed there.
 
 *Since `field_reading` 2:* bodies painted over field lines (`cover`), lines broken by white
 strokes (`under`, `breaks`), names clear of lines (`clear`), and a name printed beside the
@@ -1210,6 +1247,10 @@ name or hatching (one element; `layout.backs` says which side is hatched), and d
 rays behind a mirror as `extension` lines. Since 3: `layout.rules`, the table whose cells
 hold the drawings, with links `option` (a row's letter) and `heading` (a column's words). Since 4: `layout.grid.bold`
 and `mid` (`{x,y}`), the heavier lines of graph paper. Native hatches every straight mirror.
+Since 8: `layout.fills` (`element:n` → `#rrggbb`), the printed paint of a block or lens,
+and `layout.edges` (`element:n` → lines), the sides that are drawn where such a block has no outline.
+Since 9: `layout.fine` (keys of rays printed thinner than the others) and `layout.fine_heads`
+(the heads of thin lines; `layout.heads` has the rest).
 
 **Labelled diagrams.** Format `labelled_figure`: the figure's named elements,
 each with a key, an optional controlled-vocabulary `type` (apparatus: beaker,

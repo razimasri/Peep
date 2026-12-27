@@ -199,8 +199,11 @@ function decodeLeaders(chars, size) {
   return decoded;
 }
 // PDF font dictionaries reachable from a page, by font name, through forms.
+// (A composite font may be named for its encoding too, "MinionPro-Regular-Identity-H":
+// `descendants` finds it by the name of its program.)
 function pageFontDicts(pageObject) {
   const byName = new Map(),
+    descendants = new Map(),
     seen = new Set();
   const name = (value) => (value.isName() ? value.asName() : null);
   const visit = (resources, depth) => {
@@ -208,10 +211,15 @@ function pageFontDicts(pageObject) {
     const fonts = resources.get("Font");
     if (fonts.isDictionary())
       fonts.forEach((value) => {
-        const base = name(value.resolve().get("BaseFont"));
+        const font = value.resolve(), base = name(font.get("BaseFont"));
         if (!base) return;
         if (!byName.has(base)) byName.set(base, []);
         byName.get(base).push(value);
+        const below = font.get("DescendantFonts"), own = below.isArray() && below.length ? below.get(0).resolve() : null,
+          program = own?.isDictionary() ? name(own.get("BaseFont")) : null;
+        if (!program || program === base) return;
+        if (!descendants.has(program)) descendants.set(program, []);
+        descendants.get(program).push(value);
       });
     const objects = resources.get("XObject");
     if (objects.isDictionary())
@@ -226,7 +234,7 @@ function pageFontDicts(pageObject) {
       });
   };
   visit(pageObject.getInheritable("Resources"), 0);
-  return byName;
+  return { byName, descendants };
 }
 // The embedded program of a simple or Type0 font dictionary, or null.
 // A font program's glyph advances as MuPDF measures them, or null.
@@ -414,8 +422,9 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
     // MuPDF keeps at most 31 characters of a font name.
     const full = fontNames.get(id) ?? "";
     const candidates = new Map();
-    for (const [base, values] of dicts)
-      if (base === full || (full.length >= 31 && base.startsWith(full)))
+    const named = (base) => base === full || (full.length >= 31 && base.startsWith(full));
+    for (const [base, values] of [...dicts.byName.keys()].some(named) ? dicts.byName : dicts.descendants)
+      if (named(base))
         for (const value of values)
           candidates.set(
             value.isIndirect() ? value.asIndirect() : Symbol(),
@@ -496,6 +505,13 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
         if (results.length && results.every((result) => result.blank)) { hollow.push([id, gid]); continue; }
         const unread = await unreadSymbol(id, gid, readers, results);
         if (unread) identities.set(id + ":" + gid, unread);
+        continue;
+      }
+      // A glyph without Unicode that draws nothing is a space (one that takes
+      // no room is left out of the text below): a file whose fonts keep no
+      // codes is read by its outlines, and a space has none.
+      if (blank.has(id + ":" + gid) && results.length && results.every((result) => result.empty)) {
+        identities.set(id + ":" + gid, { text: " ", empty: true, rule: "empty-glyph" });
         continue;
       }
       // A same-named subset that leaves the glyph empty has no reading to
@@ -1269,6 +1285,39 @@ function observe(list, evidence, fontNames = new Map()) {
   }
 }
 
+// A mask of slanted stripes from edge to edge is hatching kept as a picture:
+// how the stripes turn on the page (degrees, clockwise), how far apart they
+// stand and how thick they are, in points. Anything else gives nothing.
+function hatchOf(image, width, height, sx, sy) {
+  let pixmap;
+  try { pixmap = image.toPixmap(); } catch { return {}; }
+  try {
+    const pixels = pixmap.getPixels(), stride = pixmap.getStride(), step = Math.round(stride / width);
+    if (step < 1 || pixmap.getWidth() !== width || pixmap.getHeight() !== height) return {};
+    const inked = (x, y) => pixels[y * stride + x * step + step - 1] > 127;
+    // The stripes met along a row or a column: where each starts, and its length.
+    const met = (n, at) => {
+      const runs = [];
+      for (let i = 0, from = -1; i <= n; i++) {
+        const on = i < n && at(i);
+        if (on && from < 0) from = i; else if (!on && from >= 0) { if (from > 0 && i < n) runs.push([from, i - from]); from = -1; }
+      }
+      const gaps = runs.slice(1).map(([v], i) => v - runs[i][0]), apart = gaps.reduce((sum, v) => sum + v, 0) / gaps.length;
+      return runs.length >= 3 && gaps.every((v) => Math.abs(v - apart) <= 0.1 * apart + 2) ? { apart, thick: runs.reduce((sum, [, v]) => sum + v, 0) / runs.length, starts: runs.map(([v]) => v) } : null;
+    };
+    const rows = [0.2, 0.5, 0.8].map((k) => met(width, (x) => inked(x, Math.floor(k * height)))), columns = [0.2, 0.5, 0.8].map((k) => met(height, (y) => inked(Math.floor(k * width), y)));
+    const same = (list) => list.every(Boolean) && list.every((one) => Math.abs(one.apart - list[0].apart) <= 0.1 * list[0].apart && Math.abs(one.thick - list[0].thick) <= 0.1 * list[0].apart);
+    if (!same(rows) || !same(columns)) return {};
+    // Which way they lean: a little further down, each stands to one side.
+    const down = Math.max(1, Math.round(columns[0].apart / 4)), middle = Math.floor(height / 2), next = met(width, (x) => inked(x, middle + down));
+    if (!next) return {};
+    const across = rows[1].apart, shift = ((next.starts[0] - rows[1].starts[0]) % across + across) % across / across;
+    if (Math.abs(shift - 0.25) > 0.1 && Math.abs(shift - 0.75) > 0.1) return {};
+    const dx = Math.abs(across * sx), dy = Math.abs(columns[0].apart * sy), lean = (shift < 0.5 ? 1 : -1) * Math.sign(sx) * Math.sign(sy), length = Math.hypot(dx, dy);
+    return { hatch: { turn: ((Math.atan2(lean * dy, dx) * 180) / Math.PI + 180) % 180, step: (dx * dy) / length, width: ((rows[1].thick / across) * dx * dy) / length } };
+  } finally { pixmap.destroy?.(); }
+}
+
 // glyphAssignments: confirmed human readings of glyphs, by assignment key.
 // A small image mask is a sign drawn as a picture (a vector's arrow set by an
 // equation editor whose font was not embedded). Each sign's ink is given as a
@@ -1278,6 +1327,11 @@ function observe(list, evidence, fontNames = new Map()) {
 function maskInk(kind, image, width, height, matrix) {
   if (kind === "fillImage" || width * height > 400000) return {};
   const [a, b, c, d, e, f] = matrix;
+  // (A mask that is no hatching may still be a sign: ⩽ and … in some mark schemes.)
+  if (kind === "clipImageMask" && !b && !c && width >= 100 && height >= 100) {
+    const striped = hatchOf(image, width, height, a / width, d / height);
+    if (striped.hatch) return striped;
+  }
   if (b || c || Math.abs(a) > 150 || Math.abs(d) > 40) return {};
   let pixmap;
   try { pixmap = image.toPixmap(); } catch { return {}; }

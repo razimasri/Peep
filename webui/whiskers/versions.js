@@ -171,10 +171,21 @@ export const components = Object.freeze({
   // function of a number is a formula, tan 60° (written_notation also).
   // glyphs 36 also (glyph-outlines.js): ℕ, ℤ, ℚ, ℝ, ℂ and π of the IB maths
   // papers (MT Extra fonts), once dropped with nothing in their place.
-  // glyphs 37 (glyph-outlines.js, glyph-identity.js readDrawnGlyphs): the O, P,
+  // glyphs 37 (mupdf-evidence.js, cover-text.js): in a file whose fonts keep no
+  // codes, a glyph that draws nothing is a space, and the cover is identified
+  // by its decoded text; ≡ of Arial by its outline.
+  // glyphs 38 (glyph-identity.js, glyph-outlines.js): Δ, σ, π and the standard
+  // state sign drawn as curves in an equation object, with the letters and
+  // figures drawn beside them (ΔH⦵, E⦵), are read from reviewed shapes and
+  // placed in the line's gap. A word with a shape not known stays a drawing.
+  // glyphs 39 (mupdf-evidence.js): a composite font named for its encoding too
+  // is found by its descendant's name, so its blank glyph reads as a space
+  // (glyph-identity.js): a filled reaction arrow up to 5 em long is read; a
+  // line cut after an operator beside a drawn word is one line.
+  // glyphs 40 (glyph-outlines.js, glyph-identity.js readDrawnGlyphs): the O, P,
   // Q and R of vectors drawn as shapes (0607 w11 Paper 2), and drawn letters set
   // against each other go into one line.
-  glyphs: { version: 37, dependencies: [] },
+  glyphs: { version: 40, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -348,7 +359,14 @@ export const components = Object.freeze({
   // a space is kept after a closing modulus sign, a number set's sign or the
   // maths font's own z where a word follows ("|2x − 3| and", "ℝ by"), and that
   // z is an italic letter ("the complex numbers $z$ which").
-  page_text: { version: 43, dependencies: ["glyphs"] },
+  // page_text 44 (radicals.js): a radical drawn as an outline filled by the
+  // even-odd rule is read as one filled the other way is; its strokes drawn
+  // one by one along that outline leave the artwork with it.
+  // page_text 45 (radicals.js): strokes that left the artwork with a filled
+  // radical are not read again as a second sign ("√√11").
+  // page_text 46 (mupdf-evidence.js): a picture mask that is no hatching is
+  // still looked at as a sign (⩽ and … lost since chart_series 40).
+  page_text: { version: 46, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -438,7 +456,14 @@ export const components = Object.freeze({
   // with labels the labels of such a cell join into the formula too. A
   // formula never takes text from outside its cell; an unread heading
   // fraction marks the table "maths".
-  mcq_layout: { version: 46, dependencies: ["page_text", "classification"] },
+  // mcq_layout 47: a fraction's part or script is never a margin note (the p
+  // of m_p under the last option's bar, lower than its letter).
+  // mcq_layout 48 (kernel.js): page 1 of a Cambridge paper is its cover and holds
+  // no question (the imprint "11_0985_12_2025_FP" was read as a second question 1).
+  // mcq_layout 49: table cells with ⦵ over a label read as formulas (inline-math.js).
+  // mcq_layout 50 (mcq-labels.js figureKey): a key's entries may stand as far apart as
+  // swatchKeys allows, and count when their sample already joined them to the figure.
+  mcq_layout: { version: 50, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -1068,12 +1093,13 @@ export const components = Object.freeze({
   // number after it; a fraction beside a tall bracket or under a part like 2e;
   // an integral sign up to 2.4 times its row's size and its limit −2 with an en
   // dash; a vector's arrow drawn as a flat shaft and a separate head.
-  // written_layout 99 (written-display.js, written-math.js imageRules): a mapping
+  // written_layout 99: table cells with ⦵ over a label read as formulas (inline-math.js).
+  // written_layout 100 (written-display.js, written-math.js imageRules): a mapping
   // of a column vector ("$\mathrm{T}:…\mapsto \mathbf{A}…$"), a subscript at the
   // head of the next line under any of a raised run (z₁³ᵏ + z₂³ᵏ), a case
   // fraction leading an exponent that a bracket follows (e^{⅚kπi}), and a set
   // of vectors in braces built from pieces ("$S=\left\{…\right\}$").
-  written_layout: { version: 99, dependencies: ["page_text", "classification"] },
+  written_layout: { version: 100, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -1254,9 +1280,17 @@ export const components = Object.freeze({
   // mcq_notation 47: see written_notation 76 (the upright i, Greek quantity
   // letters), shared.
   // mcq_notation 48: see mcq_layout 46 (fractions in table cells).
-  // mcq_notation 49 (mcq-math.js): a label that is a function of one variable
+  // mcq_notation 49 (mcq-math.js): one row under a drawn radical whose scripts
+  // are lines of their own (a table cell's ε₀√2) is one expression; a choice
+  // table's cell takes its text.
+  // mcq_notation 50 (mcq-math.js): a formula with scripts over a reaction
+  // arrow (ΔH⦵c) stays maths there.
+  // mcq_notation 51: a symbol with letter scripts printed several times in a
+  // line, or with a numbered label (ΔH⦵₁), is a formula each time; text over
+  // several rows with scripts is read as a table's cell is (inline-math.js).
+  // mcq_notation 52 (mcq-math.js): a label that is a function of one variable
   // alone is a formula, an axis's "$\sin \theta$".
-  mcq_notation: { version: 49, dependencies: ["mcq_layout", "glyphs"] },
+  mcq_notation: { version: 52, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1630,10 +1664,12 @@ export const components = Object.freeze({
   // number or root is the imaginary unit ("$1-(2\sqrt{6})\mathrm{i}$"), and a
   // vector under its arrow is read after a word or an answer's label ("Write
   // $\overrightarrow{FG}$ as", "Answer(b) $\overrightarrow{FG}$ =").
-  // written_notation 77 (inline-math.js): a slanted capital of a font named bold
+  // written_notation 77 (inline-math.js, scripts.js): ⦵ with a label under it
+  // is one symbol's scripts in a table cell; a script printed in pieces is one.
+  // written_notation 78 (inline-math.js): a slanted capital of a font named bold
   // is a matrix as an upright one is, and a bold 0 after a relation in such a
   // line the zero matrix ("$\mathbf{A}^{2}-\alpha\mathbf{A}+\beta\mathbf{I}=\mathbf{0}$").
-  written_notation: { version: 77, dependencies: ["written_layout", "glyphs"] },
+  written_notation: { version: 78, dependencies: ["written_layout", "glyphs"] },
   // typography v2: turned writing keeps its direction (source_spans text_matrix).
   mcq_typography: { version: 2, dependencies: ["mcq_notation"] },
   written_typography: { version: 2, dependencies: ["written_notation"] },
@@ -1887,7 +1923,14 @@ export const components = Object.freeze({
   // v51: written_chart 32; sketch labels: places named on an axis with their tick, formulas on
   // a level, names printed twice on one spot, a guide's name at its foot, a brace over a stretch.
   // v52: written_chart 33, chart_series 38.
-  mcq_chart: { version: 52, dependencies: ["mcq_layout"] },
+  // v53: chart_series 39.
+  // v54: written_chart 34, chart_series 40.
+  // v55: written_chart 35, chart_series 41.
+  // v56: written_chart 36, chart_series 42.
+  // v57: written_chart 37, chart_series 43.
+  // v58: chart_series 44 (names in a key that run over two lines).
+  // v59: the key beside one option's graph names the other options' lines (shareKey).
+  mcq_chart: { version: 59, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -2073,7 +2116,15 @@ export const components = Object.freeze({
   // drawn as pictures are known by their shape, a dot drawn over a figure
   // marks a recurring decimal, and a picture takes the place of an unread
   // code too.
-  scheme_notation: { version: 20, dependencies: ["scheme_layout", "written_notation"] },
+  // scheme_notation 21: a formula in smaller print on the line is no subscript
+  // of the word before it, nor its letters of each other (scheme-blocks.js);
+  // a sentence wrapped only for want of room in its column runs on.
+  // A drawn root covers what its bar covers, its last power included; a minus
+  // left of an integral sign, on its lower limit's row, is the limit's.
+  // scheme_notation 22: function names stand apart in plain text ("ln A"); a
+  // sentence also runs on into a line that holds a fraction; a root under
+  // another's bar but below its foot is its own.
+  scheme_notation: { version: 22, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
@@ -2143,7 +2194,13 @@ export const components = Object.freeze({
   // 32: the numbers of a scale stored as one piece of text are read one by one.
   // 33: gridlines drawn dash by dash or cell by cell, or under white dashes; gridlines
   // between the numbers of bars (`minor_at`); an axis carried on to its arrowhead by further strokes.
-  written_chart: { version: 33, dependencies: ["written_artwork"] },
+  // 34: a second y axis on the right, with its own numbers and title; class names set over
+  // three lines; dividers between the names under the x axis.
+  // 35: a last number off the steps at the end of the x axis, printed on with the one before it.
+  // 36: names up the page in sets, places left out between them and a title under each;
+  // tick marks at the names.
+  // 37: the grid of a sketch, or of a graph with numbers on one axis only.
+  written_chart: { version: 37, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -2246,7 +2303,16 @@ export const components = Object.freeze({
   // 38: one or two plotted crosses, named dots on coordinate grids, numbered points; lines
   // drawn dash by dash, told apart in keys by their dashes; asymptotes; names of several lines
   // in one label; letters in bars; a brace by a name; arrows down from words; bars in one stroke.
-  chart_series: { version: 38, dependencies: ["written_chart"] },
+  // 39: a letter in brackets on its own line ends an axis title ("(y)").
+  // 40: series read on the second y axis; points over named places; short end pieces of a
+  // dashed curve; striped pictures as hatching (mupdf-evidence.js `hatch`); unfinished bars on a
+  // scale of numbers; an arrow along the foot of the graph.
+  // 41: a shaded area named by a tinted square in the key is a series; dots strung along a
+  // line are its beads; a line of straight pieces, one a little bowed, is no curve; curved
+  // outlines keep their corners when thinned.
+  // 42: a y axis broken near its foot by a zigzag, with the number under it.
+  // 43: a sketch whose printed grid is not read is not whole.
+  chart_series: { version: 44, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);
@@ -2302,7 +2368,13 @@ export const components = Object.freeze({
   // is no prism.
   // 5: a surface hatched with a painted pattern is a mirror.
   // 6: the depth, spacing and slope of printed hatching, and what is printed in grey.
-  optics_reading: { version: 6, dependencies: ["figure_capture"] },
+  // 7: two mirrors in a corner, dashed ways on from both sides of a point, the edge of a
+  // filled block, letters on measured distances, lenses of two curves, hollow arrows; a lens
+  // with its axis and object alone; figures the question's own words say are about light.
+  // 8: the paint of a block or lens (grey glass), and which of its sides are drawn.
+  // 9: a thin ray leaving where a heavier one arrives is a ray, no distance; a ray's
+  // name on two lines below the figure is its label; an option's letter is none.
+  optics_reading: { version: 9, dependencies: ["figure_capture"] },
   // Geometry figures (geometry) of mathematics papers (geometry-figure.js), in what no
   // other reader knows: points, straight lines, angles, equal and parallel
   // marks, printed sizes and distances. Names and sizes loose beside the figure
@@ -2331,7 +2403,9 @@ export const components = Object.freeze({
   // gaps and boundaries, and waves drawn as curves with their marked distances.
   // v2: boundaries hatched with a painted pattern, and barriers painted over the wavefronts.
   // v3: the depth and slope of printed hatching; a wave drawn in pieces has no doubled points.
-  wave_reading: { version: 3, dependencies: ["figure_capture"] },
+  // v4: curves that close on themselves or run straight are no arcs (a figure with one never ended); curves
+  // cut to a shape as they are painted keep only the part that shows.
+  wave_reading: { version: 4, dependencies: ["figure_capture"] },
   // Pie charts (pie), written and MCQ (pie.js): sectors with their names, sizes
   // and shading, and circles to complete.
   // 2: also where the question does not say pie chart, when every sector is named.

@@ -5,7 +5,7 @@
 // reviewed outline fingerprint. Anything else stays raw and is reported.
 import { digest } from "./catalogue.js";
 import { symbolMtGlyphText, zapfDingbats } from "./glyph-names.js";
-import outlines, { drawnArrows } from "./glyph-outlines.js";
+import outlines, { drawnArrows, drawnShapes } from "./glyph-outlines.js";
 import { transformPoint, union } from "./geometry.js";
 
 // Cambridge's in-house maths fonts (NewMathSymb and NewMathExtn, the older
@@ -717,6 +717,20 @@ function reviewedArrow(path) {
   }) ?? null;
 }
 
+// A letter or sign of an equation object converted to curves: the reviewed
+// shape (glyph-outlines.js drawnShapes) with the same commands and every point
+// within two fiftieths, or null.
+function reviewedShape(path) {
+  const outline = pathOutline(path);
+  return outline && (drawnShapes.find(({ outline: shape }) => outline.length === shape.length &&
+    shape.every(([op, ...values], k) => outline[k][0] === op && outline[k].length === values.length + 1 &&
+      values.every((value, i) => Math.abs(outline[k][i + 1] - value) <= 2))) ?? null);
+}
+// The bar of ⦵: a thin level rule across the middle of its ring.
+const crossedBy = (ring, paths) => paths.find(({ paint, bbox: [x0, y0, x1, y1] }) => /^(?:fill|stroke)$/.test(paint) &&
+  y1 - y0 < 0.25 * (ring[3] - ring[1]) && x0 <= ring[0] + 0.25 * (ring[2] - ring[0]) && x1 >= ring[2] - 0.25 * (ring[2] - ring[0]) && x1 - x0 < 2 * (ring[2] - ring[0]) &&
+  Math.abs((y0 + y1) / 2 - (ring[1] + ring[3]) / 2) < 0.2 * (ring[3] - ring[1]));
+
 // A stroked arrow drawn as lines: each subpath a horizontal shaft from tail to
 // head, then a short barb back from the head. One shaft is → or ←; two stacked
 // shafts of similar length pointing opposite ways are ⇌ (upper pointing right)
@@ -919,11 +933,163 @@ async function separateGlyphs(path) {
   return glyphs;
 }
 
+// The letters of one converted equation object, those that stand together
+// ("ΔH⦵reaction"), are placed as one word: in the line that has them in a gap
+// or at an end, joining the two lines such a gap cut apart ("How many σ and"),
+// else as a line of their own. Letters without a sign of such an equation, and a
+// word beside a shape nobody has named, stay drawings.
+function placeDrawnWords(evidence) {
+  const { lines, raw } = evidence.pageText, glyphs = [];
+  for (const path of evidence.paths) {
+    if (path.paint !== "fill" || path.stroke || !path.segments?.length) continue;
+    const shape = reviewedShape(path), bar = shape?.text === "o" ? crossedBy(path.bbox, evidence.paths) : null;
+    if (shape) glyphs.push({ text: bar ? "\u29b5" : shape.text, key: shape.key, bbox: path.bbox, paints: [path.seqno, ...(bar ? [bar.seqno] : [])] });
+  }
+  if (!glyphs.length) return;
+  glyphs.sort((a, b) => a.bbox[0] - b.bbox[0]);
+  const height = ({ bbox }) => bbox[3] - bbox[1], words = [];
+  // (Side by side, or ⦵ over its subscript: never the rows of two equations.)
+  const near = (a, b) => {
+    const [upper, lower] = a.bbox[1] <= b.bbox[1] ? [a, b] : [b, a], reach = Math.max(height(a), height(b)), drop = lower.bbox[1] - upper.bbox[3];
+    return Math.max(a.bbox[0], b.bbox[0]) - Math.min(a.bbox[2], b.bbox[2]) <= 0.35 * reach &&
+      (drop <= 0 || (upper.text === "\u29b5" && drop <= 0.8 * height(upper)));
+  };
+  for (const glyph of glyphs) {
+    const joined = words.filter((word) => word.some((other) => near(other, glyph)));
+    for (const word of joined) words.splice(words.indexOf(word), 1);
+    words.push([...joined.flat(), glyph]);
+  }
+  // A plain upright "l" is a thin rule: read only beside a letter of its word,
+  // on that letter's foot (E⦵cell, ΔH⦵latt).
+  for (const word of words) for (const path of evidence.paths) {
+    if (path.paint !== "fill" || path.segments?.length !== 5) continue;
+    const [x0, y0, x1, y1] = path.bbox, tall = y1 - y0;
+    if (x1 - x0 < 0.2 * tall && word.some((glyph) => /[a-z]/.test(glyph.text) && !/[py]/.test(glyph.text) && tall > 0.9 * height(glyph) && tall < 1.6 * height(glyph) &&
+        Math.abs(y1 - glyph.bbox[3]) < 0.12 * tall && Math.max(x0 - glyph.bbox[2], glyph.bbox[0] - x1) < 0.35 * height(glyph)))
+      word.push({ text: "l", bbox: path.bbox, paints: [path.seqno] });
+  }
+  const read = new Set(), touched = new Set(), inputs = (evidence.glyphs ??= { inputs: {}, unresolved: [] }).inputs;
+  for (const word of words) {
+    if (!word.some(({ text }) => /[\u0394\u03c3\u03c0\u29b5]/.test(text))) continue;
+    const own = new Set(word.flatMap(({ paints }) => paints));
+    if (evidence.paths.some((path) => path.paint === "fill" && !own.has(path.seqno) && path.segments?.length > 5 &&
+        height(path) > 2 && height(path) < 14 && path.bbox[2] - path.bbox[0] < 14 && word.some((glyph) => near(glyph, path)))) continue;
+    const box = union(word.map(({ bbox }) => bbox)), full = Math.max(...word.map(height)),
+      base = word.filter((glyph) => height(glyph) > 0.85 * full).map(({ bbox }) => bbox[3]).sort((a, b) => a - b)[0];
+    const hosts = Object.entries(lines).flatMap(([id, line]) => {
+      const ink = line.spans.filter((span) => span.text.trim());
+      if (!ink.length || Math.abs(line.direction?.[1] ?? 0) > 0.01) return [];
+      const main = ink.reduce((a, b) => (b.size > a.size ? b : a)), { size } = main;
+      if (full > size || full < 0.4 * size || Math.abs(main.origin[1] - base) > 0.2 * size) return [];
+      const marks = (raw[id] ?? []).filter((char) => char.c.trim());
+      if (marks.some((char) => Math.min(box[2], char.bbox[2]) - Math.max(box[0], char.bbox[0]) > 0.15 * size)) return [];
+      // (A comma may tuck under the word's end.)
+      const past = (char) => char.bbox[0] + char.bbox[2] > box[0] + box[2],
+        left = Math.max(...marks.filter((char) => !past(char)).map((char) => char.bbox[2])),
+        right = Math.min(...marks.filter(past).map((char) => char.bbox[0]));
+      const inside = left > -Infinity && right < Infinity;
+      return Math.min(box[0] - left, right - box[2]) <= (inside ? 1.5 : 0.7) * size
+        ? [{ id, line, main, left, before: box[0] - left <= 0.7 * size, after: right - box[2] <= 0.7 * size, inside }] : [];
+    });
+    let host = hosts.find(({ inside }) => inside) ?? hosts.find(({ before }) => before) ?? hosts[0], id = host?.id;
+    // ("17σ 3π" is two counts.)
+    const next = host && !host.inside && host.before ? hosts.find((other) => other !== host && other.after && !other.inside && Math.abs(other.main.size - host.main.size) < 0.5 && !/^\s*\d/.test(other.line.text)) : null;
+    if (next) {
+      host.line.spans.push(...next.line.spans);
+      raw[id] = [...raw[id], ...raw[next.id]];
+      host.line.bbox = union([host.line.bbox, next.line.bbox]);
+      delete lines[next.id];
+      delete raw[next.id];
+    }
+    // (A capital is 0.716 of its size.)
+    const size = host?.main.size ?? full / 0.716, level = host?.main.origin[1] ?? base;
+    if (!host) {
+      id = String(Math.max(0, ...Object.keys(lines).map(Number).filter(Number.isFinite)) + 1);
+      lines[id] = { text: "", bbox: box, direction: [1, 0], spans: [] };
+      raw[id] = [];
+    }
+    // Letters on the line's baseline are of its size; the others are scripts, those of one row on one baseline.
+    const small = word.filter((glyph) => height(glyph) < 0.4 * size || Math.abs(glyph.bbox[3] - base) > 0.08 * size),
+      // (The tails of p and y reach under their row.)
+      foot = (glyph) => small.filter((other) => other.text !== "\u29b5" && Math.abs(other.bbox[3] - glyph.bbox[3]) < (/[py]/.test(glyph.text) ? 0.2 : 0.12) * size)
+        .map(({ bbox }) => bbox[3]).sort((a, b) => a - b)[0] ?? glyph.bbox[3];
+    const spans = [];
+    for (const glyph of word.sort((a, b) => small.includes(a) - small.includes(b) || (small.includes(a) && (b.text === "\u29b5") - (a.text === "\u29b5")) || a.bbox[0] - b.bbox[0])) {
+      const script = small.includes(glyph), own = script ? 0.64 * size : size, last = spans.at(-1),
+        // (Characters are kept from left to right: ⦵ stands before the subscript under it.)
+        x = glyph.text === "\u29b5" ? Math.min(glyph.bbox[0], ...small.filter((other) => other !== glyph).map(({ bbox }) => bbox[0] - 0.01)) : glyph.bbox[0],
+        origin = [x, script ? foot(glyph) : level];
+      if (glyph.key) inputs[glyph.key] = glyph.text;
+      glyph.paints.forEach((seqno) => read.add(seqno));
+      raw[id].push({ c: glyph.text, origin, bbox: [...glyph.bbox], font: "drawn outline", size: own, paints: glyph.paints });
+      if (last && last.size === own && Math.abs(last.origin[1] - origin[1]) < 0.05 * size) {
+        last.text += glyph.text;
+        last.bbox = union([last.bbox, glyph.bbox]);
+      } else spans.push({ text: glyph.text, font: "drawn outline", font_id: "drawn", flags: 0, size: own, origin, bbox: [...glyph.bbox], drawn: true });
+    }
+    // The blanks that held the word's place are no text of their own.
+    const line = lines[id], covered = (span) => !span.text.trim() && span.bbox[0] < box[2] - 0.1 && span.bbox[2] > box[0] + 0.1;
+    if (line.spans.length) splitAround(line, raw[id], [box[0] + 0.15 * size, box[1], box[2] - 0.15 * size, box[3]]);
+    const printed = line.spans.filter((span) => !covered(span)),
+      before = printed.filter((span) => (span.bbox[0] + span.bbox[2]) / 2 < box[0]), after = printed.filter((span) => !before.includes(span));
+    // One blank stands on either side of it, in the text and among its characters alike.
+    const from = Math.max(-Infinity, ...before.map((span) => span.bbox[0])), to = Math.min(Infinity, ...after.map((span) => span.bbox[2])),
+      closest = (list, side) => list.reduce((a, b) => (b == null || (a && (side ? a.bbox[0] <= b.bbox[0] : a.bbox[2] >= b.bbox[2])) ? a : b), null),
+      ink = raw[id].filter((char) => char.c.trim() && !(char.font === "drawn outline" && char.paints && word.some((glyph) => glyph.paints === char.paints))),
+      prior = closest(ink.filter((char) => char.bbox[0] >= from - 0.1 && char.bbox[2] <= box[0] + 0.15 * size), false),
+      later = closest(ink.filter((char) => char.bbox[2] <= to + 0.1 && char.bbox[0] >= box[2] - 0.15 * size), true),
+      blank = (x, near) => ({ ...near, c: " ", origin: [x, near.origin[1]], bbox: [x, near.bbox[1], x + 0.01, near.bbox[3]] });
+    raw[id] = raw[id].filter((char) => char.c.trim() || char.origin[0] < (prior?.bbox[2] ?? box[0]) - 0.1 || char.origin[0] > (later?.bbox[0] ?? box[2]) + 0.1);
+    if (before.length && prior) {
+      const spaced = !/[(\[]$/.test(prior.c) && box[0] - prior.bbox[2] >= 0.1 * size;
+      before.at(-1).text = before.at(-1).text.trimEnd() + (spaced ? " " : "");
+      if (spaced) raw[id].push(blank(prior.bbox[2], prior));
+    }
+    if (after.length && later) {
+      const spaced = !/[,.;:)\]?]/.test(later.c);
+      after[0].text = (spaced ? " " : "") + after[0].text.trimStart();
+      if (spaced) {
+        raw[id].push(blank(later.bbox[0] - 0.02, later));
+        after[0].bbox = [Math.min(after[0].bbox[0], later.bbox[0] - 0.02), ...after[0].bbox.slice(1)];
+      }
+    }
+    line.spans = [...before, ...spans, ...after];
+    line.text = line.spans.map((span) => span.text).join("").trim();
+    line.bbox = union([line.bbox, box]);
+    raw[id].sort((a, b) => a.origin[0] - b.origin[0]);
+    touched.add(id);
+  }
+  // A line that ends with an operator goes on in the piece beside it: "ΔH⦵₁ –" and "2ΔH⦵₃ – ΔH⦵₂".
+  for (const id of touched) for (;;) {
+    const line = lines[id], last = line?.spans.filter((span) => span.text.trim()).at(-1);
+    if (!last || !/[+−–=]\s*$/.test(last.decoded_text ?? last.text)) break;
+    const next = [...touched].find((other) => {
+      const first = other !== id && lines[other]?.spans.find((span) => span.text.trim());
+      return first && Math.abs(first.origin[1] - last.origin[1]) < 0.05 * last.size && Math.abs(first.size - last.size) < 0.5 &&
+        first.bbox[0] >= last.bbox[2] - 0.1 * last.size && first.bbox[0] - last.bbox[2] < last.size;
+    });
+    if (!next) break;
+    if (!/\s$/.test(line.spans.at(-1).text)) {
+      const mark = raw[id].filter((char) => char.c.trim()).at(-1);
+      line.spans.at(-1).text += " ";
+      raw[id].push({ ...mark, c: " ", origin: [mark.bbox[2], mark.origin[1]], bbox: [mark.bbox[2], mark.bbox[1], mark.bbox[2] + 0.01, mark.bbox[3]] });
+    }
+    line.spans.push(...lines[next].spans);
+    raw[id] = [...raw[id], ...raw[next]];
+    line.text = line.spans.map((span) => span.text).join("").trim();
+    line.bbox = union([line.bbox, lines[next].bbox]);
+    delete lines[next];
+    delete raw[next];
+  }
+  if (read.size) evidence.paths = evidence.paths.filter((path) => !read.has(path.seqno));
+}
+
 // Text drawn as filled outlines (an equation object converted to curves)
 // leaves a blank gap in its line, sometimes padded with spaces. Read a drawing
 // as text only when its shape is a reviewed "path:" entry and it sits in a
 // line's blank part or just beyond its ends; unknown shapes stay drawings.
 export async function readDrawnGlyphs(evidence) {
+  placeDrawnWords(evidence);
   const lines = Object.entries(evidence.pageText.lines);
   if (!lines.length) return;
   const found = new Map(), loose = new Map();
@@ -959,8 +1125,9 @@ export async function readDrawnGlyphs(evidence) {
       const size = Math.max(...line.spans.map((span) => span.size));
       return (
         // Filled shapes up to 3 em wide: a filled reaction arrow is longer
-        // than a letter (1.7 em in a 16 pt decay equation).
-        y1 - y0 <= size * 1.2 && x1 - x0 <= size * (arrow ? 5 : 3) &&
+        // than a letter (1.7 em in a 16 pt decay equation), and one with its
+        // condition printed over it longer still.
+        y1 - y0 <= size * 1.2 && x1 - x0 <= size * (arrow || (x1 - x0 <= 5 * size && reviewedArrow(path)) ? 5 : 3) &&
         Math.min(y1, line.bbox[3]) - Math.max(y0, line.bbox[1]) > (y1 - y0) * 0.5 &&
         Math.max(0, line.bbox[0] - x1, x0 - line.bbox[2]) <= size
       );

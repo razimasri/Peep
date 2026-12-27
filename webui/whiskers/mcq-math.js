@@ -1,5 +1,6 @@
 // Fraction and directly printed notation rules from cambridge_mcq_math.py,
 // using provider-normalized anchors rather than reopening the PDF.
+import { cellScripts } from "./inline-math.js";
 import { chemicalSpans, isElement, mhchemSource } from "./chemistry.js";
 import { quantitySpans, unitOnly } from "./quantities.js";
 import { centre, gridRuleTest, union } from "./geometry.js";
@@ -1290,6 +1291,28 @@ export function mcqExpressions(layout, lines, raw, paths) {
   for (const block of layout) {
     if (rendered.has(block) || block.kind !== "text") continue;
     if (block.lines.length !== 1) {
+      // One row under a drawn radical whose scripts are lines of their own
+      // (ε₀√2 in a table cell: "ε√2" | "0") is one expression, as a choice
+      // of one line is: symbols, digits and operators only, no upright word.
+      const inked = block.lines.map((id) => lines[id]).filter((line) => line.spans.some((span) => span.text.trim())),
+        sizeOf = (line) => Math.max(...line.spans.filter((span) => span.text.trim()).map((span) => span.size)),
+        host = inked.length > 1 ? inked.reduce((a, b) => (sizeOf(b) > sizeOf(a) ? b : a)) : null,
+        said = (line) => line.spans.map((span) => span.decoded_text ?? span.text).join("");
+      if (host && block.choice && host.spans.some((span) => span.font === "drawn outline") &&
+          inked.every((line) => line === host || (sizeOf(line) < sizeOf(host) * 0.85 && /^[\p{L}\d+\-−–]+$/u.test(said(line).trim()) &&
+            line.bbox[1] < host.bbox[3] && line.bbox[3] > host.bbox[1] && line.bbox[0] >= host.bbox[0] && line.bbox[2] <= host.bbox[2] + sizeOf(host) * 0.5)) &&
+          /^[\p{L}\d\s√×+\-−–=().]+$/u.test(said(host)) &&
+          !host.spans.some((span) => !(span.flags & 2) && ((span.decoded_text ?? span.text).match(/[A-Za-z]{2,}/g) ?? []).some((run) => !/^(?:sin|cos|tan|ln|log|exp)$/.test(run)))) {
+        const reading = partReading([block], lines, raw), glyphs = blockGlyphs(block, lines, raw).filter((glyph) => glyph.c.trim());
+        if (reading.text && reading.latex && glyphs.length) {
+          const made = formulaBlock(block.choice, block.lines, glyphs, reading.text, reading.latex);
+          block.kind = "equation";
+          rendered.set(block, { text: made.text, formulas: made.formulas });
+          const place = block.owner?.cellBlocks?.find(([, , cell]) => cell === block);
+          if (place) block.owner.cells[place[0]][place[1]] = made.text;
+          continue;
+        }
+      }
       // Pieces of one printed row keep their scripts: "3.0 × 10⁸" + "m s⁻¹ to",
       // and a raised ion charge line joins its formula: "NH₂" + "–" → "NH₂⁻".
       // A piece opening with a superscript continues the symbol before it
@@ -1331,6 +1354,22 @@ export function mcqExpressions(layout, lines, raw, paths) {
         previous = line;
       }
       text = text.replace(/ {2,}/g, " ");
+      // Text over several rows with scripts of its own ("ΔH⦵reaction is less
+      // negative than / ΔH⦵f (PCl₅)") is read as a table's cell is.
+      const cell = text ? null : cellScripts(block.lines, lines, raw);
+      if (cell?.sure && cell.formulas.length) {
+        const own = blockGlyphs(block, lines, raw);
+        rendered.set(block, { text: cell.text, formulas: cell.formulas.flatMap(([start, end, latex]) => {
+          try {
+            const chosen = rowFragment(own, Array.from(cell.text).slice(start, end).join(""), cell.text, start);
+            return [{ start, end, latex, box: mathBounds(chosen), font_family: chosen[0].font.split(",")[0],
+              font_size: Math.max(...chosen.map((g) => g.size)), bounds_evidence: boundsEvidence(chosen) }];
+          } catch { return []; }
+        }) });
+        const place = block.owner?.cellBlocks?.find(([, , other]) => other === block);
+        if (place) block.owner.cells[place[0]][place[1]] = cell.text;
+        continue;
+      }
       const letters = [];
       for (let at; (at = Array.from(text).indexOf("\uE010")) >= 0; ) {
         text = text.replace("\uE010", "");
@@ -1470,9 +1509,12 @@ export function mcqExpressions(layout, lines, raw, paths) {
       for (const span of unitFormulas(text, anchors))
         if (!matches.some(([a, b]) => span[0] < b && a < span[1])) matches.push(span);
     // Inline symbols with letter scripts in prose: "combustion, ΔH⦵c, of".
-    for (const [cluster, latex] of scriptClusters(line)) {
-      const at = text.indexOf(cluster);
-      if (at < 0 || text.indexOf(cluster, at + 1) >= 0) continue;
+    // (One printed several times is read at each, when the text has it as often.)
+    const clusters = scriptClusters(line), reached = new Map();
+    for (const [cluster, latex] of clusters) {
+      const at = text.indexOf(cluster, reached.get(cluster) ?? 0);
+      if (at < 0 || text.split(cluster).length - 1 !== clusters.filter(([other]) => other === cluster).length) continue;
+      reached.set(cluster, at + cluster.length);
       const start = Array.from(text.slice(0, at)).length,
         end = start + Array.from(cluster).length;
       if (!matches.some(([a, b]) => start < b && a < end)) matches.push([start, end, latex]);
@@ -1637,6 +1679,8 @@ export function mcqExpressions(layout, lines, raw, paths) {
           const b = rendered.get(other),
             whole = b?.formulas?.length === 1 && b.formulas[0].start === 0 && b.formulas[0].end === Array.from(b.text).length;
           if (whole && b.formulas[0].latex.startsWith("\\ce{")) parts.push({ ce: b.formulas[0].latex.slice(4, -1) });
+          // (An enthalpy change with its scripts, ΔH⦵, is maths there.)
+          else if (whole && /[_^]/.test(b.formulas[0].latex)) parts.push({ ce: "$" + b.formulas[0].latex + "$" });
           else {
             const words = (b?.text ?? other.lines.map((id) => normalize(lines[id])).join(" ")).trim();
             if (parts.at(-1)?.text) parts.at(-1).text += " " + words;

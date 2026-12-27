@@ -21,7 +21,7 @@ import { claimPyramids, joinSides } from "./pyramid.js";
 import { tree } from "./tree.js";
 import { venn } from "./venn.js";
 import { flowGraph } from "./flow-graph.js";
-import { claimLetterOptions, claimSplitTitles, leftChart, mcqChart, mcqFlow } from "./mcq-chart.js";
+import { claimLetterOptions, claimSplitTitles, leftChart, mcqChart, mcqFlow, shareKey } from "./mcq-chart.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
   columnArithmetic,
@@ -94,6 +94,7 @@ import { answerFurniture, isFrame, labelledMarkers, framedPictures, labelledPage
 import { greekLatex } from "./greek.js";
 import { barPatterns } from "./bar-patterns.js";
 import { coverMarks } from "./cover-marks.js";
+import { coverLineText, coverText } from "./cover-text.js";
 import { answerPage, choiceLines, contentsPage, namedLines, oneTask, scriptHeading, unreadableReason } from "./choice-layout.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
@@ -136,24 +137,22 @@ async function reconstruct(
     firstStarted = performance.now();
   const first = await document.page(1);
   let evidenceMs = performance.now() - firstStarted;
-  let cover = Object.values(first.evidence.pageText.lines)
-    .map((line) => line.text)
-    .join("\n");
+  let cover = coverText(first.evidence.pageText);
   // IB question papers carry a licence notice before the printed cover.
   if (isIbLicencePage(cover) && document.pageCount > 1) {
     const second = await document.page(2);
-    cover += "\n" + Object.values(second.evidence.pageText.lines).map((line) => line.text).join("\n");
+    cover += "\n" + coverText(second.evidence.pageText);
     document.release(2);
   }
   const coverLines = Object.values(first.evidence.pageText.lines);
   const codes = new Set(
     coverLines.flatMap((line) =>
-      [...line.text.matchAll(/\b\d{4}\/\d{2}\b/g)].map((match) => match[0]),
+      [...coverLineText(line).matchAll(/\b\d{4}\/\d{2}\b/g)].map((match) => match[0]),
     ),
   );
   const coverCodes = [...codes].sort().map((code) => ({
     code,
-    box: [...coverLines.find((line) => line.text.includes(code)).bbox],
+    box: [...coverLines.find((line) => coverLineText(line).includes(code)).bbox],
   }));
   const route = resolveRoute(filename, cover, options);
   // Geometry figures are read in mathematics papers: elsewhere such drawings are apparatus, forces or sketch graphs.
@@ -264,8 +263,9 @@ async function reconstruct(
       // that identify glyphs supply these).
       Object.assign(glyphs.inputs, page.evidence.glyphs?.inputs);
       glyphs.unresolved.push(...(page.evidence.glyphs?.unresolved ?? []));
-      // Written papers: the cover (Cambridge page 1; IB licence and cover pages).
-      if (route.path === "cambridge/written" && number === 1) continue;
+      // The cover (Cambridge page 1; IB licence and cover pages). A multiple-choice
+      // cover's imprint ("11_0985_12_2025_FP") is no question 1.
+      if (["cambridge/written", "cambridge/mcq"].includes(route.path) && number === 1) continue;
       if (route.path === "cambridge/written" && (answerGrid(data) || contentsPage(data.lines, data.width))) continue;
       if (route.path === "cambridge/written") {
         const foot = Math.min(...Object.values(data.lines).filter((line) => /^Permission to reproduce\b/.test(line.text.trim())).map((line) => line.bbox[1]));
@@ -748,6 +748,7 @@ async function reconstruct(
                 }
               }
             }
+          shareKey(blocks);
           layouts.push({
             blocks,
             lines: result.lines,

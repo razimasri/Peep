@@ -358,8 +358,11 @@ export function questionLayout(
     // ("Space for working") belongs to no choice and labels no figure. A line
     // under a figure's span (give or take a line height) and within two line
     // heights of its bottom is that figure's label, however far left it starts.
+    // (A fraction's part or script is never such a line: the p of mₚ under
+    // the last option's bar, lower than its letter.)
     const margin =
       key === null &&
+      !fractionBar(box) && !scriptBars.has(number) && !fenceBars.has(number) &&
       stemLeft !== null &&
       box[0] < stemLeft - height &&
       box[1] >= contentBottom &&
