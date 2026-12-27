@@ -1591,7 +1591,8 @@ export const components = Object.freeze({
   // axis, tinted areas, and the arrowed lines as the axes; what is printed on a
   // sketch and not placed leaves it partial.
   // v44: a number of the scale printed on one line with the title's words.
-  mcq_chart: { version: 44, dependencies: ["mcq_layout"] },
+  // v45: keys with two markers and grey grids (chart_series 32).
+  mcq_chart: { version: 45, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1902,7 +1903,8 @@ export const components = Object.freeze({
   // v30: tints of black ink as a page shows them; a key's title set just outside
   // the figure is its own; open circles painted with paper say so.
   // v31: tinted areas of a sketch.
-  chart_series: { version: 31, dependencies: ["written_chart"] },
+  // 32: a key's sample with its marker at both ends of the line, and grids printed in grey.
+  chart_series: { version: 32, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);
@@ -1957,7 +1959,8 @@ export const components = Object.freeze({
   // 4: graph paper keeps its heavier lines; the tall head of an object's arrow
   // is no prism.
   // 5: a surface hatched with a painted pattern is a mirror.
-  optics_reading: { version: 5, dependencies: ["figure_capture"] },
+  // 6: the depth, spacing and slope of printed hatching, and what is printed in grey.
+  optics_reading: { version: 6, dependencies: ["figure_capture"] },
   // Geometry figures (geometry) of mathematics papers (geometry-figure.js), in what no
   // other reader knows: points, straight lines, angles, equal and parallel
   // marks, printed sizes and distances. Names and sizes loose beside the figure
@@ -1973,7 +1976,8 @@ export const components = Object.freeze({
   // v8: solids in science papers, and the guide lines of a distance are its own.
   // v9: solids that hide the lines behind them (layout.covers), dotted curved rims,
   // and lines break only under a size printed on them.
-  geometry_reading: { version: 9, dependencies: ["figure_capture"] },
+  // v10: lines printed in fine dots are told from dashed ones (`dots`).
+  geometry_reading: { version: 10, dependencies: ["figure_capture"] },
   // Force diagrams (forces), written and MCQ (forces.js): arrows on a box, a bar
   // with its pivot or one point, distances along a bar, angles between arrows.
   forces_reading: { version: 1, dependencies: ["figure_capture"] },
@@ -1984,7 +1988,8 @@ export const components = Object.freeze({
   // Wave diagrams (wave), written and MCQ (waves.js): wavefronts with barriers,
   // gaps and boundaries, and waves drawn as curves with their marked distances.
   // v2: boundaries hatched with a painted pattern, and barriers painted over the wavefronts.
-  wave_reading: { version: 2, dependencies: ["figure_capture"] },
+  // v3: the depth and slope of printed hatching; a wave drawn in pieces has no doubled points.
+  wave_reading: { version: 3, dependencies: ["figure_capture"] },
   // Pie charts (pie), written and MCQ (pie.js): sectors with their names, sizes
   // and shading, and circles to complete.
   // 2: also where the question does not say pie chart, when every sector is named.

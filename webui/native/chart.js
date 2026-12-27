@@ -12,6 +12,7 @@
 // the paper measures (printed widths and paints) as custom properties
 // (--printed-width, --printed-fill); colours, opacities, dashes, fonts and
 // fallback widths are the sheet's. Link paper.css wherever this renders.
+import { paleness } from "./geometry.js";
 import { singleRegion, textTurn } from "../spatial.js";
 import { mathElement } from "../math.js";
 import { renderPyramid } from "./pyramid.js";
@@ -230,6 +231,7 @@ function drawGrid(parent, layout, [x0, y0, x1, y1], xTicks, yTicks) {
     const [dx, dy] = grid[kind + "_pt"] ?? [];
     const [ax, ay] = kind === "major" && point(grid.major_at) ? grid.major_at : [xTicks[0] ?? x0, yTicks[0] ?? y1];
     const lines = svgElement("g", { class: "gridline-" + kind + (grid.dashed?.[kind] ? " dashed" : ""), ...printedWidth(widths[kind]) }, parent);
+    if (paleness(grid.tones?.[kind])) lines.style.opacity = paleness(grid.tones[kind]);
     if (grid.dashed?.[kind] && finite(grid.dash?.[kind])) lines.style.strokeDasharray = grid.dash[kind].join(" ");
     for (const x of steps(ax, dx, x0, x1)) svgElement("line", { x1: x, y1: y0, x2: x, y2: y1 }, lines);
     for (const y of steps(ay, dy, y0, y1)) svgElement("line", { x1: x0, y1: y, x2: x1, y2: y }, lines);
@@ -350,7 +352,7 @@ function drawLegend(svg, value, layout, labels) {
     // name printed for both is written once, right of the longer sample.
     if (series.kind !== "bars" && series.points) {
       const style = layout.series?.[series.key] ?? {}, group = seriesGroup(svg, series, style), y = (box[1] + box[3]) / 2;
-      if (series.kind === "points") drawMarker(group, series.marker, (box[0] + box[2]) / 2, y, (style.marker_pt ?? 4) / 2);
+      if (series.kind === "points") for (const x of legend.marks?.[series.key]?.map(at => at[0]) ?? [(box[0] + box[2]) / 2]) drawMarker(group, series.marker, x, y, (style.marker_pt ?? 4) / 2);
       else svgElement("line", { x1: box[0], y1: y, x2: box[2], y2: y }, group);
       if ((value.series ?? []).some(other => other !== series && other.label === series.label && legend.entries[other.key]?.[2] > box[2])) continue;
     } else svgElement("rect", { class: "legend-swatch", x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1],

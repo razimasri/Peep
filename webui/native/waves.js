@@ -54,7 +54,7 @@ export function waveSvg(object, box) {
   const bodies = over => all("bodies").filter(one => line(one?.points) && Boolean(one.over) === over).map(body), drawn = (...parts) => parts.flatMap(part => all(part).flat().map(smooth));
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-wave" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-wave")}${[
-      ...bodies(false), ...all("grid").map(l => polyline("fine", l?.line)), ...all("lines").flatMap(one => back(one?.line, one?.back)), ...drawn("hatching", "guides", "lines", "fronts"), ...bodies(true),
+      ...bodies(false), ...all("grid").map(l => polyline("fine", l?.line)), ...all("lines").flatMap(one => back(one?.line, one?.back, one?.hatching)), ...drawn("hatching", "guides", "lines", "fronts"), ...bodies(true),
       ...drawn("axes", "waves", "angles", "arrows"),
       ...all("points").filter(round).map(dot)].join("")}</svg>`;
 }

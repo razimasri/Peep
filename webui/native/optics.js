@@ -7,6 +7,7 @@
 // from webui/native/paper.css (D6). No Live view (owner, 2026-12-24).
 import { singleRegion } from "../spatial.js";
 import { sheetStyle } from "./flow-graph.js";
+import { paleness } from "./geometry.js";
 
 const line = l => Array.isArray(l) && l.length >= 2 && l.every(p => p?.length === 2 && p.every(Number.isFinite));
 const points = l => l.map(([x, y]) => `${x},${y}`).join(" ");
@@ -24,7 +25,8 @@ export function opticsObject(block) {
     lines.every(({ key }) => line(layout.lines?.[key]?.line)) ? object : null;
 }
 
-const polyline = (look, l) => (line(l) ? `<polyline class="${look}" points="${points(l)}"/>` : "");
+const pale = grey => (paleness(grey) ? ` opacity="${paleness(grey)}"` : "");
+const polyline = (look, l, grey) => (line(l) ? `<polyline class="${look}" points="${points(l)}"${pale(grey)}/>` : "");
 const filled = l => (line(l) ? `<polygon class="tip" points="${points(l)}"/>` : "");
 
 // The line of a solid arrowhead stops inside the head, so that its square end
@@ -49,9 +51,20 @@ const sharpen = (l, heads) => {
 const ruled = ({ x = [], y = [] }, box, look) => [...x.map(v => [[v, box[1]], [v, box[3]]]), ...y.map(v => [[box[0], v], [box[2], v]])].map(l => polyline(look, l));
 const graph = grid => grid ? [...ruled(grid, grid.box, "grid"), ...ruled(grid.mid ?? {}, grid.box, "grid mid"), ...ruled(grid.bold ?? {}, grid.box, "grid bold")] : [];
 // The hatching behind a mirror: one element, drawn the same way each time.
-export const back = (l, away) => {
+// Hatching printed as a pattern (print) keeps its depth, spacing and slope.
+export const back = (l, away, print) => {
   if (!away || !line(l)) return [];
   const [a, b] = [l[0], l.at(-1)], length = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (b[0] - a[0]) / length, y = (b[1] - a[1]) / length;
+  if (print?.depth > 0 && print.step >= 1 && Number.isFinite(print.lean)) {
+    // Strokes at the ends of the mirror are cut off square, as printed.
+    const { depth, step, width } = print, lean = print.lean * (Math.abs(x) > Math.abs(y) ? Math.sign(x) : Math.sign(y)), run = lean * depth, strokes = [];
+    for (let from = Math.min(0, -run) + step / 2; from < length - Math.min(0, run); from += step) {
+      const cut = [0, 1].map(s => (Math.abs(run) < 0.01 ? s : Math.min(1, Math.max(0, ((s === (run > 0 ? 1 : 0) ? length : 0) - from) / run)))).sort((p, q) => p - q);
+      const at = Math.abs(run) < 0.01 && (from < 0 || from > length) ? null : cut.map(s => [a[0] + x * (from + run * s) + away[0] * depth * s, a[1] + y * (from + run * s) + away[1] * depth * s]);
+      if (at && cut[1] - cut[0] > 0.05) strokes.push(`<polyline class="fine" style="stroke-width:${Math.max(0.3, Number(width) || 0)}px" points="${points(at)}"/>`);
+    }
+    return strokes;
+  }
   return Array.from({ length: Math.max(0, Math.floor((length - 4) / 5) + 1) }, (_, i) => {
     const at = [a[0] + x * (4 + 5 * i), a[1] + y * (4 + 5 * i)];
     return polyline("fine", [at, [at[0] + (away[0] - x) * 4, at[1] + (away[1] - y) * 4]]);
@@ -76,18 +89,18 @@ export function opticsSvg(object, box) {
       ...graph(layout.grid),
       ...(layout.rules ?? []).map(l => polyline("rule", l)),
       ...(layout.hatch ?? []).map(l => polyline("fine", l)),
-      ...elements.flatMap(element => back(layout.elements[element.key], behind(element, layout))),
+      ...elements.flatMap(element => back(layout.elements[element.key], behind(element, layout), layout.hatchings?.[element.key])),
       ...elements.map(({ key }) => polyline("surface", layout.elements[key])),
-      ...lines.map(({ key }) => polyline(layout.lines[key].heavy ? "ray dashed" : layout.lines[key].dashed ? "fine dashed" : "fine", sharp(layout.lines[key].line))),
+      ...lines.map(({ key }) => polyline(layout.lines[key].heavy ? "ray dashed" : layout.lines[key].dashed ? "fine dashed" : "fine", sharp(layout.lines[key].line), layout.tones?.[key])),
       ...(layout.leaders ?? []).map(l => polyline("fine", l)),
       ...Object.values(layout.angles ?? {}).map(l => polyline("fine", l)),
-      ...rays.map(({ key }) => polyline("ray", sharp(layout.rays[key]))),
-      ...Object.values(layout.arrows ?? {}).map(l => polyline("ray", sharp(l))),
+      ...rays.map(({ key }) => polyline("ray", sharp(layout.rays[key]), layout.tones?.[key])),
+      ...Object.entries(layout.arrows ?? {}).map(([key, l]) => polyline("ray", sharp(l), layout.tones?.[key])),
       ...(layout.heads ?? []).map(l => polyline("ray", l)),
       ...(layout.filled ?? []).map(filled),
-      ...Object.values(layout.objects ?? {}).filter(o => o?.at?.every(Number.isFinite)).map(({ at, r, filled, dashed }) =>
-        `<circle class="${filled ? "tip" : `ray body${dashed ? " dashed" : ""}`}" cx="${at[0]}" cy="${at[1]}" r="${r}"/>`),
-      ...Object.values(layout.marks ?? {}).map(l => (l.length === 1 ? `<circle class="tip" cx="${l[0][0]}" cy="${l[0][1]}" r="2"/>` : polyline("ray", l)))].join("")}</svg>`;
+      ...Object.entries(layout.objects ?? {}).filter(([, o]) => o?.at?.every(Number.isFinite)).map(([key, { at, r, filled, dashed }]) =>
+        `<circle class="${filled ? "tip" : `ray body${dashed ? " dashed" : ""}`}" cx="${at[0]}" cy="${at[1]}" r="${r}"${pale(layout.tones?.[key])}/>`),
+      ...Object.entries(layout.marks ?? {}).map(([key, l]) => (l.length === 1 ? `<circle class="tip" cx="${l[0][0]}" cy="${l[0][1]}" r="2"${pale(layout.tones?.[key])}/>` : polyline("ray", l)))].join("")}</svg>`;
 }
 
 // The drawing as a URL for the figure compositor's picture.

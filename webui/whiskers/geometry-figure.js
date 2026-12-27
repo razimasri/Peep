@@ -148,7 +148,7 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
   const printed = (b) => String(text.get(b) ?? "").replace(/\s+/g, " ").trim(), reasons = new Set();
 
   // 1. Ink: long straight strokes, thin arcs, small open and closed shapes.
-  const strokes = [], small = [], arcs = [], heads = [], dots = [], shaded = [], stubs = [], squares = [], circles = [], curves = [], blanks = [], covers = [], halves = [], wholes = [], rounds = [];
+  const strokes = [], small = [], arcs = [], heads = [], dots = [], shaded = [], stubs = [], squares = [], circles = [], curves = [], blanks = [], covers = [], halves = [], wholes = [], rounds = [], dotted = [];
   const inside = paths.filter((path) => !excluded.has(path.seqno) && path.paint !== "endPath" && path.bbox && boxBox(path.bbox, frame) === 0);
   const grid = squareGrid(inside);
   // Numbers or words in the squares make it a table or a puzzle, numbers beside it axes.
@@ -171,7 +171,11 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
         const run = runs.at(-1), straight = run && (run.n < 2 || Math.abs(off(run, b)) <= 0.7) && dist(run.b, a) <= 6 && dot(unit(minus(b, run.a)), way(run)) > 0.98;
         if (straight) { run.b = b; run.n += 1; } else runs.push({ a, b, n: 1 });
       }
-      if (runs.every((run) => run.n >= 2 && boxBox(boxOf([run.a, run.b]), frame) === 0)) { strokes.push(...runs.map(({ a, b }) => ({ a, b, width, dashed: true }))); continue; }
+      if (runs.every((run) => run.n >= 2 && boxBox(boxOf([run.a, run.b]), frame) === 0)) { 
+        // Round dots, one every so far, are no dashes.
+        if (path.lineCap === "round" && pieces.every((p) => dist(p[0], p.at(-1)) <= 0.5)) dotted.push(...runs.map(({ a, b, n }) => ({ a, b, step: dist(a, b) / (n - 1) })));
+        strokes.push(...runs.map(({ a, b }) => ({ a, b, width, dashed: true }))); continue;
+      }
     }
     // A curve drawn dash by dash.
     if (!fill && pieces.length >= 5 && pieces.some((p) => p.curved) && pieces.every((p, i) => p.length <= 25 && dist(p[0], p.at(-1)) <= 12 && (!i || dist(pieces[i - 1].at(-1), p[0]) <= 8)) && boxBox(boxOf(pieces.flat()), frame) === 0) { rounds.push({ points: pieces.flat(), width }); continue; }
@@ -574,6 +578,9 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
   });
   const broken = (l, reach) => breaksAt(l, links.filter(({ role }) => role === "size").map(({ block }) => block.box), reach);
 
+  // How far apart the dots of a dotted line stand.
+  const dotting = (l) => { const own = l.dashed && dotted.filter((run) => [run.a, run.b].every((p) => segDist(p, l.a, l.b) <= 1)); return own && own.reduce((sum, run) => sum + dist(run.a, run.b), 0) > 0.5 * dist(l.a, l.b) ? { dots: r1(own[0].step) } : {}; };
+
   // 10. Whether this is a geometry figure at all: something printed must say so.
   const names = points.filter((p) => p.name).length + (circles.some((one) => placed(one.c)?.name) ? 1 : 0);
   const told = angles.length + sizes.length + [...distances, ...curves].filter((d) => d.size).length + counted.length + names;
@@ -634,7 +641,7 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
       box: block.box.map(r1),
       ...(grid ? { grid: { box: grid.box.map(r1), width: r1(grid.width), ...(grid.dots ? { radius: r1(grid.dots) } : {}), ...(grid.dash ? { dash: grid.dash.map(r1) } : {}), ...(grid.painted ? { colour: paintColour(grid.painted) } : {}) } } : {}),
       points: Object.fromEntries(points.map((p) => [p.key, { at: point(p.at), ...(p.dot ? { dot: true } : {}) }])),
-      lines: Object.fromEntries(lines.map((l) => [l.key, { line: l2(l), ...broken(l, 4), width: r1(l.width), ...(l.dashed ? { dashed: true } : {}), ...(l.heads ? { heads: l.heads.map((h) => h.map(point)) } : {}) }])),
+      lines: Object.fromEntries(lines.map((l) => [l.key, { line: l2(l), ...broken(l, 4), width: r1(l.width), ...(l.dashed ? { dashed: true } : {}), ...dotting(l), ...(l.heads ? { heads: l.heads.map((h) => h.map(point)) } : {}) }])),
       ...(circles.length ? { circles: Object.fromEntries(circles.map((one) => [one.key, { centre: point(one.c), radius: r1(one.r), ...(one.stretch ? { radii: [r1(one.r / one.stretch[0]), r1(one.r / one.stretch[1])] } : {}), width: r1(one.width), ...(one.dashed ? { dashed: true } : {}) }])) } : {}),
       ...(curves.length ? { arcs: Object.fromEntries(curves.map((one) => [one.key, { from: point(one.points[0]), to: point(one.points.at(-1)), radius: r1(one.r), width: r1(one.width), ...(Math.abs(turned(one.points, one.c)) > Math.PI ? { large: true } : {}), ...(turned(one.points, one.c) > 0 ? { clockwise: true } : {}), ...(one.dashed ? { dashed: true } : {}) }])) } : {}),
       ...(rims.length ? { rims: Object.fromEntries(rims.map(({ key, c, k, a, b, halves: drawn }) => [key, { centre: point(c), radii: [r1(k ? b : a), r1(k ? a : b)], halves: drawn.map((half) => half && { width: r1(half.width), ...(half.dashed ? { dashed: true } : {}) }) }])) } : {}),

@@ -7,7 +7,7 @@
 // an option is read as it is drawn, and which arrow is a wavelength is not said.
 import { paintColour, subpaths, white } from "./chart-series.js";
 import { boxBox, boxOf, centre, dist, plain, point, pointBox, r1, segDist } from "./circuit.js";
-import { hatchedSide } from "./optics.js";
+import { boxWith, hatchedSide } from "./optics.js";
 import { barbs, boxLine, cross, dot, facing, inside, lengthOf, lineDist, minus, straight, unit } from "./fields.js";
 
 const ABOUT = /\bwaves?\b|wavefront|wavelength|ripple|diffract|\bcrests?\b|\btroughs?\b|amplitude/i;
@@ -85,7 +85,7 @@ export function waveDiagram(block, page, owned, text, paths, excluded, images = 
     const a = turnL ? [...l.points].reverse() : l.points, b = turnM ? [...m.points].reverse() : m.points, u = unit(minus(a.at(-1), a.at(-2))), v = unit(minus(b[1], b[0]));
     const dashes = gap > 0.6 && (l.dashed || m.dashed || Math.min(lengthOf(l.points), lengthOf(m.points)) <= 6) && Math.abs(cross(u, minus(q, p))) <= 0.6 && dot(u, minus(q, p)) > 0;
     if (dot(u, v) <= 0.96 || !(gap <= 0.6 || dashes) || (gap <= 0.6 && lines.some((o) => o !== l && o !== m && same(o, l) && ends(o).some((e) => dist(e, p) <= 0.6)))) continue;
-    const joined = [...a, ...b.slice(gap <= 0.1 ? 1 : 0)], curved = l.curved || m.curved;
+    const joined = [...a, ...b.slice(gap <= 0.5 ? 1 : 0)], curved = l.curved || m.curved;
     lines[i] = { ...l, points: !curved && straight(joined) ? [joined[0], joined.at(-1)] : joined, curved, dashed: l.dashed || m.dashed || dashes };
     lines.splice(j, 1); i = -1; break;
   }
@@ -160,7 +160,7 @@ export function waveDiagram(block, page, owned, text, paths, excluded, images = 
     const side = turn?.map((m) => Math.sign(Math.round(cross(minus(l.points[1], l.points[0]), minus(centre(boxOf(m.points)), l.points[0])))));
     if (turn?.length >= 6 && new Set(side).size === 1 && lengthOf(l.points) >= 40) { l.hatched = true; hatch.push(...turn); lines = lines.filter((m) => !turn.includes(m)); }
     // Hatching painted as a pattern is drawn afresh.
-    else if (lengthOf(l.points) >= 40 && !(bodies.some((b) => b.edges?.includes(l)))) { const side = hatchedSide(l.points, evidence); if (side) { l.hatched = true; l.back = side; } }
+    else if (lengthOf(l.points) >= 40 && !(bodies.some((b) => b.edges?.includes(l)))) { const side = hatchedSide(l.points, evidence); if (side) { l.hatched = true; [l.back, l.hatching] = [side.side, side.hatching]; } }
   }
 
   // 7. Leaders from a name to what it names.
@@ -308,6 +308,7 @@ export function waveDiagram(block, page, owned, text, paths, excluded, images = 
   const on = (p) => { const [w] = waves.filter((w) => lineDist(p, w.points) <= 2.5); if (w) return { on: w.key, ...(feature(w, p[0]) ? { at: feature(w, p[0]) } : { height: Math.round(100 * (w.levels.rest - p[1]) / Math.max(1, (w.levels.trough - w.levels.crest) / 2)) }) }; const [r] = waves.filter((w) => Math.abs(w.levels.rest - p[1]) <= 1.5 && w.rest); if (r) return { on: r.rest.key, ...(feature(r, p[0]) ? { below_or_above: feature(r, p[0]) } : {}) }; const f = fronts.find((o) => o.at && dist(o.at, p) <= 4); return f ? { centre_of: f.key } : {}; };
   const ink = (l) => ({ line: l.points.map(point), width: r1(l.width), ...(l.curved ? { curved: true } : {}), ...(l.dashed ? { dashed: true } : {}), ...(l.heads ? { heads: l.heads.map((h) => ({ points: h.points.map(point), ...(h.open ? { open: true } : {}) })) } : {}) });
   const each = (list, make) => Object.fromEntries(list.map((one) => [one.key, make(one)])), some = (name, list) => (list.length ? { [name]: list } : {});
+  const framed = boxWith(block.box, lines.filter((l) => l.hatching).map((l) => ({ line: l.points, side: l.back, hatching: l.hatching })));
   const value = {
     ...some("waves", waves.map((w) => ({ key: w.key, crests: w.turns.filter((t) => t.kind === "crest").length, troughs: w.turns.filter((t) => t.kind === "trough").length, ...(uneven(w) ? { uneven: true } : {}) }))),
     ...some("fronts", fronts.map(rowOf)),
@@ -321,12 +322,12 @@ export function waveDiagram(block, page, owned, text, paths, excluded, images = 
     ...some("points", points.map((p) => ({ key: p.key, ...on(p.at) }))),
     ...some("places", places.map((p) => ({ key: p.key, ...(whole(p.at) ? { in: whole(p.at).key } : {}) }))),
     ...(reasons.size ? { unrepresented: [{ key: "wave", reasons: [...reasons] }] } : {}),
-    layout: { page, box: block.box.map(r1), ...each2("waves", waves, ink), ...each2("fronts", fronts, (f) => f.own.map(ink)), ...each2("arrows", arrows, ink), ...each2("axes", axes, ink),
+    layout: { page, box: framed.map(r1), ...each2("waves", waves, ink), ...each2("fronts", fronts, (f) => f.own.map(ink)), ...each2("arrows", arrows, ink), ...each2("axes", axes, ink),
       ...each2("bodies", bodies, (b) => ({ points: b.points.map(point), width: r1(b.width), ...(b.open ? { open: true } : {}), ...(b.dashed ? { dashed: true } : {}), ...(b.colour ? { colour: b.colour } : {}), ...(covers(b) ? { over: true } : {}), ...(b.edges ? { edges: b.edges.map(ink) } : {}) })),
-      ...each2("lines", lines, (l) => ({ ...ink(l), ...(l.back ? { back: l.back } : {}) })), ...each2("angles", angles, (a) => ink(a.line)), ...each2("points", points, (p) => ({ at: point(p.at), radius: r1(p.r) })), ...each2("places", places, (p) => ({ at: point(p.at) })),
+      ...each2("lines", lines, (l) => ({ ...ink(l), ...(l.back ? { back: l.back, hatching: l.hatching } : {}) })), ...each2("angles", angles, (a) => ink(a.line)), ...each2("points", points, (p) => ({ at: point(p.at), radius: r1(p.r) })), ...each2("places", places, (p) => ({ at: point(p.at) })),
       ...(guides.length ? { guides: guides.map(ink) } : {}), ...(hatch.length ? { hatching: hatch.map(ink) } : {}), ...(grid ? { grid: grid.flatMap((f) => f.own.map(ink)) } : {}) },
   };
   function each2(name, list, make) { return list.length ? { [name]: each(list, make) } : {}; }
   function uneven(w) { return ["crest", "trough"].some((k) => { const own = w.turns.filter((t) => t.kind === k).map((t) => t.at[1]); return Math.max(...own) - Math.min(...own) > 0.12 * (w.box[3] - w.box[1]); }); }
-  return { value, links: links.map(({ role, b, one }) => ({ role, block: b, key: one.key })), completeness: reasons.size ? "partial" : "complete" };
+  return { value, links: links.map(({ role, b, one }) => ({ role, block: b, key: one.key })), box: framed, completeness: reasons.size ? "partial" : "complete" };
 }

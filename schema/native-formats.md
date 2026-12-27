@@ -1131,6 +1131,11 @@ body painted after the wavefronts has `over` in `layout` and is drawn over them.
 and the lines each one `hides`, drawn first. `electron_reading` 3 owns the answer space for a
 charge beside its brackets (`layout.spaces`). Labels over the lines of geometry, wave and ray
 drawings keep an edge of paper round their letters.
+Later that day: hatching printed as a pattern keeps its `depth`, `step`, `lean` (how far along
+the line for each point away from it) and `width` (`layout.hatchings`, or `hatching` on a wave's
+line), and the figure's box takes it in. Greys are kept in `layout.tones` (rays, guides, image
+points) and `layout.grid.tones` (`minor`, `major`) of a chart. A line printed in round dots has
+`dots`, the space between them. `layout.legend.marks` holds the places of a key's two markers.
 
 *Since `field_reading` 2:* bodies painted over field lines (`cover`), lines broken by white
 strokes (`under`, `breaks`), names clear of lines (`clear`), and a name printed beside the

@@ -28,7 +28,7 @@ export function geometryObject(block) {
   return round && (lines.length || layout.circles || layout.rims || layout.grid) && lines.every(({ key }) => line(layout.lines?.[key]?.line)) ? object : null;
 }
 
-export const polyline = (look, l) => (line(l) ? `<polyline class="${look}" points="${points(l)}"/>` : "");
+export const polyline = (look, l, dots) => (line(l) ? `<polyline class="${look}"${dots > 0 ? ` style="stroke-dasharray:0 ${Number(dots)};stroke-linecap:round"` : ""} points="${points(l)}"/>` : "");
 const tip = l => (line(l) ? `<polygon class="tip" points="${points(l)}"/>` : "");
 // A line stops inside a filled head at its end, so that the point stays sharp.
 export const sharpen = (l, heads) => {
@@ -59,6 +59,9 @@ const rim = ({ centre: [x, y], radii: [rx, ry], halves }, look) => {
   return list(halves).map((half, i) => (half ? `<path class="${look(half)}" d="M${from} A${rx},${ry} 0 0 ${(ry > rx) === Boolean(i) ? 1 : 0} ${to}"/>` : "")).join("");
 };
 
+// How much ink a grey (#rrggbb) is, as an opacity; null for none given.
+export const paleness = grey => (/^#[0-9a-f]{6}$/i.test(grey) ? Math.round((1 - parseInt(grey.slice(1, 3), 16) / 255) * 100) / 100 : null);
+
 export const tint = colour => (/^#[0-9a-f]{6}$/i.test(colour) ? colour : "#ccc");
 
 // The square grid under a figure: its painted squares, then its lines.
@@ -74,7 +77,7 @@ export function geometrySvg(object, box) {
   const { lines, layout } = object.value, [x0, y0, x1, y1] = box, all = part => Object.values(layout[part] ?? {});
   const look = ({ width, dashed }) => (width < 0.8 && !dashed ? "fine" : "side") + (dashed ? " dashed" : "");
   const behind = new Set(list(layout.covers).flatMap(({ hides }) => list(hides)));
-  const edge = ({ key }) => [...pieces(sharpen(layout.lines[key].line, layout.lines[key].heads), layout.lines[key].breaks).map(l => polyline(look(layout.lines[key]), l)), ...list(layout.lines[key].heads).map(tip)];
+  const edge = ({ key }) => [...pieces(sharpen(layout.lines[key].line, layout.lines[key].heads), layout.lines[key].breaks).map(l => polyline(look(layout.lines[key]), l, layout.lines[key].dots)), ...list(layout.lines[key].heads).map(tip)];
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-geometry" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-geometry")}${[
       ...(object.value.grid ? [squares(object.value.grid, layout.grid)] : []),

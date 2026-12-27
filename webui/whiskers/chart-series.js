@@ -50,6 +50,12 @@ export function paintColour(path) {
   return rgb && "#" + rgb.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("");
 }
 
+// The grey a path is printed in, where it is plainly paler than black ink, else null.
+export function paleInk(path) {
+  const colour = paintColour(path), level = colour && parseInt(colour.slice(1, 3), 16);
+  return colour && colour === "#" + colour.slice(1, 3).repeat(3) && level >= 0x50 && level <= 0xf0 ? colour : null;
+}
+
 // A path with its pen (line width and dash pattern) in page points: a path
 // drawn under a scaling matrix gives them in its own units (a 1 pt line as
 // 33.4 under a matrix of 0.03; chart_series 13, drawn 33 pt wide before).
@@ -1377,7 +1383,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   for (const { key, marker } of series) if (marker === "circle" && seriesLayout[key].points?.every((p) => paths.some((path) => path.bbox && path.paint !== "stroke" && white(path) &&
     distance(p, [(path.bbox[0] + path.bbox[2]) / 2, (path.bbox[1] + path.bbox[3]) / 2]) <= 0.4 && Math.abs(path.bbox[2] - path.bbox[0] - seriesLayout[key].marker_pt) <= 1.5))) seriesLayout[key].fill = "#ffffff";
   const sampled = keyed && { title: keyTitles.length === 1 ? keyTitles[0] : null,
-    boxes: Object.fromEntries(keyed.flatMap(({ row, keys }) => keys.map((k) => [k, series.find((s) => s.key === k).kind === "points" ? row.marker : row.stroke]))) };
+    boxes: Object.fromEntries(keyed.flatMap(({ row, keys }) => keys.map((k) => [k, series.find((s) => s.key === k).kind === "points" ? row.marker : row.stroke]))),
+    marks: keyed.flatMap(({ row, keys }) => (row.marks ? keys.filter((k) => series.find((s) => s.key === k).kind === "points").map((k) => [k, row.marks]) : [])) };
   if (sampled?.title) {
     sampled.title.role = "legend";
     sampled.title.key = "legend";
@@ -1635,6 +1642,12 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
 
   // Gridlines painted after every filled bar show across those bars.
   const fills = (barred?.series ?? []).flatMap((bars) => bars.paths).filter((path) => path.paint !== "stroke").map((path) => path.seqno);
+  // A grid printed in grey keeps it, its fine and heavy lines each when they differ.
+  const ruling = layout.grid ? paths.filter((path) => chart.grid_paints?.includes(path.seqno)).map((path) => ({ grey: paleInk(path), width: penInPoints(path).lineWidth })) : [], gridTones = {};
+  for (const kind of ["minor", "major"]) {
+    const own = ruling.filter(({ width }) => Math.abs(width - (layout.grid?.widths?.[kind] ?? width)) <= 0.05), grey = own[0]?.grey;
+    if (grey && own.every((one) => one.grey === grey)) gridTones[kind] = grey;
+  }
   const overBars = Boolean(layout.grid && fills.length && chart.grid_paints?.length &&
     Math.min(...chart.grid_paints) > Math.max(...fills));
 
@@ -1674,13 +1687,14 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       ...(unrepresented.length ? { unrepresented } : {}),
       layout: {
         ...layout,
-        ...(overBars ? { grid: { ...layout.grid, over_bars: true } } : {}),
+        ...(overBars || Object.keys(gridTones).length ? { grid: { ...layout.grid, ...(Object.keys(gridTones).length ? { tones: gridTones } : {}), ...(overBars ? { over_bars: true } : {}) } } : {}),
         ...(series.length ? { series: seriesLayout } : {}),
         ...(shapes.length ? { shapes: Object.fromEntries(shapes.map(({ key: k, points, fill, width, label_box: at }) => [k, {
           points: points.map((p) => p.map((v) => round(v, 2))), ...(fill ? { fill } : {}), ...(width ? { width: round(width) } : {}), ...(at ? { label: at } : {}) }])) } : {}),
         ...(guides.length ? { marks: Object.fromEntries(guides.map(({ key: k, points, width, dashed }) => [k, { width: round(width), ...(dashed ? { dashed } : {}), points: points.map((p) => p.map((v) => round(v, 2))) }])) } : {}),
         ...(sampled ? { legend: {
           entries: Object.fromEntries(Object.entries(sampled.boxes).map(([k, box]) => [k, box.map((v) => round(v))])),
+          ...(sampled.marks.length ? { marks: Object.fromEntries(sampled.marks.map(([k, at]) => [k, at.map((p) => p.map((v) => round(v)))])) } : {}),
           ...(sampled.title ? { title: sampled.title.block.box.map((v) => round(v)) } : {}),
         } } : {}),
         ...(legend ? { legend: {
@@ -1996,17 +2010,20 @@ function sampleKey(labels, paths, text) {
         else levels.push({ y: points[0][1], x0, x1, dashed: Boolean(path.dash?.length) });
       }
     const line = levels.sort((p, q) => q.x1 - q.x0 - p.x1 + p.x0)[0], stroke = line && line.x1 - line.x0 >= 0.7 * high ? line : null;
-    const marks = findMarkers(near, ([x, y]) => Math.abs(y - mid) <= high / 3 && (!stroke || (stroke.x0 <= x && x <= stroke.x1))).markers;
-    if (marks.length > 1 || (!marks.length && !stroke)) continue;
+    const marks = findMarkers(near, ([x, y]) => Math.abs(y - mid) <= high / 3 && (!stroke || (stroke.x0 - 1 <= x && x <= stroke.x1 + 1))).markers.sort((p, q) => q.centre[0] - p.centre[0]);
+    // A line's sample may carry its marker twice, at its two ends.
+    const twice = marks.length === 2 && stroke && marks[0].style === marks[1].style && Math.abs(marks[0].size - marks[1].size) <= 0.5 && marks[0].centre[0] - marks[1].centre[0] > marks[0].size;
+    if ((marks.length > 1 && !twice) || (!marks.length && !stroke)) continue;
     // The sample's own ink. Another filled shape in it is an arrowhead: a
     // pointer from the name, no sample.
-    const start = Math.min(stroke?.x0 ?? Infinity, marks.length ? marks[0].centre[0] - marks[0].size / 2 : Infinity) - 1.5;
+    const start = Math.min(stroke?.x0 ?? Infinity, marks.length ? marks.at(-1).centre[0] - marks.at(-1).size / 2 : Infinity) - 1.5;
     const own = near.filter((path) => path.bbox[0] >= start);
-    if (own.some((path) => path.paint !== "stroke" && !marks[0]?.paths.includes(path))) continue;
+    if (own.some((path) => path.paint !== "stroke" && !marks.some((one) => one.paths.includes(path)))) continue;
     const mark = marks[0], [mx, my] = mark?.centre ?? [], right = Math.max(stroke?.x1 ?? -Infinity, mark ? mx + mark.size / 2 : -Infinity);
     if (a - right > 1.5 * high) continue;
     rows.push({ label, text: printed, mark, dashed: Boolean(stroke?.dashed), paths: new Set(own), at: mark ? mx : (stroke.x0 + stroke.x1) / 2, left: a,
       marker: mark && [mx - mark.size / 2, my - mark.size / 2, mx + mark.size / 2, my + mark.size / 2],
+      ...(twice ? { marks: marks.map((one) => one.centre).reverse() } : {}),
       stroke: stroke && [stroke.x0, stroke.y - 2, stroke.x1, stroke.y + 2] });
   }
   const columns = rows.map((row) => rows.filter((other) => Math.abs(other.at - row.at) <= 1 && Math.abs(other.left - row.left) <= 1.5));

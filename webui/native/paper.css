@@ -186,8 +186,8 @@
 .native-geometry .shade { fill: var(--paper-ink); fill-opacity: .2; stroke: none; }
 /* Labels over the lines of a drawing (question-layout.js compositeFigure). */
 .figure-label.over-lines .math-source { -webkit-text-stroke: 0; }
-.figure-label.over-lines mjx-container path { stroke: var(--paper-background); stroke-width: 120px; paint-order: stroke fill; }
-.figure-label.over-lines { -webkit-text-stroke: 2px var(--paper-background); paint-order: stroke fill; }
+.figure-label.over-lines mjx-container path { stroke: var(--paper-background); stroke-width: 300px; paint-order: stroke fill; }
+.figure-label.over-lines { -webkit-text-stroke: .36em var(--paper-background); paint-order: stroke fill; }
 .native-geometry .paper { fill: var(--paper-background); stroke: none; }
 .native-geometry .tip { fill: var(--paper-ink); stroke: none; }
 

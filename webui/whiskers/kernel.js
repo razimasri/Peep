@@ -103,7 +103,7 @@ import { answerPage, choiceLines, contentsPage, namedLines, oneTask, scriptHeadi
 function readDrawing(block, ...page) {
   for (const [name, read] of [["pie", pieChart], ["chromatogram", chromatogram], ["stem_leaf", stemLeaf], ["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit], ["field", fieldDiagram], ["wave", waveDiagram], ["forces", forceDiagram], ["particles", particles], ["panel", panels]]) {
     const found = read(block, ...page);
-    if (found) { for (const label of found.claims ?? []) label.owner ??= block; block[name] = found; return true; }
+    if (found) { for (const label of found.claims ?? []) label.owner ??= block; if (found.box) block.box = found.box; block[name] = found; return true; }
   }
   return false;
 }
