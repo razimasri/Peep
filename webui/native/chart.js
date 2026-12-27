@@ -111,13 +111,19 @@ export function chartTitles(block, blocks, object = chartObject(block)) {
     place.spans.push(...spans);
     // A formula with a root or a fraction needs setting: "√4x+1" as plain
     // text would not say how far the root reaches.
-    if (label?.kind === "equation" && label.runs?.length === 1 && /\\(sqrt|frac)/.test(label.runs[0].latex ?? "")) place.latex = label.runs[0].latex;
+    if (label?.runs?.length === 1 && /\\(sqrt|frac)/.test(label.runs[0].latex ?? "")) place.latex = label.runs[0].latex;
   }
   return Object.fromEntries(Object.entries(found).map(([key, { ids, box, lines, spans, rows, latex }]) => {
     // One label may hold the names of several lines; each has its own place.
     const own = object?.value?.layout?.series?.[key]?.label;
     if (finite(own) && own.length === 4) [box, lines] = [own, [[own[0], own[2]]]];
     const sizes = spans.map(span => span.size).filter(size => size > 0), turn = textTurn(spans);
+    // An equation set in two pieces ("y =" and "f(x)") is one row.
+    for (let i = rows.length - 1; i > 0; i--) {
+      const [{ text, box: a, parts }, { text: next, box: b, parts: more }] = [rows[i - 1], rows[i]], high = a[3] - a[1];
+      if (/=$/.test(text) && !parts && !more && b[0] >= a[2] - 1 && b[0] - a[2] <= 0.6 * high && Math.abs(a[1] + a[3] - b[1] - b[3]) <= high / 2)
+        rows.splice(i - 1, 2, { text: text + " " + next, box: [a[0], Math.min(a[1], b[1]), b[2], Math.max(a[3], b[3])] });
+    }
     return [key, { box, lines, rows, ...(latex && ids.size === 1 && !finite(own) ? { latex } : {}), size: sizes.length ? Math.max(...sizes) : null, rotated: Math.abs(Math.abs(turn) - 90) < 3 && Math.sign(turn) * 90 }];
   }));
 }
@@ -217,8 +223,10 @@ function barAttributes(style) {
 // rectangles of bars with a printed fill.
 function drawBars(svg, value, layout, xAxis, yAxis) {
   const flat = yAxis.scale === "categorical", numeric = flat ? xAxis : yAxis;
-  const along = placer(numeric, layout.axes[numeric.key]?.ticks);
-  const across = xAxis.scale === "linear" && !flat ? placer(xAxis, layout.axes[xAxis.key]?.ticks) : null;
+  // A sketch's bars are axis fractions.
+  const fractions = value.kind === "sketch" && placers(value);
+  const along = fractions ? fractions[1] : placer(numeric, layout.axes[numeric.key]?.ticks);
+  const across = fractions ? fractions[0] : xAxis.scale === "linear" && !flat ? placer(xAxis, layout.axes[xAxis.key]?.ticks) : null;
   const base = flat ? layout.axes[yAxis.key].line[0][0] : layout.axes[xAxis.key].line[0][1];
   const filled = [], errorBars = [];
   if (!along) return filled;
@@ -261,8 +269,16 @@ function drawGrid(parent, layout, xTicks, yTicks) {
     const lines = svgElement("g", { class: "gridline-" + kind + (grid.dashed?.[kind] ? " dashed" : ""), ...printedWidth(widths[kind]) }, parent);
     if (paleness(grid.tones?.[kind])) lines.style.opacity = paleness(grid.tones[kind]);
     if (grid.dashed?.[kind] && finite(grid.dash?.[kind])) lines.style.strokeDasharray = grid.dash[kind].join(" ");
+    // Dashes of no length to speak of are round dots.
+    if (grid.dashed?.[kind] && grid.dash?.[kind]?.some((d, i) => i % 2 === 0 && d <= 0.25 * (widths[kind] || 1))) lines.style.strokeLinecap = "round";
     for (const x of steps(ax, dx, x0, x1)) svgElement("line", { x1: x, y1: y0, x2: x, y2: y1 }, lines);
     for (const y of steps(ay, dy, y0, y1)) svgElement("line", { x1: x0, y1: y, x2: x1, y2: y }, lines);
+    // An uneven grid's lines as printed (`lines`), each in the class of its weight.
+    const near = width => ["minor", "medium", "major"].filter(one => widths[one] !== undefined).reduce((a, b) => (Math.abs(widths[b] - width) < Math.abs(widths[a] - width) ? b : a));
+    for (const way of ["x", "y"]) for (const line of grid.lines?.[way] ?? []) {
+      const [at, lo, hi, width] = line;
+      if (finite(line) && near(width) === kind) svgElement("line", way === "x" ? { x1: at, y1: lo, x2: at, y2: hi } : { x1: lo, y1: at, x2: hi, y2: at }, lines);
+    }
   }
 }
 
@@ -514,24 +530,26 @@ function plottedPoints(value, series, px, py) {
 // from one to the other (a parabola's slope at each point, held so by the
 // Fritsch-Carlson limit). A corner stays one: a point where the line turns by
 // over 20 degrees, more than twice as far as at the points beside it.
-function curveThrough(points) {
-  const at = points.filter((p, i) => !i || Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]) > 0.01), n = at.length;
+// straight: the points from which the line runs straight to the next; smooth: it has no corners.
+function curveThrough(points, { straight = [], smooth: round = false } = {}) {
+  const places = points.map((p, i) => i).filter(i => !i || Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]) > 0.01), at = places.map(i => points[i]), n = at.length;
+  const level = places.map(i => straight.includes(i));
   if (n < 3) return at;
   const steps = at.slice(1).map((p, i) => [p[0] - at[i][0], p[1] - at[i][1]]), long = steps.map(([x, y]) => Math.hypot(x, y));
   const slope = steps.map((s, i) => s.map(v => v / long[i]));
   const turn = at.map((_, i) => i && i < n - 1
     ? Math.abs(Math.atan2(slope[i - 1][0] * slope[i][1] - slope[i - 1][1] * slope[i][0], slope[i - 1][0] * slope[i][0] + slope[i - 1][1] * slope[i][1])) * 180 / Math.PI : 0);
-  const corner = i => n > 4 && turn[i] > 20 && turn[i] > 2 * Math.max(turn[i - 1], turn[i + 1]);
+  const corner = i => level[i - 1] || level[i] ? turn[i] > 5 : !round && n > 4 && turn[i] > 20 && turn[i] > 2 * Math.max(turn[i - 1], turn[i + 1]);
   const kept = (m, a, b) => a * b <= 0 ? 0 : Math.sign(a) * Math.min(Math.abs(m), 3 * Math.abs(a), 3 * Math.abs(b));
   // The slopes into and out of each point, alike except at a corner.
   const parabola = (i, k) => (long[i] * slope[i - 1][k] + long[i - 1] * slope[i][k]) / (long[i - 1] + long[i]);
-  const smooth = at.map((_, i) => i && i < n - 1 && !corner(i) ? [0, 1].map(k => kept(parabola(i, k), slope[i - 1][k], slope[i][k])) : null);
+  const smooth = at.map((_, i) => i && i < n - 1 && !corner(i) ? level[i - 1] ? slope[i - 1] : level[i] ? slope[i] : [0, 1].map(k => kept(parabola(i, k), slope[i - 1][k], slope[i][k])) : null);
   // At an end or a corner: the slope the segment's own parabola ends with.
   const end = (i, other) => [0, 1].map(k => other ? kept((3 * slope[i][k] - other[k]) / 2, slope[i][k], slope[i][k]) : slope[i][k]);
   const out = [at[0]];
   for (let i = 0; i < n - 1; i++) {
     const from = smooth[i] ?? end(i, smooth[i + 1]), to = smooth[i + 1] ?? end(i, smooth[i]);
-    const parts = Math.max(turn[i], turn[i + 1]) < 0.3 ? 1 : Math.min(40, Math.ceil(long[i]));
+    const parts = level[i] || Math.max(turn[i], turn[i + 1]) < 0.3 ? 1 : Math.min(40, Math.ceil(long[i]));
     for (let j = 1; j < parts; j++) {
       const t = j / parts, h = [(1 + 2 * t) * (1 - t) ** 2, t * (1 - t) ** 2, t * t * (3 - 2 * t), t * t * (t - 1)];
       out.push([0, 1].map(k => Math.round((h[0] * at[i][k] + h[1] * long[i] * from[k] + h[2] * at[i + 1][k] + h[3] * long[i] * to[k]) * 100) / 100));
@@ -546,7 +564,7 @@ function curveThrough(points) {
 export function drawnLine(value, series, [px, py] = placers(value)) {
   if (!px || !py) return [];
   const points = plottedPoints(value, series, px, py).filter(point);
-  return series.kind === "curve" ? curveThrough(points) : points;
+  return series.kind === "curve" ? curveThrough(points, value.layout.series?.[series.key]) : points;
 }
 
 // Markers stand over the lines, those painted with paper under the others.
@@ -673,7 +691,15 @@ export function appendAxisTitle(parent, axis, lay = {}) {
   parent.append(axis.quantity ?? "");
   if (symbol) parent.append(axis.quantity ? " " : "", mathElement(symbol));
   const named = axis.quantity || symbol, form = lay.title_form;
-  if (named && axis.unit) parent.append(form === "bracket" ? " (" : form === "in" ? " in " : " / ");
+  if (named && axis.unit) parent.append(form === "bracket" ? " " : form === "in" ? " in " : " / ");
+  // A unit in brackets never parts from them where the title breaks.
+  if (named && axis.unit && form === "bracket") {
+    const held = document.createElement("span");
+    held.style.whiteSpace = "nowrap";
+    held.append("(");
+    parent.append(held);
+    parent = held;
+  }
   // A unit in words ("arbitrary units"), or %, is set as the title's own text.
   if (axis.unit) parent.append(axis.unit === "\\%" ? "%" : /^\\text\{([^{}\\$]*)\}$/.exec(axis.unit)?.[1] ?? mathElement(axis.unit));
   if (named && axis.unit && form === "bracket") parent.append(")");
@@ -757,7 +783,8 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   const setsY = xSlant ? xLine[0][1] + xSlant.offset + xSlant.reach + FONT + 4 : y1 + TICK + 2 * FONT + 6;
   for (const box of layout.axes[xAxis.key]?.sets ?? []) if (finite(box)) bottom = Math.max(bottom, box[3], setsY + 4);
   const hung = Math.max(-Infinity, ...(layout.axes[xAxis.key]?.dividers ?? []).filter(finite).map(([, , foot]) => foot + 2),
-    ...(value.marks ?? []).filter(({ kind }) => kind === "arrow").map(({ key }) => layout.marks?.[key]?.points ?? []).filter((at) => at.length === 2 && at.every(point) && at.every(([, y]) => y > y1 + 3 && y === at[0][1])).map(([[, y]]) => y + 6));
+    ...(value.marks ?? []).filter(({ kind }) => kind === "arrow").map(({ key }) => layout.marks?.[key]?.points ?? []).filter((at) => at.length === 2 && at.every(point) && at.every(([, y]) => y > y1 + 3 && y === at[0][1])).map(([[, y]]) => y)
+      .filter(y => !(titles?.[xAxis.key]?.box?.[1] < y)).map(y => y + 6));
   const xTitleY = Math.max(hung, deeper + (xSlant ? Math.max(y1 + TICK + FONT + 4, xLine[0][1] + xSlant.offset + xSlant.reach + 4) : y1 + TICK + FONT + 4));
   bottom = Math.max(bottom, xTitleY + FONT + 8);
   if (ySlant) left = Math.min(left, yLine[0][0] - ySlant.offset - ySlant.reach - 2);
@@ -778,6 +805,10 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // widens the drawing instead of being cut off.
   const titleLength = axis => [axis.title ?? axis.quantity, !axis.title && axis.symbol, !axis.title && axis.unit].filter(Boolean).join(" / ")
     .replace(/\\[a-z]+|[{}\\]/gi, "").length * FONT * 0.55 + 8;
+  // A sketch's x title printed level with its numbers, past the last, stands there.
+  const placedX = sketch && xAxis.scale ? titles?.[xAxis.key]?.box : null;
+  const xAside = placedX && placedX[0] > Math.max(...(layout.axes[xAxis.key].ticks ?? [Infinity])) && placedX[1] < xLine[0][1] + TICK + FONT ? placedX : null;
+  if (xAside) right = Math.max(right, xAside[0] + titleLength(xAxis) + 4);
   const xTitleWidth = Math.max(x1 - x0, titleLength(xAxis)), yTitleWidth = Math.max(y1 - y0, titleLength(yAxis));
   const turnedTitle = cy => {
     const length = titleLength(yAxis) > 8 ? titleLength(yAxis) : 0;
@@ -842,8 +873,9 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     ...(sketch ? value.series ?? [] : []).map(series => [series.label, { label: titles?.[series.key]?.box }])]) {
     if (!text || !finite(box) || box.length !== 4) continue;
     const long = Math.max(...(lines?.length ? lines.map(line => line.text) : [text]).map(name => String(name).length)) * FONT * 0.55, x = (box[0] + box[2]) / 2, y = (box[1] + box[3]) / 2, reach = Math.max(long, box[2] - box[0]);
+    const half = Math.max(FONT, lines?.length > 1 ? (box[3] - box[1]) / 2 + 3 : 0);
     if (sketch && box[1] >= xLine[0][1] - 1 && x + reach / 2 >= Math.max(xLine[0][0], xLine[1][0]) - titleLength(xAxis)) below = Math.max(below, y + FONT * 0.6);
-    [left, top, right, bottom] = [Math.min(left, x - reach / 2 - 2, box[2] - long - 2), Math.min(top, y - FONT), Math.max(right, x + reach / 2 + 2, box[0] + long + 2), Math.max(bottom, y + FONT)];
+    [left, top, right, bottom] = [Math.min(left, x - reach / 2 - 2, box[2] - long - 2), Math.min(top, y - half), Math.max(right, x + reach / 2 + 2, box[0] + long + 2), Math.max(bottom, y + half)];
   }
   if (sketch) bottom = Math.max(bottom, below + FONT + 10);
   const width = right - left, height = bottom - top;
@@ -1001,6 +1033,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // cross at mid-height, clear of lines below it; a sketch x axis with a
   // printed scale has its title below its tick labels, as on any chart.
   if (sketch && !xAxis.scale) caption(xAxis, { x: xr - (x1 - x0), y: below + 2, width: x1 - x0, height: FONT + 6 }, null, "right");
+  else if (xAside) caption(xAxis, { x: xAside[0], y: (xAside[1] + xAside[3]) / 2 - (FONT + 6) / 2, width: titleLength(xAxis) + 4, height: FONT + 6 }, null, "left");
   else caption(xAxis, { x: (x0 + x1 - xTitleWidth) / 2, y: xTitleY, width: xTitleWidth, height: FONT + 6 });
   if (title2) caption(right2, { x: title2.x, y: title2.y, width: title2.width, height: title2.height }, null, "left", true);
   else if (right2) {

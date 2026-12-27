@@ -8,6 +8,7 @@ import { quantityRows, symbolLatex, unitFits } from "./quantity-names.js";
 import { lineSegments } from "./written-tables.js";
 import { transformPoint } from "./geometry.js";
 import { isItalic } from "./text-styles.js";
+import { paleInk } from "./chart-series.js";
 
 // A leading "+" (signed scales: "−2 … 0 … +2") is the number itself; it must
 // touch the digits, so a separate "+" set apart from a number is no sign. A
@@ -128,7 +129,7 @@ const PLACES = /^(?:(?:\p{Lu}(?:\p{Lu}{0,3}[\d₀-₉])?|\d+(?:\.\d+)?)(?:\s|$))
 // Text that may be an axis title, by its form: words or a quantity with its
 // unit, never a sentence, a question, a figure's number ("Fig. 2.4"), a part
 // label, marks or a number.
-export const titleLike = (value) => value.length <= 62 && /\p{L}/u.test(value) && !/[.?:;,/]$/.test(value) && value.split(/\s+/).length <= 12 &&
+export const titleLike = (value) => value.length <= 76 && /\p{L}/u.test(value) && !/[.?:;,/]$/.test(value) && value.split(/\s+/).length <= 12 &&
   !/^(?:Fig(?:ure)?|Table)\.?\s*\d|^Sources?\s*:/i.test(value) && !/^[(\[](?:\d+|\p{Ll}|[ivx]+)[)\]]/u.test(value) && !/^key$/i.test(value);
 // What names an axis at its end: a letter, or a function or power of one ("ln y", "x²").
 const END_SYMBOL = /^(?:(ln|lg|log)\s*)?(\p{L})([²³])?$/u;
@@ -718,10 +719,15 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     candidates.x.push({ int: 60 * Number(hours) + Number(minutes), places: 0, printed: label.text, pos: (label.lineBox[0] + label.lineBox[2]) / 2, label });
     claimed.add(label);
   }
+  // The top number of a scale of money may carry its sign and its thousands ("£60bn").
+  const money = (label) => {
+    const amount = /^[$£€¥](\d+(?:\.\d+)?)\s?(?:bn|billion|mn?|million|k|thousand)?$/u.exec(label.text), value = amount && number(amount[1]);
+    return value && sized.filter((other) => /^\d/.test(other.text) && number(other.text) && Math.abs(other.lineBox[2] - label.lineBox[2]) <= 2 && other.lineBox[1] > label.lineBox[1]).length >= 2 ? value : null;
+  };
   for (const label of sized) {
     if (claimed.has(label) || inRange.has(label)) continue;
     const [x0, y0, x1, y1] = label.lineBox, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, h = label.height;
-    const single = number(label.text, label.grouped),
+    const single = number(label.text, label.grouped) ?? money(label),
       pair = !single && /^(\S+)\s+(\S+)$/.exec(label.text),
       both = pair && number(pair[1]) && number(pair[2]) && number(pair[1]).int === number(pair[2]).int &&
         number(pair[1]).places === number(pair[2]).places ? number(pair[1]) : null,
@@ -1181,7 +1187,9 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     strokes.some((s) => s.dashed && (s.vertical
       ? Math.abs(s.hi - hx.at) <= 4 && Math.abs((x0 + x1) / 2 - s.at) <= h / 2 && y0 >= hx.at - 1 && y0 - hx.at <= h
       : Math.abs(s.lo - vy.at) <= 4 && Math.abs((y0 + y1) / 2 - s.at) <= h / 2 && x1 <= vy.at + 1 && vy.at - x1 <= h));
-  const rest = sized.filter((label) => !claimed.has(label) && !placeNames.has(label) && !guided(label));
+  // What an equation set in two pieces goes on with ("y =" and "f(x)") is no title.
+  const follows = ({ lineBox: [x, y0, , y1], height: h }) => sized.some((other) => /\p{L}\s*=$/u.test(other.text) && x >= other.lineBox[2] - 1 && x - other.lineBox[2] <= 0.6 * h && Math.abs(y0 + y1 - other.lineBox[1] - other.lineBox[3]) <= h / 2);
+  const rest = sized.filter((label) => !claimed.has(label) && !placeNames.has(label) && !guided(label) && !follows(label));
   const tickBox = (name) => union(name === categorical
     ? axes[name].groups.flatMap((g) => g.labels.map((l) => l.lineBox))
     : axes[name].ticks.map(({ c }) => c.label.lineBox));
@@ -1211,7 +1219,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const readUnits = (stack) => {
     const texts = stack.map((label) => label.text), printed = joinLines(texts),
       italic = new Set(stack.flatMap((label) => label.italic ?? []));
-    const worded = (found) => found && (!found.quantity || QUANTITY_WORDS.test(found.quantity)) ? { ...found, labels: stack } : null;
+    const worded = (found) => found && (!found.quantity || (stack.length > 1 ? STACKED_WORDS : QUANTITY_WORDS).test(found.quantity)) ? { ...found, labels: stack } : null;
     if (stack.length === 1) {
       const found = parseCaption(texts[0], italic);
       return found && { ...found, labels: stack };
@@ -1391,6 +1399,16 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     const like = list.find((l) => l !== own);
     Object.assign(own, { indices: own.indices.filter((i) => !drawn.includes(i)), width: Math.max(...under.map((i) => long(i).width)), dashed: true, dash: like.dash });
   }
+  // The light lines one way, their pieces joined end to end.
+  const wholeLines = (n) => {
+    const out = [];
+    for (const s of long.filter((l) => l.vertical === (n === "x") && !used.has(l.index) && !side(l) && !segments[l.index].bar && l.width <= (segments[l.index].pale ? 1.5 : 1) * heaviest + 0.05).sort((a, b) => a.at - b.at || a.lo - b.lo)) {
+      const last = out.findLast((l) => Math.abs(l.at - s.at) <= 0.3 && Math.abs(l.width - s.width) <= 0.05 && Boolean(l.dashed) === Boolean(s.dashed) && s.lo <= l.hi + 1.5);
+      if (last) last.hi = Math.max(last.hi, s.hi), last.indices.push(s.index);
+      else out.push({ at: s.at, lo: s.lo, hi: s.hi, width: s.width, dashed: s.dashed, dash: s.dash, whole: true, indices: [s.index] });
+    }
+    return out;
+  };
   const gaps = (list) => list.slice(1).map((l, i) => l.at - list[i].at);
   // The plot's right side, drawn as heavy as the axes on the lattice of thinner
   // lines (a second y axis), is one of them there (written_chart 34).
@@ -1414,13 +1432,27 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     return step > 0 && gaps(list).every((g) => Math.abs(g - step * (n === categorical ? Math.round(g / step) : 1)) <= 0.05 * step) ? step : null;
   };
   // On a sketch too, an axis with no numbers has its lattice from the other axis (written_chart 37).
-  if (["x", "y"].every((n) => spacing(n))) {
+  // Where one way is uneven, the sides of tall bars standing among its lines are
+  // no gridlines, and a line drawn in pieces end to end is one (written_chart 42).
+  if (!unscaled) for (const n of ["x", "y"]) if (gridLines[n].length && !spacing(n)) {
+    const before = gridLines[n], span = lengths[n === "x" ? "y" : "x"], clean = before.filter((l) => !l.indices.every((i) => segments[i].bar) &&
+      !(n === "x" && barBoxes.some(([a, , c]) => (Math.abs(a - l.at) <= 0.75 || Math.abs(c - l.at) <= 0.75) && !before.some((o) => o !== l && Math.abs(o.width - l.width) <= 0.02))));
+    if (clean.length >= 4) gridLines[n] = clean;
+    if (!spacing(n)) {
+      gridLines[n] = before;
+      const whole = wholeLines(n).filter((l) => l.hi - l.lo >= 0.85 * span);
+      if (whole.length > before.length) gridLines[n] = whole;
+    }
+  }
+  let fits = null;
+  if (["x", "y"].some((n) => spacing(n))) {
     const widest = Math.max(...["x", "y"].flatMap((n) => gridLines[n].map((l) => l.width))),
       narrowest = Math.min(...["x", "y"].flatMap((n) => gridLines[n].map((l) => l.width)));
     const step = Object.fromEntries(["x", "y"].map((n) => [n, spacing(n)]));
     const whole = (value, tolerance) => Math.abs(value - Math.round(value)) <= tolerance;
     const heavy = {}, minorAt = {};
-    const sound = ["x", "y"].every((n) => {
+    fits = (n) => {
+      if (!step[n]) return false;
       const tol = Math.max(0.75, 0.01 * lengths[n]);
       // Gridlines along a categorical axis keep a lattice from the other axis.
       if (n === categorical || axes[n].unscaled) {
@@ -1482,8 +1514,9 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       heavy[n] = { pt: spacing, at: bold[0].at };
       return spacing > 0 && whole(spacing / step[n], 0.02 * spacing / step[n]) &&
         gaps(bold).every((g) => whole(g / spacing, tol / spacing)) && whole((bold[0].at - first) / step[n], tol / step[n]);
-    });
-    if (sound) grid = { step, widest, narrowest, heavy, minorAt };
+    };
+    if (["x", "y"].every(fits)) grid = { step, widest, narrowest, heavy, minorAt };
+    else fits.of = { step, heavy, minorAt };
   }
   // Gridlines one way only (written_chart 17): level rules from a scaled y
   // axis across the plot, and none upright but at most the frame's right side.
@@ -1508,6 +1541,29 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       grid = { step: { x: step, y: 0 }, widest: Math.max(...list.map((l) => l.width)), narrowest: Math.min(...list.map((l) => l.width)),
         heavy: { x: { pt: step, at: vy.at }, y: { pt: 0, at: hx.at } } };
     if (grid) gridLines.x = list;
+  }
+  // A grid on no lattice of its numbers (lines at the sides of the bars to come,
+  // at the middle of a day) is kept line by line, the way it is uneven
+  // (written_chart 42): three or more alike right across the plot.
+  if (!grid && !unscaled) {
+    const own = {};
+    for (const n of ["x", "y"]) {
+      const at = n === "x" ? vy.at : hx.at, span = lengths[n === "x" ? "y" : "x"];
+      if (fits?.of && fits(n)) continue;
+      const found = wholeLines(n).filter((l) => l.hi - l.lo >= 0.85 * span && Math.abs(l.at - at) > 0.3), rim = (l) => Math.abs(l.at - (n === "x" ? hx.hi : vy.lo)) <= 1;
+      own[n] = found.filter((l) => found.filter((o) => Boolean(o.dashed) === Boolean(l.dashed)).length >= 3 &&
+        // One as heavy as the axes among lighter ones is the plot's frame or a line of the graph.
+        (l.width < heaviest - 0.05 || rim(l) || found.filter((o) => Math.abs(o.width - l.width) <= 0.05).length >= 3));
+      // The plot's far side, drawn as heavy as the axes, closes the grid.
+      const inner = Math.max(0, ...own[n].filter((l) => !rim(l)).map((l) => l.width));
+      for (const l of own[n]) if (rim(l) && inner) l.width = Math.min(l.width, inner);
+    }
+    if (Object.values(own).some((list) => list.length) && Object.entries(own).every(([n, list]) => list.length || !gridLines[n].length)) {
+      Object.assign(gridLines, own);
+      const all = gridLines.x.concat(gridLines.y).map((l) => l.width), of = fits?.of;
+      grid = { lines: own, widest: Math.max(...all), narrowest: Math.min(...all), minorAt: of && !own.x ? of.minorAt : {},
+        step: Object.fromEntries(["x", "y"].map((n) => [n, own[n] ? 0 : of.step[n]])), heavy: Object.fromEntries(["x", "y"].map((n) => [n, own[n] ? { pt: 0, at: n === "x" ? vy.at : hx.at } : of.heavy[n]])) };
+    }
   }
   if (grid) for (const n of ["x", "y"]) for (const l of gridLines[n]) l.indices.forEach((i) => used.add(i));
   // Unlabelled tick marks are kept only where no gridline is printed (a grid
@@ -1613,7 +1669,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // with the heavier ones on their lattice, by way. A lattice place printed
   // fine means there is none. One line alone is a whole step from the axis.
   const medium = {};
-  if (grid) for (const n of ["x", "y"]) {
+  if (grid && !grid.lines) for (const n of ["x", "y"]) {
     const some = gridLines[n].filter((l) => l.width >= grid.narrowest + 0.05), own = some.filter((l) => l.width <= grid.widest - 0.05);
     if (!own.length || Math.max(...own.map((l) => l.width)) - Math.min(...own.map((l) => l.width)) > 0.1) continue;
     const span = some.length < 2 ? Math.abs(own[0].at - (n === "x" ? vy.at : hx.at)) : some.at(-1).at - some[0].at;
@@ -1755,6 +1811,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       ...(offset ? { major_at: [round(grid.heavy.x.at), round(grid.heavy.y.at)] } : {}),
       ...(short ? { extent: extent.map((v) => round(v)) } : {}),
       ...(middle.length ? { medium_pt: ["x", "y"].map((n) => round(medium[n]?.pt ?? 0)), medium_at: ["x", "y"].map((n) => round(medium[n]?.at ?? anchor(n))) } : {}),
+      ...(grid.lines ? { lines: Object.fromEntries(Object.entries(grid.lines).map(([n, list]) => [n, list.map((l) => [l.at, l.lo, l.hi, l.width].map((v) => round(v, 2)))])) } : {}),
       widths: middle.length ? { minor: widths.minor, medium: round(Math.max(...middle.map((m) => m.width))), major: widths.major, axis: widths.axis } : widths,
       ...(Object.keys(dashed).length ? { dashed } : {}),
       ...(Object.keys(dash).length ? { dash } : {}),
@@ -1914,7 +1971,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
       if (!dashes && pieces.length >= 20 && Math.min(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) > 10 &&
         pieces.every(([p, q], i) => Math.hypot(q[0] - p[0], q[1] - p[1]) <= 8 && (!i || Math.hypot(p[0] - pieces[i - 1][1][0], p[1] - pieces[i - 1][1][1]) <= 5))) continue;
       for (const [from, to] of dashes ? [...pieces, dashes] : pieces)
-        segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, dashed: path.dash?.length > 0, ...(path.dash?.length === 2 ? { dash: path.dash.map((d) => d * scale) } : {}), ...(bar ? { bar: true } : {}) });
+        segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, dashed: path.dash?.length > 0, ...(paleInk(path) ? { pale: true } : {}), ...(path.dash?.length === 2 ? { dash: path.dash.map((d) => d * scale) } : {}), ...(bar ? { bar: true } : {}) });
       // Pieces that touch are a solid line drawn in parts, not printed dashes.
       if (dashes) Object.assign(segments.at(-1), { dashed: true, whole: true, ...(dashes.gapped || path.dash?.length ? {} : { joined: true }) });
     }

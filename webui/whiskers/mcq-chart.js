@@ -2,6 +2,7 @@
 // and plotted series. The geometry rules are shared with written papers
 // (chart-axes.js, chart-series.js); this only adapts an MCQ figure: its owned
 // labels and the drawn paths inside its box.
+import { bestRead } from "./dash-stitch.js";
 import { arrowShape, chartOfBlock, chartRegions, mixedSegments } from "./chart-axes.js";
 import { nameLeaders, bezierSegments, chartSeries, crossings, dashRun, offSegment, penInPoints, roundPath, scale, sketchShape, snap, subpaths, white, kin } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
@@ -111,8 +112,8 @@ export function leftChart(block, number, blocks, text, lines, paths, images = []
   const around = (reach) => blocks.filter((b) => {
     if (!["text", "equation"].includes(b.kind) || b.owner || b.choice || !b.box) return false;
     const [a, c, d, e] = b.box, h = height(b), printed = words(b);
-    return h > 0 && printed && printed.length <= 30 && !/[.?:;,]$|^\[|^(?:Fig(?:ure)?|Table)\b/i.test(printed) &&
-      a < x1 + 3 * h && d > x0 - 3 * h && c < y1 + reach * h && e > y0 - 2 * h;
+    return h > 0 && printed && (printed.length <= 30 || (printed.split(/\s+/).length >= 4 && /^[−–-]?\d[\d.,]*(?:\s+[−–-]?\d[\d.,]*)+$/.test(printed))) && !/[.?:;,]$|^\[|^(?:Fig(?:ure)?|Table)\b/i.test(printed) &&
+      a < x1 + 3 * h && d > x0 - 4 * h && c < y1 + reach * h && e > y0 - 2 * h;
   });
   // The chart read with those of `loose` that it links in one of `roles`.
   const joined = (loose, roles) => {
@@ -228,7 +229,7 @@ export function claimSplitTitles(number, blocks, text, lines, paths, images = []
     // The figure's left edge, or that of the names it owns there (a guide's "P1").
     const left = Math.min(figure.box[0], ...owned.filter((b) => b.box[2] <= figure.box[0] + 0.5 * height(b) &&
       figure.box[1] <= b.box[1] && b.box[3] <= figure.box[3]).map((b) => b.box[0]));
-    const beside = whole.filter((b) => [figure.box[0], left].some((edge) => edge - 2 * high(b) <= b.box[2] && b.box[2] <= edge + 0.5 * high(b)) &&
+    const beside = whole.filter((b) => [figure.box[0], left].some((edge) => edge - 3.5 * high(b) <= b.box[2] && b.box[2] <= edge + 0.5 * high(b)) &&
       figure.box[1] <= (b.box[1] + b.box[3]) / 2 && (b.box[1] + b.box[3]) / 2 <= figure.box[3]);
     // The x axis's title left loose under the figure's right half, below a row of names.
     const below = whole.filter((b) => b.box[1] >= figure.box[3] - 0.5 * high(b) && b.box[1] - figure.box[3] <= 3.5 * high(b) &&
@@ -383,7 +384,12 @@ export function shareKey(blocks) {
 // Complete when every plotted line was read: nothing
 // unrepresented, no label left unplaced, and only lines and curves in axis
 // fractions (what Native's drawableChart draws without a warning).
-function sketchSeries(chart, block, owned, text, paths, excluded, images = [], siblings = []) {
+function sketchSeries(chart, block, owned, text, paths, ...rest) {
+  const [a, b, c, d] = block.box;
+  return bestRead((ink) => sketchOf(chart, block, owned, text, ink, ...rest), paths, [a - 3, b - 3, c + 3, d + 3], new Set(chart.paints));
+}
+
+function sketchOf(chart, block, owned, text, paths, excluded, images = [], siblings = []) {
   const { layout } = chart.value, [xLine, yLine] = [layout.axes["axis:x"].line, layout.axes["axis:y"].line];
   const { marks, ink } = sketchMarks(chart, block, owned, paths, text);
   const origin = [yLine[0][0], xLine[0][1]], far = [Math.max(xLine[0][0], xLine[1][0]), Math.min(yLine[0][1], yLine[1][1])];
@@ -395,7 +401,9 @@ function sketchSeries(chart, block, owned, text, paths, excluded, images = [], s
     "axis:x": { ...layout.axes["axis:x"], ticks: [origin[0], far[0]] },
     "axis:y": { ...layout.axes["axis:y"], ticks: [origin[1], far[1]] },
   } } } }, block, owned, text, ink, excluded, images, siblings);
-  if (!found) return null;
+  // Axes with nothing drawn on them are there to be drawn on, unless a letter is all that names them.
+  if (!found || (found.value.empty && !marks.length && !chart.value.axes.every(({ quantity, title, unit }) => quantity || title || unit))) return null;
+  if (marks.length) delete found.value.empty;
   const { leaders = [], arcs = [], ...read } = found;
   marks.push(...arcs.map((arc) => ({ kind: "arc", ...arc })));
   // An upright line (an arrow marking a height, "Ea") is not a plotted
@@ -426,6 +434,11 @@ function sketchSeries(chart, block, owned, text, paths, excluded, images = [], s
   // its shape has no words (over five pieces, a wave that starts mid-hump), and
   // the dots of named points keep theirs (mcq_chart 29).
   const onward = (entry) => entry.points.every(([x], i) => !i || x >= entry.points[i - 1][0] - 0.5 / lengths[0]);
+  // So does one that turns back once (a backward-bending supply curve).
+  const bentBack = ({ points }) => {
+    const ways = points.slice(1).map(([x], i) => (x - points[i][0]) * lengths[0]).filter((d) => Math.abs(d) > 0.05).map(Math.sign);
+    return ways.filter((way, i) => i && way !== ways[i - 1]).length === 1 && Math.hypot(at(points[0])[0] - at(points.at(-1))[0], at(points[0])[1] - at(points.at(-1))[1]) > 0.25 * Math.min(...lengths);
+  };
   // Any other line that was read keeps its places too, but leaves the chart
   // partly read; only what is no line at all is dropped.
   // A straight upright line over half the plot's height (a perfectly inelastic
@@ -433,9 +446,12 @@ function sketchSeries(chart, block, owned, text, paths, excluded, images = [], s
   // So is a shorter one dropped from another line to the x axis ("M").
   const dropped = ({ points }) => { const [foot, top] = [points[0], points.at(-1)].sort((p, q) => p[1] - q[1]); return Math.abs(foot[1]) * lengths[1] <= 1.5 && drawn.some((other) => !upright(other) && other.points.some((p, i) => i && offSegment(at(top), at(other.points[i - 1]), at(p)) <= 1.5)); };
   const tall = (entry) => entry.kind === "line" && upright(entry) && !joined(entry) && (Math.abs(entry.points[0][1] - entry.points.at(-1)[1]) >= 0.45 || dropped(entry));
-  const odd = drawn.some((entry) => !shapes.has(entry) && !tall(entry) && !(entry.kind === "curve" && !upright(entry) && !joined(entry) && onward(entry)));
+  // And an upright one from one plotted dot to another.
+  const dots = (read.value.series ?? []).filter(({ kind }) => kind === "points").flatMap(({ points }) => points);
+  const dotted = (entry) => entry.kind === "line" && [entry.points[0], entry.points.at(-1)].every((end) => dots.some((dot) => meets(end, dot)));
+  const odd = drawn.some((entry) => !shapes.has(entry) && !tall(entry) && !dotted(entry) && !(entry.kind === "curve" && !upright(entry) && (onward(entry) || (!joined(entry) && bentBack(entry)))));
   if (odd) read.value.unrepresented = [{ key: "series", reasons: [...new Set([...(read.value.unrepresented?.[0]?.reasons ?? []), "unread_marks"])] }];
-  const unread = new Set((read.value.series ?? []).filter((entry) => !drawn.includes(entry) && entry.kind !== "points"));
+  const unread = new Set((read.value.series ?? []).filter((entry) => !drawn.includes(entry) && !["points", "bars"].includes(entry.kind)));
   if (unread.size) {
     const kept = read.value.series.filter((entry) => !unread.has(entry)), gone = new Set([...unread].map((entry) => entry.key));
     const reasons = [...new Set([...(read.value.unrepresented?.[0]?.reasons ?? []), "unread_marks"])];
@@ -455,11 +471,18 @@ function sketchSeries(chart, block, owned, text, paths, excluded, images = [], s
   // A tinted area ("the shaded region") is placed as the lines are.
   if (read.value.shapes) read.value = { ...read.value, shapes: read.value.shapes.map((shape) => ({ ...shape, coordinates: "axis_fraction" })) };
   const fraction = ([x, y]) => [round((x - origin[0]) / lengths[0]), round((origin[1] - y) / lengths[1])];
-  const plotted = (series ?? []).filter((entry) => entry.kind !== "points")
+  const plotted = (series ?? []).filter((entry) => Array.isArray(entry.points) && entry.kind !== "points")
     .map((entry) => ({ entry, points: entry.points.map(([x, y]) => [origin[0] + x * lengths[0], origin[1] - y * lengths[1]]) }));
   // Short strokes across an axis: the tick at a named place on it.
   const stubs = paths.filter((path) => path.paint === "stroke" && path.bbox).flatMap((path) => subpaths(path)).filter((points) => points.length === 2 && distance(...points) >= 2 && distance(...points) <= 10)
     .filter(([a, b]) => [0, 1].some((k) => Math.abs(a[k] - b[k]) <= 0.3 && Math.min(a[1 - k], b[1 - k]) <= origin[1 - k] + 1.5 && Math.max(a[1 - k], b[1 - k]) >= origin[1 - k] - 1.5 && Math.abs(a[k] - origin[k]) > 2));
+  // A capital beside the y axis is the name of a place on it when another caption
+  // gives the axis's own symbol ("V" under "v (m s⁻¹)").
+  const own = read.links.filter((link) => link.role === "axis_caption" && link.key === "axis:y"), symbol = chart.value.axes.find((axis) => axis.orientation === "y").symbol;
+  if (symbol && own.length > 1) for (const link of own) {
+    const printed = String(text.get(link.block) ?? "").trim();
+    if (/^\p{Lu}$/u.test(printed) && printed !== symbol && link.block.box[2] <= origin[0] + 1 && link.block.box[1] > far[1]) Object.assign(link, { role: "label", key: "" });
+  }
   const named = sketchLabels({ links: read.links, annotations: read.value.annotations ?? [], layout: read.value.layout, text, origin, lengths, fraction, series: series ?? [], plotted, marks, leaders, stubs });
   for (const [i, mark] of marks.entries()) for (const block of mark.names ?? []) {
     const link = named.links.find((one) => one.role === "label" && one.block === block);
@@ -473,11 +496,11 @@ function sketchSeries(chart, block, owned, text, paths, excluded, images = [], s
     return b && Math.min(b[2], block.box[2]) - Math.max(b[0], block.box[0]) > 2 && Math.min(b[3], block.box[3]) - Math.max(b[1], block.box[1]) > 2;
   });
   const reasons = [...new Set([...(pictured ? ["raster"] : []), ...(read.value.unrepresented?.[0]?.reasons ?? []),
-    ...(series?.length ? [] : ["unread_marks"]), ...(named.links.some((link) => link.role === "label") ? ["unread_labels"] : [])])];
+    ...(series?.length || read.value.empty ? [] : ["unread_marks"]), ...(named.links.some((link) => link.role === "label") ? ["unread_labels"] : [])])];
   const { annotations: _, unrepresented: __, ...value } = read.value, { annotations: ___, leaders: ____, ...placed } = value.layout;
   return { ...read, links: named.links, completeness: reasons.length ? "partial" : "complete",
     series_paints: { ...read.series_paints, ...Object.fromEntries(marks.map((mark, i) => ["mark:" + (i + 1), mark.paints])) },
-    value: { ...value, axes: named.title ? chart.value.axes.map((axis) => (axis.orientation === "x" ? { ...axis, quantity: named.title } : axis)) : chart.value.axes, ...(series ? { series } : {}), ...(marks.length ? { marks: drawnMarks } : {}),
+    value: { ...value, kind: "sketch", axes: named.title ? chart.value.axes.map((axis) => (axis.orientation === "x" ? { ...axis, quantity: named.title } : axis)) : chart.value.axes, ...(series ? { series } : {}), ...(marks.length ? { marks: drawnMarks } : {}),
       ...(named.annotations.length ? { annotations: named.annotations } : {}),
       ...(reasons.length ? { unrepresented: [{ key: "series", reasons }] } : {}),
       layout: { ...placed, axes: layout.axes,
@@ -1124,6 +1147,9 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
   const inside = plotted.length > 1 ? free((one, box) => within(one, box) && !spots.some((p) => offBox(p, box) <= high(box)) && strokes.every((points) => offBox(nearest(box, points), box) > 2)) : [];
   if (inside.length === free().length) for (const link of inside)
     annotate(link, [(link.block.box[0] + link.block.box[2]) / 2, (link.block.box[1] + link.block.box[3]) / 2], { role: "area" });
+  // Words left on the graph or just over it that name nothing else ("lag phase") stand where they are printed.
+  for (const { group, line, block: { box } } of waiting()) if (group.every((link) => /\p{L}{3}/u.test(printed(link))) &&
+    x0 - 2 <= box[0] && box[2] <= x1 + 2 * line && y0 - 3 * line <= box[1] && box[3] <= origin[1] + 2) annotateAll(group, null, { role: "note" });
 
   // A letter left by itself names the nearest of several places set close.
   if (free(within).length === 1) {

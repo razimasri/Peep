@@ -546,6 +546,14 @@ short stroke printed there, as its two ends.
 Where only the lines one way are heavy, the other way's `major_pt` is 0
 (`written_chart` 21), and `layout.grid.dash` (`{"minor":[2,1],"major":[6,3]}`)
 is a dashed class's printed pattern in points.
+A grid that stands on no even lattice (lines at the sides of bars) is kept line
+by line in `layout.grid.lines` (`written_chart` 42), for the uneven way.
+`layout.series[key].straight` (`chart_series` 48) lists the points of a part
+curve from which it runs straight to the next, and `smooth` marks a curve whose
+tight bends were followed closely, so it is drawn through its points as they
+are. Words on or around the plot that name no line or place are annotations
+with `role:"note"`, or `role:"title"` when centred over it; `lines` keeps those
+printed over several. An arrow under the plot may have both ends in `heads`.
 **Dashes, arrowheads, digit groups** (`written_chart` 8, optional additions,
 so `chart` stays at version 1): `layout.grid.dashed` is `{"minor":true}`,
 `{"major":true}` or both when every gridline of that class is printed dashed
