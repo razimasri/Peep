@@ -13034,7 +13034,13 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
     and a block with set symbols but no unset one never reached that pass.
     The 73 papers: these three lines alone. "$t$ = 0" in multiple-choice
     papers (IB Physics) is the other reader's and is as before.
+  - **A product of three bold matrices (written_notation 82):** "a matrix
+    $\mathbf{P}$ and a diagonal matrix $\mathbf{D}$ such that
+    $\mathbf{A}^{n}=\mathbf{P}\mathbf{D}\mathbf{P}^{-1}$" (9231 s18 P12 p24).
+    A matrix run held two capitals at most. The 73 papers: this line alone.
+    9231 s25 P24 p12 prints the same in a font that sets the line as one run,
+    with no bold to see: as before.
   - **Still open:** "ar" beside "$ar^{-1}$"; "f⁻¹ exists" (0606 s25 P12, its −1
-    in pieces no glyph is placed for); "g⁻¹f(x)"; "PDP⁻¹"; "kv² N";
+    in pieces no glyph is placed for); "g⁻¹f(x)"; "kv² N";
     "(3a²c³)⁴"; "6 - 8i". The ∪ of 0606 w17 P23. Plain "ΔH⦵" duplicates of
     chemistry tables.

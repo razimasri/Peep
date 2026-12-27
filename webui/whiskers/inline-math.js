@@ -602,7 +602,8 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
   // Helvetica-Oblique of ΔU = q + w.)
   const matrixRun = (index) => {
     const span = line.spans[index], value = texts[index].trim().replace(/[.,;:]$/, "");
-    return /^[A-Z]{1,2}$/.test(value) && bold(span) && (!italic(span) || /bold/i.test(span.font)) && span.size >= main.size * 0.85 && !boldWord(index - 1) && !boldWord(index + 1) &&
+    // (Up to three: the product PDP of PDP⁻¹.)
+    return /^[A-Z]{1,3}$/.test(value) && bold(span) && (!italic(span) || /bold/i.test(span.font)) && span.size >= main.size * 0.85 && !boldWord(index - 1) && !boldWord(index + 1) &&
       !(/\(\s*$/.test(texts[index - 1] ?? "") && /^\s*\)/.test(texts[index + 1] ?? ""));
   };
   const matrices = texts.some((text, index) => {

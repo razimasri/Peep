@@ -1690,7 +1690,9 @@ export const components = Object.freeze({
   // term an expression can join ("$\lambda=1$", "$\alpha=0$"), and a symbol
   // already set that "=" and a number follow opens the expression pass
   // ("$\mathrm{e}^{x}=1+6\mathrm{e}^{-x}$").
-  written_notation: { version: 81, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 82 (inline-math.js): a bold run of three capitals is a
+  // product of matrices where the line has one ("$\mathbf{P}\mathbf{D}\mathbf{P}^{-1}$").
+  written_notation: { version: 82, dependencies: ["written_layout", "glyphs"] },
   // typography v2: turned writing keeps its direction (source_spans text_matrix).
   mcq_typography: { version: 2, dependencies: ["mcq_notation"] },
   written_typography: { version: 2, dependencies: ["written_notation"] },
