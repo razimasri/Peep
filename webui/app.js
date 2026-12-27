@@ -1262,7 +1262,7 @@ $("print-partial-anyway").onclick = () => { $("print-partial-dialog").close(); w
 $("print-partial-paper").onclick = () => { $("print-partial-dialog").close(); setNativeView("paper"); };
 // A chart Live can build: any chart but a number line or measurable content,
 // with the drawing Native would show (Live replaces that drawing).
-const liveChart = block => chartObjects(block).some(object => object.value?.kind !== "number_line" && !object.value?.measurable && !(object.value?.axes ?? []).some(axis => axis.side === "right") &&
+const liveChart = block => chartObjects(block).some(object => object.value?.kind !== "number_line" && !object.value?.measurable && !(object.value?.axes ?? []).some(axis => axis.side === "right" || axis.break) && !(object.value?.series ?? []).some(series => series.kind === "area") &&
   (drawableChart(object) || readSomething(object)));
 const liveFigure = block => liveChart(block) || Boolean(nativeDrawing(block)?.live);
 function hasLiveFigure(parts) {

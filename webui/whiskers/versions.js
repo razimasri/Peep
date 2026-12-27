@@ -1889,7 +1889,9 @@ export const components = Object.freeze({
   // v52: written_chart 33, chart_series 38.
   // v53: chart_series 39.
   // v54: written_chart 34, chart_series 40.
-  mcq_chart: { version: 54, dependencies: ["mcq_layout"] },
+  // v55: written_chart 35, chart_series 41.
+  // v56: written_chart 36, chart_series 42.
+  mcq_chart: { version: 56, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -2147,7 +2149,10 @@ export const components = Object.freeze({
   // between the numbers of bars (`minor_at`); an axis carried on to its arrowhead by further strokes.
   // 34: a second y axis on the right, with its own numbers and title; class names set over
   // three lines; dividers between the names under the x axis.
-  written_chart: { version: 34, dependencies: ["written_artwork"] },
+  // 35: a last number off the steps at the end of the x axis, printed on with the one before it.
+  // 36: names up the page in sets, places left out between them and a title under each;
+  // tick marks at the names.
+  written_chart: { version: 36, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -2254,7 +2259,11 @@ export const components = Object.freeze({
   // 40: series read on the second y axis; points over named places; short end pieces of a
   // dashed curve; striped pictures as hatching (mupdf-evidence.js `hatch`); unfinished bars on a
   // scale of numbers; an arrow along the foot of the graph.
-  chart_series: { version: 40, dependencies: ["written_chart"] },
+  // 41: a shaded area named by a tinted square in the key is a series; dots strung along a
+  // line are its beads; a line of straight pieces, one a little bowed, is no curve; curved
+  // outlines keep their corners when thinned.
+  // 42: a y axis broken near its foot by a zigzag, with the number under it.
+  chart_series: { version: 42, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

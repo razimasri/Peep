@@ -115,6 +115,20 @@ export function subpaths(path, least = 2) {
   return out.filter((points) => points.length > 1);
 }
 
+// A path whose Béziers all run straight, as the lines they draw. Among three or
+// more long straight pieces one may bow a little, as drawn by hand.
+function unbent(path) {
+  if (!path.segments.some(([op]) => op === "C")) return path;
+  let last = null;
+  const straight = path.segments.filter(([op, ...v], i) => op === "L" && distance(path.segments[i - 1].slice(-2), v) >= 20).length >= 3;
+  const segments = path.segments.map(([op, ...v]) => {
+    const from = last;
+    if (op !== "Z") last = v.slice(-2);
+    return op === "C" && from && [v.slice(0, 2), v.slice(2, 4)].every((p) => offSegment(p, from, last) <= (straight ? Math.max(0.1, 0.025 * distance(from, last)) : 0.1)) ? ["L", ...last] : [op, ...v];
+  });
+  return segments.some(([op]) => op === "C") ? path : { ...path, segments };
+}
+
 // A bar's outline drawn in one stroke with short tick marks: each by itself.
 function apart(path) {
   if (path.paint !== "stroke" || path.dash?.length || !path.segments || path.segments.filter(([op]) => op === "M").length < 2) return [path];
@@ -701,6 +715,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // axis end is round, drawn with curves alone: never an arrowhead.
   // Short open solid strokes set aside here or below stay candidates for a
   // dashed curve's caps (step 3).
+  // The marks of a second y axis start at the plot's right side.
+  if (block.second !== undefined) for (const path of ink) if (path.paint === "stroke" && path.bbox[0] >= x1 - 1 && path.bbox[2] - path.bbox[0] <= 12 && path.bbox[3] - path.bbox[1] <= 0.5) unread.delete(path);
   const small = [];
   for (const path of ink) {
     const [bx0, by0, bx1, by1] = path.bbox, mid = [(bx0 + bx1) / 2, (by0 + by1) / 2];
@@ -799,9 +815,13 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // A key of points and lines (chart_series 16): its samples plot nothing.
   // Over named places without bars, points can stand too (chart_series 40).
   const unmarked = categorical && (barred || categorical.orientation !== "x");
-  const key = unmarked || barred ? null : sampleKey(loose, paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint !== "endPath" && !(path.paint !== "stroke" && white(path))), text);
+  const key = unmarked || barred ? null : sampleKey(loose, paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint !== "endPath" && !(path.paint !== "stroke" && white(path))), text, false, value.kind === "sketch" ? new Set() : new Set(shapes.filter(({ filled, outlined }) => filled && !outlined).map(({ fill }) => fill)));
   const keyInk = key ? [...unread].filter((path) => key.some((row) => row.paths.has(path))) : [];
   for (const path of keyInk) unread.delete(path);
+
+  // Dots strung along a line are part of it (chart_series 41).
+  const beads = beadsOf(value.kind === "sketch" ? [] : [...unread]);
+  for (const { path } of beads.values()) unread.delete(path);
 
   // 2. Point markers (findMarkers), less a key's samples.
   const { markers, broken } = findMarkers(unmarked ? [] : unread, inside, unmarked ? [] : paths.filter((path) => path.bbox && ["fill", "eoFill"].includes(path.paint) && white(path)));
@@ -926,7 +946,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       if (!dashed && subpaths(path).length === 1) small.push({ path, points: subpaths(path)[0] });
       continue;
     }
-    const parts = subpaths(path), start = starts.get(path);
+    const drawn = value.kind === "sketch" || dashed ? path : unbent(path), parts = subpaths(drawn), start = starts.get(path);
     if (start) parts[0].splice(start.first ? 0 : parts[0].length, 0, ...start.points.slice(start.first ? 0 : 1, start.first ? -1 : undefined));
     const [bx0, by0, bx1, by1] = path.bbox;
     if (Math.max(bx1 - bx0, by1 - by0) <= MARKER.max) {
@@ -1025,7 +1045,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       unread.delete(path);
       continue;
     }
-    lines.push({ path, ...(start ? { paths: [path, start.path] } : {}), parts, curved: path.segments.some(([op]) => op === "C"), dashed, period: dashed ? dashPeriod(path) : 0 });
+    lines.push({ path, ...(start ? { paths: [path, start.path] } : {}), parts, curved: drawn.segments.some(([op]) => op === "C"), dashed, period: dashed ? dashPeriod(path) : 0 });
   }
   // A sketch with no other line: its strokes as heavy as the axes are its lines
   // ("S₁" and "S₂" at their ends), not leaders (chart_series 25).
@@ -1386,7 +1406,9 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       if (curve && points.length > most) points = points.filter((_, i) => i % Math.ceil(points.length / most) === 0 || i === points.length - 1);
       const read = points.map((p) => [toData(p), p]).filter(([p], i, list) => !i || p[0] !== list[i - 1][0][0] || p[1] !== list[i - 1][0][1]), data = read.map(([p]) => p);
       if (data.length < 2) continue;
-      const key = add({ kind: curve ? "curve" : "line", ...(categorical ? { category_axis: categorical.key } : {}), points: data }, boxOf(chain.points), chain.width, null, chain.paths);
+      const strung = [...chain.paths].flatMap((path) => beads.get(path) ?? []);
+      const key = add({ kind: curve ? "curve" : "line", ...(categorical ? { category_axis: categorical.key } : {}), points: data }, boxOf(chain.points), chain.width, null, [...chain.paths, ...strung.map(({ path }) => path)]);
+      if (strung.length) seriesLayout[key].beads = { size: round(strung[0].size), at: strung.flatMap(({ at }) => at) };
       // Where each point is printed: the values are rounded, the drawn line is not.
       read.at(-1)[1] = points.at(-1);
       seriesLayout[key].points = read.map(([, p]) => p.map((v) => round(v, 2)));
@@ -1398,7 +1420,18 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     }
 
   // The key's rows name the plotted series, or its ink stays unread.
-  const keyed = key && matchKey(key, keyStyles, styleOf, lineKeys, seriesLayout);
+  // A shaded area is a series where the key names its tint (chart_series 41).
+  const tinted = new Map();
+  for (const { fill } of key?.filter((row) => row.fill) ?? []) {
+    const own = shapes.filter((shape) => shape.filled && shape.fill === fill), edge = !categorical && readable && areaEdge(own, y1);
+    if (edge) tinted.set(fill, { own, edge });
+  }
+  const keyed = key && matchKey(key, keyStyles, styleOf, lineKeys, seriesLayout, tinted);
+  for (const { row, keys } of keyed ?? []) if (row.fill) {
+    const { own, edge } = tinted.get(row.fill);
+    keys[0] = add({ kind: "area", points: edge.map(toData).filter((p, i, all) => !i || String(p) !== String(all[i - 1])), shapes: own.map((shape) => shape.key) }, boxOf(own.flatMap(({ points }) => points)), 0, null, []);
+    seriesLayout[keys[0]].fill = row.fill;
+  }
   if (key && !keyed) for (const path of keyInk) unread.add(path);
   for (const { row, keys } of keyed ?? []) {
     for (const k of keys) series.find((s) => s.key === k).label = row.text;
@@ -1551,7 +1584,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     })
       .forEach(({ key }, i) => { seriesLayout[key].painted = i + 1; });
   const sampled = keyed && { title: keyTitles.length === 1 ? keyTitles[0] : null,
-    boxes: Object.fromEntries(keyed.flatMap(({ row, keys }) => keys.map((k) => [k, series.find((s) => s.key === k).kind === "points" ? row.marker : row.stroke]))),
+    boxes: Object.fromEntries(keyed.flatMap(({ row, keys }) => keys.map((k) => [k, series.find((s) => s.key === k).kind === "points" ? row.marker : row.swatch ?? row.stroke]))),
+    beads: keyed.flatMap(({ row, keys }) => (row.beads ? keys.map((k) => [k, row.beads.at]) : [])),
     bars: keyed.flatMap(({ row, keys }) => (row.bar ? keys.filter((k) => series.find((s) => s.key === k).kind === "points").map((k) => [k, row.bar]) : [])),
     marks: keyed.flatMap(({ row, keys }) => (row.marks ? keys.filter((k) => series.find((s) => s.key === k).kind === "points").map((k) => [k, row.marks]) : [])) };
   if (sampled?.title) {
@@ -1968,6 +2002,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         ...(sampled ? { legend: {
           entries: Object.fromEntries(Object.entries(sampled.boxes).map(([k, box]) => [k, box.map((v) => round(v))])),
           ...(sampled.bars.length ? { bars: Object.fromEntries(sampled.bars.map(([k, ends]) => [k, ends.map((v) => round(v))])) } : {}),
+          ...(sampled.beads.length ? { beads: Object.fromEntries(sampled.beads) } : {}),
           ...(sampled.marks.length ? { marks: Object.fromEntries(sampled.marks.map(([k, at]) => [k, at.map((p) => p.map((v) => round(v)))])) } : {}),
           ...(sampled.title ? { title: sampled.title.block.box.map((v) => round(v)) } : {}),
         } } : {}),
@@ -2116,7 +2151,9 @@ function readShapes(unread, { labels, inside, base, coordinates }) {
     for (const { points, curved } of parts) {
       const same = out.find((shape) => (stroke ? !shape.outlined : !shape.filled) && [[points, shape.points], [shape.points, points]]
         .every(([list, other]) => list.every((p) => other.some((q) => distance(p, q) <= 1))));
-      const shape = same ?? { points: curved && points.length > 60 ? points.filter((_, i) => i % Math.ceil(points.length / 60) === 0) : points, curved, filled: false, outlined: false };
+      // Thinned, a curved outline keeps the ends of its long straight sides.
+      const long = (i) => [points.at(i - 1), points[(i + 1) % points.length]].some((q) => distance(points[i], q) > 20);
+      const shape = same ?? { points: curved && points.length > 60 ? points.filter((_, i) => i % Math.ceil(points.length / 60) === 0 || long(i)) : points, curved, filled: false, outlined: false };
       if (stroke) Object.assign(shape, { outlined: true, width: path.lineWidth });
       else Object.assign(shape, { filled: true, fill: paintColour(path) });
       if (!same) out.push(shape);
@@ -2300,6 +2337,50 @@ function tickNames(chart, unread) {
     links: links.map((link) => (names.has(link.key) ? { ...link, key: names.get(link.key).key } : link)) };
 }
 
+// Beads on a line: the same line stroked again with round dots alone (dashes of
+// no length), broader. Each line's path, with the beads' size, places and path.
+function beadsOf(paths) {
+  const found = new Map(), first = (path) => subpaths(path)[0]?.[0];
+  for (const path of paths) {
+    if (path.paint !== "stroke" || path.dash?.length !== 2 || path.dash[0] > 0.1 || path.dash[1] < 2 * path.lineWidth) continue;
+    const parts = subpaths(path), under = parts.length !== 1 ? [] : paths.filter((other) => other !== path && other.paint === "stroke" && !other.dash?.length && other.lineWidth < path.lineWidth &&
+      paintColour(other) === paintColour(path) && subpaths(other).length === 1 && parts[0].every((p) => offLine(p, subpaths(other)[0]) <= 0.5) &&
+      Math.abs((path.bbox[2] - path.bbox[0]) - (other.bbox[2] - other.bbox[0])) <= path.dash[1]);
+    if (under.length !== 1 || found.has(under[0])) continue;
+    const at = [first(path)], step = path.dash[0] + path.dash[1];
+    let left = step;
+    parts[0].slice(1).forEach((q, i) => {
+      const p = parts[0][i], long = distance(p, q);
+      let t = left;
+      for (; t <= long + 0.01; t += step) at.push([0, 1].map((k) => p[k] + ((q[k] - p[k]) * t) / long));
+      left = t - long;
+    });
+    found.set(under[0], { size: path.lineWidth, at: at.map((p) => p.map((v) => Math.round(v * 100) / 100)), path });
+  }
+  return found;
+}
+
+// A shaded area standing on the x axis: its upper edge from left to right, over
+// all the fills of its tint (one may be painted twice, a little apart). Else null.
+function areaEdge(shapes, floor) {
+  const edges = [];
+  for (const { points } of shapes) {
+    const x = points.map((p) => p[0]), low = points.filter((p) => Math.abs(p[1] - floor) <= 1.5).map((p) => p[0]), top = points.filter((p) => Math.abs(p[1] - floor) > 1.5).sort((p, q) => p[0] - q[0]);
+    if (low.length < 2 || top.length < 2 || Math.min(...low) > Math.min(...x) + 1 || Math.max(...low) < Math.max(...x) - 1) return null;
+    // One height at each place along it.
+    const turns = points.map((p, i) => [p, points[(i + 1) % points.length]]).filter(([p, q]) => [p, q].every((one) => Math.abs(one[1] - floor) > 1.5)).map(([p, q]) => q[0] - p[0]);
+    if (turns.some((v) => v > 0.5) && turns.some((v) => v < -0.5)) return null;
+    edges.push(top);
+  }
+  const height = (edge, x) => {
+    const i = edge.findIndex((p) => p[0] >= x);
+    if (i <= 0) return i ? Infinity : edge[0][0] - x <= 0.5 ? edge[0][1] : Infinity;
+    const [p, q] = [edge[i - 1], edge[i]];
+    return q[0] - p[0] < 0.01 ? Math.min(p[1], q[1]) : p[1] + ((q[1] - p[1]) * (x - p[0])) / (q[0] - p[0]);
+  };
+  return edges.length > 1 ? edges[0].map(([x]) => [x, Math.min(...edges.map((edge) => height(edge, x)))]) : edges[0];
+}
+
 // The rows of a key of points and lines (chart_series 16), or null. Each row
 // is a one-line name (two or more characters, a letter among them) with its
 // sample just left of it, level with it: a point marker, a short level line
@@ -2307,25 +2388,32 @@ function tickNames(chart, unread) {
 // each other, beside names that start under each other, make a key.
 // labels: the figure's unclaimed labels; paths: page paths not used elsewhere.
 // A key may print its samples just right of its names instead (chart_series 38).
-function sampleKey(labels, paths, text, right = false) {
-  const rows = [];
+function sampleKey(labels, paths, text, right = false, fills = new Set()) {
+  const rows = [], beads = beadsOf(paths), beading = new Set([...beads.values()].map(({ path }) => path));
   for (const label of labels) {
     const printed = String(text.get(label) ?? "").trim().replace(/^=\s*/, ""), [a, b, c, d] = label.box, high = d - b, mid = (b + d) / 2;
     if (high > 20 || KEY_TITLE.test(printed) || !/\p{L}/u.test(printed) || printed.replace(/\s/g, "").length < 2) continue;
     const near = paths.filter(({ paint, bbox: [x0, y0, x1, y1] }) => (paint === "stroke" || Math.min(x1 - x0, y1 - y0) >= 0.05) && (right ? x0 >= c - 1 && x1 <= c + 5 * high : x0 >= a - 5 * high && x1 <= a + 1) && y0 >= b - 3 && y1 <= d + 3);
     const levels = [];
-    for (const path of near.filter((p) => p.paint === "stroke"))
+    for (const path of near.filter((p) => p.paint === "stroke" && !beading.has(p)))
       for (const points of subpaths(path)) {
         if (points.length !== 2 || Math.abs(points[0][1] - points[1][1]) > 0.3 || Math.abs(points[0][1] - mid) > high / 3) continue;
         const [x0, x1] = [points[0][0], points[1][0]].sort((p, q) => p - q), same = levels.find((l) => Math.abs(l.y - points[0][1]) <= 0.3);
         if (same) [same.x0, same.x1, same.dashed] = [Math.min(same.x0, x0), Math.max(same.x1, x1), true];
-        else levels.push({ y: points[0][1], x0, x1, dashed: Boolean(path.dash?.length) });
+        else levels.push({ y: points[0][1], x0, x1, dashed: Boolean(path.dash?.length), ...(beads.has(path) ? { beads: beads.get(path) } : {}) });
         if (path.dash?.length) (same ?? levels.at(-1)).dash = path.dash;
       }
     const line = levels.sort((p, q) => q.x1 - q.x0 - p.x1 + p.x0)[0], stroke = line && line.x1 - line.x0 >= 0.7 * high ? line : null;
     const marks = findMarkers(near, ([x, y]) => Math.abs(y - mid) <= high / 3 && (!stroke || (stroke.x0 - 1 <= x && x <= stroke.x1 + 1))).markers.sort((p, q) => q.centre[0] - p.centre[0]);
     // A line's sample may carry its marker twice, at its two ends.
     const twice = marks.length === 2 && stroke && marks[0].style === marks[1].style && Math.abs(marks[0].size - marks[1].size) <= 0.5 && marks[0].centre[0] - marks[1].centre[0] > marks[0].size;
+    // A square in the tint of a shaded area of the graph (chart_series 41).
+    const tint = !marks.length && !stroke && near.filter((path) => path.paint !== "stroke" && fills.has(paintColour(path)) && barOutline(path));
+    if (tint?.length === 1 && near.length === 1) {
+      const box = tint[0].bbox;
+      rows.push({ label, text: printed, fill: paintColour(tint[0]), paths: new Set(tint), at: (box[0] + box[2]) / 2, left: a, swatch: box });
+      continue;
+    }
     if ((marks.length > 1 && !twice) || (!marks.length && !stroke)) continue;
     // The sample's own ink. Another filled shape in it is an arrowhead: a
     // pointer from the name, no sample.
@@ -2334,7 +2422,7 @@ function sampleKey(labels, paths, text, right = false) {
     if (own.some((path) => path.paint !== "stroke" && !marks.some((one) => one.paths.includes(path)))) continue;
     const mark = marks[0], [mx, my] = mark?.centre ?? [], last = Math.max(stroke?.x1 ?? -Infinity, mark ? mx + mark.size / 2 : -Infinity);
     if ((right ? start + 1.5 - c : a - last) > 1.5 * high) continue;
-    rows.push({ label, text: printed, mark, dashed: Boolean(stroke?.dashed), dash: stroke?.dash, paths: new Set(own), at: mark ? mx : (stroke.x0 + stroke.x1) / 2, left: a,
+    rows.push({ label, text: printed, mark, dashed: Boolean(stroke?.dashed), dash: stroke?.dash, ...(stroke?.beads ? { beads: stroke.beads } : {}), paths: new Set(own), at: mark ? mx : (stroke.x0 + stroke.x1) / 2, left: a,
       // The error bar printed on it: an upright stroke through its marker with a cap at each end.
       bar: (() => {
         const lines = mark ? own.filter((path) => path.paint === "stroke" && path.segments.length === 2).map((path) => path.bbox) : [];
@@ -2345,9 +2433,9 @@ function sampleKey(labels, paths, text, right = false) {
       ...(twice ? { marks: marks.map((one) => one.centre).reverse() } : {}),
       stroke: stroke && [stroke.x0, stroke.y - 2, stroke.x1, stroke.y + 2] });
   }
-  const columns = rows.map((row) => rows.filter((other) => Math.abs(other.at - row.at) <= (right ? 2 : 1) && Math.abs(other.left - row.left) <= 1.5));
+  const columns = rows.map((row) => rows.filter((other) => Math.abs(other.at - row.at) <= (right ? 2 : 1) && Math.abs(other.left - row.left) <= 2));
   const key = columns.sort((p, q) => q.length - p.length)[0];
-  return key?.length >= 2 ? key : right ? null : sampleKey(labels, paths, text, true);
+  return key?.length >= 2 ? key : right ? null : sampleKey(labels, paths, text, true, fills);
 }
 
 // Level arrows under the plot that run along at least half of it.
@@ -2468,8 +2556,9 @@ const lineGap = (box, line) => Math.min(...line.slice(1).flatMap((q, i) => {
 // the line of its stroke, that is the one line through those points, else the
 // only line drawn as the sample is (whole or dashed). Null unless every row
 // names a series of its own.
-function matchKey(rows, points, styleOf, lineKeys, seriesLayout) {
-  const found = rows.map((row) => ({ row, keys: row.mark ? [points.get(styleOf(row.mark))] : [] }));
+function matchKey(rows, points, styleOf, lineKeys, seriesLayout, areas = new Map()) {
+  if (rows.some((row) => row.fill && !areas.has(row.fill))) return null;
+  const found = rows.map((row) => ({ row, keys: row.mark ? [points.get(styleOf(row.mark))] : row.fill ? ["area:" + row.fill] : [] }));
   // Two points at one place along x are two series' in one style, which a row cannot tell apart.
   const shared = (k) => seriesLayout[k].points.some(([x], i, all) => all.some(([other], j) => j > i && Math.abs(other - x) <= 0.3));
   if (found.some(({ row, keys }) => row.mark && (!keys[0] || shared(keys[0])))) return null;
@@ -2481,7 +2570,7 @@ function matchKey(rows, points, styleOf, lineKeys, seriesLayout) {
   const open = () => lineKeys.filter(([k]) => !taken.has(k)), drawn = found.filter(({ row }) => row.stroke);
   // Rows dashed in different ways tell lines apart by their dashes (chart_series 38).
   const strict = drawn.some(({ row }) => row.dashed && drawn.some(({ row: other }) => other.dashed && !kin(row.dash, other.dash)));
-  const same = (row, other) => row.dashed === other.dashed && (!strict || kin(row.dash, other.dash)), as = (row) => ([, chain]) => same(row, { dashed: Boolean(chain.dashed), dash: dashOf(chain) });
+  const same = (row, other) => row.dashed === other.dashed && Boolean(row.beads) === Boolean(other.beads) && (!strict || kin(row.dash, other.dash)), as = (row) => ([k, chain]) => same(row, { dashed: Boolean(chain.dashed), dash: dashOf(chain), beads: seriesLayout[k].beads });
   for (const entry of drawn.filter(({ row }) => row.mark))
     take(entry, open().filter(([, chain]) => seriesLayout[entry.keys[0]].points.every((p) => offLine(p, chain.points) <= 1)));
   for (const entry of drawn.filter(({ row, keys }) => keys.length < (row.mark ? 2 : 1)))
@@ -2697,7 +2786,7 @@ function numberLineMarks(chart, unread, { axis, sx, inside, raster, glyphs }) {
 
 // An axis is named by its title, or by the letter at its end ("x", "y"), which
 // is all that a maths graph prints.
-const axisNamed = (axis) => Boolean(axis.quantity || axis.unit || axis.title || axis.symbol);
+const axisNamed = (axis) => Boolean(axis.sets) || Boolean(axis.quantity || axis.unit || axis.title || axis.symbol);
 
 // Whether a box stands where a title of one axis is printed: beside the scale
 // or over the top of the y axis; under the scale or past the end of the x
@@ -2962,7 +3051,59 @@ function withRight(figure, blocks, text, paths, read) {
 // chart does not place. Ink reaching into an empty chart from outside the
 // figure means that it is not empty.
 export function chartAmong(figure, blocks, text, lines, paths, images, read) {
-  return withRight(figure, blocks, text, paths, () => oneScale(figure, blocks, text, lines, paths, images, read)) ?? oneScale(figure, blocks, text, lines, paths, images, read);
+  const whole = () => withRight(figure, blocks, text, paths, () => oneScale(figure, blocks, text, lines, paths, images, read)) ?? oneScale(figure, blocks, text, lines, paths, images, read);
+  return withBreak(figure, blocks, text, paths, whole) ?? whole();
+}
+
+// A y axis broken near its foot (chart_series 42): a small zigzag between its two
+// parts, and under it the number the scale does not reach evenly ("0"). The chart
+// is read as if the axis ran straight through and that number were not there.
+function withBreak(figure, blocks, text, paths, read) {
+  const around = (path) => path.bbox && path.bbox[0] >= figure.box[0] - 3 && path.bbox[2] <= figure.box[2] + 3 && path.bbox[1] >= figure.box[1] - 3 && path.bbox[3] <= figure.box[3] + 3;
+  const ink = paths.filter((path) => path.paint === "stroke" && !path.dash?.length && around(path) && !white(path));
+  const upright = ink.filter((path) => path.bbox[2] - path.bbox[0] <= 0.3 && subpaths(path).length === 1), level = ink.filter((path) => path.bbox[3] - path.bbox[1] <= 0.3 && path.bbox[2] - path.bbox[0] >= 60);
+  const found = [];
+  for (const path of ink) {
+    const [a, b, c, d] = path.bbox;
+    if (c - a < 3 || c - a > 16 || d - b < 4 || d - b > 24 || path.segments.length < 4 || path.segments.length > 8 || path.segments.some(([op]) => !["M", "L"].includes(op))) continue;
+    const parts = subpaths(path), points = parts[0]?.[0][1] > parts[0]?.at(-1)[1] ? [...parts[0]].reverse() : parts[0], x = points?.[0][0];
+    if (parts.length !== 1 || Math.abs(points.at(-1)[0] - x) > 0.6 || points[0][1] > b + 0.3 || points.at(-1)[1] < d - 0.3 || !points.some((p) => p[0] < x - 1) || !points.some((p) => p[0] > x + 1)) continue;
+    const on = upright.filter((one) => Math.abs(one.bbox[0] - x) <= 0.6), main = on.find((one) => Math.abs(one.bbox[3] - b) <= 0.6 && one.bbox[3] - one.bbox[1] >= 60), foot = on.find((one) => Math.abs(one.bbox[1] - d) <= 0.6 && one.bbox[3] - one.bbox[1] <= 60 && one.lineWidth === main?.lineWidth);
+    if (main && foot && !found.some((one) => Math.abs(one.x - x) <= 1)) found.push({ x, points, main, foot, path, shade: on.filter((one) => one !== main && one !== foot && one.bbox[1] >= b - 1 && one.bbox[3] <= d + 1) });
+  }
+  if (!found.length) return null;
+  const printed = (block) => String(text.get(block) ?? "").trim(), before = new Map(), moved = (path, change) => { if (!before.has(path)) before.set(path, { ...path }); Object.assign(path, change); };
+  const line = (path, from, to) => { const [a, b, c, d] = path.matrix ?? [1, 0, 0, 1]; return { segments: [["M", ...from], ["L", ...to]], matrix: [1, 0, 0, 1, 0, 0], bbox: [...from, ...to], lineWidth: path.lineWidth * (Math.sqrt(Math.abs(a * d - b * c)) || 1) }; };
+  const owners = new Map(), elsewhere = {};
+  for (const one of found) {
+    const [top, end] = [one.main.bbox[1], one.foot.bbox[3]], [low, high] = [one.points[0][1], one.points.at(-1)[1]], wide = one.path.bbox[2] - one.path.bbox[0];
+    const under = blocks.filter((block) => block.owner === figure && block.box && /^[−–-]?\d+(?:\.\d+)?$/.test(printed(block)) && Math.abs((block.box[1] + block.box[3]) / 2 - end) <= 6 &&
+      Math.min(Math.abs(block.box[2] - one.x), Math.abs(block.box[0] - one.x)) <= 16);
+    if (under.length === 1) one.number = under[0];
+    // Gridlines may be shifted with the zigzag, to look torn.
+    for (const path of level) if (path.bbox[1] > low - 1 && path.bbox[1] < high + 1 && !before.has(path)) {
+      const [a, b, c, d] = path.bbox, like = level.find((other) => !before.has(other) && (other.bbox[1] < low - 1) && Math.abs(other.bbox[2] - other.bbox[0] - (c - a)) <= 0.5 && Math.abs(other.bbox[0] - a) > 0.3 && Math.abs(other.bbox[0] - a) <= wide);
+      if (like) { (one.torn ??= []).push([a, b, c, d].map((v) => Math.round(v * 100) / 100)); moved(path, line(path, [like.bbox[0], b], [like.bbox[2], d])); }
+    }
+    moved(one.main, line(one.main, [one.x, top], [one.x, end]));
+    for (const path of [one.path, one.foot, ...one.shade]) moved(path, { paint: "endPath" });
+  }
+  for (const { number } of found) if (number) { owners.set(number, number.owner); number.owner = elsewhere; }
+  let chart;
+  try { chart = read(); } finally {
+    for (const [path, was] of before) Object.assign(path, was);
+    for (const [block, owner] of owners) block.owner = owner;
+  }
+  const lay = chart?.value?.layout, broken = found.map((one) => [one, chart?.value?.axes?.find?.((axis) => axis.orientation === "y" && axis.scale === "linear" && Math.abs(lay?.axes?.[axis.key]?.line?.[0][0] - one.x) <= 1)]);
+  if (!lay || broken.some(([, axis]) => !axis)) return null;
+  for (const [{ points, path, foot, shade, number, torn }, axis] of broken) {
+    axis.min = Math.min(...axis.ticks.map((tick) => tick.value));
+    axis.break = number ? { label: printed(number), value: Number(printed(number).replace(/^[−–]/, "-")) } : {};
+    lay.axes[axis.key].break = { points: points.map((p) => p.map((v) => round(v, 2))), ...(torn ? { torn } : {}) };
+    if (number) { lay.axes[axis.key].break.at = round(foot.bbox[3], 2); chart.links.push({ role: "tick_label", block: number, key: "break:" + axis.key }); }
+    chart.paints?.push(...[path, foot, ...shade].map(({ seqno }) => seqno));
+  }
+  return chart;
 }
 function oneScale(figure, blocks, text, lines, paths, images, read) {
   let chart = besidePhoto(figure, blocks, paths, images, read) ?? read();
