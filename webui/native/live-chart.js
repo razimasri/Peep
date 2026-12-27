@@ -87,7 +87,7 @@ function axisScale(axis, layout, vertical) {
   let domain = at ? edges.map(at) : [Math.min(axis.min ?? Infinity, ...values), Math.max(axis.max ?? -Infinity, ...values)];
   if (!finite(domain) || domain[0] === domain[1]) return null;
   const labels = new Map((axis.ticks ?? []).filter(t => Number.isFinite(t.value)).map(t => [t.value, t.label ?? number(t.value)]));
-  return { domain, ticks: [...labels.keys()], label: v => labels.get(v) ?? number(v), toValue: at, type: axis.scale === "log" ? "log" : "linear" };
+  return { domain, ticks: [...labels.keys()], label: v => labels.get(v) ?? number(axis.mirrored ? Math.abs(v) : v), toValue: at, type: axis.scale === "log" ? "log" : "linear" };
 }
 
 // A sketch's axes in fractions (0 at the origin, 1 at each axis line's far
@@ -194,11 +194,13 @@ function readSeries(value, layout, xAxis, yAxis, xs, ys) {
       if (sketch) { out.rows.push({ x: p[0], y: p[1] }); return; }
       // A coordinate along a category axis is a place, not a value: read out
       // only the numeric one.
-      const parts = [xs.categorical ? null : `${names[0]}: ${withUnit(p[0], units[0])}`, ys.categorical ? null : `${names[1]}: ${withUnit(p[1], units[1])}`].filter(Boolean);
+      // A mirrored axis counts both ways from its 0: its values carry no sign.
+      const across = xAxis.mirrored ? Math.abs(p[0]) : p[0];
+      const parts = [xs.categorical ? null : `${names[0]}: ${withUnit(across, units[0])}`, ys.categorical ? null : `${names[1]}: ${withUnit(p[1], units[1])}`].filter(Boolean);
       if (Array.isArray(error) && error.some(Number.isFinite))
         parts.push(`error bar: ${error.map(v => (Number.isFinite(v) ? withUnit(v, units[1]) : "—")).join(" to ")}`);
       out.rows.push({ x: p[0], y: p[1], error: Array.isArray(error) ? error : null, text: [name, ...parts].join("\n"),
-        cells: [xs.categorical ? null : xAxis.clock ? clockTime(p[0]) : number(p[0]), ys.categorical ? null : number(p[1]), errorCell(error)] });
+        cells: [xs.categorical ? null : xAxis.clock ? clockTime(p[0]) : number(across), ys.categorical ? null : number(p[1]), errorCell(error)] });
     });
     return out;
   }).filter(s => s.rows.length);
