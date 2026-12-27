@@ -16,11 +16,10 @@ with 0625, 0970 and 0971 (for 0610 and 0620) and 0653. Until the MVP works, star
 work only if it blocks it. Other languages, other syllabuses and the new ideas
 (T6, T7, T8, T9, M7, remixing, L6) wait, whatever their Start column says.
 
-**Versions (owner, 25 December 2026):** alpha 0.7 begins with the Syllabuses pages. Peep
-becomes 1.0 once the exam builder is complete and tested. Alpha 0.8 (owner, 26 December)
-begins once the native figures, the maths and pagination are merged. Pagination is
-complete (owner, 27 December); the figures and the maths are still in work. Features
-then stop for an architecture review and the consolidation it finds, and the exam
+**Versions:** Peep is at **alpha 0.8** since 28 December 2026 (owner): the native
+figures, the maths and pagination are merged. Alpha 0.7 began with the Syllabuses pages
+(25 December). Peep becomes 1.0 once the exam builder is complete and tested. Features
+now stop for an architecture review and the consolidation it finds, and the exam
 builder continues after that. **Straight after the consolidation (owner, 27 December):
 [E8](roadmap/extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading),
 so that a paper with a very heavy page is imported and can never stop the importer.**

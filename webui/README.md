@@ -161,7 +161,7 @@ materials. See the [library publication contract](../schema/library.md).
 
 ## Development extraction corrections
 
-Alpha 0.7 uses JavaScript on all hosts. Sources and Catalogue expose
+Alpha 0.8 uses JavaScript on all hosts. Sources and Catalogue expose
 **Re-extract**, which replaces the saved extraction in one step and then offers
 **Revert**. Identity and protected-revision holds remain explicit. Saved questions
 also expose **Enable debugger** when developer mode is off.
