@@ -578,10 +578,27 @@ function curveThrough(points, { straight = [], smooth: round = false } = {}) {
   return out;
 }
 
+// The Béziers and straight pieces a curve was printed with (layout.series[key].pieces),
+// while its printed points still stand for its values; else null.
+function printedPieces(value, series, px, py) {
+  const { pieces, points } = value.layout.series?.[series.key] ?? {};
+  if (series.kind !== "curve" || !Array.isArray(pieces) || pieces.length < 2 || !pieces.every((piece, i) => finite(piece) && (piece.length === 2 || (i > 0 && piece.length === 6)))) return null;
+  return plottedPoints(value, series, px, py) === points ? pieces : null;
+}
+
 // A `line` or `curve` series as drawn, in page points. Shared with the live
 // chart (live-chart.js).
 export function drawnLine(value, series, [px, py] = placers(value)) {
   if (!px || !py) return [];
+  const pieces = printedPieces(value, series, px, py);
+  if (pieces) return pieces.slice(1).reduce((line, piece) => {
+    const a = line.at(-1), b = piece.slice(-2), n = piece.length < 6 ? 1 : Math.min(60, Math.max(8, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]))));
+    for (let j = 1; j < n; j++) {
+      const t = j / n, s = 1 - t;
+      line.push([0, 1].map(k => Math.round((s ** 3 * a[k] + 3 * s * s * t * piece[k] + 3 * s * t * t * piece[k + 2] + t ** 3 * b[k]) * 100) / 100));
+    }
+    return line.push(b), line;
+  }, [pieces[0]]);
   const points = plottedPoints(value, series, px, py).filter(point);
   return series.kind === "curve" ? curveThrough(points, value.layout.series?.[series.key]) : points;
 }
@@ -608,7 +625,8 @@ function drawSeries(svg, value, layout, px, pyLeft) {
     // Its values are the second y axis's.
     const own = series.axis && value.axes.find(a => a.key === series.axis), py = (own && placer(own, layout.axes[own.key]?.ticks)) || pyLeft;
     if (["line", "curve"].includes(series.kind)) {
-      const line = drawnLine(value, series, [px, py]);
+      const pieces = printedPieces(value, series, px, py), line = pieces ? [] : drawnLine(value, series, [px, py]);
+      if (pieces) svgElement("path", { d: pieces.map((piece, i) => (i ? piece.length === 6 ? "C" : "L" : "M") + piece.join(" ")).join("") }, group);
       if (line.length > 1) svgElement("polyline", { points: line.map(p => p.join(",")).join(" ") }, group);
       drawBeads(group, style.beads?.size, style.beads?.at);
     }
@@ -905,6 +923,9 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     [left, top, right, bottom] = [Math.min(left, x - reach / 2 - 2, box[2] - long - 2), Math.min(top, y - half), Math.max(right, x + reach / 2 + 2, box[0] + long + 2), Math.max(bottom, y + half)];
   }
   if (sketch) bottom = Math.max(bottom, below + FONT + 10);
+  // One printed from under the arrow on past it starts where it was printed.
+  const xOnward = sketch && !xAxis.scale && finite(titles?.[xAxis.key]?.box) && titles[xAxis.key].box[0] > Math.max(xLine[0][0], xLine[1][0]) - titleLength(xAxis) + 8 ? titles[xAxis.key].box[0] : null;
+  if (xOnward !== null) right = Math.max(right, xOnward + titleLength(xAxis) + 2);
   const width = right - left, height = bottom - top;
 
   const svg = svgElement("svg", { class: "native-chart", viewBox: `${left} ${top} ${width} ${height}`, role: "img",
@@ -1066,7 +1087,8 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // printed scale has its title below its tick labels, as on any chart. One
   // printed about the middle of its axis stays centred.
   const xPlace = titles?.[xAxis.key]?.box, centred = finite(xPlace) && Math.abs((xPlace[0] + xPlace[2]) / 2 - (x0 + x1) / 2) < (x1 - x0) * 0.1;
-  if (sketch && !xAxis.scale) caption(xAxis, { x: centred ? (x0 + x1 - xTitleWidth) / 2 : xr - (x1 - x0), y: below + 2, width: centred ? xTitleWidth : x1 - x0, height: FONT + 6 }, null, centred ? "center" : "right");
+  if (xOnward !== null) caption(xAxis, { x: xOnward, y: below + 2, width: titleLength(xAxis) + 2, height: FONT + 6 }, null, "left");
+  else if (sketch && !xAxis.scale) caption(xAxis, { x: centred ? (x0 + x1 - xTitleWidth) / 2 : xr - (x1 - x0), y: below + 2, width: centred ? xTitleWidth : x1 - x0, height: FONT + 6 }, null, centred ? "center" : "right");
   else if (xAside) caption(xAxis, { x: xAside[0], y: (xAside[1] + xAside[3]) / 2 - (FONT + 6) / 2, width: titleLength(xAxis) + 4, height: FONT + 6 }, null, "left");
   else caption(xAxis, { x: (x0 + x1 - xTitleWidth) / 2, y: xTitleY, width: xTitleWidth, height: FONT + 6 });
   if (again?.title) caption(xAxis, { x: (x0 + x1 - xTitleWidth) / 2, y: againTop - 2 * FONT - 10, width: xTitleWidth, height: FONT + 6 });

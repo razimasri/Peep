@@ -402,6 +402,12 @@ axis fractions, and `x` or `y` in data units along an axis that prints a scale
 (at that scale's resolution). It is recorded only on a curve whose shape is
 confirmed, when its highest point stands above both ends (or its lowest below
 them) by at least a twentieth of the y axis, and not both (`mcq_chart` 16).
+A curve printed with Béziers keeps them in `layout.series[key].pieces`
+(`chart_series` 57), in page points from its first point to its last: `[x,y]`
+where it starts and for a straight piece, `[c1x,c1y,c2x,c2y,x,y]` for a Bézier.
+Native draws these while the printed points still agree with the values, and
+otherwise a smooth curve through the points; values are always read from
+`points`. Absent when the pieces and the points are not the same curve.
 A curve stroked with a dash pattern is a series told apart by its line style
 (`chart_series` 11): one subpath with Béziers that bends (a point over 1 pt
 off its chord), its pattern regular with a period of at most 20 line widths

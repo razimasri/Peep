@@ -555,6 +555,14 @@ readers that could never accept it, and the cost of a page has no limit.
      needs are not met is skipped.
    - *Trace once.* The lines of a page are traced one time and shared by all
      readers, instead of once per reader per figure.
+   - *Keep the printed curves.* The owner wants Béziers used wherever they are
+     the better way (27 December 2026). Today tracing turns each Bézier into
+     points and drops it. The shared trace should carry both: the Béziers for
+     drawing and for telling shapes apart, the points for crossings and
+     nearness. Graphs already draw their curves from the printed Béziers
+     (`chart_series` 57); waves, rays, circuits and the rest do not. On graphs
+     the gain in looks was small (typically 0.01 pt, at most about 1 pt), so
+     weigh each reader by what it gains.
    - *A limit for each reader.* Each reader states how many lines it can
      handle. Over the limit, the figure is kept as its picture, the paper is
      still imported, and the question records why the figure was not read.

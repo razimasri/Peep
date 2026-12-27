@@ -45,7 +45,7 @@
   stroke: var(--paper-ink);
   stroke-width: calc(var(--printed-width, var(--paper-line-width)) * var(--paper-stroke-scale));
 }
-.native-chart .series polyline { stroke-linejoin: round; }
+.native-chart .series :is(polyline, path) { stroke-linejoin: round; }
 .native-chart .mark polyline { fill: none; }
 .native-chart .marker-dot { fill: var(--printed-fill, var(--paper-ink)); }
 .native-chart :is(.marker-circle, .marker-square, .marker-triangle, .marker-diamond) { fill: var(--printed-fill, none); }

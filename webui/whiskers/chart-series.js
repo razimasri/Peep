@@ -117,6 +117,46 @@ export function subpaths(path, least = 2) {
   return out.filter((points) => points.length > 1);
 }
 
+// The printed pieces of a curve read as these points, in order from its first to its
+// last: [x, y] where it starts and for each straight piece, a Bézier as [its two
+// control points, its end] (six numbers). Null unless they are the same curve: every
+// point lies on the pieces and the pieces nowhere leave the points.
+const MOST_PIECES = 80;
+function printedPieces(points, paths, dashed) {
+  const all = [...paths].flatMap((path) => mixedSegments(path)).filter(([a, b]) => distance(a, b) > 0.01);
+  if (!all.some(([, , controls]) => controls) || all.length > 4 * MOST_PIECES) return null;
+  const left = new Set(all), out = [points[0]], track = [points[0]], last = points.at(-1);
+  // How far along the points a place is, and how far off them.
+  const along = (p, from) => {
+    let best = { off: Infinity, i: from };
+    for (let i = Math.max(1, from); i < points.length && i <= from + 40; i++) { // (A bend stands off the chord between two points far apart.)
+      const off = Math.max(0, offSegment(p, points[i - 1], points[i]) - 0.15 * distance(points[i - 1], points[i])); if (off < best.off - 0.05) best = { off, i }; }
+    return best;
+  };
+  for (let at = points[0], i = 1; out.length <= MOST_PIECES;) {
+    let next = null;
+    for (const piece of left) for (const [a, b, controls] of [piece, [piece[1], piece[0], piece[2] && [piece[2][1], piece[2][0]]]]) {
+      // (A dashed curve's end dashes stand a gap away.)
+      if (distance(a, at) > (dashed ? 6 : 0.6)) continue;
+      const steps = Math.max(4, Math.min(60, Math.ceil(distance(a, b) / 3)));
+      const way = controls ? Array.from({ length: steps }, (_, k) => { const t = (k + 1) / steps, s = 1 - t; return [0, 1].map((n) => s ** 3 * a[n] + 3 * s * s * t * controls[0][n] + 3 * s * t * t * controls[1][n] + t ** 3 * b[n]); }) : [b];
+      let k = i, off = 0;
+      for (const p of way) { const found = along(p, k); off = Math.max(off, found.off); k = found.i; }
+      if (off <= 0.7 && (!next || off < next.off)) next = { piece, a, b, controls, way, off, i: k };
+    }
+    if (!next) break;
+    left.delete(next.piece);
+    if (distance(next.a, at) > 0.6) out.push(next.a), track.push(next.a);
+    out.push(next.controls ? [...next.controls[0], ...next.controls[1], ...next.b] : next.b);
+    track.push(...next.way);
+    at = next.b; i = next.i;
+    if (distance(at, last) <= 0.6 && i >= points.length - 1) break;
+  }
+  if (distance(track.at(-1), last) > 0.6 || out.length > MOST_PIECES || !out.some(({ length }) => length === 6)) return null;
+  if (points.some((p) => !track.some((q, i) => i && offSegment(p, track[i - 1], q) <= 0.5))) return null;
+  return out.map((piece) => piece.map((v) => round(v, 2)));
+}
+
 // A path whose Béziers all run straight, as the lines they draw. Among three or
 // more long straight pieces one may bow a little, as drawn by hand.
 function unbent(path) {
@@ -1561,6 +1601,8 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
       const straight = strokes.length ? read.flatMap(([, p], i) => (read[i + 1] && strokes.some(([from, to]) => [[from, to], [to, from]].some(([a, b]) => distance(a, p) <= 0.5 && distance(b, read[i + 1][1]) <= 0.5)) ? [i] : [])) : [];
       if (straight.length) seriesLayout[key].straight = straight;
       if (tight) seriesLayout[key].smooth = true;
+      const pieces = curve && chain.curved && printedPieces(points, chain.paths, chain.dashed);
+      if (pieces) seriesLayout[key].pieces = pieces;
       if (chain.dashed) seriesLayout[key].dashed = chain.dashed;
       // Its dashes as printed, which tell one dashed line from another.
       const dash = chain.dashed === true && dashOf(chain);
