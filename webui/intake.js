@@ -378,24 +378,51 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if (total > items.length) list.append(element("li", `…and ${(total - items.length).toLocaleString()} more in the import folder.`, "muted"));
   }
 
+  // Removes a copy from the import folder once the file kept in its place (another
+  // import file, or the library's original) and the copy both still hash as
+  // recorded. Otherwise both files stay and this throws.
+  async function removeChecked(item, original, savedOriginal) {
+    const bank = getBank();
+    async function resolve(path) {
+      const parts = pathParts(path, true);
+      if (parts.shift() !== "import" || !parts.length) throw new Error("Invalid import path.");
+      let dir = await bank.handle.getDirectoryHandle("import");
+      const name = parts.pop();
+      for (const part of parts) dir = await dir.getDirectoryHandle(part);
+      return { dir, name, file: await (await dir.getFileHandle(name)).getFile() };
+    }
+    const kept = original ? (await resolve(original.path)).file : await bank.files.repositoryFile(savedOriginal.path);
+    const copy = await resolve(item.path);
+    if (!kept || await digest(kept) !== item.sha256 || await digest(copy.file) !== item.sha256) throw new Error("The retained original is unavailable or a file changed. Both files were kept.");
+    await copy.dir.removeEntry(copy.name);
+  }
+
+  // During an automatic import, a file whose exact bytes the library already
+  // holds (item.stored) leaves the import folder by itself, whether or not this
+  // place was recorded (owner, 28 December 2026). A copy under another name
+  // stays: 0991_s22_sf_31 is 0510_s22_sf_31, and its name says which other exam
+  // uses it. Files inside archives stay.
+  async function clearStoredCopies(items) {
+    for (const item of items) {
+      if (!item.stored || !item.sha256 || !item.path?.startsWith("import/") || item.path.includes("!/") ||
+        item.path.split("/").at(-1) !== item.stored.path?.split("/").at(-1)) continue;
+      try {
+        await removeChecked(item, null, item.stored);
+        item.removed = true;
+        console.info(`Removed ${item.path}: the library already holds it as ${item.stored.path}.`);
+      } catch (error) {
+        // It stays listed under "Already in library", with its button.
+        if (error.name !== "NotFoundError") console.warn(`Kept ${item.path}: ${error.message}`);
+      }
+    }
+  }
+
   async function removeCopy(item, original, savedOriginal, control) {
     const keptName = original?.path ?? `library original ${savedOriginal.name}`;
     if (!window.confirm(`Remove ${item.path}?\n\nKeep ${keptName}. Both files will be checked again before removal.`)) return;
     control.disabled = true;
     try {
-      const bank = getBank();
-      async function resolve(path) {
-        const parts = pathParts(path, true);
-        if (parts.shift() !== "import" || !parts.length) throw new Error("Invalid import path.");
-        let dir = await bank.handle.getDirectoryHandle("import");
-        const name = parts.pop();
-        for (const part of parts) dir = await dir.getDirectoryHandle(part);
-        return { dir, name, file: await (await dir.getFileHandle(name)).getFile() };
-      }
-      const kept = original ? (await resolve(original.path)).file : await bank.files.repositoryFile(savedOriginal.path);
-      const copy = await resolve(item.path);
-      if (!kept || await digest(kept) !== item.sha256 || await digest(copy.file) !== item.sha256) throw new Error("The retained original is unavailable or a file changed. Both files were kept.");
-      await copy.dir.removeEntry(copy.name);
+      await removeChecked(item, original, savedOriginal);
       fingerprint = undefined;
       reportCheck(`Removed ${item.path}. Kept ${keptName}.`);
       await scanImport();
@@ -589,6 +616,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       }
       const savedOrigins = new Set((bank.origins.get(item.sha256) ?? []).map(originKey));
       item.provenanceOnly = alreadyHasSource(item, bank) && item.origins.some((origin) => !savedOrigins.has(originKey(origin)));
+      // The library's own original of these bytes, unless it still waits to be read.
+      item.stored = bank.hashes.has(item.sha256) && !(route && bank.reusable.has(item.sha256)) ? bank.originals.get(item.sha256) : undefined;
       const duplicate = preferredOriginals.get(item.sha256) !== item || alreadyHasSource(item, bank);
       const shared = !duplicate && sharedOriginal(item, bank);
       item.blocked = duplicate || item.classification.readable === false || (!item.provenanceOnly && !shared && route && kind === "question_paper" && bank.keys.has(paperKey(paper)));
@@ -828,6 +857,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           }
           await prepareReview(ready, previous, defaultScheme, index);
           if (interrupted) break;
+          if (approved) {
+            await clearStoredCopies(ready);
+            review = review.filter(item => !item.removed);
+          }
           // The summary covers the whole scan so far, not just this batch.
           if (approved) review = [...deferred, ...review];
           if (approved) {
@@ -842,7 +875,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
             const ahead = finished || budget === 1 ? null : checkChunk(offset).then(end => ({ end }), error => ({ error }));
             await startImport({ incremental: true, finalChunk: finished });
             if (!finished) await readingTurn();
-            for (const item of ready) if (!item.attempted) deferred.push(item);
+            for (const item of ready) if (!item.attempted && !item.removed) deferred.push(item);
             setWorking("review");
             if (ahead) {
               const result = await ahead;
