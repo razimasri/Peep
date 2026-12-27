@@ -143,7 +143,7 @@ function drawnRows(value, series, xs, ys) {
 // in plot units, with a read-out line in the printed units. Nothing unread is
 // added; a sketch keeps only what is placed in axis fractions, with no values.
 function readSeries(value, layout, xAxis, yAxis, xs, ys) {
-  const sketch = value.kind === "sketch", flat = ys.categorical && !xs.categorical;
+  const sketch = value.kind === "sketch", flat = (ys.categorical && !xs.categorical) || (value.series ?? []).some(s => s.kind === "bars" && s.category_axis === yAxis.key);
   const numeric = flat ? xs : ys, across = flat ? ys : xs;
   const names = [axisName(xAxis, "x"), axisName(yAxis, "y")], units = [xAxis.clock ? clockTime : plainUnit(xAxis.unit), plainUnit(yAxis.unit)];
   const all = (value.series ?? []).filter(s => !sketch || (s.coordinates === "axis_fraction" && ["line", "curve", "points"].includes(s.kind)))

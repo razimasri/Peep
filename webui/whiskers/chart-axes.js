@@ -32,6 +32,8 @@ const union = (boxes) => [
 const number = (text, grouped = false) => {
   // Degrees on a trigonometric axis ("180°").
   text = String(text ?? "").replace(/(?<=\d)\s?°$/, "");
+  // A year with the star of a footnote ("2021*").
+  text = text.replace(/^\s*((?:19|20)\d\d)\s?\*\s*$/, "$1");
   const value = String(text).trim().replace(/^([−–-])\s(?=\d)/, "$1");
   const match = NUMBER.exec(grouped && GROUPED.test(value) ? value.replace(/ /g, "") : value);
   if (!match || match[2].length + (match[3]?.length ?? 0) > 12) return null;
@@ -81,7 +83,8 @@ function splitTitle(quantity, unitText, { joined = null, words = true, italic, p
     last = tokens.at(-1), rest = tokens.slice(0, -1).join(" ");
   const symbol = (latex) => ({ ...(rest ? { quantity: rest } : {}), symbol: symbolLatex(latex), unit });
   if (tokens.length === 1) return !unit ? null : LETTER.test(last) ? symbol(last) : { quantity: last, unit };
-  const lettered = LETTER.test(last) && /\p{L}/u.test(rest), longer = joined && unitOnly(joined);
+  // A letter after "of" names a thing ("price of X"), not the quantity.
+  const lettered = LETTER.test(last) && /\p{L}/u.test(rest) && !/\bof$/i.test(rest), longer = joined && unitOnly(joined);
   if (!lettered && !longer) return unit ? { quantity: quantity.trim(), unit } : null;
   const rows = quantityRows(rest), symbolRows = rows.filter((row) => row.symbols.includes(last));
   if (lettered && unit && unitFits(symbolRows, unitText)) return symbol(last);
@@ -130,7 +133,7 @@ const PLACES = /^(?:(?:\p{Lu}(?:\p{Lu}{0,3}[\d₀-₉])?|\d+(?:\.\d+)?)(?:\s|$))
 // unit, never a sentence, a question, a figure's number ("Fig. 2.4"), a part
 // label, marks or a number.
 export const titleLike = (value) => value.length <= 76 && /\p{L}/u.test(value) && !/[.?:;,/]$/.test(value) && value.split(/\s+/).length <= 12 &&
-  !/^(?:Fig(?:ure)?|Table)\.?\s*\d|^Sources?\s*:/i.test(value) && !/^[(\[](?:\d+|\p{Ll}|[ivx]+)[)\]]/u.test(value) && !/^key$/i.test(value);
+  !/^(?:Fig(?:ure)?|Table)\.?\s*\d|^Sources?\s*:/i.test(value) && !/^[(\[](?:\d+|\p{Ll}|[ivx]+)[)\]]/u.test(value) && !/^key$|^[*†]/i.test(value);
 // What names an axis at its end: a letter, or a function or power of one ("ln y", "x²").
 const END_SYMBOL = /^(?:(ln|lg|log)\s*)?(\p{L})([²³])?$/u;
 const endLatex = (text) => {
@@ -742,7 +745,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   };
   for (const label of sized) {
     if (claimed.has(label) || inRange.has(label)) continue;
-    const [x0, y0, x1, y1] = label.lineBox, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, h = label.height;
+    const [x0, y0, right, y1] = label.lineBox, x1 = /^\d{4}\*$/.test(label.text) ? x0 + 0.85 * (right - x0) : right, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, h = label.height;
     const single = number(label.text, label.grouped) ?? money(label),
       pair = !single && /^(\S+)\s+(\S+)$/.exec(label.text),
       both = pair && number(pair[1]) && number(pair[2]) && number(pair[1]).int === number(pair[2]).int &&
@@ -1212,7 +1215,8 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       : Math.abs(s.lo - vy.at) <= 4 && Math.abs((y0 + y1) / 2 - s.at) <= h / 2 && x1 <= vy.at + 1 && vy.at - x1 <= h));
   // What an equation set in two pieces goes on with ("y =" and "f(x)") is no title.
   const follows = ({ lineBox: [x, y0, , y1], height: h }) => sized.some((other) => /\p{L}\s*=$/u.test(other.text) && x >= other.lineBox[2] - 1 && x - other.lineBox[2] <= 0.6 * h && Math.abs(y0 + y1 - other.lineBox[1] - other.lineBox[3]) <= h / 2);
-  const rest = sized.filter((label) => !claimed.has(label) && !placeNames.has(label) && !guided(label) && !follows(label));
+  // A footnote ("* Data for 2021 is estimated") is no title.
+  const rest = sized.filter((label) => !label.sample && !/^[*†]\s*\p{L}/u.test(label.text) && !claimed.has(label) && !placeNames.has(label) && !guided(label) && !follows(label));
   const tickBox = (name) => union(name === categorical
     ? axes[name].groups.flatMap((g) => g.labels.map((l) => l.lineBox))
     : axes[name].ticks.map(({ c }) => c.label.lineBox));
@@ -1266,6 +1270,8 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     if (/^counts\s*\/\s*\p{L}+$/u.test(texts.at(-1)) && !early) return { quantity: joinLines(texts.slice(0, -1)), unit: captionUnit(texts.at(-1), true), labels: stack };
     if (captionUnit(texts.at(-1), false))
       return worded(splitTitle(joinLines(texts.slice(0, -1)), texts.at(-1), { words: false, italic, printed }));
+    // The unit in brackets on a line of its own ("distance / from CBD / (km)").
+    if (!early && /^\([^()]+\)$/.test(texts.at(-1)) && found?.quantity && found.unit) return worded(found);
     if (early || !texts.at(-1).includes("/")) return null;
     return found?.quantity || found?.symbol || found?.title ? { ...found, labels: stack } : null;
   };
@@ -2179,6 +2185,8 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
     page: number,
     labels: tickInTitle(owned.filter((label) => !beside.includes(label) && !again.has(label)).flatMap((label) => numbersInRow({
       block: label,
+      // The name of a sample in a key beside the graph (chart-series.js withKey).
+      ...(block.samples?.includes(label) ? { sample: true } : {}),
       text: text.get(label) ?? "",
       grouped: (label.lines ?? []).length === 1 && groupedDigits(lines[label.lines[0]]?.spans ?? []),
       // A line set at a slant (category names turned to fit under their

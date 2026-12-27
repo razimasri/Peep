@@ -4,7 +4,7 @@
 // labels and the drawn paths inside its box.
 import { bestRead } from "./dash-stitch.js";
 import { arrowShape, chartOfBlock, chartRegions, mixedSegments } from "./chart-axes.js";
-import { nameLeaders, bezierSegments, chartSeries, crossings, dashRun, offSegment, paleInk, penInPoints, roundPath, scale, sketchShape, snap, subpaths, white, kin } from "./chart-series.js";
+import { areasOn, nameLeaders, bezierSegments, chartSeries, crossings, dashRun, offSegment, paleInk, penInPoints, roundPath, scale, sketchShape, snap, subpaths, white, kin } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
 import { isItalic } from "./text-styles.js";
 
@@ -392,7 +392,7 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
     : local.find((other) => other.seqno === path.seqno) === path ? apart(path, shared.get(path.seqno)) : []);
   const sketch = axes.value.kind === "sketch";
   const read = (sketch ? sketchSeries : chartSeries)({ ...axes, paints: axes.paints.filter((seqno) => !shared.has(seqno)) }, block, out, labels, ink,
-    new Set(), images, blocks.filter((other) => other !== block), ...(sketch ? [] : [patterns]));
+    new Set(), images, blocks.filter((other) => other !== block), sketch ? patterns && { kinds: patterns.kinds, areas: patterns.areas, found: [] } : patterns);
   // A sketch whose axes only letters name is a graph only when a plotted line
   // or curve is read (two labelled arrows meeting at a corner may be forces).
   if (lettered && !read?.value.series?.some((entry) => ["line", "curve"].includes(entry.kind))) return null;
@@ -449,7 +449,7 @@ function sketchSeries(chart, block, owned, text, paths, ...rest) {
   return bestRead((ink) => sketchOf(chart, block, owned, text, ink, ...rest), paths, [a - 3, b - 3, c + 3, d + 3], new Set(chart.paints));
 }
 
-function sketchOf(chart, block, owned, text, paths, excluded, images = [], siblings = []) {
+function sketchOf(chart, block, owned, text, paths, excluded, images = [], siblings = [], patterns = null) {
   const { layout } = chart.value, [xLine, yLine] = [layout.axes["axis:x"].line, layout.axes["axis:y"].line];
   const { marks, ink } = sketchMarks(chart, block, owned, paths, text);
   const origin = [yLine[0][0], xLine[0][1]], far = [Math.max(xLine[0][0], xLine[1][0]), Math.min(yLine[0][1], yLine[1][1])];
@@ -460,7 +460,7 @@ function sketchOf(chart, block, owned, text, paths, excluded, images = [], sibli
   const found = chartSeries({ ...chart, value: { ...chart.value, axes: [unit("x"), unit("y")], layout: { ...layout, axes: {
     "axis:x": { ...layout.axes["axis:x"], ticks: [origin[0], far[0]] },
     "axis:y": { ...layout.axes["axis:y"], ticks: [origin[1], far[1]] },
-  } } } }, block, owned, text, ink, excluded, images, siblings);
+  } } } }, block, owned, text, ink, excluded, images, siblings, patterns);
   // Axes with nothing drawn on them are there to be drawn on, unless a letter is all that names them.
   if (!found || (found.value.empty && !marks.length && !chart.value.axes.every(({ quantity, title, unit }) => quantity || title || unit))) return null;
   if (marks.length) delete found.value.empty;
@@ -551,7 +551,9 @@ function sketchOf(chart, block, owned, text, paths, excluded, images = [], sibli
   const drawnMarks = marks.map(({ kind, points, heads, name }, i) => ({ key: "mark:" + (i + 1), kind, points: points.map(fraction),
     ...(heads ? { heads } : {}), ...(name ? { label: name } : {}) }));
   // Pictures in the figure are not on the chart: it is never complete with them.
+  const stripes = new Set(areasOn(patterns, layout.plot).flatMap(({ seqnos }) => seqnos));
   const pictured = images.some((image) => {
+    if (stripes.has(image.seqno)) return false;
     const b = "visibleBox" in image ? image.visibleBox : image.bbox;
     return b && Math.min(b[2], block.box[2]) - Math.max(b[0], block.box[0]) > 2 && Math.min(b[3], block.box[3]) - Math.max(b[1], block.box[1]) > 2;
   });

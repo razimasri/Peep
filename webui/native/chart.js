@@ -231,11 +231,12 @@ function barAttributes(style) {
 // the next. Outlines at their printed width, fills as printed. Returns the
 // rectangles of bars the gridlines show across.
 function drawBars(svg, value, layout, xAxis, yAxis) {
-  const flat = yAxis.scale === "categorical", numeric = flat ? xAxis : yAxis;
+  const lying = (value.series ?? []).some((series) => series.kind === "bars" && series.category_axis === yAxis.key);
+  const flat = lying || yAxis.scale === "categorical", numeric = flat ? xAxis : yAxis;
   // A sketch's bars are axis fractions.
   const fractions = value.kind === "sketch" && placers(value);
   const along = fractions ? fractions[1] : placer(numeric, layout.axes[numeric.key]?.ticks);
-  const across = fractions ? fractions[0] : xAxis.scale === "linear" && !flat ? placer(xAxis, layout.axes[xAxis.key]?.ticks) : null;
+  const across = fractions ? fractions[0] : lying && yAxis.scale === "linear" ? placer(yAxis, layout.axes[yAxis.key]?.ticks) : xAxis.scale === "linear" && !flat ? placer(xAxis, layout.axes[xAxis.key]?.ticks) : null;
   const base = flat ? layout.axes[yAxis.key].line[0][0] : layout.axes[xAxis.key].line[0][1];
   const filled = [], errorBars = [];
   if (!along) return filled;

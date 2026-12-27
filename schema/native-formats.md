@@ -929,7 +929,10 @@ Since `chart_series` 22 one column alone is read on axes that name quantities
 each centred on a tick with neither side on one, stand for single numbers:
 the chart is `kind:"bar"` and each bar adds that number as `at` beside `from`
 and `to` (`{"at":0,"from":-0.2,"to":0.2,"height":5}`); renderers name the bar
-by `at` when given. Small boxes inside a categorical plot that stand on
+by `at` when given. Bars lying along a numeric y axis (`chart_series` 52) name
+it in `category_axis:"axis:y"`: `from`, `to` and `at` are then on y and `height`
+on x. On a scale that runs below 0 whose bars stand on its 0, every bar has
+`from`, and one below 0 a negative `value`. Small boxes inside a categorical plot that stand on
 nothing are the samples of its key when the key names them, and otherwise
 stay unread. Low empty boxes hanging under a categorical x axis only mark
 where names go and are no part of the chart.

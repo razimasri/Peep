@@ -91,16 +91,19 @@ function alike(a, b) {
 // The patterns of a page: where each is laid (its clip's box), which of the
 // page's patterns it is, and the ink it accounts for.
 export function barPatterns({ operations = [], paths = [], images = [] } = {}) {
-  const at = new Map(), kinds = [], found = [], open = [];
+  const at = new Map(), kinds = [], found = [], areas = [], open = [];
   for (const path of paths) { if (!at.has(path.seqno)) at.set(path.seqno, []); at.get(path.seqno).push(path); }
   const pictures = new Map(images.map((image) => [image.seqno, image]));
   let tile = null;
+  // Masks of stripes, each with the plain picture painted through it.
+  const striped = (list) => list.some(({ hatch }) => hatch) && list.every(({ hatch, kind }) => hatch || kind === "fillImage");
   const close = (clip) => {
-    if (!clip?.box) return;
+    if (!clip?.box && !(clip?.outline && !clip.ink.length && striped(clip.pictures))) return;
+    const box = clip.box ?? clip.outline.bbox;
     let pattern = clip.tile ? clip.tile : clip.ink.length >= 2 && clip.ink.length <= MOST ? patternOf(clip.ink) : null;
     // A picture of stripes tells its own hatching.
     const hatch = !pattern && !clip.ink.length && clip.pictures.find((picture) => picture.hatch)?.hatch;
-    if (hatch) pattern = { lines: [{ turn: Math.round(hatch.turn), step: r2(hatch.step), at: clip.box.slice(0, 2).map(r2) }], width: r2(hatch.width) };
+    if (hatch) pattern = { lines: [{ turn: Math.round(hatch.turn), step: r2(hatch.step), at: box.slice(0, 2).map(r2) }], width: r2(hatch.width) };
     // A picture turned on the page is hatching along its rows; what it shows is not in the evidence.
     if (!pattern && !clip.ink.length && clip.pictures.length) {
       const [a, b] = clip.pictures[0].matrix, turn = Math.round(((Math.atan2(b, a) * 180) / Math.PI + 360) % 180);
@@ -109,7 +112,9 @@ export function barPatterns({ operations = [], paths = [], images = [] } = {}) {
     if (!pattern) return;
     let kind = kinds.findIndex((one) => alike(one, pattern));
     if (kind < 0) kind = kinds.push(pattern) - 1;
-    found.push({ box: clip.box, kind, seqnos: clip.seqnos, last: clip.seqnos.reduce((a, b) => Math.max(a, b), 0) });
+    // An area of any other outline, filled with a picture of stripes ("the shaded region").
+    if (!clip.box) areas.push({ path: clip.outline, box, kind, seqnos: clip.seqnos });
+    else found.push({ box: clip.box, kind, seqnos: clip.seqnos, last: clip.seqnos.reduce((a, b) => Math.max(a, b), 0) });
   };
   for (const { op, seqno, xStep, yStep, matrix } of operations) {
     const own = at.get(seqno) ?? [], top = open.at(-1);
@@ -125,7 +130,7 @@ export function barPatterns({ operations = [], paths = [], images = [] } = {}) {
     else if (op.startsWith("clip")) {
       const path = own.find((one) => one.paint === "endPath"), square = path && path.segments.length <= 6 && path.segments.every(([s]) => "MLZ".includes(s));
       // A clip within another shares its ink with it.
-      open.push({ box: square ? path.bbox : null, ink: [], pictures: pictures.has(seqno) ? [pictures.get(seqno)] : [], seqnos: pictures.has(seqno) ? [seqno] : [] });
+      open.push({ box: square ? path.bbox : null, outline: square ? null : path, ink: [], pictures: pictures.has(seqno) ? [pictures.get(seqno)] : [], seqnos: pictures.has(seqno) ? [seqno] : [] });
     } else if (op === "popClip") {
       const clip = open.pop(), under = open.at(-1);
       close(clip);
@@ -135,7 +140,7 @@ export function barPatterns({ operations = [], paths = [], images = [] } = {}) {
       if (pictures.has(seqno)) { top.pictures.push(pictures.get(seqno)); top.seqnos.push(seqno); }
     }
   }
-  return { kinds, found };
+  return { kinds, found, areas };
 }
 
 // The pattern laid in a bar of this box, or undefined.

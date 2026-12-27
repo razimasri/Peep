@@ -692,6 +692,9 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
         seqnos.forEach((seqno) => laid.add(seqno));
     if (laid.size) { paths = paths.filter((path) => !laid.has(path.seqno)); images = images.filter((image) => !laid.has(image.seqno)); } else patterns = null;
   }
+  // Areas hatched with a picture are filled shapes: the pictures are their paint.
+  const hatched = areasOn(patterns, chart.value.layout.plot), stripes = new Set(hatched.flatMap(({ seqnos }) => seqnos));
+  if (stripes.size) images = images.filter((image) => !stripes.has(image.seqno));
   const value = chart.value, layout = value.layout, [x0, y0, x1, y1] = layout.plot;
   const axis = (name) => value.axes.find((a) => a.orientation === name);
   const line = value.kind === "number_line";
@@ -863,12 +866,20 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
   // Years or numbers under groups of bars, or under stacked bars, are the
   // names of a bar chart (chart_series 29).
   const onNames = categorical || value.kind === "sketch" ? null : tickNames(chart, unread);
-  if (onNames) return seriesOf(onNames, block, owned, text, paths, excluded, images, siblings);
+  if (onNames) return seriesOf(onNames, block, owned, text, paths, excluded, images, siblings, patterns);
   // Bands standing on one another across the plot (chart_series 46) are neither bars nor lines.
   const bands = categorical || value.kind === "sketch" ? null : stackedBands([...unread], patterns, layout.plot);
   for (const path of bands?.paths ?? []) unread.delete(path);
-  const barred = bands ? null : readBars(value, unread, { sx, sy, categorical, coordinates, patterns, stubs: small.map(({ path }) => path) });
+  const noughts = categorical?.orientation === "x" ? axis("y")?.ticks?.findIndex((tick) => tick.value === 0) ?? -1 : -1;
+  const zeroAt = noughts >= 0 && Math.abs(layout.axes["axis:y"].ticks[noughts] - layout.axes["axis:x"].line[0][1]) > 1.5 ? layout.axes["axis:y"].ticks[noughts] : null;
+  const barred = bands ? null : readBars(value, unread, { sx, sy, categorical, coordinates, patterns, stubs: small.map(({ path }) => path) }) ??
+    // Bars lying along a scale of numbers, from the y axis across.
+    (categorical || !sx || !sy ? null : readBars(value, unread, { sx, sy, categorical, coordinates, patterns, stubs: small.map(({ path }) => path), level: true })) ??
+    // Bars standing on the 0 of a scale that runs below it, up or down from it.
+    (zeroAt === null ? null : readBars(value, unread, { sx, sy, categorical, coordinates, patterns, zero: zeroAt }));
   for (const path of barred?.paths ?? []) unread.delete(path);
+  // The sides of a bar to finish that lies along the scale are no lines of the graph.
+  if (barred?.level) for (const { paths: own } of barred.unfinished) own.forEach((path) => unread.delete(path));
   // A halo in a bar's paint round a label set on the bar masks the gridlines.
   for (const path of barred ? unread : [])
     if (path.paint === "stroke" && barred.series.some((bars) => bars.fill === paintColour(path) &&
@@ -880,6 +891,10 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
   const shapes = bands ? bands.series.map(({ key, points, fill, width }) => ({ key, points, curved: false, filled: true, outlined: Boolean(width), width, ...(laidIn(fill) ? { pattern: patterns.kinds[laidIn(fill).kind] } : { fill }) }))
     : categorical || barred || !sx || !sy ? []
     : readShapes(unread, { labels: owned, inside, base: axisLines, coordinates: coordinates && value.kind !== "sketch" });
+  if (!bands && !categorical && !barred) for (const { path, kind } of hatched) {
+    const [points] = subpaths(path), last = points.length - (distance(points[0], points.at(-1)) <= 0.5 ? 1 : 0), long = (i) => [points.at(i - 1), points[(i + 1) % points.length]].some((q) => distance(points[i], q) > 20);
+    shapes.push({ key: "shape:" + (shapes.length + 1), points: points.slice(0, last).filter((_, i) => i % Math.ceil(last / 60) === 0 || long(i)), curved: true, filled: true, outlined: false, pattern: patterns.kinds[kind] });
+  }
 
   // A box in a region's own paint behind a letter printed on it only masks a line.
   for (const path of shapes.length ? [...unread] : []) if (path.paint !== "stroke" && barOutline(path) && shapes.some((shape) => shape.paths?.some?.((other) => paintColour(other) === paintColour(path)) ||
@@ -1379,7 +1394,7 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
   for (const bars of barred?.series ?? []) {
     // Error bars on bar tops: [low, high] on the value axis, parallel to the bars.
     // Horizontal bars (chart_series 10): on the x axis, at the bars' ends.
-    const flat = categorical?.orientation === "y", numeric = flat ? sx : sy;
+    const flat = barred.level || categorical?.orientation === "y", numeric = flat ? sx : sy;
     const found = (bars.tops ?? []).map((top) => top && errors.byMarker.get(top));
     const value = (pos) => snap(numeric.at(pos), numeric);
     const end = (pos) => snap(numeric.at(pos), fine(numeric));
@@ -1387,7 +1402,7 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
     const ends = found.flatMap((bar) => bar?.ends ?? []);
     const box = !ends.length ? bars.box : flat ? [Math.min(bars.box[0], ...ends), bars.box[1], Math.max(bars.box[2], ...ends), bars.box[3]]
       : [bars.box[0], Math.min(bars.box[1], ...ends), bars.box[2], bars.box[3]];
-    const key = add({ kind: "bars", bars: bars.entries, ...(errorList ? { errors: errorList } : {}) }, box, bars.width, null,
+    const key = add({ kind: "bars", ...(barred.level ? { category_axis: "axis:y" } : {}), bars: bars.entries, ...(errorList ? { errors: errorList } : {}) }, box, bars.width, null,
       [...bars.paths, ...found.flatMap((bar) => bar?.paths ?? [])]);
     if (laidIn(bars.fill)) seriesLayout[key].pattern = patterns.kinds[laidIn(bars.fill).kind];
     else if (bars.fill) seriesLayout[key].fill = bars.fill;
@@ -1732,6 +1747,21 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
     const [x, y] = found[0].centre, r = found[0].size / 2;
     legend.entries.push({ series: like[0], swatch: [x - r, y - r, x + r, y + r], text: String(text.get(link.block) ?? "").replace(/\s+/g, " ").trim(), link });
     like[0].label = legend.entries.at(-1).text;
+  }
+  // So has the one line over them, beside a short level stroke like it.
+  const [unkeyed, ...unkeyedMore] = legend && !legend.separate ? series.filter((entry) => ["line", "curve"].includes(entry.kind) && !entry.label) : [];
+  if (unkeyed && !unkeyedMore.length) {
+    const rows = free.filter((one) => one.role === "label" && !legend.entries.some((entry) => entry.link === one || entry.also === one || Math.abs(entry.link.block.box[0] - one.block.box[0]) > 1.5) && legend.title !== one).map((link) => {
+      const [a, b, , d] = link.block.box, sample = paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint === "stroke" && path.bbox[3] - path.bbox[1] <= 0.3 && path.bbox[2] - path.bbox[0] >= 8 &&
+        path.bbox[2] <= a + 1 && a - path.bbox[0] <= 60 && b <= path.bbox[1] && path.bbox[3] <= d && Math.abs(path.lineWidth - seriesLayout[unkeyed.key].width) <= 0.1);
+      return sample.length === 1 ? { link, sample: sample[0] } : null;
+    }).filter(Boolean);
+    if (rows.length === 1) {
+      const [{ link, sample }] = rows, [a, b, c, d] = sample.bbox;
+      legend.entries.push({ series: unkeyed, swatch: [a, b - 4, c, d + 4], text: String(text.get(link.block) ?? "").replace(/\s+/g, " ").trim(), link });
+      unread.delete(sample);
+      explained.add(sample);
+    }
   }
   for (const seqno of legend?.paints ?? []) seriesPaints[barred.series[0].key]?.push(seqno);
   for (const link of legend?.claimed ?? (legend?.separate ? [...legend.entries.map((e) => e.link), legend.title].filter(Boolean) : [])) links.push(link);
@@ -2395,6 +2425,9 @@ function readShapes(unread, { labels, inside, base, coordinates }) {
   return out.map((shape, i) => ({ key: "shape:" + (i + 1), ...shape }));
 }
 
+// The page's hatched areas that lie on a plot (bar-patterns.js).
+export const areasOn = (patterns, [x0, y0, x1, y1]) => (patterns?.areas ?? []).filter(({ box: [a, b, c, d] }) => a >= x0 - 2 && b >= y0 - 2 && c <= x1 + 2 && d <= y1 + 2 && c - a > 5 && d - b > 5);
+
 // Bands of a stacked area chart (chart_series 46): two or more straight-sided
 // outlines, each from the plot's left side to its right, the first standing on
 // the x axis and every other on the one below it, each in a tint or a pattern
@@ -2450,11 +2483,11 @@ function stackedBands(unread, patterns, [x0, y0, x1, y1]) {
 // It lies at its own place in the painting order: a fill laid over it hides it.
 const patternFill = (patterns, box) => { const own = patternIn(patterns, box); return own ? { fill: "pattern:" + own.kind, over: own.last } : null; };
 const laidIn = (fill) => (fill?.startsWith("pattern:") ? { kind: Number(fill.slice(8)) } : null);
-function readBars(value, unread, { sx, sy, categorical, coordinates, patterns, stubs = [] }) {
-  const layout = value.layout, flat = categorical?.orientation === "y";
+function readBars(value, unread, { sx, sy, categorical, coordinates, patterns, stubs = [], level = false, zero = null }) {
+  const layout = value.layout, flat = level || categorical?.orientation === "y";
   const numeric = flat ? sx : sy;
   if (!numeric || (!categorical && !sx)) return null;
-  const base = flat ? layout.axes["axis:y"].line[0][0] : layout.axes["axis:x"].line[0][1];
+  const base = zero ?? (flat ? layout.axes["axis:y"].line[0][0] : layout.axes["axis:x"].line[0][1]);
   const cross = (b) => (flat ? [b[1], b[3]] : [b[0], b[2]]), along = (b) => (flat ? [b[0], b[2]] : [b[1], b[3]]);
   const shapes = [], rules = [];
   for (const path of unread) {
@@ -2508,7 +2541,7 @@ function readBars(value, unread, { sx, sy, categorical, coordinates, patterns, s
   for (const column of columns.sort((a, b) => a.c0 - b.c0)) {
     const ends = column.shapes.flatMap((s) => along(s.box));
     const near = flat ? Math.min(...ends) : Math.max(...ends);
-    if (Math.abs(near - base) > 1.5) {
+    if (zero !== null ? !column.shapes.some(({ box }) => along(box).some((v) => Math.abs(v - base) <= 1.5)) || column.shapes.some(({ box }) => box[1] < base - 1.5 && box[3] > base + 1.5) : Math.abs(near - base) > 1.5) {
       // Small boxes standing on nothing may be the samples of a key printed
       // inside the plot (chart_series 22): keyOf names them.
       if (!categorical || column.shapes.some(({ box }) => Math.max(box[2] - box[0], box[3] - box[1]) > 40)) return null;
@@ -2541,17 +2574,20 @@ function readBars(value, unread, { sx, sy, categorical, coordinates, patterns, s
       // A part within one outline has its own pattern, or marks drawn on it.
       const part = flat ? [lo, column.c0, hi, column.c1] : [column.c0, lo, column.c1, hi], marked = painted ? null : patternFill(patterns, part) ?? markedIn(patterns, part, [...unread]);
       for (const path of marked?.paths ?? []) column.shapes.push({ path, box: path.bbox, mark: true });
-      parts.push({ column, category, stacked: i > 1, from: cuts[i - 1], to: cuts[i], fill: painted?.fill ?? marked?.fill ?? null });
+      // Below 0 a part reaches down from the one over it.
+      const below = zero !== null && (lo + hi) / 2 > base, on = zero === null ? null : cuts.reduce((a, b) => (Math.abs(b - base) < Math.abs(a - base) ? b : a));
+      const [from, to] = below ? [cuts[i], cuts[i - 1]] : [cuts[i - 1], cuts[i]];
+      parts.push({ column, category, stacked: zero === null ? i > 1 : true, from: from === on ? base : from, to, fill: painted?.fill ?? marked?.fill ?? null });
     }
   }
   // One bar alone is the start of a histogram to finish, on axes that name
   // quantities (chart_series 22).
-  if (!parts.length || (!categorical && ((columns.length < 2 && coordinates) || parts.some((p) => p.stacked)))) return null;
+  if (!parts.length || (level && (!clear || columns.length < 3)) || (!categorical && ((columns.length < 2 && coordinates) || parts.some((p) => p.stacked)))) return null;
   // Bars of one width, each centred on a tick and with neither side on one,
   // stand for that number (`at`), not for a class of values.
-  const ticks = categorical ? [] : layout.axes["axis:x"].ticks ?? [], onTick = (pos) => ticks.some((tick) => Math.abs(tick - pos) <= 1);
+  const ticks = categorical ? [] : layout.axes[level ? "axis:y" : "axis:x"].ticks ?? [], onTick = (pos) => ticks.some((tick) => Math.abs(tick - pos) <= 1);
   const single = !categorical && columns.every(({ c0, c1 }) => onTick((c0 + c1) / 2) && !onTick(c0) && !onTick(c1) && Math.abs(c1 - c0 - columns[0].c1 + columns[0].c0) <= 1);
-  const series = [];
+  const series = [], place = level ? sy : sx;
   for (const part of parts) {
     let entry = series.find((s) => s.fill === part.fill);
     if (!entry) series.push((entry = { fill: part.fill, entries: [], columns: new Set() }));
@@ -2566,7 +2602,7 @@ function readBars(value, unread, { sx, sy, categorical, coordinates, patterns, s
       ? { bar: true, ...(flat ? { flat: true } : {}), centre: flat ? [part.to, middle] : [middle, part.to], size: 1.5 } : null);
     entry.entries.push(categorical
       ? { category: part.category, value: read(numeric, part.to), ...(part.stacked ? { from: read(numeric, part.from) } : {}) }
-      : { ...(single ? { at: read(sx, middle) } : {}), from: read(sx, part.column.c0), to: read(sx, part.column.c1), height: read(sy, part.to) });
+      : { ...(single ? { at: read(place, middle) } : {}), from: read(place, level ? part.column.c1 : part.column.c0), to: read(place, level ? part.column.c0 : part.column.c1), height: read(numeric, part.to) });
   }
   for (const entry of series) {
     const marks = [...entry.columns].flatMap((c) => c.shapes).filter((s) => s.mark), shapes = [...entry.columns].flatMap((c) => c.shapes).filter((s) => !s.mark), strokes = shapes.filter((s) => !s.fill || laidIn(s.fill));
@@ -2578,7 +2614,7 @@ function readBars(value, unread, { sx, sy, categorical, coordinates, patterns, s
   // Shapes of a column shared by two series (one outline round stacked parts)
   // are each series' evidence; every bar shape is read.
   const loose = new Set(floating.flatMap((c) => c.shapes.map((s) => s.path)));
-  return { kind: categorical || single ? "bar" : "histogram", series, floating: loose, unfinished: open, paths: shapes.map((s) => s.path).filter((path) => !loose.has(path)).concat(columns.flatMap((c) => [...c.rules, ...c.shapes.filter((s) => s.mark)].map((r) => r.path))) };
+  return { kind: categorical || single || level ? "bar" : "histogram", level, series, floating: loose, unfinished: open, paths: shapes.map((s) => s.path).filter((path) => !loose.has(path)).concat(columns.flatMap((c) => [...c.rules, ...c.shapes.filter((s) => s.mark)].map((r) => r.path))) };
 }
 
 // The chart with its x axis's numbers as names, where the bars stand on them in
@@ -2603,7 +2639,7 @@ function tickNames(chart, unread) {
   groups.forEach((list, i) => { if (!list.length) middles[i] = lay.ticks[i] + shift; });
   const off = middles.map((at, i) => at - lay.ticks[i]);
   if (!columns.length || groups.flat().length !== columns.length || groups.some((list, i) => list.length && (list.length !== first.length ||
-    Math.abs(off[i]) > (groups.length >= 5 && off.every((v) => Math.abs(v - off[0]) <= 0.5) ? 0.4 : 0.25) * step || Math.abs(off[i] - off[0]) > 1.5 ||
+    Math.abs(off[i]) > (groups.length >= 5 && off.every((v) => Math.abs(v - off[0]) <= 0.5) ? 0.4 : 0.25) * step || Math.abs(off[i] - off[0]) > Math.max(1.5, 0.1 * step) ||
     Math.max(...list.map((c) => c.c1)) - Math.min(...list.map((c) => c.c0)) > 0.97 * step))) return null;
   if (first.length < 2 && !columns.some((c) => c.tops.length > 1)) return null;
   // Bars evenly spaced all the way stand each at a value of its own (one a year, numbered every second year).
@@ -3182,7 +3218,7 @@ function titlePlace(chart, name) {
 function withScale(figure, blocks, text, read) {
   const [x0, y0, x1, y1] = figure.box, printed = (block) => String(text.get(block) ?? "").replace(/\s+/g, " ").trim();
   const loose = blocks.filter((block) => ["text", "equation"].includes(block.kind) && !block.owner && block.box && (block.choice ?? null) === (figure.choice ?? null));
-  const numbers = loose.filter((block) => /^[−–-]?\s?\d[\d ,.:°−–-]*$/.test(printed(block)) && block.box[3] - block.box[1] <= 24);
+  const numbers = loose.filter((block) => /^[−–-]?\s?\d[\d ,.:°−–-]*$|^(?:19|20)\d\d\*$/.test(printed(block)) && block.box[3] - block.box[1] <= 24);
   const left = numbers.filter(({ box: [a, b, c, d] }) => c <= x0 + 12 && x0 - c <= 24 && b >= y0 - 12 && d <= y1 + 12);
   // Two are enough where one of them is a 0 ("0", "1").
   const few = numbers.some((block) => printed(block) === "0");
@@ -3211,7 +3247,9 @@ function taking(taken, scale, figure, read) {
 // numbers, and where the scale puts its value. The layout may have given one to
 // the option before.
 function withRest(chart, figure, blocks, text, read) {
-  const value = (block) => Number(String(text.get(block) ?? "").trim().replace(/^[−–]\s*/, "-") || NaN);
+  // (A year may have the star of a footnote: "2021*".)
+  const starred = (block) => /^(?:19|20)\d\d\s?\*$/.test(String(text.get(block) ?? "").trim());
+  const value = (block) => Number(String(text.get(block) ?? "").trim().replace(/^[−–]\s*/, "-").replace(/^(\d{4})\s?\*$/, "$1") || NaN);
   const found = chart.value.axes.flatMap(({ key, scale, major, ticks }) => {
     const at = chart.value.layout.axes[key]?.ticks ?? [], y = key === "axis:y" ? 1 : 0;
     if (scale !== "linear" || !major || ticks.length < 3 || at.length !== ticks.length) return [];
@@ -3221,7 +3259,7 @@ function withRest(chart, figure, blocks, text, read) {
       if (block.kind !== "text" || block.owner || !block.box) return false;
       const own = value(block), { box } = block, place = at[0] + (own - ticks[0].value) * pitch;
       return Number.isFinite(own) && !ticks.some((tick) => Math.abs(tick.value - own) <= major / 100) && Math.abs(own / major - Math.round(own / major)) <= 0.01 &&
-        boxes.some((other) => Math.abs(other[y ? 2 : 1] - box[y ? 2 : 1]) <= (y ? 3 : 1.5)) && Math.abs((box[y] + box[y + 2]) / 2 - place) <= 3 && Math.min(...line) - 3 <= place && place <= Math.max(...line) + 3;
+        boxes.some((other) => Math.abs(other[y ? 2 : 1] - box[y ? 2 : 1]) <= (y ? 3 : 1.5)) && Math.abs((box[y] + box[y + 2]) / 2 - place) <= (starred(block) ? 5 : 3) && Math.min(...line) - 3 <= place && place <= Math.max(...line) + 3;
     });
   });
   if (!found.length) return null;
@@ -3297,19 +3335,25 @@ function withKey(chart, figure, blocks, text, read) {
   for (const other of blocks) {
     if (other === figure || !["graph", "figure"].includes(other.kind) || !other.box || other.chart || (other.choice ?? null) !== (figure.choice ?? null)) continue;
     const [a, b, c, d] = other.box;
-    if (Math.max(a - x1, x0 - c, b - y1, y0 - d) > 40 || size(other.box) > size(figure.box) / 2) continue;
+    // The names of its samples may stand loose right beside them, between it and the chart.
+    const names = c - a > 40 ? [] : blocks.filter((block) => block.kind === "text" && !block.owner && block.box && (block.choice ?? null) === (figure.choice ?? null) && block.box[0] >= c && block.box[0] - c <= 12 &&
+      block.box[1] + block.box[3] >= 2 * b && block.box[1] + block.box[3] <= 2 * d + 4);
+    if (Math.max(a - x1, x0 - Math.max(c, ...names.map(({ box }) => box[2])), b - y1, y0 - d) > (names.length > 1 ? 60 : 40) || size(other.box) > size(figure.box) / 2) continue;
     const owned = blocks.filter((block) => block.owner === other), captions = owned.filter((block) => /^(?:Fig(?:ure)?|Table)\.?\s*\d/i.test(String(text.get(block) ?? "").trim()));
-    const taken = owned.filter((block) => !captions.includes(block) && block.box), at = blocks.indexOf(other), box = figure.box;
+    const taken = [...owned.filter((block) => !captions.includes(block) && block.box), ...names], at = blocks.indexOf(other), box = figure.box;
     if (taken.length < 2) continue;
     const boxes = [box, other.box, ...taken.map((block) => block.box)];
     figure.box = [0, 1].map((k) => Math.min(...boxes.map((one) => one[k]))).concat([2, 3].map((k) => Math.max(...boxes.map((one) => one[k]))));
     blocks.splice(at, 1);
     for (const block of taken) block.owner = figure;
     for (const block of captions) delete block.owner;
+    if (names.length) figure.samples = taken;
     const next = read();
     if (next && !Array.isArray(next) && next.value.legend && next.value.axes.length === chart.value.axes.length) return next;
     figure.box = box;
+    delete figure.samples;
     blocks.splice(at, 0, other);
+    for (const block of names) delete block.owner;
     for (const block of owned) block.owner = other;
   }
   return null;
@@ -3692,7 +3736,9 @@ function oneScale(figure, blocks, text, lines, paths, images, read) {
   const own = chart.links.filter((link) => link.role === "label").map(({ block }) => ({ box: block.box, printed: printed(block) }));
   // A slanting stroke alone (of a bar's hatching, running on out of sight) or a
   // box taller than a line of print (a key's swatch) is no title.
-  const slope = (path) => (path.bbox[3] - path.bbox[1] > 20 && barOutline(path)) || path.paint === "stroke" && path.segments.length === 2 && path.segments[1][0] === "L" && Math.min(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) > 5;
+  // Nor is the mark at an axis's end.
+  const endMark = ({ paint, segments, bbox: [a, b, c, d] }) => paint === "stroke" && segments.length === 2 && c - a <= 0.3 && d - b <= 8 && b >= y1 - 2 && b <= y1 + 0.75 && Math.abs(a - x1) <= 1;
+  const slope = (path) => endMark(path) || (path.bbox[3] - path.bbox[1] > 20 && barOutline(path)) || path.paint === "stroke" && path.segments.length === 2 && path.segments[1][0] === "L" && Math.min(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) > 5;
   const used = new Set([...chart.paints, ...Object.values(chart.series_paints ?? {}).flat()]);
   const ink = [...paths.filter((path) => path.bbox && path.paint !== "endPath" && !used.has(path.seqno) && !(path.paint !== "stroke" && white(path)) && !slope(path)).map((path) => path.bbox),
     ...images.map((image) => ("visibleBox" in image ? image.visibleBox : image.bbox)).filter(Boolean)];
