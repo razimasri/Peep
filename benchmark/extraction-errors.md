@@ -12791,3 +12791,17 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   is cut to the shapes the file clips it to, so the quarter circles are read and drawn.
 - **Checked:** the paper finishes in 8 s with 40 questions, its five wave figures
   beside the print; the 22 other papers with wave figures unchanged.
+
+- 2026-12-27, a root sign drawn by an equation editor was a picture (IB
+  Physics HL Paper 1 May 2012 TZ2: ε₀√2 and ε₀/√2 in the option table of Q25
+  read "ε", "2", "0" apart; the roots over mₚ/mₑ in Q29 were lost). The sign
+  is an outline filled by the even-odd rule, with its four strokes drawn
+  again one by one; radicals.js knew only outlines filled the other way.
+  Fixed (page_text 44): such an outline is a root sign and its strokes leave
+  the artwork. Then two faults it uncovered: a table cell's row whose
+  subscript is a line of its own was not one expression (mcq_notation 49),
+  and the last option's subscript under its fraction bar was taken for a
+  margin note once no picture reached that low (mcq_layout 47). 73 corpus
+  papers and 13 other multiple-choice papers: three papers change, every
+  changed line a root gained (also R√2, IB Physics HL Paper 1 May 2023 TZ1
+  Q4; √(F₁s₁/2m), November 2021 Q5); confirmed lines 627 of 627.

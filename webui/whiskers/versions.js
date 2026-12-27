@@ -345,7 +345,10 @@ export const components = Object.freeze({
   // a space is kept after a closing modulus sign, a number set's sign or the
   // maths font's own z where a word follows ("|2x − 3| and", "ℝ by"), and that
   // z is an italic letter ("the complex numbers $z$ which").
-  page_text: { version: 43, dependencies: ["glyphs"] },
+  // page_text 44 (radicals.js): a radical drawn as an outline filled by the
+  // even-odd rule is read as one filled the other way is; its strokes drawn
+  // one by one along that outline leave the artwork with it.
+  page_text: { version: 44, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -435,7 +438,9 @@ export const components = Object.freeze({
   // with labels the labels of such a cell join into the formula too. A
   // formula never takes text from outside its cell; an unread heading
   // fraction marks the table "maths".
-  mcq_layout: { version: 46, dependencies: ["page_text", "classification"] },
+  // mcq_layout 47: a fraction's part or script is never a margin note (the p
+  // of m_p under the last option's bar, lower than its letter).
+  mcq_layout: { version: 47, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -1246,7 +1251,10 @@ export const components = Object.freeze({
   // mcq_notation 47: see written_notation 76 (the upright i, Greek quantity
   // letters), shared.
   // mcq_notation 48: see mcq_layout 46 (fractions in table cells).
-  mcq_notation: { version: 48, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 49 (mcq-math.js): one row under a drawn radical whose scripts
+  // are lines of their own (a table cell's ε₀√2) is one expression; a choice
+  // table's cell takes its text.
+  mcq_notation: { version: 49, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
