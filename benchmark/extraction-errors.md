@@ -12773,7 +12773,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   its cell (never text from another cell or from outside the table), a
   heading's formula goes into cell_runs, and a cell that makes no formula is
   left whole as before. Checked: the two papers read as at 589fd51 (headings
-  now inside the table); 15 other multiple-choice papers (IB Physics,
+  now inside the table); 13 other multiple-choice papers (IB Physics,
   Chemistry and Biology, 0625, 9701, 9702, 9708) change only in such cells
   (2V/d, Gm/d², kQ/x², hc/λ, Np/Ns, F/2, 1/5). Not run: the 73-paper corpus
   and its golden lines. Still wrong, as before 43: ε₀/√2 with a drawn root in
