@@ -10,8 +10,8 @@ to implement an entire area.
 **Current priority (owner, 25 December 2026): [T0 · Exam builder MVP](roadmap/teaching.md#t0-exam-builder-mvp).**
 Take the exam builder to a minimum viable product: a teacher picks topics from a syllabus,
 gets reviewed questions from it and its linked syllabuses, balances them, and prints the
-paper with its answer key. **Next step, in its own thread: syllabuses and the mapping
-between them** (T0 steps 1 to 3). The first case is IGCSE science multiple choice: 0654,
+paper with its answer key. **Next step: close the review and integration gaps in T0 steps 1 to 3**, whose
+syllabus, mapping and topic-index implementations now exist (26 December handover). The first case is IGCSE science multiple choice: 0654,
 with 0625, 0970 and 0971 (for 0610 and 0620) and 0653. Until the MVP works, start other
 work only if it blocks it. Other languages, other syllabuses and the new ideas
 (T6, T7, T8, T9, M7, remixing, L6) wait, whatever their Start column says.
@@ -138,6 +138,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [M6 · Grade thresholds](roadmap/materials.md#m6-grade-thresholds) | Next · distinguish components from options | GPT medium |
 | [M7 · Listening exams](roadmap/materials.md#m7-listening-exams) | Later, after the MVP · recordings confirm themselves by their spoken opening (built); clips and one exam recording next | Claude high |
 | [M8 · Candidate numbers](roadmap/materials.md#m8-candidate-numbers) | Later, after the MVP · map one IB bulletin to the library's subjects | Claude high |
+| [M9 · Exam reference inserts](roadmap/materials.md#m9-exam-reference-inserts) | T0 supporting slice · attach original appendix pages first; automatic identification follows | GPT medium |
 
 ## 3. Whiskers extraction
 
@@ -171,12 +172,13 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [C3 · AI document review](roadmap/discovery.md#c3-ai-document-review) | Now · validated drafts, evidence and coverage | GPT high |
 | [C4 · Syllabus explorer](roadmap/discovery.md#c4-syllabus-explorer) | Next · edition-specific links and crosswalks | Claude high |
 | [C5 · Statistics and analysis](roadmap/discovery.md#c5-statistics-and-analysis) | Later · show denominators and unknowns | Claude medium |
+| [C6 · Figure descriptions and image search](roadmap/discovery.md#c6-figure-descriptions-and-image-search) | Planned · stored descriptions first, then image-based retrieval | GPT medium |
 
 ## 6. Teaching and assessment
 
 | Thread | Start | Suggested model |
 | --- | --- | --- |
-| [T0 · Exam builder MVP](roadmap/teaching.md#t0-exam-builder-mvp) | **First** · syllabuses and their mapping, then topics in the builder | GPT medium |
+| [T0 · Exam builder MVP](roadmap/teaching.md#t0-exam-builder-mvp) | **First** · review proposed tags and links; verify topic selection through the builder | GPT medium |
 | [T1 · Exam maker](roadmap/teaching.md#t1-exam-maker) | Now · complete one assembly workflow | GPT medium |
 | [T2 · Explainer and remixer](roadmap/teaching.md#t2-explainer-and-remixer) | Next · ground Suko in verified objects; remix levels listed | Claude high |
 | [T3 · Answering questions](roadmap/teaching.md#t3-answering-questions) | Later · accessible responses, separate attempts | GPT high |

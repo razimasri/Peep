@@ -15,8 +15,8 @@ that evidence. Agree storage, access and privacy before retaining student work.
 > without the owner's approval.
 
 Owner priority, 25 December 2026: take the exam builder to a minimum viable product. This
-replaces the earlier aim of printing one January exam; no exam date drives it. The next
-step is syllabuses and the mapping between them, done properly, in its own thread.
+replaces the earlier aim of printing one January exam; no exam date drives it. Syllabus reading, mapping and topic indexing now exist; the next work closes their
+review and builder-integration gaps, not a second implementation.
 
 The first case is IGCSE science multiple choice: Co-ordinated Sciences (0654), drawing
 also on Physics (0625), Chemistry (0620), Biology (0610) and Combined Science (0653),
@@ -51,7 +51,8 @@ Update, 25 December 2026: the library folder now holds Paper 1 and 2 files of 06
 0653 (36), 0625 (170), 0970 (52) and 0971 (46), counted by file name; their questions
 were not checked. More of 0654, 0653 and 0625 wait in `import/`.
 
-No science syllabus content has been imported and no question is tagged. A
+Historical position, before the 26 December handover: no science syllabus content
+had been imported and no question was tagged. A
 syllabus PDF can already be read with AI and reviewed under **Add a syllabus
 reading** in the [Catalogue](../webui/README.md#catalogue-coverage). The schema has
 tables for question tags and links between syllabuses, but Peep has no way to make,
@@ -91,7 +92,7 @@ Owner direction, 23 December 2026: the point is to make Peep viable for at least
 real test, so the syllabus, difficulty and balance are built, not worked around.
 Changing the import order was declined for now. Build only what the MVP uses.
 
-1. **Syllabus (next).** Get the current 0654 edition, read it with
+1. **Syllabus (implemented; review evidence incomplete).** Get the current 0654 edition, read it with
    AI under **Add a syllabus reading**, review it and save it. Then the sister syllabuses
    0625, 0970, 0971 and 0653. The import exists
    but has not been tried on a real library: use a scratch library first.
@@ -135,17 +136,49 @@ Changing the import order was declined for now. Build only what the MVP uses.
 8. **Check every chosen question** against its original PDF: wording, options,
    figure and answer. Swap a faulty question unless there is no substitute.
 9. **Assemble and print.** Paper and answer key as PDFs, with a trial print. The
-   draft lives only in one browser, so use **Save to file** and keep the PDFs too. If
+   paper can include candidate reference inserts: first the periodic table and
+   chemical-test notes supplied with 0654 papers. See [M9](materials.md#m9-exam-reference-inserts)
+   for manual attachment first, then automatic identification and suggestions.
+   The draft lives only in one browser, so use **Save to file** and keep the PDFs too. If
    students need an answer sheet, make a simple one outside Peep.
 
-**Hosted lacks the newest exam tools** (25 December 2026). The one-page answer key, the
+### Additional exam-builder outputs (owner request, 27 December 2026)
+
+Planned, not implemented or verified by this roadmap update. Keep the ordinary
+question paper and separate mark scheme; add these as optional output versions:
+
+1. **Combined paper and mark scheme.** A copy containing each selected question
+   followed by its linked answer or marking guidance, in exam order. Reuse the
+   same selected revisions and source-backed answers as the separate outputs.
+   Show missing answers explicitly; do not generate a replacement mark scheme.
+2. **Student guide — commentary first.** Use Peep's built-in AI endpoint to draft
+   explanations, approach, hints and guidance beside or after each question.
+   Clearly distinguish generated commentary from the original question and
+   official mark scheme. Let the teacher review it before student export.
+   Begin with ordinary text commentary; positioned annotations on the question,
+   diagrams or page are a later, harder slice, not a prerequisite.
+3. **Reusable saved guidance.** Consider long-term storage so unchanged guidance
+   is reused rather than generated anew for every exam. Design this before
+   implementing persistence: keep generated content distinct from source evidence,
+   record the question and answer revisions, model/prompt provenance and teacher
+   edits, and identify stale guidance when its inputs change. Preserve reviewed
+   versions; regeneration must be explicit. Follow [T7](#t7-ai-second-opinion) and
+   existing AI contracts, with SQLite as the persistent source of truth. Any new
+   schema needs a deliberate compatibility decision, not an incidental file cache.
+
+**Small slices:** combined copy first; then one question's reviewed text guide
+through the existing endpoint; settle reusable storage before extending generation
+across an exam. These additions do not change the original MVP acceptance gate or
+the existing maths/figures and architecture-review ordering.
+
+**Historical Hosted report** (25 December 2026; not rechecked here). The one-page answer key, the
 Word download and saving an exam to a file are on main, but not in the copy Hosted runs
 (5c331fc). Updating Hosted also brings new extraction versions, so stored papers are
 read again. Update before a trial exam is chosen, not while one is being made. Owner
 approval needed.
 
-**Built so far** (25 December 2026): enough to make an exam by hand, finding topics with
-search words.
+**Historical baseline** (25 December 2026): enough to make an exam by hand, finding topics with
+search words. The 26 December handover above supersedes its topic-selection status.
 
 1. **Find:** search and filters for multiple-choice questions by syllabus. Built.
 2. **Choose:** the timeline, difficulty with reasons, and Balance. Built.
@@ -156,9 +189,44 @@ search words.
 5. **Answer key on one page:** the mark scheme view gathers single-letter answers in one
    table with their sources. Built.
 
-The planner also saves the exam to a file and opens it again, in any browser. What the MVP
-lacks is steps 1 to 3: choosing by topic instead of search words. Faults met while making a
-trial exam set what is built after that.
+The planner also saves the exam to a file and opens it again, in any browser. Topic selection is now implemented in the point index and Explorer; completing and
+checking its reviewed-question path into the builder remains the task. Faults met
+while making a trial exam set what is built after that.
+
+### Implementation reconciliation, 27 December 2026
+
+Focused code inspection only; no browser, live-library or Hosted verification.
+The library counts and deployment claims above remain dated handover evidence.
+
+- **Implemented:** syllabus tag/crosswalk reads (`syllabus-tags.js`), linked-point
+  indexing and tick scopes (`question-points.js`), timeline/preview and Balance
+  (`exam-maker.js`, `exam-balance.js`), and exam file handling (`exam-files.js`).
+  These are existing building blocks, not proof of a completed teacher workflow.
+- **Partial — steps 1–3:** the handover records saved syllabus points, proposed tags
+  and proposed crosswalks. It explicitly leaves bulk approval and browser checks
+  of accept/reject/own-tag saves unfinished. Confident proposals are not approvals.
+- **Partial — step 4:** `question-difficulty.js` provides reasoned MCQ estimates
+  and Unknown. It explicitly excludes examiner comments, step count and unfamiliar
+  context. Do not describe this as the full evidence-based rating specification.
+- **Partial — steps 5–6:** Balance shows source syllabus, tier, answers, repeated
+  wording, command terms and difficulty. Topics are supplied for scheme-of-work
+  exams; general topic/AO targets, observed paper make-up and suggested swaps are
+  not established by this inspection. The component/route/weight schema decision
+  in step 5 remains outstanding and requires the owner approval recorded there.
+- **Outstanding — steps 7–9:** gap-led intake, checking every chosen question and a
+  real trial print remain acceptance activities, not completion claims from code.
+
+**Smallest remaining slices, in dependency order (after the existing merge/review gate):**
+
+1. Exercise existing tag and crosswalk review with a small science selection; record
+   whether approved-only selection works before considering bulk-approval tooling.
+2. Trace that selection from Explorer tick scopes into an exam, including linked
+   syllabuses, deliberate stretch and twin/repeated-question warnings. Fix only an
+   observed gap; do not rebuild the point index or syllabus importer.
+3. Resolve step 5's make-up storage decision, then add only the missing target/gap
+   comparisons needed by the selected topics. Retain Unknown and evidence limits.
+4. Assemble one balanced trial, import only for demonstrated gaps, check its chosen
+   questions and answers against originals, and perform the trial print.
 
 **Done when** a teacher can pick a 0654 topic in the exam builder, get reviewed questions
 from it and its linked syllabuses, balance them, and print a checked paper and answer key.

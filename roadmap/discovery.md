@@ -102,3 +102,36 @@ assessment objective, maths/practical skill and mark allocation; figures,
 thresholds and examiner commentary. Allow personal markers such as difficulty,
 teaching sequence and common mistakes. Use indexed, paged SQLite queries;
 derived counts are not a second source of truth.
+
+## C6: Figure descriptions and image search
+
+**Owner request, 27 December 2026.** Planned; no implementation or source-figure
+verification in this roadmap update. Follow the existing MVP and architecture-review
+priorities; this entry does not interrupt the maths and figures work.
+
+1. **Stored, searchable descriptions.** Describe figures, diagrams, graphs and
+   image-based answer options so a text query can find their questions. Include
+   visible objects, relationships, labels and graph axes where supported by the
+   source; distinguish literal description from interpretation. Reuse existing
+   descriptions where available. Optional AI description uses the built-in endpoint;
+   retain its provenance and review state, and permit teacher corrections.
+2. **Persistent reuse.** Store descriptions in SQLite, linked to the exact source
+   figure and question revision. Preserve originals and human edits. Detect changed
+   source figures and mark descriptions stale; do not regenerate unchanged content
+   for every search. Inspect existing schema and figure identity before deciding
+   whether an additive schema change is needed. Search metadata must not rewrite
+   semantic extraction or turn an AI interpretation into source evidence.
+3. **Text discovery.** Include descriptions in ordinary question search. Show a
+   figure thumbnail, matched description and source question, using existing filters,
+   paged results and selection. Missing descriptions mean unknown coverage, not no match.
+4. **Image search.** Search the bank's figures using an uploaded image or an existing
+   figure as the query, returning visually similar figures and their questions.
+   Keep this distinct from text-description matching and exact-duplicate detection;
+   similarity is not proof that two questions are identical. Select a browser-deliverable
+   indexing approach only after considering licensing, size and update cost. Keep
+   derived indexes rebuildable and source links authoritative in SQLite.
+
+**Small first slice:** persist and search descriptions for existing figures, without
+changing figure reconstruction. Image-based retrieval is a separate follow-up.
+“Image search” here means retrieval within the question bank; external web-image
+search is not included in this brief.

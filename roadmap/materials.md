@@ -309,3 +309,39 @@ import order can follow [larger exams first](../ROADMAP.md#larger-exams-first).
 
 Open, for the owner: a new table or columns on an existing one; whether the
 derived Cambridge order is good enough to drive the importer.
+
+## M9: Exam reference inserts
+
+> Read AGENTS.md, M9 here, T0 in roadmap/teaching.md, and the existing supporting
+> material contract in schema/materials.md. Implement only the first unfinished
+> slice below. Reuse existing source and exam-file handling; do not introduce a
+> separate intake path. Read webui/README.md before changing the interface.
+
+**Owner request, 27 December 2026:** support documents in exam building, including
+automatic intake of reference appendices embedded in question papers. First cases:
+the periodic table and chemical-test notes supplied with 0654 papers. Planned,
+not implemented or verified on source papers by this roadmap update. This is a
+T0 supporting slice; unrelated supporting-material work remains deferred.
+
+1. **Manual attachment (small first slice).** Choose appendix pages from an already
+   imported source PDF and attach them as candidate reference inserts to a draft
+   exam. Preserve the original pages, source identity and page numbers. Retain the
+   selection when saving and reopening the exam; include the pages at the end of
+   the exported/printed paper, not the answer key. Reuse existing attachments
+   where possible; inspect the storage contract before proposing any schema change.
+2. **Automatic identification and intake.** Identify reference appendix page ranges
+   during ordinary paper intake, keeping the original PDF and source evidence.
+   Trace existing identification rules and follow extraction versioning conventions
+   before adding detection. Check real 0654 examples; do not assume every edition
+   has the same pages or wording. Standalone inserts follow M1's shared contract.
+3. **Automatic suggestions in the builder.** When a selected question's source
+   paper has a reference insert, suggest including it with a teacher-controlled
+   checkbox. Presence in the source paper is not proof that the question needs it.
+   Deduplicate identical inserts; keep differing editions visibly distinct and let
+   the teacher choose. Do not silently substitute one table or set of notes for another.
+
+**Done when:** an exam with selected 0654 questions can retain and print the chosen
+original reference pages once, with traceable sources; automatic suggestions use
+verified source links and remain optional. Missing or ambiguous references are
+shown as unresolved, never invented. Broader booklet reconstruction and automatic
+question-level dependency inference are outside this first task.

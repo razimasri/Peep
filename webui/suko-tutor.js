@@ -15,7 +15,7 @@ You receive the question as structured JSON and, when available, the mark scheme
 Rules:
 - Base everything on the question and mark scheme you are given. Never invent mark scheme content or mark allocations.
 - If there is no mark scheme, say your answer is unchecked.
-- You cannot see figures. If a figure is needed, say so instead of guessing.
+- Attached images are source figures, identified by their picture paths in the JSON. Use them with the structured reading. If an image is missing or unreadable, say so instead of guessing. Never assume a filename alone means you have seen an image.
 - Entries marked review "proposed" are unconfirmed mark scheme links; say so if you rely on them.
 - Be brief: short paragraphs in plain text and simple "-" lists, no headings.
 - Write all maths in LaTeX: inline between single dollar signs, like $x^2 + 3$, and standalone equations between double dollar signs, like $$v = \\frac{d}{t}$$. Use \\frac, \\sqrt, \\times and \\text{} for words and units, like $5\\ \\text{cm}$. Never use \\( \\) or \\[ \\].
@@ -26,7 +26,7 @@ Rules:
 
 const EXPLAIN = "Explain how to answer this question step by step, and what the mark scheme rewards. Keep it short.";
 const HINT = "Give me a hint to get started, without giving the final answer.";
-const DROP = new Set(["evidence", "picture", "chars", "box", "anchor"]);
+const DROP = new Set(["evidence", "chars", "box", "anchor"]);
 
 const contexts = new WeakMap();
 
@@ -37,14 +37,58 @@ function contextOf(shown) {
       const papers = shown.question.entries.map(({ paper, title }) => paperLabel(paper, title));
       const envelope = serialiseQuestion({ ...shown, papers });
       const answers = envelope.mark_scheme ?? [];
-      const figures = envelope.unrepresented.length;
+      const assets = new Map();
+      const collect = parts => {
+        for (const part of parts ?? []) {
+          for (const block of [...(part.blocks ?? []), ...(part.choices ?? []).flatMap(choice => choice.blocks ?? [])]) {
+            if (block.asset) assets.set(block.asset.path, block.asset);
+          }
+          collect(part.parts);
+        }
+      };
+      collect(shown.detail.parts);
+      const figures = assets.size;
       const json = JSON.stringify({ question: envelope.question, papers: envelope.source.papers,
-        section: envelope.section, parts: envelope.parts, mark_scheme: answers, figures_not_visible: figures },
+        section: envelope.section, parts: envelope.parts, mark_scheme: answers },
       (key, value) => DROP.has(key) ? undefined : value);
-      contexts.set(shown, { json, guide: briefGuide(envelope.parts), answers: answers.length, figures, papers });
+      contexts.set(shown, { json, guide: briefGuide(envelope.parts), answers: answers.length, figures, assets: [...assets.values()], papers });
     } catch { contexts.set(shown, undefined); }
   }
   return contexts.get(shown);
+}
+
+// Rasterise stored figures (including SVG) for OpenAI-compatible vision endpoints.
+// Keep image bytes in the request history only, not in the saved conversation.
+async function figureContent(assets, library, signal) {
+  const content = [], missing = [];
+  let attached = 0;
+  for (const asset of assets) {
+    if (signal.aborted) throw signal.reason;
+    let url;
+    try {
+      const bytes = await library?.files?.repositoryFile(asset.path);
+      if (!bytes) throw new Error("Missing figure");
+      url = URL.createObjectURL(new Blob([bytes], { type: asset.media_type }));
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      content.push({ type: "text", text: `Source figure: ${asset.path}` },
+        { type: "image_url", image_url: { url: canvas.toDataURL("image/jpeg", 0.9) } });
+      attached++;
+    } catch { missing.push(asset.path); }
+    finally { if (url) URL.revokeObjectURL(url); }
+  }
+  if (signal.aborted) throw signal.reason;
+  if (missing.length) content.push({ type: "text", text: `Images unavailable; do not guess their contents: ${missing.join(", ")}` });
+  return { content, attached, missing: missing.length };
 }
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -127,6 +171,7 @@ export function createSuko({ bank = () => undefined } = {}) {
   let turns = [];
   let controller = null;
   let generation = 0;
+  let images = { attached: 0, missing: 0 };
 
   function reset() {
     generation++;
@@ -134,6 +179,7 @@ export function createSuko({ bank = () => undefined } = {}) {
     controller = null;
     history = [];
     turns = [];
+    images = { attached: 0, missing: 0 };
     unsaved = undefined;
     saveRow.hidden = true;
     log.replaceChildren();
@@ -155,13 +201,14 @@ export function createSuko({ bank = () => undefined } = {}) {
     if (context) {
       uses.textContent = `Reads the question${context.answers ? ` and ${plural(context.answers, "mark scheme answer")}` : "; no mark scheme answer is extracted"}. `
         + "Examiner reports and the syllabus are not read yet."
-        + (context.figures ? ` ${plural(context.figures, "figure")} cannot be seen.` : "");
+        + (context.figures ? ` Includes ${plural(context.figures, "figure")} as images; choose a model that supports vision.` : "")
+        + (images.missing ? ` ${plural(images.missing, "image")} could not be loaded.` : "");
     } else uses.textContent = "There is no question content Suko can read.";
     where.hidden = !endpoint?.model;
     if (endpoint?.model) {
       const host = new URL(endpoint.baseUrl).host;
       const effort = thinkingFor(endpoint);
-      where.textContent = `${endpoint.model} on ${host}, thinking ${effort === "none" ? "off" : effort || "at the model's default"}.` + (isLocalUrl(endpoint.baseUrl) ? "" : " Asking sends this question and its mark scheme text to that server.");
+      where.textContent = `${endpoint.model} on ${host}, thinking ${effort === "none" ? "off" : effort || "at the model's default"}.` + (isLocalUrl(endpoint.baseUrl) ? "" : " Asking sends this question, its figure images and its mark scheme text to that server.");
     }
     actions.hidden = !ready;
     explain.disabled = hint.disabled = busy;
@@ -202,7 +249,7 @@ export function createSuko({ bank = () => undefined } = {}) {
       model: endpoint.model,
       endpoint: new URL(endpoint.baseUrl).host,
       saved_at: new Date().toISOString(),
-      context: { mark_scheme_answers: context.answers, figures_not_visible: context.figures },
+      context: { mark_scheme_answers: context.answers, figures_attached: images.attached, figures_not_visible: images.missing },
       turns: turns.map((turn) => ({ ...turn })),
     };
     unsaved = { name, record };
@@ -242,6 +289,14 @@ export function createSuko({ bank = () => undefined } = {}) {
     const work = busy(root.closest("[data-material-box]"), { label: "Suko is answering…" });
     let keep = false;
     try {
+      if (!before && context.figures) {
+        run.phase = "Reading the figures…";
+        const figures = await figureContent(context.assets, bank(), controller.signal);
+        if (owner !== generation) return;
+        images = { attached: figures.attached, missing: figures.missing };
+        conversation[1].content = [{ type: "text", text: conversation[1].content }, ...figures.content];
+        refresh();
+      }
       const answer = await chat(endpoint, {
         messages: conversation, temperature: 0.3, signal: controller.signal,
         reasoningEffort: effort, maxTokens: effort === "none" ? 2048 : 4096,
