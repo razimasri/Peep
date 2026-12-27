@@ -537,7 +537,8 @@ function joinedTerm(all, symbol, from, step, labelled = false) {
     let a = i, b = i;
     while (a > 0 && /\p{L}/u.test(all[a - 1])) a--;
     while (b + 1 < all.length && /\p{L}/u.test(all[b + 1])) b++;
-    if (symbol.subarray(a, b + 1).includes(1)) return crossed;
+    // (A letter joined to a word by a hyphen names something with it, the y of "θ (y-axis)", and joins nothing.)
+    if (symbol.subarray(a, b + 1).includes(1)) return crossed && !(a === b && /^[-\u2010\u2011]\p{L}{2}/u.test(all.slice(b + 1, b + 4)));
     if (!functions.test(all.slice(a, b + 1))) return false;
     if (!ended && !labelled) return true;
     i = step > 0 ? b + 1 : a - 1;
@@ -559,6 +560,24 @@ function joinedTerm(all, symbol, from, step, labelled = false) {
 // "sin x"); the expression is left whole for the maths rows, not set one
 // letter at a time.
 function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
+  // A font that sets a whole line as one run keeps no run for a Greek letter
+  // standing alone in it ("at an angle θ to the vertical"): the letter is a
+  // run of its own there too, where the run's glyphs spell its text.
+  const lone = /(?<![\p{L}\p{N}⁰¹²³⁴-⁹⁺⁻])[\u03b1-\u03c9](?![\p{L}\p{N}⁰¹²³⁴-⁹⁺⁻])/gu;
+  line = { ...line, spans: line.spans.flatMap((span) => {
+    const text = span.decoded_text ?? span.text, at = [...text.matchAll(lone)].map((match) => match.index);
+    if (!at.length || text.trim().length < 2 || /[^\u0000-\uffff]/u.test(text)) return [span];
+    const own = glyphs.filter((glyph) => glyph.bbox[0] >= span.bbox[0] - 0.5 && glyph.bbox[2] <= span.bbox[2] + 0.5 &&
+      Math.abs(glyph.origin[1] - span.origin[1]) < span.size * 0.2).sort((a, b) => a.bbox[0] - b.bbox[0]);
+    if (own.map((glyph) => glyph.decoded ?? glyph.c).join("") !== text) return [span];
+    const cuts = [...new Set([0, ...at.flatMap((i) => [i, i + 1]), text.length])];
+    return cuts.slice(0, -1).flatMap((from, k) => {
+      const to = cuts[k + 1], part = text.slice(from, to), ink = own.slice(from, to).filter((glyph) => glyph.c.trim());
+      if (!part) return [];
+      const box = ink.length ? union(ink.map((glyph) => glyph.bbox)) : [own[from].bbox[0], span.bbox[1], own[to - 1].bbox[2], span.bbox[3]];
+      return [{ ...span, text: part, decoded_text: part, bbox: [box[0], span.bbox[1], box[2], span.bbox[3]] }];
+    });
+  }) };
   const texts = line.spans.map((span) => span.decoded_text ?? span.text),
     ink = line.spans.filter((span, index) => texts[index].trim()),
     found = [];
@@ -633,6 +652,17 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
         decor[at] = "\\mathrm{i}";
       }
     }
+    // An upright i set tight after a number that a sign leads, with no letter
+    // or figure after it, is the imaginary unit of that term: "−1 + 7i", "3 + 4i.".
+    if (!bold(span) && !italic(span) && span.size >= main.size * 0.85)
+      for (const match of text.matchAll(/(\d+)i(?![\p{L}\p{N}])/gu)) {
+        const from = offset - text.length + match.index, to = from + match[1].length;
+        if (symbol[to] || !/[+\-–−]\s*$/.test(all.slice(0, from))) continue;
+        const own = glyphs.filter((glyph) => glyph.c === "i" && inside(span)(glyph) && !isItalic(glyph));
+        if (own.length !== [...text.matchAll(/i/g)].length) continue;
+        symbol[to] = 1;
+        decor[to] = "\\mathrm{i}";
+      }
     for (let i = 0; i < text.length; i++)
       if (/[\u0391-\u03a8\u03b1-\u03bb\u03bd-\u03c9]/u.test(text[i])) symbol[offset - text.length + i] = 1;
   });
@@ -668,7 +698,7 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
     if (!(greek || /^[A-Za-z][.,;:]?$/.test(printed)) || (bold(span) && !vector) || span.size < main.size * 0.85) continue;
     const own = glyphs.filter((glyph) => (glyph.decoded ?? glyph.c) === value && inside(span)(glyph));
     if (own.length !== 1 || (!vector && !greek && !isItalic(own[0]))) continue;
-    if (greek && /^\s*(?:[-\u2010\u2011\u2013]\s*\p{L}|(?:particles?|radiation|rays?|decay|emission|emitters?|sources?|waves?|bonds?|helix|helices|sheets?|cells?|carbons?|chains?|glucose|amylase|globin|tubulin|carotene|blockers?|orbitals?|electrons?|subunits?|phase)\b)/iu
+    if (greek && /^\s*(?:[-\u2010\u2011\u2013]\s*\p{L}|[+\-–−⁺⁻]?\s*(?:particles?|radiation|rays?|decay|emission|emitters?|sources?|waves?|bonds?|helix|helices|sheets?|cells?|carbons?|chains?|glucose|amylase|globin|tubulin|carotene|blockers?|orbitals?|electrons?|subunits?|phase)\b)/iu
       .test((texts[index].slice(texts[index].indexOf(value) + 1) + texts.slice(index + 1).join("")).replace(/^\s*\)/, "")) ||
         (greek && /\b(?:alpha|beta|gamma|delta|sigma|pi)\s*\(\s*$/i.test(before + texts[index].slice(0, texts[index].indexOf(value))))) continue;
     // A mean's bar over it (x̄, written-math.js meanBars) makes it maths, as
@@ -879,7 +909,8 @@ export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new
       block.lines.map((id) => (lines[id]?.spans ?? []).map((span) => span.decoded_text ?? span.text).join("")).join(" "));
     places ??= direct.places;
     // (A drawn root is maths with no symbol under it: √42.)
-    if (!located?.length && !/[√∛∜]/.test(value) && !setSign.test(value) && !/ℝ/u.test(value) && !functionOfNumber.test(value)) continue;
+    if (!located?.length && !/[√∛∜]/.test(value) && !setSign.test(value) && !/ℝ/u.test(value) && !functionOfNumber.test(value) && !functionValue.test(value) &&
+        !(/[|⏐]/u.test(value) && (formulas.get(block) ?? []).some((span) => vectorSpan.test(span.latex)))) continue;
     const marks = (located ?? []).filter(({ item }) => item.mark)
       .map(({ item, first, last }) => ({ ...item, start: places[first][1], end: places[last][1] + 1 }));
     const spans = formulas.get(block) ?? [],
@@ -957,6 +988,10 @@ function carryMarks({ located, places }, value) {
 }
 // A function's name before a number, a formula with no variable: tan 60°.
 const functionOfNumber = new RegExp("(?<!\\p{L})(?:" + functions.source.slice(4, -2) + ") ?\\d", "u");
+// A function f, g or h, or some of them composed, applied to a number: gf(3).
+const functionValue = /(?<![\p{L}\p{N}])[fgh]{1,3}\(-?\d/u, valueHead = /^(?:[fgh]|\\mathrm\{[fgh]{2,3}\})$/;
+const standardForm = /^\d+(?:\.\d+)? ?\\times ?10\^\{[+-]?\d+\}$/;
+const vectorSpan = /^\\overrightarrow\{[A-Z]{1,3}\}$/;
 const composed = /^\\mathrm\{[fgh]{2,3}\}$/, functionStart = new RegExp("^(?:" + functions.source.slice(4, -2).split("|").sort((a, b) => b.length - a.length).join("|") + ")"),
   nameLatex = (name) => (mathFunctions.includes(name) ? functionLatex(name) : "\\operatorname{" + name + "}");
 const expressionOperators = {
@@ -1175,6 +1210,11 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       // (A logarithm with its base, \log _{p}, is a function's name.)
       token = /^\\log _\{[A-Za-z]\}$/.test(span.latex) ? { kind: "function", latex: span.latex + " ", span }
         : singleTerm(span.latex) ? { kind: "term", latex: span.latex, symbol: termSpan.test(span.latex), span }
+        // A number in standard form already set is one number of the run: T = 9.3 × 10⁻¹⁰ × β.
+        : standardForm.test(span.latex) ? { kind: "term", latex: span.latex, built: true, span }
+        // A vector under its arrow between modulus bars is their one term: |AB|.
+        : vectorSpan.test(span.latex) && "|⏐".includes(chars[i - 1] ?? "") && /^\s*[|⏐]/u.test(chars.slice(span.end, span.end + 3).join(""))
+          ? { kind: "term", latex: span.latex, symbol: true, span, vector: true }
         // A built-up span is one term of the run, a symbol when it holds a
         // letter (\frac{dy}{dx}, \frac{1}{2}\pi), a number otherwise.
         : built ? { kind: "term", latex: built, built: true, span, joined: /[=<>+-]|\\(?:le|ge|leqslant|geqslant|neq|times|div|pm)(?![A-Za-z])/.test(topLevel(built)),
@@ -1399,6 +1439,10 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       for (b -= 2; run[b - 1].kind === "space"; b--);
       right = "stop";
     }
+    // So is the "=" that ends an answer's line after a function's value: "f⁻¹(x) =".
+    else if (b - a > 2 && run[b - 1].char === "=" && right === "stop" && run[a].kind === "term" && run[a].head && tokens.at(-1) === run[b - 1]) {
+      for (b -= 1; run[b - 1].kind === "space"; b--);
+    }
     const body = run.slice(a, b), ink = body.filter((token) => token.kind !== "space");
     // It must start with a term, a bracket, a function or a sign before
     // one, end with a term, bracket or script, and set each script on
@@ -1460,10 +1504,14 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       : token.kind !== "term" ? "-" : token.symbol ? "y" : /^[\d.]+$|^\\frac/.test(token.latex) ? "n" : "-").join("");
     // (Or a number, with its degree sign: tan 60°, ln 2.)
     const valued = /^n?(?:fs*)+ns*$/.test(kinds), named = valued || /^n?y?(?:(?:fs*)+n?ys*)+$/.test(kinds);
-    const whole = applied || product || coefficient || logged || named || (ink.length === 1 && ink[0].root);
+    // (The modulus of a vector: |AB| with its arrow.)
+    const modulus = ink.length === 3 && ink[1].vector && ink[0].latex === "|" && ink[2].latex === "|";
+    const whole = applied || product || coefficient || logged || named || modulus || (ink.length === 1 && ink[0].root);
     // (A built span may open with the relation: the "= ½" of tₙ₊₁ = ½e^{½tₙ}.)
     const related = ink.slice(1).some((token) => token.built && /^\s*=/.test(token.latex));
-    if ((!ink.some((token) => token.symbol) && !rooted && !valued) ||
+    // (Or f, g or h set before its bracket, of a number: gf(3), "gf(2) = 11".)
+    const headed = ink[0].kind === "term" && ink[0].head && valueHead.test(ink[0].latex) && ink[1]?.kind === "open" && ink[1].start === ink[0].end;
+    if ((!ink.some((token) => token.symbol) && !rooted && !valued && !headed) ||
         (!whole && !related && !ink.slice(1).some((token) => token.kind === "operator"))) continue;
     // A dash tight between letters joins words (the x-y plane), and a
     // hyphen tight after a letter a name (I-123), unless another operator

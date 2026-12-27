@@ -12987,3 +12987,37 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
     "$y=4\mathrm{e}^{\frac{1}{2}t}.$" is now an equation with its stop inside.
     Confirmed lines 627 of 627. The three French papers give 40, 10 and 5
     questions (Chemistry Papers 1 and 2, Physics Paper 2).
+
+- 2026-12-27 (night), open small faults of the inline reader (branch
+  `maths-small`; glyphs 41, written_layout 101, written_notation 79). Compared
+  with the print by Claude where a page was drawn; awaiting the owner's review.
+  Found fixed already on main: tan³2θ (9709 w24 P32), (2√6)i (9709 w11 P32),
+  R = V/I (0625 s05 P5) and the binomial of 0606 w09 P2.
+  - **i after a number:** "$u=-1+7\mathrm{i}$ and $w=3+4\mathrm{i}$" (9709 s17
+    P31 p12), "$1+2\mathrm{i}$" (9709 w19 P33 p10). An upright i tight after a
+    number that + or − leads, no letter or figure after it. Left: "6 - 8i"
+    whose 8i is a source line of its own (9709 w24 P32 p4).
+  - **A function of a number:** "$\mathrm{gf}(3)$" (0606 s10 P22),
+    "$\mathrm{gf}(2)=11$" (9709 w22 P12), "$\mathrm{f}(7)$",
+    "$\mathrm{h}(\mathrm{f}(9))$" (0580 w24 P42, 0607 s24 P42): f, g, h or
+    two or three of them before a bracket that opens with a number.
+  - **An answer's line ending in "=":** "$\mathrm{f}^{-1}(x)$ =" (0580 s21
+    P41, w24 P42, 0607 s24 P42): the "=" was the run's last sign and refused it.
+  - **Greek quantities:** "at an angle $\theta$ to the vertical" (9702 s25 P22
+    p6; the font sets the line as one run, so the letter had no run of its
+    own); "a graph of $\theta$(y-axis) against $V$ (x-axis)" (0625 s05 P5 p2;
+    the y of "y-axis" counted as a symbol the bracket joined θ to);
+    "$T=9.3 \times 10^{-10}\times \beta$" (9702 s19 P42 p5; the number in
+    standard form was a span the run could not read). "β⁺ decay" stays text.
+  - **Modulus of a vector:** "Find $|\overrightarrow{AB}|$ , the magnitude of
+    $\overrightarrow{AB}$." (0580 s14 P43 p8). A and B are drawn shapes (two
+    outlines added, awaiting the owner); the arrow starts at the middle of the
+    A, so A was not counted under it.
+  - **Runs:** the 73 readable corpus papers: 8 papers, 15 lines changed, each
+    read, all of the kinds above. Two were confirmed lines holding the plain
+    form ("Find the value of h(f(9)).", 0607 s24 P42; "$u$ = −1 + 7i and $w$ =
+    3 + 4i.", 9709 s17 P31): not rewritten, for the owner to rule; confirmed
+    lines 625 of 627 until then. Ten sample mark schemes: no change.
+  - **Still open:** a letter with a raised script beside set ones (β⁻¹, γ⁻¹,
+    9231 s20 P13; "ar⁻¹", "PDP⁻¹", "f⁻¹" in a sentence): each has another
+    cause. The ∪ of 0606 w17 P23. Plain "ΔH⦵" duplicates of chemistry tables.
