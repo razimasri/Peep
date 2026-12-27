@@ -1290,6 +1290,28 @@ export function mcqExpressions(layout, lines, raw, paths) {
   for (const block of layout) {
     if (rendered.has(block) || block.kind !== "text") continue;
     if (block.lines.length !== 1) {
+      // One row under a drawn radical whose scripts are lines of their own
+      // (ε₀√2 in a table cell: "ε√2" | "0") is one expression, as a choice
+      // of one line is: symbols, digits and operators only, no upright word.
+      const inked = block.lines.map((id) => lines[id]).filter((line) => line.spans.some((span) => span.text.trim())),
+        sizeOf = (line) => Math.max(...line.spans.filter((span) => span.text.trim()).map((span) => span.size)),
+        host = inked.length > 1 ? inked.reduce((a, b) => (sizeOf(b) > sizeOf(a) ? b : a)) : null,
+        said = (line) => line.spans.map((span) => span.decoded_text ?? span.text).join("");
+      if (host && block.choice && host.spans.some((span) => span.font === "drawn outline") &&
+          inked.every((line) => line === host || (sizeOf(line) < sizeOf(host) * 0.85 && /^[\p{L}\d+\-−–]+$/u.test(said(line).trim()) &&
+            line.bbox[1] < host.bbox[3] && line.bbox[3] > host.bbox[1] && line.bbox[0] >= host.bbox[0] && line.bbox[2] <= host.bbox[2] + sizeOf(host) * 0.5)) &&
+          /^[\p{L}\d\s√×+\-−–=().]+$/u.test(said(host)) &&
+          !host.spans.some((span) => !(span.flags & 2) && ((span.decoded_text ?? span.text).match(/[A-Za-z]{2,}/g) ?? []).some((run) => !/^(?:sin|cos|tan|ln|log|exp)$/.test(run)))) {
+        const reading = partReading([block], lines, raw), glyphs = blockGlyphs(block, lines, raw).filter((glyph) => glyph.c.trim());
+        if (reading.text && reading.latex && glyphs.length) {
+          const made = formulaBlock(block.choice, block.lines, glyphs, reading.text, reading.latex);
+          block.kind = "equation";
+          rendered.set(block, { text: made.text, formulas: made.formulas });
+          const place = block.owner?.cellBlocks?.find(([, , cell]) => cell === block);
+          if (place) block.owner.cells[place[0]][place[1]] = made.text;
+          continue;
+        }
+      }
       // Pieces of one printed row keep their scripts: "3.0 × 10⁸" + "m s⁻¹ to",
       // and a raised ion charge line joins its formula: "NH₂" + "–" → "NH₂⁻".
       // A piece opening with a superscript continues the symbol before it
