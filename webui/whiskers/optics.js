@@ -648,7 +648,7 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
     else if (own && axis && /^[A-Z][₁₂]?$/.test(said) && segDist(centre(b.box), axis.a, axis.b) <= 16) links.push({ role: "label", key: axis.key, block: b });
     else if (own) {
       // A name can stand along a block's side, away from its corners.
-      const [side, next] = said.length > 2 && !COLOUR.test(said) ? elements.filter((e) => e.closed).map((e) => ({ e, d: Math.min(...e.points.slice(1).flatMap((q, i) => Array.from({ length: 21 }, (_, t) => boxPoint([e.points[i][0] + (t / 20) * (q[0] - e.points[i][0]), e.points[i][1] + (t / 20) * (q[1] - e.points[i][1])], b.box)))) })).sort((p, q) => p.d - q.d) : [];
+      const [side, next] = said.length > 2 && !COLOUR.test(said) ? elements.filter((e) => e.closed).map((e) => ({ e, d: e.points.slice(1).reduce((least, q, i) => Math.min(least, ...Array.from({ length: 21 }, (_, t) => boxPoint([e.points[i][0] + (t / 20) * (q[0] - e.points[i][0]), e.points[i][1] + (t / 20) * (q[1] - e.points[i][1])], b.box))), Infinity) })).sort((p, q) => p.d - q.d) : [];
       links.push({ role: "label", key: side?.d <= 10 && !(next?.d - side.d < 4) ? side.e.key : "", block: b });
     }
   }
