@@ -2,7 +2,7 @@
 
 Peep is a recursive acronym: **PEEP** = Pedantic Exam Examining PEEP.
 
-**One roadmap · six areas · 39 independent thread briefs.** Pick a row and
+**One roadmap · six areas · 41 independent thread briefs.** Pick a row and
 paste its quoted prompt into a new Claude or GPT thread in this repository.
 Use the ID as the thread title. The prompts are small assignments, not a request
 to implement an entire area.
@@ -38,8 +38,9 @@ within a priority; it does not replace the current priority above.
 - **Applies to** which failures and subjects extraction takes first, which
   syllabuses are added and mapped, which figure and maths formats are finished,
   and the order in which papers are imported and read again.
-- **Not built.** Peep holds no candidate numbers, and where to keep them is
-  undecided. Until then, use a rough order agreed with the owner.
+- **Not built.** Peep holds no candidate numbers.
+  [M8](roadmap/materials.md#m8-candidate-numbers) plans how they enter the
+  library, later. Until then, use a rough order agreed with the owner.
 - **Sources (searched 27 December 2026).**
   - *IB:* the [statistical bulletins](https://ibo.org/about-the-ib/facts-and-figures/statistical-bulletins/diploma-programme-and-career-related-programme-statistical-bulletin/)
     of each May and November session give candidates per subject. Not yet opened
@@ -129,6 +130,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [M5 · Examiner reports](roadmap/materials.md#m5-examiner-reports) | Next · comments with verifiable scope | Claude high |
 | [M6 · Grade thresholds](roadmap/materials.md#m6-grade-thresholds) | Next · distinguish components from options | GPT medium |
 | [M7 · Listening exams](roadmap/materials.md#m7-listening-exams) | Later, after the MVP · recordings confirm themselves by their spoken opening (built); clips and one exam recording next | Claude high |
+| [M8 · Candidate numbers](roadmap/materials.md#m8-candidate-numbers) | Later, after the MVP · map one IB bulletin to the library's subjects | Claude high |
 
 ## 3. Whiskers extraction
 
