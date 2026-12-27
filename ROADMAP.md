@@ -140,7 +140,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [E1 · Cambridge papers](roadmap/extraction.md#e1-cambridge-papers) | Now · one recurring structure or marks error | Claude high |
 | [E2 · IB papers](roadmap/extraction.md#e2-ib-papers) | Now · one board-specific coverage gap | GPT high |
 | [E3 · Mark schemes](roadmap/extraction.md#e3-mark-schemes) | Now · capture, linking and scoring are distinct. Later · picture equations to the maths picture reader ([E4](roadmap/extraction.md#e4-scans-and-independent-readings)), after the question-paper maths | Claude high |
-| [E4 · Scans and independent readings](roadmap/extraction.md#e4-scans-and-independent-readings) | Next · separate missing evidence from bad layout | GPT high |
+| [E4 · Scans and independent readings](roadmap/extraction.md#e4-scans-and-independent-readings) | Next · separate missing evidence from bad layout. Check · the maths picture reader has not been seen working on Hosted | GPT high |
 | [E5 · Formula fidelity](roadmap/extraction.md#e5-formula-fidelity) | Now · finish the maths; then check every font before reading, report first (before E7) | Claude high |
 | [E6 · Distributor watermarks](roadmap/extraction.md#e6-distributor-watermarks) | Now · cleaner, then intake, then maintenance | Claude high |
 | [E7 · Regression checking and maintainability](roadmap/extraction.md#e7-regression-checking-and-maintainability) | Next · after the maths and native figures are merged; the runner first | Claude high |
