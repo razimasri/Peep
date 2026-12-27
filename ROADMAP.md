@@ -29,6 +29,26 @@ the owner's proof-bank priority. These first assignments can run independently.
 For the first listening workflow, follow **M1 → M2 → M7**. For responsive browsing,
 follow **L1 → C2**. Prove figures **before** starting export work.
 
+## Larger exams first
+
+Owner, 27 December 2026, for this stage of development: where work could go to
+several exams, the exam that more candidates sit comes first. This orders work
+within a priority; it does not replace the current priority above.
+
+- **Applies to** which failures and subjects extraction takes first, which
+  syllabuses are added and mapped, which figure and maths formats are finished,
+  and the order in which papers are imported and read again.
+- **Not built.** Peep holds no candidate numbers. A first step is to choose a
+  source (the boards' published entry statistics per syllabus and series) and
+  where the figures are kept. Until then, use a rough order agreed with the owner.
+- **Import and re-reading order today** is manual priority, recently viewed
+  papers, priority folders, then newer years and access
+  ([L2](roadmap/library.md#l2-maintenance-planning)). Candidate numbers would rank below a person's own
+  action and above year. Changing that order is a change to the importer and
+  needs its own brief.
+- **Rule, not exception.** The number decides order only. A small exam is still
+  read by the same rules, and no rule is written for one syllabus.
+
 ## Parked until the exam builder MVP
 
 Checked 25 December 2026: none of the work below helps T0. No science
