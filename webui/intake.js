@@ -399,13 +399,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   // During an automatic import, a file whose exact bytes the library already
   // holds (item.stored) leaves the import folder by itself, whether or not this
-  // place was recorded (owner, 28 December 2026). A copy under another name
-  // stays: 0991_s22_sf_31 is 0510_s22_sf_31, and its name says which other exam
-  // uses it. Files inside archives stay.
+  // place was recorded (owner, 28 December 2026). Its name does not matter:
+  // equal hashes are enough. Files inside archives stay.
   async function clearStoredCopies(items) {
     for (const item of items) {
-      if (!item.stored || !item.sha256 || !item.path?.startsWith("import/") || item.path.includes("!/") ||
-        item.path.split("/").at(-1) !== item.stored.path?.split("/").at(-1)) continue;
+      if (!item.stored || !item.sha256 || !item.path?.startsWith("import/") || item.path.includes("!/")) continue;
       try {
         await removeChecked(item, null, item.stored);
         item.removed = true;
