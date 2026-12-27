@@ -182,7 +182,10 @@ export const components = Object.freeze({
   // is found by its descendant's name, so its blank glyph reads as a space
   // (glyph-identity.js): a filled reaction arrow up to 5 em long is read; a
   // line cut after an operator beside a drawn word is one line.
-  glyphs: { version: 39, dependencies: [] },
+  // glyphs 40 (glyph-outlines.js, glyph-identity.js readDrawnGlyphs): the O, P,
+  // Q and R of vectors drawn as shapes (0607 w11 Paper 2), and drawn letters set
+  // against each other go into one line.
+  glyphs: { version: 40, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -1091,7 +1094,12 @@ export const components = Object.freeze({
   // an integral sign up to 2.4 times its row's size and its limit −2 with an en
   // dash; a vector's arrow drawn as a flat shaft and a separate head.
   // written_layout 99: table cells with ⦵ over a label read as formulas (inline-math.js).
-  written_layout: { version: 99, dependencies: ["page_text", "classification"] },
+  // written_layout 100 (written-display.js, written-math.js imageRules): a mapping
+  // of a column vector ("$\mathrm{T}:…\mapsto \mathbf{A}…$"), a subscript at the
+  // head of the next line under any of a raised run (z₁³ᵏ + z₂³ᵏ), a case
+  // fraction leading an exponent that a bracket follows (e^{⅚kπi}), and a set
+  // of vectors in braces built from pieces ("$S=\left\{…\right\}$").
+  written_layout: { version: 100, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -1280,7 +1288,9 @@ export const components = Object.freeze({
   // mcq_notation 51: a symbol with letter scripts printed several times in a
   // line, or with a numbered label (ΔH⦵₁), is a formula each time; text over
   // several rows with scripts is read as a table's cell is (inline-math.js).
-  mcq_notation: { version: 51, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 52 (mcq-math.js): a label that is a function of one variable
+  // alone is a formula, an axis's "$\sin \theta$".
+  mcq_notation: { version: 52, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1656,7 +1666,10 @@ export const components = Object.freeze({
   // $\overrightarrow{FG}$ as", "Answer(b) $\overrightarrow{FG}$ =").
   // written_notation 77 (inline-math.js, scripts.js): ⦵ with a label under it
   // is one symbol's scripts in a table cell; a script printed in pieces is one.
-  written_notation: { version: 77, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 78 (inline-math.js): a slanted capital of a font named bold
+  // is a matrix as an upright one is, and a bold 0 after a relation in such a
+  // line the zero matrix ("$\mathbf{A}^{2}-\alpha\mathbf{A}+\beta\mathbf{I}=\mathbf{0}$").
+  written_notation: { version: 78, dependencies: ["written_layout", "glyphs"] },
   // typography v2: turned writing keeps its direction (source_spans text_matrix).
   mcq_typography: { version: 2, dependencies: ["mcq_notation"] },
   written_typography: { version: 2, dependencies: ["written_notation"] },

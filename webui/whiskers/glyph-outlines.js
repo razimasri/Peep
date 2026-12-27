@@ -313,6 +313,12 @@ export default Object.freeze({
   "path:e1362999575932ffe25dec888fd7b9289863b053e05966dff0a453e03f3e69b2": "\u2208", // ∈ drawn: 0606_s11_qp_22 PDF p12 (2 papers); awaiting the owner's confirmation
   "path:b1198b55496146892906ddd5ba9d3109a825831400c020f01c93b574dfa67434": "\u0050", // P drawn: 0607_w11_qp_2 PDF p6; awaiting the owner's confirmation
   "path:2deb5285206b0ffa5fe11615142f002184d82b75ac0e94db3dd7dd7d51378018": "\u0051", // Q drawn: 0607_w11_qp_2 PDF p6; awaiting the owner's confirmation
+  "path:f4893fdf678fb1fefaa952b3bf601a72c40d0defc1d65c0be120e3a00429c960": "\u0051", // Q drawn: 0607_w11_qp_2 PDF p6; shape confirmed by the owner 2026-12-27
+  "path:6db0160d8d7459d46dc2c770490b3efecaaee9c238c8ff2738d32995137debb4": "\u004f", // O drawn: 0607_w11_qp_2 PDF p6; shape confirmed by the owner 2026-12-27
+  "path:25eb99c8028e212c630c1b6adaef44dcd3bba3902d429bd552909f4845741c18": "\u0052", // R drawn: 0607_w11_qp_2 PDF p6; shape confirmed by the owner 2026-12-27
+  "path:517d4284b755a806a7f96dc6b31cb32fb902b4aea8b83d1df8efb87192de2904": "\u0050", // P drawn: 0607_w11_qp_2 PDF p6; shape confirmed by the owner 2026-12-27
+  "path:3b57886b5723a590ba2bbdad7ee29e64e14b254a72815fbc4fdd87a2f3da6010": "\u004f", // O drawn: 0607_w11_qp_2 PDF p6; shape confirmed by the owner 2026-12-27
+  "path:6abb70452f30e83c081de03a2ea5f77b09f2c33928843b3dddbe046329473e26": "\u0051", // Q drawn: 0607_w11_qp_2 PDF p6; shape confirmed by the owner 2026-12-27
   "path:b2ceec6d0fba269c2e0076b6580054f48395dfd4e82bf08352f2b4e81f6bbb86": "\u2a7d", // ⩽ drawn: 0607_s18_qp_12 PDF p8 (3 papers); awaiting the owner's confirmation
   "path:73da895b04164d41d07f2ddefce5f33cc3feac20d76c5c81ed3aa717292f39bb": "\u2a7d", // ⩽ drawn: 0607_w18_qp_13 PDF p7; awaiting the owner's confirmation
   "path:9d13e674fb2ebe64c32163fd70789c44e484a32aa4679cb6ba449b558df82e58": "\u2a7d", // ⩽ drawn: 0607_w19_qp_11 PDF p7 (2 papers); awaiting the owner's confirmation

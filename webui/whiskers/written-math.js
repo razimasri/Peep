@@ -111,10 +111,11 @@ function filledRule(path) {
 // A one-pixel image mask set as a rule (the fraction bars of some formula
 // editors are images): shaped as a filled rule, in the form rules() gives.
 // `least` is the shortest taken (an integral limit's ½ has a bar under 4pt).
+// (A case fraction's bar in an exponent, 3.2 pt by 0.6, is thicker for its width.)
 export function imageRules(images = [], least = 4) {
   return images.flatMap((image) => {
     const ink = image.kind !== "clipImageMask" && (image.visibleBox ?? image.bbox);
-    if (!ink || ink[3] - ink[1] > 1.5 || ink[2] - ink[0] < least || ink[2] - ink[0] < 6 * (ink[3] - ink[1])) return [];
+    if (!ink || ink[3] - ink[1] > 1.5 || ink[2] - ink[0] < least || ink[2] - ink[0] < (least < 4 ? 5 : 6) * (ink[3] - ink[1])) return [];
     const middle = (ink[1] + ink[3]) / 2;
     return [{ seqno: image.seqno, box: [ink[0], middle, ink[2], middle], ink }];
   });

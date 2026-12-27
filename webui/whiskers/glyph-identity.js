@@ -1164,9 +1164,13 @@ export async function readDrawnGlyphs(evidence) {
       const arrowed = text ? null : reviewedArrow(path);
       if (arrowed) evidence.glyphs.inputs[arrowed.key] = text = outlines[arrowed.key] ?? null;
     }
-    const into = text ? found : loose;
-    if (!into.has(key)) into.set(key, []);
-    into.get(key).push({ text, bbox, paints: [...paints] });
+    // A drawn letter set against the one drawn before it on its row (the R of
+    // OR) goes into that letter's line, whichever blank line is nearer.
+    const mate = text && /^\p{L}$/u.test(text) ? [...found].find(([, all]) => all.some((other) => /^\p{L}$/u.test(other.text) &&
+      Math.abs(x0 - other.bbox[2]) <= 0.15 * (y1 - y0) && Math.abs(y0 - other.bbox[1]) <= 0.15 * (y1 - y0))) : null;
+    const into = text ? found : loose, at = mate?.[0] ?? key;
+    if (!into.has(at)) into.set(at, []);
+    into.get(at).push({ text, bbox, paints: [...paints] });
   }
   // Read shapes are text, not drawings: figures, tables and rules never see them.
   const read = new Set();
