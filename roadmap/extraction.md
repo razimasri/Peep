@@ -115,12 +115,15 @@ Literature Paper 2, May 2024, a ligature gives only its last letters; the earlie
 ActualText on a blank glyph mapped to U+FFFD, so that glyph must not be dropped. Word
 spacing and overlapping letters are wrong too, and digits are mapped to tabs.
 
-**Equations printed as pictures go to OCR too** (the owner, 27 December 2026). The IB
-Mathematics HL Paper 1 TZ2 mark scheme of May 2010 prints its words as text and its
-equations as small pictures: 111 places now read "[not read here: … drawn marks]", which
-is right until they can be read. The general rule stays per page, but a file like this may
-need to go to OCR whole, as an exception. The reader must give maths as formulas, which a
-plain text reader does not. Not yet counted: how many other schemes of those years do this.
+**Equations printed as pictures go to the maths picture reader** (the owner, 27 December
+2026). The IB Mathematics HL Paper 1 TZ2 mark scheme of May 2010 prints its words as text
+and the signs of its equations as small pictures: 111 places read "[not read here: … drawn
+marks]". The reader of the maths second opinion (Pix2Text MFR 1.5) read eight of eight
+trial equations right from the page picture, in 3 to 22 seconds each; given a sentence it
+spells the words letter by letter, so it must get the equation alone. Its model files are
+on Hosted since 27 December. Not built: the second reading covers question papers only, so
+mark schemes need it where the scheme reader says "not read here", shown as unchecked. Not
+yet counted: how many other schemes of those years do this.
 
 **Also waiting for text recognition** (26 December 2026):
 
