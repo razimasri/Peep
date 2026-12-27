@@ -1532,6 +1532,17 @@ export function mcqExpressions(layout, lines, raw, paths) {
       if (matches[at + 1] && matches[at + 1][0] < last) continue;
       matches[at] = [start, last, latex + value[1] + value[2].replace(/[−–]/, "-")];
     }
+    // Two symbols with only "=", "<" or ">" between them are one formula:
+    // "between t = 0 and t = 2T".
+    for (let at = 0; at + 1 < matches.length; at++) {
+      const [start, end, latex] = matches[at], [next, last, other] = matches[at + 1], term = /^(?:\d+(?:\.\d+)?)?(?:[Δ∆] ?)?(?:[A-Za-z\u0391-\u03a9\u03b1-\u03c9]|\\(?!ce\b|pu\b|text\b)[A-Za-z]+ ?)(?:[\^_]\{(?:[^{}]|\{[^{}]*\})*\})*$/,
+        sign = /^\s*([=<>])\s*$/.exec(Array.from(text).slice(end, next).join(""));
+      // (Not a side of a longer equation: "u_X + u_Y = v_X + v_Y" stays as it is.)
+      const signed = /[+\-−–×÷=<>*\/]\s*$/u.test(Array.from(text).slice(0, start).join("")) || /^\s*[+\-−–×÷=<>*\/]/u.test(Array.from(text).slice(last).join(""));
+      if (!sign || signed || !term.test(latex) || !term.test(other)) continue;
+      matches.splice(at, 2, [start, last, latex + sign[1] + other]);
+      at--;
+    }
     const formulas = [];
     for (const [start, end, latex, given] of matches) {
       if (!anchors.length) continue;

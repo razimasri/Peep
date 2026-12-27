@@ -187,7 +187,10 @@ export const components = Object.freeze({
   // against each other go into one line.
   // glyphs 41 (glyph-outlines.js): the A and B of a vector drawn as shapes
   // (0580 s14 Paper 43).
-  glyphs: { version: 41, dependencies: [] },
+  // glyphs 42 (glyph-outlines.js): the brackets and set signs ∪ ∩ of the
+  // MathematicalPi fonts in a subset with no text (0606 w17 Paper 23); the
+  // ring of a drawn ⦵ outlined from its outer edge (9701 s25 Paper 42).
+  glyphs: { version: 42, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -368,7 +371,11 @@ export const components = Object.freeze({
   // radical are not read again as a second sign ("√√11").
   // page_text 46 (mupdf-evidence.js): a picture mask that is no hatching is
   // still looked at as a sign (⩽ and … lost since chart_series 40).
-  page_text: { version: 46, dependencies: ["glyphs"] },
+  // page_text 47 (page-text.js, glyph-identity.js): the standard-state sign set
+  // as a source line of its own (a small o under a drawn bar, 9701 2023-24) or
+  // drawn alone as a shape (9701 s25) joins the line of the H, G, S, E or U
+  // before it, and the row runs on through its label ("ΔH", "o", "f , and …").
+  page_text: { version: 47, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -1302,7 +1309,9 @@ export const components = Object.freeze({
   // mcq_notation 53 (mcq-math.js): a symbol with "=", "<" or ">" and a plain
   // number after it, before a word or a stop, is one formula ("At $t=0$ the
   // object is at rest", "If $\Delta G^{\ominus}<0$, then $K>1$").
-  mcq_notation: { version: 53, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 54 (mcq-math.js): two symbols with only "=", "<" or ">"
+  // between them are one formula ("$t=2T$").
+  mcq_notation: { version: 54, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1710,7 +1719,15 @@ export const components = Object.freeze({
   // ("$6-8\mathrm{i}$", "$x+\mathrm{i}y$"); a lone letter set apart by spaces
   // is a word, so the maths before a unit is read ("$(2+\sqrt{3})$ m",
   // "$kv^{2}$ N").
-  written_notation: { version: 84, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 85 (inline-math.js): a unit after an expression is part
+  // of its formula, by the owner's ruling ("$(2+\sqrt{3}) \ \pu{m}$",
+  // "$kv^{2} \ \pu{N}$", "$\pi(16+9\sqrt{3}) \ \pu{m3}$"); the raised figure
+  // of f⁻¹ set as a source line after the sentence is found beside its sign
+  // ("$\mathrm{f}^{-1}$ exists"). The standard-state sign is always its
+  // symbol's superscript (owner's ruling): a little higher or further than a
+  // script, over a label that comes first in the source ("E", "cell", "o"),
+  // or leading its label in a table cell ("$\Delta H^{\ominus}_{\text{f}}$ / kJ mol⁻¹").
+  written_notation: { version: 85, dependencies: ["written_layout", "glyphs"] },
   // typography v2: turned writing keeps its direction (source_spans text_matrix).
   mcq_typography: { version: 2, dependencies: ["mcq_notation"] },
   written_typography: { version: 2, dependencies: ["written_notation"] },

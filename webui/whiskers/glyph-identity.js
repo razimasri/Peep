@@ -980,8 +980,12 @@ function placeDrawnWords(evidence) {
       const ink = line.spans.filter((span) => span.text.trim());
       if (!ink.length || Math.abs(line.direction?.[1] ?? 0) > 0.01) return [];
       const main = ink.reduce((a, b) => (b.size > a.size ? b : a)), { size } = main;
-      if (full > size || full < 0.4 * size || Math.abs(main.origin[1] - base) > 0.2 * size) return [];
       const marks = (raw[id] ?? []).filter((char) => char.c.trim());
+      // (A ⦵ drawn alone is the raised sign of the printed H, G, S, E or U just before it: "ΔG⦵ = −36.2 kJ mol⁻¹".)
+      const sign = word.length === 1 && word[0].text === "\u29b5", raise = (main.origin[1] - box[3]) / size;
+      if (sign ? !(full < 0.85 * size && raise >= 0.12 && raise <= 0.75 && marks.some((char) => /^[HGSEU]$/.test(char.decoded ?? char.c) && char.size >= 0.85 * size &&
+          Math.abs(char.origin[1] - main.origin[1]) < 0.15 * size && box[0] - char.bbox[2] >= -0.1 * size && box[0] - char.bbox[2] <= 0.35 * size))
+        : full > size || full < 0.4 * size || Math.abs(main.origin[1] - base) > 0.2 * size) return [];
       if (marks.some((char) => Math.min(box[2], char.bbox[2]) - Math.max(box[0], char.bbox[0]) > 0.15 * size)) return [];
       // (A comma may tuck under the word's end.)
       const past = (char) => char.bbox[0] + char.bbox[2] > box[0] + box[2],
@@ -1009,7 +1013,8 @@ function placeDrawnWords(evidence) {
       raw[id] = [];
     }
     // Letters on the line's baseline are of its size; the others are scripts, those of one row on one baseline.
-    const small = word.filter((glyph) => height(glyph) < 0.4 * size || Math.abs(glyph.bbox[3] - base) > 0.08 * size),
+    // (A ⦵ drawn alone in a printed line is that line's raised sign.)
+    const small = word.filter((glyph) => height(glyph) < 0.4 * size || Math.abs(glyph.bbox[3] - base) > 0.08 * size || (host && word.length === 1 && glyph.text === "\u29b5")),
       // (The tails of p and y reach under their row.)
       foot = (glyph) => small.filter((other) => other.text !== "\u29b5" && Math.abs(other.bbox[3] - glyph.bbox[3]) < (/[py]/.test(glyph.text) ? 0.2 : 0.12) * size)
         .map(({ bbox }) => bbox[3]).sort((a, b) => a - b)[0] ?? glyph.bbox[3];
@@ -1031,7 +1036,13 @@ function placeDrawnWords(evidence) {
     const line = lines[id], covered = (span) => !span.text.trim() && span.bbox[0] < box[2] - 0.1 && span.bbox[2] > box[0] + 0.1;
     if (line.spans.length) splitAround(line, raw[id], [box[0] + 0.15 * size, box[1], box[2] - 0.15 * size, box[3]]);
     const printed = line.spans.filter((span) => !covered(span)),
-      before = printed.filter((span) => (span.bbox[0] + span.bbox[2]) / 2 < box[0]), after = printed.filter((span) => !before.includes(span));
+      // (A printed label under a ⦵ drawn alone comes after it: ΔH, ⦵, f.)
+      under = (span) => word.length === 1 && word[0].text === "\u29b5" && span.text.trim() && span.size < 0.85 * size && span.origin[1] > level + 0.1 * size && span.bbox[2] > box[0] + 0.05 * size,
+      before = printed.filter((span) => (span.bbox[0] + span.bbox[2]) / 2 < box[0] && !under(span)), after = printed.filter((span) => !before.includes(span));
+    for (const span of after.filter(under)) {
+      const first = raw[id].find((char) => char.font === "drawn outline" && char.paints === word[0].paints);
+      if (first) first.origin = [Math.min(first.origin[0], span.bbox[0] - 0.01), first.origin[1]];
+    }
     // One blank stands on either side of it, in the text and among its characters alike.
     const from = Math.max(-Infinity, ...before.map((span) => span.bbox[0])), to = Math.min(Infinity, ...after.map((span) => span.bbox[2])),
       closest = (list, side) => list.reduce((a, b) => (b == null || (a && (side ? a.bbox[0] <= b.bbox[0] : a.bbox[2] >= b.bbox[2])) ? a : b), null),

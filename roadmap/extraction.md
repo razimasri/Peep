@@ -236,6 +236,16 @@ outline. It cannot part lookalikes (− and –, × and x, O and 0). Symbols dra
 curves (Δ, σ, π in 9701 w23 P11 and P13) are not in a font and need their own check
 for unexplained drawn shapes.
 
+Bold belongs to this check too (owner, 28 December 2026: not a maths fault). A merged
+font ("AllAndNone", 2024-25 papers) carries no weight, so every letter is read as
+regular: the bold matrices **A**, **P**, **D** of 9231 s25 Paper 24, PDF p12, are
+stored plain. Slant is already told from the outline; weight is not. Measured on that
+page with the existing coarse shape comparison: the share of the letter's box that is
+inked separates some letters (bold a 0.58 against 0.43 regular) and not others (bold P
+0.45, between 0.41 regular and 0.49 bold). It needs a finer measure, such as stroke
+thickness from the outline, and a run over the merged-font papers first, because bold
+also guides the reading of question numbers and part labels.
+
 ## E6: Distributor watermarks
 
 > Read AGENTS.md and E6 in roadmap/extraction.md. Take the next unfinished

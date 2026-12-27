@@ -8,6 +8,8 @@
 // readings: such a file waits for the editions it names.
 import { digest, syllabusLabel } from "./ui.js";
 import { importEntries, openEntry } from "./peep-folders.js";
+import { pathParts } from "./bank-files.js";
+import { publish } from "./repository.js";
 import { changedUnderneath, publishSyllabusReading, publishSyllabusTags } from "./library-storage.js";
 import { stage } from "./hosted-performance.js";
 import { readSyllabusReading } from "./syllabus-projection.js";
@@ -22,16 +24,57 @@ const stamp = (file) => JSON.stringify([file.size, file.lastModified]);
 
 // The originals of a reading among these files, by filename and then SHA-256:
 // verified gains source key -> SHA-256. stopped: ends the search early.
-export async function matchSources(sources, files, verified, stopped = () => false) {
+// matched(source, file): told of each original as it is confirmed.
+export async function matchSources(sources, files, verified, stopped = () => false, matched) {
   for await (const file of files) {
     if (stopped()) return;
     const named = sources.filter((source) => !verified[source.key] && source.filename === file.name);
     if (!named.length) continue;
     const sha256 = await digest(file);
-    for (const source of named) if (source.sha256 === sha256) verified[source.key] = sha256;
+    for (const source of named) if (source.sha256 === sha256) { verified[source.key] = sha256; matched?.(source, file); }
     if (sources.every((source) => verified[source.key])) return;
   }
 }
+
+// Where a syllabus's PDF is kept once a reading of it is saved, so that the
+// import folder holds only what awaits import: under its own name, or under the
+// start of its digest when another PDF there has that name. The library records
+// the name and the digest, which is all it takes to find the PDF again.
+const keptPaths = ({ filename, sha256 }) => [`syllabuses/${filename}`, `syllabuses/${sha256.slice(0, 8)}/${filename}`];
+
+// The kept PDF of a source, or null: for a later reading of the same PDF.
+export async function keptSource(bank, source) {
+  for (const path of keptPaths(source)) {
+    try {
+      const file = await bank.files.read("repository/" + path);
+      if (file && await digest(file) === source.sha256) return file;
+    } catch { /* A name no repository path can hold, or a file in use. */ }
+  }
+  return null;
+}
+
+// Keep a saved reading's PDF and take it out of the import folder, with the
+// folders that leaves empty. The copy is verified before the original goes.
+async function keepSource(bank, source, { path, file }) {
+  const repository = await bank.handle.getDirectoryHandle("repository", { create: true });
+  for (const kept of keptPaths(source)) {
+    try { await publish(repository, kept, file, source.sha256); }
+    catch (error) { if (/collision/i.test(error.message)) continue; throw error; }
+    const names = pathParts(path, true), name = names.pop(), parents = [];
+    let directory = bank.handle;
+    for (const segment of names) {
+      parents.push({ parent: directory, segment });
+      directory = await directory.getDirectoryHandle(segment);
+    }
+    if (await digest(await (await directory.getFileHandle(name)).getFile()) !== source.sha256) return;
+    await directory.removeEntry(name);
+    for (const { parent, segment } of parents.slice(1).reverse()) {
+      try { await parent.removeEntry(segment); } catch { return; } // Not empty.
+    }
+    return;
+  }
+}
+const notKept = (path) => (error) => console.warn(`${path} stays in the import folder: ${error.message}`);
 
 // Whether a checked reading has anything to save, and why one cannot be used at all.
 export const hasContent = ({ nodes, makeup }) => Boolean(nodes.length || makeup.components.length || makeup.routes.length || makeup.other.length);
@@ -121,7 +164,8 @@ export function readingIntake({ getBank, rows, remember, looked }) {
       syllabuses = await bank.syllabusList();
       for (const reading of next.values()) {
         reading.originals = [];
-        if (!held.has(reading.record.sha256))
+        // A saved reading's PDFs are wanted too: they are moved to where they are kept.
+        if (reading.record.names?.length)
           for (const name of new Set(reading.record.names)) wanted.set(name, [...(wanted.get(name) ?? []), reading]);
       }
       for (const { path, entry } of pdfs) {
@@ -145,6 +189,19 @@ export function readingIntake({ getBank, rows, remember, looked }) {
     if (bank !== getBank()) return;
     found = next; saved = held; known = syllabuses; seen = next.size > 0;
     await remember([...changed], partial ? [] : [...rows()?.keys() ?? []].filter((path) => isReading(path) && !next.has(path)));
+    // PDFs of readings saved before PDFs were kept, or saved through the dialog.
+    for (const { record, file, originals } of next.values()) {
+      if (!held.has(record.sha256) || !originals.length || !bank.handle) continue;
+      try {
+        const { sources } = JSON.parse(await file.text());
+        for (const original of originals) {
+          const named = sources.filter(({ filename }) => filename === original.file.name);
+          const sha256 = named.length ? await digest(original.file) : null;
+          const source = named.find((candidate) => candidate.sha256 === sha256);
+          if (source) await keepSource(bank, source, original);
+        }
+      } catch (error) { notKept(record.path)(error); }
+    }
     looked();
   }
 
@@ -196,15 +253,19 @@ export function readingIntake({ getBank, rows, remember, looked }) {
         if (!hasContent(plan)) throw new Error("This reading holds nothing that can be saved.");
         if (problems.length) throw new Error(`The reading leaves out part of its edition. ${problems.join(" ")} Add a syllabus… in the Catalogue lets you do that for this file.`);
         const verified = {};
-        await matchSources(plan.sources, originals.map((original) => original.file), verified);
+        const imported = new Map();
+        await matchSources(plan.sources, originals.map((original) => original.file), verified, undefined,
+          (source, file) => imported.set(source, originals.find((original) => original.file === file)));
+        for (const source of plan.sources) if (!verified[source.key] && await keptSource(bank, source)) verified[source.key] = source.sha256;
         const missing = plan.sources.filter(({ key }) => !verified[key]).map(({ filename }) =>
           originals.some((original) => fileName(original.path) === filename) ? `${filename} in the import folder is not the version this reading was made from.`
-            : `The PDF it was made from is not in the import folder: ${filename}.`);
+            : `The PDF it was made from is neither in the import folder nor among the library's syllabuses: ${filename}.`);
         if (missing.length) throw new Error(missing.join(" "));
         stage("syllabus");
         // Two tries only: a person's save must not wait behind this one for long.
         const { already, identity } = await publishSyllabusReading(bank, text, verified, suggested.values, { reviewer: REVIEWER, attempts: 2 });
         saved.add(record.sha256);
+        for (const [source, original] of imported) await keepSource(bank, source, original).catch(notKept(original.path));
         known = await bank.syllabusList();
         return `${already ? "Already in the library" : plan.notice ? "Update notice saved" : plan.whole ? "Syllabus saved" : "Part of a syllabus saved"}: ` +
           `${syllabusLabel(identity.board, identity.code, identity.title)}, first examined in ${identity.first}, version ${identity.version}.`;

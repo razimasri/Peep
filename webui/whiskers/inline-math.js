@@ -460,6 +460,28 @@ function standardStates(line, glyphs) {
   let before = "";
   for (let index = 0; index < texts.length; before += texts[index++]) {
     const span = line.spans[index], previous = line.spans[index - 1];
+    // The sign set over its label, the label first in the source: "E", "cell", "o".
+    // (The sign is always its symbol's superscript: owner's ruling, 2026-12-28.)
+    const name = previous ? texts[index - 1].trim() : "", ahead = previous ? before.slice(0, before.length - texts[index - 1].length) : "";
+    if (previous && texts[index].trim() && /^[A-Za-z0-9]{1,4}$/.test(name) && standardState(span, ahead) && span.bbox[0] <= previous.bbox[2] + 0.5) {
+      let b = index - 2;
+      while (b >= 0 && !texts[b].trim()) b--;
+      const base = line.spans[b], size = base?.size, symbol = ahead.trimEnd().match(/([Δ∆]?)([EHGSU])$/u);
+      if (base && symbol && previous.size < size * 0.85 && span.size < size * 0.85 && previous.origin[1] - base.origin[1] >= 0.12 * size &&
+          base.origin[1] - span.origin[1] >= 0.12 * size && previous.bbox[0] - base.bbox[2] <= size * 0.35) {
+        const end = ahead.replace(/\s/gu, "").length;
+        found.push({
+          start: end - symbol[0].length,
+          end: end + name.length + texts[index].replace(/\s/gu, "").length,
+          latex: (symbol[1] ? "\\Delta " : "") + symbol[2] + "^{\\ominus}_{\\text{" + name + "}}",
+          box: union([base.bbox, previous.bbox, span.bbox]),
+          font_family: base.font,
+          font_size: size,
+          bounds_evidence: "glyph_boxes",
+        });
+        continue;
+      }
+    }
     if (!previous || !texts[index].trim() || !standardState(span, before)) continue;
     let k = index - 1;
     while (k >= 0 && !texts[k].trim()) k--;
@@ -474,12 +496,13 @@ function standardStates(line, glyphs) {
     const size = base.size,
       raise = (base.origin[1] - (ink ?? span).origin[1]) / size,
       padded = previous !== base || /\s$/.test(texts[k]);
-    if (!(span.size >= size * 0.5 && span.size < size * 0.85) || raise < 0.12 || raise > 0.6 ||
+    if (!(span.size >= size * 0.5 && span.size < size * 0.85) || raise < 0.12 || raise > 0.75 ||
         (ink ? ink.bbox[0] - base.bbox[2] > size * 0.3
           // (Inside the padding space, or right at its end within a third
           // of an em of the symbol: "ΔH", a space, "⦵" and its label f.)
-          : padded ? span.bbox[0] > previous.bbox[2] - size * 0.02 && !(span.bbox[0] <= previous.bbox[2] + size * 0.05 && span.bbox[0] - base.bbox[2] <= size * 0.35)
-            : span.bbox[0] - base.bbox[2] > size * 0.15))
+          : padded ? span.bbox[0] > previous.bbox[2] - size * 0.02 && !(span.bbox[0] <= previous.bbox[2] + size * 0.08 && span.bbox[0] - base.bbox[2] <= size * 0.35)
+            // (A sign drawn as a shape keeps no padding space: up to a third of an em.)
+            : span.bbox[0] - base.bbox[2] > size * (span.drawn ? 0.35 : 0.15)))
       continue;
     const symbol = before.trimEnd().match(/([Δ∆]?)([EHGSU])$/u),
       end = before.replace(/\s/gu, "").length,
@@ -489,13 +512,13 @@ function standardStates(line, glyphs) {
     // A lowered label after the sign or under it is its subscript, upright
     // as scriptClusters sets it: E⦵cell, ΔH⦵f.
     const label = line.spans[index + 1], drop = label && (label.origin[1] - base.origin[1]) / size,
-      name = (texts[index + 1] ?? "").trim(),
-      named = label && /^[A-Za-z0-9]{1,4}$/.test(name) && label.size >= size * 0.5 && label.size < size * 0.85 &&
-        drop >= 0.12 && drop <= 0.6 && label.bbox[0] >= span.bbox[0] - size * 0.05 && label.bbox[0] <= span.bbox[2] + size * 0.15;
+      under = (texts[index + 1] ?? "").trim(),
+      named = label && /^[A-Za-z0-9]{1,4}$/.test(under) && label.size >= size * 0.5 && label.size < size * 0.85 &&
+        drop >= 0.12 && drop <= 0.6 && label.bbox[0] >= Math.min(span.bbox[0], base.bbox[2]) - size * 0.1 && label.bbox[0] <= span.bbox[2] + size * 0.15;
     found.push({
       start: end - printed,
-      end: end + texts[index].replace(/\s/gu, "").length + (named ? name.length : 0),
-      latex: (symbol[1] ? "\\Delta " : "") + symbol[2] + "^{\\ominus}" + (named ? "_{\\text{" + name + "}}" : ""),
+      end: end + texts[index].replace(/\s/gu, "").length + (named ? under.length : 0),
+      latex: (symbol[1] ? "\\Delta " : "") + symbol[2] + "^{\\ominus}" + (named ? "_{\\text{" + under + "}}" : ""),
       box: union([...(baseGlyphs.length ? baseGlyphs.slice(-printed).map((glyph) => glyph.bbox) : [base.bbox]), span.bbox,
         ...(named ? [label.bbox] : [])]),
       font_family: base.font,
@@ -921,6 +944,24 @@ export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new
       made = expressionSpans(text.get(block) ?? "", marks, spans, block.lines.flatMap((id) => raw[id] ?? []),
         Object.entries(raw).filter(([id]) => !block.lines.some((line) => String(line) === id)).flatMap(([, glyphs]) => glyphs));
     if (!made.length) continue;
+    // A unit after the expression, set apart by one space before a word or a
+    // stop, is part of the quantity (owner's ruling, 2026-12-27):
+    // "radius $(2+\sqrt{3}) \ \pu{m}$ and volume", "$kv^{2} \ \pu{N}$ where".
+    for (const span of made) {
+      const rest = Array.from(value).slice(span.end).join(""), unit = /^ (\p{L}{1,3})(?= \p{Ll}{2,}|[,.;]|$)/u.exec(rest), read = unit && unitOnly(unit[1]);
+      // (Or a unit already set, tight or a space after a closing bracket: "π(16 + 9√3)m³".)
+      const set = !read && /\)$/.test(Array.from(value).slice(0, span.end).join("")) &&
+        spans.find((other) => /^\\pu\{[^{}\d][^{}]*\}$/.test(other.latex) && other.start >= span.end && other.start <= span.end + 1 && !/\S/.test(Array.from(value).slice(span.end, other.start).join("")));
+      if (set) {
+        span.latex += " \\ " + set.latex;
+        span.end = set.end;
+        span.swallowed.push(set);
+        continue;
+      }
+      if (!read || spans.some((other) => other.start < span.end + 1 + unit[1].length && other.end > span.end && !span.swallowed.includes(other))) continue;
+      span.latex += " \\ " + read;
+      span.end += 1 + Array.from(unit[1]).length;
+    }
     const swallowed = new Set(made.flatMap((span) => span.swallowed));
     formulas.set(block, [...spans.filter((span) => !swallowed.has(span)), ...made.map(({ swallowed, ...span }) => span)]
       .sort((a, b) => a.start - b.start));
@@ -1226,6 +1267,8 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
         // letter (\frac{dy}{dx}, \frac{1}{2}\pi), a number otherwise.
         : built ? { kind: "term", latex: built, built: true, span, joined: /[=<>+-]|\\(?:le|ge|leqslant|geqslant|neq|times|div|pm)(?![A-Za-z])/.test(topLevel(built)),
           symbol: /[A-Za-z\p{Script=Greek}]/u.test(built.replace(/\\([A-Za-z]+)/g, (word, name) => (greekNames.has(name) ? "α" : ""))) }
+        // A unit alone after a closing bracket ends the run: π(16 + 9√3)m³.
+        : /^\\pu\{[^{}\d][^{}]*\}$/.test(span.latex) && /\) ?$/.test(chars.slice(Math.max(0, i - 2), i).join("")) ? { kind: "stop" }
         : { kind: "unread" };
     } else if (covered[i]) token = { kind: "unread" };
     else if (/\s/u.test(c)) token = { kind: "space" };
@@ -1581,8 +1624,17 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     // (A run with a root has its characters placed: √42 printed twice.)
     // (So has one symbol with scripts printed in another source line: f⁻¹.)
     const set = (rooted || powered) && placed ? placed.slice(start, end).filter((char) => char.c.trim()) : [];
-    const own = found >= 0 && string.indexOf(wanted, found + 1) < 0 ? flat.slice(found, found + wanted.length).map(([, glyph]) => glyph)
+    let own = found >= 0 && string.indexOf(wanted, found + 1) < 0 ? flat.slice(found, found + wanted.length).map(([, glyph]) => glyph)
       : set.length && set.every((char) => char.glyph) ? set.map((char) => char.glyph) : [];
+    // (The figure of f⁻¹ may be a source line after the sentence, "f- exists.1":
+    // the letter and sign where they occur once, then the raised figure beside the sign.)
+    const scriptFigure = !own.length && powered && ink[0].inverse ? /^(\D+)(\d)$/.exec(wanted) : null;
+    if (scriptFigure) {
+      const at = string.indexOf(scriptFigure[1]), head = at >= 0 && string.indexOf(scriptFigure[1], at + 1) < 0 ? flat.slice(at, at + scriptFigure[1].length).map(([, glyph]) => glyph) : [],
+        sign = head.at(-1), figure = sign && ink2.filter((glyph) => glyph.c === scriptFigure[2] && glyph.size <= sign.size * 1.05 && glyph.size < head[0].size * 0.85 &&
+          glyph.bbox[0] >= sign.bbox[2] - 1 && glyph.bbox[0] - sign.bbox[2] < head[0].size * 0.5 && glyph.bbox[3] > sign.bbox[1] && glyph.bbox[1] < sign.bbox[3]);
+      if (figure?.length === 1) own = [...head, figure[0]];
+    }
     // A small number set as plain text is a piece of something built up (the
     // 9 of a stacked ⁹⁄₄ beside y =); one inside a span taken in is that
     // span's script (the 1 of u_{n+1}).
@@ -1816,8 +1868,17 @@ export function cellScripts(ids, lines, raw, { shift: least = null } = {}) {
       const run = sorted.slice(start, end + 1),
         before = sorted[start - 1],
         after = sorted[end + 1];
+      // (The standard-state sign may start a hair right of the label under it,
+      // and be typed as a small o after H, G, S, E or U: it leads its run.)
+      const state = run.findIndex((glyph) => glyph.script === "sup" && (glyph.c === "⦵" || (glyph.c === "o" && /^[HGSEU]$/.test(before?.c ?? ""))));
+      if (state > 0 && run.slice(0, state).every((glyph) => glyph.script === "sub") && run[state].bbox[0] - run[0].bbox[0] < 0.3 * main) {
+        const [sign] = run.splice(state, 1);
+        sign.origin = [run[0].origin[0] - 0.01, sign.origin[1]];
+        run.unshift(sign);
+        sorted.splice(start, run.length, ...run);
+      }
       // (The standard-state sign and the label under it are one symbol's scripts: ΔH⦵f.)
-      const label = run[0].c === "⦵" && run[0].script === "sup" && run.length > 1 ? run.slice(1) : run;
+      const label = (run[0].c === "⦵" || (run[0].c === "o" && /^[HGSEU]$/.test(before?.c ?? ""))) && run[0].script === "sup" && run.length > 1 ? run.slice(1) : run;
       if (new Set(label.map((glyph) => glyph.script)).size > 1 || (label !== run && label[0].script !== "sub")) return unsure;
       if (!/^[\d+\-–−]+$/.test(run.map((glyph) => glyph.c).join("").trim())) letters++;
       if (before && run[0].bbox[0] - before.bbox[2] <= 0.3 * main) { /* base before */ }
@@ -1834,7 +1895,8 @@ export function cellScripts(ids, lines, raw, { shift: least = null } = {}) {
           raw[glyph.line].slice(Math.min(previous.index, glyph.index) + 1, Math.max(previous.index, glyph.index))
             .some((other) => !other.c.trim());
         // A script sits against its base, whatever spacing the PDF put between.
-        const attached = glyph.script && !previous.script && glyph.bbox[0] - previous.bbox[2] <= 0.2 * main;
+        // (The standard-state sign is always its symbol's superscript, however far it is set: owner's ruling, 2026-12-28.)
+        const attached = glyph.script && !previous.script && (glyph.bbox[0] - previous.bbox[2] <= 0.2 * main || (glyph.script === "sup" && glyph.c === "⦵"));
         if (!attached && (between || glyph.bbox[0] - previous.bbox[2] > 0.25 * main)) spans.at(-1).text += " ";
       }
       const kind = glyph.script ?? "main";
