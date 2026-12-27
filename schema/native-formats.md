@@ -1212,6 +1212,8 @@ hold the drawings, with links `option` (a row's letter) and `heading` (a column'
 and `mid` (`{x,y}`), the heavier lines of graph paper. Native hatches every straight mirror.
 Since 8: `layout.fills` (`element:n` → `#rrggbb`), the printed paint of a block or lens,
 and `layout.edges` (`element:n` → lines), the sides that are drawn where such a block has no outline.
+Since 9: `layout.fine` (keys of rays printed thinner than the others) and `layout.fine_heads`
+(the heads of thin lines; `layout.heads` has the rest).
 
 **Labelled diagrams.** Format `labelled_figure`: the figure's named elements,
 each with a key, an optional controlled-vocabulary `type` (apparatus: beaker,

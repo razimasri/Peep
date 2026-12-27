@@ -2305,7 +2305,9 @@ export const components = Object.freeze({
   // filled block, letters on measured distances, lenses of two curves, hollow arrows; a lens
   // with its axis and object alone; figures the question's own words say are about light.
   // 8: the paint of a block or lens (grey glass), and which of its sides are drawn.
-  optics_reading: { version: 8, dependencies: ["figure_capture"] },
+  // 9: a thin ray leaving where a heavier one arrives is a ray, no distance; a ray's
+  // name on two lines below the figure is its label; an option's letter is none.
+  optics_reading: { version: 9, dependencies: ["figure_capture"] },
   // Geometry figures (geometry) of mathematics papers (geometry-figure.js), in what no
   // other reader knows: points, straight lines, angles, equal and parallel
   // marks, printed sizes and distances. Names and sizes loose beside the figure

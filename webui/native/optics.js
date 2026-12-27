@@ -95,9 +95,10 @@ export function opticsSvg(object, box) {
       ...lines.map(({ key }) => polyline(layout.lines[key].heavy ? "ray dashed" : layout.lines[key].dashed ? "fine dashed" : "fine", sharp(layout.lines[key].line), layout.tones?.[key])),
       ...(layout.leaders ?? []).map(l => polyline("fine", l)),
       ...Object.values(layout.angles ?? {}).map(l => polyline("fine", l)),
-      ...rays.map(({ key }) => polyline("ray", sharp(layout.rays[key]), layout.tones?.[key])),
+      ...rays.map(({ key }) => polyline(layout.fine?.includes(key) ? "fine" : "ray", sharp(layout.rays[key]), layout.tones?.[key])),
       ...Object.entries(layout.arrows ?? {}).map(([key, l]) => polyline("ray", sharp(l), layout.tones?.[key])),
       ...(layout.heads ?? []).map(l => polyline("ray", l)),
+      ...(layout.fine_heads ?? []).map(l => polyline("fine", l)),
       ...(layout.filled ?? []).map(filled),
       ...Object.entries(layout.objects ?? {}).filter(([, o]) => o?.at?.every(Number.isFinite)).map(([key, { at, r, filled, dashed }]) =>
         `<circle class="${filled ? "tip" : `ray body${dashed ? " dashed" : ""}`}" cx="${at[0]}" cy="${at[1]}" r="${r}"${pale(layout.tones?.[key])}/>`),
