@@ -351,6 +351,41 @@ papers, no reading of outputs in bulk by an AI.
      canonical file, so the copy reaches only a server that is neither. Check
      that no such reader exists, then delete it.
 
+**Cohesion of the figure and maths readers** (27 Dec 2026, from the structure
+of main alone: nothing was run and no output judged). Both are still being
+worked on. Change nothing here until their branches are merged, then check
+these findings again; they belong to step 4 and wait for the runner.
+
+- **Figure readers: one pattern, kept.** About 18 readers, most of 70 to 680
+  lines, each with its own component. Those sampled return the same result: the
+  reading, its links to printed labels and its completeness. The kernel tries
+  them in a fixed order (`readDrawing`) and the first to know a drawing keeps it.
+  - *Shared primitives sit in two readers.* Sixteen readers import distances,
+    boxes and points from `circuit.js` and stroke handling from
+    `chart-series.js`; some take more from `fields.js`. Move them to a neutral
+    module, so that a change to the circuit reader cannot reach every format.
+  - *A format is registered by hand.* It is named in the kernel, in `records.js`
+    (27 places), in `tools/whiskers.mjs` (21 places), in the renderers and in
+    the guides, and `tree` stands twice in `webui/native/formats.js`. Aim for
+    one registration per format.
+  - *Charts differ.* `chart-axes.js`, `chart-series.js` and `mcq-chart.js` are
+    long cascades of 1,100 to 2,600 lines: see Cascades above.
+- **Maths: four readers on a thin shared base.** Multiple choice
+  (`mcq-math.js`), written papers (`written-math.js`, `written-display.js`,
+  `inline-math.js`) and mark schemes (`scheme-notation.js`) each build formulas
+  themselves, in 1,300 to 3,000 lines apiece. All use `scripts.js` for raised
+  and lowered text and function names; above that, fractions, roots and
+  brackets are built in each, fractions in at least six files. A fix to one
+  context does not reach the others.
+  - *Dependencies cross.* `written-math.js` and `written-display.js` import
+    each other; `scheme-notation.js` calls `displayRows` of the written reader;
+    only `mcq-math.js` uses `math-glyphs.js`.
+  - *Grow the shared base upward*, one construct at a time: fractions, then
+    roots, then brackets, each called by every context, each step proved by a
+    run without a changed hash.
+  - The unmerged maths branch adds two scheme readers (`scheme-ruled.js`,
+    `scheme-outline.js`) and several hundred lines in the same files.
+
 The runner covers the engine only. The large functions of the browser
 application, such as `installImport` in `intake.js` (1,974 lines), wait for the
 code audit. Once step 1 works, rewrite
