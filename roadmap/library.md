@@ -143,14 +143,26 @@ publication first. No infinite crash loop or replay of a failed signature.
 Expose the last successful save, reason and retry state through existing
 [Activity](../webui/activity.js). A gap in recorded runs is not a crash diagnosis.
 
-**“Database is locked” on Hosted, after pagination.** On 27 December 2026 the
-Hosted log recorded “Hosted SQLite: database is locked” 266 times in 24 hours,
-still several a minute that afternoon. Not investigated. Look into it once
-pagination is in, since paged reading changes how long a reader holds the
-library. Find which reader or writer meets the lock (the importer writes outside
-the browser lock), whether each case was retried and saved or lost, and whether
-the count falls with pagination. Until then, treat it as noise only if saves
-are seen to succeed.
+**Hosted SQLite contention (27 December 2026).** In the 24 hours ending
+19:55 UTC+7, the journal showed 266 lock warnings. The evening backup held
+a successful or needs-review run starting within five minutes after 262 of
+them, and 138 runs starting after the final warning. This proves continued
+progress, not that a particular blocked save succeeded. The journal names
+neither its holder nor the patch. Four unknown-outcome reopens were outside
+the lock bursts. Do not assume that paging fixes the locks: Hosted serves
+raw byte ranges, not native SQLite read transactions.
+
+On an isolated copy, a native reader holding a transaction blocked the
+writer. After three refusals the browser reported LibraryBusy (~12 s) and
+the old data remained. Releasing the reader after one refusal let the retry
+commit the same patch (~4 s) with the paged viewer still open. The importer
+leaves busy papers for another scan; unknown outcomes require a reopen.
+
+The diagnostic prototype records the requesting role, a short patch
+fingerprint and any conflicting lock observed after SQLite closes. It
+distinguishes a retry commit from a different subsequent save. A holder
+can disappear before inspection. After deployment correlate repeat holders
+and unmatched refusals with importer activity, comparing like workloads.
 
 **One paper stopped the importer for 13 hours (27 December 2026).** A paper
 that ran the importer out of memory was met again on every round, because a

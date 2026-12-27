@@ -1,6 +1,8 @@
 // The opt-in list shows stored questions in ID order (translations separate).
 // Keep a batch, a window and one query's counts, never all matching IDs/text.
-import { enrichQuestionPage, readQuestionPage } from "./browse-questions.js";
+import { enrichQuestionPage, readQuestionIds, readQuestionPage } from "./browse-questions.js";
+import { hasQuestionSearch } from "./library-listing.js";
+import { searchBatch } from "./question-search.js";
 import { canPageFilters, collectDomains, countOptions, filterDomains, matcher, PAGE_FILTERS, validFilters } from "./question-filters.js";
 import { tagWords } from "./syllabus-tags.js";
 
@@ -16,7 +18,7 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
   const signature = JSON.stringify([term, filters, facets]);
   const cached = reader.results?.signature === signature ? reader.results : null;
   const cursor = after ?? before;
-  if (cursor && (cursor.snapshot !== snapshot || !cached || cursor.query !== cached.token ||
+  if (cursor && (cursor.snapshot !== snapshot || !Number.isSafeInteger(cursor.id) || !cached || cursor.query !== cached.token ||
       !Number.isSafeInteger(cursor.rank) || cursor.rank < 1 || cursor.rank >= cached.total))
     throw new Error("The result set changed. Restart the search.");
 
@@ -24,21 +26,50 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
   const edge = move?.edge ?? cursor?.id;
   const step = reverse ? "before" : "after";
   const matches = matcher(filters);
-  const domains = new Map(), counts = new Map();
+  const domains = reader.domains ?? new Map(), counts = new Map();
+  // The first facet request also needs options present only on nonmatches.
+  // Reuse those small domains for subsequent queries on this snapshot.
+  const collect = facets && !reader.domains;
+  const indexed = !collect && !reader.searchDisabled && /^.{3}/us.test(term) &&
+    !term.includes("\0") && hasQuestionSearch(db);
+  const summaries = rows => indexed && !facets ? readQuestionIds(db, rows.map(row => row.id)) : rows;
   const selected = [], fallback = [];
   let boundary = cached && cursor ? { snapshot, id: cursor.id } : null;
   let examined = 0, total = 0, skipped = 0, shown = false;
   let yielded = performance.now();
   do {
     if (cancelled()) throw new DOMException("Search superseded.", "AbortError");
-    const batch = readQuestionPage(db, snapshot, { limit: 100, [step]: boundary, last: reverse && !boundary });
-    enrichQuestionPage(db, batch, { scan: true, wording: Boolean(term) });
-    const rows = batch.rows;
+    let rows, searched;
+    if (indexed) {
+      let hits;
+      try { hits = searchBatch(db, term, boundary?.id, reverse); }
+      catch (error) {
+        if (error.name === "LibraryChanged") throw error;
+        reader.searchDisabled = true;
+        return queryWindow(reader, { query, after, before, last, aroundId, move, limit }, report, cancelled, preview);
+      }
+      boundary = hits.next == null ? null : { snapshot, id: hits.next };
+      if (facets) {
+        rows = readQuestionIds(db, hits.ids);
+        enrichQuestionPage(db, { rows }, { scan: true });
+      } else {
+        // Counting a plain search needs only IDs. Read paper facts once,
+        // for the visible window, not for every matching question.
+        if (reverse) hits.ids.reverse();
+        rows = hits.ids.map(id => ({ id }));
+      }
+      searched = rows;
+    } else {
+      const batch = readQuestionPage(db, snapshot, { limit: 100, [step]: boundary, last: reverse && !boundary });
+      boundary = reverse ? batch.prev : batch.next;
+      enrichQuestionPage(db, batch, { scan: true, wording: Boolean(term) });
+      rows = batch.rows;
+      const words = term ? new Map(tagWords(db, rows.map(row => row.id))) : null;
+      searched = term ? rows.filter(row => (row.search + (words.get(row.id) ?? "")).includes(term)) : rows;
+    }
     examined += rows.length;
-    const words = term ? new Map(tagWords(db, rows.map(row => row.id))) : null;
-    const searched = term ? rows.filter(row => (row.search + (words.get(row.id) ?? "")).includes(term)) : rows;
     if (facets && !cached) {
-      collectDomains(rows, PAGE_FILTERS, domains);
+      if (collect) collectDomains(rows, PAGE_FILTERS, domains);
       for (const { id } of PAGE_FILTERS) {
         const tally = counts.get(id) ?? new Map();
         for (const [key, n] of countOptions(searched, filters, id)) tally.set(key, (tally.get(key) ?? 0) + n);
@@ -51,7 +82,8 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
       // Retain only keys and shown revision facts. Enrich the final window
       // once, without transferring the search text to the viewer.
       const { id, paper, document, revision, label, labelTruncated } = row;
-      const stub = { id, paper, document, revision, label, labelTruncated };
+      const stub = { id, paper, document, revision, label };
+      if (labelTruncated) stub.labelTruncated = true;
       if ((aroundId != null && id < aroundId) ||
           (edge != null && !cached && (reverse ? id >= edge : id <= edge))) {
         skipped++;
@@ -63,13 +95,12 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
       total++;
     }
     if (cached && selected.length === limit && (aroundId == null || rows.at(-1).id >= aroundId)) break;
-    boundary = reverse ? batch.prev : batch.next;
     // A fresh search can paint the first matches while the exact count is
     // still running. Never publish a preview from an unaccepted snapshot.
     if (preview && !shown && boundary && !reverse && !cursor && selected.length &&
         (aroundId == null || rows.at(-1).id >= aroundId)) {
       report({ label: "Counting matches", value: examined, max: reader.total,
-        preview: enrichQuestionPage(db, { snapshot, start: skipped, rows: selected.map(row => ({ ...row })) }) });
+        preview: enrichQuestionPage(db, { snapshot, start: skipped, rows: summaries(selected.map(row => ({ ...row }))) }) });
       shown = true;
     }
     if (boundary && performance.now() - yielded >= 75) {
@@ -84,12 +115,13 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
     skipped -= fallback.length;
   }
   if (reverse) selected.reverse();
+  if (collect) reader.domains = filterDomains([], PAGE_FILTERS, domains);
   const result = cached ?? { signature, token: (reader.results?.token ?? 0) + 1, total,
-    domains: facets ? filterDomains([], PAGE_FILTERS, domains) : null, counts };
+    domains: facets ? reader.domains : null, counts };
   const offset = cursor?.rank ?? (reverse ? result.total - skipped : skipped);
   const start = reverse ? offset - selected.length : offset;
   const at = (row, rank) => ({ snapshot, query: result.token, id: row.id, rank });
-  const page = enrichQuestionPage(db, { snapshot, rows: selected });
+  const page = enrichQuestionPage(db, { snapshot, rows: summaries(selected) });
   reader.results = result;
   return { ...page, start, total: result.total, bankTotal: reader.total, query,
     domains: result.domains, counts: result.counts,

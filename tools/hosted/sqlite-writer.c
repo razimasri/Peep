@@ -2,23 +2,57 @@
 // controls come from the patch. SQLite owns the locks, journal and fsync.
 #include "sqlite3.h"
 #include <endian.h>
+#include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 static sqlite3 *db;
 static sqlite3_stmt *put;
+static const char *path;
+
+// Best-effort diagnosis only, after SQLite has released its own locks. Ask
+// Linux about a conflicting lock on SQLite's locking bytes without taking
+// one. A short-lived holder can already have left by the time we look.
+static void report_blocker(void) {
+  int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+  struct flock lock = { .l_type = F_WRLCK, .l_whence = SEEK_SET,
+                        .l_start = 0x40000000, .l_len = 512 };
+  if (fd >= 0 && fcntl(fd, F_GETLK, &lock) == 0 && lock.l_type != F_UNLCK) {
+    fprintf(stderr, "; observed %s lock pid=%jd", lock.l_type == F_RDLCK ? "read" : "write", (intmax_t)lock.l_pid);
+    // /proc/PID/comm can be just "MainThread". Log only the executable's
+    // basename, never arguments or document paths.
+    char proc[64], executable[4096];
+    snprintf(proc, sizeof proc, "/proc/%jd/exe", (intmax_t)lock.l_pid);
+    ssize_t length = readlink(proc, executable, sizeof executable);
+    if (length > 0 && (size_t)length < sizeof executable) {
+      executable[length] = 0;
+      char *name = strrchr(executable, '/');
+      if (name) {
+        name++;
+        for (char *p = name; *p; p++) if (*p < ' ' || *p > '~') *p = '?';
+        fprintf(stderr, " (%.64s)", name);
+      }
+    }
+  } else {
+    fprintf(stderr, "; no holder observed");
+  }
+  if (fd >= 0) close(fd);
+}
 
 static void stop(int status, const char *message) {
-  fprintf(stderr, "%s\n", message);
+  fprintf(stderr, "%s", message);
   sqlite3_finalize(put);
   if (db) {
     if (!sqlite3_get_autocommit(db)) sqlite3_exec(db, "ROLLBACK", NULL, NULL, NULL);
     sqlite3_close(db);
   }
+  if (status == 4) report_blocker();
+  fputc('\n', stderr);
   exit(status);
 }
 
@@ -38,7 +72,7 @@ static double now(void) {
 
 // Compare the same nanosecond version used by server.mjs, under SQLite's
 // exclusive lock. Do not open/close another descriptor: that drops POSIX locks.
-static uint64_t check_file(const char *path, const char *expected) {
+static uint64_t check_file(const char *expected) {
   struct stat s;
   int moved = 0;
   char version[160];
@@ -83,7 +117,7 @@ static void write_page(uint64_t page, const unsigned char *data, int length) {
 
 int main(int argc, char **argv) {
   if (argc != 3) return 1;
-  const char *path = argv[1];
+  path = argv[1];
   if (sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOFOLLOW, NULL) != SQLITE_OK)
     stop(1, "Cannot open the library for writing");
   // Wait out a short read by another program. server.mjs holds its gate
@@ -99,7 +133,7 @@ int main(int argc, char **argv) {
   }
   const double started = now();
   sql("BEGIN EXCLUSIVE");
-  uint64_t original = check_file(path, argv[2]);
+  uint64_t original = check_file(argv[2]);
   sqlite3_stmt *header = NULL;
   if (sqlite3_prepare_v2(db, "SELECT data FROM sqlite_dbpage WHERE pgno=1", -1, &header, NULL) != SQLITE_OK ||
       sqlite3_step(header) != SQLITE_ROW || sqlite3_column_bytes(header, 0) < 512)
@@ -150,7 +184,7 @@ int main(int argc, char **argv) {
   sqlite3_finalize(put);
   put = NULL;
   // No dirty pages have spilled. A failed check rolls everything back.
-  check_file(path, argv[2]);
+  check_file(argv[2]);
   const double committing = now();
   sql("COMMIT");
   printf("pages;dur=%.0f, commit;dur=%.0f\n", committing - started, now() - committing);

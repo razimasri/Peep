@@ -3,7 +3,7 @@
 import { fileSource, openSqlite } from "./sqlite.js";
 import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestion, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
-import { changedDocuments, listingMark, readListing, readSince, saveListing, trackListing } from "./library-listing.js";
+import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, removeQuestionSearch, saveListing, trackListing } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
@@ -196,7 +196,7 @@ const operations = {
       next.snapshot = "paper-v1:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
       if (explorer) {
         next.explorer = true;
-        next.total = rows(next.db, "SELECT count(*) FROM question")[0][0];
+        next.total = questionTotal(next.db);
         if (query) return { window: await queryWindow(next, { query, limit, aroundId, move }, report, () => false) };
       }
       const position = { limit, aroundId };
@@ -505,6 +505,21 @@ const operations = {
     db.run("COMMIT");
     listing.keep();
   }),
+  // Explicit prototype operation only, never scheduled on open or by intake.
+  async prepareSearchBatch({ file, batches }) {
+    const { db } = await openFile(file);
+    try {
+      const search = indexQuestionBatch(db, batches);
+      return { search, changes: db.changes() };
+    } finally { db.close(); }
+  },
+  async prepareSearchRemoval({ file }) {
+    const { Database } = await openSqlite();
+    const { db } = await openFile(file);
+    try {
+      return removeQuestionSearch(db, Database) ? db.changes() : null;
+    } finally { db.close(); }
+  },
   // Store the list this library opens with: the first time, after a save that
   // did not keep it current, or to fold a long tail of additions into it.
   // Returns the pages to save, or null when there is no list to store for this file.

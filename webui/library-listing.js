@@ -3,7 +3,7 @@
 // through the whole file. Derived data, never the source: it is used only while
 // the file is exactly as the last writer of the list left it.
 //
-// library_listing rows: 'state' { reader, change_counter }, 'base' (the whole
+// library_listing rows: 'state' { reader, change_counter, questions?, search? }, 'base' (the whole
 // list) and, in id order, one 'delta' per later save (a scoped read). Rows per
 // paper would lie as scattered as the tables; a long tail of deltas is folded
 // into the base by saveListing.
@@ -14,6 +14,8 @@
 // is still read; a packed one never has, so readers from before packing find
 // no base and read the library.
 import { LIST_VERSION, mergeBanks, readBank } from "./browse-questions.js";
+import { buildSearchBatch, searchCurrent, trackSearch } from "./question-search.js";
+import { SEARCH_SCHEMA } from "./question-search-schema.js";
 import { gunzipSync, gzipSync } from "./vendor/fflate-0.8.4/browser.js";
 
 const STATE = 1, PLAIN = 2;
@@ -39,15 +41,26 @@ const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
 const serialise = ({ documents, questions, identities, scope }) =>
   JSON.stringify({ documents, questions, identities: [...identities], scope });
 
-// Whether the stored list describes this file: written by this reader, and no
+// State of the stored list if it describes this file: written by this reader, and no
 // change committed since, by anyone (Database.changeCounter).
 function current(db) {
   const counter = db.changeCounter?.();
-  if (counter == null || !rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='library_listing'").length) return false;
+  if (counter == null || !rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='library_listing'").length) return null;
   try {
-    const state = JSON.parse(rows(db, "SELECT value FROM library_listing WHERE id=?", [STATE])[0]?.[0] ?? "null");
-    return state?.reader === LIST_VERSION && state.change_counter === counter;
-  } catch { return false; }
+    const state = JSON.parse(rows(db, "SELECT value FROM library_listing WHERE id=? AND part='state'", [STATE])[0]?.[0] ?? "null");
+    return state?.reader === LIST_VERSION && state.change_counter === counter ? state : null;
+  } catch (error) {
+    if (error.name === "LibraryChanged") throw error;
+    return null;
+  }
+}
+
+// Never inspect the base or deltas to open a page. Older writers omit the
+// count when they stamp a save, so an older or untracked save falls back.
+export function questionTotal(db) {
+  const total = current(db)?.questions;
+  if (Number.isSafeInteger(total) && total >= 0) return total;
+  return rows(db, "SELECT count(*) FROM question")[0][0];
 }
 
 // The base's id and the last id of the list's rows. A packed base is stored
@@ -92,9 +105,69 @@ export function readSince(db, mark, limit = Infinity) {
 }
 
 // Inside the transaction that ends a save: its commit advances the counter once.
-function stamp(db) {
+function stamp(db, questions, search) {
   db.run("INSERT OR REPLACE INTO library_listing (id, part, value) VALUES (?, 'state', ?)",
-    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter() })]);
+    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search })]);
+}
+
+export function hasQuestionSearch(db) {
+  return searchCurrent(db, current(db)?.search);
+}
+
+// Explicit developer operation on a private database only. The caller must
+// publish against the same baseline before requesting another batch.
+export function indexQuestionBatch(db, batches = 1) {
+  if (!Number.isInteger(batches) || batches < 1 || batches > 10)
+    throw new RangeError("Prepare between one and ten search batches per publication.");
+  const state = current(db);
+  if (!state) throw new Error("Refresh the stored listing before building the search index.");
+  if (searchCurrent(db, state.search)) return state.search;
+  db.run("BEGIN IMMEDIATE");
+  try {
+    // Keep only one 100-question slice in JS. Grouping a few slices lets
+    // SQLite write shared pages once and advances the native stamp once.
+    let search = state.search;
+    for (let i = 0; i < batches; i++) {
+      search = buildSearchBatch(db, search);
+      if (search.complete) break;
+    }
+    stamp(db, state.questions ?? questionTotal(db), search);
+    db.run("COMMIT");
+    return search;
+  } catch (error) {
+    db.run("ROLLBACK");
+    throw error;
+  }
+}
+
+// Explicit rollback for a copy that must be handed to a pre-index writer.
+// Validate the virtual table AND its shadow tables before asking FTS5 to
+// remove them. An unfamiliar schema is not ours to discard.
+export function removeQuestionSearch(db, Database) {
+  const definitions = source => rows(source, `SELECT type, name, tbl_name, sql FROM sqlite_schema
+    WHERE name='question_search' OR name GLOB 'question_search_*'
+       OR tbl_name='question_search' OR tbl_name GLOB 'question_search_*'
+    ORDER BY type, name`);
+  const present = definitions(db);
+  if (!present.length) return false;
+  const reference = new Database();
+  try {
+    reference.run(SEARCH_SCHEMA);
+    if (JSON.stringify(present) !== JSON.stringify(definitions(reference)))
+      throw new Error("Unrecognised search schema. The index was not removed.");
+  } finally { reference.close(); }
+  const state = current(db);
+  db.run("BEGIN IMMEDIATE");
+  try {
+    db.run("DROP TABLE main.question_search");
+    if (definitions(db).length) throw new Error("Incomplete search index removal.");
+    if (state) stamp(db, state.questions);
+    db.run("COMMIT");
+    return true;
+  } catch (error) {
+    db.run("ROLLBACK");
+    throw error;
+  }
 }
 
 // A save that renames a syllabus records only its own paper; the questions of
@@ -155,18 +228,74 @@ export function readListing(db, report) {
   return { contents, deltas: deltas.length, packed: base !== PLAIN };
 }
 
+// Count actual changes on the private writer connection, not the number of
+// questions in a delta (which also includes unchanged siblings). Temporary
+// triggers roll back with the edit and never enter the published schema.
+// REPLACE can silently delete a conflicting row: discard the count rather
+// than assume a conflicting insert or an identity rewrite is an addition.
+function trackQuestionTotal(db, total) {
+  if (!Number.isSafeInteger(total) || total < 0) return;
+  try {
+    db.run(`CREATE TEMP TABLE IF NOT EXISTS peep_total (n INTEGER NOT NULL);
+      DELETE FROM temp.peep_total;
+      CREATE TEMP TRIGGER IF NOT EXISTS peep_count_conflict BEFORE INSERT ON main.question
+        WHEN EXISTS (SELECT 1 FROM question WHERE id=NEW.id)
+          OR EXISTS (SELECT 1 FROM question WHERE paper_id=NEW.paper_id AND source_key=NEW.source_key)
+        BEGIN DELETE FROM peep_total; END;
+      CREATE TEMP TRIGGER IF NOT EXISTS peep_count_rekey BEFORE UPDATE OF id, paper_id, source_key ON main.question
+        WHEN OLD.id IS NOT NEW.id OR OLD.paper_id IS NOT NEW.paper_id OR OLD.source_key IS NOT NEW.source_key
+        BEGIN DELETE FROM peep_total; END;
+      CREATE TEMP TRIGGER IF NOT EXISTS peep_count_insert AFTER INSERT ON main.question
+        BEGIN UPDATE peep_total SET n=n+1; END;
+      CREATE TEMP TRIGGER IF NOT EXISTS peep_count_delete AFTER DELETE ON main.question
+        BEGIN UPDATE peep_total SET n=n-1; END;`);
+    db.run("INSERT INTO temp.peep_total VALUES (?)", [total]);
+    return () => rows(db, "SELECT n FROM temp.peep_total")[0]?.[0];
+  } catch (error) {
+    console.warn("Peep question count not tracked: " + error.message);
+  }
+}
+
 // Call before a save's first write. Afterwards append({ documents }) records
 // what the save changed for those documents, and keep() that it changed nothing
 // the list shows. A save that calls neither leaves the list out of date, and the
 // next open reads the library instead. Neither can fail the save.
 export function trackListing(db) {
   const tracked = current(db);
-  const finish = add => {
+  // A following paper can start from an earlier paper's private pages.
+  // Native publication gives both the SAME final counter. Retire the earlier
+  // stamp in this private copy before editing: if the delta cannot be written,
+  // neither the earlier list nor its count may appear current after publication.
+  if (tracked && tracked.change_counter === db.nextChangeCounter())
+    db.run("DELETE FROM library_listing WHERE id=?", [STATE]);
+  const count = trackQuestionTotal(db, tracked?.questions);
+  let updateSearch;
+  try { updateSearch = trackSearch(db, tracked?.search); }
+  catch (error) {
+    if (error.name === "LibraryChanged") throw error;
+    console.warn("Peep search index not tracked: " + error.message);
+  }
+  const finish = scope => {
     if (!tracked) return;
     try {
       db.run("BEGIN IMMEDIATE");
-      add?.();
-      stamp(db);
+      const delta = scope && readBank(db, scope);
+      if (delta) db.run("INSERT INTO library_listing (part, value) VALUES ('delta', ?)", [serialise(delta)]);
+      const total = count?.();
+      let search;
+      // An ambiguous replacement may also have silently removed an indexed
+      // ID. Never carry the search stamp forward if count tracking failed.
+      if (updateSearch && total != null) {
+        db.run("SAVEPOINT search_update");
+        try { search = updateSearch(delta); }
+        catch (error) {
+          if (error.name === "LibraryChanged") throw error;
+          db.run("ROLLBACK TO search_update");
+          console.warn("Peep search index invalidated: " + error.message);
+        }
+        db.run("RELEASE search_update");
+      }
+      stamp(db, total, search);
       db.run("COMMIT");
     } catch (error) {
       try { db.run("ROLLBACK"); } catch { /* No transaction was open. */ }
@@ -174,13 +303,14 @@ export function trackListing(db) {
     }
   };
   return {
-    append: scope => finish(() => db.run("INSERT INTO library_listing (part, value) VALUES ('delta', ?)", [serialise(readBank(db, scope))])),
+    append: finish,
     keep: () => finish(),
   };
 }
 
 // Store contents (a full readBank result) as the library's list.
 export function saveListing(db, contents) {
+  const search = current(db)?.search;
   const value = pack(serialise(contents));
   db.run("BEGIN IMMEDIATE");
   // Written before the list it replaces is removed, so that it does not take
@@ -189,6 +319,6 @@ export function saveListing(db, contents) {
   const [[id]] = rows(db, "SELECT max(coalesce(max(id), 0) + 1, ?) FROM library_listing", [PLAIN + 1]);
   db.run("INSERT INTO library_listing (id, part, value) VALUES (?, 'base', ?)", [id, value]);
   db.run("DELETE FROM library_listing WHERE id<>?", [id]);
-  stamp(db);
+  stamp(db, rows(db, "SELECT count(*) FROM question")[0][0], search);
   db.run("COMMIT");
 }

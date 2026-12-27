@@ -105,13 +105,34 @@ async function pathFor(value, missing = false) {
 }
 const version = s => `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`;
 async function stamp(path) { return version(await fs.stat(path, { bigint:true })); }
+
+// Correlate a lock refusal with a later commit of the SAME patch. Don't
+// retain patch bytes, hash ordinary saves, or assume the next save is a retry.
+const blocked = new Map();
+function logContention(file, baseline, patch, actor, error, stderr) {
+  const previous = blocked.get(file);
+  if (error?.code !== 4 && !previous) return;
+  const digest = createHash('sha256').update(baseline).update(patch).digest('hex');
+  const id = digest.slice(0, 16);
+  if (error?.code === 4) {
+    if (!previous && blocked.size >= 32) blocked.delete(blocked.keys().next().value);
+    blocked.set(file, digest);
+    console.warn(`Hosted SQLite: ${stderr.trim()} (${actor}, patch ${id}, not committed)`);
+  } else if (!error) {
+    blocked.delete(file);
+    console.info(`Hosted SQLite: ${actor} committed patch ${id} after contention (${
+      previous === digest ? 'same patch' : 'different from ' + previous.slice(0, 16)})`);
+  }
+}
+
 // The helper runs one native SQLite transaction in its own process. No
 // other process in Hosted opens this inode for writing during the transaction.
-function nativeWrite(file, baseline, patch) {
+function nativeWrite(file, baseline, patch, actor) {
   return new Promise((resolve, reject) => {
     const child = execFile(writer, [file, baseline], (error, stdout, stderr) => {
+      if (patch) logContention(file, baseline, patch, actor, error, stderr);
       if (!error) { resolve(stdout.trim()); return; }
-      console.error("Hosted SQLite:", stderr.trim() || error.code);
+      if (error.code !== 4 || !patch) console.error("Hosted SQLite:", patch ? "publication" : "recovery", stderr.trim() || error.code);
       if (error.code === 2) reject(fail(409, "Library changed before commit.", "LibraryChanged"));
       // Not a change: nothing was written, and the same save may be sent again.
       else if (error.code === 4) reject(fail(409, "The library is in use by another program.", "LibraryBusy"));
@@ -420,7 +441,7 @@ async function api(req, res, url) {
         throw fail(403, 'Native publication is restricted to a library database.');
       claim(req);
       let timing;
-      try { timing = await nativeWrite(file, baseline, data); }
+      try { timing = await nativeWrite(file, baseline, data, req.worker ? 'importer' : 'viewer'); }
       // Refused before anything was written (409), or unknown: an export copies again.
       catch (error) { if (error.status !== 409) await copies.wrote(file); throw error; }
       await copies.wrote(file, data);
