@@ -38,9 +38,21 @@ within a priority; it does not replace the current priority above.
 - **Applies to** which failures and subjects extraction takes first, which
   syllabuses are added and mapped, which figure and maths formats are finished,
   and the order in which papers are imported and read again.
-- **Not built.** Peep holds no candidate numbers. A first step is to choose a
-  source (the boards' published entry statistics per syllabus and series) and
-  where the figures are kept. Until then, use a rough order agreed with the owner.
+- **Not built.** Peep holds no candidate numbers, and where to keep them is
+  undecided. Until then, use a rough order agreed with the owner.
+- **Sources (searched 27 December 2026).**
+  - *IB:* the [statistical bulletins](https://ibo.org/about-the-ib/facts-and-figures/statistical-bulletins/diploma-programme-and-career-related-programme-statistical-bulletin/)
+    of each May and November session give candidates per subject. Not yet opened
+    to confirm the split by level in the recent layout.
+  - *Cambridge:* no candidate numbers per syllabus are published. The
+    [results statistics](https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-secondary-2/cambridge-igcse/results-statistics)
+    of each series give percentages per grade only (June 2025 checked). The
+    results news of each series gives total entries and the five most popular
+    subjects in order.
+  - *Cambridge, in place of numbers:* what the library already shows. A larger
+    syllabus has more variants of a paper, a March series, and a 9–1 twin. An
+    order from these needs no outside figures; check it against the published
+    top five.
 - **Import and re-reading order today** is manual priority, recently viewed
   papers, priority folders, then newer years and access
   ([L2](roadmap/library.md#l2-maintenance-planning)). Candidate numbers would rank below a person's own
