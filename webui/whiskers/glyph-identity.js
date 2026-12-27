@@ -170,8 +170,20 @@ function cffOutlines(bytes) {
       local = cffDict(bytes, [offset, offset + size]).get(19)?.[0];
     return local == null ? [] : cffIndex(bytes, offset + local).items;
   };
-  let localsFor;
+  let localsFor, glyphOf = (gid) => gid;
   if (dict.has(1230)) {
+    // A subset keyed by character ids names its glyphs by those ids: its
+    // charset says which outline each one is.
+    const charset = dict.get(15)?.[0] ?? 0, ids = new Map([[0, 0]]);
+    if (charset > 2) {
+      const format = bytes[charset];
+      for (let gid = 1, at = charset + 1; gid < glyphs.length; ) {
+        const first = card(bytes, at, 2), more = format === 0 ? 0 : card(bytes, at + 2, format);
+        for (let k = 0; k <= more && gid < glyphs.length; k++) ids.set(first + k, gid++);
+        at += 2 + format;
+      }
+      glyphOf = (id) => ids.get(id) ?? glyphs.length;
+    }
     const fonts = cffIndex(bytes, dict.get(1236)[0]).items.map((range) =>
       subroutines(cffDict(bytes, range).get(18)),
     );
@@ -189,7 +201,10 @@ function cffOutlines(bytes) {
     const locals = subroutines(dict.get(18));
     localsFor = () => locals;
   }
-  return (gid) => (gid < glyphs.length ? charstring(bytes, glyphs[gid], localsFor(gid), globals) : null);
+  return (id) => {
+    const gid = glyphOf(id);
+    return gid < glyphs.length ? charstring(bytes, glyphs[gid], localsFor(gid), globals) : null;
+  };
 }
 
 const subroutineBias = (count) => (count < 1240 ? 107 : count < 33900 ? 1131 : 32768);
@@ -807,20 +822,28 @@ function splitAround(line, chars, [left, , right]) {
   line.spans = line.spans.flatMap((span) => {
     if (span.decoded_text != null || !(span.bbox[0] < left && right < span.bbox[2])) return [span];
     // A blank starting where the span ends is the next span's.
-    const own = chars.filter((char) => char.origin[0] >= span.bbox[0] - 0.1 && char.origin[0] < span.bbox[2] - 0.05);
+    // One ending in a wide blank may reach over the next span's first character.
+    const own = chars.filter((char) => char.origin[0] >= span.bbox[0] - 0.1 && char.origin[0] < span.bbox[2] - 0.05)
+      .slice(0, [...span.text].length);
     if (own.map((char) => char.c).join("") !== span.text) return [span];
     // A character box may reach under the drawing: its middle tells the side.
     const middle = (char) => (char.bbox[0] + char.bbox[2]) / 2,
       before = own.findLastIndex((char) => char.c.trim() && (char.bbox[2] <= left + 0.5 || middle(char) < left)),
       after = own.findIndex((char) => char.c.trim() && (char.bbox[0] >= right - 0.5 || middle(char) > right));
-    if (before < 0 || after < 0 || own.slice(before + 1, after).some((char) => char.c.trim())) return [span];
-    const part = (list) => ({
-      ...span,
-      text: list.map((char) => char.c).join(""),
-      origin: [list[0].origin[0], span.origin[1]],
-      bbox: [list[0].bbox[0], span.bbox[1], list.at(-1).bbox[2], span.bbox[3]],
-    });
-    return [part(own.slice(0, before + 1)), part(own.slice(after))];
+    // Blanks alone may stand before it: "  (" with a ∩ drawn in the blanks.
+    if (after < 1 || own.slice(before + 1, after).some((char) => char.c.trim())) return [span];
+    // Each part stands at its own characters' height: a blank on the line,
+    // then a raised 3 (10⁻³).
+    const part = (list) => {
+      const inked = list.filter((char) => char.c.trim()), own = inked.length ? inked : list;
+      return {
+        ...span,
+        text: list.map((char) => char.c).join(""),
+        origin: [list[0].origin[0], own[0].origin[1]],
+        bbox: [list[0].bbox[0], Math.min(...own.map((char) => char.bbox[1])), list.at(-1).bbox[2], Math.max(...own.map((char) => char.bbox[3]))],
+      };
+    };
+    return [part(own.slice(0, before < 0 ? after : before + 1)), part(own.slice(after))];
   });
 }
 
@@ -1005,9 +1028,11 @@ export async function readDrawnGlyphs(evidence) {
         prior = line.spans[line.spans.indexOf(first) - 1];
       if (prior && /^[→←⇌⇋\p{L}]/u.test(first.text) && /\S$/.test(prior.text) && first.bbox[0] - prior.bbox[2] >= main.size * 0.2)
         prior.text += " ";
-      // One space after the line's last drawing, unless punctuation follows it.
-      const after = line.spans[line.spans.indexOf(spans.at(-1)) + 1];
-      if (glyphs === groups.at(-1) && after && /^[^\s,.;:)\]]/.test(after.text)) spans.at(-1).text += " ";
+      // One space after the line's last drawing, unless punctuation follows it
+      // or it is a script's sign set tight before its number (10⁻³).
+      const after = line.spans[line.spans.indexOf(spans.at(-1)) + 1],
+        sign = after && /[+−]$/.test(spans.at(-1).text) && spans.at(-1).size < main.size && after.bbox[0] - spans.at(-1).bbox[2] < main.size * 0.2;
+      if (glyphs === groups.at(-1) && after && !sign && /^[^\s,.;:)\]]/.test(after.text)) spans.at(-1).text += " ";
       line.text = line.spans.map((span) => span.text).join("").trim();
       line.bbox = [Math.min(line.bbox[0], left), line.bbox[1], Math.max(line.bbox[2], right), line.bbox[3]];
       evidence.pageText.raw[key] = [

@@ -707,6 +707,9 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
           matched[0].bbox = bbox;
           matched[0].bboxKind = "layout";
         }
+        // The missing glyph of a subset, mapped to a code no character has
+        // (U+0E00 after ⩽), is the space it leaves.
+        if (matched.length && /^\p{Cn}$/u.test(c) && matched.every((glyph) => glyph.gid === 0)) c = " ";
         // Unprinted text (paper white on blank paper) is not read.
         if (positioned.length && positioned.every((glyph) => glyph.unprinted) &&
             !printed.get(c)?.some(([x, y]) => Math.abs(x - origin[0]) < 1 && Math.abs(y - origin[1]) < 1)) {

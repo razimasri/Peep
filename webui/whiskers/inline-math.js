@@ -1149,8 +1149,8 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     ruled = (at) => builder.test(chars.slice(at).join("")) && !/[A-Za-z]{2}/.test(chars.slice(at, chars.indexOf("}", at)).join("")),
     beside = (from, to) => {
       let a = from - 1, b = to;
-      while (/[\s()'′]/u.test(chars[a] ?? "")) a--;
-      while (/[\s()'′]/u.test(chars[b] ?? "")) b++;
+      while (/[\s()'′ʹ]/u.test(chars[a] ?? "")) a--;
+      while (/[\s()'′ʹ]/u.test(chars[b] ?? "")) b++;
       const equal = /^\s*=\s*(?=\{)/u.exec(chars.slice(to).join(""));
       return setSign.test(chars[a] ?? "") || setSign.test(chars[b] ?? "") || Boolean(equal && ruled(to + equal[0].length));
     },
@@ -1191,7 +1191,7 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       token = { kind: "operator", latex: c === "|" ? "\\mid " : ":", char: c };
     } else if (ruling && c === ",") token = { kind: "operator", latex: ",\\ ", char: c };
     // A complement's prime: A′, (A ∪ B)′ (an apostrophe in some papers).
-    else if (sets && /['′]/.test(c) && ["term", "close"].includes(lastInk()?.kind) && lastInk().end >= i - 1 &&
+    else if (sets && /['′ʹ]/.test(c) && ["term", "close"].includes(lastInk()?.kind) && lastInk().end >= i - 1 &&
       (lastInk().kind === "close" || /^(?:[A-Z]{1,2}|\\mathrm\{[A-Z]{1,2}\})$/.test(lastInk().latex))) token = { kind: "script", latex: "^{\\prime}" };
     // A mapping between number sets: T : ℝ⁴ → ℝ³.
     else if ((c === ":" && /^\s*[ℝℤℕℚℂ]/u.test(chars.slice(j, j + 4).join("")) || (c === "→" && /^\s*[ℝℤℕℚℂ]/u.test(chars.slice(j, j + 4).join("")))) &&
@@ -1394,13 +1394,15 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     // something; otherwise the expression runs on past what was read. A
     // sign set tight before the run leads it after punctuation, and after a
     // prose word when it is a minus or ± and an operator follows the run's
-    // first term ("the vector −ai + 2j + 4k"); a dash there joins prose, and
+    // first term ("the vector −ai + 2j + 4k"); a dash there joins prose
+    // unless a number and an inequality follow it ("satisfy –2 < x ⩽ 2"), and
     // a word holding symbols is maths the run cannot read (z² − 2piz − q).
     let before = tokens.indexOf(body[0]) - 1;
     while (tokens[before]?.kind === "space") before--;
     const leads = body[1] && body[1].kind !== "space" && ink[0].kind === "operator" &&
       ((left === "stop" && /^[+-]$/.test(ink[0].latex)) ||
-        (left === "word" && /^[−±-]$/.test(ink[0].char) && ink.slice(2).some((token) => token.kind === "operator") &&
+        (left === "word" && (/^[−±-]$/.test(ink[0].char) || (ink[0].char === "–" && /^[\d.]+$/.test(ink[1].latex) && /[<≤⩽>≥⩾]/u.test(ink[2]?.char ?? ""))) &&
+          ink.slice(2).some((token) => token.kind === "operator") &&
           !symbol.subarray(tokens[before].start, tokens[before].end).some(Boolean)));
     if (!ink.length || ["operator", "function"].includes(ink.at(-1).kind) || ink[0].kind === "script" ||
         (ink[0].kind === "operator" && !leads))

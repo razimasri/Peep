@@ -154,6 +154,13 @@ export const components = Object.freeze({
   // reviewed shape can name it.
   // glyphs 36 also (glyph-outlines.js): ℤ, ℕ and ℝ printed under the codes
   // "w", "k" and "o" in the 0607 papers of 2009 to 2011.
+  // glyphs 36 also (glyph-identity.js, glyph-outlines.js): a CFF font keyed by
+  // character ids finds its outlines through its charset (⩽, <, ∩, ↦, ∫ and
+  // tall brackets of 0606 w09 and w10 were dropped); set signs, ⩽ and letters
+  // drawn as shapes are read, at their own place in a span with blanks.
+  // page_text also (mupdf-evidence.js): a missing glyph under a code no
+  // character has is a space. written_notation also (inline-math.js): "–2 <"
+  // after a word opens an inequality, and ʹ is a set's prime.
   glyphs: { version: 36, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.

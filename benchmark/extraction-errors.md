@@ -12559,3 +12559,34 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   by the vector $\begin{pmatrix}-7 \\ 2\end{pmatrix}$,"). The 73 readable
   papers of the 77: no line changed. Confirmed lines 627 of 627. Held-out,
   older and dev sets not run.
+
+### Signs dropped without a warning: drawn as shapes, or in fonts keyed by character ids (glyphs 36, page_text 41, written_notation 76)
+
+- **Status:** fixed, awaiting review (branch `night-r11-all`). Silent: the
+  lines read on as if nothing were missing.
+- **Component:** glyphs (glyph-identity.js cffOutlines, splitAround,
+  readDrawnGlyphs; glyph-outlines.js), page_text (mupdf-evidence.js),
+  written_notation (inline-math.js).
+- **Example:** 0580 m15 Paper 42, PDF p4: "Shade X (Z Y)′" for X ∩ (Z ∪ Y)′;
+  0606 w09 Paper 1, PDF p4: "3x² – 10x – 8  0"; 0606 w09 Paper 2, PDF p3:
+  "the position vectors of points A and B are ₂₄ and ₂₀".
+- **Cause:** two. In about 40 papers of 0580, 0606 and 0607 the sign is a
+  filled shape over blanks, and no reviewed outline named the shape. Where one
+  did, a span that began with blanks was not split, so the sign went to the
+  wrong side of a bracket. Separately, a CFF font keyed by character ids was
+  read as if ids were positions in its table; in a subset they are not, so no
+  outline was found. Three papers not held for checks have such maths fonts
+  (0606 w09 Papers 1 and 2, w10 Paper 13).
+- **Now:** ids go through the font's charset. A span is split around a drawing
+  whatever stands before it, each part at its own height. 18 drawn shapes and
+  4 font outlines added, rendered and compared by Claude; none confirmed by
+  the owner yet.
+- **Runs:** the 41 papers with drawn signs and the 3 font papers, before and
+  after. The 73 readable papers of the 77: no line changed. Confirmed lines
+  627 of 627. Held-out,
+  older and dev sets not run.
+- **Open:** a set given by a rule in words stays plain ("{x | x is a factor of
+  30 and x ⩽ 10}"). An integral whose limits stand apart is in pieces
+  ("∫₋₂", 0606 w09 Paper 2). The arrow over FG and PQ is not read when both are
+  drawn (0580 w09 Paper 11, 0607 w11 Paper 2). 9709, 9231 and the sciences
+  have not been searched for drawn signs.
