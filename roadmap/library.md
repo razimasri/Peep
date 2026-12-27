@@ -232,3 +232,26 @@ between saves where they fit; a partial export is not a backup. Coordinate with
 [L3](#l3-unattended-hosted-imports), whose importer also writes to the library.
 Suggested first slice: **Back up now** in Hosted, with checking and restore, then
 the schedule.
+
+## L7: Syllabus PDFs filed with their syllabus
+
+> Read AGENTS.md and L7 in roadmap/library.md. Propose the schema change that
+> records where a syllabus's PDF is kept, and the move of the PDFs already kept
+> to their proper place. Stop at the proposal: the schema change needs approval.
+
+Owner request, 27 December 2026. Since that day a saved reading's PDFs leave
+`import/` for `repository/syllabuses/<file name>` (`syllabus-intake.js`). That one
+flat folder is a stopgap: the library records only a PDF's name and digest
+(`document_import_source`), so a place by board and subject could not be found
+again without a search.
+
+- **Record the place.** Store each syllabus PDF's path in the library, as papers
+  have theirs, so it can be filed beside its syllabus
+  (board, level or subject, syllabus, edition) like any other original.
+- **Move what is kept.** File the PDFs already in `repository/syllabuses/` under
+  the new paths, each checked by digest, and keep finding them from old readings.
+- **Open it from the Syllabus page.** A recorded path lets the page offer the PDF.
+- **Readings, tags and links.** These files still stay in `import/` after they are
+  saved. Decide whether they are kept elsewhere or removed.
+- **A PDF picked by hand** in **Add a syllabus…** from outside the library is not
+  copied in today.
