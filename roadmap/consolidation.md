@@ -1,0 +1,120 @@
+# Consolidation: handover
+
+[Roadmap](../ROADMAP.md) · [Architecture review](architecture-review.md) ·
+[E7: regression checking](extraction.md#e7-regression-checking-and-maintainability)
+
+Written 28 December 2026 for the agent taking over the consolidation (Astra).
+The owner keeps the exam builder in another thread; this work must not get in
+its way.
+
+## The task
+
+Peep is at alpha 0.8 and new features have stopped. The
+[architecture review](architecture-review.md) found what to change. Your task is
+to carry out its **order of consolidation**, one step at a time, without
+changing what Peep does. Nothing has been started.
+
+A consolidation step makes one thing out of several, or moves code to where it
+belongs. It adds no feature and changes no extraction output. The two fixes in
+step 1 that do change behaviour are named as such.
+
+## Read first
+
+1. [AGENTS.md](../AGENTS.md): the rules below come from it and it outranks this file.
+2. [The architecture review](architecture-review.md): every finding, with file
+   and line as of commit 65577f0. Lines will have moved; find the code by name.
+3. For engine steps only: [E7](extraction.md#e7-regression-checking-and-maintainability)
+   and [the versioning contract](../schema/extraction-versioning.md).
+
+The review was read from the code; nothing was run. Check a finding against
+the current code before acting on it, and say so if it no longer holds.
+
+## Rules
+
+- **Your own worktree and branch**, cut from `origin/main`. Other sessions
+  share the main checkout at `/home/node/peep-development` and commit there
+  with everything staged: do not edit, switch or reset it.
+- **One step, one branch, one small commit series.** Merge to `main` and push
+  when a step is finished; rebase on `origin/main` first, others push often.
+- **No new tests, fixtures, harnesses or scripts**, and no full suites or bulk
+  extraction, until the owner amends the testing rule (see step 3).
+- **No schema change without the owner's approval.**
+- **Do not touch** the live Hosted server, the private library, or local PDFs
+  and banks. Keep them out of commits.
+- **Moves are moved unchanged.** When code moves to a new module, do not
+  rewrite it in the same commit.
+- **A pure move needs no version bump.** If a step would change extraction
+  output, stop: that is not consolidation.
+- **Exam builder files** (`webui/exam-*.js`, `webui/plan-view.js`, and the
+  renderer in `webui/app.js`) are being worked on by the owner's thread. Before
+  step 2, ask the owner when that thread is at a pause.
+- Report each step as: result, what was checked and what was not, what is left.
+  Update the table at the end of this file.
+
+## Steps
+
+### 1. Small and safe: start here
+
+No runner, no schema. Each is its own commit.
+
+| | What | Where | Done when |
+| --- | --- | --- | --- |
+| 1a | **Fix (changes behaviour):** the figure listing picks the shown revision by its own rule, ignoring review state | `webui/library-worker.js`, the query with `max(r.id)` | It uses the same rule as `webui/browse-questions.js` (active, else approved, else newest draft) |
+| 1b | One shared SQL fragment for the shown revision, used by all seven copies | Copies listed in the review, finding 2 | One definition; the copies import it; the SQL sent is the same as before |
+| 1c | **Fix (changes behaviour):** a saved exam is drawn from its saved revision | `renderExamItem` in `webui/app.js`; `webui/exam-balance.js` | The saved revision is used while it exists; otherwise the exam says the question was updated since it was saved. Agree the wording with the owner. Exam builder file: see Rules |
+| 1d | Three empty catches that hide real failures get a warning | `webui/peep-folders.js`, `webui/revision-preflight.js`, `webui/debug-corrections.js` | The failure is logged; behaviour otherwise the same |
+| 1e | One page-wide handler for unhandled failures, shown in Activity | `webui/app.js` | An unhandled rejection appears in Activity once |
+| 1f | Delete the old schema copy | `webui/question_bank.sql`, fetched from four places | First confirm every server and the build serve `schema/question_bank.sql` at that address; then delete. `whiskers_job` into the canonical schema is a schema change: ask first |
+
+### 2. Before more exam builder work
+
+- **Exam store.** One module that reads, changes and announces exam drafts and
+  schemes of work, behind `webui/exam-maker.js` and `webui/plan-view.js`, still
+  saving to browser storage. Moving them into the library needs tables: propose
+  them to the owner; do not add them.
+- **Renderer out of `app.js`.** Move the question renderer and its module
+  state to its own module, unchanged, created with what it needs passed in.
+
+### 3. The regression runner
+
+Blocked until the owner amends the testing rule in [AGENTS.md](../AGENTS.md)
+and `.github/copilot-instructions.md`. The design is in
+[E7](extraction.md#e7-regression-checking-and-maintainability), step 1. Every
+step below waits for it.
+
+### 4. Engine, each step proved by unchanged hashes
+
+In this order: the leaf module of shared path and box helpers, which ends both
+import cycles; one ordered table of figure readers and one descriptor per
+format; the kernel's reading order as named stages; `readQuestion` and the
+series rank out of the interface code; then the shared maths base, one
+construct at a time. Run the figures after any maths step.
+
+### 5. Import
+
+One phase value in place of the flags, and a reset that stops a running check.
+Do it with [E8](extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading).
+Split the function only after that.
+
+### 6. Schema version
+
+With the next approved schema change, not before.
+
+## Decisions that belong to the owner
+
+Ask; do not assume.
+
+- Tables in the library for exams and schemes of work.
+- The testing rule, and whether an agent may start the small check set itself.
+- Where import failures are kept: the library, as the policy says, or the
+  cache, as the code does.
+- How long a person may wait for background work on Hosted (180 seconds today).
+
+## Progress
+
+| Step | State | Commit | Note |
+| --- | --- | --- | --- |
+| 1a–1f | Not started | | |
+| 2 | Not started | | Needs a pause in the exam builder thread |
+| 3 | Blocked | | Testing rule |
+| 4–6 | Waiting | | |
