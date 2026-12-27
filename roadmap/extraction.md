@@ -505,3 +505,73 @@ application, such as `installImport` in `intake.js` (1,974 lines), wait for the
 code audit. Once step 1 works, rewrite
 [Checking a change](../benchmark/extraction-errors.md#checking-a-change) in
 the register.
+
+## E8: Every paper imports: heavy pages and the order of reading
+
+> Read AGENTS.md and E8 in roadmap/extraction.md. Start only after the
+> consolidation. Take the next unfinished step below and nothing after it.
+> Steps 1 and 2 produce a decision for the owner, not code. Keep the live
+> importer and the private library out of development. Report what was
+> measured, on which papers, and what was not checked.
+
+**Owner, 27 December 2026: this is a big deal.** Every paper the owner puts in
+the import folder must be imported, however heavy its pages, and one paper
+must never stop the importer. Do this straight after the consolidation.
+
+**What happened.** On 27 December 2026 the Hosted importer stopped again and
+again from 10:07 to 23:06, about every 17 minutes. The cause was one paper,
+0460_s18_qp_23 (IGCSE Geography, June 2018). One of its pages holds a map
+drawn as 17,661 separate lines.
+
+- *The fault.* The reader of displayed formulae traced every line on the page,
+  and by mistake cut each curve into as many pieces as the line's place in the
+  list. Memory passed 3 GB within a minute and the whole importer died. Fixed
+  the same day (953f15c): the paper now reads with 0.6 GB.
+- *Why it lasted 13 hours.* A crash leaves no record. The importer starts in a
+  fresh container each time, so the page's note of what it was reading is
+  lost, and it met the same paper again on every round.
+- *What is still wrong.* The paper takes about 90 seconds, because the
+  ray-diagram reader (`straightLines` and `sideOf` in `optics.js`) compares
+  every line with every other. A page with ten times as many lines would not
+  finish.
+
+**How reading is ordered today.** For each figure, the kernel's `readDrawing`
+tries about twenty readers one after another in a fixed order (pie chart,
+chromatogram, tree, Venn diagram, formula, ray diagram, circuit and so on)
+until one accepts it. Each reader traces the page's lines for itself, and
+none first asks how much there is to trace. So a map is traced many times by
+readers that could never accept it, and the cost of a page has no limit.
+
+**Steps.**
+
+1. **Check the paper.** Confirm that 0460_s18_qp_23 is in the Hosted library
+   and that its map page looks right. Find the other papers that were in the
+   import folder on 27 December and were hit by the same fault.
+2. **Decide the order of reading (design, for the owner).** Settle these
+   before any code:
+   - *Cheap questions first.* Each reader says what a figure must contain
+     before it is worth tracing (element symbols for a formula, a lens or
+     mirror for a ray diagram, a circle for a pie chart). A reader whose
+     needs are not met is skipped.
+   - *Trace once.* The lines of a page are traced one time and shared by all
+     readers, instead of once per reader per figure.
+   - *A limit for each reader.* Each reader states how many lines it can
+     handle. Over the limit, the figure is kept as its picture, the paper is
+     still imported, and the question records why the figure was not read.
+   - *Where this sits after the consolidation.* The consolidation gives the
+     figure readers one registration (see E7); the order, the needs and the
+     limits belong in that same place.
+3. **One paper never stops the rest.** The files being read when the importer
+   dies are remembered across its restart. A file that was being read at two
+   deaths in a row is set aside and listed under attention with a plain
+   reason, until the engine changes or a person retries it. This is the
+   importer's side, shared with
+   [L3](library.md#l3-unattended-hosted-imports).
+4. **Build the order and the limits** decided in step 2, one reader at a
+   time, the slow ray-diagram comparison first.
+5. **Keep it checked.** The E7 runner reports time and peak memory for each
+   paper, and its smoke set includes 0460_s18_qp_23 as the heavy page.
+
+**Done when.** 0460_s18_qp_23 imports in seconds, a page ten times as heavy
+still imports with its figure as a picture, and a paper that kills the
+importer stops it at most twice before it is set aside and reported.

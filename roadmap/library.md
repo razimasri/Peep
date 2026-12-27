@@ -152,6 +152,14 @@ the browser lock), whether each case was retried and saved or lost, and whether
 the count falls with pagination. Until then, treat it as noise only if saves
 are seen to succeed.
 
+**One paper stopped the importer for 13 hours (27 December 2026).** A paper
+that ran the importer out of memory was met again on every round, because a
+crash leaves no record of the file being read: the importer starts in a fresh
+container, and any save in between resets the retry count. The reading fault
+is fixed (953f15c). Remembering the file and setting it aside is step 3 of
+[E8](extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading),
+straight after the consolidation.
+
 ## L4: Web publication
 
 > Read AGENTS.md and L4 in roadmap/library.md. For standard Web, trace a

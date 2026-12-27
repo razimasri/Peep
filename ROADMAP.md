@@ -2,7 +2,7 @@
 
 Peep is a recursive acronym: **PEEP** = Pedantic Exam Examining PEEP.
 
-**One roadmap · six areas · 42 independent thread briefs.** Pick a row and
+**One roadmap · six areas · 43 independent thread briefs.** Pick a row and
 paste its quoted prompt into a new Claude or GPT thread in this repository.
 Use the ID as the thread title. The prompts are small assignments, not a request
 to implement an entire area.
@@ -21,7 +21,10 @@ becomes 1.0 once the exam builder is complete and tested. Alpha 0.8 (owner, 26 D
 begins once the native figures, the maths and pagination are merged. Pagination is
 complete (owner, 27 December); the figures and the maths are still in work. Features
 then stop for an architecture review and the consolidation it finds, and the exam
-builder continues after that. The font check in
+builder continues after that. **Straight after the consolidation (owner, 27 December):
+[E8](roadmap/extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading),
+so that a paper with a very heavy page is imported and can never stop the importer.**
+The font check in
 [E5](roadmap/extraction.md#e5-formula-fidelity) comes after the maths and before E7. [E7](roadmap/extraction.md#e7-regression-checking-and-maintainability)
 holds the plan from a first static scan.
 
@@ -147,6 +150,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [E5 · Formula fidelity](roadmap/extraction.md#e5-formula-fidelity) | Now · finish the maths; then check every font before reading, report first (before E7) | Claude high |
 | [E6 · Distributor watermarks](roadmap/extraction.md#e6-distributor-watermarks) | Now · cleaner, then intake, then maintenance | Claude high |
 | [E7 · Regression checking and maintainability](roadmap/extraction.md#e7-regression-checking-and-maintainability) | Next · after the maths, native figures and pagination (done) are merged; the runner first | Claude high |
+| [E8 · Every paper imports: heavy pages and the order of reading](roadmap/extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading) | Next · straight after the consolidation; decide the order and the limits before building | Claude high |
 
 ## 4. Native content and review
 
