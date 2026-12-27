@@ -797,12 +797,14 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     owned.some(({ box: [a, b, c, d] }) => a - 3 <= path.bbox[0] && path.bbox[2] <= c + 3 && b - 3 <= path.bbox[1] && path.bbox[3] <= d + 3)) unread.delete(path);
 
   // A key of points and lines (chart_series 16): its samples plot nothing.
-  const key = categorical || barred ? null : sampleKey(loose, paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint !== "endPath" && !(path.paint !== "stroke" && white(path))), text);
+  // Over named places without bars, points can stand too (chart_series 40).
+  const unmarked = categorical && (barred || categorical.orientation !== "x");
+  const key = unmarked || barred ? null : sampleKey(loose, paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint !== "endPath" && !(path.paint !== "stroke" && white(path))), text);
   const keyInk = key ? [...unread].filter((path) => key.some((row) => row.paths.has(path))) : [];
   for (const path of keyInk) unread.delete(path);
 
   // 2. Point markers (findMarkers), less a key's samples.
-  const { markers, broken } = findMarkers(categorical ? [] : unread, inside, categorical ? [] : paths.filter((path) => path.bbox && ["fill", "eoFill"].includes(path.paint) && white(path)));
+  const { markers, broken } = findMarkers(unmarked ? [] : unread, inside, unmarked ? [] : paths.filter((path) => path.bbox && ["fill", "eoFill"].includes(path.paint) && white(path)));
   // A path is explained only when every one of its strokes is in a marker.
   // A key's sample inside the plot is no point (chart_series 7): a marker
   // with a one-line label of words (three letters or more; the figure's, or
@@ -899,7 +901,15 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     const q = points[(i + 1) % points.length];
     return distance(p, q) > MARKER.max && offSegment(p, a, b) <= 1 && offSegment(q, a, b) <= 1;
   }));
+  // The first dash or two of a dashed curve can be a path of its own (chart_series 40).
+  const starts = new Map(), startInk = new Set(), size = ({ bbox: [a, b, c, d] }) => Math.max(c - a, d - b);
+  for (const path of [...unread].filter((one) => one.paint === "stroke" && one.dash?.length && size(one) <= MARKER.max)) {
+    const [own, ...more] = subpaths(path), like = (one) => one !== path && one.paint === "stroke" && Boolean(one.dash?.length) && Math.abs(one.lineWidth - path.lineWidth) <= 0.01 && size(one) > 3 * MARKER.max && dashedCurve(one) && subpaths(one).length === 1;
+    const on = more.length || !own ? [] : [...unread].filter(like).flatMap((one) => { const [points] = subpaths(one); return [points[0], points.at(-1)].flatMap((end, i) => [own[0], own.at(-1)].flatMap((p, k) => (distance(end, p) <= 3 ? [{ one, first: !i, points: Boolean(k) === !i ? own : [...own].reverse() }] : []))); });
+    if (on.length === 1 && !starts.has(on[0].one)) starts.set(on[0].one, { ...on[0], path }), startInk.add(path);
+  }
   for (const path of unread) {
+    if (startInk.has(path)) continue;
     // An unread bar's outline is not a line.
     if (dashInk.has(path)) continue;
     const dashed = Boolean(path.dash?.length), straightStyle = dashed && !dashedCurve(path) ? straightDashed(path) : null;
@@ -916,7 +926,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       if (!dashed && subpaths(path).length === 1) small.push({ path, points: subpaths(path)[0] });
       continue;
     }
-    const parts = subpaths(path);
+    const parts = subpaths(path), start = starts.get(path);
+    if (start) parts[0].splice(start.first ? 0 : parts[0].length, 0, ...start.points.slice(start.first ? 0 : 1, start.first ? -1 : undefined));
     const [bx0, by0, bx1, by1] = path.bbox;
     if (Math.max(bx1 - bx0, by1 - by0) <= MARKER.max) {
       if (!dashed && parts.length === 1 && !parts[0].closed) small.push({ path, points: parts[0] });
@@ -1014,7 +1025,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       unread.delete(path);
       continue;
     }
-    lines.push({ path, parts, curved: path.segments.some(([op]) => op === "C"), dashed, period: dashed ? dashPeriod(path) : 0 });
+    lines.push({ path, ...(start ? { paths: [path, start.path] } : {}), parts, curved: path.segments.some(([op]) => op === "C"), dashed, period: dashed ? dashPeriod(path) : 0 });
   }
   // A sketch with no other line: its strokes as heavy as the axes are its lines
   // ("S₁" and "S₂" at their ends), not leaders (chart_series 25).
@@ -1547,6 +1558,18 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     sampled.title.role = "legend";
     sampled.title.key = "legend";
   }
+  // Points over the bars have their row in the bars' key too (chart_series 40).
+  const bare = legend && !legend.separate ? series.filter((entry) => entry.kind === "points" && !entry.label) : [];
+  if (bare.length) for (const link of free.filter((one) => one.role === "label" && !legend.entries.some((entry) => entry.link === one || entry.also === one) && legend.title !== one)) {
+    const [a, b, , d] = link.block.box, high = d - b, middleY = (b + d) / 2;
+    if (!legend.entries.some((entry) => Math.abs(entry.link.block.box[0] - a) <= 1.5)) continue;
+    const { markers: found } = findMarkers(paths.filter((path) => path.bbox && !used.has(path.seqno) && path.bbox[0] >= a - 5 * high && path.bbox[2] <= a + 1 && path.bbox[1] >= b - 3 && path.bbox[3] <= d + 3), ([, y]) => Math.abs(y - middleY) <= high / 3);
+    const like = found.length === 1 ? bare.filter((entry) => !entry.label && entry.marker === found[0].style) : [];
+    if (like.length !== 1) continue;
+    const [x, y] = found[0].centre, r = found[0].size / 2;
+    legend.entries.push({ series: like[0], swatch: [x - r, y - r, x + r, y + r], text: String(text.get(link.block) ?? "").replace(/\s+/g, " ").trim(), link });
+    like[0].label = legend.entries.at(-1).text;
+  }
   for (const seqno of legend?.paints ?? []) seriesPaints[barred.series[0].key]?.push(seqno);
   for (const link of legend?.claimed ?? (legend?.separate ? [...legend.entries.map((e) => e.link), legend.title].filter(Boolean) : [])) links.push(link);
   if (legend) {
@@ -1873,6 +1896,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     guides.push(arrow);
     for (const link of arrow.named) link.role = "mark_label";
   }
+  // An arrow along the foot of the graph, under its names, shows which way they run.
+  if (!sketch && readable) guides.push(...footArrows(paths.filter((path) => path.bbox && !used.has(path.seqno)), layout.plot, block));
   guides.forEach((guide, i) => {
     guide.key = "mark:" + (i + 1);
     for (const link of guide.named ?? []) link.key = guide.key;
@@ -2150,7 +2175,9 @@ function readBars(value, unread, { sx, sy, categorical, coordinates, patterns, s
   // Its two sides may be lines of their own, as far apart as the other bars are wide.
   const wide = cross(shapes[0].box)[1] - cross(shapes[0].box)[0], reach = ({ box }) => (flat ? box[2] - base : base - box[1]);
   const low = stubs.filter((path) => path.paint === "stroke" && path.segments.length === 2).map((path) => ({ path, box: path.bbox }));
-  const sides = !categorical ? [] : [...rules, ...low].filter(({ box }) => cross(box)[1] - cross(box)[0] <= 0.3 && Math.abs((flat ? box[0] : box[3]) - base) <= 1.5 && reach({ box }) >= 2 &&
+  // On a scale of numbers too, where the bars stand clear of each other.
+  const clear = shapes.length >= 2 && shapes.every((one) => shapes.every((other) => cross(one.box).every((v, k) => Math.abs(v - cross(other.box)[k]) <= 1) || cross(one.box)[0] > cross(other.box)[1] + 1 || cross(other.box)[0] > cross(one.box)[1] + 1));
+  const sides = !categorical && !clear ? [] : [...rules, ...low].filter(({ box }) => cross(box)[1] - cross(box)[0] <= 0.3 && Math.abs((flat ? box[0] : box[3]) - base) <= 1.5 && reach({ box }) >= 2 &&
     !shapes.some((shape) => cross(shape.box)[0] - 1 <= cross(box)[0] && cross(box)[0] <= cross(shape.box)[1] + 1)).sort((a, b) => cross(a.box)[0] - cross(b.box)[0]);
   if (sides.length === 2 && Math.abs(cross(sides[1].box)[0] - cross(sides[0].box)[0] - wide) <= 1 && Math.abs(reach(sides[0]) - reach(sides[1])) <= 0.5)
     for (const { path } of sides) open.push({ points: subpaths(path)[0], paths: [path] });
@@ -2321,6 +2348,21 @@ function sampleKey(labels, paths, text, right = false) {
   const columns = rows.map((row) => rows.filter((other) => Math.abs(other.at - row.at) <= (right ? 2 : 1) && Math.abs(other.left - row.left) <= 1.5));
   const key = columns.sort((p, q) => q.length - p.length)[0];
   return key?.length >= 2 ? key : right ? null : sampleKey(labels, paths, text, true);
+}
+
+// Level arrows under the plot that run along at least half of it.
+function footArrows(paths, [x0, , x1, y1], { box }) {
+  const found = [];
+  for (const shaft of paths) {
+    const parts = shaft.paint === "stroke" && !shaft.dash?.length ? subpaths(shaft) : [], [a, b, c, d] = shaft.bbox;
+    if (parts.length !== 1 || parts[0].length !== 2 || d - b > 0.3 || b < y1 + 3 || d > box[3] + 3 || c - a < 0.5 * (x1 - x0) || a < x0 - 3 || c > x1 + 12) continue;
+    const heads = paths.filter((path) => path !== shaft && path.paint !== "stroke" && !white(path) && Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) <= 15 &&
+      Math.abs((path.bbox[1] + path.bbox[3]) / 2 - b) <= 0.5 && [a, c].some((x) => path.bbox[0] - 1 <= x && x <= path.bbox[2] + 1) && arrowShape(path));
+    if (heads.length !== 1) continue;
+    const [p, , q] = heads[0].bbox, right = Math.abs((p + q) / 2 - c) < Math.abs((p + q) / 2 - a), size = [q - p, (heads[0].bbox[3] - heads[0].bbox[1]) / 2].map((v) => Math.round(v * 100) / 100);
+    found.push({ kind: "arrow", points: right ? [[a, b], [q, b]] : [[c, b], [p, b]], width: shaft.lineWidth, dashed: false, paths: new Set([shaft, heads[0]]), place: { head: size } });
+  }
+  return found;
 }
 
 // Periods named in a row over the graph (chart_series 37): a level line across
@@ -2814,6 +2856,97 @@ function withKey(chart, figure, blocks, text, read) {
   }
   return null;
 }
+// The chart of a figure with a second y axis (chart_series 40), or null: numbers
+// one under another just right of the plot, evenly spaced on it, and the title
+// beside them or over them. The rest is read without them. A series whose name
+// shares its words with the right title is measured on the right axis.
+function withRight(figure, blocks, text, paths, read) {
+  const printed = (block) => String(text.get(block) ?? "").replace(/\s+/g, " ").trim(), middle = (block) => (block.box[1] + block.box[3]) / 2;
+  const own = blocks.filter((block) => block.owner === figure && block.box && ["text", "equation"].includes(block.kind));
+  const numbers = own.filter((block) => /^[−–-]?\s?\d[\d ,]*(?:\.\d+)?$/.test(printed(block)));
+  const columnAt = (side) => numbers.map((block) => numbers.filter((other) => Math.abs(other.box[side] - block.box[side]) <= 1.5)).filter((list) => list.length >= 3 && new Set(list.map((block) => Math.round(middle(block)))).size === list.length);
+  const reach = (list) => Math.max(...list.map((block) => block.box[0]));
+  const column = [...columnAt(0), ...columnAt(2)].sort((p, q) => reach(q) - reach(p) || q.length - p.length)[0]?.sort((p, q) => middle(q) - middle(p));
+  if (!column) return null;
+  const edge = Math.min(...column.map((block) => block.box[0])), far = Math.max(...column.map((block) => block.box[2])), [low, high] = [middle(column[0]), middle(column.at(-1))];
+  if (!columnAt(2).some((list) => list[0].box[2] < edge - 60 && list.some((block) => Math.abs(middle(block) - low) <= 3))) return null;
+  // Its values are evenly spaced.
+  const values = column.map((block) => Number(printed(block).replace(/[ ,]/g, "").replace(/^[−–]/, "-"))), slope = (values.at(-1) - values[0]) / (high - low);
+  if (!(slope < 0) || column.some((block, i) => Math.abs(low + (values[i] - values[0]) / slope - middle(block)) > 1.2)) return null;
+  const beside = own.filter((block) => !column.includes(block) && block.box[0] >= far - 1 && middle(block) >= high - 12 && middle(block) <= low + 12).sort((p, q) => middle(p) - middle(q));
+  if (beside.some((block) => numbers.includes(block))) return null;
+  const aside = [...column, ...beside], elsewhere = {};
+  for (const block of aside) block.owner = elsewhere;
+  figure.second = edge;
+  const chart = read(), left = chart?.value?.axes?.find((axis) => axis.orientation === "y"), lay = chart?.value?.layout;
+  const at = lay?.axes?.[left?.key]?.ticks ?? [];
+  for (const block of aside) block.owner = figure;
+  delete figure.second;
+  if (!chart || Array.isArray(chart) || ![undefined, "bar"].includes(chart.value.kind) || left?.scale !== "linear" || !(at.length > 1) || edge - lay.plot[2] > 16 || edge < lay.plot[2] - 1) return null;
+  const [, y0, x1, y1] = lay.plot;
+  // Printed over the axis, on up to three lines, where nothing stands beside the numbers.
+  const overAxis = (from, to) => {
+    const found = blocks.filter((block) => block.kind === "text" && block.box && (!block.owner || block.owner === figure) && !chart.links.some((link) => link.block === block && link.role !== "label") && (block.choice ?? null) === (figure.choice ?? null) &&
+      block.box[2] >= from && block.box[0] <= to && block.box[3] <= y0 + 2 && y0 - block.box[3] <= 2 * Math.min(16, block.box[3] - block.box[1]) && printed(block).length <= 30 && /[\p{L}\d]/u.test(printed(block))).sort((p, q) => middle(p) - middle(q));
+    return found.every((block) => Math.abs(block.box[0] - found[0].box[0]) <= 2) && found.some((block) => /\p{L}{3}/u.test(printed(block))) ? found : [];
+  };
+  const over = beside.length ? [] : overAxis(x1 - 2, far);
+  if (over.length && !axisNamed(left)) {
+    const mine = overAxis(lay.plot[0] - 24, lay.plot[0] + 2);
+    if (mine.length) {
+      left.title = mine.map(printed).join(" ");
+      for (const block of mine) {
+        if (!chart.links.some((link) => link.block === block)) chart.links.push({ role: "axis_caption", block, key: left.key });
+        else Object.assign(chart.links.find((link) => link.block === block), { role: "axis_caption", key: left.key });
+        block.owner = figure;
+      }
+      chart.value.unrepresented = (chart.value.unrepresented ?? []).filter((note) => note.key !== left.key);
+    }
+  }
+  const title = beside.length ? beside : over, words = title.map(printed).join(" ");
+  if (!words) return null;
+  // The numbers stand as far off their marks as those of the left axis.
+  const offs = chart.links.filter((link) => link.role === "tick_label" && link.key.startsWith("tick:y:")).map(({ key, block }) => at[left.ticks.findIndex((tick) => tick.key === key)] - middle(block)).filter(Number.isFinite).sort((p, q) => p - q);
+  const off = offs[Math.floor(offs.length / 2)] ?? 0;
+  // Its marks: short strokes across the plot's right side or out from it.
+  const ticks = paths.filter((path) => path.paint === "stroke" && path.bbox && path.bbox[3] - path.bbox[1] <= 1.5 && path.bbox[2] - path.bbox[0] <= 12 && Math.abs(path.bbox[0] - x1) <= 6 && path.bbox[2] > x1 + 1).map((path) => (path.bbox[1] + path.bbox[3]) / 2);
+  const nearest = (y) => ticks.filter((at) => Math.abs(at - y) <= 2).sort((p, q) => Math.abs(p - y) - Math.abs(q - y))[0];
+  const places = column.map((block) => { const y = middle(block) + off; return round(nearest(y) ?? y, 2); });
+  const valueAt = (y) => values[0] + (y - places[0]) * ((values.at(-1) - values[0]) / (places.at(-1) - places[0]));
+  const steps = values.slice(1).map((v, i) => v - values[i]), key = "axis:y2";
+  const axis = { key, orientation: "y", side: "right", title: words, scale: "linear", min: values[0], max: values.at(-1), major: Math.min(...steps),
+    ticks: column.map((block, i) => ({ key: "tick:y2:" + printed(block), label: printed(block), value: values[i] })) };
+  chart.value.axes.push(axis);
+  const minor = [...new Set(ticks.map((at) => round(at, 2)))].filter((at) => at > places.at(-1) && at < places[0] && !places.some((one) => Math.abs(one - at) <= 0.75)).sort((p, q) => p - q);
+  // As long as it is drawn: it may reach only part of the way up.
+  const sides_ = paths.filter((path) => path.paint === "stroke" && path.bbox && path.bbox[2] - path.bbox[0] <= 0.5 && Math.abs(path.bbox[0] - x1) <= 1 && path.bbox[1] >= y0 - 2 && path.bbox[3] <= y1 + 2 && path.bbox[1] <= places.at(-1) + 2 && path.bbox[3] >= places[0] - 2)
+    .sort((p, q) => q.lineWidth - p.lineWidth)[0]?.bbox;
+  lay.axes[key] = { line: [[x1, round(sides_?.[1] ?? places.at(-1), 2)], [x1, round(sides_?.[3] ?? places[0], 2)]], ticks: places, ...(minor.length ? { minor_ticks: minor } : {}) };
+  column.forEach((block, i) => chart.links.push({ role: "tick_label", block, key: axis.ticks[i].key }));
+  for (const block of title) {
+    chart.links.push({ role: "axis_caption", block, key });
+    block.owner = figure;
+    if (figure.choice != null) block.choice = figure.choice;
+  }
+  // Whose values it gives: by the words a name shares with one title alone.
+  const wordsOf = (value) => new Set(String(value ?? "").toLowerCase().match(/\p{L}{3,}/gu)?.map((word) => word.replace(/s$/, "")));
+  const titles = [[left.quantity, left.title].join(" "), words].map(wordsOf), only = titles.map((one, i) => [...one].filter((word) => !titles[1 - i].has(word)));
+  const same = Math.abs(valueAt(at[0]) - left.ticks[0].value) < 0.08 * axis.major && Math.abs(valueAt(at.at(-1)) - left.ticks.at(-1).value) < 0.08 * axis.major;
+  const plotted = chart.value.series ?? [], sides = plotted.map((series) => { const said = wordsOf(series.label), [l, r] = only.map((list) => list.filter((word) => said.has(word)).length); return l === r ? 0 : r > l ? 1 : -1; });
+  // Where one name is the right axis's, those that name neither are the left one's.
+  const told = sides.includes(1);
+  plotted.forEach((series, i) => {
+    if (sides[i] !== 1) return;
+    series.axis = key;
+    if (same) return;
+    const valueOf = (v) => at[0] + ((v - left.ticks[0].value) * (at.at(-1) - at[0])) / (left.ticks.at(-1).value - left.ticks[0].value), step = axis.major / 50, digits = Math.max(0, Math.ceil(-Math.log10(step)) + 1);
+    if (Array.isArray(series.points)) series.points = series.points.map(([x, y]) => [x, round(Math.round(valueAt(valueOf(y)) / step) * step, digits)]);
+  });
+  if (!same && !told) chart.value.unrepresented = [...(chart.value.unrepresented ?? []), { key, reasons: ["unread_axis"] }];
+  if (!chart.value.unrepresented?.length) delete chart.value.unrepresented;
+  return { ...chart, completeness: chart.value.unrepresented ? "partial" : "complete" };
+}
+
 
 // The chart of a figure with the text the page's layout left round it.
 // read(): the chart from the labels the figure owns now (chartSeries's).
@@ -2829,6 +2962,9 @@ function withKey(chart, figure, blocks, text, read) {
 // chart does not place. Ink reaching into an empty chart from outside the
 // figure means that it is not empty.
 export function chartAmong(figure, blocks, text, lines, paths, images, read) {
+  return withRight(figure, blocks, text, paths, () => oneScale(figure, blocks, text, lines, paths, images, read)) ?? oneScale(figure, blocks, text, lines, paths, images, read);
+}
+function oneScale(figure, blocks, text, lines, paths, images, read) {
   let chart = besidePhoto(figure, blocks, paths, images, read) ?? read();
   // A scale read with a few of its numbers may have the others loose.
   if (!chart || (!Array.isArray(chart) && chart.value.axes.some((axis) => axis.scale === "linear" && axis.major === undefined)))

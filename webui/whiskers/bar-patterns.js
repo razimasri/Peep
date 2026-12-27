@@ -89,6 +89,9 @@ export function barPatterns({ operations = [], paths = [], images = [] } = {}) {
   const close = (clip) => {
     if (!clip?.box) return;
     let pattern = clip.tile ? clip.tile : clip.ink.length >= 2 && clip.ink.length <= MOST ? patternOf(clip.ink) : null;
+    // A picture of stripes tells its own hatching.
+    const hatch = !pattern && !clip.ink.length && clip.pictures.find((picture) => picture.hatch)?.hatch;
+    if (hatch) pattern = { lines: [{ turn: Math.round(hatch.turn), step: r2(hatch.step), at: clip.box.slice(0, 2).map(r2) }], width: r2(hatch.width) };
     // A picture turned on the page is hatching along its rows; what it shows is not in the evidence.
     if (!pattern && !clip.ink.length && clip.pictures.length) {
       const [a, b] = clip.pictures[0].matrix, turn = Math.round(((Math.atan2(b, a) * 180) / Math.PI + 360) % 180);
