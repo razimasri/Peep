@@ -304,7 +304,7 @@ function marks(Plot, read, shown, colours, xs, ys, gridded) {
 // Resolves to an element, or null when this chart stays with Native.
 export async function renderLiveChart(object) {
   const value = object?.value, layout = value?.layout;
-  if (!layout || !finite(layout.plot) || layout.plot.length !== 4 || value.kind === "number_line" || value.measurable || (value.axes ?? []).some(axis => axis.side === "right")) return null;
+  if (!layout || !finite(layout.plot) || layout.plot.length !== 4 || value.kind === "number_line" || value.measurable || (value.axes ?? []).some(axis => axis.side === "right" || axis.break) || (value.series ?? []).some(series => series.kind === "area")) return null;
   const axisOf = o => (value.axes ?? []).find(a => a.orientation === o), xAxis = axisOf("x"), yAxis = axisOf("y");
   if (!xAxis || !yAxis) return null;
   const sketch = value.kind === "sketch", pyramid = value.kind === "pyramid";

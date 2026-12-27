@@ -404,7 +404,7 @@ function drawLegend(svg, value, layout, labels) {
     if (!finite(box) || box.length !== 4) continue;
     // A point series' sample is its marker, a line's a piece of the line; one
     // name printed for both is written once, right of the longer sample.
-    if (series.kind !== "bars" && series.points) {
+    if (!["bars", "area"].includes(series.kind) && series.points) {
       const style = layout.series?.[series.key] ?? {}, group = seriesGroup(svg, series, style), y = (box[1] + box[3]) / 2;
       // The sample's error bar, where one is printed.
       const [up, down] = legend.bars?.[series.key] ?? [], cap = (style.error_cap_pt ?? 0) / 2, mid = (box[0] + box[2]) / 2;
@@ -414,6 +414,7 @@ function drawLegend(svg, value, layout, labels) {
       }
       if (series.kind === "points") for (const x of legend.marks?.[series.key]?.map(at => at[0]) ?? [(box[0] + box[2]) / 2]) drawMarker(group, series.marker, x, y, (style.marker_pt ?? 4) / 2);
       else svgElement("line", { x1: box[0], y1: y, x2: box[2], y2: y }, group);
+      drawBeads(group, style.beads?.size, legend.beads?.[series.key]);
       // So is that of a line drawn in pieces.
       if ((value.series ?? []).some((other, i, all) => other !== series && other.label === series.label && (legend.entries[other.key]?.[2] > box[2] ||
         (String(legend.entries[other.key]) === String(box) && i < all.indexOf(series))))) continue;
@@ -549,6 +550,11 @@ const inOrder = (value, layout) => {
 };
 // Plotted series through the axes' placers: markers in their printed style
 // and size, lines and curves at their printed width.
+// Dots strung along a line, where they are printed.
+function drawBeads(group, size, at) {
+  if (size > 0) for (const [cx, cy] of (at ?? []).filter(point)) svgElement("circle", { cx, cy, r: size / 2, style: "fill:currentColor;stroke:none" }, group);
+}
+
 function drawSeries(svg, value, layout, px, pyLeft) {
   if (!px || !pyLeft) return;
   for (const series of inOrder(value, layout)) {
@@ -561,6 +567,7 @@ function drawSeries(svg, value, layout, px, pyLeft) {
     if (["line", "curve"].includes(series.kind)) {
       const line = drawnLine(value, series, [px, py]);
       if (line.length > 1) svgElement("polyline", { points: line.map(p => p.join(",")).join(" ") }, group);
+      drawBeads(group, style.beads?.size, style.beads?.at);
     }
     if (series.kind !== "points") continue;
     const at = plottedPoints(value, series, px, py);
@@ -726,6 +733,8 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     if (!axis.categories?.length || !Number.isFinite(lay?.label_angle) || !Number.isFinite(lay?.label_offset)) return null;
     const turn = (lay.label_angle * Math.PI) / 180, longest = Math.max(...axis.categories.map(c => String(c.label ?? "").length)) * FONT * 0.55;
     const reach = (longest * Math.abs(Math.sin(turn)) + FONT * Math.abs(Math.cos(turn))) / 2;
+    // Names that all start at the axis hang from there, whatever their lengths.
+    if (Number.isFinite(lay.label_start)) return { angle: lay.label_angle, start: TICK + 3, offset: TICK + 3 + reach, reach };
     return { angle: lay.label_angle, offset: Math.max(lay.label_offset, TICK + reach), reach };
   };
   const xSlant = slant(xAxis), ySlant = slant(yAxis);
@@ -738,6 +747,8 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   }, []));
   const deeper = (Math.max(1, ...folded.map(lines => lines.length)) - 1) * (FONT + 1);
   // The title clears what is drawn under the names: their dividers, and an arrow along the foot.
+  const setsY = xSlant ? xLine[0][1] + xSlant.offset + xSlant.reach + FONT + 4 : y1 + TICK + 2 * FONT + 6;
+  for (const box of layout.axes[xAxis.key]?.sets ?? []) if (finite(box)) bottom = Math.max(bottom, box[3], setsY + 4);
   const hung = Math.max(-Infinity, ...(layout.axes[xAxis.key]?.dividers ?? []).filter(finite).map(([, , foot]) => foot + 2),
     ...(value.marks ?? []).filter(({ kind }) => kind === "arrow").map(({ key }) => layout.marks?.[key]?.points ?? []).filter((at) => at.length === 2 && at.every(point) && at.every(([, y]) => y > y1 + 3 && y === at[0][1])).map(([[, y]]) => y + 6));
   const xTitleY = Math.max(hung, deeper + (xSlant ? Math.max(y1 + TICK + FONT + 4, xLine[0][1] + xSlant.offset + xSlant.reach + 4) : y1 + TICK + FONT + 4));
@@ -849,7 +860,12 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   }
   // The axes' lines and ticks run under the markers that stand on them.
   const strokes = printedWidth(widths.axis);
-  for (const line of [xLine, yLine, ...(line2 ? [line2] : [])]) svgElement("line", { class: "axis", ...strokes, x1: line[0][0], y1: line[0][1], x2: line[1][0], y2: line[1][1] }, svg);
+  // A broken axis runs through its zigzag, down to the number at its foot.
+  const breakOf = (axis) => { const at = layout.axes[axis?.key]?.break; return at?.points?.length > 2 && at.points.every(point) ? at : null; };
+  const yBreak = breakOf(yAxis), break2 = breakOf(right2);
+  for (const [line, { points }] of [[yLine, yBreak ?? {}], [line2, break2 ?? {}]]) if (points)
+    svgElement("polyline", { class: "axis", ...strokes, fill: "none", points: [[line[0][0], Math.min(line[0][1], line[1][1])], ...points, [line[0][0], Math.max(line[0][1], line[1][1])]].map(p => p.join(",")).join(" ") }, svg);
+  for (const line of [xLine, ...(yBreak ? [] : [yLine]), ...(line2 && !break2 ? [line2] : [])]) svgElement("line", { class: "axis", ...strokes, x1: line[0][0], y1: line[0][1], x2: line[1][0], y2: line[1][1] }, svg);
   // Rules hanging from the x axis part its names.
   for (const [x, from, to] of (layout.axes[xAxis.key].dividers ?? []).filter(finite)) svgElement("line", { class: "axis", ...strokes, x1: x, y1: from, x2: x, y2: to }, svg);
   const ticks = svgElement("g", {}, svg);
@@ -890,6 +906,11 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     svgElement("line", { class: "tick", ...strokes, x1: line2[0][0], y1: y, x2: line2[0][0] + TICK, y2: y }, ticks);
     label(tick.label, { class: "tick-label", x: line2[0][0] + TICK + 2, y: y + FONT * 0.35, "text-anchor": "start" });
   });
+  for (const [axis, own, side] of [[yAxis, yBreak, -1], [right2, break2, 1]]) if (own && Number.isFinite(own.at) && axis.break?.label) {
+    const x = side < 0 ? yLine[0][0] : line2[0][0];
+    svgElement("line", { class: "tick", ...strokes, x1: x, y1: own.at, x2: x + side * TICK, y2: own.at }, ticks);
+    label(axis.break.label, { class: "tick-label", x: x + side * (TICK + 2), y: own.at + FONT * 0.35, "text-anchor": side < 0 ? "end" : "start" });
+  }
   for (const y of (layout.axes[right2?.key]?.minor_ticks ?? []).filter(Number.isFinite))
     svgElement("line", { class: "tick minor-tick", ...strokes, x1: line2[0][0], y1: y, x2: line2[0][0] + TICK, y2: y }, ticks);
   // Unlabelled tick marks, as long as the labelled ones or shorter in the
@@ -903,13 +924,20 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     svgElement("line", { class: "tick minor-tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + xMinor }, ticks);
   for (const y of (layout.axes[yAxis.key].minor_ticks ?? []).filter(Number.isFinite))
     svgElement("line", { class: "tick minor-tick", ...strokes, x1: yBase, y1: y, x2: yBase - yMinor, y2: y }, ticks);
+  for (const x of (layout.axes[xAxis.key].category_ticks ?? []).filter(Number.isFinite)) svgElement("line", { class: "tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + TICK }, ticks);
+  for (const y of (layout.axes[yAxis.key].category_ticks ?? []).filter(Number.isFinite)) svgElement("line", { class: "tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, ticks);
   (xAxis.categories ?? []).forEach((category, i) => {
     const x = layout.axes[xAxis.key].categories?.[i];
     if (!Number.isFinite(x)) return;
     if (xSlant) {
-      const y = xBase + xSlant.offset;
-      label(category.label, { class: "category-label", x, y, "text-anchor": "middle", "dominant-baseline": "central", transform: `rotate(${xSlant.angle} ${x} ${y})` });
+      const y = xBase + (xSlant.start ?? xSlant.offset);
+      label(category.label, { class: "category-label", x, y, "text-anchor": !xSlant.start ? "middle" : xSlant.angle < 0 ? "end" : "start", "dominant-baseline": "central", transform: `rotate(${xSlant.angle} ${x} ${y})` });
     } else folded[i].forEach((line, k) => label(line, { class: "category-label", x, y: xBase + TICK + FONT + k * (FONT + 1), "text-anchor": "middle" }));
+  });
+  // The title of each set of names, under them.
+  (xAxis.sets ?? []).forEach((set, i) => {
+    const box = layout.axes[xAxis.key].sets?.[i];
+    if (finite(box) && box.length === 4) label(set.label, { class: "category-label", x: (box[0] + box[2]) / 2, y: Math.max(box[3] - FONT * 0.3, setsY), "text-anchor": "middle" });
   });
   (yAxis.categories ?? []).forEach((category, i) => {
     const y = layout.axes[yAxis.key].categories?.[i];

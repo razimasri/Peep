@@ -247,8 +247,20 @@ function categories(labels, name, hx, vy, marked) {
   }
   groups.sort((a, b) => a.pos - b.pos);
   const steps = groups.slice(1).map((g, i) => Math.abs(g.pos - groups[i].pos));
-  if (Math.min(...steps) < height(groups[0].labels[0]) || Math.max(...steps) > (4 / 3) * Math.min(...steps) ||
-    new Set(groups.map((g) => g.text)).size !== groups.length) return null;
+  const least = Math.min(...steps), runs = [[groups[0]]];
+  steps.forEach((step, i) => (step > (4 / 3) * least ? runs.push([groups[i + 1]]) : runs.at(-1).push(groups[i + 1])));
+  // Names up the page may stand in sets with whole places left out between them;
+  // a level title centred under each set names it (written_chart 36).
+  const sets = name === "x" && runs.length > 1 && runs.every((run) => run.length > 1) && groups.every((g) => g.labels.every((l) => l.direction)) &&
+    steps.every((step) => Math.abs(step / least - Math.round(step / least)) <= 0.05);
+  if (least < height(groups[0].labels[0]) || (runs.length > 1 && !sets) ||
+    (sets ? runs : [groups]).some((run) => new Set(run.map((g) => g.text)).size !== run.length)) return null;
+  if (sets) {
+    const foot = Math.max(...groups.map((g) => union(g.labels.map((l) => l.lineBox))[3]));
+    const titles = runs.map((run) => labels.filter((l) => !l.direction && /\p{L}{3}/u.test(l.text) && l.lineBox[1] >= foot - 1 && l.lineBox[1] - foot <= 40 && Math.abs(l.lineBox[0] + l.lineBox[2] - run[0].pos - run.at(-1).pos) <= 8));
+    if (titles.every((found) => found.length === 1) && new Set(titles.flat()).size === runs.length)
+      groups.sets = runs.map((run, i) => ({ label: titles[i][0], from: groups.indexOf(run[0]), to: groups.indexOf(run.at(-1)) }));
+  }
   if (name === "y" && !marked && Math.max(...steps) <= 1.6 * height(groups[0].labels[0])) return null;
   return groups;
 }
@@ -850,6 +862,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       ? shared.groups.map((group) => ({ ...group, labels: [] })) : null);
     if (!groups) return null;
     for (const group of groups) group.labels.forEach((label) => claimed.add(label));
+    for (const { label } of groups.sets ?? []) claimed.add(label);
     candidates[categorical] = [];
     axes[categorical] = { categorical: true, groups, name: categorical };
   }
@@ -938,7 +951,9 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       const int = value.int * 10 ** (axis.places - value.places),
         pos = axis.first.pos + axis.slope * (int - axis.first.int),
         share = row.lineBox[0] + (width * (start + token.length / 2)) / row.text.length;
-      if (!axis.step || (int - axis.first.int) % axis.step || axis.sorted.some((c) => c.int === int) ||
+      // The last number may stand at the axis's end, off the steps, at a tick mark of its own.
+      const last = offset === row.text.length && Math.abs(pos - hx.hi) <= 1.5 && strokes.some((s) => s.vertical && s.hi - s.lo <= 12 && Math.abs(s.at - pos) <= 1 && s.lo - 1 <= hx.at && hx.at <= s.hi + 1);
+      if (!axis.step || ((int - axis.first.int) % axis.step && !last) || axis.sorted.some((c) => c.int === int) ||
         found.some((c) => c.int === int) || Math.abs(pos - share) > row.height / 2) break;
       found.push({ ...value, int, printed: token, pos, label: row });
     }
@@ -1403,6 +1418,8 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       if (!(axes[n].scale === "linear" && whole(major / step[n], 0.02 * major / step[n]) &&
         axes[n].ticks.every((t) => gridLines[n].some((l) => Math.abs(l.at - t.pos) <= tol) ||
           Math.abs(t.pos - (n === "x" ? vy.at : hx.at)) <= tol ||
+          // Nor has a last number off the steps at the axis's end (chart_series 41).
+          (n === "x" && Math.abs(t.pos - hx.hi) <= 1.5 && (t.c.int - axes[n].first.int) % axes[n].step !== 0) ||
           // A label just past the axis's end has no gridline in the plot.
           (n === "x" && t.pos < hx.lo - 1)))) return false;
       // The heaviest gridlines keep their own spacing and place on the minor
@@ -1489,8 +1506,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       continue;
     }
     if (name === categorical) {
-      const key = (group) => "category:" + name + ":" + group.text;
-      out[name] = { ...words, scale: "categorical", categories: axes[name].groups.map((g) => ({ key: key(g), label: g.text })) };
+      // A name printed in two sets has a key in each.
+      const same = (group) => axes[name].groups.filter((other) => other.text === group.text).indexOf(group);
+      const key = (group) => "category:" + name + ":" + group.text + (same(group) ? ":" + (same(group) + 1) : ""), sets = axes[name].groups.sets;
+      out[name] = { ...words, scale: "categorical", categories: axes[name].groups.map((g) => ({ key: key(g), label: g.text })),
+        ...(sets ? { sets: sets.map(({ label, from, to }, i) => ({ key: `set:${name}:${i + 1}`, label: label.text, from, to })) } : {}) };
+      (sets ?? []).forEach(({ label }, i) => linksOut.push({ role: "tick_label", block: label.block, key: `set:${name}:${i + 1}` }));
       for (const group of axes[name].groups)
         for (const label of group.labels) linksOut.push({ role: "tick_label", block: label.block, key: key(group) });
       for (const label of caption_?.labels ?? []) linksOut.push({ role: "axis_caption", block: label.block, key: "axis:" + name });
@@ -1650,7 +1671,17 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       return n === "x" ? (box[1] + box[3]) / 2 - hx.at : vy.at - (box[0] + box[2]) / 2;
     });
     return { label_angle: round(angles.reduce((a, b) => a + b) / angles.length, 1),
-      label_offset: round(offsets.reduce((a, b) => a + b) / offsets.length) };
+      label_offset: round(offsets.reduce((a, b) => a + b) / offsets.length),
+      // Names of unlike lengths that all start at the axis (written_chart 36).
+      ...((starts, long) => (n === "x" && Math.max(...starts) - Math.min(...starts) <= 1.5 && Math.max(...long) - Math.min(...long) > 6 ? { label_start: round(Math.min(...starts)) } : {}))(
+        axes[n].groups.map((g) => union(g.labels.map((l) => l.lineBox))[1] - hx.at), axes[n].groups.map((g) => union(g.labels.map((l) => l.lineBox))[3])) };
+  };
+  // Tick marks standing out from the axis at every name (written_chart 36).
+  const markedNames = (n) => {
+    const at = n === "x" ? hx.at : vy.at, out = strokes.filter((s) => s.vertical === (n === "x") && s.hi - s.lo >= 1.5 && s.hi - s.lo <= 10 &&
+      (n === "x" ? Math.abs(s.lo - at) <= 1 : Math.abs(s.hi - at) <= 1));
+    const marks = axes[n].groups.map((g) => out.find((s) => Math.abs(s.at - g.pos) <= 2));
+    return marks.every(Boolean) ? { category_ticks: marks.map((s) => round(s.at)) } : {};
   };
   // The "O" of blank axes names their crossing; nothing is left to read.
   const blankOrigin = blank ? sized.find((label) => label.text === "O") : null;
@@ -1660,7 +1691,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     plot: plot.map((v) => round(v)),
     axes: Object.fromEntries(["x", "y"].map((n) => ["axis:" + n, {
       line: n === "x" ? [[round(hx.lo), round(hx.at)], [round(hx.hi), round(hx.at)]] : [[round(vy.at), round(vy.lo)], [round(vy.at), round(vy.hi)]],
-      ...(n === categorical ? { categories: axes[n].groups.map((g) => round(g.pos)), ...slanted(n) }
+      ...(n === categorical ? { categories: axes[n].groups.map((g) => round(g.pos)), ...slanted(n), ...markedNames(n), ...(axes[n].groups.sets ? { sets: axes[n].groups.sets.map(({ label }) => label.lineBox.map((v) => round(v))) } : {}) }
         : axes[n].unscaled && !axes[n].ticks.length ? {} : { ticks: axes[n].ticks.map((t) => round(t.pos)) }),
       ...(axes[n].minors ? { minor_ticks: axes[n].minors.map((s) => round(s.at)), ...axes[n].reach } : {}),
       ...(atEnd(n) ? { symbol_at: "end" } : {}),

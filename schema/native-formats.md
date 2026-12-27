@@ -944,6 +944,23 @@ its own `title`, `min`, `max` and `major`; `layout.axes["axis:y2"]` has its `lin
 left one. The words that a series and one title share tell which. Where they do not
 and both scales agree, no series has `axis`; where the scales differ, the chart is
 partial with `unread_axis`. These charts have no Live view.
+A shaded area that stands on the x axis and has a square of its tint in the key is
+also a series of `kind:"area"` (`chart_series` 41): its `points` are the upper edge
+from left to right, `shapes` the keys of the fills drawn for it, and
+`layout.series[key].fill` its tint. Dots printed along a line are its
+`layout.series[key].beads` (`size`, and `at`, each dot's place on the page);
+`layout.legend.beads[key]` are those on its sample. They mark the line and are no
+plotted points. Charts with an area have no Live view.
+A y axis broken near its foot by a zigzag (`chart_series` 42) has `break`: the `label`
+and `value` printed under it, usually 0. The axis's `ticks`, `min` and scale are
+those above the break; no value lies in it. `layout.axes[key].break` has the
+zigzag's `points`, `at`, the height of the number under it, and `torn`, the
+gridlines printed shifted there (drawn straight). These charts have no Live view.
+Names of the x axis printed in sets with places left out between them have
+`sets` on the axis, each `{key, label, from, to}` (indices into `categories`), with
+their boxes in `layout.axes["axis:x"].sets`; a name printed in two sets has `:2` at
+the end of its second key. `label_start` is how far below the axis upright names of
+unlike lengths all begin, and `category_ticks` the tick marks at the names.
 Lines hung under the x axis between its names are `layout.axes["axis:x"].dividers`,
 each `[x, top, foot]`.
 
