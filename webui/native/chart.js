@@ -254,7 +254,7 @@ function drawGrid(parent, layout, xTicks, yTicks) {
   const [x0, y0, x1, y1] = finite(grid.extent) && grid.extent.length === 4 ? grid.extent : layout.plot;
   for (const kind of ["minor", "medium", "major"]) {
     const [dx, dy] = grid[kind + "_pt"] ?? [];
-    const [ax, ay] = kind !== "minor" && point(grid[kind + "_at"]) ? grid[kind + "_at"] : [xTicks[0] ?? x0, yTicks[0] ?? y1];
+    const [ax, ay] = point(grid[kind + "_at"]) ? grid[kind + "_at"] : [xTicks[0] ?? x0, yTicks[0] ?? y1];
     const lines = svgElement("g", { class: "gridline-" + kind + (grid.dashed?.[kind] ? " dashed" : ""), ...printedWidth(widths[kind]) }, parent);
     if (paleness(grid.tones?.[kind])) lines.style.opacity = paleness(grid.tones[kind]);
     if (grid.dashed?.[kind] && finite(grid.dash?.[kind])) lines.style.strokeDasharray = grid.dash[kind].join(" ");
@@ -372,7 +372,9 @@ function seriesGroup(svg, series, style) {
     // One printed as a fill alone has no outline round it.
     series.kind === "points" && style.width === 0 && (style.fill || series.marker === "dot") && "stroke:none",
     // Dashes as printed (layout.series[key].dash), where recorded.
-    style.dashed && finite(style.dash) && `stroke-dasharray:${style.dash.join(" ")}`].filter(Boolean);
+    style.dashed && finite(style.dash) && `stroke-dasharray:${style.dash.join(" ")}`,
+    // A dash of no length to speak of is a round dot.
+    style.dashed && finite(style.dash) && style.dash.some((d, i) => i % 2 === 0 && d <= 0.25 * (style.width || 1)) && "stroke-linecap:round"].filter(Boolean);
   // A line or curve printed dashed (layout.series[key].dashed) is drawn dashed; "dotted", dotted.
   return svgElement("g", { class: "series series-" + series.kind + (style.dashed === "dotted" ? " dotted" : style.dashed ? " dashed" : ""), ...(look.length ? { style: look.join(";") } : {}) }, svg);
 }
@@ -691,7 +693,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   const halfOf = latex => Math.max(FONT, latex.replace(/\\|[{}^_]/g, "").length * FONT * 0.32 + 3);
   const yArrows = layout.axes[yAxis.key]?.arrows ?? [], xArrows = layout.axes[xAxis.key]?.arrows ?? [];
   const yReach = yArrows.includes("max") ? ARROW_REACH : 0;
-  let left = x0 - MARGIN.left, top = y0 - Math.max(MARGIN.top, yReach + 2) - (yEnd ? FONT + 2 : 0);
+  let left = x0 - MARGIN.left, top = Math.min(y0 - MARGIN.top, Math.min(y0, yLine[0][1], yLine[1][1]) - yReach - 2) - (yEnd ? FONT + 2 : 0);
   // A key beside the plot widens the drawing to take its names.
   const keyRight = layout.legend?.separate ? 0 : Math.max(0, ...(value.series ?? []).map(series => {
     const box = layout.legend?.entries?.[series.key];
@@ -723,6 +725,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   if (ySlant) left = Math.min(left, yLine[0][0] - ySlant.offset - ySlant.reach - 2);
   // The x symbol past the arrow ("v") stays inside the drawing.
   if (xEnd) right = Math.max(right, Math.max(xLine[0][0], xLine[1][0]) + 2 * halfOf(xEnd) + 12 - FONT);
+  else if (xArrows.includes("max")) right = Math.max(right, Math.max(xLine[0][0], xLine[1][0]) + ARROW_REACH + 2);
   if (yEnd) left = Math.min(left, yLine[0][0] - halfOf(yEnd));
   // The y title where the paper printed it (chartTitles): horizontal at its
   // printed box, its lines as printed and aligned as printed (a single line
@@ -759,8 +762,9 @@ export function renderChart(object, { picture, region, overlay = false, titles =
       const axisX = yLine[0][0], printed = Object.keys(edges).sort((a, b) => edges[a] - edges[b])[0];
       const align = lines.length > 1 ? printed : bx1 <= axisX + 2 ? "right" : bx0 >= axisX - 2 ? "left" : "center";
       const start = align === "right" ? bx1 - w : align === "left" ? bx0 : (bx0 + bx1 - w) / 2;
-      // Printed left of the axis, it stays clear of it.
-      const x = bx1 <= axisX + 2 ? Math.min(start, Math.max(bx1, axisX - 3) - w) : start;
+      // Printed left of the axis, it stays clear of it, and of the numbers when level with them.
+      const numbers = by1 > y0 && by0 < y1 ? TICK + 4 + Math.max(0, ...(yAxis.ticks ?? []).map(tick => String(tick.label ?? "").length)) * FONT * 0.55 : 3;
+      const x = bx1 <= axisX + 2 ? Math.min(start, Math.max(bx1, axisX - numbers) - w) : start;
       yTitle = { x, y: by0 - 1, width: w, height: h, align, wrap: lines.length > 1 };
       left = Math.min(left, x - 2);
       top = Math.min(top, by0 - 3);
