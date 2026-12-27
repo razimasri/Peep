@@ -312,6 +312,12 @@ papers, no reading of outputs in bulk by an AI.
      so a loosened reader takes figures in papers where it read nothing before.
    - **Full run, overnight or weekly:** every paper, in parallel. It makes the
      baseline of main.
+   - **PDF producer, when choosing the smoke set** (idea, 27 Dec 2026): count
+     once, read-only, the producer recorded in each PDF by board and year, to
+     see whether known faults cluster by producer. If they do, spread the smoke
+     set across producers too. If not, board, subject and year are enough and
+     nothing is stored. The field can be missing, or name only the last tool
+     that saved the file, so no extraction rule may depend on it.
 3. **Full run on Hosted, and an evidence cache.**
    - Hosted holds the 32,000 files and is in use. The run reads originals
      only, never the bank or `import/`; it works from its own checkout of the
