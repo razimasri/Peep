@@ -909,7 +909,7 @@ export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new
       block.lines.map((id) => (lines[id]?.spans ?? []).map((span) => span.decoded_text ?? span.text).join("")).join(" "));
     places ??= direct.places;
     // (A drawn root is maths with no symbol under it: √42.)
-    if (!located?.length && !/[√∛∜]/.test(value) && !setSign.test(value) && !/ℝ/u.test(value) && !functionOfNumber.test(value) && !functionValue.test(value) &&
+    if (!located?.length && !/[√∛∜]/.test(value) && !setSign.test(value) && !/ℝ/u.test(value) && !functionOfNumber.test(value) && !functionValue.test(value) && !/(?<![\p{L}\p{N}])[fgh]⁻¹/u.test(value) &&
         !(/[|⏐]/u.test(value) && (formulas.get(block) ?? []).some((span) => vectorSpan.test(span.latex)))) continue;
     const marks = (located ?? []).filter(({ item }) => item.mark)
       .map(({ item, first, last }) => ({ ...item, start: places[first][1], end: places[last][1] + 1 }));
@@ -1275,6 +1275,8 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
         back.some((made) => made.kind === "operator")) token = { kind: "term", latex: "\\mathrm{i}" };
       // (An inverse function may stand a space off its bracket: g⁻¹ (15).)
       else if (word.length === 1 && /^(?:[⁰¹²³⁴-⁹⁺⁻]*|⁻¹ )\(/u.test(chars.slice(j, j + 4).join(""))) token = { kind: "term", latex: word, head: true };
+      // The inverse of f, g or h named alone, upright: "the function f⁻¹".
+      else if (/^[fgh]$/.test(word) && !symbol[i] && /^⁻¹(?![\p{L}\p{N}(⁰¹²³⁴-⁹])/u.test(chars.slice(j, j + 3).join(""))) token = { kind: "term", latex: "\\mathrm{" + word + "}", head: true, inverse: true };
       // Functions composed, upright before their bracket: fg(x), gff(x).
       else if (/^[fgh]{2,3}$/.test(word) && chars[j] === "(") token = { kind: "term", latex: "\\mathrm{" + word + "}", head: true };
       // Upright Var set tight before its bracket is the variance: Var(X).
@@ -1506,12 +1508,15 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     const valued = /^n?(?:fs*)+ns*$/.test(kinds), named = valued || /^n?y?(?:(?:fs*)+n?ys*)+$/.test(kinds);
     // (The modulus of a vector: |AB| with its arrow.)
     const modulus = ink.length === 3 && ink[1].vector && ink[0].latex === "|" && ink[2].latex === "|";
-    const whole = applied || product || coefficient || logged || named || modulus || (ink.length === 1 && ink[0].root);
+    // So is one symbol with its scripts, where they hold a figure or a letter
+    // (β⁻¹ beside α⁻¹, ar⁻¹; never the charge of "β⁻ decay").
+    const powered = ink.length > 1 && ink[0].kind === "term" && (ink[0].symbol || ink[0].inverse) && !ink[0].span && ink.slice(1).every((token) => token.kind === "script" && /[\dA-Za-z]/.test(token.latex.replace(/\\[A-Za-z]+/g, "")));
+    const whole = applied || product || coefficient || logged || named || modulus || powered || (ink.length === 1 && ink[0].root);
     // (A built span may open with the relation: the "= ½" of tₙ₊₁ = ½e^{½tₙ}.)
     const related = ink.slice(1).some((token) => token.built && /^\s*=/.test(token.latex));
     // (Or f, g or h set before its bracket, of a number: gf(3), "gf(2) = 11".)
     const headed = ink[0].kind === "term" && ink[0].head && valueHead.test(ink[0].latex) && ink[1]?.kind === "open" && ink[1].start === ink[0].end;
-    if ((!ink.some((token) => token.symbol) && !rooted && !valued && !headed) ||
+    if ((!ink.some((token) => token.symbol) && !rooted && !valued && !headed && !(powered && ink[0].inverse)) ||
         (!whole && !related && !ink.slice(1).some((token) => token.kind === "operator"))) continue;
     // A dash tight between letters joins words (the x-y plane), and a
     // hyphen tight after a letter a name (I-123), unless another operator
@@ -1546,7 +1551,8 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       string = flat.map(([c]) => c).join(""),
       found = string.indexOf(wanted);
     // (A run with a root has its characters placed: √42 printed twice.)
-    const set = rooted && placed ? placed.slice(start, end).filter((char) => char.c.trim()) : [];
+    // (So has one symbol with scripts printed in another source line: f⁻¹.)
+    const set = (rooted || powered) && placed ? placed.slice(start, end).filter((char) => char.c.trim()) : [];
     const own = found >= 0 && string.indexOf(wanted, found + 1) < 0 ? flat.slice(found, found + wanted.length).map(([, glyph]) => glyph)
       : set.length && set.every((char) => char.glyph) ? set.map((char) => char.glyph) : [];
     // A small number set as plain text is a piece of something built up (the

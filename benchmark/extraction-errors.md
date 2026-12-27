@@ -13018,6 +13018,16 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
     form ("Find the value of h(f(9)).", 0607 s24 P42; "$u$ = −1 + 7i and $w$ =
     3 + 4i.", 9709 s17 P31): not rewritten, for the owner to rule; confirmed
     lines 625 of 627 until then. Ten sample mark schemes: no change.
-  - **Still open:** a letter with a raised script beside set ones (β⁻¹, γ⁻¹,
-    9231 s20 P13; "ar⁻¹", "PDP⁻¹", "f⁻¹" in a sentence): each has another
-    cause. The ∪ of 0606 w17 P23. Plain "ΔH⦵" duplicates of chemistry tables.
+  - **A symbol with its scripts alone (written_notation 80):**
+    "$\alpha^{-1}$, $\beta^{-1}$, $\gamma^{-1}$" (9231 s20 P13 p2),
+    "$ar^{-1}$" (9231 s18 P12 p6), and the planes "$\Pi_{1}$ and $\Pi_{2}$" of
+    seven 9231 papers. A run of one symbol and its scripts had no operator, so
+    it was left; it is a formula where the scripts hold a figure or a letter.
+    The inverse of f, g or h named alone: "the function $\mathrm{f}^{-1}$"
+    (9709 s14 P11 p4). The 73 papers: 9 papers, 26 lines, each read, all of
+    these kinds. One more confirmed line holds the plain form ("ar and ar⁻¹",
+    9231 s18 P12): 624 of 627 until the owner rules.
+  - **Still open:** "ar" beside "$ar^{-1}$"; "f⁻¹ exists" (0606 s25 P12, its −1
+    in pieces no glyph is placed for); "g⁻¹f(x)"; "PDP⁻¹"; "kv² N";
+    "(3a²c³)⁴"; "6 - 8i". The ∪ of 0606 w17 P23. Plain "ΔH⦵" duplicates of
+    chemistry tables.
