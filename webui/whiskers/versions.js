@@ -1116,7 +1116,8 @@ export const components = Object.freeze({
   // written_layout 102 (geometry.js, written-tables.js): a very faint watermark's pieces are no
   // drawing; a filled-in table printed over a graph's grid is a table, not part of the figure.
   // written_layout 103: "key:" beside a graph is part of it, not a line of the text over it.
-  written_layout: { version: 103, dependencies: ["page_text", "classification"] },
+  // written_layout 104: a number on a graph's scale at the left margin opens no question.
+  written_layout: { version: 104, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -2308,7 +2309,8 @@ export const components = Object.freeze({
   // row; a 0 and one number at a guide; names under a plot whose bars go below zero (`names_top`); "Station →" is no title;
   // names that begin again (Q1 to Q4 per year) in sets; several bars in one outline; long marks part the stretches;
   // a number line under a ruled grid (for a box plot).
-  written_chart: { version: 49, dependencies: ["written_artwork"] },
+  // written_chart 50: evenly spaced bars of which only some are named: the others have blank names.
+  written_chart: { version: 50, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -2444,7 +2446,8 @@ export const components = Object.freeze({
   // chart_series 58: a figure cut short takes the rest of its ruling, loose numbers of its scale and loose names;
   // a loose "Key" over its names; a break's teeth drawn one by one; values inside bars; a heavy level line over a grid;
   // a right-hand scale set as one block; letters naming areas; values at bars below zero; box plots, lying on a number line or upright over names.
-  chart_series: { version: 58, dependencies: ["written_chart"] },
+  // chart_series 59: loose names over years the figure already has are its names.
+  chart_series: { version: 59, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

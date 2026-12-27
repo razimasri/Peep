@@ -1068,6 +1068,11 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       !own.some((label) => label.lineBox[2] <= vy.at + 1.5 && (label.lineBox[1] + label.lineBox[3]) / 2 < hx.at)
       ? shared.groups.map((group) => ({ ...group, labels: [] })) : null);
     if (!groups) return null;
+    // Bars evenly side by side of which only some are named ("Apr", "Jul", "Oct"): the others' names are blank.
+    const columns = categorical !== "x" || groups.sets ? [] : [...new Map(barBoxes.filter(([a, b, c, d]) => c - a >= 4 && (Math.abs(d - hx.at) <= 1.5 || Math.abs(b - hx.at) <= 1.5) && a >= hx.lo - 1 && c <= hx.hi + 1).map(([a, , c]) => [Math.round((a + c) / 2), (a + c) / 2])).values()].sort((p, q) => p - q);
+    const pitch = (columns.at(-1) - columns[0]) / (columns.length - 1);
+    if (columns.length >= 5 && groups.length >= 3 && groups.length < columns.length && columns.every((x, i) => Math.abs(x - columns[0] - i * pitch) <= 1) && groups.every((g) => columns.filter((x) => Math.abs(x - g.pos) <= 3).length === 1))
+      groups.splice(0, groups.length, ...columns.map((x) => groups.find((g) => Math.abs(g.pos - x) <= 3) ?? { labels: [], text: "", pos: x }));
     for (const group of groups) group.labels.forEach((label) => claimed.add(label));
     for (const { label } of groups.sets ?? []) claimed.add(label);
     candidates[categorical] = [];

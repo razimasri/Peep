@@ -1077,9 +1077,17 @@ export class WrittenLayout {
         this.preface = true;
         if (!text) continue;
       }
+      // A number between the next one above it and the one before below it, evenly spaced
+      // and ending level, is on a graph's scale at the margin: it opens no question.
+      const onScale = ({ text: printed, bbox: [, y0, x1] }) => {
+        if (!/^\d+$/.test(printed.trim())) return false;
+        const [over, under] = [1, -1].map((step) => body.map(([, other]) => other).filter((other) => other.text.trim() === String(Number(printed) + step) &&
+          Math.abs(other.bbox[2] - x1) <= 1.5 && step * (y0 - other.bbox[1]) > 0).map((other) => step * (y0 - other.bbox[1])));
+        return over.some((gap) => gap <= 80 && under.some((other) => Math.abs(other - gap) <= 1.5));
+      };
       const root =
         (48 <= left && left <= 53) || connector || line.choice
-          ? line.bare || wrappedRange.test(text.trim()) ? null : text.match(questionPattern) ?? text.trim().match(this.named ? namedQuestionPattern : labelledQuestionPattern)
+          ? line.bare || wrappedRange.test(text.trim()) || onScale(line) ? null : text.match(questionPattern) ?? text.trim().match(this.named ? namedQuestionPattern : labelledQuestionPattern)
           : null;
       const characters = source.raw?.[key];
       // A board may number a question by its heading (IB Language A: "Teks 1"

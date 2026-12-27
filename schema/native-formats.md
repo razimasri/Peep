@@ -1011,6 +1011,7 @@ only its numbers stand at the left ends of the level lines.
 `layout.axes["axis:x"].braces` are the boxes of the braces printed between the names of each set and its title.
 `layout.axes["axis:x"].names_top` (`written_chart` 49) is where the names of the bars start when they stand
 under the plot instead of at the axis, because some bars reach below it.
+A category with an empty `label` (`written_chart` 50) is a bar the paper leaves unnamed between named ones.
 A break with only `at` is a lowest number printed off the even scale, with no zigzag.
 A word beside the y axis with an arrow to a place on it is a mark of kind `arrow`.
 

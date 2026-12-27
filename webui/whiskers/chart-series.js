@@ -3370,8 +3370,9 @@ function withScale(figure, blocks, text, read) {
   if (lying.length) { const chart = taking([...scale, ...lying], scale, figure, read, lying); if (chart) return chart; }
   if (!scale.length && has.length < 3) return null;
   const letters = loose.filter((block) => /^\p{L}$/u.test(printed(block)) && block.box[0] >= x0 - 12 && block.box[2] <= x1 + 24 && block.box[1] >= y0 - 24 && block.box[3] <= y1 + 14);
-  // Names loose in one row right under the plot, three or more, are its too ("Jan", "Feb").
-  const names = !column.length && has.length < 3 || row.length ? [] : loose.filter((block) => /^\p{L}[\p{L} .&-]*$/u.test(printed(block)) && block.box[1] >= y1 - 8 && block.box[1] - y1 <= 14 && block.box[0] >= x0 - 16 && block.box[2] <= x1 + 16);
+  // Names loose in one row right under the plot, three or more, are its too ("Jan", "Feb"), or over years it has.
+  const years = has.filter((block) => /^(?:19|20)\d\d$/.test(printed(block))), dated = ({ box: [a, , c, d] }) => years.some(({ box }) => Math.abs(box[0] + box[2] - a - c) <= 6 && Math.abs(box[1] - d) <= 4);
+  const names = !column.length && has.length < 3 || row.length ? [] : loose.filter((block) => /^\p{L}[\p{L} .&-]*$/u.test(printed(block)) && (block.box[1] >= y1 - 8 || dated(block)) && block.box[1] - y1 <= 14 && block.box[0] >= x0 - 16 && block.box[2] <= x1 + 16);
   const level = names.filter((block) => names.filter((other) => Math.abs(other.box[1] - block.box[1]) <= 1.5).length >= 3);
   return (level.length ? taking([...scale, ...letters, ...level], scale, figure, read, level) : null) ?? (scale.length ? taking([...scale, ...letters], scale, figure, read) : null);
 }
