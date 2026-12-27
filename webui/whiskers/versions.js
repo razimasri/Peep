@@ -1897,7 +1897,8 @@ export const components = Object.freeze({
   // v54: written_chart 34, chart_series 40.
   // v55: written_chart 35, chart_series 41.
   // v56: written_chart 36, chart_series 42.
-  mcq_chart: { version: 56, dependencies: ["mcq_layout"] },
+  // v57: written_chart 37, chart_series 43.
+  mcq_chart: { version: 57, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -2163,7 +2164,8 @@ export const components = Object.freeze({
   // 35: a last number off the steps at the end of the x axis, printed on with the one before it.
   // 36: names up the page in sets, places left out between them and a title under each;
   // tick marks at the names.
-  written_chart: { version: 36, dependencies: ["written_artwork"] },
+  // 37: the grid of a sketch, or of a graph with numbers on one axis only.
+  written_chart: { version: 37, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -2274,7 +2276,8 @@ export const components = Object.freeze({
   // line are its beads; a line of straight pieces, one a little bowed, is no curve; curved
   // outlines keep their corners when thinned.
   // 42: a y axis broken near its foot by a zigzag, with the number under it.
-  chart_series: { version: 42, dependencies: ["written_chart"] },
+  // 43: a sketch whose printed grid is not read is not whole.
+  chart_series: { version: 43, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

@@ -1386,7 +1386,8 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     const step = n === categorical ? Math.min(...gaps(list)) : (list.at(-1).at - list[0].at) / (list.length - 1);
     return step > 0 && gaps(list).every((g) => Math.abs(g - step * (n === categorical ? Math.round(g / step) : 1)) <= 0.05 * step) ? step : null;
   };
-  if (!unscaled && ["x", "y"].every((n) => spacing(n))) {
+  // On a sketch too, an axis with no numbers has its lattice from the other axis (written_chart 37).
+  if (["x", "y"].every((n) => spacing(n))) {
     const widest = Math.max(...["x", "y"].flatMap((n) => gridLines[n].map((l) => l.width))),
       narrowest = Math.min(...["x", "y"].flatMap((n) => gridLines[n].map((l) => l.width)));
     const step = Object.fromEntries(["x", "y"].map((n) => [n, spacing(n)]));
@@ -1395,7 +1396,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     const sound = ["x", "y"].every((n) => {
       const tol = Math.max(0.75, 0.01 * lengths[n]);
       // Gridlines along a categorical axis keep a lattice from the other axis.
-      if (n === categorical) {
+      if (n === categorical || axes[n].unscaled) {
         const first = n === "x" ? vy.at : hx.at,
           bold = widest - narrowest < 0.05 ? [] : gridLines[n].filter((l) => l.width >= widest - 0.05);
         // In a grid of two weights, one heavy line this way is a whole step
@@ -1558,7 +1559,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const complete = !unscaled && !plotted && captions.x && captions.y && sized.every((l) => claimed.has(l));
   const widths = grid ? { minor: round(grid.narrowest), major: round(grid.widest), axis: round(heaviest) } : null;
   // Heavy gridlines off the first tick's lattice record where one lies.
-  const anchor = (n) => (n === categorical ? (n === "x" ? vy.at : hx.at) : axes[n].ticks[0].pos);
+  const anchor = (n) => (n === categorical || axes[n].unscaled ? (n === "x" ? vy.at : hx.at) : axes[n].ticks[0].pos);
   const offset = grid && ["x", "y"].some((n) => {
     if (!grid.heavy[n].pt) return false;
     const k = (grid.heavy[n].at - anchor(n)) / grid.heavy[n].pt;

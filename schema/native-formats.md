@@ -553,7 +553,9 @@ or dotted (a dash pattern, or pieces standing apart; pieces that touch are a
 solid line drawn in parts); the heaviest lines are major and the rest minor,
 and with one weight every line is both. Lines of a middle weight, where
 recorded, are `medium` too. A class with solid and dashed lines
-records nothing. `layout.axes[key].arrows` lists the ends of a 2D axis that
+records nothing. A sketch, or a graph with numbers on one axis only, records its
+grid too (`written_chart` 37): along an axis with no numbers the lines are placed
+from the other axis. `layout.axes[key].arrows` lists the ends of a 2D axis that
 carry a printed arrowhead, as on number lines: `min` is the left (x) or bottom
 (y) end, `max` the right or top. An arrowhead is a small filled triangle or
 dart (its back straight or curved) straddling the axis line, its tip a sharp

@@ -1976,7 +1976,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     ...(reasons.length ? [{ key: "series", reasons }] : []),
     ...(sketched ? [] : value.axes.filter((a) => !axisNamed(a)).map((a) => ({ key: a.key, reasons: ["untitled_axis"] }))),
     ...(!sketched && links.some((link) => link.role === "label") ? [{ key: "labels", reasons: ["unplaced_label"] }] : []),
-    ...(!sketched && gridlike.length >= 3 && !value.grid ? [{ key: "grid", reasons: ["unread_grid"] }] : []),
+    // On a sketch a few long lines may be its own; four or more each way are a grid.
+    ...(!value.grid && (sketched ? [0, 1].every((k) => gridlike.filter(({ bbox }) => bbox[k + 2] - bbox[k] <= 0.5).length >= 4) : gridlike.length >= 3) ? [{ key: "grid", reasons: ["unread_grid"] }] : []),
   ];
   return {
     ...chart,
