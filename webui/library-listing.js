@@ -3,7 +3,7 @@
 // through the whole file. Derived data, never the source: it is used only while
 // the file is exactly as the last writer of the list left it.
 //
-// library_listing rows: 'state' { reader, change_counter, questions? }, 'base' (the whole
+// library_listing rows: 'state' { reader, change_counter, questions?, search? }, 'base' (the whole
 // list) and, in id order, one 'delta' per later save (a scoped read). Rows per
 // paper would lie as scattered as the tables; a long tail of deltas is folded
 // into the base by saveListing.
@@ -14,6 +14,7 @@
 // is still read; a packed one never has, so readers from before packing find
 // no base and read the library.
 import { LIST_VERSION, mergeBanks, readBank } from "./browse-questions.js";
+import { buildSearchBatch, searchCurrent, trackSearch } from "./question-search.js";
 import { gunzipSync, gzipSync } from "./vendor/fflate-0.8.4/browser.js";
 
 const STATE = 1, PLAIN = 2;
@@ -103,9 +104,31 @@ export function readSince(db, mark, limit = Infinity) {
 }
 
 // Inside the transaction that ends a save: its commit advances the counter once.
-function stamp(db, questions) {
+function stamp(db, questions, search) {
   db.run("INSERT OR REPLACE INTO library_listing (id, part, value) VALUES (?, 'state', ?)",
-    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions })]);
+    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search })]);
+}
+
+export function hasQuestionSearch(db) {
+  return searchCurrent(db, current(db)?.search);
+}
+
+// Explicit developer operation on a private database only. The caller must
+// publish against the same baseline before requesting another batch.
+export function indexQuestionBatch(db) {
+  const state = current(db);
+  if (!state) throw new Error("Refresh the stored listing before building the search index.");
+  if (searchCurrent(db, state.search)) return state.search;
+  db.run("BEGIN IMMEDIATE");
+  try {
+    const search = buildSearchBatch(db, state.search);
+    stamp(db, state.questions ?? questionTotal(db), search);
+    db.run("COMMIT");
+    return search;
+  } catch (error) {
+    db.run("ROLLBACK");
+    throw error;
+  }
 }
 
 // A save that renames a syllabus records only its own paper; the questions of
@@ -207,12 +230,33 @@ export function trackListing(db) {
   if (tracked && tracked.change_counter === db.nextChangeCounter())
     db.run("DELETE FROM library_listing WHERE id=?", [STATE]);
   const count = trackQuestionTotal(db, tracked?.questions);
-  const finish = add => {
+  let updateSearch;
+  try { updateSearch = trackSearch(db, tracked?.search); }
+  catch (error) {
+    if (error.name === "LibraryChanged") throw error;
+    console.warn("Peep search index not tracked: " + error.message);
+  }
+  const finish = scope => {
     if (!tracked) return;
     try {
       db.run("BEGIN IMMEDIATE");
-      add?.();
-      stamp(db, count?.());
+      const delta = scope && readBank(db, scope);
+      if (delta) db.run("INSERT INTO library_listing (part, value) VALUES ('delta', ?)", [serialise(delta)]);
+      const total = count?.();
+      let search;
+      // An ambiguous replacement may also have silently removed an indexed
+      // ID. Never carry the search stamp forward if count tracking failed.
+      if (updateSearch && total != null) {
+        db.run("SAVEPOINT search_update");
+        try { search = updateSearch(delta); }
+        catch (error) {
+          if (error.name === "LibraryChanged") throw error;
+          db.run("ROLLBACK TO search_update");
+          console.warn("Peep search index invalidated: " + error.message);
+        }
+        db.run("RELEASE search_update");
+      }
+      stamp(db, total, search);
       db.run("COMMIT");
     } catch (error) {
       try { db.run("ROLLBACK"); } catch { /* No transaction was open. */ }
@@ -220,13 +264,14 @@ export function trackListing(db) {
     }
   };
   return {
-    append: scope => finish(() => db.run("INSERT INTO library_listing (part, value) VALUES ('delta', ?)", [serialise(readBank(db, scope))])),
+    append: finish,
     keep: () => finish(),
   };
 }
 
 // Store contents (a full readBank result) as the library's list.
 export function saveListing(db, contents) {
+  const search = current(db)?.search;
   const value = pack(serialise(contents));
   db.run("BEGIN IMMEDIATE");
   // Written before the list it replaces is removed, so that it does not take
@@ -235,6 +280,6 @@ export function saveListing(db, contents) {
   const [[id]] = rows(db, "SELECT max(coalesce(max(id), 0) + 1, ?) FROM library_listing", [PLAIN + 1]);
   db.run("INSERT INTO library_listing (id, part, value) VALUES (?, 'base', ?)", [id, value]);
   db.run("DELETE FROM library_listing WHERE id<>?", [id]);
-  stamp(db, rows(db, "SELECT count(*) FROM question")[0][0]);
+  stamp(db, rows(db, "SELECT count(*) FROM question")[0][0], search);
   db.run("COMMIT");
 }

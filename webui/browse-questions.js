@@ -35,9 +35,30 @@ export function readQuestionPage(database, snapshot, { after, before, last = fal
   const boundary = cursor?.id ?? aroundId;
   const comparison = reverse ? "<" : aroundId != null ? ">=" : ">";
 
-  // Bound even a malformed printed label before it crosses into JS. The
-  // extra character signals truncation; the extra row signals another page.
-  const found = rows(database, `
+  const page = questionRows(database, boundary == null ? "" : `WHERE q.id ${comparison} ?`,
+    boundary == null ? [] : [boundary], reverse, limit + 1);
+  if (!page.length && aroundId != null) return readQuestionPage(database, snapshot, { last: true, limit });
+  const more = page.length > limit;
+  if (more) page.pop();
+  if (reverse) page.reverse();
+  const earlier = reverse ? more : after != null || (aroundId != null &&
+    rows(database, "SELECT 1 FROM question WHERE id < ? LIMIT 1", [aroundId]).length > 0);
+  return { snapshot, rows: page,
+    prev: page.length && earlier ? { snapshot, id: page[0].id } : null,
+    next: page.length && (reverse ? before != null : more) ? { snapshot, id: page.at(-1).id } : null };
+}
+
+// Resolve a bounded set of search hits or dirty IDs with the same revision
+// fallback as an ordinary page. Deleted questions naturally drop out.
+export function readQuestionIds(database, ids) {
+  if (ids.length > 100) throw new RangeError("Too many question IDs.");
+  if (!ids.length) return [];
+  return questionRows(database, "WHERE q.id IN (SELECT value FROM json_each(?))", [JSON.stringify(ids)], false, ids.length);
+}
+
+function questionRows(database, where, params, reverse, limit) {
+  // Bound even a malformed printed label before it crosses into JS.
+  return rows(database, `
     SELECT q.id, q.paper_id, substr(q.printed_label, 1, 257), r.id,
            r.review_state, er.document_id, er.state
     FROM question q
@@ -49,25 +70,15 @@ export function readQuestionPage(database, snapshot, { after, before, last = fal
        AND review_state='draft' ORDER BY revision_number DESC LIMIT 1)
     )
     LEFT JOIN extraction_run er ON er.id=r.extraction_run_id
-    ${boundary == null ? "" : `WHERE q.id ${comparison} ?`}
+    ${where}
     ORDER BY q.id ${reverse ? "DESC" : "ASC"} LIMIT ?
-  `, boundary == null ? [limit + 1] : [boundary, limit + 1]);
-  if (!found.length && aroundId != null) return readQuestionPage(database, snapshot, { last: true, limit });
-  const more = found.length > limit;
-  if (more) found.pop();
-  if (reverse) found.reverse();
-  const page = found.map(([id, paper, label, revision, reviewState, document, runState]) => {
+  `, [...params, limit]).map(([id, paper, label, revision, reviewState, document, runState]) => {
     const characters = Array.from(label ?? "");
     const truncated = characters.length > 256;
     return { id, key: `saved:${id}`, paper, revision, reviewState, document, runState,
       label: truncated ? characters.slice(0, 256).join("") : label ?? id,
       ...(truncated ? { labelTruncated: true } : {}) };
   });
-  const earlier = reverse ? more : after != null || (aroundId != null &&
-    rows(database, "SELECT 1 FROM question WHERE id < ? LIMIT 1", [aroundId]).length > 0);
-  return { snapshot, rows: page,
-    prev: page.length && earlier ? { snapshot, id: page[0].id } : null,
-    next: page.length && (reverse ? before != null : more) ? { snapshot, id: page.at(-1).id } : null };
 }
 
 // Scoped reads (readBank with a scope) laid over a full view, in one pass

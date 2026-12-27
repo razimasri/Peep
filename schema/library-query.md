@@ -140,8 +140,8 @@ matches separately from final totals, and retains one query's counts and option
 labels. Cursors carry the snapshot, query token, edge ID and rank. A new query
 supersedes an in-progress scan between batches. Results keep translations separate.
 
-Exact counts still require a scan; this bounds retained question data, not
-search latency. **More filters**, grouping, other sorts, section collapse,
+Without a usable index, exact counts still require a scan; this bounds
+retained question data, not search latency. **More filters**, grouping, other sorts, section collapse,
 Catalogue, Syllabuses and planning/assessment actions use the full reader. Its incremental
 reloads use the listing's save history; paged reads do not depend on it.
 The headless importer never opts in.
@@ -285,6 +285,42 @@ overlay, the index alone with no cached count took 277 ranges. With both
 changes it took 64 (4 MiB); the first two pages matched the original, with
 15 additional ranges for the second page in every case. This measures
 ordinary first-page browsing, not filtered counts or deep rank seeks.
+
+### Incremental search prototype (disposable banks only)
+
+The [library worker](../webui/library-worker.js) operation
+`prepareSearchBatch({file})` returns `{search, changes}`. It requires a
+current listing, not the decoded list. Publish nonempty changes through
+the usual checked writer against that file, reopen the verified result,
+then repeat until `search.complete`. There is no automatic build on open
+or import. Do not deploy an indexed bank to older importers: their strict
+schema check does not recognise the optional FTS5 tables.
+
+[Search](../webui/question-search.js) merges at most 100 IDs from the
+question and existing index keys per step, including old IDs needing
+deletion. Each step stamps its position, normalisation version and locale
+with the database counter. A partial index never answers queries. During
+a build, edits behind the saved position are updated immediately; later
+IDs arrive in order. Ordinary saves compare composed text before writing.
+Shared metadata changes, ambiguous replacements, more than 500 affected
+IDs or missing tracking invalidate the projection. A fresh build rechecks
+the old rows rather than dropping the whole table. Derived tables are
+excluded from export and merge.
+
+Paged searches use quoted FTS5 trigrams and literal substring rechecking.
+Plain searches fetch paper details only for displayed matches. The first
+facet request still scans all questions for the complete option list;
+later searches on the same snapshot reuse it. Short terms (under three
+code points), absent or stale indexes and unsupported queries use the
+bounded scan. This is not a change to the default reader.
+
+On a 569-question disposable bank, six batches sufficed. Indexed and
+scan pages agreed on IDs, order, totals, navigation and facet counts.
+Interrupting a batch and changing questions on both sides of the saved
+position preserved the final results. A separate in-memory overlay on
+a tagged backup reached 11,200 questions in 4.5 s (29 MiB of changed
+pages); rejecting tags removed a tag-only match before the build resumed.
+These are not timings for full-bank backfill or Hosted publication.
 
 ### Search write cost
 

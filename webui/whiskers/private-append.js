@@ -8,6 +8,7 @@ import { verifiedPipeline } from "./versions.js";
 import { carryChecks, checkRevision, pruneRevisions, reconcile, revisionBaseline, revisionTarget, shownReading } from "./reconciliation.js";
 import { carryDecisions } from "./opinion-decisions.js";
 import { linkSchemeEntries } from "./scheme-links.js";
+import { SEARCH_SCHEMA } from "../question-search-schema.js";
 
 // Content-addressed, so a path always names the same bytes.
 const FIGURE_PATH = /^assets\/figures\/[0-9a-f]{64}\.svg$/;
@@ -270,6 +271,9 @@ function requireSchema(db, SQL, schema) {
   try {
     reference.run(schema);
     upgradeSchema(db, reference);
+    // Do not install the optional search index on import. Compare its
+    // actual definitions to the same SQLite build's own, not a name prefix.
+    if (definition(db, "question_search")) reference.run(SEARCH_SCHEMA);
     // Maintenance creates this auxiliary table on its first checkpoint.
     if (
       rows(db, "SELECT 1 FROM sqlite_schema WHERE name='whiskers_job'").length
