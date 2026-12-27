@@ -103,8 +103,10 @@ function typeset(span, family) {
     // which \mathrm keeps upright; the stored LaTeX keeps the micro sign.
     // Symbols Peep could not name are drawn as printed (unread-symbol.js),
     // where the formula leaves room for them.
+    // An integral in a sentence is drawn at its full printed size.
     .then(({ retry, ...documents }) => {
-      const convert = text => retry(() => documents[family].convert(text.replace(/\u00b5/g, "\u03bc"), { display, em: 16, ex }));
+      const size = !display && /\\int(?![A-Za-z])/.test(latex) ? "\\displaystyle " : "";
+      const convert = text => retry(() => documents[family].convert(size + text.replace(/\u00b5/g, "\u03bc"), { display, em: 16, ex }));
       const drawn = latexWithSymbols(latex, symbols);
       return drawn ? convert(drawn).catch(() => convert(latexWithSymbols(latex, symbols, true))).catch(() => convert(latex)) : convert(latex);
     })

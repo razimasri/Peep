@@ -387,6 +387,13 @@ function expression(glyphs, base) {
       previous = g;
       continue;
     }
+    // The d of a differential is upright where it is printed so (∫ y dx,
+    // dy/dx, d²y/dx²); the owner's ruling, 2026-12-27.
+    if (!op && !script && (differentialD(ink, i) || (c === "d" && /^\d$/.test(ink[i + 1]?.c ?? "") && ink[i + 1].size < 0.85 * g.size && differentialD([g, ink[i + 2]], 0)))) {
+      latex += "\\mathrm{d}";
+      previous = g;
+      continue;
+    }
     latex += operatorLatex(c).replace(/∑/g, "\\sum ").replace(/[Δ∆]/g, "\\Delta ").replace(/δ/g, "\\delta ").replace(/∞/g, "\\infty ").replace(/…/g, "\\ldots ").replace(/⋯/g, "\\cdots ").replace(/↦/g, "\\mapsto ").replace(/±/g, "\\pm ").replace(/[½⅓⅔¼¾]/g, (r) => vulgar[r])
       .replace(/[⩽⩾≤≥≠≈≡]/g, (r) => relationLatex[r]).replace(/°/g, "^{\\circ}").replace(/′/g, "'").replace(/″/g, "''");
     previous = g;
@@ -507,7 +514,8 @@ function fraction(rule, pieces, base, clear = 0.2, fullClear = clear) {
     ids: idsOf(members), members, box: union([box, rule.ink]), base, rule,
     ...(roots.length ? { rules: roots.flatMap((p) => p.rules) } : {}),
     text: terms[0].text + "/" + terms[1].text,
-    latex: "\\frac{" + terms[0].latex + "}{" + terms[1].latex + "}",
+    // (An upright d alone over dx is the operator d/dx.)
+    latex: "\\frac{" + (terms[0].latex === "d" && /^\\mathrm\{d\}/.test(terms[1].latex) ? "\\mathrm{d}" : terms[0].latex) + "}{" + terms[1].latex + "}",
   };
 }
 
@@ -1152,7 +1160,7 @@ function proseJoin(texts) {
 // off by a thin space: \int_{0}^{1}y\,dx. It is the first d and letter after
 // the sign that ends the formula or stands before a relation or operator;
 // a d elsewhere (dy/dx, a command's letter) is left alone.
-const differential = new RegExp("d(?:[A-Za-z]|\\\\(?:alpha|beta|gamma|delta|varepsilon|epsilon|zeta|eta|vartheta|theta|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|varphi|phi|chi|psi|omega)(?![A-Za-z]) ?)(?=$|[\\s=<>+\\-.,;)]|\\\\(?:leqslant|geqslant|le|ge|neq|approx|equiv)(?![A-Za-z]))", "gu");
+const differential = new RegExp("(?:d|\\\\mathrm\\{d\\})(?:[A-Za-z]|\\\\(?:alpha|beta|gamma|delta|varepsilon|epsilon|zeta|eta|vartheta|theta|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|varphi|phi|chi|psi|omega)(?![A-Za-z]) ?)(?=$|[\\s=<>+\\-.,;)]|\\\\(?:leqslant|geqslant|le|ge|neq|approx|equiv)(?![A-Za-z]))", "gu");
 function differentials(latex, terms) {
   let from = 0;
   for (const term of terms.filter((t) => t.integral)) {
@@ -1161,10 +1169,13 @@ function differentials(latex, terms) {
     from = at + term.latex.length;
     differential.lastIndex = from;
     let found;
-    while ((found = differential.exec(latex)) && /\\[A-Za-z]*$/.test(latex.slice(from, found.index)));
+    while ((found = differential.exec(latex)) && found[0][0] === "d" && /\\[A-Za-z]*$/.test(latex.slice(from, found.index)));
     if (!found || found.index === from) continue;
-    latex = latex.slice(0, found.index) + "\\," + latex.slice(found.index);
-    from = found.index + 2 + found[0].length;
+    // Its d may end one piece and its variable begin the next (f(x)d | x).
+    const ink = terms.flatMap((t) => t.glyphs ?? []).filter((g) => g.c.trim()),
+      own = found[0].startsWith("d") && ink.some((g, i) => differentialD(ink, i)) ? "\\mathrm{d}" + found[0].slice(1) : found[0];
+    latex = latex.slice(0, found.index) + "\\," + own + latex.slice(found.index + found[0].length);
+    from = found.index + 2 + own.length;
   }
   return latex;
 }

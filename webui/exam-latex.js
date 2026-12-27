@@ -29,7 +29,7 @@ export function latexFile(exam) {
   function inline(runs) {
     return runs.map(run => {
       if (run.kind === "break") return "\\newline ";
-      if (run.kind === "math") return run.display ? `$\\displaystyle ${run.source}$` : `$${run.source}$`;
+      if (run.kind === "math") return run.display || /\\int(?![A-Za-z])/.test(run.source) ? `$\\displaystyle ${run.source}$` : `$${run.source}$`;
       if (run.kind === "blank") return `\\answerblank{${points(run.width)}}`;
       if (run.kind === "image") return run.image ? `\\raisebox{${run.drop == null ? "-0.3\\height" : points(-run.drop)}}{${include(run.image)}}` : "";
       const [, before, body, after] = /^(\s*)([^]*?)(\s*)$/.exec(run.text);

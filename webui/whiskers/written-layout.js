@@ -168,7 +168,11 @@ function fractionPiece(line, glyphs = []) {
         ? latex.slice(0, -1) + tex + "}" : latex + open + tex + "}";
     } else {
       text += value;
-      latex += isItalic(span) ? tex : tex.replace(functionWord, functionLatex);
+      // An upright d before its italic variable (dy, or the d² of d²y) is a
+      // differential's (written-display.js differentialD).
+      const after = line.spans.slice(line.spans.indexOf(span) + 1).find((next) => !/^[\s\d]*$/.test(next.text)),
+        differential = !isItalic(span) && /(?:^|[^A-Za-z])d$/.test(tex) && after && isItalic(after) && /^\s*[A-Za-z\u03b1-\u03c9]/u.test(after.text);
+      latex += isItalic(span) ? tex : tex.replace(functionWord, functionLatex).replace(/d$/, differential ? "\\mathrm{d}" : "$&");
     }
   }
   return under ? ["", ""] : [text, latex];

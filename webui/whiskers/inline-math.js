@@ -876,7 +876,7 @@ export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new
       block.lines.map((id) => (lines[id]?.spans ?? []).map((span) => span.decoded_text ?? span.text).join("")).join(" "));
     places ??= direct.places;
     // (A drawn root is maths with no symbol under it: √42.)
-    if (!located?.length && !/[√∛∜]/.test(value) && !setSign.test(value) && !/ℝ/u.test(value)) continue;
+    if (!located?.length && !/[√∛∜]/.test(value) && !setSign.test(value) && !/ℝ/u.test(value) && !functionOfNumber.test(value)) continue;
     const marks = (located ?? []).filter(({ item }) => item.mark)
       .map(({ item, first, last }) => ({ ...item, start: places[first][1], end: places[last][1] + 1 }));
     const spans = formulas.get(block) ?? [],
@@ -952,6 +952,8 @@ function carryMarks({ located, places }, value) {
   });
   return { located: carried, places: now };
 }
+// A function's name before a number, a formula with no variable: tan 60°.
+const functionOfNumber = new RegExp("(?<!\\p{L})(?:" + functions.source.slice(4, -2) + ") ?\\d", "u");
 const composed = /^\\mathrm\{[fgh]{2,3}\}$/, functionStart = new RegExp("^(?:" + functions.source.slice(4, -2).split("|").sort((a, b) => b.length - a.length).join("|") + ")"),
   nameLatex = (name) => (mathFunctions.includes(name) ? functionLatex(name) : "\\operatorname{" + name + "}");
 const expressionOperators = {
@@ -1447,11 +1449,12 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     // by side (sec⁴x tan²x).
     const kinds = ink.map((token) => token.kind === "function" && !token.head ? "f" : token.kind === "script" ? "s"
       : token.kind !== "term" ? "-" : token.symbol ? "y" : /^[\d.]+$|^\\frac/.test(token.latex) ? "n" : "-").join("");
-    const named = /^n?y?(?:(?:fs*)+n?ys*)+$/.test(kinds);
+    // (Or a number, with its degree sign: tan 60°, ln 2.)
+    const valued = /^n?(?:fs*)+ns*$/.test(kinds), named = valued || /^n?y?(?:(?:fs*)+n?ys*)+$/.test(kinds);
     const whole = applied || product || coefficient || logged || named || (ink.length === 1 && ink[0].root);
     // (A built span may open with the relation: the "= ½" of tₙ₊₁ = ½e^{½tₙ}.)
     const related = ink.slice(1).some((token) => token.built && /^\s*=/.test(token.latex));
-    if ((!ink.some((token) => token.symbol) && !rooted) ||
+    if ((!ink.some((token) => token.symbol) && !rooted && !valued) ||
         (!whole && !related && !ink.slice(1).some((token) => token.kind === "operator"))) continue;
     // A dash tight between letters joins words (the x-y plane), and a
     // hyphen tight after a letter a name (I-123), unless another operator

@@ -12592,3 +12592,27 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   9709 and 9231 (about 160 papers) has no drawn sign dropped; one of 51 in
   0625 and 9702 has one, a root sign on the formula page (9702 w09 Paper 22),
   which is not question text. Chemistry and biology have not been searched.
+
+### The owner's rulings: ± printed as an underlined +, the upright d of dx, tan 60° (page_text 41, written_layout 94, written_notation 76)
+
+- **Status:** built as ruled on the check page, 2026-12-27 (branch
+  `night-r11-all`).
+- **±:** old mark schemes type ± as a "+" with a rule under it; it read "+"
+  without a warning (9702 s03 mark scheme, PDF p8: "to +1° + 2°"). An
+  underlined "+" within 0.6 em before a number is now "±" (underlines.js).
+- **d:** a d printed upright before an italic letter is "\mathrm{d}", in an
+  integral and in a derivative: "$\int_{\ln 3}^{\ln 5}\mathrm{f}(x)\,\mathrm{d}x$"
+  (9709 w24 Paper 32, PDF p17), "$\frac{\mathrm{d}^{2}y}{\mathrm{d}x^{2}}$",
+  "$\frac{\mathrm{d}}{\mathrm{d}x}$" (written-display.js). A d printed slanted
+  stays slanted. The owner's correction also set the integral at full size:
+  the page and the LaTeX file now draw every integral so (webui/math.js,
+  webui/exam-latex.js); the stored formula does not say it.
+- **Functions of a number:** "$\tan 60^{\circ}$", "$\ln 2$" are formulas with
+  no variable near them (inline-math.js).
+- **Open:** the mark schemes' own reader (scheme-blocks.js) was not changed
+  for the d.
+- **Runs:** the 73 readable papers of the 77: 22 changed, 59 lines, each by an
+  upright d but one ("tan 60°"). Confirmed lines 624 of 627 before the
+  rulings were applied to them: "tan 60°" is the ruling's own; "dy/dx" and
+  "dr/dt" with a slanted d (9231 s25 Paper 24, 9709 w24 Paper 32) are asked
+  on the check page. The held-out, older and dev sets follow on this engine.

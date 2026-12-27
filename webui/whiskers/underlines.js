@@ -142,6 +142,22 @@ function thinRules(paths) {
   return bands;
 }
 
+function plusMinus(sign, { raw, lines }) {
+  if ((sign.decoded ?? sign.c) !== "+") return false;
+  const id = Object.keys(raw).find((key) => raw[key].includes(sign)), line = lines[id], ink = raw[id].filter((char) => char.c.trim()),
+    next = ink[ink.indexOf(sign) + 1], middle = (sign.bbox[0] + sign.bbox[2]) / 2;
+  if (!line || !next || !/^[\d.]$/.test(next.c) || next.bbox[0] - sign.bbox[2] > 0.6 * sign.size) return false;
+  const span = line.spans.find(({ bbox }) => bbox[0] <= middle && middle <= bbox[2]);
+  // Which "+" of the span it is, when the span holds several.
+  const at = span && ink.filter((char) => char.c === "+" && char.bbox[0] >= span.bbox[0] - 0.5 && char.bbox[2] <= span.bbox[2] + 0.5).indexOf(sign);
+  const parts = span && at >= 0 && span.decoded_text == null ? span.text.split("+") : [];
+  if (parts.length < at + 2 || at < 0) return false;
+  span.text = parts.slice(0, at + 1).join("+") + "±" + parts.slice(at + 1).join("+");
+  sign.c = "±";
+  line.text = line.spans.map((item) => item.text).join("").trim();
+  return true;
+}
+
 export function readUnderlines(evidence) {
   const raw = evidence.pageText?.raw;
   if (!raw) return;
@@ -155,6 +171,11 @@ export function readUnderlines(evidence) {
     const marks = found.map((rule) => underlined(rule, raw, lines));
     // A path is an underline only when every rule in it underlines text.
     if (marks.some((covered) => !covered)) continue;
+    // A lone "+" underlined before a number is a typewritten ± ("± 2°").
+    if (marks.length === 1 && marks[0].length === 1 && plusMinus(marks[0][0], evidence.pageText)) {
+      read.add(path.seqno);
+      continue;
+    }
     for (const covered of marks) for (const char of covered) char.underline = true;
     read.add(path.seqno);
   }

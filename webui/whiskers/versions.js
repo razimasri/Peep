@@ -161,6 +161,10 @@ export const components = Object.freeze({
   // page_text also (mupdf-evidence.js): a missing glyph under a code no
   // character has is a space. written_notation also (inline-math.js): "–2 <"
   // after a word opens an inequality, and ʹ is a set's prime.
+  // The owner's rulings of 2026-12-27: a "+" underlined before a number is ±
+  // (page_text also, underlines.js); the d of a differential is \mathrm{d}
+  // where printed upright (written_layout also, written-display.js); a
+  // function of a number is a formula, tan 60° (written_notation also).
   glyphs: { version: 36, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
