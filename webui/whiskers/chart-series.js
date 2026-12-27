@@ -1590,6 +1590,9 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
     const claims = lineKeys.filter(([, chain]) => !dotted(chain) && [chain.points[0], chain.points.at(-1), ...(worded ? [top(chain.points)] : [])].some(([px, py]) =>
       (label.box[0] - 4 <= px && px <= label.box[2] + 4 && label.box[1] - 4 <= py && py <= label.box[3] + 4) || (worded && besideEnd(label.box, [px, py]))));
     if (claims.length !== 1) continue;
+    // A letter beside a dot where that line ends on another is the dot's.
+    if (!worded && markers.some(({ style, centre }) => style === "dot" && boxDistance(label.box, centre) <= 6 && [claims[0][1].points[0], claims[0][1].points.at(-1)].some((p) => distance(p, centre) <= 1) &&
+      lineKeys.filter(([, { points }]) => offLine(centre, points) <= 1).length > 1)) continue;
     const [key] = claims[0], entry = series.find((s) => s.key === key);
     if (entry.label || free.some((other) => other !== link && other.key === key)) continue;
     const printed = String(text.get(label) ?? "").trim();
@@ -1948,7 +1951,9 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
     if (words && !wordy) continue;
     const [a, b, c, d] = label.box, pad = Math.max(3, (d - b) / 2);
     const near = (p) => a - pad <= p[0] && p[0] <= c + pad && b - pad <= p[1] && p[1] <= d + pad;
-    const led = leaders.flatMap((ends) => [ends, [...ends].reverse()])
+    // A line from the dot beside the letter down to the axis is no leader.
+    const dotAt = (p) => plotted.some((m) => m.style === "dot" && distance(m.centre, p) <= 1), led_ = leaders.filter((ends) => !ends.some((p, i) => near(p) && dotAt(p) && !dotAt(ends[1 - i]) && onAxis(ends[1 - i])));
+    const led = led_.flatMap((ends) => [ends, [...ends].reverse()])
       .filter(([from, to]) => near(from) && !byLabel(to) && inside(to));
     let at = angles.get(link) ?? null, leader = null;
     if (at) ;
@@ -1956,7 +1961,7 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
     // sketch's are placed in mcq-chart.js.
     else if (led.length === 1 && (!words || !sketch && !inside([(a + c) / 2, (b + d) / 2]))) [leader, at] = [led[0], led[0][1]];
     else if (words && !inside([(a + c) / 2, (b + d) / 2])) continue;
-    else if (!led.length && !leaders.some((ends) => ends.some(near))) {
+    else if (!led.length && !led_.some((ends) => ends.some(near))) {
       // Beside a marker: the only marker within a line of the label, and no
       // other free label as near to it.
       const reach = (m, box) => Math.hypot(Math.max(box[0] - m.centre[0], 0, m.centre[0] - box[2]),
@@ -2768,7 +2773,9 @@ function sampleKey(labels, paths, text, right = false, fills = new Set()) {
       ...(twice ? { marks: marks.map((one) => one.centre).reverse() } : {}),
       stroke: stroke && [stroke.x0, stroke.y - 2, stroke.x1, stroke.y + 2] });
   }
-  const columns = rows.map((row) => rows.filter((other) => Math.abs(other.at - row.at) <= (right ? 2 : 1) && Math.abs(other.left - row.left) <= 2));
+  const columns = rows.map((row) => rows.filter((other) => (Math.abs(other.at - row.at) <= (right ? 2 : 1) ||
+    // A dashed sample may end short of a solid one that starts level with it.
+    (row.stroke && other.stroke && Math.abs(other.stroke[0] - row.stroke[0]) <= 0.5 && Math.abs(other.at - row.at) <= 3)) && Math.abs(other.left - row.left) <= 2));
   const key = columns.sort((p, q) => q.length - p.length)[0];
   if (!(key?.length >= 2)) return right ? null : sampleKey(labels, paths, text, true, fills);
   for (const [path, own] of split) if (own.every((piece) => key.some((row) => row.paths.has(piece)))) key.find((row) => row.paths.has(own[0])).paths.add(path);
@@ -3258,7 +3265,7 @@ function withRest(chart, figure, blocks, text, read) {
     return blocks.filter((block) => {
       if (block.kind !== "text" || block.owner || !block.box) return false;
       const own = value(block), { box } = block, place = at[0] + (own - ticks[0].value) * pitch;
-      return Number.isFinite(own) && !ticks.some((tick) => Math.abs(tick.value - own) <= major / 100) && Math.abs(own / major - Math.round(own / major)) <= 0.01 &&
+      return Number.isFinite(own) && !ticks.some((tick) => Math.abs(tick.value - own) <= major / 100) && Math.abs((2 * own) / major - Math.round((2 * own) / major)) <= 0.02 &&
         boxes.some((other) => Math.abs(other[y ? 2 : 1] - box[y ? 2 : 1]) <= (y ? 3 : 1.5)) && Math.abs((box[y] + box[y + 2]) / 2 - place) <= (starred(block) ? 5 : 3) && Math.min(...line) - 3 <= place && place <= Math.max(...line) + 3;
     });
   });
@@ -3333,11 +3340,13 @@ function withKey(chart, figure, blocks, text, read) {
   if (chart.value.legend || (chart.value.series ?? []).filter(({ kind }) => kind !== "bar").length < 2) return null;
   const [x0, y0, x1, y1] = figure.box, size = ([a, b, c, d]) => (c - a) * (d - b);
   for (const other of blocks) {
-    if (other === figure || !["graph", "figure"].includes(other.kind) || !other.box || other.chart || (other.choice ?? null) !== (figure.choice ?? null)) continue;
-    const [a, b, c, d] = other.box;
+    if (other === figure || !["graph", "figure"].includes(other.kind) || !other.box || other.chart) continue;
+    const [a, b, c, d] = other.box, choice = other.choice ?? null;
+    // A key under all the options stands in the figure of the one whose ink its samples joined.
+    if (choice !== (figure.choice ?? null) && !(choice === null && a >= x0 && c <= x1 && b >= y0 && d <= y1)) continue;
     // The names of its samples may stand loose right beside them, between it and the chart.
-    const names = c - a > 40 ? [] : blocks.filter((block) => block.kind === "text" && !block.owner && block.box && (block.choice ?? null) === (figure.choice ?? null) && block.box[0] >= c && block.box[0] - c <= 12 &&
-      block.box[1] + block.box[3] >= 2 * b && block.box[1] + block.box[3] <= 2 * d + 4);
+    const names = c - a > 40 ? [] : blocks.filter((block) => block.kind === "text" && !block.owner && block.box && (block.choice ?? null) === choice && block.box[0] >= c && block.box[0] - c <= 12 &&
+      block.box[1] + block.box[3] >= 2 * b - 3 * (block.box[3] - block.box[1]) && block.box[1] + block.box[3] <= 2 * d + 4);
     if (Math.max(a - x1, x0 - Math.max(c, ...names.map(({ box }) => box[2])), b - y1, y0 - d) > (names.length > 1 ? 60 : 40) || size(other.box) > size(figure.box) / 2) continue;
     const owned = blocks.filter((block) => block.owner === other), captions = owned.filter((block) => /^(?:Fig(?:ure)?|Table)\.?\s*\d/i.test(String(text.get(block) ?? "").trim()));
     const taken = [...owned.filter((block) => !captions.includes(block) && block.box), ...names], at = blocks.indexOf(other), box = figure.box;
@@ -3345,16 +3354,43 @@ function withKey(chart, figure, blocks, text, read) {
     const boxes = [box, other.box, ...taken.map((block) => block.box)];
     figure.box = [0, 1].map((k) => Math.min(...boxes.map((one) => one[k]))).concat([2, 3].map((k) => Math.max(...boxes.map((one) => one[k]))));
     blocks.splice(at, 1);
-    for (const block of taken) block.owner = figure;
+    for (const block of taken) { block.owner = figure; if (figure.choice != null) block.choice = figure.choice; }
     for (const block of captions) delete block.owner;
     if (names.length) figure.samples = taken;
     const next = read();
-    if (next && !Array.isArray(next) && next.value.legend && next.value.axes.length === chart.value.axes.length) return next;
+    if (next && !Array.isArray(next) && next.value.legend && next.value.axes.length === chart.value.axes.length && names.every((block) => next.links.some((link) => link.block === block && link.role === "series_label"))) return next;
     figure.box = box;
     delete figure.samples;
     blocks.splice(at, 0, other);
     for (const block of names) delete block.owner;
+    for (const block of taken) if ((block.choice ?? null) !== choice) block.choice = choice;
     for (const block of owned) block.owner = other;
+  }
+  return null;
+}
+// The same where the whole key is loose: a "Key" heading over or under the graph and
+// the names in a column under it, each right of its sample (chart_series 53).
+function withLooseKey(chart, figure, blocks, text, read) {
+  const lines = (chart.value.series ?? []).filter(({ kind }) => ["line", "curve"].includes(kind));
+  if (chart.value.legend || lines.length < 2 || lines.some(({ label }) => label)) return null;
+  const printed = (block) => String(text.get(block) ?? "").trim(), [x0, y0, x1, y1] = figure.box;
+  const loose = blocks.filter((block) => block.kind === "text" && !block.owner && block.box);
+  for (const head of loose.filter((block) => KEY_TITLE.test(printed(block)))) {
+    const high = head.box[3] - head.box[1], names = [];
+    for (const block of loose.filter((one) => one.box[1] >= head.box[3] - 0.4 * high && one.box[0] >= head.box[0] - 2 && one.box[0] - head.box[2] <= 60).sort((p, q) => p.box[1] - q.box[1])) {
+      if (block.box[1] - (names.at(-1) ?? head).box[3] > high || printed(block).length > 40 || (names.length && Math.abs(block.box[0] - names[0].box[0]) > 2)) break;
+      names.push(block);
+    }
+    if (names.length !== lines.length || Math.max(head.box[0] - x1, x0 - Math.max(...names.map(({ box }) => box[2])), head.box[1] - y1, y0 - names.at(-1).box[3]) > 60) continue;
+    const taken = [head, ...names], before = taken.map(({ choice }) => choice), left = Math.min(head.box[0] - 3, names[0].box[0] - 40);
+    figure.box = [Math.min(x0, left), Math.min(y0, head.box[1]), Math.max(x1, ...taken.map(({ box }) => box[2])), Math.max(y1, names.at(-1).box[3])];
+    figure.samples = taken;
+    for (const block of taken) { block.owner = figure; if (figure.choice != null) block.choice = figure.choice; }
+    const next = read();
+    if (next && !Array.isArray(next) && next.value.legend && next.value.axes.length === chart.value.axes.length && names.every((block) => next.links.some((link) => link.block === block && link.role === "series_label"))) return next;
+    figure.box = [x0, y0, x1, y1];
+    delete figure.samples;
+    taken.forEach((block, i) => { delete block.owner; block.choice = before[i]; });
   }
   return null;
 }
@@ -3637,48 +3673,12 @@ export function longTitle(chart, figure, loose, printed, alone = false) {
   if (!chart.value.unrepresented.length) delete chart.value.unrepresented, chart.completeness = "complete";
 }
 
-function oneScale(figure, blocks, text, lines, paths, images, read) {
-  // Three names or more at one slant, all starting level right under the figure,
-  // are its own, however long.
-  const lean = (block) => (block.lines ?? []).map((id) => lines[id]?.direction).find((d) => d && Math.min(Math.abs(d[0]), Math.abs(d[1])) > 0.3);
-  const leaning = blocks.filter((block) => block.kind === "text" && (!block.owner || block.owner === figure) && block.box && (block.choice ?? null) === (figure.choice ?? null) &&
-    Math.abs(block.box[1] - figure.box[3]) <= 12 && figure.box[0] <= block.box[2] && block.box[0] <= figure.box[2] && lean(block));
-  if (leaning.length >= 3 && leaning.every((block) => Math.abs(block.box[1] - leaning[0].box[1]) <= 1.5 && lean(block).every((v, i) => Math.abs(v - lean(leaning[0])[i]) <= 0.02)))
-    for (const block of leaning) block.owner = figure;
-  let chart = besidePhoto(figure, blocks, paths, images, read) ?? read();
-  // A scale read with a few of its numbers may have the others loose.
-  if (!chart || (!Array.isArray(chart) && (chart.value.kind === "sketch" || chart.value.axes.some((axis) => axis.scale === "linear" && axis.major === undefined))))
-    chart = withScale(figure, blocks, text, read) ?? chart;
-  else if (!Array.isArray(chart)) chart = withRest(chart, figure, blocks, text, read) ?? chart;
-  if (chart && !Array.isArray(chart) && chart.value.kind !== "number_line") chart = withTitleRest(chart, figure, blocks, text, read) ?? chart;
-  if (chart?.value?.kind === "sketch") return rightAxis(chart, figure, blocks, text);
-  if (!chart || Array.isArray(chart) || chart.value.kind === "number_line") return chart;
-  chart = withKey(chart, figure, blocks, text, read) ?? chart;
+// chartAmong's chart with the titles of its axes that the page's layout left loose
+// beside them. A letter at an axis's end may be loose too, and is taken first.
+export function withTitles(chart, figure, blocks, text, read) {
   const printed = (block) => String(text.get(block) ?? "").replace(/\s+/g, " ").trim();
   const loose = () => blocks.filter((block) => block !== figure && ["text", "equation"].includes(block.kind) && !block.owner && block.box);
-  // A name the layout left loose just right of the end of a line without one,
-  // where the graph's other lines have theirs (chart_series 47).
-  const drawn = (chart.value.series ?? []).filter(({ kind }) => ["line", "curve"].includes(kind)), bareEnds = drawn.filter(({ label }) => !label).map(({ key }) => chart.value.layout.series[key].points?.at(-1)).filter(Boolean);
-  const astray = bareEnds.length && bareEnds.length < drawn.length ? loose().filter((block) => {
-    const [a, b, , d] = block.box;
-    return d - b <= 20 && /^\p{L}{3}[\p{L} ]*$/u.test(printed(block)) && (block.choice ?? null) === (figure.choice ?? null) && bareEnds.some(([x, y]) => x <= a && a - x <= 0.75 * (d - b) && b <= y && y <= d);
-  }) : [];
-  if (astray.length) {
-    for (const block of astray) block.owner = figure;
-    const next = read();
-    if (next && !Array.isArray(next) && astray.every((block) => next.links.some((link) => link.block === block && link.role === "series_label"))) chart = next;
-    else for (const block of astray) delete block.owner;
-  }
-  // Words the layout left loose beside the y axis with an arrow to a place on it.
-  const [left] = chart.value.layout.plot, places = loose().filter((block) => (block.choice ?? null) === (figure.choice ?? null) && block.box[2] < left && left - block.box[2] <= 90 &&
-    block.box[1] >= figure.box[1] - 12 && block.box[3] <= figure.box[3] + 12 && placeBeside(printed(block), block.box, paths));
-  if (places.length) {
-    for (const block of places) block.owner = figure;
-    const next = read();
-    if (next && !Array.isArray(next)) chart = next;
-    else for (const block of places) delete block.owner;
-  }
-  const untitled = () => chart.value.axes.filter((axis) => !axisNamed(axis));
+  let taken = false;
   // An axis whose end has a letter alone may have its title loose beside it too.
   const lettered = chart.value.axes.filter((axis) => axis.symbol && !axis.quantity && !axis.title && !axis.unit).map(({ key }) => key);
   for (const { key, orientation } of chart.value.axes.filter((axis) => !axisNamed(axis) || lettered.includes(axis.key))) {
@@ -3707,11 +3707,58 @@ function oneScale(figure, blocks, text, lines, paths, images, read) {
       const next = stack.length && read();
       if (next && stack.every((block) => next.links.some((link) => link.block === block && link.role === "axis_caption" && link.key === key))) {
         chart = next;
+        taken = true;
         break;
       }
       stack.forEach((block, i) => Object.assign(block, before[i]));
     }
   }
+  return taken && chart.value.axes.some((axis) => axis.symbol && !axis.quantity && !axis.title && !axis.unit) ? withTitles(chart, figure, blocks, text, read) : chart;
+}
+
+function oneScale(figure, blocks, text, lines, paths, images, read) {
+  // Three names or more at one slant, all starting level right under the figure,
+  // are its own, however long.
+  const lean = (block) => (block.lines ?? []).map((id) => lines[id]?.direction).find((d) => d && Math.min(Math.abs(d[0]), Math.abs(d[1])) > 0.3);
+  const leaning = blocks.filter((block) => block.kind === "text" && (!block.owner || block.owner === figure) && block.box && (block.choice ?? null) === (figure.choice ?? null) &&
+    Math.abs(block.box[1] - figure.box[3]) <= 12 && figure.box[0] <= block.box[2] && block.box[0] <= figure.box[2] && lean(block));
+  if (leaning.length >= 3 && leaning.every((block) => Math.abs(block.box[1] - leaning[0].box[1]) <= 1.5 && lean(block).every((v, i) => Math.abs(v - lean(leaning[0])[i]) <= 0.02)))
+    for (const block of leaning) block.owner = figure;
+  let chart = besidePhoto(figure, blocks, paths, images, read) ?? read();
+  // A scale read with a few of its numbers may have the others loose.
+  if (!chart || (!Array.isArray(chart) && (chart.value.kind === "sketch" || chart.value.axes.some((axis) => axis.scale === "linear" && axis.major === undefined))))
+    chart = withScale(figure, blocks, text, read) ?? chart;
+  else if (!Array.isArray(chart)) chart = withRest(chart, figure, blocks, text, read) ?? chart;
+  if (chart && !Array.isArray(chart) && chart.value.kind !== "number_line") chart = withTitleRest(chart, figure, blocks, text, read) ?? chart;
+  if (chart?.value?.kind === "sketch") return rightAxis(withKey(chart, figure, blocks, text, read) ?? withLooseKey(chart, figure, blocks, text, read) ?? chart, figure, blocks, text);
+  if (!chart || Array.isArray(chart) || chart.value.kind === "number_line") return chart;
+  chart = withKey(chart, figure, blocks, text, read) ?? withLooseKey(chart, figure, blocks, text, read) ?? chart;
+  const printed = (block) => String(text.get(block) ?? "").replace(/\s+/g, " ").trim();
+  const loose = () => blocks.filter((block) => block !== figure && ["text", "equation"].includes(block.kind) && !block.owner && block.box);
+  // A name the layout left loose just right of the end of a line without one,
+  // where the graph's other lines have theirs (chart_series 47).
+  const drawn = (chart.value.series ?? []).filter(({ kind }) => ["line", "curve"].includes(kind)), bareEnds = drawn.filter(({ label }) => !label).map(({ key }) => chart.value.layout.series[key].points?.at(-1)).filter(Boolean);
+  const astray = bareEnds.length && bareEnds.length < drawn.length ? loose().filter((block) => {
+    const [a, b, , d] = block.box;
+    return d - b <= 20 && /^\p{L}{3}[\p{L} ]*$/u.test(printed(block)) && (block.choice ?? null) === (figure.choice ?? null) && bareEnds.some(([x, y]) => x <= a && a - x <= 0.75 * (d - b) && b <= y && y <= d);
+  }) : [];
+  if (astray.length) {
+    for (const block of astray) block.owner = figure;
+    const next = read();
+    if (next && !Array.isArray(next) && astray.every((block) => next.links.some((link) => link.block === block && link.role === "series_label"))) chart = next;
+    else for (const block of astray) delete block.owner;
+  }
+  // Words the layout left loose beside the y axis with an arrow to a place on it.
+  const [left] = chart.value.layout.plot, places = loose().filter((block) => (block.choice ?? null) === (figure.choice ?? null) && block.box[2] < left && left - block.box[2] <= 90 &&
+    block.box[1] >= figure.box[1] - 12 && block.box[3] <= figure.box[3] + 12 && placeBeside(printed(block), block.box, paths));
+  if (places.length) {
+    for (const block of places) block.owner = figure;
+    const next = read();
+    if (next && !Array.isArray(next)) chart = next;
+    else for (const block of places) delete block.owner;
+  }
+  const untitled = () => chart.value.axes.filter((axis) => !axisNamed(axis));
+  chart = withTitles(chart, figure, blocks, text, read);
   // A letter in brackets on a line of its own under an axis's title ("(y)") ends it (chart_series 39).
   for (const axis of chart.value.axes) if (axis.quantity && !axis.unit && !axis.symbol && !axis.title) {
     const own = chart.links.filter((link) => link.role === "axis_caption" && link.key === axis.key && link.block.box).map(({ block }) => block.box).sort((p, q) => q[3] - p[3])[0];

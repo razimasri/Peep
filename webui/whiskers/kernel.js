@@ -1,7 +1,7 @@
 import { gridRuleTest, registrationMarks, union, within, withoutWatermark } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock, chartRegions, chartRows, onRows } from "./chart-axes.js";
-import { longTitle, withRight, chartAmong, chartSeries, CURVE_EQUATION } from "./chart-series.js";
+import { longTitle, withRight, withTitles, chartAmong, chartSeries, CURVE_EQUATION } from "./chart-series.js";
 import { circuit } from "./circuit.js";
 import { electronDiagram } from "./electrons.js";
 import { logic } from "./logic.js";
@@ -536,6 +536,9 @@ async function reconstruct(
             // A sketch may print its scale on both sides (a cross-section's heights).
             else if (chart && !Array.isArray(chart) && chart.completeness !== "complete" && chart.value.axes.some(({ orientation, scale }) => orientation === "y" && scale === "linear"))
               chart = withRight(block, part.blocks.get(number) ?? [], part.text_overrides, free, leftOf) ?? chart;
+            // Its axes with a letter each may have their titles loose beside them.
+            if (chart && !Array.isArray(chart) && chart.value.kind === "sketch" && chart.value.axes.some(({ symbol }) => symbol))
+              chart = withTitles(chart, block, part.blocks.get(number) ?? [], part.text_overrides, leftOf);
             if (Array.isArray(chart)) [block.chart] = block.charts = chart;
             else if (chart) block.chart = chart;
             else if (!drawn && block.kind === "figure")

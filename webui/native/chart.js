@@ -894,7 +894,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   let below = xLine[0][1] + TICK + 1;
   for (const [text, { label: box, lines } = {}] of [...(value.marks ?? []).map(mark => [mark.label, layout.marks?.[mark.key]]),
     ...(value.annotations ?? []).map(note => [note.label_ref, layout.annotations?.[note.key]]),
-    ...(sketch ? value.series ?? [] : []).map(series => [series.label, { label: titles?.[series.key]?.box }])]) {
+    ...(sketch ? value.series ?? [] : []).filter(({ key }) => !layout.legend?.entries?.[key]).map(series => [series.label, { label: titles?.[series.key]?.box }])]) {
     if (!text || !finite(box) || box.length !== 4) continue;
     const long = Math.max(...(lines?.length ? lines.map(line => line.text) : [text]).map(name => String(name).length)) * FONT * 0.55, x = (box[0] + box[2]) / 2, y = (box[1] + box[3]) / 2, reach = Math.max(long, box[2] - box[0]);
     const half = Math.max(FONT, lines?.length > 1 ? (box[3] - box[1]) / 2 + 3 : 0);
@@ -1060,8 +1060,10 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   };
   // A sketch's x title ends under the arrow, just below the axis, which may
   // cross at mid-height, clear of lines below it; a sketch x axis with a
-  // printed scale has its title below its tick labels, as on any chart.
-  if (sketch && !xAxis.scale) caption(xAxis, { x: xr - (x1 - x0), y: below + 2, width: x1 - x0, height: FONT + 6 }, null, "right");
+  // printed scale has its title below its tick labels, as on any chart. One
+  // printed about the middle of its axis stays centred.
+  const xPlace = titles?.[xAxis.key]?.box, centred = finite(xPlace) && Math.abs((xPlace[0] + xPlace[2]) / 2 - (x0 + x1) / 2) < (x1 - x0) * 0.1;
+  if (sketch && !xAxis.scale) caption(xAxis, { x: centred ? (x0 + x1 - xTitleWidth) / 2 : xr - (x1 - x0), y: below + 2, width: centred ? xTitleWidth : x1 - x0, height: FONT + 6 }, null, centred ? "center" : "right");
   else if (xAside) caption(xAxis, { x: xAside[0], y: (xAside[1] + xAside[3]) / 2 - (FONT + 6) / 2, width: titleLength(xAxis) + 4, height: FONT + 6 }, null, "left");
   else caption(xAxis, { x: (x0 + x1 - xTitleWidth) / 2, y: xTitleY, width: xTitleWidth, height: FONT + 6 });
   if (again?.title) caption(xAxis, { x: (x0 + x1 - xTitleWidth) / 2, y: againTop - 2 * FONT - 10, width: xTitleWidth, height: FONT + 6 });

@@ -2012,7 +2012,8 @@ export const components = Object.freeze({
   // "f" and "( )x" as one name, a circle on the axes, a currency beside two graphs.
   // v67: written_chart 45, chart_series 51; arrows with open heads, solid or dashed, on a sketch.
   // mcq_chart 68: hatched areas on sketches.
-  mcq_chart: { version: 68, dependencies: ["mcq_layout"] },
+  // mcq_chart 69: loose keys and titles of sketches (chart_series 53).
+  mcq_chart: { version: 69, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -2421,7 +2422,9 @@ export const components = Object.freeze({
   // printed on both sides.
   // chart_series 52: bars lying along a scale of numbers, bars up and down from 0,
   // a key beside its graph with its names loose, areas hatched with a picture.
-  chart_series: { version: 52, dependencies: ["written_chart"] },
+  // chart_series 53: keys and titles the layout left loose, sketches' too; every second number of a scale;
+  // a letter beside a dot names the dot.
+  chart_series: { version: 53, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);
