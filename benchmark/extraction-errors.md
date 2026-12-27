@@ -12798,7 +12798,8 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
     9702 s19 Paper 42 flags a plain Helvetica-Oblique as bold (ΔU = q + w).
   - **0607 w11 Paper 2 Q8, PDF p6:** OP, OQ, PQ and OR under their arrows. Six
     outlines added (O, P, Q, Q, O, R: another placement rounds an outline
-    differently). O and R went to two blank lines; touching drawn letters now
+    differently;
+    all six confirmed by the owner 2026-12-27). O and R went to two blank lines; touching drawn letters now
     share one. "=" after "Answer(b) OR" is still a line of its own, and a rule
     of the page is still kept as a figure there, as before.
   - **9702 s25 Paper 12 Q29, PDF p13:** the axis label is "$\sin \theta$". In
