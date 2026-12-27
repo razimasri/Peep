@@ -1287,7 +1287,9 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     let area = rest.filter((label) => {
       const [x0, y0, x1, y1] = label.lineBox, h = label.height;
       if (unscaled && name !== scaledSide) return name === "x"
-        ? centreY(label) >= hx.at - 0.5 * h && y0 - hx.at <= reach * h && hx.lo - 20 <= x0 && x0 <= hx.hi + 2 * h
+        ? centreY(label) >= hx.at - 0.5 * h && y0 - hx.at <= reach * h && hx.lo - 20 <= x0 && x0 <= hx.hi + 2 * h &&
+          // A word standing on the axis in its left half ("sea") is printed on the graph.
+          !(centreY(label) < hx.at && hx.lo < x0 && x1 < (hx.lo + hx.hi) / 2)
         : (x1 <= vy.at - 1 && vy.lo - 20 <= y0 && y1 <= hx.at - 0.5 * h) ||
           (y1 <= vy.lo + 2 && vy.lo - y1 <= 2 * h && x0 <= vy.at + h && x1 >= vy.at - h);
       return name === "x"
@@ -1802,7 +1804,11 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // Two arrowed axes from an "O" with ink between them are a sketch whatever
   // became of their titles (the caller keeps it only when a line is read).
   const rooted = arrowed && cornered && plotted;
-  if (unscaled && !rooted && !(named("x") && named("y") && (arrowed || cornered || axes.x.ticks.length || axes.y.ticks.length || (plotted && measured("x") && measured("y"))))) return null;
+  // Heights along a section: a titled scale one way, a line plotted from it, the other way only places.
+  // (Its two ends are named: a grid reference or a letter centred under each.)
+  const endNamed = (x) => sized.some(({ text, lineBox: [x0, y0, x1], height: h }) => /^(?:\d{4,8}|\p{Lu}′?)$/u.test(text) && Math.abs((x0 + x1) / 2 - x) <= 3 && y0 >= hx.at - 1 && y0 - hx.at <= 2 * h);
+  const section = scaledSide === "y" && named("y") && plotted && axes.y.ticks.length >= 3 && endNamed(hx.lo) && endNamed(hx.hi);
+  if (unscaled && !rooted && !section && !(named("x") && named("y") && (arrowed || cornered || axes.x.ticks.length || axes.y.ticks.length || (plotted && measured("x") && measured("y"))))) return null;
   const lettered = unscaled && !blank && !(captions.x && captions.y);
   // Category names printed at one slant: the angle of their writing (degrees,
   // clockwise in page space, so rising text is negative) and how far their

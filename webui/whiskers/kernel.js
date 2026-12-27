@@ -1,7 +1,7 @@
 import { gridRuleTest, registrationMarks, union, within, withoutWatermark } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock, chartRegions, chartRows, onRows } from "./chart-axes.js";
-import { longTitle, chartAmong, chartSeries, CURVE_EQUATION } from "./chart-series.js";
+import { longTitle, withRight, chartAmong, chartSeries, CURVE_EQUATION } from "./chart-series.js";
 import { circuit } from "./circuit.js";
 import { electronDiagram } from "./electrons.js";
 import { logic } from "./logic.js";
@@ -533,6 +533,9 @@ async function reconstruct(
             // One with scales is read among the text round it too.
             if (chart && !Array.isArray(chart) && chart.value.kind !== "sketch")
               chart = chartAmong(block, part.blocks.get(number) ?? [], part.text_overrides, lines, free, page.evidence.images, leftOf);
+            // A sketch may print its scale on both sides (a cross-section's heights).
+            else if (chart && !Array.isArray(chart) && chart.completeness !== "complete" && chart.value.axes.some(({ orientation, scale }) => orientation === "y" && scale === "linear"))
+              chart = withRight(block, part.blocks.get(number) ?? [], part.text_overrides, free, leftOf) ?? chart;
             if (Array.isArray(chart)) [block.chart] = block.charts = chart;
             else if (chart) block.chart = chart;
             else if (!drawn && block.kind === "figure")

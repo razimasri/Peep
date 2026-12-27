@@ -3318,13 +3318,19 @@ function withKey(chart, figure, blocks, text, read) {
 // one under another just right of the plot, evenly spaced on it, and the title
 // beside them or over them. The rest is read without them. A series whose name
 // shares its words with the right title is measured on the right axis.
-function withRight(figure, blocks, text, paths, read) {
+export function withRight(figure, blocks, text, paths, read) {
   const printed = (block) => String(text.get(block) ?? "").replace(/\s+/g, " ").trim(), middle = (block) => (block.box[1] + block.box[3]) / 2;
   const own = blocks.filter((block) => block.owner === figure && block.box && ["text", "equation"].includes(block.kind));
   const numbers = own.filter((block) => /^[−–-]?\s?\d[\d ,]*(?:\.\d+)?$/.test(printed(block)));
   const columnAt = (side) => numbers.map((block) => numbers.filter((other) => Math.abs(other.box[side] - block.box[side]) <= 1.5)).filter((list) => list.length >= 3 && new Set(list.map((block) => Math.round(middle(block)))).size === list.length);
   const reach = (list) => Math.max(...list.map((block) => block.box[0]));
-  const column = [...columnAt(0), ...columnAt(2)].sort((p, q) => reach(q) - reach(p) || q.length - p.length)[0]?.sort((p, q) => middle(q) - middle(p));
+  // (A number under the plot may end where the scale's do: the column is then the one of even steps.)
+  const even = (list) => {
+    const [first, ...rest] = [...list].sort((p, q) => middle(q) - middle(p)), value = (block) => Number(printed(block).replace(/[ ,]/g, "").replace(/^[−–]/, "-")), last = rest.at(-1);
+    return rest.every((block) => Math.abs((middle(block) - middle(first)) * (value(last) - value(first)) - (value(block) - value(first)) * (middle(last) - middle(first))) <= 1.2 * Math.abs(value(last) - value(first)));
+  };
+  const columns = [...columnAt(0), ...columnAt(2)].sort((p, q) => reach(q) - reach(p) || q.length - p.length);
+  const column = (columns.find((list) => reach(list) === reach(columns[0]) && even(list)) ?? columns[0])?.sort((p, q) => middle(q) - middle(p));
   if (!column) return null;
   const edge = Math.min(...column.map((block) => block.box[0])), far = Math.max(...column.map((block) => block.box[2])), [low, high] = [middle(column[0]), middle(column.at(-1))];
   if (!columnAt(2).some((list) => list[0].box[2] < edge - 60 && list.some((block) => Math.abs(middle(block) - low) <= 3)) &&
@@ -3342,8 +3348,10 @@ function withRight(figure, blocks, text, paths, read) {
   const at = lay?.axes?.[left?.key]?.ticks ?? [];
   for (const block of aside) block.owner = figure;
   delete figure.second;
-  if (!chart || Array.isArray(chart) || ![undefined, "bar"].includes(chart.value.kind) || left?.scale !== "linear" || !(at.length > 1) || edge - lay.plot[2] > 16 || edge < lay.plot[2] - 1) return null;
+  if (!chart || Array.isArray(chart) || ![undefined, "bar", "sketch"].includes(chart.value.kind) || left?.scale !== "linear" || !(at.length > 1) || edge - lay.plot[2] > 16 || edge < lay.plot[2] - 1) return null;
   const [, y0, x1, y1] = lay.plot;
+  // On a sketch, only its left scale printed again.
+  if (chart.value.kind === "sketch" && !(column.length === left.ticks.length && values.every((v) => left.ticks.some(({ value }) => value === v)))) return null;
   // Printed over the axis, on up to three lines, where nothing stands beside the numbers.
   const overAxis = (from, to) => {
     const found = blocks.filter((block) => block.kind === "text" && block.box && (!block.owner || block.owner === figure) && !chart.links.some((link) => link.block === block && link.role !== "label") && (block.choice ?? null) === (figure.choice ?? null) &&

@@ -51,8 +51,9 @@ export function figureWindows(part, page) {
     } else if (
       block.kind === "text" &&
       (/[.:]$/.test(value) || value.length > 75) &&
-      // The heading of a graph's key stands in the figure.
-      !/^key:$/i.test(value.trim()) &&
+      // The heading of a key beside a graph, whose own words go on lower to its left, stands in the figure.
+      !(/^key:$/i.test(value.trim()) && (part.blocks.get(page) ?? []).some((other) => other.kind === "text" && other.box[2] < block.box[0] && other.box[1] > block.box[3] && other.box[1] - block.box[3] < 100 &&
+        (part.text_overrides.get(other) ?? "").length <= 30)) &&
       !/^\d+(?:\.\d+)?\s*[kmuµ]?V\s+(?:a\.c\.|d\.c\.)$/i.test(value)
     ) {
       lower = Math.max(lower, block.box[3]);
