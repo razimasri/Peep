@@ -12779,3 +12779,15 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   confirmed lines 627 of 627 (the owner confirmed the 2025 headings inside
   the table; the corpus dump now prints a table's cell formulas). Still wrong, as before 43: ε₀/√2 with a drawn root in
   Q25 of the 2012 paper reads "ε", "2", "0" apart.
+
+### A wave figure that never finished, and wavefronts cut to a shape drawn whole (wave_reading 4)
+
+- **Seen in:** 9702_s19_qp_11, Q28 option A and others (page 15): extraction
+  never returned; the paper could stop the importer.
+- **Cause:** arcs are grouped by the way they face. Whole circles, of which a
+  painted cut shows a quarter, close on themselves, face no way and were never
+  taken off the list.
+- **Fix:** such curves are no arcs, and a curve that runs out of its visible box
+  is cut to the shapes the file clips it to, so the quarter circles are read and drawn.
+- **Checked:** the paper finishes in 8 s with 40 questions, its five wave figures
+  beside the print; the 22 other papers with wave figures unchanged.

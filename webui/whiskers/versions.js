@@ -1874,7 +1874,8 @@ export const components = Object.freeze({
   // v51: written_chart 32; sketch labels: places named on an axis with their tick, formulas on
   // a level, names printed twice on one spot, a guide's name at its foot, a brace over a stretch.
   // v52: written_chart 33, chart_series 38.
-  mcq_chart: { version: 52, dependencies: ["mcq_layout"] },
+  // v53: chart_series 39.
+  mcq_chart: { version: 53, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -2233,7 +2234,8 @@ export const components = Object.freeze({
   // 38: one or two plotted crosses, named dots on coordinate grids, numbered points; lines
   // drawn dash by dash, told apart in keys by their dashes; asymptotes; names of several lines
   // in one label; letters in bars; a brace by a name; arrows down from words; bars in one stroke.
-  chart_series: { version: 38, dependencies: ["written_chart"] },
+  // 39: a letter in brackets on its own line ends an axis title ("(y)").
+  chart_series: { version: 39, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);
@@ -2289,7 +2291,10 @@ export const components = Object.freeze({
   // is no prism.
   // 5: a surface hatched with a painted pattern is a mirror.
   // 6: the depth, spacing and slope of printed hatching, and what is printed in grey.
-  optics_reading: { version: 6, dependencies: ["figure_capture"] },
+  // 7: two mirrors in a corner, dashed ways on from both sides of a point, the edge of a
+  // filled block, letters on measured distances, lenses of two curves, hollow arrows; a lens
+  // with its axis and object alone; figures the question's own words say are about light.
+  optics_reading: { version: 7, dependencies: ["figure_capture"] },
   // Geometry figures (geometry) of mathematics papers (geometry-figure.js), in what no
   // other reader knows: points, straight lines, angles, equal and parallel
   // marks, printed sizes and distances. Names and sizes loose beside the figure
@@ -2318,7 +2323,9 @@ export const components = Object.freeze({
   // gaps and boundaries, and waves drawn as curves with their marked distances.
   // v2: boundaries hatched with a painted pattern, and barriers painted over the wavefronts.
   // v3: the depth and slope of printed hatching; a wave drawn in pieces has no doubled points.
-  wave_reading: { version: 3, dependencies: ["figure_capture"] },
+  // v4: curves that close on themselves or run straight are no arcs (a figure with one never ended); curves
+  // cut to a shape as they are painted keep only the part that shows.
+  wave_reading: { version: 4, dependencies: ["figure_capture"] },
   // Pie charts (pie), written and MCQ (pie.js): sectors with their names, sizes
   // and shading, and circles to complete.
   // 2: also where the question does not say pie chart, when every sector is named.

@@ -2871,6 +2871,17 @@ export function chartAmong(figure, blocks, text, lines, paths, images, read) {
       stack.forEach((block, i) => Object.assign(block, before[i]));
     }
   }
+  // A letter in brackets on a line of its own under an axis's title ("(y)") ends it (chart_series 39).
+  for (const axis of chart.value.axes) if (axis.quantity && !axis.unit && !axis.symbol && !axis.title) {
+    const own = chart.links.filter((link) => link.role === "axis_caption" && link.key === axis.key && link.block.box).map(({ block }) => block.box).sort((p, q) => q[3] - p[3])[0];
+    const under = own ? loose().filter((block) => /^\(\p{L}\)$/u.test(printed(block)) && Math.abs(block.box[1] - own[3]) <= 0.5 * (own[3] - own[1]) && Math.min(block.box[2], own[2]) > Math.max(block.box[0], own[0])) : [];
+    if (under.length !== 1) continue;
+    axis.title = axis.quantity + " " + printed(under[0]);
+    delete axis.quantity;
+    chart.links.push({ role: "axis_caption", key: axis.key, block: under[0] });
+    under[0].owner = figure;
+    if (figure.choice != null) under[0].choice = figure.choice;
+  }
   for (const block of chart.claims ?? []) block.owner = figure;
   delete chart.claims;
   const around = loose().filter((block) => !chart.links.some((link) => link.block === block)), [x0, y0, x1, y1] = chart.value.layout.plot;

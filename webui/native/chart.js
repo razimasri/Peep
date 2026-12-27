@@ -473,8 +473,9 @@ function drawErrorBars(parent, series, style, at, place, defaultCap, flat = fals
 // thousandths of its axes).
 function rounding(axis, values, place, sketch) {
   const sorted = [...new Set(values)].sort((a, b) => a - b), gaps = sorted.slice(1).map((v, i) => v - sorted[i]);
-  if (!gaps.length || axis.scale === "log") return 0;
+  if (!sorted.length || axis.scale === "log") return 0;
   const step = Math.min(...gaps, sketch ? 0.001 : axis.scale === "categorical" ? 0.01 : (axis.minor ?? axis.major ?? Infinity) / 10);
+  if (!Number.isFinite(step)) return 0;
   return Math.abs(place(sorted[0] + step / 2) - place(sorted[0]));
 }
 
