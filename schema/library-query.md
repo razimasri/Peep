@@ -265,12 +265,36 @@ lookupSources(snapshot, hashes, paperKeys) -> matching intake facts
 
 ## 3 · Targeted acceleration and invalidation
 
-First candidates: paper_entry(paper_id, edition_id) for labels and
-paper_document(document_id, paper_id) for refresh. Equality probes scanned
-both tables in the same plan check; adding these indexes in memory changed
-them to an index search and a covering search respectively. Verify actual
-batch joins on populated copies first. Reuse existing paper-first keys,
-local_file hash, document file, revision, part and run indexes.
+### First-page prototype (27 December)
+
+On the 162,890-question backup, a fresh 32 MiB WASM reader needed 329
+source ranges (20.7 MiB) for the count and first 50 summaries, including
+open. Counting alone took 213 ranges; looking up paper entries took 60.
+Reading snippets took only 12. These are range calls, not HDD seeks.
+
+The prototype adds paper_entry(paper_id, edition_id) through normal schema
+upkeep. The lookup changed from a scan to an index search; creating the
+index changed 232 KiB of pages. A full listing save also records the exact
+question count in its small state row. Private writers track insertions
+and deletions with connection-local triggers. A conflict or identity change
+drops the count; an old writer, stale stamp or missing count falls back to
+COUNT(*). Opening a bank never creates the index or writes a count.
+
+With the proposed pages served through the same range reader in a disposable
+overlay, the index alone with no cached count took 277 ranges. With both
+changes it took 64 (4 MiB); the first two pages matched the original, with
+15 additional ranges for the second page in every case. This measures
+ordinary first-page browsing, not filtered counts or deep rank seeks.
+
+### Search write cost
+
+On a disposable 15,000-row trigram projection, replaying five saved listing
+deltas produced a 200 KiB native patch. Reindexing 60 unchanged questions
+increased it to 384 KiB; comparing the composed text and skipping unchanged
+rows kept it at 200 KiB. Adding 135 new questions from five other papers
+to the same baseline produced 536 KiB. These are incremental patch costs,
+not complete extraction or import timings. Keep search indexing separate
+from the opening optimisation.
 
 If repeated enrichment or global sorts still dominate, add a rebuildable
 in-bank question_summary keyed by question ID with shown revision, bounded

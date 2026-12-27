@@ -39,15 +39,26 @@ const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
 const serialise = ({ documents, questions, identities, scope }) =>
   JSON.stringify({ documents, questions, identities: [...identities], scope });
 
-// Whether the stored list describes this file: written by this reader, and no
+// State of the stored list if it describes this file: written by this reader, and no
 // change committed since, by anyone (Database.changeCounter).
 function current(db) {
   const counter = db.changeCounter?.();
-  if (counter == null || !rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='library_listing'").length) return false;
+  if (counter == null || !rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='library_listing'").length) return null;
   try {
     const state = JSON.parse(rows(db, "SELECT value FROM library_listing WHERE id=?", [STATE])[0]?.[0] ?? "null");
-    return state?.reader === LIST_VERSION && state.change_counter === counter;
-  } catch { return false; }
+    return state?.reader === LIST_VERSION && state.change_counter === counter ? state : null;
+  } catch (error) {
+    if (error.name === "LibraryChanged") throw error;
+    return null;
+  }
+}
+
+// Never inspect the base or deltas to open a page. Older writers omit the
+// count when they stamp a save, so an older or untracked save falls back.
+export function questionTotal(db) {
+  const total = current(db)?.questions;
+  if (Number.isSafeInteger(total) && total >= 0) return total;
+  return rows(db, "SELECT count(*) FROM question")[0][0];
 }
 
 // The base's id and the last id of the list's rows. A packed base is stored
@@ -92,9 +103,9 @@ export function readSince(db, mark, limit = Infinity) {
 }
 
 // Inside the transaction that ends a save: its commit advances the counter once.
-function stamp(db) {
+function stamp(db, questions) {
   db.run("INSERT OR REPLACE INTO library_listing (id, part, value) VALUES (?, 'state', ?)",
-    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter() })]);
+    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions })]);
 }
 
 // A save that renames a syllabus records only its own paper; the questions of
@@ -155,18 +166,45 @@ export function readListing(db, report) {
   return { contents, deltas: deltas.length, packed: base !== PLAIN };
 }
 
+// Count actual changes on the private writer connection, not the number of
+// questions in a delta (which also includes unchanged siblings). Temporary
+// triggers roll back with the edit and never enter the published schema.
+// REPLACE can silently delete a conflicting row: discard the count rather
+// than assume a conflicting insert or an identity rewrite is an addition.
+function trackQuestionTotal(db, total) {
+  if (!Number.isSafeInteger(total) || total < 0) return;
+  try {
+    db.run(`CREATE TEMP TABLE peep_total (n INTEGER NOT NULL);
+      CREATE TEMP TRIGGER peep_count_conflict BEFORE INSERT ON main.question
+        WHEN EXISTS (SELECT 1 FROM question WHERE id=NEW.id)
+          OR EXISTS (SELECT 1 FROM question WHERE paper_id=NEW.paper_id AND source_key=NEW.source_key)
+        BEGIN DELETE FROM peep_total; END;
+      CREATE TEMP TRIGGER peep_count_rekey BEFORE UPDATE OF id, paper_id, source_key ON main.question
+        BEGIN DELETE FROM peep_total; END;
+      CREATE TEMP TRIGGER peep_count_insert AFTER INSERT ON main.question
+        BEGIN UPDATE peep_total SET n=n+1; END;
+      CREATE TEMP TRIGGER peep_count_delete AFTER DELETE ON main.question
+        BEGIN UPDATE peep_total SET n=n-1; END;`);
+    db.run("INSERT INTO temp.peep_total VALUES (?)", [total]);
+    return () => rows(db, "SELECT n FROM temp.peep_total")[0]?.[0];
+  } catch (error) {
+    console.warn("Peep question count not tracked: " + error.message);
+  }
+}
+
 // Call before a save's first write. Afterwards append({ documents }) records
 // what the save changed for those documents, and keep() that it changed nothing
 // the list shows. A save that calls neither leaves the list out of date, and the
 // next open reads the library instead. Neither can fail the save.
 export function trackListing(db) {
   const tracked = current(db);
+  const count = trackQuestionTotal(db, tracked?.questions);
   const finish = add => {
     if (!tracked) return;
     try {
       db.run("BEGIN IMMEDIATE");
       add?.();
-      stamp(db);
+      stamp(db, count?.());
       db.run("COMMIT");
     } catch (error) {
       try { db.run("ROLLBACK"); } catch { /* No transaction was open. */ }
@@ -189,6 +227,6 @@ export function saveListing(db, contents) {
   const [[id]] = rows(db, "SELECT max(coalesce(max(id), 0) + 1, ?) FROM library_listing", [PLAIN + 1]);
   db.run("INSERT INTO library_listing (id, part, value) VALUES (?, 'base', ?)", [id, value]);
   db.run("DELETE FROM library_listing WHERE id<>?", [id]);
-  stamp(db);
+  stamp(db, rows(db, "SELECT count(*) FROM question")[0][0]);
   db.run("COMMIT");
 }

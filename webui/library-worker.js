@@ -3,7 +3,7 @@
 import { fileSource, openSqlite } from "./sqlite.js";
 import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestion, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
-import { changedDocuments, listingMark, readListing, readSince, saveListing, trackListing } from "./library-listing.js";
+import { changedDocuments, listingMark, questionTotal, readListing, readSince, saveListing, trackListing } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
@@ -196,7 +196,7 @@ const operations = {
       next.snapshot = "paper-v1:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
       if (explorer) {
         next.explorer = true;
-        next.total = rows(next.db, "SELECT count(*) FROM question")[0][0];
+        next.total = questionTotal(next.db);
         if (query) return { window: await queryWindow(next, { query, limit, aroundId, move }, report, () => false) };
       }
       const position = { limit, aroundId };
