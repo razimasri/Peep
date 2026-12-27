@@ -968,7 +968,7 @@ function placeDrawnWords(evidence) {
         Math.abs(y1 - glyph.bbox[3]) < 0.12 * tall && Math.max(x0 - glyph.bbox[2], glyph.bbox[0] - x1) < 0.35 * height(glyph)))
       word.push({ text: "l", bbox: path.bbox, paints: [path.seqno] });
   }
-  const read = new Set(), inputs = (evidence.glyphs ??= { inputs: {}, unresolved: [] }).inputs;
+  const read = new Set(), touched = new Set(), inputs = (evidence.glyphs ??= { inputs: {}, unresolved: [] }).inputs;
   for (const word of words) {
     if (!word.some(({ text }) => /[\u0394\u03c3\u03c0\u29b5]/.test(text))) continue;
     const own = new Set(word.flatMap(({ paints }) => paints));
@@ -1057,6 +1057,29 @@ function placeDrawnWords(evidence) {
     line.text = line.spans.map((span) => span.text).join("").trim();
     line.bbox = union([line.bbox, box]);
     raw[id].sort((a, b) => a.origin[0] - b.origin[0]);
+    touched.add(id);
+  }
+  // A line that ends with an operator goes on in the piece beside it: "ΔH⦵₁ –" and "2ΔH⦵₃ – ΔH⦵₂".
+  for (const id of touched) for (;;) {
+    const line = lines[id], last = line?.spans.filter((span) => span.text.trim()).at(-1);
+    if (!last || !/[+−–=]\s*$/.test(last.decoded_text ?? last.text)) break;
+    const next = [...touched].find((other) => {
+      const first = other !== id && lines[other]?.spans.find((span) => span.text.trim());
+      return first && Math.abs(first.origin[1] - last.origin[1]) < 0.05 * last.size && Math.abs(first.size - last.size) < 0.5 &&
+        first.bbox[0] >= last.bbox[2] - 0.1 * last.size && first.bbox[0] - last.bbox[2] < last.size;
+    });
+    if (!next) break;
+    if (!/\s$/.test(line.spans.at(-1).text)) {
+      const mark = raw[id].filter((char) => char.c.trim()).at(-1);
+      line.spans.at(-1).text += " ";
+      raw[id].push({ ...mark, c: " ", origin: [mark.bbox[2], mark.origin[1]], bbox: [mark.bbox[2], mark.bbox[1], mark.bbox[2] + 0.01, mark.bbox[3]] });
+    }
+    line.spans.push(...lines[next].spans);
+    raw[id] = [...raw[id], ...raw[next]];
+    line.text = line.spans.map((span) => span.text).join("").trim();
+    line.bbox = union([line.bbox, lines[next].bbox]);
+    delete lines[next];
+    delete raw[next];
   }
   if (read.size) evidence.paths = evidence.paths.filter((path) => !read.has(path.seqno));
 }
@@ -1102,8 +1125,9 @@ export async function readDrawnGlyphs(evidence) {
       const size = Math.max(...line.spans.map((span) => span.size));
       return (
         // Filled shapes up to 3 em wide: a filled reaction arrow is longer
-        // than a letter (1.7 em in a 16 pt decay equation).
-        y1 - y0 <= size * 1.2 && x1 - x0 <= size * (arrow ? 5 : 3) &&
+        // than a letter (1.7 em in a 16 pt decay equation), and one with its
+        // condition printed over it longer still.
+        y1 - y0 <= size * 1.2 && x1 - x0 <= size * (arrow || (x1 - x0 <= 5 * size && reviewedArrow(path)) ? 5 : 3) &&
         Math.min(y1, line.bbox[3]) - Math.max(y0, line.bbox[1]) > (y1 - y0) * 0.5 &&
         Math.max(0, line.bbox[0] - x1, x0 - line.bbox[2]) <= size
       );

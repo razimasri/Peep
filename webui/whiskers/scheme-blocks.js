@@ -323,7 +323,7 @@ function structure(els, bars, radicals, size) {
     if (taken.has(radical)) continue;
     const inner = rest.filter((el) => el !== radical.sign && middle(el) > radical.start - 0.5 && middle(el) < radical.end + 0.5 && (el.top + el.bottom) / 2 > radical.top - 1 && (el.top + el.bottom) / 2 < radical.bottom + 0.35 * size);
     if (!inner.length) continue;
-    const nested = roots.filter((other) => other !== radical && !taken.has(other) && other.left >= radical.start - 1 && other.end <= radical.end + 1 && other.top >= radical.top - 1);
+    const nested = roots.filter((other) => other !== radical && !taken.has(other) && other.left >= radical.start - 1 && other.end <= radical.end + 1 && other.top >= radical.top - 1 && other.top < radical.bottom);
     nested.forEach((other) => taken.add(other));
     // The overbar is the radical's own, not a fraction's.
     const inside = rules.filter((bar) => bar.x0 >= radical.start - 1 && bar.x1 <= radical.end + 1 && bar.y > radical.top + 1.5 && bar.y < radical.bottom + 0.35 * size);

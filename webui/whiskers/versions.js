@@ -178,7 +178,11 @@ export const components = Object.freeze({
   // state sign drawn as curves in an equation object, with the letters and
   // figures drawn beside them (ΔH⦵, E⦵), are read from reviewed shapes and
   // placed in the line's gap. A word with a shape not known stays a drawing.
-  glyphs: { version: 38, dependencies: [] },
+  // glyphs 39 (mupdf-evidence.js): a composite font named for its encoding too
+  // is found by its descendant's name, so its blank glyph reads as a space
+  // (glyph-identity.js): a filled reaction arrow up to 5 em long is read; a
+  // line cut after an operator beside a drawn word is one line.
+  glyphs: { version: 39, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -357,7 +361,9 @@ export const components = Object.freeze({
   // one by one along that outline leave the artwork with it.
   // page_text 45 (radicals.js): strokes that left the artwork with a filled
   // radical are not read again as a second sign ("√√11").
-  page_text: { version: 45, dependencies: ["glyphs"] },
+  // page_text 46 (mupdf-evidence.js): a picture mask that is no hatching is
+  // still looked at as a sign (⩽ and … lost since chart_series 40).
+  page_text: { version: 46, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -1265,7 +1271,9 @@ export const components = Object.freeze({
   // mcq_notation 49 (mcq-math.js): one row under a drawn radical whose scripts
   // are lines of their own (a table cell's ε₀√2) is one expression; a choice
   // table's cell takes its text.
-  mcq_notation: { version: 49, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 50 (mcq-math.js): a formula with scripts over a reaction
+  // arrow (ΔH⦵c) stays maths there.
+  mcq_notation: { version: 50, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -2086,7 +2094,10 @@ export const components = Object.freeze({
   // a sentence wrapped only for want of room in its column runs on.
   // A drawn root covers what its bar covers, its last power included; a minus
   // left of an integral sign, on its lower limit's row, is the limit's.
-  scheme_notation: { version: 21, dependencies: ["scheme_layout", "written_notation"] },
+  // scheme_notation 22: function names stand apart in plain text ("ln A"); a
+  // sentence also runs on into a line that holds a fraction; a root under
+  // another's bar but below its foot is its own.
+  scheme_notation: { version: 22, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).

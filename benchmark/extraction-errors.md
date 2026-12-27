@@ -12867,8 +12867,9 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   fiftieths. Letters standing together are one word, placed in the gap or at the
   end of its line. A word is read only with Δ, σ, π or ⦵ in it, and stays a
   drawing when a shape nobody has named touches it.
-- **Still open:** 9701 s21 Paper 11 Q4, options B and D come in two pieces; 9701
-  s23 Paper 11 keeps "�" for spaces in Q28, Q37 and Q40 (a font not embedded).
+- **Since (glyphs 39, mcq_notation 50):** a line cut after an operator joins its
+  next piece (9701 s21 Paper 11 Q4, options B and D); that question's reaction
+  arrow, over 3 em long, is read, with ΔH⦵c over it.
 
 ### A formula in smaller print read as a subscript of the word before it (scheme_notation 21)
 
@@ -12888,6 +12889,44 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Rule:** a printed line's end is a space where the next word had no room left
   in the column, the line does not end in ".", ";" or ":", and the next begins
   with a small letter, a figure or "(".
-- **Still open:** a break beside a formula set in the line may stay ("multiple /
-  of x/(x + 7)"). The May 2010 IB mathematics scheme prints its equations as
+- **Since (scheme_notation 22):** also into a line that holds a fraction; never
+  before "or M1 …", which is another way to the mark; function names stand apart
+  ("k ln(2x + 3)").
+- **Still open:** the May 2010 IB mathematics scheme prints its equations as
   pictures: "[not read here]" is right there.
+
+### Signs printed as picture masks lost: "9 k 10" for "9 ⩽ k ⩽ 10" (page_text 46)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** text evidence (mupdf-evidence.js maskInk).
+- **Source:** Cambridge 0580 m25 mark scheme 32; IB Mathematics HL Paper 1 TZ2 May
+  2010 and Mathematical studies Paper 1 TZ2 May 2014 mark schemes ("961.617…").
+- **Cause:** a regression of chart_series 40: every mask of 100 pixels or more
+  went to the hatching reader and, when it was no hatching, was dropped.
+- **Rule:** a mask that is no hatching goes on to the sign reader.
+
+### Spaces left as "�" in a font named for its encoding (glyphs 39)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** glyph identity (mupdf-evidence.js).
+- **Source:** Cambridge 9701 s23 Paper 11, Questions 28, 37 and 40.
+- **Cause:** the composite font is "MinionPro-Regular-Identity-H", its program
+  "MinionPro-Regular", so its dictionary was not found.
+- **Rule:** when no font has the name, one whose descendant has it is taken.
+
+### IB mark schemes refused: the level stored before the subject
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** source identification (ib-identification.js).
+- **Source:** IB Biology Paper 2 mark schemes, SL November 2016 and HL November
+  2018: "The filename and cover do not match."
+- **Rule:** "Standard level / Biology / Paper 2" is read as the subject, then the
+  level. The metadata version is unchanged, as a bump rechecks a whole import
+  folder: a file already recorded as refused must be added again.
+
+### A root under another root's bar read as part of it (scheme_notation 22)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** mark scheme notation (scheme-blocks.js).
+- **Source:** Cambridge 0606 s23 mark scheme 23, "√(98x¹²)(3 − √2) / (3 + √2)(3 − √2)".
+- **Rule:** an inner root starts above the outer root's foot.

@@ -1654,6 +1654,8 @@ export function mcqExpressions(layout, lines, raw, paths) {
           const b = rendered.get(other),
             whole = b?.formulas?.length === 1 && b.formulas[0].start === 0 && b.formulas[0].end === Array.from(b.text).length;
           if (whole && b.formulas[0].latex.startsWith("\\ce{")) parts.push({ ce: b.formulas[0].latex.slice(4, -1) });
+          // (An enthalpy change with its scripts, ΔH⦵, is maths there.)
+          else if (whole && /[_^]/.test(b.formulas[0].latex)) parts.push({ ce: "$" + b.formulas[0].latex + "$" });
           else {
             const words = (b?.text ?? other.lines.map((id) => normalize(lines[id])).join(" ")).trim();
             if (parts.at(-1)?.text) parts.at(-1).text += " " + words;
