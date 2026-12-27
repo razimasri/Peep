@@ -204,6 +204,8 @@ function categories(labels, name, hx, vy, marked) {
   // end at one right edge. A caption further off is not one of them.
   const top = Math.min(...placed.map((l) => l.lineBox[1])), right = Math.max(...placed.map((l) => l.lineBox[2]));
   const starts = placed.filter((l) => (name === "x" ? l.lineBox[1] - top <= 0.3 * height(l) : right - l.lineBox[2] <= height(l)));
+  const run = name === "x" ? shortRun(starts) : null;
+  if (run) return run;
   const groups = [];
   for (const label of placed) {
     const group = groups.find(({ labels: list }) => {
@@ -277,6 +279,22 @@ function categories(labels, name, hx, vy, marked) {
   }
   if (name === "y" && !marked && Math.max(...steps) <= 1.6 * height(groups[0].labels[0])) return null;
   return groups;
+}
+
+// Short names printed evenly along one row that the layout set several to a line
+// ("Jan Feb Mar", "Apr May Jun"): each word is a category, at its even place.
+function shortRun(row) {
+  if (!row.some((label) => /\s/.test(label.text.trim())) || !row.every((label) => !label.direction && label.text.trim().split(/\s+/).every((word) => /^\p{L}{1,4}$/u.test(word)))) return null;
+  const words = row.flatMap((label) => {
+    const [x0, , x1] = label.lineBox, text = label.text.trim();
+    return [...text.matchAll(/\S+/g)].map((found) => ({ labels: [label], text: found[0], pos: x0 + ((x1 - x0) * (found.index + found[0].length / 2)) / text.length }));
+  }).sort((p, q) => p.pos - q.pos);
+  if (words.length < 6 || new Set(words.map(({ text }) => text)).size !== words.length) return null;
+  const n = words.length, mid = (n - 1) / 2, mean = words.reduce((sum, { pos }) => sum + pos, 0) / n;
+  const step = words.reduce((sum, { pos }, i) => sum + (i - mid) * (pos - mean), 0) / words.reduce((sum, _, i) => sum + (i - mid) ** 2, 0);
+  if (words.some(({ pos }, i) => Math.abs(pos - mean - (i - mid) * step) > 0.15 * step)) return null;
+  words.forEach((word, i) => { word.pos = mean + (i - mid) * step; });
+  return words;
 }
 
 // The heaviest stroke weight that forms a single pair of meeting axes, then the
@@ -773,7 +791,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     if (both) continue;
     const digits = digit && /^[−–-]/.test(label.text) ? x1 - (digit * figures(label.text)) / 2 : cx;
     const below = y0 >= hx.at - Math.max(1, 0.15 * h) && y0 - hx.at <= 2 * h && [cx, digits].some((x) => hx.lo - (value.int < 0 ? 0.3 * h : 1.5) <= x && x <= hx.hi + 1.5),
-      beside = x1 <= vy.at + 1.5 && vy.at - x1 <= 3 * h && vy.lo - 1.5 <= cy && cy <= vy.hi + 1.5;
+      beside = x1 <= vy.at + 1.5 && vy.at - x1 <= 3 * h && vy.lo - 2.5 <= cy && cy <= vy.hi + 1.5;
     if (below && beside) {
       between.push({ value, label, cx, cy });
       crossing.push({ ...value, x: cx, y: cy, digits, label });
@@ -1241,7 +1259,10 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     if (/^\p{L}$/u.test(words) || !/[\p{L}\p{N}]/u.test(words)) return null;
     const found = readUnits(stack);
     return found ?? ((stack.length > 1 ? STACKED_WORDS : QUANTITY_WORDS).test(words) && !stack.some((label) => number(label.text))
-      ? { quantity: words, labels: stack, unitless: true } : null);
+      ? { quantity: words, labels: stack, unitless: true }
+      // What the quantity is counted in, in brackets over several lines, is no unit Peep
+      // knows: the title as printed ("emissions / (million metric tonnes / of …)").
+      : stack.length > 2 && words.length <= 110 && /^\p{L}{3}[^()]*\s\(\p{L}{3}[^()]*\)$/u.test(words) ? { title: words, labels: stack } : null);
   };
   const readUnits = (stack) => {
     const texts = stack.map((label) => label.text), printed = joinLines(texts),

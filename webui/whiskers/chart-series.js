@@ -20,7 +20,7 @@ const POINT_LABEL = /^\p{L}[\p{L}\p{N}′']{0,2}$/u;
 const MAX_LINES = 6;
 const MARKER = { min: 2, max: 10, dot: 12 };
 // A curve's own equation as its name ("y = f(x)", "g(x) = …").
-export const CURVE_EQUATION = /^(?:y|[a-z]\s*\(\s*x\s*\))\s*=\s*\S/;
+export const CURVE_EQUATION = /^(?:\d?y|[a-z]\s*\(\s*x\s*\))\s*=\s*\S/;
 // A letter or a digit as a line's name ("L", "L₁", "2").
 const LINE_LETTER = /^(?:\p{L}[\p{N}′']{0,2}|\d)$/u;
 const ANGLE = /^\d+(?:\.\d+)?\s?°$/;
@@ -767,7 +767,9 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
   // Short open solid strokes set aside here or below stay candidates for a
   // dashed curve's caps (step 3).
   // The marks of a second y axis start at the plot's right side.
-  if (block.second !== undefined) for (const path of ink) if (path.paint === "stroke" && path.bbox[0] >= x1 - 1 && path.bbox[2] - path.bbox[0] <= 12 && path.bbox[3] - path.bbox[1] <= 0.5) unread.delete(path);
+  if (block.second !== undefined) for (const path of ink) if (path.paint === "stroke" && path.bbox[0] >= x1 - 1 && path.bbox[2] - path.bbox[0] <= 12 && (path.bbox[3] - path.bbox[1] <= 0.5 ||
+    // The axis drawn in one stroke with the mark at its end.
+    (path.segments.length === 3 && subpaths(path).every((points) => points.slice(1).every((p, i) => Math.abs(p[0] - points[i][0]) <= 0.3 ? Math.abs(p[0] - x1) <= 1 : Math.abs(p[1] - points[i][1]) <= 0.3))))) unread.delete(path);
   const small = [];
   for (const path of ink) {
     const [bx0, by0, bx1, by1] = path.bbox, mid = [(bx0 + bx1) / 2, (by0 + by1) / 2];
@@ -1264,6 +1266,8 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
   const chains = [];
   for (const line of lines)
     for (const points of line.parts) {
+      // A sketch's stroke may end in a dab of its pen over its own end.
+      if (sketch && !line.dashed && points.length === 2 && distance(points[0], points[1]) < 1 && line.parts.some((other) => other !== points && distance(other.at(-1), points[0]) <= 0.1)) continue;
       const alike = (c) => c.width === line.path.lineWidth && c.dashed === (line.dashed || false);
       const after = chains.find((c) => alike(c) && distance(c.points.at(-1), points[0]) <= 0.5 && !back(c.points.at(-2), points[0], points[1])),
         join = after ?? chains.find((c) => alike(c) && distance(c.points[0], points.at(-1)) <= 0.5 && !back(points.at(-2), points.at(-1), c.points[1]));
@@ -1274,6 +1278,19 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
         join.curved ||= line.curved && points.length > 2;
       } else chains.push({ points: [...points], paths: new Set(line.paths ?? [line.path]), ...(line.dash ? { dash: line.dash } : {}), curved: line.curved && points.length > 2, width: line.path.lineWidth, vertices: points.length, dashed: line.dashed || false, period: line.period });
     }
+  // A solid line on a scale may change its weight near one end: the short piece that
+  // ends where the long one starts, with no other there, is its own.
+  if (!sketch && !categorical) for (const c of chains.filter((one) => !one.dashed && !one.curved && Math.abs(one.points.at(-1)[0] - one.points[0][0]) <= 0.15 * (x1 - x0))) {
+    const met = chains.filter((d) => d !== c && [d.points[0], d.points.at(-1)].some((p) => [c.points[0], c.points.at(-1)].some((q) => distance(p, q) <= 0.5)));
+    const [d] = met;
+    if (met.length !== 1 || d.dashed || d.width === c.width || d.points.length < 4) continue;
+    if (distance(c.points.at(-1), d.points[0]) <= 0.5 && c.points[0][0] < d.points[0][0]) d.points.unshift(...c.points.slice(0, -1));
+    else if (distance(d.points.at(-1), c.points[0]) <= 0.5 && c.points.at(-1)[0] > d.points.at(-1)[0]) d.points.push(...c.points.slice(1));
+    else continue;
+    c.paths.forEach((path) => d.paths.add(path));
+    d.vertices = d.points.length;
+    chains.splice(chains.indexOf(c), 1);
+  }
   // A sketch's pieces may be drawn towards each other: two (and no more) that
   // end at one point, one left of it and one right of it, are one line. Lines
   // that fan out from a point lie on one side of it and stay apart.
@@ -1664,8 +1681,9 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
 
   // So are several, each by its own equation, and a line by the words "line …" or
   // "… curve" set along it, nearer to it than to any other (chart_series 38).
-  if (!sketch && lineKeys.length > 1) {
-    const said = free.filter((link) => link.role === "label" && !link.block.leader_anchor && (CURVE_EQUATION.test(String(text.get(link.block) ?? "").trim()) || /\b(?:line|curve)\b/i.test(String(text.get(link.block) ?? "")))), high = ({ block }) => level(block.box);
+  // On a sketch, equations alone.
+  if (lineKeys.length > 1) {
+    const said = free.filter((link) => link.role === "label" && !link.block.leader_anchor && (CURVE_EQUATION.test(String(text.get(link.block) ?? "").trim()) || (!sketch && /\b(?:line|curve)\b/i.test(String(text.get(link.block) ?? ""))))), high = ({ block }) => level(block.box);
     const nearest = said.map((link) => lineKeys.map(([key, chain]) => ({ key, off: lineGap(link.block.box, chain.points) })).sort((p, q) => p.off - q.off))
       .map(([first, second], i) => (first.off <= high(said[i]) && second.off >= Math.max(2 * first.off, first.off + high(said[i]) / 4) && !series.find((s) => s.key === first.key).label ? first.key : null));
     said.forEach((link, i) => {
@@ -2237,7 +2255,7 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
     ...chart,
     value: {
       ...value,
-      ...(barred?.series.length ? { kind: barred.kind } : {}),
+      ...(barred?.series.length && !sketched ? { kind: barred.kind } : {}),
       ...(series.length ? { series } : {}),
       ...(legend || sampled ? { legend: { key: "legend", ...((legend || sampled).title ? { title: String(text.get((legend || sampled).title.block) ?? "").trim() } : {}) } } : {}),
       ...(annotations.length ? { annotations } : {}),
@@ -2502,6 +2520,17 @@ function readBars(value, unread, { sx, sy, categorical, coordinates, patterns, s
       const parts = subpaths(path);
       if (parts.length === 1 && parts[0].length === 2) rules.push({ path, box: path.bbox });
     }
+  }
+  // Touching bars may be drawn without the side the next bar has: up from the axis,
+  // over, and down only to the next bar's top.
+  if (!flat && !categorical && shapes.length) {
+    const steps = [...unread].filter((path) => path.paint === "stroke" && !path.dash?.length && !shapes.some((shape) => shape.path === path) && [3, 4].includes(path.segments.length)).flatMap((path) => {
+      const parts = subpaths(path), [p, q, r, s = r] = parts[0] ?? [];
+      return parts.length === 1 && r && Math.abs(p[1] - base) <= 1.5 && Math.abs(p[0] - q[0]) <= 0.3 && base - q[1] > 1.5 && Math.abs(q[1] - r[1]) <= 0.3 && r[0] - q[0] > 1.5 && Math.abs(r[0] - s[0]) <= 0.3 && s[1] >= r[1] - 0.3
+        ? [{ path, box: [p[0], q[1], r[0], p[1]], over: path.seqno, fill: null }] : [];
+    });
+    const side = (at) => [...shapes, ...steps].some(({ box }) => Math.abs(box[0] - at) <= 0.5);
+    if (steps.every(({ box }) => side(box[2]))) shapes.push(...steps);
   }
   // A bar with no paint and no end is left for the candidate to finish: it has no value.
   const unfinished = shapes.filter(({ path, box, fill }) => {
@@ -3418,7 +3447,8 @@ export function withRight(figure, blocks, text, paths, read) {
     !own.some((block) => block.box[2] < edge - 60 && /^(?:[−–-]?\d+(?:\.\d+)?\s+){2,}[−–-]?\d+(?:\.\d+)?$/.test(printed(block)) && Math.abs(block.box[3] - column[0].box[3]) <= 3)) return null;
   // Its values are evenly spaced.
   const values = column.map((block) => Number(printed(block).replace(/[ ,]/g, "").replace(/^[−–]/, "-"))), slope = (values.at(-1) - values[0]) / (high - low);
-  if (!(slope < 0) || column.some((block, i) => Math.abs(low + (values[i] - values[0]) / slope - middle(block)) > 1.2)) return null;
+  // (A depth's runs down the page, as the left one then does.)
+  if (!slope || column.some((block, i) => Math.abs(low + (values[i] - values[0]) / slope - middle(block)) > 1.2)) return null;
   const beside = own.filter((block) => !column.includes(block) && block.box[0] >= far - 1 && middle(block) >= high - 12 && middle(block) <= low + 12).sort((p, q) => middle(p) - middle(q));
   if (beside.some((block) => numbers.includes(block))) return null;
   const aside = [...column, ...beside], elsewhere = {};
@@ -3430,8 +3460,8 @@ export function withRight(figure, blocks, text, paths, read) {
   delete figure.second;
   if (!chart || Array.isArray(chart) || ![undefined, "bar", "sketch"].includes(chart.value.kind) || left?.scale !== "linear" || !(at.length > 1) || edge - lay.plot[2] > 16 || edge < lay.plot[2] - 1) return null;
   const [, y0, x1, y1] = lay.plot;
-  // On a sketch, only its left scale printed again.
-  if (chart.value.kind === "sketch" && !(column.length === left.ticks.length && values.every((v) => left.ticks.some(({ value }) => value === v)))) return null;
+  // On a sketch, or down the page, only its left scale printed again.
+  if ((chart.value.kind === "sketch" || slope > 0) && !(column.length === left.ticks.length && values.every((v) => left.ticks.some(({ value }) => value === v)))) return null;
   // Printed over the axis, on up to three lines, where nothing stands beside the numbers.
   const overAxis = (from, to) => {
     const found = blocks.filter((block) => block.kind === "text" && block.box && (!block.owner || block.owner === figure) && !chart.links.some((link) => link.block === block && link.role !== "label") && (block.choice ?? null) === (figure.choice ?? null) &&

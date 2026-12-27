@@ -907,7 +907,8 @@ end. All other number-line rules are unchanged.
            "legend":{"entries":{"s1":[x0,y0,x1,y1]},"title":[x0,y0,x1,y1]}}}
 ```
 A histogram has two numeric axes and `kind:"histogram"`; its series' `bars`
-are `{"from":120,"to":160,"height":0.2}` in axis values. Peep sets `kind` to
+are `{"from":120,"to":160,"height":0.2}` in axis values (on a sketch, whose
+`kind` stays `sketch`, in axis fractions). Peep sets `kind` to
 `bar` or `histogram` only when it reads bars. A categorical axis (`scale:
 "categorical"`, either orientation; on y the bars are horizontal) has no
 min, max or ticks: its `categories` are keyed by printed label

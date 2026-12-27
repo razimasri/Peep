@@ -3,7 +3,7 @@
 // one is enough, or as small pictures; each is cut to the bar by a clip of the
 // bar's box. A pattern is known by what repeats, not by how it was printed, so
 // that the bars of one series and their swatch agree.
-import { subpaths, white } from "./chart-series.js";
+import { penInPoints, subpaths, white } from "./chart-series.js";
 import { boxOf, centre, dist } from "./circuit.js";
 
 // A page may hold more ink than a call takes arguments.
@@ -37,7 +37,7 @@ function family(lines, dashes = new Map()) {
 function patternOf(paths, cell) {
   const lines = [], specks = [], dashes = new Map();
   let width = 0;
-  for (const path of paths) {
+  for (const path of paths.map(penInPoints)) {
     if (path.paint === "endPath" || !path.bbox || white(path)) continue;
     for (const points of subpaths(path)) {
       if (lines.length + specks.length >= MOST) return null;
