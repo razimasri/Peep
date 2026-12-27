@@ -258,6 +258,11 @@ Only the contract (schema, example, prompt, docs) exists.
   crosswalks. An address is never given to another point. Only while nothing is tagged
   with a point or linked to it does a label corrected into a code of its own give that code
   (a misprinted "A.2.3.4" read again as `A2.3.4`), with what stands below it.
+  A node may carry `"peep.address.v1": { "prefix": "SL" }` in its attributes: the
+  addresses of that node and of what stands below it then begin with the prefix
+  (`SL.1.1`, `SL.AO.1`), printed codes included. It is for two documents read as one
+  edition whose printed numbers repeat (the IB Mathematics SL and HL guides of 2014);
+  things known by name, such as command terms, take no prefix.
 - **Levels:** content sets and tracks are saved under the reading's own names
   (`syllabus_content_set`, `syllabus_track`, `syllabus_track_content_set`), and each
   point's sets in `syllabus_node_content_set`, so IB "Additional higher level"

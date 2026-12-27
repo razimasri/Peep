@@ -83,30 +83,32 @@ export function readingEntries(nodes) {
     entries.push(Object.assign(entry, { title, whole, position: entries.length }));
     return entry;
   };
-  const visit = (parentId, above, point) => {
+  const visit = (parentId, above, point, inherited) => {
     for (const node of below.get(parentId) ?? []) {
+      // What the reading says this part's addresses begin with (two guides of one edition: SL.1.1, HL.1.1).
+      const prefix = dashed(node.attributes?.["peep.address.v1"]?.prefix) || inherited;
       const blocks = node.blocks ?? [], sets = [...(node.content_sets ?? [])].sort(), label = node.printed_label || null;
       let kind = node.kind === "other" ? String(node.attributes?.["peep.other.v1"]?.category ?? "other").trim().replace(/\s+/g, " ") : node.kind, entry;
       if (FACETS.has(node.kind)) {
         // A statement under anything but a heading is one of its parts, like an entry of its list.
         if (kind === "outcome" && point && !HEADINGS.includes(point.kind)) kind = "item";
-        entry = add({ id: node.id, node, point: true, kind, facet: facetOf(kind, point?.facet), label, title: node.title, above: point,
+        entry = add({ id: node.id, node, point: true, kind, facet: facetOf(kind, point?.facet), label, prefix, title: node.title, above: point,
           text: blockText(blocks.filter((block) => !isList(block))), sets: kind === "item" && !sets.length ? point.sets : sets }, blockText(blocks));
-      } else entry = add({ id: node.id, node, point: false, kind, facet: null, label, title: node.title, above, text: blockText(blocks), sets });
+      } else entry = add({ id: node.id, node, point: false, kind, facet: null, label, prefix, title: node.title, above, text: blockText(blocks), sets });
       blocks.forEach((block, place) => {
         if (!isList(block)) return;
         const { items, levels = [], labels = [] } = block.data, least = Math.min(...items.map((_, i) => levels[i] ?? 0));
         const open = [];
         items.forEach((text, i) => {
           open.length = Math.min(open.length, (levels[i] ?? 0) - least);
-          open.push(add({ id: `${node.id}|${place}.${i}`, node: null, point: entry.point, kind: "item", facet: entry.facet, label: labels[i] || null, title: null,
+          open.push(add({ id: `${node.id}|${place}.${i}`, node: null, point: entry.point, kind: "item", facet: entry.facet, label: labels[i] || null, prefix, title: null,
             above: open.at(-1) ?? entry, text: String(text).trim(), sets: entry.sets }));
         });
       });
-      visit(node.id, entry, entry.point ? entry : point);
+      visit(node.id, entry, entry.point ? entry : point, prefix);
     }
   };
-  visit(null, null, null);
+  visit(null, null, null, "");
   return entries;
 }
 
@@ -127,7 +129,7 @@ export function compact(label) {
 }
 // A label that is a code by itself ("B2.1", "1.3", "AO1"), not a place in a list ("3", "a", "Option A").
 const isCode = (token) => /^([A-Z]+\.?\d[\w.]*|\d+(\.\w+)+)$/i.test(token);
-const codeOf = ({ kind, label }) => { const token = label && !NAMED[kind] ? compact(label) : ""; return isCode(token) ? token : undefined; };
+const codeOf = ({ kind, label, prefix }) => { const token = label && !NAMED[kind] ? compact(label) : ""; return !isCode(token) ? undefined : prefix ? `${prefix}.${token}` : token; };
 
 const letters = (n) => (n > 26 ? letters(Math.floor((n - 1) / 26)) : "") + String.fromCharCode(97 + (n - 1) % 26);
 const roman = (n) => [["c", 100], ["xc", 90], ["l", 50], ["xl", 40], ["x", 10], ["ix", 9], ["v", 5], ["iv", 4], ["i", 1]]
@@ -140,12 +142,14 @@ const again = (address) => (n) => n > 1 ? `${address}-${n}` : address;
 // The address of a point met for the first time. free(series): the first of a
 // series that nothing has; its second argument is the point's own code.
 function proposePoint(entry, free, codes) {
-  const { kind, label, node } = entry, above = entry.above?.address, prefix = NAMED[kind] ?? UNNAMED[kind];
-  const base = above ?? prefix, token = label && compact(label);
+  const { kind, label, node } = entry, above = entry.above?.address;
+  // Things known by their names keep one address whatever part of the reading names them.
+  const prefix = NAMED[kind] ?? ([entry.prefix, UNNAMED[kind]].filter(Boolean).join(".") || undefined);
+  const base = above ?? prefix, token = label && compact(label), code = codeOf(entry);
   if (NAMED[kind]) {
     const name = token && /\d|^.$/.test(token) ? token : dashed(node?.title || label).toLowerCase().split("-").slice(0, 6).join("-");
     if (name) return free(again(join(base, name)));
-  } else if (token) return codes.has(token) ? free(again(token), token) : free(again(join(base, token)));
+  } else if (token) return code !== undefined && codes.has(code) ? free(again(code), code) : free(again(join(base, token)));
   // A heading without a label takes the initials of its title: "Focus points" is
   // OA.1.FP. A single word whose letter is taken gives more of its own: Poetry P, Prose PR.
   const title = (HEADINGS.includes(kind) && plain(node?.title).match(/[A-Za-z0-9]+/g)) || [];
