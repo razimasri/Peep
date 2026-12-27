@@ -289,12 +289,21 @@ ordinary first-page browsing, not filtered counts or deep rank seeks.
 ### Incremental search prototype (disposable banks only)
 
 The [library worker](../webui/library-worker.js) operation
-`prepareSearchBatch({file})` returns `{search, changes}`. It requires a
-current listing, not the decoded list. Publish nonempty changes through
-the usual checked writer against that file, reopen the verified result,
-then repeat until `search.complete`. There is no automatic build on open
-or import. Do not deploy an indexed bank to older importers: their strict
-schema check does not recognise the optional FTS5 tables.
+`prepareSearchBatch({file, batches})` returns `{search, changes}`. It requires
+a current listing, not the decoded list. Group 1–10 slices per transaction
+(default 1), publish nonempty changes through the usual checked writer against
+that file, reopen the verified result, then repeat until `search.complete`.
+There is no automatic build on open or import.
+
+**Older importers:** their strict schema check refuses even a partial index.
+Before handing a copy back, use `prepareSearchRemoval({file})` in the
+index-aware worker. It returns null if absent, otherwise changed pages to
+publish against that same file. It compares all search table definitions
+with a fresh reference before dropping the derived index, preserves a
+current listing and does not shrink the file. Reopen the published copy
+before switching versions. On 569 questions the pre-index importer passed
+its schema check after partial and complete removal with both Web and
+native publication. A conflicting extra table prevented removal.
 
 [Search](../webui/question-search.js) merges at most 100 IDs from the
 question and existing index keys per step, including old IDs needing
@@ -320,7 +329,35 @@ Interrupting a batch and changing questions on both sides of the saved
 position preserved the final results. A separate in-memory overlay on
 a tagged backup reached 11,200 questions in 4.5 s (29 MiB of changed
 pages); rejecting tags removed a tag-only match before the build resumed.
-These are not timings for full-bank backfill or Hosted publication.
+
+### Full backup measurements
+
+On the 211,572-question backup (17,666,973,696 bytes), Peep's WASM reader
+built a full index using a read-only source and RAM-only changed pages.
+The single-connection run took 108.6 s across 2,116 slices, read 3,558 MiB
+and grew the image by 413 MiB. The combined changed pages (538 MiB) would
+exceed Hosted's 512 MiB request limit. Do not submit the whole build at once.
+
+Grouping ten slices and reopening after each in-memory native-format patch
+took 87.8 s, 212 patches (1,791 MiB cumulative, p95 15 MiB, largest 22.3 MiB)
+and 7,744 MiB of source ranges. The final image grew by 416 MiB. Peak
+process RSS was 980 MiB including the RAM copy of all changes. The two
+runs had different cache lifetimes; neither includes HTTP, HDD publication
+or fsync. Removal changed 0.33 MiB with this build's secure_delete off.
+
+Fresh 32 MiB reader per search, local range adapter, OS cache uncontrolled:
+
+| Search | Matches | Preview / exact total | Range reads to preview / total | Total MiB |
+| --- | ---: | ---: | ---: | ---: |
+| chloroplasts | 261 | 73 / 130 ms | 756 / 942 | 60 |
+| energy | 9,582 | 37 / 257 ms | 309 / 2,437 | 174 |
+| question 1 | 64,775 | 20 / 1,071 ms | 329 / 4,614 | 340 |
+
+These are not browser timings. The number of synchronous ranges is a
+rollout blocker for Hosted even when local execution is fast. Compare a
+fixed, version-bound Hosted search operation returning bounded IDs with
+range reads before enabling automatic indexing. Avoid a full-file Web
+rewrite per slice; measure staging on a private copy separately.
 
 ### Search write cost
 

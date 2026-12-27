@@ -31,7 +31,7 @@ function refreshIds(db, ids) {
   }
 }
 
-// One private transaction per slice, with the continuation stored alongside
+// One slice of a private transaction. Its final continuation is stored with
 // the change counter. A writer that cannot account for a change drops it.
 export function buildSearchBatch(db, state) {
   const schema = installed(db);

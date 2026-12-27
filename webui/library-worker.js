@@ -3,7 +3,7 @@
 import { fileSource, openSqlite } from "./sqlite.js";
 import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestion, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
-import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, saveListing, trackListing } from "./library-listing.js";
+import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, removeQuestionSearch, saveListing, trackListing } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
@@ -506,11 +506,18 @@ const operations = {
     listing.keep();
   }),
   // Explicit prototype operation only, never scheduled on open or by intake.
-  async prepareSearchBatch({ file }) {
+  async prepareSearchBatch({ file, batches }) {
     const { db } = await openFile(file);
     try {
-      const search = indexQuestionBatch(db);
+      const search = indexQuestionBatch(db, batches);
       return { search, changes: db.changes() };
+    } finally { db.close(); }
+  },
+  async prepareSearchRemoval({ file }) {
+    const { Database } = await openSqlite();
+    const { db } = await openFile(file);
+    try {
+      return removeQuestionSearch(db, Database) ? db.changes() : null;
     } finally { db.close(); }
   },
   // Store the list this library opens with: the first time, after a save that

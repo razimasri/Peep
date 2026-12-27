@@ -15,6 +15,7 @@
 // no base and read the library.
 import { LIST_VERSION, mergeBanks, readBank } from "./browse-questions.js";
 import { buildSearchBatch, searchCurrent, trackSearch } from "./question-search.js";
+import { SEARCH_SCHEMA } from "./question-search-schema.js";
 import { gunzipSync, gzipSync } from "./vendor/fflate-0.8.4/browser.js";
 
 const STATE = 1, PLAIN = 2;
@@ -115,16 +116,54 @@ export function hasQuestionSearch(db) {
 
 // Explicit developer operation on a private database only. The caller must
 // publish against the same baseline before requesting another batch.
-export function indexQuestionBatch(db) {
+export function indexQuestionBatch(db, batches = 1) {
+  if (!Number.isInteger(batches) || batches < 1 || batches > 10)
+    throw new RangeError("Prepare between one and ten search batches per publication.");
   const state = current(db);
   if (!state) throw new Error("Refresh the stored listing before building the search index.");
   if (searchCurrent(db, state.search)) return state.search;
   db.run("BEGIN IMMEDIATE");
   try {
-    const search = buildSearchBatch(db, state.search);
+    // Keep only one 100-question slice in JS. Grouping a few slices lets
+    // SQLite write shared pages once and advances the native stamp once.
+    let search = state.search;
+    for (let i = 0; i < batches; i++) {
+      search = buildSearchBatch(db, search);
+      if (search.complete) break;
+    }
     stamp(db, state.questions ?? questionTotal(db), search);
     db.run("COMMIT");
     return search;
+  } catch (error) {
+    db.run("ROLLBACK");
+    throw error;
+  }
+}
+
+// Explicit rollback for a copy that must be handed to a pre-index writer.
+// Validate the virtual table AND its shadow tables before asking FTS5 to
+// remove them. An unfamiliar schema is not ours to discard.
+export function removeQuestionSearch(db, Database) {
+  const definitions = source => rows(source, `SELECT type, name, tbl_name, sql FROM sqlite_schema
+    WHERE name='question_search' OR name GLOB 'question_search_*'
+       OR tbl_name='question_search' OR tbl_name GLOB 'question_search_*'
+    ORDER BY type, name`);
+  const present = definitions(db);
+  if (!present.length) return false;
+  const reference = new Database();
+  try {
+    reference.run(SEARCH_SCHEMA);
+    if (JSON.stringify(present) !== JSON.stringify(definitions(reference)))
+      throw new Error("Unrecognised search schema. The index was not removed.");
+  } finally { reference.close(); }
+  const state = current(db);
+  db.run("BEGIN IMMEDIATE");
+  try {
+    db.run("DROP TABLE main.question_search");
+    if (definitions(db).length) throw new Error("Incomplete search index removal.");
+    if (state) stamp(db, state.questions);
+    db.run("COMMIT");
+    return true;
   } catch (error) {
     db.run("ROLLBACK");
     throw error;
