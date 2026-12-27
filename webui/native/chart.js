@@ -150,8 +150,9 @@ function svgElement(name, attributes = {}, parent) {
 // Positions a + k*step inside [lo, hi], aligned to the first tick when known.
 function steps(anchor, step, lo, hi) {
   if (!(step > 0.5)) return [];
-  const out = [], first = Math.ceil((lo - anchor - 0.1) / step);
-  for (let k = first; anchor + k * step <= hi + 0.1; k++) out.push(anchor + k * step);
+  // An outermost line a little off its place by rounding is still drawn.
+  const slack = Math.min(0.8, step / 5), out = [], first = Math.ceil((lo - anchor - slack) / step);
+  for (let k = first; anchor + k * step <= hi + slack; k++) out.push(anchor + k * step);
   return out;
 }
 
@@ -244,13 +245,16 @@ function drawBars(svg, value, layout, xAxis, yAxis) {
 }
 
 // Gridlines at the recorded spacing and widths, anchored at the first tick
-// (heavy lines at `major_at` when the paper sets them off the ticks), dashed
+// (heavy lines at `major_at` when the paper sets them off the ticks, those of a
+// middle weight at `medium_at`), dashed
 // where printed so.
-function drawGrid(parent, layout, [x0, y0, x1, y1], xTicks, yTicks) {
+function drawGrid(parent, layout, xTicks, yTicks) {
   const grid = layout.grid ?? {}, widths = grid.widths ?? {};
-  for (const kind of ["minor", "major"]) {
+  // `extent` is the grid's own box where the axes run on past it.
+  const [x0, y0, x1, y1] = finite(grid.extent) && grid.extent.length === 4 ? grid.extent : layout.plot;
+  for (const kind of ["minor", "medium", "major"]) {
     const [dx, dy] = grid[kind + "_pt"] ?? [];
-    const [ax, ay] = kind === "major" && point(grid.major_at) ? grid.major_at : [xTicks[0] ?? x0, yTicks[0] ?? y1];
+    const [ax, ay] = kind !== "minor" && point(grid[kind + "_at"]) ? grid[kind + "_at"] : [xTicks[0] ?? x0, yTicks[0] ?? y1];
     const lines = svgElement("g", { class: "gridline-" + kind + (grid.dashed?.[kind] ? " dashed" : ""), ...printedWidth(widths[kind]) }, parent);
     if (paleness(grid.tones?.[kind])) lines.style.opacity = paleness(grid.tones[kind]);
     if (grid.dashed?.[kind] && finite(grid.dash?.[kind])) lines.style.strokeDasharray = grid.dash[kind].join(" ");
@@ -794,13 +798,13 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   const gridded = value.grid?.printed !== false;
   // Under the gridlines, which show across a tint as printed.
   drawShapes(svg, value, layout);
-  if (gridded) drawGrid(svg, layout, layout.plot, xTicks, yTicks);
+  if (gridded) drawGrid(svg, layout, xTicks, yTicks);
   const filled = drawBars(svg, value, layout, xAxis, yAxis);
   // Gridlines painted after the bars show across the filled ones, as printed.
   if (gridded && layout.grid?.over_bars && filled.length) {
     const id = "chart-bars-" + Math.random().toString(36).slice(2), clip = svgElement("clipPath", { id }, svg);
     for (const rect of filled) svgElement("rect", rect, clip);
-    drawGrid(svgElement("g", { "clip-path": `url(#${id})` }, svg), layout, layout.plot, xTicks, yTicks);
+    drawGrid(svgElement("g", { "clip-path": `url(#${id})` }, svg), layout, xTicks, yTicks);
   }
   // The axes' lines and ticks run under the markers that stand on them.
   const strokes = printedWidth(widths.axis);
