@@ -763,6 +763,21 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   }
   errors.paths = new Set([...errors.byMarker.values()].flatMap((bar) => bar.paths));
   for (const path of errors.paths) unread.delete(path);
+  // An error bar like the others but with no marker printed on it is drawn as it
+  // stands, without a point.
+  const barLike = [...errors.byMarker.values()].filter((bar) => bar.ends.length === 2), alone = [];
+  if (barLike.length >= 2 && !barred) {
+    const { cap, width } = barLike[0], strokes = [...unread].filter((path) => path.paint === "stroke" && !path.dash?.length && path.segments.length === 2 && Math.abs(path.lineWidth - width) <= 0.05)
+      .map((path) => ({ path, box: path.bbox, high: path.bbox[3] - path.bbox[1], wide: path.bbox[2] - path.bbox[0] }));
+    for (const stem of strokes.filter(({ box, high, wide }) => wide <= 0.3 && high >= 1 && inside([box[0], box[1]]) && inside([box[2], box[3]]))) {
+      const x = (stem.box[0] + stem.box[2]) / 2, caps = [stem.box[1], stem.box[3]].map((y) => strokes.filter((one) => one.high <= 0.3 && Math.abs(one.wide - cap) <= 0.5 &&
+        Math.abs((one.box[0] + one.box[2]) / 2 - x) <= 0.5 && Math.abs(one.box[1] - y) <= Math.max(0.5, width)));
+      if (caps.some((found) => found.length !== 1)) continue;
+      const [[a, y], [b, z]] = [caps[0][0].box, caps[1][0].box], half = cap / 2;
+      alone.push({ points: [[a, y], [a + 2 * half, y], [x, y], [x, z], [b, z], [b + 2 * half, z]], width, paths: [stem.path, caps[0][0].path, caps[1][0].path] });
+    }
+    for (const { paths: own } of alone) own.forEach((path) => unread.delete(path));
+  }
 
   // 3. Lines and curves: open strokes of some length inside the plot.
   // Dashed construction lines (reading-off lines) are not lines: strokes with
@@ -1185,7 +1200,15 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // reads the same value (printers use either), or where the middles of its
   // chart's error bars show which one is used (chart_series 16). Otherwise it
   // stays unread.
-  const vertices = readable ? chains.flatMap((chain) => chain.points) : [];
+  // A curve's points are only where it was sampled, and a fitted curve passes its
+  // markers by: they mark places when the curve has one at the middle of every
+  // marker of a style.
+  const middleOf = ({ box: [a, b, c, d] }, p) => Math.abs(p[0] - (a + c) / 2) <= 0.5 && b - 0.5 <= p[1] && p[1] <= d + 0.5;
+  const bends = new Map((readable ? styles : []).map((style) => {
+    const mates = plottedStyle(style).filter((m) => m.box);
+    return [style, chains.filter((chain) => chain.curved && mates.every((m) => chain.points.some((p) => middleOf(m, p)))).flatMap((chain) => chain.points)];
+  }));
+  const vertices = readable ? chains.filter((chain) => !chain.curved).flatMap((chain) => chain.points) : [];
   const centroid = (m) => [m.centre[0], m.box[1] + (2 / 3) * (m.box[3] - m.box[1])];
   const byBars = markers.filter((m) => m.style === "triangle" && errors.byMarker.get(m)?.ends.length === 2).map((m) => {
     const { ends } = errors.byMarker.get(m), middle = (ends[0] + ends[1]) / 2, off = [m.centre, centroid(m)].map((p) => Math.abs(p[1] - middle));
@@ -1196,7 +1219,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const placed = (m) => {
     if (!["square", "triangle"].includes(m.style)) return m.centre;
     const [bx0, by0, bx1, by1] = m.box;
-    const within = vertices.filter((p) => bx0 - 0.5 <= p[0] && p[0] <= bx1 + 0.5 && by0 - 0.5 <= p[1] && p[1] <= by1 + 0.5)
+    const within = [...vertices, ...(bends.get(styleOf(m)) ?? []).filter((p) => middleOf(m, p))].filter((p) => bx0 - 0.5 <= p[0] && p[0] <= bx1 + 0.5 && by0 - 0.5 <= p[1] && p[1] <= by1 + 0.5)
       .filter((p, i, list) => list.findIndex((q) => distance(p, q) <= 0.1) === i);
     if (within.length === 1) return within[0];
     if (m.style === "square") return m.centre;
@@ -1237,6 +1260,11 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     [...found.flatMap((m) => m.paths), ...bars.flatMap((bar) => bar?.paths ?? [])]);
     seriesLayout[key].points = found.map((m) => m.at.map((v) => round(v, 2)));
     if (found[0].fill) seriesLayout[key].fill = found[0].fill;
+    // How far a triangle's apex and base stand from its point.
+    if (found[0].style === "triangle") seriesLayout[key].rise_pt = [1, 3].map((k) => {
+      const off = found.map((m) => m.box[k] - m.at[1]).sort((a, b) => a - b);
+      return round(off[Math.floor(off.length / 2)], 2);
+    });
     if (ends.length) {
       const drawn = bars.filter(Boolean);
       seriesLayout[key].error_cap_pt = round(Math.max(...drawn.map((bar) => bar.cap)));
@@ -1403,6 +1431,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       .forEach(({ key }, i) => { seriesLayout[key].painted = i + 1; });
   const sampled = keyed && { title: keyTitles.length === 1 ? keyTitles[0] : null,
     boxes: Object.fromEntries(keyed.flatMap(({ row, keys }) => keys.map((k) => [k, series.find((s) => s.key === k).kind === "points" ? row.marker : row.stroke]))),
+    bars: keyed.flatMap(({ row, keys }) => (row.bar ? keys.filter((k) => series.find((s) => s.key === k).kind === "points").map((k) => [k, row.bar]) : [])),
     marks: keyed.flatMap(({ row, keys }) => (row.marks ? keys.filter((k) => series.find((s) => s.key === k).kind === "points").map((k) => [k, row.marks]) : [])) };
   if (sampled?.title) {
     sampled.title.role = "legend";
@@ -1665,6 +1694,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     guides.push({ points: subpaths(gridlike[0])[0], width: gridlike[0].lineWidth, dashed: false, paths: new Set([gridlike[0]]) });
   // The solid sides of the plot's frame that its numbers stand at are drawn too.
   for (const { points, width } of !sketch && !categorical && readable ? chart.frame ?? [] : []) guides.push({ points, width, dashed: false, paths: new Set() });
+  for (const { points, width, paths: own } of alone) guides.push({ kind: "error_bar", points, width, dashed: false, paths: new Set(own) });
   for (const { points, paths: own } of barred?.unfinished ?? []) guides.push({ kind: "unfinished_bar", points, width: own[0].lineWidth, dashed: false, paths: new Set(own) });
   if (!sketch) for (const path of angleArcs) guides.push({ kind: "arc", points: subpaths(path)[0], width: path.lineWidth, dashed: false, paths: new Set([path]) });
   guides.forEach((guide, i) => {
@@ -1731,6 +1761,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         ...(guides.length ? { marks: Object.fromEntries(guides.map(({ key: k, points, width, dashed }) => [k, { width: round(width), ...(dashed ? { dashed } : {}), points: points.map((p) => p.map((v) => round(v, 2))) }])) } : {}),
         ...(sampled ? { legend: {
           entries: Object.fromEntries(Object.entries(sampled.boxes).map(([k, box]) => [k, box.map((v) => round(v))])),
+          ...(sampled.bars.length ? { bars: Object.fromEntries(sampled.bars.map(([k, ends]) => [k, ends.map((v) => round(v))])) } : {}),
           ...(sampled.marks.length ? { marks: Object.fromEntries(sampled.marks.map(([k, at]) => [k, at.map((p) => p.map((v) => round(v)))])) } : {}),
           ...(sampled.title ? { title: sampled.title.block.box.map((v) => round(v)) } : {}),
         } } : {}),
@@ -2081,6 +2112,12 @@ function sampleKey(labels, paths, text) {
     const mark = marks[0], [mx, my] = mark?.centre ?? [], right = Math.max(stroke?.x1 ?? -Infinity, mark ? mx + mark.size / 2 : -Infinity);
     if (a - right > 1.5 * high) continue;
     rows.push({ label, text: printed, mark, dashed: Boolean(stroke?.dashed), paths: new Set(own), at: mark ? mx : (stroke.x0 + stroke.x1) / 2, left: a,
+      // The error bar printed on it: an upright stroke through its marker with a cap at each end.
+      bar: (() => {
+        const lines = mark ? own.filter((path) => path.paint === "stroke" && path.segments.length === 2).map((path) => path.bbox) : [];
+        const stem = lines.find(([p, q, r, s]) => r - p <= 0.3 && Math.abs(p - mx) <= 0.5 && q < my && my < s);
+        return stem && [stem[1], stem[3]].every((y) => lines.some(([p, q, r, s]) => s - q <= 0.3 && Math.abs(q - y) <= 0.5 && r - p >= 2 && Math.abs((p + r) / 2 - mx) <= 0.5)) ? [stem[1], stem[3]] : null;
+      })(),
       marker: mark && [mx - mark.size / 2, my - mark.size / 2, mx + mark.size / 2, my + mark.size / 2],
       ...(twice ? { marks: marks.map((one) => one.centre).reverse() } : {}),
       stroke: stroke && [stroke.x0, stroke.y - 2, stroke.x1, stroke.y + 2] });

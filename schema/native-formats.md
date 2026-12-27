@@ -897,7 +897,10 @@ matched by pattern. `assumed: true` says the hatching was printed as small
 pictures: its slope is read, its spacing and width are not.
 A bar printed with its sides and no end is for the candidate to finish: it is a
 `marks` entry of `kind:"unfinished_bar"` (one for each side when they are lines
-of their own), drawn as printed, and no value of a series. One label left alone over the middle of the plot is the chart's title,
+of their own), drawn as printed, and no value of a series. An error bar printed with no point on it is a mark of `kind:"error_bar"`
+(`chart_series` 34), a key's sample with one has its two ends in
+`layout.legend.bars[key]`, and a set of triangles has `rise_pt`, how far apex and
+base stand from the point. One label left alone over the middle of the plot is the chart's title,
 an annotation with `role:"title"`.
 Category labels may be class intervals or bounds in place of words
 (`written_chart` 11: "20.0–20.9", "≥ 30", "40+"; a single number never is)

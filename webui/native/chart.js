@@ -342,21 +342,23 @@ function seriesGroup(svg, series, style) {
   // A filled square, triangle, diamond or outlined dot keeps its printed fill.
   const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${series.marker === "circle" || (style.fill === "#ffffff" && series.kind === "points") ? "var(--paper-background)" : style.fill}`,
     // One printed as a fill alone has no outline round it.
-    series.kind === "points" && style.width === 0 && style.fill && "stroke:none",
+    series.kind === "points" && style.width === 0 && (style.fill || series.marker === "dot") && "stroke:none",
     // Dashes as printed (layout.series[key].dash), where recorded.
     style.dashed && finite(style.dash) && `stroke-dasharray:${style.dash.join(" ")}`].filter(Boolean);
   // A line or curve printed dashed (layout.series[key].dashed) is drawn dashed; "dotted", dotted.
   return svgElement("g", { class: "series series-" + series.kind + (style.dashed === "dotted" ? " dotted" : style.dashed ? " dashed" : ""), ...(look.length ? { style: look.join(";") } : {}) }, svg);
 }
 
-function drawMarker(group, marker, x, y, r) {
+// rise: how far a triangle's apex and base stand from its point; else its middle is there.
+function drawMarker(group, marker, x, y, r, rise) {
+  const [apex, base] = finite(rise) && rise.length === 2 ? rise : [-0.87 * r, 0.87 * r];
   const named = "marker marker-" + marker;
   if (marker === "cross" || marker === "plus") {
     const [dx, dy] = marker === "cross" ? [r, r] : [r, 0];
     svgElement("line", { class: named, x1: x - dx, y1: y - dy, x2: x + dx, y2: y + dy }, group);
     svgElement("line", { class: named, x1: x - dy, y1: y + dx, x2: x + dy, y2: y - dx }, group);
   } else if (marker === "square") svgElement("rect", { class: named, x: x - r, y: y - r, width: 2 * r, height: 2 * r }, group);
-  else if (marker === "triangle") svgElement("polygon", { class: named, points: `${x},${y - r} ${x - r},${y + r} ${x + r},${y + r}` }, group);
+  else if (marker === "triangle") svgElement("polygon", { class: named, points: `${x},${y + apex} ${x - r},${y + base} ${x + r},${y + base}` }, group);
   else if (marker === "diamond") svgElement("polygon", { class: named, points: `${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}` }, group);
   else svgElement("circle", { class: "marker marker-" + (marker === "dot" ? "dot" : "circle"), cx: x, cy: y, r }, group);
 }
@@ -374,6 +376,12 @@ function drawLegend(svg, value, layout, labels) {
     // name printed for both is written once, right of the longer sample.
     if (series.kind !== "bars" && series.points) {
       const style = layout.series?.[series.key] ?? {}, group = seriesGroup(svg, series, style), y = (box[1] + box[3]) / 2;
+      // The sample's error bar, where one is printed.
+      const [up, down] = legend.bars?.[series.key] ?? [], cap = (style.error_cap_pt ?? 0) / 2, mid = (box[0] + box[2]) / 2;
+      if (Number.isFinite(up) && Number.isFinite(down)) {
+        const bar = svgElement("g", { class: "error-bar", ...printedWidth(style.error_width ?? style.width) }, group);
+        for (const [x1, y1, x2, y2] of [[mid, up, mid, down], [mid - cap, up, mid + cap, up], [mid - cap, down, mid + cap, down]]) svgElement("line", { x1, y1, x2, y2 }, bar);
+      }
       if (series.kind === "points") for (const x of legend.marks?.[series.key]?.map(at => at[0]) ?? [(box[0] + box[2]) / 2]) drawMarker(group, series.marker, x, y, (style.marker_pt ?? 4) / 2);
       else svgElement("line", { x1: box[0], y1: y, x2: box[2], y2: y }, group);
       if ((value.series ?? []).some(other => other !== series && other.label === series.label && legend.entries[other.key]?.[2] > box[2])) continue;
@@ -526,7 +534,7 @@ function drawSeries(svg, value, layout, px, py) {
     // the printed width; a half bar (null end) runs from the point to its cap.
     drawErrorBars(group, series, style, at, py, 2 * r);
     for (const [x, y] of at.filter(point)) {
-      drawMarker(group, series.marker, x, y, r);
+      drawMarker(group, series.marker, x, y, r, style.rise_pt);
     }
   }
 }
@@ -783,9 +791,10 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     for (const rect of filled) svgElement("rect", rect, clip);
     drawGrid(svgElement("g", { "clip-path": `url(#${id})` }, svg), layout, layout.plot, xTicks, yTicks);
   }
-  // The axes' lines run under the markers that stand on them.
+  // The axes' lines and ticks run under the markers that stand on them.
   const strokes = printedWidth(widths.axis);
   for (const line of [xLine, yLine]) svgElement("line", { class: "axis", ...strokes, x1: line[0][0], y1: line[0][1], x2: line[1][0], y2: line[1][1] }, svg);
+  const ticks = svgElement("g", {}, svg);
   drawSeries(svg, value, layout, px, py);
 
   // Axes, then ticks and printed tick labels (category names on a bar chart;
@@ -805,7 +814,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   (xAxis.ticks ?? []).forEach((tick, i) => {
     const x = xTicks[i];
     if (!Number.isFinite(x)) return;
-    if (!sketch || xAxis.scale) svgElement("line", { class: "tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + TICK }, svg);
+    if (!sketch || xAxis.scale) svgElement("line", { class: "tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + TICK }, ticks);
     // A y axis running on below the x axis has the number beside it, not over it.
     const crossed = Math.abs(x - yBase) < 2 && Math.max(yLine[0][1], yLine[1][1]) > xBase + TICK + 2;
     if (oneZero && i === xZero) label(tick.label, { class: "tick-label", x: x - TICK - 2, y: xBase + TICK + FONT, "text-anchor": "end" });
@@ -814,7 +823,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   (yAxis.ticks ?? []).forEach((tick, i) => {
     const y = yTicks[i];
     if (!Number.isFinite(y)) return;
-    if (!sketch || yAxis.scale) svgElement("line", { class: "tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, svg);
+    if (!sketch || yAxis.scale) svgElement("line", { class: "tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, ticks);
     if (!oneZero || i !== yZero) label(tick.label, { class: "tick-label", x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
   });
   // Unlabelled tick marks, as long as the labelled ones or shorter in the
@@ -825,9 +834,9 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   };
   const xMinor = minorTick(layout.axes[xAxis.key]), yMinor = minorTick(layout.axes[yAxis.key]);
   for (const x of (layout.axes[xAxis.key].minor_ticks ?? []).filter(Number.isFinite))
-    svgElement("line", { class: "tick minor-tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + xMinor }, svg);
+    svgElement("line", { class: "tick minor-tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + xMinor }, ticks);
   for (const y of (layout.axes[yAxis.key].minor_ticks ?? []).filter(Number.isFinite))
-    svgElement("line", { class: "tick minor-tick", ...strokes, x1: yBase, y1: y, x2: yBase - yMinor, y2: y }, svg);
+    svgElement("line", { class: "tick minor-tick", ...strokes, x1: yBase, y1: y, x2: yBase - yMinor, y2: y }, ticks);
   (xAxis.categories ?? []).forEach((category, i) => {
     const x = layout.axes[xAxis.key].categories?.[i];
     if (!Number.isFinite(x)) return;
