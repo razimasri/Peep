@@ -10,7 +10,7 @@ import { SCHEMA_URL, describeSource, instructions, loadContract, parsePages, rea
 import { importEntries } from "./peep-folders.js";
 import { objectiveGroups, paperName, paperTitle, readSyllabusReading, shareText } from "./syllabus-projection.js";
 import { publishSyllabusReading } from "./library-storage.js";
-import { hasContent, matchSources, unusable } from "./syllabus-intake.js";
+import { hasContent, keptSource, matchSources, unusable } from "./syllabus-intake.js";
 
 const $ = (id) => document.getElementById(id);
 const years = ({ first, last }) => last == null ? `from ${first}` : first === last ? String(first) : `${first}–${last}`;
@@ -56,7 +56,7 @@ export function installSyllabusDialog(currentBank, onSaved) {
     ready();
   }
 
-  // An original in the import folder (or the bank's own PDF list) with the
+  // An original in the import folder (or the bank's own PDF list, or kept with the library) with the
   // source's filename, confirmed by its hash. Otherwise the person chooses it.
   async function findSources(bank, run) {
     async function* files() {
@@ -64,6 +64,9 @@ export function installSyllabusDialog(currentBank, onSaved) {
       if (bank.handle) for await (const { file } of importEntries(bank)) yield file;
     }
     await matchSources(plan.sources, files(), verified, () => run !== generation);
+    // A PDF kept with the library from an earlier reading of it.
+    for (const source of plan.sources)
+      if (run === generation && !verified[source.key] && await keptSource(bank, source)) verified[source.key] = source.sha256;
   }
 
   function render(warnings) {

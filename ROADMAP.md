@@ -121,6 +121,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [L4 · Web publication](roadmap/library.md#l4-web-publication) | Next · evaluate fewer folder rewrites | Claude high |
 | [L5 · Merge libraries](roadmap/library.md#l5-merge-libraries) | Later · settle what a merge held back | Claude high |
 | [L6 · Backup](roadmap/library.md#l6-backup) | Now · manual and periodic, checked and restorable | Claude high |
+| [L7 · Syllabus PDFs filed with their syllabus](roadmap/library.md#l7-syllabus-pdfs-filed-with-their-syllabus) | Later · propose the schema that records the place | Claude high |
 
 ## 2. Supporting materials and intake
 

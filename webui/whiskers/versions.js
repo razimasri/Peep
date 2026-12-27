@@ -472,7 +472,9 @@ export const components = Object.freeze({
   // mcq_layout 49: table cells with ⦵ over a label read as formulas (inline-math.js).
   // mcq_layout 50 (mcq-labels.js figureKey): a key's entries may stand as far apart as
   // swatchKeys allows, and count when their sample already joined them to the figure.
-  mcq_layout: { version: 50, dependencies: ["page_text", "classification"] },
+  // mcq_layout 51 (mcq-graphics.js, geometry.js): white boxes with nothing under them and a very
+  // faint watermark's pieces are no drawing.
+  mcq_layout: { version: 51, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -1111,7 +1113,9 @@ export const components = Object.freeze({
   // written_layout 101 (written-math.js vectorArrows): a letter is under a
   // vector's arrow with two fifths of its width (the arrow of AB may start at
   // the middle of its A).
-  written_layout: { version: 101, dependencies: ["page_text", "classification"] },
+  // written_layout 102 (geometry.js, written-tables.js): a very faint watermark's pieces are no
+  // drawing; a filled-in table printed over a graph's grid is a table, not part of the figure.
+  written_layout: { version: 102, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -1998,7 +2002,9 @@ export const components = Object.freeze({
   // each go to the line or axis they stand by.
   // v64: written_chart 42, chart_series 48; a curve that turns back once, an upright line between
   // two dots, words left on a sketch as notes.
-  mcq_chart: { version: 64, dependencies: ["mcq_layout"] },
+  // v65: written_chart 43, chart_series 49; a pale upright bar under a sketch's line as a guide,
+  // one y title printed between two graphs.
+  mcq_chart: { version: 65, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -2276,7 +2282,9 @@ export const components = Object.freeze({
   // is no axis; the one solid line over a dashed grid is plotted.
   // written_chart 42: a grid uneven one way is kept line by line; titles of several lines are read to
   // their end, and a money sign on a scale's top number.
-  written_chart: { version: 42, dependencies: ["written_artwork"] },
+  // written_chart 43: slanted names of unlike lengths, a scale printed again along the top, words
+  // with an arrow to a place on an axis, a grid past an axis's end, a name's second line.
+  written_chart: { version: 43, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -2394,7 +2402,9 @@ export const components = Object.freeze({
   // chart_series 47: names beside a line's end, key names over two lines, a loose "Key:" heading.
   // chart_series 48: dashed curves drawn in pieces, thin and patterned bars, lines of best fit, a plot's
   // far sides, words on the plot as notes, titles over it, and tight bends followed closely.
-  chart_series: { version: 48, dependencies: ["written_chart"] },
+  // chart_series 49: parts of one stacked bar each with its pattern, crosses and dashed hatching,
+  // key names under their swatches, titles of several lines, side arrows, two graphs in one figure.
+  chart_series: { version: 49, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

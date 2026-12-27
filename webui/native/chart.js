@@ -200,13 +200,22 @@ function patternPaint(svg, pattern) {
   if (!finite(own) || own.length !== 2 || !own.every(v => v > 0.5) || !finite(pattern.at ?? first.at)) return null;
   const [x, y] = pattern.at ?? first.at, tile = svgElement("pattern", { id, patternUnits: "userSpaceOnUse", x: 0, y: 0, width: second ? second.step : own[0], height: own[first ? 0 : 1],
     patternTransform: `translate(${x} ${y})${first ? ` rotate(${first.turn})` : ""}` }, svg);
-  const [w, h] = [second ? second.step : own[0], own[first ? 0 : 1]];
+  // Dashed lines repeat along themselves, every second one half a dash on where staggered.
+  const dash = first && !second && finite(first.dash) && first.dash.length === 2 && first.dash[0] + first.dash[1] > 0.5 ? first.dash : null;
+  const [w, h] = [dash ? dash[0] + dash[1] : second ? second.step : own[0], own[first ? 0 : 1] * (dash && first.stagger ? 2 : 1)];
+  if (dash) for (const [name, size] of [["width", w], ["height", h]]) tile.setAttribute(name, size);
   svgElement("rect", { x: 0, y: 0, width: w, height: h, style: "fill:var(--paper-background);stroke:none" }, tile);
   // A line in the middle of its cell is not cut by the cell's edge.
-  if (first) svgElement("line", { x1: 0, y1: h / 2, x2: w, y2: h / 2, ...ink }, tile);
+  if (dash) {
+    svgElement("line", { x1: 0, y1: first.step / 2, x2: dash[0], y2: first.step / 2, ...ink }, tile);
+    if (first.stagger) for (const x of [-w / 2, w / 2]) svgElement("line", { x1: x, y1: 1.5 * first.step, x2: x + dash[0], y2: 1.5 * first.step, ...ink }, tile);
+  } else if (first) svgElement("line", { x1: 0, y1: h / 2, x2: w, y2: h / 2, ...ink }, tile);
   if (second) svgElement("line", { x1: w / 2, y1: 0, x2: w / 2, y2: h, ...ink }, tile);
   for (const [a, b] of pattern.dots ?? []) for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h])
-    if (Math.abs(a + dx - w / 2) < w && Math.abs(b + dy - h / 2) < h) svgElement("circle", { cx: a + dx, cy: b + dy, r: pattern.size / 2, style: "fill:var(--paper-ink);stroke:none" }, tile);
+    if (Math.abs(a + dx - w / 2) < w && Math.abs(b + dy - h / 2) < h) if (pattern.mark === "cross") {
+      const [x, y, r] = [a + dx, b + dy, pattern.size / 2];
+      for (const lean of [-1, 1]) svgElement("line", { x1: x - r, y1: y - lean * r, x2: x + r, y2: y + lean * r, ...ink }, tile);
+    } else svgElement("circle", { cx: a + dx, cy: b + dy, r: pattern.size / 2, style: "fill:var(--paper-ink);stroke:none" }, tile);
   return `url(#${id})`;
 }
 const patterned = (svg, style) => { const paint = style?.pattern && patternPaint(svg, style.pattern); return paint ? { ...style, paint } : style; };
@@ -220,7 +229,7 @@ function barAttributes(style) {
 // Bars: a bar chart's stand across the category axis where printed and reach
 // their value along the other; a histogram's run from one class boundary to
 // the next. Outlines at their printed width, fills as printed. Returns the
-// rectangles of bars with a printed fill.
+// rectangles of bars the gridlines show across.
 function drawBars(svg, value, layout, xAxis, yAxis) {
   const flat = yAxis.scale === "categorical", numeric = flat ? xAxis : yAxis;
   // A sketch's bars are axis fractions.
@@ -242,7 +251,7 @@ function drawBars(svg, value, layout, xAxis, yAxis) {
       const [c0, c1] = [Math.min(...span), Math.max(...span)], [a0, a1] = [Math.min(...ends), Math.max(...ends)];
       const rect = flat ? { x: a0, y: c0, width: a1 - a0, height: c1 - c0 } : { x: c0, y: a0, width: c1 - c0, height: a1 - a0 };
       svgElement("rect", rect, group);
-      if (style.fill) filled.push(rect);
+      if (style.fill ? layout.grid?.over_bars : style.grid_through) filled.push(rect);
     });
     // Error bars centred on each bar's top (or a horizontal bar's end), over the bars.
     errorBars.push([series, style, (series.bars ?? []).map((bar, i) => {
@@ -362,7 +371,12 @@ function drawMarks(svg, value, layout, px, py, labels, titles) {
     const line = [...at];
     if (mark.heads?.includes("end")) line[line.length - 1] = head(at.at(-1), at.at(-2));
     if (mark.heads?.includes("start")) line[0] = head(at[0], at[1]);
-    svgElement("polyline", { points: line.map(p => p.join(",")).join(" ") }, group);
+    // A level arrow parts round the name printed on it.
+    const [from, to] = line, own = mark.kind === "arrow" && line.length === 2 && from[1] === to[1] && mark.label && finite(lay.label) ? lay.label : null;
+    if (own && own[1] < from[1] && from[1] < own[3] && Math.min(from[0], to[0]) < own[0] && own[2] < Math.max(from[0], to[0]))
+      for (const [end, side] of [[from, to[0] > from[0] ? own[0] - 1 : own[2] + 1], [to, to[0] > from[0] ? own[2] + 1 : own[0] - 1]])
+        svgElement("line", { x1: end[0], y1: end[1], x2: side, y2: end[1] }, group);
+    else svgElement("polyline", { points: line.map(p => p.join(",")).join(" ") }, group);
   }
 }
 // Shapes and shaded regions, in their printed tint and outline, under the lines.
@@ -442,7 +456,8 @@ function drawLegend(svg, value, layout, labels) {
       ...barAttributes(patterned(svg, { width: 1, ...(layout.series?.[series.key] ?? {}) })) }, svg);
     // A name printed over several lines starts level with its sample.
     for (const [i, line] of (series.label ? legend.lines?.[series.key] ?? [series.label] : []).entries())
-      svgElement("text", { class: "legend-label", x: box[2] + 6, y: (box[1] + box[3]) / 2 + FONT * 0.35 + i * (FONT + 2) }, labels).textContent = line;
+      svgElement("text", { class: "legend-label", ...(legend.under ? { x: (box[0] + box[2]) / 2, y: box[3] + FONT + 1, "text-anchor": "middle" }
+        : { x: box[2] + 6, y: (box[1] + box[3]) / 2 + FONT * 0.35 + i * (FONT + 2) }) }, labels).textContent = line;
   }
   if (value.legend?.title && finite(legend.title) && legend.title.length === 4)
     svgElement("text", { class: "legend-title", x: legend.title[0], y: legend.title[3] - FONT * 0.3 }, labels).textContent = value.legend.title;
@@ -739,6 +754,9 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   const yArrows = layout.axes[yAxis.key]?.arrows ?? [], xArrows = layout.axes[xAxis.key]?.arrows ?? [];
   const yReach = yArrows.includes("max") ? ARROW_REACH : 0;
   let left = x0 - MARGIN.left, top = Math.min(y0 - MARGIN.top, Math.min(y0, yLine[0][1], yLine[1][1]) - yReach - 2) - (yEnd ? FONT + 2 : 0);
+  // A scale printed again along the top takes its row there, and its title's.
+  const again = layout.axes[xAxis.key]?.repeated, againTop = again ? y0 - (Number(again.ticks) || TICK) : y0;
+  if (again) top = Math.min(top, againTop - 2 * FONT - 2 - (again.title ? FONT + 8 : 0));
   // A key beside the plot widens the drawing to take its names.
   const keyRight = layout.legend?.separate ? 0 : Math.max(0, ...(value.series ?? []).map(series => {
     const box = layout.legend?.entries?.[series.key];
@@ -763,8 +781,9 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // reach, estimated from the longest name in the sheet's text size.
   const slant = axis => {
     const lay = layout.axes[axis.key];
-    if (!axis.categories?.length || !Number.isFinite(lay?.label_angle) || !Number.isFinite(lay?.label_offset)) return null;
-    const turn = (lay.label_angle * Math.PI) / 180, longest = Math.max(...axis.categories.map(c => String(c.label ?? "").length)) * FONT * 0.55;
+    const names = axis.categories?.length ? axis.categories : axis.orientation === "x" ? axis.ticks ?? [] : [];
+    if (!names.length || !Number.isFinite(lay?.label_angle) || !Number.isFinite(lay?.label_offset)) return null;
+    const turn = (lay.label_angle * Math.PI) / 180, longest = Math.max(...names.map(c => String(c.label ?? "").length)) * FONT * 0.55;
     const reach = (longest * Math.abs(Math.sin(turn)) + FONT * Math.abs(Math.cos(turn))) / 2;
     // Names that all start at the axis hang from there, whatever their lengths.
     if (Number.isFinite(lay.label_start)) return { angle: lay.label_angle, start: TICK + 3, offset: TICK + 3 + reach, reach };
@@ -784,7 +803,10 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   for (const box of layout.axes[xAxis.key]?.sets ?? []) if (finite(box)) bottom = Math.max(bottom, box[3], setsY + 4);
   const hung = Math.max(-Infinity, ...(layout.axes[xAxis.key]?.dividers ?? []).filter(finite).map(([, , foot]) => foot + 2),
     ...(value.marks ?? []).filter(({ kind }) => kind === "arrow").map(({ key }) => layout.marks?.[key]?.points ?? []).filter((at) => at.length === 2 && at.every(point) && at.every(([, y]) => y > y1 + 3 && y === at[0][1])).map(([[, y]]) => y)
-      .filter(y => !(titles?.[xAxis.key]?.box?.[1] < y)).map(y => y + 6));
+      .filter(y => !(titles?.[xAxis.key]?.box?.[1] < y)).map(y => y + 6),
+    // And a name under an arrow to the axis, printed over it ("midday").
+    ...(value.marks ?? []).map(({ key }) => layout.marks?.[key]?.label).filter(box => finite(box) && box[1] > y1 && titles?.[xAxis.key]?.box?.[1] >= (box[1] + box[3]) / 2 &&
+      box[0] < titles[xAxis.key].box[2] && titles[xAxis.key].box[0] < box[2]).map(box => box[3]));
   const xTitleY = Math.max(hung, deeper + (xSlant ? Math.max(y1 + TICK + FONT + 4, xLine[0][1] + xSlant.offset + xSlant.reach + 4) : y1 + TICK + FONT + 4));
   bottom = Math.max(bottom, xTitleY + FONT + 8);
   if (ySlant) left = Math.min(left, yLine[0][0] - ySlant.offset - ySlant.reach - 2);
@@ -805,9 +827,10 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // widens the drawing instead of being cut off.
   const titleLength = axis => [axis.title ?? axis.quantity, !axis.title && axis.symbol, !axis.title && axis.unit].filter(Boolean).join(" / ")
     .replace(/\\[a-z]+|[{}\\]/gi, "").length * FONT * 0.55 + 8;
-  // A sketch's x title printed level with its numbers, past the last, stands there.
-  const placedX = sketch && xAxis.scale ? titles?.[xAxis.key]?.box : null;
-  const xAside = placedX && placedX[0] > Math.max(...(layout.axes[xAxis.key].ticks ?? [Infinity])) && placedX[1] < xLine[0][1] + TICK + FONT ? placedX : null;
+  // An x title printed level with the numbers, past the last, stands there.
+  const placedX = xAxis.scale ? titles?.[xAxis.key]?.box : null;
+  const xAside = placedX && placedX[0] > Math.max(...(layout.axes[xAxis.key].ticks ?? [Infinity])) && placedX[1] < xLine[0][1] + TICK + FONT
+    ? [Math.max(placedX[0], x1 + 4, xArrows.includes("max") ? Math.max(xLine[0][0], xLine[1][0]) + ARROW_REACH + 3 : 0), ...placedX.slice(1)] : null;
   if (xAside) right = Math.max(right, xAside[0] + titleLength(xAxis) + 4);
   const xTitleWidth = Math.max(x1 - x0, titleLength(xAxis)), yTitleWidth = Math.max(y1 - y0, titleLength(yAxis));
   const turnedTitle = cy => {
@@ -848,7 +871,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   if (!layout.legend?.separate) for (const [key, box] of [...Object.entries(layout.legend?.entries ?? {}), ["", layout.legend?.title]])
     if (finite(box) && box.length === 4) {
       const y = (box[1] + box[3]) / 2, more = ((layout.legend.lines?.[key]?.length ?? 1) - 1) * (FONT + 2);
-      [left, top, bottom] = [Math.min(left, box[0] - 2), Math.min(top, box[1] - 2, y - FONT), Math.max(bottom, box[3] + 2, y + FONT + more)];
+      [left, top, bottom] = [Math.min(left, box[0] - 2), Math.min(top, box[1] - 2, y - FONT), Math.max(bottom, box[3] + (layout.legend.under ? FONT + 6 : 2), y + FONT + more)];
     }
   // A name printed beside its line stands where it was printed, starting at its
   // left past the plot's right side and ending at its right past the left one.
@@ -893,7 +916,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   if (gridded) drawGrid(svg, layout, xTicks, yTicks);
   const filled = drawBars(svg, value, layout, xAxis, yAxis);
   // Gridlines painted after the bars show across the filled ones, as printed.
-  if (gridded && layout.grid?.over_bars && filled.length) {
+  if (gridded && filled.length) {
     const id = "chart-bars-" + Math.random().toString(36).slice(2), clip = svgElement("clipPath", { id }, svg);
     for (const rect of filled) svgElement("rect", rect, clip);
     drawGrid(svgElement("g", { "clip-path": `url(#${id})` }, svg), layout, xTicks, yTicks);
@@ -929,9 +952,14 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     const x = xTicks[i];
     if (!Number.isFinite(x)) return;
     if (!sketch || xAxis.scale) svgElement("line", { class: "tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + TICK }, ticks);
+    if (again) {
+      svgElement("line", { class: "tick", ...strokes, x1: x, y1: y0, x2: x, y2: againTop }, ticks);
+      label(tick.label, { class: "tick-label", x, y: againTop - 3, "text-anchor": "middle" });
+    }
     // A y axis running on below the x axis has the number beside it, not over it.
     const crossed = Math.abs(x - yBase) < 2 && Math.max(yLine[0][1], yLine[1][1]) > xBase + TICK + 2;
-    if (oneZero && i === xZero) label(tick.label, { class: "tick-label", x: x - TICK - 2, y: xBase + TICK + FONT, "text-anchor": "end" });
+    if (xSlant && !oneZero) label(tick.label, { class: "tick-label", x, y: xBase + xSlant.offset, "text-anchor": "middle", "dominant-baseline": "central", transform: `rotate(${xSlant.angle} ${x} ${xBase + xSlant.offset})` });
+    else if (oneZero && i === xZero) label(tick.label, { class: "tick-label", x: x - TICK - 2, y: xBase + TICK + FONT, "text-anchor": "end" });
     else label(tick.label, { class: "tick-label", x: crossed ? x - 3 : x, y: xBase + TICK + FONT, "text-anchor": crossed ? "end" : "middle" });
   });
   (yAxis.ticks ?? []).forEach((tick, i) => {
@@ -946,7 +974,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     svgElement("line", { class: "tick", ...strokes, x1: line2[0][0], y1: y, x2: line2[0][0] + TICK, y2: y }, ticks);
     label(tick.label, { class: "tick-label", x: line2[0][0] + TICK + 2, y: y + FONT * 0.35, "text-anchor": "start" });
   });
-  for (const [axis, own, side] of [[yAxis, yBreak, -1], [right2, break2, 1]]) if (own && Number.isFinite(own.at) && axis.break?.label) {
+  for (const [axis, own, side] of [[yAxis, layout.axes[yAxis.key]?.break, -1], [right2, break2, 1]]) if (own && Number.isFinite(own.at) && axis.break?.label) {
     const x = side < 0 ? yLine[0][0] : line2[0][0];
     svgElement("line", { class: "tick", ...strokes, x1: x, y1: own.at, x2: x + side * TICK, y2: own.at }, ticks);
     label(axis.break.label, { class: "tick-label", x: x + side * (TICK + 2), y: own.at + FONT * 0.35, "text-anchor": side < 0 ? "end" : "start" });
@@ -1035,6 +1063,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   if (sketch && !xAxis.scale) caption(xAxis, { x: xr - (x1 - x0), y: below + 2, width: x1 - x0, height: FONT + 6 }, null, "right");
   else if (xAside) caption(xAxis, { x: xAside[0], y: (xAside[1] + xAside[3]) / 2 - (FONT + 6) / 2, width: titleLength(xAxis) + 4, height: FONT + 6 }, null, "left");
   else caption(xAxis, { x: (x0 + x1 - xTitleWidth) / 2, y: xTitleY, width: xTitleWidth, height: FONT + 6 });
+  if (again?.title) caption(xAxis, { x: (x0 + x1 - xTitleWidth) / 2, y: againTop - 2 * FONT - 10, width: xTitleWidth, height: FONT + 6 });
   if (title2) caption(right2, { x: title2.x, y: title2.y, width: title2.width, height: title2.height }, null, "left", true);
   else if (right2) {
     const cx = place2?.rotated ? (place2.box[0] + place2.box[2]) / 2 : x1 + numbers2 + FONT, cy = place2?.rotated ? (place2.box[1] + place2.box[3]) / 2 : (y0 + y1) / 2;

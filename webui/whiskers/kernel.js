@@ -1,7 +1,7 @@
 import { gridRuleTest, registrationMarks, union, within, withoutWatermark } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
-import { chartOfBlock, chartRows, onRows } from "./chart-axes.js";
-import { chartAmong, chartSeries, CURVE_EQUATION } from "./chart-series.js";
+import { chartOfBlock, chartRegions, chartRows, onRows } from "./chart-axes.js";
+import { longTitle, chartAmong, chartSeries, CURVE_EQUATION } from "./chart-series.js";
 import { circuit } from "./circuit.js";
 import { electronDiagram } from "./electrons.js";
 import { logic } from "./logic.js";
@@ -122,6 +122,31 @@ function readGeometry(block, number, blocks, text, paths, excluded, images, math
   const { claims, ...geometry } = found;
   for (const label of claims) label.owner = block;
   block.geometry = geometry;
+}
+
+// The charts of two graphs in one figure (chartRegions), each read among its own
+// labels; a line of text over both, alone at the top, is the text's again. Null
+// unless both read whole.
+function chartHalves(block, blocks, text, paths, excluded, chartOf) {
+  const owned = blocks.filter((other) => other.owner === block && other.box), [first, ...rest] = [...owned].sort((p, q) => p.box[1] - q.box[1]);
+  const over = first && rest.every(({ box }) => box[1] >= first.box[3] - 1) ? first : null;
+  const regions = (over && chartRegions(block, owned.filter((label) => label !== over), paths, excluded, true)) ?? chartRegions(block, owned, paths, excluded, true);
+  if (!regions) return null;
+  const before = blocks.map((other) => [other, other.owner]), held = regions.flatMap(({ owned: own }) => own), y0 = Math.min(...held.map(({ box }) => box[1])) - 1;
+  const charts = regions.map(({ box, owned: own }) => {
+    const area = { ...block, box: over && !held.includes(over) ? [box[0], Math.max(box[1], y0), box[2], box[3]] : box };
+    for (const label of own) label.owner = area;
+    const chart = chartOf(area);
+    if (chart?.value && chart.completeness !== "complete") longTitle(chart, area, [], (label) => String(text.get(label) ?? "").trim(), true);
+    for (const label of blocks) if (label.owner === area) label.owner = block;
+    return chart;
+  });
+  if (!charts.every((chart) => chart?.value && chart.completeness === "complete")) {
+    for (const [other, owner] of before) other.owner = owner;
+    return null;
+  }
+  if (over && !held.includes(over)) over.owner = null, block.box = [block.box[0], Math.max(block.box[1], y0), block.box[2], block.box[3]];
+  return charts;
 }
 
 export async function reconstructDocument(document, ...rest) {
@@ -471,7 +496,10 @@ async function reconstruct(
                 block.box[0] <= other.box[0] && other.box[2] <= block.box[2] && block.box[1] <= other.box[1] && other.box[3] <= block.box[3] &&
                 CURVE_EQUATION.test(String(part.text_overrides.get(other) ?? "").trim()));
               const chart = chartOf(block, {}, equations);
-              if (chart) block.chart = chart;
+              // Two graphs side by side in one figure, when each reads whole by itself.
+              const halves = chart?.value && chart.completeness !== "complete" ? chartHalves(block, blocks, part.text_overrides, paths, excluded, chartOf) : null;
+              if (halves) [block.chart] = block.charts = halves;
+              else if (chart) block.chart = chart;
               else unread.push(block);
               if (chart) for (const equation of equations) equation.owner = block;
             }
