@@ -12758,3 +12758,23 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   2020), PQ whose Q is drawn as a shape (0607 w11 Paper 2 (a)), sin θ on a
   graph's axis in multiple choice (9702 s25 Paper 12), and the ∪ of 0606 w17
   Paper 23.
+
+- 2026-12-27, fractions in multiple-choice option tables read as plain text
+  (IB Physics HL Paper 1 May 2012 TZ2, Q14 "1 2E" for ½E, Q25 1/T in two
+  pieces, Q39 the ratios of words; HL Paper 1A May 2025 TZ1, Q21 and Q35, λ/d
+  and λ/λ₀ as two lines in a heading). Since mcq_layout 43 the option letters
+  beside a table make it a choice table (or a figure with labels where a cell
+  holds a drawing); its cells are blocks owned by the table, a fraction's
+  lines joined in one block, and the fraction rules (mcq-math.js) read only
+  loose blocks of one line. Before 43 these tables were not choice tables and
+  their cells were loose. Fixed in the layout and the notation step
+  (mcq_layout 46, mcq_notation 48): a cell with a fraction bar is marked by
+  the layout and read from its lines as loose text is; the formula stays in
+  its cell (never text from another cell or from outside the table), a
+  heading's formula goes into cell_runs, and a cell that makes no formula is
+  left whole as before. Checked: the two papers read as at 589fd51 (headings
+  now inside the table); 15 other multiple-choice papers (IB Physics,
+  Chemistry and Biology, 0625, 9701, 9702, 9708) change only in such cells
+  (2V/d, Gm/d², kQ/x², hc/λ, Np/Ns, F/2, 1/5). Not run: the 73-paper corpus
+  and its golden lines. Still wrong, as before 43: ε₀/√2 with a drawn root in
+  Q25 of the 2012 paper reads "ε", "2", "0" apart.

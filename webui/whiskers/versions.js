@@ -427,7 +427,15 @@ export const components = Object.freeze({
   // 44: a watermark is no drawing (geometry.js withoutWatermark).
   // mcq_layout 45 (paragraphs.js): as written_layout 98 (round 11, merged from
   // the branch night-r11-all, where it was numbered 43).
-  mcq_layout: { version: 45, dependencies: ["page_text", "classification"] },
+  // mcq_layout 46 / mcq_notation 48 (mcq-tables.js, mcq-math.js): a cell of a
+  // choice table that holds a fraction bar is read from its lines by the
+  // fraction rules, as loose text is, so its choice block is the formula and
+  // the cell's text is the formula's ("1/2E"); a fraction in a leaf heading
+  // goes into the heading's cell_runs. In a choice table read as a figure
+  // with labels the labels of such a cell join into the formula too. A
+  // formula never takes text from outside its cell; an unread heading
+  // fraction marks the table "maths".
+  mcq_layout: { version: 46, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -1237,7 +1245,8 @@ export const components = Object.freeze({
   // mcq_notation 46: see written_notation 75 (inline-math.js), shared.
   // mcq_notation 47: see written_notation 76 (the upright i, Greek quantity
   // letters), shared.
-  mcq_notation: { version: 47, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 48: see mcq_layout 46 (fractions in table cells).
+  mcq_notation: { version: 48, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
