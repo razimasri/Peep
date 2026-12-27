@@ -110,8 +110,9 @@ export function chartTitles(block, blocks, object = chartObject(block)) {
     place.lines.push(...(rows.size ? rows.values() : [[box[0], box[2]]]));
     place.spans.push(...spans);
     // A formula with a root or a fraction needs setting: "√4x+1" as plain
-    // text would not say how far the root reaches.
-    if (label?.runs?.length === 1 && /\\(sqrt|frac)/.test(label.runs[0].latex ?? "")) place.latex = label.runs[0].latex;
+    // text would not say how far the root reaches; nor would a power as "1.5x"; a function's
+    // name ("g(x)", "y = 2x") is set the same way.
+    if (label?.runs?.length === 1 && /\\(sqrt|frac)|^(?:y\s*=|\w\s*\(\w\)\s*(?:=|$))/.test(label.runs[0].latex ?? "")) place.latex = label.runs[0].latex;
   }
   return Object.fromEntries(Object.entries(found).map(([key, { ids, box, lines, spans, rows, latex }]) => {
     // One label may hold the names of several lines; each has its own place.

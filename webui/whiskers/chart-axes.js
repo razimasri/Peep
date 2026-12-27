@@ -1306,7 +1306,9 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     // its title's words and are no part of them.
     if (unscaled && name === "x") {
       const first = area.findIndex((label) => /\p{L}{3}/u.test(label.text));
-      area = area.filter((label, i) => i >= first || !PLACES.test(label.text));
+      // "Y" with a low "F" is one where it stands level with another ("M", "N").
+      const level = (label) => /^\p{Lu}\p{L}$/u.test(label.text) && sized.some((other) => other !== label && /^\p{Lu}$/u.test(other.text) && Math.abs(centreY(other) - centreY(label)) <= 0.3 * label.height);
+      area = area.filter((label, i) => i >= first || !(PLACES.test(label.text) || level(label)));
     }
     // A key under the x axis has its names below its title.
     const keyed = name === "x" && area.find((label) => /^key:?$/i.test(label.text));

@@ -3516,7 +3516,20 @@ export function withRight(figure, blocks, text, paths, read) {
 // figure means that it is not empty.
 export function chartAmong(figure, blocks, text, lines, paths, images, read) {
   const whole = () => withRight(figure, blocks, text, paths, () => oneScale(figure, blocks, text, lines, paths, images, read)) ?? oneScale(figure, blocks, text, lines, paths, images, read);
-  return withBreak(figure, blocks, text, paths, whole) ?? whole();
+  const chart = withBreak(figure, blocks, text, paths, whole) ?? whole();
+  for (const one of [chart ?? []].flat()) namePowers(one, lines);
+  return chart;
+}
+
+// A raised letter in a line's name is a power ("1.5^x"), not the next factor.
+function namePowers(chart, lines) {
+  for (const { block, key } of chart.links.filter((link) => link.role === "series_label" && link.block.lines?.length === 1)) {
+    const entry = chart.value.series?.find((one) => one.key === key), spans = (lines[block.lines[0]]?.spans ?? []).filter((span) => /\S/.test(span.text ?? "") && span.bbox);
+    const size = Math.max(...spans.map((span) => span.size ?? 0)), full = spans.filter((span) => span.size > 0.75 * size), plain = (words) => words.replace(/\s+/g, "");
+    if (!entry?.label || plain(entry.label) !== plain(spans.map((span) => span.text).join(""))) continue;
+    const raised = (span) => !full.includes(span) && /^\p{L}$/u.test(span.text.trim()) && full.every(({ bbox }) => span.bbox[1] + span.bbox[3] < bbox[1] + bbox[3] - 2);
+    if (spans.some(raised)) entry.label = spans.map((span) => (raised(span) ? "^" + span.text.trim() : span.text)).join("").replace(/\s+/g, " ").trim();
+  }
 }
 
 // A y axis broken near its foot (chart_series 42): a small zigzag between its two
@@ -3747,6 +3760,19 @@ function oneScale(figure, blocks, text, lines, paths, images, read) {
     const next = read();
     if (next && !Array.isArray(next) && astray.every((block) => next.links.some((link) => link.block === block && link.role === "series_label"))) chart = next;
     else for (const block of astray) delete block.owner;
+  }
+  // Names of functions the layout left loose against the ends of curves without one.
+  const ends = (chart.value.series ?? []).filter(({ kind, label }) => ["line", "curve"].includes(kind) && !label).map(({ key }) => chart.value.layout.series[key].points ?? []).filter(({ length }) => length > 1).flatMap((points) => [points[0], points.at(-1)]);
+  const functions = !ends.length ? [] : loose().filter((block) => {
+    const [a, b, c, d] = block.box, near = 0.75 * (d - b);
+    return d - b <= 20 && /^(?:\p{L}\s*\(\s*\p{L}\s*\)|y\s*=)/u.test(printed(block)) && printed(block).length <= 24 && (block.choice ?? null) === (figure.choice ?? null) &&
+      ends.some(([x, y]) => a - near <= x && x <= c + near && b - near <= y && y <= d + near);
+  });
+  if (functions.length) {
+    for (const block of functions) block.owner = figure;
+    const next = read();
+    if (next && !Array.isArray(next) && functions.every((block) => next.links.some((link) => link.block === block && link.role === "series_label"))) chart = next;
+    else for (const block of functions) delete block.owner;
   }
   // Words the layout left loose beside the y axis with an arrow to a place on it.
   const [left] = chart.value.layout.plot, places = loose().filter((block) => (block.choice ?? null) === (figure.choice ?? null) && block.box[2] < left && left - block.box[2] <= 90 &&
