@@ -1,3 +1,4 @@
+import { SHOWN_REVISION } from "./shown-revision.js";
 // Syllabus tags from a file (schema/ai-document, Tags): which points of a saved
 // syllabus a question part is about. A file names papers, questions and points
 // as any library knows them; this module places each tag in the library it is
@@ -42,10 +43,7 @@ export function tagEditions(file) {
   return [...found.values()];
 }
 
-// The revision the question bank shows (browse-questions.js): the active one,
-// else the newest approved, then draft, revision.
-export const SHOWN_REVISION = `coalesce(q.active_revision_id, (SELECT c.id FROM question_revision c
-  WHERE c.question_id=q.id AND c.review_state IN ('approved', 'draft') ORDER BY c.review_state='approved' DESC, c.revision_number DESC LIMIT 1))`;
+export { SHOWN_REVISION } from "./shown-revision.js";
 
 // The words of one part as [text, ...], in reading order: its own, then each
 // answer option's. Spacing is not part of them.

@@ -1,3 +1,4 @@
+import { shownRevision, SHOWN_REVISION } from "./shown-revision.js";
 ﻿import { questionMarks, sharedMarks } from "./question-summary.js";
 import { assessmentType, paperKey, paperLabel, seriesKey } from "./ui.js";
 import { hasRightToLeft } from "./whiskers/bidi.js";
@@ -62,13 +63,7 @@ function questionRows(database, where, params, reverse, limit) {
     SELECT q.id, q.paper_id, substr(q.printed_label, 1, 257), r.id,
            r.review_state, er.document_id, er.state
     FROM question q
-    LEFT JOIN question_revision r ON r.id = coalesce(
-      q.active_revision_id,
-      (SELECT id FROM question_revision WHERE question_id=q.id
-       AND review_state='approved' ORDER BY revision_number DESC LIMIT 1),
-      (SELECT id FROM question_revision WHERE question_id=q.id
-       AND review_state='draft' ORDER BY revision_number DESC LIMIT 1)
-    )
+    LEFT JOIN question_revision r ON r.id = ${shownRevision("", "q", true)}
     LEFT JOIN extraction_run er ON er.id=r.extraction_run_id
     ${where}
     ORDER BY q.id ${reverse ? "DESC" : "ASC"} LIMIT ?
@@ -396,11 +391,7 @@ function readQuestions(database, { identities, originals, paperOriginals, tables
            p.exam_year, p.series_code, p.maximum_marks, ${llm}
     FROM question q
     LEFT JOIN paper p ON p.id = q.paper_id
-    LEFT JOIN question_revision r ON r.id = COALESCE(q.active_revision_id, (
-      SELECT candidate.id FROM question_revision candidate
-      WHERE candidate.question_id = q.id AND candidate.review_state IN ('approved', 'draft')
-      ORDER BY candidate.review_state = 'approved' DESC, candidate.revision_number DESC LIMIT 1
-    )) LEFT JOIN extraction_run er ON er.id = r.extraction_run_id
+    LEFT JOIN question_revision r ON r.id = ${SHOWN_REVISION} LEFT JOIN extraction_run er ON er.id = r.extraction_run_id
     ${where}
     ORDER BY q.id
   `).map(([id, label, paper, revision, reviewState, document, runState, year, session, paperMarks, hasLlm]) => {

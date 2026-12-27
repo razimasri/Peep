@@ -1,3 +1,4 @@
+import { shownRevision } from "./shown-revision.js";
 // Which rows a set of papers and documents needs, for library-export.js and
 // library-merge.js. The library copied from is attached as "src"; chosen row IDs
 // are kept in temporary tables named after what they hold ("paper_", "part_").
@@ -40,9 +41,7 @@ export function chooseContent({ set, present, withoutSchemes }) {
   const has = (name, sql) => present.has(name) ? sql : "SELECT NULL WHERE 0";
   // The revision each question shows (as readQuestions chooses it), and the
   // other reading the Peep / LLM switch offers. Older revisions stay behind.
-  set("revision_", `SELECT coalesce(q.active_revision_id,
-      (SELECT id FROM src.question_revision WHERE question_id = q.id AND review_state = 'approved' ORDER BY revision_number DESC LIMIT 1),
-      (SELECT id FROM src.question_revision WHERE question_id = q.id AND review_state = 'draft' ORDER BY revision_number DESC LIMIT 1))
+  set("revision_", `SELECT ${shownRevision("src", "q", true)}
     FROM src.question q JOIN temp.question_ k ON k.id = q.id`);
   set("revision_", `SELECT max(r.id) FROM temp.question_ k CROSS JOIN src.question_revision r ON r.question_id = k.id
     JOIN src.derivation_run d ON d.id = r.derivation_run_id

@@ -1,3 +1,4 @@
+import { shownRevision as shown } from "./shown-revision.js";
 // Merge another library into the open one. Both number their rows from 1, so
 // records are matched by identity (file hash, paper identity, source key), never
 // by row ID, and every copied row gets a new ID. What the open library holds is
@@ -123,9 +124,6 @@ export function planMerge(db) {
   return { units, held, paired, documents, same };
 }
 
-// The revision a question shows (as readQuestions chooses it).
-const shown = (schema, q) => `coalesce(${q}.active_revision_id, (SELECT r.id FROM ${schema}.question_revision r WHERE r.question_id = ${q}.id
-      AND r.review_state IN ('approved', 'draft') ORDER BY r.review_state = 'approved' DESC, r.revision_number DESC LIMIT 1))`;
 function pairPapers(db, paired) {
   db.run("DROP TABLE IF EXISTS temp.pair_; CREATE TEMP TABLE pair_ (old INTEGER PRIMARY KEY, new INTEGER)");
   for (let i = 0; i < paired.length; i += 500)

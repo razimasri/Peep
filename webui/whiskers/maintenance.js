@@ -1,3 +1,4 @@
+import { SHOWN_REVISION } from "../shown-revision.js";
 // Whiskers maintenance planner: question papers whose latest run was not
 // produced by the current JS engine, components and evidence provider.
 // Read-only; scheduling and publication belong to the browser host.
@@ -294,9 +295,7 @@ export function opinionScan(db, assessments = assess(db), limit = 12) {
 // run made it, and the formula spans with their source regions.
 export function opinionInput(db, candidate) {
   const questions = rows(db, `SELECT q.id, q.printed_label AS label, r.id AS revision FROM question_revision r
-    JOIN question q ON q.id=r.question_id WHERE r.extraction_run_id=? AND r.id=COALESCE(q.active_revision_id,
-      (SELECT c.id FROM question_revision c WHERE c.question_id=q.id AND c.review_state IN ('approved','draft')
-        ORDER BY c.review_state='approved' DESC, c.revision_number DESC LIMIT 1)) ORDER BY q.id`, [candidate.run_id])
+    JOIN question q ON q.id=r.question_id WHERE r.extraction_run_id=? AND r.id=${SHOWN_REVISION} ORDER BY q.id`, [candidate.run_id])
     .map((question) => ({ ...question, parts: readQuestion(db, question.revision).parts }));
   const blocks = [];
   const walk = (parts) => parts.forEach((part) => {
