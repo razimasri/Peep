@@ -2,7 +2,7 @@
 
 Peep is a recursive acronym: **PEEP** = Pedantic Exam Examining PEEP.
 
-**One roadmap · six areas · 39 independent thread briefs.** Pick a row and
+**One roadmap · six areas · 42 independent thread briefs.** Pick a row and
 paste its quoted prompt into a new Claude or GPT thread in this repository.
 Use the ID as the thread title. The prompts are small assignments, not a request
 to implement an entire area.
@@ -38,9 +38,22 @@ within a priority; it does not replace the current priority above.
 - **Applies to** which failures and subjects extraction takes first, which
   syllabuses are added and mapped, which figure and maths formats are finished,
   and the order in which papers are imported and read again.
-- **Not built.** Peep holds no candidate numbers. A first step is to choose a
-  source (the boards' published entry statistics per syllabus and series) and
-  where the figures are kept. Until then, use a rough order agreed with the owner.
+- **Not built.** Peep holds no candidate numbers.
+  [M8](roadmap/materials.md#m8-candidate-numbers) plans how they enter the
+  library, later. Until then, use a rough order agreed with the owner.
+- **Sources (searched 27 December 2026).**
+  - *IB:* the [statistical bulletins](https://ibo.org/about-the-ib/facts-and-figures/statistical-bulletins/diploma-programme-and-career-related-programme-statistical-bulletin/)
+    of each May and November session give candidates per subject. Not yet opened
+    to confirm the split by level in the recent layout.
+  - *Cambridge:* no candidate numbers per syllabus are published. The
+    [results statistics](https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-secondary-2/cambridge-igcse/results-statistics)
+    of each series give percentages per grade only (June 2025 checked). The
+    results news of each series gives total entries and the five most popular
+    subjects in order.
+  - *Cambridge, in place of numbers:* what the library already shows. A larger
+    syllabus has more variants of a paper, a March series, and a 9–1 twin. An
+    order from these needs no outside figures; check it against the published
+    top five.
 - **Import and re-reading order today** is manual priority, recently viewed
   papers, priority folders, then newer years and access
   ([L2](roadmap/library.md#l2-maintenance-planning)). Candidate numbers would rank below a person's own
@@ -117,6 +130,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [M5 · Examiner reports](roadmap/materials.md#m5-examiner-reports) | Next · comments with verifiable scope | Claude high |
 | [M6 · Grade thresholds](roadmap/materials.md#m6-grade-thresholds) | Next · distinguish components from options | GPT medium |
 | [M7 · Listening exams](roadmap/materials.md#m7-listening-exams) | Later, after the MVP · recordings confirm themselves by their spoken opening (built); clips and one exam recording next | Claude high |
+| [M8 · Candidate numbers](roadmap/materials.md#m8-candidate-numbers) | Later, after the MVP · map one IB bulletin to the library's subjects | Claude high |
 
 ## 3. Whiskers extraction
 

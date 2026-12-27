@@ -1,5 +1,6 @@
 ﻿import { createCatalogue, documentStates } from "./catalogue.js";
 import { setPaperNames } from "./question-hierarchy.js";
+import { questionSearchText } from "./browse-questions.js";
 import { createExamMaker } from "./exam-maker.js";
 import { createSourceDiscovery } from "./source-discovery.js";
 import { figureNumbers, renumberFigures } from "./exam-figures.js";
@@ -256,7 +257,7 @@ function rebuildBank(tagged = false) {
   if (!saved.window) documents = [...savedSources.values()].sort((a, b) => a.name.localeCompare(b.name));
   $("source-tools").hidden = !savedSources.size;
   questions = saved.questions ?? [];
-  const total = saved.window?.total ?? questions.length;
+  const total = saved.window?.bankTotal ?? saved.window?.total ?? questions.length;
   for (const question of questions) {
     // A question kept through a reload of other papers has these already: the
     // library gives a new record for every question of a paper that changed.
@@ -267,9 +268,7 @@ function rebuildBank(tagged = false) {
       question.name = source?.name ?? "";
       const text = question.text.replace(/\s+/g, " ").trim();
       question.snippet = text.length > 165 ? text.slice(0, 165).trimEnd() + "…" : text;
-      question.ownSearch = [question.name, `Question ${question.label}`, question.section?.title ?? "", text,
-        ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper, entry.title)].filter(Boolean).join(" "))]
-        .join(" ").toLocaleLowerCase();
+      question.ownSearch = questionSearchText(question, text);
     }
     question.search = question.ownSearch + (tagWords.get(question.key) ?? "");
   }
@@ -346,16 +345,23 @@ async function fullIndex() {
   return bank === saved && !bank.window;
 }
 
-async function fetchPage(direction) {
+async function fetchPage(direction, query, preview) {
   const bank = saved;
   const work = busy($("question-results"), { label: "Loading questions…" });
   try {
-    const page = await bank.page(direction);
+    const page = await bank.page(direction, query, ({ preview: partial, ...progress }) => {
+      if (bank !== saved) return;
+      work.update(progress);
+      if (partial && partial.snapshot === bank.window?.snapshot) preview?.(partial);
+    });
     if (page && bank === saved) return page;
   } catch (error) {
-    if (bank !== saved) return;
+    if (bank !== saved || error.name === "AbortError") return;
     if (error.name === "LibraryChanged" && bank.dbHandle) await refreshLibrary();
-    else notify("Could not load questions. " + error.message);
+    else {
+      notify("Could not load questions. " + error.message);
+      return null;
+    }
   } finally { work.done(); }
 }
 
@@ -2327,10 +2333,15 @@ async function renderExamItem(item, target, scheme, signal, number) {
 }
 
 function appendAnswers(detail, panel) {
-  for (const answer of detail.answers ?? []) {
+  const answers = detail.answers ?? [];
+  // One column for the mark codes of all the parts, as wide as the longest.
+  const letters = Math.min(8, Math.max(3, ...answers.flatMap(({ points = [] }) => points.map(point => point.allocation_text.length))));
+  for (const answer of answers) {
     const section = element("section", "", "answer-entry");
+    section.style.setProperty("--code", letters);
     if (answer.part) section.append(element("h3", partPathName(answer.part)));
-    for (const side of ["text", "guidance"]) {
+    if (answer.points) appendPoints(answer, section);
+    else for (const side of ["text", "guidance"]) {
       if (!answer[side]) continue;
       const paragraph = element("p");
       paragraph.append(textWithSymbols(answer[side], answer.symbols?.[side === "text" ? "answer" : side]));
@@ -2339,6 +2350,24 @@ function appendAnswers(detail, panel) {
     if (answer.marks != null) section.append(element("p", `${answer.marks} ${answer.marks === 1 ? "mark" : "marks"}`, "muted"));
     if (answer.review === "proposed") section.append(element("p", "Proposed answer link", "muted"));
     panel.append(section);
+  }
+}
+
+// Each printed mark with the answer that earns it, formulas typeset, and the examiner's guidance under it.
+function appendPoints({ points, alternatives, marks }, section) {
+  // No column without codes, nor for one mark that is the whole of the answer's: it is said below.
+  const coded = points.some(point => point.allocation_text) && !(points.length === 1 && points[0].allocation_text.replace(/[[\]()]/g, "") === String(marks));
+  for (const [at, point] of points.entries()) {
+    for (const heading of alternatives.slice(points[at - 1]?.alternative ?? 0, point.alternative ?? 0)) section.append(element("h4", heading));
+    const host = coded ? element("div", "", "question-part labelled-part answer-point") : section;
+    if (coded) { host.append(element("span", point.allocation_text, "part-label")); section.append(host); }
+    const cell = (runs, className = "") => {
+      const paragraph = element("p", "", className);
+      appendBlockRuns(paragraph, { runs });
+      if (runs.length) host.append(paragraph);
+    };
+    if (point.answer_shared) host.append(element("p", "Same answer", "muted")); else cell(point.answer_runs);
+    cell(point.guidance_runs, "answer-guidance");
   }
 }
 

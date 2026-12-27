@@ -97,6 +97,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     return reader.ask("rebase", { file });
   };
   let generation = 0;
+  let pageRequest = 0;
   let closed = false;
   // The worker accepted a view this page has not finished taking.
   let behind = false;
@@ -144,7 +145,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     const initial = paging?.start(id);
     const contents = await settled(async () => {
       first = dbHandle ? await dbHandle.getFile() : file;
-      return initial ? library.ask("openPaged", { file: first, explorer: true, ...initial })
+      return initial ? library.ask("openPaged", { file: first, explorer: true, ...initial }, progress)
         : library.ask("open", { file: first }, progress);
     });
     await library.ask("accept", { snapshot: contents.window?.snapshot });
@@ -178,10 +179,11 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
           times.attempts++;
           opened = published ?? (dbHandle ? await dbHandle.getFile() : file);
           if (!paged) return library.ask("open", { file: opened, scope, since: !scope && !full && !behind }, progress);
-          if (move) return library.ask("openPaged", { file: opened, explorer: true, move });
+          if (move) return library.ask("openPaged", { file: opened, explorer: true,
+            query: move.query, move, aroundId: move.direction === "query" ? paging.anchor() : undefined }, progress);
           const anchor = paging.anchor();
-          return library.ask("openPaged", { file: opened, explorer: true,
-            aroundId: previous.rows.some(row => row.id === anchor) ? anchor : previous.rows[0]?.id });
+          return library.ask("openPaged", { file: opened, explorer: true, query: previous.query,
+            aroundId: previous.rows.some(row => row.id === anchor) ? anchor : previous.rows[0]?.id }, progress);
         });
         if (requested !== generation || closed) return;
         // Sample after the slow read so intervening navigation wins.
@@ -202,23 +204,33 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         this.reloadTimes = times;
         return true;
       },
-      async page(direction) {
+      async page(direction, query, progress) {
+        const request = ++pageRequest;
         const previous = this.window, version = generation;
-        const position = direction === "next" ? { after: previous.next } :
+        if (direction !== "query") query = previous.query;
+        const position = direction === "query" ? { aroundId: paging.anchor() } :
+          direction === "next" ? { after: previous.next } :
           direction === "prev" ? { before: previous.prev } : { last: direction === "last" };
         let page;
         try {
-          page = await library.ask("page", { snapshot: previous.snapshot, ...position });
+          page = await library.ask("page", { snapshot: previous.snapshot, query, ...position }, progress);
         } catch (error) {
-          if (closed || previous !== this.window || version !== generation) return;
-          if (error.name !== "LibraryChanged" || !dbHandle) throw error;
+          if (closed || request !== pageRequest || previous !== this.window || version !== generation) return;
+          // Opening another view or submitting another query was handled
+          // above. A rebase can also interrupt a scan without changing the
+          // visible generation; restart that request on the newer file.
+          if (!dbHandle || !["LibraryChanged", "AbortError"].includes(error.name)) throw error;
           // A save invalidates the cursor. Reopen at the requested edge by
           // stable ID instead of dropping the keystroke or reusing its rank.
-          const move = { direction, edge: (position.after ?? position.before)?.id };
-          if (await this.reload(undefined, undefined, undefined, undefined, false, move)) return this.window;
+          const move = { direction, query, edge: (position.after ?? position.before)?.id };
+          if (await this.reload(undefined, undefined, undefined, progress, false, move)) return this.window;
           return;
         }
-        if (closed || previous !== this.window || version !== generation) return;
+        if (closed || request !== pageRequest || previous !== this.window || version !== generation) return;
+        if (page.total != null) {
+          this.window = page;
+          return page;
+        }
         const start = direction === "next" ? previous.start + previous.rows.length :
           direction === "prev" ? previous.start - page.rows.length :
           direction === "last" ? previous.total - page.rows.length : 0;

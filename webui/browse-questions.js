@@ -1,5 +1,5 @@
 ﻿import { questionMarks, sharedMarks } from "./question-summary.js";
-import { assessmentType, paperKey, seriesKey } from "./ui.js";
+import { assessmentType, paperKey, paperLabel, seriesKey } from "./ui.js";
 import { hasRightToLeft } from "./whiskers/bidi.js";
 import { placeSymbols } from "./whiskers/unread-symbols.js";
 
@@ -250,9 +250,16 @@ export function readSources(database, scope, starting = () => {}) {
     originals: new Map(contents.documents.filter(d => d.kind === "question_paper").map(d => [d.id, d.sha256])) };
 }
 
-// Include sibling parts for shared marks and section counts, but fetch text
-// only for displayed revisions. Never pass this subset to search or facets.
-export function enrichQuestionPage(database, page) {
+// Shared by the full explorer and the worker's bounded search batches.
+export function questionSearchText(question, text) {
+  return [question.name, `Question ${question.label}`, question.section?.title ?? "", text,
+    ...question.entries.map(entry => [entry.paper[0], entry.title, paperLabel(entry.paper, entry.title)].filter(Boolean).join(" "))]
+    .join(" ").toLocaleLowerCase();
+}
+
+// Include sibling parts for shared marks and section counts. A search batch
+// needs the entire wording, but only for its own revisions and only in the worker.
+export function enrichQuestionPage(database, page, { scan = false, wording = false } = {}) {
   if (!page.rows.length) return page;
   const papers = idList(new Set(page.rows.map(row => row.paper)));
   const direct = idList(new Set(page.rows.map(row => row.document)));
@@ -274,6 +281,8 @@ export function enrichQuestionPage(database, page) {
   const sources = { identities: paperEntries(database, papers), originals, paperOriginals,
     tables: new Set(rows(database, "SELECT name FROM sqlite_schema WHERE type='table'").map(([name]) => name)) };
   const questions = readQuestions(database, sources, () => {}, () => {}, page.rows);
+  const texts = wording ? readQuestionText(database, new Set(),
+    JSON.stringify(page.rows.map(row => row.revision).filter(id => id != null)), true, true) : null;
   const counts = new Map();
   for (const { section } of questions.values())
     if (section) counts.set(section.key, (counts.get(section.key) ?? 0) + 1);
@@ -281,9 +290,13 @@ export function enrichQuestionPage(database, page) {
     const question = questions.get(row.id);
     question.name = names.get(question.original) ?? "";
     if (question.section) question.section.count = counts.get(question.section.key);
-    question.snippet = readSnippet(database, row.revision);
+    if (!scan) question.snippet = readSnippet(database, row.revision);
     delete question.text;
     Object.assign(row, question, { label: row.label });
+    if (texts) {
+      const text = (texts.get(row.revision)?.text ?? "").replace(/\s+/g, " ").trim();
+      row.search = questionSearchText(row, text);
+    }
   }
   return page;
 }
@@ -459,7 +472,7 @@ function readQuestions(database, { identities, originals, paperOriginals, tables
   return questions;
 }
 
-function readQuestionText(database, tables, shown, scoped) {
+function readQuestionText(database, tables, shown, scoped, textOnly = false) {
   // Content facts ride on the same walk of block_part, so content_block rows
   // (and their large payloads) are never read: a captured figure is a block
   // with an asset (block_asset index), notation is content_math by block, read
@@ -467,7 +480,7 @@ function readQuestionText(database, tables, shown, scoped) {
   // For the whole library the figures and charts are each one set, read once.
   // For a few changed papers those sets would still be read whole (hundreds
   // of pieces of a large library), so each block is looked up by itself.
-  const indexes = new Set(rows(database, "SELECT name FROM sqlite_schema WHERE type='index'").map(([name]) => name));
+  const indexes = new Set(textOnly ? [] : rows(database, "SELECT name FROM sqlite_schema WHERE type='index'").map(([name]) => name));
   const figure = !indexes.has("block_asset") ? "0"
     : scoped ? "EXISTS (SELECT 1 FROM content_block f WHERE f.id = b.id AND f.asset_file_id IS NOT NULL)"
     : "b.id IN (SELECT id FROM content_block WHERE asset_file_id IS NOT NULL)";
@@ -666,18 +679,40 @@ export function readQuestion(database, revision, debugDocument = null) {
     }
   }
 
-  question.answers = rows(database, `
-    SELECT DISTINCT p.part_path, m.answer_text, m.guidance_text, m.maximum_marks, l.review_state, json_extract(m.rules_json, '$.symbols')
+  const answers = new Map();
+  for (const [part, text, guidance, marks, review, rules] of rows(database, `
+    SELECT p.part_path, m.answer_text, m.guidance_text, m.maximum_marks, l.review_state, m.rules_json
     FROM part_mark_entry l JOIN question_part p ON p.id = l.part_id JOIN mark_entry m ON m.id = l.entry_id
     WHERE p.revision_id = ? AND l.review_state IN ('approved', 'proposed') ORDER BY p.part_path, m.position
-  `, [revision]).map(([part, text, guidance, marks, review, symbols]) => ({ part, text, guidance, marks, review,
-    ...(symbols ? { symbols: JSON.parse(symbols) } : {}) }));
+  `, [revision])) {
+    const { symbols, points, alternatives = [] } = JSON.parse(rules);
+    const answer = { part, text, guidance, marks, review, ...(symbols ? { symbols } : {}) };
+    // Two readings of the same print are one answer, with its points where either has them.
+    const key = JSON.stringify(answer), printed = answers.get(key)?.points ? null : answerPoints(points, text);
+    if (printed || !answers.has(key)) answers.set(key, { ...answer, ...(printed && { points: printed, alternatives }) });
+  }
+  question.answers = [...answers.values()];
   question.page = rows(database, `
     SELECT sr.page_index + 1 FROM part_source ps JOIN source_region sr ON sr.id = ps.region_id
     JOIN question_part p ON p.id = ps.part_id JOIN document d ON d.id = sr.document_id
     WHERE p.revision_id = ? AND d.kind = 'question_paper' ORDER BY sr.page_index LIMIT 1
   `, [revision])[0]?.[0] ?? null;
   return question;
+}
+
+// The printed marks of a scheme entry with the runs of their cells (schema/mark-schemes.md, "Cell runs").
+// Null where the reading kept no runs (older readings, IB) or the answer is one letter: the plain text
+// then serves. One answer printed beside several marks stands on the first of them, wherever the reading
+// put it; the others are `answer_shared`.
+function answerPoints(points, text) {
+  if (!points?.some(point => point.answer_runs || point.guidance_runs) || /^[A-H]$/.test(text?.trim())) return null;
+  const runs = (runs, text) => runs ?? (text ? [{ text }] : []), print = point => JSON.stringify(point.answer_runs);
+  return points.map(({ answer, guidance, ...point }, at) => {
+    const before = points[at - 1];
+    return { ...point, allocation_text: point.allocation_text ?? "",
+      answer_runs: runs(point.answer_runs, answer), guidance_runs: runs(point.guidance_runs, guidance),
+      answer_shared: Boolean(before && (point.answer_shared || before.answer_shared) && print(point) === print(before)) };
+  });
 }
 
 export function textRuns(text, spans) {

@@ -183,21 +183,174 @@ export function meanBars(raw = {}, paths = [], images = []) {
 // letters it spans. Returns letter glyph → path.
 export function vectorArrows(raw = {}, paths = []) {
   const ink = Object.values(raw).flat().filter((g) => g.c.trim()), found = new Map();
-  for (const path of paths.filter((path) => path.paint !== "endPath" && path.bbox)) {
+  const drawn = paths.filter((path) => path.paint !== "endPath" && path.bbox);
+  // An arrow drawn as a flat shaft and a small head at its right end is one path.
+  const heads = drawn.filter(({ bbox: b, segments }) => b[2] - b[0] <= 8 && b[3] - b[1] >= 1.5 && b[3] - b[1] <= 6 && segments?.length >= 4 && segments.length <= 6);
+  const joined = heads.flatMap((head) => {
+    const [x0, y0, x1, y1] = head.bbox;
+    const shaft = drawn.find(({ bbox: b }) => b[3] - b[1] <= 1 && b[2] - b[0] >= 4 && b[0] < x0 && b[2] >= x0 - 0.5 && b[2] <= x1 &&
+      Math.abs((b[1] + b[3]) / 2 - (y0 + y1) / 2) <= 0.5);
+    return shaft ? [{ ...head, bbox: union([shaft.bbox, head.bbox]), segments: [...shaft.segments ?? [], ...head.segments] }] : [];
+  });
+  for (const path of [...drawn, ...joined]) {
     const [x0, y0, x1, y1] = path.bbox, under = ink.filter((g) => (g.bbox[0] + g.bbox[2]) / 2 > x0 && (g.bbox[0] + g.bbox[2]) / 2 < x1 &&
       g.origin[1] - y1 >= 0.55 * g.size && g.origin[1] - y1 <= 1.1 * g.size);
     if (!under.length || (path.segments?.length ?? 0) < 7 || !under.every((g) => /^[A-Za-z]$/.test(g.c) &&
         (y1 - y0) <= 0.35 * g.size && x1 - x0 >= 0.6 * g.size && x1 - x0 <= under.length * g.size * 1.2 + g.size &&
         Math.abs(g.origin[1] - under[0].origin[1]) < 0.1 * g.size)) continue;
+    // (A letter drawn as a shape under it too, PQ with no text for its Q, is no whole vector.)
+    if (joined.includes(path) && under.at(-1).bbox[2] - under[0].bbox[0] < 0.8 * (x1 - x0)) continue;
     for (const g of under) found.set(g, path);
   }
   return found;
+}
+// A vector's arrow printed as one glyph over the capitals it spans, alone in
+// its line or in a span of another line's (Wingdings 3's → over OA, 0606 s10
+// Paper 12), is an arrow like a drawn one: taken out of the page's text and
+// added to its paths over exactly those capitals, where vectorArrows finds it.
+export function arrowGlyphs(data, paths) {
+  const raw = data.raw ?? {}, letters = Object.values(raw).flat().filter((g) => /^[A-Z]$/.test(g.c));
+  let next = 2e6 + paths.length;
+  for (const [id, line] of Object.entries(data.lines))
+    for (const arrow of (raw[id] ?? []).filter((g) => g.c === "→")) {
+      const [x0, top, x1, bottom] = arrow.bbox, y = (top + bottom) / 2;
+      const under = letters.filter((g) => (g.bbox[0] + g.bbox[2]) / 2 > x0 && (g.bbox[0] + g.bbox[2]) / 2 < x1 &&
+        g.origin[1] - y >= 0.65 * g.size && g.origin[1] - y <= 1.2 * g.size).sort((a, b) => a.bbox[0] - b.bbox[0]);
+      const em = under[0]?.size, left = under[0]?.bbox[0], right = under.at(-1)?.bbox[2];
+      if (!under.length || Math.abs(left - x0) > 0.5 * em || Math.abs(right - x1) > 0.5 * em) continue;
+      const span = line.spans.find((span) => (span.decoded_text ?? span.text).trim() === "→" && span.bbox[0] < (x0 + x1) / 2 && span.bbox[2] > (x0 + x1) / 2);
+      const text = (spans) => spans.map((item) => item.text).join("");
+      if (!span || line.text.trim() !== text(line.spans).trim()) continue;
+      const h = 0.1 * em, path = { seqno: next, paint: "fill", bbox: [left, y - h, right, y + h], matrix: [1, 0, 0, 1, 0, 0], color: [0, 0, 0], printed_arrow: true,
+        segments: [["M", left, y - 0.25], ["L", right - 2 * h, y - 0.25], ["L", right - 2 * h, y - h], ["L", right, y], ["L", right - 2 * h, y + h],
+          ["L", right - 2 * h, y + 0.25], ["L", left, y + 0.25], ["Z"]] };
+      if (vectorArrows(raw, [path]).size !== under.length) continue;
+      next++;
+      paths.push(path);
+      raw[id] = raw[id].filter((g) => g !== arrow);
+      const kept = raw[id].filter((g) => g.c.trim());
+      if (!kept.length) {
+        delete data.lines[id];
+        delete raw[id];
+        break;
+      }
+      line.spans = line.spans.filter((other) => other !== span);
+      line.text = text(line.spans).trimEnd();
+      line.bbox = [Math.min(...kept.map((g) => g.bbox[0])), line.bbox[1], Math.max(...kept.map((g) => g.bbox[2])), line.bbox[3]];
+    }
+}
+// A minus sign printed as a raised underscore, a line of its own right before
+// its number (the −1 of a matrix, 0580 w10 Paper 43), is a minus on the
+// number's baseline.
+export function raisedMinus(data) {
+  const raw = data.raw ?? {}, digits = Object.values(raw).flat().filter((g) => /^[\d.]$/.test(g.c));
+  for (const [id, line] of Object.entries(data.lines)) {
+    const ink = (raw[id] ?? []).filter((g) => g.c.trim());
+    if (ink.length !== 1 || ink[0].c !== "_" || line.text.trim() !== "_") continue;
+    const sign = ink[0], next = digits.find((g) => Math.abs(g.size - sign.size) < 0.1 * sign.size && Math.abs(g.bbox[0] - sign.bbox[2]) < 0.15 * g.size &&
+      g.origin[1] - sign.origin[1] > 0.25 * g.size && g.origin[1] - sign.origin[1] < 0.7 * g.size);
+    if (!next) continue;
+    const down = next.origin[1] - sign.origin[1], lower = (box) => [box[0], box[1] + down, box[2], box[3] + down];
+    raw[id] = [{ ...sign, c: "−", origin: [sign.origin[0], next.origin[1]], bbox: lower(sign.bbox) }];
+    line.text = "−";
+    line.bbox = lower(line.bbox);
+    line.spans = line.spans.filter((span) => span.text.trim()).map((span) => ({ ...span, text: "−", decoded_text: undefined,
+      bbox: lower(span.bbox), origin: [span.origin[0], next.origin[1]] }));
+  }
+}
+// A fraction bar printed as a run of dashes ("–––" between X² and Y, 0606
+// s10 Paper 22) is a rule like a drawn one: a line, or a line's first span,
+// of two or more dashes alone, with ink over it and under it within 1.6 em,
+// is taken out of the page's text and added to its paths as a filled bar at
+// the dashes' level. (`ink` is read before any line is changed.)
+export function dashRules(data, paths) {
+  const raw = data.raw ?? {}, ink = Object.entries(raw).flatMap(([id, glyphs]) => glyphs.filter((g) => g.c.trim()).map((g) => ({ g, id })));
+  let next = 1e6 + paths.length;
+  for (const [id, line] of Object.entries(data.lines)) {
+    const glyphs = raw[id] ?? [], first = glyphs.findIndex((g) => g.c.trim());
+    if (first < 0) continue;
+    let last = first;
+    while (last + 1 < glyphs.length && /^[–—―]$/.test(glyphs[last + 1].c)) last++;
+    const run = glyphs.slice(first, last + 1);
+    if (run.length < 2 || !run.every((g) => /^[–—―]$/.test(g.c))) continue;
+    const rest = glyphs.slice(last + 1), whole = !rest.some((g) => g.c.trim());
+    // (A run before more text is its line's first span: "––––, where a and b".)
+    const head = line.spans[0], headText = head ? (head.decoded_text ?? head.text) : "";
+    if (!whole && !(line.spans.length > 1 && /^[–—―]+$/.test(headText) && Array.from(headText).length === run.length)) continue;
+    const em = run[0].size, x0 = run[0].bbox[0], x1 = run.at(-1).bbox[2], y = run[0].origin[1] - 0.27 * em;
+    if (x1 - x0 > 80) continue;
+    const inside = ({ g, id: other }) => other !== id && (g.bbox[0] + g.bbox[2]) / 2 > x0 - 0.2 * em && (g.bbox[0] + g.bbox[2]) / 2 < x1 + 0.2 * em && !/^[–—―_.]$/.test(g.c);
+    if (!ink.some((item) => inside(item) && item.g.origin[1] < y + 0.1 * em && item.g.origin[1] > y - 1.6 * em) ||
+        !ink.some((item) => inside(item) && item.g.origin[1] > y + 0.4 * em && item.g.origin[1] < y + 1.6 * em)) continue;
+    paths.push({ seqno: next++, paint: "fill", bbox: [x0, y - 0.25, x1, y + 0.25], matrix: [1, 0, 0, 1, 0, 0], color: [0, 0, 0], printed_dashes: true,
+      segments: [["M", x0, y - 0.25], ["L", x1, y - 0.25], ["L", x1, y + 0.25], ["L", x0, y + 0.25], ["Z"]] });
+    if (whole) {
+      delete data.lines[id];
+      delete raw[id];
+    } else {
+      const kept = rest.slice(rest.findIndex((g) => g.c.trim()));
+      raw[id] = kept;
+      line.spans = line.spans.slice(1);
+      line.text = line.text.replace(/^\s*[–—―]+/, "");
+      if (line.bbox && kept.length) line.bbox = [kept[0].bbox[0], line.bbox[1], line.bbox[2], line.bbox[3]];
+    }
+  }
+  // A bar set inside a line, its dashes among the numerator and denominator
+  // MuPDF read into the same line ("+ –2–x )" for + 2/x): two or more dashes
+  // touching on one baseline, with a baseline no more than 0.6 em over the
+  // bar and one no more than 1.2 em under it (a line of prose above or below
+  // stands further off). The dashes leave the line's glyphs and spans.
+  for (const [id, line] of Object.entries(data.lines)) {
+    const glyphs = raw[id] ?? [], chars = line.spans.flatMap((span, k) => Array.from(span.text, (c, at) => ({ k, at, c })));
+    const trimmed = line.text !== line.spans.map((span) => span.text).join("");
+    if (trimmed && line.text !== line.spans.map((span) => span.text).join("").trim()) continue;
+    if (chars.length !== glyphs.length || line.spans.some((span) => span.decoded_text != null && Array.from(span.decoded_text).length !== Array.from(span.text).length)) continue;
+    const dashes = glyphs.map((g, index) => ({ g, index })).filter(({ g }) => /^[–—―]$/.test(g.c)).sort((a, b) => a.g.bbox[0] - b.g.bbox[0]), gone = new Set();
+    for (let i = 0, j; i < dashes.length; i = j) {
+      for (j = i + 1; j < dashes.length && Math.abs(dashes[j].g.origin[1] - dashes[i].g.origin[1]) < 0.5 &&
+        dashes[j].g.bbox[0] - dashes[j - 1].g.bbox[2] < 0.15 * dashes[i].g.size; j++);
+      const run = dashes.slice(i, j);
+      const em = run[0].g.size, x0 = run[0].g.bbox[0], x1 = run.at(-1).g.bbox[2], y = run[0].g.origin[1] - 0.27 * em;
+      // (One dash is a bar only between two glyphs set on its middle, the π
+      // and 4 of π/4: a minus sign has no such pair so close.)
+      const single = run.length === 1, middle = (x0 + x1) / 2;
+      const inside = ({ g }) => !/^[–—―_.]$/.test(g.c) && (single
+        ? Math.abs((g.bbox[0] + g.bbox[2]) / 2 - middle) < 0.25 * em
+        : (g.bbox[0] + g.bbox[2]) / 2 > x0 && (g.bbox[0] + g.bbox[2]) / 2 < x1);
+      if (x1 - x0 > 80 || !ink.some((item) => inside(item) && item.g.origin[1] < y && item.g.origin[1] > y - 0.6 * em) ||
+          !ink.some((item) => inside(item) && item.g.origin[1] > y + 0.4 * em && item.g.origin[1] < y + 1.2 * em)) continue;
+      paths.push({ seqno: next++, paint: "fill", bbox: [x0, y - 0.25, x1, y + 0.25], matrix: [1, 0, 0, 1, 0, 0], color: [0, 0, 0], printed_dashes: true,
+        segments: [["M", x0, y - 0.25], ["L", x1, y - 0.25], ["L", x1, y + 0.25], ["L", x0, y + 0.25], ["Z"]] });
+      for (const { index } of run) gone.add(index);
+    }
+    if (!gone.size) continue;
+    // (The spans may stand in another order than the glyphs, a drawn bracket
+    // set among them: each dash is then found in the span that holds it.)
+    const ordered = chars.every((char, index) => char.c === glyphs[index].c), taken = new Set();
+    if (!ordered)
+      for (const index of gone) {
+        const g = glyphs[index], x = (g.bbox[0] + g.bbox[2]) / 2;
+        const at = chars.findIndex((char, i) => !taken.has(i) && char.c === g.c && x > line.spans[char.k].bbox[0] - 0.1 && x < line.spans[char.k].bbox[2] + 0.1);
+        if (at >= 0) taken.add(at);
+      }
+    if (!ordered && taken.size !== gone.size) continue;
+    const lost = ordered ? gone : taken;
+    for (const [k, span] of line.spans.entries()) {
+      const drop = new Set(chars.flatMap((char, index) => (char.k === k && lost.has(index) ? [char.at] : [])));
+      if (!drop.size) continue;
+      span.text = Array.from(span.text).filter((c, at) => !drop.has(at)).join("");
+      if (span.decoded_text != null) span.decoded_text = Array.from(span.decoded_text).filter((c, at) => !drop.has(at)).join("");
+    }
+    raw[id] = glyphs.filter((g, index) => !gone.has(index));
+    line.text = line.spans.map((span) => span.text).join("");
+    if (trimmed) line.text = line.text.trim();
+  }
 }
 // A stroke of one straight segment is a rule; so is each piece of a stroke
 // drawn as a few level segments in one path (the bars of 5/w = 3/(w + 1)).
 export function rules(paths) {
   return paths.flatMap((path) => {
-    if (path.paint === "fill") return filledRule(path);
+    if (path.paint === "fill") return path.printed_dashes ? filledRule(path).map((rule) => ({ ...rule, dashes: true })) : filledRule(path);
     const pairs = path.paint === "stroke" && path.segments.length % 2 === 0 ? path.segments.length / 2 : 0;
     if (
       !pairs ||
@@ -972,6 +1125,14 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
         });
       }
       const loneText = (over.part.text_overrides.get(over.block) ?? "").trim();
+      // A fraction that opens its row (⅓ × area of base × perpendicular
+      // height): no ink stands left of it there, so its numerator, alone
+      // over the denominator that starts the row's line, is no exponent.
+      const opens = !bases.length && alone(over) && over.part === under.part && starts(under) && loneText === over.digits &&
+        !parts.flatMap(textLines).some((line) => inkOf(raw[line]).some((glyph) => glyph.bbox[2] <= x0 + 0.5 &&
+          glyph.origin[1] > across - 0.5 * rowMain && glyph.origin[1] < across + 1.2 * rowMain));
+      if (opens) [left, right] = [over, under];
+      else {
       if (bases.length !== 1 || Array.from(loneText).length !== over.digits.length + over.first) continue;
       const [{ block, id, inside }] = bases;
       if (inside) {
@@ -982,6 +1143,7 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
       const ink = [...inkOf(raw[id]), ...over.ink];
       left = { ...over, block, id, ink, first: ink.length - over.glyphs.length, last: ink.length - 1 };
       right = under;
+      }
     } else if (ends(over) && starts(under)) [left, right] = [over, under];
     else if (ends(under) && starts(over)) [left, right] = [under, over];
     else continue;

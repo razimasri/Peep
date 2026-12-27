@@ -270,3 +270,42 @@ paper, one recording that matches its numbering, and a transcript for marking.
 
 Depends on complete listening questions ([E1](extraction.md#e1-cambridge-papers),
 [E2](extraction.md#e2-ib-papers)) and M2. Video can follow the same design.
+
+## M8: Candidate numbers
+
+> Read AGENTS.md, M8 in roadmap/materials.md and "Larger exams first" in
+> ROADMAP.md. For one IB statistical bulletin, trace the session, subject,
+> level and candidate count of each row to the subjects the library already
+> holds. Produce a source-linked mapping and list the rows that match no
+> subject or more than one. Propose where the numbers are kept; do not change
+> the schema without the owner's approval.
+
+Later, after the exam builder MVP (owner, 27 December 2026). The aim is that
+the library knows how many candidates sat each exam, so that work and the
+import order can follow [larger exams first](../ROADMAP.md#larger-exams-first).
+
+- **A document like any other.** A bulletin or results sheet comes in through
+  `import/`, is identified as a document of its series and kept with the
+  originals, as threshold sheets are ([M6](#m6-grade-thresholds)). Its numbers
+  are read from it and stay linked to the page they came from.
+- **Grain.** One number per board, session, subject and level, with the
+  language where the source gives it. Store what is printed: a count, a
+  percentage or a rank. Never turn a rank or a percentage into a count.
+- **IB.** The statistical bulletins give candidates per subject. Confirm the
+  split by level in the recent layout first; the older bulletins have another.
+- **Cambridge has no counts.** Keep two things apart:
+  - *Published:* total entries and the five most popular subjects of a series,
+    from the results news, stored as ranks with their source.
+  - *Derived:* an order worked out from the library itself (variants per
+    paper, a March series, a 9–1 twin). Compute it when asked and label it an
+    estimate; do not store it as a candidate number.
+- **Missing is not zero.** A subject without a number is unknown and sorts
+  after those with one, not last by rule.
+- **Use.** First a column and a sort in the catalogue
+  ([C1](discovery.md#c1-catalogue-and-discovery)). The import and re-reading
+  order ([L2](library.md#l2-maintenance-planning)) follows in its own brief.
+  Weighting statistics by candidates ([C5](discovery.md#c5-statistics-and-analysis))
+  comes last.
+
+Open, for the owner: a new table or columns on an existing one; whether the
+derived Cambridge order is good enough to drive the importer.

@@ -21,23 +21,29 @@ function linesOf(paragraph) {
   return lines;
 }
 
-// Moves what starts at or below `y` into a copy of the paragraph after it.
+// Moves what starts at or below `y` into a copy of the paragraph after it. A
+// formula moves whole: a line of working is often nothing else.
 function splitParagraph(paragraph, y) {
-  const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT), range = document.createRange();
+  const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT), range = document.createRange();
   while (walker.nextNode()) {
-    const node = walker.currentNode;
-    if (node.parentElement.closest("svg, .math")) continue;
-    range.selectNodeContents(node);
-    if (![...range.getClientRects()].some(rect => rect.width && rect.top >= y - 2)) continue;
-    let low = 0, high = node.length;
-    while (low < high) {
-      const middle = (low + high) >> 1;
-      range.setStart(node, middle);
-      range.setEnd(node, middle + 1);
-      const rect = [...range.getClientRects()].at(-1);
-      if (rect && rect.top >= y - 2) high = middle; else low = middle + 1;
+    const node = walker.currentNode, formula = node.nodeType === Node.ELEMENT_NODE;
+    if (formula) {
+      if (!node.matches(".math") || !(node.getClientRects()[0]?.top >= y - 2)) continue;
+      range.setStartBefore(node);
+    } else {
+      if (node.parentElement.closest("svg, .math")) continue;
+      range.selectNodeContents(node);
+      if (![...range.getClientRects()].some(rect => rect.width && rect.top >= y - 2)) continue;
+      let low = 0, high = node.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        range.setStart(node, middle);
+        range.setEnd(node, middle + 1);
+        const rect = [...range.getClientRects()].at(-1);
+        if (rect && rect.top >= y - 2) high = middle; else low = middle + 1;
+      }
+      range.setStart(node, low);
     }
-    range.setStart(node, low);
     range.setEndAfter(paragraph.lastChild);
     const rest = paragraph.cloneNode(false);
     rest.append(range.extractContents());
@@ -76,9 +82,9 @@ function blocksOf(paper, pageHeight) {
   const box = (node) => node.getBoundingClientRect();
   function level(target) {
     if (target.matches(".exam-preview-question")) return 0;
-    if (!target.matches(".question-part")) return 75;
+    if (!target.matches(".question-part, .answer-entry")) return 75;
     let depth = 0;
-    for (let node = target.parentElement; node && node !== paper; node = node.parentElement) if (node.matches(".labelled-part")) depth++;
+    for (let node = target.parentElement; node && node !== paper; node = node.parentElement) if (node.matches(".labelled-part, .answer-entry")) depth++;
     return 12 + 10 * depth;
   }
   function add(node, target, cost, options = {}) {
@@ -116,10 +122,11 @@ function blocksOf(paper, pageHeight) {
       return;
     }
     if (node.matches("p") && !node.querySelector("figure, img")) {
-      const lines = linesOf(node);
+      const lines = linesOf(node), formulas = [...node.querySelectorAll(".math")].map(box);
+      const parted = ({ top }) => formulas.some(formula => formula.top < top - 2 && formula.bottom > top + 2);
       if (lines.length >= 4) {
         add(node, target, cost, { at: { top: box(target).top, bottom: lines[0].bottom } });
-        for (const [index, line] of lines.entries()) if (index) add(node, node, index < 2 || index > lines.length - 2 ? 400 : 45,
+        for (const [index, line] of lines.entries()) if (index) add(node, node, parted(line) ? 900 : index < 2 || index > lines.length - 2 ? 400 : 45,
           { at: { top: line.top, bottom: index === lines.length - 1 ? box(node).bottom : line.bottom }, start: () => splitParagraph(node, line.top) });
         return;
       }

@@ -32,6 +32,11 @@ function cellBar(cell, drawings, lines) {
       near.some((line) => base(line) > y1 && base(line) - y1 <= 1.6 * size(line));
   }) ?? null;
 }
+// A fraction in a table cell is read by the notation step (mcq-math.js
+// mcqExpressions) from the cell's lines, as a fraction in loose text is: the
+// layout only says which blocks hold one (not stored).
+const fractionCell = (block, value = true) => Object.defineProperty(block, "fractionCell", { value, configurable: true });
+const cellOf = (table, ids, lines) => table.cell_boxes.flat().find((cell) => cell && ids.every((id) => within(cell, lines[id].bbox)));
 // A cell's stacked "quantity / unit" heading (barHeading), or null; with the
 // bar drawn, so callers can leave it out of the table's picture ink.
 export function stackedHeading(cell, drawings, lines) {
@@ -160,7 +165,7 @@ function tableHeaders(cellBoxes, columns, bodyTop, lines, drawings = []) {
         text,
       };
     rows.get(cell[1]).push(entry);
-    entries.push({ entry, ids, heading: Boolean(heading) });
+    entries.push({ entry, ids, heading: Boolean(heading), bar: Boolean(bar) && !heading });
     anchors.push(...ids);
     if (text) {
       leaf[column] = text;
@@ -292,6 +297,10 @@ export function choiceTable(table, markers, lines, raw = {}, drawings = []) {
       table_reasons: tableReasons(box, lines,
         [...markerIds, ...header.anchors, ...[...cells.values()].flat()], headerScripts),
     });
+  // A fraction in a leaf heading: its lines, column and the stored heading cell.
+  const headings = header.entries.filter(({ entry, ids, bar }) => bar && ids.length > 1 && header.leafLines[entry.column] === ids)
+    .map(({ entry, ids }) => ({ ids, column: entry.column, entry: header.headers ? entry : headerRows[0][entry.column] }));
+  if (headings.length) fractionCell(tableBlock, headings);
   // A fraction in a cell is maths, whether or not its block was typeset.
   if (table.cell_boxes.flat().some((cell) => cell && cell[1] >= bodyTop - 0.5 && cellBar(cell, drawings, lines))) tableBlock.table_reasons.push("maths");
   // Each cell block's place in the matrix, so the cells can take the block's
@@ -324,6 +333,8 @@ export function choiceTable(table, markers, lines, raw = {}, drawings = []) {
         // choice text beside it.
         tableBlock,
       );
+      const printed = ids.length > 1 && cellOf(table, ids, lines);
+      if (printed && cellBar(printed, drawings, lines)) fractionCell(cell);
       owned.push(cell);
       tableBlock.cellBlocks.push([matrix.length - 1, index, cell]);
     }
@@ -499,14 +510,15 @@ export function illustratedChoiceTable(
     .filter(([number]) => !charges.has(number))
     .map(([number, line]) => {
       const own = [number, ...[...charges].filter(([, host]) => host === number).map(([charge]) => charge)];
-      const bounds = union(own.map((id) => lines[id].bbox));
-      return block(
+      const bounds = union(own.map((id) => lines[id].bbox)), printed = cellOf(table, own, lines);
+      const label = block(
         "text",
         [bounds[0], line.bbox[1], bounds[2], bounds[3]],
         own,
         markerIds.get(number) ?? choiceFor(line.bbox, markers),
         figure,
       );
+      return printed && cellBar(printed, drawings, lines) ? fractionCell(label) : label;
     });
   return [figure, labels];
 }

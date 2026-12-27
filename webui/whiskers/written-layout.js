@@ -51,6 +51,10 @@ const groupPattern = /^(\p{Lu}[^.?!]{0,40}?[\s,:\u2013-]+)?Questions?\s+([1-9]\d
 const sectionInstruction = /^(?:answer|attempt|choose|you (?:must|should)|candidates)\b/i;
 // EITHER/OR in the question margin join optional questions; they are not content.
 const connectorPattern = /^(EITHER|OR)(?=\s|$)\s*/;
+// The two alternatives of one question (0606, 9231: "Answer only one of the
+// following two alternatives."), each headed by a word alone on its line, are
+// its divisions. The mark schemes label them 11E(i) and 11O(i).
+const alternatives = { EITHER: { number: 1, path: "part-e" }, OR: { number: 2, path: "part-o" } };
 // "[Total: 8]", "[Total: 25 marks]", Swahili "[Jumla: 8]", Japanese "[合計点: 5]", Chinese "[总分：5]" (its space may be
 // unmapped: "[总分:�20]"), "[总 5 分]" or with the content and language marks
 // that make it up: "[总分：15 + 5 = 20]".
@@ -70,9 +74,9 @@ const readLabel = (text) => text.replace(mirroredLabel, "$1($2)").replace(splitL
 const mirroredSection = /^(القسم\s+[1-9])$/;
 const mirroredConnector = /^أو\s*:?$/;
 const dotsPattern = /(?:[.\u2026]\s*){5,}/g;
-const examiner = /\bFor\s+Examiner['’]s\s+Use\b\s*:?/i;
+const examiner = /\bFor\s+Examiner['’′]s\s+Use\b\s*:?/i;
 const copyright =
-  /^(?:Copyright\s+Acknowledg(?:e)?ments\s*:?$|Permission to reproduce items\b)/i;
+  /^(?:Copyright\s+Acknowledg(?:e)?ments\s*:?$|Permission to reproduce items\b|Every reasonable effort has been made (?:to trace|by the publisher)\b|(?:University of )?Cambridge International Examinations is part of\b)/i;
 const pageLimit = 788;
 const compact = (text) => text.replace(/\s+/g, "");
 const normalize = (line) =>
@@ -169,7 +173,11 @@ function fractionPiece(line, glyphs = []) {
         ? latex.slice(0, -1) + tex + "}" : latex + open + tex + "}";
     } else {
       text += value;
-      latex += isItalic(span) ? tex : tex.replace(functionWord, functionLatex);
+      // An upright d before its italic variable (dy, or the d² of d²y) is a
+      // differential's (written-display.js differentialD).
+      const after = line.spans.slice(line.spans.indexOf(span) + 1).find((next) => !/^[\s\d]*$/.test(next.text)),
+        differential = !isItalic(span) && /(?:^|[^A-Za-z])d$/.test(tex) && after && isItalic(after) && /^\s*[A-Za-z\u03b1-\u03c9]/u.test(after.text);
+      latex += isItalic(span) ? tex : tex.replace(functionWord, functionLatex).replace(/d$/, differential ? "\\mathrm{d}" : "$&");
     }
   }
   return under ? ["", ""] : [text, latex];
@@ -355,11 +363,15 @@ export function bodyLine(line) {
     box[2] > 44 &&
     box[0] < 553 &&
     !fullExaminer(text) &&
-    !/^(?:BLANK PAGE$|©|UCLES|Permission to reproduce|\[Turn over|(?:Please )?turn over for Question \d+\.?$|Question \d+ starts on page \d+\.?$|\[?Questions? \d[\d\s(),a-z]{0,30} (?:is|are) printed on the next page\.?\]?$|END OF QUESTION \d+$|\d{4}\/\d{2}\/[A-Z]\/|[#*]\s*\d{4,})/i.test(
+    !/^(?:BLANK PAGE$|©|UCLES|Permission to reproduce|\[Turn over|(?:Please )?turn over for Question \d+\.?$|Question \d+ starts on page \d+\.?$|\[?Questions? \d[\d\s(),a-z]{0,30} (?:is|are) printed on the next page\.?\]?$|\[?Questions? \d[\d\s(),a-z]{0,30} continues? on (?:the (?:next|following) page|page \d+)\.?\]?$|END OF QUESTION \d+$|\d{4}\/\d{2}\/[A-Z]\/|[#*]\s*\d{4,})/i.test(
       text,
     )
   );
 }
+// The page's own number, printed over the middle of its text. Most papers set
+// it above the text block; those of June 2024 set it just inside (48.4 pt).
+const pageNumber = (line, number, width) =>
+  line.text.trim() === String(number) && line.bbox[1] < 52 && Math.abs(centre(line.bbox)[0] - width / 2) <= 3;
 const rowOrder = ([, a], [, b]) =>
   Math.round(a.bbox[1] / 3) - Math.round(b.bbox[1] / 3) ||
   a.bbox[0] - b.bbox[0];
@@ -805,6 +817,7 @@ export class WrittenLayout {
         line.bbox[1] < footer &&
         (margin === null || line.bbox[0] < margin) &&
         !edgeBarcode(line, data.height) &&
+        !pageNumber(line, number, data.width) &&
         bodyLine(this.shift ? { ...line, bbox: line.bbox.map((value) => value - this.shift) } : line),
     );
     // A spare page for answers that ran over ("Additional Page" over "If you
@@ -1204,7 +1217,8 @@ export class WrittenLayout {
       // A board may mark the heading of a question's printed part (IB Physics
       // P2 to 2015: "Part 1", "Part 2"), under which the labels may start again
       // at (a). The first comes before any label; the others follow in order.
-      const division = line.division;
+      const alternative = this.question !== null && alternatives[text.trim()];
+      const division = line.division ?? (alternative && (this.division?.path === "part-e") === (alternative.number === 2) ? { ...alternative, label: text.trim() } : null);
       if (division && !opens && division.number === (this.division?.number ?? 0) + 1 && (this.division || !this.path)) {
         this.division = { number: division.number, path: division.path ?? "part-" + division.number };
         this.path = "";
@@ -1213,10 +1227,10 @@ export class WrittenLayout {
         part.label = division.label;
         part.printed_at.push([number, glyphFragment(line, characters, division.label)]);
         boundaries.push([top, part]);
-        text = text.replace(/^\s*\S+\s*(?:\d|[A-D]$)/, "").trimStart();
+        text = line.division ? text.replace(/^\s*\S+\s*(?:\d|[A-D]$)/, "").trimStart() : "";
       }
       if (left < this.partMargin) {
-        let marker;
+        let marker, follows = false;
         while ((marker = text.match(partPattern)) && !(this.joinedReferences && joinedReference.test(text))) {
           const label = marker[1],
             parent = this.path.split("/")[0];
@@ -1231,12 +1245,18 @@ export class WrittenLayout {
             if (!parent || this.romanParts) {
               this.path = label;
               this.romanParts = true;
+              this.romanEdge = left;
+              follows = true;
             } else this.path = parent + "/" + label;
           } else if (/^\d+$/.test(label) && this.path) {
             this.path =
               this.path.split("/").length >= 3
                 ? this.path.slice(0, this.path.lastIndexOf("/")) + "/" + label
                 : this.path + "/" + label;
+          } else if (this.romanParts && (follows || left > this.romanEdge + 10)) {
+            // A letter printed beside or further in than the numeral is a part
+            // of it: 10 (i) (a), (b), then (ii).
+            this.path = parent + "/" + label;
           } else {
             this.path = label;
             this.romanParts = false;

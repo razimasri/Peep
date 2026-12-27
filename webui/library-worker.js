@@ -1,6 +1,7 @@
 // The only holder of the open library database. Pages ask it questions; small
 // edits are prepared here and returned as changed pages for the host to save.
 import { fileSource, openSqlite } from "./sqlite.js";
+import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestion, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { changedDocuments, listingMark, readListing, readSince, saveListing, trackListing } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan } from "./whiskers/maintenance.js";
@@ -144,7 +145,7 @@ async function stageReader(file, read) {
   try {
     if (!rows(next.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='file_content'").length)
       throw new Error("This library uses an older format. Create a new library and re-import the sources.");
-    const result = read(next);
+    const result = await read(next);
     staged = next;
     return result;
   } catch (error) { next.db.close(); throw error; }
@@ -189,10 +190,15 @@ const operations = {
   },
   // Each token belongs to exactly one opened File/RemoteFile, including
   // across worker restarts. Rebase and ordinary open never inherit it.
-  openPaged({ file, limit, aroundId, explorer, move, ...unsupported }) {
-    if (Object.keys(unsupported).length) throw new Error("Only unfiltered paper order is supported.");
-    return stageReader(file, next => {
+  openPaged({ file, limit, aroundId, explorer, move, query, ...unsupported }, report) {
+    if (Object.keys(unsupported).length || (query && !explorer)) throw new Error("Only explorer queries in paper order are supported.");
+    return stageReader(file, async next => {
       next.snapshot = "paper-v1:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
+      if (explorer) {
+        next.explorer = true;
+        next.total = rows(next.db, "SELECT count(*) FROM question")[0][0];
+        if (query) return { window: await queryWindow(next, { query, limit, aroundId, move }, report, () => false) };
+      }
       const position = { limit, aroundId };
       if (move?.direction === "last") position.last = true;
       if (move?.direction === "prev" || move?.direction === "next") {
@@ -200,8 +206,7 @@ const operations = {
       }
       let page = readQuestionPage(next.db, next.snapshot, position);
       if (!explorer) return { ...page, capabilities: { sort: "paper", forward: true, backward: true, maxLimit: 100 } };
-      next.explorer = true;
-      const total = rows(next.db, "SELECT count(*) FROM question")[0][0];
+      const total = next.total;
       // The old boundary or everything beyond it may have disappeared.
       if (move && total && !page.rows.length)
         page = readQuestionPage(next.db, next.snapshot, { limit, last: move.direction === "next" });
@@ -211,11 +216,18 @@ const operations = {
       return { window: { ...enrichQuestionPage(next.db, page), total, start } };
     });
   },
-  page({ snapshot, after, before, last, limit, ...unsupported }) {
+  page({ snapshot, after, before, last, limit, query, aroundId, ...unsupported }, report, cancelled) {
     if (!snapshot || snapshot !== current?.snapshot)
       throw Object.assign(new Error("Question snapshot is no longer current. Reopen the library."), { name: "LibraryChanged" });
-    if (Object.keys(unsupported).length) throw new Error("Only unfiltered paper order is supported.");
-    const page = readQuestionPage(current.db, snapshot, { after, before, last, limit });
+    if (Object.keys(unsupported).length || (query && !current.explorer)) throw new Error("Only explorer queries in paper order are supported.");
+    if (query && current.explorer)
+      return queryWindow(current, { query, after, before, last, limit, aroundId }, report, cancelled, true);
+    if (after?.query || before?.query) throw new Error("A filtered cursor requires its query.");
+    const page = readQuestionPage(current.db, snapshot, { after, before, last, limit, aroundId });
+    if (current.explorer && query === null) {
+      const start = page.prev ? rows(current.db, "SELECT count(*) FROM question WHERE id < ?", [page.rows[0].id])[0][0] : 0;
+      return { ...enrichQuestionPage(current.db, page), total: current.total, start };
+    }
     return current.explorer ? enrichQuestionPage(current.db, page) : page;
   },
   relatedSources: request => readRelatedSources(current.db, request),
@@ -925,10 +937,12 @@ const operations = {
 };
 
 let queue = Promise.resolve();
+let latestPage;
 self.onmessage = ({ data: { id, type, ...request } }) => {
+  if (["page", "openPaged", "open", "rebase"].includes(type)) latestPage = id;
   queue = queue.then(async () => {
     // Progress reaches the page while the operation is still running.
-    try { postMessage({ id, result: await operations[type](request, progress => postMessage({ id, progress })) }); }
+    try { postMessage({ id, result: await operations[type](request, progress => postMessage({ id, progress }), () => latestPage !== id) }); }
     catch (error) { postMessage({ id, error: { name: error.name, message: error.message } }); }
   });
 };

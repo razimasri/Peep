@@ -206,10 +206,19 @@ export function savedTagFiles(db, digests) {
 // the address and title of each point above it, so a question is found by its
 // topic, its statement or its objective though its own text names none of them.
 // Rejected and superseded tags are left out.
-export function tagWords(db) {
+export function tagWords(db, questionIds) {
   if (!one(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'")) return [];
+  const tags = rows(db, `SELECT DISTINCT question_id, node_id FROM part_syllabus_tag
+    WHERE review_state IN ('proposed', 'approved')
+    ${questionIds ? "AND review_state <> 'superseded' AND question_id IN (SELECT value FROM json_each(?))" : ""}
+    ORDER BY question_id, node_id`, questionIds ? [JSON.stringify(questionIds)] : []);
+  if (!tags.length) return [];
+  // Fetch only tagged nodes and their ancestors for a bounded question batch.
   const points = new Map(rows(db, `SELECT id, parent_id, node_key, coalesce(title, ''), coalesce(outcome_text, '') FROM syllabus_node
-    WHERE edition_id IN (SELECT DISTINCT n.edition_id FROM part_syllabus_tag t JOIN syllabus_node n ON n.id=t.node_id)`)
+    WHERE ${questionIds ? `id IN (WITH RECURSIVE path(id) AS (
+      SELECT value FROM json_each(?) UNION SELECT n.parent_id FROM syllabus_node n JOIN path ON n.id=path.id
+    ) SELECT id FROM path)` : "edition_id IN (SELECT DISTINCT n.edition_id FROM part_syllabus_tag t JOIN syllabus_node n ON n.id=t.node_id)"}`,
+    questionIds ? [JSON.stringify([...new Set(tags.map(([, point]) => point))])] : [])
     .map(([id, parent, key, title, text]) => [id, { parent, key, title, text }]));
   const words = new Map(), wordsOf = (id) => {
     if (words.has(id)) return words.get(id);
@@ -220,8 +229,7 @@ export function tagWords(db) {
     return own;
   };
   const found = new Map();
-  for (const [question, point] of rows(db, `SELECT DISTINCT question_id, node_id FROM part_syllabus_tag
-      WHERE review_state IN ('proposed', 'approved') ORDER BY question_id`))
+  for (const [question, point] of tags)
     if (points.has(point)) found.set(question, (found.get(question) ?? "") + wordsOf(point));
   return [...found];
 }
