@@ -59,13 +59,14 @@ function patternOf(paths, cell) {
     const apart = (k) => marks.flatMap((m) => marks.filter((o) => Math.abs(o.at[1 - k] - m.at[1 - k]) <= 0.4 && o.at[k] - m.at[k] > 1).map((o) => o.at[k] - m.at[k]));
     const [across, down] = [apart(0), apart(1)];
     if (!across.length || !down.length) return null;
-    const least = (list) => list.reduce((a, b) => Math.min(a, b));
+    // The common one of the shortest: a mark cut or doubled at an edge stands off its row.
+    const least = (list) => { const low = list.reduce((a, b) => Math.min(a, b)); return median(list.filter((v) => v <= 1.25 * low)); };
     period = [least(across), least(down)];
   }
   const [x, y] = marks[0].at, dots = [];
   for (const { at } of marks) {
     const own = [(((at[0] - x) % period[0]) + period[0]) % period[0], (((at[1] - y) % period[1]) + period[1]) % period[1]];
-    if (!dots.some((other) => [0, 1].every((k) => { const d = Math.abs(other[k] - own[k]); return Math.min(d, period[k] - d) <= 0.8; }))) dots.push(own.map(r2));
+    if (!dots.some((other) => [0, 1].every((k) => { const d = Math.abs(other[k] - own[k]); return Math.min(d, period[k] - d) <= 0.5; }))) dots.push(own.map(r2));
   }
   return { dots, cell: period.map(r2), size: r2(median(marks.map(({ size }) => size))), at: [r2(x), r2(y)] };
 }

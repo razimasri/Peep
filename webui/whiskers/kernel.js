@@ -1,4 +1,4 @@
-import { gridRuleTest, registrationMarks, union, within } from "./geometry.js";
+import { gridRuleTest, registrationMarks, union, within, withoutWatermark } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock, chartRows, onRows } from "./chart-axes.js";
 import { chartAmong, chartSeries, CURVE_EQUATION } from "./chart-series.js";
@@ -250,6 +250,7 @@ async function reconstruct(
     evidenceMs += performance.now() - evidenceStarted;
     try {
       const data = page.evidence.pageText;
+      page.evidence.paths = withoutWatermark(page.evidence.paths, data.width, data.height);
       pages.push({
         page_index: number - 1,
         width: data.width,
@@ -716,13 +717,14 @@ async function reconstruct(
           claimSplitTitles(number, blocks, text, result.lines, drawings.paths, page.evidence.images,
             { symbolLabels: Boolean(board?.symbolLabels) });
           joinSides(number, blocks, text, result.lines, drawings.paths);
+          let patterns = null; // of the page's bars, read once
           for (const block of [...blocks])
             if (["graph", "figure"].includes(block.kind) && blocks.includes(block)) {
               // Population pyramids (pyramid_reading), one chart each.
               if (claimPyramids(block, number, blocks, text, result.lines, drawings.paths)) continue;
               const chart = chartAmong(block, blocks, text, result.lines, drawings.paths, page.evidence.images,
                 () => mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images,
-                  { symbolLabels: Boolean(board?.symbolLabels) }));
+                  { symbolLabels: Boolean(board?.symbolLabels), patterns: (patterns ??= barPatterns(page.evidence)) }));
               // Two graphs in one figure: a chart each (block.charts, in order).
               if (Array.isArray(chart)) [block.chart] = block.charts = chart;
               else if (chart) block.chart = chart;

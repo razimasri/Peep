@@ -72,17 +72,17 @@ function torn(chart) {
 // gives an array of two charts, one per side, each read from that side's ink
 // and labels alone; when either side reads no pair of axes the figure is read
 // whole, as before.
-export function mcqChart(block, number, blocks, text, lines, paths, images = [], { symbolLabels = false } = {}) {
+export function mcqChart(block, number, blocks, text, lines, paths, images = [], { symbolLabels = false, patterns = null } = {}) {
   const owned = blocks.filter((other) => other.owner === block);
   if (!owned.length) return null;
   const regions = chartRegions(block, owned, paths);
   if (regions) {
     const others = blocks.filter((other) => other !== block);
     const charts = regions.map((region) => region.owned.length
-      ? figureChart(block, { ...block, box: region.box }, region.owned, number, others, text, lines, paths, images, symbolLabels) : null);
+      ? figureChart(block, { ...block, box: region.box }, region.owned, number, others, text, lines, paths, images, symbolLabels, patterns) : null);
     if (charts.every((chart) => chart && chart.value.kind !== "number_line")) return charts;
   }
-  return figureChart(block, block, owned, number, blocks, text, lines, paths, images, symbolLabels);
+  return figureChart(block, block, owned, number, blocks, text, lines, paths, images, symbolLabels, patterns);
 }
 
 // The chart of a written figure that the written axes (chart-axes.js alone) and
@@ -149,10 +149,10 @@ export function leftChart(block, number, blocks, text, lines, paths, images = []
 
 // The chart read from one area of a figure (the whole figure, or one side of
 // it) and the figure's labels in that area.
-function figureChart(block, area, owned, number, blocks, text, lines, paths, images, symbolLabels) {
-  let chart = readChart(area, number, blocks, owned, text, lines, paths, images);
+function figureChart(block, area, owned, number, blocks, text, lines, paths, images, symbolLabels, patterns) {
+  let chart = readChart(area, number, blocks, owned, text, lines, paths, images, undefined, patterns);
   const whole = chart ? torn(chart) : new Set();
-  if (whole.size) chart = readChart(area, number, blocks, owned, text, lines, paths, images, whole);
+  if (whole.size) chart = readChart(area, number, blocks, owned, text, lines, paths, images, whole, patterns);
   if (!chart || torn(chart).size) return null;
   const rotated = chart.links.some((link) => link.role === "tick_label" &&
     (link.block.lines ?? []).some((id) => Math.abs(lines[id]?.direction?.[1] ?? 0) > 0.01));
@@ -300,7 +300,7 @@ function stacked([x0, y0, x1, y1], [a0, b0, a1, b1], most = 0.5) {
   return Math.min(x1, a1) > Math.max(x0, a0) && gap >= -0.5 * (y1 - y0) && gap <= most * (y1 - y0);
 }
 
-function readChart(block, number, blocks, owned, text, lines, paths, images, whole) {
+function readChart(block, number, blocks, owned, text, lines, paths, images, whole, patterns) {
   const { out, pieces } = splitLabels(owned, text, lines, whole);
   // A label read whole runs its lines together as printed.
   const labels = new Map([...out.map((label) => [label, pieces.get(label) ??
@@ -330,7 +330,7 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
     : local.find((other) => other.seqno === path.seqno) === path ? apart(path, shared.get(path.seqno)) : []);
   const sketch = axes.value.kind === "sketch";
   const read = (sketch ? sketchSeries : chartSeries)({ ...axes, paints: axes.paints.filter((seqno) => !shared.has(seqno)) }, block, out, labels, ink,
-    new Set(), images, blocks.filter((other) => other !== block));
+    new Set(), images, blocks.filter((other) => other !== block), ...(sketch ? [] : [patterns]));
   // A sketch whose axes only letters name is a graph only when a plotted line
   // or curve is read (two labelled arrows meeting at a corner may be forces).
   if (lettered && !read?.value.series?.some((entry) => ["line", "curve"].includes(entry.kind))) return null;
@@ -358,7 +358,7 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
 // fractions (what Native's drawableChart draws without a warning).
 function sketchSeries(chart, block, owned, text, paths, excluded, images = [], siblings = []) {
   const { layout } = chart.value, [xLine, yLine] = [layout.axes["axis:x"].line, layout.axes["axis:y"].line];
-  const { marks, ink } = sketchMarks(chart, block, owned, paths);
+  const { marks, ink } = sketchMarks(chart, block, owned, paths, text);
   const origin = [yLine[0][0], xLine[0][1]], far = [Math.max(xLine[0][0], xLine[1][0]), Math.min(yLine[0][1], yLine[1][1])];
   const lengths = [far[0] - origin[0], origin[1] - far[1]];
   if (!(lengths[0] > 0 && lengths[1] > 0)) return null;
@@ -429,6 +429,10 @@ function sketchSeries(chart, block, owned, text, paths, excluded, images = [], s
   const plotted = (series ?? []).filter((entry) => entry.kind !== "points")
     .map((entry) => ({ entry, points: entry.points.map(([x, y]) => [origin[0] + x * lengths[0], origin[1] - y * lengths[1]]) }));
   const named = sketchLabels({ links: read.links, annotations: read.value.annotations ?? [], layout: read.value.layout, text, origin, lengths, fraction, series: series ?? [], plotted, marks, leaders });
+  for (const [i, mark] of marks.entries()) for (const block of mark.names ?? []) {
+    const link = named.links.find((one) => one.role === "label" && one.block === block);
+    if (link) Object.assign(link, { role: "mark_label", key: "mark:" + (i + 1) }), Object.assign(mark, { name: String(text.get(block)).trim(), box: block.box });
+  }
   const drawnMarks = marks.map(({ kind, points, heads, name }, i) => ({ key: "mark:" + (i + 1), kind, points: points.map(fraction),
     ...(heads ? { heads } : {}), ...(name ? { label: name } : {}) }));
   // Pictures in the figure are not on the chart: it is never complete with them.
@@ -470,7 +474,7 @@ const offBox = ([x, y], [a, b, c, d]) => Math.hypot(Math.max(a - x, 0, x - c), M
 //   point and on to the other axis.
 // Returns the marks in page points and the ink left: of a path that draws
 // more than a mark (a level and its arrow in one path) the rest stays.
-function sketchMarks(chart, block, owned, ink) {
+function sketchMarks(chart, block, owned, ink, text) {
   const axes = Object.values(chart.value.layout.axes).map(({ line }) => line), [x0, y0, x1, y1] = chart.value.layout.plot;
   const around = ([a, b, c, d]) => block.box[0] - 3 <= a && c <= block.box[2] + 3 && block.box[1] - 3 <= b && d <= block.box[3] + 3;
   const onAxis = (p) => axes.some(([a, b]) => offSegment(p, a, b) <= 1.5);
@@ -517,6 +521,19 @@ function sketchMarks(chart, block, owned, ink) {
     const points = [start?.tip ?? a, end?.tip ?? b], used = [start, end].filter(Boolean).map(({ path }) => path);
     mark([run], { kind: "arrow", points: end ? points : points.reverse(), heads: start && end ? ["start", "end"] : ["end"], paints: used.map((path) => path.seqno) });
     used.forEach((path) => taken.add(path));
+  }
+  // A bracket over a stretch of the graph (mcq_chart 48): a level stroke with a
+  // short upright one across each end, and a label just over or under it.
+  for (const run of runs) {
+    const [a, b] = [...run.points].sort((p, q) => p[0] - q[0]);
+    if (run.points.length !== 2 || run.dashed || taken.has(run) || Math.abs(a[1] - b[1]) > 0.3 || distance(a, b) < 8 || onAxis(a) || onAxis(b)) continue;
+    const ends = [a, b].map((end) => runs.filter((other) => other !== run && other.points.length === 2 && !other.dashed && !taken.has(other) &&
+      other.points.every((p) => Math.abs(p[0] - end[0]) <= 0.5) && distance(...other.points) >= 3 && distance(...other.points) <= 12 &&
+      Math.min(...other.points.map((p) => p[1])) <= a[1] + 0.3 && Math.max(...other.points.map((p) => p[1])) >= a[1] - 0.3));
+    const names = owned.filter(({ box: [p, q, r, s] }) => Math.abs((p + r) / 2 - (a[0] + b[0]) / 2) <= 5 && Math.max(q - a[1], a[1] - s) <= 1.2 * (s - q));
+    if (ends.some((list) => list.length !== 1) || names.length !== 1 || !String(text.get(names[0]) ?? "").trim()) continue;
+    const caps = ends.map(([cap], i) => { const ys = cap.points.map((p) => p[1]), x = [a, b][i][0]; return [[x, Math.min(...ys)], [x, Math.max(...ys)], [x, a[1]]]; });
+    mark([run, ...ends.flat()], { kind: "bracket", points: [...caps[0], caps[1][2], caps[1][0], caps[1][1]], names });
   }
   // Level (k 0) or upright (k 1) straight strokes, and the dashes joined.
   const pieces = runs.filter((run) => !taken.has(run) && run.points.length === 2).flatMap((run) => {

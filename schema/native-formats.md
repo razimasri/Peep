@@ -704,6 +704,16 @@ rows name every sample's series; that figure is no block of its own then. An
 arrow under the x axis from words to the value it points at is a mark of kind
 `arrow` with its `label`, on charts with scales; `layout.marks[key].head` is its
 printed head as `[length, half width]`.
+Since `chart_series` 36 a photo the layout put in one figure with a graph is a
+figure of its own, and a key's row names every piece of a line drawn in pieces:
+several series then have one `label`. Since `mcq_chart` 48 a bracket over a
+stretch of a sketch is a mark of kind `bracket`, its `points` the whole outline
+with both end strokes, its `label` the name printed at it.
+Since `chart_series` 37 periods named in a row over the graph are marks of kind
+`band`, and a low bar drawn over a stretch of the x axis is one of kind `stretch`;
+`points` are two opposite corners and `label` the name. A stretch keeps its
+printed `pattern` in `layout.marks[key]`. An arrow from it has no label; one with
+an open head has `open`.
 
 A graph with scales has guides too (`chart_series` 24): level or upright dashed
 lines from an axis to a line, a plotted point, another guide or the plot's far

@@ -29,7 +29,7 @@ export function fieldObject(block) {
     drawn("compasses", one => round(one) && line(one.needle?.line)) ? object : null;
 }
 
-export const look = ({ width, dashed }) => (width < 0.8 && !dashed ? "fine" : "side") + (dashed ? " dashed" : "");
+export const look = ({ width, dashed }) => (width < 0.8 && !dashed ? "fine" : width >= 1.25 ? "side heavy" : "side") + (dashed ? " dashed" : "");
 const head = ({ points: l, open }) => (open ? polyline("side", l) : line(l) ? `<polygon class="tip" points="${points(l)}"/>` : "");
 // A line stops inside a filled head at its end, so that the point stays sharp.
 const trim = (l, heads) => {

@@ -301,21 +301,30 @@ function drawMarks(svg, value, layout, px, py, labels, titles) {
   for (const mark of value.marks ?? []) {
     const lay = layout.marks?.[mark.key] ?? {}, at = lay.points?.every(point) ? lay.points : !px || !py ? [] : (mark.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]);
     if (at.length < 2) continue;
+    if (mark.label && finite(lay.label) && lay.label.length === 4)
+      drawName(labels, lay.lines, lay.label, mark.label, layout.plot, partsOf(titles[mark.key], mark.label));
+    // A band is only its name in its place; a stretch is a bar as printed.
+    if (mark.kind === "band") continue;
+    if (mark.kind === "stretch") {
+      const [[a, b], [c, d]] = at;
+      svgElement("rect", { class: "mark-stretch", x: Math.min(a, c), y: Math.min(b, d), width: Math.abs(c - a), height: Math.abs(d - b) }, svgElement("g", { class: "bar", ...barAttributes(patterned(svg, lay)) }, svg));
+      continue;
+    }
     const group = svgElement("g", { class: "mark mark-" + mark.kind + (lay.dashed === "dotted" ? " dotted" : lay.dashed ? " dashed" : ""), ...printedWidth(lay.width) }, svg);
     const [length, half] = finite(lay.head) && lay.head.length === 2 ? lay.head : GEOMETRY.arrow.map(size => size * 0.8);
     // Each head's tip is the arrow's end; the shaft stops inside the head.
     const head = (tip, from) => {
       const reach = Math.hypot(tip[0] - from[0], tip[1] - from[1]) || 1, [ux, uy] = [(tip[0] - from[0]) / reach, (tip[1] - from[1]) / reach];
       const size = Math.min(length, reach / 2), wide = half * size / length, back = [tip[0] - ux * size, tip[1] - uy * size];
-      svgElement("polygon", { class: "arrowhead", points: `${tip} ${back[0] - uy * wide},${back[1] + ux * wide} ${back[0] + uy * wide},${back[1] - ux * wide}` }, group);
+      const sides = [`${back[0] - uy * wide},${back[1] + ux * wide}`, `${back[0] + uy * wide},${back[1] - ux * wide}`];
+      if (lay.open) { svgElement("polyline", { points: `${sides[0]} ${tip} ${sides[1]}` }, group); return tip; }
+      svgElement("polygon", { class: "arrowhead", points: `${tip} ${sides.join(" ")}` }, group);
       return back;
     };
     const line = [...at];
     if (mark.heads?.includes("end")) line[line.length - 1] = head(at.at(-1), at.at(-2));
     if (mark.heads?.includes("start")) line[0] = head(at[0], at[1]);
     svgElement("polyline", { points: line.map(p => p.join(",")).join(" ") }, group);
-    if (mark.label && finite(lay.label) && lay.label.length === 4)
-      drawName(labels, lay.lines, lay.label, mark.label, layout.plot, partsOf(titles[mark.key], mark.label));
   }
 }
 // Shapes and shaded regions, in their printed tint and outline, under the lines.
@@ -384,7 +393,9 @@ function drawLegend(svg, value, layout, labels) {
       }
       if (series.kind === "points") for (const x of legend.marks?.[series.key]?.map(at => at[0]) ?? [(box[0] + box[2]) / 2]) drawMarker(group, series.marker, x, y, (style.marker_pt ?? 4) / 2);
       else svgElement("line", { x1: box[0], y1: y, x2: box[2], y2: y }, group);
-      if ((value.series ?? []).some(other => other !== series && other.label === series.label && legend.entries[other.key]?.[2] > box[2])) continue;
+      // So is that of a line drawn in pieces.
+      if ((value.series ?? []).some((other, i, all) => other !== series && other.label === series.label && (legend.entries[other.key]?.[2] > box[2] ||
+        (String(legend.entries[other.key]) === String(box) && i < all.indexOf(series))))) continue;
     } else svgElement("rect", { class: "legend-swatch", x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1],
       ...barAttributes(patterned(svg, { width: 1, ...(layout.series?.[series.key] ?? {}) })) }, svg);
     if (series.label) svgElement("text", { class: "legend-label", x: box[2] + 6, y: (box[1] + box[3]) / 2 + FONT * 0.35 }, labels).textContent = series.label;

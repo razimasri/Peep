@@ -593,7 +593,9 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const toData = ([x, y]) => categorical?.orientation === "x" ? [across(x), snap(sy.at(y), sy)]
     : categorical ? [snap(sx.at(x), sx), across(y)] : [snap(sx.at(x), sx), snap(sy.at(y), sy)];
   // A sketch's curve may run on a little beside an axis's arrowhead.
-  const inside = ([x, y], pad = value.kind === "sketch" && !categorical ? 4 : 1.5) => x0 - pad <= x && x <= x1 + pad && y0 - pad <= y && y <= y1 + pad;
+  // A sketch's lines may run on beside the arrowhead of its x axis, to its tip.
+  const beyond = value.kind === "sketch" && !categorical && layout.axes["axis:x"]?.arrows?.includes("max") ? 9 : 0;
+  const inside = ([x, y], pad = value.kind === "sketch" && !categorical ? 4 : 1.5) => x0 - pad <= x && x <= x1 + Math.max(pad, beyond) && y0 - pad <= y && y <= y1 + pad;
   const overlaps = (b) => b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0;
   const used = new Set([...chart.paints, ...excluded]);
   const axisLines = Object.values(layout.axes).map(({ line }) => line);
@@ -620,6 +622,9 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     overlaps(path.bbox) && !(path.paint !== "stroke" && (white(path) || Math.min(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) < 0.05)) &&
     !halo(path));
   const unread = new Set(ink);
+  // A line drawn first in white, to stand clear of the others, and then in ink is one line.
+  for (const under of ink) if (under.paint === "stroke" && white(under) && ink.some((over) => over.paint === "stroke" && !white(over) && over.seqno > under.seqno && over.lineWidth < under.lineWidth &&
+    over.segments.length === under.segments.length && over.bbox.every((v, k) => Math.abs(v - under.bbox[k]) <= 0.1))) unread.delete(under);
   const raster = images.some((image) => {
     const b = "visibleBox" in image ? image.visibleBox : image.bbox;
     if (!b || !overlaps(b)) return false;
@@ -1279,8 +1284,9 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       if (points[0][0] > points.at(-1)[0]) points = [...points].reverse();
       const length = points.slice(1).reduce((sum, p, i) => sum + distance(p, points[i]), 0);
       const curve = chain.curved || (chain.vertices >= 15 && length / (chain.vertices - 1) < 0.04 * Math.hypot(x1 - x0, y1 - y0));
-      // Dense curves keep at most about 120 points.
-      if (curve && points.length > 120) points = points.filter((_, i) => i % Math.ceil(points.length / 120) === 0 || i === points.length - 1);
+      // Dense curves keep at most about 120 points, one that rises and falls many times 24 for each turn.
+      const turns = curve ? points.filter((p, i) => i && i < points.length - 1 && (p[1] - points[i - 1][1]) * (points[i + 1][1] - p[1]) < 0).length : 0, most = Math.max(120, Math.min(400, 24 * turns));
+      if (curve && points.length > most) points = points.filter((_, i) => i % Math.ceil(points.length / most) === 0 || i === points.length - 1);
       const read = points.map((p) => [toData(p), p]).filter(([p], i, list) => !i || p[0] !== list[i - 1][0][0] || p[1] !== list[i - 1][0][1]), data = read.map(([p]) => p);
       if (data.length < 2) continue;
       const key = add({ kind: curve ? "curve" : "line", ...(categorical ? { category_axis: categorical.key } : {}), points: data }, boxOf(chain.points), chain.width, null, chain.paths);
@@ -1702,6 +1708,16 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   for (const { points, width, paths: own } of alone) guides.push({ kind: "error_bar", points, width, dashed: false, paths: new Set(own) });
   for (const { points, paths: own } of barred?.unfinished ?? []) guides.push({ kind: "unfinished_bar", points, width: own[0].lineWidth, dashed: false, paths: new Set(own) });
   if (!sketch) for (const path of angleArcs) guides.push({ kind: "arc", points: subpaths(path)[0], width: path.lineWidth, dashed: false, paths: new Set([path]) });
+  // Stretches of the x axis with a name each: a row of bands, or a bar drawn over one.
+  if (!sketch && !categorical && readable) {
+    const free = links.filter((link) => link.role === "label" && link.block.box), row = periodBands(gridlike, guides, layout.plot, free, paths);
+    guides.push(...(row ?? []), ...(barred ? [] : namedStretches([...unread], ink, layout.plot, free, patterns)));
+    for (const guide of guides) for (const link of guide.named ?? []) {
+      link.role = "mark_label";
+      guide.label = String(text.get(link.block) ?? "").replace(/\s+/g, " ").trim();
+      guide.place = { ...guide.place, label: link.block.box.map((v) => round(v)) };
+    }
+  }
   // An arrow from words up to a value on the x axis, under its numbers.
   if (!sketch && !categorical && readable) for (const arrow of axisArrows(paths.filter((path) => path.bbox && !used.has(path.seqno)), layout.plot,
     links.filter((link) => link.role === "label" && link.block.box), text)) {
@@ -1760,7 +1776,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       ...(annotations.length ? { annotations } : {}),
       // Nothing plotted and no ink left: the axes and grid are all there is.
       ...(!series.length && !shapes.length && !guides.length && !reasons.length ? { empty: true } : {}),
-      ...(guides.length ? { marks: guides.map(({ key: k, kind, points, label }) => ({ key: k, kind: kind ?? "guide", points: points.map(toData), ...(kind === "arrow" ? { heads: ["end"], label } : {}) })) } : {}),
+      ...(guides.length ? { marks: guides.map(({ key: k, kind, points, label }) => ({ key: k, kind: kind ?? "guide", points: points.map(toData), ...(kind === "arrow" ? { heads: ["end"] } : {}), ...(label ? { label } : {}) })) } : {}),
       ...(shapes.length ? { shapes: shapes.map(({ key: k, points, curved, filled, outlined, label }) => ({ key: k, points: points.map(toData).filter((p, i, all) => String(p) !== String(all.at(i - 1))),
         ...(curved ? { curved: true } : {}), filled, outlined, ...(label ? { label } : {}) })) } : {}),
       ...(unrepresented.length ? { unrepresented } : {}),
@@ -2139,6 +2155,57 @@ function sampleKey(labels, paths, text) {
   return key?.length >= 2 ? key : null;
 }
 
+// Periods named in a row over the graph (chart_series 37): a level line across
+// the plot, in its top quarter, and the upright guides from side to side of it
+// part the strip above into as many cells as there are names in it, one in each.
+// The plot's own far sides close the row and are drawn with it.
+function periodBands(gridlike, guides, [x0, y0, x1, y1], links, paths) {
+  const flat = (path, k) => path.bbox[k + 2] - path.bbox[k] <= 0.3, sides = gridlike.filter((path) => flat(path, 0) && Math.abs(path.bbox[0] - x1) <= 1 && path.bbox[1] <= y0 + 1 && path.bbox[3] >= y1 - 1);
+  const inner = gridlike.filter((path) => !sides.includes(path)), [path] = inner;
+  if (inner.length !== 1) return null;
+  const [, at, , low] = path.bbox;
+  if (path.bbox[2] - path.bbox[0] < 0.98 * (x1 - x0) || low - at > 0.3 || at - y0 < 5 || at - y0 > 0.25 * (y1 - y0)) return null;
+  const walls = guides.filter(({ kind, points: [a, b, ...more] }) => !kind && !more.length && Math.abs(a[0] - b[0]) <= 0.3 && Math.min(a[1], b[1]) <= y0 + 4 && Math.max(a[1], b[1]) >= at);
+  const edges = [x0, ...walls.map(({ points: [[x]] }) => x).sort((p, q) => p - q), x1], held = links.filter(({ block: { box } }) => (box[1] + box[3]) / 2 > y0 && (box[1] + box[3]) / 2 < at);
+  const cells = edges.slice(1).map((to, i) => ({ from: edges[i], to, own: held.filter(({ block: { box } }) => box[0] >= edges[i] - 1 && box[2] <= to + 1) }));
+  if (cells.length < 2 || held.length !== cells.length || cells.some(({ own }) => own.length !== 1)) return null;
+  // The dots that end the uprights at the top are part of them.
+  for (const wall of walls) {
+    const dots = paths.filter((one) => one.bbox && one.paint === "stroke" && !one.dash?.length && one.bbox[3] - one.bbox[1] <= 1 && one.bbox.every((v, k) => k % 2 ? v >= y0 - 0.5 && v <= y0 + 4 : Math.abs(v - wall.points[0][0]) <= 0.3));
+    for (const dot of dots) wall.paths.add(dot);
+    if (dots.length) wall.points = wall.points.map(([x, y]) => (y <= y0 + 4 ? [x, y0] : [x, y]));
+  }
+  const top = paths.find((one) => one.bbox && one.paint === "stroke" && flat(one, 1) && Math.abs(one.bbox[1] - y0) <= 1 && one.bbox[2] - one.bbox[0] >= 0.98 * (x1 - x0));
+  return [...(top ? [{ points: [[x0, y0], [x1, y0]], width: top.lineWidth, dashed: false, paths: new Set([top]) }] : []),
+    ...sides.map((side) => ({ points: [[x1, y1], [x1, y0]], width: side.lineWidth, dashed: false, paths: new Set([side]) })),
+    { points: [[x0, at], [x1, at]], width: path.lineWidth, dashed: false, paths: new Set([path]) },
+    ...cells.map(({ from, to, own }) => ({ kind: "band", points: [[from, y0], [to, at]], width: 0, dashed: false, paths: new Set(), named: own }))];
+}
+// A low bar drawn in the plot over a stretch of the x axis, off the axis, its
+// name just under or over it ("Epinephrine infusion"), with the pattern laid in
+// it; and an arrow that rises or falls from it (chart_series 37).
+function namedStretches(unread, ink, [x0, y0, x1, y1], links, patterns) {
+  const found = [];
+  for (const path of unread) {
+    const box = path.paint === "stroke" && !path.dash?.length && barOutline(path), high = box && box[3] - box[1];
+    if (!box || high > 12 || box[2] - box[0] < 2 * high || box[0] < x0 - 1 || box[2] > x1 + 1 || box[1] < y0 || box[3] > y1 - 3) continue;
+    const names = links.filter(({ block: { box: [a, b, c, d] } }) => a < box[2] && c > box[0] && Math.max(b - box[3], box[1] - d) <= 0.8 * (d - b));
+    if (names.length !== 1) continue;
+    const laid = patternIn(patterns, box);
+    found.push({ kind: "stretch", points: [[box[0], box[3]], [box[2], box[1]]], width: path.lineWidth, dashed: false, paths: new Set([path]), named: names, ...(laid ? { place: { pattern: patterns.kinds[laid.kind] } } : {}) });
+    for (const stem of ink) {
+      const [a, b, c, d] = stem.bbox;
+      if (stem === path || stem.paint !== "stroke" || stem.dash?.length || stem.segments.length !== 2 || c - a > 0.3 || d - b < 5 || a < box[0] - 0.5 || a > box[2] + 0.5) continue;
+      const up = Math.abs(d - box[1]) <= 0.5 || Math.abs(d - box[3]) <= 0.5, down = Math.abs(b - box[3]) <= 0.5 || Math.abs(b - box[1]) <= 0.5, tip = up ? b : d;
+      const heads = up === down ? [] : ink.filter((one) => one.paint !== "stroke" && Math.max(one.bbox[2] - one.bbox[0], one.bbox[3] - one.bbox[1]) <= 9 && Math.abs((one.bbox[0] + one.bbox[2]) / 2 - a) <= 0.6 && one.bbox[1] - 1 <= tip && tip <= one.bbox[3] + 1);
+      if (heads.length !== 1) continue;
+      const [[p, q, r, s]] = heads.map((one) => one.bbox);
+      found.push({ kind: "arrow", points: [[a, up ? d : b], [a, up ? Math.min(q, tip) : Math.max(s, tip)]], width: stem.lineWidth, dashed: false, paths: new Set([stem, heads[0]]), place: { head: [round(s - q), round((r - p) / 2)], ...(heads[0].segments.length > 6 ? { open: true } : {}) } });
+    }
+  }
+  return found;
+}
+
 // Arrows standing under the x axis, each rising from words to the value it
 // points at (chart_series 35): a filled head within three line heights under
 // the axis, its shaft (a stroke or a thin filled bar) below it, and the words
@@ -2205,6 +2272,15 @@ function matchKey(rows, points, styleOf, lineKeys, seriesLayout) {
   for (const entry of drawn.filter(({ row, keys }) => keys.length < (row.mark ? 2 : 1)))
     if (drawn.filter((other) => other.row.dashed === entry.row.dashed && other.keys.length < (other.row.mark ? 2 : 1)).length === 1)
       take(entry, open().filter(([, chain]) => Boolean(chain.dashed) === entry.row.dashed));
+  // A row of a line alone also names a line drawn in pieces, one after another
+  // along x, when no other row's sample is dashed as it is (chart_series 36).
+  for (const entry of drawn.filter(({ row, keys }) => !row.mark && !keys.length)) {
+    const pieces = open().filter(([, chain]) => Boolean(chain.dashed) === entry.row.dashed)
+      .map(([k, chain]) => ({ k, width: chain.width, from: Math.min(...chain.points.map(([x]) => x)), to: Math.max(...chain.points.map(([x]) => x)) })).sort((p, q) => p.from - q.from);
+    if (drawn.some((other) => other !== entry && other.row.dashed === entry.row.dashed) || pieces.length < 2 ||
+      pieces.some((piece, i) => piece.width !== pieces[0].width || (i && piece.from < pieces[i - 1].to - 1))) continue;
+    for (const { k } of pieces) { entry.keys.push(k); taken.add(k); }
+  }
   const all = found.flatMap(({ keys }) => keys);
   return found.every(({ keys }) => keys.length) && new Set(all).size === all.length ? found : null;
 }
@@ -2454,23 +2530,30 @@ function taking(taken, scale, figure, read) {
   return null;
 }
 
-// The chart with the one number a scale lacks ("80", "100") taken from the
-// loose text: it stands in line with the scale's other numbers.
-function withGap(chart, figure, blocks, text, read) {
-  const value = (block) => Number(String(text.get(block) ?? "").trim() || NaN);
-  for (const { key, scale, major, ticks } of chart.value.axes) {
-    if (scale !== "linear" || !major || ticks.length < 4) continue;
-    const gaps = ticks.slice(1).flatMap((tick, i) => Math.abs(tick.value - ticks[i].value - 2 * major) <= major / 100 ? [ticks[i].value + major] : []);
+// The chart with the numbers its scales lack ("80"; "20" to "35" above an option's
+// letter) taken from the loose text: each stands in line with the scale's other
+// numbers, and where the scale puts its value. The layout may have given one to
+// the option before.
+function withRest(chart, figure, blocks, text, read) {
+  const value = (block) => Number(String(text.get(block) ?? "").trim().replace(/^[−–]\s*/, "-") || NaN);
+  const found = chart.value.axes.flatMap(({ key, scale, major, ticks }) => {
+    const at = chart.value.layout.axes[key]?.ticks ?? [], y = key === "axis:y" ? 1 : 0;
+    if (scale !== "linear" || !major || ticks.length < 3 || at.length !== ticks.length) return [];
     const boxes = chart.links.filter((link) => link.role === "tick_label" && ticks.some((tick) => tick.key === link.key) && link.block.box).map((link) => link.block.box);
-    if (gaps.length !== 1 || !boxes.length) continue;
-    const near = (box) => key === "axis:y" ? boxes.some((other) => Math.abs(other[2] - box[2]) <= 3) && box[1] >= figure.box[1] - 6 && box[3] <= figure.box[3] + 6
-      : boxes.some((other) => Math.abs(other[1] - box[1]) <= 3) && box[0] >= figure.box[0] - 6 && box[2] <= figure.box[2] + 6;
-    const found = blocks.filter((block) => block.kind === "text" && !block.owner && block.box && (block.choice ?? null) === (figure.choice ?? null) &&
-      Math.abs(value(block) - gaps[0]) <= major / 100 && near(block.box));
-    const whole = found.length === 1 && taking(found, found, figure, read);
-    if (whole) return whole;
-  }
-  return null;
+    const pitch = (at.at(-1) - at[0]) / (ticks.at(-1).value - ticks[0].value), line = chart.value.layout.axes[key].line.map((p) => p[y]);
+    return blocks.filter((block) => {
+      if (block.kind !== "text" || block.owner || !block.box) return false;
+      const own = value(block), { box } = block, place = at[0] + (own - ticks[0].value) * pitch;
+      return Number.isFinite(own) && !ticks.some((tick) => Math.abs(tick.value - own) <= major / 100) && Math.abs(own / major - Math.round(own / major)) <= 0.01 &&
+        boxes.some((other) => Math.abs(other[y ? 2 : 1] - box[y ? 2 : 1]) <= (y ? 3 : 1.5)) && Math.abs((box[y] + box[y + 2]) / 2 - place) <= 3 && Math.min(...line) - 3 <= place && place <= Math.max(...line) + 3;
+    });
+  });
+  if (!found.length) return null;
+  const before = found.map((block) => block.choice);
+  if (figure.choice != null) for (const block of found) block.choice = figure.choice;
+  const whole = taking(found, found, figure, read);
+  if (!whole) found.forEach((block, i) => { block.choice = before[i]; });
+  return whole;
 }
 
 // chartAmong's sketch: its second y axis.
@@ -2501,6 +2584,31 @@ function rightAxis(chart, figure, blocks, text) {
     }
   }
   return chart;
+}
+
+// chartAmong's chart of a figure that also holds a photo above, below or beside
+// it (chart_series 36), or null: the pictures stand together, a fifth of the
+// figure or more, with none of its ink, words or lines on them. Once the rest reads as
+// a graph, the photo is a figure of its own.
+function besidePhoto(figure, blocks, paths, images, read) {
+  const unite = (boxes) => [0, 1].map((k) => Math.min(...boxes.map((one) => one[k]))).concat([2, 3].map((k) => Math.max(...boxes.map((one) => one[k]))));
+  const [x0, y0, x1, y1] = figure.box, size = ([a, b, c, d]) => (c - a) * (d - b), within = ([a, b, c, d]) => x0 - 3 <= a && c <= x1 + 3 && y0 - 3 <= b && d <= y1 + 3;
+  const held = images.map((image) => ("visibleBox" in image ? image.visibleBox : image.bbox)).filter((box) => box && within(box));
+  if (!held.length) return null;
+  const photo = unite(held), labels = blocks.filter((block) => block.owner === figure && block.box).map((block) => block.box);
+  const ink = paths.filter((path) => path.bbox && path.paint !== "endPath" && within(path.bbox)).map((path) => path.bbox);
+  if (size(photo) < size(figure.box) / 5 || held.reduce((sum, box) => sum + size(box), 0) < 0.8 * size(photo) || ink.length < 3) return null;
+  const rest = unite(ink), gap = Math.max(rest[0] - photo[2], photo[0] - rest[2], rest[1] - photo[3], photo[1] - rest[3]);
+  if (gap < 4 || labels.some((box) => box[0] < photo[2] && box[2] > photo[0] && box[1] < photo[3] && box[3] > photo[1])) return null;
+  const { box, rasters } = figure;
+  Object.assign(figure, { box: rest, ...(rasters ? { rasters: [] } : {}) });
+  const chart = read();
+  if (chart && !Array.isArray(chart) && chart.value.kind !== "number_line" && chart.value.axes.length > 1) {
+    blocks.splice(blocks.indexOf(figure) + (photo[1] >= rest[3] ? 1 : 0), 0, { kind: "figure", box: photo, choice: figure.choice ?? null, ...(rasters ? { rasters } : {}), lines: [], owner: null });
+    return chart;
+  }
+  Object.assign(figure, { box, ...(rasters ? { rasters } : {}) });
+  return null;
 }
 
 // chartAmong's key: the chart read again with a small figure in it or beside it
@@ -2545,11 +2653,11 @@ function withKey(chart, figure, blocks, text, read) {
 // chart does not place. Ink reaching into an empty chart from outside the
 // figure means that it is not empty.
 export function chartAmong(figure, blocks, text, lines, paths, images, read) {
-  let chart = read();
+  let chart = besidePhoto(figure, blocks, paths, images, read) ?? read();
   // A scale read with a few of its numbers may have the others loose.
   if (!chart || (!Array.isArray(chart) && chart.value.axes.some((axis) => axis.scale === "linear" && axis.major === undefined)))
     chart = withScale(figure, blocks, text, read) ?? chart;
-  else if (!Array.isArray(chart)) chart = withGap(chart, figure, blocks, text, read) ?? chart;
+  else if (!Array.isArray(chart)) chart = withRest(chart, figure, blocks, text, read) ?? chart;
   if (chart?.value?.kind === "sketch") return rightAxis(chart, figure, blocks, text);
   if (!chart || Array.isArray(chart) || chart.value.kind === "number_line") return chart;
   chart = withKey(chart, figure, blocks, text, read) ?? chart;

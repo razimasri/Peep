@@ -1164,6 +1164,14 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       const found = parseCaption(texts[0], italic);
       return found && { ...found, labels: stack };
     }
+    // An index set as a label of its own at the far end of a title that runs up
+    // the page ("mmol dm" with a small "–3") is its last unit's power.
+    const [index, title] = stack, tall = ({ lineBox: [a, b, c, d] }) => d - b > 3 * (c - a);
+    if (stack.length === 2 && tall(title) && /^[-–−]?\d$/.test(index.text.trim()) && /\/.*\p{L}$/u.test(title.text.trim()) && index.lineBox[2] - index.lineBox[0] < 0.75 * (title.lineBox[2] - title.lineBox[0]) &&
+      Math.abs(index.lineBox[3] - title.lineBox[1]) <= 2 && index.lineBox[0] < title.lineBox[0]) {
+      const found = parseCaption(title.text.trim() + index.text.trim().replace(/^[-–−]/, "⁻").replace(/\d/, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]), italic);
+      if (found) return { ...found, labels: stack };
+    }
     const split = stack.findIndex((label, k) => k && ruled(stack[k - 1], label));
     if (split > 0)
       return worded(splitTitle(joinLines(texts.slice(0, split)), joinLines(texts.slice(split)), { italic, printed }));
@@ -1291,7 +1299,10 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
 
   // 4. Grid: lighter long strokes (or gridlines as heavy as the axes, set
   // aside above) spanning the plot, uniformly spaced.
-  const lighter = long.filter((s) => (s.width < heaviest - 0.05 || heavyGrid.has(s.index)) && !used.has(s.index));
+  // The sides of a tall bar between the category axis's ends are no gridlines.
+  const side = (s) => categorical && segments[s.index].bar && s.vertical === (categorical === "x") &&
+    (s.vertical ? hx.lo + 1 < s.at && s.at < hx.hi - 1 : vy.lo + 1 < s.at && s.at < vy.hi - 1);
+  const lighter = long.filter((s) => (s.width < heaviest - 0.05 || heavyGrid.has(s.index)) && !used.has(s.index) && !side(s));
   const lines = (vertical_, span) => {
     const found = [];
     for (const s of lighter.filter((l) => l.vertical === vertical_ && (l.hi - l.lo >= 0.85 * span || heavyGrid.has(l.index)) &&
@@ -1333,7 +1344,10 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       if (n === categorical) {
         const first = n === "x" ? vy.at : hx.at,
           bold = widest - narrowest < 0.05 ? [] : gridLines[n].filter((l) => l.width >= widest - 0.05);
-        heavy[n] = bold.length >= 2 ? { pt: Math.min(...gaps(bold)), at: bold[0].at } : { pt: step[n], at: first };
+        // In a grid of two weights, one heavy line this way is a whole step
+        // from the axis, and none leaves only the lines the other way heavy.
+        heavy[n] = bold.length >= 2 ? { pt: Math.min(...gaps(bold)), at: bold[0].at }
+          : widest - narrowest < 0.05 ? { pt: step[n], at: first } : { pt: bold.length ? Math.abs(bold[0].at - first) : 0, at: first };
         return whole((gridLines[n][0].at - first) / step[n], tol / step[n]) &&
           whole(heavy[n].pt / step[n], 0.02 * heavy[n].pt / step[n]);
       }

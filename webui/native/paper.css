@@ -211,6 +211,7 @@
   stroke-linejoin: round;
 }
 .native-field .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+.native-field .heavy { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * 1.5); }
 .native-field .dashed { stroke-dasharray: 3 3; }
 .native-field .hide { fill: none; stroke: var(--paper-background); }
 .native-field .clear { fill: var(--paper-background); stroke: none; }
