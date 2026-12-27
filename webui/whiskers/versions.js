@@ -1997,7 +1997,9 @@ export const components = Object.freeze({
   // two dots, words left on a sketch as notes.
   // v65: written_chart 43, chart_series 49; a pale upright bar under a sketch's line as a guide,
   // one y title printed between two graphs.
-  mcq_chart: { version: 65, dependencies: ["mcq_layout"] },
+  // v66: written_chart 44, chart_series 50; symbols set one under another in one line ("r₂" over "r₁"),
+  // "f" and "( )x" as one name, a circle on the axes, a currency beside two graphs.
+  mcq_chart: { version: 66, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -2277,7 +2279,9 @@ export const components = Object.freeze({
   // their end, and a money sign on a scale's top number.
   // written_chart 43: slanted names of unlike lengths, a scale printed again along the top, words
   // with an arrow to a place on an axis, a grid past an axis's end, a name's second line.
-  written_chart: { version: 43, dependencies: ["written_artwork"] },
+  // written_chart 44: two graphs whose lines share one path are read apart, two or three gridlines at an
+  // axis's numbers are its grid, a y axis's short last piece belongs to it, a currency sign is a unit.
+  written_chart: { version: 44, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -2397,7 +2401,8 @@ export const components = Object.freeze({
   // far sides, words on the plot as notes, titles over it, and tight bends followed closely.
   // chart_series 49: parts of one stacked bar each with its pattern, crosses and dashed hatching,
   // key names under their swatches, titles of several lines, side arrows, two graphs in one figure.
-  chart_series: { version: 49, dependencies: ["written_chart"] },
+  // chart_series 50: a heavy line that runs up to the origin from the left.
+  chart_series: { version: 50, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

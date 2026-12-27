@@ -585,6 +585,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // the plot, as long as that axis (within a tenth). Gridlines are never
   // required to be lighter; bars of differing heights are not gridlines.
   const pairs = () => vertical.flatMap((v) => horizontal.filter((h) => Math.abs(h.lo - v.at) <= 2 && Math.abs(v.hi - h.at) <= 2).map((h) => [v, h]));
+  // A y axis whose last step down to the x axis is a short piece of its own runs on to it.
+  if (corner && !pairs().length) for (const v of vertical) {
+    const end = strokes.find((s) => s.vertical && !s.dashed && Math.abs(s.at - v.at) <= 0.3 && Math.abs(s.lo - v.hi) <= 0.3 && Math.abs(s.width - v.width) <= 0.05 &&
+      horizontal.some((h) => Math.abs(h.at - s.hi) <= 0.3 && Math.abs(h.lo - v.at) <= 2));
+    if (end) Object.assign(v, { hi: end.hi, indices: [...v.indices, end.index] });
+  }
   // An x axis crossing the plot at mid-height (negative values below it):
   // the y axis is the one upright candidate every level candidate starts
   // from, and the x axis the one level candidate through a "0" printed beside
@@ -904,7 +910,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     // The dashes of a gridline are no tick marks.
     const dashes = new Set(segments.filter((s) => s.whole && !s.joined).map((s) => s.paint));
     const marks = strokes.filter((s) => s.vertical && !dashes.has(segments[s.index].paint) && s.hi - s.lo <= 12 && s.lo - 1 <= hx.at && hx.at <= s.hi + 1 &&
-      hx.lo + 1 < s.at && s.at <= hx.hi + 1);
+      (hx.lo + 1 < s.at || (s.at >= hx.lo - 0.5 && s.lo >= hx.at - 0.5 && s.hi > hx.at + 1)) && s.at <= hx.hi + 1);
     const placed = [];
     for (const row of rows) {
       let offset = 0;
@@ -1311,7 +1317,8 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     }
     const parsed = stacks.map(readStack).filter(Boolean), titled = parsed.filter((p) => !p.unitless);
     if (titled.length) return titled.length === 1 ? titled[0] : null;
-    // A lone "%" beside the scale.
+    // A lone currency sign, or "%", beside the scale.
+    if (name === "y" && stacks.length === 1 && stacks[0].length === 1 && /^\p{Lu}{0,3}[$£€¥]$/u.test(stacks[0][0].text.trim())) return { unit: captionUnit(stacks[0][0].text.trim(), false), labels: stacks[0] };
     if (stacks.length === 1 && stacks[0].length === 1 && stacks[0][0].text.trim() === "%") return { unit: captionUnit("%", false), labels: stacks[0] };
     const bare = parsed.filter((p) => unitless || unscaled || centred(p.labels, name));
     if (bare.length === 1) return { quantity: bare[0].quantity, labels: bare[0].labels };
@@ -1440,6 +1447,13 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // there every gap is a whole number of the smallest.
   // An axis crossing the plot between gridlines stands in for the gridline
   // there (an x axis at mid-height).
+  // Two or three lines, one at each marked number of the axis, are its grid when
+  // the other axis has a full one (written_chart 44).
+  const few = (n) => {
+    const ticks = unscaled || categorical ? [] : axes[n].ticks, other = n === "x" ? "y" : "x", axisAt = n === "x" ? vy.at : hx.at, all = [...gridLines[n].map((l) => l.at), axisAt];
+    return ticks.length >= 3 && ticks.length <= 4 && gridLines[other].length >= 4 && ticks.every((t) => t.mark && all.some((at) => Math.abs(at - t.pos) <= 0.5)) &&
+      all.every((at) => ticks.some((t) => Math.abs(at - t.pos) <= 0.5)) && axes[n].scale === "linear" ? Math.abs(axes[n].slope * axes[n].step) : null;
+  };
   const spacing = (n) => {
     const axisAt = n === "x" ? vy.at : hx.at, gridded = gridLines[n];
     let list = n !== categorical && gridded.length && gridded[0].at < axisAt - 0.3 && axisAt + 0.3 < gridded.at(-1).at &&
@@ -1448,7 +1462,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     if (n !== categorical && list.length === 3 && !list.some((l) => Math.abs(l.at - axisAt) <= 0.3)) {
       list = [...list, { at: axisAt }].sort((a, b) => a.at - b.at);
     }
-    if (list.length < 4) return null;
+    if (list.length < 4) return few(n);
     const step = n === categorical ? Math.min(...gaps(list)) : (list.at(-1).at - list[0].at) / (list.length - 1);
     return step > 0 && gaps(list).every((g) => Math.abs(g - step * (n === categorical ? Math.round(g / step) : 1)) <= 0.05 * step) ? step : null;
   };
@@ -1890,9 +1904,7 @@ export function chartRegions(block, owned, paths, excluded = new Set(), widest =
   const pairs = upright.flatMap((v) => level.filter((h) => h[0] - 2 <= v[0] && v[0] <= h[2] + 2 && v[1] - 2 <= h[1] && h[1] <= v[3] + 2)
     .map((h) => [Math.min(v[0], h[0]), v[1], Math.max(v[0], h[2]), v[3]]));
   if (pairs.length < 2) return null;
-  const boxes = [...inside.map((path) => path.bbox), ...owned.map((label) => label.box)];
-  const splits = [];
-  for (const k of [0, 1]) {
+  const splits = [], split = (boxes) => { for (const k of [0, 1]) {
     const spans = boxes.map((b) => [b[k], b[k + 2]]).sort((p, q) => p[0] - q[0]);
     let end = spans[0][1];
     for (const [lo, hi] of spans.slice(1)) {
@@ -1902,6 +1914,12 @@ export function chartRegions(block, owned, paths, excluded = new Set(), widest =
       }
       end = Math.max(end, hi);
     }
+  } };
+  split([...inside.map((path) => path.bbox), ...owned.map((label) => label.box)]);
+  // The lines of both graphs may be drawn in one path: each run then stands by itself.
+  if (!splits.length) {
+    split([...inside.flatMap((path) => path.paint === "stroke" ? runBoxes(path) : [path.bbox]), ...owned.map((label) => label.box)]);
+    widest = true;
   }
   const sides = ({ k, cut }) => pairs.map((p) => (p[k + 2] < cut ? "a" : p[k] > cut ? "b" : "")).join();
   if (widest && splits.length > 1 && splits.every((split) => split.k === splits[0].k && sides(split) === sides(splits[0]))) splits.sort((p, q) => q.gap - p.gap).splice(1);
@@ -1913,6 +1931,19 @@ export function chartRegions(block, owned, paths, excluded = new Set(), widest =
     const centre = (b) => (b[k] + b[k + 2]) / 2;
     return { box, owned: owned.filter((label) => (centre(label.box) > cut) === Boolean(side)) };
   });
+}
+
+// The box of each connected run of a stroked path.
+function runBoxes(path) {
+  const boxes = [];
+  let end = null;
+  for (const [a, b] of mixedSegments(path)) {
+    if (!end || Math.hypot(a[0] - end[0], a[1] - end[1]) > 0.01) boxes.push([a[0], a[1], a[0], a[1]]);
+    const box = boxes.at(-1);
+    for (const p of [a, b]) box.splice(0, 4, Math.min(box[0], p[0]), Math.min(box[1], p[1]), Math.max(box[2], p[0]), Math.max(box[3], p[1]));
+    end = b;
+  }
+  return boxes;
 }
 
 // The numbers of an x axis printed a second time over the plot, and its title with

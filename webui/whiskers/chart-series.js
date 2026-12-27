@@ -815,6 +815,12 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
       unread.delete(path);
   }
 
+  // So is one that runs up to the origin from the left, where no axis is drawn (0 before the start).
+  if (value.kind === "sketch" && !categorical) for (const path of paths) {
+    if (path.paint !== "stroke" || !path.bbox || path.dash?.length || path.segments?.length !== 2 || used.has(path.seqno) || ink.includes(path) || !(path.lineWidth >= 2 * (chart.weight ?? Infinity))) continue;
+    const [a, b, c, d] = path.bbox, foot = layout.axes["axis:x"].line[0];
+    if (d - b <= 0.3 && Math.abs(b - y1) <= 1 && Math.abs(c - x0) <= 1 && Math.abs(foot[0] - x0) <= 1 && c - a >= 10 && a >= around[0]) along.push(path);
+  }
   // On a chart with scales, so is one heavier than the axis into which another stroke
   // of its weight runs (a line of the graph that stays at 0 from there on).
   for (const path of value.kind === "sketch" || categorical || line ? [] : paths) {

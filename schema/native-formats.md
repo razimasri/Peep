@@ -730,6 +730,8 @@ figure of its own, and a key's row names every piece of a line drawn in pieces:
 several series then have one `label`. Since `mcq_chart` 48 a bracket over a
 stretch of a sketch is a mark of kind `bracket`, its `points` the whole outline
 with both end strokes, its `label` the name printed at it.
+Since `mcq_chart` 66 a large circle drawn on a sketch's axes is a mark of kind
+`circle`, its `points` the closed outline in axis fractions.
 Since `chart_series` 37 periods named in a row over the graph are marks of kind
 `band`, and a low bar drawn over a stretch of the x axis is one of kind `stretch`;
 `points` are two opposite corners and `label` the name. A stretch keeps its
