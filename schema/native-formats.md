@@ -536,7 +536,8 @@ paper is ruled in three weights, `medium_pt` and `medium_at` (`written_chart`
 30) say the same of the lines between the finest and the heaviest, as wide as
 `widths.medium`; the heaviest lines stand on that lattice too and are drawn
 over it. A way without such lines has 0, and both are absent when the paper
-has none.
+has none. `extent` (`written_chart` 31) is the box the gridlines fill, present
+where an axis runs on more than a point past them, as to its arrowhead.
 Where only the lines one way are heavy, the other way's `major_pt` is 0
 (`written_chart` 21), and `layout.grid.dash` (`{"minor":[2,1],"major":[6,3]}`)
 is a dashed class's printed pattern in points.

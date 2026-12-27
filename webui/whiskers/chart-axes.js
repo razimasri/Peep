@@ -1312,8 +1312,10 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       if (last && s.at - last.at <= 0.3) {
         last.width = Math.max(last.width, s.width);
         last.dashed &&= s.dashed;
+        last.lo = Math.min(last.lo, s.lo);
+        last.hi = Math.max(last.hi, s.hi);
         last.indices.push(s.index);
-      } else found.push({ at: s.at, width: s.width, dashed: s.dashed, dash: s.dash, indices: [s.index] });
+      } else found.push({ at: s.at, lo: s.lo, hi: s.hi, width: s.width, dashed: s.dashed, dash: s.dash, indices: [s.index] });
     }
     return found;
   };
@@ -1509,6 +1511,15 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       medium[n] = { pt, at: own[0].at, width: Math.max(...own.map((l) => l.width)) };
   }
   const middle = Object.values(medium);
+  // Axes that run on past the gridlines (to an arrowhead) leave the grid
+  // smaller than the plot: it reaches the lines' ends each way and the
+  // outermost lines across them (a dashed line may end on a gap).
+  const extent = [...plot];
+  if (grid) for (const [k, along, across] of [[0, gridLines.y, gridLines.x], [1, gridLines.x, gridLines.y]]) if (along.length) {
+    extent[k] = Math.max(plot[k], Math.min(...along.map((l) => l.lo), ...across.map((l) => l.at)));
+    extent[k + 2] = Math.min(plot[k + 2], Math.max(...along.map((l) => l.hi), ...across.map((l) => l.at)));
+  }
+  const short = extent.some((v, i) => Math.abs(v - plot[i]) > 1);
   // Gridlines printed dashed, by class: the heaviest are major and the rest
   // minor (with one weight every line is both). A class is dashed only when
   // all its lines are.
@@ -1602,6 +1613,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       minor_pt: [round(grid.step.x), round(grid.step.y)],
       major_pt: [round(grid.heavy.x.pt), round(grid.heavy.y.pt)],
       ...(offset ? { major_at: [round(grid.heavy.x.at), round(grid.heavy.y.at)] } : {}),
+      ...(short ? { extent: extent.map((v) => round(v)) } : {}),
       ...(middle.length ? { medium_pt: ["x", "y"].map((n) => round(medium[n]?.pt ?? 0)), medium_at: ["x", "y"].map((n) => round(medium[n]?.at ?? anchor(n))) } : {}),
       widths: middle.length ? { minor: widths.minor, medium: round(Math.max(...middle.map((m) => m.width))), major: widths.major, axis: widths.axis } : widths,
       ...(Object.keys(dashed).length ? { dashed } : {}),
