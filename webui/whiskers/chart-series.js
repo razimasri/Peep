@@ -803,7 +803,10 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // names of a bar chart (chart_series 29).
   const onNames = categorical || value.kind === "sketch" ? null : tickNames(chart, unread);
   if (onNames) return chartSeries(onNames, block, owned, text, paths, excluded, images, siblings);
-  const barred = readBars(value, unread, { sx, sy, categorical, coordinates, patterns, stubs: small.map(({ path }) => path) });
+  // Bands standing on one another across the plot (chart_series 46) are neither bars nor lines.
+  const bands = categorical || value.kind === "sketch" ? null : stackedBands([...unread], patterns, layout.plot);
+  for (const path of bands?.paths ?? []) unread.delete(path);
+  const barred = bands ? null : readBars(value, unread, { sx, sy, categorical, coordinates, patterns, stubs: small.map(({ path }) => path) });
   for (const path of barred?.paths ?? []) unread.delete(path);
   // A halo in a bar's paint round a label set on the bar masks the gridlines.
   for (const path of barred ? unread : [])
@@ -813,7 +816,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       unread.delete(path);
 
   // Shapes and shaded regions (chart_series 21) come before lines.
-  const shapes = categorical || barred || !sx || !sy ? []
+  const shapes = bands ? bands.series.map(({ key, points, fill, width }) => ({ key, points, curved: false, filled: true, outlined: Boolean(width), width, ...(laidIn(fill) ? { pattern: patterns.kinds[laidIn(fill).kind] } : { fill }) }))
+    : categorical || barred || !sx || !sy ? []
     : readShapes(unread, { labels: owned, inside, base: axisLines, coordinates: coordinates && value.kind !== "sketch" });
 
   // A box in a region's own paint behind a letter printed on it only masks a line.
@@ -824,7 +828,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // A key of points and lines (chart_series 16): its samples plot nothing.
   // Over named places without bars, points can stand too (chart_series 40).
   const unmarked = categorical && (barred || categorical.orientation !== "x");
-  const key = unmarked || barred ? null : sampleKey(loose, paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint !== "endPath" && !(path.paint !== "stroke" && white(path))), text, false, value.kind === "sketch" ? new Set() : new Set(shapes.filter(({ filled, outlined }) => filled && !outlined).map(({ fill }) => fill)));
+  const key = unmarked || barred || bands ? null : sampleKey(loose, paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint !== "endPath" && !(path.paint !== "stroke" && white(path))), text, false, value.kind === "sketch" ? new Set() : new Set(shapes.filter(({ filled, outlined }) => filled && !outlined).map(({ fill }) => fill)));
   const keyInk = key ? [...unread].filter((path) => key.some((row) => row.paths.has(path))) : [];
   for (const path of keyInk) unread.delete(path);
 
@@ -1294,6 +1298,13 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     Math.min(...points.map((p) => p[0])) - pad, Math.min(...points.map((p) => p[1])) - pad,
     Math.max(...points.map((p) => p[0])) + pad, Math.max(...points.map((p) => p[1])) + pad,
   ];
+  // A band is an area between two edges: the top of the one below it, or the axis, and its own.
+  for (const band of bands?.series ?? []) {
+    const shape = band.key;
+    band.key = add({ kind: "area", points: band.top.map(toData), base: band.foot.map(toData), shapes: [shape] }, boxOf(band.points), band.width, null, band.paths);
+    if (laidIn(band.fill)) seriesLayout[band.key].pattern = patterns.kinds[laidIn(band.fill).kind];
+    else seriesLayout[band.key].fill = band.fill;
+  }
   for (const bars of barred?.series ?? []) {
     // Error bars on bar tops: [low, high] on the value axis, parallel to the bars.
     // Horizontal bars (chart_series 10): on the x axis, at the bars' ends.
@@ -1568,7 +1579,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // 6. A key beside bars: swatches outside the plot, each with one label just
   // right of it, one per bar series, matched by paint ("Key:" is its title).
   // Failing that, a key printed as separate small figures near the chart.
-  const legend = barred && (keyOf(barred.series, free, paths.filter((path) => path.bbox && !used.has(path.seqno) &&
+  const legend = bands ? keyOf(bands.series, free, paths.filter((path) => path.bbox && !used.has(path.seqno) && !overlaps(path.bbox)), text, patterns) : barred && (keyOf(barred.series, free, paths.filter((path) => path.bbox && !used.has(path.seqno) &&
     around[0] <= path.bbox[0] && path.bbox[2] <= around[2] && around[1] <= path.bbox[1] && path.bbox[3] <= around[3] &&
     (!overlaps(path.bbox) || barred.floating.has(path))), text, patterns) ?? separateKey(barred.series, block, siblings, paths, used, text, patterns) ?? looseKey(barred.series, block, siblings, paths, used, text, patterns));
   // A key of points and lines records where each series' sample is printed.
@@ -1615,7 +1626,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   for (const seqno of legend?.paints ?? []) seriesPaints[barred.series[0].key]?.push(seqno);
   for (const link of legend?.claimed ?? (legend?.separate ? [...legend.entries.map((e) => e.link), legend.title].filter(Boolean) : [])) links.push(link);
   if (legend) {
-    for (const path of barred.floating) if (!legend.separate) unread.delete(path);
+    for (const path of barred?.floating ?? [...unread].filter((path) => legend.entries.some(({ swatch: [a, b, c, d] }) => a - 1 <= path.bbox[0] && b - 1 <= path.bbox[1] && path.bbox[2] <= c + 1 && path.bbox[3] <= d + 1))) if (!legend.separate) unread.delete(path);
     for (const entry of legend.entries) {
       series.find((s) => s.key === entry.series.key).label = entry.text;
       for (const link of [entry.link, entry.also].filter(Boolean)) Object.assign(link, { role: "series_label", key: entry.series.key });
@@ -2008,8 +2019,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         ...layout,
         ...(overBars || Object.keys(gridTones).length ? { grid: { ...layout.grid, ...(Object.keys(gridTones).length ? { tones: gridTones } : {}), ...(overBars ? { over_bars: true } : {}) } } : {}),
         ...(series.length ? { series: seriesLayout } : {}),
-        ...(shapes.length ? { shapes: Object.fromEntries(shapes.map(({ key: k, points, fill, width, label_box: at }) => [k, {
-          points: points.map((p) => p.map((v) => round(v, 2))), ...(fill ? { fill } : {}), ...(width ? { width: round(width) } : {}), ...(at ? { label: at } : {}) }])) } : {}),
+        ...(shapes.length ? { shapes: Object.fromEntries(shapes.map(({ key: k, points, fill, pattern, width, label_box: at }) => [k, {
+          points: points.map((p) => p.map((v) => round(v, 2))), ...(fill ? { fill } : {}), ...(pattern ? { pattern } : {}), ...(width ? { width: round(width) } : {}), ...(at ? { label: at } : {}) }])) } : {}),
         ...(guides.length ? { marks: Object.fromEntries(guides.map(({ key: k, points, width, dashed, place }) => [k, { width: round(width), ...(dashed ? { dashed } : {}), ...place, points: points.map((p) => p.map((v) => round(v, 2))) }])) } : {}),
         ...(sampled ? { legend: {
           entries: Object.fromEntries(Object.entries(sampled.boxes).map(([k, box]) => [k, box.map((v) => round(v))])),
@@ -2182,6 +2193,48 @@ function readShapes(unread, { labels, inside, base, coordinates }) {
   if (out.length) for (const path of unread) if (path.paint === "stroke" && Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) <= 2 &&
     out.some(({ points }) => points.some((p) => boxDistance(path.bbox, p) <= 1))) unread.delete(path);
   return out.map((shape, i) => ({ key: "shape:" + (i + 1), ...shape }));
+}
+
+// Bands of a stacked area chart (chart_series 46): two or more straight-sided
+// outlines, each from the plot's left side to its right, the first standing on
+// the x axis and every other on the one below it, each in a tint or a pattern
+// of its own. Else null. top, foot: a band's two edges, left to right.
+function stackedBands(unread, patterns, [x0, y0, x1, y1]) {
+  const found = [];
+  for (const path of unread) {
+    const parts = path.paint === "endPath" || path.dash?.length || path.segments.some(([op]) => op === "C") ? [] : subpaths(path);
+    if (parts.length !== 1 || Math.abs(path.bbox[0] - x0) > 1 || Math.abs(path.bbox[2] - x1) > 1) continue;
+    const points = parts[0].filter((p, i, all) => all.findIndex((q) => distance(p, q) <= 0.5) === i), side = (x) => points.filter((p) => Math.abs(p[0] - x) <= 1).sort((p, q) => p[1] - q[1]);
+    const [left, right] = [side(x0), side(x1)];
+    if (points.length < 4 || !(parts[0].closed || distance(parts[0][0], parts[0].at(-1)) <= 0.5 || path.paint !== "stroke") || left.length !== 2 || right.length !== 2) continue;
+    // Round it from its upper left corner, the way that goes along the top.
+    const start = points.indexOf(left[0]), round_ = [...points.slice(start), ...points.slice(0, start)], loop = round_[1] === left[1] ? [round_[0], ...round_.slice(1).reverse()] : round_, turn = loop.indexOf(right[0]);
+    const top = loop.slice(0, turn + 1), foot = loop.slice(turn + 1).reverse();
+    if (foot[0] !== left[1] || foot.at(-1) !== right[1] || [top, foot].some((edge) => edge.some((p, i) => i && p[0] < edge[i - 1][0] - 0.1))) continue;
+    const same = found.find((band) => [[band.points, loop], [loop, band.points]].every(([list, other]) => list.every((p) => other.some((q) => distance(p, q) <= 1))));
+    const band = same ?? { points: loop, top, foot, paths: [], width: 0, fill: null, over: -1 };
+    if (!same) found.push(band);
+    band.paths.push(path);
+    if (path.paint === "stroke") band.width = path.lineWidth;
+    else if (path.seqno > band.over && !white(path)) Object.assign(band, { fill: paintColour(path), over: path.seqno });
+  }
+  found.sort((a, b) => b.foot[0][1] - a.foot[0][1]);
+  if (found.length < 2 || found[0].foot.some((p) => Math.abs(p[1] - y1) > 1.5) || found.some((band, i) => band.top.some((p) => p[1] < y0 - 1.5) ||
+    (i && (band.foot.length !== found[i - 1].top.length || band.foot.some((p, k) => distance(p, found[i - 1].top[k]) > 1.5))))) return null;
+  for (const band of found) {
+    const box = [0, 1].map((k) => Math.min(...band.points.map((p) => p[k]))).concat([0, 1].map((k) => Math.max(...band.points.map((p) => p[k])))), laid = patternIn(patterns, box);
+    if (!laid || laid.last < band.over) continue;
+    band.fill = "pattern:" + laid.kind;
+    band.paths.push(...unread.filter((path) => laid.seqnos.includes(path.seqno)));
+  }
+  if (found.some(({ fill }) => !fill) || new Set(found.map(({ fill }) => fill)).size !== found.length) return null;
+  // An outline the axes took a side of is still that band's.
+  for (const path of unread) if (path.paint === "stroke" && !path.dash?.length && !found.some(({ paths }) => paths.includes(path)) && path.segments.every(([op]) => op !== "C")) {
+    const own = found.find(({ points }) => subpaths(path).flat().every((p) => points.some((q, i) => offSegment(p, q, points[(i + 1) % points.length]) <= 1)));
+    if (own) own.paths.push(path), own.width ||= path.lineWidth;
+  }
+  for (const band of found) band.width ||= Math.max(...found.map(({ width }) => width));
+  return { series: found.map((band, i) => ({ key: "shape:" + (i + 1), ...band })), paths: found.flatMap(({ paths }) => paths) };
 }
 
 // Bars (kinds bar and histogram): straight-sided outlines or fills through the

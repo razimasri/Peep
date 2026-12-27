@@ -351,7 +351,8 @@ function drawShapes(svg, value, layout, labels) {
   for (const shape of value.shapes ?? []) {
     const lay = layout.shapes?.[shape.key], at = (lay?.points ?? []).filter(point);
     if (at.length < 3) continue;
-    const look = [printedWidth(lay.width).style, shape.filled && /^#[0-9a-f]{6}$/i.test(lay.fill ?? "") && `--printed-fill:${lay.fill}`].filter(Boolean);
+    const paint = shape.filled && !labels && lay.pattern && patternPaint(svg, lay.pattern);
+    const look = [printedWidth(lay.width).style, paint ? `fill:${paint}` : shape.filled && /^#[0-9a-f]{6}$/i.test(lay.fill ?? "") && `--printed-fill:${lay.fill}`].filter(Boolean);
     if (!labels) svgElement("polygon", { class: "shape" + (shape.outlined ? " outlined" : ""), points: at.map(p => p.join(",")).join(" "), ...(look.length ? { style: look.join(";") } : {}) }, svg);
     else if (shape.label && finite(lay.label) && lay.label.length === 4)
       svgElement("text", { class: "annotation-label", ...nameAt(lay.label, shape.label, layout.plot) }, labels).textContent = shape.label;
@@ -670,8 +671,8 @@ export function appendAxisTitle(parent, axis, lay = {}) {
   if (symbol) parent.append(axis.quantity ? " " : "", mathElement(symbol));
   const named = axis.quantity || symbol, form = lay.title_form;
   if (named && axis.unit) parent.append(form === "bracket" ? " (" : form === "in" ? " in " : " / ");
-  // A unit in words ("arbitrary units") is set as the title's own text.
-  if (axis.unit) parent.append(/^\\text\{([^{}\\$]*)\}$/.exec(axis.unit)?.[1] ?? mathElement(axis.unit));
+  // A unit in words ("arbitrary units"), or %, is set as the title's own text.
+  if (axis.unit) parent.append(axis.unit === "\\%" ? "%" : /^\\text\{([^{}\\$]*)\}$/.exec(axis.unit)?.[1] ?? mathElement(axis.unit));
   if (named && axis.unit && form === "bracket") parent.append(")");
 }
 

@@ -500,7 +500,7 @@ async function reconstruct(
               drawn = Boolean(flow) || readDrawing(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces, page.evidence, (part.blocks.get(number) ?? []).filter((other) => other.kind === "equation"));
             }
             // Sketch graphs and two graphs in one figure, in what is still left (mcq-chart.js).
-            const leftOf = () => leftChart(block, number, part.blocks.get(number) ?? [], part.text_overrides, lines, free, page.evidence.images);
+            const leftOf = () => leftChart(block, number, part.blocks.get(number) ?? [], part.text_overrides, lines, free, page.evidence.images, (patterns ??= barPatterns(page.evidence)));
             let chart = drawn ? null : leftOf();
             // One with scales is read among the text round it too.
             if (chart && !Array.isArray(chart) && chart.value.kind !== "sketch")

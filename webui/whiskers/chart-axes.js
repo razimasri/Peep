@@ -930,6 +930,14 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       const own = candidates[name].filter((c) => !(c.int === 0 && claimedTwice(c.label)));
       if (own.length >= 3 && own.length < candidates[name].length) found = read(own);
     }
+    // Two numbers alone, one under each end of the x axis at a tick mark ("2015",
+    // "2020"), are its scale where a grid is ruled between them (written_chart 39).
+    if (!found && name === "x" && !unscaled && !sparse && candidates.x.length === 2) {
+      const [a, b] = [...candidates.x].sort((p, q) => p.pos - q.pos), at = (c, end) => Math.abs((c.digits ?? c.pos) - end) <= c.label.height / 2 && strokes.some((s) => s.vertical && s.hi - s.lo <= 10 && Math.abs(s.at - end) <= 0.5 && s.lo - 1 <= hx.at && hx.at <= s.hi + 1);
+      const ruled = new Set(strokes.filter((s) => s.vertical && hx.lo + 1 < s.at && s.at < hx.hi - 1 && s.width < axisWidth - 0.05 && s.hi - s.lo >= 0.9 * lengths.y).map((s) => Math.round(s.at)));
+      if (a.places === b.places && a.int < b.int && at(a, hx.lo) && at(b, hx.hi) && ruled.size >= 4)
+        found = { sorted: [{ ...a, pos: hx.lo }, { ...b, pos: hx.hi }], scale: "linear", u: (c) => c.int, first: { ...a, pos: hx.lo }, slope: lengths.x / (b.int - a.int), step: b.int - a.int, error: 0, places: a.places, name, ends: true };
+    }
     const runs = !found && name === "x" ? runTicks() : [];
     if (runs.length) {
       found = read([...candidates.x, ...runs]);
@@ -943,7 +951,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       if (!on) claimed.delete(c.label);
       return on;
     });
-    if (found.sorted.length < (found.step === null ? 2 : 3)) return null;
+    if (found.sorted.length < (found.step === null || found.ends ? 2 : 3)) return null;
     axes[name] = found;
   }
   // A run of tick labels set as one label ("10.0 12.0 14.0") continues the x

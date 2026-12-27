@@ -92,9 +92,9 @@ export function mcqChart(block, number, blocks, text, lines, paths, images = [],
 // axis's end), and so may its numbers, names and formulas: short text near the
 // figure joins it only when its chart then places it. A printed scale (a ruler, a meter) is no graph
 // here: null.
-export function leftChart(block, number, blocks, text, lines, paths, images = []) {
+export function leftChart(block, number, blocks, text, lines, paths, images = [], patterns = null) {
   const read = () => {
-    const chart = mcqChart(block, number, blocks, text, lines, paths, images);
+    const chart = mcqChart(block, number, blocks, text, lines, paths, images, { patterns });
     if (Array.isArray(chart)) return chart;
     // Bars over names nobody read have no x axis; an angle printed in the
     // figure ("A = 30°") makes it a drawing of arrows, not a graph, unless it

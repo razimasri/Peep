@@ -953,6 +953,10 @@ from left to right, `shapes` the keys of the fills drawn for it, and
 `layout.series[key].beads` (`size`, and `at`, each dot's place on the page);
 `layout.legend.beads[key]` are those on its sample. They mark the line and are no
 plotted points. Charts with an area have no Live view.
+Bands stacked across the plot (`chart_series` 46) are one area each, from the bottom up:
+`points` is a band's upper edge and `base` its lower one, so its own amount is their
+difference. A patterned band has `pattern` (as a bar's) in place of `fill`, in
+`layout.series` and `layout.shapes`.
 A y axis broken near its foot by a zigzag (`chart_series` 42) has `break`: the `label`
 and `value` printed under it, usually 0. The axis's `ticks`, `min` and scale are
 those above the break; no value lies in it. `layout.axes[key].break` has the
