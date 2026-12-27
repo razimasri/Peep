@@ -123,6 +123,14 @@ trial equations right from the page picture, in 3 to 22 seconds each; given a se
 spells the words letter by letter, so it must get the equation alone. Its model files are
 on Hosted since 27 December. Not yet counted: how many other schemes of those years do this.
 
+**See the picture reader work on Hosted first.** The model files were copied by hand into
+`webui/vendor/models/pix2text-mfr-1.5/` of the Hosted checkout (git-ignored; delete the folder
+to turn the reader off). The reader was tried from the terminal only: it has never been seen
+giving a second reading inside Hosted, and the Hosted log of 27 December has no line from it.
+It starts only when nothing waits to be extracted. Check, once Hosted is idle: that it loads
+the model, that a question paper gets a second reading, and that a failure to load is
+reported and not silent. Until then the copied files prove nothing.
+
 **Mark schemes to the picture reader** (the owner, 27 December 2026; after the question-paper
 maths is done, that is after the threads "Maths extraction round 11 gaps" and "Fractions
 lost in MCQ tables"). Connect mark schemes to the maths second opinion, which reads
