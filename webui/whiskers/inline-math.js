@@ -1723,7 +1723,9 @@ export function cellScripts(ids, lines, raw, { shift: least = null } = {}) {
       const run = sorted.slice(start, end + 1),
         before = sorted[start - 1],
         after = sorted[end + 1];
-      if (new Set(run.map((glyph) => glyph.script)).size > 1) return unsure;
+      // (The standard-state sign and the label under it are one symbol's scripts: ΔH⦵f.)
+      const label = run[0].c === "⦵" && run[0].script === "sup" && run.length > 1 ? run.slice(1) : run;
+      if (new Set(label.map((glyph) => glyph.script)).size > 1 || (label !== run && label[0].script !== "sub")) return unsure;
       if (!/^[\d+\-–−]+$/.test(run.map((glyph) => glyph.c).join("").trim())) letters++;
       if (before && run[0].bbox[0] - before.bbox[2] <= 0.3 * main) { /* base before */ }
       else if (run[0].script === "sup" && after && after.bbox[0] - run.at(-1).bbox[2] <= 0.3 * main) prescripts++;

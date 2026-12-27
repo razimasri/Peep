@@ -371,6 +371,11 @@ export function parseIbCover(text) {
   const result = metadata({});
   const heading = trilingualHeading(lines);
   if (heading) lines.unshift(...heading);
+  // The file may store the level before the subject printed over it: "Standard
+  // level / Biology / Paper 2" (markschemes of November 2016 and 2018).
+  const early = lines.findIndex((line, index) => levels[line.toLowerCase()] && knownSubject((lines[index + 1] ?? "").toLowerCase()) &&
+    /^Paper\s*\d/i.test(lines[index + 2] ?? "") && !knownSubject((lines[index - 1] ?? "").toLowerCase()));
+  if (early >= 0) lines.splice(early, 2, lines[early + 1], lines[early]);
   const at = lines.findIndex((line) => levels[line.toLowerCase()]);
   const translated = at < 0 ? parseTranslatedCover(lines, result) : null;
   if (at >= 0) {

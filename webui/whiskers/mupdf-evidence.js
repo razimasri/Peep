@@ -199,8 +199,11 @@ function decodeLeaders(chars, size) {
   return decoded;
 }
 // PDF font dictionaries reachable from a page, by font name, through forms.
+// (A composite font may be named for its encoding too, "MinionPro-Regular-Identity-H":
+// `descendants` finds it by the name of its program.)
 function pageFontDicts(pageObject) {
   const byName = new Map(),
+    descendants = new Map(),
     seen = new Set();
   const name = (value) => (value.isName() ? value.asName() : null);
   const visit = (resources, depth) => {
@@ -208,10 +211,15 @@ function pageFontDicts(pageObject) {
     const fonts = resources.get("Font");
     if (fonts.isDictionary())
       fonts.forEach((value) => {
-        const base = name(value.resolve().get("BaseFont"));
+        const font = value.resolve(), base = name(font.get("BaseFont"));
         if (!base) return;
         if (!byName.has(base)) byName.set(base, []);
         byName.get(base).push(value);
+        const below = font.get("DescendantFonts"), own = below.isArray() && below.length ? below.get(0).resolve() : null,
+          program = own?.isDictionary() ? name(own.get("BaseFont")) : null;
+        if (!program || program === base) return;
+        if (!descendants.has(program)) descendants.set(program, []);
+        descendants.get(program).push(value);
       });
     const objects = resources.get("XObject");
     if (objects.isDictionary())
@@ -226,7 +234,7 @@ function pageFontDicts(pageObject) {
       });
   };
   visit(pageObject.getInheritable("Resources"), 0);
-  return byName;
+  return { byName, descendants };
 }
 // The embedded program of a simple or Type0 font dictionary, or null.
 // A font program's glyph advances as MuPDF measures them, or null.
@@ -414,8 +422,9 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
     // MuPDF keeps at most 31 characters of a font name.
     const full = fontNames.get(id) ?? "";
     const candidates = new Map();
-    for (const [base, values] of dicts)
-      if (base === full || (full.length >= 31 && base.startsWith(full)))
+    const named = (base) => base === full || (full.length >= 31 && base.startsWith(full));
+    for (const [base, values] of [...dicts.byName.keys()].some(named) ? dicts.byName : dicts.descendants)
+      if (named(base))
         for (const value of values)
           candidates.set(
             value.isIndirect() ? value.asIndirect() : Symbol(),
@@ -1318,7 +1327,11 @@ function hatchOf(image, width, height, sx, sy) {
 function maskInk(kind, image, width, height, matrix) {
   if (kind === "fillImage" || width * height > 400000) return {};
   const [a, b, c, d, e, f] = matrix;
-  if (kind === "clipImageMask" && !b && !c && width >= 100 && height >= 100) return hatchOf(image, width, height, a / width, d / height);
+  // (A mask that is no hatching may still be a sign: ⩽ and … in some mark schemes.)
+  if (kind === "clipImageMask" && !b && !c && width >= 100 && height >= 100) {
+    const striped = hatchOf(image, width, height, a / width, d / height);
+    if (striped.hatch) return striped;
+  }
   if (b || c || Math.abs(a) > 150 || Math.abs(d) > 40) return {};
   let pixmap;
   try { pixmap = image.toPixmap(); } catch { return {}; }
