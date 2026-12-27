@@ -1218,6 +1218,8 @@ points) and `layout.grid.tones` (`minor`, `major`) of a chart. A line printed in
 `dots`, the space between them. `layout.legend.marks` holds the places of a key's two markers.
 `layout.legend.lines[key]` (`chart_series` 44) holds the lines of a key's name printed over
 more than one; the series' `label` is the whole name.
+A series named by the key printed beside another option's graph (`mcq_chart` 59) has
+`label_from`, that option's letter; nothing is drawn for it, as nothing is printed there.
 
 *Since `field_reading` 2:* bodies painted over field lines (`cover`), lines broken by white
 strokes (`under`, `breaks`), names clear of lines (`clear`), and a name printed beside the

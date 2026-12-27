@@ -1916,7 +1916,8 @@ export const components = Object.freeze({
   // v56: written_chart 36, chart_series 42.
   // v57: written_chart 37, chart_series 43.
   // v58: chart_series 44 (names in a key that run over two lines).
-  mcq_chart: { version: 58, dependencies: ["mcq_layout"] },
+  // v59: the key beside one option's graph names the other options' lines (shareKey).
+  mcq_chart: { version: 59, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a

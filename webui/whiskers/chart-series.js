@@ -211,7 +211,7 @@ function dashPeriod(path) {
 
 const dashOf = (chain) => chain.dash ?? [...chain.paths].find((path) => path.dash?.length)?.dash;
 // Two strokes dashed alike.
-const kin = (a, b) => (!a?.length && !b?.length) || (a?.length === b?.length && a.every((v, i) => Math.abs(v - b[i]) <= Math.max(0.4, 0.2 * Math.max(v, b[i]))));
+export const kin = (a, b) => (!a?.length && !b?.length) || (a?.length === b?.length && a.every((v, i) => Math.abs(v - b[i]) <= Math.max(0.4, 0.2 * Math.max(v, b[i]))));
 
 // Bent lines drawn dash by dash (chart_series 38): strokes of one width made of
 // short pieces, each piece starting a small gap past the end of the last, in

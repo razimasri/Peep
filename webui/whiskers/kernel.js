@@ -21,7 +21,7 @@ import { claimPyramids, joinSides } from "./pyramid.js";
 import { tree } from "./tree.js";
 import { venn } from "./venn.js";
 import { flowGraph } from "./flow-graph.js";
-import { claimLetterOptions, claimSplitTitles, leftChart, mcqChart, mcqFlow } from "./mcq-chart.js";
+import { claimLetterOptions, claimSplitTitles, leftChart, mcqChart, mcqFlow, shareKey } from "./mcq-chart.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
   columnArithmetic,
@@ -748,6 +748,7 @@ async function reconstruct(
                 }
               }
             }
+          shareKey(blocks);
           layouts.push({
             blocks,
             lines: result.lines,

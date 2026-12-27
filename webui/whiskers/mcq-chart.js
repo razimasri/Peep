@@ -3,7 +3,7 @@
 // (chart-axes.js, chart-series.js); this only adapts an MCQ figure: its owned
 // labels and the drawn paths inside its box.
 import { arrowShape, chartOfBlock, chartRegions, mixedSegments } from "./chart-axes.js";
-import { nameLeaders, bezierSegments, chartSeries, crossings, dashRun, offSegment, penInPoints, scale, sketchShape, snap, subpaths, white } from "./chart-series.js";
+import { nameLeaders, bezierSegments, chartSeries, crossings, dashRun, offSegment, penInPoints, scale, sketchShape, snap, subpaths, white, kin } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
 import { isItalic } from "./text-styles.js";
 
@@ -345,6 +345,32 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
   const notes = chart.value.unrepresented ?? [], { empty: _, ...value } = chart.value,
     reasons = [...new Set([...(notes.find((note) => note.key === "series")?.reasons ?? []), "outside_ink"])];
   return { ...chart, completeness: "partial", value: { ...value, unrepresented: [{ key: "series", reasons }, ...notes.filter((note) => note.key !== "series")] } };
+}
+
+// One key printed beside one option's graph names the lines of the other
+// options' graphs too (mcq_chart 59). A graph takes the names only when it has
+// the same axes, prints no name of its own, and each of its series is drawn as
+// exactly one of the key's, no two as the same; `label_from` is the option
+// whose key it is. What is printed at the graph itself does not change.
+export function shareKey(blocks) {
+  const charts = blocks.filter((block) => block.choice && block.chart && !block.charts).map((block) => ({ choice: block.choice, value: block.chart.value }));
+  const holders = charts.filter(({ value }) => value.legend);
+  if (holders.length !== 1) return;
+  const [{ choice, value: keyed }] = holders;
+  const drawn = (value, series) => {
+    const { dashed, dash, fill, stroke, beads } = value.layout.series?.[series.key] ?? {};
+    return { kind: ["line", "curve"].includes(series.kind) ? "line" : series.kind, marker: series.marker, dashed: Boolean(dashed), dash, fill, stroke, beads: Boolean(beads) };
+  };
+  const alike = (a, b) => ["kind", "marker", "dashed", "fill", "stroke", "beads"].every((k) => a[k] === b[k]) && kin(a.dash, b.dash);
+  const axes = (value) => JSON.stringify(value.axes.map(({ key, quantity, unit }) => [key, quantity, unit]));
+  const samples = (keyed.series ?? []).map((series) => ({ label: series.label, style: drawn(keyed, series) }));
+  if (samples.length < 2 || samples.some(({ label }) => !label)) return;
+  for (const { value } of charts) {
+    if (value === keyed || !value.series?.length || value.series.some(({ label }) => label) || axes(value) !== axes(keyed)) continue;
+    const names = value.series.map((series) => samples.filter(({ style }) => alike(style, drawn(value, series))));
+    if (names.some((found) => found.length !== 1) || new Set(names.flat()).size !== names.length) continue;
+    value.series.forEach((series, i) => Object.assign(series, { label: names[i][0].label, label_from: choice }));
+  }
 }
 
 // The series of a sketch graph (kind "sketch": unscaled axes), read by
