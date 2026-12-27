@@ -31,7 +31,13 @@ export function moleculeObject(block) {
 // of its letters, and is drawn as the printed lines.
 export function withDrawnBonds(block, blocks, compose) {
   const changed = new Map(), lines = [], components = (block.components ?? []).map(component => {
-    const label = blocks.get(component.block_id), spans = label?.source_spans ?? [], box = component.region?.box, runs = label?.runs ?? [];
+    let label = blocks.get(component.block_id);
+    // A group's formula ("CH₂OH") is set in the letters of the others, not as maths.
+    if (component.kind === "label" && label?.printed && label.runs?.length === 1 && /^\\ce\{[A-Za-z0-9()]+\}$/.test(label.runs[0].latex ?? "")) {
+      label = { ...label, runs: [{ text: label.printed }], spatial_runs: undefined, math_spans: undefined };
+      changed.set(component.block_id, label);
+    }
+    const spans = label?.source_spans ?? [], box = component.region?.box, runs = label?.runs ?? [];
     const drawn = spans.filter(({ text, bbox: b }) => /^[=≡]$/.test(text?.trim() ?? "") && b?.length === 4 && b[3] - b[1] <= 5 && b[2] - b[0] >= 9);
     const rest = spans.filter(span => !drawn.includes(span) && /\S/.test(span.text ?? "") && span.bbox?.length === 4);
     if (component.kind !== "label" || !drawn.length || !rest.length || !box || runs.some(run => run.text == null)) return component;

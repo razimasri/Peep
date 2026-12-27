@@ -92,6 +92,7 @@ import { mcqExpressions } from "./mcq-math.js";
 import { sectionPreamble } from "./mcq-sections.js";
 import { answerFurniture, isFrame, labelledMarkers, framedPictures, labelledPage, optionLabels, outsidePictures, sectionPicture, tickBoxes } from "./mcq-labelled.js";
 import { greekLatex } from "./greek.js";
+import { barPatterns } from "./bar-patterns.js";
 import { coverMarks } from "./cover-marks.js";
 import { answerPage, choiceLines, contentsPage, namedLines, oneTask, scriptHeading, unreadableReason } from "./choice-layout.js";
 
@@ -438,6 +439,7 @@ async function reconstruct(
         for (const part of parts)
           inlineExpressions(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means, arrows);
         joinParagraphs(number, lines, parts);
+        let patterns = null; // of the page's bars, read once
         // Numeric axes of written graphs (native chart, partial when plotted).
         for (const part of parts) {
           const unread = [], blocks = part.blocks.get(number) ?? [], free = paths.filter((path) => !excluded.has(path.seqno));
@@ -448,7 +450,7 @@ async function reconstruct(
             const owned = blocks.filter((other) => other.owner === block || equations.includes(other));
             const chart = chartOfBlock(block, number, owned, part.text_overrides, lines, paths, excluded, options);
             return chart && (chartSeries(chart, block, owned, part.text_overrides, paths, excluded,
-              page.evidence.images, blocks.filter((other) => other !== block)) ?? chart);
+              page.evidence.images, blocks.filter((other) => other !== block), (patterns ??= barPatterns(page.evidence))) ?? chart);
           });
           for (const block of [...blocks])
             if (["graph", "figure"].includes(block.kind)) {

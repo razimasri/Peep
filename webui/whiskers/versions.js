@@ -1592,7 +1592,8 @@ export const components = Object.freeze({
   // sketch and not placed leaves it partial.
   // v44: a number of the scale printed on one line with the title's words.
   // v45: keys with two markers and grey grids (chart_series 32).
-  mcq_chart: { version: 45, dependencies: ["mcq_layout"] },
+  // v46: written_chart 28 and chart_series 33.
+  mcq_chart: { version: 46, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1817,7 +1818,9 @@ export const components = Object.freeze({
   // v26: numbers naming the corners of a journey, a title past the x axis's end or
   // level with its numbers, and few numbers without a 0.
   // v27: a number of the scale printed on one line with the title's words.
-  written_chart: { version: 27, dependencies: ["written_artwork"] },
+  // v28: a bar's name of more than two lines; labels up to 2 pt off evenly placed tick
+  // marks take those marks' places.
+  written_chart: { version: 28, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -1904,7 +1907,11 @@ export const components = Object.freeze({
   // the figure is its own; open circles painted with paper say so.
   // v31: tinted areas of a sketch.
   // 32: a key's sample with its marker at both ends of the line, and grids printed in grey.
-  chart_series: { version: 32, dependencies: ["written_chart"] },
+  // 33: bars hatched or dotted take their pattern as their paint, and the key its;
+  // a bar left for the candidate to finish is a mark, without a value; the chart's
+  // own title over the plot is a title; open markers of every shape painted with
+  // paper say so, also over others; a grid of one weight in two greys keeps both.
+  chart_series: { version: 33, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

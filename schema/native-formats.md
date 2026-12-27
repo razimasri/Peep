@@ -888,6 +888,17 @@ by `at` when given. Small boxes inside a categorical plot that stand on
 nothing are the samples of its key when the key names them, and otherwise
 stay unread. Low empty boxes hanging under a categorical x axis only mark
 where names go and are no part of the chart.
+Bars filled with hatching or dots (`chart_series` 33, written charts) have
+`layout.series[key].pattern` in place of `fill`: `lines`, each
+`{turn, step, at}` (degrees clockwise from level on the page, pt between lines, a point
+of one of them), with `width`; or `dots` (their places in a `cell` of
+`[width, height]` that repeats from `at`) with `size`. The key's samples are
+matched by pattern. `assumed: true` says the hatching was printed as small
+pictures: its slope is read, its spacing and width are not.
+A bar printed with its sides and no end is for the candidate to finish: it is a
+`marks` entry of `kind:"unfinished_bar"` (one for each side when they are lines
+of their own), drawn as printed, and no value of a series. One label left alone over the middle of the plot is the chart's title,
+an annotation with `role:"title"`.
 Category labels may be class intervals or bounds in place of words
 (`written_chart` 11: "20.0–20.9", "≥ 30", "40+"; a single number never is)
 and may be set at a slant, measured then by font size, not by box. Names
@@ -1782,7 +1793,8 @@ native output, so the two must coexist.
   point's x with caps of `error_cap_pt`; a half bar runs from the point to
   its one cap. A bar's error bar is drawn over the bars, centred on its top.
   Squares, triangles and outlined dots take their printed `fill`,
-  and open circles painted with paper `#ffffff`, which hides the line under them
+  and open markers painted with paper `#ffffff`, which hides the line under them
+  (`painted`, 1 for the first, then gives the order the page paints the sets of points in)
   (`chart_series` 30). A key
   printed as separate figures (`layout.legend.separate`) is left to the
   page's own blocks. A number line is drawn from its one axis: the line (dashed when

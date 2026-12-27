@@ -211,6 +211,15 @@ function categories(labels, name, hx, vy, marked) {
     else if (starts.includes(label)) groups.push({ labels: [label] });
   }
   if (groups.length < 2) return null;
+  // A name may run on over more lines, each centred right under the last
+  // ("construction, / agriculture / and / unpaved / roads").
+  if (name === "x") for (const label of labels.filter((l) => !placed.includes(l) && /\p{L}/u.test(l.text)).sort((a, b) => a.lineBox[1] - b.lineBox[1])) {
+    const [a0, b0, a1] = label.lineBox;
+    groups.find(({ labels: list }) => {
+      const [c0, , c1, d1] = list.at(-1).lineBox;
+      return list.length > 1 && Math.abs(b0 - d1) <= 0.3 * height(label) && b0 - d1 <= 0.05 * height(label) && Math.abs(a0 + a1 - c0 - c1) <= 6;
+    })?.labels.push(label);
+  }
   // Names printed over two lines, the second a number ("bottom / 20%"): one
   // number centred just under every name.
   const seconds = name !== "x" ? [] : groups.map(({ labels: list }) => labels.filter((label) => {
@@ -1012,8 +1021,13 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       const [lo, hi] = name === "x" ? [c.label.lineBox[0], c.label.lineBox[2]] : [c.label.lineBox[1], c.label.lineBox[3]];
       return corner && lo <= s.at && s.at <= hi;
     };
-    axis.ticks = axis.sorted.map((c) => {
-      const close = near.filter((s) => Math.abs(s.at - predicted(c)) <= 1);
+    // Labels printed a little off their marks: when each has one mark within
+    // 2 pt and those marks are evenly placed for the values, they are its own.
+    const beside = axis.sorted.map((c) => near.filter((s) => Math.abs(s.at - predicted(c)) <= 2)), [head, tail] = [axis.sorted[0], axis.sorted.at(-1)];
+    const even = axis.sorted.length >= 3 && beside.every((list) => list.length === 1) && beside.every(([s], i) => Math.abs(s.at - beside[0][0].at -
+      (beside.at(-1)[0].at - beside[0][0].at) * (axis.u(axis.sorted[i]) - axis.u(head)) / (axis.u(tail) - axis.u(head))) <= 0.3);
+    axis.ticks = axis.sorted.map((c, i) => {
+      const close = even ? beside[i] : near.filter((s) => Math.abs(s.at - predicted(c)) <= 1);
       const mark = (close.length ? close : near.filter((s) => own(c, s)))
         .sort((a, b) => Math.abs(a.at - predicted(c)) - Math.abs(b.at - predicted(c)))[0];
       if (mark) used.add(mark.index);

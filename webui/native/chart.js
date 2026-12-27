@@ -150,8 +150,8 @@ function svgElement(name, attributes = {}, parent) {
 // Positions a + k*step inside [lo, hi], aligned to the first tick when known.
 function steps(anchor, step, lo, hi) {
   if (!(step > 0.5)) return [];
-  const out = [], first = Math.ceil((lo - anchor) / step - 1e-6);
-  for (let k = first; anchor + k * step <= hi + 1e-6; k++) out.push(anchor + k * step);
+  const out = [], first = Math.ceil((lo - anchor - 0.1) / step);
+  for (let k = first; anchor + k * step <= hi + 0.1; k++) out.push(anchor + k * step);
   return out;
 }
 
@@ -181,7 +181,28 @@ function categoryPlacer(positions) {
 // Bars are opaque in their printed paint (#rrggbb), an unpainted bar in the
 // sheet's paper colour, so gridlines stop at a bar as on the paper; outlined
 // only when printed so.
+// A bar's printed pattern as an SVG one, under an id of its own: lines at their
+// turn and spacing, or marks in their cell.
+let patternCount = 0;
+function patternPaint(svg, pattern) {
+  const id = "bar-pattern-" + ++patternCount, ink = { stroke: "var(--paper-ink)", "stroke-width": Math.max(0.3, Number(pattern.width) || 0.3), fill: "none" };
+  const [first, second] = pattern.lines ?? [], own = first ? [first.step, second?.step ?? first.step] : pattern.cell;
+  if (!finite(own) || own.length !== 2 || !own.every(v => v > 0.5) || !finite(pattern.at ?? first.at)) return null;
+  const [x, y] = pattern.at ?? first.at, tile = svgElement("pattern", { id, patternUnits: "userSpaceOnUse", x: 0, y: 0, width: second ? second.step : own[0], height: own[first ? 0 : 1],
+    patternTransform: `translate(${x} ${y})${first ? ` rotate(${first.turn})` : ""}` }, svg);
+  const [w, h] = [second ? second.step : own[0], own[first ? 0 : 1]];
+  svgElement("rect", { x: 0, y: 0, width: w, height: h, style: "fill:var(--paper-background);stroke:none" }, tile);
+  // A line in the middle of its cell is not cut by the cell's edge.
+  if (first) svgElement("line", { x1: 0, y1: h / 2, x2: w, y2: h / 2, ...ink }, tile);
+  if (second) svgElement("line", { x1: w / 2, y1: 0, x2: w / 2, y2: h, ...ink }, tile);
+  for (const [a, b] of pattern.dots ?? []) for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h])
+    if (Math.abs(a + dx - w / 2) < w && Math.abs(b + dy - h / 2) < h) svgElement("circle", { cx: a + dx, cy: b + dy, r: pattern.size / 2, style: "fill:var(--paper-ink);stroke:none" }, tile);
+  return `url(#${id})`;
+}
+const patterned = (svg, style) => { const paint = style?.pattern && patternPaint(svg, style.pattern); return paint ? { ...style, paint } : style; };
+
 function barAttributes(style) {
+  if (style.paint) return { style: [lineWidth(style.width), `fill:${style.paint}`].filter(Boolean).join(";") };
   const fill = /^#[0-9a-f]{6}$/i.test(style.fill ?? "") ? `--printed-fill:${style.fill}` : "";
   return { style: [lineWidth(style.width), fill].filter(Boolean).join(";") };
 }
@@ -200,7 +221,7 @@ function drawBars(svg, value, layout, xAxis, yAxis) {
   for (const series of value.series ?? []) {
     if (series.kind !== "bars") continue;
     const style = layout.series?.[series.key] ?? {};
-    const group = svgElement("g", { class: "bar", ...barAttributes(style) }, svg);
+    const group = svgElement("g", { class: "bar", ...barAttributes(patterned(svg, style)) }, svg);
     (series.bars ?? []).forEach((bar, i) => {
       const histogram = "height" in bar;
       const span = histogram ? [across?.(bar.from), across?.(bar.to)] : style.bars?.[i];
@@ -277,9 +298,8 @@ function drawName(labels, lines, box, text, plot, parts) {
 // `marks`): arrows with their heads and the guides that mark a level or a
 // place, at their printed width and dashes, each name where it is printed.
 function drawMarks(svg, value, layout, px, py, labels, titles) {
-  if (!px || !py) return;
   for (const mark of value.marks ?? []) {
-    const lay = layout.marks?.[mark.key] ?? {}, at = lay.points?.every(point) ? lay.points : (mark.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]);
+    const lay = layout.marks?.[mark.key] ?? {}, at = lay.points?.every(point) ? lay.points : !px || !py ? [] : (mark.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]);
     if (at.length < 2) continue;
     const group = svgElement("g", { class: "mark mark-" + mark.kind + (lay.dashed === "dotted" ? " dotted" : lay.dashed ? " dashed" : ""), ...printedWidth(lay.width) }, svg);
     const [length, half] = GEOMETRY.arrow.map(size => size * 0.8);
@@ -320,7 +340,9 @@ function nameAt([bx0, by0, bx1, by1], text, [x0, , x1]) {
 // The group a series, or its sample in the key, is drawn in.
 function seriesGroup(svg, series, style) {
   // A filled square, triangle, diamond or outlined dot keeps its printed fill.
-  const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${series.marker === "circle" ? "var(--paper-background)" : style.fill}`,
+  const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${series.marker === "circle" || (style.fill === "#ffffff" && series.kind === "points") ? "var(--paper-background)" : style.fill}`,
+    // One printed as a fill alone has no outline round it.
+    series.kind === "points" && style.width === 0 && style.fill && "stroke:none",
     // Dashes as printed (layout.series[key].dash), where recorded.
     style.dashed && finite(style.dash) && `stroke-dasharray:${style.dash.join(" ")}`].filter(Boolean);
   // A line or curve printed dashed (layout.series[key].dashed) is drawn dashed; "dotted", dotted.
@@ -356,7 +378,7 @@ function drawLegend(svg, value, layout, labels) {
       else svgElement("line", { x1: box[0], y1: y, x2: box[2], y2: y }, group);
       if ((value.series ?? []).some(other => other !== series && other.label === series.label && legend.entries[other.key]?.[2] > box[2])) continue;
     } else svgElement("rect", { class: "legend-swatch", x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1],
-      ...barAttributes({ width: 1, ...(layout.series?.[series.key] ?? {}) }) }, svg);
+      ...barAttributes(patterned(svg, { width: 1, ...(layout.series?.[series.key] ?? {}) })) }, svg);
     if (series.label) svgElement("text", { class: "legend-label", x: box[2] + 6, y: (box[1] + box[3]) / 2 + FONT * 0.35 }, labels).textContent = series.label;
   }
   if (value.legend?.title && finite(legend.title) && legend.title.length === 4)
@@ -481,7 +503,7 @@ export function drawnLine(value, series, [px, py] = placers(value)) {
 
 // Markers stand over the lines, those painted with paper under the others.
 const inOrder = (value, layout) => {
-  const over = ({ key, kind }) => (kind !== "points" ? 0 : layout.series?.[key]?.fill === "#ffffff" ? 1 : 2);
+  const over = ({ key, kind }) => (kind !== "points" ? 0 : layout.series?.[key]?.painted ?? (layout.series?.[key]?.fill === "#ffffff" ? 1 : 2));
   return [...value.series ?? []].sort((a, b) => over(a) - over(b));
 };
 // Plotted series through the axes' placers: markers in their printed style
@@ -650,7 +672,15 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     return { angle: lay.label_angle, offset: Math.max(lay.label_offset, TICK + reach), reach };
   };
   const xSlant = slant(xAxis), ySlant = slant(yAxis);
-  const xTitleY = xSlant ? Math.max(y1 + TICK + FONT + 4, xLine[0][1] + xSlant.offset + xSlant.reach + 4) : y1 + TICK + FONT + 4;
+  // Names too long for their place under the x axis run over several lines.
+  const places = layout.axes[xAxis.key]?.categories, room = finite(places) && places.length > 1 && !xSlant
+    ? Math.min(...places.slice(1).map((at, i) => Math.abs(at - places[i]))) : Infinity;
+  const folded = (xAxis.categories ?? []).map(({ label }) => String(label ?? "").split(" ").reduce((lines, word) => {
+    const whole = lines.length ? lines.at(-1) + " " + word : word;
+    return whole.length * FONT * 0.55 <= room && lines.length ? [...lines.slice(0, -1), whole] : [...lines, word];
+  }, []));
+  const deeper = (Math.max(1, ...folded.map(lines => lines.length)) - 1) * (FONT + 1);
+  const xTitleY = deeper + (xSlant ? Math.max(y1 + TICK + FONT + 4, xLine[0][1] + xSlant.offset + xSlant.reach + 4) : y1 + TICK + FONT + 4);
   bottom = Math.max(bottom, xTitleY + FONT + 8);
   if (ySlant) left = Math.min(left, yLine[0][0] - ySlant.offset - ySlant.reach - 2);
   // The x symbol past the arrow ("v") stays inside the drawing.
@@ -753,12 +783,13 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     for (const rect of filled) svgElement("rect", rect, clip);
     drawGrid(svgElement("g", { "clip-path": `url(#${id})` }, svg), layout, layout.plot, xTicks, yTicks);
   }
+  // The axes' lines run under the markers that stand on them.
+  const strokes = printedWidth(widths.axis);
+  for (const line of [xLine, yLine]) svgElement("line", { class: "axis", ...strokes, x1: line[0][0], y1: line[0][1], x2: line[1][0], y2: line[1][1] }, svg);
   drawSeries(svg, value, layout, px, py);
 
   // Axes, then ticks and printed tick labels (category names on a bar chart;
   // a sketch's origin "0" without a tick mark, a sketch axis's printed scale with them).
-  const strokes = printedWidth(widths.axis);
-  for (const line of [xLine, yLine]) svgElement("line", { class: "axis", ...strokes, x1: line[0][0], y1: line[0][1], x2: line[1][0], y2: line[1][1] }, svg);
   // Arrowheads where printed: min is the left or bottom end, max the right or top.
   const [xl, xr] = [Math.min(xLine[0][0], xLine[1][0]), Math.max(xLine[0][0], xLine[1][0])];
   const [yt, yb] = [Math.min(yLine[0][1], yLine[1][1]), Math.max(yLine[0][1], yLine[1][1])];
@@ -803,7 +834,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     if (xSlant) {
       const y = xBase + xSlant.offset;
       label(category.label, { class: "category-label", x, y, "text-anchor": "middle", "dominant-baseline": "central", transform: `rotate(${xSlant.angle} ${x} ${y})` });
-    } else label(category.label, { class: "category-label", x, y: xBase + TICK + FONT, "text-anchor": "middle" });
+    } else folded[i].forEach((line, k) => label(line, { class: "category-label", x, y: xBase + TICK + FONT + k * (FONT + 1), "text-anchor": "middle" }));
   });
   (yAxis.categories ?? []).forEach((category, i) => {
     const y = layout.axes[yAxis.key].categories?.[i];

@@ -5,6 +5,7 @@
 // an empty grid stays empty, and marks that cannot be read safely become an
 // `unrepresented` note on the chart, never a guess.
 import { transformPoint } from "./geometry.js";
+import { patternIn } from "./bar-patterns.js";
 import { barOutline, titleLike } from "./chart-axes.js";
 
 // Fewer markers of one style than this are not a series (a marked point "P").
@@ -443,7 +444,7 @@ function errorRange(values, at) {
 // Point markers among some paths: closed round shapes, squares, diamonds and
 // triangles, and pairs of short crossing strokes, each centred where keep
 // says. broken: paths with a stroke in no marker.
-function findMarkers(paths, keep) {
+function findMarkers(paths, keep, papers = []) {
   const markers = [], strokes = [];
   for (const path of paths) {
     const [bx0, by0, bx1, by1] = path.bbox, w = bx1 - bx0, h = by1 - by0, size = Math.max(w, h);
@@ -492,7 +493,9 @@ function findMarkers(paths, keep) {
       : diamond(path, parts) ? "diamond" : null;
     if (shape) {
       const fill = path.paint === "stroke" ? null : paintColour(path);
-      const twin = markers.find((m) => m.style === shape && m.paths.length === 1 &&
+      // An outline round a shape filled with paper is that open shape's, whatever it was laid over.
+      const open = path.paint === "stroke" && papers.some((one) => one.seqno < path.seqno && one.bbox.every((v, i) => Math.abs(v - path.bbox[i]) <= 0.1));
+      const twin = !open && markers.find((m) => m.style === shape && !m.open && m.paths.length === 1 &&
         (m.paths[0].paint === "stroke") !== (path.paint === "stroke") && m.paths[0].bbox.every((v, i) => Math.abs(v - path.bbox[i]) <= 0.3));
       const again = !twin && markers.find((m) => m.style === shape && distance(m.centre, centre) <= 0.5 &&
         m.paths.some((other) => (other.paint === "stroke") === (path.paint === "stroke") && paintColour(other) === paintColour(path)));
@@ -501,7 +504,7 @@ function findMarkers(paths, keep) {
         twin.paths.push(path);
         if (fill) twin.fill = fill;
         else twin.width = path.lineWidth;
-      } else markers.push({ style: shape, fill, centre, size, box: path.bbox, paths: [path], width: path.paint === "stroke" ? path.lineWidth : 0 });
+      } else markers.push({ style: shape, ...(open ? { open } : {}), fill, centre, size, box: path.bbox, paths: [path], width: path.paint === "stroke" ? path.lineWidth : 0 });
       continue;
     }
     // Strokes printed again over each other (at any weight) are one stroke (chart_series 14).
@@ -550,7 +553,7 @@ function findMarkers(paths, keep) {
 // owned: the figure's labels; text: label text overrides; paths: page paths;
 // excluded: paint seqnos owned elsewhere; images: page images; siblings: the
 // other blocks of the part on the page (a key printed as separate figures).
-export function chartSeries(chart, block, owned, text, paths, excluded, images = [], siblings = []) {
+export function chartSeries(chart, block, owned, text, paths, excluded, images = [], siblings = [], patterns = null) {
   // A label printed twice in one place (once to mask what is behind it) is one.
   const said = (link) => String(text.get(link.block) ?? "").trim(), twins = new Map();
   chart.links.forEach((link, i) => {
@@ -559,7 +562,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     if (first) twins.set(link, first);
   });
   if (twins.size) {
-    const read = chartSeries({ ...chart, links: chart.links.filter((link) => !twins.has(link)) }, block, owned, text, paths, excluded, images, siblings);
+    const read = chartSeries({ ...chart, links: chart.links.filter((link) => !twins.has(link)) }, block, owned, text, paths, excluded, images, siblings, patterns);
     if (!read || Array.isArray(read)) return read;
     for (const [twin, first] of twins) {
       const { role, key } = read.links.find((link) => link.block === first.block) ?? twin;
@@ -568,6 +571,16 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     return read;
   }
   paths = paths.map(penInPoints).flatMap(apart);
+  // The ink of a pattern laid in a bar or a key's swatch is that bar's paint, not
+  // marks of its own; one a later fill covers whole is not seen at all.
+  if (patterns?.found.length) {
+    const boxes = paths.filter((path) => path.bbox && path.paint !== "endPath").map((path) => ({ path, box: barOutline(path, 0.2) })).filter(({ box }) => box);
+    const laid = new Set(boxes.filter(({ path }) => path.paint === "stroke").flatMap(({ box }) => patternIn(patterns, box)?.seqnos ?? []));
+    if (laid.size) for (const { box: [a, b, c, d], seqnos, last } of patterns.found)
+      if (boxes.some(({ path, box }) => path.paint !== "stroke" && (path.fillAlpha ?? 1) === 1 && path.seqno > last && box[0] <= a + 0.5 && box[1] <= b + 0.5 && box[2] >= c - 0.5 && box[3] >= d - 0.5))
+        seqnos.forEach((seqno) => laid.add(seqno));
+    if (laid.size) { paths = paths.filter((path) => !laid.has(path.seqno)); images = images.filter((image) => !laid.has(image.seqno)); } else patterns = null;
+  }
   const value = chart.value, layout = value.layout, [x0, y0, x1, y1] = layout.plot;
   const axis = (name) => value.axes.find((a) => a.orientation === name);
   const line = value.kind === "number_line";
@@ -624,7 +637,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   for (const path of ink) {
     const [bx0, by0, bx1, by1] = path.bbox, mid = [(bx0 + bx1) / 2, (by0 + by1) / 2];
     if (Math.max(bx1 - bx0, by1 - by0) <= 12 && axisEnds.some((end) => distance(end, mid) <= 6) &&
-      !(path.segments.every(([op]) => op !== "L") && roundPath(path, subpaths(path))) &&
+      !(path.segments.every(([op]) => op !== "L") && roundPath(path, subpaths(path))) && !barOutline(path) &&
       (path.paint !== "stroke" || subpaths(path).some((points) => points.length >= 3))) {
       unread.delete(path);
       const parts = path.paint === "stroke" && !path.dash?.length ? subpaths(path) : [];
@@ -695,7 +708,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // names of a bar chart (chart_series 29).
   const onNames = categorical || value.kind === "sketch" ? null : tickNames(chart, unread);
   if (onNames) return chartSeries(onNames, block, owned, text, paths, excluded, images, siblings);
-  const barred = readBars(value, unread, { sx, sy, categorical, coordinates });
+  const barred = readBars(value, unread, { sx, sy, categorical, coordinates, patterns, stubs: small.map(({ path }) => path) });
   for (const path of barred?.paths ?? []) unread.delete(path);
   // A halo in a bar's paint round a label set on the bar masks the gridlines.
   for (const path of barred ? unread : [])
@@ -714,7 +727,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   for (const path of keyInk) unread.delete(path);
 
   // 2. Point markers (findMarkers), less a key's samples.
-  const { markers, broken } = findMarkers(categorical ? [] : unread, inside);
+  const { markers, broken } = findMarkers(categorical ? [] : unread, inside, categorical ? [] : paths.filter((path) => path.bbox && ["fill", "eoFill"].includes(path.paint) && white(path)));
   // A path is explained only when every one of its strokes is in a marker.
   // A key's sample inside the plot is no point (chart_series 7): a marker
   // with a one-line label of words (three letters or more; the figure's, or
@@ -1154,7 +1167,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       : [bars.box[0], Math.min(bars.box[1], ...ends), bars.box[2], bars.box[3]];
     const key = add({ kind: "bars", bars: bars.entries, ...(errorList ? { errors: errorList } : {}) }, box, bars.width, null,
       [...bars.paths, ...found.flatMap((bar) => bar?.paths ?? [])]);
-    if (bars.fill) seriesLayout[key].fill = bars.fill;
+    if (laidIn(bars.fill)) seriesLayout[key].pattern = patterns.kinds[laidIn(bars.fill).kind];
+    else if (bars.fill) seriesLayout[key].fill = bars.fill;
     if (errorList) {
       const drawn = found.filter(Boolean);
       seriesLayout[key].error_cap_pt = round(Math.max(...drawn.map((bar) => bar.cap)));
@@ -1372,16 +1386,21 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // Failing that, a key printed as separate small figures near the chart.
   const legend = barred && (keyOf(barred.series, free, paths.filter((path) => path.bbox && !used.has(path.seqno) &&
     around[0] <= path.bbox[0] && path.bbox[2] <= around[2] && around[1] <= path.bbox[1] && path.bbox[3] <= around[3] &&
-    (!overlaps(path.bbox) || barred.floating.has(path))), text) ?? separateKey(barred.series, block, siblings, paths, used, text) ?? looseKey(barred.series, block, siblings, paths, used, text));
+    (!overlaps(path.bbox) || barred.floating.has(path))), text, patterns) ?? separateKey(barred.series, block, siblings, paths, used, text, patterns) ?? looseKey(barred.series, block, siblings, paths, used, text, patterns));
   // A key of points and lines records where each series' sample is printed.
   const keyTitles = keyed ? free.filter((link) => link.role === "label" && KEY_TITLE.test(String(text.get(link.block) ?? "").trim())) : [];
   // One set loose just outside the figure, over or beside the key's rows, is its title too.
   const titled = keyed && !keyTitles.length ? siblings.filter((other) => other.kind === "text" && !other.owner && other.box && KEY_TITLE.test(String(text.get(other) ?? "").trim()) &&
     keyed.some(({ row: { label: { box } } }) => Math.max(other.box[0] - box[2], box[0] - other.box[2], box[1] - other.box[3], other.box[1] - box[3]) <= 2 * (box[3] - box[1]))) : [];
   if (titled.length === 1) { keyTitles.push({ role: "label", block: titled[0], key: "" }); links.push(keyTitles[0]); }
-  // Open circles painted with paper hide the line under them.
-  for (const { key, marker } of series) if (marker === "circle" && seriesLayout[key].points?.every((p) => paths.some((path) => path.bbox && path.paint !== "stroke" && white(path) &&
-    distance(p, [(path.bbox[0] + path.bbox[2]) / 2, (path.bbox[1] + path.bbox[3]) / 2]) <= 0.4 && Math.abs(path.bbox[2] - path.bbox[0] - seriesLayout[key].marker_pt) <= 1.5))) seriesLayout[key].fill = "#ffffff";
+  // Open markers painted with paper hide the line under them.
+  for (const { key, marker } of series) if (["circle", "square", "triangle", "diamond"].includes(marker) && !seriesLayout[key].fill && seriesLayout[key].points?.every((p) => paths.some((path) => path.bbox && path.paint !== "stroke" && white(path) &&
+    distance(p, [(path.bbox[0] + path.bbox[2]) / 2, (path.bbox[1] + path.bbox[3]) / 2]) <= (marker === "circle" ? 0.4 : 0.25 * seriesLayout[key].marker_pt) && Math.abs(path.bbox[2] - path.bbox[0] - seriesLayout[key].marker_pt) <= 1.5))) seriesLayout[key].fill = "#ffffff";
+  // Which of them lie over the others is the order the page paints them in.
+  const dotted = series.filter(({ kind }) => kind === "points");
+  if (dotted.length > 1 && dotted.some(({ key }) => seriesLayout[key].fill === "#ffffff"))
+    dotted.map(({ key }) => ({ key, first: seriesPaints[key].reduce((a, b) => Math.min(a, b), Infinity) })).sort((a, b) => a.first - b.first)
+      .forEach(({ key }, i) => { seriesLayout[key].painted = i + 1; });
   const sampled = keyed && { title: keyTitles.length === 1 ? keyTitles[0] : null,
     boxes: Object.fromEntries(keyed.flatMap(({ row, keys }) => keys.map((k) => [k, series.find((s) => s.key === k).kind === "points" ? row.marker : row.stroke]))),
     marks: keyed.flatMap(({ row, keys }) => (row.marks ? keys.filter((k) => series.find((s) => s.key === k).kind === "points").map((k) => [k, row.marks]) : [])) };
@@ -1618,6 +1637,19 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       if (i) links.push(own);
     });
 
+  // The one label left of a chart with bars or lines read, alone over the
+  // plot's middle, is the chart's own title (chart_series 33).
+  const over = sketch || !series.length || !value.axes.every(axisNamed) ? [] : links.filter((link) => link.role === "label");
+  if (over.length === 1 && over[0].block.box) {
+    const [a, b, c, d] = over[0].block.box, name = String(text.get(over[0].block) ?? "").trim(), key = "annotation:" + name;
+    if (d <= y0 + 1 && y0 - d <= 3 * (d - b) && Math.max(x0 - a, c - x1, Math.abs(a + c - x0 - x1) / 2) <= 0.2 * (x1 - x0) &&
+      titleLike(name) && /\p{L}{3}.*\s.*\p{L}{3}/u.test(name)) {
+      annotations.push({ key, label_ref: name, role: "title" });
+      annotationLayout[key] = { label: over[0].block.box.map((v) => round(v)) };
+      Object.assign(over[0], { role: "annotation", key });
+    }
+  }
+
   // Dashed lines from an axis to a point of the graph (chart_series 24).
   // Without a grid, those the axes' numbers were confirmed by, and those along
   // the plot's edges (which are no ink inside it), are drawn too.
@@ -1633,6 +1665,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     guides.push({ points: subpaths(gridlike[0])[0], width: gridlike[0].lineWidth, dashed: false, paths: new Set([gridlike[0]]) });
   // The solid sides of the plot's frame that its numbers stand at are drawn too.
   for (const { points, width } of !sketch && !categorical && readable ? chart.frame ?? [] : []) guides.push({ points, width, dashed: false, paths: new Set() });
+  for (const { points, paths: own } of barred?.unfinished ?? []) guides.push({ kind: "unfinished_bar", points, width: own[0].lineWidth, dashed: false, paths: new Set(own) });
   if (!sketch) for (const path of angleArcs) guides.push({ kind: "arc", points: subpaths(path)[0], width: path.lineWidth, dashed: false, paths: new Set([path]) });
   guides.forEach((guide, i) => {
     guide.key = "mark:" + (i + 1);
@@ -1648,6 +1681,10 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     const own = ruling.filter(({ width }) => Math.abs(width - (layout.grid?.widths?.[kind] ?? width)) <= 0.05), grey = own[0]?.grey;
     if (grey && own.every((one) => one.grey === grey)) gridTones[kind] = grey;
   }
+  // Lines of one weight in two greys: the fewer, darker ones are the heavy lines.
+  const shades = [...new Set(ruling.map((one) => one.grey))].sort();
+  if (shades.length === 2 && shades.every(Boolean) && ruling.filter((one) => one.grey === shades[0]).length < ruling.length / 2 && ruling.every(({ width }) => Math.abs(width - ruling[0].width) <= 0.05))
+    [gridTones.major, gridTones.minor] = shades;
   const overBars = Boolean(layout.grid && fills.length && chart.grid_paints?.length &&
     Math.min(...chart.grid_paints) > Math.max(...fills));
 
@@ -1858,7 +1895,11 @@ function readShapes(unread, { labels, inside, base, coordinates }) {
 // needs two or more columns, none stacked. Parts sort into one series per
 // paint; two parts of one paint in one category give nothing. Null when there
 // are no bar shapes or they cannot be read; then they stay unread.
-function readBars(value, unread, { sx, sy, categorical, coordinates }) {
+// A pattern stands for a bar's paint as "pattern:" and its place in the page's list.
+// It lies at its own place in the painting order: a fill laid over it hides it.
+const patternFill = (patterns, box) => { const own = patternIn(patterns, box); return own ? { fill: "pattern:" + own.kind, over: own.last } : null; };
+const laidIn = (fill) => (fill?.startsWith("pattern:") ? { kind: Number(fill.slice(8)) } : null);
+function readBars(value, unread, { sx, sy, categorical, coordinates, patterns, stubs = [] }) {
   const layout = value.layout, flat = categorical?.orientation === "y";
   const numeric = flat ? sx : sy;
   if (!numeric || (!categorical && !sx)) return null;
@@ -1867,17 +1908,35 @@ function readBars(value, unread, { sx, sy, categorical, coordinates }) {
   const shapes = [], rules = [];
   for (const path of unread) {
     const box = barOutline(path);
-    if (box) shapes.push({ path, box, fill: path.paint === "stroke" ? null : paintColour(path) });
+    if (box) shapes.push({ path, box, over: path.seqno, ...(path.paint === "stroke" ? patternFill(patterns, box) ?? { fill: null } : { fill: paintColour(path) }) });
     else if (path.paint === "stroke") {
       const parts = subpaths(path);
       if (parts.length === 1 && parts[0].length === 2) rules.push({ path, box: path.bbox });
     }
   }
+  // A bar with no paint and no end is left for the candidate to finish: it has no value.
+  const unfinished = shapes.filter(({ path, box, fill }) => {
+    if (fill || path.paint !== "stroke" || path.segments.length !== 4 || shapes.some((other) => other.path !== path && other.box.every((v, k) => Math.abs(v - box[k]) <= 1))) return false;
+    const points = subpaths(path)[0], end = flat ? box[2] : box[1], k = flat ? 0 : 1;
+    return Math.abs(points[0][k] - end) <= 0.5 && Math.abs(points[3][k] - end) <= 0.5 && Math.abs((flat ? box[0] : box[3]) - base) <= 1.5 &&
+      !rules.some((rule) => along(rule.box).every((v) => Math.abs(v - end) <= 0.5) && cross(rule.box)[0] <= cross(box)[0] + 0.75 && cross(rule.box)[1] >= cross(box)[1] - 0.75);
+  });
+  for (const shape of unfinished) shapes.splice(shapes.indexOf(shape), 1);
   if (!shapes.length) return null;
-  // A thin part of a stacked bar (under 2 pt) is as wide as the others there.
+  const open = unfinished.map(({ path }) => ({ points: subpaths(path)[0], paths: [path] }));
+  // Its two sides may be lines of their own, as far apart as the other bars are wide.
+  const wide = cross(shapes[0].box)[1] - cross(shapes[0].box)[0], reach = ({ box }) => (flat ? box[2] - base : base - box[1]);
+  const low = stubs.filter((path) => path.paint === "stroke" && path.segments.length === 2).map((path) => ({ path, box: path.bbox }));
+  const sides = !categorical ? [] : [...rules, ...low].filter(({ box }) => cross(box)[1] - cross(box)[0] <= 0.3 && Math.abs((flat ? box[0] : box[3]) - base) <= 1.5 && reach({ box }) >= 2 &&
+    !shapes.some((shape) => cross(shape.box)[0] - 1 <= cross(box)[0] && cross(box)[0] <= cross(shape.box)[1] + 1)).sort((a, b) => cross(a.box)[0] - cross(b.box)[0]);
+  if (sides.length === 2 && Math.abs(cross(sides[1].box)[0] - cross(sides[0].box)[0] - wide) <= 1 && Math.abs(reach(sides[0]) - reach(sides[1])) <= 0.5)
+    for (const { path } of sides) open.push({ points: subpaths(path)[0], paths: [path] });
+  // A thin part of a stacked bar (under 2 pt) is as wide as the others there,
+  // and a pattern laid in a thin box shows it to be a bar.
   for (const path of unread) {
     const box = barOutline(path) ? null : barOutline(path, 0.2);
-    if (box && shapes.some((shape) => cross(shape.box).every((v, k) => Math.abs(v - cross(box)[k]) <= 0.3))) shapes.push({ path, box, fill: path.paint === "stroke" ? null : paintColour(path) });
+    const laid = box && path.paint === "stroke" ? patternFill(patterns, box) : null;
+    if (box && (laid || shapes.some((shape) => cross(shape.box).every((v, k) => Math.abs(v - cross(box)[k]) <= 0.3)))) shapes.push({ path, box, over: path.seqno, ...(laid ?? { fill: path.paint === "stroke" ? null : paintColour(path) }) });
   }
   const columns = [];
   for (const shape of shapes) {
@@ -1918,7 +1977,7 @@ function readBars(value, unread, { sx, sy, categorical, coordinates }) {
       const [lo, hi] = [cuts[i - 1], cuts[i]].sort((a, b) => a - b);
       const covering = column.shapes.filter((s) => along(s.box)[0] <= lo + Math.min(0.75, (hi - lo) / 2) && along(s.box)[1] >= hi - Math.min(0.75, (hi - lo) / 2));
       if (!covering.length) return null;
-      const painted = covering.filter((s) => s.fill).sort((a, b) => a.path.seqno - b.path.seqno).at(-1);
+      const painted = covering.filter((s) => s.fill).sort((a, b) => a.over - b.over).at(-1);
       parts.push({ column, category, stacked: i > 1, from: cuts[i - 1], to: cuts[i], fill: painted?.fill ?? null });
     }
   }
@@ -1947,7 +2006,7 @@ function readBars(value, unread, { sx, sy, categorical, coordinates }) {
       : { ...(single ? { at: read(sx, middle) } : {}), from: read(sx, part.column.c0), to: read(sx, part.column.c1), height: read(sy, part.to) });
   }
   for (const entry of series) {
-    const shapes = [...entry.columns].flatMap((c) => c.shapes), strokes = shapes.filter((s) => !s.fill);
+    const shapes = [...entry.columns].flatMap((c) => c.shapes), strokes = shapes.filter((s) => !s.fill || laidIn(s.fill));
     entry.paths = [...new Set([...shapes.map((s) => s.path), ...[...entry.columns].flatMap((c) => c.rules.map((r) => r.path))])];
     entry.box = [0, 1, 2, 3].map((k) => (k < 2 ? Math.min : Math.max)(...shapes.map((s) => s.box[k])));
     entry.boxes = shapes.map((s) => s.box);
@@ -1956,7 +2015,7 @@ function readBars(value, unread, { sx, sy, categorical, coordinates }) {
   // Shapes of a column shared by two series (one outline round stacked parts)
   // are each series' evidence; every bar shape is read.
   const loose = new Set(floating.flatMap((c) => c.shapes.map((s) => s.path)));
-  return { kind: categorical || single ? "bar" : "histogram", series, floating: loose, paths: shapes.map((s) => s.path).filter((path) => !loose.has(path)).concat(columns.flatMap((c) => c.rules.map((r) => r.path))) };
+  return { kind: categorical || single ? "bar" : "histogram", series, floating: loose, unfinished: open, paths: shapes.map((s) => s.path).filter((path) => !loose.has(path)).concat(columns.flatMap((c) => c.rules.map((r) => r.path))) };
 }
 
 // The chart with its x axis's numbers as names, where the bars stand on them in
@@ -2075,15 +2134,17 @@ function matchKey(rows, points, styleOf, lineKeys, seriesLayout) {
 // left edge lies within a swatch height and a half right of it and whose
 // middle is level with it. Every swatch must match one bar series by paint
 // and every series one swatch; otherwise null. A free "Key:" label is the title.
-function keyOf(series, free, paths, text) {
+function keyOf(series, free, paths, text, patterns) {
   const swatches = [];
   for (const path of paths) {
     const box = barOutline(path);
     if (!box || Math.max(box[2] - box[0], box[3] - box[1]) > 40) continue;
     const same = swatches.find((s) => s.swatch.every((v, k) => Math.abs(v - box[k]) <= 0.75));
     const fill = path.paint === "stroke" || white(path) ? null : paintColour(path);
-    if (same) same.fill ??= fill;
-    else swatches.push({ swatch: box, fill });
+    const laid = path.paint === "stroke" ? patternFill(patterns, box) : null;
+    const seen = laid ?? { fill, over: path.seqno };
+    if (!same) swatches.push({ swatch: box, ...seen });
+    else if (!same.fill || (laid && laid.over > same.over)) Object.assign(same, seen);
   }
   if (!swatches.length || swatches.length !== series.length) return null;
   const entries = [];
@@ -2109,7 +2170,7 @@ function keyOf(series, free, paths, text) {
 // one swatch each; the part's free text level with them gives the names
 // ("= Week 1") and title ("Key:"). keyOf's rules then apply: every swatch
 // matches one series by exact paint and has one label just right of it.
-function separateKey(series, block, siblings, paths, used, text) {
+function separateKey(series, block, siblings, paths, used, text, patterns) {
   const gap = (box) => Math.max(box[0] - block.box[2], block.box[0] - box[2], box[1] - block.box[3], block.box[1] - box[3], 0);
   const figures = siblings.filter((other) => other.kind === "figure" && !siblings.some((o) => o.owner === other) &&
     Math.max(other.box[2] - other.box[0], other.box[3] - other.box[1]) <= 40 && gap(other.box) <= 80);
@@ -2127,20 +2188,20 @@ function separateKey(series, block, siblings, paths, used, text) {
   const words = siblings.filter((other) => other.kind === "text" && !other.owner && top - 2 <= (other.box[1] + other.box[3]) / 2 &&
     (other.box[1] + other.box[3]) / 2 <= bottom + 2 && gap(other.box) <= 80)
     .map((other) => ({ role: "label", block: other, key: "" }));
-  const found = keyOf(series, words, swatches, text);
+  const found = keyOf(series, words, swatches, text, patterns);
   return found && { ...found, separate: true };
 }
 
 // A key printed over or beside a bar chart, outside its figure (chart_series
 // 29): its swatches are loose ink within 40 pt of the chart and its names the
 // loose text beside them.
-function looseKey(series, block, siblings, paths, used, text) {
+function looseKey(series, block, siblings, paths, used, text, patterns) {
   const gap = (box) => Math.max(box[0] - block.box[2], block.box[0] - box[2], box[1] - block.box[3], block.box[1] - box[3]);
   if (series.length < 2) return null;
   const swatches = paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint !== "endPath" && barOutline(path) && gap(path.bbox) > 0 && gap(path.bbox) <= 40 &&
     Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) <= 40);
   const words = siblings.filter((other) => other.kind === "text" && !other.owner && other.box && gap(other.box) > -3 && gap(other.box) <= 40).map((other) => ({ role: "label", block: other, key: "" }));
-  const found = swatches.length ? keyOf(series, words, swatches, text) : null;
+  const found = swatches.length ? keyOf(series, words, swatches, text, patterns) : null;
   return found && { ...found, claimed: found.entries.map(({ link }) => link).concat(found.title ?? []), paints: swatches.map((path) => path.seqno) };
 }
 
