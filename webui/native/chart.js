@@ -302,7 +302,7 @@ function drawMarks(svg, value, layout, px, py, labels, titles) {
     const lay = layout.marks?.[mark.key] ?? {}, at = lay.points?.every(point) ? lay.points : !px || !py ? [] : (mark.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]);
     if (at.length < 2) continue;
     const group = svgElement("g", { class: "mark mark-" + mark.kind + (lay.dashed === "dotted" ? " dotted" : lay.dashed ? " dashed" : ""), ...printedWidth(lay.width) }, svg);
-    const [length, half] = GEOMETRY.arrow.map(size => size * 0.8);
+    const [length, half] = finite(lay.head) && lay.head.length === 2 ? lay.head : GEOMETRY.arrow.map(size => size * 0.8);
     // Each head's tip is the arrow's end; the shaft stops inside the head.
     const head = (tip, from) => {
       const reach = Math.hypot(tip[0] - from[0], tip[1] - from[1]) || 1, [ux, uy] = [(tip[0] - from[0]) / reach, (tip[1] - from[1]) / reach];

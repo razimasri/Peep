@@ -1594,7 +1594,8 @@ export const components = Object.freeze({
   // v45: keys with two markers and grey grids (chart_series 32).
   // v46: written_chart 28 and chart_series 33.
   // v47: chart_series 34.
-  mcq_chart: { version: 47, dependencies: ["mcq_layout"] },
+  // v48: chart_series 35.
+  mcq_chart: { version: 48, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1915,7 +1916,9 @@ export const components = Object.freeze({
   // 34: an error bar with no point is a mark, a key's samples keep their error bars,
   // triangles keep where they stand round their point, and no point is moved to
   // where a fitted curve happened to be sampled.
-  chart_series: { version: 34, dependencies: ["written_chart"] },
+  // 35: a key the layout set apart as a small figure is its chart's, and an arrow from
+  // words to a value on the x axis is a mark.
+  chart_series: { version: 35, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

@@ -6,7 +6,7 @@
 // `unrepresented` note on the chart, never a guess.
 import { transformPoint } from "./geometry.js";
 import { patternIn } from "./bar-patterns.js";
-import { barOutline, titleLike } from "./chart-axes.js";
+import { arrowShape, barOutline, titleLike } from "./chart-axes.js";
 
 // Fewer markers of one style than this are not a series (a marked point "P").
 const MIN_MARKERS = 3;
@@ -1427,7 +1427,12 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // Which of them lie over the others is the order the page paints them in.
   const dotted = series.filter(({ kind }) => kind === "points");
   if (dotted.length > 1 && dotted.some(({ key }) => seriesLayout[key].fill === "#ffffff"))
-    dotted.map(({ key }) => ({ key, first: seriesPaints[key].reduce((a, b) => Math.min(a, b), Infinity) })).sort((a, b) => a.first - b.first)
+    // Where two of them lie on each other, that place decides; else their first.
+    dotted.map(({ key, marker }) => ({ key, first: seriesPaints[key].reduce((a, b) => Math.min(a, b), Infinity),
+      marks: plotted.filter((m) => m.style === marker && seriesLayout[key].points.some((p) => distance(p, m.centre) <= 0.1)) })).sort((a, b) => {
+      for (const m of a.marks) for (const o of b.marks) if (m !== o && distance(m.centre, o.centre) <= m.size / 2) return m.paths[0].seqno - o.paths[0].seqno;
+      return a.first - b.first;
+    })
       .forEach(({ key }, i) => { seriesLayout[key].painted = i + 1; });
   const sampled = keyed && { title: keyTitles.length === 1 ? keyTitles[0] : null,
     boxes: Object.fromEntries(keyed.flatMap(({ row, keys }) => keys.map((k) => [k, series.find((s) => s.key === k).kind === "points" ? row.marker : row.stroke]))),
@@ -1697,8 +1702,15 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   for (const { points, width, paths: own } of alone) guides.push({ kind: "error_bar", points, width, dashed: false, paths: new Set(own) });
   for (const { points, paths: own } of barred?.unfinished ?? []) guides.push({ kind: "unfinished_bar", points, width: own[0].lineWidth, dashed: false, paths: new Set(own) });
   if (!sketch) for (const path of angleArcs) guides.push({ kind: "arc", points: subpaths(path)[0], width: path.lineWidth, dashed: false, paths: new Set([path]) });
+  // An arrow from words up to a value on the x axis, under its numbers.
+  if (!sketch && !categorical && readable) for (const arrow of axisArrows(paths.filter((path) => path.bbox && !used.has(path.seqno)), layout.plot,
+    links.filter((link) => link.role === "label" && link.block.box), text)) {
+    guides.push(arrow);
+    for (const link of arrow.named) link.role = "mark_label";
+  }
   guides.forEach((guide, i) => {
     guide.key = "mark:" + (i + 1);
+    for (const link of guide.named ?? []) link.key = guide.key;
     guide.paths.forEach((path) => unread.delete(path));
     seriesPaints[guide.key] = [...new Set([...guide.paths].map((path) => path.seqno))];
   });
@@ -1748,7 +1760,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       ...(annotations.length ? { annotations } : {}),
       // Nothing plotted and no ink left: the axes and grid are all there is.
       ...(!series.length && !shapes.length && !guides.length && !reasons.length ? { empty: true } : {}),
-      ...(guides.length ? { marks: guides.map(({ key: k, kind, points }) => ({ key: k, kind: kind ?? "guide", points: points.map(toData) })) } : {}),
+      ...(guides.length ? { marks: guides.map(({ key: k, kind, points, label }) => ({ key: k, kind: kind ?? "guide", points: points.map(toData), ...(kind === "arrow" ? { heads: ["end"], label } : {}) })) } : {}),
       ...(shapes.length ? { shapes: shapes.map(({ key: k, points, curved, filled, outlined, label }) => ({ key: k, points: points.map(toData).filter((p, i, all) => String(p) !== String(all.at(i - 1))),
         ...(curved ? { curved: true } : {}), filled, outlined, ...(label ? { label } : {}) })) } : {}),
       ...(unrepresented.length ? { unrepresented } : {}),
@@ -1758,7 +1770,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         ...(series.length ? { series: seriesLayout } : {}),
         ...(shapes.length ? { shapes: Object.fromEntries(shapes.map(({ key: k, points, fill, width, label_box: at }) => [k, {
           points: points.map((p) => p.map((v) => round(v, 2))), ...(fill ? { fill } : {}), ...(width ? { width: round(width) } : {}), ...(at ? { label: at } : {}) }])) } : {}),
-        ...(guides.length ? { marks: Object.fromEntries(guides.map(({ key: k, points, width, dashed }) => [k, { width: round(width), ...(dashed ? { dashed } : {}), points: points.map((p) => p.map((v) => round(v, 2))) }])) } : {}),
+        ...(guides.length ? { marks: Object.fromEntries(guides.map(({ key: k, points, width, dashed, place }) => [k, { width: round(width), ...(dashed ? { dashed } : {}), ...place, points: points.map((p) => p.map((v) => round(v, 2))) }])) } : {}),
         ...(sampled ? { legend: {
           entries: Object.fromEntries(Object.entries(sampled.boxes).map(([k, box]) => [k, box.map((v) => round(v))])),
           ...(sampled.bars.length ? { bars: Object.fromEntries(sampled.bars.map(([k, ends]) => [k, ends.map((v) => round(v))])) } : {}),
@@ -2127,6 +2139,37 @@ function sampleKey(labels, paths, text) {
   return key?.length >= 2 ? key : null;
 }
 
+// Arrows standing under the x axis, each rising from words to the value it
+// points at (chart_series 35): a filled head within three line heights under
+// the axis, its shaft (a stroke or a thin filled bar) below it, and the words
+// set one line under another, centred beneath the shaft.
+function axisArrows(paths, [x0, , x1, y1], links, text) {
+  const found = [], high = ({ block: { box, lines } }) => (box[3] - box[1]) / Math.max(1, lines?.length ?? 1);
+  for (const head of paths) {
+    const [a, b, c, d] = head.bbox, x = (a + c) / 2;
+    if (x < x0 - 1 || x > x1 + 1 || b < y1 || b - y1 > 45 || white(head)) continue;
+    const tips = arrowShape(head)?.points.filter((p) => p[1] <= b + 0.3) ?? [];
+    if (tips.length !== 1 || Math.abs(tips[0][0] - x) > 0.5) continue;
+    const shafts = paths.filter((path) => path !== head && path.paint !== "endPath" && path.segments.length <= 5 && Math.abs((path.bbox[0] + path.bbox[2]) / 2 - x) <= 0.5 &&
+      path.bbox[2] - path.bbox[0] <= 0.6 * (c - a) && path.bbox[1] >= b - 0.5 && path.bbox[1] <= d + 1 && path.bbox[3] - d >= 3);
+    if (shafts.length !== 1) continue;
+    const [shaft] = shafts, foot = shaft.bbox[3], named = [];
+    for (const link of [...links].sort((p, q) => p.block.box[1] - q.block.box[1])) {
+      const { box } = link.block, from = named.length ? named.at(-1).block.box[3] : foot;
+      if (Math.abs((box[0] + box[2]) / 2 - x) <= 3 && box[1] >= from - 0.3 * high(link) && box[1] - from <= high(link) * (named.length ? 0.5 : 1)) named.push(link);
+    }
+    if (!named.length || !/\p{L}{3}/u.test(String(text.get(named[0].block) ?? ""))) continue;
+    const rows = named.flatMap(({ block }) => String(text.get(block)).split("\n").map((row, i, all) => {
+      const [p, q, r, s] = block.box, step = (s - q) / all.length;
+      return { text: row.trim(), box: [p, q + i * step, r, q + (i + 1) * step].map((v) => round(v)) };
+    }));
+    found.push({ kind: "arrow", points: [[x, foot], tips[0]], width: shaft.paint === "stroke" ? shaft.lineWidth : shaft.bbox[2] - shaft.bbox[0], dashed: false, paths: new Set([shaft, head]), named,
+      label: rows.map((row) => row.text).join(" "), place: { head: [round(d - b), round((c - a) / 2)],
+        label: [0, 1].map((k) => Math.min(...rows.map(({ box }) => box[k]))).concat([2, 3].map((k) => Math.max(...rows.map(({ box }) => box[k])))), ...(rows.length > 1 ? { lines: rows } : {}) } });
+  }
+  return found;
+}
+
 // How far a point lies from a drawn line.
 function offLine(p, line) {
   return Math.min(...line.slice(1).map((q, i) => {
@@ -2460,6 +2503,34 @@ function rightAxis(chart, figure, blocks, text) {
   return chart;
 }
 
+// chartAmong's key: the chart read again with a small figure in it or beside it
+// whose labels, with the samples by them, prove to be the key of all its points
+// and lines (chart_series 35), or null. That figure and its text become the
+// chart's; a caption among them stays the page's.
+function withKey(chart, figure, blocks, text, read) {
+  if (chart.value.legend || (chart.value.series ?? []).filter(({ kind }) => kind !== "bar").length < 2) return null;
+  const [x0, y0, x1, y1] = figure.box, size = ([a, b, c, d]) => (c - a) * (d - b);
+  for (const other of blocks) {
+    if (other === figure || !["graph", "figure"].includes(other.kind) || !other.box || other.chart || (other.choice ?? null) !== (figure.choice ?? null)) continue;
+    const [a, b, c, d] = other.box;
+    if (Math.max(a - x1, x0 - c, b - y1, y0 - d) > 40 || size(other.box) > size(figure.box) / 2) continue;
+    const owned = blocks.filter((block) => block.owner === other), captions = owned.filter((block) => /^(?:Fig(?:ure)?|Table)\.?\s*\d/i.test(String(text.get(block) ?? "").trim()));
+    const taken = owned.filter((block) => !captions.includes(block) && block.box), at = blocks.indexOf(other), box = figure.box;
+    if (taken.length < 2) continue;
+    const boxes = [box, other.box, ...taken.map((block) => block.box)];
+    figure.box = [0, 1].map((k) => Math.min(...boxes.map((one) => one[k]))).concat([2, 3].map((k) => Math.max(...boxes.map((one) => one[k]))));
+    blocks.splice(at, 1);
+    for (const block of taken) block.owner = figure;
+    for (const block of captions) delete block.owner;
+    const next = read();
+    if (next && !Array.isArray(next) && next.value.legend && next.value.axes.length === chart.value.axes.length) return next;
+    figure.box = box;
+    blocks.splice(at, 0, other);
+    for (const block of owned) block.owner = other;
+  }
+  return null;
+}
+
 // The chart of a figure with the text the page's layout left round it.
 // read(): the chart from the labels the figure owns now (chartSeries's).
 // An axis with no title first takes one from the question's loose text
@@ -2481,6 +2552,7 @@ export function chartAmong(figure, blocks, text, lines, paths, images, read) {
   else if (!Array.isArray(chart)) chart = withGap(chart, figure, blocks, text, read) ?? chart;
   if (chart?.value?.kind === "sketch") return rightAxis(chart, figure, blocks, text);
   if (!chart || Array.isArray(chart) || chart.value.kind === "number_line") return chart;
+  chart = withKey(chart, figure, blocks, text, read) ?? chart;
   const printed = (block) => String(text.get(block) ?? "").replace(/\s+/g, " ").trim();
   const loose = () => blocks.filter((block) => block !== figure && ["text", "equation"].includes(block.kind) && !block.owner && block.box);
   const untitled = () => chart.value.axes.filter((axis) => !axisNamed(axis));

@@ -698,6 +698,12 @@ annotation with `role:"value"`, and the bar's or point's value is that number.
 Years or numbers under groups of bars, or under stacked bars, are the
 `categories` of a bar chart, not a scale. A key printed over the chart belongs
 to it (`legend`), and so does its text.
+Since `chart_series` 35 a key of points and lines that the layout set apart as a
+small figure, in the chart or within 40 pt of it, is the chart's too when its
+rows name every sample's series; that figure is no block of its own then. An
+arrow under the x axis from words to the value it points at is a mark of kind
+`arrow` with its `label`, on charts with scales; `layout.marks[key].head` is its
+printed head as `[length, half width]`.
 
 A graph with scales has guides too (`chart_series` 24): level or upright dashed
 lines from an axis to a line, a plotted point, another guide or the plot's far
@@ -1797,7 +1803,8 @@ native output, so the two must coexist.
   its one cap. A bar's error bar is drawn over the bars, centred on its top.
   Squares, triangles and outlined dots take their printed `fill`,
   and open markers painted with paper `#ffffff`, which hides the line under them
-  (`painted`, 1 for the first, then gives the order the page paints the sets of points in)
+  (`painted`, 1 for the first, then gives the order the page paints the sets of points in,
+  taken where two of them lie on each other when they do)
   (`chart_series` 30). A key
   printed as separate figures (`layout.legend.separate`) is left to the
   page's own blocks. A number line is drawn from its one axis: the line (dashed when

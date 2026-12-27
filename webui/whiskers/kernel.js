@@ -454,6 +454,8 @@ async function reconstruct(
           });
           for (const block of [...blocks])
             if (["graph", "figure"].includes(block.kind)) {
+              // A key set apart, now its chart's (chart-series.js withKey).
+              if (!blocks.includes(block)) continue;
               // Population pyramids (pyramid_reading), one chart each.
               if (claimPyramids(block, number, blocks, part.text_overrides, lines, paths, excluded)) continue;
               // A curve's equation printed inside a graph is its label, once a chart is read.
@@ -470,6 +472,7 @@ async function reconstruct(
           // chartRows, onRows).
           const rows = (part.blocks.get(number) ?? []).filter((other) => other.chart?.value.kind !== "pyramid").map((other) => chartRows(other.chart)).filter(Boolean);
           for (const block of unread) {
+            if (!blocks.includes(block)) continue;
             const owned = (part.blocks.get(number) ?? []).filter((other) => other.owner === block);
             for (const shared of rows) {
               const read = chartOf(block, { rows: shared });
@@ -713,8 +716,8 @@ async function reconstruct(
           claimSplitTitles(number, blocks, text, result.lines, drawings.paths, page.evidence.images,
             { symbolLabels: Boolean(board?.symbolLabels) });
           joinSides(number, blocks, text, result.lines, drawings.paths);
-          for (const block of blocks)
-            if (["graph", "figure"].includes(block.kind)) {
+          for (const block of [...blocks])
+            if (["graph", "figure"].includes(block.kind) && blocks.includes(block)) {
               // Population pyramids (pyramid_reading), one chart each.
               if (claimPyramids(block, number, blocks, text, result.lines, drawings.paths)) continue;
               const chart = chartAmong(block, blocks, text, result.lines, drawings.paths, page.evidence.images,
