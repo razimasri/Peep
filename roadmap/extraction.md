@@ -262,6 +262,22 @@ by kind, with an example each:
 A fix is done when none of these kinds is left in the sample papers and footnote marks
 ("beacon¹", 0475 s23 P12) still stay text.
 
+**Left over from the graph reader (27 December 2026).**
+
+- *Text in the PDF that never prints.* 9708 w22 Paper 11, page 10, option C holds
+  an extra "AD₂" at (193, 502) that no rendering shows; why it is hidden is not
+  known. The graph is otherwise read, but stays partial because of that label.
+  Ignoring unprinted text would change how every paper's text is read, so it
+  needs its own check.
+- *Uneven scales.* 0580 w25 Paper 33, page 5: a bar chart numbered 0 to 100 in
+  tens, then 125, 150, 175 and 200, all evenly spaced. The chart format holds
+  only even and logarithmic scales, so the printed picture is kept. Redrawing it
+  needs a scale that keeps the unevenness, which may be the point of the question.
+- *Two tables no longer whole since `written_notation` 86 / `mcq_notation` 55*
+  (reason `maths`): 0654 s24 Paper 13, page 7 (formulae such as CuFeS₂) and
+  Physics May 2025 SP1A TZ2, page 9. Found in a sample of 73 papers with
+  graphs, so there may be more.
+
 ## E6: Distributor watermarks
 
 > Read AGENTS.md and E6 in roadmap/extraction.md. Take the next unfinished
