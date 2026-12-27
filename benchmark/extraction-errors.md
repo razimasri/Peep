@@ -12836,6 +12836,58 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Check:** 40 questions, each line as in Paper 13. 73 corpus papers: one
   changes, IB Chemistry HL Paper 1 November 2024, where two "�" are now the
   spaces printed ("NaOH (aq)"); confirmed lines 627 of 627.
-- **Still open, both papers:** Δ, σ and π drawn as curves (Q12 "ΔH = –57", Q27
-  "How many σ and π bonds") are missing from the text. The same equation
-  objects occur in many 9701 papers, in several slightly different outlines.
+- Δ, σ and π drawn as curves (Q12, Q27) were still missing: see "Δ, σ, π and ⦵ drawn as curves" (glyphs 38).
+
+### A root drawn as a filled outline and again as strokes read twice: "√√11² − 4×2" (page_text 45)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** drawn radicals (radicals.js).
+- **Source:** Cambridge 0580 s22 mark scheme 43, 0606 s23 mark scheme 23, 0607
+  s21 mark scheme 31: every drawn root.
+- **Cause:** a regression of page_text 44, which reads outlines filled by the
+  even-odd rule. Their strokes were taken out of the artwork, but the list of
+  strokes to read had been made before, so the same root was found again.
+- **Rule:** strokes that leave the artwork with a filled radical are not read.
+  In schemes (scheme_notation 21) the root covers what its bar covers: the 12 of
+  √(98x¹²) had fallen outside it.
+- **Also:** in IB Analysis HL Paper 3 November 2022 the minus of ∫ from −r to r,
+  left of the sign, was attached to the π before it (scheme-blocks.js).
+- **Note:** the 73 corpus papers are question papers and held no such root; the
+  sample mark schemes showed it. A change to page_text needs both.
+
+### Δ, σ, π and ⦵ drawn as curves missing from the text (glyphs 38)
+
+- **Status:** fixed, awaiting review; the owner has yet to confirm the shapes.
+- **Category and first failing stage:** glyph identity (glyph-identity.js).
+- **Source:** Cambridge 9701, many papers of 2013 to 2023, such as s18 Paper 42
+  (E⦵cell) and w23 Paper 11 ("How many σ and π bonds").
+- **Cause:** the equation objects were converted to curves, so the letters are
+  drawings and the line has a gap.
+- **Rule:** about 47 reviewed shapes (drawnShapes), matched to within two
+  fiftieths. Letters standing together are one word, placed in the gap or at the
+  end of its line. A word is read only with Δ, σ, π or ⦵ in it, and stays a
+  drawing when a shape nobody has named touches it.
+- **Still open:** 9701 s21 Paper 11 Q4, options B and D come in two pieces; 9701
+  s23 Paper 11 keeps "�" for spaces in Q28, Q37 and Q40 (a font not embedded).
+
+### A formula in smaller print read as a subscript of the word before it (scheme_notation 21)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** mark scheme notation (scheme-blocks.js).
+- **Source:** Cambridge 9709 s23 mark scheme 23, Question 4(b), PDF page 8:
+  "Consider sign of 3 − e^(−½x) + 5x − 4 or of 3 − e^(−½x) − |5x − 4|".
+- **Cause:** three print sizes on one line; the first formula, 0.78 of the
+  largest, became the subscript of "of", and the line was given up.
+- **Rule:** a small character on the line is a subscript only straight after a
+  larger one, not after a space and not after one as small as itself.
+
+### Guidance kept the line breaks of its printed column (scheme_notation 21)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** mark scheme notation (scheme-notation.js).
+- **Rule:** a printed line's end is a space where the next word had no room left
+  in the column, the line does not end in ".", ";" or ":", and the next begins
+  with a small letter, a figure or "(".
+- **Still open:** a break beside a formula set in the line may stay ("multiple /
+  of x/(x + 7)"). The May 2010 IB mathematics scheme prints its equations as
+  pictures: "[not read here]" is right there.

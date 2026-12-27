@@ -514,8 +514,8 @@ function printedSigns(evidence) {
 export function readRadicals(evidence) {
   const raw = evidence.pageText?.raw;
   if (!raw) return;
-  const pieces = evidence.paths.flatMap((path) => polylines(path) ?? []),
-    read = new Set(),
+  let pieces = evidence.paths.flatMap((path) => polylines(path) ?? []);
+  const read = new Set(),
     filled = new Set();
   for (const path of evidence.paths) {
     const shape = filledRadical(path);
@@ -542,7 +542,12 @@ export function readRadicals(evidence) {
   };
   const copy = (path) => path.bbox && [...filled].some((sign) => (sign.bbox.every((v, k) => Math.abs(v - path.bbox[k]) <= 0.3) &&
     Math.abs(sign.segments.length - (path.segments?.length ?? 0)) <= 3) || stroke(path, sign));
-  if (filled.size) evidence.paths = evidence.paths.filter((path) => !filled.has(path) && !copy(path));
+  // (Those strokes are no second sign.)
+  if (filled.size) {
+    evidence.paths = evidence.paths.filter((path) => !filled.has(path) && !copy(path));
+    const kept = new Set(evidence.paths);
+    pieces = pieces.filter((piece) => kept.has(piece.path));
+  }
   for (const piece of pieces) {
     const points = piece.points;
     if (points.length < 3 || read.has(piece)) continue;

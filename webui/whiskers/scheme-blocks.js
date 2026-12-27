@@ -449,7 +449,9 @@ function line(els) {
   // A small figure or letter standing on the line, or just under it, is a
   // subscript set by its size (T₂ lowered a tenth of the line).
   // (Its size alone does not make it one: it stands against a letter, a figure or a bracket, never after a sign or a space.)
+  // (Nor against print as small as itself: a formula in a smaller face, on the line.)
   const small = (el) => !el.atom && el.size < 0.8 * size && nodes.length > 0 && !pending?.el?.fraction &&
+    (pending?.down.length > 0 || !(el.gap || el.x0 - (pending?.el?.x1 ?? Infinity) > 0.14 * size || (pending?.el && !pending.el.atom && pending.el.size < 1.1 * el.size))) &&
     (pending?.down.length > 0 || (pending?.el && (pending.el.atom || pending.el.big || /^[\p{L}\p{N})\]}|'′’‘]$/u.test(pending.el.c)))) && (/[\p{L}\p{N}([]/u.test(el.c) || pending?.down.length > 0);
   for (const el of [...els].sort((a, b) => a.x0 - b.x0)) {
     if (limits.has(el)) continue;
@@ -494,6 +496,13 @@ function line(els) {
     if (el.x0 - reach > 1.1 * size) return null;
     (level < 0 ? pending.up : pending.down).push(el);
   }
+  // A limit centred under or over an integral sign may begin left of it: a lone sign there is the limit's (∫ from −r).
+  nodes.forEach((node, index) => {
+    const before = nodes[index - 1];
+    if (node.el?.atom || node.el?.c !== "∫" || !before) return;
+    for (const side of ["up", "down"])
+      if (node[side].length && before[side].length === 1 && !before[side][0].atom && /^[−–-]$/u.test(before[side][0].c)) node[side].unshift(before[side].pop());
+  });
   return nodes;
 }
 
