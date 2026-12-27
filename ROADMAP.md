@@ -17,7 +17,10 @@ work only if it blocks it. Other languages, other syllabuses and the new ideas
 (T6, T7, T8, T9, M7, remixing, L6) wait, whatever their Start column says.
 
 **Versions (owner, 25 December 2026):** alpha 0.7 begins with the Syllabuses pages. Peep
-becomes 1.0 once the exam builder is complete and tested.
+becomes 1.0 once the exam builder is complete and tested. Alpha 0.8 (owner, 26 December)
+begins once the native figures and the maths are merged; a code audit follows, then the
+exam builder continues. [E7](roadmap/extraction.md#e7-regression-checking-and-maintainability)
+holds the plan from a first static scan.
 
 **After the MVP, where to start:** [L1](roadmap/library.md#l1-library-size-and-opening)
 for the large bank, [M1](roadmap/materials.md#m1-supporting-document-identity)
@@ -105,6 +108,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [E4 · Scans and independent readings](roadmap/extraction.md#e4-scans-and-independent-readings) | Next · separate missing evidence from bad layout | GPT high |
 | [E5 · Formula fidelity](roadmap/extraction.md#e5-formula-fidelity) | Later · owner-gated glyph and structure work | Claude high |
 | [E6 · Distributor watermarks](roadmap/extraction.md#e6-distributor-watermarks) | Now · cleaner, then intake, then maintenance | Claude high |
+| [E7 · Regression checking and maintainability](roadmap/extraction.md#e7-regression-checking-and-maintainability) | Next · after the maths and native figures are merged; the runner first | Claude high |
 
 ## 4. Native content and review
 
