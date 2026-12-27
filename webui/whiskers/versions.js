@@ -2432,7 +2432,8 @@ export const components = Object.freeze({
   // chart_series 55: touching bars drawn without the side they share, on sketches too (heights as axis fractions);
   // equations naming a sketch's lines; a right scale down the page, its axis and end mark in one stroke;
   // a line that changes weight; pattern lines as wide as printed.
-  chart_series: { version: 55, dependencies: ["written_chart"] },
+  // chart_series 56: dots along a line over bars, its row in the bars' key; bars on the right axis in its values.
+  chart_series: { version: 56, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

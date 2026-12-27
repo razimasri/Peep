@@ -905,7 +905,13 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
 
   // A key of points and lines (chart_series 16): its samples plot nothing.
   // Over named places without bars, points can stand too (chart_series 40).
-  const unmarked = categorical && (barred || categorical.orientation !== "x");
+  // Over bars, round dots along a drawn line can (a climate graph's temperatures).
+  const strung = barred && categorical?.orientation === "x" ? [...unread].filter((path) => {
+    const [a, b, c, d] = path.bbox, size = Math.max(c - a, d - b), at = [(a + c) / 2, (b + d) / 2];
+    return size >= MARKER.min && size <= MARKER.dot && !path.dash?.length && inside(at) && roundPath(path, subpaths(path)) && [...unread].some((line) => line !== path && line.paint === "stroke" && line.bbox[2] - line.bbox[0] > 3 * MARKER.max &&
+      subpaths(line).some((points) => points.some((p, i) => i && offSegment(at, points[i - 1], p) <= 1)));
+  }) : [];
+  const unmarked = categorical && ((barred && strung.length < MIN_MARKERS) || categorical.orientation !== "x");
   const key = unmarked || barred || bands ? null : sampleKey(loose, paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint !== "endPath" && !(path.paint !== "stroke" && white(path))), text, false, value.kind === "sketch" ? new Set() : new Set(shapes.filter(({ filled, outlined }) => filled && !outlined).map(({ fill }) => fill)));
   const keyInk = key ? [...unread].filter((path) => key.some((row) => row.paths.has(path))) : [];
   for (const path of keyInk) unread.delete(path);
@@ -915,7 +921,7 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
   for (const { path } of beads.values()) unread.delete(path);
 
   // 2. Point markers (findMarkers), less a key's samples.
-  const { markers, broken } = findMarkers(unmarked ? [] : unread, inside, unmarked ? [] : paths.filter((path) => path.bbox && ["fill", "eoFill"].includes(path.paint) && white(path)));
+  const { markers, broken } = findMarkers(unmarked ? [] : strung.length >= MIN_MARKERS ? strung : unread, inside, unmarked ? [] : paths.filter((path) => path.bbox && ["fill", "eoFill"].includes(path.paint) && white(path)));
   // A path is explained only when every one of its strokes is in a marker.
   // A key's sample inside the plot is no point (chart_series 7): a marker
   // with a one-line label of words (three letters or more; the figure's, or
@@ -1769,19 +1775,23 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
     legend.entries.push({ series: like[0], swatch: [x - r, y - r, x + r, y + r], text: String(text.get(link.block) ?? "").replace(/\s+/g, " ").trim(), link });
     like[0].label = legend.entries.at(-1).text;
   }
-  // So has the one line over them, beside a short level stroke like it.
+  // So has the one line over them, beside a short stroke like it: level, or from
+  // one dot to another where dots stand along the line.
   const [unkeyed, ...unkeyedMore] = legend && !legend.separate ? series.filter((entry) => ["line", "curve"].includes(entry.kind) && !entry.label) : [];
   if (unkeyed && !unkeyedMore.length) {
     const rows = free.filter((one) => one.role === "label" && !legend.entries.some((entry) => entry.link === one || entry.also === one || Math.abs(entry.link.block.box[0] - one.block.box[0]) > 1.5) && legend.title !== one).map((link) => {
-      const [a, b, , d] = link.block.box, sample = paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint === "stroke" && path.bbox[3] - path.bbox[1] <= 0.3 && path.bbox[2] - path.bbox[0] >= 8 &&
+      const [a, b, , d] = link.block.box, sample = paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint === "stroke" && path.bbox[3] - path.bbox[1] <= (strung.length >= MIN_MARKERS && path.segments.length === 2 ? 0.6 * (d - b) : 0.3) && path.bbox[2] - path.bbox[0] >= 8 &&
         path.bbox[2] <= a + 1 && a - path.bbox[0] <= 60 && b <= path.bbox[1] && path.bbox[3] <= d && Math.abs(path.lineWidth - seriesLayout[unkeyed.key].width) <= 0.1);
       return sample.length === 1 ? { link, sample: sample[0] } : null;
     }).filter(Boolean);
     if (rows.length === 1) {
       const [{ link, sample }] = rows, [a, b, c, d] = sample.bbox;
       legend.entries.push({ series: unkeyed, swatch: [a, b - 4, c, d + 4], text: String(text.get(link.block) ?? "").replace(/\s+/g, " ").trim(), link });
-      unread.delete(sample);
-      explained.add(sample);
+      const dots = strung.length < MIN_MARKERS ? [] : paths.filter((path) => path.bbox && path !== sample && !used.has(path.seqno) && path.bbox[2] - path.bbox[0] <= MARKER.dot && roundPath(path, subpaths(path)) &&
+        subpaths(sample)[0].some((p) => distance(p, [(path.bbox[0] + path.bbox[2]) / 2, (path.bbox[1] + path.bbox[3]) / 2]) <= 1));
+      for (const path of [sample, ...dots]) unread.delete(path), explained.add(path);
+      const on = series.filter((entry) => entry.kind === "points" && !entry.label);
+      if (dots.length && on.length === 1) on[0].label = legend.entries.at(-1).text;
     }
   }
   for (const seqno of legend?.paints ?? []) seriesPaints[barred.series[0].key]?.push(seqno);
@@ -3484,7 +3494,7 @@ export function withRight(figure, blocks, text, paths, read) {
   // Or left loose by the layout beside the numbers, its lines one under another (chart_series 48).
   const apart = beside.length || over.length ? [] : blocks.filter((block) => block.kind === "text" && block.box && !block.owner && (block.choice ?? null) === (figure.choice ?? null) && block.box[0] >= far + 2 && block.box[0] - far <= 45 &&
     middle(block) >= high - 6 && middle(block) <= low + 6 && printed(block).length <= 40).sort((p, q) => middle(p) - middle(q));
-  const joined = apart.some((block) => /\p{L}{3}/u.test(printed(block))) && apart.every((block, i) => !i || (Math.abs(block.box[0] - apart[0].box[0]) <= 2 && block.box[1] - apart[i - 1].box[3] <= 0.6 * (block.box[3] - block.box[1])));
+  const joined = apart.some((block) => /\p{L}{3}/u.test(printed(block))) && apart.every((block, i) => !i || ((Math.abs(block.box[0] - apart[0].box[0]) <= 2 || Math.abs(block.box[0] + block.box[2] - apart[0].box[0] - apart[0].box[2]) <= 4) && block.box[1] - apart[i - 1].box[3] <= 0.6 * (block.box[3] - block.box[1])));
   if (joined) for (const block of apart) { block.owner = figure; if (figure.choice != null) block.choice = figure.choice; }
   const title = beside.length ? beside : joined ? apart : over, words = title.map(printed).join(" ");
   if (!words) return null;
@@ -3523,7 +3533,9 @@ export function withRight(figure, blocks, text, paths, read) {
     series.axis = key;
     if (same) return;
     const valueOf = (v) => at[0] + ((v - left.ticks[0].value) * (at.at(-1) - at[0])) / (left.ticks.at(-1).value - left.ticks[0].value), step = axis.major / 50, digits = Math.max(0, Math.ceil(-Math.log10(step)) + 1);
-    if (Array.isArray(series.points)) series.points = series.points.map(([x, y]) => [x, round(Math.round(valueAt(valueOf(y)) / step) * step, digits)]);
+    const own = (v) => round(Math.round(valueAt(valueOf(v)) / step) * step, digits);
+    if (Array.isArray(series.points)) series.points = series.points.map(([x, y]) => [x, own(y)]);
+    if (Array.isArray(series.bars)) series.bars = series.bars.map((bar) => ({ ...bar, ...("value" in bar ? { value: own(bar.value) } : {}), ...("height" in bar ? { height: own(bar.height) } : {}), ...(bar.from != null && !("height" in bar) ? { from: own(bar.from) } : {}) }));
   });
   if (!same && !told) chart.value.unrepresented = [...(chart.value.unrepresented ?? []), { key, reasons: ["unread_axis"] }];
   if (!chart.value.unrepresented?.length) delete chart.value.unrepresented;

@@ -236,14 +236,16 @@ function drawBars(svg, value, layout, xAxis, yAxis) {
   const flat = lying || yAxis.scale === "categorical", numeric = flat ? xAxis : yAxis;
   // A sketch's bars are axis fractions.
   const fractions = value.kind === "sketch" && placers(value);
-  const along = fractions ? fractions[1] : placer(numeric, layout.axes[numeric.key]?.ticks);
+  const left = fractions ? fractions[1] : placer(numeric, layout.axes[numeric.key]?.ticks);
+  // Bars of a second y axis stand on its scale.
+  const alongOf = series => { const own = series.axis && value.axes.find(a => a.key === series.axis); return (own && placer(own, layout.axes[own.key]?.ticks)) || left; };
   const across = fractions ? fractions[0] : lying && yAxis.scale === "linear" ? placer(yAxis, layout.axes[yAxis.key]?.ticks) : xAxis.scale === "linear" && !flat ? placer(xAxis, layout.axes[xAxis.key]?.ticks) : null;
   const base = flat ? layout.axes[yAxis.key].line[0][0] : layout.axes[xAxis.key].line[0][1];
   const filled = [], errorBars = [];
-  if (!along) return filled;
+  if (!left) return filled;
   for (const series of value.series ?? []) {
     if (series.kind !== "bars") continue;
-    const style = layout.series?.[series.key] ?? {};
+    const style = layout.series?.[series.key] ?? {}, along = alongOf(series);
     const group = svgElement("g", { class: "bar", ...barAttributes(patterned(svg, style)) }, svg);
     (series.bars ?? []).forEach((bar, i) => {
       const histogram = "height" in bar;
@@ -262,7 +264,7 @@ function drawBars(svg, value, layout, xAxis, yAxis) {
       return Number.isFinite(middle) && Number.isFinite(top) ? (flat ? [top, middle] : [middle, top]) : null;
     })]);
   }
-  for (const [series, style, at] of errorBars) drawErrorBars(svg, series, style, at, along, 6, flat);
+  for (const [series, style, at] of errorBars) drawErrorBars(svg, series, style, at, alongOf(series), 6, flat);
   return filled;
 }
 
