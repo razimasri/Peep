@@ -77,7 +77,7 @@ function line(list, name, counts, note) {
 }
 
 // host: an empty <details>. read(revision) resolves to a question's content.
-export function createBalance(host, { read }) {
+export function createBalance(host, { read, revisionOf }) {
   const summary = element("summary", "Balance");
   const body = element("div", "", "exam-balance-body");
   host.classList.add("exam-balance");
@@ -89,7 +89,13 @@ export function createBalance(host, { read }) {
     if (!host.open) return;
     const current = ++run;
     const difficulty = await rater;
-    const missing = [...new Set(items.map(item => item.question?.revision).filter(revision =>
+    const resolved = await Promise.all(items.map(async item => {
+      if (!item.question || item.revision == null || item.revision === item.question.revision) return item;
+      const revision = await revisionOf(item).catch(() => null);
+      return { ...item, question: { ...item.question, revision } };
+    }));
+    if (current !== run) return;
+    const missing = [...new Set(resolved.map(item => item.question?.revision).filter(revision =>
       revision != null && !details.has(revision) && !failed.has(revision)))];
     if (missing.length) {
       body.replaceChildren(element("p", `Reading ${missing.length} question${missing.length === 1 ? "" : "s"}…`, "muted"));
@@ -98,7 +104,7 @@ export function createBalance(host, { read }) {
     if (current !== run) return;
     if (!items.length) return body.replaceChildren(element("p", "Add questions to see the balance.", "muted"));
 
-    const { rows, repeats } = examBalance(items, details, difficulty);
+    const { rows, repeats } = examBalance(resolved, details, difficulty);
     const list = element("dl", "", "exam-balance-facts");
     line(list, "Source syllabus", tally(rows.map(row => row.syllabus)));
     line(list, "Core or Extended", tally(rows.map(row => row.tier), ["Core", "Extended", UNKNOWN]));
@@ -141,7 +147,7 @@ export function createBalance(host, { read }) {
   return {
     update(list) {
       // Redrawn only for a changed exam, so reading the panel is not interrupted.
-      const next = JSON.stringify(list.map(item => [item.id, item.question?.revision, item.question?.plan?.taught]));
+      const next = JSON.stringify(list.map(item => [item.id, item.revision, item.question?.revision, item.question?.plan?.taught]));
       if (next === shown) return;
       shown = next;
       items = [...list];

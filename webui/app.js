@@ -2280,13 +2280,18 @@ async function readDetail(bank, question, chosen, versions) {
 
 // `number`: the question's place in the exam, which its figures are named after.
 async function renderExamItem(item, target, scheme, signal, number) {
-  const bank = saved, question = item.question;
+  const bank = saved;
+  const question = { ...item.question, revision: await bank.examRevision(item) };
   if (question?.revision == null) throw new Error("Question unavailable in this library.");
   const versions = await bank.interpretations(question.revision).catch(() => []);
   if (signal.aborted) return;
-  const chosen = versions.find(version => version.kind === item.reading) ?? versions[0];
+  const pinned = item.revision != null && item.revision === question.revision;
+  const choices = item.revision == null ? versions : versions.filter(version => version.revision === question.revision);
+  const chosen = choices.find(version => version.kind === item.reading) ?? choices[0];
   const { detail } = await readReading(bank, question, chosen);
   if (signal.aborted) return;
+  if (item.revision != null && !pinned) target.append(element("p",
+    "This question has been updated since the exam was saved. Showing the current version.", "muted"));
   // Before the unselected parts go: their positions bound the answer spaces.
   measureSpace(detail.parts);
   detail.parts = examParts(detail.parts, item.paths);
@@ -2690,6 +2695,7 @@ const exam = createExamMaker({
   changed: items => planView.paperChanged(items),
   renderItem: renderExamItem,
   reading: id => shownVersion.get(id),
+  selectedRevision: key => questionDetail?.question.key === key ? questionDetail.chosen?.revision : undefined,
   inspect(item) {
     const { question, reading } = item;
     dock.open("preview");

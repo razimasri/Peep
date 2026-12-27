@@ -251,6 +251,8 @@ const operations = {
     replace(await openReader(file));
     current.mark = mark;
   },
+  hasRevision: ({ key, revision }) => Boolean(rows(current.db,
+    "SELECT 1 FROM question_revision WHERE id=? AND question_id=?", [revision, Number(key.slice(6))])[0]),
   question: ({ revision, document }) => readQuestion(current.db, revision, document),
   // List filters read on first use (question-explorer.js deferred facts).
   contentFacts: ({ revisions }) => readContentFacts(current.db, revisions),

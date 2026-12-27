@@ -316,6 +316,11 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         papers: items.map(item => item.classification?.paper).filter(Boolean),
       }),
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
+      async examRevision({ key, revision, question }) {
+        const current = question?.revision;
+        if (current == null || revision == null || revision === current) return current;
+        return await view("hasRevision", { key, revision }) ? revision : current;
+      },
       readQuestion: (revision) => view("question", { revision }),
       readDebugRevision: (documentId, revision) => view("question", { revision, document: documentId }),
       close() { closed = true; library.close(); reader.close(); databaseClient.cancel(); },

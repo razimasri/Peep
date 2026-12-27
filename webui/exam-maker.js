@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id);
 const itemId = (key, paths) => JSON.stringify([key, ...paths]);
 
 // changed: told the items after each change, for a paper of a scheme of work.
-export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex, changed = () => {} }) {
+export function createExamMaker({ inspect, reading, selectedRevision, renderItem, bank, fullIndex, changed = () => {} }) {
   const title = $("exam-title"), add = $("exam-add"), open = $("exam-open");
   const track = $("exam-track"), storage = $("exam-storage");
   const saveButton = $("exam-save"), loadButton = $("exam-load"), picker = $("exam-file");
@@ -29,7 +29,7 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex,
   let planned = null;
   const balancePanel = document.createElement("details");
   track.before(balancePanel);
-  const balance = createBalance(balancePanel, { read: revision => bank().readQuestion(revision) });
+  const balance = createBalance(balancePanel, { revisionOf: item => bank().examRevision(item), read: revision => bank().readQuestion(revision) });
 
   const timeline = createTimeline(track, {
     onInsert(id, slot) {
@@ -61,7 +61,7 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex,
     const paper = question.name || paperLabel(question.entries[0]?.paper, question.entries[0]?.title) || "Unclassified";
     item.source = `Q${question.label}${partNames(paths)} · ${paper}`;
     item.excerpt = paths.length ? partNames(paths) : question.snippet;
-    item.marks = paths.length ? (revision === question.revision ? marks : null) : question.marks;
+    item.marks = paths.length ? marks : marks ?? question.marks;
     const paperId = question.original ?? question.paper ?? key;
     if (!paces.has(paperId)) paces.set(paperId, paperPace(bank(), question).catch(() => null));
     paces.get(paperId).then(pace => {
@@ -140,7 +140,7 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex,
   }
 
   function insert(key, slot, selection = { paths: [] }) {
-    const revision = questions.get(key)?.revision;
+    const revision = selectedRevision(key) ?? questions.get(key)?.revision;
     if (revision == null) return;
     const id = itemId(key, selection.paths);
     const existing = items.findIndex(item => item.id === id);
@@ -228,7 +228,7 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex,
     items: () => items,
     // Put one question in the place of another: { key, paths, marks } as append takes.
     replace(index, { key, paths = [], marks }) {
-      const revision = questions.get(key)?.revision;
+      const revision = selectedRevision(key) ?? questions.get(key)?.revision;
       if (revision == null || !items[index]) return;
       items[index] = resolve({ key, revision, reading: reading(key), paths, ...(paths.length ? { marks } : {}) });
       update(index);
@@ -236,7 +236,7 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex,
     // chosen: [{ key, paths, marks }], paths and marks for parts of a question only.
     append(chosen) {
       for (const { key, paths = [], marks } of chosen) {
-        const revision = questions.get(key)?.revision, id = itemId(key, paths);
+        const revision = selectedRevision(key) ?? questions.get(key)?.revision, id = itemId(key, paths);
         if (revision != null && !items.some(item => item.id === id)) items.push(resolve({ key, revision, reading: reading(key), paths, ...(paths.length ? { marks } : {}) }));
       }
       update(items.length - 1);
