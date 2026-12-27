@@ -12930,3 +12930,15 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Category and first failing stage:** mark scheme notation (scheme-blocks.js).
 - **Source:** Cambridge 0606 s23 mark scheme 23, "√(98x¹²)(3 − √2) / (3 + √2)(3 − √2)".
 - **Rule:** an inner root starts above the outer root's foot.
+
+### ΔH⦵f and Mᵣ left as plain text where printed twice, numbered, in cells or over two rows (mcq_notation 51, written_notation 77, mcq_layout 49, written_layout 99)
+
+- **Status:** fixed; the owner's corrections of the check cards, "Chemistry signs".
+- **Category and first failing stage:** inline notation (mcq-math.js, inline-math.js, scripts.js).
+- **Source:** Cambridge 9701 s21 Paper 11 Q4, w22 Paper 11 Q9 (options), s18 Paper
+  41 and w22 Paper 41 (tables), w23 Paper 11 ("an Mr of 84 … an Mr of 164.9").
+- **Cause:** a symbol found twice in a line was left alone; a label of digits did
+  not match the text; a cell with a raised and a lowered script together was
+  given up; options over two rows were not read for scripts.
+- **Rule:** each printing is a formula when the text has it as often; ⦵ and the
+  label under it are one symbol's scripts; text over rows is read as a cell is.

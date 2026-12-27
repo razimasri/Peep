@@ -1,5 +1,6 @@
 // Fraction and directly printed notation rules from cambridge_mcq_math.py,
 // using provider-normalized anchors rather than reopening the PDF.
+import { cellScripts } from "./inline-math.js";
 import { chemicalSpans, isElement, mhchemSource } from "./chemistry.js";
 import { quantitySpans, unitOnly } from "./quantities.js";
 import { centre, gridRuleTest, union } from "./geometry.js";
@@ -1353,6 +1354,22 @@ export function mcqExpressions(layout, lines, raw, paths) {
         previous = line;
       }
       text = text.replace(/ {2,}/g, " ");
+      // Text over several rows with scripts of its own ("ΔH⦵reaction is less
+      // negative than / ΔH⦵f (PCl₅)") is read as a table's cell is.
+      const cell = text ? null : cellScripts(block.lines, lines, raw);
+      if (cell?.sure && cell.formulas.length) {
+        const own = blockGlyphs(block, lines, raw);
+        rendered.set(block, { text: cell.text, formulas: cell.formulas.flatMap(([start, end, latex]) => {
+          try {
+            const chosen = rowFragment(own, Array.from(cell.text).slice(start, end).join(""), cell.text, start);
+            return [{ start, end, latex, box: mathBounds(chosen), font_family: chosen[0].font.split(",")[0],
+              font_size: Math.max(...chosen.map((g) => g.size)), bounds_evidence: boundsEvidence(chosen) }];
+          } catch { return []; }
+        }) });
+        const place = block.owner?.cellBlocks?.find(([, , other]) => other === block);
+        if (place) block.owner.cells[place[0]][place[1]] = cell.text;
+        continue;
+      }
       const letters = [];
       for (let at; (at = Array.from(text).indexOf("\uE010")) >= 0; ) {
         text = text.replace("\uE010", "");
@@ -1487,9 +1504,12 @@ export function mcqExpressions(layout, lines, raw, paths) {
       for (const span of unitFormulas(text, anchors))
         if (!matches.some(([a, b]) => span[0] < b && a < span[1])) matches.push(span);
     // Inline symbols with letter scripts in prose: "combustion, ΔH⦵c, of".
-    for (const [cluster, latex] of scriptClusters(line)) {
-      const at = text.indexOf(cluster);
-      if (at < 0 || text.indexOf(cluster, at + 1) >= 0) continue;
+    // (One printed several times is read at each, when the text has it as often.)
+    const clusters = scriptClusters(line), reached = new Map();
+    for (const [cluster, latex] of clusters) {
+      const at = text.indexOf(cluster, reached.get(cluster) ?? 0);
+      if (at < 0 || text.split(cluster).length - 1 !== clusters.filter(([other]) => other === cluster).length) continue;
+      reached.set(cluster, at + cluster.length);
       const start = Array.from(text.slice(0, at)).length,
         end = start + Array.from(cluster).length;
       if (!matches.some(([a, b]) => start < b && a < end)) matches.push([start, end, latex]);
