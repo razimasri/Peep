@@ -12775,6 +12775,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   left whole as before. Checked: the two papers read as at 589fd51 (headings
   now inside the table); 13 other multiple-choice papers (IB Physics,
   Chemistry and Biology, 0625, 9701, 9702, 9708) change only in such cells
-  (2V/d, Gm/d², kQ/x², hc/λ, Np/Ns, F/2, 1/5). Not run: the 73-paper corpus
-  and its golden lines. Still wrong, as before 43: ε₀/√2 with a drawn root in
+  (2V/d, Gm/d², kQ/x², hc/λ, Np/Ns, F/2, 1/5). The 73 corpus papers: only the 2012 paper changes,
+  confirmed lines 627 of 627 (the owner confirmed the 2025 headings inside
+  the table; the corpus dump now prints a table's cell formulas). Still wrong, as before 43: ε₀/√2 with a drawn root in
   Q25 of the 2012 paper reads "ε", "2", "0" apart.
