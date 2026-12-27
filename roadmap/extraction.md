@@ -11,6 +11,10 @@ layouts. Compare both sides of a suspected layout change, including around
 2016 where relevant. A date or paper code is not a production rule. Keep
 the [component registry](../webui/whiskers/versions.js) authoritative.
 
+**Larger exams first (owner, 27 December 2026).** At this stage of development,
+choose what to work on by how many candidates sit the exam: see
+[the roadmap](../ROADMAP.md#larger-exams-first).
+
 ## E1: Cambridge papers
 
 > Read AGENTS.md and E1 in roadmap/extraction.md. Pick one evidenced Cambridge
@@ -385,6 +389,25 @@ these findings again; they belong to step 4 and wait for the runner.
     run without a changed hash.
   - The unmerged maths branch adds two scheme readers (`scheme-ruled.js`,
     `scheme-outline.js`) and several hundred lines in the same files.
+- **Order: the two do not depend on each other in code.** No figure reader
+  imports a maths module and no maths module imports a figure reader; the
+  registry shows no figure component depending on a notation component. They
+  share only small neutral helpers (`geometry.js`, `text-styles.js`,
+  `quantities.js`). Either can be rebuilt before the other is finished.
+  - *They meet in three files.* The kernel runs both in a fixed order,
+    `written-layout.js` decides which ink is a figure and which is text, and
+    every change from either side edits `versions.js`. Over five days both
+    lines of work changed all three; expect the merge conflicts there.
+  - *One dependency in behaviour, one way.* Maths claims its fraction bars and
+    root signs first and the figure readers get what is left. A bar that maths
+    stops claiming can turn up as a stray line in a figure.
+  - *Figures can go first*, once their branch is merged, while maths is still
+    moving: the neutral module and the single registration stay in the figure
+    files, with small edits to the kernel and registry.
+  - *Maths waits for its branch to be merged*, because the rebuild touches the
+    files that branch is changing.
+  - *After the maths rebuild, run the figures too*, although their code did not
+    change.
 
 The runner covers the engine only. The large functions of the browser
 application, such as `installImport` in `intake.js` (1,974 lines), wait for the

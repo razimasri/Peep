@@ -428,7 +428,10 @@ function sketchSeries(chart, block, owned, text, paths, excluded, images = [], s
   const fraction = ([x, y]) => [round((x - origin[0]) / lengths[0]), round((origin[1] - y) / lengths[1])];
   const plotted = (series ?? []).filter((entry) => entry.kind !== "points")
     .map((entry) => ({ entry, points: entry.points.map(([x, y]) => [origin[0] + x * lengths[0], origin[1] - y * lengths[1]]) }));
-  const named = sketchLabels({ links: read.links, annotations: read.value.annotations ?? [], layout: read.value.layout, text, origin, lengths, fraction, series: series ?? [], plotted, marks, leaders });
+  // Short strokes across an axis: the tick at a named place on it.
+  const stubs = paths.filter((path) => path.paint === "stroke" && path.bbox).flatMap((path) => subpaths(path)).filter((points) => points.length === 2 && distance(...points) >= 2 && distance(...points) <= 10)
+    .filter(([a, b]) => [0, 1].some((k) => Math.abs(a[k] - b[k]) <= 0.3 && Math.min(a[1 - k], b[1 - k]) <= origin[1 - k] + 1.5 && Math.max(a[1 - k], b[1 - k]) >= origin[1 - k] - 1.5 && Math.abs(a[k] - origin[k]) > 2));
+  const named = sketchLabels({ links: read.links, annotations: read.value.annotations ?? [], layout: read.value.layout, text, origin, lengths, fraction, series: series ?? [], plotted, marks, leaders, stubs });
   for (const [i, mark] of marks.entries()) for (const block of mark.names ?? []) {
     const link = named.links.find((one) => one.role === "label" && one.block === block);
     if (link) Object.assign(link, { role: "mark_label", key: "mark:" + (i + 1) }), Object.assign(mark, { name: String(text.get(block)).trim(), box: block.box });
@@ -535,6 +538,17 @@ function sketchMarks(chart, block, owned, ink, text) {
     const caps = ends.map(([cap], i) => { const ys = cap.points.map((p) => p[1]), x = [a, b][i][0]; return [[x, Math.min(...ys)], [x, Math.max(...ys)], [x, a[1]]]; });
     mark([run, ...ends.flat()], { kind: "bracket", points: [...caps[0], caps[1][2], caps[1][0], caps[1][1]], names });
   }
+  // Or one stroke: its two ends turned the same way, a brace's point allowed.
+  for (const run of runs) {
+    const { points } = run, [a, b, c, d] = [points[0], points[1], points.at(-2), points.at(-1)], legs = [b[1] - a[1], c[1] - d[1]];
+    if (points.length < 4 || run.dashed || taken.has(run) || Math.abs(a[0] - b[0]) > 0.3 || Math.abs(c[0] - d[0]) > 0.3 || Math.abs(b[1] - c[1]) > 0.3 || Math.abs(b[0] - c[0]) < 8 ||
+      Math.abs(legs[0] - legs[1]) > 1 || Math.abs(legs[0]) < 3 || Math.abs(legs[0]) > 12 || onAxis(a) || onAxis(d)) continue;
+    const middle = points.slice(1, -1), over = middle.map((p) => (p[1] - b[1]) * Math.sign(legs[0]));
+    if (over.some((v) => v < -0.3 || v > 8) || middle.some(([x]) => x < Math.min(b[0], c[0]) - 0.3 || x > Math.max(b[0], c[0]) + 0.3)) continue;
+    const tip = b[1] + Math.sign(legs[0]) * Math.max(...over);
+    const names = owned.filter(({ box: [p, q, , s], box }) => Math.abs((p + box[2]) / 2 - (b[0] + c[0]) / 2) <= 5 && Math.max(q - tip, tip - s) >= -1 && Math.max(q - tip, tip - s) <= 1.2 * (s - q));
+    if (names.length === 1 && String(text.get(names[0]) ?? "").trim()) mark([run], { kind: "bracket", points, names });
+  }
   // Level (k 0) or upright (k 1) straight strokes, and the dashes joined.
   const pieces = runs.filter((run) => !taken.has(run) && run.points.length === 2).flatMap((run) => {
     const [a, b] = run.points, k = Math.abs(a[1] - b[1]) <= 0.3 ? 0 : 1;
@@ -608,12 +622,12 @@ function sketchMarks(chart, block, owned, ink, text) {
 // - "NOT TO SCALE" is a note on the drawing.
 // - One line of text centred over the plot, the last label left, is the
 //   graph's title.
-function sketchLabels({ links, annotations, layout, text, origin, lengths, fraction, series, plotted, marks, leaders }) {
+function sketchLabels({ links, annotations, layout, text, origin, lengths, fraction, series, plotted, marks, leaders, stubs = [] }) {
   links = links.map((link) => ({ ...link }));
   annotations = [...annotations];
   const placed = { ...layout.annotations }, [x0, y0, x1] = layout.plot;
   const printed = (link) => String(text.get(link.block) ?? "").trim(), high = (box) => box[3] - box[1];
-  const free = (test = () => true) => links.filter((link) => link.role === "label" && link.block.box && test(printed(link), link.block.box));
+  const free = (test = () => true) => links.filter((link) => link.role === "label" && link.block.box && !marks.some(({ names }) => names?.includes(link.block)) && test(printed(link), link.block.box));
   const annotate = (link, at, extra = {}) => {
     const name = printed(link), box = link.block.box, used = new Set(annotations.map((note) => note.key));
     let key = "annotation:" + name;
@@ -656,6 +670,16 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
   const dots = series.filter((entry) => entry.kind === "points").flatMap((entry) => entry.points)
     .map(([x, y]) => [origin[0] + x * lengths[0], origin[1] - y * lengths[1]]);
 
+  // A name set more than once on one spot is read as printed last, with its
+  // index ("AD" under "AD₁"); the others say the same.
+  const named = links.filter((one) => ["label", "series_label"].includes(one.role) && one.block.box), stem = (link) => printed(link).replace(/[₀-₉]+$/, "");
+  for (const group of named.map((link) => named.filter((other) => stem(other) === stem(link) && stem(link) && [0, 1].every((k) => Math.abs(other.block.box[k] - link.block.box[k]) <= 0.5)))) {
+    const own = group.filter((link) => link.role === "series_label");
+    if (group.length < 2 || own.length !== 1 || new Set(group.map(printed)).size < 2) continue;
+    const top = group.filter((link) => printed(link) !== stem(link)).at(-1);
+    for (const { entry } of plotted) if (entry.key === own[0].key) entry.label = printed(top);
+    for (const link of group) Object.assign(link, { role: "series_label", key: own[0].key });
+  }
   // Also when a line from the origin was given it as its name.
   const atOrigin = (name, box) => name === "O" && box[0] < origin[0] && box[3] > origin[1] - 2 && offBox(origin, box) <= high(box);
   for (const link of links.filter((one) => one.role === "series_label" && one.block.box && atOrigin(printed(one), one.block.box))) {
@@ -761,7 +785,9 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
     }
     return out.filter((run) => run.at(-1)[0] - run[0][0] > 5).map((run) => ({ lo: run[0][0], hi: run.at(-1)[0], y: run[0][1] }));
   });
-  for (const [link, level] of pairs(free((name) => /\p{L}{3}/u.test(name)), levels, (box, { lo, hi, y }) => {
+  // Or a formula with a number before it or a sum ("2NH₃", "N₂ + 3H₂").
+  const formula = (name) => /^\d*\p{Lu}[\p{L}₀-₉]*(?:\s*\+\s*\d*\p{Lu}[\p{L}₀-₉]*)*$/u.test(name) && /^\d|\+/.test(name);
+  for (const [link, level] of pairs(free((name) => /\p{L}{3}/u.test(name) || formula(name)), levels, (box, { lo, hi, y }) => {
     const gap = Math.max(y - box[3], box[1] - y);
     return lo - 2 <= box[0] && box[2] <= hi + 2 && gap >= -1 && gap <= high(box) / 2 ? Math.max(0, gap) : Infinity;
   })) annotate(link, [(link.block.box[0] + link.block.box[2]) / 2, level.y]);
@@ -890,7 +916,7 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
   // A line that starts level with a name outside the y axis ("W₂") and has
   // another at its far end is named by that one; the first names the place.
   const placeName = () => {
-    for (const link of links.filter((one) => one.role === "series_label" && one.block.box && one.block.box[2] <= origin[0] + 1 && letter(printed(one)))) {
+    for (const link of links.filter((one) => one.role === "series_label" && one.block.box && one.block.box[2] <= origin[0] + 1 && spot(printed(one)))) {
     const line = plotted.find(({ entry }) => entry.key === link.key), [a, b] = line ? [line.points[0], line.points.at(-1)].sort((p, q) => p[0] - q[0]) : [];
     if (!line || Math.abs(a[0] - origin[0]) > 1.5) continue;
     const own = free((one, box) => (titled(one) || /\p{L}{3}/u.test(one)) && offBox(b, box) <= 1.2 * high(box) && box[1] < origin[1] - 3);
@@ -953,13 +979,16 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
     const at = nearest(box, points), gap = offBox(at, box);
     return gap <= high(box) / 2 && namesEnd(at, box) && Math.min(distance(at, points[0]), distance(at, points.at(-1))) <= 2 * high(box) ? gap : Infinity;
   })) nameLine(link, entry);
-  if (nameless().length === 1) {
+  const wordy = (one) => /\p{L}{3}/u.test(one) || /^\p{L}\s?=/u.test(one);
+  const nameLast = () => {
+    if (nameless().length !== 1) return;
     const [{ entry, points }] = nameless(), beside = free((one, box) => {
       const gap = offBox(nearest(box, points), box) / high(box);
-      return /\p{L}{3}/u.test(one) ? box[2] > origin[0] && gap <= 2 : /^\p{Lu}[′'₀-₉]?$/u.test(one) && box[2] > origin[0] && box[3] < origin[1] && gap <= 0.5 && !open().some((p) => offBox(p, box) <= high(box) / 2);
+      return wordy(one) ? box[2] > origin[0] && gap <= 2 : /^\p{Lu}[′'₀-₉]?$/u.test(one) && box[2] > origin[0] && box[3] < origin[1] && gap <= 0.5 && !open().some((p) => offBox(p, box) <= high(box) / 2);
     });
-    if (beside.length === 1 && free((one) => /\p{L}{3}/u.test(one) || one === printed(beside[0])).length === 1) nameLine(beside[0], entry);
-  }
+    if (beside.length === 1 && free((one) => wordy(one) || one === printed(beside[0])).length === 1) nameLine(beside[0], entry);
+  };
+  nameLast();
   const levelEnds = [...nameless().map(({ entry, points }) => ({ entry, at: [points[0], points.at(-1)].reduce((p, q) => (q[0] > p[0] ? q : p)) })),
     ...marks.filter(({ kind, points: [a, b] }) => kind === "guide" && Math.abs(a[1] - b[1]) <= 0.3).map(({ points }) => ({ at: points.reduce((p, q) => (q[0] > p[0] ? q : p)) }))];
   for (const [link, { entry, at }] of pairs(free((one) => /\p{L}{3}/u.test(one)), levelEnds, (box, { at }) =>
@@ -1041,13 +1070,47 @@ function sketchLabels({ links, annotations, layout, text, origin, lengths, fract
   if (inside.length === free().length) for (const link of inside)
     annotate(link, [(link.block.box[0] + link.block.box[2]) / 2, (link.block.box[1] + link.block.box[3]) / 2], { role: "area" });
 
-  const over = free((_, box) => (box[3] <= y0 + 1 || box[1] >= origin[1] + 2 * high(box)) && box[0] > x0 - high(box) && box[2] < x1 + high(box));
-  if (over.length === 1 && free().length === 1 && Math.abs((over[0].block.box[0] + over[0].block.box[2]) / 2 - (x0 + x1) / 2) <= 0.05 * (x1 - x0) &&
+  // A letter left by itself names the nearest of several places set close.
+  if (free(within).length === 1) {
+    const [link] = free(within), { box } = link.block, near = open().map((p) => ({ p, gap: offBox(p, box) })).filter(({ gap }) => gap <= high(box)).sort((p, q) => p.gap - q.gap);
+    if (near.length && near[0].gap <= 0.6 * high(box) && near.slice(1).every(({ p, gap }) => distance(p, near[0].p) <= 8 || gap >= 1.25 * near[0].gap)) annotate(link, near[0].p);
+  }
+  // A name under the foot of a guide is the guide's, before one at its far end.
+  for (const { mark, at } of feet) {
+    const own = links.filter((one) => one.role === "mark_label" && one.key === "mark:" + (marks.indexOf(mark) + 1));
+    const [far] = own, under = free((one, box) => letter(one) && box[1] >= origin[1] - 3 && box[1] - origin[1] <= high(box) && Math.abs((box[0] + box[2]) / 2 - at[0]) <= 3);
+    if (own.length !== 1 || under.length !== 1 || !letter(printed(far)) || far.block.box[3] > origin[1] - 3) continue;
+    annotate(far, [mark.points[0], mark.points.at(-1)].find((p) => p !== at) ?? at);
+    delete mark.lines;
+    name(under, mark);
+  }
+  nameLast();
+  // A letter, a number or a part of π left just under the x axis, or beside
+  // the y axis ("+" too), tells that place on it. More than three numbers are
+  // a scale nobody read.
+  const figure = (one) => /^[-–−]?\s?(?:\d+(?:[.,/]\d+)*)?\s?π?$/u.test(one) && /[\dπ]/.test(one);
+  const below = free((one, box) => (letter(one) || /^\p{L}$/u.test(one) || figure(one)) && box[1] >= origin[1] - 3 && box[1] - origin[1] <= high(box) &&
+    (box[0] + box[2]) / 2 > x0 - high(box) && (box[0] + box[2]) / 2 < x1 + high(box));
+  const left = free((one, box) => (letter(one) || /^(?:\p{L}|[+–−-])$/u.test(one) || figure(one)) && box[2] <= origin[0] + 1 && origin[0] - box[2] <= 1.5 * high(box) &&
+    (box[1] + box[3]) / 2 > y0 - high(box) && (box[1] + box[3]) / 2 < layout.plot[3] + high(box));
+  for (const [list, at] of [[below, (box) => [(box[0] + box[2]) / 2, origin[1]]], [left, (box) => [origin[0], (box[1] + box[3]) / 2]]])
+    if (list.filter((link) => figure(printed(link))).length <= (list === below ? 3 : 1)) for (const link of list) if (link.role === "label") annotate(link, at(link.block.box));
+
+  const over = free((one, box) => /[\p{L}\d]{2}/u.test(one) && (box[3] <= y0 + 1 || box[1] >= origin[1] + 2 * high(box)) && box[0] > x0 - high(box) && box[2] < x1 + high(box));
+  if (over.length === 1 && free().length === 1 && Math.abs((over[0].block.box[0] + over[0].block.box[2]) / 2 - (x0 + x1) / 2) <= 0.08 * (x1 - x0) &&
     (over[0].block.lines ?? []).length <= 1) annotate(over[0], null, { role: "title" });
+  // The tick printed at a place named on an axis.
+  for (const { key, at } of annotations) {
+    if (!at || !placed[key]) continue;
+    const spot = [origin[0] + at[0] * lengths[0], origin[1] - at[1] * lengths[1]];
+    const k = Math.abs(spot[1] - origin[1]) <= 1 ? 0 : Math.abs(spot[0] - origin[0]) <= 1 ? 1 : -1;
+    const near = k < 0 ? [] : stubs.filter(([a, b]) => Math.abs(a[k] - b[k]) <= 0.3 && Math.abs(a[k] - spot[k]) <= 4);
+    if (near.length === 1) placed[key].tick = near[0].map((p) => p.map(round));
+  }
   // Where each line's name is printed, when one label holds several of them.
-  const named = links.filter((link) => link.role === "series_label" && links.some((other) => other.role === "series_label" && other.key !== link.key &&
+  const several = links.filter((link) => link.role === "series_label" && links.some((other) => other.role === "series_label" && other.key !== link.key &&
     (other.block.split_of ?? other.block) === (link.block.split_of ?? link.block)));
-  return { links: links.map(({ name_box, ...link }) => ({ ...link, block: link.block.piece_of ?? link.block })), annotations, placed, names: new Map(named.map((link) => [link.key, link.name_box ?? link.block.box])) };
+  return { links: links.map(({ name_box, ...link }) => ({ ...link, block: link.block.piece_of ?? link.block })), annotations, placed, names: new Map(several.map((link) => [link.key, link.name_box ?? link.block.box])) };
 }
 
 // A sketch curve's one turning point, for a curve whose shape is confirmed

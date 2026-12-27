@@ -273,8 +273,23 @@ function drawAnnotations(svg, value, layout, labels, titles) {
     if (Array.isArray(lay.leader) && lay.leader.length === 2 && lay.leader.every(point))
       svgElement("line", { class: "leader",
         x1: lay.leader[0][0], y1: lay.leader[0][1], x2: lay.leader[1][0], y2: lay.leader[1][1] }, group);
-    drawName(labels, lay.lines, box, note.label_ref, null, partsOf(titles[note.key], note.label_ref));
+    if (lay.tick?.length === 2 && lay.tick.every(point)) svgElement("line", { class: "tick",
+      x1: lay.tick[0][0], y1: lay.tick[0][1], x2: lay.tick[1][0], y2: lay.tick[1][1] }, group);
+    // A fraction set over two lines is drawn so ("1/6π").
+    const stacked = (titles[note.key]?.rows?.length ?? 0) > 1 && /^([-–−]?)\s?(\d+)\/(\d+)\s?(\p{L}?)$/u.exec(note.label_ref);
+    if (stacked) drawFraction(labels, box, stacked);
+    else drawName(labels, lay.lines, box, note.label_ref, null, partsOf(titles[note.key], note.label_ref));
   }
+}
+function drawFraction(labels, box, [, sign, top, bottom, after]) {
+  const wide = 0.58 * FONT, y = (box[1] + box[3]) / 2, bar = Math.max(top.length, bottom.length) * wide * 0.85 + 2;
+  const from = (box[0] + box[2]) / 2 - (bar + (sign ? wide + 1 : 0) + (after ? wide + 1 : 0)) / 2 + (sign ? wide + 1 : 0), group = svgElement("g", { class: "fraction" }, labels);
+  const put = (text, x, at, small) => { if (text) svgElement("text", { class: "annotation-label", x, y: at, "text-anchor": "middle", ...(small ? { style: `font-size:${0.85 * FONT}px` } : {}) }, group).textContent = text; };
+  put(sign && "−", from - 1 - wide / 2, y + 0.35 * FONT);
+  put(top, from + bar / 2, y - 0.2 * FONT, true);
+  put(bottom, from + bar / 2, y + 0.82 * FONT, true);
+  svgElement("line", { class: "tick", x1: from, x2: from + bar, y1: y, y2: y }, group);
+  put(after, from + bar + 1 + wide / 2, y + 0.35 * FONT);
 }
 // A name in its printed box, over the lines it was printed on.
 // The printed pieces of a one-line name with a subscript ("P" with a low "max").
