@@ -7,6 +7,7 @@
 // an option is read as it is drawn, and which arrow is a wavelength is not said.
 import { paintColour, subpaths, white } from "./chart-series.js";
 import { boxBox, boxOf, centre, dist, plain, point, pointBox, r1, segDist } from "./circuit.js";
+import { hatchedSide } from "./optics.js";
 import { barbs, boxLine, cross, dot, facing, inside, lengthOf, lineDist, minus, straight, unit } from "./fields.js";
 
 const ABOUT = /\bwaves?\b|wavefront|wavelength|ripple|diffract|\bcrests?\b|\btroughs?\b|amplitude/i;
@@ -36,7 +37,7 @@ const bends = (points) => {
   return turns.length > 0 && Math.abs(turns.reduce((a, b) => a + b, 0)) >= 0.85 * turns.reduce((a, b) => a + Math.abs(b), 0) && turns.every((t) => Math.abs(t) < 1);
 };
 
-export function waveDiagram(block, page, owned, text, paths, excluded, images = [], others = []) {
+export function waveDiagram(block, page, owned, text, paths, excluded, images = [], others = [], spaces = [], evidence = null) {
   const [x0, y0, x1, y1] = block.box, frame = [x0 - 3, y0 - 3, x1 + 3, y1 + 3], wide = x1 - x0, printed = (b) => String(text.get(b) ?? "").replace(/\s+/g, " ").trim();
   const labels = owned.filter((b) => b.kind !== "response_space" && b.box && printed(b));
   if (![...labels, ...others].some((b) => ABOUT.test(printed(b)))) return null;
@@ -59,7 +60,7 @@ export function waveDiagram(block, page, owned, text, paths, excluded, images = 
         const notch = corners.length === 4 && corners.findIndex((p, i) => inside(p, corners.filter((_, k) => k !== i)));
         if (most <= 16 && dark && !points.curved && (corners.length === 3 || (notch !== false && notch >= 0))) heads.push({ points: corners.length === 3 ? corners : corners.filter((_, i) => i !== notch) });
         else if (points.curved && even && most <= 7 && dark) dots.push({ at: centre(box), r: most / 2 });
-        else if (corners.length > 2) shades.push({ points: points.curved ? points : corners, colour, box, area: w * h });
+        else if (corners.length > 2) shades.push({ points: points.curved ? points : corners, colour, box, area: w * h, seqno: path.seqno });
       } else if (closed && points.curved && even) rings.push({ points, width, dashed, at: centre(box), r: most / 2 });
       else if (closed && points.curved && bends(points) && most > 14) rings.push({ points, width, dashed, at: centre(box) });
       else if (closed && corners.length > 2) {
@@ -67,8 +68,8 @@ export function waveDiagram(block, page, owned, text, paths, excluded, images = 
         else outlines.push({ points: points.curved ? points : corners, width, dashed, box });
       } else if (!points.curved && shape.length === 4 && !closed && [1, 2].every((i) => Math.abs(dot(unit(minus(shape[i], shape[i - 1])), unit(minus(shape[i + 1], shape[i])))) <= 0.05) && Math.abs(dist(shape[0], shape[1]) - dist(shape[2], shape[3])) <= 1) outlines.push({ points: shape, width, dashed, open: true, box });
       else if (!closed && most <= 13 && !points.curved && barbs(points)) heads.push({ points: barbs(points), open: true });
-      else if (points.curved) lines.push({ points, width, curved: true, dashed });
-      else for (let i = 1; i < shape.length; i++) lines.push({ points: [shape[i - 1], shape[i]], width, dashed });
+      else if (points.curved) lines.push({ points, width, curved: true, dashed, seqno: path.seqno });
+      else for (let i = 1; i < shape.length; i++) lines.push({ points: [shape[i - 1], shape[i]], width, dashed, seqno: path.seqno });
     }
   }
   if (lines.length > 140 || shades.length > 10 || outlines.length > 10) return null;
@@ -158,6 +159,8 @@ export function waveDiagram(block, page, owned, text, paths, excluded, images = 
     const [turn] = own.map((m) => own.filter((o) => between(slope(o), slope(m)) <= 3)).sort((p, q) => q.length - p.length);
     const side = turn?.map((m) => Math.sign(Math.round(cross(minus(l.points[1], l.points[0]), minus(centre(boxOf(m.points)), l.points[0])))));
     if (turn?.length >= 6 && new Set(side).size === 1 && lengthOf(l.points) >= 40) { l.hatched = true; hatch.push(...turn); lines = lines.filter((m) => !turn.includes(m)); }
+    // Hatching painted as a pattern is drawn afresh.
+    else if (lengthOf(l.points) >= 40 && !(bodies.some((b) => b.edges?.includes(l)))) { const side = hatchedSide(l.points, evidence); if (side) { l.hatched = true; l.back = side; } }
   }
 
   // 7. Leaders from a name to what it names.
@@ -299,6 +302,8 @@ export function waveDiagram(block, page, owned, text, paths, excluded, images = 
     const [p, q] = [boxOf(bars[i].points), boxOf(bars[j].points)];
     for (const k of [0, 1]) { const over = Math.min(p[3 - k], q[3 - k]) - Math.max(p[1 - k], q[1 - k]), gap = Math.max(p[k], q[k]) - Math.min(p[k + 2], q[k + 2]); if (gap > 1 && over > 0.7 * Math.min(p[3 - k] - p[1 - k], q[3 - k] - q[1 - k]) && !bars.some((o) => o !== bars[i] && o !== bars[j] && o.points.some((c) => c[k] > Math.min(p[k + 2], q[k + 2]) && c[k] < Math.max(p[k], q[k])))) gaps.push({ between: [bars[i].key, bars[j].key], width: share(gap) }); }
   }
+  // A painted body drawn after the wavefronts that reach it covers their ends.
+  const covers = (b) => { const met = b.colour && !b.open ? fronts.flatMap((f) => f.own).filter((l) => l.points.some((p) => inside(p, b.points)) || l.points.length === 2 && b.points.some((p, i) => meet(l.points, [p, b.points[(i + 1) % b.points.length]]))) : []; return met.length > 0 && met.every((l) => l.seqno < b.seqno); };
   const rowOf = (f) => { const all = step(f), usual = all.length ? middle(all) : 0; return { key: f.key, shape: f.shape, count: f.own.length, ...(f.shape === "straight" ? { slope: facing(minus(f.own[0].points[1], f.own[0].points[0])) % 180 } : f.shape === "arc" ? { bulges: facing(f.out) } : {}), ...(all.length ? { spacing: share(usual), ...(Math.max(...all) > 1.35 * Math.min(...all) + 0.8 ? { uneven: true } : {}) } : {}), ...(f.own[0].dashed ? { dashed: true } : {}) }; };
   const on = (p) => { const [w] = waves.filter((w) => lineDist(p, w.points) <= 2.5); if (w) return { on: w.key, ...(feature(w, p[0]) ? { at: feature(w, p[0]) } : { height: Math.round(100 * (w.levels.rest - p[1]) / Math.max(1, (w.levels.trough - w.levels.crest) / 2)) }) }; const [r] = waves.filter((w) => Math.abs(w.levels.rest - p[1]) <= 1.5 && w.rest); if (r) return { on: r.rest.key, ...(feature(r, p[0]) ? { below_or_above: feature(r, p[0]) } : {}) }; const f = fronts.find((o) => o.at && dist(o.at, p) <= 4); return f ? { centre_of: f.key } : {}; };
   const ink = (l) => ({ line: l.points.map(point), width: r1(l.width), ...(l.curved ? { curved: true } : {}), ...(l.dashed ? { dashed: true } : {}), ...(l.heads ? { heads: l.heads.map((h) => ({ points: h.points.map(point), ...(h.open ? { open: true } : {}) })) } : {}) });
@@ -317,8 +322,8 @@ export function waveDiagram(block, page, owned, text, paths, excluded, images = 
     ...some("places", places.map((p) => ({ key: p.key, ...(whole(p.at) ? { in: whole(p.at).key } : {}) }))),
     ...(reasons.size ? { unrepresented: [{ key: "wave", reasons: [...reasons] }] } : {}),
     layout: { page, box: block.box.map(r1), ...each2("waves", waves, ink), ...each2("fronts", fronts, (f) => f.own.map(ink)), ...each2("arrows", arrows, ink), ...each2("axes", axes, ink),
-      ...each2("bodies", bodies, (b) => ({ points: b.points.map(point), width: r1(b.width), ...(b.open ? { open: true } : {}), ...(b.dashed ? { dashed: true } : {}), ...(b.colour ? { colour: b.colour } : {}), ...(b.edges ? { edges: b.edges.map(ink) } : {}) })),
-      ...each2("lines", lines, ink), ...each2("angles", angles, (a) => ink(a.line)), ...each2("points", points, (p) => ({ at: point(p.at), radius: r1(p.r) })), ...each2("places", places, (p) => ({ at: point(p.at) })),
+      ...each2("bodies", bodies, (b) => ({ points: b.points.map(point), width: r1(b.width), ...(b.open ? { open: true } : {}), ...(b.dashed ? { dashed: true } : {}), ...(b.colour ? { colour: b.colour } : {}), ...(covers(b) ? { over: true } : {}), ...(b.edges ? { edges: b.edges.map(ink) } : {}) })),
+      ...each2("lines", lines, (l) => ({ ...ink(l), ...(l.back ? { back: l.back } : {}) })), ...each2("angles", angles, (a) => ink(a.line)), ...each2("points", points, (p) => ({ at: point(p.at), radius: r1(p.r) })), ...each2("places", places, (p) => ({ at: point(p.at) })),
       ...(guides.length ? { guides: guides.map(ink) } : {}), ...(hatch.length ? { hatching: hatch.map(ink) } : {}), ...(grid ? { grid: grid.flatMap((f) => f.own.map(ink)) } : {}) },
   };
   function each2(name, list, make) { return list.length ? { [name]: each(list, make) } : {}; }

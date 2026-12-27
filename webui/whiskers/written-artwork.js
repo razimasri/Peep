@@ -235,7 +235,8 @@ function chartLabels(box, blocks, text, owner) {
     .filter((block) => {
       const y = centre(block.box)[1];
       return (
-        short(block, 4) &&
+        // The unit's line may be longer ("samples / mg per kg").
+        short(block, value(block).includes(" / ") ? 6 : 4) &&
         !number.test(value(block)) &&
         block.box[2] <= scaleLeft - 1 &&
         scaleLeft - block.box[2] <= 6 * height(block) &&
@@ -247,7 +248,7 @@ function chartLabels(box, blocks, text, owner) {
   // One stack: each line starts under the last, overlapping it across.
   if (
     beside.length &&
-    beside.length <= 3 &&
+    beside.length <= 4 &&
     scaleLeft - Math.max(...beside.map((b) => b.box[2])) <= 3 * height(beside[0]) &&
     beside.every(
       (block, i) =>

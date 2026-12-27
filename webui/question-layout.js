@@ -164,6 +164,8 @@ export function labelFontSize(lineHeight, spans = []) {
 export function compositeFigure(block, parent, blocks, image, current, unlabelled = false) {
   const region = singleRegion(block);
   if (!block.asset || !region) return false;
+  const drawn = unlabelled && (block.native ?? []).find(object => ["geometry", "wave", "optics"].includes(object.format));
+  const clear = Boolean(drawn) && !drawn.value?.shaded;
   const labels = (block.components ?? []).filter(c => c.kind === "label" &&
     samePage(c.region, region) &&
     singleRegion({regions:[c.region]}) && blocks.has(c.block_id));
@@ -258,6 +260,8 @@ export function compositeFigure(block, parent, blocks, image, current, unlabelle
     // size. Do not let an unusually tall box enlarge an otherwise uniform label.
     const size = labelFontSize(lineHeight, label.source_spans);
     text.style.cssText = `font-size:${size}px;line-height:${lineHeight}px;white-space:pre;overflow-wrap:normal`;
+    // Letters printed over the lines of a drawing keep a little paper round them.
+    if (clear) text.classList.add("over-lines");
     if (matrix && !turned) {
       const [a, b, c, d] = matrix;
       // PDF coordinates point up; CSS coordinates point down. Only apply a

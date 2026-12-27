@@ -16,6 +16,7 @@
 // What cannot be explained is listed under `unrepresented`.
 import { paintColour, subpaths, white } from "./chart-series.js";
 import { boxBox, boxOf, centre, dist, mid, plain, point, pointBox, r1, segDist } from "./circuit.js";
+import { inside as inPolygon } from "./fields.js";
 import { squareGrid } from "./geometry-grid.js";
 import { halfRim, onRim, rimsOf, solidsOf, wholeRim } from "./geometry-solids.js";
 
@@ -124,8 +125,10 @@ const round = (one, p) => Math.abs(dist(about(one, p), one.c) - one.r);
 const turned = (points, c) => points.slice(1).reduce((sum, p, i) => sum + Math.atan2(cross(minus(points[i], c), minus(p, c)), dot(minus(points[i], c), minus(p, c))), 0);
 
 // A line stops either side of a size printed over it.
-export function breaksAt({ a, b }, boxes) {
+// One whose size stands further than `reach` off it runs on.
+export function breaksAt({ a, b }, boxes, reach = Infinity) {
   const length = dist(a, b), breaks = boxes.flatMap(([x0, y0, x1, y1]) => {
+    if (Math.abs(cross(unit(minus(b, a)), minus([(x0 + x1) / 2, (y0 + y1) / 2], a))) > reach) return [];
     const trim = 0.25 * (y1 - y0), near = [0, length];
     for (const [k, lo, hi] of [[0, x0 + 1, x1 - 1], [1, y0 + trim, y1 - trim]]) {
       const step = (b[k] - a[k]) / length, ends = Math.abs(step) < 1e-6 ? (a[k] > lo && a[k] < hi ? near : [1, 0]) : [(lo - a[k]) / step, (hi - a[k]) / step].sort((p, q) => p - q);
@@ -145,20 +148,23 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
   const printed = (b) => String(text.get(b) ?? "").replace(/\s+/g, " ").trim(), reasons = new Set();
 
   // 1. Ink: long straight strokes, thin arcs, small open and closed shapes.
-  const strokes = [], small = [], arcs = [], heads = [], dots = [], shaded = [], stubs = [], squares = [], circles = [], curves = [], blanks = [], halves = [], wholes = [], rounds = [];
+  const strokes = [], small = [], arcs = [], heads = [], dots = [], shaded = [], stubs = [], squares = [], circles = [], curves = [], blanks = [], covers = [], halves = [], wholes = [], rounds = [];
   const inside = paths.filter((path) => !excluded.has(path.seqno) && path.paint !== "endPath" && path.bbox && boxBox(path.bbox, frame) === 0);
   const grid = squareGrid(inside);
   // Numbers or words in the squares make it a table or a puzzle, numbers beside it axes.
   if (grid && [...owned, ...loose].some((b) => b.box && printed(b) && !NOTE.test(printed(b)) && !NAME.test(printed(b)) && (/^[−–-]?\d+(?:\.\d+)?$/.test(printed(b)) ? boxBox(b.box, grid.box) <= 12 : boxBox(b.box, grid.box) === 0 && !SIZE.test(printed(b)) && !ANGLE.test(printed(b))))) return null;
   for (const path of inside) {
     if (grid?.used.has(path)) continue;
-    if (white(path)) { if (path.paint !== "stroke" && Math.min(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) > 14) blanks.push(path.bbox); continue; }
+    if (white(path)) {
+      if (path.paint !== "stroke" && Math.min(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) > 14) { blanks.push(path.bbox); for (const points of subpaths(path)) if (points.length > 2) covers.push({ points: plain(points), seqno: path.seqno }); }
+      continue;
+    }
     const width = path.lineWidth ?? 0, dashed = Boolean(path.dash?.length), fill = path.paint !== "stroke";
     const pieces = [];
     for (const segment of path.segments) segment[0] === "M" ? pieces.push([segment]) : pieces.at(-1)?.push(segment);
     pieces.splice(0, pieces.length, ...pieces.flatMap((own) => subpaths({ ...path, segments: own }).map((points) => Object.assign(points, { own }))));
     // Dashes drawn one by one in one path: a dashed line each time they turn.
-    const dashes = !fill && pieces.length >= 3 && pieces.every((p) => p.length <= 3 && p.slice(1).every((q, i) => dist(p[i], q) <= 10));
+    const dashes = !fill && pieces.length >= 3 && !(pieces.length >= 5 && pieces.some((p) => p.curved)) && pieces.every((p) => p.length <= 3 && p.slice(1).every((q, i) => dist(p[i], q) <= 10));
     if (dashes) {
       const runs = [];
       for (const [a, b] of pieces.flatMap((p) => p.slice(1).map((q, i) => [p[i], q]))) {
@@ -183,6 +189,8 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
         else return null;
         continue;
       }
+      // The start of a dashed curve, drawn by itself, is no dot.
+      if (points.curved && Math.max(w, h) < 1) { arcs.push({ points, width, dashed }); continue; }
       if (points.curved && Math.max(w, h) <= 6 && closed) { dots.push(centre(box)); continue; }
       if (points.curved) {
         let whole = null;
@@ -556,7 +564,15 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
   const pointing = (k) => counted.filter((c) => c.kind === "direction" && Math.abs(c.l.a[k] - c.l.b[k]) <= 0.5);
   if (pointing(0).some((c) => pointing(1).some((d) => meeting(c.l, d.l, 3))) && [...labels].some((b) => /^[xy]$/.test(printed(b)) && open.has(b))) return null;
 
-  const broken = (l) => breaksAt(l, links.filter(({ role }) => role === "size").map(({ block }) => block.box));
+  // A solid painted with paper hides what was drawn behind it: the lines drawn
+  // before it that run in under it from outside.
+  const hidden = covers.flatMap(({ points: shape, seqno }) => {
+    const before = inside.filter((path) => path.paint === "stroke" && path.seqno < seqno).map((path) => path.bbox), holds = (p) => inPolygon(p, shape) && shape.every((q, i) => segDist(p, q, shape[(i + 1) % shape.length]) > 1);
+    const under = lines.filter((l) => before.some((box) => pointBox(l.a, box) <= 0.5 && pointBox(l.b, box) <= 0.5) && ![l.a, l.b].every((p) => holds(p)) &&
+      Array.from({ length: 39 }, (_, i) => [0, 1].map((k) => l.a[k] + (l.b[k] - l.a[k]) * (i + 1) / 40)).some(holds));
+    return under.length ? [{ points: shape.map(point), hides: under.map((l) => l.key) }] : [];
+  });
+  const broken = (l, reach) => breaksAt(l, links.filter(({ role }) => role === "size").map(({ block }) => block.box), reach);
 
   // 10. Whether this is a geometry figure at all: something printed must say so.
   const names = points.filter((p) => p.name).length + (circles.some((one) => placed(one.c)?.name) ? 1 : 0);
@@ -618,12 +634,13 @@ export function geometryFigure(block, page, owned, text, paths, excluded, images
       box: block.box.map(r1),
       ...(grid ? { grid: { box: grid.box.map(r1), width: r1(grid.width), ...(grid.dots ? { radius: r1(grid.dots) } : {}), ...(grid.dash ? { dash: grid.dash.map(r1) } : {}), ...(grid.painted ? { colour: paintColour(grid.painted) } : {}) } } : {}),
       points: Object.fromEntries(points.map((p) => [p.key, { at: point(p.at), ...(p.dot ? { dot: true } : {}) }])),
-      lines: Object.fromEntries(lines.map((l) => [l.key, { line: l2(l), ...broken(l), width: r1(l.width), ...(l.dashed ? { dashed: true } : {}), ...(l.heads ? { heads: l.heads.map((h) => h.map(point)) } : {}) }])),
+      lines: Object.fromEntries(lines.map((l) => [l.key, { line: l2(l), ...broken(l, 4), width: r1(l.width), ...(l.dashed ? { dashed: true } : {}), ...(l.heads ? { heads: l.heads.map((h) => h.map(point)) } : {}) }])),
       ...(circles.length ? { circles: Object.fromEntries(circles.map((one) => [one.key, { centre: point(one.c), radius: r1(one.r), ...(one.stretch ? { radii: [r1(one.r / one.stretch[0]), r1(one.r / one.stretch[1])] } : {}), width: r1(one.width), ...(one.dashed ? { dashed: true } : {}) }])) } : {}),
       ...(curves.length ? { arcs: Object.fromEntries(curves.map((one) => [one.key, { from: point(one.points[0]), to: point(one.points.at(-1)), radius: r1(one.r), width: r1(one.width), ...(Math.abs(turned(one.points, one.c)) > Math.PI ? { large: true } : {}), ...(turned(one.points, one.c) > 0 ? { clockwise: true } : {}), ...(one.dashed ? { dashed: true } : {}) }])) } : {}),
       ...(rims.length ? { rims: Object.fromEntries(rims.map(({ key, c, k, a, b, halves: drawn }) => [key, { centre: point(c), radii: [r1(k ? b : a), r1(k ? a : b)], halves: drawn.map((half) => half && { width: r1(half.width), ...(half.dashed ? { dashed: true } : {}) }) }])) } : {}),
       ...(angles.length ? { angles: Object.fromEntries(angles.map((a) => [a.key, a.drawn.map((d) => d.map(point))])) } : {}),
       ...(distances.length ? { distances: Object.fromEntries(distances.map((d) => [d.key, { lines: [...(d.gap ? [[point(d.a), point(d.gap[0])], [point(d.gap[1]), point(d.b)]] : [l2(d)]), ...(d.corners ?? []).map((c) => c.map(point))], ...(d.guides ? { guides: d.guides.map((g) => ({ line: l2(g), width: r1(g.width), ...(g.dashed ? { dashed: true } : {}) })) } : {}), ...(d.gap ? {} : broken(d)), heads: d.heads.map((h) => h.map(point)) }])) } : {}),
+      ...(hidden.length ? { covers: hidden } : {}),
       ...(counted.length ? { marks: Object.fromEntries(counted.map((c, i) => ["mark:" + (i + 1), c.drawn.map((m) => ({ line: m.drawn.map(point), ...(m.filled ? { filled: true } : {}) }))])) } : {}),
       ...(shaded.length ? { shaded: Object.fromEntries(shaded.map((shape, i) => ["shaded:" + (i + 1), shape.map(point)])) } : {}),
       ...(shaded.some((shape) => shape.tint) ? { fills: Object.fromEntries(shaded.flatMap((shape, i) => (shape.tint ? [["shaded:" + (i + 1), shape.tint]] : []))) } : {}),

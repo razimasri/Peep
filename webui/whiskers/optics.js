@@ -81,11 +81,29 @@ function squares(strokes) {
 }
 const parallelTo = (p, q) => Math.abs(cross(way([p.a, p.b]), way([q.a, q.b]))) <= 0.2;
 
+// The side on which a level or upright line is hatched by a pattern: one of
+// strokes, painted through a clip that is a narrow strip along the line. A unit
+// vector across the line, or null.
+export function hatchedSide(line, evidence) {
+  const [a, b] = [line[0], line.at(-1)], k = Math.abs(a[1] - b[1]) <= 1 ? 1 : Math.abs(a[0] - b[0]) <= 1 ? 0 : -1;
+  if (k < 0) return null;
+  for (const { op, seqno } of evidence?.operations ?? []) {
+    if (op !== "beginTile") continue;
+    const box = evidence.paths.find((path) => path.seqno === seqno - 1 && path.clip)?.bbox;
+    if (!box || box[k + 2] - box[k] > 10 || box[3 - k] - box[1 - k] < 0.8 * dist(a, b)) continue;
+    if (Math.min(box[3 - k], Math.max(a[1 - k], b[1 - k])) - Math.max(box[1 - k], Math.min(a[1 - k], b[1 - k])) < 0.8 * dist(a, b)) continue;
+    const near = Math.min(Math.abs(box[k] - a[k]), Math.abs(box[k + 2] - a[k])), side = Math.sign((box[k] + box[k + 2]) / 2 - a[k]);
+    if (near > 1.5 || !side || !evidence.paths.some((path) => path.paint === "stroke" && path.seqno > seqno && path.seqno <= seqno + 5)) continue;
+    return k ? [0, side] : [side, 0];
+  }
+  return null;
+}
+
 // block: a figure that is neither a chart nor a flow graph; owned: the labels
 // it owns; text: their printed text; paths: the page's vector paths; images:
 // its raster images; others: the page's text blocks the figure does not own;
 // spaces: its answer spaces.
-export function optics(block, page, owned, text, paths, excluded, images = [], others = [], spaces = []) {
+export function optics(block, page, owned, text, paths, excluded, images = [], others = [], spaces = [], evidence = null) {
   const [bx0, by0, bx1, by1] = block.box, frame = [bx0 - 3, by0 - 3, bx1 + 3, by1 + 3];
   const inside = (b) => b[0] >= frame[0] && b[1] >= frame[1] && b[2] <= frame[2] && b[3] <= frame[3];
   const reasons = new Set(), printed = (b) => String(text.get(b) ?? "").replace(/\s+/g, " ").trim();
@@ -545,11 +563,16 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   // A straight surface the paper calls a mirror is one, hatched or not. The
   // hatching stands on the side away from the rays.
   const backs = {}, tiles = images.map((image) => ({ strip: image.visibleBox === undefined ? image.bbox : image.visibleBox })).filter(({ strip }) => strip && boxBox(strip, block.box) === 0);
+  // A surface hatched with a pattern is a mirror without the word.
+  for (const e of elements) if (e.line) {
+    const side = hatchedSide(e.points, evidence);
+    if (side && e.kind !== "mirror" && !hatch.some((l) => l.hatch)) { e.kind = "mirror"; backs[e.key] = side; }
+  }
   for (const e of elements) if (e.line && links.some(({ key, block: b }) => key === e.key && /\bmirror\b/i.test(printed(b)))) {
     // Painted as pictures, tiles cut to a strip along the mirror.
     const strips = tiles.filter(({ strip: [x0, y0, x1, y1] }) => { const flat = Math.abs(e.points[0][1] - e.points[1][1]) <= 1, c = e.points[0]; return flat ? y1 - y0 <= 8 && Math.min(Math.abs(y0 - c[1]), Math.abs(y1 - c[1])) <= 1.5 : Math.abs(e.points[0][0] - e.points[1][0]) <= 1 && x1 - x0 <= 8 && Math.min(Math.abs(x0 - c[0]), Math.abs(x1 - c[0])) <= 1.5; });
     for (const tile of strips) tile.hatching = true;
-    if ((shaded || strips.length) && e.kind !== "mirror") {
+    if ((shaded || strips.length) && e.kind !== "mirror" && !backs[e.key]) {
       const [dx, dy] = way(e.points), c = mid(...e.points), side = rays.reduce((sum, r) => sum + dot([-dy, dx], minus(mid(r.a, r.b), c)), 0);
       backs[e.key] = side > 0 ? [dy, -dx] : [-dy, dx];
     }

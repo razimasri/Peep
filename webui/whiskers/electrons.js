@@ -235,11 +235,13 @@ export function electronDiagram(block, page, owned, text, paths, excluded, image
       links.push({ role: "charge", key: charge[0].key, block: b });
     } else names.push(b);
   }
-  const blanks = {};
-  for (const b of new Set([...owned.filter(({ kind }) => kind === "response_space"), ...spaces.filter((space) => within(space.box, around))])) {
+  // The space for a charge is drawn where it is printed, beside its brackets.
+  const blanks = {}, claims = [];
+  for (const b of new Set([...owned.filter(({ kind }) => kind === "response_space"), ...spaces.filter((space) => within(space.box, around) || charged(space.box)?.pair)])) {
     const members = charged(b.box);
     if (!members) { reasons.add("unlinked_label"); continue; }
     links.push({ role: "response", key: members[0].key, block: b });
+    claims.push(b);
     (blanks[members[0].key] ??= []).push(b.box.map(r1));
   }
   const whole = groups.map(span), found = names.every((b) => printed(b).length <= 40) && namedBy(names.map((b) => b.box), groups.map((members, i) => (members.pair ? boxOf([[members.pair[0].x, members.pair[0].y0], [members.pair[1].x, members.pair[0].y1]]) : whole[i])));
@@ -276,5 +278,5 @@ export function electronDiagram(block, page, owned, text, paths, excluded, image
       ...(Object.keys(blanks).length ? { spaces: blanks } : {}),
     },
   };
-  return { value, links, completeness: reasons.size ? "partial" : "complete" };
+  return { value, links, claims, completeness: reasons.size ? "partial" : "complete" };
 }

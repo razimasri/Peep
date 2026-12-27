@@ -49,7 +49,7 @@ export function nativeTypeTags(block) {
   const wave = find("wave");
   if (wave) {
     const { waves = [], fronts = [] } = wave.value ?? {};
-    return [`Wave diagram · ${fronts.length ? count(fronts.reduce((sum, row) => sum + (row.count ?? 0), 0), "wavefront") : count(waves.length, "wave")}${partial(wave)}`];
+    return [`${waves.length && wave.value.axes?.some(({ kind }) => kind === "upright") ? "Wave graph" : "Wave diagram"} · ${fronts.length ? count(fronts.reduce((sum, row) => sum + (row.count ?? 0), 0), "wavefront") : count(waves.length, "wave")}${partial(wave)}`];
   }
   const stemLeaf = find("stem_leaf");
   if (stemLeaf) return [`Stem-and-leaf diagram · ${count((stemLeaf.value?.rows ?? []).length, "row")}${partial(stemLeaf)}`];

@@ -84,7 +84,7 @@ export function chartTitles(block, blocks, object = chartObject(block)) {
   const regions = new Map((block?.components ?? []).map(c => [c.block_id, c.region?.box]));
   for (const link of object?.links ?? []) {
     const box = regions.get(link.block_id), label = blocks?.get?.(link.block_id);
-    if (!["axis_caption", "series_label"].includes(link.role) || !finite(box) || box.length !== 4) continue;
+    if (!["axis_caption", "series_label", "mark_label", "annotation"].includes(link.role) || !finite(box) || box.length !== 4) continue;
     if (link.role === "axis_caption" && /^\p{L}$/u.test(String(label?.printed ?? "").trim())) continue;
     const place = found[link.element_key] ??= { ids: new Set(), box: [...box], lines: [], spans: [], rows: [] };
     if (place.ids.has(link.block_id)) continue;
@@ -238,7 +238,7 @@ function drawGrid(parent, layout, [x0, y0, x1, y1], xTicks, yTicks) {
 
 // Point labels (chart annotations): each printed label at its printed place,
 // with its leader from beside the label to the point.
-function drawAnnotations(svg, value, layout, labels) {
+function drawAnnotations(svg, value, layout, labels, titles) {
   for (const note of value.annotations ?? []) {
     const lay = layout.annotations?.[note.key], box = lay?.label;
     if (!finite(box) || box.length !== 4 || !note.label_ref) continue;
@@ -246,22 +246,35 @@ function drawAnnotations(svg, value, layout, labels) {
     if (Array.isArray(lay.leader) && lay.leader.length === 2 && lay.leader.every(point))
       svgElement("line", { class: "leader",
         x1: lay.leader[0][0], y1: lay.leader[0][1], x2: lay.leader[1][0], y2: lay.leader[1][1] }, group);
-    drawName(labels, lay.lines, box, note.label_ref);
+    drawName(labels, lay.lines, box, note.label_ref, null, partsOf(titles[note.key], note.label_ref));
   }
 }
 // A name in its printed box, over the lines it was printed on.
-function drawName(labels, lines, box, text, plot) {
+// The printed pieces of a one-line name with a subscript ("P" with a low "max").
+const partsOf = (place, text) => place?.rows?.length === 1 && place.rows[0].text.replace(/\s/g, "") === String(text).replace(/\s/g, "") ? place.rows[0].parts : null;
+
+// Text whose low parts are smaller and set lower.
+function drawParts(name, parts) {
+  parts.forEach((part, i) => {
+    const shift = (part.low ? FONT * 0.25 : 0) - (parts[i - 1]?.low ? FONT * 0.25 : 0);
+    svgElement("tspan", { ...(shift ? { dy: shift } : {}), ...(part.low ? { "font-size": "72%" } : {}) }, name).textContent = part.text;
+  });
+}
+
+function drawName(labels, lines, box, text, plot, parts) {
   for (const line of lines?.length ? lines : [{ text, box }]) {
     if (!finite(line.box) || line.box.length !== 4) continue;
     const at = plot ? nameAt(line.box, line.text, plot) : { x: (line.box[0] + line.box[2]) / 2, y: (line.box[1] + line.box[3]) / 2 + FONT * 0.35, "text-anchor": "middle" };
-    svgElement("text", { class: "annotation-label", ...at }, labels).textContent = line.text;
+    const name = svgElement("text", { class: "annotation-label", ...at }, labels);
+    if (parts && line.text === text) drawParts(name, parts);
+    else name.textContent = line.text;
   }
 }
 
 // Marks on a graph that are no plotted line (schema/native-formats.md §5
 // `marks`): arrows with their heads and the guides that mark a level or a
 // place, at their printed width and dashes, each name where it is printed.
-function drawMarks(svg, value, layout, px, py, labels) {
+function drawMarks(svg, value, layout, px, py, labels, titles) {
   if (!px || !py) return;
   for (const mark of value.marks ?? []) {
     const lay = layout.marks?.[mark.key] ?? {}, at = lay.points?.every(point) ? lay.points : (mark.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]);
@@ -280,7 +293,7 @@ function drawMarks(svg, value, layout, px, py, labels) {
     if (mark.heads?.includes("start")) line[0] = head(at[0], at[1]);
     svgElement("polyline", { points: line.map(p => p.join(",")).join(" ") }, group);
     if (mark.label && finite(lay.label) && lay.label.length === 4)
-      drawName(labels, lay.lines, lay.label, mark.label, layout.plot);
+      drawName(labels, lay.lines, lay.label, mark.label, layout.plot, partsOf(titles[mark.key], mark.label));
   }
 }
 // Shapes and shaded regions, in their printed tint and outline, under the lines.
@@ -810,20 +823,14 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   for (const { text, parts, x, y, anchor } of names) {
     const at = { class: "series-label", x, y, "text-anchor": anchor };
     if (!parts) label(text, at);
-    else {
-      const name = svgElement("text", at, labels);
-      parts.forEach((part, i) => {
-        const shift = (part.low ? FONT * 0.25 : 0) - (parts[i - 1]?.low ? FONT * 0.25 : 0);
-        svgElement("tspan", { ...(shift ? { dy: shift } : {}), ...(part.low ? { "font-size": "72%" } : {}) }, name).textContent = part.text;
-      });
-    }
+    else drawParts(svgElement("text", at, labels), parts);
   }
   // The printed lines from names to the lines they name.
   for (const ends of layout.leaders ?? []) if (Array.isArray(ends) && ends.length === 2 && ends.every(point))
     svgElement("line", { class: "leader", x1: ends[0][0], y1: ends[0][1], x2: ends[1][0], y2: ends[1][1] }, svg);
-  drawMarks(svg, value, layout, px, py, labels);
+  drawMarks(svg, value, layout, px, py, labels, titles);
   drawShapes(svg, value, layout, labels);
-  drawAnnotations(svg, value, layout, labels);
+  drawAnnotations(svg, value, layout, labels, titles);
 
   // Titles as printed: "quantity symbol / unit" ("mass m / kg"), "(unit)" or
   // "in unit" when so printed; the symbol and unit go through MathJax. A title

@@ -73,6 +73,8 @@ const squares = ({ columns, rows, shaded, dots }, { box: [x0, y0, x1, y1], width
 export function geometrySvg(object, box) {
   const { lines, layout } = object.value, [x0, y0, x1, y1] = box, all = part => Object.values(layout[part] ?? {});
   const look = ({ width, dashed }) => (width < 0.8 && !dashed ? "fine" : "side") + (dashed ? " dashed" : "");
+  const behind = new Set(list(layout.covers).flatMap(({ hides }) => list(hides)));
+  const edge = ({ key }) => [...pieces(sharpen(layout.lines[key].line, layout.lines[key].heads), layout.lines[key].breaks).map(l => polyline(look(layout.lines[key]), l)), ...list(layout.lines[key].heads).map(tip)];
   return `<svg xmlns="http://www.w3.org/2000/svg" class="native-geometry" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" ` +
     `width="${x1 - x0}" height="${y1 - y0}">${sheetStyle("native-geometry")}${[
       ...(object.value.grid ? [squares(object.value.grid, layout.grid)] : []),
@@ -80,7 +82,10 @@ export function geometrySvg(object, box) {
       ...all("circles").map(one => `<ellipse class="${look(one)}" cx="${one.centre[0]}" cy="${one.centre[1]}" rx="${one.radii?.[0] ?? one.radius}" ry="${one.radii?.[1] ?? one.radius}"/>`),
       ...all("rims").map(one => rim(one, look)),
       ...all("arcs").map(one => `<path class="${look(one)}" d="M${one.from} A${one.radius},${one.radius} 0 ${one.large ? 1 : 0} ${one.clockwise ? 1 : 0} ${one.to}"/>`),
-      ...lines.flatMap(({ key }) => [...pieces(sharpen(layout.lines[key].line, layout.lines[key].heads), layout.lines[key].breaks).map(l => polyline(look(layout.lines[key]), l)), ...list(layout.lines[key].heads).map(tip)]),
+      // What stands behind a solid, the solid's paper, then the rest.
+      ...lines.filter(({ key }) => behind.has(key)).flatMap(edge),
+      ...list(layout.covers).filter(({ points: l }) => line(l)).map(({ points: l }) => `<polygon class="paper" points="${points(l)}"/>`),
+      ...lines.filter(({ key }) => !behind.has(key)).flatMap(edge),
       ...all("angles").flatMap(drawn => list(drawn).map(l => polyline("fine", l))),
       ...all("distances").flatMap(({ lines: own, heads, breaks, guides }) => [...list(own).flatMap((l, i) => (l.length === 2 ? pieces(sharpen(l, heads), i ? [] : breaks) : [l])).map(l => polyline("fine", l)), ...list(guides).map(one => polyline(one.dashed ? "fine dashed" : "fine", one.line)), ...list(heads).map(tip)]),
       ...all("marks").flatMap(drawn => list(drawn).map(({ line: l, filled }) => (filled ? tip(l) : polyline("side", l)))),

@@ -1644,6 +1644,21 @@ export function chartRegions(block, owned, paths, excluded = new Set()) {
 // one path with its axes) for chart-series.js.
 // With options.sketch, a figure with no scale may give unscaled axes
 // (kind "sketch") when nothing else reads.
+// A number of the scale printed on one line with the title's words beside it
+// ("/ arbitrary units 20") is a label of its own: it ends where the numbers
+// above and below it end, and no number stands level with it.
+function tickInTitle(labels) {
+  const numbers = labels.filter(({ text, lines }) => lines.length === 1 && /^\d+(?:\.\d+)?$/.test(text.trim())).map(({ lines }) => lines[0]);
+  return labels.flatMap((label) => {
+    const found = label.lines.length === 1 && !label.direction && /^(.*\p{L}.*?)\s+(\d+(?:\.\d+)?)$/u.exec(label.text.trim());
+    if (!found) return [label];
+    const [x0, y0, x1, y1] = label.lines[0], column = numbers.filter((box) => Math.abs(box[2] - x1) <= 0.5);
+    if (column.length < 3 || !column.some((box) => box[3] <= y0 + 1) || !column.some((box) => box[1] >= y1 - 1) || column.some((box) => box[1] < y1 - 1 && box[3] > y0 + 1)) return [label];
+    const cut = x1 - found[2].length * 0.56 * (label.size || y1 - y0);
+    return [{ ...label, text: found[1], lines: [[x0, y0, cut - 2, y1]] }, { ...label, text: found[2], lines: [[cut, y0, x1, y1]] }];
+  });
+}
+
 export function chartOfBlock(block, number, owned, text, lines, paths, excluded, options = {}) {
   const around = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
   const inBox = (path) => path.bbox && around[0] <= path.bbox[0] && path.bbox[2] <= around[2] &&
@@ -1705,7 +1720,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
   const found = chartAxes({
     box: block.box,
     page: number,
-    labels: owned.map((label) => ({
+    labels: tickInTitle(owned.map((label) => ({
       block: label,
       text: text.get(label) ?? "",
       grouped: (label.lines ?? []).length === 1 && groupedDigits(lines[label.lines[0]]?.spans ?? []),
@@ -1720,7 +1735,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
       italic: (label.lines ?? []).flatMap((id) => (lines[id]?.spans ?? [])
         .filter(isItalic)
         .flatMap((span) => String(span.decoded_text ?? span.text ?? "").trim().split(/\s+/).filter(Boolean))),
-    })),
+    }))),
     segments,
     foreign,
     heads,

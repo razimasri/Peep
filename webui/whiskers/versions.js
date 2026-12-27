@@ -1590,7 +1590,8 @@ export const components = Object.freeze({
   // v43: titles split between two options' graphs, a letter under a sketch's x
   // axis, tinted areas, and the arrowed lines as the axes; what is printed on a
   // sketch and not placed leaves it partial.
-  mcq_chart: { version: 43, dependencies: ["mcq_layout"] },
+  // v44: a number of the scale printed on one line with the title's words.
+  mcq_chart: { version: 44, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1814,7 +1815,8 @@ export const components = Object.freeze({
   // places, not a scale; axis titles of two lines and past the axis's end.
   // v26: numbers naming the corners of a journey, a title past the x axis's end or
   // level with its numbers, and few numbers without a 0.
-  written_chart: { version: 26, dependencies: ["written_artwork"] },
+  // v27: a number of the scale printed on one line with the title's words.
+  written_chart: { version: 27, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -1932,12 +1934,14 @@ export const components = Object.freeze({
   // Structures in the cells of a ruled table: its rules, headings and letters.
   // molecule_reading 3: structures either side of an arrow are a chemical
   // equation, a `reaction` object with the species of each side.
-  molecule_reading: { version: 3, dependencies: ["figure_capture"] },
+  // 4: CH₂OH groups and the R of a general formula.
+  molecule_reading: { version: 4, dependencies: ["figure_capture"] },
   // Electron diagrams (electron_diagram), written and MCQ (electrons.js): the
   // electrons on each shell or beside each symbol, and those shared.
   // 2: atoms without a symbol, with their nucleus printed ("9p 9n") or drawn as
   // circles, and symbols off the middle of their shell.
-  electron_reading: { version: 2, dependencies: ["figure_capture"] },
+  // 3: the answer space for a charge beside the brackets belongs to the diagram.
+  electron_reading: { version: 3, dependencies: ["figure_capture"] },
   // Pedigrees (pedigree), written and MCQ (pedigree.js): individuals, couples,
   // their children and the key.
   // 2: the words of a key past the edge of the figure are linked too.
@@ -1952,7 +1956,8 @@ export const components = Object.freeze({
   // letter beside a dot; seismic waves are refused.
   // 4: graph paper keeps its heavier lines; the tall head of an object's arrow
   // is no prism.
-  optics_reading: { version: 4, dependencies: ["figure_capture"] },
+  // 5: a surface hatched with a painted pattern is a mirror.
+  optics_reading: { version: 5, dependencies: ["figure_capture"] },
   // Geometry figures (geometry) of mathematics papers (geometry-figure.js), in what no
   // other reader knows: points, straight lines, angles, equal and parallel
   // marks, printed sizes and distances. Names and sizes loose beside the figure
@@ -1966,7 +1971,9 @@ export const components = Object.freeze({
   // v6: shapes with nothing printed on them, and how many sides they have.
   // v7: painted areas keep their colour, and dotted grids drawn from the bottom up stay dotted.
   // v8: solids in science papers, and the guide lines of a distance are its own.
-  geometry_reading: { version: 8, dependencies: ["figure_capture"] },
+  // v9: solids that hide the lines behind them (layout.covers), dotted curved rims,
+  // and lines break only under a size printed on them.
+  geometry_reading: { version: 9, dependencies: ["figure_capture"] },
   // Force diagrams (forces), written and MCQ (forces.js): arrows on a box, a bar
   // with its pivot or one point, distances along a bar, angles between arrows.
   forces_reading: { version: 1, dependencies: ["figure_capture"] },
@@ -1976,7 +1983,8 @@ export const components = Object.freeze({
   field_reading: { version: 2, dependencies: ["figure_capture"] },
   // Wave diagrams (wave), written and MCQ (waves.js): wavefronts with barriers,
   // gaps and boundaries, and waves drawn as curves with their marked distances.
-  wave_reading: { version: 1, dependencies: ["figure_capture"] },
+  // v2: boundaries hatched with a painted pattern, and barriers painted over the wavefronts.
+  wave_reading: { version: 2, dependencies: ["figure_capture"] },
   // Pie charts (pie), written and MCQ (pie.js): sectors with their names, sizes
   // and shading, and circles to complete.
   // 2: also where the question does not say pie chart, when every sector is named.
@@ -2018,8 +2026,9 @@ export const components = Object.freeze({
   // are the figure's (molecule.js atomText).
   // 21: an equation of displayed formulae is one figure, not one each side of
   // its arrow (molecule.js equationRow).
+  // 22: a title of four lines beside a scale, its unit's line of up to six words.
   written_artwork: {
-    version: 21,
+    version: 22,
     dependencies: ["written_notation", "figure_capture"],
   },
 });

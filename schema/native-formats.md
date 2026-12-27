@@ -1121,8 +1121,16 @@ a feature or a `height`), `places` (words and letters where they stand, `in` a b
 `grid`. Which distance is a wavelength or an amplitude is not said, and nothing is judged.
 Links: `label`. `layout`: page, box and the drawn lines of each, `guides` and `hatching`.
 `partial` with reasons `unread_shape`, `unread_line`. Ropes, hands, boats, graphs with a
-scale, tables, energy levels and spectra are refused. Hatching printed as a pattern is not
-in the evidence. Native only: `webui/native/waves.js`; no Live view or validators yet.
+scale, tables, energy levels and spectra are refused. Native only: `webui/native/waves.js`;
+no Live view or validators yet.
+
+*Since 2026-12-27:* `wave_reading` 2 and `optics_reading` 5 read hatching printed as a
+painted pattern (a hatched line, or a `mirror`; its side in `layout` `back`/`backs`), and a
+body painted after the wavefronts has `over` in `layout` and is drawn over them.
+`geometry_reading` 9 stores `layout.covers`: the white faces of an opaque solid (`points`)
+and the lines each one `hides`, drawn first. `electron_reading` 3 owns the answer space for a
+charge beside its brackets (`layout.spaces`). Labels over the lines of geometry, wave and ray
+drawings keep an edge of paper round their letters.
 
 *Since `field_reading` 2:* bodies painted over field lines (`cover`), lines broken by white
 strokes (`under`, `breaks`), names clear of lines (`clear`), and a name printed beside the

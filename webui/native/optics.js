@@ -49,7 +49,7 @@ const sharpen = (l, heads) => {
 const ruled = ({ x = [], y = [] }, box, look) => [...x.map(v => [[v, box[1]], [v, box[3]]]), ...y.map(v => [[box[0], v], [box[2], v]])].map(l => polyline(look, l));
 const graph = grid => grid ? [...ruled(grid, grid.box, "grid"), ...ruled(grid.mid ?? {}, grid.box, "grid mid"), ...ruled(grid.bold ?? {}, grid.box, "grid bold")] : [];
 // The hatching behind a mirror: one element, drawn the same way each time.
-const back = (l, away) => {
+export const back = (l, away) => {
   if (!away || !line(l)) return [];
   const [a, b] = [l[0], l.at(-1)], length = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (b[0] - a[0]) / length, y = (b[1] - a[1]) / length;
   return Array.from({ length: Math.max(0, Math.floor((length - 4) / 5) + 1) }, (_, i) => {
