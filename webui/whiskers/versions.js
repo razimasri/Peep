@@ -1602,7 +1602,8 @@ export const components = Object.freeze({
   // v50: written_chart 31.
   // v51: written_chart 32; sketch labels: places named on an axis with their tick, formulas on
   // a level, names printed twice on one spot, a guide's name at its foot, a brace over a stretch.
-  mcq_chart: { version: 51, dependencies: ["mcq_layout"] },
+  // v52: written_chart 33, chart_series 38.
+  mcq_chart: { version: 52, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1834,7 +1835,9 @@ export const components = Object.freeze({
   // 30: gridlines of a middle weight keep their spacing and width.
   // 31: the grid's own extent, where the axes run on past it.
   // 32: the numbers of a scale stored as one piece of text are read one by one.
-  written_chart: { version: 32, dependencies: ["written_artwork"] },
+  // 33: gridlines drawn dash by dash or cell by cell, or under white dashes; gridlines
+  // between the numbers of bars (`minor_at`); an axis carried on to its arrowhead by further strokes.
+  written_chart: { version: 33, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -1934,7 +1937,10 @@ export const components = Object.freeze({
   // drawn in pieces; a line drawn first in white is one; curves of many turns keep more points.
   // 37: periods named in a row over the graph, and a bar over a stretch of the x axis
   // with its name and arrow, are marks; numbers set apart that carry on a scale are its.
-  chart_series: { version: 37, dependencies: ["written_chart"] },
+  // 38: one or two plotted crosses, named dots on coordinate grids, numbered points; lines
+  // drawn dash by dash, told apart in keys by their dashes; asymptotes; names of several lines
+  // in one label; letters in bars; a brace by a name; arrows down from words; bars in one stroke.
+  chart_series: { version: 38, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);
