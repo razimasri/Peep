@@ -87,7 +87,7 @@ const ADDED_TABLES = ["human_correction", "glyph_assignment", "native_object", "
   "document_import_batch", "document_import_source", "syllabus_node_projection", "library_listing", "question_flag", "question_check",
   "syllabus_edition_span", "syllabus_content_set", "syllabus_track", "syllabus_track_content_set", "syllabus_node_content_set",
   "syllabus_node_detail", "syllabus_component", "syllabus_route", "syllabus_route_component", "syllabus_weighting",
-  "syllabus_weighting_objective", "syllabus_other", "syllabus_relation"];
+  "syllabus_weighting_objective", "syllabus_other", "syllabus_relation", "syllabus_lineage"];
 export function addMissingTables(db, reference) {
   for (const name of ADDED_TABLES) {
     if (rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length) continue;

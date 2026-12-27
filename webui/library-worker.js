@@ -14,6 +14,7 @@ import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
 import { isLater } from "./syllabus-identity.js";
 import { acceptBelow, addTags, outsideMarks, paperNames, placeTags, pointChoices, proposedBelow, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
+import { editionChanges as changesSince } from "./syllabus-changes.js";
 import { linkSummary, linksBetween, placeLinks, readPointFile, reviewLinks, saveLinks } from "./syllabus-links.js";
 import { HEADINGS, blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
@@ -296,8 +297,13 @@ const operations = {
       : `SELECT e.id, s.awarding_body, s.code, s.qualification, s.title, e.first_exam_year, e.last_exam_year, e.publication_version
         FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id WHERE e.id IN (SELECT value FROM json_each(?)) ORDER BY 2, 3, 6 DESC, 1`,
       [JSON.stringify([...topics.keys()])]);
-    return { reading: JSON.stringify([full, rows(db, "SELECT max(id) FROM document_import_batch")[0][0]]), editions: editions.map(([id, board, code, qualification, title, first, last, version]) =>
-      ({ id, board, code, qualification, title, first, last, version, topics: topics.get(id) ?? 0,
+    // The editions each is recorded as following (syllabus_lineage), where it is not its own syllabus's previous one.
+    const follows = new Map();
+    if (rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='syllabus_lineage'").length)
+      for (const [edition, parent] of rows(db, "SELECT edition_id, parent_edition_id FROM syllabus_lineage WHERE review_state<>'rejected'"))
+        follows.set(edition, [...(follows.get(edition) ?? []), parent]);
+    return { reading: JSON.stringify([full, rows(db, "SELECT max(id) FROM document_import_batch")[0][0], [...follows]]), editions: editions.map(([id, board, code, qualification, title, first, last, version]) =>
+      ({ id, board, code, qualification, title, first, last, version, topics: topics.get(id) ?? 0, follows: follows.get(id) ?? [],
         outstanding: (versions.get(id) ?? []).some((other) => isLater(other, version)) })) };
   },
   // For a scheme of work: which points the library's questions are tagged with,
@@ -872,6 +878,7 @@ const operations = {
   // The map of related syllabuses and the links of one pair (syllabus-links.js).
   syllabusLinkSummary: () => linkSummary(current.db),
   syllabusLinks: ({ edition, other }) => linksBetween(current.db, edition, other),
+  syllabusChanges: ({ edition, parent }) => changesSince(current.db, edition, parent),
   // A person accepts or rejects links between syllabuses, or takes a verdict back.
   async reviewSyllabusLinks({ file, verdicts }) {
     if (!Array.isArray(verdicts)) throw new Error("No verdicts were given.");

@@ -3,7 +3,7 @@
 // (schema/ai-document/README.md), one edition at a time; papers and question
 // counts come from the explorer's index. Every level has an address, so Back works:
 //   #syllabus, #syllabus/<board>/<code>, …/papers, …/make-up, …/topic/<node id>,
-//   …/<group> (GROUPS), …/related, …/related/<this edition id>-<other edition id>
+//   …/<group> (GROUPS), …/related, …/related/<this edition id>-<other edition id>, …/changes
 import { isLater } from './syllabus-identity.js';
 import { objectiveGroups, paperName, paperTitle, shareText } from './syllabus-projection.js';
 import { boardLabel, boardValue } from './question-hierarchy.js';
@@ -16,6 +16,14 @@ import { mathElement } from './math.js';
 const $ = id => document.getElementById(id);
 const tierLabels = { core: 'Core', supplement: 'Supplement' };
 const editionYears = e => e.last == null ? `from ${e.first}` : e.first === e.last ? String(e.first) : `${e.first}–${e.last}`;
+// Where an edition stands this year among the saved editions of its syllabus:
+// not yet examined, examined now (outgoing once a later one is saved), or no
+// longer examined. A class may be taught the incoming one while another sits the outgoing.
+function editionStanding(edition, editions, year = new Date().getFullYear()) {
+  if (edition.first > year) return 'Incoming';
+  if (edition.last != null && edition.last < year) return 'Past';
+  return editions.some(other => other.first > edition.first) ? 'Outgoing' : 'Current';
+}
 const plural = (count, one, many = one + 's') => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 const words = category => category.replaceAll('_', ' ');
 const joined = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list.join('');
@@ -341,16 +349,17 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
   function renderSyllabus(syllabus, tab, id) {
     if (syllabus.path) $('syllabus-actions').append(button('Browse its questions', () => { explorer.openScope(syllabus.path); openQuestions(); }));
     const pairs = related(syllabus);
-    const here = tab === 'papers' || tab === 'make-up' || (tab === 'related' && pairs.length) ? tab : 'topics', point = tab === 'topic' ? Number(id) : null, page = element('div');
     let edition = syllabus.editions.find(e => e.id === chosen.get(syllabus.key)) ?? syllabus.editions[0];
+    const before = edition ? parentsOf(syllabus, edition) : [];
+    const here = tab === 'papers' || tab === 'make-up' || (tab === 'related' && pairs.length) || (tab === 'changes' && before.length) ? tab : 'topics', point = tab === 'topic' ? Number(id) : null, page = element('div');
     // The papers' own page needs no more than the edition's years.
-    const content = edition && here !== 'related' && (here !== 'papers' || edition.outstanding) ? contentOf(syllabus, edition, point, here === 'papers' ? null : page) : null;
+    const content = edition && here !== 'related' && here !== 'changes' && (here !== 'papers' || edition.outstanding) ? contentOf(syllabus, edition, point, here === 'papers' ? null : page) : null;
     if (content) edition = syllabus.editions.find(e => e.id === content.id);
     if (edition) chosen.set(syllabus.key, edition.id);
     const tabs = element('nav', '', 'syllabus-tabs');
     tabs.setAttribute('aria-label', 'Syllabus sections');
     for (const [name, label, target] of [['topics', 'Topics', []], ['papers', 'Papers', ['papers']], ['make-up', 'Exam make-up', ['make-up']],
-      ...(pairs.length ? [['related', 'Related syllabuses', ['related']]] : [])]) {
+      ...(before.length ? [['changes', 'Changes', ['changes']]] : []), ...(pairs.length ? [['related', 'Related syllabuses', ['related']]] : [])]) {
       const a = link(label, routeTo(syllabus, ...target));
       if (name === here) a.setAttribute('aria-current', 'page');
       tabs.append(a);
@@ -359,14 +368,15 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
     about.append(element('span', syllabus.boardLabel));
     if (syllabus.editions.length > 1) {
       const choice = element('select');
-      choice.append(...syllabus.editions.map(e => new Option(`${editionYears(e)} · version ${e.version}`, e.id, false, e === edition)));
+      choice.append(...syllabus.editions.map(e => new Option(`${editionStanding(e, syllabus.editions)} · ${editionYears(e)} · version ${e.version}`, e.id, false, e === edition)));
       choice.onchange = () => { chosen.set(syllabus.key, Number(choice.value)); location.hash = routeTo(syllabus, ...(here === 'topics' ? [] : [here])); render(); };
       const label = element('label', 'Edition '); label.append(choice);
       about.append(label);
-    } else if (edition) about.append(element('span', `Examinations ${editionYears(edition)} · version ${edition.version}`));
+    } else if (edition) about.append(element('span', `${editionStanding(edition, syllabus.editions)} · examinations ${editionYears(edition)} · version ${edition.version}`));
     const ctx = content && context(syllabus, content), scrolled = view.querySelector('.syllabus-contents')?.scrollTop;
     view.replaceChildren(about, ...(ctx ? outstanding(ctx, edition, tab == null) : []), tabs, page);
     if (here === 'related') renderRelated(page, syllabus, pairs, id);
+    else if (here === 'changes') renderChanges(page, syllabus, edition, before);
     else if (here === 'papers') renderPapers(page, syllabus, edition);
     else if (!edition) page.append(element('p', loading ? 'Reading saved syllabuses…'
       : 'No syllabus content is saved for this subject yet. Use Add a syllabus to save its topics and exam make-up.', 'empty-state'));
@@ -374,6 +384,44 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
       const parts = [...syllabusMakeup(ctx), ...objectives(ctx)];
       page.append(...(parts.length ? parts : [element('p', 'The saved reading does not describe the exam.', 'empty-state')]));
     } else if (ctx) renderTopics(page, about, ctx, tab, point, scrolled);
+  }
+
+  // ---- Changes: an edition against the edition or editions it follows ----
+  // Those the library records (a renamed, split or merged subject), or else the
+  // edition of the same syllabus examined before it.
+  function parentsOf(syllabus, edition) {
+    const stated = edition.follows?.map(id => editions.find(e => e.id === id)).filter(Boolean) ?? [];
+    if (stated.length) return stated;
+    const earlier = syllabus.editions.filter(e => e.first < edition.first).sort((a, b) => b.first - a.first)[0];
+    return earlier ? [earlier] : [];
+  }
+  const changeWords = { 'new': 'New', reworded: 'Reworded', level: 'Moved to another level', dropped: 'Dropped' };
+  function renderChanges(page, syllabus, edition, before) {
+    page.append(element('p', 'What this edition changes, read from the links between its points and those of the edition it follows. '
+      + 'A point with no link counts as new, so the list is only as good as the links.', 'muted'));
+    for (const parent of before) {
+      const key = `changes ${edition.id}-${parent.id}`, held = linkPages.get(key);
+      page.append(element('h2', `Since ${editionName(parent)}`));
+      if (!held) {
+        page.append(element('p', failure ? '' : 'Comparing the editions…', 'muted'));
+        if (asked.has(key) || failure) continue;
+        asked.add(key);
+        const current = bank;
+        current.syllabusChanges(edition.id, parent.id).then(found => { if (bank === current) linkPages.set(key, found); },
+          cause => { if (bank === current) failure = `The editions could not be compared: ${cause.message}`; })
+          .finally(() => { asked.delete(key); if (bank === current && route !== 'syllabus') render(); });
+        continue;
+      }
+      const count = name => held.filter(({ change }) => change === name).length;
+      const kept = held.length - count('new') - count('dropped');
+      if (!kept) { page.append(element('p', 'No points of these two editions are linked yet, so their changes cannot be shown.', 'empty-state')); continue; }
+      page.append(element('p', [`${count('same').toLocaleString()} the same`, ...Object.entries(changeWords).map(([name, words]) => `${count(name).toLocaleString()} ${words.toLowerCase()}`)].join(' · ')));
+      const changed = held.filter(({ change }) => change !== 'same');
+      if (changed.length) page.append(tableOf([['Change', item => changeWords[item.change]],
+        ['Point', item => `${item.address} ${item.title}`],
+        ['Was', item => item.from.length ? item.from.map(({ address }) => address).join(', ') : null]],
+      changed.sort((a, b) => Object.keys(changeWords).indexOf(a.change) - Object.keys(changeWords).indexOf(b.change))));
+    }
   }
 
   // ---- Related syllabuses: the map, and the links of one pair ----

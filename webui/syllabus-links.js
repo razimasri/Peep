@@ -26,7 +26,7 @@ export function readPointFile(source) {
   if (!PRODUCERS.includes(producer?.kind) || !text(producer.ref)) throw new Error("The links file does not say what made it: producer.kind (ai, rule or human) and producer.ref.");
   if (producer.kind === "ai" && !(text(producer.model) && /^[0-9a-f]{64}$/.test(producer.prompt_sha256 ?? "")))
     throw new Error("Links made by a model need producer.model and producer.prompt_sha256.");
-  if (!Array.isArray(links) || !links.length) throw new Error("The links file holds no links.");
+  if (!Array.isArray(links) || !(links.length || file.follows?.length)) throw new Error("The links file holds no links.");
   return file;
 }
 
@@ -79,9 +79,10 @@ export function saveLinks(db, { file, sha256, placed, unplaced, createdAt }) {
     return !one(db, `SELECT 1 FROM syllabus_crosswalk WHERE review_state<>'superseded'
       AND ((source_node_id=? AND target_node_id=?) OR (source_node_id=? AND target_node_id=?))`, [link.source, link.target, link.target, link.source]);
   });
-  const summary = { added: fresh.length, present: placed.length - fresh.length, unplaced, links: true,
-    already: !placed.length || (Boolean(run) && !fresh.length && run[1] === unplaced.length) };
-  if (summary.already) return summary;
+  const follows = saveFollows(db, file, createdAt);
+  const summary = { added: fresh.length, present: placed.length - fresh.length, unplaced, links: true, follows,
+    already: !follows && (!placed.length || (Boolean(run) && !fresh.length && run[1] === unplaced.length)) };
+  if (summary.already || !placed.length) return summary;
   const configuration = JSON.stringify({ contract: LINK_CONTRACT, version: file.version, file_sha256: sha256, links: file.links.length, unplaced: unplaced.length });
   if (run) db.run("UPDATE derivation_run SET configuration_json=? WHERE id=?", [configuration, run[0]]);
   else {
@@ -93,6 +94,25 @@ export function saveLinks(db, { file, sha256, placed, unplaced, createdAt }) {
     db.run(`INSERT INTO syllabus_crosswalk (source_node_id, target_node_id, relation, rationale, limitations, derivation_run_id, review_state, created_at)
       VALUES (?,?,?,?,?,?,'proposed',?)`, [source, target, relation, rationale, limitations, run[0], createdAt]);
   return summary;
+}
+
+// The editions a file says an edition follows (follows: [{ edition, parent, note }],
+// each a syllabus as at a link's end): saved once as proposals (syllabus_lineage),
+// where the library has both editions and the table. Returns how many were new.
+function saveFollows(db, file, createdAt) {
+  if (!Array.isArray(file.follows) || !one(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='syllabus_lineage'")) return 0;
+  const edition = (syllabus) => one(db, `SELECT sp.edition_id FROM syllabus_edition_span sp JOIN syllabus_edition e ON e.id=sp.edition_id
+    JOIN syllabus s ON s.id=e.syllabus_id WHERE s.awarding_body=? AND s.code=? AND sp.first_exam_year=?`,
+    [text(syllabus?.board), text(syllabus?.code), Number(syllabus?.first_exam_year)])?.[0];
+  let added = 0;
+  for (const entry of file.follows) {
+    const child = edition(entry?.edition), parent = edition(entry?.parent);
+    if (!child || !parent || child === parent || one(db, "SELECT 1 FROM syllabus_lineage WHERE edition_id=? AND parent_edition_id=?", [child, parent])) continue;
+    db.run("INSERT INTO syllabus_lineage (edition_id, parent_edition_id, stated_by, note, review_state, created_at) VALUES (?,?,?,?,'proposed',?)",
+      [child, parent, `${file.producer.kind} ${text(file.producer.ref)}`, text(entry.note) || null, createdAt]);
+    added += 1;
+  }
+  return added;
 }
 
 // Links that follow from the wording alone, with no model, between two saved

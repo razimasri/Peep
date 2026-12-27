@@ -16,7 +16,7 @@ export const LEFT_OUT = {
   syllabus_component: "Exam make-up, levels, links and other content of saved syllabus readings",
   syllabus_edition_span: "", syllabus_content_set: "", syllabus_track: "", syllabus_track_content_set: "", syllabus_node_content_set: "",
   syllabus_node_detail: "", syllabus_route: "", syllabus_route_component: "", syllabus_weighting: "", syllabus_weighting_objective: "",
-  syllabus_other: "", syllabus_relation: "",
+  syllabus_other: "", syllabus_relation: "", syllabus_lineage: "",
   whiskers_job: "Update failure messages",
   library_listing: "", // Derived; Peep builds it again.
 };
