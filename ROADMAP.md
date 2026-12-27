@@ -75,7 +75,7 @@ before the MVP. Most raise an extraction version, which has stored papers
 | --- | --- | --- |
 | Maths symbols of custom fonts ([E5](roadmap/extraction.md#e5-formula-fidelity)) | On main since 25 December, at the owner's request: 273 shapes | Owner confirms the shapes |
 | Unread symbols drawn as printed ([E5](roadmap/extraction.md#e5-formula-fidelity)) | On main since 25 December, at the owner's request; also reaches exams and their Word files | None |
-| Maths second opinion ([T7](roadmap/teaching.md#t7-ai-second-opinion)) | On main, version 5: a question shows the second reading, marked as unchecked, where Peep left a formula in pieces | Off until its model files (about 120 MB) are beside the app; Hosted has none |
+| Maths second opinion ([T7](roadmap/teaching.md#t7-ai-second-opinion)) | On main, version 5: a question shows the second reading, marked as unchecked, where Peep left a formula in pieces | Its model files are beside the app on Hosted since 27 December 2026; question papers only, mark schemes not yet |
 | Arabic, Urdu and Tamil letter shapes ([E4](roadmap/extraction.md#e4-scans-and-independent-readings)) | `readers-glyphs` (191675f) | Owner confirms the glyph sheets |
 | Literature Either/Or, questions numbered in words, one-task papers ([E1](roadmap/extraction.md#e1-cambridge-papers)) | On main and Hosted since 26 December, at the owner's request | Papers that still fail are listed in E1 |
 | Papers stopped by heavy artwork, a digit on the cover or two graphs in one figure ([E1](roadmap/extraction.md#e1-cambridge-papers)) | `attention-mcq` (b3fed2d). Its known papers are IB Biology, PE and Economics. Merge early only if a paper the MVP needs stops this way | Take a new `mcq_layout` number; main has 40 |
