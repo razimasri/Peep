@@ -183,7 +183,7 @@ function figureChart(block, area, owned, number, blocks, text, lines, paths, ima
   if (whole.size) chart = readChart(area, number, blocks, owned, text, lines, paths, images, whole, patterns);
   if (!chart || torn(chart).size) return null;
   const rotated = chart.links.some((link) => link.role === "tick_label" &&
-    (link.block.lines ?? []).some((id) => Math.abs(lines[id]?.direction?.[1] ?? 0) > 0.01));
+    (link.block.lines ?? []).some((id) => { const lean = Math.abs(lines[id]?.direction?.[1] ?? 0); return lean > 0.01 && lean <= 0.3; }));
   if (rotated) return null;
   if (symbolLabels && chart.links.some((link) => link.key.startsWith("category:") && italicSymbol(link.block, lines))) return null;
   // Pieces of a split block link to the block they came from.

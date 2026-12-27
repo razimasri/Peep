@@ -227,6 +227,20 @@ function barAttributes(style) {
   return { style: [lineWidth(style.width), fill].filter(Boolean).join(";") };
 }
 
+// A box plot, lying along the x axis or `upright` over its name: the box, the median, the whiskers and their end strokes.
+function drawBox(group, series, style, place, upright = false) {
+  const at = ["min", "q1", "median", "q3", "max"].map(key => place(series[key])), box = style.box, cap = (style.cap_pt ?? 0) / 2;
+  if (!at.every(Number.isFinite) || !finite(box) || box.length !== 4) return false;
+  const [lo, hi] = upright ? [box[0], box[2]] : [box[1], box[3]], middle = (lo + hi) / 2;
+  const stroke = (p0, q0, p1, q1) => svgElement("line", upright ? { x1: q0, y1: p0, x2: q1, y2: p1 } : { x1: p0, y1: q0, x2: p1, y2: q1 }, group);
+  for (const p of at.slice(1, 4)) stroke(p, lo, p, hi);
+  for (const q of [lo, hi]) stroke(at[1], q, at[3], q);
+  stroke(at[0], middle, at[1], middle);
+  stroke(at[3], middle, at[4], middle);
+  if (cap) for (const p of [at[0], at[4]]) stroke(p, middle - cap, p, middle + cap);
+  return true;
+}
+
 // Bars: a bar chart's stand across the category axis where printed and reach
 // their value along the other; a histogram's run from one class boundary to
 // the next. Outlines at their printed width, fills as printed. Returns the
@@ -677,11 +691,12 @@ function renderNumberLine(object, picture, box, overlay) {
   if (!at) return null;
   const [up, down] = finite(lay.tick_pt) && lay.tick_pt.length === 2 ? lay.tick_pt : [0, TICK];
   const [mup, mdown] = finite(lay.minor_tick_pt) && lay.minor_tick_pt.length === 2 ? lay.minor_tick_pt : [up, down];
-  const left = x0 - 14, top = y0 - 4, width = x1 - x0 + 40, height = ly + down + FONT + 8 - top;
+  const left = x0 - 14, top = y0 - 4, width = x1 - x0 + 40, height = Math.max(ly + down + FONT, layout.grid?.extent?.[3] ?? 0, lay.title_box?.[3] ?? 0) + 8 - top;
   const svg = svgElement("svg", { class: "native-chart number-line", viewBox: `${left} ${top} ${width} ${height}`, role: "img",
     "aria-label": "Number line drawn from the paper", style: `--native-width:${width}px` });
   if (overlay) underlay(svg, layout.plot, picture, box);
   const strokes = printedWidth(lay.width);
+  if (layout.grid) drawGrid(svg, layout, lay.ticks, [ly]);
   svgElement("line", { class: "axis" + (lay.dashed ? " dashed" : ""), ...strokes, x1: lx0, y1: ly, x2: lx1, y2: ly }, svg);
   for (const end of lay.arrows ?? []) arrowhead(svg, end === "min" ? lx0 - 8 : lx1 + 8, ly, end === "min" ? -1 : 1);
   for (const x of (lay.minor_ticks ?? []).filter(Number.isFinite))
@@ -695,6 +710,11 @@ function renderNumberLine(object, picture, box, overlay) {
   });
   if (axis.variable)
     svgElement("text", { class: "axis-symbol", x: lx1 + 12, y: ly + FONT * 0.35, "font-style": "italic" }, labels).textContent = axis.variable;
+  // The title keeps its printed place and lines.
+  if (axis.title && finite(lay.title_box)) {
+    const [a, b, c, d] = lay.title_box, lines = lay.title_lines ?? [axis.title];
+    lines.forEach((line, i) => { svgElement("text", { class: "axis-title", x: (a + c) / 2, y: b + (d - b) * (i + 0.5) / lines.length + FONT * 0.35, "text-anchor": "middle" }, labels).textContent = line; });
+  }
   for (const series of value.series ?? []) {
     const style = layout.series?.[series.key] ?? {}, sbox = style.box;
     if (!finite(sbox) || sbox.length !== 4) continue;
@@ -705,6 +725,11 @@ function renderNumberLine(object, picture, box, overlay) {
     const circle = (x, filled) => svgElement("circle", { class: "marker marker-" + (filled ? "dot" : "circle"), cx: x, cy: y, r }, group);
     if (series.kind === "points")
       for (const [v] of series.points ?? []) if (Number.isFinite(at(v))) circle(at(v), series.marker === "dot");
+    if (series.kind === "box") {
+      if (!drawBox(group, series, style, at)) continue;
+      if (series.label && finite(style.label)) svgElement("text", { class: "series-label", x: (style.label[0] + style.label[2]) / 2, y: (style.label[1] + style.label[3]) / 2 + FONT * 0.35, "text-anchor": "middle" }, labels).textContent = series.label;
+      continue;
+    }
     if (series.kind !== "interval") continue;
     // Each end is a circle at its value, or a ray's arrowhead at the box edge.
     const ends = [[series.from, series.closed?.[0], sbox[0], -1], [series.to, series.closed?.[1], sbox[2], 1]]
@@ -953,10 +978,16 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   const yBreak = breakOf(yAxis), break2 = breakOf(right2);
   for (const [line, { points }] of [[yLine, yBreak ?? {}], [line2, break2 ?? {}]]) if (points)
     svgElement("polyline", { class: "axis", ...strokes, fill: "none", points: [[line[0][0], Math.min(line[0][1], line[1][1])], ...points, [line[0][0], Math.max(line[0][1], line[1][1])]].map(p => p.join(",")).join(" ") }, svg);
-  for (const line of [xLine, ...(yBreak ? [] : [yLine]), ...(line2 && !break2 ? [line2] : [])]) svgElement("line", { class: "axis", ...strokes, x1: line[0][0], y1: line[0][1], x2: line[1][0], y2: line[1][1] }, svg);
+  // A y axis the paper leaves out (`undrawn`) keeps its numbers alone.
+  const bareY = Boolean(layout.axes[yAxis.key].undrawn);
+  for (const line of [xLine, ...(yBreak || bareY ? [] : [yLine]), ...(line2 && !break2 ? [line2] : [])]) svgElement("line", { class: "axis", ...strokes, x1: line[0][0], y1: line[0][1], x2: line[1][0], y2: line[1][1] }, svg);
   // Rules hanging from the x axis part its names.
   for (const [x, from, to] of (layout.axes[xAxis.key].dividers ?? []).filter(finite)) svgElement("line", { class: "axis", ...strokes, x1: x, y1: from, x2: x, y2: to }, svg);
   const ticks = svgElement("g", {}, svg);
+  for (const series of value.series ?? []) if (series.kind === "box") {
+    const style = layout.series?.[series.key] ?? {}, place = placer(yAxis, layout.axes[yAxis.key]?.ticks);
+    if (place) drawBox(svgElement("g", { class: "series series-box", ...printedWidth(style.width) }, svg), series, style, place, true);
+  }
   drawSeries(svg, value, layout, px, py);
 
   // Axes, then ticks and printed tick labels (category names on a bar chart;
@@ -990,7 +1021,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   (yAxis.ticks ?? []).forEach((tick, i) => {
     const y = yTicks[i];
     if (!Number.isFinite(y)) return;
-    if (!sketch || yAxis.scale) svgElement("line", { class: "tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, ticks);
+    if (!bareY && (!sketch || yAxis.scale)) svgElement("line", { class: "tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, ticks);
     if (!oneZero || i !== yZero) label(tick.label, { class: "tick-label", x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
   });
   (right2?.ticks ?? []).forEach((tick, i) => {
@@ -1019,14 +1050,22 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     svgElement("line", { class: "tick minor-tick", ...strokes, x1: yBase, y1: y, x2: yBase - yMinor, y2: y }, ticks);
   for (const x of (layout.axes[xAxis.key].category_ticks ?? []).filter(Number.isFinite)) svgElement("line", { class: "tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + TICK }, ticks);
   for (const y of (layout.axes[yAxis.key].category_ticks ?? []).filter(Number.isFinite)) svgElement("line", { class: "tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, ticks);
+  // Names under the plot, where bars reach below the axis.
+  const namesTop = layout.axes[xAxis.key].names_top;
   (xAxis.categories ?? []).forEach((category, i) => {
     const x = layout.axes[xAxis.key].categories?.[i];
     if (!Number.isFinite(x)) return;
     if (xSlant) {
       const y = xBase + (xSlant.start ?? xSlant.offset);
       label(category.label, { class: "category-label", x, y, "text-anchor": !xSlant.start ? "middle" : xSlant.angle < 0 ? "end" : "start", "dominant-baseline": "central", transform: `rotate(${xSlant.angle} ${x} ${y})` });
-    } else folded[i].forEach((line, k) => label(line, { class: "category-label", x, y: xBase + TICK + FONT + k * (FONT + 1), "text-anchor": "middle" }));
+    } else folded[i].forEach((line, k) => label(line, { class: "category-label", x, y: (Number.isFinite(namesTop) ? namesTop : xBase + TICK) + FONT + k * (FONT + 1), "text-anchor": "middle" }));
   });
+  // The braces that join the names of a set; one broken off at the plot's end is a half.
+  const braces = (layout.axes[xAxis.key].braces ?? []).filter(finite), braceHigh = Math.max(0, ...braces.map(([, b, , d]) => d - b));
+  for (const [a, b, c, d] of braces) {
+    const half = d - b < 0.75 * braceHigh, h = Math.min(4, half ? d - b : (d - b) / 2), top = Math.max(b, namesTop + FONT + 3 || b), y = top + h, x = (a + c) / 2;
+    svgElement("path", { class: "tick", ...strokes, fill: "none", d: `M${a} ${top}Q${a} ${y} ${a + h} ${y}` + (half ? `L${c} ${y}` : `L${x - h} ${y}Q${x} ${y} ${x} ${y + h}Q${x} ${y} ${x + h} ${y}L${c - h} ${y}Q${c} ${y} ${c} ${top}`) }, ticks);
+  }
   // The title of each set of names, under them.
   (xAxis.sets ?? []).forEach((set, i) => {
     const box = layout.axes[xAxis.key].sets?.[i];

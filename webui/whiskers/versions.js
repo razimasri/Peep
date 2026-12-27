@@ -2015,7 +2015,8 @@ export const components = Object.freeze({
   // mcq_chart 69: loose keys and titles of sketches (chart_series 53).
   // mcq_chart 70: as chart_series 54 and written_chart 47.
   // mcq_chart 71: as chart_series 55 and written_chart 48.
-  mcq_chart: { version: 71, dependencies: ["mcq_layout"] },
+  // mcq_chart 72: as chart_series 58 and written_chart 49; upright and slanted numbers of a scale are read.
+  mcq_chart: { version: 72, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -2301,7 +2302,13 @@ export const components = Object.freeze({
   // written_chart 46: a title's unit in brackets on a line of its own.
   // written_chart 47: a sketch's place with a low letter (Y with F) is no part of the x title.
   // written_chart 48: short names set several to a line ("Jan Feb Mar") are categories; long bracketed titles as printed.
-  written_chart: { version: 48, dependencies: ["written_artwork"] },
+  // written_chart 49: years and other numbers under bars, or in the middle of a stretch between marks, are names;
+  // years under months; slanted numbers; shares ("20%") up the y axis; gridlines in pieces, or upright only behind
+  // lying bars; a lighter foot line under a heavy frame; level lines alone with no y axis printed (`undrawn`); times of day in one
+  // row; a 0 and one number at a guide; names under a plot whose bars go below zero (`names_top`); "Station →" is no title;
+  // names that begin again (Q1 to Q4 per year) in sets; several bars in one outline; long marks part the stretches;
+  // a number line under a ruled grid (for a box plot).
+  written_chart: { version: 49, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -2434,7 +2441,10 @@ export const components = Object.freeze({
   // a line that changes weight; pattern lines as wide as printed.
   // chart_series 56: dots along a line over bars, its row in the bars' key; bars on the right axis in its values.
   // chart_series 57: a curve keeps the Béziers it was printed with (layout pieces), beside its points.
-  chart_series: { version: 57, dependencies: ["written_chart"] },
+  // chart_series 58: a figure cut short takes the rest of its ruling, loose numbers of its scale and loose names;
+  // a loose "Key" over its names; a break's teeth drawn one by one; values inside bars; a heavy level line over a grid;
+  // a right-hand scale set as one block; letters naming areas; values at bars below zero; box plots, lying on a number line or upright over names.
+  chart_series: { version: 58, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

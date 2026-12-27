@@ -887,6 +887,17 @@ arrowhead, or any other ink is `unread_marks`. A number line with no marks is
 also a `response` (`form:"number_line"`, `expects:"drawing"`) on the same
 figure block, where the student draws; the serialiser gives the figure a
 `response`.
+**Box plots** (`written_chart` 49, `chart_series` 58) are number lines under a ruled grid.
+The line then needs no arrowhead; `grid` and `layout.grid` (`extent`, `widths`, `lines`: each
+line `[at, from, to, width]`) are as on any chart, `minor` is the step of the grid's uprights, and words
+under the line are its `title` (`layout.axes["axis:x"].title_box`, `title_lines`). A box is
+`{"kind":"box","min":6,"q1":8.2,"median":9.3,"q3":11.6,"max":13,"label":"Penguins"}`: `label` is
+the name printed beside it (link `series_label`), `layout.series[key].box` runs from whisker end to
+whisker end, and `cap_pt` is the height of the end strokes (0 for none). A grid with no box is
+blank, for the student to draw on.
+On a chart with names on its x axis, upright boxes are read the same way, one series each, with the
+`category` it stands over in place of `label`; a mark past a whisker is a `points` series.
+
 **Schematic number lines** (`written_chart` 6, `chart_series` 4,
 `written_artwork` 10): a line with arrowheads whose only numeric labels are
 an inequality's two end values, each under the only two ticks on the line
@@ -995,6 +1006,11 @@ each `[x, top, foot]`.
 An x scale printed a second time along the top has `layout.axes["axis:x"].repeated`
 (`ticks` the length of its marks, `labels` the height of its numbers, `title` the box of
 its title); its blocks link to the same ticks. Number axes may have `label_angle` too.
+`layout.axes["axis:y"].undrawn: true` (`written_chart` 49) marks a y axis the paper does not draw:
+only its numbers stand at the left ends of the level lines.
+`layout.axes["axis:x"].braces` are the boxes of the braces printed between the names of each set and its title.
+`layout.axes["axis:x"].names_top` (`written_chart` 49) is where the names of the bars start when they stand
+under the plot instead of at the axis, because some bars reach below it.
 A break with only `at` is a lowest number printed off the even scale, with no zigzag.
 A word beside the y axis with an arrow to a place on it is a mark of kind `arrow`.
 
