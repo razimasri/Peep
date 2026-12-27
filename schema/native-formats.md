@@ -1210,6 +1210,8 @@ name or hatching (one element; `layout.backs` says which side is hatched), and d
 rays behind a mirror as `extension` lines. Since 3: `layout.rules`, the table whose cells
 hold the drawings, with links `option` (a row's letter) and `heading` (a column's words). Since 4: `layout.grid.bold`
 and `mid` (`{x,y}`), the heavier lines of graph paper. Native hatches every straight mirror.
+Since 8: `layout.fills` (`element:n` → `#rrggbb`), the printed paint of a block or lens,
+and `layout.edges` (`element:n` → lines), the sides that are drawn where such a block has no outline.
 
 **Labelled diagrams.** Format `labelled_figure`: the figure's named elements,
 each with a key, an optional controlled-vocabulary `type` (apparatus: beaker,

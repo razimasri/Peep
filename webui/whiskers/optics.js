@@ -8,7 +8,7 @@
 // corrected and no angle is measured: a size is said only where it is printed.
 // Pure: geometry in, an "optics" value out, or null when the figure is not a
 // ray diagram. What cannot be explained is listed under `unrepresented`.
-import { paleInk, subpaths, white } from "./chart-series.js";
+import { paintColour, paleInk, subpaths, white } from "./chart-series.js";
 import { boxBox, boxOf, centre, dist, mid, plain, point, pointBox as boxPoint, r1, segDist } from "./circuit.js";
 
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];
@@ -144,7 +144,7 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   const reasons = new Set(), printed = (b) => String(text.get(b) ?? "").replace(/\s+/g, " ").trim();
 
   // 1. Strokes: straight pieces, open arrowheads, filled heads, arcs, outlines.
-  const strokes = [], heads = [], solids = [], arcs = [], outlines = [], dots = [], corners = [], pale = [], drawn = [];
+  const strokes = [], heads = [], solids = [], arcs = [], outlines = [], dots = [], corners = [], pale = [], drawn = [], painted = [];
   let odd = 0, shaded = false;
   const bodies = [];
   for (const path of paths) {
@@ -182,6 +182,7 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
         continue;
       }
       if (closed && Math.max(w, h) >= 20 && Math.min(w, h) >= 4) {
+        painted.push({ box, colour: fill ? paintColour(path) : null });
         if (!outlines.some((one) => boxBox(one.box, box) === 0 && Math.abs(one.box[0] - box[0]) + Math.abs(one.box[1] - box[1]) + Math.abs(one.box[2] - box[2]) + Math.abs(one.box[3] - box[3]) <= 4)) outlines.push({ points, shape, box });
         continue;
       }
@@ -369,7 +370,8 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
     if (corner || face) { l.element = true; elements.push({ kind: "surface", points: [l.a, l.b], closed: false, line: l, box: boxOf([l.a, l.b]) }); }
   } }
   // The side of a filled block drawn as a line too, from corner to corner.
-  for (const l of free) if (!l.dashed && !l.arrow && !l.guide && !l.element && l.heading === undefined && elements.some((e) => e.closed && e.points.slice(1).some((q, i) => [[e.points[i], q], [q, e.points[i]]].some(([p, r]) => dist(l.a, p) <= 1.6 && dist(l.b, r) <= 1.6)))) l.edge = true;
+  const sideOf = (e, l) => e.closed && e.points.slice(1).some((q, i) => [[e.points[i], q], [q, e.points[i]]].some(([p, r]) => dist(l.a, p) <= 1.6 && dist(l.b, r) <= 1.6));
+  for (const l of free) if (!l.dashed && !l.arrow && !l.guide && !l.element && l.heading === undefined && elements.some((e) => sideOf(e, l))) l.edge = true;
   // A line named as a mirror is one, also where no ray meets it.
   const named = [...owned, ...others].filter((b) => b.box && /\bmirror\b/i.test(printed(b)));
   for (const l of free) if (!l.dashed && !l.arrow && !l.guide && !l.element && !l.edge && l.heading === undefined && l.width >= 0.8 && dist(l.a, l.b) >= 30 && named.some((b) => Math.min(boxPoint(l.a, b.box), boxPoint(l.b, b.box), boxPoint(mid(l.a, l.b), b.box)) <= 8)) {
@@ -703,6 +705,15 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
     if (own.reduce((sum, one) => sum + dist(one.a, one.b), 0) > 0.5 * dist(a, b)) tones[key] = own[0].grey;
   }
   for (const { key, at } of [...spots.filter((s) => !s.line), ...bodies]) { const own = pale.find((one) => one.dot && dist(one.at, at) <= 0.6); if (own) tones[key] = own.grey; }
+  // The paint inside a block or lens (grey glass); black is a drawn line's own ink.
+  // A painted one without an outline has only the sides that are drawn as lines.
+  const fills = {}, edges = {};
+  for (const e of elements) {
+    const same = e.closed ? painted.filter(({ box: b }) => b.every((v, k) => Math.abs(v - e.box[k]) <= 1.5)) : [], own = same.findLast((one) => one.colour)?.colour;
+    if (!own || [1, 3, 5].every((k) => parseInt(own.slice(k, k + 2), 16) < 0x50)) continue;
+    fills[e.key] = own;
+    if (same.every((one) => one.colour)) edges[e.key] = free.filter((l) => l.edge && sideOf(e, l)).map(l2);
+  }
   const value = {
     elements: elements.map(({ key, kind, shape }) => ({ key, kind, ...(shape ? { shape } : {}) })),
     rays: rays.map((r) => {
@@ -741,6 +752,8 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
       ...(Object.keys(backs).length ? { backs: Object.fromEntries(Object.entries(backs).map(([key, v]) => [key, v.map((n) => Math.round(n * 1000) / 1000)])) } : {}),
       ...(Object.keys(hatchings).length ? { hatchings } : {}),
       ...(Object.keys(tones).length ? { tones } : {}),
+      ...(Object.keys(fills).length ? { fills } : {}),
+      ...(Object.keys(edges).length ? { edges } : {}),
       ...(grid ? { grid: { box: grid.box.map(r1), x: grid.x.map(r1), y: grid.y.map(r1), ...(grid.bold ? { bold: grid.bold } : {}), ...(grid.mid ? { mid: grid.mid } : {}) } } : {}),
     },
   };

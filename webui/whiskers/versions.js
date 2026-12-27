@@ -2304,7 +2304,8 @@ export const components = Object.freeze({
   // 7: two mirrors in a corner, dashed ways on from both sides of a point, the edge of a
   // filled block, letters on measured distances, lenses of two curves, hollow arrows; a lens
   // with its axis and object alone; figures the question's own words say are about light.
-  optics_reading: { version: 7, dependencies: ["figure_capture"] },
+  // 8: the paint of a block or lens (grey glass), and which of its sides are drawn.
+  optics_reading: { version: 8, dependencies: ["figure_capture"] },
   // Geometry figures (geometry) of mathematics papers (geometry-figure.js), in what no
   // other reader knows: points, straight lines, angles, equal and parallel
   // marks, printed sizes and distances. Names and sizes loose beside the figure
