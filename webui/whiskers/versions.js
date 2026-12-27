@@ -435,7 +435,9 @@ export const components = Object.freeze({
   // with labels the labels of such a cell join into the formula too. A
   // formula never takes text from outside its cell; an unread heading
   // fraction marks the table "maths".
-  mcq_layout: { version: 46, dependencies: ["page_text", "classification"] },
+  // mcq_layout 48 (kernel.js): page 1 of a Cambridge paper is its cover and holds
+  // no question (the imprint "11_0985_12_2025_FP" was read as a second question 1).
+  mcq_layout: { version: 48, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).

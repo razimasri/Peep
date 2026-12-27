@@ -264,8 +264,9 @@ async function reconstruct(
       // that identify glyphs supply these).
       Object.assign(glyphs.inputs, page.evidence.glyphs?.inputs);
       glyphs.unresolved.push(...(page.evidence.glyphs?.unresolved ?? []));
-      // Written papers: the cover (Cambridge page 1; IB licence and cover pages).
-      if (route.path === "cambridge/written" && number === 1) continue;
+      // The cover (Cambridge page 1; IB licence and cover pages). A multiple-choice
+      // cover's imprint ("11_0985_12_2025_FP") is no question 1.
+      if (["cambridge/written", "cambridge/mcq"].includes(route.path) && number === 1) continue;
       if (route.path === "cambridge/written" && (answerGrid(data) || contentsPage(data.lines, data.width))) continue;
       if (route.path === "cambridge/written") {
         const foot = Math.min(...Object.values(data.lines).filter((line) => /^Permission to reproduce\b/.test(line.text.trim())).map((line) => line.bbox[1]));

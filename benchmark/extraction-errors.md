@@ -12778,3 +12778,15 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   (2V/d, Gm/d², kQ/x², hc/λ, Np/Ns, F/2, 1/5). Not run: the 73-paper corpus
   and its golden lines. Still wrong, as before 43: ε₀/√2 with a drawn root in
   Q25 of the 2012 paper reads "ε", "2", "0" apart.
+
+### A digit of a multiple-choice cover's imprint read as question 1 (mcq_layout 48)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** multiple-choice question boundaries (kernel.js).
+- **Source:** Cambridge 0985 w25 Paper 12, PDF page 1, "11_0985_12_2025_FP".
+- **Symptom:** the paper was not read: "UNIQUE constraint failed:
+  question.paper_id, question.source_key", two questions 1.
+- **Cause:** the imprint's first digit is a run of its own at the question
+  numbers' edge, and the cover was read as a page of questions.
+- **Rule:** page 1 of a Cambridge multiple-choice paper is its cover, as for
+  written papers. (First written on the parked branch `attention-mcq`.)
