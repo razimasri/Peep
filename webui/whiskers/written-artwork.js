@@ -574,7 +574,7 @@ function bondedAtoms(blocks, text, paths, excluded) {
   if (!loose.length) return;
   for (const figure of blocks.filter((block) => block.kind === "figure" && atoms.filter((atom) => atom.owner === block).length >= 2)) {
     const ends = paths.filter((path) => path.paint === "stroke" && path.bbox && !excluded.has(path.seqno))
-      .flatMap(subpaths).filter((points) => points.length === 2 && points.every((p) => within(figure.box, [...p, ...p], 1))).flat();
+      .flatMap((path) => subpaths(path)).filter((points) => points.length === 2 && points.every((p) => within(figure.box, [...p, ...p], 1))).flat();
     for (const block of loose) {
       const [x0, y0, x1, y1] = block.box;
       if (!block.owner && ends.some(([x, y]) => x >= x0 - 4 && x <= x1 + 4 && y >= y0 - 4 && y <= y1 + 4)) block.owner = figure;
