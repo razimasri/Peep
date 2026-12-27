@@ -4,6 +4,8 @@ import { createServer } from 'node:http';
 import { randomUUID, createHash } from 'node:crypto';
 import { availableParallelism, totalmem } from 'node:os';
 import { spawn, execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
 
 export function importWorker(serve) {
   const server = createHash('sha256').update(process.env.PEEP_CONFIG ?? '').digest('hex').slice(0, 16);
@@ -27,6 +29,38 @@ export function importWorker(serve) {
   // save begins the count again, so one bad document cannot loop it for ever.
   const RETRY = [1, 5, 15, 30, 60];
   let failures = 0, failedAt;
+  // The importer's browser is new at every start, so the page's own notes of
+  // what it had started are lost with it. The files it was reading when it
+  // died or stopped reporting are kept here instead, by library, beside
+  // import-checked.jsonl. A file in flight at two such stops in a row is set
+  // aside: the page leaves it unread (webui/hosted-aside.js), so a document
+  // that kills the page stops the importer twice and no more. It stays aside
+  // until the engine's versions change or a person retries it.
+  const flightFile = join(process.env.PEEP_CONFIG ?? '', 'import-in-flight.json');
+  let flights = {};
+  try { flights = JSON.parse(readFileSync(flightFile, 'utf8')); } catch { /* None yet. */ }
+  if (!flights || typeof flights !== 'object' || Array.isArray(flights)) flights = {};
+  const flight = path => Array.isArray(flights[path]?.last) && Array.isArray(flights[path].aside) ? flights[path] : flights[path] = { last:[], aside:[] };
+  const asideKeys = path => flight(path).aside.map(file => file.key);
+  function keepFlights() {
+    try { writeFileSync(flightFile + '.new', JSON.stringify(flights), { mode:0o600 }); renameSync(flightFile + '.new', flightFile); }
+    catch (error) { console.error('Could not keep the importer’s files in flight: ' + error.message); }
+  }
+  // The page died or stopped reporting: its last report names the files in flight.
+  function died() {
+    const reading = Array.isArray(status?.reading) ? status.reading.filter(file => typeof file?.key === 'string').slice(0, 100) : [];
+    // A stop with nothing in flight says nothing about any file.
+    if (!reading.length) return;
+    const record = flight(job.path);
+    for (const { key, name } of reading) if (record.last.includes(key) && !record.aside.some(file => file.key === key)) {
+      record.aside.push({ key, name:String(name ?? '').slice(0, 1024), at:new Date().toISOString() });
+      console.error(`Hosted importer stopped twice in a row while reading ${String(name).slice(0, 1024)}; setting the file aside.`);
+    }
+    record.last = reading.map(file => file.key);
+    keepFlights();
+  }
+  // Files taken back from aside: the page is told, and looks at its folder again.
+  function released() { job.aside = asideKeys(job.path); job.scan++; keepFlights(); }
   function stop() {
     listener?.close();
     if (child && child.exitCode === null) {
@@ -41,7 +75,7 @@ export function importWorker(serve) {
     stop();
     // Reserve two logical CPUs for the host and one GiB per active PDF worker.
     const workers = Math.max(1, Math.min(availableParallelism() - 2, Math.floor(totalmem() / 2**30) - 2));
-    job = { path, id:randomUUID(), paused:false, scan:0, workers };
+    job = { path, id:randomUUID(), paused:false, scan:0, workers, aside:asideKeys(path) };
     status = { starting:true }; lastReport = Date.now(); reopenSince = undefined;
     const current = job;
     listener = createServer((req,res) => {
@@ -68,7 +102,7 @@ export function importWorker(serve) {
       if (!/dbus|bus.cc|ssl_client_socket/.test(line)) console.error(line.slice(0,500));
     });
     child.on('error', () => { if (current === job) failed('Cannot launch the Hosted worker. Check Docker.'); });
-    child.on('exit', code => { if (current === job) failed('Hosted worker stopped (' + code + '). Refresh the import folder to restart.'); });
+    child.on('exit', code => { if (current === job) { died(); failed('Hosted worker stopped (' + code + '). Refresh the import folder to restart.'); } });
   }
   // Nobody is at the importer's page to act on what it asks for. A hung page
   // stops reporting without exiting: restart it after five silent minutes. A
@@ -92,7 +126,7 @@ export function importWorker(serve) {
       return;
     }
     failedAt = undefined;
-    if (Date.now() - lastReport >= 300000) restart('Hosted importer stopped reporting; restarting it.');
+    if (Date.now() - lastReport >= 300000) { died(); restart('Hosted importer stopped reporting; restarting it.'); }
     else if (reopenSince && Date.now() - reopenSince >= 60000 && Date.now() - lastRestart >= 600000)
       restart('Hosted importer needs its library reopened; restarting it.');
   }, 60000).unref();
@@ -106,13 +140,27 @@ export function importWorker(serve) {
       if (value?.reopen && !reopenSince)
         console.error('Hosted importer stopped for a reopen: ' + String(value.reopenReason ?? 'no reason reported').slice(0, 2000));
       reopenSince = value?.reopen ? reopenSince ?? Date.now() : undefined;
+      // Other engine versions may read what these could not: nothing stays aside.
+      const engine = typeof value?.engine === 'string' ? value.engine.slice(0, 64) : undefined, record = flight(job.path);
+      if (engine && record.engine !== engine) {
+        const held = record.aside.length + record.last.length;
+        Object.assign(record, { engine, last:[], aside:[] });
+        if (held) released();
+      }
+    },
+    // A person asked for a file set aside to be tried again.
+    retry(key) {
+      const record = flight(job.path), kept = record.aside.filter(file => file.key !== key);
+      if (kept.length === record.aside.length) return;
+      record.aside = kept;
+      released();
     },
     changed() { revision++; failures = 0; },
     // The library was replaced under the importer: open it again.
     reopen(message) { if (job) restart(message); },
     state(path) {
       if (!job || path !== job.path) return { inactive:true };
-      return { ...status, revision, age:Date.now()-lastReport, requestedPause:job.paused,
+      return { ...status, revision, age:Date.now()-lastReport, requestedPause:job.paused, aside:flight(path).aside.map(({ key, name }) => ({ key, name })),
         ...(status?.error ? { error:status.error + (failures < RETRY.length ? ` Peep tries again by itself within ${RETRY[failures] + 1} minutes.`
           : ` Peep tried ${RETRY.length} times and stopped.`) }
           : Date.now()-lastReport > 90000 ? { error:'Hosted worker is not responding. Check the server.' } : {}) };

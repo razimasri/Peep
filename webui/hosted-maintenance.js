@@ -80,6 +80,10 @@ export function maintenancePool(width, onSaved) {
       else current?.client.cancel();
       current = undefined;
     },
+    // The documents being read now, for the server's record of files in flight.
+    get reading() {
+      return [current, ...[...ahead.values()].filter(slot => slot.prepMs == null)].filter(Boolean).map(slot => slot.candidate);
+    },
     get queue() {
       return [...ahead.values()].map(({ candidate, prepared, prepMs }) => ({
         key: "update:" + candidate.document_id, name: candidate.name,
