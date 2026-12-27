@@ -538,6 +538,9 @@ paper is ruled in three weights, `medium_pt` and `medium_at` (`written_chart`
 over it. A way without such lines has 0, and both are absent when the paper
 has none. `extent` (`written_chart` 31) is the box the gridlines fill, present
 where an axis runs on more than a point past them, as to its arrowhead.
+A letter, number or part of π under or beside a sketch's axis (`mcq_chart` 51)
+is an annotation at that place on it; `layout.annotations[key].tick` is the
+short stroke printed there, as its two ends.
 Where only the lines one way are heavy, the other way's `major_pt` is 0
 (`written_chart` 21), and `layout.grid.dash` (`{"minor":[2,1],"major":[6,3]}`)
 is a dashed class's printed pattern in points.

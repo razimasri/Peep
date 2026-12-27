@@ -1600,7 +1600,9 @@ export const components = Object.freeze({
   // run on beside the x axis's arrowhead.
   // v49: written_chart 30.
   // v50: written_chart 31.
-  mcq_chart: { version: 50, dependencies: ["mcq_layout"] },
+  // v51: written_chart 32; sketch labels: places named on an axis with their tick, formulas on
+  // a level, names printed twice on one spot, a guide's name at its foot, a brace over a stretch.
+  mcq_chart: { version: 51, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1831,7 +1833,8 @@ export const components = Object.freeze({
   // the sides of tall bars are no gridlines.
   // 30: gridlines of a middle weight keep their spacing and width.
   // 31: the grid's own extent, where the axes run on past it.
-  written_chart: { version: 31, dependencies: ["written_artwork"] },
+  // 32: the numbers of a scale stored as one piece of text are read one by one.
+  written_chart: { version: 32, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
