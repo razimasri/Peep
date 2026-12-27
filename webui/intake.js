@@ -1,4 +1,5 @@
 import { maintenancePool } from "./hosted-maintenance.js";
+import { ASIDE_MESSAGE, importKey, isAside, setAside, updateKey } from "./hosted-aside.js";
 import { beginJob, endJob, measuredStage, showTimings, timingReports, stage } from "./hosted-performance.js";
 import { pathParts } from "./bank-files.js";
 import { hostedViewer, request } from "./server-files.js";
@@ -164,6 +165,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   const inspections = new Map();
   const engineStamp = JSON.stringify(versions().components);
   const stamp = (file) => JSON.stringify([file.size, file.lastModified]);
+  // Hosted: a file's name in the server's record of files in flight (hosted-aside.js),
+  // and the files being checked now.
+  const asideKey = (item) => importKey(item.path, stamp(item.file));
+  const inspecting = new Set();
   // Other boards' identification revisions (IB, later AP, Pearson...) stay outside
   // the queue's runtime stamp so that they never re-check Cambridge files: a saved
   // check of a file not verified as Cambridge is reused only while every board's
@@ -191,11 +196,14 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const waiting = recordings.slice(0, 20).map((item) => ({ key: "confirm:" + item.path, name: item.path, note: item.message,
       actions: [{ label: "Confirm", run: () => remote("confirm", [{ path: item.path, sha256: item.sha256 }]) },
         { label: "Review", run: () => { openActivity(false); openImport(); } }] }));
+    // Files the server set aside after the importer stopped twice while reading them.
+    const aside = (remoteState.aside ?? []).map((file) => ({ key: "aside:" + file.key, name: file.name, note: ASIDE_MESSAGE,
+      actions: [{ label: "Try again", run: () => remote("retry", file.key) }] }));
     activity.remote(remoteState, reported && priorityRowsFor(reported.chosen, reported.pending, (list) => {
       reported.chosen = list;
       showRemote();
       void remote("priority", list);
-    }), waiting, recordings.length);
+    }), [...aside, ...waiting], aside.length + recordings.length);
   }
   // Opens a recording still in the import folder, to hear it before confirming.
   async function waitingFile(path) {
@@ -225,7 +233,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const bank = getBank(), sequence = generation;
     if (!bank?.handle) return;
     try {
-      const body = action === "priority" ? { action, priority:value } : action === "confirm" ? { action, recordings:value } : { action, paused:value };
+      const body = action === "priority" ? { action, priority:value } : action === "confirm" ? { action, recordings:value }
+        : action === "retry" ? { action, key:value } : { action, paused:value };
       // A status poll left unanswered (a connection lost while the computer
       // slept) must fail, so the next one can succeed.
       const options = action ? { method:"POST", body:JSON.stringify(body) } : { signal:AbortSignal.timeout(20000) };
@@ -699,7 +708,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       const deferred = [];
       async function inspectItem(item, checker) {
         const cacheKey = JSON.stringify([item.path, stamp(item.file), options.router_path]);
-        try {
+        // Hosted: a file the server set aside is not read; the viewer lists it.
+        if (isAside(asideKey(item))) { item.aside = true; item.message = ASIDE_MESSAGE; }
+        else try {
+          inspecting.add(item);
           const old = inventory?.rows.get(item.path);
           if (inventory && !item.containers) {
             item.record = old?.key === cacheKey && old.runtime === inventory.sha256 && boardsCurrent(old)
@@ -733,6 +745,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
             else inspections.set(cacheKey, { error: error.message });
           }
           item.message = `Could not identify the PDF. ${error.message}`;
+        } finally {
+          inspecting.delete(item);
         }
         completed++;
         total = eligible.length;
@@ -1060,7 +1074,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const attention = failedJobs.filter(([path]) => !isReading(path)).map(failedRow);
     let attentionTotal = problems.size;
     for (const item of review) {
-      if (item.excluded || category(item) !== "attention" || problems.has(item.path)) continue;
+      if (item.excluded || item.aside || category(item) !== "attention" || problems.has(item.path)) continue;
       attentionTotal++;
       if (attention.length >= 20) continue;
       const failure = item.record?.failure;
@@ -1911,6 +1925,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       lastBusy.set(clients.filter(item => item.pending.size).length, performance.now());
     };
     let scan = 0, stageKey, stageStart;
+    // The engine's versions, in short: the server keeps a file aside only while they last.
+    let engine;
+    void crypto.subtle.digest("SHA-256", new TextEncoder().encode(engineStamp)).then((bytes) => {
+      engine = Array.from(new Uint8Array(bytes, 0, 8), byte => byte.toString(16).padStart(2, "0")).join("");
+    });
     const report = async () => {
       try {
         const ready = Boolean(getBank()?.handle);
@@ -1945,7 +1964,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         if (!queue.length) queue.push(...updates);
         const recordings = review.filter(item => item.awaiting).slice(0, 200)
           .map(item => ({ path: item.path, sha256: item.sha256, message: item.message }));
-        const state = { ...snapshot, workers, output, queue, recordings, timings:timingReports, timingSession:globalThis.PEEP_WORKER.id,
+        // The files being read now. The server keeps them if this page dies (hosted-aside.js).
+        const inFlight = new Map([...inspecting].map(item => [asideKey(item), item.path]));
+        for (const job of new Set([active, ...preparing])) for (const item of [job?.document, job?.scheme])
+          if (item?.file) inFlight.set(asideKey(item), item.path);
+        for (const candidate of maintenance.reading) inFlight.set(updateKey(candidate.sha256), candidate.name);
+        const reading = [...inFlight].map(([key, name]) => ({ key, name }));
+        const state = { ...snapshot, workers, output, queue, recordings, reading, engine, timings:timingReports, timingSession:globalThis.PEEP_WORKER.id,
           busy:Boolean(working || checking || streaming || maintenanceActive()), reopen:reopenRequired, reopenReason,
           starting:!ready, summary:[$("activity-headline").textContent, $("activity-note").textContent].join(" · "),
           error:!ready && !$("load-bank").disabled ? $("folder-status").textContent : "",
@@ -1957,6 +1982,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           const id = getBank().id;
           if (Array.isArray(command.priority) && JSON.stringify(command.priority) !== JSON.stringify(readPriority(id))) setPriority(id, command.priority);
           if (Array.isArray(command.viewed) && JSON.stringify(command.viewed) !== JSON.stringify(viewedDocuments())) setViewed(command.viewed);
+          // A file taken back from aside is found by a new look at the folder.
+          if (setAside(command.aside)) fingerprint = undefined;
           if (command.scan !== scan && !working && !checking && !paused) { scan = command.scan; scheduleCheck(0); }
           // Confirmations from the viewer: only a waiting recording with the same path and bytes.
           const decided = Array.isArray(command.confirm) ? command.confirm : [];

@@ -120,7 +120,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | --- | --- | --- |
 | [L1 · Library size and opening](roadmap/library.md#l1-library-size-and-opening) | Now · bound the single-row listing cache | GPT high |
 | [L2 · Maintenance planning](roadmap/library.md#l2-maintenance-planning) | Now · stop repeatedly looking up every run | Claude high |
-| [L3 · Unattended Hosted imports](roadmap/library.md#l3-unattended-hosted-imports) | Now · distinguish a silent worker from stalled work. After pagination · the “database is locked” messages | GPT high |
+| [L3 · Unattended Hosted imports](roadmap/library.md#l3-unattended-hosted-imports) | Now · distinguish a silent worker from stalled work. Check on Hosted · a file that stops the importer twice is set aside (built 27 December, four open limits). After pagination · the “database is locked” messages | GPT high |
 | [L4 · Web publication](roadmap/library.md#l4-web-publication) | Next · evaluate fewer folder rewrites | Claude high |
 | [L5 · Merge libraries](roadmap/library.md#l5-merge-libraries) | Later · settle what a merge held back | Claude high |
 | [L6 · Backup](roadmap/library.md#l6-backup) | Now · manual and periodic, checked and restorable | Claude high |

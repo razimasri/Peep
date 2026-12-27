@@ -157,8 +157,31 @@ that ran the importer out of memory was met again on every round, because a
 crash leaves no record of the file being read: the importer starts in a fresh
 container, and any save in between resets the retry count. The reading fault
 is fixed (953f15c). Remembering the file and setting it aside is step 3 of
-[E8](extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading),
-straight after the consolidation.
+[E8](extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading).
+
+**Built 27 December 2026 (6989b54): a file that stops the importer twice in a
+row is set aside.** The importer's page reports the files it is reading. When
+the container exits or the page is silent for five minutes, the server keeps
+that list (`import-in-flight.json` in its configuration folder, by library). A
+file in flight at two such stops in a row is left unread from then on, and
+the viewer lists it first under Needs attention with **Try again**. It is read
+again when the engine's versions change, when a person retries it, or when a
+file in `import/` is replaced. Checked by reading the code only: not yet run
+in a browser, and not on Hosted until its next update. On Hosted, look for
+“setting the file aside” in the `peep-web` journal.
+
+Open limits:
+
+- *Neighbours are set aside too.* Files being read beside the killing file at
+  both stops go with it; they cannot be told apart without a third stop.
+  **Try again** brings them back.
+- *A very fast kill is missed.* The page reports every 1.5 seconds, so a file
+  that kills it sooner than that after starting is not recorded.
+- *A stop with nothing in flight is still unlimited.* The restart after five
+  silent minutes is not counted, so a page that dies with no file being read
+  is started again every five minutes, as before.
+- *The maths second reading is not covered.* A paper that kills the page
+  during its second reading is not recorded.
 
 ## L4: Web publication
 

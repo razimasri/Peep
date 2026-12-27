@@ -538,6 +538,10 @@ has no classification evidence.
    starts in a new browser each time, so its server keeps that queue too
    (`import-checked.jsonl` in its configuration folder). SQLite and
    verified originals determine what was published.
+   The server also keeps the files the importer was reading when its page died
+   or stopped reporting (`import-in-flight.json`). A file in flight at two such
+   stops in a row is set aside and listed under **Needs attention** with
+   **Try again**; it is read again when the engine's versions change.
    If the extraction worker itself cannot start (Peep is no longer being served,
    or a module fails to load), the scan stops without marking any file and
    retries on the folder-check backoff; such a fault is never a file's verdict.

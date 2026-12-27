@@ -291,7 +291,7 @@ async function api(req, res, url) {
   }
   if (url.pathname === '/api/jobs' && !req.worker) {
     if (req.method === 'POST') {
-      const { action, paused, priority, sha256, recordings } = JSON.parse((await body(req,256 * 1024)).toString());
+      const { action, paused, priority, sha256, recordings, key } = JSON.parse((await body(req,256 * 1024)).toString());
       if (action === 'watch') {
         const db = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
         if (!(await fs.stat(db)).isFile()) throw fail(400,'Choose a Peep library.');
@@ -304,6 +304,11 @@ async function api(req, res, url) {
       } else if (worker.job?.path === rel) {
         if (action === 'pause') { worker.job.paused = Boolean(paused); await rememberImporter(); }
         if (action === 'scan') worker.job.scan++;
+        // A file set aside after stopping the importer twice is read again.
+        if (action === 'retry') {
+          if (typeof key !== 'string') throw fail(400, 'Invalid file.');
+          worker.retry(key);
+        }
         // The paper being viewed is updated first; relayed to the importer with each report.
         if (action === 'viewed') {
           if (!/^[0-9a-f]{64}$/.test(sha256 ?? '')) throw fail(400, 'Invalid document.');
