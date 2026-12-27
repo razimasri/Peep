@@ -4,7 +4,8 @@ import { chemicalSpans, isElement, mhchemSource } from "./chemistry.js";
 import { quantitySpans, unitOnly } from "./quantities.js";
 import { centre, gridRuleTest, union } from "./geometry.js";
 import { nuclides, nuclearEquation } from "./nuclides.js";
-import { isItalic } from "./text-styles.js";
+import { isItalic, textRuns } from "./text-styles.js";
+import { greekLatex } from "./greek.js";
 import {
   blockGlyphs,
   glyphBox,
@@ -1082,6 +1083,26 @@ function proseGreek(replacement, inputs, glyphsOf) {
   formulas.sort((a, b) => a.start - b.start);
 }
 export function mcqExpressions(layout, lines, raw, paths) {
+  // A table cell holding a fraction bar (`fractionCell`, mcq-tables.js) is
+  // read from its lines, one piece each, as loose text is. `cellParts`: each
+  // piece's cell, a choice table's cell block or a heading of its table.
+  const cellParts = new Map(),
+    piece = (id, choice, owner, cell) => {
+      const part = { kind: "text", box: lines[id].bbox, lines: [id], choice, owner };
+      cellParts.set(part, cell);
+      return part;
+    };
+  layout = layout.flatMap((block) => {
+    if (!block.fractionCell) return [block];
+    if (Array.isArray(block.fractionCell))
+      return [block, ...block.fractionCell.flatMap((heading) => heading.ids.map((id) => piece(id, null, block, heading)))];
+    return block.owner?.cellBlocks && block.lines.length > 1 ? block.lines.map((id) => piece(id, block.choice, block.owner, block)) : [block];
+  });
+  // While the fractions are read these blocks are loose (no owner), as the
+  // fraction rules expect; `owners` holds the table or figure of each.
+  const owners = new Map(layout.filter((block) => cellParts.has(block) || (block.fractionCell === true && block.owner)).map((block) => [block, block.owner])),
+    inCell = (block) => owners.has(block);
+  for (const block of owners.keys()) block.owner = null;
   const sources = new Map(
     layout
       .filter(
@@ -1102,6 +1123,7 @@ export function mcqExpressions(layout, lines, raw, paths) {
     fills = paths.filter((path) => path.type === "f").map((path) => path.bbox),
     consumed = new Set(),
     replacements = [],
+    made = new Map(),
     rendered = new Map();
   // Unported reaction/nuclide assemblies remain raw, not guessed.
   for (const generator of [
@@ -1120,10 +1142,53 @@ export function mcqExpressions(layout, lines, raw, paths) {
       fills,
     )) {
       if (inputs.some((block) => consumed.has(block))) continue;
+      // A formula takes nothing from outside its table, nor from two cells
+      // of a choice table; it stays in the table and the cell.
+      const owner = owners.get(inputs[0]), cell = cellParts.get(inputs[0]);
+      if (inputs.some(inCell)) {
+        if (inputs.some((block) => owners.get(block) !== owner || cellParts.get(block) !== cell)) continue;
+        replacement.block.owner = owner;
+      }
+      if (cell) made.set(cell, [...(made.get(cell) ?? []), replacement]);
       for (const block of inputs) consumed.add(block);
       proseGreek(replacement, inputs, (block) => sources.get(block) ?? blockGlyphs(block, lines, raw));
       replacements.push(replacement.block);
       rendered.set(replacement.block, replacement);
+    }
+  }
+  for (const [block, owner] of owners) block.owner = owner;
+  // Each such cell, once read: a choice table's cell block gives its place
+  // to the formula made of all its lines, or comes back whole; a heading's
+  // formula goes into the table's heading (cell_runs), or the table says its
+  // maths is unread.
+  for (const cell of new Set(cellParts.values())) {
+    const parts = [...cellParts].filter(([, own]) => own === cell).map(([part]) => part),
+      formula = made.get(cell)?.length === 1 && parts.every((part) => consumed.has(part)) ? made.get(cell)[0] : null,
+      table = parts[0].owner;
+    if (cell.kind) {
+      if (made.has(cell)) {
+        const at = table.cellBlocks.findIndex(([, , block]) => block === cell);
+        if (formula) {
+          table.cellBlocks[at][2] = formula.block;
+          table.cells[table.cellBlocks[at][0]][table.cellBlocks[at][1]] = formula.text;
+        }
+        else table.cellBlocks.splice(at, 1);
+        continue;
+      }
+      layout[layout.indexOf(parts[0])] = cell;
+    } else if (formula) {
+      table.cells[0][cell.column] = cell.entry.text = formula.text;
+      table.cell_runs ??= table.cells.map((row) => row.map(() => null));
+      table.cell_runs[0][cell.column] = textRuns(formula.text,
+        formula.formulas.map((found) => ({ ...found, latex: greekLatex(found.latex) })));
+    } else if (!table.table_reasons.includes("maths")) table.table_reasons.push("maths");
+    if (!cell.kind) for (const { block } of made.get(cell) ?? []) {
+      replacements.splice(replacements.indexOf(block), 1);
+      rendered.delete(block);
+    }
+    for (const part of parts) {
+      consumed.add(part);
+      sources.delete(part);
     }
   }
   const byChoice = new Map();
