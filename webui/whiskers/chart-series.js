@@ -291,7 +291,7 @@ function dashCaps(parts, dashed) {
 // A small closed round path: one subpath with Béziers, about as wide as high,
 // every point of it on the ellipse of its box (a letter's outline has curves
 // too, chart_series 17).
-function roundPath(path, parts) {
+export function roundPath(path, parts) {
   const [bx0, by0, bx1, by1] = path.bbox, w = bx1 - bx0, h = by1 - by0, size = Math.max(w, h);
   return parts.length === 1 && path.segments.some(([op]) => op === "C") && Math.abs(w - h) <= 0.25 * size &&
     (parts[0].closed || distance(parts[0][0], parts[0].at(-1)) <= 0.5) &&
@@ -1080,6 +1080,9 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const spanning = [...gridlike.map((path) => ({ path, parts: subpaths(path), curved: false })),
     ...[...unread].filter((path) => path.paint === "stroke" && path.dash?.length).map((path) => ({ path, parts: subpaths(path), curved: false, dashed: true, period: dashPeriod(path) }))
       .filter(({ parts }) => parts.length === 1 && parts[0].length === 2)].filter(({ parts: [points] }) => spans(points));
+  // Of several, only the one solid line of a dashed grid (chart_series 47).
+  const solids = spanning.filter(({ dashed, path }) => !dashed && !path.dash?.length);
+  if (spanning.length > 1 && solids.length === 1) spanning.splice(0, spanning.length, solids[0]);
   if (spanning.length === 1 && value.kind !== "sketch" && !categorical) {
     const [line] = spanning, [points] = line.parts, y = points[0][1], end = Math.max(points[0][0], points[1][0]);
     const names = loose.filter((label) => {
@@ -1471,6 +1474,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // 11: "enzyme X"; a lone letter there names the point), names it ("A", "B"). One line's end label may name a
   // point, so it stays a plain label.
   const free = links.filter((link) => link.role === "label");
+  // Just right of a line's end and level with it counts too, up to three quarters of a line away.
+  const besideEnd = ([a, b, , d], [px, py]) => px <= a && a - px <= 0.75 * Math.min(d - b, 14) && b <= py && py <= d;
   for (const link of free) {
     const label = link.block;
     if (lineKeys.length < 2 || label.leader_anchor) continue;
@@ -1478,7 +1483,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     const top = (points) => points.reduce((a, b) => (b[1] < a[1] ? b : a)),
       worded = !POINT_LABEL.test(String(text.get(label) ?? "").trim());
     const claims = lineKeys.filter(([, chain]) => [chain.points[0], chain.points.at(-1), ...(worded ? [top(chain.points)] : [])].some(([px, py]) =>
-      label.box[0] - 4 <= px && px <= label.box[2] + 4 && label.box[1] - 4 <= py && py <= label.box[3] + 4));
+      (label.box[0] - 4 <= px && px <= label.box[2] + 4 && label.box[1] - 4 <= py && py <= label.box[3] + 4) || (worded && besideEnd(label.box, [px, py]))));
     if (claims.length !== 1) continue;
     const [key] = claims[0], entry = series.find((s) => s.key === key);
     if (entry.label || free.some((other) => other !== link && other.key === key)) continue;
@@ -1585,9 +1590,15 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // A key of points and lines records where each series' sample is printed.
   const keyTitles = keyed ? free.filter((link) => link.role === "label" && KEY_TITLE.test(String(text.get(link.block) ?? "").trim())) : [];
   // One set loose just outside the figure, over or beside the key's rows, is its title too.
-  const titled = keyed && !keyTitles.length ? siblings.filter((other) => other.kind === "text" && !other.owner && other.box && KEY_TITLE.test(String(text.get(other) ?? "").trim()) &&
-    keyed.some(({ row: { label: { box } } }) => Math.max(other.box[0] - box[2], box[0] - other.box[2], box[1] - other.box[3], other.box[1] - box[3]) <= 2 * (box[3] - box[1]))) : [];
-  if (titled.length === 1) { keyTitles.push({ role: "label", block: titled[0], key: "" }); links.push(keyTitles[0]); }
+  const heads = keyed && !keyTitles.length ? keyed.map(({ row }) => row.label.box) : legend && !legend.title ? legend.entries.map(({ link }) => link.block.box) : [];
+  const titled = heads.length ? siblings.filter((other) => other.kind === "text" && !other.owner && other.box && KEY_TITLE.test(String(text.get(other) ?? "").trim()) &&
+    heads.some((box) => Math.max(other.box[0] - box[2], box[0] - other.box[2], box[1] - other.box[3], other.box[1] - box[3]) <= 2 * (box[3] - box[1]))) : [];
+  if (titled.length === 1) {
+    const link = { role: "label", block: titled[0], key: "" };
+    if (keyed) keyTitles.push(link);
+    else legend.title = link;
+    links.push(link);
+  }
   // Open markers painted with paper hide the line under them.
   for (const { key, marker } of series) if (["circle", "square", "triangle", "diamond"].includes(marker) && !seriesLayout[key].fill && seriesLayout[key].points?.every((p) => paths.some((path) => path.bbox && path.paint !== "stroke" && white(path) &&
     distance(p, [(path.bbox[0] + path.bbox[2]) / 2, (path.bbox[1] + path.bbox[3]) / 2]) <= (marker === "circle" ? 0.4 : 0.25 * seriesLayout[key].marker_pt) && Math.abs(path.bbox[2] - path.bbox[0] - seriesLayout[key].marker_pt) <= 1.5))) seriesLayout[key].fill = "#ffffff";
@@ -2710,7 +2721,7 @@ function keyOf(series, free, paths, text, patterns) {
       return a >= x1 - 1 && a - x1 <= 1.5 * h + 2 && b <= (y0 + y1) / 2 && (y0 + y1) / 2 <= d;
     });
     // A name of two lines printed one under the other, beside its swatch.
-    const pair = labels.length ? [] : free.filter((link) => link.role === "label" && link.block.box[0] >= x1 - 1 && link.block.box[0] - x1 <= 1.5 * h + 2 && link.block.box[3] > y0 && link.block.box[1] < y1).sort((p, q) => p.block.box[1] - q.block.box[1]);
+    const pair = labels.length === 2 ? labels.splice(0).sort((p, q) => p.block.box[1] - q.block.box[1]) : labels.length ? [] : free.filter((link) => link.role === "label" && link.block.box[0] >= x1 - 1 && link.block.box[0] - x1 <= 1.5 * h + 2 && link.block.box[3] > y0 && link.block.box[1] < y1).sort((p, q) => p.block.box[1] - q.block.box[1]);
     if (pair.length === 2 && Math.abs(pair[0].block.box[0] - pair[1].block.box[0]) <= 1.5) labels.push(pair[0]);
     if (found.length !== 1 || labels.length !== 1 || entries.some((e) => e.series === found[0] || e.link === labels[0])) return null;
     const printed = (pair.length === 2 ? pair : labels).map((link) => String(text.get(link.block) ?? "").trim()).join(" ").replace(/^=\s*/, "");
@@ -3210,6 +3221,19 @@ function oneScale(figure, blocks, text, lines, paths, images, read) {
   chart = withKey(chart, figure, blocks, text, read) ?? chart;
   const printed = (block) => String(text.get(block) ?? "").replace(/\s+/g, " ").trim();
   const loose = () => blocks.filter((block) => block !== figure && ["text", "equation"].includes(block.kind) && !block.owner && block.box);
+  // A name the layout left loose just right of the end of a line without one,
+  // where the graph's other lines have theirs (chart_series 47).
+  const drawn = (chart.value.series ?? []).filter(({ kind }) => ["line", "curve"].includes(kind)), bareEnds = drawn.filter(({ label }) => !label).map(({ key }) => chart.value.layout.series[key].points?.at(-1)).filter(Boolean);
+  const astray = bareEnds.length && bareEnds.length < drawn.length ? loose().filter((block) => {
+    const [a, b, , d] = block.box;
+    return d - b <= 20 && /^\p{L}{3}[\p{L} ]*$/u.test(printed(block)) && (block.choice ?? null) === (figure.choice ?? null) && bareEnds.some(([x, y]) => x <= a && a - x <= 0.75 * (d - b) && b <= y && y <= d);
+  }) : [];
+  if (astray.length) {
+    for (const block of astray) block.owner = figure;
+    const next = read();
+    if (next && !Array.isArray(next) && astray.every((block) => next.links.some((link) => link.block === block && link.role === "series_label"))) chart = next;
+    else for (const block of astray) delete block.owner;
+  }
   const untitled = () => chart.value.axes.filter((axis) => !axisNamed(axis));
   for (const { key, orientation } of untitled()) {
     // A unit alone may be an equation. The layout may give a title's further

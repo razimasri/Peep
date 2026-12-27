@@ -76,6 +76,8 @@
   stroke-width: calc(var(--printed-width, 0px) * var(--paper-stroke-scale));
 }
 .native-chart .labels { fill: var(--paper-ink); font-size: calc(var(--paper-font-size) * 1px); }
+/* A key printed on the grid keeps its names clear of the lines. */
+.native-chart :is(.legend-label, .legend-title) { paint-order: stroke; stroke: var(--paper-background); stroke-width: 4px; stroke-linejoin: round; }
 .native-chart .axis-title > div {
   font-size: calc(var(--paper-font-size) * 1px);
   line-height: calc((var(--paper-font-size) + 3) * 1px);

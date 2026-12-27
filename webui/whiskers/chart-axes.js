@@ -1380,6 +1380,17 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     return found;
   };
   const gridLines = { x: lines(true, lengths.y), y: lines(false, lengths.x) };
+  // The one solid line drawn over a line of a dashed grid ("fixed costs") is
+  // plotted, no gridline (written_chart 41).
+  if (!categorical) for (const n of ["x", "y"]) {
+    const list = gridLines[n], solid = list.filter((l) => !l.dashed), long = (i) => segments[i], [own] = solid;
+    if (list.length < 4 || solid.length !== 1) continue;
+    const drawn = own.indices.filter((i) => !long(i).dashed && Math.hypot(long(i).b[0] - long(i).a[0], long(i).b[1] - long(i).a[1]) >= 0.85 * lengths[n === "x" ? "y" : "x"]);
+    const under = own.indices.filter((i) => long(i).dashed && !drawn.includes(i));
+    if (!drawn.length || !under.length) continue;
+    const like = list.find((l) => l !== own);
+    Object.assign(own, { indices: own.indices.filter((i) => !drawn.includes(i)), width: Math.max(...under.map((i) => long(i).width)), dashed: true, dash: like.dash });
+  }
   const gaps = (list) => list.slice(1).map((l, i) => l.at - list[i].at);
   // The plot's right side, drawn as heavy as the axes on the lattice of thinner
   // lines (a second y axis), is one of them there (written_chart 34).
@@ -1866,8 +1877,22 @@ function numbersInRow(label, spans) {
     if (!last || /[-–−]/.test(c) || last.closed || (gap > 2 && /\d$/.test(last.text))) found.push({ text: c, box: [...box] });
     else { last.text += c; last.box[2] = box[2]; }
   }
+  // Two numbers set so close that no space is left ("9001000") part where the steps say.
   const values = found.map(({ text }) => Number(text.replace(/[–−]/, "-"))), step = values[1] - values[0];
+  for (let i = 2; i < found.length; i++) {
+    const { text, box } = found[i], next = values[i - 1] + step, first = String(next);
+    if (!(step > 0) || values[i] === next || text !== first + (next + step)) continue;
+    const cut = box[0] + (box[2] - box[0]) * first.length / text.length;
+    found.splice(i, 1, { text: first, box: [box[0], box[1], cut, box[3]] }, { text: text.slice(first.length), box: [cut, box[1], box[2], box[3]] });
+    values.splice(i, 1, next, next + step);
+  }
   if (values.length < 2 || (values.length === 2 && !(values[0] < 0)) || !(step > 0) || values.some((v, i) => !Number.isFinite(v) || (i && Math.abs(v - values[i - 1] - step) > 1e-6 * step))) return [label];
+  // Of one piece of text only the ends' places are sure: the middles of the
+  // numbers between stand evenly too (written_chart 41).
+  if (spans.length === 1 && found.length > 2) {
+    const middle = ({ box }) => (box[0] + box[2]) / 2, from = middle(found[0]), pitch = (middle(found.at(-1)) - from) / (found.length - 1);
+    found.forEach((one, i) => { const off = from + i * pitch - middle(one); one.box[0] += off; one.box[2] += off; });
+  }
   return found.map(({ text, box }) => ({ ...label, text, lines: [box] }));
 }
 
@@ -1884,6 +1909,10 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
     if (path.paint === "stroke" && path.segments.every(([op]) => ["M", "L", "Z"].includes(op))) {
       // A line drawn as dashes also counts whole (the dashes stay, as before).
       const pieces = lineSegments(path), dashes = dashedLine(pieces);
+      // A bent line drawn dash by dash is plotted: none of its dashes is a tick
+      // or a gridline (written_chart 41).
+      if (!dashes && pieces.length >= 20 && Math.min(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) > 10 &&
+        pieces.every(([p, q], i) => Math.hypot(q[0] - p[0], q[1] - p[1]) <= 8 && (!i || Math.hypot(p[0] - pieces[i - 1][1][0], p[1] - pieces[i - 1][1][1]) <= 5))) continue;
       for (const [from, to] of dashes ? [...pieces, dashes] : pieces)
         segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, dashed: path.dash?.length > 0, ...(path.dash?.length === 2 ? { dash: path.dash.map((d) => d * scale) } : {}), ...(bar ? { bar: true } : {}) });
       // Pieces that touch are a solid line drawn in parts, not printed dashes.
