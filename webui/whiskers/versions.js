@@ -185,7 +185,9 @@ export const components = Object.freeze({
   // glyphs 40 (glyph-outlines.js, glyph-identity.js readDrawnGlyphs): the O, P,
   // Q and R of vectors drawn as shapes (0607 w11 Paper 2), and drawn letters set
   // against each other go into one line.
-  glyphs: { version: 40, dependencies: [] },
+  // glyphs 41 (glyph-outlines.js): the A and B of a vector drawn as shapes
+  // (0580 s14 Paper 43).
+  glyphs: { version: 41, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -1099,7 +1101,10 @@ export const components = Object.freeze({
   // head of the next line under any of a raised run (z₁³ᵏ + z₂³ᵏ), a case
   // fraction leading an exponent that a bracket follows (e^{⅚kπi}), and a set
   // of vectors in braces built from pieces ("$S=\left\{…\right\}$").
-  written_layout: { version: 100, dependencies: ["page_text", "classification"] },
+  // written_layout 101 (written-math.js vectorArrows): a letter is under a
+  // vector's arrow with two fifths of its width (the arrow of AB may start at
+  // the middle of its A).
+  written_layout: { version: 101, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -1290,7 +1295,10 @@ export const components = Object.freeze({
   // several rows with scripts is read as a table's cell is (inline-math.js).
   // mcq_notation 52 (mcq-math.js): a label that is a function of one variable
   // alone is a formula, an axis's "$\sin \theta$".
-  mcq_notation: { version: 52, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 53 (mcq-math.js): a symbol with "=", "<" or ">" and a plain
+  // number after it, before a word or a stop, is one formula ("At $t=0$ the
+  // object is at rest", "If $\Delta G^{\ominus}<0$, then $K>1$").
+  mcq_notation: { version: 53, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1669,7 +1677,36 @@ export const components = Object.freeze({
   // written_notation 78 (inline-math.js): a slanted capital of a font named bold
   // is a matrix as an upright one is, and a bold 0 after a relation in such a
   // line the zero matrix ("$\mathbf{A}^{2}-\alpha\mathbf{A}+\beta\mathbf{I}=\mathbf{0}$").
-  written_notation: { version: 78, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 79 (inline-math.js): an upright i after a number that a
+  // sign leads is the imaginary unit ("$-1+7\mathrm{i}$"); f, g or h applied to
+  // a number is a formula ("$\mathrm{gf}(3)$"), and the "=" ending an answer's
+  // line is left out of it ("$\mathrm{f}^{-1}(x)$ ="); a Greek letter alone in
+  // a run that holds its whole line is a quantity, never before a charge and
+  // "decay"; a letter joined to a word by a hyphen joins no expression ("θ
+  // (y-axis)"); a number in standard form is one number of an expression; and
+  // a vector between modulus bars is one formula ("$|\overrightarrow{AB}|$").
+  // written_notation 80 (inline-math.js): one symbol with scripts that hold a
+  // figure or a letter is a formula by itself ("$\beta^{-1}$" beside
+  // "$\alpha^{-1}$", "$ar^{-1}$", "$\Pi_{1}$"; never the charge of "β⁻
+  // decay"), and so is the inverse of f, g or h named alone ("$\mathrm{f}^{-1}$").
+  // written_notation 81 (inline-math.js): a Greek letter already set is a
+  // term an expression can join ("$\lambda=1$", "$\alpha=0$"), and a symbol
+  // already set that "=" and a number follow opens the expression pass
+  // ("$\mathrm{e}^{x}=1+6\mathrm{e}^{-x}$").
+  // written_notation 82 (inline-math.js): a bold run of three capitals is a
+  // product of matrices where the line has one ("$\mathbf{P}\mathbf{D}\mathbf{P}^{-1}$").
+  // written_notation 83 (inline-math.js): a product with a script in it, set
+  // tight, is a formula ("$0.40A_{0}$", "$(3a^{2}c^{3})^{4}$"); so is a product
+  // of symbols with a Greek letter ("$n\pi$") or one that stands with a script
+  // elsewhere in the block ("$ar$ and $ar^{-1}$"); composed inverses
+  // ("$\mathrm{g}^{-1}\mathrm{f}(x)$", "$(\mathrm{gf})^{-1}(x)$"); and a number
+  // set with its "=" joins the symbol before it ("$\Sigma x^{2}= 5663.5$").
+  // written_notation 84 (inline-math.js): the imaginary unit is known by the
+  // sign on the source line before it, where each piece of a row is a line
+  // ("$6-8\mathrm{i}$", "$x+\mathrm{i}y$"); a lone letter set apart by spaces
+  // is a word, so the maths before a unit is read ("$(2+\sqrt{3})$ m",
+  // "$kv^{2}$ N").
+  written_notation: { version: 84, dependencies: ["written_layout", "glyphs"] },
   // typography v2: turned writing keeps its direction (source_spans text_matrix).
   mcq_typography: { version: 2, dependencies: ["mcq_notation"] },
   written_typography: { version: 2, dependencies: ["written_notation"] },

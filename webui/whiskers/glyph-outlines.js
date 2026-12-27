@@ -319,6 +319,8 @@ export default Object.freeze({
   "path:517d4284b755a806a7f96dc6b31cb32fb902b4aea8b83d1df8efb87192de2904": "\u0050", // P drawn: 0607_w11_qp_2 PDF p6; shape confirmed by the owner 2026-12-27
   "path:3b57886b5723a590ba2bbdad7ee29e64e14b254a72815fbc4fdd87a2f3da6010": "\u004f", // O drawn: 0607_w11_qp_2 PDF p6; shape confirmed by the owner 2026-12-27
   "path:6abb70452f30e83c081de03a2ea5f77b09f2c33928843b3dddbe046329473e26": "\u0051", // Q drawn: 0607_w11_qp_2 PDF p6; shape confirmed by the owner 2026-12-27
+  "path:703ee5eec078d813cb1bf5c9ad045c40af8c4546e106c6ae4fae4d3c34bfd9cc": "\u0041", // A drawn: 0580_s14_qp_43 PDF p8 (under a vector's arrow, twice); shape confirmed by the owner 2026-12-27
+  "path:2f1fbf1635d791e50b3bc1d0aa7036ab0c996a054458e52a3165103ddf8cd6b9": "\u0042", // B drawn: 0580_s14_qp_43 PDF p8 (under a vector's arrow, twice); shape confirmed by the owner 2026-12-27
   "path:b2ceec6d0fba269c2e0076b6580054f48395dfd4e82bf08352f2b4e81f6bbb86": "\u2a7d", // ⩽ drawn: 0607_s18_qp_12 PDF p8 (3 papers); shape confirmed by the owner 2026-12-27
   "path:73da895b04164d41d07f2ddefce5f33cc3feac20d76c5c81ed3aa717292f39bb": "\u2a7d", // ⩽ drawn: 0607_w18_qp_13 PDF p7; shape confirmed by the owner 2026-12-27
   "path:9d13e674fb2ebe64c32163fd70789c44e484a32aa4679cb6ba449b558df82e58": "\u2a7d", // ⩽ drawn: 0607_w19_qp_11 PDF p7 (2 papers); shape confirmed by the owner 2026-12-27

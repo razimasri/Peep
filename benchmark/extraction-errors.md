@@ -12987,3 +12987,100 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
     "$y=4\mathrm{e}^{\frac{1}{2}t}.$" is now an equation with its stop inside.
     Confirmed lines 627 of 627. The three French papers give 40, 10 and 5
     questions (Chemistry Papers 1 and 2, Physics Paper 2).
+
+- 2026-12-27 (night), open small faults of the inline reader (branch
+  `maths-small`; glyphs 41, written_layout 101, written_notation 79). Compared
+  with the print by Claude where a page was drawn; awaiting the owner's review.
+  Found fixed already on main: tan³2θ (9709 w24 P32), (2√6)i (9709 w11 P32),
+  R = V/I (0625 s05 P5) and the binomial of 0606 w09 P2.
+  - **i after a number:** "$u=-1+7\mathrm{i}$ and $w=3+4\mathrm{i}$" (9709 s17
+    P31 p12), "$1+2\mathrm{i}$" (9709 w19 P33 p10). An upright i tight after a
+    number that + or − leads, no letter or figure after it. Left: "6 - 8i"
+    whose 8i is a source line of its own (9709 w24 P32 p4).
+  - **A function of a number:** "$\mathrm{gf}(3)$" (0606 s10 P22),
+    "$\mathrm{gf}(2)=11$" (9709 w22 P12), "$\mathrm{f}(7)$",
+    "$\mathrm{h}(\mathrm{f}(9))$" (0580 w24 P42, 0607 s24 P42): f, g, h or
+    two or three of them before a bracket that opens with a number.
+  - **An answer's line ending in "=":** "$\mathrm{f}^{-1}(x)$ =" (0580 s21
+    P41, w24 P42, 0607 s24 P42): the "=" was the run's last sign and refused it.
+  - **Greek quantities:** "at an angle $\theta$ to the vertical" (9702 s25 P22
+    p6; the font sets the line as one run, so the letter had no run of its
+    own); "a graph of $\theta$(y-axis) against $V$ (x-axis)" (0625 s05 P5 p2;
+    the y of "y-axis" counted as a symbol the bracket joined θ to);
+    "$T=9.3 \times 10^{-10}\times \beta$" (9702 s19 P42 p5; the number in
+    standard form was a span the run could not read). "β⁺ decay" stays text.
+  - **Modulus of a vector:** "Find $|\overrightarrow{AB}|$ , the magnitude of
+    $\overrightarrow{AB}$." (0580 s14 P43 p8). A and B are drawn shapes (two
+    outlines added, awaiting the owner); the arrow starts at the middle of the
+    A, so A was not counted under it.
+  - **Runs:** the 73 readable corpus papers: 8 papers, 15 lines changed, each
+    read, all of the kinds above. Two were confirmed lines holding the plain
+    form ("Find the value of h(f(9)).", 0607 s24 P42; "$u$ = −1 + 7i and $w$ =
+    3 + 4i.", 9709 s17 P31): not rewritten, for the owner to rule; confirmed
+    lines 625 of 627 until then. Ten sample mark schemes: no change.
+  - **A symbol with its scripts alone (written_notation 80):**
+    "$\alpha^{-1}$, $\beta^{-1}$, $\gamma^{-1}$" (9231 s20 P13 p2),
+    "$ar^{-1}$" (9231 s18 P12 p6), and the planes "$\Pi_{1}$ and $\Pi_{2}$" of
+    seven 9231 papers. A run of one symbol and its scripts had no operator, so
+    it was left; it is a formula where the scripts hold a figure or a letter.
+    The inverse of f, g or h named alone: "the function $\mathrm{f}^{-1}$"
+    (9709 s14 P11 p4). The 73 papers: 9 papers, 26 lines, each read, all of
+    these kinds. One more confirmed line holds the plain form ("ar and ar⁻¹",
+    9231 s18 P12): 624 of 627 until the owner rules.
+  - **A set symbol before "= number" (written_notation 81):**
+    "when $\lambda=1$" (9231 s22 P13 p15), "When $\alpha=0$" (9231 s18 P12
+    p15), "$\mathrm{e}^{x}=1+6\mathrm{e}^{-x}$" (9709 w11 P32 p2). A Greek
+    letter set as a variable was a span the expression pass could not read,
+    and a block with set symbols but no unset one never reached that pass.
+    The 73 papers: these three lines alone. "$t$ = 0" in multiple-choice
+    papers (IB Physics) is the other reader's and is as before.
+  - **A product of three bold matrices (written_notation 82):** "a matrix
+    $\mathbf{P}$ and a diagonal matrix $\mathbf{D}$ such that
+    $\mathbf{A}^{n}=\mathbf{P}\mathbf{D}\mathbf{P}^{-1}$" (9231 s18 P12 p24).
+    A matrix run held two capitals at most. The 73 papers: this line alone.
+    9231 s25 P24 p12 prints the same in a font that sets the line as one run,
+    with no bold to see: as before.
+  - **Products and composed inverses (written_notation 83):** "$0.40A_{0}$"
+    (9702 s19 P42 p26, p27), "$(3a^{2}c^{3})^{4}$" (0580 w24 P42 p6), "$n\pi$
+    cm" (0580 s25 P22 p8), "$a$, $ar$ and $ar^{-1}$" (9231 s18 P12 p6),
+    "$\mathrm{g}^{-1}\mathrm{f}(x)$" (9709 w22 P12 p15),
+    "$(\mathrm{gf})^{-1}(x)$" (9709 s25 P12 p17), "$\Sigma x^{2}= 5663.5$"
+    (9709 s23 P62 p4). A run with no sign was no formula; these forms are.
+    The 73 papers: 7 papers, 9 lines, each read, all of these kinds; ten
+    sample mark schemes unchanged; confirmed lines as before (624 of 627).
+  - **Still open:** "f⁻¹ exists" (0606 s25 P12, its −1 in pieces no glyph is
+    placed for); "kv² N" (9709 s24 P42, no run reaches the expression pass);
+    "(2+√3) m" (0606 w23 P22, the unit letter after it counts as unread);
+    "0.5³ and 0.5⁵" (a number to a power: tried, read one of the two, taken
+    out); "6 - 8i" (9709 w24 P32); "$t$ = 0" in multiple choice; the bold
+    matrices of 9231 s25 P24 (one run for the line); the ∪ of 0606 w17 P23;
+    plain "ΔH⦵" duplicates of chemistry tables (in no corpus paper).
+
+### "= number" after a symbol in multiple choice; pieces of a row as source lines (mcq_notation 53, written_notation 84)
+
+- **Date:** 2026-12-27 (night), from the open list of the entry above.
+- **Multiple choice (mcq-math.js):** "At $t$ = 0 the object is at rest" (IB
+  Physics May 2025 HP1A TZ1 p3), "If $\Delta G^{\ominus}$= 0, then" (IB
+  Chemistry Nov 2024 HP1 p13). The variable was set alone and its "= 0" left
+  as text. A symbol, with its scripts, followed by "=", "<" or ">" and a
+  plain number, before a word or a stop, is one formula: "$t=0$",
+  "$\Delta G^{\ominus}<0$, then $K>1$", "$M_{\text{r}}=310.18$",
+  "$E^{\ominus}=-1.66$". A number with a unit after it ("$t$ = 5 s") and a
+  symbol after the sign ("$t$ = $2T$") are as before.
+- **Written (inline-math.js):** "6 - 8i" and "x + iy" (9709 w24 P32 p4): the
+  file sets each sign and term as a source line of its own, so the upright i
+  had no sign before it on its line. The sign may now be the source line
+  before it on the same row. "(2+√3) m" (0606 w23 P22 p5) and "kv² N" (9709
+  s24 P42 p5): the lone unit letter after the space counted as unread ink
+  touching the run; a lone letter with a space before it and a space or stop
+  after it is a word.
+- **Check:** the 73 corpus papers and 13 others, before and after: 10 papers,
+  22 lines changed, each read, all of these kinds. One confirmed line holds
+  the plain form ("A cylinder has base radius (2+√3) m and volume", 0606 w23
+  P22): 626 of 627 until the owner rules; not rewritten.
+- **Still open:** "f⁻¹ exists" (0606 s25 P12; the 1 of its −1 is a source
+  line of its own after the sentence); "0.5³ and 0.5⁵"; "π(16 + 9√3)m³" (0606
+  w23 P22, a unit set tight after the bracket); "$t$ = $2T$" in multiple
+  choice; the bold matrices of 9231 s25 P24; the ∪ of 0606 w17 P23; plain
+  "ΔH⦵" duplicates of chemistry tables.
+
