@@ -886,6 +886,26 @@ export function joinInterleavedLines(lines, raw) {
       });
       if (hosts.length === 1) join(hosts[0], d);
     }
+    // The standard-state sign alone in its line (a small o or ⦵), raised
+    // right after the H, G, S, E or U that ends a line of its row, is that
+    // line's, and the row runs on from it: "ΔH", "o", "f , and the …".
+    for (const d of order) {
+      const ink = infos[d].ink;
+      if (ink.length !== 1 || !/^[o⦵⊖]$/u.test(ink[0].decoded ?? ink[0].char.c)) continue;
+      const [sign] = ink;
+      // (Or the symbol stands inside the line, the sign over the space after it: "ΔG⦵ = −36.2 kJ mol⁻¹".)
+      const hosts = order.filter((r) => {
+        if (r === d) return false;
+        const full = infos[r].full, raised = (infos[r].baseline - sign.y) / full;
+        return sign.size < 0.85 * full && raised >= 0.12 && raised <= 0.75 && infos[r].ink.some((g, k, all) =>
+          /^[HGSEU]$/.test(g.decoded ?? g.char.c) && g.size >= 0.85 * full && Math.abs(g.y - infos[r].baseline) <= 0.15 * full &&
+          sign.x0 >= g.x1 - 0.1 * full && sign.x0 <= g.x1 + 0.35 * full &&
+          !all.some((h) => h !== g && h.size >= 0.85 * full && h.x0 < sign.x1 - 0.1 * full && h.x1 > sign.x0 + 0.1 * full && Math.abs(h.y - infos[r].baseline) <= 0.15 * full));
+      });
+      if (hosts.length !== 1) continue;
+      join(hosts[0], d);
+      seeds.push(hosts[0]);
+    }
     const seeded = (root) => seeds.some((index) => find(index) === root);
     const components = () => {
       const roots = [...new Set(order.map(find))];
@@ -940,7 +960,8 @@ export function joinInterleavedLines(lines, raw) {
         first = line.ink.reduce((a, g) => (g.x0 < a.x0 ? g : a)),
         offset = (g) => Math.abs(g.y - row.baseline) / row.full,
         start = (first.x0 - last.x1) / row.full,
-        script = (g) => g.size < 0.85 * row.full && offset(g) >= 0.12 && offset(g) <= 0.65;
+        // (The standard-state sign over a label stands a little higher: 0.67 em in 9701 s24 Paper 42.)
+        script = (g) => g.size < 0.85 * row.full && offset(g) >= 0.12 && offset(g) <= (/^[o⦵⊖]$/u.test(g.decoded ?? g.char.c) && g.y < row.baseline ? 0.75 : 0.65);
       if (!script(first) || start > 0.15) return false;
       // A script with another small glyph stacked over or under it, from a
       // third line, is a case fraction's part (the 2 of x^{5/2}).

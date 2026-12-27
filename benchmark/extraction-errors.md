@@ -13084,3 +13084,47 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   choice; the bold matrices of 9231 s25 P24; the ∪ of 0606 w17 P23; plain
   "ΔH⦵" duplicates of chemistry tables.
 
+### The rest of the open list; the standard-state sign set apart from its symbol (page_text 47, glyphs 42, written_notation 85, mcq_notation 54)
+
+- **Date:** 2026-12-28 (night). Each compared with the print by Claude.
+- **A unit after an expression (owner's ruling on the check page, 2026-12-28):**
+  the unit is part of the formula: "radius $(2+\sqrt{3}) \ \pu{m}$ and volume",
+  "$\pi(16+9\sqrt{3}) \ \pu{m3}$" (0606 w23 P22 p5), "$kv^{2} \ \pu{N}$ where"
+  (9709 s24 P42 p5). A unit already set tight after a closing bracket ended
+  the run as unread ink; it now ends it and joins. The confirmed line of 0606
+  w23 P22 is rewritten to the ruling.
+- **"f⁻¹ exists" (0606 s25 P12 p11):** the 1 of the −1 is a source line after
+  the sentence ("f- exists.1"), so the run found no glyphs. The letter and
+  sign are found where they occur once, the figure raised beside the sign.
+- **"$t$ = $2T$" in multiple choice (9702 w22 P11 p11):** two symbols with only
+  "=", "<" or ">" between them are one formula, unless a sign stands before or
+  after them ("$u_{\text{X}}$ + $u_{\text{Y}}$ = $v_{\text{X}}$ + $v_{\text{Y}}$"
+  stays as confirmed).
+- **The ∪ of 0606 w17 P23 p3:** four shapes of MathematicalPi-Three and -Four
+  in a subset with no text: "(", ")", "∪", "∩" of "(A ∪ B) ∩ C′" and
+  "n((Q ∪ R) ∩ P)". Added to glyph-outlines.js, awaiting the owner.
+- **The standard-state sign apart from its symbol (9701 Paper 4, 2023-2025):**
+  found by reading eight recent chemistry papers. Three ways the file sets
+  ΔH⦵f, E⦵cell, S⦵, ΔG⦵:
+  - a small "o" under a drawn bar as a source line of its own, 0.67 em above
+    the baseline (9701 s23 P42, s24 P42): it stayed a loose "o", and the
+    sentence broke into pieces at it. It now joins the line of the H, G, S, E
+    or U before it and the row runs on through its label;
+  - the label first and the sign over it ("E", "cell", "o": 9701 w24 P41 p9);
+  - the whole sign drawn as a shape with no glyph (9701 s25 P42 p7): it was
+    lost without a warning ("$\Delta G$ = −36.2 kJ mol⁻¹"). The ring's outline
+    is added (awaiting the owner) and a ⦵ drawn alone joins the printed
+    symbol before it, before a label printed under it.
+  **Rule (owner, 2026-12-28):** the sign is always its symbol's superscript;
+  how high or how far it is set does not decide. Table headings read the
+  same ("$\Delta H^{\ominus}_{\text{f}}$ / kJ mol⁻¹").
+- **Not changed:** "0.5³ and 0.5⁵" (9709 s09 P1): the plain form is a
+  confirmed line; a rule for it was tried and taken out. The bold matrices
+  of 9231 s25 P24 are a font-check matter (roadmap E5), by the owner's word.
+  IB Chemistry May 2013 HP1 TZ1 p9 prints Δ in a font read as "ë"
+  ("$ëH^{\ominus}$"): as before, now inside the formula.- **Check:** the 73 corpus papers, 13 others and eight 9701 papers of
+  2022-2025, before and after: 12 papers changed, every changed line read,
+  all of the kinds above (IB Chemistry May 2013 HP1 TZ1 also gains "$H^{\ominus}$
+  = −14 kJ" and three "$E^{\ominus}$ = …" lines from loose signs). Ten sample
+  mark schemes: output identical. Confirmed lines 627 of 627.
+
