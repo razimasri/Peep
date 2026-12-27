@@ -1894,7 +1894,8 @@ export const components = Object.freeze({
   // a level, names printed twice on one spot, a guide's name at its foot, a brace over a stretch.
   // v52: written_chart 33, chart_series 38.
   // v53: chart_series 39.
-  mcq_chart: { version: 53, dependencies: ["mcq_layout"] },
+  // v54: written_chart 34, chart_series 40.
+  mcq_chart: { version: 54, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -2155,7 +2156,9 @@ export const components = Object.freeze({
   // 32: the numbers of a scale stored as one piece of text are read one by one.
   // 33: gridlines drawn dash by dash or cell by cell, or under white dashes; gridlines
   // between the numbers of bars (`minor_at`); an axis carried on to its arrowhead by further strokes.
-  written_chart: { version: 33, dependencies: ["written_artwork"] },
+  // 34: a second y axis on the right, with its own numbers and title; class names set over
+  // three lines; dividers between the names under the x axis.
+  written_chart: { version: 34, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -2259,7 +2262,10 @@ export const components = Object.freeze({
   // drawn dash by dash, told apart in keys by their dashes; asymptotes; names of several lines
   // in one label; letters in bars; a brace by a name; arrows down from words; bars in one stroke.
   // 39: a letter in brackets on its own line ends an axis title ("(y)").
-  chart_series: { version: 39, dependencies: ["written_chart"] },
+  // 40: series read on the second y axis; points over named places; short end pieces of a
+  // dashed curve; striped pictures as hatching (mupdf-evidence.js `hatch`); unfinished bars on a
+  // scale of numbers; an arrow along the foot of the graph.
+  chart_series: { version: 40, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

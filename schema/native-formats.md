@@ -926,14 +926,28 @@ Bars filled with hatching or dots (`chart_series` 33, written charts) have
 `{turn, step, at}` (degrees clockwise from level on the page, pt between lines, a point
 of one of them), with `width`; or `dots` (their places in a `cell` of
 `[width, height]` that repeats from `at`) with `size`. The key's samples are
-matched by pattern. `assumed: true` says the hatching was printed as small
-pictures: its slope is read, its spacing and width are not.
+matched by pattern. Hatching printed as upright pictures of stripes is read from
+their pixels. `assumed: true` says the pictures were small and turned: the slope is
+read, the spacing and width are not.
 A bar printed with its sides and no end is for the candidate to finish: it is a
 `marks` entry of `kind:"unfinished_bar"` (one for each side when they are lines
 of their own), drawn as printed, and no value of a series. An error bar printed with no point on it is a mark of `kind:"error_bar"`
 (`chart_series` 34), a key's sample with one has its two ends in
 `layout.legend.bars[key]`, and a set of triangles has `rise_pt`, how far apex and
-base stand from the point. One label left alone over the middle of the plot is the chart's title,
+base stand from the point. A level arrow under the names of the x axis is a
+mark of `kind:"arrow"` (`chart_series` 40); its place is `layout.marks[key].points`.
+
+**A second y axis** (`written_chart` 34) is an axis `axis:y2` with `side:"right"` and
+its own `title`, `min`, `max` and `major`; `layout.axes["axis:y2"]` has its `line`,
+`ticks` and any `minor_ticks`. It may reach only part way up. A series read on it has
+`axis:"axis:y2"` and its values are on that scale; a series with no `axis` is on the
+left one. The words that a series and one title share tell which. Where they do not
+and both scales agree, no series has `axis`; where the scales differ, the chart is
+partial with `unread_axis`. These charts have no Live view.
+Lines hung under the x axis between its names are `layout.axes["axis:x"].dividers`,
+each `[x, top, foot]`.
+
+One label left alone over the middle of the plot is the chart's title,
 an annotation with `role:"title"`.
 Category labels may be class intervals or bounds in place of words
 (`written_chart` 11: "20.0–20.9", "≥ 30", "40+"; a single number never is)

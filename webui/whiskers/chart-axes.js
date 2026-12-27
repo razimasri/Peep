@@ -220,6 +220,19 @@ function categories(labels, name, hx, vy, marked) {
       return list.length > 1 && Math.abs(b0 - d1) <= 0.3 * height(label) && b0 - d1 <= 0.05 * height(label) && Math.abs(a0 + a1 - c0 - c1) <= 6;
     })?.labels.push(label);
   }
+  // Second words side by side under two or more of the names, each centred under
+  // its own, are theirs, however the lines stand apart (written_chart 34).
+  if (name === "x") {
+    const under = labels.filter((label) => !groups.some((group) => group.labels.includes(label)) && /\p{L}/u.test(label.text)).flatMap((label) => {
+      const [a0, b0, a1] = label.lineBox, group = groups.find(({ labels: list }) => {
+        const [c0, , c1, d1] = list.at(-1).lineBox;
+        return list.length === 1 && Math.abs(b0 - d1) <= 0.5 * height(label) && Math.abs(a0 + a1 - c0 - c1) <= 6;
+      });
+      return group ? [{ label, group }] : [];
+    });
+    if (under.length > 1 && under.every(({ label }) => Math.abs(label.lineBox[1] - under[0].label.lineBox[1]) <= 1) && new Set(under.map(({ group }) => group)).size === under.length)
+      for (const { label, group } of under) group.labels.push(label);
+  }
   // Names printed over two lines, the second a number ("bottom / 20%"): one
   // number centred just under every name.
   const seconds = name !== "x" ? [] : groups.map(({ labels: list }) => labels.filter((label) => {
@@ -664,6 +677,14 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     const lineBox = union(label.lines), height = lineBox[3] - lineBox[1];
     return { ...label, lineBox, height, text: String(label.text ?? "").trim() };
   }).filter((label) => label.height > 0);
+  // Ranges set over three lines under the x axis ("10.1 / to / 20", "more / than /
+  // 80"), three or more side by side, are names, not numbers (written_chart 34).
+  const ranges = unscaled ? [] : sized.filter((label) => /^(?:to|than)$/i.test(label.text) && label.lineBox[1] >= hx.at).flatMap((label) => {
+    const [a, b, c, d] = label.lineBox, by = (test) => sized.filter((other) => Math.abs(other.lineBox[0] + other.lineBox[2] - a - c) <= 6 && test(other.lineBox));
+    const over = by((o) => o[3] - b <= 4 && b - o[3] <= 4), under = by((o) => o[1] - d <= 4 && d - o[1] <= 4);
+    return over.length === 1 && under.length === 1 && number(under[0].text) && over[0].lineBox[1] - hx.at <= 2 * label.height && over[0].lineBox[1] >= hx.at - 1 ? [[over[0], label, under[0]]] : [];
+  });
+  const ranged = ranges.length >= 3 && ranges.every(([top]) => Math.abs(top.lineBox[1] - ranges[0][0].lineBox[1]) <= 1) ? ranges : [], inRange = new Set(ranged.flat());
   // A signed x label may be set with its digits, not its whole width, centred
   // on the tick ("– 4", Cambridge mathematics): `digits` is that middle, by the
   // width of a digit in the figure's unsigned numbers.
@@ -686,7 +707,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     claimed.add(label);
   }
   for (const label of sized) {
-    if (claimed.has(label)) continue;
+    if (claimed.has(label) || inRange.has(label)) continue;
     const [x0, y0, x1, y1] = label.lineBox, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, h = label.height;
     const single = number(label.text, label.grouped),
       pair = !single && /^(\S+)\s+(\S+)$/.exec(label.text),
@@ -823,7 +844,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     // kernel.js keeps the chart only when its bars stand on those rows.
     const marked = barBoxes.some(([x0]) => Math.abs(x0 - vy.at) <= 1.5) || strokes.some((s) => !s.vertical && s.hi - s.lo <= 10 &&
       s.lo - 1 <= vy.at && vy.at <= s.hi + 1 && Math.abs(s.at - hx.at) > 2);
-    const groups = categories(own, categorical, hx, vy, marked) ?? (shared && categorical === "y" &&
+    const groups = (ranged.length && categorical === "x" ? ranged.map((list) => ({ labels: list, text: list.map((label) => label.text).join(" "), pos: (Math.min(...list.map((l) => l.lineBox[0])) + Math.max(...list.map((l) => l.lineBox[2]))) / 2 })).sort((p, q) => p.pos - q.pos) : null) ?? categories(own, categorical, hx, vy, marked) ?? (shared && categorical === "y" &&
       Math.abs(shared.lo - vy.lo) <= 1.5 && Math.abs(shared.hi - vy.hi) <= 1.5 &&
       !own.some((label) => label.lineBox[2] <= vy.at + 1.5 && (label.lineBox[1] + label.lineBox[3]) / 2 < hx.at)
       ? shared.groups.map((group) => ({ ...group, labels: [] })) : null);
@@ -1217,6 +1238,9 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       const first = area.findIndex((label) => /\p{L}{3}/u.test(label.text));
       area = area.filter((label, i) => i >= first || !PLACES.test(label.text));
     }
+    // A key under the x axis has its names below its title.
+    const keyed = name === "x" && area.find((label) => /^key:?$/i.test(label.text));
+    if (keyed) area = area.filter((label) => label.lineBox[1] < keyed.lineBox[1] - 1);
     // Stacks: each line starts below the last one's middle, within half a
     // line of it, and overlaps it across.
     const stacks = [];
@@ -1326,6 +1350,10 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   };
   const gridLines = { x: lines(true, lengths.y), y: lines(false, lengths.x) };
   const gaps = (list) => list.slice(1).map((l, i) => l.at - list[i].at);
+  // The plot's right side, drawn as heavy as the axes on the lattice of thinner
+  // lines (a second y axis), is one of them there (written_chart 34).
+  const rim = gridLines.x.at(-1), rest_ = Math.max(0, ...gridLines.x.slice(0, -1).concat(gridLines.y).map((l) => l.width));
+  if (rim && rest_ && Math.abs(rim.at - hx.hi) <= 1 && rim.width >= heaviest - 0.05 && rest_ < heaviest - 0.05) rim.width = rest_;
   let grid = null;
   // Uniform spacing; along a categorical axis bars may hide some lines, so
   // there every gap is a whole number of the smallest.
@@ -1811,6 +1839,21 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
   }
   if (!segments.length) return null;
   segments.push(...piecedRules(segments, paths));
+  // Upright rules hanging side by side from the x axis part its names, as the
+  // cells of a table do: no axes (written_chart 34).
+  const upright = segments.filter((s) => !s.curve && !s.dashed && Math.abs(s.a[0] - s.b[0]) <= 0.3).map((s) => ({ s, x: s.a[0], top: Math.min(s.a[1], s.b[1]), foot: Math.max(s.a[1], s.b[1]) }));
+  // They stand evenly, all of one length, with nothing drawn along their feet: bars
+  // below zero, the rows of a table and the marks of a ruler do not.
+  const flats = segments.filter((o) => !o.curve && Math.abs(o.a[1] - o.b[1]) <= 0.3).map((o) => [Math.min(o.a[0], o.b[0]), Math.max(o.a[0], o.b[0]), o.a[1]]);
+  const hung = upright.filter(({ s, x, top, foot }) => {
+    if (s.bar || foot - top < 12 || foot - top > 60 || !flats.some(([p, q, y]) => Math.abs(y - top) <= 0.5 && q - p >= 100 && p - 1 <= x && x <= q + 1)) return false;
+    const row = upright.filter((other) => Math.abs(other.top - top) <= 0.5), at = [...new Set(row.map((other) => Math.round(other.x * 10) / 10))].sort((p, q) => p - q), gap = at[1] - at[0];
+    return at.length >= 4 && row.every((other) => other.s.width === s.width && Math.abs(other.foot - foot) <= 0.5) && at.slice(1).every((v, k) => Math.abs(v - at[k] - gap) <= 1) &&
+      !flats.some(([p, q, y]) => Math.abs(y - foot) <= 1 && q > at[0] && p < at.at(-1));
+  });
+  // So is a second y axis that reaches only part of the way up (chart_series 40).
+  const tall = Math.max(0, ...upright.map(({ top, foot }) => foot - top)), part = block.second === undefined ? [] : upright.filter(({ x, top, foot }) => block.second - 16 <= x && x <= block.second && foot - top < 0.85 * tall && foot - top > 20);
+  for (const { s } of [...hung, ...part]) segments.splice(segments.indexOf(s), 1);
   // White rules painted over others of their place hide them (written_chart 33):
   // what shows is what is drawn over the white.
   const blank = segments.filter((s) => s.blank), hidden = new Set();
@@ -1875,6 +1918,8 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
   });
   if (!found) return null;
   const { used, ...chart } = found;
+  if (hung.length || part.length) chart.paints.push(...new Set([...hung, ...part].map(({ s }) => s.paint)));
+  if (hung.length && chart.value.layout.axes["axis:x"]) chart.value.layout.axes["axis:x"].dividers = hung.map(({ x, top, foot }) => [x, top, foot].map((v) => round(v, 2)));
   if (hidden.size) chart.paints.push(...new Set([...hidden].map((s) => s.paint)), ...blank.flatMap((s) => s.paints));
   if (options.curves) chart.residue = segments.filter((s, i) => !used.has(i) && !s.whole && chart.paints.includes(s.paint));
   return chart;

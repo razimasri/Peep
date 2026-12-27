@@ -487,7 +487,7 @@ function rounding(axis, values, place, sketch) {
 function plottedPoints(value, series, px, py) {
   const at = (series.points ?? []).map(p => (point(p) ? [px(p[0]), py(p[1])] : null));
   if (!at.every(point)) return at;
-  const reach = ["x", "y"].map((o, k) => rounding(value.axes.find(a => a.orientation === o), series.points.map(p => p[k]), k ? py : px, value.kind === "sketch"));
+  const reach = ["x", "y"].map((o, k) => rounding((k && series.axis && value.axes.find(a => a.key === series.axis)) || value.axes.find(a => a.orientation === o), series.points.map(p => p[k]), k ? py : px, value.kind === "sketch"));
   const printed = value.layout.series?.[series.key]?.points, off = (p, i) => p.some((v, k) => !(Math.abs(v - at[i][k]) <= reach[k] + 0.5));
   if (printed?.length === at.length && printed.every(point) && !printed.some(off)) return printed;
   if (series.kind !== "curve" || at.length < 5) return at;
@@ -549,13 +549,15 @@ const inOrder = (value, layout) => {
 };
 // Plotted series through the axes' placers: markers in their printed style
 // and size, lines and curves at their printed width.
-function drawSeries(svg, value, layout, px, py) {
-  if (!px || !py) return;
+function drawSeries(svg, value, layout, px, pyLeft) {
+  if (!px || !pyLeft) return;
   for (const series of inOrder(value, layout)) {
     // A sketch places only axis fractions; other points there would be guesses.
     if (value.kind === "sketch" && series.coordinates !== "axis_fraction") continue;
     const style = layout.series?.[series.key] ?? {};
     const group = seriesGroup(svg, series, style);
+    // Its values are the second y axis's.
+    const own = series.axis && value.axes.find(a => a.key === series.axis), py = (own && placer(own, layout.axes[own.key]?.ticks)) || pyLeft;
     if (["line", "curve"].includes(series.kind)) {
       const line = drawnLine(value, series, [px, py]);
       if (line.length > 1) svgElement("polyline", { points: line.map(p => p.join(",")).join(" ") }, group);
@@ -681,6 +683,8 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     ...(overlay ? { underlay: svg => underlay(svg, layout.plot, picture, box) } : {}) });
   const axisOf = orientation => (value.axes ?? []).find(a => a.orientation === orientation);
   const xAxis = axisOf("x"), yAxis = axisOf("y");
+  // A second y axis, on the plot's right side.
+  const right2 = (value.axes ?? []).find(a => a.side === "right" && layout.axes?.[a.key]?.line?.every(point)), line2 = layout.axes?.[right2?.key]?.line;
   const xLine = layout.axes?.[xAxis?.key]?.line, yLine = layout.axes?.[yAxis?.key]?.line;
   if (!xAxis || !yAxis || !xLine?.every(point) || !yLine?.every(point)) return null;
   const sketch = value.kind === "sketch", [px, py] = placers(value);
@@ -701,6 +705,18 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     return finite(box) ? box[2] + 8 + String(series.label ?? "").length * FONT * 0.55 - x1 : 0;
   }));
   let right = x1 + Math.max(MARGIN.right, keyRight), bottom = y1 + MARGIN.bottom;
+  // Its title stands past its numbers, or where printed over it.
+  const place2 = right2 && titles?.[right2.key], numbers2 = right2 ? TICK + 4 + Math.max(0, ...(right2.ticks ?? []).map(tick => String(tick.label ?? "").length)) * FONT * 0.55 : 0;
+  let title2 = null;
+  if (right2) {
+    right = Math.max(right, x1 + numbers2 + 4);
+    if (finite(place2?.box) && place2.box.length === 4 && !place2.rotated) {
+      const [bx0, by0, bx1, by1] = place2.box, count = Math.max(1, place2.lines?.length ?? 1), size = place2.size > 0 ? place2.size : (by1 - by0) / count / 1.15;
+      const over = by1 <= y0 + 2, w = (bx1 - bx0) * Math.max(1, FONT / size) * 1.1 + 4, h = count * (FONT + 3) + 4;
+      title2 = { x: over ? bx0 : Math.max(bx0, x1 + numbers2), y: by0 - 1, width: w, height: h };
+      [right, top, bottom] = [Math.max(right, title2.x + w + 2), Math.min(top, by0 - 3), Math.max(bottom, by0 + h + 2)];
+    } else right = Math.max(right, x1 + numbers2 + FONT + 10);
+  }
   // Category names printed at a slant (label_angle) are drawn turned about
   // their printed centres (label_offset from the axis), moved out only as far
   // as larger text needs to clear the axis; the x title goes below their
@@ -721,9 +737,14 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     return whole.length * FONT * 0.55 <= room && lines.length ? [...lines.slice(0, -1), whole] : [...lines, word];
   }, []));
   const deeper = (Math.max(1, ...folded.map(lines => lines.length)) - 1) * (FONT + 1);
-  const xTitleY = deeper + (xSlant ? Math.max(y1 + TICK + FONT + 4, xLine[0][1] + xSlant.offset + xSlant.reach + 4) : y1 + TICK + FONT + 4);
+  // The title clears what is drawn under the names: their dividers, and an arrow along the foot.
+  const hung = Math.max(-Infinity, ...(layout.axes[xAxis.key]?.dividers ?? []).filter(finite).map(([, , foot]) => foot + 2),
+    ...(value.marks ?? []).filter(({ kind }) => kind === "arrow").map(({ key }) => layout.marks?.[key]?.points ?? []).filter((at) => at.length === 2 && at.every(point) && at.every(([, y]) => y > y1 + 3 && y === at[0][1])).map(([[, y]]) => y + 6));
+  const xTitleY = Math.max(hung, deeper + (xSlant ? Math.max(y1 + TICK + FONT + 4, xLine[0][1] + xSlant.offset + xSlant.reach + 4) : y1 + TICK + FONT + 4));
   bottom = Math.max(bottom, xTitleY + FONT + 8);
   if (ySlant) left = Math.min(left, yLine[0][0] - ySlant.offset - ySlant.reach - 2);
+  // Level names up the side have room for the longest.
+  else if (yAxis.categories?.length) left = Math.min(left, yLine[0][0] - TICK - 6 - Math.max(...yAxis.categories.map(({ label }) => String(label ?? "").length)) * FONT * 0.55);
   // The x symbol past the arrow ("v") stays inside the drawing.
   if (xEnd) right = Math.max(right, Math.max(xLine[0][0], xLine[1][0]) + 2 * halfOf(xEnd) + 12 - FONT);
   else if (xArrows.includes("max")) right = Math.max(right, Math.max(xLine[0][0], xLine[1][0]) + ARROW_REACH + 2);
@@ -828,7 +849,9 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   }
   // The axes' lines and ticks run under the markers that stand on them.
   const strokes = printedWidth(widths.axis);
-  for (const line of [xLine, yLine]) svgElement("line", { class: "axis", ...strokes, x1: line[0][0], y1: line[0][1], x2: line[1][0], y2: line[1][1] }, svg);
+  for (const line of [xLine, yLine, ...(line2 ? [line2] : [])]) svgElement("line", { class: "axis", ...strokes, x1: line[0][0], y1: line[0][1], x2: line[1][0], y2: line[1][1] }, svg);
+  // Rules hanging from the x axis part its names.
+  for (const [x, from, to] of (layout.axes[xAxis.key].dividers ?? []).filter(finite)) svgElement("line", { class: "axis", ...strokes, x1: x, y1: from, x2: x, y2: to }, svg);
   const ticks = svgElement("g", {}, svg);
   drawSeries(svg, value, layout, px, py);
 
@@ -861,6 +884,14 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     if (!sketch || yAxis.scale) svgElement("line", { class: "tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, ticks);
     if (!oneZero || i !== yZero) label(tick.label, { class: "tick-label", x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
   });
+  (right2?.ticks ?? []).forEach((tick, i) => {
+    const y = layout.axes[right2.key].ticks?.[i];
+    if (!Number.isFinite(y)) return;
+    svgElement("line", { class: "tick", ...strokes, x1: line2[0][0], y1: y, x2: line2[0][0] + TICK, y2: y }, ticks);
+    label(tick.label, { class: "tick-label", x: line2[0][0] + TICK + 2, y: y + FONT * 0.35, "text-anchor": "start" });
+  });
+  for (const y of (layout.axes[right2?.key]?.minor_ticks ?? []).filter(Number.isFinite))
+    svgElement("line", { class: "tick minor-tick", ...strokes, x1: line2[0][0], y1: y, x2: line2[0][0] + TICK, y2: y }, ticks);
   // Unlabelled tick marks, as long as the labelled ones or shorter in the
   // printed proportion (tick_pt and minor_tick_pt).
   const minorTick = (lay) => {
@@ -929,6 +960,11 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // printed scale has its title below its tick labels, as on any chart.
   if (sketch && !xAxis.scale) caption(xAxis, { x: xr - (x1 - x0), y: below + 2, width: x1 - x0, height: FONT + 6 }, null, "right");
   else caption(xAxis, { x: (x0 + x1 - xTitleWidth) / 2, y: xTitleY, width: xTitleWidth, height: FONT + 6 });
+  if (title2) caption(right2, { x: title2.x, y: title2.y, width: title2.width, height: title2.height }, null, "left", true);
+  else if (right2) {
+    const cx = place2?.rotated ? (place2.box[0] + place2.box[2]) / 2 : x1 + numbers2 + FONT, cy = place2?.rotated ? (place2.box[1] + place2.box[3]) / 2 : (y0 + y1) / 2;
+    caption(right2, { x: cx - yTitleWidth / 2, y: cy - (FONT + 6) / 2, width: yTitleWidth, height: FONT + 6 }, `rotate(${place2?.rotated || 90} ${cx} ${cy})`);
+  }
   if (yTitle && !("cx" in yTitle))
     caption(yAxis, { x: yTitle.x, y: yTitle.y, width: yTitle.width, height: yTitle.height }, null, yTitle.align, yTitle.wrap);
   else {
