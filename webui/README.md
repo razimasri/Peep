@@ -265,7 +265,10 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
   chosen for a subject's paper comes first in the tree; before that, the History region of
   the system's time zone. IB time zones are not guessed.
 - A translation without linked answers shows the English mark scheme, and says so.
-- The experimental paged list (`?paged=1`) does not join versions.
+- The experimental paged list (`?paged=1`) does not join versions. In All questions,
+  paper order, search and **+ Filter** work across pages. Paper identity, language,
+  type, marks, parts, section and extraction state are available here. **More filters**
+  opens the full explorer. Early search matches can appear before counting finishes.
 
 Select a branch label to browse all its questions. Preview shows the paper cover,
 linked syllabus or a branch summary until you select a question. The chevron opens or closes its

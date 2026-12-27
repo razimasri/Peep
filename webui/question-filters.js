@@ -88,6 +88,11 @@ export const FILTERS = [
 // The filters that need an open paper of a scheme of work.
 export const PLAN_FILTERS = ["taught", "reuse", "outside", "fits"];
 export const filterById = new Map(FILTERS.map((filter) => [filter.id, filter]));
+// Facts available from a bounded paper-order read, without a plan, listing
+// or the deferred content/version checks. The full explorer offers the rest.
+export const PAGE_FILTERS = FILTERS.filter(filter => filter.identity != null ||
+  ["language", "type", "marks", "parts", "section", "status"].includes(filter.id));
+export const canPageFilters = active => Object.keys(active).every(id => PAGE_FILTERS.some(filter => filter.id === id));
 
 const keysOf = (filter, subject) => filter.kind === "range" ? [JSON.stringify(filter.value(subject))] : filter.keys(subject);
 
@@ -172,14 +177,14 @@ const pendingFact = (filter, questions) => Boolean(filter.fact) && questions.som
 
 // The options present in the library, per filter: Map id → Map key → label,
 // in display order. A filter over a fact not yet read lists all its options.
-export function filterDomains(questions) {
-  const found = new Map(FILTERS.map((filter) => [filter.id, new Map()]));
+export function collectDomains(questions, definitions, found) {
+  for (const filter of definitions) if (!found.has(filter.id)) found.set(filter.id, new Map());
   const note = (filter, subject) => {
     const options = found.get(filter.id);
     for (const key of keysOf(filter, subject)) if (!options.has(key)) options.set(key, optionLabel(filter, key, subject));
   };
-  const placements = FILTERS.filter((filter) => filter.identity != null);
-  const own = FILTERS.filter((filter) => filter.identity == null);
+  const placements = definitions.filter((filter) => filter.identity != null);
+  const own = definitions.filter((filter) => filter.identity == null);
   // A paper's questions share its entries: each is noted once.
   const noted = new Set();
   for (const question of questions) {
@@ -190,7 +195,12 @@ export function filterDomains(questions) {
       for (const filter of placements) note(filter, entry);
     }
   }
-  for (const filter of FILTERS) {
+  return found;
+}
+
+export function filterDomains(questions, definitions = FILTERS, found = new Map()) {
+  collectDomains(questions, definitions, found);
+  for (const filter of definitions) {
     if (pendingFact(filter, questions)) {
       found.set(filter.id, new Map(filter.order.map((key) => [key, filter.option(key)])));
       continue;

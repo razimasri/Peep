@@ -11,7 +11,9 @@ duplicate checks, syllabus links, global search and consistent backup harder.
 ## L1: Library size and opening
 
 [L1 investigation and proposed C2 query contract](../schema/library-query.md)
-· C2 now uses the question-ID seek for opt-in, unfiltered browsing (`?paged=1`).
+· C2 uses question-ID seek for opt-in browsing (`?paged=1`). Basic search
+and filters scan bounded batches, but exact counts still visit every batch.
+Advanced views still use the full reader; pagination is not the default.
 
 > Read AGENTS.md and L1 in roadmap/library.md. Trace one cold open and one
 > scoped refresh from SQLite to the Question bank. Identify which steps still
