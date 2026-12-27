@@ -2,7 +2,7 @@
 
 Peep is a recursive acronym: **PEEP** = Pedantic Exam Examining PEEP.
 
-**One roadmap · six areas · 41 independent thread briefs.** Pick a row and
+**One roadmap · six areas · 42 independent thread briefs.** Pick a row and
 paste its quoted prompt into a new Claude or GPT thread in this repository.
 Use the ID as the thread title. The prompts are small assignments, not a request
 to implement an entire area.
