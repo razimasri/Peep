@@ -1932,7 +1932,8 @@ export const components = Object.freeze({
   // v59: the key beside one option's graph names the other options' lines (shareKey).
   // v60: written_chart 38, chart_series 45.
   // v61: written_chart 39, chart_series 46.
-  mcq_chart: { version: 61, dependencies: ["mcq_layout"] },
+  // v62: written_chart 40.
+  mcq_chart: { version: 62, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -2204,7 +2205,9 @@ export const components = Object.freeze({
   // 37: the grid of a sketch, or of a graph with numbers on one axis only.
   // written_chart 38: x axes counted both ways from a 0 between their ends.
   // written_chart 39: an x axis with a number at each end alone, over a ruled grid.
-  written_chart: { version: 39, dependencies: ["written_artwork"] },
+  // written_chart 40: a grid ends where most of its lines do, its heavy and light lines share one spacing,
+  // and numbers with no tick mark stand on their gridlines.
+  written_chart: { version: 40, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.

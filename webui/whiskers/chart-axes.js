@@ -1422,6 +1422,18 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
         return whole((gridLines[n][0].at - first) / step[n], tol / step[n]) &&
           whole(heavy[n].pt / step[n], 0.02 * heavy[n].pt / step[n]);
       }
+      // A number with no mark of its own, placed by its text alone, stands on the
+      // gridline beside it when every number of the axis has one and they are
+      // evenly placed; values are read from there (written_chart 40).
+      const axis = axes[n], head = axis.ticks[0], lines = [...gridLines[n].map((l) => l.at), n === "x" ? vy.at : hx.at];
+      const own = axis.ticks.map((t) => lines.reduce((best, at) => Math.abs(at - t.pos) < Math.abs(best - t.pos) ? at : best));
+      const far = own.map((at, i) => Math.abs(at - axis.ticks[i].pos)), slope = (own.at(-1) - own[0]) / (axis.u(axis.ticks.at(-1).c) - axis.u(head.c));
+      if (axis.ticks.some((t, i) => !t.mark && far[i] > 0.3) && far.every((d) => d <= tol) &&
+        own.every((at, i) => Math.abs(at - own[0] - slope * (axis.u(axis.ticks[i].c) - axis.u(head.c))) <= 0.3)) {
+        axis.ticks.forEach((t, i) => { t.pos = own[i]; });
+        axis.slope = slope;
+        axis.origin = [own[0], axis.u(head.c)];
+      }
       const major = Math.abs(axes[n].slope * axes[n].step),
         first = axes[n].ticks[0].pos;
       // Bars centred on their numbers, with the gridlines of one weight between
@@ -1448,10 +1460,14 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
         return true;
       }
       if (bold.length < 2) {
-        heavy[n] = { pt: major, at: first };
+        // One spacing for both sets, the numbers' or the gridlines', whichever
+        // stands nearer the printed lines (written_chart 40).
+        const k = Math.round(major / step[n]), off = (d) => gridLines[n].reduce((sum, l) => sum + Math.abs((l.at - first) / d - Math.round((l.at - first) / d)) * d, 0);
+        if (off(major / k) < off(step[n])) step[n] = major / k;
+        heavy[n] = { pt: k * step[n], at: first };
         return bold.every((l) => whole((l.at - first) / major, tol / major));
       }
-      const spacing = Math.min(...gaps(bold));
+      const least = Math.min(...gaps(bold)), reach = bold.at(-1).at - bold[0].at, spacing = least > 0 ? reach / Math.round(reach / least) : 0;
       heavy[n] = { pt: spacing, at: bold[0].at };
       return spacing > 0 && whole(spacing / step[n], 0.02 * spacing / step[n]) &&
         gaps(bold).every((g) => whole(g / spacing, tol / spacing)) && whole((bold[0].at - first) / step[n], tol / step[n]);
@@ -1597,11 +1613,16 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const middle = Object.values(medium);
   // Axes that run on past the gridlines (to an arrowhead) leave the grid
   // smaller than the plot: it reaches the lines' ends each way and the
-  // outermost lines across them (a dashed line may end on a gap).
-  const extent = [...plot];
+  // outermost lines across them (a dashed line may end on a gap). Where most
+  // lines end together, a few running on as tick marks do not carry the grid
+  // with them (written_chart 40).
+  const extent = [...plot], ending = (ends, far) => {
+    const mid = [...ends].sort((a, b) => a - b)[ends.length >> 1];
+    return ends.length >= 4 && ends.filter((v) => Math.abs(v - mid) <= 0.5).length > ends.length / 2 && Math.abs(far - mid) > 1 ? mid : far;
+  };
   if (grid) for (const [k, along, across] of [[0, gridLines.y, gridLines.x], [1, gridLines.x, gridLines.y]]) if (along.length) {
-    extent[k] = Math.max(plot[k], Math.min(...along.map((l) => l.lo), ...across.map((l) => l.at)));
-    extent[k + 2] = Math.min(plot[k + 2], Math.max(...along.map((l) => l.hi), ...across.map((l) => l.at)));
+    extent[k] = Math.max(plot[k], Math.min(ending(along.map((l) => l.lo), Math.min(...along.map((l) => l.lo))), ...across.map((l) => l.at)));
+    extent[k + 2] = Math.min(plot[k + 2], Math.max(ending(along.map((l) => l.hi), Math.max(...along.map((l) => l.hi))), ...across.map((l) => l.at)));
   }
   const short = extent.some((v, i) => Math.abs(v - plot[i]) > 1);
   // Gridlines printed dashed, by class: the heaviest are major and the rest
