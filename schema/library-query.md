@@ -119,7 +119,7 @@ reviewState, document and runState. Labels over 256 code points are marked
 labelTruncated.
 
 **C2 viewer:** use `?paged=1` on Web or Hosted, with All questions,
-paper order, no search, filters or collapsed sections. This passes
+paper order and no collapsed sections. This passes
 `explorer: true` to openPaged, returning a window with exact total and
 zero-based start, not the document catalogue. Only displayed questions
 receive snippets and original filenames; sibling parts and sections supply
@@ -132,11 +132,39 @@ by selected or first visible ID and checks the pinned revision on accept.
 If a save invalidates a navigation request, reopen on the requested side of
 the old boundary ID and calculate the rank on the new snapshot.
 
-Exact count and restored rank can still visit many index pages. Search
-(including syllabus tags), filters, grouping, section collapse, Catalogue,
-Syllabuses and planning/assessment actions use the full reader. Its incremental
+Search and the first set of filters run in [question-window.js](../webui/question-window.js).
+The explorer sends `query: { search, filters, facets }` with a page request.
+The worker scans 100 stored questions at a time, matching normalised wording,
+filenames, labels, placements, sections and syllabus tag words. It reports early
+matches separately from final totals, and retains one query's counts and option
+labels. Cursors carry the snapshot, query token, edge ID and rank. A new query
+supersedes an in-progress scan between batches. Results keep translations separate.
+
+Exact counts still require a scan; this bounds retained question data, not
+search latency. **More filters**, grouping, other sorts, section collapse,
+Catalogue, Syllabuses and planning/assessment actions use the full reader. Its incremental
 reloads use the listing's save history; paged reads do not depend on it.
 The headless importer never opts in.
+
+On read-only backups, native SQLite returned the first 50 rows in 44 ms
+with 55,169 questions. That backup's stored base alone was 236 MiB. On a
+162,890-question backup, the first 50 took 22 ms versus 8.3 s to unpack and
+merge the stored listing. A search verified to match syllabus wording alone
+showed a preview in 1.4 s and finished its exact count (158 matches) in 27.2 s.
+These are backend timings with uncontrolled OS cache, not cold browser or
+Hosted range-read measurements. The bounded tag query uses the existing
+question-first partial index; the largest SQL cost in a 150-batch sample was
+reading and assembling question wording. Do not add another tag index to
+solve the full-scan cost.
+
+An in-memory FTS5 trigram prototype on the first 15,000 rows of that backup
+matched the existing substring results for six probes after exact rechecking.
+Candidate lookup plus recheck took 2–77 ms; building took 6.6 s including
+source reads, and the projection occupied 38 MiB. It did not test facet
+counts or publication overhead. Keep the current reader for short terms,
+missing or stale projections, and banks that cannot use the index. Compare
+exact IDs and facet counts and measure the added write cost before wiring
+projection maintenance into publication or changing the default.
 
 For unfiltered paper order (currently ascending numeric question ID), bind
 :take to limit + 1; omit the WHERE on first page. Keep null revisions and

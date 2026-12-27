@@ -1,5 +1,6 @@
 ﻿import { createCatalogue, documentStates } from "./catalogue.js";
 import { setPaperNames } from "./question-hierarchy.js";
+import { questionSearchText } from "./browse-questions.js";
 import { createExamMaker } from "./exam-maker.js";
 import { createSourceDiscovery } from "./source-discovery.js";
 import { figureNumbers, renumberFigures } from "./exam-figures.js";
@@ -256,7 +257,7 @@ function rebuildBank(tagged = false) {
   if (!saved.window) documents = [...savedSources.values()].sort((a, b) => a.name.localeCompare(b.name));
   $("source-tools").hidden = !savedSources.size;
   questions = saved.questions ?? [];
-  const total = saved.window?.total ?? questions.length;
+  const total = saved.window?.bankTotal ?? saved.window?.total ?? questions.length;
   for (const question of questions) {
     // A question kept through a reload of other papers has these already: the
     // library gives a new record for every question of a paper that changed.
@@ -267,9 +268,7 @@ function rebuildBank(tagged = false) {
       question.name = source?.name ?? "";
       const text = question.text.replace(/\s+/g, " ").trim();
       question.snippet = text.length > 165 ? text.slice(0, 165).trimEnd() + "…" : text;
-      question.ownSearch = [question.name, `Question ${question.label}`, question.section?.title ?? "", text,
-        ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper, entry.title)].filter(Boolean).join(" "))]
-        .join(" ").toLocaleLowerCase();
+      question.ownSearch = questionSearchText(question, text);
     }
     question.search = question.ownSearch + (tagWords.get(question.key) ?? "");
   }
@@ -346,16 +345,23 @@ async function fullIndex() {
   return bank === saved && !bank.window;
 }
 
-async function fetchPage(direction) {
+async function fetchPage(direction, query, preview) {
   const bank = saved;
   const work = busy($("question-results"), { label: "Loading questions…" });
   try {
-    const page = await bank.page(direction);
+    const page = await bank.page(direction, query, ({ preview: partial, ...progress }) => {
+      if (bank !== saved) return;
+      work.update(progress);
+      if (partial && partial.snapshot === bank.window?.snapshot) preview?.(partial);
+    });
     if (page && bank === saved) return page;
   } catch (error) {
-    if (bank !== saved) return;
+    if (bank !== saved || error.name === "AbortError") return;
     if (error.name === "LibraryChanged" && bank.dbHandle) await refreshLibrary();
-    else notify("Could not load questions. " + error.message);
+    else {
+      notify("Could not load questions. " + error.message);
+      return null;
+    }
   } finally { work.done(); }
 }
 

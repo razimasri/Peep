@@ -1,7 +1,7 @@
 ﻿import { createQuestionIndex, hasChildren, hierarchies, paperScope, scopeKey } from "./question-hierarchy.js";
 import { POINTS, createPointIndex, isPointScope, ticksOf } from "./question-points.js";
 import { createFilterBar } from "./question-filter-bar.js";
-import { FILTERS, PLAN_FILTERS, filterById, filterDomains, isActive, matcher, validFilters } from "./question-filters.js";
+import { FILTERS, PLAN_FILTERS, canPageFilters, countOptions, filterById, filterDomains, isActive, matcher, validFilters } from "./question-filters.js";
 import { placementsOf, translationsOf } from "./paper-versions.js";
 import { busy } from "./busy.js";
 import { boardBadge, button, element, paperLabel, typeSlot } from "./ui.js";
@@ -73,12 +73,17 @@ function questionId(key) {
   return Number.isSafeInteger(id) ? id : undefined;
 }
 
-// Never interpret a saved scope, filter or different sort over one window.
+function pageQuery(state, facets = false) {
+  const { search, filters } = state;
+  return search.trim() || Object.keys(filters).length || facets ? { search, filters, facets } : null;
+}
+
+// Never interpret a saved scope, unsupported filter or sort over one window.
 export function initialPage(id) {
   const state = preferences(id && "peep:explorer:" + id);
-  if (state.scope.length || state.search.trim() || state.sort !== "paper" ||
-      Object.keys(state.filters).length || state.collapsedSections.size) return null;
-  return { aroundId: questionId(state.question) };
+  if (state.scope.length || state.sort !== "paper" ||
+      !canPageFilters(state.filters) || state.collapsedSections.size) return null;
+  return { aroundId: questionId(state.question), query: pageQuery(state) };
 }
 
 export function createQuestionExplorer({ preview, previewScope, clearPreview, showResults, fullIndex, fetchPage, facts: loaders = {} }) {
@@ -114,6 +119,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     weak.closest("label").hidden = confident.closest("label").hidden;
   }
   let windowPage;
+  let queryTimer, querySequence = 0, querying = false;
   let moving = false;
   let selectedNode;
   let treeItems = [];
@@ -147,13 +153,15 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     active: () => state.filters,
     change(filters) {
       state.filters = filters;
-      renderResults({ start: true });
+      if (windowPage) requestWindow();
+      else renderResults({ start: true });
       remember();
     },
     base: () => searched,
     domains: () => domains,
+    counts: id => windowPage ? windowPage.counts.get(id) ?? new Map() : countOptions(searched, state.filters, id),
     // Opening a filter's panel again retries a read that failed.
-    pending: (id, opened) => need(filterById.get(id)?.fact, opened),
+    pending: (id, opened) => windowPage ? (querying ? "Counting…" : "") : need(filterById.get(id)?.fact, opened),
   });
 
   // A fact read on first use: "" once every loaded question has it, else a note
@@ -305,8 +313,8 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     row.dataset.active = index === resultIndex;
     row.setAttribute("role", "option");
     row.setAttribute("aria-selected", index === resultIndex);
-    row.setAttribute("aria-posinset", (windowPage?.start ?? 0) + ordinals.get(question) + 1);
-    row.setAttribute("aria-setsize", windowPage?.total ?? matches.length);
+    row.setAttribute("aria-posinset", ordinals.get(question) + 1);
+    row.setAttribute("aria-setsize", querying ? -1 : windowPage?.total ?? matches.length);
     if (index === resultIndex) row.setAttribute("aria-current", "true");
 
     const source = element("span", reference, "result-reference");
@@ -353,8 +361,8 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     toggle.className = "section-toggle";
     toggle.setAttribute("aria-expanded", String(!collapsed));
     toggle.title = [section.title, section.instruction].filter(Boolean).join(" — ");
-    toggle.append(element("span", collapsed ? "▸" : "▾", "tree-chevron"),
-      element("span", section.title, "section-title"), element("span", count.toLocaleString(), "tree-count"));
+    toggle.append(element("span", collapsed ? "▸" : "▾", "tree-chevron"), element("span", section.title, "section-title"));
+    if (count != null) toggle.append(element("span", count.toLocaleString(), "tree-count"));
     row.append(toggle);
     return row;
   }
@@ -543,37 +551,84 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
   }
 
   function pageMode(page) {
+    clearTimeout(queryTimer);
+    querySequence++;
+    querying = false;
     windowPage = page;
     $("question-pages").hidden = $("paged-explorer").hidden = !page;
-    tree.hidden = $("question-filters").hidden = Boolean(page);
+    tree.hidden = Boolean(page);
+    $("question-filters").hidden = Boolean(page && !page.domains);
   }
 
-  function renderPage() {
-    const { rows, total, start, prev, next } = windowPage;
+  function requestWindow({ openFilters = false, delay = 0 } = {}) {
+    clearTimeout(queryTimer);
+    const sequence = ++querySequence;
+    querying = true;
+    $("previous-questions").disabled = $("next-questions").disabled = true;
+    if (windowPage.domains) filterBar.render();
+    queryTimer = setTimeout(async () => {
+      const query = pageQuery(state, openFilters || Boolean(windowPage.domains));
+      const page = await fetchPage("query", query, partial => {
+        if (sequence === querySequence && windowPage) renderPage(partial);
+      });
+      if (sequence !== querySequence || !windowPage) return;
+      querying = false;
+      if (page === undefined) {
+        // A newer request or a library reload won. Its loadPage will apply
+        // the latest input; don't replace it with the previous search.
+        renderPage();
+        return;
+      }
+      if (page === null) {
+        // The old window is still usable. Don't label it with a failed query.
+        search.value = state.search = windowPage.query?.search ?? "";
+        state.filters = windowPage.query?.filters ?? {};
+      } else {
+        windowPage = page;
+        if (state.question && !page.rows.some(row => row.key === state.question)) {
+          currentQuestion = undefined;
+          state.question = null;
+        }
+        displayedScope = null;
+      }
+      renderPage();
+      remember();
+      if (page && openFilters) $("question-filters").querySelector(".filter-add")?.click();
+    }, delay);
+  }
+
+  function renderPage(partial) {
+    const { rows, total, start, prev, next } = partial ?? windowPage;
+    domains = windowPage.domains ?? new Map();
+    $("question-filters").hidden = !windowPage.domains;
+    $("paged-filter").textContent = windowPage.domains ? "More filters…" : "+ Filter";
+    if (windowPage.domains) filterBar.render();
     matches = rows;
-    ordinals = new Map(rows.map((row, i) => [row, i]));
+    ordinals = new Map(rows.map((row, i) => [row, start + i]));
     resultItems = [];
     let section;
     for (const row of rows) {
       if (row.section && section !== row.section.key)
-        resultItems.push({ breaker: true, section: row.section, count: row.section.count, collapsed: false });
+        resultItems.push({ breaker: true, section: row.section,
+          count: state.search.trim() || Object.keys(state.filters).length ? null : row.section.count, collapsed: false });
       section = row.section?.key;
       resultItems.push(row);
     }
-    $("question-count").textContent = countLabel(total);
-    $("questions-in-scope").textContent = total ? `${(start + 1).toLocaleString()}–${(start + rows.length).toLocaleString()} of ${total.toLocaleString()}` : "";
-    $("previous-questions").disabled = !prev;
-    $("next-questions").disabled = !next;
-    $("no-matches").hidden = true;
-    results.hidden = !total;
+    $("question-count").textContent = partial ? "Counting matches…" : countLabel(total);
+    $("questions-in-scope").textContent = partial ? "" : total ? `${(start + 1).toLocaleString()}–${(start + rows.length).toLocaleString()} of ${total.toLocaleString()}` : "0 questions";
+    $("previous-questions").disabled = querying || !prev;
+    $("next-questions").disabled = querying || !next;
+    $("no-matches").hidden = total !== 0;
+    if (total === 0) $("no-matches").textContent = "No questions match this search and filters.";
+    results.hidden = !rows.length;
     resultIndex = resultItems.findIndex(item => !item.breaker && item.key === state.question);
     resultWindow.set(resultItems, resultIndex, { start: true, reveal: true });
     // A page change alone does not deselect an off-page preview.
-    changePreview(resultItems[resultIndex] ?? currentQuestion);
+    if (!partial) changePreview(resultItems[resultIndex] ?? currentQuestion);
   }
 
   async function move(direction, target) {
-    if (moving || !windowPage) return;
+    if (moving || querying || !windowPage) return;
     moving = true;
     const previous = windowPage;
     try {
@@ -591,6 +646,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
   $("next-questions").onclick = () => move("next");
   $("load-explorer").onclick = () => fullIndex();
   $("paged-filter").onclick = async () => {
+    if (!windowPage.domains) return requestWindow({ openFilters: true });
     if (await fullIndex()) $("question-filters").querySelector(".filter-add")?.click();
   };
 
@@ -690,11 +746,11 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     renderTree(branch ?? rootKey, { start: !branch, reveal: true });
     remember();
   };
-  search.oninput = async () => {
-    if (windowPage && !await fullIndex()) { search.value = state.search; return; }
+  search.oninput = () => {
     if (state.search === search.value) return;
     state.search = search.value;
-    renderResults({ start: true });
+    if (windowPage) requestWindow({ delay: 250 });
+    else renderResults({ start: true });
     remember();
   };
   entireBank.onchange = () => {
@@ -799,6 +855,8 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       $("scope-carried").hidden = true;
       renderBreadcrumbs();
       renderPage();
+      if (state.search.trim() !== (page.query?.search ?? "").trim() ||
+          JSON.stringify(state.filters) !== JSON.stringify(page.query?.filters ?? {})) requestWindow();
     },
     load(questions) {
       pageMode(null);

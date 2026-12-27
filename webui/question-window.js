@@ -1,0 +1,98 @@
+// The opt-in list shows stored questions in ID order (translations separate).
+// Keep a batch, a window and one query's counts, never all matching IDs/text.
+import { enrichQuestionPage, readQuestionPage } from "./browse-questions.js";
+import { canPageFilters, collectDomains, countOptions, filterDomains, matcher, PAGE_FILTERS, validFilters } from "./question-filters.js";
+import { tagWords } from "./syllabus-tags.js";
+
+export async function queryWindow(reader, { query, after, before, last, aroundId, move, limit = 50 }, report, cancelled, preview = false) {
+  const { db, snapshot } = reader;
+  const filters = validFilters(query.filters);
+  if (!canPageFilters(query.filters) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
+      [after, before, last || null, aroundId].filter(value => value != null).length > 1 ||
+      (aroundId != null && !Number.isSafeInteger(aroundId)))
+    throw new Error("Unsupported paged query.");
+  const term = query.search.trim().toLocaleLowerCase();
+  const facets = query.facets || Object.keys(filters).length > 0;
+  const signature = JSON.stringify([term, filters, facets]);
+  const cached = reader.results?.signature === signature ? reader.results : null;
+  const cursor = after ?? before;
+  if (cursor && (cursor.snapshot !== snapshot || !cached || cursor.query !== cached.token ||
+      !Number.isSafeInteger(cursor.rank) || cursor.rank < 1 || cursor.rank >= cached.total))
+    throw new Error("The result set changed. Restart the search.");
+
+  const reverse = Boolean(before || last || move?.direction === "prev" || move?.direction === "last");
+  const edge = move?.edge ?? cursor?.id;
+  const step = reverse ? "before" : "after";
+  const matches = matcher(filters);
+  const domains = new Map(), counts = new Map();
+  const selected = [], fallback = [];
+  let boundary = cached && cursor ? { snapshot, id: cursor.id } : null;
+  let examined = 0, total = 0, skipped = 0, shown = false;
+  let yielded = performance.now();
+  do {
+    if (cancelled()) throw new DOMException("Search superseded.", "AbortError");
+    const batch = readQuestionPage(db, snapshot, { limit: 100, [step]: boundary, last: reverse && !boundary });
+    enrichQuestionPage(db, batch, { scan: true, wording: Boolean(term) });
+    const rows = batch.rows;
+    examined += rows.length;
+    const words = term ? new Map(tagWords(db, rows.map(row => row.id))) : null;
+    const searched = term ? rows.filter(row => (row.search + (words.get(row.id) ?? "")).includes(term)) : rows;
+    if (facets && !cached) {
+      collectDomains(rows, PAGE_FILTERS, domains);
+      for (const { id } of PAGE_FILTERS) {
+        const tally = counts.get(id) ?? new Map();
+        for (const [key, n] of countOptions(searched, filters, id)) tally.set(key, (tally.get(key) ?? 0) + n);
+        counts.set(id, tally);
+      }
+    }
+    if (reverse) searched.reverse();
+    for (const row of searched) {
+      if (!matches(row)) continue;
+      // Retain only keys and shown revision facts. Enrich the final window
+      // once, without transferring the search text to the viewer.
+      const { id, paper, document, revision, label, labelTruncated } = row;
+      const stub = { id, paper, document, revision, label, labelTruncated };
+      if ((aroundId != null && id < aroundId) ||
+          (edge != null && !cached && (reverse ? id >= edge : id <= edge))) {
+        skipped++;
+        fallback.push(stub);
+        if (fallback.length > limit) fallback.shift();
+      } else {
+        if (selected.length < limit) selected.push(stub);
+      }
+      total++;
+    }
+    if (cached && selected.length === limit && (aroundId == null || rows.at(-1).id >= aroundId)) break;
+    boundary = reverse ? batch.prev : batch.next;
+    // A fresh search can paint the first matches while the exact count is
+    // still running. Never publish a preview from an unaccepted snapshot.
+    if (preview && !shown && boundary && !reverse && !cursor && selected.length &&
+        (aroundId == null || rows.at(-1).id >= aroundId)) {
+      report({ label: "Counting matches", value: examined, max: reader.total,
+        preview: enrichQuestionPage(db, { snapshot, start: skipped, rows: selected.map(row => ({ ...row })) }) });
+      shown = true;
+    }
+    if (boundary && performance.now() - yielded >= 75) {
+      report({ label: shown ? "Counting matches" : "Searching questions", value: examined, max: reader.total });
+      await new Promise(resolve => setTimeout(resolve, 0));
+      yielded = performance.now();
+    }
+  } while (boundary);
+
+  if (!selected.length && fallback.length) {
+    selected.push(...fallback);
+    skipped -= fallback.length;
+  }
+  if (reverse) selected.reverse();
+  const result = cached ?? { signature, token: (reader.results?.token ?? 0) + 1, total,
+    domains: facets ? filterDomains([], PAGE_FILTERS, domains) : null, counts };
+  const offset = cursor?.rank ?? (reverse ? result.total - skipped : skipped);
+  const start = reverse ? offset - selected.length : offset;
+  const at = (row, rank) => ({ snapshot, query: result.token, id: row.id, rank });
+  const page = enrichQuestionPage(db, { snapshot, rows: selected });
+  reader.results = result;
+  return { ...page, start, total: result.total, bankTotal: reader.total, query,
+    domains: result.domains, counts: result.counts,
+    prev: start > 0 ? at(selected[0], start) : null,
+    next: start + selected.length < result.total ? at(selected.at(-1), start + selected.length) : null };
+}
