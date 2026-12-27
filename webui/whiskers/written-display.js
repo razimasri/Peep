@@ -1030,11 +1030,14 @@ function algebraAt(row, vector, pick, forced = -1) {
     if (value && ratio) return value;
     return value && (operand || !list.some(proseWord)) ? value : null;
   };
+  // The name of a mapping with its colon ("T :" before a vector and its ↦)
+  // leads the formula.
+  const named = (i) => mapping(row[anchor]) && row[i + 1]?.matrix && !row[i].latex && /^\p{L}:$/u.test(compact(row[i].text ?? "")) ? mathPiece(row[i]) : null;
   let lo = anchor, hi = anchor;
   // (A fraction read alone, `forced`, takes nothing beside it.)
-  while (forced < 0 && lo > 0 && maths(lo - 1)) lo--;
+  while (forced < 0 && lo > 0 && (maths(lo - 1) || named(lo - 1))) lo--;
   while (forced < 0 && hi + 1 < row.length && maths(hi + 1)) hi++;
-  const terms = row.slice(lo, hi + 1), context = [...row.slice(0, lo), ...row.slice(hi + 1)].map((p) => p.box);
+  const terms = row.slice(lo, hi + 1).map((p, i) => i === 0 && lo < anchor && named(lo) ? { ...p, text: compact(p.text), latex: named(lo).latex.replace(/^([A-Za-z])/, isItalic(p.glyphs.find((g) => g.c.trim())) ? "$1" : "\\mathrm{$1}") } : p), context = [...row.slice(0, lo), ...row.slice(hi + 1)].map((p) => p.box);
   let prefix = row.slice(0, lo).map((p) => p.text), rest = row.slice(hi + 1);
   // The pieces either side may hold the formula's first or last words.
   if (forced < 0 && lo > 0) {
@@ -1304,8 +1307,10 @@ function withScripts(row, pieces, base, thin = []) {
     // fractions of a sentence ("when t = ⅙π is 6 m s⁻²").
     const ended = (p) => {
       if (!row.some((q) => q.latex) && row.some((q) => !q.latex && q.glyphs && (words(q) ?? []).some(proseWord))) return null;
-      const last = p.glyphs.filter((g) => g.c.trim()).at(-1);
-      return last && last.size < 0.85 * em && base.origin[1] - last.origin[1] >= 0.12 * em && script.base.origin[1] > last.origin[1] ? last.bbox : null;
+      // (All of a raised run that ends it: the ₁ of z₁³ᵏ stands under the 3.)
+      const ink = p.glyphs.filter((g) => g.c.trim()), up = (g) => g.size < 0.85 * em && base.origin[1] - g.origin[1] >= 0.12 * em,
+        run = ink.slice(ink.findLastIndex((g) => !up(g)) + 1);
+      return run.length && script.base.origin[1] > run.at(-1).origin[1] ? union(run.map((g) => g.bbox)) : null;
     };
     const stacked = (p) => [p.tail, p.latex || !p.glyphs ? null : ended(p)].some((box) => box && centre(script.box)[0] > box[0] - 0.1 * em && centre(script.box)[0] < box[2] + 0.1 * em);
     let host = terms.filter((p) => !p.latex && p.glyphs && (gap(p, script) >= -0.2 * em || stacked(p)) && gap(p, script) <= 0.25 * em)
@@ -1418,7 +1423,9 @@ function runs(id, line, glyphs, base) {
     // reaction's line is the chemistry route's whole. Nor one with only
     // punctuation set against it, a case fraction's denominator, "24.":
     // a full stop spaced from it is the row's, "2 ." after "… − T_V".)
-    const opens = parts.length === 1 && ratio > 1 / 0.85 && step >= 0.12 && step <= 0.9 &&
+    // (Small parts alone may stand before it, the 6 of ⅚ before the kπi of
+    // an exponent and the bracket it ends in.)
+    const opens = parts.slice(0, -1).every((p) => p.lead.size < 0.85 * g.size) && ratio > 1 / 0.85 && step >= 0.12 && step <= 0.9 &&
       // (A script raised a third of an em or more over the punctuation is
       // no denominator: the 2 of "(π/a)²." in "2.".)
       (part.glyphs.some((h) => !h.c.trim()) || ink.slice(ink.indexOf(g)).some((h) => !/^[.,;:]$/.test(h.c)) || g.origin[1] - part.lead.origin[1] >= 0.3 * g.size) &&
@@ -1751,6 +1758,37 @@ function matrices(pieces, bars, taken, strokes) {
   }
   }
   return found;
+}
+
+// A set of vectors: "{" and "}" set in pieces (⎧ ⎨ ⎩, ⎫ ⎬ ⎭) at one height
+// around matrices already read, on one baseline, with commas between them and
+// nothing else. It takes the place of its matrices among the stacks.
+function vectorSets(pieces, stacks) {
+  const ink = (p) => p.latex || !p.glyphs ? [] : p.glyphs.filter((g) => g.c.trim());
+  const braces = ([tops, bottoms, all]) => {
+    const columns = [];
+    for (const part of pieces.flatMap((p) => ink(p).length && ink(p).every((g) => all.includes(g.c)) ? ink(p).map((g) => ({ g, p })) : []).sort((a, b) => a.g.origin[1] - b.g.origin[1])) {
+      const column = columns.find((c) => Math.abs(c[0].g.bbox[0] - part.g.bbox[0]) < 0.3 * part.g.size && part.g.origin[1] - c.at(-1).g.origin[1] < 1.2 * part.g.size);
+      if (column) column.push(part);
+      else columns.push([part]);
+    }
+    return columns.filter((c) => tops.includes(c[0].g.c) && bottoms.includes(c.at(-1).g.c)).map((c) => ({ box: union(c.map(({ g }) => g.bbox)), size: c[0].g.size, holders: [...new Set(c.map(({ p }) => p))] }));
+  };
+  const closers = braces(["⎫\uf8fc", "⎭\uf8fe", "⎫⎬⎭⎪\uf8f4\uf8fc\uf8fd\uf8fe"]);
+  for (const open of braces(["⎧\uf8f1", "⎩\uf8f3", "⎧⎨⎩⎪\uf8f1\uf8f2\uf8f3\uf8f4"])) {
+    const close = closers.filter((c) => c.box[0] > open.box[2] && Math.abs(c.box[1] - open.box[1]) < 0.3 * open.size && Math.abs(c.box[3] - open.box[3]) < 0.3 * open.size)
+      .sort((a, b) => a.box[0] - b.box[0])[0];
+    if (!close) continue;
+    const held = (p) => centre(p.box)[0] > open.box[2] && centre(p.box)[0] < close.box[0] && centre(p.box)[1] > open.box[1] && centre(p.box)[1] < close.box[3];
+    const list = [...stacks.filter(held), ...pieces.filter((p) => held(p) && !stacks.some((s) => s.members.includes(p)) && ink(p).length)].sort(byX);
+    if (!list.length || !list.every((p, i) => i % 2 ? compact(p.text ?? "") === "," : p.matrix) || !(list.length % 2)) continue;
+    const { base } = list[0];
+    if (list.some((p) => Math.abs(p.base.origin[1] - base.origin[1]) > 0.18 * base.size)) continue;
+    const members = [...open.holders, ...close.holders, ...list.flatMap((p) => p.matrix ? [p, ...p.members] : [p])];
+    for (const p of list) if (p.matrix) stacks.splice(stacks.indexOf(p), 1);
+    stacks.push({ ids: [...new Set(idsOf(members))], members, box: union([open.box, close.box]), base: { ...base, origin: [open.box[0], base.origin[1]] }, matrix: true,
+      text: "{" + list.map((p) => compact(p.text) === "," ? ", " : p.text).join("") + "}", latex: "\\left\\{" + list.map((p) => p.latex ?? ",").join("") + "\\right\\}" });
+  }
 }
 
 // A power that ends in a small fraction (the −x/θ of e^{−x/θ}), found by the
@@ -2323,6 +2361,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     ...images.filter((image) => image.kind !== "clipImageMask" && image.bbox).map((image) => ({ seqno: image.seqno, box: image.visibleBox ?? image.bbox })),
   ].filter(({ box }) => box[3] - box[1] <= 2 && box[2] - box[0] >= 4);
   stacks.push(...matrices(pieces, bars, limitRules, strokes));
+  vectorSets(pieces, stacks);
   // Cases take fraction rules of either kind; those read are taken by seqno.
   const read = new Set([...limitRules, ...stacks.flatMap((s) => s.rule ? [s.rule] : [])].map((rule) => rule.seqno));
   const caseRules = [...bars, ...strokes.filter(({ seqno }) => !bars.some((rule) => rule.seqno === seqno)).map((stroke) => ({ ...stroke, ink: stroke.box }))]
@@ -2895,6 +2934,14 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     stacks.splice(stacks.indexOf(stack), 1);
     stacks.push({ ids: [...new Set(idsOf(members))], members, box: boxOf([term, ...group]), base: host.base, exponent: true, ...(prose ? { root: true } : {}),
       text: term.text + "^(" + group.map((p) => p.text).join("") + ")", latex: value.latex + "^{" + inner + "}" });
+  }
+  // A mapping's arrow that opens its line (the "↦A" between the two vectors of
+  // T : (x; y; z; t) ↦ A(x; y; z; t)) is parted from what it maps to.
+  for (const p of [...pieces]) {
+    const ink = p.latex || !p.glyphs ? [] : p.glyphs.filter((g) => g.c.trim());
+    if (ink.length < 2 || ink[0].c !== "↦" || stacks.some((s) => s.members.includes(p))) continue;
+    const at = p.glyphs.indexOf(ink[1]);
+    pieces.splice(pieces.indexOf(p), 1, glyphPiece(p.ids[0], p.glyphs.slice(0, at), p.base), glyphPiece(p.ids[0], p.glyphs.slice(at), p.base));
   }
   const stacked = new Set(stacks.flatMap((stack) => stack.members));
   const items = [...pieces.filter((p) => !stacked.has(p)), ...stacks].sort(byX);

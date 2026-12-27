@@ -12779,3 +12779,44 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   confirmed lines 627 of 627 (the owner confirmed the 2025 headings inside
   the table; the corpus dump now prints a table's cell formulas). Still wrong, as before 43: ε₀/√2 with a drawn root in
   Q25 of the 2012 paper reads "ε", "2", "0" apart.
+
+- 2026-12-27, the small gaps left open above (branch `maths-gaps`; glyphs 37,
+  written_layout 99, written_notation 77, mcq_notation 49). Each compared with
+  the print by Claude; awaiting the owner's review.
+  - **9231 s04 Paper 1 Q10, PDF p4:** "T : (x; y; z; t) ↦ A(x; y; z; t)" is one
+    formula. The arrow stood in one piece with its A, and "T :" counted as
+    prose, so its colon made the row a ratio.
+  - **9231 s04 Paper 1 Q7, PDF p3:** "$z_{1}^{3k}+z_{2}^{3k}+z_{3}^{3k}=3(2^{3k}\mathrm{e}^{\frac{5}{6}k\pi\mathrm{i}}).$"
+    The subscripts lead the next source line under the 3 of 3k (only a script
+    under the last raised glyph was taken); the bar of ⅚ is an image 3.2 pt by
+    0.6, too thick for its width; its 6, kπi and the bracket were one piece.
+  - **IB Further Mathematics HL Paper 1 November 2020 Q10, PDF p7:** a set of
+    vectors in braces built from pieces, $S=\left\{…\right\}$. The vectors were
+    read, the braces were not, so the row was refused.
+  - **The same paper, Q4(b)(i), PDF p4:** "$\mathbf{A}^{2}-\alpha\mathbf{A}+\beta\mathbf{I}=\mathbf{0}$".
+    Slanted bold capitals were never matrices. The font's name must say bold:
+    9702 s19 Paper 42 flags a plain Helvetica-Oblique as bold (ΔU = q + w).
+  - **0607 w11 Paper 2 Q8, PDF p6:** OP, OQ, PQ and OR under their arrows. Six
+    outlines added (O, P, Q, Q, O, R: another placement rounds an outline
+    differently). O and R went to two blank lines; touching drawn letters now
+    share one. "=" after "Answer(b) OR" is still a line of its own, and a rule
+    of the page is still kept as a figure there, as before.
+  - **9702 s25 Paper 12 Q29, PDF p13:** the axis label is "$\sin \theta$". In
+    a sentence of a multiple-choice paper "sin" is still text before $\theta$.
+  - **Three French IB papers:** Physics SL Paper 2 May 2025 TZ2, Chemistry HL
+    Papers 1 and 2 May 2015. No fault in the engine. The held-out list names
+    the library's stored copies ("…_fr.pdf"), and identification wants a
+    filename naming the language ("…_French.pdf"); Peep keeps and passes the
+    original filename. The same bytes under their original names give output.
+  - **Not fixed:** the ∪ of 0606 w17 Paper 23. That paper is held out, so the
+    fault was looked for elsewhere: 279 papers of 0580, 0606 and 0607 not held
+    for checks were searched for an unnamed drawing between two set letters,
+    and for a sign under another character; the 149 of 0606 and 0607 also for
+    a blank there. None has it, so nothing shows its cause.
+  - **Runs:** the 73 readable corpus papers, after each fix and once at the
+    end. Three lines changed, each compared with the print: "$\sin \theta$"
+    above; "$\ln k$", an axis label of IB Chemistry HL Paper 1 November 2024
+    (PDF p12); and 9231 s18 Paper 12 Q1 (PDF p2), whose
+    "$y=4\mathrm{e}^{\frac{1}{2}t}.$" is now an equation with its stop inside.
+    Confirmed lines 627 of 627. The three French papers give 40, 10 and 5
+    questions (Chemistry Papers 1 and 2, Physics Paper 2).

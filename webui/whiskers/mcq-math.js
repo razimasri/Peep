@@ -1414,6 +1414,11 @@ export function mcqExpressions(layout, lines, raw, paths) {
         line.spans.every((span) => span.flags & 2 || ((span.decoded_text ?? span.text).match(/[A-Za-z]+/g) ?? []).every((run) => /^(?:sin|cos|tan|ln|log|exp)$/.test(run))) &&
         symbols.every((glyph) => variable(glyph) || /[A-Za-z]/.test(glyph.c)))
       whole = partReading([block], lines, raw).latex;
+    // A label that is a function of one variable alone, an axis's "sin θ":
+    // the name upright, the variable slanted or Greek.
+    const named = !whole && !block.choice && /^(sin|cos|tan|ln|lg|log|exp)\s*\p{L}$/u.exec(text);
+    if (named && symbols.length === named[1].length + 1 && variable(symbols.at(-1)) && !symbols.slice(0, -1).some(slanted))
+      whole = partReading([block], lines, raw).latex;
     if (whole) matches.push([0, Array.from(text).length, whole]);
     else if (block.owner) {
       const variables = [...greekMatches(text, anchors), ...variableMatches(line, text, anchors)];

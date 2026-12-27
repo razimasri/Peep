@@ -575,13 +575,15 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
   // A letter under a mean's bar carries its LaTeX to the expression pass.
   const all = texts.join(""), symbol = new Uint8Array(all.length), decor = [];
   let offset = 0;
-  // Bold upright capitals in a line that is not bold are matrices where one
+  // Bold capitals (upright, or slanted as IB prints them) in a line that is not bold are matrices where one
   // of them stands against a relation, a coefficient or a power (3A − 2B, XC = D,
   // C⁻¹); then every such capital of the line is one ("the matrix X such
   // that XB⁻¹ = A"). Not a label in brackets, nor beside a bold word.
+  // (A slanted font must be named bold: some plain ones are flagged so, the
+  // Helvetica-Oblique of ΔU = q + w.)
   const matrixRun = (index) => {
     const span = line.spans[index], value = texts[index].trim().replace(/[.,;:]$/, "");
-    return /^[A-Z]{1,2}$/.test(value) && bold(span) && !italic(span) && span.size >= main.size * 0.85 && !boldWord(index - 1) && !boldWord(index + 1) &&
+    return /^[A-Z]{1,2}$/.test(value) && bold(span) && (!italic(span) || /bold/i.test(span.font)) && span.size >= main.size * 0.85 && !boldWord(index - 1) && !boldWord(index + 1) &&
       !(/\(\s*$/.test(texts[index - 1] ?? "") && /^\s*\)/.test(texts[index + 1] ?? ""));
   };
   const matrices = texts.some((text, index) => {
@@ -1199,6 +1201,9 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     // A mapping between number sets: T : ℝ⁴ → ℝ³.
     else if ((c === ":" && /^\s*[ℝℤℕℚℂ]/u.test(chars.slice(j, j + 4).join("")) || (c === "→" && /^\s*[ℝℤℕℚℂ]/u.test(chars.slice(j, j + 4).join("")))) &&
       ["term", "script"].includes(lastInk()?.kind)) token = { kind: "operator", latex: c === ":" ? ":" : "\\to ", char: c };
+    // A bold 0 in a line of matrices or vectors, the zero one: A² − αA + βI = 0.
+    else if (c === "0" && !/[\d.]/.test(chars[i - 1] ?? "") && !/[\d.]/.test(chars[j] ?? "") && placed?.[i]?.glyph && isBold(placed[i].glyph) &&
+      Array.from(decorated.values()).some((latex) => latex.startsWith("\\mathbf{")) && lastInk()?.relation) token = { kind: "term", latex: "\\mathbf{0}" };
     else if (/\d/.test(c))
       token = { kind: "term", latex: take((d, k) => /\d/.test(d) || (d === "." && /\d/.test(chars[k + 1] ?? ""))) };
     else if (/\p{L}/u.test(c)) {
