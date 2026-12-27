@@ -240,7 +240,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
   }
   function update() { output.value = payload(); }
   let sourceIdentity;
-  identity.then(value => { sourceIdentity = value; update(); }).catch(() => {});
+  identity.then(value => { sourceIdentity = value; update(); }).catch(error => console.warn("Could not identify the correction source.", error));
   function render() {
     merge.disabled = !mergeSources();
     selection.textContent = selected.size + " objects selected across object filters on this page.";

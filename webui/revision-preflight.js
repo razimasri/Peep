@@ -124,7 +124,7 @@ async function prepareRevision(bank, source, options, signal, visibleQuestion, r
       throw error;
     }
     stage("cleanup");
-    await removeFigures(repository, candidate.removedFigures).catch(() => {});
+    await removeFigures(repository, candidate.removedFigures).catch(error => console.warn("Could not remove obsolete figures.", error));
     const saved = { status: "saved", documentId, extractionStatus: candidate.extractionStatus,
       verification: proof, reloaded: false };
     try {

@@ -685,6 +685,6 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
       if (await handle.queryPermission({ mode: "read" }) === "granted" && !interacted) {
         await run("Reopening your library…", () => openHandle(handle));
       }
-    }).catch(() => {});
+    }).catch(error => console.warn("Could not restore the last library.", error));
   }
 }
