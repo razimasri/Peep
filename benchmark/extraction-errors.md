@@ -12588,5 +12588,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Open:** a set given by a rule in words stays plain ("{x | x is a factor of
   30 and x ⩽ 10}"). An integral whose limits stand apart is in pieces
   ("∫₋₂", 0606 w09 Paper 2). The arrow over FG and PQ is not read when both are
-  drawn (0580 w09 Paper 11, 0607 w11 Paper 2). 9709, 9231 and the sciences
-  have not been searched for drawn signs.
+  drawn (0580 w09 Paper 11, 0607 w11 Paper 2). A sample of
+  9709 and 9231 (about 160 papers) has no drawn sign dropped; one of 51 in
+  0625 and 9702 has one, a root sign on the formula page (9702 w09 Paper 22),
+  which is not question text. Chemistry and biology have not been searched.
