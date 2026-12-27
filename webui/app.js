@@ -73,6 +73,13 @@ import { createReportView } from "./report-view.js";
 import { createThresholdView } from "./threshold-view.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, languageName, paperKey, paperLabel } from "./ui.js";
 
+function reportPageFailure(event) {
+  const cause = event.reason ?? event.error ?? event.message;
+  activity.failure(String(cause?.message ?? cause ?? "Unknown error"));
+}
+window.addEventListener("error", reportPageFailure);
+window.addEventListener("unhandledrejection", reportPageFailure);
+
 const $ = (id) => document.getElementById(id);
 const hosted = document.documentElement.classList.contains("hosted");
 if (hosted) $("bank-start").querySelector("a").target = "_blank";

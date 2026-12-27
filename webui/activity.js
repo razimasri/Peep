@@ -6,6 +6,7 @@ const $ = (id) => document.getElementById(id);
 const rowLimit = 20, finishedLimit = 40;
 const empty = () => ({ imports: {}, updates: {} });
 let sources = empty();
+const pageFailures = new Map();
 let finished = [];
 let totals = {};
 let paused = false;
@@ -176,8 +177,8 @@ function render() {
   const requested = updates.requests ?? [];
   const importsLeft = imports.remaining ?? 0;
   const updatesLeft = updates.remaining ?? 0;
-  const attention = [...updates.attention ?? [], ...imports.attention ?? []];
-  const attentionTotal = (updates.attentionTotal ?? 0) + (imports.attentionTotal ?? 0);
+  const attention = [...pageFailures.values(), ...updates.attention ?? [], ...imports.attention ?? []];
+  const attentionTotal = pageFailures.size + (updates.attentionTotal ?? 0) + (imports.attentionTotal ?? 0);
 
   let headline, note = "";
   if (paused) {
@@ -260,6 +261,15 @@ function changed() {
 }
 
 export const activity = {
+  failure(note) {
+    const key = "page:" + note;
+    if (pageFailures.has(key)) return;
+    if (pageFailures.size >= rowLimit) pageFailures.delete(pageFailures.keys().next().value);
+    pageFailures.set(key, { key, name: "Unexpected error", note, actions: [
+      { label: "Dismiss", run() { pageFailures.delete(key); changed(); } },
+    ] });
+    changed();
+  },
   snapshot() {
     return { sources, finished, totals, paused };
   },
