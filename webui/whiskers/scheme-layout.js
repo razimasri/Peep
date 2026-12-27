@@ -55,7 +55,7 @@ export function readingFrame(data) {
 }
 
 // Non-blank spans in reading coordinates, each remembering its source.
-function fragments(data, frame) {
+export function fragments(data, frame) {
   const result = [];
   for (const [line, value] of Object.entries(data.lines)) {
     // A span's box includes its leading space, which can reach back across a
@@ -67,6 +67,16 @@ function fragments(data, frame) {
       const own = glyphs.slice(offset, offset + [...(span.text ?? "")].length);
       offset += [...(span.text ?? "")].length;
       if (!text.trim()) return;
+      // A left-aligned heading can run on from the one before it ("Question Answer" as one string): two headings.
+      const two = counted && /^(Questions?)\s+(Answers?)$/i.exec(text.trim());
+      if (two) {
+        const ink = own.filter((glyph) => glyph.c.trim()), cut = two[1].length;
+        for (const [word, part] of [[two[1], ink.slice(0, cut)], [two[2], ink.slice(cut)]]) {
+          const raw = union(part.map((glyph) => glyph.bbox));
+          result.push({ line, span: index, text: word, raw, box: frame.box(raw), size: span.size ?? 10, bold: /bold|black|heavy/i.test(span.font ?? "") });
+        }
+        return;
+      }
       const first = counted && /^\s/.test(span.text ?? "") ? own.find((glyph) => glyph.c.trim()) : null;
       result.push({
         line, span: index, text, raw: span.bbox, box: frame.box(span.bbox), ...(first ? { left: frame.box(first.bbox)[0] } : {}),
@@ -109,14 +119,19 @@ export function fragmentText(items) {
 
 // Header sets on one baseline: Question … Answer … Marks [… Guidance].
 function headerSets(items) {
+  const middle = ({ box }) => (box[1] + box[3]) / 2;
   const named = items
     .map((item) => ({ item, name: headerNames.find(([, re]) => re.test(item.text.trim()))?.[0] }))
     .filter((h) => h.name);
+  // "Partial" over "Marks" is one heading on two lines, beside "Question" on their middle.
+  for (const h of named.filter((h) => h.name === "marks"))
+    h.over = items.find((item) => /^(?:Partial|Max(?:imum)?|Total)$/i.test(item.text.trim()) && item.box[0] < h.item.box[2] && item.box[2] > h.item.box[0] &&
+      middle(item) < middle(h.item) && h.item.box[1] - item.box[3] < 0.5 * h.item.size);
   const sets = [];
   for (const start of named.filter((h) => h.name === "question")) {
     const y = (start.item.box[1] + start.item.box[3]) / 2;
     const peers = named
-      .filter((h) => Math.abs((h.item.box[1] + h.item.box[3]) / 2 - y) < 4 && h.item.box[0] >= start.item.box[0])
+      .filter((h) => [middle(h.item), ...(h.over ? [middle(h.over), (middle(h.item) + middle(h.over)) / 2] : [])].some((mid) => Math.abs(mid - y) < 4) && h.item.box[0] >= start.item.box[0])
       .sort((a, b) => a.item.box[0] - b.item.box[0]);
     const set = [start];
     for (const peer of peers.slice(1)) {
@@ -150,7 +165,7 @@ function columnsFor(set, edges, frame) {
         : prev ? (prev[2] + x0) / 2 : -Infinity;
       const right = ruled ? Math.min(Infinity, ...xs.filter((x) => x >= x1 - 1))
         : next ? (x1 + next[0]) / 2 : Infinity;
-      return { name: h.name, left: i === 0 && !Number.isFinite(left) ? x0 - 40 : left, right, header: h.item };
+      return { name: h.name, left: i === 0 && !Number.isFinite(left) ? x0 - 40 : left, right, header: h.item, over: h.over };
     }),
   };
 }
@@ -396,7 +411,7 @@ function rowsOf(items = []) {
   return rows.sort((a, b) => a.mid - b.mid);
 }
 
-function regionsOf(items, page) {
+export function regionsOf(items, page) {
   const byLine = new Map();
   for (const item of items) {
     const key = item.line;
@@ -445,7 +460,7 @@ function interpret(group) {
 // a group from the previous page) and the fragments it owns.
 function readTablePage(pageIndex, data, frame, items, edges, layout, limit = Infinity) {
   const bottom = Math.min(gridBottom(layout, edges, frame), limit);
-  const headerItems = new Set(layout.columns.map((c) => c.header));
+  const headerItems = new Set(layout.columns.flatMap((c) => [c.header, c.over]));
   const body = [];
   for (const item of items) {
     if (headerItems.has(item)) continue;
@@ -463,8 +478,9 @@ function readTablePage(pageIndex, data, frame, items, edges, layout, limit = Inf
     if (item.column !== "question" && !edges.some((b) => b.vertical && b[1] <= y && b[3] >= y && Math.abs((b[0] + b[2]) / 2 - marksLeft) <= 12)) item.across = true;
   }
   // Group starts: question-column rows whose text is a printed label.
+  // (A label may carry the letter of the word: "Q6(i)" is question 6(i).)
   const labelRows = rowsOf(body.filter((i) => i.column === "question"))
-    .map((row) => ({ ...row, text: fragmentText(row.items).replace(/\s+/g, "") }));
+    .map((row) => ({ ...row, text: fragmentText(row.items).replace(/\s+/g, "").replace(/^Q(?=\d)/, "") }));
   const starts = [];
   for (const row of labelRows) {
     if (labelPattern.test(row.text)) starts.push(row);
@@ -600,7 +616,7 @@ export function readSchemeLayout(evidence, cellRuns = null) {
       if (!layout.ruled) issues.push({ page_index: pageIndex, reason: "Marking table without ruled columns; header-word boundaries used" });
       // A second header on the page starts a new grid: the first stops above it.
       const next = sets.slice(index + 1).find((other) => other[0].item.box[1] > layout.top + 5);
-      const page = readTablePage(pageIndex, data, frame, items, edges, layout, next ? next[0].item.box[1] - 1 : Infinity);
+      const page = readTablePage(pageIndex, data, frame, items, edges, layout, next ? Math.min(next[0].item.box[1], ...next.map((h) => h.over?.box[1] ?? Infinity)) - 1 : Infinity);
       groups.push(...page.groups.map((g) => ({ ...g, layout })));
       owned.push(...page.owned);
     });

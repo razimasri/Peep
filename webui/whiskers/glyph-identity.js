@@ -13,7 +13,8 @@ import { transformPoint, union } from "./geometry.js";
 // every glyph: the names, not the codes, say what is printed. "thetaslant" is
 // the italic θ ("Pislant" Π); a bracket name with a size suffix ("lparB",
 // "lbrkT", "parenleftBig") is the bracket; whole-glyph roots, integrals and
-// signs have fixed names. Subset glyph IDs can change; names cannot.
+// signs have fixed names ("mapsto" among them). Subset glyph IDs can change;
+// names cannot.
 const mathFonts = /^(?:New)?Math(?:Symb|Extn)$/;
 const greekNames = {
   alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", zeta: "ζ", eta: "η", theta: "θ",
@@ -22,7 +23,7 @@ const greekNames = {
 };
 const mathSigns = {
   sum: "∑", degrees: "°", equivalent: "≡", textint: "∫", displayint: "∫", realset: "ℝ",
-  root: "√", surd: "√", surdbb: "√", solidcircle: "•", zmath: "z",
+  root: "√", surd: "√", surdbb: "√", solidcircle: "•", zmath: "z", mapsto: "↦",
 };
 const mathBrackets = { lpar: "(", rpar: ")", lbrk: "[", rbrk: "]", lbra: "{", rbra: "}", vert: "|" };
 function mathName(font, name) {
@@ -34,7 +35,11 @@ function mathName(font, name) {
     return greek[0] === greek[0].toUpperCase() ? letter.toUpperCase() : letter;
   }
   const bracket = /^(lpar|rpar|lbrk|rbrk|lbra|rbra|vert)(?:b|B|bb|BB|BBB|T|TT)?$/.exec(name)?.[1] ??
-    { left: "lpar", right: "rpar" }[/^paren(left|right)(?:big|Big|bigg|Bigg)$/.exec(name)?.[1]];
+    { left: "lpar", right: "rpar" }[/^paren(left|right)(?:big|Big|bigg|Bigg)$/.exec(name)?.[1]] ??
+    { left: "lbrk", right: "rbrk" }[/^bracket(left|right)(?:big|Big|bigg|Bigg)$/.exec(name)?.[1]] ??
+    { left: "lbra", right: "rbra" }[/^brace(left|right)(?:big|Big|bigg|Bigg)$/.exec(name)?.[1]];
+  // (The older fonts name their enlarged signs as TeX does: "radicalBig".)
+  if (/^radical(?:big|Big|bigg|Bigg)$/.test(name)) return "√";
   return bracket ? mathBrackets[bracket] : null;
 }
 
@@ -165,8 +170,20 @@ function cffOutlines(bytes) {
       local = cffDict(bytes, [offset, offset + size]).get(19)?.[0];
     return local == null ? [] : cffIndex(bytes, offset + local).items;
   };
-  let localsFor;
+  let localsFor, glyphOf = (gid) => gid;
   if (dict.has(1230)) {
+    // A subset keyed by character ids names its glyphs by those ids: its
+    // charset says which outline each one is.
+    const charset = dict.get(15)?.[0] ?? 0, ids = new Map([[0, 0]]);
+    if (charset > 2) {
+      const format = bytes[charset];
+      for (let gid = 1, at = charset + 1; gid < glyphs.length; ) {
+        const first = card(bytes, at, 2), more = format === 0 ? 0 : card(bytes, at + 2, format);
+        for (let k = 0; k <= more && gid < glyphs.length; k++) ids.set(first + k, gid++);
+        at += 2 + format;
+      }
+      glyphOf = (id) => ids.get(id) ?? glyphs.length;
+    }
     const fonts = cffIndex(bytes, dict.get(1236)[0]).items.map((range) =>
       subroutines(cffDict(bytes, range).get(18)),
     );
@@ -184,7 +201,10 @@ function cffOutlines(bytes) {
     const locals = subroutines(dict.get(18));
     localsFor = () => locals;
   }
-  return (gid) => (gid < glyphs.length ? charstring(bytes, glyphs[gid], localsFor(gid), globals) : null);
+  return (id) => {
+    const gid = glyphOf(id);
+    return gid < glyphs.length ? charstring(bytes, glyphs[gid], localsFor(gid), globals) : null;
+  };
 }
 
 const subroutineBias = (count) => (count < 1240 ? 107 : count < 33900 ? 1131 : 32768);
@@ -345,8 +365,10 @@ function postNames(bytes, [at]) {
 }
 
 // Simple TrueType glyph outline in font units: contour ends, on-curve flags
-// and absolute points. Composite glyphs are not resolved (null).
-function trueTypeOutline(bytes, tables, gid) {
+// and absolute points. A composite glyph (an accented letter; Wingdings 3's →,
+// its ← mirrored) is the outline of its parts, each scaled and moved into
+// place; null where a part is placed by matching points or cannot be read.
+function trueTypeOutline(bytes, tables, gid, depth = 0) {
   const { head, loca, glyf } = tables;
   if (!head || !loca || !glyf) return null;
   const long = card(bytes, head[0] + 50, 2) === 1;
@@ -358,7 +380,7 @@ function trueTypeOutline(bytes, tables, gid) {
     end = glyf[0] + offset(gid + 1);
   if (end <= start) return { empty: true };
   const contours = (card(bytes, start, 2) << 16) >> 16;
-  if (contours < 0) return null;
+  if (contours < 0) return depth < 5 ? compositeOutline(bytes, tables, start + 10, depth) : null;
   const ends = [];
   for (let i = 0; i < contours; i++) ends.push(card(bytes, start + 10 + i * 2, 2));
   const points = contours ? ends.at(-1) + 1 : 0;
@@ -393,6 +415,33 @@ function trueTypeOutline(bytes, tables, gid) {
     on: flags.map((flag) => flag & 1),
     points: xs.map((x, i) => [x, ys[i]]),
   };
+}
+
+function compositeOutline(bytes, tables, at, depth) {
+  const whole = { unitsPerEm: card(bytes, tables.head[0] + 18, 2), ends: [], on: [], points: [] };
+  const signed = (length) => {
+    const value = card(bytes, at, length);
+    at += length;
+    return length === 1 ? (value << 24) >> 24 : (value << 16) >> 16;
+  };
+  for (let more = true; more; ) {
+    const flags = card(bytes, at, 2), part = trueTypeOutline(bytes, tables, card(bytes, at + 2, 2), depth + 1);
+    at += 4;
+    // Offsets (0x2), not matched points, and not themselves scaled (0x800).
+    if (!part || !(flags & 0x2) || flags & 0x800) return null;
+    const dx = signed(flags & 0x1 ? 2 : 1), dy = signed(flags & 0x1 ? 2 : 1), scale = () => signed(2) / 16384;
+    let a = 1, b = 0, c = 0, d = 1;
+    if (flags & 0x8) a = d = scale();
+    else if (flags & 0x40) { a = scale(); d = scale(); }
+    else if (flags & 0x80) { a = scale(); b = scale(); c = scale(); d = scale(); }
+    if (!part.empty) {
+      whole.ends.push(...part.ends.map((end) => end + whole.points.length));
+      whole.on.push(...part.on);
+      whole.points.push(...part.points.map(([x, y]) => [a * x + c * y + dx, b * x + d * y + dy]));
+    }
+    more = Boolean(flags & 0x20);
+  }
+  return whole.points.length ? whole : { empty: true };
 }
 
 // Exact fingerprint of a normalised outline, independent of font name, glyph
@@ -493,9 +542,17 @@ export const shippedReading = (key) =>
 // Unicode for a glyph name: uniXXXX, uXXXX[XX] or an ITC Zapf Dingbats name.
 // Zapf names (a1...a191) are trusted only in fonts flagged symbolic, because
 // some producers name ordinary glyphs "a" plus their character code.
+const pieceNames = {
+  parenlefttp: "⎛", parenleftex: "⎜", parenleftbt: "⎝", parenrighttp: "⎞", parenrightex: "⎟", parenrightbt: "⎠",
+  bracketlefttp: "⎡", bracketleftex: "⎢", bracketleftbt: "⎣", bracketrighttp: "⎤", bracketrightex: "⎥", bracketrightbt: "⎦",
+  bracelefttp: "⎧", braceleftmid: "⎨", braceleftbt: "⎩", bracerighttp: "⎫", bracerightmid: "⎬", bracerightbt: "⎭", braceex: "⎪",
+};
 export function glyphNameText(name, symbolic) {
   if (!name) return null;
   const base = name.split(".")[0];
+  // Adobe's names of the pieces of a tall bracket (Symbol's, kept by the
+  // older maths fonts and by Word's subsets, whose codes are private use).
+  if (Object.hasOwn(pieceNames, base)) return pieceNames[base];
   let match = /^uni([0-9A-F]{4})$/.exec(base) ?? /^u([0-9A-F]{4,6})$/.exec(base);
   const code = match
     ? Number.parseInt(match[1], 16)
@@ -580,7 +637,7 @@ export function fontProgram({ kind, bytes, symbolic }) {
         try {
           outline = kind === "truetype" ? trueTypeOutline(bytes, tables, gid) : charstrings?.(gid) ?? null;
         } catch {}
-        if (!outline || outline.empty) return { text: null };
+        if (!outline || outline.empty) return { text: null, ...(outline?.empty ? { empty: true, blank: true } : {}) };
         const fingerprint = await outlineFingerprint(outline), key = assignmentKey({ fingerprint });
         return assigned(key, { fingerprint }) ??
           (outlines[fingerprint] ? { text: outlines[fingerprint], rule: "glyph-outline", fingerprint, key } : { text: null, fingerprint, key });
@@ -601,7 +658,7 @@ export function fontProgram({ kind, bytes, symbolic }) {
       if (!outline)
         return {
           text: null, name, key: nameKey,
-          reason: kind === "truetype" ? "composite or unreadable outline" : "unreadable charstring",
+          reason: kind === "truetype" ? "unreadable outline" : "unreadable charstring",
         };
       if (outline.empty) return { text: null, name, empty: true };
       const fingerprint = await outlineFingerprint(outline);
@@ -802,20 +859,28 @@ function splitAround(line, chars, [left, , right]) {
   line.spans = line.spans.flatMap((span) => {
     if (span.decoded_text != null || !(span.bbox[0] < left && right < span.bbox[2])) return [span];
     // A blank starting where the span ends is the next span's.
-    const own = chars.filter((char) => char.origin[0] >= span.bbox[0] - 0.1 && char.origin[0] < span.bbox[2] - 0.05);
+    // One ending in a wide blank may reach over the next span's first character.
+    const own = chars.filter((char) => char.origin[0] >= span.bbox[0] - 0.1 && char.origin[0] < span.bbox[2] - 0.05)
+      .slice(0, [...span.text].length);
     if (own.map((char) => char.c).join("") !== span.text) return [span];
     // A character box may reach under the drawing: its middle tells the side.
     const middle = (char) => (char.bbox[0] + char.bbox[2]) / 2,
       before = own.findLastIndex((char) => char.c.trim() && (char.bbox[2] <= left + 0.5 || middle(char) < left)),
       after = own.findIndex((char) => char.c.trim() && (char.bbox[0] >= right - 0.5 || middle(char) > right));
-    if (before < 0 || after < 0 || own.slice(before + 1, after).some((char) => char.c.trim())) return [span];
-    const part = (list) => ({
-      ...span,
-      text: list.map((char) => char.c).join(""),
-      origin: [list[0].origin[0], span.origin[1]],
-      bbox: [list[0].bbox[0], span.bbox[1], list.at(-1).bbox[2], span.bbox[3]],
-    });
-    return [part(own.slice(0, before + 1)), part(own.slice(after))];
+    // Blanks alone may stand before it: "  (" with a ∩ drawn in the blanks.
+    if (after < 1 || own.slice(before + 1, after).some((char) => char.c.trim())) return [span];
+    // Each part stands at its own characters' height: a blank on the line,
+    // then a raised 3 (10⁻³).
+    const part = (list) => {
+      const inked = list.filter((char) => char.c.trim()), own = inked.length ? inked : list;
+      return {
+        ...span,
+        text: list.map((char) => char.c).join(""),
+        origin: [list[0].origin[0], own[0].origin[1]],
+        bbox: [list[0].bbox[0], Math.min(...own.map((char) => char.bbox[1])), list.at(-1).bbox[2], Math.max(...own.map((char) => char.bbox[3]))],
+      };
+    };
+    return [part(own.slice(0, before < 0 ? after : before + 1)), part(own.slice(after))];
   });
 }
 
@@ -1001,9 +1066,11 @@ export async function readDrawnGlyphs(evidence) {
         prior = line.spans[line.spans.indexOf(first) - 1];
       if (prior && /^[→←⇌⇋\p{L}]/u.test(first.text) && /\S$/.test(prior.text) && first.bbox[0] - prior.bbox[2] >= main.size * 0.2)
         prior.text += " ";
-      // One space after the line's last drawing, unless punctuation follows it.
-      const after = line.spans[line.spans.indexOf(spans.at(-1)) + 1];
-      if (glyphs === groups.at(-1) && after && /^[^\s,.;:)\]]/.test(after.text)) spans.at(-1).text += " ";
+      // One space after the line's last drawing, unless punctuation follows it
+      // or it is a script's sign set tight before its number (10⁻³).
+      const after = line.spans[line.spans.indexOf(spans.at(-1)) + 1],
+        sign = after && /[+−]$/.test(spans.at(-1).text) && spans.at(-1).size < main.size && after.bbox[0] - spans.at(-1).bbox[2] < main.size * 0.2;
+      if (glyphs === groups.at(-1) && after && !sign && /^[^\s,.;:)\]]/.test(after.text)) spans.at(-1).text += " ";
       line.text = line.spans.map((span) => span.text).join("").trim();
       line.bbox = [Math.min(line.bbox[0], left), line.bbox[1], Math.max(line.bbox[2], right), line.bbox[3]];
       evidence.pageText.raw[key] = [

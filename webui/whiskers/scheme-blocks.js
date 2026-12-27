@@ -808,6 +808,8 @@ export function readBand(band, size) {
   });
   const pieces = [];
   let count = 0;
+  // (A sign drawn as a picture is no printed character: it counts for none.)
+  const inked = (list) => list.reduce((n, node) => n + (node.el?.count ?? 1), 0);
   const push = (piece, gap) => {
     const last = pieces.at(-1);
     if (piece.text != null && last?.text != null) last.text += (gap ? " " : "") + piece.text;
@@ -820,14 +822,14 @@ export function readBand(band, size) {
     }
   };
   for (const segment of segments) {
-    if (segment.kind === "prose") { push({ text: text(segment.nodes) }, gapOf(segment.nodes[0])); count += segment.nodes.length; continue; }
+    if (segment.kind === "prose") { push({ text: text(segment.nodes) }, gapOf(segment.nodes[0])); count += inked(segment.nodes); continue; }
     // Punctuation and brackets around the maths that belong to the sentence.
     let list = segment.nodes, lead = [], tail = [];
     const mathy = list.some(reason) && list.some(operand);
     if (!mathy) {
       if (list.some((node) => !node.el || node.el.atom)) return null;
       push({ text: text(list) }, gapOf(list[0]));
-      count += list.length;
+      count += inked(list);
       continue;
     }
     // Brackets with no partner in the maths: at its ends they are the
@@ -862,10 +864,10 @@ export function readBand(band, size) {
     if (!(list.some(reason) && list.some(operand))) {
       if (list.some((node) => !simple(node))) return null;
       push({ text: text([...lead, ...list, ...tail]) }, gapOf(lead[0] ?? list[0]));
-      count += lead.length + list.length + tail.length;
+      count += inked([...lead, ...list, ...tail]);
       continue;
     }
-    if (lead.length) { push({ text: text(lead) }, gapOf(lead[0])); count += lead.length; }
+    if (lead.length) { push({ text: text(lead) }, gapOf(lead[0])); count += inked(lead); }
     // A row of plain numbers ("0.9  0.4  0.5  −0.2") is a list, no product and no difference: text, each number apart.
     const numbers = numberRow(list, rightOf);
     if (numbers) {
@@ -900,7 +902,7 @@ export function readBand(band, size) {
       count += value.count;
       push({ latex: greekLatex(value.latex).replace(/\s+/g, " ").trim() }, gapOf(part[0]));
     }
-    if (tail.length) { push({ text: text(tail) }, gapOf(tail[0])); count += tail.length; }
+    if (tail.length) { push({ text: text(tail) }, gapOf(tail[0])); count += inked(tail); }
   }
   if (count !== band.els.reduce((n, el) => n + (el.count ?? 1), 0)) return null;
   return pieces;

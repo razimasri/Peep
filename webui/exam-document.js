@@ -4,7 +4,7 @@
 //
 // Blocks: { type }
 //   para     { runs, align, indent, marks, bold }     marks: "[3]" at the right edge
-//   part     { label, blocks }
+//   part     { label, blocks, room }                  room: the label's column (px) where it is not the usual one
 //   choices  { items: [{ label, blocks }] }
 //   figure   { image: { png, width, height }, align } sizes in CSS px
 //   columns  { widths, cells: [blocks] }              side by side, widths as shares
@@ -272,7 +272,8 @@ export async function readExam(cover, sections, settings) {
       if (node.nodeType === Node.TEXT_NODE ? node.data.trim() || loose : element && node.matches(inlineTags) && !node.matches(".part-heading, .part-label, .choice-label") && !node.matches(skipped)) { (loose ??= []).push(node); continue; }
       end();
       if (!element || node.matches(skipped)) continue;
-      if (node.matches(".question-part.labelled-part")) blocks.push({ type: "part", label: node.querySelector(":scope > .part-label")?.textContent.trim() ?? "", blocks: read(node) });
+      if (node.matches(".question-part.labelled-part")) blocks.push({ type: "part", label: node.querySelector(":scope > .part-label")?.textContent.trim() ?? "", blocks: read(node),
+        ...(node.matches(".answer-point") && { room: parseFloat(getComputedStyle(node).paddingLeft) }) });
       else if (node.matches(".part-heading")) blocks.push(para(node, { bold: true }));
       else if (node.matches(".part-marks")) blocks.push({ type: "para", runs: [], marks: node.textContent.trim(), align: "left", indent: 0 });
       else if (node.matches(".question-text-row, .question-figure-row")) blocks.push(...columns(node));

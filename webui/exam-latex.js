@@ -29,7 +29,7 @@ export function latexFile(exam) {
   function inline(runs) {
     return runs.map(run => {
       if (run.kind === "break") return "\\newline ";
-      if (run.kind === "math") return run.display ? `$\\displaystyle ${run.source}$` : `$${run.source}$`;
+      if (run.kind === "math") return run.display || /\\int(?![A-Za-z])/.test(run.source) ? `$\\displaystyle ${run.source}$` : `$${run.source}$`;
       if (run.kind === "blank") return `\\answerblank{${points(run.width)}}`;
       if (run.kind === "image") return run.image ? `\\raisebox{${run.drop == null ? "-0.3\\height" : points(-run.drop)}}{${include(run.image)}}` : "";
       const [, before, body, after] = /^(\s*)([^]*?)(\s*)$/.exec(run.text);
@@ -50,12 +50,12 @@ export function latexFile(exam) {
   }
 
   // A part, question or option. Its label stands on a line of its own above a figure or table.
-  const item = (label, blocks, ib, name = "examitem") => `\\begin{${name}}{${label}}\n${["para", "part", "line", "answer"].includes(blocks[0]?.type) ? "" : "\\labelline\n"}${write(blocks, ib)}\n\\end{${name}}`;
+  const item = (label, blocks, ib, name = "examitem", room = 0) => `\\begin{${name}}${room ? `[${points(room)}]` : ""}{${label}}\n${["para", "part", "line", "answer"].includes(blocks[0]?.type) ? "" : "\\labelline\n"}${write(blocks, ib)}\n\\end{${name}}`;
 
   function write(blocks, ib, cell = false) {
     return blocks.map(block => {
       switch (block.type) {
-        case "part": return item(bold(escape(block.label), ib), block.blocks, ib);
+        case "part": return item(bold(escape(block.label), ib), block.blocks, ib, "examitem", block.room);
         case "para": {
           const text = inline(block.bold ? block.runs.map(run => ({ ...run, bold: true })) : block.runs) + (block.marks ? `\\partmarks{${bold(escape(block.marks), ib)}}` : "");
           if (cell) return text;
@@ -145,8 +145,8 @@ ${mapped.map(sign => `\\sign{${sign.codePointAt(0).toString(16).toUpperCase().pa
 \\linespread{${exam.reading === "easy" ? "1.45" : "1.08"}}
 ${exam.reading === "easy" ? "\\raggedright\n" : ""}\\providecommand{\\degree}{\\ensuremath{{}^\\circ}}
 
-% A question, part or option: \\begin{examitem}{label} ... \\end{examitem}
-\\newenvironment{examitem}[1]{\\begin{list}{#1}{\\setlength{\\leftmargin}{2.2em}\\setlength{\\labelwidth}{2em}\\setlength{\\labelsep}{.2em}%
+% A question, part or option: \\begin{examitem}[margin]{label} ... \\end{examitem}
+\\newenvironment{examitem}[2][2.2em]{\\begin{list}{#2}{\\setlength{\\leftmargin}{#1}\\setlength{\\labelsep}{.2em}\\setlength{\\labelwidth}{\\dimexpr\\leftmargin-\\labelsep\\relax}%
   \\setlength{\\topsep}{.3em}\\setlength{\\partopsep}{0pt}\\setlength{\\itemsep}{0pt}\\setlength{\\parsep}{\\parskip}\\setlength{\\listparindent}{0pt}%
   \\renewcommand{\\makelabel}[1]{##1\\hfil}}\\item\\relax}{\\end{list}}
 \\newenvironment{question}[1]{\\bigskip\\begin{examitem}{\\textbf{#1}}}{\\end{examitem}}

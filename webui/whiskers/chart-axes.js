@@ -1312,8 +1312,10 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       if (last && s.at - last.at <= 0.3) {
         last.width = Math.max(last.width, s.width);
         last.dashed &&= s.dashed;
+        last.lo = Math.min(last.lo, s.lo);
+        last.hi = Math.max(last.hi, s.hi);
         last.indices.push(s.index);
-      } else found.push({ at: s.at, width: s.width, dashed: s.dashed, dash: s.dash, indices: [s.index] });
+      } else found.push({ at: s.at, lo: s.lo, hi: s.hi, width: s.width, dashed: s.dashed, dash: s.dash, indices: [s.index] });
     }
     return found;
   };
@@ -1496,6 +1498,28 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     const k = (grid.heavy[n].at - anchor(n)) / grid.heavy[n].pt;
     return Math.abs(k - Math.round(k)) * grid.heavy[n].pt > Math.max(0.75, 0.01 * lengths[n]);
   });
+  // A grid of three weights: the lines between the finest and the heaviest,
+  // with the heavier ones on their lattice, by way. A lattice place printed
+  // fine means there is none. One line alone is a whole step from the axis.
+  const medium = {};
+  if (grid) for (const n of ["x", "y"]) {
+    const some = gridLines[n].filter((l) => l.width >= grid.narrowest + 0.05), own = some.filter((l) => l.width <= grid.widest - 0.05);
+    if (!own.length || Math.max(...own.map((l) => l.width)) - Math.min(...own.map((l) => l.width)) > 0.1) continue;
+    const span = some.length < 2 ? Math.abs(own[0].at - (n === "x" ? vy.at : hx.at)) : some.at(-1).at - some[0].at;
+    const pt = some.length < 2 ? span : span / Math.round(span / Math.min(...gaps(some))), tol = Math.max(0.75, 0.01 * lengths[n]);
+    if (pt > grid.step[n] + tol && gridLines[n].every((l) => (Math.abs((l.at - own[0].at) / pt - Math.round((l.at - own[0].at) / pt)) * pt <= tol) === some.includes(l)))
+      medium[n] = { pt, at: own[0].at, width: Math.max(...own.map((l) => l.width)) };
+  }
+  const middle = Object.values(medium);
+  // Axes that run on past the gridlines (to an arrowhead) leave the grid
+  // smaller than the plot: it reaches the lines' ends each way and the
+  // outermost lines across them (a dashed line may end on a gap).
+  const extent = [...plot];
+  if (grid) for (const [k, along, across] of [[0, gridLines.y, gridLines.x], [1, gridLines.x, gridLines.y]]) if (along.length) {
+    extent[k] = Math.max(plot[k], Math.min(...along.map((l) => l.lo), ...across.map((l) => l.at)));
+    extent[k + 2] = Math.min(plot[k + 2], Math.max(...along.map((l) => l.hi), ...across.map((l) => l.at)));
+  }
+  const short = extent.some((v, i) => Math.abs(v - plot[i]) > 1);
   // Gridlines printed dashed, by class: the heaviest are major and the rest
   // minor (with one weight every line is both). A class is dashed only when
   // all its lines are.
@@ -1503,7 +1527,8 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   if (grid) {
     const all = ["x", "y"].flatMap((n) => gridLines[n]), weighted = grid.widest - grid.narrowest >= 0.05;
     const classes = { minor: weighted ? all.filter((l) => l.width < grid.widest - 0.05) : all,
-      major: weighted ? all.filter((l) => l.width >= grid.widest - 0.05) : all };
+      major: weighted ? all.filter((l) => l.width >= grid.widest - 0.05) : all,
+      ...(middle.length ? { medium: all.filter((l) => l.width >= grid.narrowest + 0.05 && l.width <= grid.widest - 0.05) } : {}) };
     for (const [kind, list] of Object.entries(classes)) if (list.length && list.every((l) => l.dashed)) {
       dashed[kind] = true;
       // The printed pattern, where its lines share one.
@@ -1588,7 +1613,9 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       minor_pt: [round(grid.step.x), round(grid.step.y)],
       major_pt: [round(grid.heavy.x.pt), round(grid.heavy.y.pt)],
       ...(offset ? { major_at: [round(grid.heavy.x.at), round(grid.heavy.y.at)] } : {}),
-      widths,
+      ...(short ? { extent: extent.map((v) => round(v)) } : {}),
+      ...(middle.length ? { medium_pt: ["x", "y"].map((n) => round(medium[n]?.pt ?? 0)), medium_at: ["x", "y"].map((n) => round(medium[n]?.at ?? anchor(n))) } : {}),
+      widths: middle.length ? { minor: widths.minor, medium: round(Math.max(...middle.map((m) => m.width))), major: widths.major, axis: widths.axis } : widths,
       ...(Object.keys(dashed).length ? { dashed } : {}),
       ...(Object.keys(dash).length ? { dash } : {}),
     } } : {}),

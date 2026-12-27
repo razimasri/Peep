@@ -75,14 +75,19 @@ export function transformBox(box, matrix) {
   );
 }
 // Rows top to bottom, each left to right. Rows gather around their first block,
-// so two blocks on one line cannot fall either side of a fixed band.
+// so two blocks on one line cannot fall either side of a fixed band. Displayed
+// formulas side by side, one as tall as the other or taller (A = a matrix of two
+// rows, C = one of one row), are one row whatever their middles.
+const beside = (row, block) => block.kind === "equation" && row.every(({ kind, box }) => kind === "equation" &&
+  (box[2] <= block.box[0] || box[0] >= block.box[2]) &&
+  ((box[1] >= block.box[1] - 1 && box[3] <= block.box[3] + 1) || (block.box[1] >= box[1] - 1 && block.box[3] <= box[3] + 1)));
 export function readingOrder(blocks, tolerance = 3) {
   const rows = [];
   for (const block of [...blocks].sort(
     (a, b) => centre(a.box)[1] - centre(b.box)[1],
   )) {
     const row = rows.at(-1);
-    if (row && centre(block.box)[1] - centre(row[0].box)[1] < tolerance)
+    if (row && (centre(block.box)[1] - centre(row[0].box)[1] < tolerance || beside(row, block)))
       row.push(block);
     else rows.push([block]);
   }

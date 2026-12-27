@@ -73,7 +73,7 @@ const bare = (value) => value.replace(/\s+/g, "");
 // each span takes glyphs until they spell its decoded text, with the blanks
 // after it, and gives them its style flags. Null when the glyphs do not spell
 // the spans.
-function spanGlyphs(line, glyphs) {
+export function spanGlyphs(line, glyphs) {
   const result = [];
   let cursor = 0;
   for (const span of line.spans) {
@@ -226,6 +226,21 @@ function partWords(latex, text, words) {
     from = hit.at + hit.name.length;
   }
   return close(latex.length, text.length) ? pieces : null;
+}
+
+// How many letters and figures a run shows as scripts: raised or lowered characters of its text, or what stands in the
+// scripts of its LaTeX (a command is one sign, a style none).
+function scriptMarks({ text = "", latex = null }) {
+  if (latex == null) return Array.from(text).filter((char) => superscripts.includes(char) || subscripts.includes(char)).length;
+  let count = 0;
+  for (let at = 0; at < latex.length; at++) {
+    if (!/^[\^_]\{/.test(latex.slice(at, at + 2))) continue;
+    let end = at + 2;
+    for (let depth = 1; end < latex.length && depth; end++) depth += latex[end] === "{" ? 1 : latex[end] === "}" ? -1 : 0;
+    count += (latex.slice(at + 2, end - 1).replace(/\\(?:text|mathrm|mathbf|frac|tfrac|sqrt|left|right|operatorname)(?![a-z])/g, "").replace(/\\[A-Za-z]+/g, "x").match(/[\p{L}\p{N}]/gu) ?? []).length;
+    at = end - 1;
+  }
+  return count;
 }
 
 // What a reading must spell: the printed characters, whatever their level.
@@ -855,6 +870,17 @@ export function schemeCellRuns(evidence) {
       if (even(heights)) return "\u2a7e";
       if (even([...heights].reverse())) return "\u2a7d";
     }
+    // A level stroke over a plus is the minus-or-plus, one under it the plus-or-minus: the plus's bar reaches as far
+    // as the stroke at both sides, its stem to the other end in the middle only. The double-struck R stands on two
+    // full stems, its leg running out to the right (awaiting the owner's confirmation).
+    if (wide > 0.75 * high && wide < 1.2 * high && high > 5) {
+      const sides = [0, 1, 2, 3, 8, 9, 10, 11].map((at) => ink.columns[at]), foot = (level) => (level > 0.5 ? 1 : 0),
+        crossed = (level, end) => sides.every((column) => Math.abs(column[end] - level) < 0.04) && [5, 6].some((at) => Math.abs(ink.columns[at][end] - foot(level)) < 0.04);
+      if (ink.columns.every(([top]) => top <= 0.04) && sides[0][1] > 0.55 && sides[0][1] < 0.72 && crossed(sides[0][1], 1)) return "\u2213";
+      if (ink.columns.every(([, bottom]) => bottom >= 0.96) && sides[0][0] > 0.28 && sides[0][0] < 0.45 && crossed(sides[0][0], 0)) return "\u00b1";
+      if (ink.columns.slice(0, 6).every(([top, bottom]) => top <= 0.02 && bottom >= 0.98) && ink.columns[6][0] <= 0.02 && ink.columns[6][1] > 0.7 && ink.columns[6][1] < 0.85 &&
+          ink.columns[7][1] > ink.columns[6][1] && ink.columns[7][1] < 0.96 && ink.columns.slice(8).every(([top, bottom], at, list) => bottom >= 0.98 && (!at || top >= list[at - 1][0])) && ink.columns[11][0] > 0.85) return "\u211d";
+    }
     if (wide > 3.5 * high && wide < 6 * high && wide > 3 && heights.reduce((sum, height) => sum + height, 0) <= 0.75 * heights.length &&
         Math.max(...ink.columns.slice(2, 5).map((column) => column[1])) <= 0.65 && Math.min(...ink.columns.slice(7, 10).map((column) => column[0])) >= 0.35) return "\u223c";
     return null;
@@ -1060,7 +1086,8 @@ export function schemeCellRuns(evidence) {
         if (!beside || Math.max(beside.x0 - cx, cx - beside.x1, 0) > 1.5 * main) continue;
         const rise = (beside.base - cy) / beside.size;
         if (sign) { if (rise > 0.05 && rise < 0.6) dots.push({ ink, c: sign, whole: true, x0, x1, base: beside.base, size: beside.size }); continue; }
-        if (rise > 0.5 && cx > beside.x0 - 0.1 * beside.size && cx < beside.x1 + 0.25 * beside.size && /^\p{L}$/u.test(beside.c)) { beside.dotted = (beside.dotted ?? 0) + 1; dots.push({ ink, mark: true }); }
+        // (Over a figure it marks a recurring decimal.)
+        if (rise > 0.5 && cx > beside.x0 - 0.1 * beside.size && cx < beside.x1 + 0.25 * beside.size && /^[\p{L}\d]$/u.test(beside.c)) { beside.dotted = (beside.dotted ?? 0) + 1; dots.push({ ink, mark: true }); }
         else if (rise <= 0.5) dots.push({ ink, c: rise < 0.12 ? "." : "\u22c5", x0, x1, base: beside.base, size: beside.size });
       }
       const drawnDots = [];
@@ -1074,7 +1101,7 @@ export function schemeCellRuns(evidence) {
       // (Where the arrows are drawn, the shafts spelt in the text are the same arrows: the pictures are in place.)
       // (So are a private font's pieces printed on a drawn arrow's own level.)
       // (And a private code printed where a small picture is drawn is that picture's place in the text.)
-      const placed = (glyph) => /^[\uf000-\uf8ff]$/u.test(glyph.c) && pictures.some((ink) => glyph.x0 < ink.box[2] + 1 && glyph.x1 > ink.box[0] - 1 && glyph.base > ink.box[1] - 0.2 * main && glyph.base - glyph.size < ink.box[3]);
+      const placed = (glyph) => /^[\uf000-\uf8ff\ufffd]$/u.test(glyph.c) && pictures.some((ink) => glyph.x0 < ink.box[2] + 1 && glyph.x1 > ink.box[0] - 1 && glyph.base > ink.box[1] - 0.2 * main && glyph.base - glyph.size < ink.box[3]);
       const printed = (drawnArrows.length ? glyphs.filter((glyph) => !/^[\uf075\uf072]$/u.test(glyph.c) &&
         !(/^[\uf000-\uf8ff]$/u.test(glyph.c) && drawnArrows.some((arrow) => Math.abs(glyph.base - arrow.base) < 0.25 * main && glyph.x1 > arrow.x0 - main && glyph.x0 < arrow.x1 + 4 * main))) : glyphs)
         .filter((glyph) => !placed(glyph));
@@ -1101,15 +1128,15 @@ export function schemeCellRuns(evidence) {
         // A piece of a line set inside another piece of it (a comma between two letters of one span): the row
         // reading puts it after that piece; here every glyph is in its place.
         const inset = list.some((item) => list.some((other) => other !== item && item.box[0] > other.box[0] + 1 && item.box[2] < other.box[2] - 1 && Math.abs(baselineOf(item) - baselineOf(other)) < 2));
-        if (!inset && !strip.els.some((el) => el.size < 0.8 * sizeOf(strip) && /[\p{L}\p{N}]/u.test(el.c))) return false;
+        // (A row that holds two statements set apart: two operands with white between them wider than a product's, and an "=" on each side.
+        // It needs no small print: "2lg x = lg 3   lg x = 2lg 3".)
+        const S = sizeOf(strip), minor = strip.els.filter((el) => el.size < 0.8 * S && /[\p{L}\p{N}]/u.test(el.c)), row = strip.els.filter((el) => !el.stem).sort((p, q) => p.x0 - q.x0),
+          operand = (el) => /^[\p{L}\p{N}]$/u.test(el.c), equals = row.filter((el) => /^[=<>\u2264\u2265\u2a7d\u2a7e]$/.test(el.c)),
+          two = row.some((el, at) => at && operand(el) && operand(row[at - 1]) && el.x0 - row[at - 1].x1 > 0.33 * S && Math.abs(el.base - row[at - 1].base) < 0.5 &&
+            equals.some((sign) => sign.x1 < row[at - 1].x0) && equals.some((sign) => sign.x0 > el.x1));
+        if (!inset && !two && !minor.length) return false;
         if (inset && !displays.some(({ display }) => display.page === index && list.some((item) => display.ids.has(String(item.line))))) return true;
-        // (A row that holds two statements set apart: two operands with white between them wider than a product's, and an "=" on each side.)
-        {
-          const S = sizeOf(strip), row = strip.els.filter((el) => !el.stem).sort((p, q) => p.x0 - q.x0), operand = (el) => /^[\p{L}\p{N}]$/u.test(el.c);
-          const equals = row.filter((el) => /^[=<>\u2264\u2265\u2a7d\u2a7e]$/.test(el.c));
-          if (row.some((el, at) => at && operand(el) && operand(row[at - 1]) && el.x0 - row[at - 1].x1 > 0.33 * S && Math.abs(el.base - row[at - 1].base) < 0.5 &&
-              equals.some((sign) => sign.x1 < row[at - 1].x0) && equals.some((sign) => sign.x0 > el.x1))) return true;
-        }
+        if (two) return true;
         // (A count of selections, its number raised before C or P, is read here with both its scripts.)
         // (No power of what is printed before it: its small print starts clear of that and holds no sign.)
         if (strip.els.some((el) => {
@@ -1119,10 +1146,20 @@ export function schemeCellRuns(evidence) {
           return run.length && run.every((other) => /^\d$/.test(other.c)) &&
             !strip.els.some((before) => before.size >= 0.8 * el.size && Math.abs(before.base - el.base) < 0.2 * el.size && run.at(-1).x0 - before.x1 > -0.5 && run.at(-1).x0 - before.x1 < 0.12 * el.size);
         })) return true;
-        if (displays.some(({ display }) => display.page === index && list.some((item) => display.ids.has(String(item.line))))) return false;
+        // (A unit's or a formula's figures are its reader's.)
+        const lost = (runs) => !runs.some((run) => /^\\(?:pu|ce)\{/.test(run.latex ?? "")) && runs.reduce((n, run) => n + scriptMarks(run), 0) < minor.length;
+        const standing = displays.filter(({ display }) => display.page === index && list.some((item) => display.ids.has(String(item.line))));
+        if (standing.length) {
+          // (A display that stands in this band alone and shows fewer of its small letters and figures as scripts than are printed: "H0" for H\u2080.)
+          if (own.some((item) => seen.get(item) !== at && standing.some(({ display }) => display.ids.has(String(item.line))))) return false;
+          const shown = minor.length ? compose(list, displays, [], null, true) ?? compose(list, displays, [], null, false) : null;
+          return Boolean(shown) && lost(shown);
+        }
         // (Two formulas with the text's space between them are read here, where they are told apart.)
         if (strip.els.some((el) => el.spaced)) return true;
         const runs = compose(list, displays, [], null, true) ?? compose(list, displays, [], null, false);
+        // (Or shows fewer of its small letters and figures as scripts than are printed: the A and B of \u03bc_A = \u03bc_B on a line of their own.)
+        if (runs && lost(runs)) return true;
         // (Or leaves a small figure or letter as a row of its own: a subscript parted from its symbol.)
         if (runs && /(?:^|\n)\s*[\p{L}\p{N}]{1,2}\s*(?:\n|$)/u.test(runs.map((run) => (run.latex != null ? "\u27e6" : run.text)).join(""))) return true;
         // (Or sets upright letters with their power as words ("Ab" to the x), or reads half a line of working and leaves
@@ -1154,7 +1191,8 @@ export function schemeCellRuns(evidence) {
         return pieces && !pieces.some((piece) => piece.latex != null && (!piece.latex || !sound(piece.latex))) ? pieces.filter((piece) => piece.latex != null || piece.text) : null;
       });
       const held = displays.filter(({ display }) => display.page === index).map((value) =>
-        [...new Set(own.filter((item) => value.display.ids.has(String(item.line))).map((item) => seen.get(item)))]);
+        // (A code whose place a small picture took stands in no band.)
+        [...new Set(own.filter((item) => value.display.ids.has(String(item.line)) && seen.has(item)).map((item) => seen.get(item)))]);
       for (let again = true; again;) {
         again = false;
         for (const at of held) if (at.some((band) => read[band]) && at.some((band) => !read[band])) { for (const band of at) read[band] = null; again = true; }

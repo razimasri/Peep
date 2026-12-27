@@ -7,6 +7,8 @@ import { columnEntries, outlineEntries } from "./scheme-fallbacks.js";
 import { markingCodeLegend, semanticRules } from "./scheme-semantics.js";
 import { readSchemeLayout } from "./scheme-layout.js";
 import { schemeCellRuns } from "./scheme-notation.js";
+import { readSchemeOutline } from "./scheme-outline.js";
+import { readRuledScheme } from "./scheme-ruled.js";
 import { componentSnapshot } from "./versions.js";
 const labelPattern = /^\d+(?:\([a-zivx]+\))*$/i;
 const normalize = (line) =>
@@ -389,7 +391,11 @@ function textBands(evidence) {
 // alternatives, level descriptors and page kinds to the schema 1 group contract.
 export function readScheme(pages, questionStructure = []) {
   const evidence = pages.map((page) => page.pageText);
-  const layout = readSchemeLayout(pages, schemeCellRuns(pages));
+  const grid = readSchemeLayout(pages, schemeCellRuns(pages));
+  // No modern grid: the older ruled tables, where the pages read as one run of questions; then the older unruled
+  // outline, where the pages are one.
+  const ruled = grid.entries.length ? null : readRuledScheme(pages, grid);
+  const outline = grid.entries.length || ruled ? null : readSchemeOutline(pages, grid), layout = ruled ?? outline ?? grid;
   const components = componentSnapshot("scheme");
   if (!layout.entries.length) {
     const legacy = extractScheme(evidence, questionStructure);
@@ -418,7 +424,8 @@ export function readScheme(pages, questionStructure = []) {
       model: entry.model,
       allocation_text: entry.points.map((p) => p.allocation_text).filter(Boolean).join("\n"),
       unresolved,
-      source: { page_index: entry.page_index, pages: entry.pages, region_coordinates: "unrotated_page", method: "ruled_grid" },
+      source: { page_index: entry.page_index, pages: entry.pages, region_coordinates: "unrotated_page", method: ruled ? "ruled_columns" : outline ? "outline" : "ruled_grid" },
+      ...(entry.question_total_text ? { question_total_text: entry.question_total_text } : {}),
     };
     if (entry.model === "choice") rules.correct_choice = entry.answer_text;
     const result = { ...entry, rules };
@@ -431,6 +438,6 @@ export function readScheme(pages, questionStructure = []) {
   const issues = [...layout.issues];
   if (entries.some((entry) => entry.rules.unresolved.length))
     issues.push({ reason: "Marking groups preserved; some scoring logic remains unresolved" });
-  return { schema_version: 2, variant: "ruled_table", components, entries, levels: layout.levels,
+  return { schema_version: 2, variant: ruled ? "ruled_points" : outline ? "outline_points" : "ruled_table", components, entries, levels: layout.levels,
     page_kinds: layout.pages, pages: evidence, unassigned: layout.unassigned, issues };
 }

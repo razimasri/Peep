@@ -30,9 +30,10 @@ const normalize = (line) =>
 // A line's full-size span: its largest. Enlarged brackets alone are not
 // counted where the line holds a word ("(" at 14.8 pt in "values of tan(β −
 // α" of 11 pt, whose runs are no scripts); beside scripts only (")²") the
-// bracket is the full size.
+// bracket is the full size. Tall modulus bars count as brackets ("|2x + 10|"
+// with 16 pt bars round 11.5 pt figures, once read "|²x ⁺¹⁰|").
 export function largest(spans) {
-  const lettered = spans.filter((span) => !/^[()[\]{}\s]*$/u.test(span.decoded_text ?? span.text));
+  const lettered = spans.filter((span) => !/^[()[\]{}|\s]*$/u.test(span.decoded_text ?? span.text));
   return (lettered.some((span) => /\p{L}{3}/u.test(span.decoded_text ?? span.text)) ? lettered : spans).reduce((a, b) => (b.size > a.size ? b : a));
 }
 export function scriptFragments(line) {

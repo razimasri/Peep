@@ -135,7 +135,43 @@ export const components = Object.freeze({
   // one-piece brackets and integral pieces of the merged and MathMagic fonts,
   // MathType's MT Extra and Euclid fonts, and letters drawn without any text;
   // Wingdings' arrows by their private-use codes (unicode-defaults.js).
-  glyphs: { version: 35, dependencies: [] },
+  // glyphs 36: the older papers (2004–2018). glyph-outlines.js: 37 outlines of
+  // their pi fonts (′ ″ ℝ ↦ ∈ ∫ θ, tall bars and brackets, "!" printed for +,
+  // "0" for −) and of the relation signs in Word's unnamed subsets ("Y" for
+  // ⩽, "[" for ⩾, "I" for <). glyph-identity.js mathName: MathSymb's "mapsto"
+  // and MathExtn's TeX-named brackets, braces and roots ("braceleftbigg").
+  // mupdf-evidence.js: the widthless bar of ↦ and the arrow drawn on it are
+  // one ↦; a widthless stroke through "=" makes it ≠; a blank glyph mapped to
+  // a sign in such a subset is a space ("⩽=3"); a blank glyph without text
+  // under a tenth of an em (a typesetter's thin space) is no character.
+  // Also 36 (glyph-identity.js glyphNameText): Adobe's names of the pieces of
+  // a tall bracket ("parenlefttp", "braceleftmid") read as those pieces in any
+  // font; they carried private-use codes.
+  // glyphs 36 (glyph-outlines.js, mupdf-evidence.js): an equation font whose
+  // code "R" draws "=" reads "="; in a font so shown to print other than its
+  // codes, a glyph that draws nothing is a blank (0654 s14 MS Paper 23).
+  // glyphs 36 also (glyph-outlines.js): the brackets drawn as filled shapes
+  // around the coordinates of a figure's label read "(" and ")" (0606 s10
+  // Paper 12, "B (π/4, 7)"); confirmed by the owner, 2026-12-26.
+  // glyphs 36 also (glyph-identity.js): a TrueType glyph made of other glyphs
+  // (Wingdings 3's →, its ← mirrored) has the outline of its parts, so a
+  // reviewed shape can name it.
+  // glyphs 36 also (glyph-outlines.js): ℤ, ℕ and ℝ printed under the codes
+  // "w", "k" and "o" in the 0607 papers of 2009 to 2011.
+  // glyphs 36 also (glyph-identity.js, glyph-outlines.js): a CFF font keyed by
+  // character ids finds its outlines through its charset (⩽, <, ∩, ↦, ∫ and
+  // tall brackets of 0606 w09 and w10 were dropped); set signs, ⩽ and letters
+  // drawn as shapes are read, at their own place in a span with blanks.
+  // page_text also (mupdf-evidence.js): a missing glyph under a code no
+  // character has is a space. written_notation also (inline-math.js): "–2 <"
+  // after a word opens an inequality, and ʹ is a set's prime.
+  // The owner's rulings of 2026-12-27: a "+" underlined before a number is ±
+  // (page_text also, underlines.js); the d of a differential is \mathrm{d}
+  // where printed upright (written_layout also, written-display.js); a
+  // function of a number is a formula, tan 60° (written_notation also).
+  // glyphs 36 also (glyph-outlines.js): ℕ, ℤ, ℚ, ℝ, ℂ and π of the IB maths
+  // papers (MT Extra fonts), once dropped with nothing in their place.
+  glyphs: { version: 36, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -281,7 +317,35 @@ export const components = Object.freeze({
   // page_text 42 (mupdf-evidence.js endLine): an Arabic ligature read whole
   // from its outline reads once when the text layer lists its other letters
   // too ("العلاقات", not "العلااقات").
-  page_text: { version: 42, dependencies: ["glyphs"] },
+  // page_text 43: the maths of extraction round 11, merged from the branch
+  // night-r11-all on 2026-12-27. There these notes were numbered 40 and 41,
+  // numbers main had meanwhile given to the three changes above.
+  // page_text 43 (underlines.js): the foot of a tall bracket beside a fraction,
+  // set on the denominator's baseline, does not make the fraction's bar an
+  // underline of its numerator (½(3π/16) lost both bars).
+  // page_text 43 (page-text.js stackedBrackets): pieces read by their glyph
+  // names, or printed by the in-house maths extension font, stack into one
+  // bracket as pieces read by outline do; the last extension piece may be
+  // printed over the bottom piece; a round bracket's extension piece with no
+  // other piece over or under it is an upright bar (|a – b|).
+  // Also 43 (radicals.js printedSigns): the older papers' root without an
+  // overbar, a tall sign before tall brackets of its own font around a
+  // fraction (√(2g/5a)), is the root of what the brackets hold; the brackets
+  // go with the sign. Around one row the brackets stay and the sign, a line
+  // of its own height, stands before them in their line (∫ √(4 + x²) dx is
+  // then one row). A page without drawn rules is read too (its fraction bars
+  // are one-pixel images).
+  // page_text 43 also (radicals.js filledRadical): a filled radical whose
+  // overbar is traced again in short pieces inside the bar already drawn is
+  // still one sign (the √ of a√6/b and 16/√2, 0606 s10 Paper 22).
+  // Also (radicals.js filledRadical): the overbar's end traced as a sliver of
+  // five or six points is part of the sign (the √ of log_p √X, 0606 s09
+  // Paper 2, which had become a figure).
+  // page_text 43 also (page-text.js greekWordGaps, mupdf-evidence.js leaning):
+  // a space is kept after a closing modulus sign, a number set's sign or the
+  // maths font's own z where a word follows ("|2x − 3| and", "ℝ by"), and that
+  // z is an italic letter ("the complex numbers $z$ which").
+  page_text: { version: 43, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -361,7 +425,9 @@ export const components = Object.freeze({
   // four small tables that are the four options; an arrow between two words of a
   // heading; white patches are no ink (tables.js tableInk).
   // 44: a watermark is no drawing (geometry.js withoutWatermark).
-  mcq_layout: { version: 44, dependencies: ["page_text", "classification"] },
+  // mcq_layout 45 (paragraphs.js): as written_layout 98 (round 11, merged from
+  // the branch night-r11-all, where it was numbered 43).
+  mcq_layout: { version: 45, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -884,7 +950,114 @@ export const components = Object.freeze({
   // printed without a box are kept with a table's cells; a white patch in a table
   // is no ink (tables.js tableInk).
   // 97: a watermark is no drawing (geometry.js withoutWatermark).
-  written_layout: { version: 97, dependencies: ["page_text", "classification"] },
+  // written_layout 98: the maths and paragraphs of extraction round 11, merged
+  // from the branch night-r11-all on 2026-12-27. There these notes were
+  // numbered 93 and 94, numbers main had meanwhile given to the changes above.
+  // written_layout 98 (written-display.js): a sum's limits are the pieces
+  // nearest its sign (a sentence above it, or a letter of the numerator
+  // beside it, is centred over it too); a raised sign that opens a line goes
+  // on with the exponent the term before it ends in (10^{ax + b}, x^{1 − n});
+  // the next line's own brackets refuse no row above it; "ln(cosh" is maths.
+  // written_layout 98 (written-display.js): a fraction alone on its line with a
+  // root or a script in a part (9/√3, y⁵/y²) is one, where nothing else is drawn
+  // beside it; a × or ÷ set smaller than its row beside a bar stands on the
+  // row's baseline (24u/5y × 10/3u, n × 5/13).
+  // written_layout 98: a letter printed beside a numeral that opens the
+  // question, or further in, is a part of that numeral (10 (i) (a), (b), then
+  // (ii)); the page's number set just inside the text block (June 2024),
+  // "Question 2 continues on the next page.", "For Examiner′s Use" typed with a
+  // prime and the older copyright notices are no text of a question; EITHER and
+  // OR, each alone on its line in a question of two alternatives, are its
+  // divisions, each with its own stem, parts and marks.
+  // written_layout 98 (paragraphs.js): lines of one sentence are one paragraph
+  // also where one span is larger ("(II)"), a fraction makes the line tall, a
+  // figure or answer box beside both lines narrows the column, the paragraph is
+  // set narrower than the page, a wide space cut a justified line in two, or
+  // the line hangs under a bullet's words; a figure box lying across the lines
+  // is not beside them. A bullet, and a stop after a formula, left as blocks of
+  // their own join their line. The rule of underscores that closes a question
+  // is no text.
+  // written_layout 98 (written-display.js cases): of two "f(x) =" at one x on a
+  // page, a brace takes the one level with it; the marks printed after the
+  // last row ("[3]") are not part of that row.
+  // Also 98 (written-display.js): words over words on a bar with only the
+  // sentence's stop or comma beside it are a ratio of two named quantities,
+  // each part \text (intensity of transmitted beam over intensity of incident
+  // beam); alone on its row, with nothing beside it, such a pair stays prose.
+  // written_layout 98 also (written-display.js): an integral in a sentence
+  // whose name is set tight between its letters ("∫xlnx dx": \int x\ln x\,dx);
+  // an integral sign 1.4 lines high (the older papers' ∫ of 16 pt beside 11 pt
+  // text); a one-column frame the table finder makes of a page's background
+  // bands hides no formula (0606 w04 Paper 1).
+  // written_layout 98 also (written-math.js dashRules, from kernel.js): a
+  // fraction bar printed as a run of dashes with ink over and under it is a
+  // rule like a drawn one, so its fraction is read ("log_p (X² / ––– / Y)" is
+  // \log _{p}(\frac{X^{2}}{Y}); "dy / –– / dx" is \frac{dy}{dx}); such a bar
+  // is never artwork.
+  // written_layout 98 also (written-display.js expression, integral): a
+  // fraction printed as one glyph is read (the ½ of (4x + 12)^½ is
+  // \frac{1}{2}); a pi font's integral sign, its box far taller than its ink
+  // and set a little under the row, is told by its size; a tall bracket alone
+  // is no row for the sign (∫(2 + 5x − 1/(x − 2)²) dx).
+  // written_layout 98 also (written-math.js dashRules): a dash bar read into
+  // one line with its numerator and denominator ("+ –2–x )" for + 2/x) is a
+  // rule too: two or more touching dashes with a baseline within 0.6 em over
+  // and one within 1.2 em under ((x² + 2/x)⁹, 0606 s10 Paper 22).
+  // written_layout 98 also (written-math.js dashRules; written-display.js
+  // algebra): one dash between two glyphs set on its middle, close over and
+  // under it, is a fraction bar ("4–3 πr³" is \frac{4}{3}\pi r^{3}, not 4 − 3);
+  // where no relation of a row reads, a fraction standing before the first
+  // of them is read alone ("point B (π/4, 7). The line y = 5 …").
+  // written_layout 98 also (written-display.js algebra, displayRows): a
+  // fraction in a row that did not read with what stands beside it is read
+  // alone ("log_p (1/X),"; "y ∝ 1/√x" is one line); a word with a letter
+  // script in a piece whose base is a tall bracket is read on its own
+  // largest glyph (the "log_p" before "(").
+  // written_layout 98 also (paragraphs.js joinParagraphs): a line of text
+  // ending in a digit and a line that begins on the same baseline where it
+  // ends are one line, joined without a space, and the digits lead the
+  // formula that begins there ("with roots 3" + "α + 1, …" is
+  // "with roots $3\alpha+1$, …").
+  // written_layout 98 also (written-display.js, written-math.js dashRules):
+  // a bar printed as dashes is no axis nor tick, so a letter over a letter
+  // on it is a fraction where nothing stands beside it (the axis label
+  // y/x²); a point's italic name before its coordinates' bracket, the first
+  // of them a fraction, is a variable and the bracket the sentence's
+  // ("$B$ ($\frac{\pi}{4}$, 7)"); dashes are taken from a line whose spans
+  // stand in another order than its glyphs by the span that holds each.
+  // written_layout 98 also (written-display.js): a logarithm with its base
+  // before a bracket of the sentence that holds one formula alone is one
+  // formula with it ("$\log _{p}(\frac{1}{X})$,").
+  // written_layout 98 also (written-display.js): a fraction and the unit
+  // printed after it are one quantity ("$\frac{1}{\pi}\,\pu{cm s-1}$").
+  // written_layout 98 also (written-display.js): upright letters that spell
+  // a unit after a column vector are its unit ("(27 48) km" is
+  // "\begin{pmatrix}27 \\ 48\end{pmatrix}\,\pu{km}", not the letters km).
+  // written_layout 98 also (written-math.js arrowGlyphs, from kernel.js): a
+  // vector's arrow printed as one glyph over its capitals, alone in a line or
+  // a span of another, is an arrow like a drawn one ("$\overrightarrow{OA}=
+  // \begin{pmatrix}-17 \\ 25\end{pmatrix}$", "parallel to $\overrightarrow{AB}$,").
+  // written_layout 98 also (written-display.js matrices): a tall bracket's
+  // partner may stand one digit off, a quarter of the bracket's size ("(1 0)
+  // is a unit vector due east" in 24 pt brackets).
+  // written_layout 98 also (written-display.js, written-math.js raisedMinus,
+  // geometry.js): a row vector ("\begin{pmatrix}1 & 2\end{pmatrix}", not (12)),
+  // a raised "_" before a number as its minus, bold known by a glyph's font
+  // and not its name (page_text too), and formulas side by side as one row.
+  // written_layout 98 also (written-display.js), from IB Further Mathematics
+  // November 2020: "lim" with its limit set at full size under it, in the row
+  // of the fraction beside it; matrices in square brackets (bmatrix); a
+  // function by cases whose conditions stand close after a comma; an integral
+  // whose upper limit stands over its sign; ½ + ¾ ln 2; large brackets round
+  // a denominator, 1/(1 + x²)³; a control character ending a line is no ink.
+  // A fraction after a printed √ is left to the root (√(½ga), 9231 s24 P33).
+  // written_layout 98 also (written-display.js, written-math.js vectorArrows): a
+  // power that is a fraction in a function by cases (e^{−x/θ}); a matrix's
+  // scripts set in the line of the row under it; a √ alone in its line and the
+  // number after it; a fraction beside a tall bracket or under a part like 2e;
+  // an integral sign up to 2.4 times its row's size and its limit −2 with an en
+  // dash; a vector's arrow drawn as a flat shaft and a separate head.
+  written_layout: { version: 98, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -1062,7 +1235,9 @@ export const components = Object.freeze({
   // mcq_notation 44: see written_notation 72 (scripts.js), shared.
   // mcq_notation 45: see written_notation 74 (scripts.js, quantities.js), shared.
   // mcq_notation 46: see written_notation 75 (inline-math.js), shared.
-  mcq_notation: { version: 46, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 47: see written_notation 76 (the upright i, Greek quantity
+  // letters), shared.
+  mcq_notation: { version: 47, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1367,7 +1542,76 @@ export const components = Object.freeze({
   // nuclide's (½e); formulas already read stand under a drawn root; cube and
   // other indexed roots are read in a run; an axis label may have a sign and a
   // letter beside its fraction (−¼π).
-  written_notation: { version: 75, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 76 (written-math.js caseFractions): a case fraction that
+  // opens its row, its numerator alone over the denominator that starts the
+  // row's line and no ink left of it, is read on the row (⅓ × area of base ×
+  // perpendicular height; ¼π alone beside a graph's line).
+  // written_notation 76 also (inline-math.js italicVariables): an upright i
+  // set tight before an italic letter, after a sign, is the imaginary unit of
+  // that term and joins its formula ("in the form x + iy": x+\mathrm{i}y).
+  // A Greek letter set as a run of its own is a quantity ("the temperature θ of
+  // the hot water", "roots α, β, γ", "mean μ"): not the name of a particle, ray
+  // or bond ("α-particles", "alpha (α) particles", "sigma (σ) and pi (π) bonds").
+  // A mapping in a sentence (inline-math.js expressionSpans) is one formula:
+  // its arrow stands where a relation does, its name and colon join it, the
+  // name upright as printed, and modulus bars after a sign open and close as
+  // brackets do ("f: x ↦ |x² – 8x + 7|": \mathrm{f}:x\mapsto |x^{2}-8x+7|).
+  // A function's name printed upright before its bracket is written upright
+  // (inline-math.js uprightFunctionNames, after every formula reader, from
+  // kernel.js): "y = f(x)" is y=\mathrm{f}(x), also g⁻¹(x), p'(x), E(X), P(Y > 2).
+  // Tall modulus bars set no size for their line (scripts.js largest,
+  // inline-math.js italicVariables, expressionSpans): "|2x + 10| = 7" with
+  // 16 pt bars is |2x+10|=7, once "|²x ⁺¹⁰| = 7".
+  // A root after its coefficient across the two spaces left for a drawn sign
+  // is one term (inline-math.js expressionSpans: "7  √3" is 7\sqrt{3}).
+  // A logarithm's base set as one italic letter lowered on an upright "log"
+  // is its subscript, and the name with its base heads its formula
+  // (inline-math.js lineScripts, expressionSpans: "logp X = 6" is
+  // \log _{p} X=6, "logY X" is \log _{Y} X).
+  // A point's name before the bracket of its coordinates, the first of them
+  // a formula already set, is a variable of its own (inline-math.js
+  // placeLineItems: "the point B (π/4, 7)" keeps its B).
+  // The argument of a logarithm with its base, one or two italic letters
+  // after it or in its bracket, is a term (inline-math.js expressionSpans:
+  // \log _{p} Y=6, \log _{p} (XY)).
+  // A function of one letter raised on an upright e is its exponent
+  // (inline-math.js lineScripts: "y = ecos x sin³x" is
+  // y=\mathrm{e}^{\cos x}\sin ^{3}x).
+  // A comma, a space and a number that is a symbol's coefficient end one
+  // formula of a list and begin the next (inline-math.js expressionSpans:
+  // "i + 9j, 5i − 3j and k(i + 3j)" are three formulas of bold vectors).
+  // written_notation 76 also (inline-math.js tightStops, kernel.js): a
+  // formula set off its comma or stop by less than 0.24 em takes
+  // that padding ("$\log _{p} \sqrt{X}$," not "… ,").
+  // written_notation 76 also (inline-math.js inlineQuantities,
+  // expressionSpans): one letter to the power −1 is no unit before a bracket
+  // or where the question applies that letter to a bracket ("g⁻¹ (15)",
+  // "represents h⁻¹" after "y = h(x)" are as printed, not \pu{g-1},
+  // \pu{h-1}); modulus bars printed with the extension piece ⏐ open and
+  // close as "|" does ("$y=|3x+9|$").
+  // written_notation 76 also (inline-math.js lineScripts): one raised italic
+  // letter on the last of two italic letters is its exponent ("p = kvn" is
+  // "$p=kv^{n}$").
+  // written_notation 76 also (inline-math.js italicVariables): bold upright
+  // capitals in a line that is not bold are matrices, \mathbf, where one of
+  // them stands against a coefficient, a power or a relation with both its
+  // sides ("$3\mathbf{A}-2\mathbf{B}$", "$\mathbf{M}^{-1}$", "the matrix
+  // $\mathbf{X}$ such that $\mathbf{X}\mathbf{C}=\mathbf{D}$").
+  // written_notation 76 also (inline-math.js expressionSpans): a function's
+  // name before its one argument needs no sign ("$\sec x$", "$\lg p$",
+  // "$\sec ^{4}x\tan ^{2}x$", "$\cot (\frac{1}{14}k\pi)$"); an upright i after
+  // a sign and before a function is the imaginary unit; functions composed
+  // are one name and an inverse may stand a space off its bracket
+  // ("$\mathrm{fg}(x)=\mathrm{g}^{-1}(15)$").
+  // written_notation 76 also (inline-math.js expressionSpans): set notation is
+  // a formula ("$A\cup (B\cap C^{\prime})$", "$\mathrm{n}(P\cup Q)^{\prime}=2$",
+  // "$x\in \mathbb{R}$"), a set given by its rule, and a mapping between
+  // number sets ("$\mathrm{T}:\mathbb{R}^{4}\to \mathbb{R}^{3}$").
+  // written_notation 76 also (inline-math.js): an upright i after a bracketed
+  // number or root is the imaginary unit ("$1-(2\sqrt{6})\mathrm{i}$"), and a
+  // vector under its arrow is read after a word or an answer's label ("Write
+  // $\overrightarrow{FG}$ as", "Answer(b) $\overrightarrow{FG}$ =").
+  written_notation: { version: 76, dependencies: ["written_layout", "glyphs"] },
   // typography v2: turned writing keeps its direction (source_spans text_matrix).
   mcq_typography: { version: 2, dependencies: ["mcq_notation"] },
   written_typography: { version: 2, dependencies: ["written_notation"] },
@@ -1401,14 +1645,29 @@ export const components = Object.freeze({
   // its label; science schemes to 2015 without a table are read as
   // ib_text_markscheme (sections lettered "A1", "B2" included).
   // ib_markscheme_layout 9: a table not headed "Question" is a new table; it was read with
-  // the page before's columns, which lost its answers. (Revision 8 is on the
-  // unmerged branch night-r11-all.)
-  ib_markscheme_layout: { version: 9, dependencies: ["page_text"] },
+  // the page before's columns, which lost its answers.
+  // ib_markscheme_layout 10 (round 11, merged from the branch night-r11-all,
+  // where it was numbered 8): each row carries `points[]` as the ruled Cambridge
+  // schemes do: the print up to each tick is one point worth one mark, with
+  // `answer_runs` / `guidance_runs` from scheme_notation (a built formula keeps
+  // its rows together); the notes stand on the first point, or on the point a
+  // paragraph names ("MP2 …"). In a cell without ticks a ";" at a line's end
+  // closes a point (Biology from N20). Labels, maxima and plain texts are as before.
+  // `unassigned` lists every line with print no row took. A sentence in the
+  // question column no longer stalls the label pattern (Biology P3 N20 HL).
+  // Landscape pages set through /Rotate (Chemistry M17, M18; Biology N16, N18),
+  // whose table is reported across the print, are read as printed: they gave
+  // no entries, or a few through the running-text reader.
+  ib_markscheme_layout: { version: 10, dependencies: ["page_text", "scheme_notation"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
   // ib_maths_markscheme_layout 7: also Mathematics HL and SL, Mathematical studies and
   // Further mathematics (to 2021); "2. Part A" and "Part B" (to 2013) hold their
   // labels, "2 Part A(a)"; Mathematical studies' "QUESTION 1", "(C2)" and row-end marks.
-  ib_maths_markscheme_layout: { version: 7, dependencies: ["page_text"] },
+  // ib_maths_markscheme_layout 8: marking points as the ruled-table schemes have them
+  // (`points[]` with `answer_runs`, `guidance_runs`, `allocation_text`; `alternatives`;
+  // `unassigned` lines), read by the scheme notation reader over each point's spans.
+  // Labels, marks and plain texts are as before.
+  ib_maths_markscheme_layout: { version: 8, dependencies: ["page_text", "scheme_notation"] },
   // Other IB markschemes (Computer science, ESS, Individuals and societies, the
   // language subjects): the same reader, marks printed per part or in a column.
   // ib_text_markscheme_layout 8 (M10–N15): "[6 marks]", "[3×2 marks]"; one mark
@@ -1500,7 +1759,10 @@ export const components = Object.freeze({
   // operation. [6 marks]" is a mark; a paper whose bold numbers or question totals
   // disagree with what was read fails with that reason (numberFault).
   // ib_written_layout 37: the frame on a page left blank is no figure.
-  ib_written_layout: { version: 37, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 38 (round 11, merged from the branch night-r11-all): a
+  // Symbol sign kept under a digit's code (the − under "3") is no footnote
+  // marker.
+  ib_written_layout: { version: 38, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
@@ -1598,7 +1860,9 @@ export const components = Object.freeze({
   // v47: chart_series 34.
   // v48: chart_series 35 to 37; patterned bars; brackets over a stretch of a sketch, and its lines
   // run on beside the x axis's arrowhead.
-  mcq_chart: { version: 48, dependencies: ["mcq_layout"] },
+  // v49: written_chart 30.
+  // v50: written_chart 31.
+  mcq_chart: { version: 50, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1633,7 +1897,22 @@ export const components = Object.freeze({
   // Case: …"), heads the mark below it, not the cell above; not where the
   // mark below has no print of its own (a printed total) or an alternative's
   // own heading comes first.
-  scheme_layout: { version: 11, dependencies: ["page_text"] },
+  // scheme_layout 12: a marks heading on two lines ("Partial" over "Marks") and
+  // "Question Answer" set as one string are headings too; such schemes had no
+  // table and were not read at all.
+  // scheme_layout 12: a label printed with its letter ("Q6(i)") is a label:
+  // its rows had gone to the question above.
+  // scheme_layout 12 (scheme-outline.js): the unruled outlines of 2002-2016, mostly
+  // science, give entries with marking points and typeset runs as the modern grid
+  // does, no longer one plain text per part; question numbers from 10 on, "(ii)"
+  // under a letter carried down, the part's "[2]" and "[Total: 10]" are read, and
+  // the ruled tables inside such a scheme (Physics Papers 3 and 5) go row by row.
+  // scheme_layout 12 (scheme-ruled.js): the older ruled tables of 2002-2016,
+  // mostly mathematics, give entries with marking points and typeset runs as the
+  // modern grid does, no longer one plain text per part: columns from the ruled
+  // uprights and what stands in them, labels from their column or the head of
+  // an answer's line, each mark with the lines it stands beside, printed totals.
+  scheme_layout: { version: 12, dependencies: ["page_text"] },
   // Mark-scheme notation (scheme-notation.js). 1: each marking point carries
   // its answer and guidance cells whole as runs (`answer_runs`,
   // `guidance_runs`): every printed row in the order of the plain text, with
@@ -1762,7 +2041,14 @@ export const components = Object.freeze({
   // overbar needs no room above it; |OP⃗|, and determinants and matrices
   // whose cells hold fractions and roots, are read whole; a picture may
   // reach into the cell's padding (`answer_figure`).
-  scheme_notation: { version: 19, dependencies: ["scheme_layout", "written_notation"] },
+  // scheme_notation 20: a row whose reading shows fewer of its small letters
+  // and figures as scripts than are printed ("H0" for H₀, the A and B of
+  // μ_A = μ_B on a line of their own), and a row of two statements set apart
+  // ("2lg x = lg 3   lg x = 2lg 3"), is read by the band reader. ∓, ± and ℝ
+  // drawn as pictures are known by their shape, a dot drawn over a figure
+  // marks a recurring decimal, and a picture takes the place of an unread
+  // code too.
+  scheme_notation: { version: 20, dependencies: ["scheme_layout", "written_notation"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
@@ -1827,7 +2113,9 @@ export const components = Object.freeze({
   // marks take those marks' places.
   // 29: a power set apart at the end of a title that runs up the page;
   // the sides of tall bars are no gridlines.
-  written_chart: { version: 29, dependencies: ["written_artwork"] },
+  // 30: gridlines of a middle weight keep their spacing and width.
+  // 31: the grid's own extent, where the axes run on past it.
+  written_chart: { version: 31, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.

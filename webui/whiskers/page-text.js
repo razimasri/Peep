@@ -540,16 +540,19 @@ function rebuild(members, order, union, moved = new Set()) {
 // runs hold nothing else, is one bracket glyph, as an editor's single tall
 // glyph is: the stack's box, its baseline a quarter em below the middle.
 // Only pieces read from reviewed outlines (an editor's font printing them as
-// letters) are joined; Symbol-font pieces, a known encoding, stay pieces,
-// which the multiple-choice layout assembles itself (mcq-math.js).
+// letters), from their glyph names or in the in-house maths extension font
+// are joined; Symbol-font pieces, a known encoding, stay pieces, which the
+// multiple-choice layout assembles itself (mcq-math.js).
 const bracketPieces = [
   ["⎛", "⎜", "⎝", "("], ["⎞", "⎟", "⎠", ")"], ["⎡", "⎢", "⎣", "["], ["⎤", "⎥", "⎦", "]"],
   ["⎧", "⎪", "⎩", "{", "⎨"], ["⎫", "⎪", "⎭", "}", "⎬"], ["⌠", "⎮", "⌡", "∫"],
 ];
 export function stackedBrackets(lines, raw) {
   const shown = (char) => char.decoded ?? char.c,
-    piece = (char) => char.decoded_by === "glyph-outline" && /^[\u239b-\u23ae\u2320\u2321]$/u.test(shown(char)),
+    piece = (char) => (["glyph-outline", "glyph-name"].includes(char.decoded_by) || /^(?:New)?MathExtn$/.test(char.font ?? "")) &&
+      /^[\u239b-\u23ae\u2320\u2321]$/u.test(shown(char)),
     holder = new Map();
+  let mixed = false;
   for (const line of lines) {
     const chars = raw.get(line) ?? [];
     let at = 0;
@@ -561,8 +564,14 @@ export function stackedBrackets(lines, raw) {
     for (const run of runs) {
       const ink = run.own.filter((char) => char.c.trim());
       if (ink.length && ink.every(piece)) for (const char of ink) holder.set(char, { line, run, runs });
+      else if (ink.some((char) => piece(char) && char.decoded_by !== "glyph-outline")) mixed = true;
     }
   }
+  // A page where such a piece shares its run with other ink (Word sets the
+  // top of a bracket in the run of the matrix's first entry) keeps all its
+  // named pieces as pieces: half its brackets joined would be worse, and the
+  // matrix reader takes the pieces as they are.
+  if (mixed) for (const char of [...holder.keys()]) if (char.decoded_by !== "glyph-outline") holder.delete(char);
   if (!holder.size) return lines;
   let stacks = [];
   const taken = new Set();
@@ -573,9 +582,10 @@ export function stackedBrackets(lines, raw) {
       while (shown(stack.at(-1)) !== bottom) {
         const last = stack.at(-1);
         const next = [...holder.keys()]
-          .filter((char) => !taken.has(char) && Math.abs(char.bbox[0] - last.bbox[0]) < 0.5 &&
-            Math.abs(char.size - last.size) < 0.01 && char.origin[1] > last.origin[1] && char.bbox[1] <= last.bbox[3] + 0.3 * last.size)
-          .sort((a, b) => a.origin[1] - b.origin[1])[0];
+          .filter((char) => !taken.has(char) && !stack.includes(char) && Math.abs(char.bbox[0] - last.bbox[0]) < 0.5 &&
+            Math.abs(char.size - last.size) < 0.01 && char.origin[1] >= last.origin[1] && char.bbox[1] <= last.bbox[3] + 0.3 * last.size)
+          // (The last extension may be printed over the bottom piece.)
+          .sort((a, b) => a.origin[1] - b.origin[1] || (shown(a) === bottom) - (shown(b) === bottom))[0];
         if (!next || ![extension, bottom, middle].includes(shown(next))) break;
         stack.push(next);
       }
@@ -591,6 +601,18 @@ export function stackedBrackets(lines, raw) {
     const partial = new Set([...holder].filter(([char]) => !used.has(char)).map(([, { run }]) => run));
     const kept = stacks.filter(({ stack }) => !stack.some((char) => partial.has(holder.get(char).run)));
     if (kept.length !== stacks.length) [stacks, changed] = [kept, true];
+  }
+  // A round bracket's extension piece with no other piece over or under it
+  // is a plain upright bar: the modulus signs of |a – b| are set with it.
+  {
+    const used = new Set(stacks.flatMap(({ stack }) => stack)), all = [...holder.keys()];
+    for (const run of new Set([...holder.values()].map(({ run }) => run))) {
+      const ink = run.own.filter((char) => char.c.trim());
+      if (!ink.every((char) => /^[⎜⎟]$/.test(shown(char)) && char.decoded_by === "glyph-name" && !used.has(char) &&
+          !all.some((other) => other !== char && Math.abs(other.bbox[0] - char.bbox[0]) < 0.5 && Math.abs(other.origin[1] - char.origin[1]) < 3 * char.size))) continue;
+      for (const char of ink) char.decoded = "|";
+      run.span.decoded_text = run.own.map(shown).join("");
+    }
   }
   if (!stacks.length) return lines;
   const out = new Set(stacks.flatMap(({ stack }) => stack.map((char) => holder.get(char).run)));
@@ -707,7 +729,8 @@ export function marksOverGlyphs(lines, raw, read = (char) => char.c) {
 // A word set after a Greek letter or a closing bracket of another font with
 // a gap and no space character ("the value of μ" then "has", "f(θ)" then
 // "is", 0.15 em or more apart) is spaced from it: the gap is the word space
-// the typesetter left.
+// the typesetter left. So is one after a closing modulus sign, a double-struck
+// letter or the maths font's own z ("|2x − 3|" then "and", "ℝ" then "by").
 export function greekWordGaps(lines, raw) {
   for (const line of lines) {
     const all = raw.get(line);
@@ -720,7 +743,8 @@ export function greekWordGaps(lines, raw) {
       const end = (start += Array.from(span.text).length), last = chars[end - 1], next = chars[end], after = chars[end + 1];
       if (!last || !next || !after || !line.spans[index + 1] || last.font === next.font) return;
       const em = Math.max(last.size, next.size), gap = next.bbox[0] - last.bbox[2];
-      if (!/^[\u0391-\u03a9\u03b1-\u03c9)\]}]$/u.test(last.decoded ?? last.c) || !/^\p{Ll}$/u.test(next.c) || !/^\p{Ll}$/u.test(after.c) ||
+      const shown = last.decoded ?? last.c, closing = shown === "|" && chars.slice(0, end).filter((char) => (char.decoded ?? char.c) === "|").length % 2 === 0;
+      if (!(/^[\u0391-\u03a9\u03b1-\u03c9)\]}\u2102\u2115\u211a\u211d\u2124]$/u.test(shown) || closing || (shown === "z" && last.decoded_by === "glyph-name")) || !/^\p{Ll}$/u.test(next.c) || !/^\p{Ll}$/u.test(after.c) ||
           after.font !== next.font || Math.abs(next.origin[1] - last.origin[1]) > 0.05 * em || Math.min(last.size, next.size) < 0.85 * em ||
           gap < 0.15 * em || gap > 0.8 * em) return;
       added.push([span, last, { ...last, c: " ", origin: [last.bbox[2], last.origin[1]], bbox: [last.bbox[2], last.bbox[1], next.bbox[0], last.bbox[3]] }]);

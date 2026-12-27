@@ -30,7 +30,7 @@ import {
   caseFractions,
   inlineRows,
   looseFragments, scriptLevels,
-  textBarPaths,
+  textBarPaths, dashRules, arrowGlyphs, raisedMinus,
   mixedNumbers,
   inlineRowOrder,
   imageRules,
@@ -79,7 +79,7 @@ import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts, writtenScriptRuns } from "./scripts.js";
-import { inlineExpressions, inlineNotation, inlineVariables, joinNuclides, joinNuclideEquations } from "./inline-math.js";
+import { inlineExpressions, uprightFunctionNames, tightStops, inlineNotation, inlineVariables, joinNuclides, joinNuclideEquations } from "./inline-math.js";
 import { joinParagraphs } from "./paragraphs.js";
 import { settleSymbols } from "./unread-symbols.js";
 import { captureTypography, textRuns } from "./text-styles.js";
@@ -303,6 +303,9 @@ async function reconstruct(
         continue;
       }
       if (route.path === "cambridge/written" || writtenBoard) {
+        raisedMinus(data);
+        dashRules(data, page.evidence.paths);
+        arrowGlyphs(data, page.evidence.paths);
         // Short horizontal rules: candidate bars of stacked fractions, never
         // rules of a ruled grid.
         const gridRule = gridRuleTest(page.evidence.paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox), 1, true);
@@ -348,6 +351,8 @@ async function reconstruct(
           data.raw,
         );
         for (const paint of displayPaints) excluded.add(paint);
+        // (A bar printed as dashes is never artwork, read or not.)
+        for (const path of paths) if (path.printed_dashes) excluded.add(path.seqno);
         for (const path of paths) if (across(path.bbox)) excluded.add(path.seqno);
         for (const { seqno } of covers) excluded.add(seqno);
         if (languagePaper)
@@ -439,6 +444,8 @@ async function reconstruct(
         // Expressions in prose as one formula, on the text in its final order.
         for (const part of parts)
           inlineExpressions(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means, arrows);
+        for (const part of parts) uprightFunctionNames(part.blocks.get(number) ?? [], data.raw, part.formulas);
+        for (const part of parts) tightStops(part.blocks.get(number) ?? [], data.raw, part.text_overrides, part.formulas);
         joinParagraphs(number, lines, parts);
         let patterns = null; // of the page's bars, read once
         // Numeric axes of written graphs (native chart, partial when plotted).

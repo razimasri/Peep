@@ -341,7 +341,8 @@ const superscripts = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 function footnoteMarker(line, lines, shift) {
   const spans = line.spans.filter((span) => clean(span.text));
   const [figure, next] = spans;
-  if (!figure || !/^\d{1,2}$/.test(clean(figure.text))) return null;
+  // (A symbol font may keep a sign under a figure's code: its "−" is "3".)
+  if (!figure || !/^\d{1,2}$/.test(clean(figure.text)) || !/^\d{1,2}$/.test(clean(figure.decoded_text ?? figure.text))) return null;
   const height = (span) => span.bbox[3] - span.bbox[1];
   // The note beside it: the rest of its line, or the nearest line on its row.
   const note = next ?? Object.values(lines)

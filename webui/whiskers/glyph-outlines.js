@@ -182,6 +182,11 @@ export default Object.freeze({
   "95767bbef8770834943cd7ef5513d07f512d50dcf0d77c08ff00249fcb822e1a": "\u21a6", // ↦ MMArrow "7": Cambridge 0606 s19 Paper 13 Q8, PDF p10; awaiting the owner's confirmation
   "8641bb0f4747d2edcad80e93bb104e704a99ad9426ab684dee2f2ae2b34fe252": "\u2208", // ∈ MMBinary "d": Cambridge 0606 s19 Paper 13 Q8, PDF p10 (x ∈ ℝ); awaiting the owner's confirmation
   "28009f89afed216235bfe3ba2d10d99b210be538431a4e101657fd7af6a2e01b": "\u2130", // ℰ (universal set) MathematicalPi-Two, no text: Cambridge 0580 m23 Paper 22 Q3, PDF p2; awaiting the owner's confirmation
+  // Word's converted TrueType subset of an equation ("TT2B54Co00", WinAnsi, no
+  // ToUnicode) whose code "R" draws the equals sign. PDF pages are 1-based.
+  // Rendered and compared by Claude on 2026-12-25; awaiting the owner's
+  // confirmation.
+  "3eb4b5c27eea4feb0dc2ea5ca4a157ec939f051c1ab30581f0d061e325cd16b3": "=", // = TT…o00 "R": Cambridge 0654 s14 MS Paper 23 1(d)(iii), PDF p2 (resistance = voltage/current), 5(c), PDF p4; shape confirmed by the owner 2026-12-26
   // Audit of every glyph read from an untrusted font in 317 papers (2019+
   // maths, physics and chemistry, and the night corpus): the outlines below
   // had no reviewed entry and were read by their codes ("c" and "\u00e1" for
@@ -289,6 +294,29 @@ export default Object.freeze({
   // nuclear equation. Rendered and confirmed in Cambridge 0654_m25_qp_22 Q39
   // (page 14).
   "path:42b5d369c04f46a11d15a4bb72b2067b705ff7ff740ba55f453ae1460b42d6c9": "\u2192",
+  // Set signs, ⩽, ↓ and letters under vector arrows drawn as shapes in IGCSE
+  // mathematics papers, whose place in the text is blank ("Shade (A  C)  B'").
+  // From a sweep of the shapes that stand between printed text in a line of
+  // the 0580, 0606 and 0607 papers not held for checks. Rendered and compared
+  // by Claude on 2026-12-26; awaiting the owner's confirmation.
+  "path:efe4717cc9b1fab86e11aea0c286fd106edd8dc399b9648c683031d817cfd203": "\u2130", // ℰ drawn: 0580_s05_qp_2 PDF p5; awaiting the owner's confirmation
+  "path:816f335e922ab7ce4fb9d1553abfbaf84daa2b1df378c226f0561035fcfbda1a": "\u0046", // F drawn: 0580_w09_qp_11 PDF p7 (2 papers); awaiting the owner's confirmation
+  "path:5572f528a8740861d9924ed6d0c653626ea4f2fc2c6ccada91266c51ffa685d1": "\u0047", // G drawn: 0580_w09_qp_11 PDF p7 (2 papers); awaiting the owner's confirmation
+  "path:04dbd51e9281a2a63f695c60fc30c90998648ca88ea77bbb48cca4ec52355b85": "\u2130", // ℰ drawn: 0580_w11_qp_23 PDF p7; awaiting the owner's confirmation
+  "path:8888e3c2b75cbad8c7b44f6304f54bb846467dbe1bd065f8ff44539c316fcc96": "\u2130", // ℰ drawn: 0580_s12_qp_41 PDF p14; awaiting the owner's confirmation
+  "path:9e19d3dea5245b4c975a5cf84057bc987dec7c8c1b7a843a437c18be966119ed": "\u2130", // ℰ drawn: 0580_w12_qp_43 PDF p13; awaiting the owner's confirmation
+  "path:7188e5ef5d3346650f1aa9841b0af0604441d5ce158ea3ec9102c85708e0a574": "\u2130", // ℰ drawn: 0580_s14_qp_23 PDF p8 (2 papers); awaiting the owner's confirmation
+  "path:65ccc8cc5ccd2fde6f1465b139fcff708c9c488ad8185ed299226a85469e5e48": "\u2229", // ∩ drawn: 0580_m15_qp_42 PDF p4 (13 papers); awaiting the owner's confirmation
+  "path:6f22c6dcf9ec031bb56824cb54cc9e3947d7c5c2e1ae63eb842736a61b129d54": "\u222a", // ∪ drawn: 0580_m15_qp_42 PDF p4 (16 papers); awaiting the owner's confirmation
+  "path:9ac0437a890d0424562d20f35bb29ca7961546147c2fd4cddbd9b4965988b854": "\u2193", // ↓ drawn: 0580_w18_qp_11 PDF p4; awaiting the owner's confirmation
+  "path:19ed3761d7200b25b0fb440095222d6110767d234d1f735d0074cfe24874d858": "\u2208", // ∈ drawn: 0606_w10_qp_13 PDF p3; awaiting the owner's confirmation
+  "path:e1362999575932ffe25dec888fd7b9289863b053e05966dff0a453e03f3e69b2": "\u2208", // ∈ drawn: 0606_s11_qp_22 PDF p12 (2 papers); awaiting the owner's confirmation
+  "path:b1198b55496146892906ddd5ba9d3109a825831400c020f01c93b574dfa67434": "\u0050", // P drawn: 0607_w11_qp_2 PDF p6; awaiting the owner's confirmation
+  "path:2deb5285206b0ffa5fe11615142f002184d82b75ac0e94db3dd7dd7d51378018": "\u0051", // Q drawn: 0607_w11_qp_2 PDF p6; awaiting the owner's confirmation
+  "path:b2ceec6d0fba269c2e0076b6580054f48395dfd4e82bf08352f2b4e81f6bbb86": "\u2a7d", // ⩽ drawn: 0607_s18_qp_12 PDF p8 (3 papers); awaiting the owner's confirmation
+  "path:73da895b04164d41d07f2ddefce5f33cc3feac20d76c5c81ed3aa717292f39bb": "\u2a7d", // ⩽ drawn: 0607_w18_qp_13 PDF p7; awaiting the owner's confirmation
+  "path:9d13e674fb2ebe64c32163fd70789c44e484a32aa4679cb6ba449b558df82e58": "\u2a7d", // ⩽ drawn: 0607_w19_qp_11 PDF p7 (2 papers); awaiting the owner's confirmation
+  "path:6e4ff64538d9d16dfedf754f85a1f069676ecb28a4250722795ec5f2a9be5b95": "\u2a7d", // ⩽ drawn: 0607_w19_qp_12 PDF p7; awaiting the owner's confirmation
   // Operators of Word equations drawn as filled outlines (IB Chemistry
   // 2024-2025): "×" in "% atom economy = … × 100" and in worked values
   // ("8.31 × 298"), "−" in "−Ea/RT" and in exponents ("10⁻³"). IB Chemistry
@@ -297,6 +325,12 @@ export default Object.freeze({
   // awaiting the owner's confirmation. The drawn "=" and "+" of the same
   // equations are identified but not shipped: read into "ln k = … + ln A"
   // rows they cost the MCQ reader the fraction (Nov 2024 Q20).
+  // The brackets of a figure's label drawn as filled shapes around a
+  // fraction, "B (π/4, 7)": Cambridge 0606 s10 Paper 12 Q12 EITHER, PDF p6.
+  // Rendered and compared by Claude on 2026-12-26; confirmed by the owner on
+  // the check page, 2026-12-26.
+  "path:eaf17a08ada9876d2c0b1db96d2e50fca2d20acd576f11d759403c54e7b8bf08": "(",
+  "path:7ce6096df816ae22ba6d524054ed6979250e7b7c1aaf725c82cc3f30c04f6158": ")",
   "path:8327fab0242a4e95d75e0d8b05e8363fc3fd02116dcac3453344f9f5bedbe4b9": "\u00d7",
   "path:b3c442cc75cd0e776953ae7bd2ac03d499220a8aa1853273193ddb46fe269b01": "\u00d7",
   "path:4588eb4b45f3f4803e822ab4863fa07a1539d7ebdcd9cfec93d4a52f747d027f": "\u2212",
@@ -431,8 +465,72 @@ export default Object.freeze({
   "f615da25987a6a6d8a97418242a35e3e54c8305a5cbd617f37a300567839410f": ")", // ) NewMathExtn no text: 9709_s21_qp_33 PDF p5; awaiting the owner's confirmation
   "6b5897d517998ee0093c319a67465339a1c87cf857e6d6a1cb1dc50df019e691": "\u2229", // ∩ NewMathSymb no text: 9709_w20_qp_52 PDF p9; awaiting the owner's confirmation
   "2cb1f2da26b7829710ed5ec52e4af8b3ec5f17461b2de5bc9f9c7f9d9b2f07f9": "\u2192", // → NewMathSymb no text: 9709_s21_qp_33 PDF p14; awaiting the owner's confirmation
+  // The number sets of Word's converted subsets in the 0607 papers of 2009 to
+  // 2011, printed under the codes "w", "k" and "o" ("x ∈ w"). Rendered and
+  // compared by Claude on 2026-12-26; awaiting the owner's confirmation.
+  "4957fc2303ad3f3845dac410b6cff2980da29efb01e134abed049f4c7718bd8d": "\u2124", // ℤ TT26B7o00 "w": 0607_s10_qp_4 PDF p5 (also s09 P2, s11 P32)
+  "4436f9f5ba53607fe90c09fbb699668658b2ad5e478fe51e2ad74372095bdab2": "\u2115", // ℕ TTEB4o00 "k": 0607_s11_qp_22 PDF p4 (also s09 P4)
+  "22c643531760919e5108363ae0e5595903084d7204f38222342472bfb29a77ef": "\u211d", // ℝ TT13B7o00 "o": 0607_s11_qp_42 PDF p9 (also s09 P2, P4)
+  "ae4297e18b80df501fbddfa5879c392f0bdcc01aed20d46b6e49cba532b8705b": "\u2192", // → Wingdings3 no text (a composite glyph): 0606_s10_qp_12 PDF p3 (the arrow over OA); confirmed by the owner on 2026-12-27
   "4d73da6dc7acb2b8ccd558fb0c41492d5a6265fafecba5446aab592af7cfc41a": "\u221a", // √ NewMathExtn no text: 9709_w22_qp_31 PDF p10; awaiting the owner's confirmation
   "12d94d9b5cd21feb4d53f7fcf77e25da41b3c23e1b20b273c96032fd4d19cc39": "\u221a", // √ NewMathExtn no text: 9231_w19_qp_23 PDF p11; awaiting the owner's confirmation
+  // Older Cambridge papers (2004–2018): the pi fonts of their typesetter
+  // (MathematicalPi-One to -Six, MathPiLogic, MathPiOpen, MathBest, glyph
+  // names "H11032" or none; "!" printed for +, "0" for −)
+  // carry no Unicode, and the relation signs of the Word-made 0580/0607
+  // papers sit in unnamed TrueType subsets under Latin codes ("Y" for ⩽, "["
+  // for ⩾, "I" for <). Found in a census of the glyphs of 101 papers of
+  // 2004–2018; each was rendered once and compared by Claude on 2026-12-25,
+  // at the paper and page given; awaiting the owner's confirmation.
+  "201717132218fe301999c808fb6afb097a9ed44dde66421c583703df6671ec9e": "\u2a7d", // ⩽ TT…o00 "Y": 0580_w10_qp_43 PDF p10 (−4 ⩽ x ⩽ 3), 0580_w08_qp_01 PDF p16; eight papers of 2008–2014; shape confirmed by the owner 2026-12-26
+  "33c234a97bf63e03398021060f762efe6e112cb597ae9a71da8feee93d0e28cf": "\u2a7e", // ⩾ TT…o00 "[": 0580_s11_qp_23 PDF p6 (y ⩾ 1, y ⩾ x + 4), 0580_s12_qp_21 PDF p7; shape confirmed by the owner 2026-12-26
+  "68c19353d1ac09c31c2801f7f71d5453e26ca8a029b1fdad8190e2972dcb8231": "<", // < TT…o00 "I": 0580_w08_qp_01 PDF p16 (… ⩽ L < …), 0607_s14_qp_43 PDF p17, 0607_w13_qp_1 PDF p3; shape confirmed by the owner 2026-12-26
+  "1281b8b4918f84dae112e25525ba1a5007054c21f0fdbd5b9e05f3def9354f0c": "\u2032", // ′ MathematicalPi-One "H11032": 0606_s10_qp_22 PDF p3 (A ∪ (B ∩ C′)); four 0606 papers of 2008–2012; shape confirmed by the owner 2026-12-26
+  "21dda34fbc5dbaab21fc9edfc2fca4576e59d5c2985abf26574c2a3dad5e8d41": "\u2033", // ″ MathematicalPi-One "H11033": 0606_s12_qp_21 PDF p9 (f″(x) = 0); shape confirmed by the owner 2026-12-26
+  "815dc89ac01226b37d4a70d6769ffb5a5d5d6e215bed7417d3806f54d175582a": ">", // > MathematicalPi-One "H11022": 0606_w10_qp_21 PDF p6 (for x > 1), 0606_s12_qp_21; shape confirmed by the owner 2026-12-26
+  "0d36c834f826f30452e7181b22aeca18b7e50cfc9e1b896e4d1061d7a254001f": "\u2229", // ∩ MathematicalPi-Four, private code: 0606_w09_qp_1 PDF p4 (the set A ∩ B); confirmed by the owner on 2026-12-27
+  "ee4adefb92c1d49714399ad311fc0bd11dc25ae98882cf95f02b4ba03709230e": "<", // < MathematicalPi-One, private code: 0606_w09_qp_1 PDF p5 (0° < x < 360°); confirmed by the owner on 2026-12-27
+  "a343cf3e73a50a80d8c63e87255b0d41fe007ae50174a4028c2ce5f17cc3c540": "\u00d7", // × MathematicalPi-One, private code: 0606_w09_qp_2 PDF p5 (1½ × (the area of …)); confirmed by the owner on 2026-12-27
+  "e9638df668ec8d8da21d0547471b59bfcc06d5283063bf2d33cc5b66f60be6af": "\u222b", // ∫ MathematicalPi-Three, private code: 0606_w09_qp_2 PDF p3 (Hence evaluate); confirmed by the owner on 2026-12-27
+  "533eca12848da50295c2abcb8521e6ce4cd1224e704fa410aa8002f858167b5d": "\u211d", // ℝ MTExtraTiger U+F0A1: IB Mathematics HL Paper 1 TZ1 May 2019, PDF p3; confirmed by the owner on 2026-12-27
+  "f20db61e755d050e186ee52a2fbc14eee5d52f5aa989606291fc75d3f19047fa": "\u2124", // ℤ MT-Extra U+F0A2: IB Maths Analysis HL Paper 1 TZ1 May 2021, PDF p9; confirmed by the owner on 2026-12-27
+  "2250eb5be0a6890b0731683a00ecaded438c692e3381e7b8d7513e441217113e": "\u2124", // ℤ MTExtraTiger U+F0A2: IB Mathematics HL Paper 1 TZ1 May 2019, PDF p13; confirmed by the owner on 2026-12-27
+  "beb4adf96307c3be58fec6d672fe9b90bac20774c70891e431f9aa5031f8d7cc": "\u2102", // ℂ MT-Extra U+F0A3: IB Maths Analysis HL Paper 1 TZ1 May 2021, PDF p9; confirmed by the owner on 2026-12-27
+  "36d387cb6e85ea57ee56ffafb8d32aa98c6d2937b50f03a1a02258fd59143d85": "\u211a", // ℚ MT-Extra U+F0A4: IB Maths Analysis HL Paper 1 TZ1 May 2021, PDF p13; confirmed by the owner on 2026-12-27
+  "3213c3227b0107c6c2249760c540569212feb3a86920b3420155b651bcb6c4da": "\u2115", // ℕ MT-Extra U+F0A5: IB Maths Analysis HL Paper 1 TZ1 May 2025, PDF p15; confirmed by the owner on 2026-12-27
+  "458dec75ec1cf2aab6ae979bce94783017ac358b53bd1777fb01639c73afe98b": "\u2115", // ℕ MTExtraTiger U+F0A5: IB Further Mathematics HL Paper 1 November 2020 Q9, PDF p6; confirmed by the owner on 2026-12-27
+  "8be8df1219b12b040603ce568e6c33cb4253e86b7ebef0e611fc9b0030a0df11": "\u03c0", // π TimesNewRomanPSMT no text: IB Mathematics HL Paper 1 TZ1 May 2019, PDF p13; confirmed by the owner on 2026-12-27
+  "97d78b61e28ebaa7800f7402cc25d745ef9d206c61d15373c92dd7856af05c64": "\u211d", // ℝ MathematicalPi-Six "H11938": 0606_s10_qp_22 PDF p6 (for x ∈ ℝ), 0606_w08_qp_1; shape confirmed by the owner 2026-12-26
+  "356d40bd284a73c0be69e23c07fbcf66cc4b6f49b772574d8784b7dabb553c37": "\u211d", // ℝ MathPiOpen "chr82": 0606_w04_qp_1 PDF p4 (for x ∈ ℝ); shape confirmed by the owner 2026-12-26
+  "b6666857459133fc5aef81231a66bb7e6b1fe92ed9c6e101738b0d28c9a60e07": "\u21a6", // ↦ MathematicalPi-Two "H21739": 0606_s12_qp_21 PDF p14 (f : x ↦ 2x² − 20x + 37); shape confirmed by the owner 2026-12-26
+  "ed012d26db90c0b434d06177051978bfb97a3932c6b96e9fbbd2b656227465fd": "\u21a6", // ↦ MTExtra U+F061: 0606_w04_qp_2 PDF p4 (f: x ↦ |x² − 8x + 7|); shape confirmed by the owner 2026-12-26
+  "59bc69e50caab80487f6be71393ae2da7fb6c7fc05f86837cb0470854742dba5": "|", // | (modulus bar) MathematicalPi-Three "H20919": 0606_w04_qp_2 PDF p4 (|x² − 8x + 7|); shape confirmed by the owner 2026-12-26
+  "9cd738480b8da9e26686c41099b9c583c1368a4d931198c9bb6fece1c9b1e757": "|", // | (tall modulus bar) MathematicalPi-Three "H20904": 0606_w10_qp_21 PDF p3 (|2x + 10| = 7); shape confirmed by the owner 2026-12-26
+  "fc4b0e4e3d7e1a93d9d9c7e3e1541a37d200e157993aa678169cf73ace26481e": "|", // | (modulus bar) MathematicalPi-Three "ì": 0580_s14_qp_43 PDF p8 (|AB|); shape confirmed by the owner 2026-12-26
+  "5e1e4a2068a25f3235231e31e9df303b64c29cacf7f9eaadfb6d65b71094e2ce": "(", // ( (tall) MathematicalPi-Three "H20920": 0606_s10_qp_22 PDF p5 ((x² + 2/x)⁹); shape confirmed by the owner 2026-12-26 (whole expression card)
+  "503657c72dd204b7f97ea07a35ea3d91adec3699a216138ede6eba48780fd17b": ")", // ) (tall) MathematicalPi-Three "H20921": 0606_s10_qp_22 PDF p5; shape confirmed by the owner 2026-12-26 (whole expression card)
+  "dc00ede78795a37059ff44b7dadc0484accaf4d2aacdb14ee8401860efefa815": "\u222b", // ∫ MathBest "chr99": 0606_w04_qp_1 PDF p4 (∫ x ln x dx); shape confirmed by the owner 2026-12-26
+  "24f572737df868eeba30b4fa73ebfea1999fe7affdf877cccd69547b9c373d32": "\u222b", // ∫ MathematicalPi-Three "H20885": 0606_s12_qp_21 PDF p6 (∫ x² ln x dx); shape confirmed by the owner 2026-12-26
+  "9c421bcbe721be31089c0cdb0e3b3bee73b88c48d9fcb9ce23b0713cc8611883": "\u03b8", // θ MathematicalPi-One "H9258": 0606_w11_qp_22 PDF p9 (the angle θ in radians); shape confirmed by the owner 2026-12-26
+  "d5792163593f829d02cce6c624ce4012f4a16a597ecadbcef9e6643ceaef20be": "\u03b8", // θ TimesNRGreekMT-Inclined "afii9835": 0625_s05_qp_5 PDF p2 (the temperature θ); shape confirmed by the owner 2026-12-26
+  "765d12158a733564dec1b2dece0d5938b2562562a72c7e5758b881fb74ee70f8": "\u03b8", // θ TimesNewRomanPS-ItalicMT no text: 0606_s13_qp_13 PDF p10 (θ rad); shape confirmed by the owner 2026-12-26
+  "1f5807623818270824854b8ae623c8c7546c869901ca59e13b33b27d13a3c52a": "\u03b8", // θ MMaGreek-Regular no text: 0606_w16_qp_11 PDF p10 (θ rad); shape confirmed by the owner 2026-12-26
+  "715867258a782ae7a82b7983f5c144069465a723c0e1ebb1c39ee9a95e54bb72": "\u03f5", // ϵ (lunate: ϵ₀, and set for ∈ in "x ϵ ℝ") MathematicalPi-One "H9280": 9702_w05_qp_4 PDF p2, 0606_w08_qp_1 PDF p4; shape confirmed by the owner 2026-12-26
+  "2d360a7fead490d33f386bf59eb7403e15c3e47d62ea13497495838d272692f5": "\u03bc", // μ (μ₀) MathematicalPi-One "H9262": 9702_w05_qp_4 PDF p2; shape confirmed by the owner 2026-12-26
+  "cbb670542cfa3afc65fb49420c8a253d375ac8e38110a729cd233a747fd8b82e": "\u03c0", // π MathematicalPi-One "H9266": 9702_w05_qp_4 PDF p2 (4π × 10⁻⁷); shape confirmed by the owner 2026-12-26
+  "af187963b90132a62d9e2b02662e777795e3d9bdfd0c30a5efbe85fd0e7fb557": "\u03b7", // η MathematicalPi-One "H9257": 9702_w05_qp_4 PDF p3 (F = Arηv); shape confirmed by the owner 2026-12-26
+  "d4dd7d6cc47a1220bd1dc26cee8e15690a20c71b9df7df457089167fa3793bd0": "\u03c0", // π Symbol "c112": 9709_s08_qp_3 PDF p3 (½π on an axis); shape confirmed by the owner 2026-12-26
+  "6d0678dc1f4ffafdb78f141a3c3a4501d2c06eef6506bc06151fded3e42cdf43": "\u0394", // Δ TimesNRDualGreekMT "afii9797": 9702_w15_qp_22 PDF p3 (W = pΔV); shape confirmed by the owner 2026-12-26
+  "46edf2181669a5f9f8cc12bac89100798a11688068163d5e43026131145dbd42": "\u03a9", // Ω Symbol no text: 9702_s14_qp_41 PDF p22 (1.0 kΩ); shape confirmed by the owner 2026-12-26
+  "0b8f0aa937f45e558245258bf2953fd6a5994c09beb3cfb95fe983356dcf78bf": "+", // + MathPiLogic "!": 0606_w04_qp_1 PDF p3 (i + 9j); shape confirmed by the owner 2026-12-26
+  "32b7adc89151153137b99bf8f639beb48fc401c474cc384828703eaa228bf7b5": "\u2212", // − MathPiLogic "0": 0606_w04_qp_1 PDF p3 (5i − 3j); shape confirmed by the owner 2026-12-26
+  "baaef668e3e362414d406344f78c74dc954b346206014dd1c1223b58f4544ea1": "=", // = MathPiLogic "#": 0606_w04_qp_1 PDF p3 (angle COD = 4/3 radians); shape confirmed by the owner 2026-12-26
+  "b646bb91597ce34eef114a23f53628e1b7fb1cf42344bee86187e5916d24938c": "<", // < MathPiLogic "`": 0606_w04_qp_1 PDF p3 (0 < x < π); shape confirmed by the owner 2026-12-26
+  "93fe8018a1b0b13f8f896e705b839e0a111e4f535c37c41094e36efa44af8c65": ">", // > MathPiLogic "p": 0606_w04_qp_1 PDF p4 (where x > 0); shape confirmed by the owner 2026-12-26
+  "4ecf988a7011d987e1fabddfd6be138cdb076b414770dca687a936c175397890": "\u2208", // ∈ MathPiLogic "â": 0606_w04_qp_1 PDF p4 (for x ∈ ℝ); shape confirmed by the owner 2026-12-26
+  "52218f861d3ce3ef84b8492092967ccaa8dc2a709f1284e6f6e4f9fabbbc0724": "\u2260", // ≠ (the stroke struck through "=", mupdf-evidence.js) MathPiLogic "C": 0606_w04_qp_1 PDF p4 (x ≠ 3); shape confirmed by the owner 2026-12-26 (whole expression card)
+  "7e6de72d49f69b32d502885a5695eb3e07b2be5656adc03281d250401f7f2a19": "\u00d7", // × MathPiLogic "\"": 0606_w04_qp_1 PDF p5 (8 × 3ˣ⁻¹); shape confirmed by the owner 2026-12-26
+  "bbc5bb4795ed31ef8a250fb388d9765eaec34ded60ceb81e3ae5da14ba9fa0c2": "\u21a6", // ↦ Dazbats-Arrows "√": 0606_w04_qp_1 PDF p4 (f : x ↦ (3x + 11)/(x − 3)); shape confirmed by the owner 2026-12-26
 });
 
 // The reviewed filled arrows above as outlines (pathFingerprint's commands,

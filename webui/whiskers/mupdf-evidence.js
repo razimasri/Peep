@@ -476,6 +476,7 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
     if (!symbols.shapes.has(fingerprint)) symbols.shapes.set(fingerprint, [symbolCharacter(symbols.shapes.size), symbol]);
     return { text: symbols.shapes.get(fingerprint)[0], rule: "unread-symbol", fingerprint, key, reason: "unlike the character of its code" };
   }
+  const hollow = [];
   for (const [id, gids] of wanted) {
     const { full, readers } = readersFor(id, gids);
     for (const gid of gids) {
@@ -485,6 +486,14 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
         readers.map((reader) => reader.identify(gid, font, assignments, { outlineOnly })),
       );
       if (outlineOnly && !results.some((result) => result.text)) {
+        // A sign that draws nothing: Word's converted symbol subsets set a
+        // blank glyph under "=" beside their ⩽ ("x ⩽ 3"). It is a space.
+        if (results.length && results.every((result) => result.empty) && unstyled.has(id) &&
+            /^[^\p{L}\p{N}\s]$/u.test(printed.get(id + ":" + gid) ?? "")) {
+          identities.set(id + ":" + gid, { text: " ", rule: "empty-glyph" });
+          continue;
+        }
+        if (results.length && results.every((result) => result.blank)) { hollow.push([id, gid]); continue; }
         const unread = await unreadSymbol(id, gid, readers, results);
         if (unread) identities.set(id + ":" + gid, unread);
         continue;
@@ -521,6 +530,13 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
             : { text: null, reason: "font dictionaries disagree" },
       );
     }
+  }
+  // A font that a reviewed outline shows to print another character than its
+  // code ("R" for an equation's "=") proves nothing by its codes: a glyph of
+  // it that draws nothing is a blank, whatever its code says ("=").
+  for (const [id, gid] of hollow) {
+    const lies = [...identities].some(([key, result]) => key.startsWith(id + ":") && result.rule === "glyph-outline" && printed.get(key) && result.text !== printed.get(key));
+    if (lies && printed.get(id + ":" + gid)?.trim()) identities.set(id + ":" + gid, { text: " ", rule: "empty-outline" });
   }
   // A glyph without Unicode in a font that shares its name with another font
   // on the page reads as that font's drawn glyph of identical outline: Word
@@ -691,6 +707,9 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
           matched[0].bbox = bbox;
           matched[0].bboxKind = "layout";
         }
+        // The missing glyph of a subset, mapped to a code no character has
+        // (U+0E00 after ⩽), is the space it leaves.
+        if (matched.length && /^\p{Cn}$/u.test(c) && matched.every((glyph) => glyph.gid === 0)) c = " ";
         // Unprinted text (paper white on blank paper) is not read.
         if (positioned.length && positioned.every((glyph) => glyph.unprinted) &&
             !printed.get(c)?.some(([x, y]) => Math.abs(x - origin[0]) < 1 && Math.abs(y - origin[1]) < 1)) {
@@ -722,15 +741,37 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
             : null;
         // A glyph without Unicode that draws nothing and takes no room (no
         // width, or the next glyph is drawn at its origin) is not text: an
-        // empty glyph set at the start of every paragraph.
+        // empty glyph set at the start of every paragraph. Nor is one under
+        // a tenth of an em wide (a typesetter's "vthinspace" around scripts).
         if (gid != null && identities.get(id + ":" + gid)?.empty && undecodable(registry.normalise(c, info.name)) &&
-            (Math.min(bbox[2] - bbox[0], bbox[3] - bbox[1]) < 0.05 || positioned.some((glyph) => glyph.text !== c && glyph.text?.trim()))) {
+            (Math.min(bbox[2] - bbox[0], bbox[3] - bbox[1]) < 0.05 || bbox[2] - bbox[0] < 0.1 * size || positioned.some((glyph) => glyph.text !== c && glyph.text?.trim()))) {
+          font.destroy();
+          return;
+        }
+        // The older maths fonts print ↦ as TeX does: a widthless bar (named
+        // "mapsto") and the arrow drawn next at its origin. The bar reads ↦
+        // and takes the arrow's room; the arrow is no second character.
+        const bar = chars.at(-1), struck = bar && Math.abs(origin[0] - bar.origin[0]) < 0.05 && Math.abs(origin[1] - bar.origin[1]) < 0.05;
+        if (struck && bar.decoded === "\u21a6" && bar.decoded_by === "glyph-name" && bar.bbox[2] - bar.bbox[0] < 0.05 &&
+            registry.normalise(c, info.name) === "\u2192") {
+          bar.bbox = union([bar.bbox, bbox]);
+          if (previous) previous.bbox = union([previous.bbox, bbox]);
+          font.destroy();
+          return;
+        }
+        // Likewise a widthless stroke (read ≠ by its outline) struck through
+        // the "=" printed just before it at its origin: the "=" reads ≠.
+        if (struck && bbox[2] - bbox[0] < 0.05 && gid != null && identities.get(id + ":" + gid)?.text === "\u2260" &&
+            (bar.decoded ?? registry.normalise(bar.c, bar.font)) === "=") {
+          bar.decoded = "\u2260";
+          bar.decoded_by = "glyph-outline";
           font.destroy();
           return;
         }
         // A letter whose outline leans, in a font without styles, is italic:
         // it takes a span of its own, flagged so, as a font of its own would.
-        const leaning = gid != null && italic.has(id + ":" + gid);
+        // (The maths fonts' own z, "zmath", is an italic letter.)
+        const leaning = gid != null && (italic.has(id + ":" + gid) || identities.get(id + ":" + gid)?.name === "zmath");
         if (previous && previous.font_id === id && previous.size === size &&
             Boolean(previous.flags & 2) === Boolean((flags | (leaning ? 2 : 0)) & 2)) {
           previous.text += c;
@@ -965,6 +1006,11 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
       Math.round(a.bbox[1] / 3) - Math.round(b.bbox[1] / 3) ||
       a.bbox[0] - b.bbox[0],
   );
+  // Glyph records keep a font's name alone, which in those subsets does not
+  // tell the weight.
+  const faces = Object.values(evidence.fonts),
+    heavy = new Set(faces.filter((font) => font.bold && !/bold/i.test(font.name) &&
+      faces.every((other) => other.name !== font.name || other.bold)).map((font) => font.name));
   evidence.pageText = {
     width: evidence.width,
     height: evidence.height,
@@ -978,6 +1024,7 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
         String(index + 1),
         raw.get(value).map(({ decoded, ...char }) => ({
           ...char,
+          ...(heavy.has(char.font) ? { bold: true } : {}),
           c: decoded ?? registry.normalise(char.c, char.font),
         })),
       ]),

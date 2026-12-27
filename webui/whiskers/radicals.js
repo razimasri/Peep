@@ -310,11 +310,19 @@ function filledRadical(path) {
   // thin rectangles running on from the top of the rise at its height.
   const points = subpaths[0] ?? [], top = Math.min(...points.map(([, y]) => y));
   if (points.length < 7 || points.length > 16) return null;
+  const rise = Math.max(...points.map(([x]) => x));
   for (const bar of subpaths.slice(1)) {
     const bx = bar.map(([x]) => x), by = bar.map(([, y]) => y), edge = Math.max(...points.map(([x]) => x));
-    if (bar.length !== 4 || Math.abs(Math.min(...by) - top) > 0.3 || Math.max(...by) - Math.min(...by) > 1.2 ||
-        Math.min(...bx) > edge + 0.5 || Math.max(...bx) <= edge) return null;
-    points.push(...bar);
+    // (The bar's end may be traced as a sliver of five points: by its box.)
+    if (bar.length < 4 || bar.length > 6 || Math.abs(Math.min(...by) - top) > 0.3 || Math.max(...by) - Math.min(...by) > 1.2 ||
+        Math.min(...bx) > edge + 0.5) return null;
+    // (A piece traced again inside the bar already drawn adds nothing: the
+    // short rectangles over the overbar of √6, 0606 s10 Paper 22.)
+    if (Math.max(...bx) <= edge) {
+      if (Math.min(...bx) < rise - 0.5) return null;
+      continue;
+    }
+    points.push(...(bar.length === 4 ? bar : [[Math.min(...bx), Math.min(...by)], [Math.max(...bx), Math.min(...by)], [Math.max(...bx), Math.max(...by)], [Math.min(...bx), Math.max(...by)]]));
   }
   const xs = points.map(([x]) => x), ys = points.map(([, y]) => y),
     [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
@@ -351,29 +359,93 @@ function nestSigns(raw) {
 function printedSigns(evidence) {
   const raw = evidence.pageText.raw, all = Object.values(raw).flat();
   const thin = evidence.paths.filter((path) => path.paint !== "endPath" && path.bbox && path.bbox[3] - path.bbox[1] < 1 && path.bbox[2] - path.bbox[0] >= 2);
-  if (!thin.length) return;
   // A tall sign from an extension font (its origin at its top), whether it
   // maps to a character or not, alone on its line with a thin rule running
   // right from its top (the sign of −√(5/(2 − a))), is read as a drawn one:
   // by what stands under the rule.
   for (const [id, chars] of Object.entries(raw)) {
-    const ink = chars.filter((char) => char.c.trim()), sign = ink.length === 1 && /^[\ufffd√]$/.test(ink[0].c) && ink[0].font !== "drawn outline" && ink[0].bbox ? ink[0] : null;
+    const ink = chars.filter((char) => char.c.trim()), tall = ink.length && /^[\ufffd√]$/.test(ink[0].c) && ink[0].font !== "drawn outline" && ink[0].bbox ? ink[0] : null,
+      sign = tall && (ink.length === 1 || (ink.length === 2 && ink[1].c === "(" && ink[1].font === tall.font)) ? tall : null;
     if (!sign) continue;
-    const em = sign.size, bar = thin.filter(({ bbox: [x0, y0, x1] }) => Math.abs(x0 - sign.bbox[2]) < 0.2 * em && x1 > sign.bbox[2] + 0.5 * em &&
+    const em = sign.size;
+    let bar = ink.length > 1 ? null : thin.filter(({ bbox: [x0, y0, x1] }) => Math.abs(x0 - sign.bbox[2]) < 0.2 * em && x1 > sign.bbox[2] + 0.5 * em &&
       Math.abs(y0 - sign.origin[1]) < 0.1 * em).sort((p, q) => q.bbox[2] - p.bbox[2])[0];
+    // The older papers print no overbar: the tall sign stands before tall
+    // brackets of its own font, set from the same height (√(2g/5a) around a
+    // fraction). What the brackets hold is the radicand, and they go with
+    // the sign, as an overbar would.
+    let fence = null;
+    if (!bar && sign.c === "√") {
+      // (The newer font sets its brackets from the sign's own height, the
+      // older one up to an em and a half lower.)
+      const level = (char, from) => char !== sign && char.font === sign.font && char.bbox && char.origin[1] - from > -0.1 * em && char.origin[1] - from < 0.1 * em,
+        open = all.find((char) => (level(char, sign.origin[1]) || (char.origin[1] > sign.origin[1] && level(char, char.origin[1]) && char.origin[1] - sign.origin[1] < 1.6 * em)) &&
+          char.c === "(" && char.bbox[0] - sign.bbox[2] > -0.2 * em && char.bbox[0] - sign.bbox[2] < 0.5 * em),
+        close = open && all.filter((char) => level(char, open.origin[1]) && /^[()]$/.test(char.c) && char.bbox[0] > open.bbox[2]).sort((p, q) => p.bbox[0] - q.bbox[0])[0];
+      if (close?.c === ")" && close.bbox[0] - open.bbox[2] < 15 * em) {
+        fence = [open, close];
+        bar = { bbox: [open.bbox[2], sign.origin[1], close.bbox[0], sign.origin[1]] };
+      }
+    }
     if (!bar) continue;
-    const [x0, y, x1] = bar.bbox, under = all.filter((char) => char !== sign && char.c.trim() && (char.bbox[0] + char.bbox[2]) / 2 > x0 - 0.5 &&
+    const [x0, y, x1] = bar.bbox;
+    let under = all.filter((char) => char !== sign && char.c.trim() && (char.bbox[0] + char.bbox[2]) / 2 > x0 - 0.5 &&
       (char.bbox[0] + char.bbox[2]) / 2 < x1 + 0.5 && char.origin[1] > y + 0.3 * char.size && char.origin[1] < y + 3.5 * em);
+    // (Brackets end where no rule does: the rows between them stand within
+    // an em and a half of each other, the next line of text further down.)
+    if (fence) {
+      const rows = under.filter((char) => char.size >= 0.8 * em).map((char) => char.origin[1]).sort((p, q) => p - q),
+        gap = rows.findIndex((row, k) => k && row - rows[k - 1] > 1.5 * em);
+      if (gap > 0) under = under.filter((char) => char.origin[1] < rows[gap] - 0.5 * em);
+    }
     if (!under.length) continue;
     // (A mapped sign over a single row is read below, on that row, and one
     // over a case fraction by the display rules.)
     const full = under.filter((char) => char.size >= 0.9 * em);
-    if (sign.c === "√" && full.every((char) => Math.abs(char.origin[1] - full[0].origin[1]) <= 0.25 * em)) continue;
+    if (!fence && sign.c === "√" && full.every((char) => Math.abs(char.origin[1] - full[0].origin[1]) <= 0.25 * em)) continue;
     const foot = [(sign.bbox[0] + sign.bbox[2]) / 2, Math.max(...under.map((char) => char.origin[1] + 0.25 * char.size))], top = [x0, y], end = [x1, y];
     // (A fraction bar under it may be an image one pixel tall.)
     const masks = (evidence.images ?? []).map((image) => ({ bbox: image.visibleBox ?? image.bbox })).filter(({ bbox }) => bbox && bbox[3] - bbox[1] <= 1.2);
     const found = radicandOf(raw, foot, top, end, [...evidence.paths, ...masks]);
     if (!found) continue;
+    if (fence) {
+      // Brackets around one row (∫ √(4 + x²) dx) stay, in their row's line:
+      // the sign, alone on a line of its own height, stands before them.
+      if (found[0] !== null) {
+        const row = raw[found[0]];
+        if (ink.length !== 1 || row.indexOf(fence[0]) < 0 || row.indexOf(fence[1]) < row.indexOf(fence[0])) continue;
+        delete raw[id];
+        delete evidence.pageText.lines[id];
+        // (Everything the line holds between them: a sign whose font box
+        // is taller than the row's, a script.)
+        placeSign(evidence, found[0], row.slice(row.indexOf(fence[0]), row.indexOf(fence[1]) + 1), sign.bbox[0], [fence[0].bbox[0], y], foot, [fence[1].bbox[2], y]);
+        continue;
+      }
+      // Around a fraction the sign and its brackets leave their lines,
+      // which must be their spans' characters one for one.
+      const gone = [sign, ...fence], holders = Object.keys(raw).filter((key) => raw[key].some((char) => gone.includes(char)));
+      if (holders.some((key) => {
+        const line = evidence.pageText.lines[key];
+        return !line || line.spans.reduce((sum, span) => sum + Array.from(span.text).length, 0) !== raw[key].length ||
+          line.spans.some((span) => span.decoded_text != null && Array.from(span.decoded_text).length !== Array.from(span.text).length);
+      })) continue;
+      for (const key of holders) {
+        const line = evidence.pageText.lines[key];
+        let at = 0;
+        line.spans = line.spans.flatMap((span) => {
+          const own = raw[key].slice(at, at += Array.from(span.text).length), keep = (text) => Array.from(text).filter((_, k) => !gone.includes(own[k])).join("");
+          const text = keep(span.text);
+          return text.length ? [{ ...span, text, ...(span.decoded_text != null ? { decoded_text: keep(span.decoded_text) } : {}) }] : [];
+        });
+        raw[key] = raw[key].filter((char) => !gone.includes(char));
+        if (!raw[key].some((char) => char.c.trim())) {
+          delete raw[key];
+          delete evidence.pageText.lines[key];
+        } else line.text = line.spans.map((span) => span.text).join("").trim();
+      }
+      placeSign(evidence, null, found[1], sign.bbox[0], top, foot, end);
+      continue;
+    }
     delete raw[id];
     delete evidence.pageText.lines[id];
     placeSign(evidence, found[0], found[1], sign.bbox[0], top, foot, end);

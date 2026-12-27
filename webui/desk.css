@@ -604,6 +604,16 @@ h1:focus, h2:focus, main:focus { outline: none; }
   border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--paper);
 }
 .material-source p, .answer-entry p { margin-bottom: .2rem; white-space: pre-wrap; }
+/* An answer by its printed marks: the code in the margin (--code: letters of the longest one), the answer, the guidance quieter.
+   A formula too wide for the box scrolls by itself. */
+.material-content .answer-entry p { overflow: auto hidden; }
+.answer-entry h4 { margin: .5rem 0 .2rem; font-size: inherit; }
+.answer-point.labelled-part { display: flow-root; min-height: 1.5em; padding-left: calc(.8em * var(--code) + .4em); }
+.answer-point + .answer-point { margin-top: .3rem; }
+.answer-point > .part-label { position: static; float: left; width: calc(.8em * var(--code)); margin-left: calc(-.8em * var(--code) - .4em); overflow-wrap: anywhere; }
+.answer-guidance { color: var(--muted); font-size: .93em; }
+/* Lines of tall formulas stand clear of each other. */
+.answer-entry .math mjx-container > svg { margin-top: .15em; }
 
 .source-tools { margin-bottom: .65rem; }
 /* Source tools: one even row of buttons; any notes share one line beneath. */
