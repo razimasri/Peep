@@ -498,6 +498,13 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
         if (unread) identities.set(id + ":" + gid, unread);
         continue;
       }
+      // A glyph without Unicode that draws nothing is a space (one that takes
+      // no room is left out of the text below): a file whose fonts keep no
+      // codes is read by its outlines, and a space has none.
+      if (blank.has(id + ":" + gid) && results.length && results.every((result) => result.empty)) {
+        identities.set(id + ":" + gid, { text: " ", empty: true, rule: "empty-glyph" });
+        continue;
+      }
       // A same-named subset that leaves the glyph empty has no reading to
       // set against the one whose program draws it.
       let drawing = readers;

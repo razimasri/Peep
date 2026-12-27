@@ -12817,3 +12817,25 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   numbers' edge, and the cover was read as a page of questions.
 - **Rule:** page 1 of a Cambridge multiple-choice paper is its cover, as for
   written papers. (First written on the parked branch `attention-mcq`.)
+
+### A paper whose fonts keep no codes refused: no spaces, cover unread (glyphs 37)
+
+- **Status:** fixed, awaiting review.
+- **Category and first failing stage:** text evidence (mupdf-evidence.js) and
+  source identification (kernel.js, pdfjs-source.js).
+- **Source:** Cambridge 9701 w23 Paper 11, the whole file; its twin, Paper 13,
+  prints the same questions with ordinary fonts.
+- **Symptom:** "The filename and cover do not match." The importer called the
+  file "other" and never offered it for reading.
+- **Cause:** the letters were read by their outlines, but a space has none and
+  stayed U+FFFD; the cover was identified by the stored text, not the decoded.
+  In the browser, pdf.js gives such a cover as glyph codes ("&DPEULGJH").
+- **Rule:** a glyph without Unicode that draws nothing is a space. A cover is
+  read by its decoded text (cover-text.js), and one that pdf.js gives as codes
+  is read again from MuPDF's evidence.
+- **Check:** 40 questions, each line as in Paper 13. 73 corpus papers: one
+  changes, IB Chemistry HL Paper 1 November 2024, where two "�" are now the
+  spaces printed ("NaOH (aq)"); confirmed lines 627 of 627.
+- **Still open, both papers:** Δ, σ and π drawn as curves (Q12 "ΔH = –57", Q27
+  "How many σ and π bonds") are missing from the text. The same equation
+  objects occur in many 9701 papers, in several slightly different outlines.
