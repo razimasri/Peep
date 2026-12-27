@@ -234,8 +234,8 @@ export default Object.freeze({
   "28d6b7cec96aff4e4a63ef9eeab23daaecd4e29e2472b564426d2864e13db77f": "z", // z AllAndNone "ᴢ": 9231_w25_qp_21 PDF p16; awaiting the owner's confirmation
   "ef383bc7daffe73fbea53b7aeae2af80049dbdb0026c857b6ac1bc4a352b193d": "\u00b0", // ° MathSymb "◦": 9709_s09_qp_1 PDF p3; awaiting the owner's confirmation
   "dd9cbac20dae931bb9b2aea55bbd10633ad171f49c15bae2f0aef294e4bd8d66": ".", // . AllAndNone no text: 0607_s24_qp_12 PDF p4; awaiting the owner's confirmation
-  "726ac6b02e13dad58ce5ceb14a9adc30c5e33e70016945e45ce199f62968968b": "\u221a", // √ NewMathExtn no text: 9709_s22_qp_13 PDF p7; awaiting the owner's confirmation
-  "595a681efec13e07887e5e3c2b6802194f561c243f3c53f8d203f95c902e042d": "\u221a", // √ NewMathExtn no text: 9709_w22_qp_21 PDF p6; awaiting the owner's confirmation
+  "726ac6b02e13dad58ce5ceb14a9adc30c5e33e70016945e45ce199f62968968b": "\u221a", // √ NewMathExtn no text: 9709_s22_qp_13 PDF p7; shape confirmed by the owner 2026-12-28
+  "595a681efec13e07887e5e3c2b6802194f561c243f3c53f8d203f95c902e042d": "\u221a", // √ NewMathExtn no text: 9709_w22_qp_21 PDF p6; shape confirmed by the owner 2026-12-28 (the glyph is the root's hook; the owner: "a fragment of the root, but it is a root")
   "48a9ebb4dac050106fb48af2d43e034c3035266476361010f0b1e964bf7f48c8": "\u2130", // ℰ MathematicalPi-Two no text: 0580_s24_qp_23 PDF p5; awaiting the owner's confirmation
   // MathematicalPi-Three's brackets and MathematicalPi-Four's set signs in a
   // subset with no text (Cambridge 0606 w17 Paper 23 Q2, PDF p3: "(A ∪ B) ∩ C′",
