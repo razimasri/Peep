@@ -60,6 +60,8 @@ function questionViews(database, records) {
             header_rows: block.table.header_rows ?? null,
             ...(block.table.cell_bold ? { cell_bold: block.table.cell_bold } : {}),
             ...(block.table.cell_runs ? { cell_runs: block.table.cell_runs } : {}),
+            ...(block.table.cell_spans ? { cell_spans: block.table.cell_spans } : {}),
+            ...(block.table.open_cells ? { open_cells: block.table.open_cells } : {}),
           };
       }
     }

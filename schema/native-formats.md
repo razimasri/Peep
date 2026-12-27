@@ -1196,8 +1196,9 @@ headers), `truth_table`, `results`, `frequency`. Rendering is the existing
 *Completeness (written_layout 17, mcq_layout 24, 2026-12-21).* A `table`
 object is `complete` only when the layout confirmed its cells are the whole
 printed table; otherwise it is `partial` with
-`"unrepresented":[{"key":"table","reasons":[…]}]`: `merged_cell` (a spanning
-or unruled cell), `picture` (ink that is not ruling, or a raster),
+`"unrepresented":[{"key":"table","reasons":[…]}]`: `merged_cell` (cells that
+fit no one grid; merged cells that do are kept as `cell_spans`, and places
+printed without a box as `open_cells`, beside `cells` in the payload), `picture` (ink that is not ruling, or a raster),
 `unclaimed_text` (a printed line in no cell), `unread_text` (a cell's
 detector text differs from its decoded lines, e.g. a glyph read only through
 glyph identity), `scripts` (a cell or header set in more than one size whose
@@ -1385,6 +1386,16 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   box, its radius, width and colour, and the answer `spaces`. The words, also when the
   question kept them as its own text, belong to the figure. A shape with sizes or with
   names beside it is no panel. Native draws it with `webui/native/panels.js`; no Live view.
+- **Chromatograms:** format `chromatogram`. *As implemented (v1,
+  `webui/whiskers/chromatogram.js`, component `chromatogram_reading`, 2026-12-26):* a paper
+  chromatogram, in a question that speaks of one. `lanes` (`lane:n`, left to right, `start`
+  "cross" or "dot"), `spots` (`spot:n`, its `lane`, `rf` as drawn from the baseline to the
+  solvent front, `at` on a printed scale), `front` when that line is drawn, `scale` (`from`,
+  `to`, `step`, `side`), `distances` (`from` and `to`: "baseline", "front" or a spot). Links:
+  `label` to a lane, a spot, a distance, "baseline" or "front"; `tick_label` and
+  `axis_caption` to "scale". `layout`: page, box, `paper`, `lines` (baseline, front, stops and
+  pointers), `lanes`, `spots`, `scale`, `distances`. `partial` with reasons `unread_scale`,
+  `unlinked_label` or `unread_ink`. Drawn by `webui/native/chromatogram.js`; no Live view.
 - **Particles and counters:** format `particles`. *As implemented (v1,
   `webui/whiskers/particles.js`, component `particles_reading`, 2026-12-26):* three or
   more circles, alone or in boxes or bags, in a question that speaks of particles,

@@ -89,8 +89,8 @@ export function mcqChart(block, number, blocks, text, lines, paths, images = [],
 // the other native readers left unread: a sketch graph, a graph drawn in one
 // path with its axes, or two graphs in one figure, by the rules above. A
 // sketch's titles may stand loose beside it in the text ("Time" past the x
-// axis's end): short lines near the figure join it only when its chart then
-// links each as an axis title. A printed scale (a ruler, a meter) is no graph
+// axis's end), and so may its numbers, names and formulas: short text near the
+// figure joins it only when its chart then places it. A printed scale (a ruler, a meter) is no graph
 // here: null.
 export function leftChart(block, number, blocks, text, lines, paths, images = []) {
   const read = () => {
@@ -103,30 +103,48 @@ export function leftChart(block, number, blocks, text, lines, paths, images = []
       !chart.links.some((link) => link.role !== "tick_label" && !(link.role === "annotation" && chart.value.kind !== "sketch") && /\d\s?°/.test(String(text.get(link.block) ?? ""))) ? chart : null;
   };
   const found = read();
-  // A sketch read without its titles is read again with the text that may be them.
-  const untitled = found && !Array.isArray(found) && found.value.kind === "sketch" &&
-    found.value.axes.some(({ title, quantity, symbol, unit }) => !title && !quantity && !symbol && !unit);
-  if (found && !untitled) return found;
+  if (found && (Array.isArray(found) || found.value.kind !== "sketch")) return found;
   const [x0, y0, x1, y1] = block.box, words = (b) => String(text.get(b) ?? "").trim();
-  // First what stands close, then a title further below, under a row of names.
-  for (const reach of [2, 3.5]) {
-    const loose = blocks.filter((b) => {
-      if (b.kind !== "text" || b.owner || b.choice || !b.box) return false;
-      const [a, c, d, e] = b.box, h = (e - c) / Math.max(1, b.lines?.length ?? 1), printed = words(b);
-      return h > 0 && printed && printed.length <= 30 && !/[.?:;,]$|^\[|^(?:Fig(?:ure)?|Table)\b|^NOT TO|SCALE$/i.test(printed) &&
-        a < x1 + 3 * h && d > x0 - 3 * h && c < y1 + reach * h && e > y0 - 2 * h;
-    });
-    if (!loose.length || loose.length > 6) return found;
+  const height = (b) => (b.box[3] - b.box[1]) / Math.max(1, b.lines?.length ?? 1);
+  // Short text and formulas round the figure, `reach` line heights below it.
+  const around = (reach) => blocks.filter((b) => {
+    if (!["text", "equation"].includes(b.kind) || b.owner || b.choice || !b.box) return false;
+    const [a, c, d, e] = b.box, h = height(b), printed = words(b);
+    return h > 0 && printed && printed.length <= 30 && !/[.?:;,]$|^\[|^(?:Fig(?:ure)?|Table)\b/i.test(printed) &&
+      a < x1 + 3 * h && d > x0 - 3 * h && c < y1 + reach * h && e > y0 - 2 * h;
+  });
+  // The chart read with those of `loose` that it links in one of `roles`.
+  const joined = (loose, roles) => {
+    const linked = (chart) => chart && !Array.isArray(chart)
+      ? loose.filter((b) => chart.links.some((link) => link.block === b && roles.includes(link.role))) : [];
     for (const b of loose) b.owner = block;
-    const titled = (chart) => chart && !Array.isArray(chart) && chart.value.kind === "sketch"
-      ? loose.filter((b) => chart.links.some((link) => link.block === b && link.role === "axis_caption")) : [];
-    const titles = titled(read());
-    for (const b of loose) if (!titles.includes(b)) delete b.owner;
-    const chart = titles.length ? read() : null;
-    if (chart && titled(chart).length === titles.length) return chart;
-    for (const b of titles) delete b.owner;
-  }
-  return found;
+    const own = linked(read());
+    for (const b of loose) if (!own.includes(b)) delete b.owner;
+    const chart = own.length ? read() : null;
+    if (chart && linked(chart).length === own.length) return chart;
+    for (const b of own) delete b.owner;
+    return null;
+  };
+  let chart = found;
+  // First what stands close, then a title further below, under a row of names.
+  if (!found || found.value.axes.some(({ title, quantity, symbol, unit }) => !title && !quantity && !symbol && !unit))
+    for (const reach of [2, 3.5]) {
+      const loose = around(reach).filter((b) => b.kind === "text" && !/^NOT TO|SCALE$/i.test(words(b)));
+      if (!loose.length || loose.length > 10) break;
+      const titled = joined(loose, ["axis_caption", "tick_label"]);
+      if (titled) {
+        chart = titled;
+        break;
+      }
+    }
+  if (chart?.value?.kind !== "sketch") return chart;
+  // What stands in the figure or just under it is printed on the graph: it is
+  // placed there too, or the graph is not complete.
+  const on = () => around(1.2).filter((b) => b.box[0] < x1 + 2 && b.box[2] > x0 - 2 && b.box[3] > y0 && (words(b).length <= 12 || b.box[3] < y1));
+  const more = on();
+  if (more.length && more.length <= 10) chart = joined(more, ["axis_caption", "tick_label", "mark_label", "series_label", "annotation"]) ?? chart;
+  if (chart.completeness !== "complete" || !on().length) return chart;
+  return { ...chart, completeness: "partial", value: { ...chart.value, unrepresented: [{ key: "labels", reasons: ["unplaced_label"] }] } };
 }
 
 // The chart read from one area of a figure (the whole figure, or one side of
@@ -214,8 +232,9 @@ export function claimSplitTitles(number, blocks, text, lines, paths, images = []
     // The x axis's title left loose under the figure's right half, below a row of names.
     const below = whole.filter((b) => b.box[1] >= figure.box[3] - 0.5 * high(b) && b.box[1] - figure.box[3] <= 3.5 * high(b) &&
       b.box[0] >= (figure.box[0] + figure.box[2]) / 2 - 1.5 * high(b) && b.box[2] <= figure.box[2] + 3 * high(b));
-    const lent = blocks.filter((b) => free(b) && b.owner && b.owner !== figure &&
-      owned.some((line) => aligned(line, b)) && unplaced(b.owner, b));
+    // A line of the title may have gone to the option beside, or to its graph.
+    const lent = blocks.filter((b) => free(b) && !loose.includes(b) && b.owner !== figure &&
+      owned.some((line) => aligned(line, b)) && (!b.owner || unplaced(b.owner, b)));
     const pool = [...loose, ...lent];
     // Grow from the owned title lines, then each taken line in turn.
     const taken = [], queue = [...owned];
@@ -404,6 +423,8 @@ function sketchSeries(chart, block, owned, text, paths, excluded, images = [], s
     const turning = shapes.has(entry) && extremum(entry.points, chart.value, origin, far, entry.kind === "curve");
     return { ...entry, coordinates: "axis_fraction", ...(shapes.has(entry) ? { shape: shapes.get(entry) } : {}), ...(turning ? { extrema: [turning] } : {}) };
   });
+  // A tinted area ("the shaded region") is placed as the lines are.
+  if (read.value.shapes) read.value = { ...read.value, shapes: read.value.shapes.map((shape) => ({ ...shape, coordinates: "axis_fraction" })) };
   const fraction = ([x, y]) => [round((x - origin[0]) / lengths[0]), round((origin[1] - y) / lengths[1])];
   const plotted = (series ?? []).filter((entry) => entry.kind !== "points")
     .map((entry) => ({ entry, points: entry.points.map(([x, y]) => [origin[0] + x * lengths[0], origin[1] - y * lengths[1]]) }));

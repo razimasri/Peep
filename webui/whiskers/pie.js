@@ -185,7 +185,7 @@ export function pieChart(block, page, owned, text, paths, excluded, images = [],
   // sectors has its name in it, or words beside it: else it can be geometry.
   // Equal sectors are a divided dish or a spinner.
   const named = (s) => links.some(({ role, key, block: b }) => role === "label" && key === s.key && (dist(centre(b.box), c) < r || /\p{L}{3}/u.test(printed(b))));
-  if (!spoken && (reasons.size || sectors.length < 3 || !sectors.every(named) || sectors.every((s) => Math.abs(s.size - sectors[0].size) <= 2))) return null;
+  if (!spoken && (reasons.size || sectors.length < 3 || !sectors.every(named) || sectors.every((s) => Math.abs(s.size - sectors[0].size) <= 6))) return null;
   const value = {
     sectors: sectors.map((s) => ({ key: s.key, from: r1(s.from), size: r1(s.size), ...(s.hatch ? { shading: "hatched" } : s.colour ? { shading: s.colour } : {}) })),
     ...(sectors.length ? {} : { empty: true, ...(cuts.length ? { start: r1(cuts[0].t) } : {}) }),

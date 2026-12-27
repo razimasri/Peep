@@ -262,6 +262,17 @@
 .native-particles .white { fill: var(--paper-background); }
 .native-particles .solid { fill: var(--paper-ink); }
 
+/* Chromatograms, as pictures too: chromatogram.js copies these rules. */
+.native-chromatogram :is(.side, .fine) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale));
+  stroke-linejoin: round;
+}
+.native-chromatogram .fine { stroke-width: calc(var(--paper-line-width) * var(--paper-stroke-scale) * .5); }
+.native-chromatogram .dashed { stroke-dasharray: 3 3; }
+.native-chromatogram :is(.tip, .solid) { fill: var(--paper-ink); stroke: none; }
+
 /* Tables are rebuilt as HTML (question-layout.js nativeTable) and styled by the
    sheet as charts are: ink, font, rule weight and spacing, never the cells,
    their order or their spans. Text follows the sheet's text size relative to
@@ -286,6 +297,7 @@
   border: calc(var(--paper-line-width) * var(--paper-stroke-scale)) solid var(--paper-ink);
   background: none;
 }
+.question-table .question-semantic-table td.question-table-open { border-style: none; }
 /* Headings take the weight of the text around them, not the browser's bold
    for th. Cells printed bold are set bold by nativeTable from cell_bold. */
 .question-table .question-semantic-table th { text-align: center; font-weight: inherit; }

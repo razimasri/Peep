@@ -12,6 +12,7 @@ import { fieldDiagram } from "./fields.js";
 import { waveDiagram } from "./waves.js";
 import { pieChart } from "./pie.js";
 import { panels } from "./panels.js";
+import { chromatogram } from "./chromatogram.js";
 import { particles } from "./particles.js";
 import { stemLeaf } from "./stem-leaf.js";
 import { forceDiagram } from "./forces.js";
@@ -100,7 +101,7 @@ import { answerPage, choiceLines, contentsPage, namedLines, oneTask, scriptHeadi
 // diagrams, electron diagrams, displayed formulae (molecule), logic gates (netlist.logic), electrical circuits (netlist.electric), field diagrams (field), wave diagrams (wave), force diagrams (forces), then particles and counters (particles). The first
 // reader to know the drawing keeps it.
 function readDrawing(block, ...page) {
-  for (const [name, read] of [["pie", pieChart], ["stem_leaf", stemLeaf], ["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit], ["field", fieldDiagram], ["wave", waveDiagram], ["forces", forceDiagram], ["particles", particles], ["panel", panels]]) {
+  for (const [name, read] of [["pie", pieChart], ["chromatogram", chromatogram], ["stem_leaf", stemLeaf], ["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit], ["field", fieldDiagram], ["wave", waveDiagram], ["forces", forceDiagram], ["particles", particles], ["panel", panels]]) {
     const found = read(block, ...page);
     if (found) { for (const label of found.claims ?? []) label.owner ??= block; block[name] = found; return true; }
   }
@@ -332,7 +333,8 @@ async function reconstruct(
         const parts = [
           ...new Set(boundaries.map(([, part]) => part).filter(Boolean)),
         ];
-        const paths = page.evidence.paths.filter((path) => !displayPaints.has(path.seqno));
+        // Nothing on a page left blank is a question's.
+        const paths = writtenBoard?.leftBlank(data.lines, languagePaper, numbered) ? [] : page.evidence.paths.filter((path) => !displayPaints.has(path.seqno));
         const across = written.acrossChoices(number),
           overlaid = page.evidence.images.filter((image) => across(image.bbox));
         if (overlaid.length) missing.add(`A picture laid over the choices on page ${number} was left out; words printed in it were not read`);

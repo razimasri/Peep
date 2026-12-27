@@ -42,6 +42,8 @@ function blockItem(block, blocks, unrepresented) {
   if (block.kind === "table" && block.table) {
     const item = { type: "table", format: "table", cells: block.table.cells };
     if (Array.isArray(block.table.header_rows) && block.table.header_rows.length) item.header_rows = block.table.header_rows;
+    if (block.table.cell_spans) item.cell_spans = block.table.cell_spans;
+    if (block.table.open_cells) item.open_cells = block.table.open_cells;
     const table = native(block, "table"), reading = table?.value;
     if (Array.isArray(reading?.cell_roles)) item.cell_roles = reading.cell_roles;
     if (Array.isArray(reading?.column_quantities)) item.column_quantities = reading.column_quantities;
@@ -247,6 +249,24 @@ function blockItem(block, blocks, unrepresented) {
         unrepresented.push({ kind: "stem_and_leaf", figure: block.asset.path, reasons: missing[0].reasons,
           note: "Some stems or labels in this stem-and-leaf diagram were not read; look at the picture or the original." });
     }
+    // Chromatograms: the spots of each substance, with the names printed.
+    const chromatogram = native(block, "chromatogram");
+    if (chromatogram) {
+      const { lanes, spots, scale, distances, unrepresented: missing } = chromatogram.value;
+      const names = (key, role = "label") => chromatogram.links.filter(link => link.element_key === key && link.role === role).map(link => blocks.get(link.block_id)?.printed).filter(Boolean);
+      const name = key => (names(key).length ? { name: names(key).join(" ") } : {});
+      const place = key => ["baseline", "front"].includes(key) ? key : { spot: names(key)[0] ?? spots.findIndex(one => one.key === key) + 1 };
+      item.chromatogram = {
+        lanes: lanes.map(({ key }) => ({ ...name(key), spots: spots.filter(one => one.lane === key).map(one => ({ ...name(one.key), ...(one.rf != null ? { rf: one.rf } : {}), ...(one.at != null ? { at: one.at } : {}) })) })),
+        ...Object.fromEntries(["baseline", "front"].filter(key => names(key).length).map(key => [key, names(key)])),
+        ...(scale ? { scale: { from: scale.from, to: scale.to, step: scale.step, ...(names("scale", "axis_caption").length ? { title: names("scale", "axis_caption").join(" ") } : {}) } } : {}),
+        ...(distances ? { distances: distances.map(({ key, from, to }) => ({ ...name(key), from: place(from), to: place(to) })) } : {}),
+        completeness: chromatogram.completeness,
+      };
+      if (missing?.length)
+        unrepresented.push({ kind: "chromatogram", figure: block.asset.path, reasons: missing[0].reasons,
+          note: "Some lines, marks or labels in this chromatogram were not read; look at the picture or the original." });
+    }
     // Boxes of text: the lines of each.
     const panel = native(block, "panel");
     if (panel) {
@@ -254,7 +274,7 @@ function blockItem(block, blocks, unrepresented) {
       const linked = key => panel.links.filter(link => link.element_key === key).map(link => link.role === "response" ? "…" : blocks.get(link.block_id)?.printed ?? "");
       const said = ({ key, lines }) => { const all = linked(key); return lines.map(count => all.splice(0, count).join(" ")); };
       item.text_boxes = {
-        boxes: panels.map(({ shaded, ...one }) => ({ text: said(one), ...(shaded ? { shaded } : {}) })),
+        boxes: panel.value.panels.map(({ shaded, ...one }) => ({ text: said(one), ...(shaded ? { shaded } : {}) })),
         completeness: panel.completeness,
       };
     }

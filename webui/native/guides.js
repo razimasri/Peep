@@ -37,7 +37,7 @@ export const GUIDES = Object.freeze({
   },
   table: {
     fields: ["cells"],
-    read: "cells holds the printed rows from the top, each a list of columns from the left; column numbers count from 0. cell_roles has the same shape: header, given (printed content), response (a dotted line to write on) or blank (nothing printed: often to be filled in, but it can also be meant to be empty, or hidden under a merged cell). column_quantities gives the quantity and unit of a heading such as \"time / s\", where the slash is not a division: the numbers below it are in that unit. partial with not_read merged_cell means cells were spanned, and scripts or maths that powers or fractions may look flat.",
+    read: "cells holds the printed rows from the top, each a list of columns from the left; column numbers count from 0. cell_roles has the same shape: header, given (printed content), response (a dotted line to write on) or blank (nothing printed: often to be filled in, but it can also be meant to be empty, or hidden under a merged cell). cell_spans lists the merged cells, each from its top left place; open_cells lists the places printed without a box, as an empty corner. column_quantities gives the quantity and unit of a heading such as \"time / s\", where the slash is not a division: the numbers below it are in that unit. partial with not_read merged_cell means the cells did not fit one grid, and scripts or maths that powers or fractions may look flat.",
     example: { type: "table", cells: [["mass / g", "length / cm"], ["100", "4.0"], ["200", ""]], cell_roles: [["header", "header"], ["given", "given"], ["given", "blank"]], column_quantities: [{ column: 0, quantity: "mass", unit: "\\pu{g}" }, { column: 1, quantity: "length", unit: "\\pu{cm}" }] },
     remix: "Keep every row the same length, and the pattern of the data unless an anomaly is the point.",
   },
@@ -146,6 +146,12 @@ export const GUIDES = Object.freeze({
     read: "A stem-and-leaf diagram as printed, right or wrong. Each leaf is one value: its row's stem followed by the leaf, scaled as the key says. A letter stands for an unknown digit. empty means the student fills the rows in.",
     example: { rows: [{ stem: "2", leaves: ["3", "5", "7"] }, { stem: "3", leaves: ["4", "6"] }], key: "2 | 5 represents 25", completeness: "complete" },
     remix: "Keep leaves in order, one digit each, and include every stem in the range, even one with no leaves. The key must fit the values and their unit.",
+  },
+  chromatogram: {
+    fields: ["chromatogram"],
+    read: "A paper chromatogram. lanes run from left to right, one for each place where something was put on the baseline, with the name printed there; spots are listed from the baseline up. rf is how far up a spot's middle is drawn, as a share of the way from the baseline to the solvent front; at is its height on the printed scale, when there is one. front, baseline and distances hold the names printed for them; a distance runs between the baseline, the solvent front or a spot.",
+    example: { lanes: [{ name: "X", spots: [{ rf: 0.5, at: 4 }] }, { name: "Y", spots: [{ rf: 0.33, at: 2.6 }, { rf: 0.88, at: 7.1 }] }], baseline: ["baseline"], front: ["solvent front"], scale: { from: 0, to: 8, step: 1, title: "cm" }, completeness: "complete" },
+    remix: "Keep the solvent front above every spot. Two substances that share a dye have a spot at the same height, and a pure substance has one spot. Change the question's Rf values with the spots.",
   },
   panel: {
     fields: ["text_boxes"],

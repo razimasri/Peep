@@ -41,7 +41,7 @@ function tableReading(cells, headerRows) {
 function tableCompleteness(block, blocks) {
   if (!Array.isArray(block.table_reasons)) return { completeness: "partial", reasons: [] };
   const reasons = [...block.table_reasons];
-  if (block.formulas?.length || blocks.some((other) => other.owner === block && other.formulas?.length))
+  if (!reasons.includes("maths") && (block.formulas?.length || blocks.some((other) => other.owner === block && other.formulas?.length)))
     reasons.push("maths");
   return { completeness: reasons.length ? "partial" : "complete", reasons };
 }
@@ -103,7 +103,7 @@ function addNativeObjects(database, document, page, blocks, stored) {
   // and nets, not left as plain figure labels.
   // A figure printing two graphs has a chart for each (block.charts).
   const chartsOf = (block) => block.charts ?? (block.chart ? [block.chart] : []);
-  const charted = new Set(blocks.flatMap((block) => [...chartsOf(block).flatMap((chart) => chart.links), ...(block.flow?.links ?? []), ...(block.circuit?.links ?? []), ...(block.logic?.links ?? []), ...(block.venn?.links ?? []), ...(block.tree?.links ?? []), ...(block.molecule?.links ?? []), ...(block.electrons?.links ?? []), ...(block.pedigree?.links ?? []), ...(block.optics?.links ?? []), ...(block.geometry?.links ?? []), ...(block.forces?.links ?? []), ...(block.field?.links ?? []), ...(block.wave?.links ?? []), ...(block.pie?.links ?? []), ...(block.panel?.links ?? []), ...(block.particles?.links ?? []), ...(block.stem_leaf?.links ?? [])]
+  const charted = new Set(blocks.flatMap((block) => [...chartsOf(block).flatMap((chart) => chart.links), ...(block.flow?.links ?? []), ...(block.circuit?.links ?? []), ...(block.logic?.links ?? []), ...(block.venn?.links ?? []), ...(block.tree?.links ?? []), ...(block.molecule?.links ?? []), ...(block.electrons?.links ?? []), ...(block.pedigree?.links ?? []), ...(block.optics?.links ?? []), ...(block.geometry?.links ?? []), ...(block.forces?.links ?? []), ...(block.field?.links ?? []), ...(block.wave?.links ?? []), ...(block.pie?.links ?? []), ...(block.panel?.links ?? []), ...(block.chromatogram?.links ?? []), ...(block.particles?.links ?? []), ...(block.stem_leaf?.links ?? [])]
     .map((link) => link.block)));
   for (const block of blocks) {
     // Typed dot leaders carry no shape: they are a line.
@@ -160,6 +160,8 @@ function addNativeObjects(database, document, page, blocks, stored) {
       object(block, "stem_leaf", block.stem_leaf.value, block.stem_leaf.links, { completeness: block.stem_leaf.completeness });
     if (block.particles)
       object(block, "particles", block.particles.value, block.particles.links, { completeness: block.particles.completeness });
+    if (block.chromatogram)
+      object(block, "chromatogram", block.chromatogram.value, block.chromatogram.links, { completeness: block.chromatogram.completeness });
     if (block.panel)
       object(block, "panel", block.panel.value, block.panel.links, { completeness: block.panel.completeness });
     if (block.pie)
@@ -438,7 +440,7 @@ function storeBlocks(
       block.lines[0] === markers[block.choice]?.[0]
     )
       payload.choice_marker = true;
-    for (const key of ["cells", "header_rows", "cell_bold", "cell_runs", "math_layout", "response_shape", "symbols"])
+    for (const key of ["cells", "header_rows", "cell_bold", "cell_runs", "cell_spans", "open_cells", "math_layout", "response_shape", "symbols"])
       if (block[key] != null) payload[key] = block[key];
     const source = region(database, document, page, block.box),
       choice = choices.get(block.choice) ?? null;

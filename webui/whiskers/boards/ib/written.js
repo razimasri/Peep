@@ -549,12 +549,17 @@ function joinCharacters(kept) {
     else if (piece) kept[index] = piece;
   }
 }
+// Whether a page says it is left blank; the frame round the words is no figure.
+export const leftBlank = (lines, paper = null, headings = null) => {
+  const texts = Object.values(lines).map((line) => clean(line.text));
+  return !(headings && texts.some((text) => totalMark.test(text))) && texts.some((text) => blankPage.test(text) || (paper && /^Blank page$/i.test(text)));
+};
 export function pageLines(lines, shift = 0, width = null, paper = null, genres = false, rightward = null, headings = null) {
   // A page left blank says so in three languages, wrapped over several lines;
   // nothing on it belongs to a question.
   // Section B of Mathematics SL P1 TZ2 M10 in French prints the notice over its questions.
   const asks = headings && Object.values(lines).some((line) => totalMark.test(clean(line.text)));
-  if (!asks && Object.values(lines).some((line) => blankPage.test(clean(line.text)) || (paper && /^Blank page$/i.test(clean(line.text))))) return {};
+  if (leftBlank(lines, paper, headings)) return {};
   const end = Math.min(Infinity, ...Object.values(lines)
     .filter((line) => /^(?:Disclaimer|References|Quellenangaben|Avertissement|Références|Advertencia|Referencias)\s?:?$/i.test(line.text.trim()))
     .map((line) => line.bbox[1]));

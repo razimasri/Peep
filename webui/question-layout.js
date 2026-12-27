@@ -106,10 +106,21 @@ export function nativeTable(model) {
   const body = element("tbody");
   // Header metadata replaces the first matrix row, including multi-tier headers.
   const first = headers.length ? 1 : 0;
+  // Merged cells (cell_spans) and places printed without a box (open_cells).
+  const spans = new Map(), covered = new Set(), open = new Set((model.open_cells ?? []).map(place => place.join(":")));
+  for (const {row, column, rowspan, colspan} of model.cell_spans ?? []) {
+    spans.set(row + ":" + column, {rowspan, colspan});
+    for (let r = row; r < row + rowspan; r++) for (let c = column; c < column + colspan; c++)
+      if (r !== row || c !== column) covered.add(r + ":" + c);
+  }
   model.cells.slice(first).forEach((cells, offset) => {
     const row = element("tr");
     cells.forEach((value, column) => {
+      const place = (first + offset) + ":" + column, span = spans.get(place);
+      if (covered.has(place)) return;
       const cell = element("td");
+      if (span) { cell.colSpan = span.colspan; cell.rowSpan = span.rowspan; }
+      if (open.has(place)) cell.className = "question-table-open";
       if (bold(first + offset, column)) cell.style.fontWeight = "bold";
       const cellRuns = runs(first + offset, column);
       if (cellRuns) {

@@ -250,6 +250,21 @@ function gridLabels(box, blocks, text) {
   }
   return labels;
 }
+// The lines of a cell in the rows they are printed in.
+function printedRows(own) {
+  const rows = [];
+  for (const line of [...own].sort((a, b) => centre(a.bbox)[1] - centre(b.bbox)[1])) {
+    const row = rows.at(-1), middle = centre(line.bbox)[1];
+    if (row && Math.abs(middle - row.middle) <= 0.5 * Math.min(row.height, line.bbox[3] - line.bbox[1]))
+      row.lines.push(line);
+    else rows.push({ middle, height: line.bbox[3] - line.bbox[1], lines: [line] });
+  }
+  return rows;
+}
+// Whether words stand apart in a row of a cell, as in columns of their own:
+// its text keeps the words but not their places.
+const spacedOut = (own) => printedRows(own).some(({ height, lines }) => lines.sort((a, b) => a.bbox[0] - b.bbox[0])
+  .some((line, k) => k && line.bbox[0] - lines[k - 1].bbox[2] > 1.5 * height));
 const mixedSizes = (own) => {
   const sizes = own.flatMap((line) => line.spans)
     // (A × or ÷ is never a script: some fonts set it a sixth smaller.)
@@ -271,20 +286,15 @@ function decodedCellText(cell, inside) {
   if (inside.some((line) => crosses(line.bbox))) return null;
   const own = inside.filter((line) => within(cell, line.bbox) && normalize(line));
   if (!own.length || mixedSizes(own)) return null;
-  const rows = [];
-  for (const line of [...own].sort((a, b) => centre(a.bbox)[1] - centre(b.bbox)[1])) {
-    const row = rows.at(-1), middle = centre(line.bbox)[1];
-    if (row && Math.abs(middle - row.middle) <= 0.5 * Math.min(row.height, line.bbox[3] - line.bbox[1]))
-      row.lines.push(line);
-    else rows.push({ middle, height: line.bbox[3] - line.bbox[1], lines: [line] });
-  }
+  const rows = printedRows(own);
   // Digits set as lines of their own, each against the last (the 3 and the
-  // 5 of "30 < t ⩽ 35"), are one number.
-  const tight = (a, b) => /\d$/.test(normalize(a)) && /^\d/.test(normalize(b)) &&
+  // 5 of "30 < t ⩽ 35"), are one number, as are a sign that opens the row and
+  // the digits set against it.
+  const tight = (a, b, first) => (/\d$/.test(normalize(a)) || (first && /^[-−–]$/.test(normalize(a)))) && /^\d/.test(normalize(b)) &&
     Math.abs(b.bbox[0] - a.bbox[2]) < 0.1 * Math.max(...a.spans.map((span) => span.size), 0);
   return rows
     .map((row) => row.lines.sort((a, b) => a.bbox[0] - b.bbox[0])
-      .map((line, k, all) => (k && !tight(all[k - 1], line) ? " " : "") + normalize(line)).join(""))
+      .map((line, k, all) => (k && !tight(all[k - 1], line, k === 1) ? " " : "") + normalize(line)).join(""))
     .join("\n");
 }
 // A heading holding a built fraction beside its unit (1 over a bar over I,
@@ -371,19 +381,46 @@ function mixedNumber(glyphs, drawings) {
   }
   return null;
 }
+// The places of a ruled table that have no cell of their own: those a merged
+// cell covers (`spans`, each cell over more than one row or column) and those
+// the ruling leaves open (`open`: an unboxed corner). Null when the cells do
+// not fit one grid.
+function cellLayout(boxes) {
+  const lefts = boxes[0].map((_, j) => boxes.map((row) => row[j]).find(Boolean)?.[0]),
+    tops = boxes.map((row) => row.find(Boolean)?.[1]),
+    covered = new Set(),
+    spans = [];
+  if ([...lefts, ...tops].some((value) => value === undefined)) return null;
+  for (const [i, row] of boxes.entries())
+    for (const [j, cell] of row.entries()) {
+      if (!cell) continue;
+      let colspan = 1, rowspan = 1;
+      while (lefts[j + colspan] < cell[2] - 1) colspan++;
+      while (tops[i + rowspan] < cell[3] - 1) rowspan++;
+      for (let r = i; r < i + rowspan; r++)
+        for (let c = j; c < j + colspan; c++) {
+          if (r === i && c === j) continue;
+          if (boxes[r][c] || covered.has(r + ":" + c)) return null;
+          covered.add(r + ":" + c);
+        }
+      if (colspan > 1 || rowspan > 1) spans.push({ row: i, column: j, rowspan, colspan });
+    }
+  const open = boxes.flatMap((row, i) => row.flatMap((cell, j) => (cell || covered.has(i + ":" + j) ? [] : [[i, j]])));
+  return { spans, open };
+}
 // Why a ruled table's cells may not be the whole printed table (native table
-// completeness): a merged or unruled cell, ink that is not ruling, text outside
+// completeness): cells that fit no one grid, ink that is not ruling, text outside
 // every cell, a cell whose detector text differs from its decoded lines (a
 // glyph read only on the page), or a cell set in more than one size (scripts).
-function gridReasons(table, rows, lines, paths, excluded, images, scripts, headings = new Map()) {
+function gridReasons(table, rows, lines, paths, excluded, images, scripts, headings = new Map(), layout = null, placed = [], decoded = new Set()) {
   const reasons = new Set(),
     cells = table.cell_boxes.flat().filter(Boolean),
     inside = Object.values(lines).filter((line) => within(table.bbox, line.bbox));
-  if (table.cell_boxes.some((row) => row.includes(null))) reasons.add("merged_cell");
+  if (!layout) reasons.add("merged_cell");
   const bars = new Set([...headings.values()].flat());
   if (tableInk(table.cell_boxes, paths.filter((path) => !excluded.has(path.seqno) && !bars.has(path)), images))
     reasons.add("picture");
-  if (inside.some((line) => !cells.some((cell) => within(cell, line.bbox))))
+  if (inside.some((line) => !placed.includes(line) && !cells.some((cell) => within(cell, line.bbox))))
     reasons.add("unclaimed_text");
   const bare = (text) => String(text ?? "").replace(/\s+/g, "");
   table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
@@ -393,7 +430,8 @@ function gridReasons(table, rows, lines, paths, excluded, images, scripts, headi
     // A cell read with its scripts (tableScripts) was checked against its
     // decoded lines there; an unsure one keeps its flat text and `scripts`.
     if (scripts.texts[i][j] != null || headings.has(i + ":" + j)) return;
-    if (bare(own.map(normalize).join("")) !== bare(rows[i][j])) reasons.add("unread_text");
+    // Text made from the cell's own lines (decodedCellText) has them all.
+    if (!decoded.has(i + ":" + j) && bare(own.map(normalize).join("")) !== bare(rows[i][j])) reasons.add("unread_text");
     if (mixedSizes(own)) reasons.add("scripts");
   }));
   return [...reasons];
@@ -446,20 +484,26 @@ export function placeTables(
           if (read[0] && read.every((text) => text === read[0]) && read[0] !== printed && rows[i][j].split(printed).length === read.length + 1)
             rows[i][j] = rows[i][j].replaceAll(printed, read[0]);
       }
-    const pageLines = Object.values(lines);
+    const pageLines = Object.values(lines),
+      decoded = new Set();
     table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
       const text = cell && decodedCellText(cell, pageLines);
-      if (text != null) rows[i][j] = text;
+      if (text == null) return;
+      rows[i][j] = text;
+      if (!spacedOut(pageLines.filter((line) => within(cell, line.bbox) && normalize(line)))) decoded.add(i + ":" + j);
     }));
     // Text printed at a place the ruling leaves open (the "Total number of
     // hours open" before the last row's one ruled cell) is that place's: its
     // column's width by its row's height, no ruled cell holding it.
     const ruled = table.cell_boxes.flat().filter(Boolean),
       unclaimed = pageLines.filter((line) => normalize(line) && within(table.bbox, line.bbox) && !ruled.some((cell) => cell[0] < line.bbox[2] - 1 && cell[2] > line.bbox[0] + 1 && cell[1] < line.bbox[3] - 1 && cell[3] > line.bbox[1] + 1));
+    const openText = [];
     if (unclaimed.length) table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
       const column = !cell && !String(rows[i][j] ?? "").trim() && table.cell_boxes.map((other) => other[j]).find(Boolean), across = column && row.find(Boolean);
       const place = across && [column[0], across[1], column[2], across[3]], text = place && decodedCellText(place, unclaimed);
-      if (text) rows[i][j] = text;
+      if (!text) return;
+      rows[i][j] = text;
+      openText.push(...unclaimed.filter((line) => within(place, line.bbox)));
     }));
     // Cells in more than one size: their scripts, read from the glyphs.
     const scripts = tableScripts(
@@ -601,8 +645,12 @@ export function placeTables(
       );
       if (bold) block.cell_bold = bold;
     }
-    if (!graph)
-      block.table_reasons = gridReasons(table, rows, lines, paths, excluded, images, scripts, headings);
+    if (!graph) {
+      const layout = cellLayout(table.cell_boxes);
+      block.table_reasons = gridReasons(table, rows, lines, paths, excluded, images, scripts, headings, layout, openText, decoded);
+      if (layout?.spans.length) block.cell_spans = layout.spans;
+      if (layout?.open.length) block.open_cells = layout.open;
+    }
     if (!graph && cellRuns) block.cell_runs = cellRuns;
     if (graph) {
       const labels = previous.filter(

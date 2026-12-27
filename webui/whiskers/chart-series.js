@@ -699,8 +699,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       unread.delete(path);
 
   // Shapes and shaded regions (chart_series 21) come before lines.
-  const shapes = value.kind === "sketch" || categorical || barred || !sx || !sy ? []
-    : readShapes(unread, { labels: owned, inside, base: axisLines, coordinates });
+  const shapes = categorical || barred || !sx || !sy ? []
+    : readShapes(unread, { labels: owned, inside, base: axisLines, coordinates: coordinates && value.kind !== "sketch" });
 
   // A key of points and lines (chart_series 16): its samples plot nothing.
   const key = categorical || barred ? null : sampleKey(loose, paths.filter((path) => path.bbox && !used.has(path.seqno) && path.paint !== "endPath" && !(path.paint !== "stroke" && white(path))), text);

@@ -168,10 +168,12 @@ function sparseFit(candidates, across, marks, tolerance) {
     const near = marks.filter((m) => Math.abs(m - at) <= reach || Math.abs(m - c.pos) <= reach).sort((a, b) => Math.abs(a - at) - Math.abs(b - at))[0];
     return near === undefined || Math.abs(near - across) <= 1 ? null : { ...c, pos: near };
   });
-  if (placed.length < 2 || placed.includes(null) || !placed.some((c) => c.int === 0)) return null;
+  if (placed.length < 2 || placed.includes(null)) return null;
   const sorted = placed.sort((a, b) => a.int - b.int), first = sorted[0], last = sorted.at(-1), u = (c) => c.int;
   if (sorted.some((c, i) => i && c.int === sorted[i - 1].int)) return null;
   const slope = (last.pos - first.pos) / (last.int - first.int);
+  // Where no 0 is printed (an "O" stands there), the others put it on the other axis.
+  if (!placed.some((c) => c.int === 0) && Math.abs(first.pos - slope * first.int - across) > tolerance) return null;
   const error = Math.max(...sorted.map((c) => Math.abs(c.pos - (first.pos + slope * (c.int - first.int)))));
   const step = sorted[1].int - first.int, even = sorted.length >= 3 && sorted.every((c, i) => !i || c.int - sorted[i - 1].int === step);
   return error <= tolerance ? { sorted, scale: "linear", u, first, slope, step: even ? step : null, error } : null;
@@ -631,6 +633,17 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       [vertical, horizontal] = [[v], [h]];
     }
   }
+  // On a sketch, or a graph printing a few numbers, a guide or a plotted line
+  // may be as heavy as the axes: the axes are the one upright and the one level
+  // line that end in an arrowhead.
+  if ((unscaled || sparse) && (vertical.length > 1 || horizontal.length > 1)) {
+    const headed = (s) => heads.some(({ points }) => {
+      const [x, y] = [0, 1].map((k) => points.reduce((sum, p) => sum + p[k], 0) / points.length);
+      return s.vertical ? Math.abs(x - s.at) <= 1.5 && Math.abs(y - s.lo) <= 8 : Math.abs(y - s.at) <= 1.5 && Math.abs(x - s.hi) <= 8;
+    });
+    const [v, h] = [vertical, horizontal].map((list) => list.filter(headed));
+    if (v.length === 1 && h.length === 1) [vertical, horizontal] = [v, h];
+  }
   if (vertical.length !== 1 || horizontal.length !== 1) return null;
   const [vy, hx] = [vertical[0], horizontal[0]];
   if (!(hx.lo - 2 <= vy.at && vy.at <= hx.hi + 2 && vy.lo - 2 <= hx.at && hx.at <= vy.hi + 2)) return null;
@@ -763,8 +776,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       const scale = [...candidates[name]].sort((p, q) => worth(p) - worth(q)), [first, last] = [scale[0], scale.at(-1)];
       const even = scale.length >= 3 && worth(last) > worth(first) && scale.every((c) =>
         Math.abs(c.pos - first.pos - (last.pos - first.pos) * (worth(c) - worth(first)) / (worth(last) - worth(first))) <= 1.5);
-      const places = own.length && !even ? reaches(name) : [];
-      if (places.length && own.every((c) => places.some((pos) => Math.abs(pos - c.pos) <= c.label.height / 2))) {
+      // Else each may name a corner of the plotted line above it (a journey's times).
+      const met = (at) => at.length && own.every((c) => at.some((pos) => Math.abs(pos - c.pos) <= c.label.height / 2));
+      const guided = own.length && !even ? reaches(name) : [], k = name === "x" ? 0 : 1;
+      const places = !own.length || even || met(guided) ? guided
+        : segments.filter((s) => Math.abs(s.a[1 - k] - s.b[1 - k]) > 0.3 || Math.abs(s.a[1 - k] - (k ? vy : hx).at) > 4).flatMap((s) => [s.a[k], s.b[k]]);
+      if (own.length && !even && met(places)) {
         for (const c of own) claimed.delete(c.label), placeNames.add(c.label);
         candidates[name] = candidates[name].filter((c) => !own.includes(c));
       }
@@ -946,6 +963,10 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
         : (y1 <= vy.lo + 2 && vy.lo - y1 <= 2 * h && x0 <= vy.at + h && x1 >= vy.at - h) ||
           (Math.abs((y0 + y1) / 2 - vy.lo) <= h && ((x1 <= vy.at && vy.at - x1 <= 2 * h) || (x0 >= vy.at && x0 - vy.at <= 2 * h)));
     });
+    // Or the one name under a sketch's x axis, in its last third ("V").
+    const under = name === "x" && unscaled && !found.length ? sized.filter(({ text, lineBox: [x0, y0, x1, y1], height: h }) =>
+      (y0 + y1) / 2 > hx.at && y0 - hx.at <= 2 * h && x0 >= hx.lo + h && x1 <= hx.hi + h) : [];
+    if (under.length === 1 && !claimed.has(under[0]) && END_SYMBOL.test(under[0].text) && under[0].lineBox[0] >= hx.lo + (hx.hi - hx.lo) * 2 / 3) return under[0];
     return found.length === 1 ? found[0] : null;
   };
   const endLabels = { x: endLetter("x"), y: endLetter("y") };
@@ -1196,7 +1217,8 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     // ("emissions / per minute" level with the top of the y axis).
     if (stacks.length === 1 && parsed.length === 1 && parsed[0].quantity.split(" ").length <= 6) {
       const at = union(parsed[0].labels.map((label) => label.lineBox)), k = name === "x" ? 0 : 1, [from, to] = [plot[k], plot[k + 2]];
-      if (at[k] >= from - 2 && at[k + 2] <= to + 2 && at[k + 2] - at[k] <= 0.6 * (to - from)) return { quantity: parsed[0].quantity, labels: parsed[0].labels };
+      // An x title may run a little past the axis's end ("Time").
+      if (at[k] >= from - 2 && at[k] <= to - 2 && at[k + 2] <= to + (name === "x" ? 3 * parsed[0].labels[0].height : 2) && at[k + 2] - at[k] <= 0.6 * (to - from)) return { quantity: parsed[0].quantity, labels: parsed[0].labels };
     }
     if (unscaled && name !== scaledSide) {
       // Beside point names and guides' names ("O", "Q₁ Q₂") the title is the
@@ -1225,8 +1247,10 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     }).map((label) => readUnits([label])).filter((found) => found?.unit);
     if (!stacks.length && ended.length) return ended.length === 1 ? ended[0] : null;
     // Or, past the end of the x axis, its quantity in words ("year").
-    const past = name === "x" && !stacks.length ? rest.filter(({ text, lineBox: [x0, y0, , y1], height: h }) => /\p{L}{3}/u.test(text) && QUANTITY_WORDS.test(text) &&
-      x0 >= hx.hi - 2 && x0 - hx.hi <= 3 * h && y0 <= hx.at && hx.at <= y1) : [];
+    // It may also stand level with the numbers, past the last of them.
+    const past = name === "x" && !stacks.length ? rest.filter(({ text, lineBox: [x0, y0, x1, y1], height: h }) => /\p{L}{3}/u.test(text) && QUANTITY_WORDS.test(text) &&
+      ((x0 >= hx.hi - 2 && x0 - hx.hi <= 3 * h && y0 <= hx.at && hx.at <= y1) ||
+        (x0 > ticks[2] && x1 >= hx.hi && x0 - hx.hi <= 3 * h && Math.abs(y1 - ticks[3]) <= 2))) : [];
     if (past.length === 1) return { quantity: past[0].text, labels: past };
     // Under the names or numbers of an x axis and centred on it, the first of
     // several texts is the title when the others all start below it (a key).

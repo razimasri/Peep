@@ -356,7 +356,11 @@ export const components = Object.freeze({
   // mcq_layout 41 (mcq-graphics.js displayedEquations): an equation of
   // displayed formulae is one figure, its flat bonds, signs and letters included.
   // mcq_layout 42 (molecule.js equationRow): the same with wider spaces in it.
-  mcq_layout: { version: 42, dependencies: ["page_text", "classification"] },
+  // mcq_layout 43 (mcq-tables.js): option letters printed beside their table are its
+  // first column (IB); data tables with merged headings; a fraction in a cell is maths;
+  // four small tables that are the four options; an arrow between two words of a
+  // heading; white patches are no ink (tables.js tableInk).
+  mcq_layout: { version: 43, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -875,7 +879,10 @@ export const components = Object.freeze({
   // (a passage to translate, one theme) is one question with the cover's
   // total. A file that holds only its cover, or whose questions are pictures
   // of text, fails with that reason.
-  written_layout: { version: 95, dependencies: ["page_text", "classification"] },
+  // written_layout 96 (written-tables.js cellLayout): merged cells and places
+  // printed without a box are kept with a table's cells; a white patch in a table
+  // is no ink (tables.js tableInk).
+  written_layout: { version: 96, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -1490,7 +1497,8 @@ export const components = Object.freeze({
   // mathematics question hold their labels (part-a/a) and printed totals; "… of
   // operation. [6 marks]" is a mark; a paper whose bold numbers or question totals
   // disagree with what was read fails with that reason (numberFault).
-  ib_written_layout: { version: 36, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 37: the frame on a page left blank is no figure.
+  ib_written_layout: { version: 37, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
@@ -1579,7 +1587,10 @@ export const components = Object.freeze({
   // second y axis (`axis`), named by the text beside it.
   // v42: option letters printed on the graph, names of several lines beside or
   // below a sketch, and the places a sketch marks on its axes (written_chart 25).
-  mcq_chart: { version: 42, dependencies: ["mcq_layout"] },
+  // v43: titles split between two options' graphs, a letter under a sketch's x
+  // axis, tinted areas, and the arrowed lines as the axes; what is printed on a
+  // sketch and not placed leaves it partial.
+  mcq_chart: { version: 43, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -1801,7 +1812,9 @@ export const components = Object.freeze({
   // "Source:" line is no title.
   // v25: numbers and names where a sketch's guides or lines meet an axis are
   // places, not a scale; axis titles of two lines and past the axis's end.
-  written_chart: { version: 25, dependencies: ["written_artwork"] },
+  // v26: numbers naming the corners of a journey, a title past the x axis's end or
+  // level with its numbers, and few numbers without a 0.
+  written_chart: { version: 26, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -1886,7 +1899,8 @@ export const components = Object.freeze({
   // and the leaders of lines' names are kept.
   // v30: tints of black ink as a page shows them; a key's title set just outside
   // the figure is its own; open circles painted with paper say so.
-  chart_series: { version: 30, dependencies: ["written_chart"] },
+  // v31: tinted areas of a sketch.
+  chart_series: { version: 31, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);
@@ -1966,7 +1980,11 @@ export const components = Object.freeze({
   // Pie charts (pie), written and MCQ (pie.js): sectors with their names, sizes
   // and shading, and circles to complete.
   // 2: also where the question does not say pie chart, when every sector is named.
-  pie_reading: { version: 2, dependencies: ["figure_capture"] },
+  // 3: a circle in nearly equal parts is no pie.
+  pie_reading: { version: 3, dependencies: ["figure_capture"] },
+  // Paper chromatograms (chromatogram.js). 1: the paper, baseline, solvent front,
+  // spots, scale and measured distances.
+  chromatogram_reading: { version: 1, dependencies: ["figure_capture"] },
   // Boxes of text (panels.js): number lists, rules and worked lines in a ruled box,
   // and number cards. 1: the boxes, with the words of each.
   panel_reading: { version: 1, dependencies: ["figure_capture"] },
@@ -2028,18 +2046,18 @@ export const checks = Object.freeze({
 const registry = { ...components, ...checks };
 const pipelines = {
   second_opinion: ["maths_second_opinion"],
-  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "panel_reading", "particles_reading", "stem_leaf_reading", "pyramid_reading"],
-  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "panel_reading", "particles_reading", "stem_leaf_reading", "pyramid_reading"],
+  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "panel_reading", "chromatogram_reading", "particles_reading", "stem_leaf_reading", "pyramid_reading"],
+  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "panel_reading", "chromatogram_reading", "particles_reading", "stem_leaf_reading", "pyramid_reading"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
   scheme: ["scheme_layout", "scheme_notation"],
   // IB runs are published but not maintained yet (maintenance skips them).
-  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "panel_reading", "particles_reading", "stem_leaf_reading", "pyramid_reading"],
+  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "panel_reading", "chromatogram_reading", "particles_reading", "stem_leaf_reading", "pyramid_reading"],
   ib_scheme: ["ib_scheme_layout"],
   ib_markscheme: ["ib_markscheme_layout"],
   ib_maths_markscheme: ["ib_maths_markscheme_layout"],
   ib_text_markscheme: ["ib_maths_markscheme_layout", "ib_text_markscheme_layout"],
   // No IB wording cues yet, so intent_cues is not part of it.
-  ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "panel_reading", "particles_reading", "stem_leaf_reading", "pyramid_reading"],
+  ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series", "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading", "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading", "field_reading", "wave_reading", "pie_reading", "panel_reading", "chromatogram_reading", "particles_reading", "stem_leaf_reading", "pyramid_reading"],
   // Capture only: examiner reports are read, not stored.
   report: ["examiner_report_layout"],
 };

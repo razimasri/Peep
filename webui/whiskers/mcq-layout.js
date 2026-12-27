@@ -10,6 +10,8 @@ import {
 import { contentLines } from "./written-layout.js";
 import {
   choiceTable,
+  lettersBeside,
+  optionTables,
   stemTable,
   illustratedChoiceTable,
   tableDrawing,
@@ -25,7 +27,7 @@ import {
   optionStrokeBoxes,
 } from "./mcq-graphics.js";
 import { leaderOwner, arrowheadOwner, linkFigureLabels } from "./mcq-labels.js";
-import { ruleImage, tableInk } from "./tables.js";
+import { crossedByCurve, ruleImage, tableInk } from "./tables.js";
 import { ionCharges, rowScripts } from "./scripts.js";
 const normalize = (line) =>
   line.spans
@@ -139,14 +141,16 @@ export function questionLayout(
     assigned = new Set();
   let available = [...drawings],
     images = [...initialImages];
-  for (const table of tables) {
-    const box = table.bbox;
+  const options = optionTables(tables, printed);
+  for (const found of tables) {
+    const table = lettersBeside(found, printed), box = table.bbox;
     if (table.cells.length < 2) continue;
     const tableLayout = choiceTable(table, printed, lines, raw, available);
     if (!tableLayout) {
-      const data = stemTable(table, printed, lines, raw, available);
+      const data = stemTable(table, printed, lines, raw, available, options.get(found) ?? null);
       if (
         data &&
+        !crossedByCurve(box, available) &&
         !illustratedChoiceTable(table, printed, lines, available, images)
       ) {
         const bars = tableBars(table, available, lines);
