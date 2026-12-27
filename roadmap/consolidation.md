@@ -114,7 +114,12 @@ Ask; do not assume.
 
 | Step | State | Commit | Note |
 | --- | --- | --- | --- |
-| 1a–1f | Not started | | |
+| 1a | Done | 8fb973a | Figure listing follows review state |
+| 1b | Done | a7fafdc | Seven callers; retained separate lookups for paging and export |
+| 1c | Done | 2efa695 | Saved revision for preview, answers and balance; agreed fallback notice |
+| 1d | Done | 0653673 | Three warnings |
+| 1e | Done | f848f4a | Page failures in Activity, deduplicated until dismissed |
+| 1f | Done | 05b4f91 | Checked development, Hosted and Pages routes in source; no schema change |
 | 2 | Not started | | Needs a pause in the exam builder thread |
 | 3 | Blocked | | Testing rule |
 | 4–6 | Waiting | | |
