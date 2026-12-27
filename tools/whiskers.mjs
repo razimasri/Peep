@@ -8,6 +8,7 @@ import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { openSqlite } from "../webui/sqlite.js";
 import { openMupdfEvidence } from "../webui/whiskers/mupdf-evidence.js";
+import { coverText } from "../webui/whiskers/cover-text.js";
 import { reconstructDocument } from "../webui/whiskers/kernel.js";
 import { digest, inspectDocument } from "../webui/whiskers/catalogue.js";
 import { provider } from "../webui/whiskers/maintenance.js";
@@ -85,9 +86,7 @@ export async function runDocument(
             filename,
             {
               readCover: async (_, page = 1) =>
-                Object.values((await document.page(page)).evidence.pageText.lines)
-                  .map((line) => line.text)
-                  .join("\n"),
+                coverText((await document.page(page)).evidence.pageText),
               syllabusIndex: await referenceData(),
             },
             options,

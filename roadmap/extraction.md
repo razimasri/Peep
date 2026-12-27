@@ -189,6 +189,29 @@ joinExpression) and must be re-derived there in step 3; `fractionBars`
 (written-artwork.js) follows step 4 as the fallback for bars no display read.
 Number its versions when it is merged.
 
+**Next after the maths work: check every font before reading** (owner, 27 December
+2026; before E7). Today `identifyGlyphs` (mupdf-evidence.js) checks suspicious glyphs
+page by page: the page's main font is mostly trusted, and in other fonts a glyph no
+reviewed outline names usually keeps its code's character without a warning. The
+comparison with an ordinary face (unread-symbols.js) runs only for fonts named `MM…`
+or `AllAndNone`, so a new bad font is found only when someone sees a wrong symbol.
+
+1. Report only, extraction unchanged: one pass over all fonts of a document compares
+   each glyph used with the character it claims to be. *Confirmed*: the shape matches.
+   *Known*: a reviewed outline names it. *Unread*: neither, or no embedded font to
+   check. Remember results by shape. Run it on the 73 corpus papers and a few with
+   handwriting, small capitals, Arabic and decorative fonts; count the wrong symbols
+   missed today, the false alarms and the time added.
+2. Owner decides from those counts. The threshold (0.21) was measured on maths fonts
+   only and may need to differ by kind of font.
+3. If good, turn it on in one `glyphs` update, since that makes the library due for
+   re-extraction: an unread glyph is shown as printed and reported, never as a letter.
+
+It finds wrong symbols but does not name them: new shapes still need a reviewed
+outline. It cannot part lookalikes (− and –, × and x, O and 0). Symbols drawn as
+curves (Δ, σ, π in 9701 w23 P11 and P13) are not in a font and need their own check
+for unexplained drawn shapes.
+
 ## E6: Distributor watermarks
 
 > Read AGENTS.md and E6 in roadmap/extraction.md. Take the next unfinished

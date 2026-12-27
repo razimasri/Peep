@@ -171,7 +171,10 @@ export const components = Object.freeze({
   // function of a number is a formula, tan 60° (written_notation also).
   // glyphs 36 also (glyph-outlines.js): ℕ, ℤ, ℚ, ℝ, ℂ and π of the IB maths
   // papers (MT Extra fonts), once dropped with nothing in their place.
-  glyphs: { version: 36, dependencies: [] },
+  // glyphs 37 (mupdf-evidence.js, cover-text.js): in a file whose fonts keep no
+  // codes, a glyph that draws nothing is a space, and the cover is identified
+  // by its decoded text; ≡ of Arial by its outline.
+  glyphs: { version: 37, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph

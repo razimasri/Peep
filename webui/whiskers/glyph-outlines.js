@@ -748,4 +748,5 @@ export const blankOutlines = Object.freeze({
   "4042fe398ca0eb6a08bae15dfe48f2ee60b01446843c253d00809849f2fa571a": "\u2022", // • Symbol U+2022: 0625_s25_ms_31 PDF p2; awaiting the owner's confirmation
   "c3e493c8f60108a08d54c32a2ab838ecbf7da343a68ab6458a88098a9e7403c5": "\u00d7", // × SymbolMT "×": 9709_s19_ms_73 PDF p9; awaiting the owner's confirmation
   "5e7efd9e3052386d531e842fcf9813c6d3f910546f7510e2c0061108fe9e57ef": "\u00b0", // ° Symbol U+F0B0: 9709_w22_ms_33 PDF p11; awaiting the owner's confirmation
+  "3d1e2d608cc92e35f13cfb687bfd9474be1b9eda1af3c7b07ff0f01b48acfa3d": "\u2261", // ≡ ArialMT without codes: 9701_w23_qp_11 PDF p4 "N≡N" (its twin 9701_w23_qp_13 has the code); awaiting the owner's confirmation
 });
