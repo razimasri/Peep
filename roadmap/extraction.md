@@ -121,9 +121,15 @@ and the signs of its equations as small pictures: 111 places read "[not read her
 marks]". The reader of the maths second opinion (Pix2Text MFR 1.5) read eight of eight
 trial equations right from the page picture, in 3 to 22 seconds each; given a sentence it
 spells the words letter by letter, so it must get the equation alone. Its model files are
-on Hosted since 27 December. Not built: the second reading covers question papers only, so
-mark schemes need it where the scheme reader says "not read here", shown as unchecked. Not
-yet counted: how many other schemes of those years do this.
+on Hosted since 27 December. Not yet counted: how many other schemes of those years do this.
+
+**Mark schemes to the picture reader** (the owner, 27 December 2026; after the question-paper
+maths is done, that is after the threads "Maths extraction round 11 gaps" and "Fractions
+lost in MCQ tables"). Connect mark schemes to the maths second opinion, which reads
+question papers only: where the scheme reader says "not read here", read that equation from
+the page picture and show it in its place, marked as unchecked, as a question does. The
+stored reading is never replaced. Give the reader the equation alone, never its sentence.
+First case: the May 2010 scheme above.
 
 **Also waiting for text recognition** (26 December 2026):
 
