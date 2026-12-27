@@ -12615,4 +12615,13 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   upright d but one ("tan 60°"). Confirmed lines 624 of 627 before the
   rulings were applied to them: "tan 60°" is the ruling's own; "dy/dx" and
   "dr/dt" with a slanted d (9231 s25 Paper 24, 9709 w24 Paper 32) are asked
-  on the check page. The held-out, older and dev sets follow on this engine.
+  on the check page and were ruled upright too (2026-12-27); with the rulings
+  applied, 627 of 627.
+- **Sets:** compared with the engine of 25 December (8641258), so with all of
+  the maths fixes since. Held-out 48 and older 90: printed characters changed
+  in 15 papers, by a sign gained or a run of dashes read as a bar. No line
+  lost print, but for one already in pieces: 0606 w07 Paper 1 Q11 OR (ii),
+  PDF p5, "is 1/(2e)", read "is –1–" and now "is 1". Unread before and after:
+  the ∪ of "n((Q ∪ R) ∩ P)" (0606 w17 Paper 23, PDF p3), a silent gap. Three
+  French IB papers and two of 0580 (w07 Paper 1, w08 Paper 1) give no output
+  with either engine.
