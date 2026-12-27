@@ -181,7 +181,7 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
   // An equation's arrow, typed or drawn: a level line into a solid head.
   const heads = ink.filter((path) => path.paint === "fill").flatMap((path) => subpaths(path).map((points) => ({ path, points: plain(points).filter((p, i, all) => all.findIndex((q) => dist(p, q) < 0.3) === i) })))
     .filter(({ points }) => points.length === 3 && Math.max(...points.map(([x]) => x)) - Math.min(...points.map(([x]) => x)) <= 14);
-  const shaft = ink.filter((path) => path.paint === "stroke" && !path.dash?.length).flatMap(subpaths).map(plain).filter((points) => points.length === 2 && Math.abs(points[0][1] - points[1][1]) <= 0.6)
+  const shaft = ink.filter((path) => path.paint === "stroke" && !path.dash?.length).flatMap((path) => subpaths(path)).map(plain).filter((points) => points.length === 2 && Math.abs(points[0][1] - points[1][1]) <= 0.6)
     .map((points) => [...points].sort((p, q) => p[0] - q[0]))
     .flatMap((line) => heads.filter(({ points }) => { const tip = [...points].sort((p, q) => q[0] - p[0])[0]; return Math.abs(tip[1] - line[1][1]) <= 1 && line[0][0] < Math.min(...points.map(([x]) => x)) && pointBox(line[1], boxOf(points)) <= 1.5; }).map((head) => ({ line, head })));
   const drawnArrow = shaft.length === 1 ? shaft[0] : null, reacts = drawnArrow || labels.some((b) => /[→⟶⇌]/.test(printed(b)));
