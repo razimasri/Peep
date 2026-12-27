@@ -458,7 +458,9 @@ export const components = Object.freeze({
   // mcq_layout 48 (kernel.js): page 1 of a Cambridge paper is its cover and holds
   // no question (the imprint "11_0985_12_2025_FP" was read as a second question 1).
   // mcq_layout 49: table cells with ⦵ over a label read as formulas (inline-math.js).
-  mcq_layout: { version: 49, dependencies: ["page_text", "classification"] },
+  // mcq_layout 50 (mcq-labels.js figureKey): a key's entries may stand as far apart as
+  // swatchKeys allows, and count when their sample already joined them to the figure.
+  mcq_layout: { version: 50, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -1913,7 +1915,8 @@ export const components = Object.freeze({
   // v55: written_chart 35, chart_series 41.
   // v56: written_chart 36, chart_series 42.
   // v57: written_chart 37, chart_series 43.
-  mcq_chart: { version: 57, dependencies: ["mcq_layout"] },
+  // v58: chart_series 44 (names in a key that run over two lines).
+  mcq_chart: { version: 58, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -2295,7 +2298,7 @@ export const components = Object.freeze({
   // outlines keep their corners when thinned.
   // 42: a y axis broken near its foot by a zigzag, with the number under it.
   // 43: a sketch whose printed grid is not read is not whole.
-  chart_series: { version: 43, dependencies: ["written_chart"] },
+  chart_series: { version: 44, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);

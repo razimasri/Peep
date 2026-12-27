@@ -420,7 +420,9 @@ function drawLegend(svg, value, layout, labels) {
         (String(legend.entries[other.key]) === String(box) && i < all.indexOf(series))))) continue;
     } else svgElement("rect", { class: "legend-swatch", x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1],
       ...barAttributes(patterned(svg, { width: 1, ...(layout.series?.[series.key] ?? {}) })) }, svg);
-    if (series.label) svgElement("text", { class: "legend-label", x: box[2] + 6, y: (box[1] + box[3]) / 2 + FONT * 0.35 }, labels).textContent = series.label;
+    // A name printed over several lines starts level with its sample.
+    for (const [i, line] of (series.label ? legend.lines?.[series.key] ?? [series.label] : []).entries())
+      svgElement("text", { class: "legend-label", x: box[2] + 6, y: (box[1] + box[3]) / 2 + FONT * 0.35 + i * (FONT + 2) }, labels).textContent = line;
   }
   if (value.legend?.title && finite(legend.title) && legend.title.length === 4)
     svgElement("text", { class: "legend-title", x: legend.title[0], y: legend.title[3] - FONT * 0.3 }, labels).textContent = value.legend.title;
@@ -709,7 +711,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // A key beside the plot widens the drawing to take its names.
   const keyRight = layout.legend?.separate ? 0 : Math.max(0, ...(value.series ?? []).map(series => {
     const box = layout.legend?.entries?.[series.key];
-    return finite(box) ? box[2] + 8 + String(series.label ?? "").length * FONT * 0.55 - x1 : 0;
+    return finite(box) ? box[2] + 8 + Math.max(...(layout.legend.lines?.[series.key] ?? [String(series.label ?? "")]).map(line => line.length)) * FONT * 0.55 - x1 : 0;
   }));
   let right = x1 + Math.max(MARGIN.right, keyRight), bottom = y1 + MARGIN.bottom;
   // Its title stands past its numbers, or where printed over it.
@@ -807,10 +809,10 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   }
   if (!yTitle) turnedTitle((y0 + y1) / 2);
   // A key above, below or left of the plot stays inside the drawing.
-  if (!layout.legend?.separate) for (const box of [...Object.values(layout.legend?.entries ?? {}), layout.legend?.title])
+  if (!layout.legend?.separate) for (const [key, box] of [...Object.entries(layout.legend?.entries ?? {}), ["", layout.legend?.title]])
     if (finite(box) && box.length === 4) {
-      const y = (box[1] + box[3]) / 2;
-      [left, top, bottom] = [Math.min(left, box[0] - 2), Math.min(top, box[1] - 2, y - FONT), Math.max(bottom, box[3] + 2, y + FONT)];
+      const y = (box[1] + box[3]) / 2, more = ((layout.legend.lines?.[key]?.length ?? 1) - 1) * (FONT + 2);
+      [left, top, bottom] = [Math.min(left, box[0] - 2), Math.min(top, box[1] - 2, y - FONT), Math.max(bottom, box[3] + 2, y + FONT + more)];
     }
   // A name printed beside its line stands where it was printed, starting at its
   // left past the plot's right side and ending at its right past the left one.

@@ -1216,6 +1216,8 @@ the line for each point away from it) and `width` (`layout.hatchings`, or `hatch
 line), and the figure's box takes it in. Greys are kept in `layout.tones` (rays, guides, image
 points) and `layout.grid.tones` (`minor`, `major`) of a chart. A line printed in round dots has
 `dots`, the space between them. `layout.legend.marks` holds the places of a key's two markers.
+`layout.legend.lines[key]` (`chart_series` 44) holds the lines of a key's name printed over
+more than one; the series' `label` is the whole name.
 
 *Since `field_reading` 2:* bodies painted over field lines (`cover`), lines broken by white
 strokes (`under`, `breaks`), names clear of lines (`clear`), and a name printed beside the

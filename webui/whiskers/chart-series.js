@@ -1435,9 +1435,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   if (key && !keyed) for (const path of keyInk) unread.add(path);
   for (const { row, keys } of keyed ?? []) {
     for (const k of keys) series.find((s) => s.key === k).label = row.text;
-    const link = links.find((l) => l.role === "label" && l.block === row.label);
-    link.role = "series_label";
-    link.key = keys[0];
+    for (const link of links.filter((l) => l.role === "label" && (l.block === row.label || row.rest?.includes(l.block)))) Object.assign(link, { role: "series_label", key: keys[0] });
   }
 
   for (const [path, label] of levels) {
@@ -1585,6 +1583,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       .forEach(({ key }, i) => { seriesLayout[key].painted = i + 1; });
   const sampled = keyed && { title: keyTitles.length === 1 ? keyTitles[0] : null,
     boxes: Object.fromEntries(keyed.flatMap(({ row, keys }) => keys.map((k) => [k, series.find((s) => s.key === k).kind === "points" ? row.marker : row.swatch ?? row.stroke]))),
+    lines: keyed.flatMap(({ row, keys }) => (row.lines ? keys.map((k) => [k, row.lines]) : [])),
     beads: keyed.flatMap(({ row, keys }) => (row.beads ? keys.map((k) => [k, row.beads.at]) : [])),
     bars: keyed.flatMap(({ row, keys }) => (row.bar ? keys.filter((k) => series.find((s) => s.key === k).kind === "points").map((k) => [k, row.bar]) : [])),
     marks: keyed.flatMap(({ row, keys }) => (row.marks ? keys.filter((k) => series.find((s) => s.key === k).kind === "points").map((k) => [k, row.marks]) : [])) };
@@ -2003,6 +2002,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         ...(sampled ? { legend: {
           entries: Object.fromEntries(Object.entries(sampled.boxes).map(([k, box]) => [k, box.map((v) => round(v))])),
           ...(sampled.bars.length ? { bars: Object.fromEntries(sampled.bars.map(([k, ends]) => [k, ends.map((v) => round(v))])) } : {}),
+          ...(sampled.lines.length ? { lines: Object.fromEntries(sampled.lines) } : {}),
           ...(sampled.beads.length ? { beads: Object.fromEntries(sampled.beads) } : {}),
           ...(sampled.marks.length ? { marks: Object.fromEntries(sampled.marks.map(([k, at]) => [k, at.map((p) => p.map((v) => round(v)))])) } : {}),
           ...(sampled.title ? { title: sampled.title.block.box.map((v) => round(v)) } : {}),
@@ -2390,11 +2390,28 @@ function areaEdge(shapes, floor) {
 // labels: the figure's unclaimed labels; paths: page paths not used elsewhere.
 // A key may print its samples just right of its names instead (chart_series 38).
 function sampleKey(labels, paths, text, right = false, fills = new Set()) {
+  // Level strokes of several rows' samples drawn in one path, each by itself
+  // (chart_series 44); the path is the key's once all of them are.
+  const split = new Map(), pieces = paths.flatMap((path) => {
+    const parts = path.paint === "stroke" && path.segments ? subpaths(path) : [];
+    if (parts.length < 2 || parts.some((points) => points.length !== 2 || Math.abs(points[0][1] - points[1][1]) > 0.3) || path.bbox[3] - path.bbox[1] < 6) return [path];
+    const own = [];
+    for (const segment of path.segments) {
+      if (segment[0] === "M") own.push([]);
+      own.at(-1)?.push(segment);
+    }
+    if (own.length !== parts.length) return [path];
+    split.set(path, own.map((segments, k) => {
+      const [[a, b], [c, d]] = parts[k];
+      return { ...path, segments, bbox: [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)] };
+    }));
+    return split.get(path);
+  });
   const rows = [], beads = beadsOf(paths), beading = new Set([...beads.values()].map(({ path }) => path));
   for (const label of labels) {
     const printed = String(text.get(label) ?? "").trim().replace(/^=\s*/, ""), [a, b, c, d] = label.box, high = d - b, mid = (b + d) / 2;
     if (high > 20 || KEY_TITLE.test(printed) || !/\p{L}/u.test(printed) || printed.replace(/\s/g, "").length < 2) continue;
-    const near = paths.filter(({ paint, bbox: [x0, y0, x1, y1] }) => (paint === "stroke" || Math.min(x1 - x0, y1 - y0) >= 0.05) && (right ? x0 >= c - 1 && x1 <= c + 5 * high : x0 >= a - 5 * high && x1 <= a + 1) && y0 >= b - 3 && y1 <= d + 3);
+    const near = pieces.filter(({ paint, bbox: [x0, y0, x1, y1] }) => (paint === "stroke" || Math.min(x1 - x0, y1 - y0) >= 0.05) && (right ? x0 >= c - 1 && x1 <= c + 5 * high : x0 >= a - 5 * high && x1 <= a + 1) && y0 >= b - 3 && y1 <= d + 3);
     const levels = [];
     for (const path of near.filter((p) => p.paint === "stroke" && !beading.has(p)))
       for (const points of subpaths(path)) {
@@ -2436,7 +2453,18 @@ function sampleKey(labels, paths, text, right = false, fills = new Set()) {
   }
   const columns = rows.map((row) => rows.filter((other) => Math.abs(other.at - row.at) <= (right ? 2 : 1) && Math.abs(other.left - row.left) <= 2));
   const key = columns.sort((p, q) => q.length - p.length)[0];
-  return key?.length >= 2 ? key : right ? null : sampleKey(labels, paths, text, true, fills);
+  if (!(key?.length >= 2)) return right ? null : sampleKey(labels, paths, text, true, fills);
+  for (const [path, own] of split) if (own.every((piece) => key.some((row) => row.paths.has(piece)))) key.find((row) => row.paths.has(own[0])).paths.add(path);
+  // A name may run on over the lines set under it that have no sample of their
+  // own (pieces of one label, mcq-chart.js splitLabels; chart_series 44).
+  for (const row of key) {
+    const rest = row.label.split_of ? labels.filter((label) => label !== row.label && label.split_of === row.label.split_of).sort((p, q) => p.box[1] - q.box[1]) : [];
+    if (!rest.length || rest.some((label) => label.box[1] < row.label.box[1] || rows.some((other) => other.label === label))) continue;
+    row.rest = rest;
+    row.lines = [row.text, ...rest.map((label) => String(text.get(label) ?? "").trim())];
+    row.text = row.lines.join(" ");
+  }
+  return key;
 }
 
 // Level arrows under the plot that run along at least half of it.
