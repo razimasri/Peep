@@ -909,7 +909,14 @@ remembered in the browser. **Papers** lists the library's papers by session and 
 select a variant to open it in Questions, where **Browse its questions** opens the whole
 syllabus. **Exam make-up** shows papers (time, marks, questions, content, grades, share and
 objective weightings, and how many library papers fall under the edition), entry routes and
-assessment objectives. **Edition** appears when more than one is saved.
+assessment objectives. **Edition** appears when more than one is saved; each edition is
+named by where it stands this year: Incoming (not yet examined), Current, Outgoing (examined
+now, with a later edition saved) or Past.
+**Changes** appears where the edition follows another: those the library records for it
+(`syllabus_lineage`, a renamed, split or merged subject), or else the same syllabus's
+previous edition. It counts the points that are the same, reworded, at another level, new
+and dropped, and lists those that changed (`syllabus-changes.js`, read from the links
+between the two editions; nothing about a change is stored).
 **Related syllabuses** appears where points of the syllabus are linked to points of another
 edition or syllabus (`syllabus-links.js` `linkSummary`, read with the list of editions): a row
 for each with the number of links, the share of each side's content points that have one, counted
