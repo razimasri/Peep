@@ -179,6 +179,24 @@ CREATE UNIQUE INDEX syllabus_crosswalk_one_approved_pair
         min(source_node_id, target_node_id), max(source_node_id, target_node_id)
     ) WHERE review_state = 'approved';
 
+-- Which edition an edition follows, where that is not simply the edition of the
+-- same syllabus examined before it: a subject that was renamed, split into
+-- several or merged from several has one row per edition it came from. Without
+-- rows an edition follows its own syllabus's previous one
+-- (webui/syllabus-changes.js). What changed between the two is not stored: it
+-- is read from the links between their points (syllabus_crosswalk).
+CREATE TABLE syllabus_lineage (
+    edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
+    parent_edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
+    stated_by TEXT NOT NULL,
+    note TEXT,
+    review_state TEXT NOT NULL CHECK (review_state IN ('proposed', 'approved', 'rejected')),
+    reviewed_by TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (edition_id, parent_edition_id),
+    CHECK (edition_id <> parent_edition_id)
+) STRICT;
+
 CREATE VIEW approved_syllabus_crosswalk AS
     SELECT id, source_node_id, target_node_id, relation, rationale, limitations
     FROM syllabus_crosswalk WHERE review_state = 'approved'

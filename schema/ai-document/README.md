@@ -408,6 +408,14 @@ Only the contract (schema, example, prompt, docs) exists.
   back the others. The Explorer's By syllabus view counts a question under the
   points its tags are linked to, and a syllabus's Related syllabuses page lists the
   links of each pair, with the share of points linked, for a person to accept or reject.
+  A links file may also say which edition an edition follows, where that is not
+  the same syllabus's previous edition (a renamed, split or merged subject):
+  `"follows": [ { "edition": { "board": "IB", "code": "MATHX", "first_exam_year": 2021 },
+  "parent": { "board": "IB", "code": "MATHEMATICS", "first_exam_year": 2014 }, "note": "…" } ]`,
+  one entry per edition it came from, saved once as a proposal (`syllabus_lineage`);
+  `links` may then be empty. What changed between an edition and the one it follows is
+  not stored: `webui/syllabus-changes.js` reads it from the links (same, another
+  level, reworded, new, dropped).
 - **Rule links:** `node tools/syllabus-rule-links.mjs LIBRARY/database/bank.sqlite BOARD
   CODE FIRST_EXAM_YEAR BOARD CODE FIRST_EXAM_YEAR > out.peep-links.json` writes the
   links that identical wording gives, with no model: the same address and words,
