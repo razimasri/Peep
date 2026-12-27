@@ -1295,7 +1295,10 @@ export const components = Object.freeze({
   // several rows with scripts is read as a table's cell is (inline-math.js).
   // mcq_notation 52 (mcq-math.js): a label that is a function of one variable
   // alone is a formula, an axis's "$\sin \theta$".
-  mcq_notation: { version: 52, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 53 (mcq-math.js): a symbol with "=", "<" or ">" and a plain
+  // number after it, before a word or a stop, is one formula ("At $t=0$ the
+  // object is at rest", "If $\Delta G^{\ominus}<0$, then $K>1$").
+  mcq_notation: { version: 53, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -1698,7 +1701,12 @@ export const components = Object.freeze({
   // elsewhere in the block ("$ar$ and $ar^{-1}$"); composed inverses
   // ("$\mathrm{g}^{-1}\mathrm{f}(x)$", "$(\mathrm{gf})^{-1}(x)$"); and a number
   // set with its "=" joins the symbol before it ("$\Sigma x^{2}= 5663.5$").
-  written_notation: { version: 83, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 84 (inline-math.js): the imaginary unit is known by the
+  // sign on the source line before it, where each piece of a row is a line
+  // ("$6-8\mathrm{i}$", "$x+\mathrm{i}y$"); a lone letter set apart by spaces
+  // is a word, so the maths before a unit is read ("$(2+\sqrt{3})$ m",
+  // "$kv^{2}$ N").
+  written_notation: { version: 84, dependencies: ["written_layout", "glyphs"] },
   // typography v2: turned writing keeps its direction (source_spans text_matrix).
   mcq_typography: { version: 2, dependencies: ["mcq_notation"] },
   written_typography: { version: 2, dependencies: ["written_notation"] },

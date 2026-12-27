@@ -1522,6 +1522,16 @@ export function mcqExpressions(layout, lines, raw, paths) {
     for (const variable of [...greekMatches(text, anchors), ...variableMatches(line, text, anchors)])
       if (!matches.some(([a, b]) => variable[0] < b && a < variable[1])) matches.push(variable);
     matches.sort((a, b) => a[0] - b[0]);
+    // A variable with "=", "<" or ">" and a plain number after it, before a word or a
+    // stop, is one formula: "At t = 0 the object is at rest", "If ΔG⦵= 0, then".
+    for (const [at, match] of matches.entries()) {
+      const [start, end, latex] = match, chars = Array.from(text),
+        value = /^\s*([=<>])\s*([-−–]?\d+(?:\.\d+)?)(?=$|[,;)]|\.(?:\s|$)|\s+(?:\p{Ll}{2,}|a\s))/u.exec(chars.slice(end).join(""));
+      if (!value || !/^(?:\\Delta ?|[Δ∆] ?)?(?:[A-Za-z\u0391-\u03a9\u03b1-\u03c9]|\\(?!ce\b|pu\b|text\b)[A-Za-z]+ ?)(?:[\^_]\{(?:[^{}]|\{[^{}]*\})*\})*$/.test(latex) || /\p{L}/u.test(chars[start - 1] ?? "")) continue;
+      const last = end + Array.from(value[0]).length;
+      if (matches[at + 1] && matches[at + 1][0] < last) continue;
+      matches[at] = [start, last, latex + value[1] + value[2].replace(/[−–]/, "-")];
+    }
     const formulas = [];
     for (const [start, end, latex, given] of matches) {
       if (!anchors.length) continue;

@@ -559,7 +559,7 @@ function joinedTerm(all, symbol, from, step, labelled = false) {
 // name is part of an expression ("y = kx − 4", "f(x)", "(3a + 2) cm",
 // "sin x"); the expression is left whole for the maths rows, not set one
 // letter at a time.
-function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
+function italicVariables(line, glyphs, bars = new Map(), arrows = new Map(), row = "") {
   // A font that sets a whole line as one run keeps no run for a Greek letter
   // standing alone in it ("at an angle θ to the vertical"): the letter is a
   // run of its own there too, where the run's glyphs spell its text.
@@ -643,9 +643,10 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
         decor[at + k] = "\\mathbf{" + value[k] + "}";
       }
     // An upright i set tight before an italic letter, after a sign, is the
-    // imaginary unit of that term: the i of "x + iy".
+    // imaginary unit of that term: the i of "x + iy". (The sign may be the
+    // source line before it on the row, where each piece is a line: row.)
     if (text.trim() === "i" && !symbol[at] && !bold(span) && !italic(span) && span.size >= main.size * 0.85 && !/\s$/.test(text) &&
-        /[=+(\-–−]\s*$/.test(all.slice(0, at)) && /^[A-Za-z]$/.test((texts[index + 1] ?? "").trim()) && italic(line.spans[index + 1]) &&
+        /[=+(\-–−]\s*$/.test(row + all.slice(0, at)) && /^[A-Za-z]$/.test((texts[index + 1] ?? "").trim()) && italic(line.spans[index + 1]) &&
         !/^\s/.test(texts[index + 1])) {
       const own = glyphs.filter((glyph) => glyph.c === "i" && inside(span)(glyph));
       if (own.length === 1 && !isItalic(own[0])) {
@@ -658,7 +659,7 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
     if (!bold(span) && !italic(span) && span.size >= main.size * 0.85)
       for (const match of text.matchAll(/(\d+)i(?![\p{L}\p{N}])/gu)) {
         const from = offset - text.length + match.index, to = from + match[1].length;
-        if (symbol[to] || !/[+\-–−]\s*$/.test(all.slice(0, from))) continue;
+        if (symbol[to] || !/[+\-–−]\s*$/.test(row + all.slice(0, from))) continue;
         const own = glyphs.filter((glyph) => glyph.c === "i" && inside(span)(glyph) && !isItalic(glyph));
         if (own.length !== [...text.matchAll(/i/g)].length) continue;
         symbol[to] = 1;
@@ -831,7 +832,7 @@ export function inlineNotation(blocks, lines, raw, text, formulas, context = "")
 export function inlineVariables(blocks, lines, raw, text, formulas, bars = new Map(), arrows = new Map()) {
   for (const block of blocks)
     if (block.kind === "text") {
-      placeLineItems(block, lines, raw, text, formulas, (line, glyphs) => italicVariables(line, glyphs, bars, arrows));
+      placeLineItems(block, lines, raw, text, formulas, (line, glyphs, row) => italicVariables(line, glyphs, bars, arrows, row));
       variableText.set(block, text.get(block) ?? "");
     }
 }
@@ -895,7 +896,7 @@ export function tightStops(blocks, raw, text, formulas) {
   }
 }
 export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new Map(), arrows = new Map()) {
-  const detect = (line, glyphs) => italicVariables(line, glyphs, bars, arrows);
+  const detect = (line, glyphs, row) => italicVariables(line, glyphs, bars, arrows, row);
   for (const block of blocks) {
     if (block.kind !== "text") continue;
     const direct = locateLineItems(block, lines, raw, text, formulas, detect);
@@ -1298,7 +1299,9 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
         tokens.push({ kind: "function", latex: nameLatex(name), start: i, end: i + name.length });
         token = { kind: "term", latex: letters(i + name.length, word.slice(name.length)), symbol: true };
         i += name.length;
-      } else if ((name && word.length === name.length + 1) || chars[j] === "(" || word.length === 1) token = { kind: "unread" };
+      // (A lone letter set apart by spaces is a word of its own, a unit: "(2+√3) m and volume".)
+      } else if ((name && word.length === name.length + 1) || chars[j] === "(" ||
+          (word.length === 1 && !(chars[i - 1] === " " && /^(?: |[,.;]|$)/.test(chars[j] ?? "")))) token = { kind: "unread" };
       else token = { kind: "word" };
     } else if ((superscripts.includes(c) || subscripts.includes(c)) && !indexed(i)) {
       const set = superscripts.includes(c) ? superscripts : subscripts, mark = set === superscripts ? "^" : "_";
@@ -1614,10 +1617,16 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
 // {unplaced} with how many non-variable items could not be placed.
 function locateLineItems(block, lines, raw, text, formulas, detect) {
   const found = [];
-  let source = "";
+  let source = "", before = null;
   for (const id of block.lines) {
     if (!lines[id]) continue;
-    for (const item of detect(lines[id], raw[id] ?? [])) {
+    // The source line before this one on the same printed row, if any.
+    const here = lines[id].spans[0], last = before?.spans.at(-1),
+      row = here && last && Math.abs(here.origin[1] - last.origin[1]) < 0.5 && before.bbox[2] <= lines[id].bbox[0] + 0.5 &&
+        lines[id].bbox[0] - before.bbox[2] < here.size
+        ? before.spans.map((span) => span.decoded_text ?? span.text).join("") : "";
+    before = lines[id];
+    for (const item of detect(lines[id], raw[id] ?? [], row)) {
       // A built-up expression already owns its scripts. Its reading order
       // need not match concatenated source lines (e.g. summation limits).
       if (!item.mark && formulas.get(block)?.some((span) => within(span.box, item.box))) continue;

@@ -13055,3 +13055,32 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
     out); "6 - 8i" (9709 w24 P32); "$t$ = 0" in multiple choice; the bold
     matrices of 9231 s25 P24 (one run for the line); the ∪ of 0606 w17 P23;
     plain "ΔH⦵" duplicates of chemistry tables (in no corpus paper).
+
+### "= number" after a symbol in multiple choice; pieces of a row as source lines (mcq_notation 53, written_notation 84)
+
+- **Date:** 2026-12-27 (night), from the open list of the entry above.
+- **Multiple choice (mcq-math.js):** "At $t$ = 0 the object is at rest" (IB
+  Physics May 2025 HP1A TZ1 p3), "If $\Delta G^{\ominus}$= 0, then" (IB
+  Chemistry Nov 2024 HP1 p13). The variable was set alone and its "= 0" left
+  as text. A symbol, with its scripts, followed by "=", "<" or ">" and a
+  plain number, before a word or a stop, is one formula: "$t=0$",
+  "$\Delta G^{\ominus}<0$, then $K>1$", "$M_{\text{r}}=310.18$",
+  "$E^{\ominus}=-1.66$". A number with a unit after it ("$t$ = 5 s") and a
+  symbol after the sign ("$t$ = $2T$") are as before.
+- **Written (inline-math.js):** "6 - 8i" and "x + iy" (9709 w24 P32 p4): the
+  file sets each sign and term as a source line of its own, so the upright i
+  had no sign before it on its line. The sign may now be the source line
+  before it on the same row. "(2+√3) m" (0606 w23 P22 p5) and "kv² N" (9709
+  s24 P42 p5): the lone unit letter after the space counted as unread ink
+  touching the run; a lone letter with a space before it and a space or stop
+  after it is a word.
+- **Check:** the 73 corpus papers and 13 others, before and after: 10 papers,
+  22 lines changed, each read, all of these kinds. One confirmed line holds
+  the plain form ("A cylinder has base radius (2+√3) m and volume", 0606 w23
+  P22): 626 of 627 until the owner rules; not rewritten.
+- **Still open:** "f⁻¹ exists" (0606 s25 P12; the 1 of its −1 is a source
+  line of its own after the sentence); "0.5³ and 0.5⁵"; "π(16 + 9√3)m³" (0606
+  w23 P22, a unit set tight after the bracket); "$t$ = $2T$" in multiple
+  choice; the bold matrices of 9231 s25 P24; the ∪ of 0606 w17 P23; plain
+  "ΔH⦵" duplicates of chemistry tables.
+
