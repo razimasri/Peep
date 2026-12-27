@@ -13128,3 +13128,38 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   = −14 kJ" and three "$E^{\ominus}$ = …" lines from loose signs). Ten sample
   mark schemes: output identical. Confirmed lines 627 of 627.
 
+### Raised and lowered figures left in text as Unicode characters (mcq_notation 55, written_notation 86)
+
+- **Ruling (owner, check page, 2026-12-28):** on "0.5, 0.5³ and 0.5⁵"
+  (9709 s09 P1): "we basically NEVER want unicode super script ⁵. alway use
+  real maths expressions"; the line is "$0.5$, $0.5^{3}$ and $0.5^{5}$".
+  Lowered figures the same.
+- **Rule** (inline-math.js `plainScripts`, applied last in kernel.js to every
+  text block): what no earlier rule set as a formula is set where it is a
+  number to a power with the number it multiplies ("4.0 × 10⁻³") and the
+  plain numbers listed before it; a whole chemical formula, ion, electron or
+  nuclide (chemistry.js `chemicalFormula`; one capital that is no element
+  stands for one: X(NO₃)₂, CDCl₃); a unit with its power; one to three
+  letters with a raised script or up to four with a lowered one, upright,
+  bold or italic as printed (x², sp², S₁, β⁻). One element with an index
+  (F₂, S₁) is chemistry only beside other chemistry.
+- **Footnotes (owner):** a mark is not a power. Left as text: a raised figure
+  that also opens a block on the page, one after a year, one after an upright
+  word of two or three letters ("sap⁴"; only units and sp orbitals pass).
+  Not guarded: a mark on an italic word of one to three letters.
+- **Check:** the 73 corpus papers, 13 others and eight 9701 papers, before
+  and after: 43 papers, 396 lines changed; no formula lost; the new formulas
+  listed by kind and read. Unicode figures outside formulas: 587 before, 152
+  after. One IGCSE Literature paper with glossary marks (0475 s23 P12):
+  "beacon¹", "eddy²", "throng³", "sap⁴" unchanged. Confirmed lines 627 of
+  627, three of them rewritten to the ruling (9709 s09 P1, 9702 w21 P22
+  "$\beta^{-}$ particle", 9709 s21 P31 "$z^{2}$").
+- **Left (152 in these papers):** electron configurations ("1s²2s²2p⁶",
+  "[Ar] 4s²"), concentrations in brackets ("k[CH₃CH₂CBr(CH₃)₂]", "]²"),
+  scripts that broke off their base ("Br ⁻", "²⁻ (aq)", "m⁻)"), table cells
+  ("v₁": the rule runs on text blocks only), "PDP⁻¹" and "sin³x".
+- **Shapes:** "(", ")", "∪", "∩" (MathematicalPi, 0606 w17 P23) and the drawn
+  ⦵ ring (9701 s25 P42) confirmed by the owner 2026-12-28. The √ recorded
+  for 9709 w22 P31 p10 is not on that page nor in the session's other
+  papers; unconfirmed.
+

@@ -127,3 +127,23 @@ export function chemicalSpans(value, context = "") {
   }
   return spans;
 }
+
+// The mhchem latex for text that is one whole formula, complex, electron or
+// nuclide of real elements (CH₃, [F₂], 2e⁻, ¹H), else null. Unlike
+// chemicalSpans it does not ask whether the formula is clearly chemistry:
+// the caller has decided that already.
+const wholeFormula = new RegExp("^(?:" + formula + ")$", "u"), wholeComplex = new RegExp("^" + complexIon.source.replace(/^\(\?<![^)]*\)/, "").replace(/\(\?![^)]*\)$/, "") + "$", "u");
+export function chemicalFormula(text) {
+  if (/^\d*e⁻$/.test(text)) return mhchem(text);
+  const nuclide = /^[⁰¹²³⁴⁵⁶⁷⁸⁹]+([A-Z][a-z]?)$/.exec(text);
+  if (nuclide) return ELEMENTS.has(nuclide[1]) ? mhchem(text) : null;
+  const state = /[\u2009\u202f]?\((?:s|l|g|aq)\)$/;
+  // (A lone capital that is no element stands for one: X(NO₃)₂, QCO₃, CDCl₃, D₂O.)
+  const symbols = alkyl(text.replace(state, "")).match(/[A-Z][a-z]?/g) ?? [], known = symbols.filter((symbol) => ELEMENTS.has(symbol));
+  if (!(wholeFormula.test(text) || wholeComplex.test(text)) || !known.length || symbols.some((symbol) => !ELEMENTS.has(symbol) && symbol.length > 1) ||
+      // (One such letter, and no more of it than of elements: SRAS₁ and YXE₂ are labels.)
+      new Set(symbols.filter((symbol) => !ELEMENTS.has(symbol))).size > 1 || symbols.length > 2 * known.length) return null;
+  return mhchem(text);
+}
+/** One element with an index and nothing else (S₁, F₂): a label in physics, a molecule in chemistry. */
+export const indexedElement = (text) => /^[A-Z][a-z]?[₀-₉]+$/.test(text) && !MOLECULES.has(digits(text, SUB));
