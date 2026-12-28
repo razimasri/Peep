@@ -40,6 +40,10 @@ layout and table placement, before deciding which components to increment.
 notation, but each reader applies its own shape tests. Its sign and index
 conventions also connect page text to written and MCQ notation.
 
+`brackets.js` lists Unicode and Symbol pieces in opening/closing pairs for
+page text, written, MCQ and scheme readers. Each reader chooses which
+encodings and incomplete or mixed runs it can accept.
+
 The registry covers Cambridge and IB question papers and scheme readers.
 `verifiedPipeline` checks paper routes; the maintenance planner checks scheme
 readings against their own components. [Scheme capture and proposed links](mark-schemes.md)
