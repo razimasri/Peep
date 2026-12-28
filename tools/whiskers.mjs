@@ -212,7 +212,7 @@ export function openFlags(bankPath) {
 // revision no longer kept, or unchecked. One entry per question with a figure.
 export async function proofCoverage(bankPath) {
   const [{ readQuestion }, { chartObject, drawableChart, readSomething }, { proofDrawing }] = await Promise.all([
-    import("../webui/browse-questions.js"), import("../webui/native/chart.js"), import("../webui/native/drawings.js")]);
+    import("../webui/question-rows.js"), import("../webui/native/chart.js"), import("../webui/native/drawings.js")]);
   const reading = (block) => {
     const native = block.native ?? [], chart = native.find((item) => item.format === "chart");
     if (chart) {

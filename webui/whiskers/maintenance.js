@@ -5,11 +5,11 @@ import { SHOWN_REVISION } from "../shown-revision.js";
 import { rows } from "./records.js";
 import { checks, componentSnapshot, verifiedPipeline, versions } from "./versions.js";
 import { SECOND_OPINION_MODEL } from "./second-opinion.js";
-import { readQuestion } from "../browse-questions.js";
+import { readQuestion } from "../question-rows.js";
 import { shippedReading } from "./glyph-identity.js";
 import { keepDecisions, storedOpinion } from "./opinion-decisions.js";
 import { SCHEME_IMPORTER } from "./scheme-links.js";
-import { seriesRank } from "../intake-order.js";
+import { seriesRank } from "../series-rank.js";
 
 // Publisher behaviour, separate from component provenance. Changing this
 // permits one new attempt for replacements rejected by an older activator.

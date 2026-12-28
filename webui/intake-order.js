@@ -1,3 +1,6 @@
+import { seriesRank } from "./series-rank.js";
+export { seriesRank };
+
 // Path years are scheduling hints only; Python still verifies printed identity.
 export function intakeYear(entry) {
   const verified = Number(entry.classification?.paper?.[2]);
@@ -8,12 +11,6 @@ export function intakeYear(entry) {
   if (code) return 2000 + Number(code[1]);
   return Math.max(0, ...[...path.matchAll(/(?:^|\D)((?:19|20)\d{2})(?=\D|$)/g)].map(match => Number(match[1])));
 }
-
-// Within a year, the later series is newer: October/November, then May/June,
-// then February/March. Codes as stored (Cambridge letters, IB months); others,
-// such as specimens (y), come after them.
-const seriesRanks = { w: 3, nov: 3, s: 2, may: 2, m: 1 };
-export const seriesRank = (code) => seriesRanks[code] ?? 0;
 
 function intakeSeries(entry) {
   const verified = entry.classification?.paper?.[3];

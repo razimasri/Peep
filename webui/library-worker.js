@@ -4,7 +4,8 @@ import { DRAWING_FORMATS } from "./native/formats.js";
 // edits are prepared here and returned as changed pages for the host to save.
 import { fileSource, openSqlite } from "./sqlite.js";
 import { queryWindow } from "./question-window.js";
-import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestion, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
+import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
+import { readQuestion } from "./question-rows.js";
 import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, removeQuestionSearch, saveListing, trackListing } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";

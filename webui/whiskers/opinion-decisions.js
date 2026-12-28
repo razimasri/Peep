@@ -3,7 +3,7 @@
 // its flag, in the run's diagnostics), and the check that a question is right
 // as shown (question_check). Background writes go through here, so that a new
 // check or a new extraction never undoes a decision.
-import { readQuestion } from "../browse-questions.js";
+import { readQuestion } from "../question-rows.js";
 import { rows } from "./records.js";
 
 export const storedOpinion = (diagnostics) => JSON.parse(diagnostics || "[]").find((entry) => entry?.second_opinion)?.second_opinion;

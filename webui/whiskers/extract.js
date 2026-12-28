@@ -5,7 +5,7 @@ import { identifyDocument } from "./identification.js";
 import { checkBasename } from "./catalogue.js";
 import { rows, projectRecords } from "./records.js";
 import { versions } from "./versions.js";
-import { readQuestion } from "../browse-questions.js";
+import { readQuestion } from "../question-rows.js";
 import { textRuns } from "./text-styles.js";
 import { placeSymbols } from "./unread-symbols.js";
 

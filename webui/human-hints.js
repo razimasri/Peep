@@ -2,7 +2,7 @@
 // (schema/native-formats.md, D2). Pure: no DOM, no database. The human version
 // stays virtual; a hint is "applied" only if the clone really changed.
 import { validate } from "./native/validators.js";
-import { textRuns } from "./browse-questions.js";
+import { textRuns } from "./question-rows.js";
 import { nativeRejected, nativeVerdictPhrase } from "./native/type-tag.js";
 
 const formatOf = expected => expected?.format ?? (expected?.chemistry ? "mhchem" : null);

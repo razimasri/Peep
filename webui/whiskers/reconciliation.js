@@ -1,6 +1,6 @@
 // Private QP subset of importers/maintenance.py: validate_replacement and
 // reuse_record. Review candidates alone never authorize activation.
-import { readQuestion } from "../browse-questions.js";
+import { readQuestion } from "../question-rows.js";
 import { nameSyllabus, rows } from "./records.js";
 import { SCHEME_IMPORTER } from "./scheme-links.js";
 import { verifiedPipeline, versions } from "./versions.js";

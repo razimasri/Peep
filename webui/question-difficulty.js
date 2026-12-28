@@ -18,7 +18,7 @@ const STATEMENTS = /\bwhich (?:of the )?(?:statements|two|three)\b|\bhow many (?
 const COMBINED = /^(?:\d(?:\s*,\s*\d)*\s*(?:and|or)\s*\d|\d only|[A-Z] and [A-Z]|(?:both|all|none)\b.*)$/i;
 
 // What rateDifficulty reads, from a question as the library worker returns it
-// (browse-questions.js readQuestion) and its paper's recorded tier.
+// (question-rows.js readQuestion) and its paper's recorded tier.
 export function difficultyEvidence(detail, tier) {
   const parts = [];
   (function walk(list) { for (const part of list ?? []) { parts.push(part); walk(part.parts); } })(detail?.parts);

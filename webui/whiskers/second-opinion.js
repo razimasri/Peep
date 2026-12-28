@@ -461,7 +461,7 @@ function lacking(ours, theirs) {
 
 /**
  * The second opinion on one document.
- * @param questions [{ id, label, parts }] as browse-questions.js readQuestion gives parts
+ * @param questions [{ id, label, parts }] as question-rows.js readQuestion gives parts
  * @param spans [{ block, start, latex, page, box }]: the formula spans with their source regions
  * @param document an evidence document with renderRegion (mupdf-evidence.js)
  * @param read (picture) => { latex, capped }: the picture reader
