@@ -12,7 +12,7 @@ import { parseFileName } from '../../webui/whiskers/identification.js';
 import { probeMp3 } from '../../webui/whiskers/media.js';
 
 // Raise when the rules below change, so unsettled recordings are heard again.
-export const RULES = 2;
+export const RULES = 3;
 // A clear match: most of what was heard is in the transcript, and far less of it
 // is in any transcript with other words (roadmap/materials.md, M7).
 const SCORE = .7, LEAD = 1.5;
@@ -73,6 +73,13 @@ export function compare(heard, own, { size, papers, count, plain }) {
 
 // What the announcement says against the filename. Silence is not a contradiction.
 const months = { march:'m', june:'s', november:'w' }, digits = { one:'1', two:'2', three:'3', four:'4', five:'5' };
+// Languages the recogniser knows, by the names exams and announcements use.
+const languages = { afrikaans:'af', arabic:'ar', bengali:'bn', chinese:'zh', dutch:'nl', english:'en', french:'fr', german:'de', greek:'el', hindi:'hi',
+  indonesian:'id', italian:'it', japanese:'ja', korean:'ko', malay:'ms', mandarin:'zh', portuguese:'pt', russian:'ru', spanish:'es', swahili:'sw',
+  tamil:'ta', thai:'th', turkish:'tr', urdu:'ur' };
+export const languageOf = subject => languages[/^\p{L}+/u.exec(subject ?? '')?.[0].toLowerCase()];
+// "examination in Hindi as a second language"; a name misheard says nothing.
+const announced = text => { for (const [, name] of text.matchAll(/\bin (\p{L}+)/gu)) if (languageOf(name)) return name; };
 export function contradiction(announcement, claim) {
   const text = announcement.toLowerCase(), found = [];
   const session = /\b(march|june|november)\W{0,3}(20\d\d)\b/.exec(text);
@@ -80,6 +87,8 @@ export function contradiction(announcement, claim) {
   // "Paper two" is often heard as "pay for two".
   const paper = /\b(?:paper|pay for)\W{0,3}(\d|one|two|three|four|five)\b/.exec(text);
   if (paper && (digits[paper[1]] ?? paper[1]) !== claim.paper) found.push(paper[0]);
+  const name = announced(text);
+  if (name && claim.language && languageOf(name) !== claim.language) found.push('in ' + name);
   return found.join(', ');
 }
 
@@ -105,12 +114,14 @@ export async function listen(bytes, claim, transcripts) {
   // would be padded with that much silence.
   const start = first + (probe.evidence.header ? 1500 : 0);
   const cut = (from, to) => bytes.subarray(start + Math.floor(from * rate), start + Math.floor(to * rate));
-  // The announcement is in English; the language after it is found from the sound.
+  // The announcement is in English; the language after it is the exam's, unless
+  // another is announced, and found from the sound where neither is known.
   const announcement = await hear(cut(0, 30), 'en');
-  let text = await hear(cut(25, 300), 'auto'), match = compare(text, claim.key, transcripts);
+  const language = languageOf(announced(announcement.toLowerCase())) ?? claim.language ?? 'auto';
+  let text = await hear(cut(25, 300), language), match = compare(text, claim.key, transcripts);
   // Some begin with minutes of instructions every paper shares.
   if (!match.clear && match.score > match.next.score) {
-    text += ' ' + await hear(cut(300, 600), 'auto');
+    text += ' ' + await hear(cut(300, 600), language);
     match = compare(text, claim.key, transcripts);
   }
   const against = contradiction(announcement, claim);
@@ -156,10 +167,12 @@ async function main(root) {
         }
     printed.set(code, found);
   }
+  const syllabuses = JSON.parse(await fs.readFile(new URL('../../webui/whiskers/cambridge_syllabi.json', import.meta.url), 'utf8'));
   const waiting = [], seen = [];
   for await (const path of files(join(root, 'import'))) {
     if (!/\.mp3$/i.test(path)) continue;
     const at = relative(root, path), claim = claimOf(path.split('/').pop());
+    if (claim) claim.language = languageOf((syllabuses[claim.code] ?? syllabuses.syllabi?.[claim.code])?.subject);
     seen.push(at);
     if (!claim || !recordingTypes.includes(claim.type)) continue;
     const { size, mtimeMs } = await fs.stat(path), modified = Math.floor(mtimeMs), old = known[at];

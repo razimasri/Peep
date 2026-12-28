@@ -1100,7 +1100,8 @@ queue goes on (`TimeLimit` in `extraction-client.js`, for every import and libra
 `tools/hosted/listener.mjs` settles recordings waiting for confirmation. With no browser open
 it hears the opening minutes of each recording whose paper has a printed transcript in the
 library (`listen-worker.mjs`: lowest priority, one at a time, stopped by Pause) and compares
-them with every transcript of that syllabus. Hindi is compared by its consonants, because the
+them with every transcript of that syllabus. It listens for the language in the exam's
+name, unless the announcement names another, which also counts against the filename. Hindi is compared by its consonants, because the
 recogniser mostly writes it in Urdu letters. A clear match is imported as if a person had
 pressed **Confirm**, with what was heard saved as its evidence. It joins an
 import already under way within a few batches, ahead of papers still queued, as does a person's **Confirm**
