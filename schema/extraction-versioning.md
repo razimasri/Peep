@@ -31,6 +31,11 @@ engine (tag `python-final`).
 | scheme_layout | `scheme-layout.js`, `scheme-ruled.js` (the older ruled tables of 2002–2016), `scheme-outline.js` (the unruled outlines of 2002–2016), `mark-scheme.js` (with the ported fallbacks `scheme-fallbacks.js`, `scheme-structure.js`, `scheme-semantics.js`): ruled-grid and outline mark-scheme reading, marking points, level descriptors |
 | scheme_notation | `scheme-notation.js`, `scheme-blocks.js` (bands of built maths read from glyphs): mark-scheme cells as runs; turns page evidence into the reading frame and runs the `written_notation` cell readers on it |
 
+`fractions.js` shares bar geometry and notation across the written, MCQ and
+scheme readers. Their thresholds and decisions about which ink belongs to a
+fraction stay local. Check all callers of a changed helper, including written
+layout and table placement, before deciding which components to increment.
+
 The registry covers Cambridge and IB question papers and scheme readers.
 `verifiedPipeline` checks paper routes; the maintenance planner checks scheme
 readings against their own components. [Scheme capture and proposed links](mark-schemes.md)
