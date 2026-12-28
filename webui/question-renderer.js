@@ -314,7 +314,7 @@ export function createQuestionRenderer(host) {
       // corrected, and the Human reading). One that rejects the native reading
       // (not that kind of object, another type, read wrongly) has Native show
       // the block's picture instead, and the tag says so.
-      const verdict = context.exam ? null : block.native_verdict, rejected = nativeRejected(verdict);
+      const verdict = block.native_verdict, rejected = nativeRejected(verdict);
       const tags = developerMode && !context.exam ? nativeTypeTags(block).map(tag =>
         element("p", tag + (verdict ? " · " + nativeVerdictPhrase(verdict) : ""), "native-type-tag")) : [];
       parent.append(...tags);
@@ -544,7 +544,7 @@ export function createQuestionRenderer(host) {
     const pinned = item.revision != null && item.revision === question.revision;
     const choices = item.revision == null ? versions : versions.filter(version => version.revision === question.revision);
     const chosen = choices.find(version => version.kind === item.reading) ?? choices[0];
-    const { detail } = await readReading(bank, question, chosen);
+    const { detail } = await readReading(bank, question, chosen, versions);
     if (signal.aborted) return;
     if (item.revision != null && !pinned) target.append(element("p",
       "This question has been updated since the exam was saved. Showing the current version.", "muted"));

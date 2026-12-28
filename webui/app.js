@@ -1701,8 +1701,8 @@ async function renderPreview(question) {
 // Peep's reading also honours a person's verdicts on native readings (and
 // nothing else of theirs) when the corrections were made against the revision
 // shown; ones made on an older extraction wait for a fresh judgement. An LLM's
-// reading is never marked. `versions` is given by the question view only.
-async function readReading(bank, question, chosen, versions = []) {
+// reading is never marked. The question and exam views use the same rule.
+async function readReading(bank, question, chosen, versions) {
   const { detail, hints } = await readDetail(bank, question, chosen, versions);
   return { detail: await layOver(detail, question, chosen?.revision ?? question.revision, hints), hints };
 }
