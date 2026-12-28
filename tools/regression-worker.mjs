@@ -24,37 +24,33 @@ function canonical(value, geometry = false) {
 }
 const hash = value => digest(JSON.stringify(canonical(value)));
 
-const engines = new Map();
 async function engine(root) {
-  if (!engines.has(root)) {
-    const load = path => import(pathToFileURL(join(root, path)));
-    const { extractDocument } = await load("webui/whiskers/extract.js");
-    const { openMupdfEvidence } = await load("webui/whiskers/mupdf-evidence.js");
-    const { openSqlite } = await load("webui/sqlite.js");
-    const SQL = await openSqlite({ wasm: await readFile(join(root, "webui/vendor/sqlite-wasm-3.55.0/sqlite3.wasm")) });
-    const schema = await readFile(join(root, "schema/question_bank.sql"), "utf8");
-    const syllabusIndex = JSON.parse(await readFile(join(root, "webui/whiskers/cambridge_syllabi.json"), "utf8"));
-    engines.set(root, async (data, filename) => {
-      const pages = {};
-      const snapshot = await extractDocument(data, filename, {
-        schema, syllabusIndex, provider: "mupdf-1.28.6", createDatabase: () => new SQL.Database(),
-        createDocument(bytes) {
-          const document = openMupdfEvidence(bytes);
-          return { ...document, async page(number) {
-            const page = await document.page(number);
-            pages[number] ??= hash(page.evidence.pageText);
-            return page;
-          } };
-        },
-      });
-      const { timings, record_times, assets, ...output } = snapshot;
-      // Never duplicate large base64 strings in the sorted snapshot or the IPC message.
-      output.pictures = assets?.map(({ path, media_type, base64 }) => ({ path, media_type, hash: digest(base64) })) ?? [];
-      output.pages = pages;
-      return output;
+  const load = path => import(pathToFileURL(join(root, path)));
+  const { extractDocument } = await load("webui/whiskers/extract.js");
+  const { openMupdfEvidence } = await load("webui/whiskers/mupdf-evidence.js");
+  const { openSqlite } = await load("webui/sqlite.js");
+  const SQL = await openSqlite({ wasm: await readFile(join(root, "webui/vendor/sqlite-wasm-3.55.0/sqlite3.wasm")) });
+  const schema = await readFile(join(root, "schema/question_bank.sql"), "utf8");
+  const syllabusIndex = JSON.parse(await readFile(join(root, "webui/whiskers/cambridge_syllabi.json"), "utf8"));
+  return async (data, filename) => {
+    const pages = {};
+    const snapshot = await extractDocument(data, filename, {
+      schema, syllabusIndex, provider: "mupdf-1.28.6", createDatabase: () => new SQL.Database(),
+      createDocument(bytes) {
+        const document = openMupdfEvidence(bytes);
+        return { ...document, async page(number) {
+          const page = await document.page(number);
+          pages[number] ??= hash(page.evidence.pageText);
+          return page;
+        } };
+      },
     });
-  }
-  return engines.get(root);
+    const { timings, record_times, assets, ...output } = snapshot;
+    // Never duplicate large base64 strings in the sorted snapshot or the IPC message.
+    output.pictures = assets?.map(({ path, media_type, base64 }) => ({ path, media_type, hash: digest(base64) })) ?? [];
+    output.pages = pages;
+    return output;
+  };
 }
 
 function fingerprints(output) {
@@ -94,39 +90,31 @@ function differences(before, after) {
   return lines;
 }
 
-async function run({ file, versions, cache, repeat, diff }) {
+async function run({ file, version: { root, commit }, cache, repeat, diff, before }) {
   const bytes = await readFile(file), filename = basename(file);
   const key = digest(JSON.stringify([filename, digest(bytes)]));
-  const results = [];
-  let before, lines;
-  for (const { root, commit } of versions) {
-    const dir = join(cache, commit, key.slice(0, 2)), target = join(dir, key);
-    if (!repeat && !diff) {
-      try {
-        const saved = JSON.parse(await readFile(target, "utf8"));
-        if (!saved.whole || !saved.parts || typeof saved.ok !== "boolean") throw Error("Invalid baseline");
-        results.push(saved);
-        continue;
-      } catch (error) { if (error.code !== "ENOENT") throw error; }
-    }
-    const extract = await engine(root);
-    const output = await extract(bytes, filename);
-    const result = fingerprints(output);
-    results.push(result);
-    if (diff) {
-      if (before) lines = differences(before, output);
-      else before = output;
-    } else if (!repeat) {
-      await mkdir(dir, { recursive: true });
-      const temp = target + "." + process.pid;
-      await writeFile(temp, JSON.stringify(result), { mode: 0o600 });
-      await rename(temp, target);
-    }
+  const dir = join(cache, commit, key.slice(0, 2)), target = join(dir, key);
+  if (!repeat && !diff) {
+    try {
+      const hashes = JSON.parse(await readFile(target, "utf8"));
+      if (!hashes.whole || !hashes.parts || typeof hashes.ok !== "boolean") throw Error("Invalid baseline");
+      return { key, hashes };
+    } catch (error) { if (error.code !== "ENOENT") throw error; }
   }
-  return { results, lines };
+  const extract = await engine(root);
+  const output = await extract(bytes, filename);
+  const hashes = fingerprints(output);
+  if (diff) return before ? { key, hashes, lines: differences(before, output) } : { key, hashes, before: output };
+  if (!repeat) {
+    await mkdir(dir, { recursive: true });
+    const temp = target + "." + process.pid;
+    await writeFile(temp, JSON.stringify(hashes), { mode: 0o600 });
+    await rename(temp, target);
+  }
+  return { key, hashes };
 }
 
-process.on("message", job => run(job).then(
+process.once("message", job => run(job).then(
   result => process.send(result),
   error => process.send({ error: error.code ?? error.name }),
 ));

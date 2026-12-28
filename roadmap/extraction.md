@@ -366,8 +366,9 @@ to be established. Use the same list across comparisons.
   batch-time caps (up to eight workers). `--merge` compares HEAD with both
   parents. `--diff PATH` reruns one non-blind entry and prints up to 30 differences.
   These are local checks, not a Hosted scheduler or evidence cache.
-- Temporary detached checkouts supply engine code. Only hashes and status are
-  cached under `~/.cache/peep/e7-v1/` by Node version, commit, filename and
+- Temporary detached checkouts supply engine code. Each paper and revision
+  runs in a fresh process to isolate MuPDF callbacks and font identifiers. Only hashes and status are
+  cached under `~/.cache/peep/e7-v2/` by Node version, commit, filename and
   content hash. The report directory holds non-blind changes and errors only.
   The CLI extract route does not yet publish schemes; they count as unread.
 

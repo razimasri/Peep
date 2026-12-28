@@ -75,38 +75,29 @@ async function select(list) {
   return [...chosen];
 }
 
-function worker() {
-  let child, count = 0;
-  function close() {
-    child?.kill("SIGKILL");
-    child = null;
-    count = 0;
-  }
-  function check(job, timeout) {
-    if (count >= 20 || job.repeat) close();
-    child ??= fork(new URL("./regression-worker.mjs", import.meta.url), [], {
+// MuPDF installs process-global callbacks and uses font pointers as IDs.
+// Each paper and checkout needs a fresh process, including named comparisons.
+function check(job, timeout) {
+  return new Promise(resolve => {
+    const child = fork(new URL("./regression-worker.mjs", import.meta.url), [], {
       stdio: ["ignore", "ignore", "ignore", "ipc"], execArgv: ["--max-old-space-size=768"],
     });
-    count++;
-    return new Promise(resolve => {
-      const process = child;
-      const timer = setTimeout(() => finish({ error: "timeout" }), timeout);
-      const crash = () => finish({ error: "worker" });
-      function finish(result) {
-        clearTimeout(timer);
-        process.off("message", finish);
-        process.off("exit", crash);
-        process.off("error", crash);
-        if (result.error) close();
-        resolve(result);
-      }
-      process.once("message", finish);
-      process.once("exit", crash);
-      process.once("error", crash);
-      process.send(job);
+    let result;
+    const timer = setTimeout(() => finish({ error: "timeout" }), timeout);
+    function finish(value) {
+      if (result) return;
+      result = value;
+      clearTimeout(timer);
+      child.kill("SIGKILL");
+    }
+    child.once("message", finish);
+    child.once("error", () => finish({ error: "worker" }));
+    child.once("close", () => {
+      clearTimeout(timer);
+      resolve(result ?? { error: "worker" });
     });
-  }
-  return { check, close };
+    child.send(job);
+  });
 }
 
 async function main() {
@@ -125,12 +116,12 @@ async function main() {
     [values.repeat ? head : values.base ? commit(values.base) : git("merge-base", "origin/main", head)];
   if (!values.repeat && bases.includes(head)) throw Error("No distinct base; specify --base COMMIT or --repeat");
   const papers = await select(resolve(positionals[0]));
-  const cache = join(homedir(), ".cache", "peep", "e7-v1", process.versions.node);
+  const cache = join(homedir(), ".cache", "peep", "e7-v2", process.versions.node);
   await mkdir(cache, { recursive: true, mode: 0o700 });
   const session = await mkdtemp(join(cache, "report-"));
   const report = join(session, "changes.jsonl");
   const temp = await mkdtemp(join(tmpdir(), "peep-e7-"));
-  const trees = new Map(), pool = [];
+  const trees = new Map();
   const counts = { selected: papers.length, checked: 0, changed: 0, unread: 0, newlyUnread: 0, incomplete: 0, timeout: 0 };
   const categories = {}, errors = {};
   try {
@@ -143,8 +134,6 @@ async function main() {
     const deadline = smoke ? Date.now() + 600000 : Infinity;
     let index = 0;
     async function lane() {
-      const runner = worker();
-      pool.push(runner);
       while (index < papers.length && Date.now() < deadline) {
         const paper = papers[index++];
         let outcome;
@@ -153,13 +142,19 @@ async function main() {
           const info = await stat(file);
           if (file.split(sep).includes("import") || !file.toLowerCase().endsWith(".pdf") || !info.isFile() ||
               (smoke && info.size > 64 * 1024 * 1024)) throw Error("ineligible");
-          const check = versions => runner.check({ file, versions, cache, repeat: values.repeat, diff: !!values.diff },
-            Math.max(1, Math.min(90000, deadline - Date.now())));
-          if (values.repeat) {
-            const first = await check(versions.slice(0, 1));
-            outcome = first.error ? first : await check(versions.slice(1));
-            if (!outcome.error) outcome.results.unshift(first.results[0]);
-          } else outcome = await check(versions);
+          outcome = { results: [] };
+          let key, before;
+          for (const version of versions) {
+            if (Date.now() >= deadline) { outcome.error = "timeout"; break; }
+            const result = await check({ file, version, cache, repeat: values.repeat, diff: !!values.diff, before },
+              Math.min(90000, deadline - Date.now()));
+            if (result.error) { outcome.error = result.error; break; }
+            if (key && key !== result.key) { outcome.error = "input_changed"; break; }
+            key = result.key;
+            outcome.results.push(result.hashes);
+            before = result.before;
+            outcome.lines = result.lines;
+          }
         } catch (error) { outcome = { error: error.code ?? "input" }; }
         let changed;
         if (outcome.error) {
@@ -189,7 +184,6 @@ async function main() {
     if (counts.incomplete || counts.checked === counts.unread) process.exitCode = 2;
     else if (counts.changed) process.exitCode = 1;
   } finally {
-    for (const runner of pool) runner.close();
     for (const path of trees.values()) git("worktree", "remove", path);
     await rmdir(temp);
   }
