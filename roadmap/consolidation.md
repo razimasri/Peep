@@ -129,7 +129,7 @@ Ask; do not assume.
 | 4e — fractions | Done | 776ccee | Shared bar tests and LaTeX construction, retaining reader-specific decisions. Against 01350fd: 200 question papers including figure checks, 0 changed, 185 read, 15 consistently unread, 0 incomplete. Scheme modules loaded; scheme output not compared. |
 | 4e — roots | Done | 4550f04, 1b6e7ae | Shared radical measurements and root notation; kept separate shape tests. Against 8f2160c: 200 question papers including figures, 0 changed, 185 read, 15 consistently unread, 0 incomplete. Scheme modules loaded; scheme output not compared. |
 | 4e — brackets | Done | 492b80a, e960dbe | Shared bracket pieces, column grouping and notation. Against eee0809: 200 question papers including figures, 0 changed, 185 read, 15 consistently unread, 0 incomplete. Scheme modules loaded; scheme output not compared. |
-| 5 | Next | | Import phase and cancellation with E8; preserve existing behaviour pending owner decisions |
+| 5 | Implemented | bc11b9a through cf36b09 | One phase, awaited reset, separate review and Hosted viewer. Syntax, move and local serving checked; browser switch and live Hosted not exercised. E8 heavy-page work remains separate. |
 | 6 | Waiting | | Next approved schema change |
 
 The first 4a comparison reported 189 changes but loaded two MuPDF builds

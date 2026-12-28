@@ -150,7 +150,12 @@ the same tab. Workspace navigation keeps those settings and any current jobs.
 Links from a source or a completed import intentionally focus the relevant paper or
 document.
 
-`intake.js` owns the import dialog and import jobs; `activity.js` owns Activity. Through `extraction-client.js`,
+`intake.js` owns the import dialog and jobs. Its phase distinguishes review,
+streaming and publication within a stream, so read-ahead does not make the
+library idle between batches. Changing libraries stops discovery and waits
+for old checks to finish before closing their library. `intake-review.js`
+handles eligibility and duplicates, `intake-viewer.js` follows Hosted jobs,
+and `activity.js` owns Activity. Through `extraction-client.js`,
 a module worker (`js-extraction-worker.js`) runs Whiskers (`whiskers/`) for
 identification, extraction and private candidate preparation.
 `library-storage.js` and `revision-preflight.js` verify the repository and commit
