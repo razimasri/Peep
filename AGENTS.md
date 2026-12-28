@@ -33,6 +33,7 @@ A partially completed, recoverable implementation is preferable to exhausting th
 # Testing
 
 - Do not create new tests, regression tests, fixtures, test harnesses or verification scripts unless explicitly requested.
+- E7 exception: agents may build and maintain the regression runner and start only its bounded smoke set (at most 200 papers, two workers, short counts only) on owner-designated local originals. The owner runs larger sets and decides whether changes are acceptable. No new fixtures, synthetic papers, AI review of bulk outputs or disclosure of blind differences.
 - Do not modify existing tests unless requested or necessary to reflect an intentional change in behaviour.
 - Prefer code inspection and existing narrowly targeted tests.
 - Simple, reversible changes do not necessarily require automated testing.
