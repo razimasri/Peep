@@ -120,6 +120,6 @@ Ask; do not assume.
 | 1d | Done | 0653673 | Three warnings |
 | 1e | Done | f848f4a | Page failures in Activity, deduplicated until dismissed |
 | 1f | Done | 05b4f91 | Checked development, Hosted and Pages routes in source; no schema change |
-| 2 | Not started | | Needs a pause in the exam builder thread |
+| 2 | Done | aa3dce3, fd3ee6c | Shared browser store and renderer factory. Syntax and move checked; no browser run. Library tables await approval. |
 | 3 | Blocked | | Testing rule |
 | 4–6 | Waiting | | |
