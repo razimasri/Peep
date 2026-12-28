@@ -127,7 +127,8 @@ Ask; do not assume.
 | 4c | Done | e9271c2 | Named page, written, MCQ region and capture stages; kept repeated passes and claim order. Against 7d00e13: 200 checked, 0 changed, 185 read, 15 consistently unread, 0 incomplete. |
 | 4d | Done | 368460c | CLI import trace no longer loads the UI, browser list or intake storage. Against d68559c: 200 checked, 0 changed, 185 read, 15 consistently unread, 0 incomplete. |
 | 4e — fractions | Done | 776ccee | Shared bar tests and LaTeX construction, retaining reader-specific decisions. Against 01350fd: 200 question papers including figure checks, 0 changed, 185 read, 15 consistently unread, 0 incomplete. Scheme modules loaded; scheme output not compared. |
-| 4e — roots | Next | | Roots, then brackets, one construct at a time; include figures in each comparison |
+| 4e — roots | Done | 4550f04, 1b6e7ae | Shared radical measurements and root notation; kept separate shape tests. Against 8f2160c: 200 question papers including figures, 0 changed, 185 read, 15 consistently unread, 0 incomplete. Scheme modules loaded; scheme output not compared. |
+| 4e — brackets | Next | | Share equivalent bracket handling; include figures in the comparison |
 | Remaining 4–6 | Waiting | | |
 
 The first 4a comparison reported 189 changes but loaded two MuPDF builds

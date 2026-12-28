@@ -36,6 +36,10 @@ scheme readers. Their thresholds and decisions about which ink belongs to a
 fraction stay local. Check all callers of a changed helper, including written
 layout and table placement, before deciding which components to increment.
 
+`roots.js` shares outline measurements between page evidence and scheme
+notation, but each reader applies its own shape tests. Its sign and index
+conventions also connect page text to written and MCQ notation.
+
 The registry covers Cambridge and IB question papers and scheme readers.
 `verifiedPipeline` checks paper routes; the maintenance planner checks scheme
 readings against their own components. [Scheme capture and proposed links](mark-schemes.md)
