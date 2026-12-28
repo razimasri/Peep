@@ -130,6 +130,7 @@ Ask; do not assume.
 | 4e — roots | Done | 4550f04, 1b6e7ae | Shared radical measurements and root notation; kept separate shape tests. Against 8f2160c: 200 question papers including figures, 0 changed, 185 read, 15 consistently unread, 0 incomplete. Scheme modules loaded; scheme output not compared. |
 | 4e — brackets | Done | 492b80a, e960dbe | Shared bracket pieces, column grouping and notation. Against eee0809: 200 question papers including figures, 0 changed, 185 read, 15 consistently unread, 0 incomplete. Scheme modules loaded; scheme output not compared. |
 | 5 | Implemented | bc11b9a through cf36b09 | One phase, awaited reset, separate review and Hosted viewer. Syntax, move and local serving checked; browser switch and live Hosted not exercised. E8 heavy-page work remains separate. |
+| Second pass (1c, 2, 5) | Implemented | b73c6e3, c677763, 52662c3 | Keep attention reports with their library; honour same-revision native verdicts in exams; use the displayed revision for marks and balance without overwriting the saved pin. Syntax, selected module imports and local serving checked. Browser connections refused; exam fallback, corrected tables and switching libraries not exercised end to end. |
 | 6 | Waiting | | Next approved schema change |
 
 The first 4a comparison reported 189 changes but loaded two MuPDF builds

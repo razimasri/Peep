@@ -72,8 +72,11 @@ copy keeps its draft only in this tab until you change libraries or reload.
 **Save to file** and **Open file** (`exam-save.js`) keep an exam outside the browser or move it
 to another. The file holds the title, layout and which questions, not their text. Each question
 is found by its original PDF's hash and its number, so the file also works in another library
-that has the paper; one that is not there stays in the timeline as unavailable. Marks of
-selected parts are kept only while the same revision is shown.
+that has the paper; one that is not there stays in the timeline as unavailable.
+If a saved revision is gone, preview says it is showing the current version. The
+timeline and Balance use that version's marks, counting only the selected parts.
+If those parts cannot be found, their marks are unknown. The saved reference
+still pairs the original revision with its own marks.
 
 ## Scheme of work
 
