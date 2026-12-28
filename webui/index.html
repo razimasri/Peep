@@ -419,7 +419,7 @@
       <progress id="import-progress" aria-label="Import folder scan progress" hidden></progress>
       <dl id="import-summary" class="import-summary" aria-label="Import folder summary"></dl>
       <table id="import-coverage" class="import-coverage" hidden><caption>Question papers in the library, by import folder</caption><thead><tr><th scope="col">Folder</th><th scope="col">Syllabuses</th><th scope="col">Question papers</th><th scope="col">Remaining</th></tr></thead><tbody></tbody></table>
-      <details id="import-confirm-box" class="import-group" open hidden><summary id="import-confirm-title">Recordings to confirm</summary><p class="muted">A recording prints no identity: only its filename names its paper. Confirmed recordings are kept for that paper.</p><button id="import-confirm-all" type="button" hidden></button><ul id="import-confirm" class="item-list"></ul></details>
+      <details id="import-confirm-box" class="import-group" open hidden><summary id="import-confirm-title">Recordings to confirm</summary><p class="muted">A recording prints no identity: only its filename names its paper. Confirmed recordings are kept for that paper.</p><button id="import-confirm-check" type="button">Check recordings one by one…</button> <button id="import-confirm-all" type="button" hidden></button><ul id="import-confirm" class="item-list"></ul></details>
       <details id="import-attention-box" class="import-group" open hidden><summary id="import-attention-title">Needs attention</summary><ul id="import-attention" class="item-list"></ul></details>
       <details id="import-unsupported-box" class="import-group" hidden><summary id="import-unsupported-title">Not importable yet</summary><p class="muted">These files stay in the import folder. Peep will offer them again when it can import their document type.</p><ul id="import-unsupported" class="item-list"></ul></details>
       <details id="import-duplicate-box" class="import-group" hidden><summary id="import-duplicate-title">Already in library</summary><p class="muted">These copies are already imported. You can remove them from the import folder.</p><ul id="import-duplicate" class="item-list"></ul></details>
@@ -431,6 +431,24 @@
     </div>
   </dialog>
 
+  <dialog id="recording-dialog" aria-labelledby="recording-title">
+    <header class="panel-header"><h2 id="recording-title">Check recordings</h2><button type="button" data-close-dialog>Close</button></header>
+    <div class="recording-check">
+      <section class="recording-side">
+        <div class="actions-inline"><button type="button" id="recording-previous">Previous</button><button type="button" id="recording-next">Next</button><span id="recording-position" class="muted"></span></div>
+        <select id="recording-choice" aria-label="Recording"></select>
+        <audio id="recording-audio" controls></audio>
+        <p id="recording-status" class="muted" role="status"></p>
+        <dl id="recording-facts"></dl>
+        <button type="button" class="primary" id="recording-confirm">Confirm: it belongs to this paper</button>
+      </section>
+      <section class="recording-paper" aria-label="Printed documents">
+        <div id="recording-documents" class="actions-inline"></div>
+        <p id="recording-document-note" class="muted" role="status"></p>
+        <iframe id="recording-document" title="Transcript" hidden></iframe>
+      </section>
+    </div>
+  </dialog>
   <dialog id="syllabus-dialog" aria-labelledby="syllabus-title">
     <header class="panel-header"><h2 id="syllabus-title">Add a syllabus</h2><div class="actions"><button type="button" class="primary" id="syllabus-accept" disabled>Save to library</button><button type="button" data-close-dialog>Close</button></div></header>
     <div class="dialog-body syllabus-form">

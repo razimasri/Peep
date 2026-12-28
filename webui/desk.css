@@ -834,6 +834,18 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 /* While a scan runs, its fast-changing status stays on one line. */
 #import-status:has(+ #import-progress:not([hidden])) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #import-dialog .dialog-body > .actions:last-child { border-top: 1px solid var(--line); padding-top: .7rem; }
+#recording-dialog { width: min(calc(100vw - 1.6rem), 90rem); }
+.recording-check { display: grid; grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr); gap: 1rem; padding: .85rem 1rem 1rem; }
+.recording-side { display: grid; gap: .6rem; align-content: start; }
+.recording-side select, .recording-side audio { width: 100%; }
+.recording-side dl { margin: 0; overflow-wrap: anywhere; }
+.recording-side dt { font-size: .82rem; color: var(--muted); }
+.recording-side dd { margin: 0 0 .6rem; }
+.recording-side p:empty, .recording-paper p:empty { display: none; }
+.recording-paper { display: flex; flex-direction: column; gap: .5rem; height: 74dvh; }
+.recording-paper iframe { flex: 1; width: 100%; border: 1px solid var(--line); }
+.recording-paper button[aria-pressed="true"] { font-weight: 600; border-color: var(--orange-dark); }
+@media (max-width: 47rem) { .recording-check { grid-template-columns: minmax(0, 1fr); } }
 .import-summary { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
 .import-summary > div { min-width: 7.5rem; padding: .45rem .7rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--warm); }
 .import-summary dt { font-size: .82rem; color: var(--muted); }

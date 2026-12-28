@@ -89,6 +89,8 @@ export async function listener({ config, folder, active }) {
       return recordings?.map(item => {
         const found = known[item.path];
         if (!found || found.sha256 !== item.sha256) return item;
+        const { announcement, opening, score, next, next_score } = found;
+        item = { ...item, heard:{ announcement, opening, score, next, next_score } };
         const quote = found.announcement || found.opening, heard = quote ? ` Peep heard: “${quote.slice(0, 160)}…”` : '';
         if (found.result === 'match') return { ...item, message:`${item.message} Its opening matches the printed transcript, so Peep imports it by itself.` };
         if (found.result === 'contradicts') return { ...item, doubt:true, message:`${item.message} The recording says “${found.against}”, which does not fit its name.${heard}` };

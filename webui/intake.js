@@ -15,6 +15,7 @@ import { versions } from "./whiskers/versions.js";
 import { boardIdentificationStamp } from "./whiskers/board-identification.js";
 import { cambridgeMaterialTypes } from "./whiskers/identification.js";
 import { isReading, isTags, readingIntake } from "./syllabus-intake.js";
+import { recordingCheck } from "./recording-check.js";
 import { button, digest, documentTypes, element, paperKey, seriesKey } from "./ui.js";
 // Cambridge documents that serve a whole series, kept by intake without being read.
 const seriesKinds = ["examiner_report", "grade_threshold"];
@@ -195,7 +196,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const reported = remoteState?.hostedPriority;
     const waiting = recordings.slice(0, 20).map((item) => ({ key: "confirm:" + item.path, name: item.path, note: item.message,
       actions: [{ label: "Confirm", run: () => remote("confirm", [{ path: item.path, sha256: item.sha256 }]) },
-        { label: "Review", run: () => { openActivity(false); openImport(); } }] }));
+        { label: "Check", run: () => { openActivity(false); recordingsToCheck.open(item.path); } }] }));
     // Files the server set aside after the importer stopped twice while reading them.
     const aside = (remoteState.aside ?? []).map((file) => ({ key: "aside:" + file.key, name: file.name, note: ASIDE_MESSAGE,
       actions: [{ label: "Try again", run: () => remote("retry", file.key) }] }));
@@ -205,6 +206,16 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       void remote("priority", list);
     }), [...aside, ...waiting], aside.length + recordings.length);
   }
+  const recordingsToCheck = recordingCheck({
+    audio: (item) => item.file ?? waitingFile(item.path),
+    original: (path) => getBank().files.repositoryFile(path),
+    confirm: (items) => hostedViewer ? remote("confirm", items.map(({ path, sha256 }) => ({ path, sha256 })))
+      : confirmRecordings(review.filter((item) => items.some(({ path }) => path === item.path))),
+  });
+  $("import-confirm-check").onclick = () => recordingsToCheck.open();
+  // What the check needs to know of a recording waiting in the import folder.
+  const waitingRecording = ({ path, sha256, message, classification }) => ({ path, sha256, message,
+    metadata: classification.metadata, qualification: classification.syllabus_reference?.qualification });
   // Opens a recording still in the import folder, to hear it before confirming.
   async function waitingFile(path) {
     let folder = getBank().handle;
@@ -215,12 +226,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   // Hosted: recordings waiting in the importer's review, confirmed from here.
   // The importer applies a confirmation only to the same path and bytes.
   function showRemoteRecordings(list) {
+    recordingsToCheck.update(list);
     const send = (items) => void remote("confirm", items.map(({ path, sha256 }) => ({ path, sha256 })));
     renderRows("import-confirm", "Recordings to confirm", list.slice(0, listLimit), list.length, (item) => {
       const row = element("li", "", "import-row");
       const name = element("strong");
       name.append(pdfNameLink(item.path, () => waitingFile(item.path), "audio/mpeg"));
-      row.append(name, element("p", item.message, "muted"), button("Confirm", () => send([item])));
+      row.append(name, element("p", item.message, "muted"), button("Check", () => recordingsToCheck.open(item.path)), button("Confirm", () => send([item])));
       return row;
     });
     // One whose sound speaks against its name is confirmed only by itself.
@@ -546,11 +558,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if (!hostedViewer) renderRows("import-confirm", "Recordings to confirm", lists.confirm, counts.confirm, (item) => {
       const row = element("li", "", "import-row");
       row.append(nameLink(item), element("p", item.message, "muted"));
+      row.append(button("Check", () => recordingsToCheck.open(item.path)));
       if (idle) row.append(button("Confirm", () => void confirmRecordings([item])));
       return row;
     });
     const all = $("import-confirm-all");
     if (!hostedViewer) {
+      recordingsToCheck.update(review.filter((item) => item.awaiting).map((item) => ({ ...waitingRecording(item), file: item.file })), idle);
       all.hidden = !idle || counts.confirm < 2;
       all.textContent = `Confirm all ${counts.confirm.toLocaleString()}`;
       all.onclick = () => void confirmRecordings(review.filter((item) => item.awaiting));
@@ -1994,7 +2008,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         }));
         if (!queue.length) queue.push(...updates);
         const recordings = review.filter(item => item.awaiting).slice(0, 200)
-          .map(item => ({ path: item.path, sha256: item.sha256, message: item.message }));
+          .map(waitingRecording);
         // The files being read now. The server keeps them if this page dies (hosted-aside.js).
         const inFlight = new Map([...inspecting].map(item => [asideKey(item), item.path]));
         for (const job of new Set([active, ...preparing])) for (const item of [job?.document, job?.scheme])

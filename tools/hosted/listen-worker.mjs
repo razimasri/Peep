@@ -12,7 +12,7 @@ import { parseFileName } from '../../webui/whiskers/identification.js';
 import { probeMp3 } from '../../webui/whiskers/media.js';
 
 // Raise when the rules below change, so unsettled recordings are heard again.
-export const RULES = 1;
+export const RULES = 2;
 // A clear match: most of what was heard is in the transcript, and far less of it
 // is in any transcript with other words (roadmap/materials.md, M7).
 const SCORE = .7, LEAD = 1.5;
@@ -26,9 +26,16 @@ export function claimOf(name) {
 }
 
 const letters = text => text.normalize('NFKD').toLowerCase().replace(/[^\p{L}]+/gu, '');
-// Runs of five letters; of three where a letter is a whole syllable or word.
-function runs(text, size) {
-  const plain = letters(text), found = new Set();
+// Hindi by its consonants. The recogniser hears it well but mostly writes it in Urdu
+// or Latin letters, so every script is brought to the same few sounds.
+const sounds = new Map(Object.entries({ k:'कखکقخ', g:'गघگغ', c:'चछچ', j:'जझجزذضظژ', t:'टठतथٹتطة', d:'डढदधڈد', n:'नणنں', p:'पफپف',
+  b:'बभب', m:'मم', r:'रرڑ', l:'लل', s:'शषसسشصث' }).flatMap(([sound, signs]) => [...signs, sound].map(sign => [sign, sound])));
+const consonants = text => [...text.normalize('NFKC').normalize('NFD').replace(/[डढ]\u093c/g, 'र').toLowerCase()
+  .replace(/sh/g, 's').replace(/ch/g, 'c').replace(/([kgtdpbj])h/g, '$1').replace(/q/g, 'k').replace(/z/g, 'j').replace(/f/g, 'p')]
+  .map(sign => sounds.get(sign) ?? '').join('').replace(/(.)\1+/g, '$1');
+// Runs of five letters; of three where a letter is a whole syllable or word, of six consonants.
+function runs(text, size, plainText) {
+  const plain = plainText(text), found = new Set();
   for (let i = 0; i + size <= plain.length; i++) found.add(plain.slice(i, i + size));
   return found;
 }
@@ -38,15 +45,18 @@ const shared = (a, b) => { let n = 0; for (const run of a) if (b.has(run)) n++; 
 // transcript has (the instructions) count for little.
 export function library(texts) {
   const joined = [...texts.values()].join('').slice(0, 20000);
-  const size = (joined.match(/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/gu)?.length ?? 0) > joined.length / 10 ? 3 : 5;
-  const papers = new Map([...texts].map(([key, text]) => [key, runs(text, size)]).filter(([, found]) => found.size > 300));
+  const hindi = (joined.match(/\p{Script=Devanagari}/gu)?.length ?? 0) > joined.length / 10;
+  // The English instructions between the lines would read as Hindi sounds.
+  const plain = hindi ? consonants : letters, printed = text => hindi ? text.replace(/[a-z]+/gi, '') : text;
+  const size = hindi ? 6 : (joined.match(/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/gu)?.length ?? 0) > joined.length / 10 ? 3 : 5;
+  const papers = new Map([...texts].map(([key, text]) => [key, runs(printed(text), size, plain)]).filter(([, found]) => found.size > 300));
   const count = new Map();
   for (const found of papers.values()) for (const run of found) count.set(run, (count.get(run) ?? 0) + 1);
-  return { size, papers, count };
+  return { size, papers, count, plain };
 }
 
-export function compare(heard, own, { size, papers, count }) {
-  const mine = papers.get(own), said = [...runs(heard, size)].filter(run => count.has(run));
+export function compare(heard, own, { size, papers, count, plain }) {
+  const mine = papers.get(own), said = [...runs(heard, size, plain)].filter(run => count.has(run));
   if (!mine) return null;
   const weight = run => Math.log(1 + papers.size / count.get(run)), total = said.reduce((sum, run) => sum + weight(run), 0) || 1;
   let next = { key:null, score:0 }, score = 0;
@@ -67,7 +77,8 @@ export function contradiction(announcement, claim) {
   const text = announcement.toLowerCase(), found = [];
   const session = /\b(march|june|november)\W{0,3}(20\d\d)\b/.exec(text);
   if (session && (months[session[1]] !== claim.session || session[2].slice(2) !== claim.year)) found.push(session[0]);
-  const paper = /\bpaper\W{0,3}(\d|one|two|three|four|five)\b/.exec(text);
+  // "Paper two" is often heard as "pay for two".
+  const paper = /\b(?:paper|pay for)\W{0,3}(\d|one|two|three|four|five)\b/.exec(text);
   if (paper && (digits[paper[1]] ?? paper[1]) !== claim.paper) found.push(paper[0]);
   return found.join(', ');
 }

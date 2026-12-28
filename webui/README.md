@@ -1100,11 +1100,13 @@ queue goes on (`TimeLimit` in `extraction-client.js`, for every import and libra
 `tools/hosted/listener.mjs` settles recordings waiting for confirmation. With no browser open
 it hears the opening minutes of each recording whose paper has a printed transcript in the
 library (`listen-worker.mjs`: lowest priority, one at a time, stopped by Pause) and compares
-them with every transcript of that syllabus. A clear match is imported as if a person had
+them with every transcript of that syllabus. Hindi is compared by its consonants, because the
+recogniser mostly writes it in Urdu letters. A clear match is imported as if a person had
 pressed **Confirm**, with what was heard saved as its evidence. It joins an
 import already under way within a few batches, ahead of papers still queued, as does a person's **Confirm**
 for a recording the importer has reached. The others wait, with
-the reason and the words heard beside them. Audio never leaves the server. On first start
+the reason and the words heard beside them. **Check recordings** (`recording-check.js`) plays each one
+beside its transcript and question paper. Audio never leaves the server. On first start
 `build-listener.sh` builds whisper.cpp and fetches its model (about 150 MB, pinned by checksum);
 without cmake, a compiler or a connection, recordings simply wait for a person. Findings are kept
 in `~/.config/peep-hosted/listening.json`; deleting it only makes Peep listen again. Web does not listen.
