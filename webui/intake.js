@@ -375,6 +375,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   function category(item) {
     if (item.include) return "ready";
     if (item.awaiting) return "confirm";
+    if (item.waiting) return "waiting";
     if (!item.classification || item.record?.failure || item.conflict || item.excluded || item.classification.readable === false) return "attention";
     if (item.duplicate) return "duplicate";
     if (item.unsupported) return "unsupported";
@@ -522,7 +523,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   const listLimit = 100;
   function renderSummary() {
-    const counts = { ready: 0, confirm: 0, attention: 0, duplicate: 0, unsupported: 0 };
+    const counts = { ready: 0, confirm: 0, attention: 0, waiting: 0, duplicate: 0, unsupported: 0 };
     const lists = { confirm: [], attention: [], duplicate: [] };
     const types = new Map();
     // Failures from this batch are listed until the next scan picks them up.
@@ -547,6 +548,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     for (const [label, value] of [
       ["Imported", Math.max(0, done - failed - skipped)], ["Importing", importing],
       [paused ? "Ready, paused" : "Ready", counts.ready], ["To confirm", counts.confirm], ["Needs attention", counts.attention],
+      ["Waiting for their question paper", counts.waiting],
       ["Already in library", counts.duplicate], ["Not importable yet", counts.unsupported],
     ]) {
       if (!value) continue;
@@ -635,6 +637,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       item.blocked = duplicate || item.classification.readable === false || (!item.provenanceOnly && !shared && route && kind === "question_paper" && bank.keys.has(paperKey(paper)));
       item.excluded = !item.blocked && Boolean(item.record?.excluded);
       item.duplicate = duplicate || (item.blocked && item.classification.readable !== false);
+      item.waiting = false;
       item.include = !item.blocked && !item.excluded && !item.record?.failure;
       item.message = item.record?.failure ?? (item.excluded ? "You skipped this file." : duplicate ? "Already in the library or this selection"
         : item.classification.readable === false ? issue ?? "Unreadable source"
@@ -674,6 +677,19 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         item.unsupported = true;
         item.message = "Not importable yet: only verified standalone question papers, mark schemes, Cambridge inserts, transcripts, examiner reports and grade thresholds, and IB source material are supported.";
       }
+    }
+    // A mark scheme whose paper is neither in the library nor about to be imported
+    // (it failed, or is not here) waits without a turn of its own: a job for each
+    // at every start of Hosted's importer held up the scan.
+    const arriving = new Set(eligible.filter((item) => item.include && item.classification?.kind === "question_paper" && item.classification.paper)
+      .map((item) => paperKey(item.classification.paper)));
+    for (const item of eligible) {
+      if (!item.include || !supportedScheme(item)) continue;
+      const key = paperKey(item.classification.paper);
+      if (bank.keys.has(key) || arriving.has(key)) continue;
+      item.include = false;
+      item.waiting = true;
+      item.message = "Waiting for its question paper to be imported.";
     }
     const groups = new Map();
     for (const item of eligible) {
@@ -1541,9 +1557,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     } finally { appendController = undefined; }
   }
 
-  function stopForReopen(job) {
+  function stopForReopen(job, cause) {
     reopenRequired = interrupted = true;
-    reopenReason = `${job.document.path}: ${job.state}: ${job.message}`;
+    reopenReason = `${job.document.path}: ${job.state}: ${job.message}${cause ? ` (${cause.name}: ${cause.message})` : ""}`;
     importRequested = false;
     cancelWorkers();
   }
@@ -1677,7 +1693,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         if (error.name === "PublicationUnknown") {
           job.state = "unknown";
           job.message = error.message;
-          stopForReopen(job);
+          stopForReopen(job, error.cause);
         } else if (error.name === "AppendHeld") {
           job.state = "held";
           job.message = error.message;

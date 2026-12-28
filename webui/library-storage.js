@@ -292,7 +292,7 @@ async function writeLibrary({ dbHandle, dbDirectory }, baseline, changes, { befo
     let unchanged;
     try { unchanged = closeError && sameFile(await dbHandle.getFile(), baseline); }
     catch (cause) { throw unknownOutcome(cause); }
-    if (!unchanged) throw unknownOutcome(closeError);
+    if (!unchanged) throw unknownOutcome(closeError ?? new Error("The save was accepted, but the library then differed from it."));
     // A sync client can briefly block the replacement, or another program's
     // read a Hosted commit (LibraryBusy, already waited for once by the
     // server); nothing was saved.
