@@ -122,4 +122,10 @@ Ask; do not assume.
 | 1f | Done | 05b4f91 | Checked development, Hosted and Pages routes in source; no schema change |
 | 2 | Done | aa3dce3, fd3ee6c | Shared browser store and renderer factory. Syntax and move checked; no browser run. Library tables await approval. |
 | 3 | Done | b34543e, 7f7b843, d12d1cf | Two passes at d12d1cf: 200 checked, 0 changed, 185 read, 15 consistently unread, 0 incomplete |
-| 4–6 | Waiting | | |
+| 4a | Done | 0ceb68b, e3ff591 | Drawing geometry and case fractions moved unchanged; both cycles removed. Isolated comparison against c5cd346: 200 checked, 0 changed, 185 read, 15 consistently unread. |
+| 4b | Next | | Ordered figure readers and format descriptors |
+| Remaining 4–6 | Waiting | | |
+
+The first 4a comparison reported 189 changes but loaded two MuPDF builds
+in one process with shared global callbacks. Disregard that run and its v1
+cache. The result above uses fresh processes per paper and revision (v2).

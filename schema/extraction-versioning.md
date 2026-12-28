@@ -22,12 +22,12 @@ engine (tag `python-final`).
 | mcq_layout | `mcq-boundaries.js`, `mcq-layout.js`, `mcq-labelled.js` (questions headed "Question N"), `mcq-sections.js`, `mcq-tables.js`, `mcq-graphics.js`, `mcq-labels.js` |
 | written_layout | `written-layout.js`, `written-display.js` (row grouping), `written-tables.js`, `paragraphs.js` |
 | mcq_notation | `mcq-math.js`, `math-glyphs.js`, `nuclides.js`, `scripts.js`, `chemistry.js` (mhchem `\ce{}` for all chemistry) |
-| written_notation | `written-display.js`, `written-math.js`, `math-glyphs.js`, `scripts.js`, `inline-math.js`, `nuclides.js`, `chemistry.js` |
+| written_notation | `written-display.js`, `written-math.js`, `case-fractions.js`, `math-glyphs.js`, `scripts.js`, `inline-math.js`, `nuclides.js`, `chemistry.js` |
 | mcq_typography / written_typography | `text-styles.js`: source font spans and typed runs |
 | figure_capture | `assets.js`, `layout-drawings.js`: retained vector/raster capture |
 | mcq_artwork / written_artwork | `mcq-graphics.js`, `written-artwork.js`: figure grouping and label ownership |
 | mcq_chart | `mcq-chart.js`: MCQ chart axes and series; `chart-axes.js` and `chart-series.js` (shared with `written_chart` and `chart_series`) also feed it |
-| circuit_reading | `circuit.js`: electrical circuits as `netlist.electric`, written and MCQ; uses `subpaths()` and `white()` of `chart-series.js` |
+| circuit_reading | `circuit.js`: electrical circuits as `netlist.electric`, written and MCQ; shares path, paint and box helpers in `drawing-geometry.js` with the other figure readers |
 | scheme_layout | `scheme-layout.js`, `scheme-ruled.js` (the older ruled tables of 2002–2016), `scheme-outline.js` (the unruled outlines of 2002–2016), `mark-scheme.js` (with the ported fallbacks `scheme-fallbacks.js`, `scheme-structure.js`, `scheme-semantics.js`): ruled-grid and outline mark-scheme reading, marking points, level descriptors |
 | scheme_notation | `scheme-notation.js`, `scheme-blocks.js` (bands of built maths read from glyphs): mark-scheme cells as runs; turns page evidence into the reading frame and runs the `written_notation` cell readers on it |
 
