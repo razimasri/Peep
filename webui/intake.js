@@ -193,7 +193,12 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     reportActivity();
   }
 
-  let poll, generation = 0, revision, refreshing = false, remoteState, lastRefresh = -Infinity, refreshCost = 0, readingsShown;
+  let generation = 0, remoteState;
+  const viewer = createImportViewer({ getBank, reload, readingSaved, show(state) {
+    remoteState = state;
+    showRemote();
+  } });
+  const { remote } = viewer;
   // Hosted: the importer reports its priority and waiting folders; choices are sent back to it.
   function showRemote() {
     if (!remoteState) return;
@@ -247,54 +252,85 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     all.textContent = `Confirm all ${sure.length.toLocaleString()}`;
     all.onclick = () => send(sure);
   }
-  async function remote(action, value) {
-    const bank = getBank(), sequence = generation;
-    if (!bank?.handle) return;
-    try {
-      const body = action === "priority" ? { action, priority:value } : action === "confirm" ? { action, recordings:value }
-        : action === "retry" ? { action, key:value } : { action, paused:value };
-      // A status poll left unanswered (a connection lost while the computer
-      // slept) must fail, so the next one can succeed.
-      const options = action ? { method:"POST", body:JSON.stringify(body) } : { signal:AbortSignal.timeout(20000) };
-      const state = await (await request("jobs",bank.handle.path,options)).json();
-      if (sequence !== generation) return;
-      if (state.inactive) state.error = "Hosted is not watching this library. Pause any other library, then refresh the import folder.";
-      showTimings(state);
-      remoteState = state;
-      showRemote();
-      $("import-status").textContent = state.error || state.summary || "Connecting to the Ubuntu importer…";
-      // Keep polling Activity, but coalesce library downloads while away.
-      // Leave revision unchanged so the next visible poll catches up.
-      if (revision !== undefined && (document.hidden || !$("settings").hidden)) return;
-      // Activity remains live. Coalesce expensive viewer downloads during a
-      // burst, then catch up on the first idle report, including after pause.
-      // Reading a large library again takes half a minute and holds up the
-      // importer's save meanwhile, so wait ten times as long as the last one took.
-      if (state.busy && !state.requestedPause && performance.now() - lastRefresh < Math.max(30000, 10 * refreshCost)) return;
-      if (state.revision !== undefined && revision !== state.revision && !refreshing) {
-        const previous = revision, readingCount = state.output?.readings;
-        revision = state.revision;
-        if (previous === undefined) readingsShown = readingCount;
-        else {
-          refreshing = true;
-          const started = performance.now();
-          try {
-            if (await reload() === false) revision = previous;
-            else {
-              if (readingsShown !== readingCount) { readingsShown = readingCount; await readingSaved(); }
-              lastRefresh = performance.now();
-              refreshCost = lastRefresh - started;
-              console.info(`[Peep timing] viewer refresh | ms: total=${Math.round(lastRefresh - started)}`);
-            }
-          } finally { refreshing = false; }
+  function createImportViewer({ getBank, reload, readingSaved, show }) {
+    let poll, generation = 0, revision, refreshing = false, lastRefresh = -Infinity, refreshCost = 0, readingsShown;
+    async function remote(action, value) {
+      const bank = getBank(), sequence = generation;
+      if (!bank?.handle) return;
+      try {
+        const body = action === "priority" ? { action, priority:value } : action === "confirm" ? { action, recordings:value }
+          : action === "retry" ? { action, key:value } : { action, paused:value };
+        // A status poll left unanswered (a connection lost while the computer
+        // slept) must fail, so the next one can succeed.
+        const options = action ? { method:"POST", body:JSON.stringify(body) } : { signal:AbortSignal.timeout(20000) };
+        const state = await (await request("jobs",bank.handle.path,options)).json();
+        if (sequence !== generation) return;
+        if (state.inactive) state.error = "Hosted is not watching this library. Pause any other library, then refresh the import folder.";
+        showTimings(state);
+        show(state);
+        $("import-status").textContent = state.error || state.summary || "Connecting to the Ubuntu importer…";
+        // Keep polling Activity, but coalesce library downloads while away.
+        // Leave revision unchanged so the next visible poll catches up.
+        if (revision !== undefined && (document.hidden || !$("settings").hidden)) return;
+        // Activity remains live. Coalesce expensive viewer downloads during a
+        // burst, then catch up on the first idle report, including after pause.
+        // Reading a large library again takes half a minute and holds up the
+        // importer's save meanwhile, so wait ten times as long as the last one took.
+        if (state.busy && !state.requestedPause && performance.now() - lastRefresh < Math.max(30000, 10 * refreshCost)) return;
+        if (state.revision !== undefined && revision !== state.revision && !refreshing) {
+          const previous = revision, readingCount = state.output?.readings;
+          revision = state.revision;
+          if (previous === undefined) readingsShown = readingCount;
+          else {
+            refreshing = true;
+            const started = performance.now();
+            try {
+              const refreshed = await reload();
+              if (sequence !== generation) return;
+              if (refreshed === false) revision = previous;
+              else {
+                if (readingsShown !== readingCount) { readingsShown = readingCount; await readingSaved(); }
+                if (sequence !== generation) return;
+                lastRefresh = performance.now();
+                refreshCost = lastRefresh - started;
+                console.info(`[Peep timing] viewer refresh | ms: total=${Math.round(lastRefresh - started)}`);
+              }
+            } finally { if (sequence === generation) refreshing = false; }
+          }
         }
+      } catch (error) {
+        if (sequence !== generation) return;
+        activity.remote({error:error.message});
+        $("import-status").textContent = error.message;
       }
-    } catch (error) {
-      if (sequence !== generation) return;
-      activity.remote({error:error.message});
-      $("import-status").textContent = error.message;
     }
+    return {
+      remote,
+      watch() {
+        clearInterval(poll);
+        void remote("watch");
+        // A tick long overdue means the computer slept (a hidden tab's timers
+        // still run every minute). A library refresh cut off by the sleep may
+        // never settle: stop waiting for it, so this poll catches up at once.
+        let last = Date.now();
+        poll = setInterval(() => {
+          const now = Date.now();
+          if (now - last > 90000) { refreshing = false; lastRefresh = -Infinity; }
+          last = now;
+          void remote();
+        }, 3000);
+      },
+      reset() {
+        clearInterval(poll);
+        generation++;
+        revision = undefined;
+        refreshing = false;
+        lastRefresh = -Infinity;
+        refreshCost = 0;
+      },
+    };
   }
+
   const checkInterval = () => entries.length >= 1000 ? 600000 : 10000;
   function scheduleCheck(delay = 10000) {
     if (hostedViewer || phase === "reset") return;
@@ -627,7 +663,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     reportActivity();
   }
 
-  async function prepareReview(eligible, previous, defaultScheme, bank) {
+  function prepareReview(eligible, previous, defaultScheme, bank, paged) {
     const preferredOriginals = new Map();
     for (const item of eligible) {
       if (!item.classification) continue;
@@ -645,7 +681,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     for (const item of eligible) {
       if (!item.classification) continue;
       const { route, kind, issue, paper } = item.classification;
-      if (getBank().window) {
+      if (paged) {
         const original = bank.originals.get(item.sha256);
         item.savedOriginal = original && { name: original.name, path: original.path, sha256: original.sha256 };
       }
@@ -748,7 +784,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         if (defaultScheme) item.scheme = item.schemes.find((scheme) => scheme.sha256 === defaultScheme);
       }
     }
-    review = eligible;
+    return eligible;
   }
 
   // A retry can check just one file, outside the scheduled folder scan.
@@ -922,7 +958,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
             const checked = new Set(pending);
             if (ready.some(item => !checked.has(item))) index = await existing(ready);
           }
-          await prepareReview(ready, previous, defaultScheme, index);
+          review = prepareReview(ready, previous, defaultScheme, index, getBank().window);
           if (interrupted) break;
           if (approved) {
             await clearStoredCopies(ready);
@@ -2140,24 +2176,12 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     documentsFinished: () => finished,
     isForegroundBusy,
     watch() {
-      if (hostedViewer) {
-        void remote("watch");
-        // A tick long overdue means the computer slept (a hidden tab's timers
-        // still run every minute). A library refresh cut off by the sleep may
-        // never settle: stop waiting for it, so this poll catches up at once.
-        let last = Date.now();
-        poll = setInterval(() => {
-          const now = Date.now();
-          if (now - last > 90000) { refreshing = false; lastRefresh = -Infinity; }
-          last = now;
-          void remote();
-        }, 3000);
-        return;
-      }
+      if (hostedViewer) return viewer.watch();
       scheduleCheck(0);
     },
     async reset() {
-      clearInterval(poll); generation++; revision = undefined; lastRefresh = -Infinity;
+      viewer.reset();
+      generation++;
       clearTimeout(timer);
       phase = "reset";
       interrupted = true;
@@ -2175,7 +2199,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       treeTimer = attentionTimer = undefined;
       treeKey = foldersKey = attentionSent = "";
       remoteState = undefined;
-      refreshing = false;
       savedCounts.papers = savedCounts.schemes = savedCounts.updates = savedCounts.readings = recentSaves.length = 0;
       lastSave = undefined;
       reopenRequired = false;
