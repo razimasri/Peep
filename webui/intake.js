@@ -106,10 +106,15 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   let entries = [];
   let review = [];
   let options;
-  let working;
-  let backgroundReview = false;
-  let checking = false;
-  let streaming = false;
+  // A streamed publication is still part of its check: read-ahead may be
+  // running and the library must stay busy between successive batches.
+  let phase = "idle";
+  const isBusy = () => phase !== "idle";
+  const isPublishing = () => phase === "import" || phase === "stream-import";
+  const isStreaming = () => phase === "stream" || phase === "background-stream" || phase === "stream-import";
+  const isChecking = () => phase === "review" || phase === "background-review" || isStreaming();
+  const isForegroundBusy = () => (isStreaming() && batchSize > done) ||
+    (isBusy() && !["scan", "background-review", "background-stream"].includes(phase));
   let discoveryWalks = false;
   // Recordings Hosted heard and matched, by path: they need not wait for the
   // walk to reach their folder (tools/hosted/listener.mjs).
@@ -180,9 +185,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   function reportCheck(message) {
     if ($("import-status").textContent !== message) $("import-status").textContent = $("import-status").title = message;
     const progress = $("import-progress");
-    progress.hidden = !checking && working !== "scan";
+    progress.hidden = !isChecking() && phase !== "scan";
     progress.max = Math.max(total, 1);
-    if (checking && total && !discovery) progress.value = completed;
+    if (isChecking() && total && !discovery) progress.value = completed;
     else progress.removeAttribute("value");
     reportActivity();
   }
@@ -298,18 +303,18 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       // A long queue of updates must not push the next folder check back by minutes.
       // Import outranks library updates: the scan only reads the import folder
       // and must not wait for maintenance; publication still takes the shared lock.
-      if (working || checking || blocked()) { scheduleCheck(1000); return; }
+      if (isBusy() || blocked()) { scheduleCheck(1000); return; }
       const more = await scanImport(true);
       // A failed scan retries on its own backoff, not the large-folder interval.
       scheduleCheck(more ? 0 : failures ? Math.min(120000, 10000 * 2 ** failures) : checkInterval());
     }, delay);
   }
 
-  const client = new ExtractionClient(({ phase }) => {
-    const message = phases[phase];
-    if (checking && working === "review") reportCheck(checkMessage());
-    if (working === "diagnostics") $("runtime-status").textContent = message;
-    if (working === "import" && active) {
+  const client = new ExtractionClient(({ phase: stage }) => {
+    const message = phases[stage];
+    if (isChecking() && !isPublishing()) reportCheck(checkMessage());
+    if (phase === "diagnostics") $("runtime-status").textContent = message;
+    if (isPublishing() && active) {
       active.message = message;
       renderActivity();
     }
@@ -327,7 +332,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   const maintenance = globalThis.PEEP_WORKER ? maintenancePool(width, () => recordSave("updates")) : null;
   const preparing = new Set();
   const checkClients = Array.from({ length: budget || width }, () => new ExtractionClient(() => {
-    if (checking && !completed) reportCheck(checkMessage());
+    if (isChecking() && !completed) reportCheck(checkMessage());
   }));
   function checkMessage() {
     const fresh = Math.max(0, completed - restored);
@@ -342,16 +347,16 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     for (const extractor of extractors) extractor.cancel();
   }
 
-  function setWorking(kind) {
-    working = kind;
+  function setPhase(next) {
+    phase = next;
     const changeBank = $("change-bank");
-    changeBank.dataset.intakeBusy = kind || checking ? "true" : "false";
-    changeBank.disabled = Boolean(kind) || checking || changeBank.dataset.maintenanceBusy === "true";
+    changeBank.dataset.intakeBusy = String(isBusy());
+    changeBank.disabled = isBusy() || changeBank.dataset.maintenanceBusy === "true";
     for (const id of ["refresh-import", "add-archive", "add-import-pdf", "allow-import-write"]) {
-      $(id).disabled = Boolean(kind);
+      $(id).disabled = isBusy();
     }
-    $("check-runtime").disabled = Boolean(kind);
-    if (!checking && !["review", "scan"].includes(kind)) {
+    $("check-runtime").disabled = isBusy();
+    if (!isChecking() && phase !== "scan") {
       $("import-progress").hidden = true;
     }
     updateStart();
@@ -479,7 +484,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
     await checkpoint(items);
     // An import under way takes them with its next batch.
-    if (checking) return;
+    if (isChecking()) return;
     fingerprint = undefined;
     importRequested = true;
     await scanImport(true);
@@ -542,7 +547,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         types.set(type, (types.get(type) ?? 0) + 1);
       }
     }
-    const importing = working === "import" ? Math.max(0, batchSize - done) : 0;
+    const importing = isPublishing() ? Math.max(0, batchSize - done) : 0;
     const summary = $("import-summary");
     summary.replaceChildren();
     for (const [label, value] of [
@@ -556,7 +561,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       cell.append(element("dt", label), element("dd", value.toLocaleString()));
       summary.append(cell);
     }
-    const idle = !working && !checking;
+    const idle = !isBusy();
     if (!hostedViewer) renderRows("import-confirm", "Recordings to confirm", lists.confirm, counts.confirm, (item) => {
       const row = element("li", "", "import-row");
       row.append(nameLink(item), element("p", item.message, "muted"));
@@ -574,7 +579,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     renderRows("import-attention", "Needs attention", lists.attention, counts.attention, (item) => {
       const row = element("li", "", "import-row");
       row.append(nameLink(item), element("p", item.message ?? "Could not identify this file.", "muted"));
-      if (!working && !checking && !paused) {
+      if (!isBusy() && !paused) {
         for (const action of componentAction(item, item.message)) row.append(button(action.label, action.run));
         row.append(button(item.conflict ? "Import this copy" : "Try again", () => void importOnly(item)));
       }
@@ -587,7 +592,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         other.path?.startsWith("import/") && !other.path.includes("!/") && !other.blocked);
       const savedOriginal = getBank()?.window ? item.savedOriginal :
         getBank()?.documents?.find(source => source.sha256 === item.sha256);
-      if (item.sha256 && (original || savedOriginal) && item.path?.startsWith("import/") && !item.path.includes("!/") && !working && !checking) {
+      if (item.sha256 && (original || savedOriginal) && item.path?.startsWith("import/") && !item.path.includes("!/") && !isBusy()) {
         const remove = button("Remove this copy", () => void removeCopy(item, original, savedOriginal, remove));
         row.append(remove);
       }
@@ -597,7 +602,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     $("import-unsupported-box").hidden = !counts.unsupported;
     $("import-unsupported-title").textContent = `Not importable yet (${counts.unsupported.toLocaleString()})`;
     $("import-unsupported").replaceChildren(...[...types].map(([type, count]) => element("li", `${type}: ${count.toLocaleString()}`)));
-    if (!working && !checking && (fingerprint || scanned)) {
+    if (!isBusy() && (fingerprint || scanned)) {
       $("import-status").textContent = counts.ready && paused
         ? `${counts.ready.toLocaleString()} ${counts.ready === 1 ? "document is" : "documents are"} ready. Resume activity to import.`
         : entries.length ? "Up to date. New PDFs in the import folder are imported automatically."
@@ -731,7 +736,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   }
 
   async function checkDocuments(next, defaultScheme = null, rememberChoices = false, background = false) {
-    if (working || checking) {
+    if (isBusy()) {
       $("import-status").textContent = "Wait for the current operation to finish.";
       return;
     }
@@ -755,9 +760,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     hostFault = undefined;
     restored = identified = checkFailures = omitted = completed = 0;
     total = eligible.length;
-    backgroundReview = background;
-    checking = true;
-    setWorking("review");
+    const streamPhase = background ? "background-stream" : "stream";
+    setPhase(background ? "background-review" : "review");
     reportCheck(checkMessage());
     try {
       const schemes = new SchemeQueue();
@@ -850,7 +854,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         const end = Math.min(start + checkBatchSize, eligible.length);
         let cursor = start;
         // Read-ahead overlaps the heavier extraction pool.
-        const checkers = streaming ? checkClients.slice(0, checkAhead) : checkClients;
+        const checkers = isStreaming() ? checkClients.slice(0, checkAhead) : checkClients;
         await Promise.all(checkers.map(async checker => {
           while (!interrupted && cursor < end) {
             const item = eligible[cursor++];
@@ -874,8 +878,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         // Recordings confirmed since they were set aside.
         for (let i = deferred.length - 1; i >= 0; i--) if (confirmedRecording(deferred[i]) && deferred[i].awaiting) pending.push(...deferred.splice(i, 1));
         const finished = !discovery && end >= eligible.length;
-        if (importRequested || streaming || finished) {
-          const approved = importRequested || streaming;
+        if (importRequested || isStreaming() || finished) {
+          const approved = importRequested || isStreaming();
           let index = await existing(pending);
           const ready = approved ? schemes.take(pending, index.keys, finished) : pending;
           // A newly available paper can release schemes from an earlier batch.
@@ -893,18 +897,18 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (approved) review = [...deferred, ...review];
           if (approved) {
             pending.length = 0;
-            if (!streaming) {
+            if (!isStreaming()) {
               resetBatch();
               for (const checker of checkClients.slice(checkAhead)) checker.cancel();
+              setPhase(streamPhase);
             }
-            streaming = true;
             importRequested = false;
             // One bounded read ahead, including discovery. Always join on cancellation.
             const ahead = finished || budget === 1 ? null : checkChunk(offset).then(end => ({ end }), error => ({ error }));
             await startImport({ incremental: true, finalChunk: finished });
             if (!finished) await readingTurn();
             for (const item of ready) if (!item.attempted && !item.removed) deferred.push(item);
-            setWorking("review");
+            if (phase !== streamPhase) setPhase(streamPhase);
             if (ahead) {
               const result = await ahead;
               if (result.error) throw result.error;
@@ -913,13 +917,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           }
         }
         if (finished) break;
-        if (!streaming || budget === 1) chunk = checkChunk(offset);
+        if (!isStreaming() || budget === 1) chunk = checkChunk(offset);
       }
       if (interrupted) {
-        if (streaming) review = deferred;
+        if (isStreaming()) review = deferred;
         return;
       }
-      if (streaming) {
+      if (isStreaming()) {
         review = deferred;
         omitted = deferred.length;
         // Confirmed after the last batch: the next look at the folder takes them.
@@ -953,8 +957,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       for (const checker of checkClients) checker.cancel();
       for (const extractor of extractors) extractor.cancel();
       discovery = undefined;
-      checking = false;
-      streaming = false;
       if (interrupted) {
         fingerprint = undefined;
         reportCheck(reopenRequired ? "Reopen the library before continuing."
@@ -966,9 +968,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         }
         hostFault = undefined;
       }
-      setWorking(undefined);
+      setPhase("idle");
       renderReview();
-      backgroundReview = false;
       if (!interrupted && review.length) reportCheck($("import-status").textContent);
       startWhenReady();
     }
@@ -980,7 +981,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   }
 
   function retryAction(item, label = "Try again") {
-    return { label, disabled: Boolean(working) || checking || paused || reopenRequired, run: () => importOnly(item) };
+    return { label, disabled: isBusy() || paused || reopenRequired, run: () => importOnly(item) };
   }
 
   // Folders of files still waiting, from the discovered list (not a new listing),
@@ -1071,7 +1072,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const section = $("activity-import-tree");
     section.hidden = !entries.length;
     if (!entries.length) return;
-    const key = [bank?.id, entries.length, done, problems.size, review.length, active?.document.path, active?.message, preparing.size, priorityChanges(), working, checking, paused, reopenRequired, batchAt, upcoming.length, skipping, Boolean(appendController)].join(":");
+    const key = [bank?.id, entries.length, done, problems.size, review.length, active?.document.path, active?.message, preparing.size, priorityChanges(), phase, paused, reopenRequired, batchAt, upcoming.length, skipping, Boolean(appendController)].join(":");
     if (key === treeKey || $("activity").hidden) return;
     const wait = treeBuilt + 400 - performance.now();
     if (wait > 0 && active?.document.path === treeActive) {
@@ -1118,10 +1119,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   function reportActivity() {
     renderImportFolder();
-    const running = working === "import" || streaming;
+    const running = isPublishing() || isStreaming();
     const left = running ? Math.max(0, batchSize - done) : 0;
     const elapsed = (performance.now() - started) / 60000;
-    const scanning = (checking && (Boolean(discovery) || completed < total)) || (working === "scan" && !fingerprint);
+    const scanning = (isChecking() && (Boolean(discovery) || completed < total)) || (phase === "scan" && !fingerprint);
     // A paper's reason may be the engine's own words; a reading's is written to be read.
     const failedRow = ([path, job]) => ({
       key: "import:" + path, name: path,
@@ -1147,7 +1148,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     // Recordings waiting for confirmation. The Hosted importer leaves them out:
     // its viewer lists them with confirmations relayed through the server.
     if (!globalThis.PEEP_WORKER) {
-      const idle = !working && !checking;
+      const idle = !isBusy();
       for (const item of review) {
         if (!item.awaiting) continue;
         attentionTotal++;
@@ -1164,9 +1165,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       now: active && { key: "import:" + active.document.path, name: active.document.path,
         note: active.message + (ahead && !paused ? ` · Extracting ${ahead} more in parallel` : ""),
         waiting: !active.began, actions: [{ label: "Skip", disabled: !appendController || skipping, run: skipActive }] },
-      busy: Boolean(working) || checking, scanning, total: batchSize, done,
-      eta: !checking && done >= 3 && left ? Math.ceil(left * elapsed / done) : 0,
-      remaining: left - Number(Boolean(active)) + review.filter(item => item.include).length + (streaming ? readings.left() : 0),
+      busy: isBusy(), scanning, total: batchSize, done,
+      eta: !isChecking() && done >= 3 && left ? Math.ceil(left * elapsed / done) : 0,
+      remaining: left - Number(Boolean(active)) + review.filter(item => item.include).length + (isStreaming() ? readings.left() : 0),
       // The import folder tree lists documents only.
       attention, attentionTotal, treeShown: Boolean(entries.length) && !isReading(active?.document.path ?? ""),
       priority: priorityRows(), priorityTools: Boolean(getBank()?.handle),
@@ -1217,7 +1218,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   const missingComponent = /cover must identify a supported written component/i;
   function componentAction(item, message) {
     if (!missingComponent.test(message ?? "")) return [];
-    return [{ label: "Assign component", disabled: Boolean(working) || checking || paused || reopenRequired,
+    return [{ label: "Assign component", disabled: isBusy() || paused || reopenRequired,
       run: () => assignComponent(item, message) }];
   }
 
@@ -1590,7 +1591,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     renderReview();
     // A pause that arrived since the check must survive into this batch.
     if (!incremental) interrupted = false;
-    setWorking("import");
+    const returnPhase = phase;
+    setPhase(incremental ? "stream-import" : "import");
     $("save-status").textContent = "Import in progress";
     try {
       await importBatch(batch);
@@ -1599,16 +1601,16 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       if (!incremental) for (const extractor of extractors) extractor.cancel();
     }
     if (reopenRequired) $("job-announcement").textContent = "Import stopped. Reopen the library before continuing.";
-    else if (hostFault && !checking) {
+    else if (hostFault && !isChecking()) {
       // Outside a scan nothing else reports it; the next folder check retries.
       $("job-announcement").textContent = `${hostFault.message} The remaining files are still in the import folder.`;
       hostFault = undefined;
     }
-    else if (!interrupted && (!checking || finalChunk)) $("job-announcement").textContent = "Import finished. Results are available in Activity.";
+    else if (!interrupted && (!isChecking() || finalChunk)) $("job-announcement").textContent = "Import finished. Results are available in Activity.";
     $("save-status").textContent = interrupted && !reopenRequired ? "Import paused"
-      : failed || needsReview || reopenRequired ? "Import needs attention" : checking && !finalChunk ? "Import in progress" : "Import complete";
+      : failed || needsReview || reopenRequired ? "Import needs attention" : isChecking() && !finalChunk ? "Import in progress" : "Import complete";
     active = undefined;
-    setWorking(undefined);
+    setPhase(returnPhase);
   }
 
   async function importBatch(batch) {
@@ -1763,8 +1765,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if (!reading) return false;
     const job = active = { document: reading, state: "active", slot: {},
       message: maintenanceActive() ? "Waiting for the current library update" : "Preparing document" };
-    batchSize = streaming ? batchSize + 1 : done + 1 + readings.left();
-    setWorking("import");
+    batchSize = isStreaming() ? batchSize + 1 : done + 1 + readings.left();
+    setPhase(isStreaming() ? "stream-import" : "import");
     const waiting = performance.now();
     try {
       await navigator.locks.request("peep-whiskers:" + getBank().id, async () => {
@@ -1813,7 +1815,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   // With the folder's papers done: its readings, one after another until the
   // folder is due to be checked again. True when that ended them.
   async function saveReadings() {
-    const free = () => !hostedViewer && !working && !checking && !interrupted && !paused && !reopenRequired;
+    const free = () => !hostedViewer && !isBusy() && !interrupted && !paused && !reopenRequired;
     if (!free() || !readings.any()) return false;
     await readings.look();
     if (!free() || !readings.left()) return false;
@@ -1826,7 +1828,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if (done > failed) void readingSaved();
     $("save-status").textContent = interrupted && !reopenRequired ? "Import paused"
       : failed || reopenRequired ? "Import needs attention" : "Import complete";
-    setWorking(undefined);
+    setPhase("idle");
     return Boolean(tries && readings.left());
   }
 
@@ -1840,9 +1842,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if (!background) openImport();
     if (hostedViewer) { await remote("watch"); await remote("scan"); return; }
     if (reopenRequired) { reportCheck("Reopen the library before continuing."); return; }
-    if (working || checking || blocked()) return;
+    if (isBusy() || blocked()) return;
     interrupted = false;
-    setWorking("scan");
+    setPhase("scan");
     // Quiet polling leaves the last review summary visible until work changes.
     if (!background || !fingerprint) reportCheck("Reading the import folder…");
     try {
@@ -1861,7 +1863,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         try { inventory = await openIntake({ id: "dev-js:" + bank.id }, globalThis.PEEP_WORKER ? keptChecks : undefined); }
         catch { cacheWarning(); }
       }
-      if (interrupted) { setWorking(undefined); return; }
+      if (interrupted) { setPhase("idle"); return; }
       const signature = JSON.stringify([databaseStamp, $("router-path").value]);
       if (background && fingerprint === signature && !importRequested) {
         const unchanged = new Map(entries.map(item => [item.path, stamp(item.file)]));
@@ -1869,13 +1871,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         let changed = false;
         incomplete = false;
         for await (const entry of discover(bank)) {
-          if (interrupted) { setWorking(undefined); return; }
+          if (interrupted) { setPhase("idle"); return; }
           if (unchanged.get(entry.path) !== stamp(entry.file)) changed = true;
           found.push(entry);
         }
-        if (interrupted) { setWorking(undefined); return; }
+        if (interrupted) { setPhase("idle"); return; }
         if (!changed && found.length === entries.length && !importRequested) {
-          setWorking(undefined);
+          setPhase("idle");
           return;
         }
         discovery = found.values();
@@ -1887,12 +1889,12 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       }
       fingerprint = signature;
       importRequested = !paused;
-      setWorking(undefined);
+      setPhase("idle");
       if (await checkDocuments([], null, true, background)) failures = 0;
     } catch (error) {
       entries = [];
       review = [];
-      setWorking(undefined);
+      setPhase("idle");
       renderReview();
       fingerprint = undefined;
       failures++;
@@ -1909,11 +1911,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       clearTimeout(timer);
       importRequested = false;
       // Finish only the current document. Speculative work is disposable.
-      if (checking || ["import", "review", "scan"].includes(working)) interrupted = true;
+      if (isChecking() || isPublishing() || phase === "scan") interrupted = true;
       for (const extractor of extractors) {
         if (!active?.began || extractor !== active.slot.client) extractor.cancel();
       }
-    } else if (checking && !interrupted) importRequested = true;
+    } else if (isChecking() && !interrupted) importRequested = true;
     else {
       fingerprint = undefined;
       scheduleCheck(0);
@@ -1922,9 +1924,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   });
 
   async function stagePdf(file, requestAccess = false) {
-    if (!file || working || blocked()) return;
+    if (!file || isBusy() || blocked()) return;
     const bank = getBank();
-    setWorking("copy");
+    setPhase("copy");
     $("intake-status").textContent = `Adding ${file.name} to the import folder…`;
     let copied = false;
     try {
@@ -1945,7 +1947,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     } catch (error) {
       $("intake-status").textContent = `Could not add ${file.name}. ${error.message}`;
     } finally {
-      setWorking(undefined);
+      setPhase("idle");
     }
     if (copied) await scanImport();
   }
@@ -1956,9 +1958,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const files = [...event.target.files].sort((a, b) => newestFirst(
       { path: a.webkitRelativePath || a.name }, { path: b.webkitRelativePath || b.name }));
     event.target.value = "";
-    if (working || checking || blocked()) return;
+    if (isBusy() || blocked()) return;
     if (!files.length) { $("intake-status").textContent = "The selected folder contains no files."; return; }
-    setWorking("copy");
+    setPhase("copy");
     let copied = 0;
     try {
       for (const [index, file] of files.entries()) {
@@ -1968,7 +1970,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       }
       $("intake-status").textContent = `${copied} files added. They will be imported automatically.`;
     } catch (error) { $("intake-status").textContent = `${copied} files added before copying stopped. ${error.message}`; }
-    finally { setWorking(undefined); }
+    finally { setPhase("idle"); }
     await scanImport();
   };
   $("add-import-pdf").onclick = () => $("import-pdf").click();
@@ -1985,7 +1987,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     trigger.onclick = () => {
       openImport();
       if (blocked()) { $("import-status").textContent = "Wait for earlier imports to finish copying."; return; }
-      if ((!entries.length || interrupted || !fingerprint) && !working) void scanImport();
+      if ((!entries.length || interrupted || !fingerprint) && !isBusy()) void scanImport();
     };
   });
   $("retry-review").onclick = () => {
@@ -1997,7 +1999,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     else void checkDocuments(entries, preferredScheme, true);
   };
   $("check-runtime").onclick = async () => {
-    setWorking("diagnostics");
+    setPhase("diagnostics");
     $("runtime-status").textContent = "Checking browser runtime…";
     $("runtime-versions").hidden = true;
     try {
@@ -2008,7 +2010,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     } catch (error) {
       $("runtime-status").textContent = error.message;
     } finally {
-      setWorking(undefined);
+      setPhase("idle");
     }
   };
   if (globalThis.PEEP_WORKER) {
@@ -2041,7 +2043,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
             (interrupted ? 0 : upcoming.slice(batchAt + 1, batchAt + width).filter(job => job.slot.prepared).length),
           stage: measuredStage() || publicationStage || update?.note || (active?.state === "active" ? active.message :
             maintenanceActive() ? "Library maintenance" : paused ? "Paused" :
-            discovery ? "Scanning" : checking ? "Checking files" : working ? "Importing" : "Idle")
+            discovery ? "Scanning" : isChecking() ? "Checking files" : isBusy() ? "Importing" : "Idle")
         };
         workers.peak = workers.checking + workers.extracting;
         const cutoff = performance.now() - 30000;
@@ -2067,7 +2069,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         for (const candidate of maintenance.reading) inFlight.set(updateKey(candidate.sha256), candidate.name);
         const reading = [...inFlight].map(([key, name]) => ({ key, name }));
         const state = { ...snapshot, workers, output, queue, recordings, reading, engine, timings:timingReports, timingSession:globalThis.PEEP_WORKER.id,
-          busy:Boolean(working || checking || streaming || maintenanceActive()), reopen:reopenRequired, reopenReason,
+          busy: isBusy() || maintenanceActive(), reopen:reopenRequired, reopenReason,
           starting:!ready, summary:[$("activity-headline").textContent, $("activity-note").textContent].join(" · "),
           error:!ready && !$("load-bank").disabled ? $("folder-status").textContent : "",
           hostedPriority:ready ? { chosen:readPriority(getBank().id), pending:pendingFolders().slice(0, 500) } : undefined };
@@ -2080,13 +2082,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (Array.isArray(command.viewed) && JSON.stringify(command.viewed) !== JSON.stringify(viewedDocuments())) setViewed(command.viewed);
           // A file taken back from aside is found by a new look at the folder.
           if (setAside(command.aside)) fingerprint = undefined;
-          if (command.scan !== scan && !working && !checking && !paused) { scan = command.scan; scheduleCheck(0); }
+          if (command.scan !== scan && !isBusy() && !paused) { scan = command.scan; scheduleCheck(0); }
           // Confirmations from the viewer: only a waiting recording with the same path and bytes.
           const decided = Array.isArray(command.confirm) ? command.confirm : [];
           const match = (item) => decided.find(c => c.path === item.path && c.sha256 === item.sha256);
           const confirming = review.filter(item => item.awaiting && !item.confirmed && match(item));
           for (const { path, heard } of decided) if (heard) matched.set(path, heard);
-          if (confirming.length && (streaming || (!working && !checking))) void confirmRecordings(confirming, item => match(item).at, item => match(item).heard);
+          if (confirming.length && (isStreaming() || !isBusy())) void confirmRecordings(confirming, item => match(item).at, item => match(item).heard);
         }
       } catch (error) { console.warn(error.message); }
       finally { setTimeout(report,1500); }
@@ -2094,13 +2096,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     setTimeout(report,500);
   }
   return {
-    isBusy: () => Boolean(working) || checking || streaming,
+    isBusy,
     // Any import work, including background checks and ready papers waiting
     // between batches; maintenance yields to it.
-    hasWork: () => Boolean(working) || checking || streaming || (!paused && review.some(item => item.include)),
+    hasWork: () => isBusy() || (!paused && review.some(item => item.include)),
     maintenancePool: maintenance,
     documentsFinished: () => finished,
-    isForegroundBusy: () => (streaming && batchSize > done) || (Boolean(working) && working !== 'scan' && !(working === 'review' && backgroundReview)),
+    isForegroundBusy,
     watch() {
       if (hostedViewer) {
         void remote("watch");
@@ -2127,7 +2129,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       clearTimeout(timer);
       cancelWorkers();
       discovery = undefined;
-      checking = false; streaming = false;
+      phase = "idle";
       paused = false;
       fingerprint = undefined;
       databaseStamp = undefined;
