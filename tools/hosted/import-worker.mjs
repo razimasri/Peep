@@ -6,6 +6,7 @@ import { availableParallelism, totalmem } from 'node:os';
 import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
+import { keepProgress, progressFile } from './progress-file.mjs';
 
 export function importWorker(serve) {
   const server = createHash('sha256').update(process.env.PEEP_CONFIG ?? '').digest('hex').slice(0, 16);
@@ -21,6 +22,7 @@ export function importWorker(serve) {
     if (stale.length) spawn('docker', ['rm', '-f', ...stale], { stdio:'ignore' }).unref();
   } catch { /* Docker unavailable: starting the importer reports it */ }
   let job, child, listener, lastReport, status, revision = 0, reopenSince, lastRestart = 0;
+  const progress = progressFile(process.env.PEEP_CONFIG);
   const token = randomUUID();
   const cookie = 'peepWorker=' + randomUUID();
   const failed = message => { status = { error: message }; };
@@ -136,6 +138,7 @@ export function importWorker(serve) {
     get job() { return job; },
     report(value) {
       status = value; lastReport = Date.now();
+      keepProgress(progress, { ...value, requestedPause:job.paused });
       // Logged once per stall: why the page stopped (intake.js stopForReopen).
       if (value?.reopen && !reopenSince)
         console.error('Hosted importer stopped for a reopen: ' + String(value.reopenReason ?? 'no reason reported').slice(0, 2000));

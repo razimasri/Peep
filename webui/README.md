@@ -1094,6 +1094,9 @@ Hosted intake runs in a private Ubuntu renderer managed by `tools/hosted/import-
 preferences are serialized separately from native browser handles. Only one
 interactive session owns the tree at once. Closing the viewer leaves the importer running.
 
+`node tools/hosted/progress.mjs` shows the importer's progress in a terminal (`--once` prints it
+once). It reads the server's last report from memory, never the library, so it can stay open.
+
 A file whose reading gives no sign for five minutes is stopped and marked failed, and the
 queue goes on (`TimeLimit` in `extraction-client.js`, for every import and library update).
 
