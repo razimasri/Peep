@@ -351,6 +351,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   // Retry one file: forget its failure or exclusion, then check and import it alone.
   async function importOnly(item) {
+    const sequence = generation;
     for (const record of [inventory?.rows.get(item.path), item.record]) {
       if (!record) continue;
       delete record.failure;
@@ -362,13 +363,14 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     fingerprint = undefined;
     importRequested = true;
     await checkDocuments([{ path: item.path, file: item.file, containers: item.containers, component: item.component }], null, false, true);
-    await scanImport(true);
+    if (sequence === generation) await scanImport(true);
   }
 
   // Remember the confirmation with this file's check, then import it. atFor:
   // when the person decided (Hosted relays the time the server received it).
   // heardFor: what Hosted heard, when it and not a person decided (tools/hosted/listener.mjs).
   async function confirmRecordings(items, atFor = () => new Date().toISOString(), heardFor = () => undefined) {
+    const sequence = generation;
     for (const item of items) {
       if (!recordingClaim(item) || item.rival) continue;
       const confirmed = { paper: paperKey(item.classification.paper), at: atFor(item), heard: heardFor(item) };
@@ -377,7 +379,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
     await checkpoint(items);
     // An import under way takes them with its next batch.
-    if (isChecking()) return;
+    if (sequence !== generation || isChecking()) return;
     fingerprint = undefined;
     importRequested = true;
     await scanImport(true);
@@ -641,13 +643,16 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         let cursor = start;
         // Read-ahead overlaps the heavier extraction pool.
         const checkers = isStreaming() ? checkClients.slice(0, checkAhead) : checkClients;
-        await Promise.all(checkers.map(async checker => {
+        const results = await Promise.allSettled(checkers.map(async checker => {
           while (!interrupted && cursor < end) {
             const item = eligible[cursor++];
             await inspectItem(item, checker);
           }
         }));
         if (phase === "reset") return end;
+        // A rejected lane must not leave siblings writing into the next check.
+        const rejected = results.find(result => result.status === "rejected");
+        if (rejected) throw rejected.reason;
         await checkpoint(eligible.slice(start, end).filter(({ record }) => {
           if (!record) return false;
           const prior = inventory.rows.get(record.path);
@@ -1624,14 +1629,23 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   }
 
   // One check of the import folder: its documents, then its syllabus readings.
-  const scanImport = trackedCheck(async (background = false) => {
+  const scanLocal = trackedCheck(async (background) => {
     await scanDocuments(background);
     return saveReadings();
   });
 
-  async function scanDocuments(background) {
+  async function scanImport(background = false) {
+    if (phase === "reset" || blocked()) return;
     if (!background) openImport();
-    if (hostedViewer) { await remote("watch"); await remote("scan"); return; }
+    if (!hostedViewer) return scanLocal(background);
+    // Viewer requests own no local workers. A slow response must neither
+    // delay a library switch nor send a scan command to the next library.
+    const sequence = generation;
+    await remote("watch");
+    if (sequence === generation) await remote("scan");
+  }
+
+  async function scanDocuments(background) {
     if (reopenRequired) { reportCheck("Reopen the library before continuing."); return; }
     if (isBusy() || blocked()) return;
     interrupted = false;
