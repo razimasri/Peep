@@ -162,7 +162,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     try { await inventory.write(rows, removed); }
     catch { cacheWarning(); }
   }
-  const readings = readingIntake({ getBank, rows: () => inventory?.rows, remember: checkpoint, looked: showReadings });
+  const readings = readingIntake({ getBank, rows: () => inventory?.rows, remember: checkpoint, looked: showReadings,
+    stopped: () => phase === "reset" });
   let importRequested = false;
   let identified = 0, checkFailures = 0, omitted = 0;
   let completed = 0;
@@ -296,7 +297,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   }
   const checkInterval = () => entries.length >= 1000 ? 600000 : 10000;
   function scheduleCheck(delay = 10000) {
-    if (hostedViewer) return;
+    if (hostedViewer || phase === "reset") return;
     clearTimeout(timer);
     if (paused || !getBank()?.handle) return;
     timer = setTimeout(async () => {
@@ -304,7 +305,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       // Import outranks library updates: the scan only reads the import folder
       // and must not wait for maintenance; publication still takes the shared lock.
       if (isBusy() || blocked()) { scheduleCheck(1000); return; }
+      const sequence = generation;
       const more = await scanImport(true);
+      if (sequence !== generation) return;
       // A failed scan retries on its own backoff, not the large-folder interval.
       scheduleCheck(more ? 0 : failures ? Math.min(120000, 10000 * 2 ** failures) : checkInterval());
     }, delay);
@@ -347,8 +350,20 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     for (const extractor of extractors) extractor.cancel();
   }
 
+  function cancelSpeculation() {
+    for (const extractor of extractors) {
+      if (!active?.began || extractor !== active.slot.client) extractor.cancel();
+    }
+  }
+
   function setPhase(next) {
+    // A retiring check must not reopen intake while reset waits for it.
+    if (phase === "reset") return;
     phase = next;
+    renderPhase();
+  }
+
+  function renderPhase() {
     const changeBank = $("change-bank");
     changeBank.dataset.intakeBusy = String(isBusy());
     changeBank.disabled = isBusy() || changeBank.dataset.maintenanceBusy === "true";
@@ -374,7 +389,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   function startWhenReady() {
     if (!importRequested) return;
     importRequested = false;
-    if (review.some(item => item.include)) void startImport();
+    if (!interrupted && review.some(item => item.include)) return startImport();
   }
 
   function category(item) {
@@ -421,6 +436,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   // equal hashes are enough. Files inside archives stay.
   async function clearStoredCopies(items) {
     for (const item of items) {
+      if (interrupted) return;
       if (!item.stored || !item.sha256 || !item.path?.startsWith("import/") || item.path.includes("!/")) continue;
       try {
         await removeChecked(item, null, item.stored);
@@ -735,7 +751,21 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     review = eligible;
   }
 
-  async function checkDocuments(next, defaultScheme = null, rememberChoices = false, background = false) {
+  // A retry can check just one file, outside the scheduled folder scan.
+  // Join both entry points before closing the old library. Cancelling a
+  // worker alone cannot stop an outstanding directory read or checkpoint.
+  const pendingChecks = new Set();
+  function trackedCheck(run) {
+    return async (...args) => {
+      if (phase === "reset" || blocked()) return;
+      const task = run(...args);
+      pendingChecks.add(task);
+      try { return await task; }
+      finally { pendingChecks.delete(task); }
+    };
+  }
+
+  const checkDocuments = trackedCheck(async (next, defaultScheme = null, rememberChoices = false, background = false) => {
     if (isBusy()) {
       $("import-status").textContent = "Wait for the current operation to finish.";
       return;
@@ -750,7 +780,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     $("retry-review").hidden = true;
     if (!entries.length && !discovery) {
       reportCheck("The import folder is empty. Watching for new files.");
-      startWhenReady();
+      await startWhenReady();
       return true;
     }
     const eligible = entries.map(item => ({ ...item, attempted: false }));
@@ -798,6 +828,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           item.sha256 = item.classification.sha256;
           item.origins ??= [{ source_path: item.path, original_filename: item.file.name, identification: item.classification }];
         } catch (error) {
+          if (phase === "reset") return;
           if (error.name === "WorkerLoadError") { stopForHostFault(error); return; }
           checkErrors = true;
           if (!interrupted) {
@@ -835,6 +866,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         const early = [...matched.keys()].filter(path => !fetched.has(path)).slice(0, checkBatchSize / 2);
         const known = early.length ? new Set(eligible.map(item => item.path)) : undefined;
         for (const path of early) {
+          if (interrupted) break;
           fetched.add(path);
           if (known.has(path)) continue;
           // Gone when already imported; any other error leaves it to the walk.
@@ -845,6 +877,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         }
         while (discovery && !interrupted && eligible.length < start + checkBatchSize) {
           const next = await discovery.next();
+          if (interrupted) break;
           if (next.done) { discovery = undefined; break; }
           if (fetched.has(next.value.path)) continue;
           entries.push(next.value);
@@ -861,6 +894,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
             await inspectItem(item, checker);
           }
         }));
+        if (phase === "reset") return end;
         await checkpoint(eligible.slice(start, end).filter(({ record }) => {
           if (!record) return false;
           const prior = inventory.rows.get(record.path);
@@ -881,6 +915,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         if (importRequested || isStreaming() || finished) {
           const approved = importRequested || isStreaming();
           let index = await existing(pending);
+          if (interrupted) break;
           const ready = approved ? schemes.take(pending, index.keys, finished) : pending;
           // A newly available paper can release schemes from an earlier batch.
           if (getBank().window && ready !== pending) {
@@ -891,6 +926,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (interrupted) break;
           if (approved) {
             await clearStoredCopies(ready);
+            if (interrupted) break;
             review = review.filter(item => !item.removed);
           }
           // The summary covers the whole scan so far, not just this batch.
@@ -905,18 +941,20 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
             importRequested = false;
             // One bounded read ahead, including discovery. Always join on cancellation.
             const ahead = finished || budget === 1 ? null : checkChunk(offset).then(end => ({ end }), error => ({ error }));
-            await startImport({ incremental: true, finalChunk: finished });
-            if (!finished) await readingTurn();
-            for (const item of ready) if (!item.attempted && !item.removed) deferred.push(item);
-            if (phase !== streamPhase) setPhase(streamPhase);
-            if (ahead) {
-              const result = await ahead;
-              if (result.error) throw result.error;
-              chunk = result.end;
+            let result;
+            try {
+              await startImport({ incremental: true, finalChunk: finished });
+              if (!finished && !interrupted) await readingTurn();
+              for (const item of ready) if (!item.attempted && !item.removed) deferred.push(item);
+              if (phase !== streamPhase) setPhase(streamPhase);
+            } finally {
+              if (ahead) result = await ahead;
             }
+            if (result?.error) throw result.error;
+            if (result) chunk = result.end;
           }
         }
-        if (finished) break;
+        if (finished || interrupted) break;
         if (!isStreaming() || budget === 1) chunk = checkChunk(offset);
       }
       if (interrupted) {
@@ -939,7 +977,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       if (inventory && scanning && !incomplete) {
         const live = new Set(entries.map(item => item.path));
         const removed = [...inventory.rows.keys()].filter(path => !live.has(path) && !isReading(path));
-        for (let i = 0; i < removed.length; i += 512) await checkpoint([], removed.slice(i, i + 512));
+        for (let i = 0; i < removed.length && !interrupted; i += 512) await checkpoint([], removed.slice(i, i + 512));
       }
       if (checkErrors) {
         $("retry-review").hidden = false;
@@ -971,9 +1009,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       setPhase("idle");
       renderReview();
       if (!interrupted && review.length) reportCheck($("import-status").textContent);
-      startWhenReady();
+      await startWhenReady();
     }
-  }
+  });
 
   function resetBatch() {
     batchSize = done = failed = skipped = needsReview = 0;
@@ -1815,7 +1853,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   // With the folder's papers done: its readings, one after another until the
   // folder is due to be checked again. True when that ended them.
   async function saveReadings() {
-    const free = () => !hostedViewer && !isBusy() && !interrupted && !paused && !reopenRequired;
+    const free = () => !hostedViewer && !isBusy() && !blocked() && !interrupted && !paused && !reopenRequired;
     if (!free() || !readings.any()) return false;
     await readings.look();
     if (!free() || !readings.left()) return false;
@@ -1833,10 +1871,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   }
 
   // One check of the import folder: its documents, then its syllabus readings.
-  async function scanImport(background = false) {
+  const scanImport = trackedCheck(async (background = false) => {
     await scanDocuments(background);
     return saveReadings();
-  }
+  });
 
   async function scanDocuments(background) {
     if (!background) openImport();
@@ -1912,9 +1950,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       importRequested = false;
       // Finish only the current document. Speculative work is disposable.
       if (isChecking() || isPublishing() || phase === "scan") interrupted = true;
-      for (const extractor of extractors) {
-        if (!active?.began || extractor !== active.slot.client) extractor.cancel();
-      }
+      cancelSpeculation();
     } else if (isChecking() && !interrupted) importRequested = true;
     else {
       fingerprint = undefined;
@@ -2120,16 +2156,33 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       }
       scheduleCheck(0);
     },
-    reset() {
+    async reset() {
       clearInterval(poll); generation++; revision = undefined; lastRefresh = -Infinity;
+      clearTimeout(timer);
+      phase = "reset";
+      interrupted = true;
+      importRequested = false;
+      // Do not abort publication: finish the active document and account
+      // for every follower already saved with it. Discard speculative work.
+      for (const checker of checkClients) checker.cancel();
+      cancelSpeculation();
+      await Promise.allSettled(pendingChecks);
+      cancelWorkers();
+      await Promise.allSettled([...preparing].map(job => job.slot.ready));
+      await readings.reset();
+      clearTimeout(treeTimer);
+      clearTimeout(attentionTimer);
+      treeTimer = attentionTimer = undefined;
+      treeKey = foldersKey = attentionSent = "";
+      remoteState = undefined;
+      refreshing = false;
       savedCounts.papers = savedCounts.schemes = savedCounts.updates = savedCounts.readings = recentSaves.length = 0;
       lastSave = undefined;
       reopenRequired = false;
       reopenReason = undefined;
-      clearTimeout(timer);
-      cancelWorkers();
       discovery = undefined;
-      phase = "idle";
+      interrupted = false;
+      matched.clear();
       paused = false;
       fingerprint = undefined;
       databaseStamp = undefined;
@@ -2138,7 +2191,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       entries = [];
       review = [];
       problems.clear();
-      readings.reset();
       readingsTold.clear();
       readingAt = lookedAt = -Infinity;
       scanned = skipping = false;
@@ -2152,8 +2204,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       $("import-status").textContent = "";
       $("retry-review").hidden = true;
       $("allow-import-write").hidden = true;
-      renderReview();
-      renderActivity();
+      phase = "idle";
+      renderPhase();
     },
   };
 }

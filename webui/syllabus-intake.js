@@ -122,7 +122,7 @@ async function describe(path, file) {
 
 // rows: intake's records of checked files, by path. remember(readings, removed)
 // writes them. looked: called after each complete look at the folder.
-export function readingIntake({ getBank, rows, remember, looked }) {
+export function readingIntake({ getBank, rows, remember, looked, stopped = () => false }) {
   // found: path -> { path, file, record, originals, grounds } of each reading in
   // the folder. saved: the digests the library holds. known: its syllabuses.
   let found = new Map(), saved = new Set(), known = [], seen = false, looking;
@@ -147,7 +147,7 @@ export function readingIntake({ getBank, rows, remember, looked }) {
     for await (const { path, file } of importEntries(bank, () => { partial = true; }, (path, entry) => {
       if (/\.pdf$/i.test(path)) pdfs.push({ path, entry });
       return !isReading(path);
-    })) {
+    }, undefined, stopped)) {
       const reading = { path, file, record: found.get(path)?.record ?? rows()?.get(path) };
       try {
         if (reading.record?.key !== stamp(file)) {
@@ -157,6 +157,7 @@ export function readingIntake({ getBank, rows, remember, looked }) {
         next.set(path, reading);
       } catch { partial = true; /* It changed since it was listed. */ }
     }
+    if (stopped()) return;
     if (partial) for (const [path, reading] of found) if (!next.has(path)) next.set(path, reading);
     let held = new Set(), syllabuses = [];
     if (next.size) {
@@ -169,6 +170,7 @@ export function readingIntake({ getBank, rows, remember, looked }) {
           for (const name of new Set(reading.record.names)) wanted.set(name, [...(wanted.get(name) ?? []), reading]);
       }
       for (const { path, entry } of pdfs) {
+        if (stopped()) return;
         if (!wanted.has(fileName(path))) continue;
         try {
           const file = await openEntry(entry);
@@ -186,7 +188,7 @@ export function readingIntake({ getBank, rows, remember, looked }) {
         }
       }
     }
-    if (bank !== getBank()) return;
+    if (stopped() || bank !== getBank()) return;
     found = next; saved = held; known = syllabuses; seen = next.size > 0;
     await remember([...changed], partial ? [] : [...rows()?.keys() ?? []].filter((path) => isReading(path) && !next.has(path)));
     // PDFs of readings saved before PDFs were kept, or saved through the dialog.
@@ -195,6 +197,7 @@ export function readingIntake({ getBank, rows, remember, looked }) {
       try {
         const { sources } = JSON.parse(await file.text());
         for (const original of originals) {
+          if (stopped()) return;
           const named = sources.filter(({ filename }) => filename === original.file.name);
           const sha256 = named.length ? await digest(original.file) : null;
           const source = named.find((candidate) => candidate.sha256 === sha256);
@@ -202,7 +205,7 @@ export function readingIntake({ getBank, rows, remember, looked }) {
         }
       } catch (error) { notKept(record.path)(error); }
     }
-    looked();
+    if (!stopped()) looked();
   }
 
   return {
@@ -279,6 +282,9 @@ export function readingIntake({ getBank, rows, remember, looked }) {
       Object.assign(reading.record, { failure: reason, failureEngine: reading.grounds });
       found.set(reading.path, reading);
     },
-    reset() { found = new Map(); saved = new Set(); known = []; seen = false; looking = undefined; },
+    async reset() {
+      await looking;
+      found = new Map(); saved = new Set(); known = []; seen = false;
+    },
   };
 }

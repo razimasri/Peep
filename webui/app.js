@@ -1865,7 +1865,7 @@ async function publishChange(alreadyLoaded = false) {
 }
 
 const intake = installImport({ existing, openActivity: setActivity, showPaper, showSources,
-  bank: () => saved, refresh: () => publishChange(true), blocked: () => false,
+  bank: () => saved, refresh: () => publishChange(true), blocked: () => !$("bank-start").hidden,
   async reload() {
     const refreshed = await refreshLibrary();
     if (refreshed && !$("sources").hidden) renderSources(true);
@@ -2089,11 +2089,11 @@ manageSavedBank({
   // Save the debugger's corrections while the current library is still open.
   prepareSwitch: async () => { await endDebugger(); await whiskers.prepareSwitch(); },
   returnToBank: () => { whiskers.resumeAfterSwitch(); navigate("questions"); },
-  changed: (bank, keepSelection) => {
+  changed: async (bank, keepSelection) => {
     if (!keepSelection) {
       if (debugSession && debugSession.bank !== bank) void endDebugger();
+      await intake.reset();
       activity.open(Boolean(bank.handle && bank.dbHandle));
-      intake.reset();
       if (!$("activity").hidden) setActivity(false);
       selected = undefined;
       documents = [];

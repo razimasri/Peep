@@ -548,7 +548,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     returnToBank();
   }
 
-  function show(bank) {
+  async function show(bank) {
     const previous = current;
     current = bank;
     if (bank.handle) {
@@ -562,7 +562,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
       ? publishListing(bank).catch((error) => console.warn("Peep library list not stored: " + error.message)) : Promise.resolve();
     if (!bank.window && !hostedViewer && bank.handle)
       void listed.then(() => refileOriginals(bank)).catch((error) => console.warn("Originals not refiled: " + error.message));
-    changed(bank, false);
+    await changed(bank, false);
     previous?.close();
     resume();
   }
@@ -580,7 +580,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
       for await (const entry of folderFiles(handle)) entries.push(entry);
       file = chooseDatabase(entries);
     }
-    show(await prepareBank({ name: handle.name, handle, entries, file, progress: reading, paging }));
+    await show(await prepareBank({ name: handle.name, handle, entries, file, progress: reading, paging }));
   }
 
   function showOpenOptions() {
@@ -645,7 +645,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     const name = files[0].webkitRelativePath.split("/")[0];
     const entries = files.map((file) => ({ file, path: file.webkitRelativePath.slice(name.length + 1) }));
     void run("Reading library folder…", async () => {
-      show(await prepareBank({ name, entries, progress: reading, paging }));
+      await show(await prepareBank({ name, entries, progress: reading, paging }));
       notify("This folder is open for browsing. To import, open it with direct folder access in a supported browser.");
     });
   };
@@ -656,7 +656,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     void run("Choose an empty folder, or create one in the folder picker…", async () => {
       const handle = await window.showDirectoryPicker({ id: "peep-bank-location", mode: "readwrite" });
       const file = await withLock("peep-initialize-bank", () => initializeFolder(handle));
-      show(await prepareBank({ name: handle.name, handle, file }));
+      await show(await prepareBank({ name: handle.name, handle, file }));
     });
   };
 
@@ -669,7 +669,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     void run("Matching originals by checksum…", async () => {
       const before = bank.matches.size;
       await matchOriginals(bank, files);
-      changed(bank, true);
+      await changed(bank, true);
       const count = bank.matches.size - before;
       return count ? "Matched " + count + (count === 1 ? " original PDF." : " original PDFs.") : "No additional originals matched the selected files.";
     }, notify);
