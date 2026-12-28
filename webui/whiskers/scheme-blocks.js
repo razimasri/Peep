@@ -17,10 +17,8 @@ import { mathFunctions, functionLatex } from "./scripts.js";
 import { fractionLatex, vulgarFractions } from "./fractions.js";
 import { radicalOutline, rootLatex } from "./roots.js";
 import { greekLatex } from "./greek.js";
+import { delimiters, extension, pieceChars, pieceKinds } from "./brackets.js";
 
-const pieceKinds = ["⎛⎜⎝", "⎞⎟⎠", "⎡⎢⎣", "⎤⎥⎦", "⎧⎨⎩", "⎫⎬⎭"], extension = "⎪";
-const pieceChars = pieceKinds.join("") + extension;
-const delimiters = [["(", ")", "pmatrix"], ["[", "]", "bmatrix"], ["\\{", "\\}", "Bmatrix"]];
 const symbols = {
   "×": "\\times ", "\uf04c": "\\cdots ", "\uf04b": "\\ldots ", "\uf067": "\\cdot ", "\uf03a": "\\sim ", "_": "\\_\\,", "^": "\\text{\\textasciicircum}\\,", "÷": "\\div ", "−": "-", "–": "-", "—": "-", "‒": "-", "±": "\\pm ", "∓": "\\mp ", "≤": "\\le ", "≥": "\\ge ",
   "⩽": "\\leqslant ", "⩾": "\\geqslant ", "≠": "\\neq ", "≈": "\\approx ", "≡": "\\equiv ", "→": "\\rightarrow ",
