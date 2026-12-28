@@ -113,6 +113,18 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       }
     }
   }
+  // A Hosted importer saves once a viewer has read nothing for five seconds
+  // (server.mjs READ_LEASE). Unpacking a large library's list takes longer than
+  // that without a read, and a save then sends the open back to its start: a
+  // small read every two seconds holds the importer until the view is read.
+  async function held(file, operation) {
+    if (!hostedViewer || !dbHandle) return operation();
+    const hold = () => { file.slice(0, 16).arrayBuffer().catch(() => {}); };
+    hold();
+    const timer = setInterval(hold, 2000);
+    try { return await operation(); }
+    finally { clearInterval(timer); }
+  }
   // After a view is accepted. A large library takes long enough to list that it
   // may be saved again meanwhile: question reads then start from the newer file,
   // as view does, while the list stays that of the file it was read from.
@@ -146,7 +158,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     const contents = await settled(async () => {
       first = dbHandle ? await dbHandle.getFile() : file;
       return initial ? library.ask("openPaged", { file: first, explorer: true, ...initial }, progress)
-        : library.ask("open", { file: first }, progress);
+        : held(first, () => library.ask("open", { file: first }, progress));
     });
     await library.ask("accept", { snapshot: contents.window?.snapshot });
     await attach(first);
@@ -178,7 +190,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         let contents = await settled(async () => {
           times.attempts++;
           opened = published ?? (dbHandle ? await dbHandle.getFile() : file);
-          if (!paged) return library.ask("open", { file: opened, scope, since: !scope && !full && !behind }, progress);
+          if (!paged) return held(opened, () => library.ask("open", { file: opened, scope, since: !scope && !full && !behind }, progress));
           if (move) return library.ask("openPaged", { file: opened, explorer: true,
             query: move.query, move, aroundId: move.direction === "query" ? paging.anchor() : undefined }, progress);
           const anchor = paging.anchor();
