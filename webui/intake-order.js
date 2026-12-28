@@ -78,10 +78,14 @@ export function setUpdateFolders(paths) {
 
 // Documents (sha256) opened most recently first; automatic updates take them
 // before everything else. In Hosted the viewer relays them to the importer.
-let viewedList = [];
+// The papers of the exam being made follow them.
+let viewedList = [], examList = [];
 export const viewedDocuments = () => viewedList;
+export const examDocuments = () => examList;
+export const documentsInUse = () => [...new Set([...viewedList, ...examList])];
 export function setViewed(list) { viewedList = list.slice(0, 20); priorityVersion++; }
 export const noteViewed = (sha256) => setViewed([sha256, ...viewedList.filter(other => other !== sha256)]);
+export function setExamDocuments(list) { examList = list.slice(0, 100); priorityVersion++; }
 
 export const underPath = (path, prefix) => path === prefix || path.startsWith(prefix + "/");
 

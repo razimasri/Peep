@@ -775,7 +775,9 @@ but no reliable percentage yet. Requesting another document leaves the active on
 running and joins the document lock at the next opportunity. Removed and skipped
 files are excluded from automatic updates until the library is reopened;
 requesting one again makes it eligible immediately. Eligible scheme readings
-follow question papers; reviewed links are protected.
+follow question papers; reviewed links are protected. Papers in use come before
+all others: the last 20 viewed, then those of the exam being made, then the mark
+schemes of both.
 
 `activity.js` owns the Activity panel. `intake.js` and `whiskers.js` report plain
 state to it and never write to the panel themselves. It shows one status line,

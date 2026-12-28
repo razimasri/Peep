@@ -2038,6 +2038,7 @@ const exam = createExamMaker({
   examStore,
   renderItem: renderExamItem,
   reading: id => shownVersion.get(id),
+  inUse: papers => whiskers.observeExam(papers),
   selectedRevision: key => questionDetail?.question.key === key ? questionDetail.chosen?.revision : undefined,
   inspect(item) {
     const { question, reading } = item;

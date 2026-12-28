@@ -9,7 +9,7 @@ import { developerMode } from "./development-engine.js";
 import { databaseWriting, publicationStage, prepareSchemeAhead, publishInitialJsAppend, publishMaterialIntake, publishSchemeIntake, publishSharedOriginal } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { buildImportTree, renderImportTree } from "./import-tree.js";
-import { addPriority, newestFirst, priorityChanges, prioritisedOrder, readPriority, setPriority, setViewed, updateFolders, viewedDocuments } from "./intake-order.js";
+import { addPriority, examDocuments, newestFirst, priorityChanges, prioritisedOrder, readPriority, setExamDocuments, setPriority, setViewed, updateFolders, viewedDocuments } from "./intake-order.js";
 import { activity, openPdf, pdfNameLink } from "./activity.js";
 import { versions } from "./whiskers/versions.js";
 import { boardIdentificationStamp } from "./whiskers/board-identification.js";
@@ -1883,6 +1883,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           const id = getBank().id;
           if (Array.isArray(command.priority) && JSON.stringify(command.priority) !== JSON.stringify(readPriority(id))) setPriority(id, command.priority);
           if (Array.isArray(command.viewed) && JSON.stringify(command.viewed) !== JSON.stringify(viewedDocuments())) setViewed(command.viewed);
+          if (Array.isArray(command.exam) && JSON.stringify(command.exam) !== JSON.stringify(examDocuments())) setExamDocuments(command.exam);
           // A file taken back from aside is found by a new look at the folder.
           if (setAside(command.aside)) fingerprint = undefined;
           if (command.scan !== scan && !isBusy() && !paused) { scan = command.scan; scheduleCheck(0); }

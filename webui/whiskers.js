@@ -4,7 +4,7 @@ import { publishMaintenanceFailure, publishSchemeExtraction, publishSecondOpinio
 import { publishJsRevision } from './revision-preflight.js';
 import { activity as panel, openPdf } from './activity.js';
 import { verifiedPipeline, versions } from './whiskers/versions.js';
-import { noteViewed, readPriority, setUpdateFolders, viewedDocuments } from './intake-order.js';
+import { documentsInUse, examDocuments, noteViewed, readPriority, setExamDocuments, setUpdateFolders } from './intake-order.js';
 import { opinionProvenance } from './whiskers/maintenance.js';
 import { opinionDiagnostic } from './whiskers/second-opinion.js';
 import { createMathsChecker } from './maths-check.js';
@@ -244,12 +244,12 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     // The second opinion is planned only once the last plan left no update to make.
     // Before the first plan nothing is known of the updates to make: that plan leaves it out.
     wantOpinions = planned && !opinionOff && !candidates.some(c => !c.manual && !c.failure && !skipped.has(c.document_id));
-    const signature = () => JSON.stringify([file.size, file.lastModified, ids, readPriority(bank.id), viewedDocuments(), wantOpinions, asideVersion()]);
+    const signature = () => JSON.stringify([file.size, file.lastModified, ids, readPriority(bank.id), documentsInUse(), wantOpinions, asideVersion()]);
     if (!ids.length && signature() === planKey && (plannedClock === clock || !candidates.some(c => !c.failure))) {
       return candidates;
     }
     const observed = clock;
-    const result = await bank.plan(file, { accessed, requested: ids, attempts: readAttempts(bank.id), priority: readPriority(bank.id), viewed: viewedDocuments(), opinions: wantOpinions });
+    const result = await bank.plan(file, { accessed, requested: ids, attempts: readAttempts(bank.id), priority: readPriority(bank.id), viewed: documentsInUse(), opinions: wantOpinions });
     reverted = result.reverted;
     opinions = result.opinions ?? { candidates: [], remaining: 0 };
     planKey = ids.length ? undefined : signature();
@@ -562,6 +562,14 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       noteViewed(sha256);
       if (hostedViewer && bank?.handle?.path != null) void hostedRequest('jobs', bank.handle.path,
         { method: 'POST', body: JSON.stringify({ action: 'viewed', sha256 }) }).catch(() => {});
+    },
+    // The original papers (sha256) of the exam being made.
+    observeExam(list) {
+      const next = [...new Set(list)].slice(0, 100);
+      if (JSON.stringify(next) === JSON.stringify(examDocuments())) return;
+      setExamDocuments(next);
+      if (hostedViewer && bank?.handle?.path != null) void hostedRequest('jobs', bank.handle.path,
+        { method: 'POST', body: JSON.stringify({ action: 'exam', documents: next }) }).catch(() => {});
     },
     canSwitch: () => !running || (skippable && !interruption),
     // Stops background work at a safe point: an extraction is abandoned and

@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id);
 const itemId = (key, paths) => JSON.stringify([key, ...paths]);
 
 // changed: told the items after each change, for a paper of a scheme of work.
-export function createExamMaker({ inspect, reading, selectedRevision, renderItem, bank, fullIndex, examStore }) {
+export function createExamMaker({ inspect, reading, selectedRevision, renderItem, bank, fullIndex, examStore, inUse }) {
   const title = $("exam-title"), add = $("exam-add"), open = $("exam-open");
   const track = $("exam-track"), storage = $("exam-storage");
   const saveButton = $("exam-save"), loadButton = $("exam-load"), picker = $("exam-file");
@@ -89,7 +89,19 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       ? `${item.pace.marks} marks in ${item.pace.minutes} min` : "Paper pace unavailable")).join("\n");
   }
 
+  // Automatic updates take the exam's papers first. Questions not found yet
+  // (the library's list is still being read) say nothing of the exam, nor does
+  // an empty one unless it held papers: another tab may be making one.
+  let announced = false;
+  function announcePapers() {
+    const papers = items.map(item => item.question?.original).filter(Boolean);
+    if (!papers.length && (items.length || !announced)) return;
+    announced = papers.length > 0;
+    inUse(papers);
+  }
+
   function render() {
+    announcePapers();
     const paths = choice?.paths ?? [];
     const current = itemId(selected, paths);
     const included = items.some(item => item.id === current);

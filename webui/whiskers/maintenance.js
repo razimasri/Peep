@@ -194,16 +194,27 @@ export function scan(db, { accessed = {}, requested = [], attempts = {}, priorit
     const index = priority.findIndex(prefix => path === prefix || path?.startsWith(prefix + "/"));
     if (index >= 0 && index < (ranks.get(id) ?? Infinity)) ranks.set(id, index);
   }
-  // Recently viewed papers come before prioritised folders.
-  const rank = c => {
-    const seen = viewed.indexOf(c.sha256);
-    return seen >= 0 ? seen - viewed.length : ranks.get(c.document_id) ?? priority.length;
-  };
+  // Papers in use (viewed, or in the exam being made) and their mark schemes
+  // come before prioritised folders.
+  const inUse = new Map();
+  if (viewed.length) for (const { sha256, id } of rows(db, `SELECT f.sha256, d.id FROM local_file f JOIN document d ON d.file_id=f.id
+        WHERE f.sha256 IN (${viewed.map(() => "?").join(",")})
+      UNION SELECT f.sha256, other.document_id FROM local_file f JOIN document d ON d.file_id=f.id
+        JOIN paper_document pd ON pd.document_id=d.id JOIN paper_document other ON other.paper_id=pd.paper_id
+        JOIN document scheme ON scheme.id=other.document_id AND scheme.kind='mark_scheme'
+        WHERE f.sha256 IN (${viewed.map(() => "?").join(",")})`, [...viewed, ...viewed])) {
+    const place = viewed.indexOf(sha256) - viewed.length;
+    if (place < (inUse.get(id) ?? 0)) inUse.set(id, place);
+  }
+  const rank = c => inUse.get(c.document_id) ?? ranks.get(c.document_id) ?? priority.length;
   const order = (a, b) => rank(a) - rank(b) || b.exam_year - a.exam_year || b.exam_series - a.exam_series || recency(b) - recency(a) || a.document_id - b.document_id;
   // Mark schemes follow every question paper: a scheme links to its paper's
-  // current parts, so it is read again after them.
+  // current parts, so it is read again after them. Those of papers in use
+  // follow only the papers in use.
   const papers = candidates.filter(c => c.kind !== "mark_scheme"), schemes = candidates.filter(c => c.kind === "mark_scheme");
-  return [...papers.sort(order), ...schemes.sort(order)];
+  const used = c => inUse.has(c.document_id), rest = c => !used(c);
+  papers.sort(order); schemes.sort(order);
+  return [...papers.filter(used), ...schemes.filter(used), ...papers.filter(rest), ...schemes.filter(rest)];
 }
 
 // An IB scheme is read by one of several readers (answer key, tables,

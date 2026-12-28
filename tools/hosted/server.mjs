@@ -37,7 +37,8 @@ const savedPriority = async () => JSON.parse(await fs.readFile(priorityFile, 'ut
 // The library the importer works on, and whether it is paused, so a restart
 // (an update, a crash, a reboot) resumes it without waiting for a browser.
 const importerFile = join(config, 'importer.json');
-const rememberImporter = () => worker.job && fs.writeFile(importerFile, JSON.stringify({ path:worker.job.path, paused:worker.job.paused }), { mode:0o600 })
+const rememberImporter = () => worker.job && fs.writeFile(importerFile, JSON.stringify({ path:worker.job.path, paused:worker.job.paused,
+  viewed:worker.job.viewed, exam:worker.job.exam }), { mode:0o600 })
   .catch(e => console.error('Could not remember the importer: ' + e.message));
 const started = Date.now();
 let updater, updateWatch;
@@ -312,7 +313,7 @@ async function api(req, res, url) {
   }
   if (url.pathname === '/api/jobs' && !req.worker) {
     if (req.method === 'POST') {
-      const { action, paused, priority, sha256, recordings, key } = JSON.parse((await body(req,256 * 1024)).toString());
+      const { action, paused, priority, sha256, documents, recordings, key } = JSON.parse((await body(req,256 * 1024)).toString());
       if (action === 'watch') {
         const db = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
         if (!(await fs.stat(db)).isFile()) throw fail(400,'Choose a Peep library.');
@@ -334,6 +335,13 @@ async function api(req, res, url) {
         if (action === 'viewed') {
           if (!/^[0-9a-f]{64}$/.test(sha256 ?? '')) throw fail(400, 'Invalid document.');
           worker.job.viewed = [sha256, ...(worker.job.viewed ?? []).filter(other => other !== sha256)].slice(0, 20);
+          await rememberImporter();
+        }
+        // So are the papers of the exam being made, after the ones viewed.
+        if (action === 'exam') {
+          if (!Array.isArray(documents) || documents.length > 100 || documents.some(d => !/^[0-9a-f]{64}$/.test(d))) throw fail(400, 'Invalid documents.');
+          worker.job.exam = documents;
+          await rememberImporter();
         }
         // Import priority lives in the importer's browser; the viewer's choice is relayed with each report.
         if (action === 'priority') {
@@ -552,6 +560,8 @@ if (!updater) try {
   if (typeof saved?.path === 'string' && (await fs.stat(await pathFor([saved.path, 'database/bank.sqlite'].filter(Boolean).join('/')))).isFile()) {
     await worker.start(relative(saved.path));
     worker.job.paused = Boolean(saved.paused);
+    if (Array.isArray(saved.viewed)) worker.job.viewed = saved.viewed;
+    if (Array.isArray(saved.exam)) worker.job.exam = saved.exam;
     const priority = (await savedPriority())[saved.path];
     if (Array.isArray(priority)) worker.job.priority = priority;
     console.log('Resumed the importer for the last library.');
