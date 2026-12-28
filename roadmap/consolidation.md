@@ -79,7 +79,8 @@ No runner, no schema. Each is its own commit.
 
 The owner approved the bounded smoke exception in both instruction files.
 See [E7](extraction.md#e7-regression-checking-and-maintainability) for the
-local commands. Establish repeatability before starting engine moves.
+local commands. Reuse the approved backup list
+`~/.cache/peep/e7-originals-20261224.jsonl` for engine comparisons.
 
 ### 4. Engine, each step proved by unchanged hashes
 
@@ -120,5 +121,5 @@ Ask; do not assume.
 | 1e | Done | f848f4a | Page failures in Activity, deduplicated until dismissed |
 | 1f | Done | 05b4f91 | Checked development, Hosted and Pages routes in source; no schema change |
 | 2 | Done | aa3dce3, fd3ee6c | Shared browser store and renderer factory. Syntax and move checked; no browser run. Library tables await approval. |
-| 3 | Implemented; validation pending | b34543e, 7f7b843 | CLI checks only; no designated originals for the two-pass smoke check yet |
+| 3 | Done | b34543e, 7f7b843, d12d1cf | Two passes at d12d1cf: 200 checked, 0 changed, 185 read, 15 consistently unread, 0 incomplete |
 | 4–6 | Waiting | | |

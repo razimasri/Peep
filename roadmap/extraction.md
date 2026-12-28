@@ -322,8 +322,10 @@ invisible OCR text over scanned pages.
 > ran, on how many papers, what changed and what was not checked.
 
 **28 Dec 2026:** [Local runner](../tools/regression.mjs) implemented.
-The first two-pass check awaits an owner-designated list of originals.
-No engine move is proved until the comparison runs.
+At d12d1cf, two fresh reads of the same 200-paper sample from the approved
+24 December backup (5,623 question papers) produced identical hashes:
+185 read, 15 consistently unread, none incomplete or timed out. This checks
+repeatability, not correctness. Each engine move still needs a comparison.
 
 **Why.** Whiskers is a deterministic reader of badly made PDFs. A static scan
 of main on 27 December 2026 (about 290 JavaScript files and 92,000 lines
