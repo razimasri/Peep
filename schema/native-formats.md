@@ -139,10 +139,17 @@ without a basis.
 Each format has an id, an integer `format_version` (the data shape, like
 `payload_version`), a canonical convention, a renderer and a fallback. The code
 registry is `webui/native/formats.js`, shared by the viewer, debugger, serialiser
-and validators. Whiskers imports only the ids and shapes, never the validators or
+and validators. Whiskers imports only format data, never the validators or
 renderers. JSON shapes are in `schema/native/<format>.schema.json`. Readers accept
 the versions they know. An unknown format or version falls back to the printed
 text and the picture.
+
+For drawings, the descriptor maps the stored id to its block slot and records
+the separate storage, debugger and proof priorities. The first matching reader
+in `webui/whiskers/drawing-readers.js` wins on both paper paths; chart, flow and
+fallback geometry stages stay in the kernel. `webui/native/drawings.js` binds
+slots to the viewer and CLI drawable checks. Preview tries pictures in display
+order; proof reports the highest-priority stored format even if not drawable.
 
 Every JSON value has the same top level: `{"v":1, …meaning…, "layout":{…}}`.
 Element keys inside a value (`"R1"`, `"axis:x"`, `"node:3"`) are what
