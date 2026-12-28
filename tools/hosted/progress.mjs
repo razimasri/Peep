@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Import progress in the terminal: node tools/hosted/progress.mjs [--once]
 // Reads the server's last report only; it never opens or claims the library.
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join, basename } from 'node:path';
 import { progressFile } from './progress-file.mjs';
@@ -14,6 +15,55 @@ const span = seconds => seconds < 60 ? `${Math.round(seconds)}s` : seconds < 360
 // Names come from files: nothing in them may steer the terminal.
 const plain = text => String(text ?? '').replace(/[\x00-\x1f\x7f-\x9f]/g, '');
 
+// When the running importer started: its container's own start.
+let started, startedAt = -Infinity;
+function importerStart() {
+  if (performance.now() - startedAt < 30000) return started;
+  startedAt = performance.now();
+  const docker = (...args) => execFileSync('docker', args, { encoding:'utf8', timeout:5000, stdio:['ignore', 'pipe', 'ignore'] }).trim();
+  try {
+    const id = docker('ps', '-q', '--filter', 'name=^peep-import-', '--filter', 'label=peep.server=' + /-([0-9a-f]+)\.json$/.exec(file)[1]).split('\n')[0];
+    started = id ? Date.parse(docker('inspect', '-f', '{{.State.StartedAt}}', id)) || undefined : undefined;
+  } catch { started = undefined; }
+  return started;
+}
+
+// The queue's size once a minute while a monitor is open, in the same memory
+// folder as the report, so closing the monitor does not lose what it measured.
+const SAMPLE = 60000, WINDOW = 6 * 3600000, ENOUGH = 10 * 60000;
+const historyFile = file?.replace(/\.json$/, '-queue.jsonl');
+function queueHistory(start, at, left) {
+  let samples = [];
+  try {
+    samples = readFileSync(historyFile, 'utf8').split('\n').filter(Boolean)
+      .flatMap(line => { try { return [JSON.parse(line)]; } catch { return []; } });
+  } catch { /* None yet. */ }
+  // A new importer counts its queue again from nothing.
+  const kept = samples.filter(sample => sample.start === start && sample.at > at - WINDOW);
+  if (!kept.length || at - kept.at(-1).at >= SAMPLE) {
+    kept.push({ start, at, left });
+    try {
+      if (kept.length <= samples.length) writeFileSync(historyFile, kept.map(sample => JSON.stringify(sample) + '\n').join(''), { mode:0o600 });
+      else appendFileSync(historyFile, JSON.stringify(kept.at(-1)) + '\n', { mode:0o600 });
+    } catch { /* Measured again next time. */ }
+  }
+  return kept;
+}
+
+// The queue's own change says when it ends: it counts what is added as well as
+// what is done. Saves cannot say it: a new import was mostly never in the count.
+function forecast(state, left, start) {
+  const counted = state.updates?.remaining || !state.imports?.scanning;
+  if (!start || !counted || !left) return ['Queue change   not counted yet'];
+  const [first] = queueHistory(start, state.at, left), time = state.at - first.at;
+  if (time < ENOUGH) return [`Queue change   measuring, finish time in ${span((ENOUGH - time) / 1000)}`];
+  const change = left - first.left, hourly = change / time * 3600000;
+  return [
+    `Queue change   ${change > 0 ? '+' : ''}${number(change)} in the last ${span(time / 1000)}   (${hourly > 0 ? '+' : ''}${number(Math.round(hourly))} an hour)`,
+    change < 0 ? `Finish         about ${span(left / -change * time / 1000)}, ${new Date(Date.now() + left / -change * time).toLocaleString([], { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}`
+      : `Finish         no date: the queue is ${change ? 'growing' : 'not getting shorter'}`];
+}
+
 function lines() {
   let state;
   try { state = JSON.parse(readFileSync(file, 'utf8')); }
@@ -23,17 +73,22 @@ function lines() {
   const left = (imports.remaining ?? 0) + (updates.remaining ?? 0);
   const status = age > 20 ? `NO REPORT for ${span(age)}` : state.error ? `ERROR: ${plain(state.error)}` : state.reopen ? 'Stopped: library needs reopening'
     : state.paused ? 'Paused' : 'Running';
+  const start = importerStart(), running = start && state.at - start;
+  const saved = (output.papers ?? 0) + (output.schemes ?? 0) + (output.updates ?? 0) + (output.readings ?? 0);
+  const live = age <= 20 && !state.error && !state.paused;
   const rows = [
-    `Peep importer   ${status}   ${new Date().toLocaleTimeString()}`, '',
-    `Queue       ${number(left)}   (${number(imports.remaining)} to import${imports.scanning ? ', still finding files' : ''} · ${number(updates.remaining)} to read again)`,
-    `Speed       ${recent} saves in the last 5 min${recent ? `   (about ${number(recent * 12)} an hour)` : ''}`,
-    ...(recent && left && !state.paused && age <= 20 ? [`Time left   about ${span(left / recent * 300)} at this speed`] : []),
-    `Last save   ${output.last == null ? 'none yet' : span(output.last + age) + ' ago'}`,
-    `Saved       ${number(output.papers)} papers · ${number(output.schemes)} schemes · ${number(output.updates)} read again · ${number(output.readings)} syllabuses   (since the importer started)`,
-    `Attention   ${number((imports.attentionTotal ?? 0) + (updates.attentionTotal ?? 0))}`, '',
-    `Now         ${plain(basename(imports.now ?? updates.now ?? '')) || '-'}`,
-    `Step        ${plain(workers.stage) || '-'}${workers.seconds == null ? '' : ` (${span(workers.seconds)})`}`,
-    `Workers     ${workers.extracting ?? 0} extracting · ${workers.checking ?? 0} checking · ${workers.prepared ?? 0} ready to save`,
+    `Peep importer  ${status}   ${new Date().toLocaleTimeString()}`,
+    `Started        ${start ? `${span((Date.now() - start) / 1000)} ago, ${new Date(start).toLocaleTimeString()}` : 'unknown'}`, '',
+    `Queue          ${number(left)}   (${number(imports.remaining)} to import${imports.scanning ? ', still finding files' : ''} · ${number(updates.remaining)} to read again)`,
+    ...(live ? forecast(state, left, start) : []), '',
+    `Since start    ${number(saved)} saves${running > 0 ? `   (${number(Math.round(saved / running * 3600000))} an hour)` : ''}`,
+    `Last 5 min     ${number(recent)} saves   (${number(recent * 12)} an hour)`,
+    `Last save      ${output.last == null ? 'none yet' : span(output.last + age) + ' ago'}`,
+    `Saved          ${number(output.papers)} papers · ${number(output.schemes)} schemes · ${number(output.updates)} read again · ${number(output.readings)} syllabuses`,
+    `Attention      ${number((imports.attentionTotal ?? 0) + (updates.attentionTotal ?? 0))}`, '',
+    `Now            ${plain(basename(imports.now ?? updates.now ?? '')) || '-'}`,
+    `Step           ${plain(workers.stage) || '-'}${workers.seconds == null ? '' : ` (${span(workers.seconds)})`}`,
+    `Workers        ${workers.extracting ?? 0} extracting · ${workers.checking ?? 0} checking · ${workers.prepared ?? 0} ready to save`,
   ];
   if (finished.length) rows.push('', 'Recent', ...finished.map(item =>
     `  ${item.at ? new Date(item.at).toLocaleTimeString() : ''}  ${plain(item.outcome)}  ${plain(basename(item.name ?? ''))}`));

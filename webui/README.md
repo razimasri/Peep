@@ -1101,6 +1101,8 @@ interactive session owns the tree at once. Closing the viewer leaves the importe
 
 `node tools/hosted/progress.mjs` shows the importer's progress in a terminal (`--once` prints it
 once). It reads the server's last report from memory, never the library, so it can stay open.
+The finish time comes from the queue's own change, additions included, over up to six hours. It is
+measured only while a monitor is open, and import files not found yet are not in the count.
 
 A file whose reading gives no sign for five minutes is stopped and marked failed, and the
 queue goes on (`TimeLimit` in `extraction-client.js`, for every import and library update).
