@@ -979,9 +979,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   // current review adds conflicts and unreadable files.
   let attentionTimer, attentionSent = "", attentionOff = location.hostname !== "localhost" && location.hostname !== "127.0.0.1";
   function publishAttention() {
-    if (attentionOff || attentionTimer) return;
+    if (attentionOff || attentionTimer || phase === "reset") return;
     attentionTimer = setTimeout(async () => {
       attentionTimer = undefined;
+      // Snapshot the library with its rows, not when the timer was queued:
+      // reset renders idle just before the application installs the new bank.
+      const bank = getBank(), sequence = generation;
+      if (phase === "reset" || !bank?.dbDirectory) return;
       const files = new Map();
       const add = (path, entry) => { if (path && !files.has(path)) files.set(path, { path, ...entry }); };
       for (const [path, job] of problems) add(path, { message: job.message, state: job.state });
@@ -996,17 +1000,19 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           identification: item.classification && { kind: item.classification.kind, route: item.classification.route, paper: item.classification.paper } });
       }
       const list = [...files.values()].sort((a, b) => a.path.localeCompare(b.path));
-      const body = JSON.stringify({ library: getBank()?.name ?? null, files: list });
+      const body = JSON.stringify({ library: bank.name, files: list });
       if (body === attentionSent) return;
-      const folder = getBank()?.dbDirectory;
-      if (!folder || await getBank().handle.queryPermission({ mode: "readwrite" }) !== "granted") return;
       try {
-        const writer = await (await folder.getFileHandle("attention.json", { create: true })).createWritable();
-        await writer.write(JSON.stringify({ updated: new Date().toISOString(), library: getBank().name,
+        if (await bank.handle.queryPermission({ mode: "readwrite" }) !== "granted") return;
+        if (sequence !== generation || bank !== getBank()) return;
+        // A switch during the write must not relabel the old library's file
+        // or suppress the first report for the new library.
+        const writer = await (await bank.dbDirectory.getFileHandle("attention.json", { create: true })).createWritable();
+        await writer.write(JSON.stringify({ updated: new Date().toISOString(), library: bank.name,
           note: "Paths are relative to the library folder. Clicking Try again in Peep clears an entry.",
           count: list.length, files: list }, null, 2));
         await writer.close();
-        attentionSent = body;
+        if (sequence === generation && bank === getBank()) attentionSent = body;
       } catch { /* A sync client may hold the file; the next change tries again. */ }
     }, 3000);
   }
