@@ -1159,9 +1159,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     renderActivity();
     // Chosen once this scheme is read, when more are ready.
     let followers = [];
-    const gather = globalThis.PEEP_WORKER ? async () => (followers = await schemeFollowers(job)) : undefined;
+    const gather = async () => (followers = await schemeFollowers(job));
     let saved;
-    try { saved = await publishSchemeIntake(getBank(), document.file, document.path, globalThis.PEEP_WORKER ? job.slot : undefined, gather); }
+    try { saved = await publishSchemeIntake(getBank(), document.file, document.path, job.slot, gather); }
     finally {
       for (const follower of followers) {
         follower.job.groupSaved = follower.saved;
@@ -1203,11 +1203,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.message = "Keeping source material";
     renderActivity();
     let followers = [];
-    const gather = globalThis.PEEP_WORKER ? async () => (followers = await materialFollowers(job)) : undefined;
+    const gather = async () => (followers = await materialFollowers(job));
     let saved;
     try {
-      saved = await publishMaterialIntake(getBank(), document.file, document.path, identifiedMaterial(document),
-        globalThis.PEEP_WORKER ? job.slot : undefined, gather);
+      saved = await publishMaterialIntake(getBank(), document.file, document.path, identifiedMaterial(document), job.slot, gather);
     } finally {
       for (const follower of followers) {
         follower.job.groupSaved = follower.saved;
@@ -1418,7 +1417,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     function prepareAhead(job) {
       // A slot refilled early, when its paper joined a save, is not filled twice.
       if (!job || interrupted || job.slot.ready) return;
-      const scheme = globalThis.PEEP_WORKER && supportedScheme(job.document) && !job.scheme;
+      const scheme = supportedScheme(job.document) && !job.scheme;
       if (!scheme && (!glyphs || !supportedPaper(job.document))) return;
       const started = performance.now();
       preparing.add(job);

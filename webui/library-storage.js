@@ -587,7 +587,8 @@ async function keepSource(bank, file, source, slot, reloading, followers) {
       stage("reload");
       if (slot) publicationStage = reloading;
       const documents = members.map((member) => member.changes.documentId);
-      const scope = slot && documents.every(Number.isSafeInteger) ? { documents } : undefined;
+      // A page someone is looking at asks for everything saved since its view.
+      const scope = globalThis.PEEP_WORKER && slot && documents.every(Number.isSafeInteger) ? { documents } : undefined;
       if (!await bank.reload(undefined, published, scope)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
     } catch (error) {
       // Saved or not, the same holds for every source in it.
