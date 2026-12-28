@@ -11,32 +11,8 @@ import { textWithSymbols } from "./unread-symbol.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable } from "./question-layout.js";
 import { singleRegion } from "./spatial.js";
 import { chartObject, chartObjects, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
-import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
-import { circuitObject, circuitPicture } from "./native/circuit.js";
-import { enlivenCircuit, liveCircuitObject } from "./native/live-circuit.js";
-import { logicObject, logicPicture } from "./native/logic.js";
-import { enlivenLogic, liveLogicObject } from "./native/live-logic.js";
-import { vennObject, vennPicture } from "./native/venn.js";
-import { enlivenVenn, liveVennObject } from "./native/live-venn.js";
-import { treeObject, treePicture } from "./native/tree.js";
-import { enlivenTree, liveTreeObject } from "./native/live-tree.js";
-import { moleculeObject, moleculePicture, withDrawnBonds } from "./native/molecule.js";
-import { enlivenMolecule, liveMoleculeObject } from "./native/live-molecule.js";
-import { electronObject, electronPicture } from "./native/electrons.js";
-import { enlivenElectrons, liveElectronObject } from "./native/live-electrons.js";
-import { opticsObject, opticsPicture } from "./native/optics.js";
-import { fieldObject, fieldPicture } from "./native/fields.js";
-import { waveObject, wavePicture } from "./native/waves.js";
-import { pieObject, piePicture } from "./native/pie.js";
-import { panelsObject, panelsPicture } from "./native/panels.js";
-import { chromatogramObject, chromatogramPicture } from "./native/chromatogram.js";
-import { particlesObject, particlesPicture } from "./native/particles.js";
-import { stemLeafObject, stemLeafPicture } from "./native/stem-leaf.js";
-import { forcesObject, forcesPicture } from "./native/forces.js";
-import { geometryObject, geometryPicture } from "./native/geometry.js";
-import { pedigreeObject, pedigreePicture } from "./native/pedigree.js";
-import { enlivenPedigree, livePedigreeObject } from "./native/live-pedigree.js";
-import { enlivenFlowGraph, liveFlowGraphObject } from "./native/live-flow-graph.js";
+import { nativeDrawing } from "./native/drawings.js";
+import { withDrawnBonds } from "./native/molecule.js";
 import { nativeRejected, nativeTypeTags, nativeVerdictPhrase } from "./native/type-tag.js";
 import { developerMode } from "./development-engine.js";
 import { button, element } from "./ui.js";
@@ -151,38 +127,6 @@ export function createQuestionRenderer(host) {
     }
     applyPreviewFont();
     return true;
-  }
-  // What Native draws as a picture: [its object in a block, the drawing, whether
-  // Live can work it, and how].
-  const DRAWINGS = [
-    [flowGraphObject, flowGraphPicture, liveFlowGraphObject, enlivenFlowGraph],
-    [vennObject, vennPicture, liveVennObject, enlivenVenn],
-    [treeObject, treePicture, liveTreeObject, enlivenTree],
-    [electronObject, electronPicture, liveElectronObject, enlivenElectrons],
-    [pedigreeObject, pedigreePicture, livePedigreeObject, enlivenPedigree],
-    [opticsObject, opticsPicture, () => null], // Native only: Live shows this drawing
-    [fieldObject, fieldPicture, () => null], // no Live view yet
-    [waveObject, wavePicture, () => null], // no Live view yet
-    [pieObject, piePicture, () => null], // no Live view yet
-    [panelsObject, panelsPicture, () => null], // no Live view yet
-    [chromatogramObject, chromatogramPicture, () => null], // no Live view yet
-    [particlesObject, particlesPicture, () => null], // no Live view yet
-    [stemLeafObject, stemLeafPicture, () => null], // no Live view yet
-    [forcesObject, forcesPicture, () => null], // no Live view yet
-    [geometryObject, geometryPicture, () => null], // no Live view yet
-    [moleculeObject, moleculePicture, liveMoleculeObject, enlivenMolecule],
-    [logicObject, logicPicture, liveLogicObject, enlivenLogic],
-    [circuitObject, circuitPicture, liveCircuitObject, enlivenCircuit],
-  ];
-  // The drawing of a complete flow graph, circuit, Venn diagram, tree, displayed formula,
-  // electron diagram, pedigree, ray diagram, field diagram, wave diagram, pie chart, stem-and-leaf diagram, particle diagram, text box, chromatogram, force diagram or geometry figure: its object,
-  // and its picture for the current sheet; or null.
-  function nativeDrawing(block) {
-    for (const [find, picture, live, enliven] of DRAWINGS) {
-      const object = find(block);
-      if (object) return { object, flow: find === flowGraphObject, picture: () => picture(object, block.regions[0].box), live: Boolean(live(block)), enliven };
-    }
-    return null;
   }
   // Text a flow graph or circuit links but its figure does not own (text inside a
   // box or a meter that layout left as question text): Native draws it in place.
