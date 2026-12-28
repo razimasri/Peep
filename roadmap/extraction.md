@@ -321,8 +321,9 @@ invisible OCR text over scanned pages.
 > fixtures, and keep every report short enough to be read whole. Report what
 > ran, on how many papers, what changed and what was not checked.
 
-**Plan only, nothing built (owner, 27 Dec 2026).** Start once the maths, the
-native figures and pagination are merged; pagination is complete. Step 1 also waits for the testing rule below.
+**28 Dec 2026:** [Local runner](../tools/regression.mjs) implemented.
+The first two-pass check awaits an owner-designated list of originals.
+No engine move is proved until the comparison runs.
 
 **Why.** Whiskers is a deterministic reader of badly made PDFs. A static scan
 of main on 27 December 2026 (about 290 JavaScript files and 92,000 lines
@@ -336,15 +337,37 @@ scope, so a fix for one paper can silently change another. The register has
 regression checks run by an agent used up a session's quota after about two
 changes.
 
-**The testing rule.** [AGENTS.md](../AGENTS.md) forbids new test harnesses and
-verification scripts unless explicitly requested, and bulk regression runs
-without permission; `.github/copilot-instructions.md` repeats it. Step 1 waits
-until the owner has amended both to allow this one runner and to say who runs
-it. As planned, the owner runs it and an agent reads only its report.
-Suggested, for the owner to decide: an agent may also start the smoke set,
-whose report is short by construction, but never the full run, and never
-approves a change. The rest of the rule stays: no fixtures, no synthetic
-papers, no reading of outputs in bulk by an AI.
+**The testing rule.** [AGENTS.md](../AGENTS.md) and the Copilot instructions
+allow agents to maintain this runner and start only bounded smoke checks.
+Only the owner runs larger sets, inspects differences or accepts changes.
+
+**Local use (Node 22.7+).** Keep the list outside Git, one JSON object per line
+with `path` relative to the list or absolute. Use trusted, deduplicated local
+originals, not a bank or import queue. Set `blind: true` for held-out papers.
+Supply `board`, `subject`, `type`, `year` and `fitted` where filenames or the
+register don't say. No PDF is opened to choose the sample. The deterministic
+selection spreads up to 200 papers across board/type, subject and five-year
+bands, reserving room for fitted cases and 0460_s18_qp_23 when present.
+Night-round lists, complete fitted coverage and affected-set selection remain
+to be established. Use the same list across comparisons.
+
+- First: `node tools/regression.mjs LIST.jsonl --repeat`. Two fresh processes
+  per paper at HEAD, without cached results. Then compare committed HEAD to
+  its merge base with origin/main by omitting `--repeat`, or use `--base COMMIT`.
+  Uncommitted edits are **not** compared. Use only trusted commits.
+- Smoke: two workers by default (one with `--workers 1`), 64 MiB per PDF,
+  90 seconds per worker request, ten minutes of processing overall. Oversize,
+  missing, crashed, timed-out and unstarted papers are incomplete, not passes.
+  Exit 2 means incomplete or none readable, 1 changed, 0 unchanged. Check
+  unread counts too: unchanged failures are not successful extractions.
+- Owner: `--full` processes the supplied list without smoke sampling, size or
+  batch-time caps (up to eight workers). `--merge` compares HEAD with both
+  parents. `--diff PATH` reruns one non-blind entry and prints up to 30 differences.
+  These are local checks, not a Hosted scheduler or evidence cache.
+- Temporary detached checkouts supply engine code. Only hashes and status are
+  cached under `~/.cache/peep/e7-v1/` by Node version, commit, filename and
+  content hash. The report directory holds non-blind changes and errors only.
+  The CLI extract route does not yet publish schemes; they count as unread.
 
 1. **Runner.** A plain Node script on the modules of the CLI
    (`tools/whiskers.mjs`), one process per worker, over local PDFs. No AI in

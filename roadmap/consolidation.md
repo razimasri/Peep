@@ -77,10 +77,9 @@ No runner, no schema. Each is its own commit.
 
 ### 3. The regression runner
 
-Blocked until the owner amends the testing rule in [AGENTS.md](../AGENTS.md)
-and `.github/copilot-instructions.md`. The design is in
-[E7](extraction.md#e7-regression-checking-and-maintainability), step 1. Every
-step below waits for it.
+The owner approved the bounded smoke exception in both instruction files.
+See [E7](extraction.md#e7-regression-checking-and-maintainability) for the
+local commands. Establish repeatability before starting engine moves.
 
 ### 4. Engine, each step proved by unchanged hashes
 
@@ -105,7 +104,7 @@ With the next approved schema change, not before.
 Ask; do not assume.
 
 - Tables in the library for exams and schemes of work.
-- The testing rule, and whether an agent may start the small check set itself.
+- Decided: agents may start bounded smoke checks only; the owner runs larger sets.
 - Where import failures are kept: the library, as the policy says, or the
   cache, as the code does.
 - How long a person may wait for background work on Hosted (180 seconds today).
@@ -121,5 +120,5 @@ Ask; do not assume.
 | 1e | Done | f848f4a | Page failures in Activity, deduplicated until dismissed |
 | 1f | Done | 05b4f91 | Checked development, Hosted and Pages routes in source; no schema change |
 | 2 | Done | aa3dce3, fd3ee6c | Shared browser store and renderer factory. Syntax and move checked; no browser run. Library tables await approval. |
-| 3 | Blocked | | Testing rule |
+| 3 | Implemented; validation pending | b34543e, 7f7b843 | CLI checks only; no designated originals for the two-pass smoke check yet |
 | 4–6 | Waiting | | |
