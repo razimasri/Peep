@@ -4,7 +4,7 @@ import { createExamPreview, examTotals } from "./exam-preview.js";
 import { defaults } from "./exam-style.js";
 import { saveFile } from "./exam-files.js";
 import { examFile, matchRefs, readExamFile } from "./exam-save.js";
-import { partNames } from "./exam-parts.js";
+import { partNames, partSelection } from "./exam-parts.js";
 import { paperPace } from "./exam-timing.js";
 import { sharedMarks } from "./question-summary.js";
 import { paperLabel } from "./ui.js";
@@ -29,7 +29,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   let planned = null;
   const balancePanel = document.createElement("details");
   track.before(balancePanel);
-  const balance = createBalance(balancePanel, { revisionOf: item => bank().examRevision(item), read: revision => bank().readQuestion(revision) });
+  const balance = createBalance(balancePanel, { read: revision => bank().readQuestion(revision) });
 
   const timeline = createTimeline(track, {
     onInsert(id, slot) {
@@ -52,21 +52,59 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     return sharedMarks([...questions.values()].filter(other => other.paper === question.paper), paperMarks);
   }
 
+  function fillPaperShare(item) {
+    if (item.displayRevision != null && item.marks == null && item.pace && !item.paths.length) {
+      item.marks = paperShare(item.question, item.pace.marks);
+    }
+  }
+
+  // The list describes the current revision, not necessarily the saved one.
+  // Only look up older pins. A missing part must not earn its old marks.
+  async function checkMarks(source, item) {
+    const revision = await source.examRevision(item);
+    item.displayRevision = revision;
+    if (revision == null) return null;
+    if (revision === item.revision && item.savedMarks != null) return item.savedMarks;
+    if (revision === item.question.revision && !item.paths.length) return item.question.marks;
+    const detail = await source.readQuestion(revision);
+    return partSelection(detail.parts, item.paths).marks;
+  }
+
   // Drafts contain references only. Re-resolve against the open library after
   // each refresh, retaining the position of any question that disappeared.
-  function resolve({ id, key = id, reading, paths = [], marks, revision, layout, origin }) {
+  function resolve({ id, key = id, reading, paths = [], marks, savedMarks = marks, revision, layout, origin }) {
     const question = questions.get(key);
     const item = { id: itemId(key, paths), key, reading, paths, question, revision, layout, origin };
     if (!question) return { ...item, marks: null, source: origin?.source ? `Unavailable: ${origin.source}` : "Unavailable", excerpt: origin ? "Question not in this library" : "Question no longer in library" };
     const paper = question.name || paperLabel(question.entries[0]?.paper, question.entries[0]?.title) || "Unclassified";
     item.source = `Q${question.label}${partNames(paths)} · ${paper}`;
     item.excerpt = paths.length ? partNames(paths) : question.snippet;
-    item.marks = paths.length ? marks : marks ?? question.marks;
+    if (revision != null && revision !== question.revision) {
+      // Keep the pin and its marks together on save and reload. The current
+      // revision's marks are for display only, never saved against the old ID.
+      item.savedMarks = savedMarks ?? null;
+      item.checkingMarks = true;
+      item.marks = null;
+      checkMarks(bank(), item).catch(error => {
+        if (items.includes(item)) console.warn("Could not check exam marks.", error.message);
+        return null;
+      }).then(value => {
+        if (!items.includes(item)) return;
+        item.checkingMarks = false;
+        item.marks = value;
+        fillPaperShare(item);
+        render();
+      });
+    } else {
+      item.displayRevision = question.revision;
+      const known = revision == null ? null : savedMarks;
+      item.marks = paths.length ? known : known ?? question.marks;
+    }
     const paperId = question.original ?? question.paper ?? key;
     if (!paces.has(paperId)) paces.set(paperId, paperPace(bank(), question).catch(() => null));
     paces.get(paperId).then(pace => {
       item.pace = pace;
-      if (item.marks == null && pace && !paths.length) item.marks = paperShare(question, pace.marks);
+      if (!item.checkingMarks) fillPaperShare(item);
       if (items.includes(item)) item.marks == null ? renderTotals() : render();
       preview.refreshTotals();
     });
@@ -74,7 +112,8 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   }
 
   function save() {
-    const refs = items.map(({ key, reading, paths, marks, revision, layout, origin }) => ({ key, reading, paths, marks, revision, layout, origin }));
+    const refs = items.map(({ key, reading, paths, marks, savedMarks = marks, revision, layout, origin }) =>
+      ({ key, reading, paths, marks: savedMarks, revision, layout, origin }));
     if (planned) {
       storage.textContent = planned.save({ title: title.value, refs, settings });
       return;
@@ -112,7 +151,9 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     renderTotals();
     add.textContent = included ? "In exam" : "Add selected";
     add.disabled = previewAdd.disabled;
-    open.disabled = saveButton.disabled = !items.length;
+    const checking = items.some(item => item.checkingMarks);
+    open.disabled = !items.length || checking;
+    saveButton.disabled = !items.length;
     timeline.render(items, current);
     balance.update(items);
     examStore.announcePaper(items);
@@ -195,7 +236,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       settings = exam.settings;
       items = matchRefs(exam.refs, questions).map(resolve);
       update();
-      const missing = items.filter(item => !item.question).length, unmarked = items.filter(item => item.question && item.paths.length && item.marks == null).length;
+      const missing = items.filter(item => !item.question).length, unmarked = items.filter(item => item.question && item.paths.length && !item.checkingMarks && item.marks == null).length;
       storage.textContent = [`Opened ${file.name}`, missing && `${missing} not in this library`,
         unmarked && `${unmarked} with parts to choose again for their marks`].filter(Boolean).join(" · ");
     } catch (error) {

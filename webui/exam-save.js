@@ -11,8 +11,8 @@ const within = (value, low, high, otherwise) => Number.isFinite(value) ? Math.mi
 export function examFile(title, items, settings) {
   return new Blob([JSON.stringify({ format: FORMAT, version: VERSION, title, settings, questions: fileRefs(items) }, null, 2)], { type: "application/json" });
 }
-export const fileRefs = items => items.map(({ key, reading, paths, marks, revision, layout, question, source, origin }) => ({
-  key, reading, paths, marks, revision, layout,
+export const fileRefs = items => items.map(({ key, reading, paths, marks, savedMarks = marks, revision, layout, question, source, origin }) => ({
+  key, reading, paths, marks: savedMarks, revision, layout,
   ...(question ? { original: question.original, label: String(question.label), source } : origin),
 }));
 

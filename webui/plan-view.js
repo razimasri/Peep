@@ -400,7 +400,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, openAssessm
   // What the banner was drawn for, and what the last suggestion did.
   let bannerFor = null, message = "";
   function paperChanged(items) {
-    const next = JSON.stringify([examStore.schemes.open, items.map(item => [item.id, item.question?.plan?.on(item.paths).taught, item.question?.plan?.used, item.question?.plan?.outside])]);
+    const next = JSON.stringify([examStore.schemes.open, items.map(item => [item.id, item.marks, item.question?.plan?.on(item.paths).taught, item.question?.plan?.used, item.question?.plan?.outside])]);
     if (next === bannerFor) return;
     bannerFor = next;
     drawBanner(items);
