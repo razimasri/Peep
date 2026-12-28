@@ -1,4 +1,5 @@
 import { SHOWN_REVISION } from "./shown-revision.js";
+import { DRAWING_FORMATS } from "./native/formats.js";
 // The only holder of the open library database. Pages ask it questions; small
 // edits are prepared here and returned as changed pages for the host to save.
 import { fileSource, openSqlite } from "./sqlite.js";
@@ -851,10 +852,16 @@ const operations = {
       (SELECT MAX(e.exam_year) FROM paper_entry e WHERE e.paper_id = q.paper_id),
       (SELECT MIN(e.series_code) FROM paper_entry e WHERE e.paper_id = q.paper_id), q.printed_label`;
     const item = ([question, paper, syllabus, year, series, label, ...rest]) => ({ question, paper, syllabus, year, series, label, rest });
-    const charts = rows(current.db, `SELECT q.id, ${about}, group_concat(DISTINCT CASE n.format WHEN 'chart' THEN coalesce(json_extract(n.value, '$.kind'), 'chart') WHEN 'netlist.logic' THEN 'logic' WHEN 'venn' THEN 'venn' WHEN 'tree' THEN 'tree' WHEN 'molecule' THEN 'molecule' WHEN 'electron_diagram' THEN 'electrons' WHEN 'pedigree' THEN 'pedigree' WHEN 'optics' THEN 'optics' WHEN 'geometry' THEN 'geometry' WHEN 'forces' THEN 'forces' WHEN 'field' THEN 'field' WHEN 'wave' THEN 'wave' WHEN 'pie' THEN 'pie' WHEN 'panel' THEN 'panel' WHEN 'chromatogram' THEN 'chromatogram' WHEN 'particles' THEN 'particles' WHEN 'stem_leaf' THEN 'stem_leaf' ELSE 'circuit' END)
+    // Only built-in format ids and block slots enter these SQL literals.
+    const listed = DRAWING_FORMATS.filter(drawing => drawing.listed);
+    const formats = listed.map(({ format }) => `'${format}'`).join(", ");
+    const aliases = listed.filter(({ format, slot }) => format !== slot)
+      .map(({ format, slot }) => `WHEN '${format}' THEN '${slot}'`).join(" ");
+    const charts = rows(current.db, `SELECT q.id, ${about}, group_concat(DISTINCT CASE n.format
+        WHEN 'chart' THEN coalesce(json_extract(n.value, '$.kind'), 'chart') ${aliases} ELSE n.format END)
       FROM question q JOIN question_part p ON p.revision_id = ${SHOWN_REVISION}
       JOIN content_block b ON b.part_id = p.id JOIN native_object n ON n.block_id = b.id
-      WHERE n.format IN ('chart', 'netlist.electric', 'netlist.logic', 'venn', 'tree', 'molecule', 'electron_diagram', 'pedigree', 'optics', 'geometry', 'forces', 'field', 'wave', 'pie', 'panel', 'chromatogram', 'particles', 'stem_leaf') AND n.completeness = 'complete'
+      WHERE n.format IN ('chart', ${formats}) AND n.completeness = 'complete'
         AND NOT EXISTS (SELECT 1 FROM paper_entry e WHERE e.paper_id = q.paper_id AND e.language <> '')
         ${checks ? "AND NOT EXISTS (SELECT 1 FROM question_check k WHERE k.question_id = q.id AND k.withdrawn_at IS NULL)" : ""}
         ${flags ? "AND NOT EXISTS (SELECT 1 FROM question_flag f WHERE f.question_id = q.id AND f.resolved_at IS NULL)" : ""}

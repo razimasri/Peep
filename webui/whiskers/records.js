@@ -5,7 +5,7 @@ import { digest, sourcePath } from "./catalogue.js";
 import { union, readingOrder } from "./geometry.js";
 import { componentSnapshot } from "./versions.js";
 import { headerQuantity } from "./quantities.js";
-import { FORMATS } from "../native/formats.js";
+import { DRAWING_FORMATS, FORMATS } from "../native/formats.js";
 import { INTENT_CUES, intentCues } from "./intent-cues.js";
 import { coverMarks } from "./cover-marks.js";
 
@@ -60,6 +60,8 @@ function beside(blocks, space, side) {
   near.sort((a, b) => side < 0 ? b.box[2] - a.box[2] : a.box[0] - b.box[0]);
   return near[0] ?? null;
 }
+const storedDrawings = DRAWING_FORMATS.filter(drawing => drawing.record != null).sort((a, b) => a.record - b.record);
+
 // Native objects (schema/native-formats.md §5, §6.2) for the blocks just
 // stored: each answer space with its prompt and unit, each table's cell roles
 // and quantities, and each labelled figure with its labels and the points
@@ -104,8 +106,12 @@ function addNativeObjects(database, document, page, blocks, stored) {
   // and nets, not left as plain figure labels.
   // A figure printing two graphs has a chart for each (block.charts).
   const chartsOf = (block) => block.charts ?? (block.chart ? [block.chart] : []);
-  const charted = new Set(blocks.flatMap((block) => [...chartsOf(block).flatMap((chart) => chart.links), ...(block.flow?.links ?? []), ...(block.circuit?.links ?? []), ...(block.logic?.links ?? []), ...(block.venn?.links ?? []), ...(block.tree?.links ?? []), ...(block.molecule?.links ?? []), ...(block.electrons?.links ?? []), ...(block.pedigree?.links ?? []), ...(block.optics?.links ?? []), ...(block.geometry?.links ?? []), ...(block.forces?.links ?? []), ...(block.field?.links ?? []), ...(block.wave?.links ?? []), ...(block.pie?.links ?? []), ...(block.panel?.links ?? []), ...(block.chromatogram?.links ?? []), ...(block.particles?.links ?? []), ...(block.stem_leaf?.links ?? [])]
-    .map((link) => link.block)));
+  const charted = new Set();
+  for (const block of blocks) {
+    for (const chart of chartsOf(block)) for (const link of chart.links) charted.add(link.block);
+    for (const { slot } of storedDrawings)
+      for (const link of block[slot]?.links ?? []) charted.add(link.block);
+  }
   for (const block of blocks) {
     // Typed dot leaders carry no shape: they are a line.
     if (block.kind === "response_space" && RESPONSE_FORMS[block.response_shape ?? "dotted"])
@@ -134,45 +140,14 @@ function addNativeObjects(database, document, page, blocks, stored) {
           ...(chart.series_paints ? { series_paints: chart.series_paints } : {}),
         },
       });
-    if (block.flow)
-      object(block, "flow_graph", block.flow.value, block.flow.links, {
-        completeness: block.flow.completeness,
-        evidence: { paints: block.flow.paints },
-      });
-    if (block.circuit)
-      object(block, "netlist.electric", block.circuit.value, block.circuit.links, { completeness: block.circuit.completeness });
-    if (block.logic)
-      object(block, "netlist.logic", block.logic.value, block.logic.links, { completeness: block.logic.completeness });
-    if (block.venn)
-      object(block, "venn", block.venn.value, block.venn.links, { completeness: block.venn.completeness });
-    if (block.tree)
-      object(block, "tree", block.tree.value, block.tree.links, { completeness: block.tree.completeness });
-    if (block.molecule)
-      object(block, block.molecule.format ?? "molecule", block.molecule.value, block.molecule.links, { completeness: block.molecule.completeness });
-    if (block.electrons)
-      object(block, "electron_diagram", block.electrons.value, block.electrons.links, { completeness: block.electrons.completeness });
-    if (block.pedigree)
-      object(block, "pedigree", block.pedigree.value, block.pedigree.links, { completeness: block.pedigree.completeness });
-    if (block.optics)
-      object(block, "optics", block.optics.value, block.optics.links, { completeness: block.optics.completeness });
-    if (block.field)
-      object(block, "field", block.field.value, block.field.links, { completeness: block.field.completeness });
-    if (block.stem_leaf)
-      object(block, "stem_leaf", block.stem_leaf.value, block.stem_leaf.links, { completeness: block.stem_leaf.completeness });
-    if (block.particles)
-      object(block, "particles", block.particles.value, block.particles.links, { completeness: block.particles.completeness });
-    if (block.chromatogram)
-      object(block, "chromatogram", block.chromatogram.value, block.chromatogram.links, { completeness: block.chromatogram.completeness });
-    if (block.panel)
-      object(block, "panel", block.panel.value, block.panel.links, { completeness: block.panel.completeness });
-    if (block.pie)
-      object(block, "pie", block.pie.value, block.pie.links, { completeness: block.pie.completeness });
-    if (block.wave)
-      object(block, "wave", block.wave.value, block.wave.links, { completeness: block.wave.completeness });
-    if (block.forces)
-      object(block, "forces", block.forces.value, block.forces.links, { completeness: block.forces.completeness });
-    if (block.geometry)
-      object(block, "geometry", block.geometry.value, block.geometry.links, { completeness: block.geometry.completeness });
+    for (const { format, slot } of storedDrawings) {
+      const drawing = block[slot];
+      if (!drawing) continue;
+      const more = { completeness: drawing.completeness };
+      if (format === "flow_graph") more.evidence = { paints: drawing.paints };
+      const id = format === "molecule" ? drawing.format ?? format : format;
+      object(block, id, drawing.value, drawing.links, more);
+    }
     // A number line with nothing on it is where the student draws (a printed
     // scale is read, not drawn on).
     if (block.chart?.value.kind === "number_line" && !block.chart.value.scale && !block.chart.value.series && !block.chart.value.unrepresented)

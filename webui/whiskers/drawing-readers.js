@@ -1,3 +1,4 @@
+import { FORMATS } from "../native/formats.js";
 import { circuit } from "./circuit.js";
 import { electronDiagram } from "./electrons.js";
 import { logic } from "./logic.js";
@@ -15,11 +16,30 @@ import { pedigree } from "./pedigree.js";
 import { tree } from "./tree.js";
 import { venn } from "./venn.js";
 
-// Figures that are neither charts nor flow graphs: pie charts, probability trees, pedigrees, ray diagrams, Venn
-// diagrams, electron diagrams, displayed formulae (molecule), logic gates (netlist.logic), electrical circuits (netlist.electric), field diagrams (field), wave diagrams (wave), force diagrams (forces), then particles and counters (particles). The first
-// reader to know the drawing keeps it.
+// Written and multiple choice both try these after charts and flow graphs.
+// First match wins. Geometry remains a separate fallback: the written path
+// can still recognise a sketch or a pair of graphs before trying geometry.
+const READERS = [
+  ["pie", pieChart],
+  ["chromatogram", chromatogram],
+  ["stem_leaf", stemLeaf],
+  ["tree", tree],
+  ["pedigree", pedigree],
+  ["venn", venn],
+  ["electron_diagram", electronDiagram],
+  ["molecule", molecule],
+  ["optics", optics],
+  ["netlist.logic", logic],
+  ["netlist.electric", circuit],
+  ["field", fieldDiagram],
+  ["wave", waveDiagram],
+  ["forces", forceDiagram],
+  ["particles", particles],
+  ["panel", panels],
+].map(([format, read]) => [FORMATS[format].drawing.slot, read]);
+
 export function readDrawing(block, ...page) {
-  for (const [name, read] of [["pie", pieChart], ["chromatogram", chromatogram], ["stem_leaf", stemLeaf], ["tree", tree], ["pedigree", pedigree], ["venn", venn], ["electrons", electronDiagram], ["molecule", molecule], ["optics", optics], ["logic", logic], ["circuit", circuit], ["field", fieldDiagram], ["wave", waveDiagram], ["forces", forceDiagram], ["particles", particles], ["panel", panels]]) {
+  for (const [name, read] of READERS) {
     const found = read(block, ...page);
     if (found) { for (const label of found.claims ?? []) label.owner ??= block; if (found.box) block.box = found.box; block[name] = found; return true; }
   }

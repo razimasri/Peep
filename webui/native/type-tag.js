@@ -1,3 +1,5 @@
+import { DRAWING_FORMATS } from "./formats.js";
+
 // The native type Peep assigned to a figure, table or graph, as short tags
 // for developer mode: one per chart, else one for the block, or [] for a
 // block that is not a figure, table or graph.
@@ -78,6 +80,8 @@ export function nativeTypeTags(block) {
 // view as a correction's `expected.native` (schema/native-formats.md §9.2):
 // { verdict: "right" | "not_native" | "wrong_type" | "wrong_reading",
 //   assigned, type? (wrong_type), faults? (wrong_reading) }.
+const assignedFormats = [...DRAWING_FORMATS].sort((a, b) => a.assigned - b.assigned).map(drawing => drawing.format)
+  .concat("table", "labelled_figure");
 const formatKey = item => item.format + (item.value?.kind ? "/" + item.value.kind : "");
 // The assigned type as a key, format[/kind]: "chart/sketch", "chart" (scaled),
 // "flow_graph/flowchart", "table", "labelled_figure", or "picture" for none.
@@ -85,7 +89,7 @@ export function nativeAssigned(block) {
   const native = block?.native ?? [];
   const charts = native.filter(item => item.format === "chart");
   if (charts.length) return [...new Set(charts.map(formatKey))].join("+");
-  for (const format of ["flow_graph", "netlist.electric", "netlist.logic", "venn", "tree", "molecule", "reaction", "electron_diagram", "pedigree", "optics", "field", "wave", "pie", "panel", "chromatogram", "particles", "stem_leaf", "forces", "geometry", "table", "labelled_figure"]) {
+  for (const format of assignedFormats) {
     const item = native.find(item => item.format === format);
     if (item) return formatKey(item);
   }
@@ -101,25 +105,7 @@ export const NATIVE_FAULTS = [["axis", "Axis"], ["scale_values", "Scale values"]
   ["missing_line", "Missing line"], ["labels", "Labels"], ["arrows", "Arrows"], ["cells", "Cells"], ["components", "Components"], ["wires", "Wires"]];
 const FAMILIES = {
   chart: { noun: "chart", faults: ["axis", "scale_values", "line_or_points", "missing_line", "labels"] },
-  flow_graph: { noun: "flow diagram", faults: ["arrows", "missing_line", "labels"] },
-  "netlist.electric": { noun: "circuit", faults: ["components", "wires", "labels"] },
-  "netlist.logic": { noun: "logic circuit", faults: ["components", "wires", "labels"] },
-  venn: { noun: "Venn diagram", faults: ["labels", "missing_line"] },
-  tree: { noun: "probability tree", faults: ["labels", "missing_line"] },
-  molecule: { noun: "displayed formula", faults: ["labels", "missing_line"] },
-  reaction: { noun: "reaction", faults: ["labels", "missing_line"] },
-  electron_diagram: { noun: "electron diagram", faults: ["labels", "missing_line"] },
-  pedigree: { noun: "pedigree", faults: ["labels", "missing_line"] },
-  optics: { noun: "ray diagram", faults: ["labels", "missing_line"] },
-  forces: { noun: "force diagram", faults: ["labels", "missing_line"] },
-  field: { noun: "field diagram", faults: ["labels", "missing_line", "arrows"] },
-  wave: { noun: "wave diagram", faults: ["labels", "missing_line", "arrows"] },
-  stem_leaf: { noun: "stem-and-leaf diagram", faults: ["labels", "missing_line"] },
-  panel: { noun: "text box", faults: ["labels", "missing_line"] },
-  chromatogram: { noun: "chromatogram", faults: ["labels", "missing_line"] },
-  particles: { noun: "particle diagram", faults: ["labels", "missing_line"] },
-  pie: { noun: "pie chart", faults: ["labels", "missing_line"] },
-  geometry: { noun: "geometry figure", faults: ["labels", "missing_line"] },
+  ...Object.fromEntries(DRAWING_FORMATS.map(drawing => [drawing.format, drawing])),
   table: { noun: "table", faults: ["cells", "labels"] },
   labelled_figure: { noun: "labelled figure", faults: ["labels", "arrows"] },
 };
