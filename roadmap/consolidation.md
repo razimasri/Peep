@@ -125,7 +125,8 @@ Ask; do not assume.
 | 4a | Done | 0ceb68b, e3ff591 | Drawing geometry and case fractions moved unchanged; both cycles removed. Isolated comparison against c5cd346: 200 checked, 0 changed, 185 read, 15 consistently unread. |
 | 4b | Done | 8a081bb, 2ea5ae2 | Both paths already shared the 16-reader loop. Extracted its order and shared drawing descriptors. Against 7f5f2ab: 200 checked, 0 changed, 185 read, 15 consistently unread. |
 | 4c | Done | e9271c2 | Named page, written, MCQ region and capture stages; kept repeated passes and claim order. Against 7d00e13: 200 checked, 0 changed, 185 read, 15 consistently unread, 0 incomplete. |
-| 4d | Next | | Move `readQuestion` and the series rank out of interface code |
+| 4d | Done | 368460c | CLI import trace no longer loads the UI, browser list or intake storage. Against d68559c: 200 checked, 0 changed, 185 read, 15 consistently unread, 0 incomplete. |
+| 4e | Next | | Shared maths base, one construct at a time, starting with fractions; include figures in each comparison |
 | Remaining 4–6 | Waiting | | |
 
 The first 4a comparison reported 189 changes but loaded two MuPDF builds

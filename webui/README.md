@@ -156,8 +156,11 @@ identification, extraction and private candidate preparation.
 `library-storage.js` and `revision-preflight.js` verify the repository and commit
 the selected folder's SQLite file. `whiskers.js` schedules background
 maintenance. `library-worker.js` owns the open database, through `library-client.js` on
-the page and `sqlite.js` for reading it in pieces. `browse-questions.js` supplies the list, revision details and
-materials. See the [library publication contract](../schema/library.md).
+the page and `sqlite.js` for reading it in pieces. `browse-questions.js` supplies
+the list and materials. The worker and Whiskers read revision details through
+`question-rows.js`; intake and maintenance share `series-rank.js`. Neither
+shared module needs the page or browser storage. See the
+[library publication contract](../schema/library.md).
 
 ## Development extraction corrections
 
