@@ -104,10 +104,11 @@ function lines() {
   const start = importerStart(), running = start && state.at - start;
   const saved = (output.papers ?? 0) + (output.schemes ?? 0) + (output.updates ?? 0) + (output.readings ?? 0);
   const live = age <= 20 && !state.error && !state.paused;
-  // A new importer counts its re-reads again from nothing; the folder's count carries on.
-  const again = updates.remaining ?? 0, counted = Boolean(start && (again || !imports.scanning)), files = importFolder();
+  // A new importer counts its re-reads again from nothing, and reports none until
+  // it has; the folder's count carries on.
+  const again = updates.remaining ?? 0, counted = Boolean(start && (again || (!imports.scanning && state.at - start > ENOUGH))), files = importFolder();
   const samples = live ? measured(start, state.at, counted ? again : undefined, files?.left) : [];
-  const againFrom = samples.find(sample => sample.start === start && sample.left != null);
+  const againFrom = samples.find(sample => sample.start === start && sample.left);
   const from = samples.find(sample => sample.files != null), filesFrom = from && { at:from.at, left:from.files };
   const rows = [
     `Peep importer  ${status}   ${new Date().toLocaleTimeString()}`,
