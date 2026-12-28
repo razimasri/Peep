@@ -539,6 +539,12 @@ export const shippedReading = (key) =>
   key?.startsWith("outline:") ? outlines[key.slice(8)] ?? null
     : key?.startsWith("path:") ? outlines[key] ?? null : null;
 
+// The reviewed shapes of converted equation objects (placeDrawnWords). A run
+// records what each was read as in its word ("o" crossed by a bar is ⦵), which
+// is no reading of the key alone; a change of theirs is a glyphs revision.
+const drawnShapeKeys = new Set(drawnShapes.map(({ key }) => key));
+export const drawnShapeKey = (key) => drawnShapeKeys.has(key) && !Object.hasOwn(outlines, key);
+
 // Unicode for a glyph name: uniXXXX, uXXXX[XX] or an ITC Zapf Dingbats name.
 // Zapf names (a1...a191) are trusted only in fonts flagged symbolic, because
 // some producers name ordinary glyphs "a" plus their character code.

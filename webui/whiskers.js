@@ -59,6 +59,8 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
   const stopped = [];
   const requests = new Map();
   const skipped = new Set();
+  // Automatic readings of each document since the library was opened.
+  const rereads = new Map();
   const withoutOriginal = new Set();
   const problems = new Map();
   const accessed = {};
@@ -431,6 +433,16 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
           await run(candidate, slot);
           completed = true;
           disturbed = 0;
+          // Still due after three automatic readings: reading it again settles
+          // nothing, and it would keep its place before every other document.
+          if (!request) {
+            const count = (rereads.get(candidate.document_id) ?? 0) + 1;
+            rereads.set(candidate.document_id, count);
+            if (count >= 3) {
+              skipped.add(candidate.document_id);
+              console.warn(`${candidate.name} was read again ${count} times and is left until the library is reopened.`);
+            }
+          }
           noteAttempt(id, candidate, false);
           if (request) requests.delete(request.id);
         } catch (error) {
@@ -534,7 +546,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       reverted = '';
       planKey = undefined;
       requests.clear(); problems.clear();
-      skipped.clear(); withoutOriginal.clear(); interruption = '';
+      skipped.clear(); rereads.clear(); withoutOriginal.clear(); interruption = '';
       issue = ''; blockedBy = '';
       opinions = { candidates: [], remaining: 0 }; opinionOff = ''; wantOpinions = true;
       unsavedOpinions.length = 0; opinionsDone.clear(); opinionsSkipped.clear();

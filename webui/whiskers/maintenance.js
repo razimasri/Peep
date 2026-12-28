@@ -6,7 +6,7 @@ import { rows } from "./records.js";
 import { checks, componentSnapshot, verifiedPipeline, versions } from "./versions.js";
 import { SECOND_OPINION_MODEL } from "./second-opinion.js";
 import { readQuestion } from "../question-rows.js";
-import { shippedReading } from "./glyph-identity.js";
+import { drawnShapeKey, shippedReading } from "./glyph-identity.js";
 import { keepDecisions, storedOpinion } from "./opinion-decisions.js";
 import { SCHEME_IMPORTER } from "./scheme-links.js";
 import { seriesRank } from "../series-rank.js";
@@ -41,10 +41,11 @@ export function glyphAssignments(db) {
 // The reading identify would apply now: library assignment, else shipped entry.
 export const effectiveReading = (key, assignments) => assignments[key] ?? shippedReading(key) ?? null;
 
-// Keys a run looked up whose effective reading has since changed.
+// Keys a run looked up whose effective reading has since changed. Drawn shapes
+// have no reading by key: compared, their paper was read again without end.
 export function changedGlyphInputs(config, assignments) {
   return Object.entries(config.glyph_inputs ?? {})
-    .filter(([key, text]) => effectiveReading(key, assignments) !== text).map(([key]) => key);
+    .filter(([key, text]) => !drawnShapeKey(key) && effectiveReading(key, assignments) !== text).map(([key]) => key);
 }
 
 // A reverted update means the current engine got something wrong, so automatic
