@@ -7,6 +7,7 @@ import { caseFractions } from "./case-fractions.js";
 import { rules, imageRules, meanBars, vectorArrows } from "./written-math.js";
 import { scriptText, subscript, superscript, operatorLatex, mathFunctions, functionLatex } from "./scripts.js";
 import { isRootSign, rootLatex, rootOpening } from "./roots.js";
+import { bracketSides, braceExtension, fencedLatex, matrixLatex } from "./brackets.js";
 import { isItalic, isBold } from "./text-styles.js";
 import { chemicalSpans } from "./chemistry.js";
 import { quantitySpans, unitOnly } from "./quantities.js";
@@ -1497,6 +1498,34 @@ function pitched(clusters, box, size) {
   return clusters.slice(lo, hi + 1);
 }
 
+// Written displays accept both Unicode pieces and the Symbol font's private
+// codes. A brace has a middle of its own and a separate shared extension.
+const bracketInk = Object.fromEntries(bracketSides.map(({ char, pieces, symbol, brace, matrix }) => {
+  const tops = pieces[0] + symbol[0], bottoms = pieces[2] + symbol[2];
+  const all = brace ? pieces + braceExtension + (char === "{" ? symbol + "\uf8f4" : "\uf8f4" + symbol)
+    : tops + pieces[1] + symbol[1] + bottoms;
+  return [char, { tops, bottoms, all, matrix }];
+}));
+
+// Keep the first matching column and the original order at equal heights.
+// Callers choose eligible pieces; this step does not claim or remove them.
+function bracketColumns(glyphs, c) {
+  const { tops, bottoms, all } = bracketInk[c], columns = [];
+  for (const part of glyphs.filter(({ g }) => all.includes(g.c)).sort((a, b) => a.g.origin[1] - b.g.origin[1])) {
+    const column = columns.find((list) => Math.abs(list[0].g.bbox[0] - part.g.bbox[0]) < 0.3 * part.g.size &&
+      part.g.origin[1] - list.at(-1).g.origin[1] < 1.2 * part.g.size);
+    if (column) column.push(part);
+    else columns.push([part]);
+  }
+  const found = [];
+  for (const list of columns) {
+    if (!tops.includes(list[0].g.c) || !bottoms.includes(list.at(-1).g.c)) continue;
+    const bbox = union(list.map(({ g }) => g.bbox));
+    found.push({ ...list[0].g, c, origin: [bbox[0], (bbox[1] + bbox[3]) / 2], bbox, marks: list.map(({ g }) => g), holders: [...new Set(list.map(({ p }) => p))] });
+  }
+  return found;
+}
+
 // A matrix or column vector: "(" and ")" glyphs on one baseline around a
 // grid of two or more rows of entries at about one line pitch, with nothing
 // else between them. A formula editor draws the tall bracket from one glyph
@@ -1511,25 +1540,11 @@ function matrices(pieces, bars, taken, strokes) {
   // A tall bracket: a "(" glyph, or one set in pieces (⎛ ⎜ ⎝, or the Symbol
   // fonts' corporate codes U+F8EB–F8ED) stacked at one x from a top piece to
   // a bottom one. marks: its glyphs; holders: the pieces holding them.
-  const kinds = { "(": ["⎛\uf8eb", "⎜\uf8ec", "⎝\uf8ed"], ")": ["⎞\uf8f6", "⎟\uf8f7", "⎠\uf8f8"],
-    "[": ["⎡\uf8ee", "⎢\uf8ef", "⎣\uf8f0"], "]": ["⎤\uf8f9", "⎥\uf8fa", "⎦\uf8fb"] };
   const brackets = (c) => {
     const glyphs = pieces.flatMap((p) => p.latex ? [] : ink(p).map((g) => ({ g, p })));
     // (A square bracket of a line's height is a mark's or an interval's.)
     const found = glyphs.filter(({ g }) => g.c === c && (/[()]/.test(c) || g.bbox[3] - g.bbox[1] >= 1.7 * g.size)).map(({ g, p }) => ({ ...g, marks: [g], holders: [p] }));
-    const [tops, extenders, bottoms] = kinds[c], columns = [];
-    for (const part of glyphs.filter(({ g }) => (tops + extenders + bottoms).includes(g.c)).sort((a, b) => a.g.origin[1] - b.g.origin[1])) {
-      const column = columns.find((list) => Math.abs(list[0].g.bbox[0] - part.g.bbox[0]) < 0.3 * part.g.size &&
-        part.g.origin[1] - list.at(-1).g.origin[1] < 1.2 * part.g.size);
-      if (column) column.push(part);
-      else columns.push([part]);
-    }
-    for (const list of columns) {
-      if (!tops.includes(list[0].g.c) || !bottoms.includes(list.at(-1).g.c)) continue;
-      const bbox = union(list.map(({ g }) => g.bbox));
-      found.push({ ...list[0].g, c, origin: [bbox[0], (bbox[1] + bbox[3]) / 2], bbox, marks: list.map(({ g }) => g), holders: [...new Set(list.map(({ p }) => p))] });
-    }
-    return found;
+    return found.concat(bracketColumns(glyphs, c));
   };
   // After each grid the brackets are found again: a line may hold the
   // closing bracket of one matrix and the opening one of the next (")(").
@@ -1707,7 +1722,7 @@ function matrices(pieces, bars, taken, strokes) {
     found.push({
       ids: [...new Set(idsOf(all))], members: all, box: union([open.bbox, close.bbox, entryBox]), base, matrix: true,
       text: open.c + read.map((cells) => cells.map((v) => v.text).join(" ")).join("; ") + close.c,
-      latex: (square ? "\\begin{bmatrix}" : "\\begin{pmatrix}") + read.map((cells) => cells.map((v) => v.latex).join(" & ")).join(" \\\\ ") + (square ? "\\end{bmatrix}" : "\\end{pmatrix}"),
+      latex: matrixLatex(bracketInk[open.c].matrix, read.map(cells => cells.map(v => v.latex))),
     });
     again = true;
     break;
@@ -1721,17 +1736,16 @@ function matrices(pieces, bars, taken, strokes) {
 // nothing else. It takes the place of its matrices among the stacks.
 function vectorSets(pieces, stacks) {
   const ink = (p) => p.latex || !p.glyphs ? [] : p.glyphs.filter((g) => g.c.trim());
-  const braces = ([tops, bottoms, all]) => {
-    const columns = [];
-    for (const part of pieces.flatMap((p) => ink(p).length && ink(p).every((g) => all.includes(g.c)) ? ink(p).map((g) => ({ g, p })) : []).sort((a, b) => a.g.origin[1] - b.g.origin[1])) {
-      const column = columns.find((c) => Math.abs(c[0].g.bbox[0] - part.g.bbox[0]) < 0.3 * part.g.size && part.g.origin[1] - c.at(-1).g.origin[1] < 1.2 * part.g.size);
-      if (column) column.push(part);
-      else columns.push([part]);
-    }
-    return columns.filter((c) => tops.includes(c[0].g.c) && bottoms.includes(c.at(-1).g.c)).map((c) => ({ box: union(c.map(({ g }) => g.bbox)), size: c[0].g.size, holders: [...new Set(c.map(({ p }) => p))] }));
+  const braces = (c) => {
+    // A piece containing any other ink is not part of a vector-set brace.
+    const glyphs = pieces.flatMap((p) => {
+      const own = ink(p);
+      return own.length && own.every((g) => bracketInk[c].all.includes(g.c)) ? own.map((g) => ({ g, p })) : [];
+    });
+    return bracketColumns(glyphs, c).map(({ bbox, size, holders }) => ({ box: bbox, size, holders }));
   };
-  const closers = braces(["⎫\uf8fc", "⎭\uf8fe", "⎫⎬⎭⎪\uf8f4\uf8fc\uf8fd\uf8fe"]);
-  for (const open of braces(["⎧\uf8f1", "⎩\uf8f3", "⎧⎨⎩⎪\uf8f1\uf8f2\uf8f3\uf8f4"])) {
+  const closers = braces("}");
+  for (const open of braces("{")) {
     const close = closers.filter((c) => c.box[0] > open.box[2] && Math.abs(c.box[1] - open.box[1]) < 0.3 * open.size && Math.abs(c.box[3] - open.box[3]) < 0.3 * open.size)
       .sort((a, b) => a.box[0] - b.box[0])[0];
     if (!close) continue;
@@ -1743,7 +1757,7 @@ function vectorSets(pieces, stacks) {
     const members = [...open.holders, ...close.holders, ...list.flatMap((p) => p.matrix ? [p, ...p.members] : [p])];
     for (const p of list) if (p.matrix) stacks.splice(stacks.indexOf(p), 1);
     stacks.push({ ids: [...new Set(idsOf(members))], members, box: union([open.box, close.box]), base: { ...base, origin: [open.box[0], base.origin[1]] }, matrix: true,
-      text: "{" + list.map((p) => compact(p.text) === "," ? ", " : p.text).join("") + "}", latex: "\\left\\{" + list.map((p) => p.latex ?? ",").join("") + "\\right\\}" });
+      text: "{" + list.map((p) => compact(p.text) === "," ? ", " : p.text).join("") + "}", latex: fencedLatex("{", list.map((p) => p.latex ?? ",").join(""), "}") });
   }
 }
 
@@ -1792,18 +1806,8 @@ function cases(pieces, bars, taken, thin = bars) {
   const found = [], ink = (p) => (p.glyphs ?? []).filter((g) => g.c.trim());
   const braces = () => {
     const glyphs = pieces.flatMap((p) => p.latex ? [] : ink(p).map((g) => ({ g, p })));
-    const list = glyphs.filter(({ g }) => g.c === "{").map(({ g, p }) => ({ ...g, marks: [g], holders: [p] })), columns = [];
-    for (const part of glyphs.filter(({ g }) => "⎧⎨⎩⎪\uf8f1\uf8f2\uf8f3\uf8f4".includes(g.c)).sort((a, b) => a.g.origin[1] - b.g.origin[1])) {
-      const column = columns.find((c) => Math.abs(c[0].g.bbox[0] - part.g.bbox[0]) < 0.3 * part.g.size && part.g.origin[1] - c.at(-1).g.origin[1] < 1.2 * part.g.size);
-      if (column) column.push(part);
-      else columns.push([part]);
-    }
-    for (const c of columns) {
-      if (!"⎧\uf8f1".includes(c[0].g.c) || !"⎩\uf8f3".includes(c.at(-1).g.c)) continue;
-      const bbox = union(c.map(({ g }) => g.bbox));
-      list.push({ ...c[0].g, c: "{", origin: [bbox[0], (bbox[1] + bbox[3]) / 2], bbox, marks: c.map(({ g }) => g), holders: [...new Set(c.map(({ p }) => p))] });
-    }
-    return list;
+    const list = glyphs.filter(({ g }) => g.c === "{").map(({ g, p }) => ({ ...g, marks: [g], holders: [p] }));
+    return list.concat(bracketColumns(glyphs, "{"));
   };
   for (let again = true; again; ) {
   again = false;
@@ -1971,7 +1975,7 @@ function cases(pieces, bars, taken, thin = bars) {
       ids: [...new Set(idsOf(all))], members: all, box: union([brace.bbox, box]), cases: true,
       base: { ...host.base, origin: [brace.bbox[0], y], size: em, bbox: brace.bbox },
       text: "{" + read.map(([e, c]) => e.text.replace(/,$/, "") + ", " + c.text).join("; ") + "}",
-      latex: "\\begin{cases}" + read.map(([e, c]) => e.latex + " & " + c.latex).join(" \\\\ ") + "\\end{cases}",
+      latex: matrixLatex("cases", read.map(([e, c]) => [e.latex, c.latex])),
     });
     again = true;
     break;

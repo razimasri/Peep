@@ -6,6 +6,7 @@ import { overlapsBar } from "./fractions.js";
 import { nuclides, nuclearEquation } from "./nuclides.js";
 import { superscripts, subscripts, scriptText, scriptClusters, standardState, mathFunctions, functionLatex, largest } from "./scripts.js";
 import { rootLatex, rootOpening } from "./roots.js";
+import { bracketLatex } from "./brackets.js";
 import { chemicalSpans, chemicalFormula, indexedElement, isElement, mhchem } from "./chemistry.js";
 import { textRuns, isItalic, isBold } from "./text-styles.js";
 import { quantitySpans, unitOnly, variablesBeforeUnits } from "./quantities.js";
@@ -1279,10 +1280,10 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     // A set given by its rule: {x | x ∈ ℝ, −4 < x ⩽ 1}.
     else if (sets && c === "{" && ruled(i)) {
       ruling = 1;
-      token = { kind: "open", latex: "\\{" };
+      token = { kind: "open", latex: bracketLatex(c) };
     } else if (ruling && c === "}") {
       ruling = 0;
-      token = { kind: "close", latex: "\\}" };
+      token = { kind: "close", latex: bracketLatex(c) };
     } else if (ruling === 1 && /[|:]/.test(c)) {
       ruling = 2;
       token = { kind: "operator", latex: c === "|" ? "\\mid " : ":", char: c };

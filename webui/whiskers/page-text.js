@@ -1,4 +1,5 @@
 import { union } from "./geometry.js";
+import { bracketSides, braceExtension } from "./brackets.js";
 import { splitOffsetDigits } from "./typography.js";
 
 // Adapt PDF.js's own text-content line boundaries and font metrics. No
@@ -544,8 +545,10 @@ function rebuild(members, order, union, moved = new Set()) {
 // are joined; Symbol-font pieces, a known encoding, stay pieces, which the
 // multiple-choice layout assembles itself (mcq-math.js).
 const bracketPieces = [
-  ["⎛", "⎜", "⎝", "("], ["⎞", "⎟", "⎠", ")"], ["⎡", "⎢", "⎣", "["], ["⎤", "⎥", "⎦", "]"],
-  ["⎧", "⎪", "⎩", "{", "⎨"], ["⎫", "⎪", "⎭", "}", "⎬"], ["⌠", "⎮", "⌡", "∫"],
+  ...bracketSides.map(({ pieces, char, brace }) => brace
+    ? [pieces[0], braceExtension, pieces[2], char, pieces[1]]
+    : [pieces[0], pieces[1], pieces[2], char]),
+  ["⌠", "⎮", "⌡", "∫"],
 ];
 export function stackedBrackets(lines, raw) {
   const shown = (char) => char.decoded ?? char.c,

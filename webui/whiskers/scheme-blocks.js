@@ -17,8 +17,9 @@ import { mathFunctions, functionLatex } from "./scripts.js";
 import { fractionLatex, vulgarFractions } from "./fractions.js";
 import { radicalOutline, rootLatex } from "./roots.js";
 import { greekLatex } from "./greek.js";
-import { delimiters, extension, pieceChars, pieceKinds } from "./brackets.js";
+import { bracketSides, braceExtension, fencedLatex, matrixLatex } from "./brackets.js";
 
+const pieceChars = bracketSides.map(side => side.pieces).join("") + braceExtension;
 const symbols = {
   "×": "\\times ", "\uf04c": "\\cdots ", "\uf04b": "\\ldots ", "\uf067": "\\cdot ", "\uf03a": "\\sim ", "_": "\\_\\,", "^": "\\text{\\textasciicircum}\\,", "÷": "\\div ", "−": "-", "–": "-", "—": "-", "‒": "-", "±": "\\pm ", "∓": "\\mp ", "≤": "\\le ", "≥": "\\ge ",
   "⩽": "\\leqslant ", "⩾": "\\geqslant ", "≠": "\\neq ", "≈": "\\approx ", "≡": "\\equiv ", "→": "\\rightarrow ",
@@ -156,14 +157,14 @@ function structure(els, bars, radicals, size) {
     if (rows.length === 1) {
       const whole = math(inner, inside, roots);
       if (whole == null) return null;
-      latex = "\\left|" + whole + "\\right|";
+      latex = fencedLatex("|", whole, "|");
     } else {
       const cells = rows.map((row) => gridCells(row, size));
       if (!cells.every((row) => row.length === cells[0].length)) return null;
       const lines = cells.map((row, at) => row.map((group) => math(group, rows[at].bars.filter((bar) => group.some((el) => middle(el) > bar.x0 - 1 && middle(el) < bar.x1 + 1)),
         rows[at].radicals.filter((radical) => group.some((el) => middle(el) > radical.left - 1 && middle(el) < radical.end + 1)))));
       if (lines.flat().includes(null)) return null;
-      latex = "\\begin{vmatrix}" + lines.map((row) => row.join(" & ")).join(" \\\\ ") + "\\end{vmatrix}";
+      latex = matrixLatex("vmatrix", lines);
     }
     fenced.push({ inner, inside, value: { latex, tall: true, around: [start, end], size, inner: dominant(inner), count: inner.reduce((n, el) => n + (el.count ?? 1), 0) } });
   }
@@ -213,7 +214,7 @@ function structure(els, bars, radicals, size) {
   // Tall brackets set in pieces: columns, paired left to right, innermost first.
   const columns = [];
   for (const el of rest.filter((other) => !other.atom && pieceChars.includes(other.c))) {
-    const kind = el.c === extension ? -1 : pieceKinds.findIndex((set) => set.includes(el.c));
+    const kind = el.c === braceExtension ? -1 : bracketSides.findIndex(({ pieces }) => pieces.includes(el.c));
     const column = columns.find((other) => Math.abs(other.x0 - el.x0) < 1.5 && (kind < 0 || other.kind < 0 || other.kind === kind));
     if (column) { column.pieces.push(el); if (kind >= 0) column.kind = kind; }
     else columns.push({ x0: el.x0, kind, pieces: [el] });
@@ -221,7 +222,7 @@ function structure(els, bars, radicals, size) {
   for (const column of columns) {
     if (column.kind < 0) return null;
     column.pieces.sort((a, b) => a.top - b.top);
-    const set = pieceKinds[column.kind], first = column.pieces[0].c, last = column.pieces.at(-1).c;
+    const set = bracketSides[column.kind].pieces, first = column.pieces[0].c, last = column.pieces.at(-1).c;
     if (first !== set[0] || last !== set[2]) return null;
     Object.assign(column, boxOf(column.pieces));
   }
@@ -235,7 +236,7 @@ function structure(els, bars, radicals, size) {
     pairs.push([start, column]);
   }
   // (An opening brace with no partner holds the cases of a function defined in pieces: read after the brackets.)
-  if (open.some((column) => column.kind !== 4)) return null;
+  if (open.some((column) => bracketSides[column.kind].char !== "{")) return null;
   for (const [start, end] of pairs) {
     const pieces = [...start.pieces, ...end.pieces];
     const inner = rest.filter((el) => !pieces.includes(el) && middle(el) > start.x0 && middle(el) < end.x1 &&
@@ -243,7 +244,7 @@ function structure(els, bars, radicals, size) {
     const inside = rules.filter((bar) => bar.x0 > start.x0 && bar.x1 < end.x1 + 1 && bar.y > start.top - 2 && bar.y < start.bottom + 2),
       roots = drawn.filter((radical) => radical.left > start.x0 && radical.end < end.x1 + 1);
     drawn = drawn.filter((radical) => !roots.includes(radical));
-    const [left, right, matrix] = delimiters[start.kind / 2];
+    const { char: left, matrix } = bracketSides[start.kind], right = bracketSides[end.kind].char;
     // Rows inside: one row is a bracketed expression, several a column or matrix.
     const rows = bands(inner, inside, roots, size), whole = math(inner, inside, roots);
     let latex;
@@ -257,11 +258,11 @@ function structure(els, bars, radicals, size) {
       const lines = cells.map((row, index) => (even ? row : [row.flat()]).map((group) => math(group, rows[index].bars.filter((bar) => group.some((el) => middle(el) > bar.x0 - 1 && middle(el) < bar.x1 + 1)),
         rows[index].radicals.filter((radical) => group.some((el) => middle(el) > radical.left - 1 && middle(el) < radical.end + 1)))));
       if (lines.flat().includes(null)) return null;
-      return "\\begin{" + matrix + "}" + lines.map((row) => row.join(" & ")).join(" \\\\ ") + "\\end{" + matrix + "}";
+      return matrixLatex(matrix, lines);
     };
     const table = stacked ? grid() : null;
     if (table != null) latex = table;
-    else if (whole != null) latex = "\\left" + left + whole + "\\right" + right;
+    else if (whole != null) latex = fencedLatex(left, whole, right);
     else if ((latex = grid()) == null) return null;
     rest = rest.filter((el) => !pieces.includes(el));
     atomOf(inner, { latex, tall: true, around: pieces, size, inner: dominant(inner), count: inner.reduce((n, el) => n + (el.count ?? 1), 0) + pieces.length });
@@ -293,7 +294,7 @@ function structure(els, bars, radicals, size) {
     if (lines.flat().includes(null)) return null;
     rules = rules.filter((bar) => !inside.includes(bar));
     rest = rest.filter((el) => !pieces.includes(el));
-    atomOf(inner, { latex: "\\begin{cases}" + lines.map((row) => row.join(" & ")).join(" \\\\ ") + "\\end{cases}", tall: true, around: pieces, size, inner: dominant(inner),
+    atomOf(inner, { latex: matrixLatex("cases", lines), tall: true, around: pieces, size, inner: dominant(inner),
       count: inner.reduce((n, el) => n + (el.count ?? 1), 0) + pieces.length });
   }
   // An integral sign set in pieces is one sign.

@@ -25,12 +25,17 @@
 import { readingFrame, fragmentRows, rowText } from "./scheme-layout.js";
 import { barOffset, fractionLatex, withinBarSpan } from "./fractions.js";
 import { rootLatex } from "./roots.js";
+import { bracketSides } from "./brackets.js";
 import { superscripts, subscripts, mathFunctions, functionLatex, operatorLatex, scriptLatex } from "./scripts.js";
 import { cellScripts } from "./inline-math.js";
 import { textRuns, isItalic } from "./text-styles.js";
 import { displayRows } from "./written-display.js";
 import { greekLatex } from "./greek.js";
 import { elements, bands, readBand, drawnRadical, drawnRules } from "./scheme-blocks.js";
+
+// The fallback cell reader accepts only round and square Unicode stacks.
+const cellSides = bracketSides.filter(side => !side.brace);
+const pieceSet = cellSides.map(side => side.pieces).join("");
 
 // One page's lines, spans, raw glyphs and paths in reading coordinates
 // (x along the print, y down the displayed page). Text, fonts, sizes and ids
@@ -628,7 +633,6 @@ export function schemeCellRuns(evidence) {
   // each column of pieces with its top and bottom, and a raised number or
   // letter set against a closing column's top (its power). Null when a
   // column is incomplete or a span mixes an end piece with other print.
-  const pieceSet = "⎛⎜⎝⎞⎟⎠⎡⎢⎣⎤⎥⎦";
   function cellBrackets(free) {
     const columns = [], only = new Set();
     for (const item of free) {
@@ -654,7 +658,7 @@ export function schemeCellRuns(evidence) {
       if (pieceSet.indexOf(first.c) % 3 !== 0 || pieceSet.indexOf(last.c) % 3 !== 2) return null;
       Object.assign(column, {
         top: first.bbox[1], bottom: last.bbox[3], right: Math.max(...column.pieces.map(({ glyph }) => glyph.bbox[2])),
-        size: first.size, char: "()[]"[column.kind], middle: column.pieces.find(({ item }) => !only.has(item)) ?? null, power: null,
+        size: first.size, char: cellSides[column.kind].char, middle: column.pieces.find(({ item }) => !only.has(item)) ?? null, power: null,
       });
     }
     // An opening column and the closing column it reaches are a pair.

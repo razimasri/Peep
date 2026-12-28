@@ -6,6 +6,7 @@ import { quantitySpans, unitOnly } from "./quantities.js";
 import { centre, gridRuleTest, union } from "./geometry.js";
 import { barOffset, fractionLatex, withinBarSpan } from "./fractions.js";
 import { rootLatex, rootOpening } from "./roots.js";
+import { bracketSides, braceExtension, fencedLatex } from "./brackets.js";
 import { nuclides, nuclearEquation } from "./nuclides.js";
 import { isItalic, textRuns } from "./text-styles.js";
 import { greekLatex } from "./greek.js";
@@ -305,6 +306,12 @@ function partReading(blocks, lines, raw) {
   }
   return { text, latex: joined.replace(/\uE000/g, rootOpening("√")).replace(/\uE001/g, "}") };
 }
+// The extension can occur on either side, but alone identifies neither.
+const openingSides = bracketSides.filter((_, index) => index % 2 === 0);
+const closingSides = bracketSides.filter((_, index) => index % 2 === 1);
+const openingPieces = openingSides.map(side => side.pieces).join("") + braceExtension;
+const closingPieces = closingSides.map(side => side.pieces).join("") + braceExtension;
+
 function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
   const used = new Set();
   const glyphsOf = (block) => sources.get(block) ?? blockGlyphs(block, lines, raw, true);
@@ -377,8 +384,8 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
         (side < 0
           ? block.box[2] <= core[0] + 1 && core[0] - block.box[2] <= size
           : block.box[0] >= core[2] - 1 && block.box[0] - core[2] <= size)),
-      opening = pieces("⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪", -1),
-      closing = pieces("⎞⎟⎠⎤⎥⎦⎫⎬⎭⎪", 1),
+      opening = pieces(openingPieces, -1),
+      closing = pieces(closingPieces, 1),
       fenced = opening.length > 0 && closing.length > 0,
       shut = fenced && union(closing.map((block) => block.box)),
       script = fenced && layout.find((block) =>
@@ -390,7 +397,7 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
         /^[\dA-Za-z+\-−]+$/.test(plain(block))),
       delimiter = (blocks, sets) => {
         const chars = blocks.map(plain).join("");
-        return sets.find(([set]) => [...set].some((c) => chars.includes(c)))?.slice(1) ?? null;
+        return sets.find(({ pieces }) => [...pieces].some((c) => chars.includes(c)))?.char ?? null;
       },
       // A radical sign over the whole fraction, on a line of its own (radicals.js).
       sign = layout.find((block) =>
@@ -399,8 +406,8 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
         glyphsOf(block).some((g) => g.font === "drawn outline") &&
         block.box[2] <= core[0] + 1 && core[0] - block.box[2] <= size &&
         block.box[1] <= core[1] + size * 0.5 && block.box[3] >= core[3] - size * 0.5),
-      open = fenced && delimiter(opening, [["⎛⎜⎝", "(", "("], ["⎡⎢⎣", "[", "["], ["⎧⎨⎩", "{", "\\{"]]),
-      close = fenced && delimiter(closing, [["⎞⎟⎠", ")", ")"], ["⎤⎥⎦", "]", "]"], ["⎫⎬⎭", "}", "\\}"]]);
+      open = fenced && delimiter(opening, openingSides),
+      close = fenced && delimiter(closing, closingSides);
     // Prose on the bar's row joins either side of the fraction.
     const parts = [...upper, ...lower, ...(open && close ? [...opening, ...closing, ...(script ? [script] : [])] : []), ...(sign ? [sign] : [])],
       // A row block's box can reach a part's first glyph (the Δ of 4π ΔR).
@@ -451,7 +458,7 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
         : next;
     const wrap = open && close,
       bracketed = wrap
-        ? open[0] + top.text + "/" + bottom.text + close[0] + (script ? superscript(plain(script)) : "")
+        ? open + top.text + "/" + bottom.text + close + (script ? superscript(plain(script)) : "")
         : top.text + "/" + bottom.text,
       fraction = sign ? "√(" + bracketed + ")" : bracketed,
       symbolic = [left, right].every(symbolTest),
@@ -469,7 +476,7 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
       glyphs = (symbolic ? members : parts).flatMap(glyphsOf).filter((g) => g.c.trim()),
       ratio = fractionLatex(top.latex, bottom.latex),
       body = wrap
-        ? "\\left" + open[1] + ratio + "\\right" + close[1] + (script ? "^{" + plain(script) + "}" : "")
+        ? fencedLatex(open, ratio, close) + (script ? "^{" + plain(script) + "}" : "")
         : ratio,
       latex = sign ? rootLatex(body) : body;
     // A stoichiometric fraction in a reaction row makes the row one mhchem
@@ -720,7 +727,7 @@ function* inlineFractions(layout, sources, rules, lines, raw) {
   }
 }
 function* fencedFractions(layout, sources, rules) {
-  const pieces = ["\uf8eb\uf8ec\uf8ed", "\uf8f6\uf8f7\uf8f8"];
+  const pieces = bracketSides.slice(0, 2).map(side => side.symbol);
   const candidates = layout
     .map((block) => [
       block,
@@ -800,7 +807,7 @@ function* fencedFractions(layout, sources, rules) {
     const a = numerator.map((g) => g.c).join(""),
       b = denominator.map((g) => g.c).join("");
     let text = "(" + a + "/" + b + ")",
-      latex = "\\left(" + fractionLatex(a, b) + "\\right)";
+      latex = fencedLatex("(", fractionLatex(a, b), ")");
     if (unit.length) {
       const value = unit[0][1].map((g) => g.c).join("");
       text += " " + value;
