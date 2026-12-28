@@ -4,6 +4,7 @@ import { cellScripts } from "./inline-math.js";
 import { chemicalSpans, isElement, mhchemSource } from "./chemistry.js";
 import { quantitySpans, unitOnly } from "./quantities.js";
 import { centre, gridRuleTest, union } from "./geometry.js";
+import { barOffset, fractionLatex, withinBarSpan } from "./fractions.js";
 import { nuclides, nuclearEquation } from "./nuclides.js";
 import { isItalic, textRuns } from "./text-styles.js";
 import { greekLatex } from "./greek.js";
@@ -39,8 +40,7 @@ function numericFraction(anchors, rule, baseline, size) {
     (g) =>
       /^\d$/.test(g.c) &&
       g.size < 0.85 * size &&
-      rule[0] <= centre(g.bbox)[0] &&
-      centre(g.bbox)[0] <= rule[2] &&
+      withinBarSpan(rule, g.bbox) &&
       Math.abs(g.origin[1] - baseline) <= 0.65 * size,
   );
   const upper = digits.filter((g) => g.origin[1] < rule[1]),
@@ -105,7 +105,7 @@ function* fractionChoices(layout, sources, rules) {
     const text = expression.replaceAll("×", " × "),
       latex = operatorLatex(scriptLatex(expression, superscripts, "^")).replace(
         /(\d)⁄(\d)/g,
-        (_, a, b) => "\\frac{" + a + "}{" + b + "}",
+        (_, a, b) => fractionLatex(a, b),
       );
     yield [
       items.map(([block]) => block),
@@ -152,9 +152,7 @@ function* standaloneFractions(layout, sources, rules) {
         upper < rule[1] &&
         rule[1] < lower &&
         [numerator, denominator].every(
-          (group) =>
-            rule[0] - 1 <= centre(glyphBox(group))[0] &&
-            centre(glyphBox(group))[0] <= rule[2] + 1,
+          (group) => withinBarSpan(rule, glyphBox(group), 1),
         ),
     );
     if (bars.length !== 1) continue;
@@ -165,7 +163,7 @@ function* standaloneFractions(layout, sources, rules) {
         [...top.lines, ...bottom.lines],
         [...numerator, ...denominator],
         a + "/" + b,
-        "\\frac{" + latex(a) + "}{" + latex(b) + "}",
+        fractionLatex(latex(a), latex(b)),
         [bars[0]],
       ),
     ];
@@ -310,7 +308,6 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
   const used = new Set();
   const glyphsOf = (block) => sources.get(block) ?? blockGlyphs(block, lines, raw, true);
   const free = (block) => !used.has(block) && block.kind === "text" && !block.owner && glyphsOf(block).length;
-  const middle = (box) => (box[0] + box[2]) / 2;
   const part = (blocks) => partReading(blocks, lines, raw);
   for (const rule of rules) {
     // A wider bar is a ratio of words only when both parts are centred on
@@ -318,7 +315,7 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
     if (width(rule) < 2 || width(rule) > 300 || height(rule) >= 0.8) continue;
     const near = (block, side) => {
       const h = height(block.box);
-      return rule[0] - 1 <= middle(block.box) && middle(block.box) <= rule[2] + 1 &&
+      return withinBarSpan(rule, block.box, 1) &&
         (side === "up"
           ? block.box[3] <= rule[1] + 1 && rule[1] - block.box[3] <= h * 0.8
           : block.box[1] >= rule[3] - 1 && block.box[1] - rule[3] <= h * 0.8);
@@ -332,7 +329,7 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
             const h = Math.min(height(other.box), height(block.box));
             return Math.min(other.box[3], block.box[3]) - Math.max(other.box[1], block.box[1]) > h * 0.3 &&
               Math.max(block.box[0] - other.box[2], other.box[0] - block.box[2]) <= h * 0.3 &&
-              rule[0] - 1 <= middle(block.box) && middle(block.box) <= rule[2] + 1;
+              withinBarSpan(rule, block.box, 1);
           })) {
             found.push(block);
             added = true;
@@ -347,7 +344,7 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
     // The wider part spans most of a wide bar; the other may be narrower,
     // centred under it ("useful energy output + wasted energy output" over
     // "total energy input").
-    const centred = (found) => Math.abs(middle(union(found.map((block) => block.box))) - middle(rule)) <= width(rule) * 0.1,
+    const centred = (found) => barOffset(rule, union(found.map((block) => block.box))) <= width(rule) * 0.1,
       spanned = Math.max(...[upper, lower].map((found) => width(union(found.map((block) => block.box)))));
     if (width(rule) > 80 && !(centred(upper) && centred(lower) && spanned >= width(rule) * 0.6)) continue;
     const choice = upper[0].choice ?? null;
@@ -469,9 +466,10 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
       members = [...chain, ...parts, ...(power ? [next, power] : [right])].filter(Boolean),
       side = (block, value) => (block && (scripted(block) || /[\u0370-\u03ff∆]/u.test(value)) ? value.replace(/\S.*\S|\S/u, () => part([block]).latex.replace(/ {2,}/g, " ")) : operatorLatex(value)),
       glyphs = (symbolic ? members : parts).flatMap(glyphsOf).filter((g) => g.c.trim()),
+      ratio = fractionLatex(top.latex, bottom.latex),
       body = wrap
-        ? "\\left" + open[1] + "\\frac{" + top.latex + "}{" + bottom.latex + "}\\right" + close[1] + (script ? "^{" + plain(script) + "}" : "")
-        : "\\frac{" + top.latex + "}{" + bottom.latex + "}",
+        ? "\\left" + open[1] + ratio + "\\right" + close[1] + (script ? "^{" + plain(script) + "}" : "")
+        : ratio,
       latex = sign ? "\\sqrt{" + body + "}" : body;
     // A stoichiometric fraction in a reaction row makes the row one mhchem
     // equation: \ce{H2(g) + 1/2 O2(g) -> H2O(l)}.
@@ -588,8 +586,7 @@ function* inlineFractions(layout, sources, rules, lines, raw) {
           .filter(
             (g) =>
               /^[A-Za-z0-9]$/.test(g.c) &&
-              rule[0] - 1 <= centre(g.bbox)[0] &&
-              centre(g.bbox)[0] <= rule[2] + 1 &&
+              withinBarSpan(rule, g.bbox, 1) &&
               Math.abs(g.origin[1] - rule[1]) <= g.size * 1.5,
           )
           .map((g) => [block, g]),
@@ -710,7 +707,7 @@ function* inlineFractions(layout, sources, rules, lines, raw) {
           {
             start,
             end: reading ? Array.from(text).length : start + 3,
-            latex: "\\frac{" + a.c + "}{" + b.c + "}" + (reading ? " " + reading : ""),
+            latex: fractionLatex(a.c, b.c) + (reading ? " " + reading : ""),
             box: mathBounds(whole, [rule]),
             font_family: a.font.split(",")[0].replace(/MT$/, ""),
             font_size: Math.max(a.size, b.size),
@@ -787,10 +784,7 @@ function* fencedFractions(layout, sources, rules) {
         rule[2] <= x1 + 1 &&
         numerator[0].origin[1] < rule[1] &&
         rule[1] < denominator[0].origin[1] &&
-        rule[0] <= centre(upper.box)[0] &&
-        centre(upper.box)[0] <= rule[2] &&
-        rule[0] <= centre(lower.box)[0] &&
-        centre(lower.box)[0] <= rule[2],
+        withinBarSpan(rule, upper.box) && withinBarSpan(rule, lower.box),
     );
     if (bars.length !== 1) continue;
     const unit = candidates.filter(
@@ -805,7 +799,7 @@ function* fencedFractions(layout, sources, rules) {
     const a = numerator.map((g) => g.c).join(""),
       b = denominator.map((g) => g.c).join("");
     let text = "(" + a + "/" + b + ")",
-      latex = "\\left(\\frac{" + a + "}{" + b + "}\\right)";
+      latex = "\\left(" + fractionLatex(a, b) + "\\right)";
     if (unit.length) {
       const value = unit[0][1].map((g) => g.c).join("");
       text += " " + value;

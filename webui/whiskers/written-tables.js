@@ -1,6 +1,7 @@
 // Table/grid ownership rules ported from written_layout.py at 1ba451e.
 // Candidates come from the ported detector, never a second PDF parser.
 import { centre, union, within, transformPoint } from "./geometry.js";
+import { fractionLatex } from "./fractions.js";
 import { boldCells, textRuns } from "./text-styles.js";
 import { tableInk } from "./tables.js";
 import { tableScripts } from "./inline-math.js";
@@ -380,7 +381,7 @@ function mixedNumber(glyphs, drawings) {
         x0 - Math.max(...whole.map((glyph) => glyph.bbox[2])) > 0.4 * em) continue;
     const digits = (list) => list.sort((a, b) => a.origin[0] - b.origin[0]).map((glyph) => glyph.c).join("");
     const [n, a, b] = [whole, over, under].map(digits);
-    return { bar, text: n + " " + a + "/" + b, latex: n + "\\frac{" + a + "}{" + b + "}" };
+    return { bar, text: n + " " + a + "/" + b, latex: n + fractionLatex(a, b) };
   }
   return null;
 }

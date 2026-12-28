@@ -1,4 +1,5 @@
-import { gridRuleTest, registrationMarks, union, within, withoutWatermark } from "./geometry.js";
+import { registrationMarks, union, within, withoutWatermark } from "./geometry.js";
+import { writtenGridRuleTest } from "./fractions.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock, chartRegions, chartRows, onRows } from "./chart-axes.js";
 import { longTitle, withRight, withTitles, chartAmong, chartSeries, CURVE_EQUATION } from "./chart-series.js";
@@ -423,7 +424,7 @@ function layoutWrittenText({ number, page, data, missing }, writing) {
   arrowGlyphs(data, page.evidence.paths);
   // Short horizontal rules: candidate bars of stacked fractions, never
   // rules of a ruled grid.
-  const gridRule = gridRuleTest(page.evidence.paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox), 1, true);
+  const gridRule = writtenGridRuleTest(page.evidence.paths);
   const bars = page.evidence.paths
     .filter(
       (path) =>

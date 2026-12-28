@@ -1,7 +1,8 @@
 // A MuPDF line is a run of nearby text, not necessarily a mathematical row.
 // Build a display only around a confirmed operator. Keep the source lines
 // intact and fall back to ordinary layout unless the entire row can be read.
-import { centre, gridRuleTest, union, within } from "./geometry.js";
+import { centre, union, within } from "./geometry.js";
+import { aboveNumerator, barOffset, digitFractionLatex, fractionLatex, vulgarFractions, writtenGridRuleTest } from "./fractions.js";
 import { caseFractions } from "./case-fractions.js";
 import { rules, imageRules, meanBars, vectorArrows } from "./written-math.js";
 import { scriptText, subscript, superscript, operatorLatex, mathFunctions, functionLatex, rootOpening } from "./scripts.js";
@@ -81,7 +82,7 @@ function bracketEnd(ink, from) {
   return -1;
 }
 // A fraction printed as one glyph (the ½ of (4x + 12)^½).
-const vulgar = { "½": "\\frac{1}{2}", "⅓": "\\frac{1}{3}", "⅔": "\\frac{2}{3}", "¼": "\\frac{1}{4}", "¾": "\\frac{3}{4}" };
+const vulgar = vulgarFractions();
 function expression(glyphs, base) {
   const base0 = base;
   const ink = glyphs.filter((g) => g.c.trim()).sort((a, b) => a.origin[0] - b.origin[0]);
@@ -232,7 +233,7 @@ function expression(glyphs, base) {
       latex += shut();
       script = "";
       text += (fraction.sign ? superscript(fraction.sign.c) : "") + fraction.over.map((h) => superscript(h.c)).join("") + "⁄" + fraction.under.map((h) => (fraction.raised ? superscript : subscript)(h.c)).join("");
-      const value = (fraction.sign ? fraction.sign.c.replace(/[–−]/, "-") : "") + "\\frac{" + fraction.over.map((h) => h.c).join("") + "}{" + fraction.under.map((h) => h.c).join("") + "}";
+      const value = (fraction.sign ? fraction.sign.c.replace(/[–−]/, "-") : "") + digitFractionLatex(fraction);
       // A raised fraction opens a script the glyphs after it may continue
       // (the π of e^{−½π}).
       latex += fraction.raised ? "^{" + value : value;
@@ -444,7 +445,7 @@ function fraction(rule, pieces, base, clear = 0.2, fullClear = clear) {
   // A larger piece standing half its size or more over a small numerator
   // is the row above (the 0 of a case over the 1 of ¹⁄₈₁x²), not a part.
   const close = sides[0].filter((p) => !p.radicand).sort((a, b) => b.base.origin[1] - a.base.origin[1])[0];
-  if (close) sides[0] = sides[0].filter((p) => p.radicand || raisedBrackets.has(loneBracket(p)) || !(p.base.size >= 1.2 * close.base.size && close.base.origin[1] - p.base.origin[1] > 0.5 * p.base.size));
+  if (close) sides[0] = sides[0].filter((p) => p.radicand || raisedBrackets.has(loneBracket(p)) || !aboveNumerator(p.base, close.base));
   const terms = [], sizes = [];
   for (const [index, side] of sides.entries()) {
     if (!side.length) return null;
@@ -453,7 +454,7 @@ function fraction(rule, pieces, base, clear = 0.2, fullClear = clear) {
     // A script near the rule is not a second full-size row. A fraction in
     // running text (½π) sets both parts smaller, so distances scale with them.
     if ((index ? normal.origin[1] - y < 0.5 * size : y - normal.origin[1] < (size >= 0.85 * em ? fullClear : clear) * size) ||
-        Math.abs(centre(box)[0] - (left + right) / 2) > em * 0.25 ||
+        barOffset(rule.box, box) > em * 0.25 ||
         size > em * 1.25 || size < em * 0.6) return null;
     if (side.some((p) => p.radicand) && side.length > 1) return null;
     // A part that is all words of prose (density of the rock, over density
@@ -470,14 +471,14 @@ function fraction(rule, pieces, base, clear = 0.2, fullClear = clear) {
   if (Math.abs(sizes[0] - sizes[1]) > 0.2 * Math.max(...sizes)) return null;
   const all = sides.flat(), box = union(all.map(inked));
   // (Up to an em short when both are set on the bar's middle.)
-  if (box[2] - box[0] < width - em * (sides.every((side) => Math.abs(centre(union(side.map(inked)))[0] - (left + right) / 2) <= 0.12 * em) ? 1 : 0.6)) return null;
+  if (box[2] - box[0] < width - em * (sides.every((side) => barOffset(rule.box, union(side.map(inked))) <= 0.12 * em) ? 1 : 0.6)) return null;
   const roots = all.filter((p) => p.radicand), members = all.flatMap((p) => p.radicand ? p.members : [p]);
   return {
     ids: idsOf(members), members, box: union([box, rule.ink]), base, rule,
     ...(roots.length ? { rules: roots.flatMap((p) => p.rules) } : {}),
     text: terms[0].text + "/" + terms[1].text,
     // (An upright d alone over dx is the operator d/dx.)
-    latex: "\\frac{" + (terms[0].latex === "d" && /^\\mathrm\{d\}/.test(terms[1].latex) ? "\\mathrm{d}" : terms[0].latex) + "}{" + terms[1].latex + "}",
+    latex: fractionLatex(terms[0].latex === "d" && /^\\mathrm\{d\}/.test(terms[1].latex) ? "\\mathrm{d}" : terms[0].latex, terms[1].latex),
   };
 }
 
@@ -1776,7 +1777,7 @@ function fractionPower(pieces, rule, em) {
   const power = host.g.c === "e" && !isItalic(host.g) ? { text: "e", latex: "\\mathrm{e}" } : expression([host.g], base);
   if (!sign || !upper || !lower || !power) return null;
   return { used: new Set([host, ...lead, ...top, ...bottom].map(({ g }) => g)), base, rule,
-    text: power.text + "^(" + sign.text + upper.text + "/" + lower.text + ")", latex: power.latex + "^{" + sign.latex + "\\frac{" + upper.latex + "}{" + lower.latex + "}}" };
+    text: power.text + "^(" + sign.text + upper.text + "/" + lower.text + ")", latex: power.latex + "^{" + sign.latex + fractionLatex(upper.latex, lower.latex) + "}" };
 }
 
 // A function defined by cases: a tall "{" (one glyph, or pieces ⎧ ⎨ ⎩
@@ -2102,7 +2103,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     pieces.splice(i, 1);
   }
   pieces.sort(byX);
-  const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox), 1, true);
+  const gridRule = writtenGridRuleTest(paths);
   const thin = [...rules(paths), ...imageRules(images, 2)].filter(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 2 && !gridRule(box)),
     bars = thin.filter(({ box }) => box[2] - box[0] >= 4);
   // A modulus sign drawn as a thin upright rule (|x| + 1 over |x| − 1) is a
@@ -2533,7 +2534,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     }) : [];
     if (wordy.length && wordy.every(Boolean)) {
       term.text = wordy.join("/");
-      term.latex = "\\frac{\\text{" + wordy[0] + "}}{\\text{" + wordy[1] + "}}";
+      term.latex = fractionLatex("\\text{" + wordy[0] + "}", "\\text{" + wordy[1] + "}");
     }
     const ratio = wordy.length > 0 && wordy.every(Boolean);
     // A part that is one letter is a symbol, upright in some papers (1/I).

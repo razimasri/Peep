@@ -1,6 +1,7 @@
 // Numeric notation rules ported from written_notation.py at 1ba451e.
 // This is an executable subset, not a claim that page_notation is complete.
-import { centre, gridRuleTest, union, transformPoint, within } from "./geometry.js";
+import { centre, union, transformPoint, within } from "./geometry.js";
+import { aboveNumerator, barOffset, digitFractionLatex, fractionLatex, writtenGridRuleTest } from "./fractions.js";
 import { variablesBeforeUnits, quantitySpans } from "./quantities.js";
 import { largest, superscripts as raised, subscripts as lowered, runLatex, mathFunctions, functionLatex } from "./scripts.js";
 import { greekLatex } from "./greek.js";
@@ -540,7 +541,7 @@ function proseFraction(parts, page, lines, path) {
         const [number] = inked, digits = (number.decoded_text ?? number.text).trim(), y = number.origin[1],
           slack = /^\d+$/.test(digits) ? 1 : number.size * 0.25;
         if (/^(?:\d+|[\p{L}])$/u.test(digits) && value === digits && number.bbox[0] >= bar[0] - slack && number.bbox[2] <= bar[2] + slack &&
-            Math.abs(centre(number.bbox)[0] - centre(bar)[0]) < number.size * 0.25 && bar[1] - number.size < y && y < bar[1])
+            barOffset(bar, number.bbox) < number.size * 0.25 && bar[1] - number.size < y && y < bar[1])
           lone.push({ part, blocks, block, number, digits });
       }
       if (inked.length && value) {
@@ -566,7 +567,7 @@ function proseFraction(parts, page, lines, path) {
           box[0] < bar[0] - slack ||
           box[0] >= box[2] ||
           box[2] > bar[2] + slack ||
-          Math.abs(centre(box)[0] - centre(bar)[0]) >= number.size * 0.25
+          barOffset(bar, box) >= number.size * 0.25
         )
           continue;
         const y = number.origin[1];
@@ -628,7 +629,7 @@ function proseFraction(parts, page, lines, path) {
     part.formulas.set(base, [{
       start: Array.from(prefix).length,
       end: Array.from(prefix + fraction).length,
-      latex: greekLatex("\\frac{" + numerator + "}{" + denominator + "}"),
+      latex: greekLatex(fractionLatex(numerator, denominator)),
       box: union([top.bbox, bottom.bbox, bar]),
       font_family: top.font,
       font_size: top.size,
@@ -653,7 +654,7 @@ function proseFraction(parts, page, lines, path) {
     {
       start: Array.from(prefix).length,
       end: Array.from(prefix + fraction).length,
-      latex: "\\frac{" + numerator + "}{" + denominator + "}",
+      latex: fractionLatex(numerator, denominator),
       box: area,
       font_family: top.font,
       font_size: top.size,
@@ -742,7 +743,7 @@ export function stackedNumericFractions(page, lines, parts, paths, raw = {}) {
   const excluded = new Set();
   // Straight stroked or filled rules; curved bars need the full drawing adapter.
   // A rule of a ruled grid (a table's row rule) is never a bar.
-  const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox), 1, true);
+  const gridRule = writtenGridRuleTest(paths);
   const signs = Object.values(raw).flat().filter((glyph) => glyph?.bbox && radicalSign(glyph)),
     drawn = paths.filter((path) => path.bbox && (path.paint === "stroke" || path.paint === "fill"));
   for (const path of rules(paths)) {
@@ -800,7 +801,7 @@ export function stackedNumericFractions(page, lines, parts, paths, raw = {}) {
       // numerator is the row above (the 0 of a case over the 1 of ¹⁄₈₁x²).
       const set = (block) => lines[block.lines[0]].spans[0];
       const close = [...rows[0]].sort((p, q) => set(q).origin[1] - set(p).origin[1])[0];
-      if (close) rows[0] = rows[0].filter((block) => !(set(block).size >= 1.2 * set(close).size && set(close).origin[1] - set(block).origin[1] > 0.5 * set(block).size));
+      if (close) rows[0] = rows[0].filter((block) => !aboveNumerator(set(block), set(close)));
       // Drawn ink among the parts (a radical drawn as strokes, another
       // radical's vinculum, a bracket) is structure no numeric fraction holds:
       // (5 + 6√5)/(6 + √5) read 5+65 over 6+5.
@@ -832,11 +833,7 @@ export function stackedNumericFractions(page, lines, parts, paths, raw = {}) {
         bounds,
         ids,
         values.join("/"),
-        "\\frac{" +
-          latexPowers(values[0]) +
-          "}{" +
-          latexPowers(values[1]) +
-          "}",
+        fractionLatex(latexPowers(values[0]), latexPowers(values[1])),
         "Arial",
         size,
         [ownedRule(path)],
@@ -969,7 +966,7 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
           loose.every((glyph) => over.ink.includes(glyph) || under.ink.includes(glyph))) {
         const { part, block } = over, [minus, letter] = [over.sign ? "−" : "", under.letter?.c ?? ""], text = minus + over.digits + "/" + under.digits + letter;
         part.text_overrides.set(block, text);
-        part.formulas.set(block, [{ start: 0, end: text.length, latex: (minus && "-") + "\\frac{" + over.digits + "}{" + under.digits + "}" + greekLatex(letter),
+        part.formulas.set(block, [{ start: 0, end: text.length, latex: (minus && "-") + fractionLatex(over.digits, under.digits) + greekLatex(letter),
           box: union([bar.box, ...[over.sign, under.letter].filter(Boolean).map((glyph) => glyph.bbox), ...over.ink.map((glyph) => glyph.bbox), ...under.ink.map((glyph) => glyph.bbox)]), font_family: over.ink[0].font,
           font_size: over.size, bounds_evidence: "glyph_boxes", source_paths: [{ seqno: bar.seqno, role: "rule", box: bar.box }] }]);
         block.lines.push(...under.block.lines);
@@ -1056,7 +1053,7 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
           }
       if (!host) continue;
       const stored = Array.from(host.part.text_overrides.get(host.block) ?? ""), spans = host.part.formulas.get(host.block) ?? [];
-      const fraction = over.digits + "/" + under.digits, frac = "\\frac{" + over.digits + "}{" + under.digits + "}";
+      const fraction = over.digits + "/" + under.digits, frac = fractionLatex(over.digits, under.digits);
       // Under a drawn radical with the glyphs after it (√(4/3 ga)).
       const at = places.findIndex((place) => place.glyph === over.glyphs[0]);
       let from = a, to = b, latex = frac, area = [bar.box, ...over.glyphs.map((glyph) => glyph.bbox), ...under.glyphs.map((glyph) => glyph.bbox)];
@@ -1325,7 +1322,7 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
           : "",
       rest = gap + kept;
     const fraction = over.digits + "/" + under.digits,
-      frac = "\\frac{" + over.digits + "}{" + under.digits + "}",
+      frac = fractionLatex(over.digits, under.digits),
       latex = power
         ? power.latex + frac + moreLatex + "}"
         : frac + (letter && /[A-Za-z]/.test(letter) && !italicGlyph(next) ? "\\mathrm{" + letter + "}" : letter),
@@ -2159,7 +2156,7 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
           const digitsOf = (glyphs, set) => glyphs.map((h) => set["0123456789".indexOf(h.c)] ?? h.c).join("");
           const fracText = (g) => digitsOf(g.frac.over, raised) + "⁄" + digitsOf(g.frac.under, lowered);
           const add = run.map((g) => (g.frac ? fracText(g) : textOf(g))).join("").replace(/[–−]/g, "-");
-          const latex = run.map((g) => (g.frac ? "\\frac{" + g.frac.over.map((h) => h.c).join("") + "}{" + g.frac.under.map((h) => h.c).join("") + "}"
+          const latex = run.map((g) => (g.frac ? digitFractionLatex(g.frac)
             : runLatex(inkOfBlock(g.members[0], raw)))).join("");
           if (base && !formulas.some((span) => span.end > start)) {
             joined += add;
@@ -2446,7 +2443,7 @@ export function looseFragments(page, lines, parts, raw, paths = []) {
             row.own = row.own.filter((span) => !inside.includes(span)).map((span) => (span.start >= end ? { ...span, start: span.start - run.length, end: span.end - run.length } : span));
             const at = run[0].index;
             insert(row, at, fraction, { ...piece, places: [...piece.places, ...run].slice(0, fraction.filter((c) => c.trim()).length) });
-            row.own.push({ start, end: at + fraction.length, latex: greekLatex(latex + "^{\\frac{" + over + "}{" + under + "}}"), box: union(boxes),
+            row.own.push({ start, end: at + fraction.length, latex: greekLatex(latex + "^{" + fractionLatex(over, under) + "}"), box: union(boxes),
               font_family: host.glyph.font, font_size: em, bounds_evidence: "glyph_boxes" });
             return true;
           }
@@ -2497,7 +2494,7 @@ export function looseFragments(page, lines, parts, raw, paths = []) {
       const all = { ...over, places: [...(sign?.places ?? []), ...over.places], blocks: [...(sign?.blocks ?? []), ...over.blocks, ...under.blocks] };
       insert(row, at, added, all);
       row.own = row.own.filter((span) => !base.inside.includes(span));
-      row.own.push({ start: base.start, end: at + added.length, latex: greekLatex(base.latex + "^{" + (minus ? "-" : "") + "\\frac{" + runLatex(top) + "}{" + runLatex(bottom) + "}}"),
+      row.own.push({ start: base.start, end: at + added.length, latex: greekLatex(base.latex + "^{" + (minus ? "-" : "") + fractionLatex(runLatex(top), runLatex(bottom)) + "}"),
         box: union(boxes), font_family: host.glyph.font, font_size: em, bounds_evidence: "glyph_boxes" });
       return true;
     };

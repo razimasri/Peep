@@ -14,6 +14,7 @@
 // reading coordinates (y down); bars as { x0, x1, y }; radicals as
 // { left, start, end, top, bottom }.
 import { mathFunctions, functionLatex } from "./scripts.js";
+import { fractionLatex, vulgarFractions } from "./fractions.js";
 import { greekLatex } from "./greek.js";
 
 const pieceKinds = ["⎛⎜⎝", "⎞⎟⎠", "⎡⎢⎣", "⎤⎥⎦", "⎧⎨⎩", "⎫⎬⎭"], extension = "⎪";
@@ -26,7 +27,7 @@ const symbols = {
   "∑": "\\sum ", "∫": "\\int ", "√": "\\surd ", "∂": "\\partial ", "…": "\\ldots ", "⋯": "\\cdots ", "·": "\\cdot ", "⋅": "\\cdot ",
   "∝": "\\propto ", "∈": "\\in ", "∪": "\\cup ", "∩": "\\cap ", "%": "\\%", "{": "\\{", "}": "\\}", "∆": "\\Delta ",
   "’": "'", "‘": "`", "∼": "\\sim ", "~": "\\sim ", "\u211b": "\\mathcal{R}", "\u211d": "\\mathbb{R}", "⟨": "\\langle ", "⟩": "\\rangle ", "〈": "\\langle ", "〉": "\\rangle ",
-  "µ": "\\mu ", "½": "\\tfrac{1}{2}", "¼": "\\tfrac{1}{4}", "¾": "\\tfrac{3}{4}", "⅓": "\\tfrac{1}{3}", "⅔": "\\tfrac{2}{3}",
+  "µ": "\\mu ", ...vulgarFractions("\\tfrac"),
 };
 const plain = /^[A-Za-z0-9+\-=<>()[\],.;:!/|'*\u0370-\u03ff]$/u;
 const names = new Set([...mathFunctions, "lg", "det", "mod", "max", "min", "Re", "Im"]);
@@ -413,7 +414,7 @@ function structure(els, bars, radicals, size) {
     const top = math(above, topRules, []), bottom = math(below, bottomRules, []);
     if (top == null || bottom == null) return null;
     const scale = dominant([...above, ...below]) || size;
-    atomOf([...above, ...below], { latex: "\\frac{" + top + "}{" + bottom + "}", fraction: true, size: scale, base: bar.y + 0.27 * scale, axis: bar.y });
+    atomOf([...above, ...below], { latex: fractionLatex(top, bottom), fraction: true, size: scale, base: bar.y + 0.27 * scale, axis: bar.y });
     const atom = rest.at(-1);
     atom.x0 = Math.min(atom.x0, bar.x0); atom.x1 = Math.max(atom.x1, bar.x1);
   }

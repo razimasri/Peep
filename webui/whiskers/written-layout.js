@@ -1,6 +1,7 @@
 // Written hierarchy and text/response blocks ported from written_layout.py,
 // layout_common.py and pdf_structure.content_lines at 1ba451e.
 import { centre, union, within } from "./geometry.js";
+import { fractionLatex, overlapsBar } from "./fractions.js";
 import { displayRows } from "./written-display.js";
 import { answerUnit } from "./quantities.js";
 import { functionLatex, mathFunctions } from "./scripts.js";
@@ -229,7 +230,7 @@ export function stackFractions(lines, bars = [], raw = {}) {
       entries.some(
         ([key, line]) =>
           key !== topKey && key !== bottomKey &&
-          line.bbox[0] < bar[2] && line.bbox[2] > bar[0] &&
+          overlapsBar(bar, line.bbox) &&
           // The row's own line may touch the bar's end ("f =" before uv/D,
           // the full stop after it): its baseline runs between the parts.
           // A bar starting at a radical sign is that sign's.
@@ -266,7 +267,7 @@ export function stackFractions(lines, bars = [], raw = {}) {
       spans: [{ ...span, text, decoded_text: text,
         origin: [box[0], mainSpan(row[1]).origin[1]], bbox: box }],
       ...(heading ? {} : { fraction: {
-        latex: "\\frac{" + numeratorLatex + "}{" + denominatorLatex + "}",
+        latex: fractionLatex(numeratorLatex, denominatorLatex),
         box,
         font_family: span.font,
         font_size: span.size,

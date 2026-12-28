@@ -10,6 +10,7 @@
 // The neutrino is ν, or an italic v (the Times italic letter set for ν) whose
 // scripts are both 0, with its flavour set small and low after it (⁰₀νₑ).
 import { superscript, subscript } from "./scripts.js";
+import { fractionLatex } from "./fractions.js";
 import { isItalic } from "./text-styles.js";
 import { ceParticles } from "./greek.js";
 const signs = "+-−–",
@@ -95,7 +96,7 @@ export function* nuclides(glyphs) {
       yield {
         group: new Set([...mass, ...number, base]),
         text: upper + "/" + lower + base.c,
-        latex: "\\frac{" + upper + "}{" + lower + "}" + base.c,
+        latex: fractionLatex(upper, lower) + base.c,
       };
       continue;
     }

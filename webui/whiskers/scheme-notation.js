@@ -23,6 +23,7 @@
 // to part and block structures a scheme cell does not have, so stage 3 is a
 // small reader of its own over the same evidence.
 import { readingFrame, fragmentRows, rowText } from "./scheme-layout.js";
+import { barOffset, fractionLatex, withinBarSpan } from "./fractions.js";
 import { superscripts, subscripts, mathFunctions, functionLatex, operatorLatex, scriptLatex } from "./scripts.js";
 import { cellScripts } from "./inline-math.js";
 import { textRuns, isItalic } from "./text-styles.js";
@@ -302,14 +303,12 @@ export function schemeCellRuns(evidence) {
     // over or under it.
     const glyphs = Object.values(raw).flat().filter((glyph) => glyph.c.trim() && glyph.size > 0),
       main = Math.max(0, ...glyphs.map((glyph) => glyph.size)),
-      middle = (glyph) => (glyph.bbox[0] + glyph.bbox[2]) / 2,
-      across = (bar, glyph) => bar[0] - 1 <= middle(glyph) && middle(glyph) <= bar[2] + 1,
       small = glyphs.filter((glyph) => glyph.size < 0.85 * main),
       bars = barsOf(row[0].page).filter((bar) => bar[2] - bar[0] < 4 * main &&
-        !glyphs.some((glyph) => glyph.size >= 0.85 * main && across(bar, glyph)));
+        !glyphs.some((glyph) => glyph.size >= 0.85 * main && withinBarSpan(bar, glyph.bbox, 1)));
     if (small.some((glyph) => bars.some((bar) => {
       const drop = (bar[1] + bar[3]) / 2 - glyph.origin[1];
-      return across(bar, glyph) && drop >= -1.1 * glyph.size && drop <= 0.35 * main;
+      return withinBarSpan(bar, glyph.bbox, 1) && drop >= -1.1 * glyph.size && drop <= 0.35 * main;
     }))) return null;
     // (A small figure dash is a charge's minus, as the en dash is: Cl‒.)
     for (const id of Object.keys(raw)) {
@@ -610,14 +609,14 @@ export function schemeCellRuns(evidence) {
         if (across || !sides[0].length || !sides[1].length) return null;
         const centred = (side) => {
           const box = union(side.map(({ ink }) => ink));
-          return Math.abs((box[0] + box[2]) / 2 - middle) <= 0.2 * (bar[2] - bar[0]) + 1;
+          return barOffset(bar, box) <= 0.2 * (bar[2] - bar[0]) + 1;
         };
         const parts = sides.map((side) => partLatex(side.map(({ item }) => item)));
         if (!centred(sides[0]) || !centred(sides[1]) || parts.includes(null)) return null;
         found.push({
           page: index, x: middle, y, items: sides.flat().map(({ item }) => item), size: Math.max(...sides.flat().map(({ item }) => item.size)),
           top: Math.min(...sides[0].map(({ ink }) => ink[1])), bottom: Math.max(...sides[1].map(({ item }) => baselineOf(item))),
-          latex: "\\frac{" + parts[0] + "}{" + parts[1] + "}",
+          latex: fractionLatex(parts[0], parts[1]),
         });
       }
     }

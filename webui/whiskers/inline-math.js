@@ -2,6 +2,7 @@
 // powers and scripted variables. Each block keeps its plain text; a formula span
 // says how those characters are typeset.
 import { union, within } from "./geometry.js";
+import { overlapsBar } from "./fractions.js";
 import { nuclides, nuclearEquation } from "./nuclides.js";
 import { superscripts, subscripts, scriptText, scriptClusters, standardState, mathFunctions, functionLatex, rootOpening, largest } from "./scripts.js";
 import { chemicalSpans, chemicalFormula, indexedElement, isElement, mhchem } from "./chemistry.js";
@@ -72,8 +73,8 @@ const formulaSpan = (start, end, latex, glyphs) => ({
 export function joinNuclides(page, raw, parts, bars = []) {
   const barred = (group) => {
     const size = Math.max(...[...group].map((glyph) => glyph.size)), scripts = [...group].filter((glyph) => glyph.size < 0.85 * size);
-    return bars.some(([x0, y0, x1, y1]) => scripts.some((above) => above.origin[1] <= y0 + 0.1 * size && above.bbox[0] < x1 && above.bbox[2] > x0 && y0 - above.origin[1] < 0.5 * size &&
-      scripts.some((below) => below.bbox[0] < x1 && below.bbox[2] > x0 && below.origin[1] > y1 + 0.2 * size && below.origin[1] - y1 < size)));
+    return bars.some((bar) => scripts.some((above) => above.origin[1] <= bar[1] + 0.1 * size && overlapsBar(bar, above.bbox) && bar[1] - above.origin[1] < 0.5 * size &&
+      scripts.some((below) => overlapsBar(bar, below.bbox) && below.origin[1] > bar[3] + 0.2 * size && below.origin[1] - bar[3] < size)));
   };
   for (const part of parts) {
     const blocks = part.blocks.get(page) ?? [],
