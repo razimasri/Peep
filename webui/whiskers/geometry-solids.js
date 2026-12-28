@@ -4,7 +4,7 @@
 // the edges settle is named: a cube is a cuboid here, and a drawing with an
 // edge too few keeps no name.
 // Pure: points in page points in, plain values out.
-import { dist, mid } from "./circuit.js";
+import { dist, mid } from "./drawing-geometry.js";
 
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const plus = (a, b) => [a[0] + b[0], a[1] + b[1]];

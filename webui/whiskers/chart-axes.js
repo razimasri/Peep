@@ -8,7 +8,7 @@ import { quantityRows, symbolLatex, unitFits } from "./quantity-names.js";
 import { lineSegments } from "./written-tables.js";
 import { transformPoint } from "./geometry.js";
 import { isItalic } from "./text-styles.js";
-import { paleInk } from "./chart-series.js";
+import { paleInk } from "./drawing-geometry.js";
 
 // A leading "+" (signed scales: "−2 … 0 … +2") is the number itself; it must
 // touch the digits, so a separate "+" set apart from a number is no sign. A

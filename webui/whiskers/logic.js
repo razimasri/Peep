@@ -6,8 +6,7 @@
 // Pure: geometry in, a "netlist.logic" value out, or null when the figure has
 // no gate. Ink, wires and labels that cannot be explained are listed under
 // `unrepresented`, never guessed.
-import { subpaths, white } from "./chart-series.js";
-import { axisOf, boxBox, boxOf, centre, corners, dist, plain, point, pointBox, r1, segDist } from "./circuit.js";
+import { subpaths, white, axisOf, boxBox, boxOf, centre, corners, dist, plain, point, pointBox, r1, segDist } from "./drawing-geometry.js";
 
 const TOUCH = 1.6; // points between ends that meet
 

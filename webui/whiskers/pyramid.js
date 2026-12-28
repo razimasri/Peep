@@ -11,7 +11,7 @@
 //   bands     age ranges named beside a brace ("economically active")
 //   layout    page points, per side where the sides differ
 import { barOutline } from "./chart-axes.js";
-import { paintColour, penInPoints, subpaths, white } from "./chart-series.js";
+import { paintColour, penInPoints, subpaths, white } from "./drawing-geometry.js";
 
 const DASH = "\\s*(?:[–—−-]|to)\\s*";
 const AGE = new RegExp(`^(?:(?:under|over|[<>≤≥⩽⩾])\\s*\\d{1,3}|\\d{1,3}${DASH}\\d{1,3}|\\d{1,3}\\s*(?:\\+|and (?:over|above)|or (?:over|more))|(?:under|over) \\d+)$`, "iu");

@@ -14,9 +14,7 @@
 // figure alone (null).
 // Pure: geometry in, a "geometry" value out, or null when the figure is none.
 // What cannot be explained is listed under `unrepresented`.
-import { paintColour, subpaths, white } from "./chart-series.js";
-import { boxBox, boxOf, centre, dist, mid, plain, point, pointBox, r1, segDist } from "./circuit.js";
-import { inside as inPolygon } from "./fields.js";
+import { paintColour, subpaths, white, boxBox, boxOf, centre, dist, mid, plain, point, pointBox, r1, segDist, inside as inPolygon } from "./drawing-geometry.js";
 import { squareGrid } from "./geometry-grid.js";
 import { halfRim, onRim, rimsOf, solidsOf, wholeRim } from "./geometry-solids.js";
 

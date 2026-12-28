@@ -6,9 +6,7 @@
 // not one circle divided from its centre, or the question does not speak of a
 // pie chart and some sector has no name. What cannot be explained is listed
 // under `unrepresented`.
-import { paintColour, subpaths, white } from "./chart-series.js";
-import { boxBox, boxOf, centre, dist, plain, point, pointBox, r1 } from "./circuit.js";
-import { inside, straight } from "./fields.js";
+import { paintColour, subpaths, white, boxBox, boxOf, centre, dist, plain, point, pointBox, r1, inside, straight } from "./drawing-geometry.js";
 
 // A slice drawn as one closed outline: its point, its radius and where its arc
 // starts and ends; or null.

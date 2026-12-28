@@ -5,10 +5,9 @@
 // cannot be explained is listed under `unrepresented`. Pure: page paths and
 // blocks in, a "wave" value out. Nothing is judged: a wrong pattern offered as
 // an option is read as it is drawn, and which arrow is a wavelength is not said.
-import { paintColour, subpaths, white } from "./chart-series.js";
-import { boxBox, boxOf, centre, dist, plain, point, pointBox, r1, segDist } from "./circuit.js";
+import { paintColour, subpaths, white, boxBox, boxOf, centre, dist, plain, point, pointBox, r1, segDist,
+  barbs, boxLine, cross, dot, facing, inside, lengthOf, lineDist, minus, straight, unit } from "./drawing-geometry.js";
 import { boxWith, hatchedSide } from "./optics.js";
-import { barbs, boxLine, cross, dot, facing, inside, lengthOf, lineDist, minus, straight, unit } from "./fields.js";
 
 const ABOUT = /\bwaves?\b|wavefront|wavelength|ripple|diffract|\bcrests?\b|\btroughs?\b|amplitude/i;
 const middle = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];

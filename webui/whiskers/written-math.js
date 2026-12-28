@@ -5,7 +5,7 @@ import { variablesBeforeUnits, quantitySpans } from "./quantities.js";
 import { largest, superscripts as raised, subscripts as lowered, runLatex, mathFunctions, functionLatex } from "./scripts.js";
 import { greekLatex } from "./greek.js";
 import { isItalic } from "./text-styles.js";
-import { caseFractions as stackedDigits } from "./written-display.js";
+import { caseFractions as stackedDigits } from "./case-fractions.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)

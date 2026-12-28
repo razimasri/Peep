@@ -8,8 +8,7 @@
 // corrected and no angle is measured: a size is said only where it is printed.
 // Pure: geometry in, an "optics" value out, or null when the figure is not a
 // ray diagram. What cannot be explained is listed under `unrepresented`.
-import { paintColour, paleInk, subpaths, white } from "./chart-series.js";
-import { boxBox, boxOf, centre, dist, mid, plain, point, pointBox as boxPoint, r1, segDist } from "./circuit.js";
+import { paintColour, paleInk, subpaths, white, boxBox, boxOf, centre, dist, mid, plain, point, pointBox as boxPoint, r1, segDist } from "./drawing-geometry.js";
 
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const unit = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l]; };

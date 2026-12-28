@@ -1,6 +1,6 @@
 // Adapted from pdfplumber 0.11.10 table.py and utils/{clustering,geometry,text}.py.
 // See ../pdfplumber-LICENSE.txt. Input is positional evidence, not PDF content.
-import { white } from "./chart-series.js";
+import { white } from "./drawing-geometry.js";
 const compare = (a, b) => a[0] - b[0] || a[1] - b[1];
 const key = (x, y) => x + "," + y;
 const corners = ([x, y, r, b]) => [key(x, y), key(x, b), key(r, y), key(r, b)];

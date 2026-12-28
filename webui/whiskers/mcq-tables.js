@@ -1,6 +1,6 @@
 // MCQ table interpretation from mcq_layout.py at 1ba451e.
 import { centre, union, within } from "./geometry.js";
-import { white } from "./chart-series.js";
+import { white } from "./drawing-geometry.js";
 import { choiceFor } from "./mcq-boundaries.js";
 import { boldCells } from "./text-styles.js";
 import { tableScripts } from "./inline-math.js";

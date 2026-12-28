@@ -3,7 +3,7 @@
 // squares painted on it. Places on it are counted in squares from its bottom
 // left corner, across and up, as on a graph.
 // Pure: page paths in, plain values out.
-import { subpaths } from "./chart-series.js";
+import { subpaths } from "./drawing-geometry.js";
 
 const LEVEL = 0.3;
 const boxOf = (points) => [0, 1].map((k) => Math.min(...points.map((p) => p[k]))).concat([0, 1].map((k) => Math.max(...points.map((p) => p[k]))));

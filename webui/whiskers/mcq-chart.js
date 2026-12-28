@@ -4,7 +4,8 @@
 // labels and the drawn paths inside its box.
 import { bestRead } from "./dash-stitch.js";
 import { arrowShape, chartOfBlock, chartRegions, mixedSegments } from "./chart-axes.js";
-import { areasOn, nameLeaders, bezierSegments, chartSeries, crossings, dashRun, offSegment, paleInk, penInPoints, roundPath, scale, sketchShape, snap, subpaths, white, kin } from "./chart-series.js";
+import { areasOn, nameLeaders, chartSeries, crossings, dashRun, offSegment, roundPath, scale, sketchShape, snap, kin } from "./chart-series.js";
+import { bezierSegments, paleInk, penInPoints, subpaths, white } from "./drawing-geometry.js";
 import { flowGraph } from "./flow-graph.js";
 import { isItalic } from "./text-styles.js";
 

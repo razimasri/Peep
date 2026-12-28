@@ -7,39 +7,9 @@
 // is not a circuit. Ink, wires and labels that cannot be explained are listed
 // under `unrepresented`, never guessed. White paint matters: symbols are drawn
 // over a whole wire loop, and a white stroke or fill hides the wire under them.
-import { subpaths, white } from "./chart-series.js";
+import { axisOf, boxBox, boxOf, centre, corners, dist, mid, plain, point, pointBox, r1, segDist, subpaths, white } from "./drawing-geometry.js";
 
 const TOUCH = 1.6; // points between ends that meet
-export const r1 = (value) => Math.round(value * 10) / 10;
-export const point = (p) => [r1(p[0]), r1(p[1])];
-export const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-export const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-export const centre = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
-export const boxOf = (points) => [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])),
-  Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))];
-export const pointBox = (p, b) => Math.hypot(Math.max(b[0] - p[0], 0, p[0] - b[2]), Math.max(b[1] - p[1], 0, p[1] - b[3]));
-export const boxBox = (a, b) => Math.hypot(Math.max(a[0] - b[2], 0, b[0] - a[2]), Math.max(a[1] - b[3], 0, b[1] - a[3]));
-export function segDist(p, a, b) {
-  const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
-  const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
-  return dist(p, [a[0] + t * dx, a[1] + t * dy]);
-}
-// 0 along x, 1 along y, null when oblique.
-export const axisOf = (a, b) => (Math.abs(a[1] - b[1]) <= 0.6 ? 0 : Math.abs(a[0] - b[0]) <= 0.6 ? 1 : null);
-// Corners of a closed outline: repeats and points along a straight side dropped.
-export function corners(points) {
-  const out = points.filter((p, i) => i === 0 || dist(p, points[i - 1]) > 0.3);
-  if (out.length > 1 && dist(out[0], out.at(-1)) <= 0.5) out.pop();
-  return out.filter((p, i) => {
-    const a = out[(i + out.length - 1) % out.length], b = out[(i + 1) % out.length];
-    return Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) > 0.3 * dist(a, b);
-  });
-}
-// An open line without repeats and points along its straight pieces.
-export function plain(points) {
-  const out = points.filter((p, i) => i === 0 || dist(p, points[i - 1]) > 0.3);
-  return out.filter((p, i) => i === 0 || i === out.length - 1 || segDist(p, out[i - 1], out[i + 1]) > 0.2);
-}
 const area = (points) => points.reduce((sum, p, i) => { const q = points[(i + 1) % points.length]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
 // The points where a curved outline turns sharply.
 function turns(points) {

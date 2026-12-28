@@ -3,8 +3,7 @@
 // by side. Learned from 0580 and 0607 papers of 2024 and 2025 (D12).
 // Pure: page paths and blocks in, a "panel" value out, or null when the figure
 // holds anything but separate boxes with words in them.
-import { paintColour, subpaths, white } from "./chart-series.js";
-import { boxBox, boxOf, centre, dist, r1 } from "./circuit.js";
+import { paintColour, subpaths, white, boxBox, boxOf, centre, dist, r1 } from "./drawing-geometry.js";
 
 // A closed outline as a box, square or round at the corners, or null.
 function boxed(points) {

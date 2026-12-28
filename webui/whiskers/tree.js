@@ -5,8 +5,7 @@
 // written-artwork.js uses probabilityTrees() to keep those forks as one figure.
 // Pure: geometry in, a "tree" value out, or null when the figure is not a tree.
 // What cannot be explained is listed under `unrepresented`, never guessed.
-import { subpaths, white } from "./chart-series.js";
-import { boxBox, boxOf, centre, dist, point, r1, segDist } from "./circuit.js";
+import { subpaths, white, boxBox, boxOf, centre, dist, point, r1, segDist } from "./drawing-geometry.js";
 
 // 1. Forks: two to five sloping or level strokes from one point (or nearly:
 // each may start by its own half of a printed gap) to ends on one upright line.

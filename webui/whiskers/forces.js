@@ -6,8 +6,7 @@
 // what cannot be explained is listed under `unrepresented`.
 // Pure: page paths and blocks in, a "forces" value out. Nothing is judged:
 // directions are as drawn, and no missing force or balance is worked out.
-import { paintColour, subpaths, white } from "./chart-series.js";
-import { boxBox, boxOf, centre, dist, mid, plain, point, pointBox, r1, segDist } from "./circuit.js";
+import { paintColour, subpaths, white, boxBox, boxOf, centre, dist, mid, plain, point, pointBox, r1, segDist } from "./drawing-geometry.js";
 import { breaksAt } from "./geometry-figure.js";
 
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];

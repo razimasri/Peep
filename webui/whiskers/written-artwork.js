@@ -13,7 +13,7 @@ import { isPromptText } from "./written-layout.js";
 import { answerUnit } from "./quantities.js";
 import { probabilityTrees, treeArea } from "./tree.js";
 import { atomText, equationRow } from "./molecule.js";
-import { subpaths } from "./chart-series.js";
+import { subpaths } from "./drawing-geometry.js";
 const gaps = (a, b) => [
   Math.max(a[0] - b[2], b[0] - a[2], 0),
   Math.max(a[1] - b[3], b[1] - a[3], 0),

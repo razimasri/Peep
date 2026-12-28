@@ -4,7 +4,7 @@
 // Pure: geometry in, a "flow_graph" value out, or null when the figure is not a
 // directed graph. An arrow that cannot be followed from one node to another
 // is listed under `unrepresented`, never guessed.
-import { subpaths, white } from "./chart-series.js";
+import { subpaths, white } from "./drawing-geometry.js";
 
 // Points between an end and the ink it meets (outline, stroke, label).
 const TOUCH = 2;

@@ -5,30 +5,11 @@
 // figure alone (null); what cannot be explained is listed under `unrepresented`.
 // Pure: page paths and blocks in, a "field" value out. Nothing is judged: a
 // wrong pattern offered as an option is read as it is drawn.
-import { paintColour, subpaths, white } from "./chart-series.js";
-import { boxBox, boxOf, centre, dist, plain, point, pointBox, r1, segDist } from "./circuit.js";
+import { paintColour, subpaths, white, boxBox, boxOf, centre, dist, plain, point, pointBox, r1, segDist,
+  barbs, boxLine, cross, dot, facing, inside, lengthOf, lineDist, minus, straight, unit } from "./drawing-geometry.js";
 
-export const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];
-export const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
-export const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
-export const unit = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l]; };
-export const inside = (p, corners) => corners.reduce((odd, [ax, ay], i) => { const [bx, by] = corners[(i + 1) % corners.length]; return (ay > p[1]) !== (by > p[1]) && p[0] < (bx - ax) * (p[1] - ay) / (by - ay) + ax ? !odd : odd; }, false);
-export const lineDist = (p, points) => { let least = Infinity; for (let i = 1; i < points.length; i++) least = Math.min(least, segDist(p, points[i - 1], points[i])); return least; };
-export const lengthOf = (points) => points.slice(1).reduce((sum, p, i) => sum + dist(p, points[i]), 0);
-export const facing = (v) => (Math.round(Math.atan2(-v[1], v[0]) * 180 / Math.PI) + 360) % 360;
-export const straight = (points) => points.length > 1 && points.every((p) => segDist(p, points[0], points.at(-1)) <= 0.6);
 const reach = (p, thing) => (thing.at ? Math.max(0, dist(p, thing.at) - thing.r) : inside(p, thing.points) ? 0 : lineDist(p, [...thing.points, thing.points[0]]));
 const middleOf = (thing) => thing.at ?? centre(boxOf(thing.points));
-
-// The two barbs and the tip of an open head, which a card in perspective skews; or null.
-export const barbs = (points) => {
-  const [a, b] = [points[0], points.at(-1)], tip = points.slice(1, -1).sort((p, q) => segDist(q, a, b) - segDist(p, a, b))[0];
-  if (!tip || points.length > 9) return null;
-  const [u, v] = [dist(a, tip), dist(b, tip)], fold = dot(unit(minus(a, tip)), unit(minus(b, tip)));
-  return Math.min(u, v) >= 2 && Math.max(u, v) <= 2.2 * Math.min(u, v) && fold > -0.6 && fold < 0.95 && points.every((p) => Math.min(segDist(p, a, tip), segDist(p, b, tip)) <= 0.6) ? [a, tip, b] : null;
-};
-// How far a line runs from a box.
-export const boxLine = (points, box) => { let least = Infinity; for (let i = 1; i < points.length; i++) for (let k = 0; k <= 12; k++) least = Math.min(least, pointBox([0, 1].map((n) => points[i - 1][n] + (points[i][n] - points[i - 1][n]) * k / 12), box)); return least; };
 
 const ABOUT = /magnet|\bfield\b|compass|\belectric|charge|current|iron filings/i;
 const SIGN = /^[+＋–−-](?:\s?[+＋–−-])*$/;

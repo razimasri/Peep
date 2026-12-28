@@ -7,8 +7,7 @@
 // male, nor a shaded one affected, unless the key does.
 // Pure: geometry in, a "pedigree" value out, or null when the figure is not
 // one. What cannot be explained is listed under `unrepresented`, never guessed.
-import { subpaths, white } from "./chart-series.js";
-import { boxBox, boxOf, centre, dist, mid, pointBox, r1, segDist } from "./circuit.js";
+import { subpaths, white, boxBox, boxOf, centre, dist, mid, pointBox, r1, segDist } from "./drawing-geometry.js";
 
 const box4 = (b) => b.map(r1);
 const holds = ([x0, y0, x1, y1], [x, y], pad = 0) => x >= x0 - pad && x <= x1 + pad && y >= y0 - pad && y <= y1 + pad;

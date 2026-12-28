@@ -5,8 +5,7 @@
 // Pure: geometry in, a "venn" value out, or null when the figure is not one or
 // more circles in a rectangle. What cannot be explained is listed under
 // `unrepresented`, never guessed.
-import { subpaths, white } from "./chart-series.js";
-import { axisOf, boxBox, boxOf, centre, corners, dist, r1 } from "./circuit.js";
+import { subpaths, white, axisOf, boxBox, boxOf, centre, corners, dist, r1 } from "./drawing-geometry.js";
 
 const UNIVERSAL = /^(?:[ℰξεE𝓔𝜉]|U|universal set)$/u;
 // Whether a point is inside an outline of several closed lines, by the path's own fill rule.

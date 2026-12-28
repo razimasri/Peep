@@ -3,8 +3,7 @@
 // one is enough, or as small pictures; each is cut to the bar by a clip of the
 // bar's box. A pattern is known by what repeats, not by how it was printed, so
 // that the bars of one series and their swatch agree.
-import { penInPoints, subpaths, white } from "./chart-series.js";
-import { boxOf, centre, dist } from "./circuit.js";
+import { penInPoints, subpaths, white, boxOf, centre, dist } from "./drawing-geometry.js";
 
 // A page may hold more ink than a call takes arguments.
 const addAll = (list, more) => { for (const one of more) list.push(one); };

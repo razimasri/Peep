@@ -4,8 +4,7 @@
 // Pure: page paths and blocks in, a "stem_leaf" value out, or null when the
 // figure is not level rules crossed by one upright line in a question that
 // speaks of such a diagram. Nothing is judged: leaves out of order stay so.
-import { subpaths, white } from "./chart-series.js";
-import { axisOf, boxBox, centre, plain, r1 } from "./circuit.js";
+import { subpaths, white, axisOf, boxBox, centre, plain, r1 } from "./drawing-geometry.js";
 
 const ABOUT = /\bstem[\s-]?(?:and|&)[\s-]?leaf\b/i, KEY = /^key\b/i, BAR = /[|∣│]/;
 

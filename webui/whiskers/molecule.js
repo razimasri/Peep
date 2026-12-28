@@ -9,8 +9,7 @@
 // structure that breaks the usual valencies is kept as it is printed.
 // Structures either side of an arrow are a chemical equation, a "reaction"
 // value: the same atoms and bonds, with the species of each side.
-import { subpaths, white } from "./chart-series.js";
-import { boxBox, boxOf, centre, dist, plain, point, pointBox, r1 } from "./circuit.js";
+import { subpaths, white, boxBox, boxOf, centre, dist, plain, point, pointBox, r1 } from "./drawing-geometry.js";
 
 // Groups printed as one label: their SMILES when bonded once (or as said) and
 // their usual bonds; and their SMILES where the string starts with them.

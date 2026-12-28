@@ -4,8 +4,7 @@
 // 2025 (D12).
 // Pure: page paths and blocks in, a "chromatogram" value out, or null when the
 // question speaks of none or no paper with spots is drawn.
-import { paintColour, subpaths, white } from "./chart-series.js";
-import { boxBox, boxOf, centre, dist, pointBox, r1 } from "./circuit.js";
+import { paintColour, subpaths, white, boxBox, boxOf, centre, dist, pointBox, r1 } from "./drawing-geometry.js";
 
 const SPOKEN = /chromatogra/i, END = 1.5;
 

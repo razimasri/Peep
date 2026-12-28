@@ -7,8 +7,7 @@
 // Pure: geometry in, an "electron_diagram" value out, or null when the figure
 // is not one. What cannot be explained is listed under `unrepresented`, never
 // guessed; the counts are the paper's and are never corrected.
-import { subpaths, white } from "./chart-series.js";
-import { boxBox, boxOf, centre, dist, mid, point, pointBox, r1, segDist } from "./circuit.js";
+import { subpaths, white, boxBox, boxOf, centre, dist, mid, point, pointBox, r1, segDist } from "./drawing-geometry.js";
 import { bracket, namedBy } from "./molecule.js";
 
 const ELEMENTS = /^(?:H|He|Li|Be|B|C|N|O|F|Ne|Na|Mg|Al|Si|P|S|Cl|Ar|K|Ca|Br|I)$/;

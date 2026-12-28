@@ -6,9 +6,7 @@
 // question speaks of neither (unless they make a lattice) or the figure holds
 // anything but circles, the straight bonds between them and what contains them.
 // What substance is shown is never said, only what is drawn.
-import { paintColour, subpaths, white } from "./chart-series.js";
-import { boxBox, boxOf, centre, corners, dist, plain, point, r1, segDist } from "./circuit.js";
-import { straight } from "./fields.js";
+import { paintColour, subpaths, white, boxBox, boxOf, centre, corners, dist, plain, point, r1, segDist, straight } from "./drawing-geometry.js";
 
 const LOOSE = /\b(?:bags?|balls?|beads?|counters?|marbles?)\b/i;
 const ABOUT = /\b(?:particles?|atoms?|molecules?|elements?|compounds?|mixtures?|alloys?|ions?|ionic|lattices?|giant|bags?|balls?|beads?|counters?|marbles?)\b/i;
