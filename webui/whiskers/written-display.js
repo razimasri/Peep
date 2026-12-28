@@ -6,7 +6,7 @@ import { aboveNumerator, barOffset, digitFractionLatex, fractionLatex, vulgarFra
 import { caseFractions } from "./case-fractions.js";
 import { rules, imageRules, meanBars, vectorArrows } from "./written-math.js";
 import { scriptText, subscript, superscript, operatorLatex, mathFunctions, functionLatex } from "./scripts.js";
-import { rootOpening } from "./roots.js";
+import { isRootSign, rootLatex, rootOpening } from "./roots.js";
 import { isItalic, isBold } from "./text-styles.js";
 import { chemicalSpans } from "./chemistry.js";
 import { quantitySpans, unitOnly } from "./quantities.js";
@@ -211,7 +211,7 @@ function expression(glyphs, base) {
       previous = g;
       continue;
     }
-    if (/^[√∛∜]$/.test(g.c)) {
+    if (isRootSign(g.c)) {
       // (A printed sign may have its origin up to an em over the baseline,
       // its box still reaching down to it: see runs.)
       const raisedSign = shift < -0.18 && shift >= -1 && g.bbox[3] >= base.origin[1] - 0.1 * base.size;
@@ -2227,7 +2227,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   // the marked glyphs, with a script set on the last; one marked in another
   // piece (a script line under the bar) leaves the radical to its row.
   for (const host of pieces.filter((p) => !p.latex && p.glyphs && (words(p) ?? []).some((w) => /\p{L}/u.test(w.text) && proseWord(w)))) {
-    const list = host.glyphs, at = list.findIndex((g, i) => /^[√∛∜]$/.test(g.c) && list.slice(i + 1).find((h) => h.c.trim())?.radical);
+    const list = host.glyphs, at = list.findIndex((g, i) => isRootSign(g.c) && list.slice(i + 1).find((h) => h.c.trim())?.radical);
     // (A root with an index before its sign, ⁶√x, is left to the notation.)
     if (at < 0 || list[at - 1]?.rootIndex) continue;
     let end = at + 1;
@@ -2305,7 +2305,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       // bars, not the numerator's.)
       base: rest.length ? rowBase : { ...base, origin: [x0, level + 0.3 * base.size] }, root: true, radicand: true,
       // (∛ and ∜: the sign with its index, radicals.js.)
-      text: mark + read.map((t) => t.text).join(""), latex: (mark === "√" ? "\\sqrt{" : "\\sqrt[" + (mark === "∛" ? 3 : 4) + "]{") + glue(read.map((t) => t.latex)) + "}",
+      text: mark + read.map((t) => t.text).join(""), latex: rootLatex(glue(read.map((t) => t.latex)), mark === "√" ? null : mark === "∛" ? 3 : 4),
     });
   }
   // Rules read inside other stacks: an integral's limits, a root's fractions.
@@ -2656,7 +2656,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     const members = [sign, ...scripts, ...list.flatMap((p) => p.latex ? [p, ...(p.members ?? [])] : [p])];
     for (const p of list) if (stacks.includes(p)) stacks.splice(stacks.indexOf(p), 1);
     stacks.push({ ids: [...new Set(idsOf(members))], members, box: boxOf([sign, ...list]), base: letter ? { ...sign.base, origin: [sign.base.origin[0], letter.origin[1]], size: letter.size } : sign.base, root: true,
-      text: "√(" + parts.map((p) => p.text).join("") + ")", latex: "\\sqrt{" + glue(parts.map((p) => p.latex)) + "}" });
+      text: "√(" + parts.map((p) => p.text).join("") + ")", latex: rootLatex(glue(parts.map((p) => p.latex))) });
   }
   // A solidus drawn as a slanted stroke between two fractions in a sentence
   // ((1/Q)/(1/N), a quantity over its unit) is the "/" of their row.

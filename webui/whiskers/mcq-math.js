@@ -5,6 +5,7 @@ import { chemicalSpans, isElement, mhchemSource } from "./chemistry.js";
 import { quantitySpans, unitOnly } from "./quantities.js";
 import { centre, gridRuleTest, union } from "./geometry.js";
 import { barOffset, fractionLatex, withinBarSpan } from "./fractions.js";
+import { rootLatex, rootOpening } from "./roots.js";
 import { nuclides, nuclearEquation } from "./nuclides.js";
 import { isItalic, textRuns } from "./text-styles.js";
 import { greekLatex } from "./greek.js";
@@ -137,7 +138,7 @@ function* standaloneFractions(layout, sources, rules) {
     const a = numerator.map((g) => g.c).join(""),
       b = denominator.map((g) => g.c).join(""),
       part = /^√?(?:[A-Za-z]|\d+)$/,
-      latex = (value) => (value.startsWith("√") ? "\\sqrt{" + value.slice(1) + "}" : value);
+      latex = (value) => (value.startsWith("√") ? rootLatex(value.slice(1)) : value);
     if (!part.test(a) || !part.test(b))
       continue;
     const size = Math.max(...[...numerator, ...denominator].map((g) => g.size)),
@@ -302,7 +303,7 @@ function partReading(blocks, lines, raw) {
     previous = joined;
     joined = joined.replace(/([\^_])\{([^{}]*)\}\s*\1\{([^{}]*)\}/g, (_, mark, a, b) => mark + "{" + a + b + "}");
   }
-  return { text, latex: joined.replace(/\uE000/g, "\\sqrt{").replace(/\uE001/g, "}") };
+  return { text, latex: joined.replace(/\uE000/g, rootOpening("√")).replace(/\uE001/g, "}") };
 }
 function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
   const used = new Set();
@@ -470,7 +471,7 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
       body = wrap
         ? "\\left" + open[1] + ratio + "\\right" + close[1] + (script ? "^{" + plain(script) + "}" : "")
         : ratio,
-      latex = sign ? "\\sqrt{" + body + "}" : body;
+      latex = sign ? rootLatex(body) : body;
     // A stoichiometric fraction in a reaction row makes the row one mhchem
     // equation: \ce{H2(g) + 1/2 O2(g) -> H2O(l)}.
     const spansOf = (block) => (block ? block.lines.flatMap((id) => lines[id].spans) : []),

@@ -24,6 +24,7 @@
 // small reader of its own over the same evidence.
 import { readingFrame, fragmentRows, rowText } from "./scheme-layout.js";
 import { barOffset, fractionLatex, withinBarSpan } from "./fractions.js";
+import { rootLatex } from "./roots.js";
 import { superscripts, subscripts, mathFunctions, functionLatex, operatorLatex, scriptLatex } from "./scripts.js";
 import { cellScripts } from "./inline-math.js";
 import { textRuns, isItalic } from "./text-styles.js";
@@ -956,7 +957,7 @@ export function schemeCellRuns(evidence) {
       }
     };
     const simple = (value) => /^[\p{L}\p{N}.+\-\u2212\u00d7 ]+$/u.test(value);
-    place("roots", (value) => (simple(value) ? { latex: "\\sqrt{" + value.replace(/\u2212/g, "-").replace(/\u00d7/g, "\\times ") + "}" } : { text: "\u221a(" + value + ")" }));
+    place("roots", (value) => (simple(value) ? { latex: rootLatex(value.replace(/\u2212/g, "-").replace(/\u00d7/g, "\\times ")) } : { text: "\u221a(" + value + ")" }));
     place("arrows", (value) => (/^[A-Za-z]{1,3}$/.test(value) ? { latex: "\\overrightarrow{" + value + "}" } : { text: "[arrow over: " + value + "]" }));
     const missing = [[lost.roots, "root sign", "root signs"], [lost.arrows, "arrow over letters", "arrows over letters"], [others - taken.others, "small drawn mark", "small drawn marks"]].filter(([count]) => count > 0);
     if (!missing.length) return runs;

@@ -15,6 +15,7 @@
 // { left, start, end, top, bottom }.
 import { mathFunctions, functionLatex } from "./scripts.js";
 import { fractionLatex, vulgarFractions } from "./fractions.js";
+import { radicalOutline, rootLatex } from "./roots.js";
 import { greekLatex } from "./greek.js";
 
 const pieceKinds = ["⎛⎜⎝", "⎞⎟⎠", "⎡⎢⎣", "⎤⎥⎦", "⎧⎨⎩", "⎫⎬⎭"], extension = "⎪";
@@ -353,7 +354,7 @@ function structure(els, bars, radicals, size) {
     // radicand is one, else the baseline most of its print stands on.
     const scale = dominant(inner), across = inside.find((bar) => bar.x1 - bar.x0 > 0.6 * (radical.end - radical.start));
     const parts = across ? null : structure(inner, inside, nested, scale), foot = parts && lineBase(parts, scale);
-    atomOf(inner, { latex: "\\sqrt" + (order ? "[" + order + "]" : "") + "{" + value + "}", root: true, size: scale, ...(across ? { base: across.y + 0.27 * scale, axis: across.y } : { base: foot ?? -Infinity }),
+    atomOf(inner, { latex: rootLatex(value, order), root: true, size: scale, ...(across ? { base: across.y + 0.27 * scale, axis: across.y } : { base: foot ?? -Infinity }),
       count: inner.reduce((n, el) => n + (el.count ?? 1), 0) + (radical.sign ? 1 : 0) + crook.length });
     const atom = rest.at(-1);
     atom.x0 = Math.min(atom.x0, radical.left); atom.top = Math.min(atom.top, radical.top);
@@ -947,13 +948,10 @@ export function drawnRadical(path) {
   const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0],
     points = path.segments.filter(([op]) => op !== "Z").map(([, x, y]) => [a * x + c * y + e, b * x + d * y + f]);
   if (points.length < 4 || points.length > 16) return null;
-  const xs = points.map(([x]) => x), ys = points.map(([, y]) => y),
-    [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], height = y1 - y0, band = Math.max(1.2, height * 0.12);
-  if (height < 4 || x1 - x0 < height * 0.5) return null;
-  const right = points.filter(([x]) => x >= x1 - 0.05);
-  if (right.length > 2 || right.some(([, y]) => y > y0 + band)) return null;
-  const start = Math.min(...points.filter(([, y]) => y <= y0 + band).map(([x]) => x)), foot = points.reduce((p, q) => (q[1] > p[1] ? q : p));
-  if (!(foot[0] < start && x1 - start >= 2 && height >= 1.5 * (start - foot[0]))) return null;
+  const outline = radicalOutline(points);
+  if (!outline) return null;
+  const { x0, y0, x1, y1, height, band, start, foot } = outline;
+  if (!(height >= 1.5 * (start - foot[0]))) return null;
   if (points.some(([x, y]) => x < foot[0] - 0.5 && y < y0 + height * 0.3)) return null;
   // Nothing but the hook, the rise and the bar: every point is left of the
   // bar's start or on the bar.

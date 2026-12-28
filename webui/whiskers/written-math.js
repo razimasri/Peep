@@ -7,6 +7,7 @@ import { largest, superscripts as raised, subscripts as lowered, runLatex, mathF
 import { greekLatex } from "./greek.js";
 import { isItalic } from "./text-styles.js";
 import { caseFractions as stackedDigits } from "./case-fractions.js";
+import { isRootSign, rootLatex } from "./roots.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -738,7 +739,7 @@ function rowValue(part, row, lines) {
 }
 // A radical sign: "√", or an unread glyph of a maths extension font (where
 // the in-house fonts keep their sized radicals) until glyph identity reads it.
-const radicalSign = (glyph) => /^[√∛∜]$/.test(glyph.c) || (glyph.c === "\uFFFD" && /extn/i.test(glyph.font ?? ""));
+const radicalSign = (glyph) => isRootSign(glyph.c) || (glyph.c === "\uFFFD" && /extn/i.test(glyph.font ?? ""));
 export function stackedNumericFractions(page, lines, parts, paths, raw = {}) {
   const excluded = new Set();
   // Straight stroked or filled rules; curved bars need the full drawing adapter.
@@ -1063,7 +1064,7 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
         const rest = places.slice(at + over.glyphs.length, last + 1);
         from = places[at - 1].index + lead;
         to = places[last].index + lead;
-        latex = "\\sqrt{" + frac + runLatex(rest.map((place) => place.glyph)) + "}";
+        latex = rootLatex(frac + runLatex(rest.map((place) => place.glyph)));
         area = [...area, places[at - 1].glyph.bbox, ...rest.map((place) => place.glyph.bbox)];
         if (stored.slice(from, to + 1).some((c) => !c.trim())) continue;
       }

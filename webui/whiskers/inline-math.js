@@ -5,7 +5,7 @@ import { union, within } from "./geometry.js";
 import { overlapsBar } from "./fractions.js";
 import { nuclides, nuclearEquation } from "./nuclides.js";
 import { superscripts, subscripts, scriptText, scriptClusters, standardState, mathFunctions, functionLatex, largest } from "./scripts.js";
-import { rootOpening } from "./roots.js";
+import { rootLatex, rootOpening } from "./roots.js";
 import { chemicalSpans, chemicalFormula, indexedElement, isElement, mhchem } from "./chemistry.js";
 import { textRuns, isItalic, isBold } from "./text-styles.js";
 import { quantitySpans, unitOnly, variablesBeforeUnits } from "./quantities.js";
@@ -1070,7 +1070,7 @@ const topLevel = (latex) => {
 };
 function builtLatex(latex) {
   if (!/\\(?:frac|sqrt)(?![A-Za-z])/.test(latex)) return null;
-  const set = latex.replace(/√(\d+)(?![\d.(\p{L}])/gu, "\\sqrt{$1}");
+  const set = latex.replace(/√(\d+)(?![\d.(\p{L}])/gu, rootLatex("$1"));
   if ([...set.matchAll(/\\([A-Za-z]+|.)/g)].some(([, name]) => !builtCommands.has(name))) return null;
   return /^[\w\s+\-=<>()[\]|.,'{}^_\p{Script=Greek}]*$/u.test(set.replace(/\\(?:[A-Za-z]+|.)/g, "")) ? set : null;
 }
@@ -1199,7 +1199,7 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
         // A root under the root (√(k + √k)): what its own overbar covers.
         const stop = last === "script" || last === "close" ? null : rootEnd(k, to), inner = stop && radicand(k + 1, stop);
         if (!inner) return null;
-        latex += "\\sqrt{" + inner.latex + "}";
+        latex += rootLatex(inner.latex);
         held ||= inner.symbol;
         last = "term";
         k = stop - 1;
@@ -1407,10 +1407,10 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
         if (under) j = reach;
       }
       if (lead) {
-        token = { kind: "term", latex: "\\sqrt{" + lead[0] + "}" + next.latex.slice(lead[0].length), symbol: true, root: true, span: next };
+        token = { kind: "term", latex: rootLatex(lead[0]) + next.latex.slice(lead[0].length), symbol: true, root: true, span: next };
         j = next.end;
-      } else token = under ? { kind: "term", latex: "\\sqrt{" + under.latex + "}", symbol: under.symbol, root: true }
-        : alone ? { kind: "term", latex: "\\sqrt{" + digits + "}", root: true } : { kind: "unread" };
+      } else token = under ? { kind: "term", latex: rootLatex(under.latex), symbol: under.symbol, root: true }
+        : alone ? { kind: "term", latex: rootLatex(digits), root: true } : { kind: "unread" };
     } else if (c === "," && /^\s*\d/.test(chars.slice(j, j + 3).join(""))) {
       // (A comma before a number is not read, unless a space follows it and
       // the number is the coefficient of a symbol, the next term of a list:

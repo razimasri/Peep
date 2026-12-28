@@ -2,6 +2,7 @@
 // overbar) over printed characters is text: "√" before the radicand, whose
 // characters are marked `radical`. Its strokes leave the artwork; other
 // strokes sharing a path with it (a fraction bar) stay.
+import { indexedRootSign, isRootSign, radicalOutline, raisedRootIndex } from "./roots.js";
 
 // Stroked paths of straight lines, as page-space subpaths.
 function polylines(path) {
@@ -114,7 +115,7 @@ function rootIndex(evidence, key, size, left, top, level) {
   if (!index) return key === null ? null : ownIndex(evidence.pageText, key, size, left, top, level);
   delete evidence.pageText.raw[index[0]];
   delete evidence.pageText.lines[index[0]];
-  return index[1].find((char) => char.c.trim()).c === "3" ? "∛" : "∜";
+  return indexedRootSign(index[1].find((char) => char.c.trim()).c);
 }
 
 // An index with no sign of its own (the 6 of ⁶√x, the n of ⁿ√x), alone on
@@ -133,7 +134,7 @@ function otherIndex(evidence, key, size, left, top, main) {
       char.bbox[0] < left && left - char.bbox[2] < size * 0.15))) return null;
   delete raw[found[0]];
   delete lines[found[0]];
-  return { c: "⁵⁶⁷⁸⁹ⁿ"["56789n".indexOf(mark.c)], origin: [left - 0.02, main.origin[1]], bbox: [left - 0.02, top[1], left - 0.01, main.origin[1]], font: "drawn outline", size, rootIndex: true };
+  return { c: raisedRootIndex(mark.c), origin: [left - 0.02, main.origin[1]], bbox: [left - 0.02, top[1], left - 0.01, main.origin[1]], font: "drawn outline", size, rootIndex: true };
 }
 
 // The same index in the sign's own line (the 3 of "−0.2 + ∛0.729"): a span of
@@ -150,7 +151,7 @@ function ownIndex({ raw, lines }, key, size, left, top, level) {
       raw[key].splice(at, lengths[n]);
       line.spans.splice(n, 1);
       line.text = line.spans.map((s) => s.text).join("").trim();
-      return digit.c === "3" ? "∛" : "∜";
+      return indexedRootSign(digit.c);
     }
     at += lengths[n];
   }
@@ -324,15 +325,10 @@ function filledRadical(path) {
     }
     points.push(...(bar.length === 4 ? bar : [[Math.min(...bx), Math.min(...by)], [Math.max(...bx), Math.min(...by)], [Math.max(...bx), Math.max(...by)], [Math.min(...bx), Math.max(...by)]]));
   }
-  const xs = points.map(([x]) => x), ys = points.map(([, y]) => y),
-    [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
-    height = y1 - y0, band = Math.max(1.2, height * 0.12);
-  if (height < 4 || x1 - x0 < height * 0.5) return null;
-  const right = points.filter(([x]) => x >= x1 - 0.05);
-  if (right.length !== 2 || right.some(([, y]) => y > y0 + band)) return null;
-  const start = Math.min(...points.filter(([, y]) => y <= y0 + band).map(([x]) => x)),
-    foot = points.reduce((p, q) => (q[1] > p[1] ? q : p));
-  if (!(foot[0] < start && x1 - start >= 2 && y1 - y0 >= 2 * (start - foot[0]))) return null;
+  const outline = radicalOutline(points);
+  if (!outline || outline.rightCount !== 2) return null;
+  const { x0, y0, x1, height, start, foot } = outline;
+  if (!(height >= 2 * (start - foot[0]))) return null;
   if (points.some(([x, y]) => x < foot[0] - 0.5 && y < y0 + height * 0.4)) return null;
   return { foot, top: [start, y0], end: [x1, y0], left: x0 };
 }
@@ -341,7 +337,7 @@ function filledRadical(path) {
 // √(k + √(k + √k))) is part of that radicand: it is marked `radical` like
 // the characters there, whichever of the two was read first.
 function nestSigns(raw) {
-  const signs = Object.values(raw).flat().filter((char) => char.font === "drawn outline" && char.extent != null && /^[√∛∜]$/.test(char.c));
+  const signs = Object.values(raw).flat().filter((char) => char.font === "drawn outline" && char.extent != null && isRootSign(char.c));
   for (const inner of signs) {
     const middle = (inner.bbox[0] + inner.bbox[2]) / 2;
     if (signs.some((outer) => outer !== inner && outer.bbox[2] - 0.5 <= inner.bbox[0] && middle < outer.extent &&
@@ -483,7 +479,7 @@ function printedSigns(evidence) {
       if (texts.reduce((sum, text) => sum + text.length, 0) === raw[id].length &&
           line.spans.every((span, n) => span.decoded_text == null || Array.from(span.decoded_text).length === texts[n].length)) {
         let at = 0;
-        const root = index.c === "3" ? "∛" : "∜";
+        const root = indexedRootSign(index.c);
         line.spans = line.spans.flatMap((span, n) => {
           const chars = raw[id].slice(at, at += texts[n].length), edit = (list) => list.map((c, k) => (chars[k] === sign ? root : c)).filter((_, k) => chars[k] !== index).join("");
           const text = edit(texts[n]);

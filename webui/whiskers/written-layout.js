@@ -2,6 +2,7 @@
 // layout_common.py and pdf_structure.content_lines at 1ba451e.
 import { centre, union, within } from "./geometry.js";
 import { fractionLatex, overlapsBar } from "./fractions.js";
+import { isRootSign, rootLatex, rootOpening } from "./roots.js";
 import { displayRows } from "./written-display.js";
 import { answerUnit } from "./quantities.js";
 import { functionLatex, mathFunctions } from "./scripts.js";
@@ -126,7 +127,7 @@ const functionWord = new RegExp("(?<![A-Za-z])(?:" + mathFunctions.join("|") + "
 function fractionPiece(line, glyphs = []) {
   const base = mainSpan(line), ink = glyphs.filter((g) => g.c.trim());
   const signs = ink.flatMap((g, i) => {
-    if (!/^[√∛∜]$/.test(g.c) || !ink[i + 1]?.radical) return [];
+    if (!isRootSign(g.c) || !ink[i + 1]?.radical) return [];
     let end = i + 1;
     while (ink[end]?.radical) end++;
     return [end - i - 1];
@@ -138,11 +139,11 @@ function fractionPiece(line, glyphs = []) {
     const value = (span.decoded_text ?? span.text).trim();
     let tex = value.replace(/[−–]/g, "-");
     if (!value) continue;
-    if (span.drawn && /^[√∛∜]$/.test(value)) {
+    if (span.drawn && isRootSign(value)) {
       if (under || !signs.length) return ["", ""];
       under = signs.shift();
       text += value;
-      latex += value === "√" ? "\\sqrt{" : "\\sqrt[" + (value === "∛" ? 3 : 4) + "]{";
+      latex += rootOpening(value);
       continue;
     }
     if (under) {
@@ -158,10 +159,10 @@ function fractionPiece(line, glyphs = []) {
       under -= chars.length;
     }
     const drop = (span.origin[1] - base.origin[1]) / base.size, full = span.size >= base.size * 0.85 && Math.abs(drop) < 0.12;
-    if (full && !span.drawn) tex = tex.replace(/√(\d+)(?![.\d])/g, "\\sqrt{$1}");
+    if (full && !span.drawn) tex = tex.replace(/√(\d+)(?![.\d])/g, rootLatex("$1"));
     const digits = /^\d+(?![.\d])/.exec(tex);
     if (sign && full && digits && value === (span.decoded_text ?? span.text) && (span.bbox[0] - sign.bbox[2]) / base.size <= 0.12) {
-      latex = latex.slice(0, -1) + "\\sqrt{" + digits[0] + "}";
+      latex = latex.slice(0, -1) + rootLatex(digits[0]);
       tex = tex.slice(digits[0].length);
     }
     sign = full && !span.drawn && value.endsWith("√") ? span : null;
