@@ -4,7 +4,8 @@
 import { union, within } from "./geometry.js";
 import { overlapsBar } from "./fractions.js";
 import { nuclides, nuclearEquation } from "./nuclides.js";
-import { superscripts, subscripts, scriptText, scriptClusters, standardState, mathFunctions, functionLatex, rootOpening, largest } from "./scripts.js";
+import { superscripts, subscripts, scriptText, scriptClusters, standardState, mathFunctions, functionLatex, largest } from "./scripts.js";
+import { rootOpening } from "./roots.js";
 import { chemicalSpans, chemicalFormula, indexedElement, isElement, mhchem } from "./chemistry.js";
 import { textRuns, isItalic, isBold } from "./text-styles.js";
 import { quantitySpans, unitOnly, variablesBeforeUnits } from "./quantities.js";
