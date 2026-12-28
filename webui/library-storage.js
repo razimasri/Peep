@@ -554,7 +554,7 @@ async function keepSource(bank, file, source, slot, reloading, followers) {
         follower.joined?.();
       } catch { /* Refused on these pages: its own turn says why. */ }
     }
-    if (members.length > 1) detail({ schemes: members.length });
+    if (members.length > 1) detail({ [source.kind === "mark_scheme" ? "schemes" : "materials"]: members.length });
     const repository = await handle.getDirectoryHandle("repository", { create: true });
     let published, written = false;
     try {
@@ -625,8 +625,31 @@ export async function publishSchemeIntake(bank, file, intakePath, slot, follower
 // Keep verified source material (an IB case study or pre-released statement,
 // a Cambridge insert or transcript) from the import folder, linked by identity to the papers
 // it serves, then remove the import copy. identified: its intake check.
-export async function publishMaterialIntake(bank, file, intakePath, identified, slot) {
+// followers: returns the material behind it as [{ file, intakePath, identified,
+// slot }]; each saved with it is given saved, or unknown (keepSource).
+export async function publishMaterialIntake(bank, file, intakePath, identified, slot, followers) {
   if (!bank.dbHandle || !bank.handle) throw new Error("Open the library folder with write access to import.");
+  const source = await materialSource(file, intakePath, identified, slot);
+  let saved, group = [];
+  const gather = followers && (async () => {
+    for (const follower of await followers()) {
+      // Refused here: its own turn says why.
+      try { follower.source = await materialSource(follower.file, follower.intakePath, follower.identified, follower.slot); }
+      catch { continue; }
+      group.push(follower);
+    }
+    return group;
+  });
+  stage("link");
+  try { saved = await keepSource(bank, file, source, slot, "Reloading source material", gather); }
+  finally { if (slot) publicationStage = ""; }
+  saved = await removeIntakeCopy(bank, saved, intakePath);
+  for (const follower of group) if (follower.kept) follower.saved = await removeIntakeCopy(bank, follower.kept, follower.intakePath);
+  return saved;
+}
+
+// What the library records of verified source material.
+async function materialSource(file, intakePath, identified, slot) {
   const m = identified.metadata, insert = identified.kind === "resource" && cambridgeMaterialTypes.includes(m?.type);
   // A Cambridge examiner report or grade threshold sheet serves its whole series, under each printed syllabus.
   const threshold = ["examiner_report", "grade_threshold"].includes(identified.kind) && (identified.board ?? "Cambridge") === "Cambridge" && identified.series?.length === 4;
@@ -646,7 +669,7 @@ export async function publishMaterialIntake(bank, file, intakePath, identified, 
     catch (error) { console.warn(`${file.name}: thresholds not read. ${error.message}`); }
     finally { if (!slot?.client) client.cancel(); }
   }
-  const source = { sha256: identified.sha256, size: file.size,
+  return { sha256: identified.sha256, size: file.size,
     path: repositoryPath(m, identified.syllabus_reference?.qualification, recording ? ".mp3" : undefined),
     kind: identified.kind, filename: file.name, sourcePath: intakePath, paper: threshold ? [board, code, year, series, "", ""] : identified.paper, identification: identified,
     metadata: recording ? { ...m, media: identified.media, confirmation: identified.confirmation } : thresholds ? { ...m, thresholds } : m,
@@ -658,11 +681,6 @@ export async function publishMaterialIntake(bank, file, intakePath, identified, 
       ? [...new Set(m.syllabus)].map((each) => [board, each, year, series, component, variant ?? ""])
       // One IB material serves every time zone, and a case study both sessions of its year.
       : (m.sessions ?? [m.session]).map((series) => [board, code, year, series, component, ""]) };
-  stage("link");
-  let saved;
-  try { saved = await keepSource(bank, file, source, slot, "Reloading source material"); }
-  finally { if (slot) publicationStage = ""; }
-  return removeIntakeCopy(bank, saved, intakePath);
 }
 
 async function removeIntakeCopy(bank, saved, intakePath) {

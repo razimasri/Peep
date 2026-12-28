@@ -1389,25 +1389,59 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.began = true;
     job.message = "Keeping source material";
     renderActivity();
-    const confirmed = document.confirmed ?? document.record?.confirmed;
-    const identified = recordingClaim(document) && confirmed
-      ? { ...document.classification, confirmation: confirmed.heard
-          ? { evidence: "opening matched to transcript", by: "Peep", at: confirmed.at, heard: confirmed.heard }
-          : { evidence: "filename", by: "library user", at: confirmed.at } } : document.classification;
-    const saved = await publishMaterialIntake(getBank(), document.file, document.path, identified,
-      globalThis.PEEP_WORKER ? job.slot : undefined);
-    job.state = saved.warning ? "partial" : "saved";
-    const kind = document.classification.kind;
-    job.message = (kind === "grade_threshold" ? "Grade thresholds saved for their series." : kind === "examiner_report" ? "Examiner report saved for its series."
-      : identified.confirmation?.heard ? "Recording saved: its opening matched the paper's printed transcript."
-      : "Source material saved for its paper.")
-      + (saved.warning ? " " + saved.warning : "");
+    let followers = [];
+    const gather = globalThis.PEEP_WORKER ? async () => (followers = await materialFollowers(job)) : undefined;
+    let saved;
+    try {
+      saved = await publishMaterialIntake(getBank(), document.file, document.path, identifiedMaterial(document),
+        globalThis.PEEP_WORKER ? job.slot : undefined, gather);
+    } finally {
+      for (const follower of followers) {
+        follower.job.groupSaved = follower.saved;
+        follower.job.groupUnknown = follower.unknown;
+      }
+    }
+    applyMaterial(job, saved);
     try { stage("refresh"); await refresh(); }
     catch (error) {
       job.state = "partial";
       job.message += " Reopen the library to refresh the view. " + error.message;
       stopForReopen(job);
     }
+  }
+
+  // The intake check, with a recording's confirmation.
+  function identifiedMaterial(document) {
+    const confirmed = document.confirmed ?? document.record?.confirmed;
+    return recordingClaim(document) && confirmed
+      ? { ...document.classification, confirmation: confirmed.heard
+          ? { evidence: "opening matched to transcript", by: "Peep", at: confirmed.at, heard: confirmed.heard }
+          : { evidence: "filename", by: "library user", at: confirmed.at } } : document.classification;
+  }
+
+  // The source material straight behind this one goes into the same save
+  // (library-storage.js keepSource), one for each extraction worker at most.
+  async function materialFollowers(job) {
+    const followers = [], hashes = new Set([job.document.sha256]);
+    for (let at = batchAt + 1; at < upcoming.length && followers.length < Math.min(width, 8) - 1; at++) {
+      const next = upcoming[at], { document } = next;
+      if (next.state !== "queued" || document.record?.excluded || next.scheme || supportedScheme(document) ||
+          !supportedMaterial(document) || hashes.has(document.sha256)) break;
+      if (alreadyHasSource(document, await existing([document]))) break;
+      hashes.add(document.sha256);
+      followers.push({ job: next, file: document.file, intakePath: document.path, identified: identifiedMaterial(document),
+        slot: next.slot });
+    }
+    return followers;
+  }
+
+  function applyMaterial(job, saved) {
+    job.state = saved.warning ? "partial" : "saved";
+    const kind = job.document.classification.kind;
+    job.message = (kind === "grade_threshold" ? "Grade thresholds saved for their series." : kind === "examiner_report" ? "Examiner report saved for its series."
+      : identifiedMaterial(job.document).confirmation?.heard ? "Recording saved: its opening matched the paper's printed transcript."
+      : "Source material saved for its paper.")
+      + (saved.warning ? " " + saved.warning : "");
   }
 
   // Whether a queued job could be saved as a plain new paper: runJob's own
@@ -1454,6 +1488,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       job.began = true;
       if (job.groupUnknown) throw job.groupUnknown;
       if (supportedScheme(document) && !scheme) applyScheme(job, job.groupSaved);
+      else if (supportedMaterial(document)) applyMaterial(job, job.groupSaved);
       else {
         applySaved(job, job.groupSaved);
         if (!job.groupSaved.reloaded) stopForReopen(job);
