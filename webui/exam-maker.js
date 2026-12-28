@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id);
 const itemId = (key, paths) => JSON.stringify([key, ...paths]);
 
 // changed: told the items after each change, for a paper of a scheme of work.
-export function createExamMaker({ inspect, reading, selectedRevision, renderItem, bank, fullIndex, changed = () => {} }) {
+export function createExamMaker({ inspect, reading, selectedRevision, renderItem, bank, fullIndex, examStore }) {
   const title = $("exam-title"), add = $("exam-add"), open = $("exam-open");
   const track = $("exam-track"), storage = $("exam-storage");
   const saveButton = $("exam-save"), loadButton = $("exam-load"), picker = $("exam-file");
@@ -23,7 +23,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   const previewAdd = $("exam-preview-add");
   const paces = new Map();
   let choice, dragging;
-  let storageKey, selected, items = [], questions = new Map();
+  let selected, items = [], questions = new Map();
   // The open paper of a scheme of work (plan-view.js), which keeps its own
   // questions; otherwise the draft of this browser is shown.
   let planned = null;
@@ -79,13 +79,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       storage.textContent = planned.save({ title: title.value, refs, settings });
       return;
     }
-    if (!storageKey) return;
-    try {
-      localStorage.setItem(storageKey, JSON.stringify({ title: title.value, refs, settings }));
-      storage.textContent = "Draft saved in this browser";
-    } catch {
-      storage.textContent = "Could not save draft · This tab only";
-    }
+    if (examStore.draftKey) storage.textContent = examStore.saveDraft({ title: title.value, refs, settings });
   }
 
   function renderTotals() {
@@ -109,7 +103,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     open.disabled = saveButton.disabled = !items.length;
     timeline.render(items, current);
     balance.update(items);
-    changed(items);
+    examStore.announcePaper(items);
   }
 
   function show(draft) {
@@ -121,8 +115,8 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   }
   function showDraft() {
     show(null);
-    storage.textContent = storageKey ? "Browser draft" : "This tab only";
-    try { if (storageKey) show(JSON.parse(localStorage.getItem(storageKey))); }
+    storage.textContent = examStore.draftKey ? "Browser draft" : "This tab only";
+    try { if (examStore.draftKey) show(examStore.readDraft()); }
     catch { storage.textContent = "Could not read browser draft"; }
   }
 
@@ -177,13 +171,13 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   };
   loadButton.onclick = () => picker.click();
   picker.onchange = async () => {
-    const [file] = picker.files, library = storageKey, source = bank();
+    const [file] = picker.files, library = examStore.draftKey, source = bank();
     picker.value = "";
     if (!file) return;
     try {
       const exam = readExamFile(await file.text());
       if (source?.window && !await fullIndex()) throw new Error("The library could not be read in full.");
-      if (library !== storageKey || !bank()) return;
+      if (library !== examStore.draftKey || !bank()) return;
       if (items.length && !confirm(`Replace the exam in the planner (${items.length} question${items.length === 1 ? "" : "s"}) with ${file.name}?\n\nSave the current one to a file first if you want to keep it.`)) return;
       title.value = exam.title;
       settings = exam.settings;
@@ -205,12 +199,11 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       choice = selection;
       render();
     },
-    openBank(id) {
+    openBank() {
       preview.close();
       questions.clear();
       paces.clear();
       balance.clear();
-      storageKey = id ? "peep:exam:" + id : null;
       planned = selected = null;
       showDraft();
     },

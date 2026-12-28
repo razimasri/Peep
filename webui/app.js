@@ -1,6 +1,7 @@
 ﻿import { createCatalogue, documentStates } from "./catalogue.js";
 import { setPaperNames } from "./question-hierarchy.js";
 import { questionSearchText } from "./browse-questions.js";
+import { createExamStore } from "./exam-store.js";
 import { createExamMaker } from "./exam-maker.js";
 import { createSourceDiscovery } from "./source-discovery.js";
 import { figureNumbers, renumberFigures } from "./exam-figures.js";
@@ -2696,10 +2697,11 @@ const explorer = createQuestionExplorer({ preview, previewScope, clearPreview, f
     });
   },
 } });
+const examStore = createExamStore();
 const exam = createExamMaker({
   fullIndex,
   bank: () => saved,
-  changed: items => planView.paperChanged(items),
+  examStore,
   renderItem: renderExamItem,
   reading: id => shownVersion.get(id),
   selectedRevision: key => questionDetail?.question.key === key ? questionDetail.chosen?.revision : undefined,
@@ -2720,7 +2722,8 @@ const exam = createExamMaker({
   },
 });
 const syllabusView = createSyllabusView({ getBank: () => saved, explorer, openQuestions: () => navigate("questions") });
-const planView = createPlanView({ getBank: () => saved, exam, explorer, openAssessments: () => navigate("assessments") });
+const planView = createPlanView({ examStore, getBank: () => saved, exam, explorer, openAssessments: () => navigate("assessments") });
+examStore.onPaperChanged(planView.paperChanged);
 window.addEventListener("hashchange", currentRoute);
 currentRoute();
 installLlmSettings();
@@ -2763,8 +2766,9 @@ manageSavedBank({
       indexedBank = indexedDocuments = sourceIndex = undefined;
       $("source-search").value = "";
       catalogue?.clearFilters("type");
-      exam.openBank(bank.id);
-      planView.openBank(bank.id);
+      examStore.openBank(bank.id);
+      exam.openBank();
+      planView.openBank();
       explorer.openBank(bank.id);
       notify("");
       loaded = true;

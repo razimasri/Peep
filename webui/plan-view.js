@@ -28,10 +28,10 @@ const short = given => { const words = given.replace(/\\\([\s\S]*?\\\)/g, "…")
 const timeText = minutes => `${minutes} minutes`; // as printed under Time allowed
 
 // exam: the exam maker's openPaper, items and append. explorer: planChanged and listed.
-export function createPlanView({ getBank, exam, explorer, openAssessments }) {
+export function createPlanView({ examStore, getBank, exam, explorer, openAssessments }) {
   const view = $("plan-body"), actions = $("plan-actions"), banner = $("exam-plan");
-  let storageKey = null, store = { current: null, open: null, plans: [] }, problem = "", note = "";
-  let questions = new Map(), unsaved = false; // unsaved: only this tab has the last change
+  const { read, change } = examStore;
+  let questions = new Map();
   // What the library's tags say, for the syllabuses in `of`.
   let tags = null, reading = null;
   // Syllabus editions, and the content of those looked at, for one saved reading of the library.
@@ -44,31 +44,14 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
   const small = node => { node.classList.add("plan-small"); return node; };
 
   // ---- Keeping the schemes ----
-  function read() {
-    if (!storageKey) return;
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey));
-      store = { current: saved?.current ?? null, open: saved?.open ?? null, plans: (Array.isArray(saved?.plans) ? saved.plans : []).map(cleanPlan) };
-    } catch { problem = "The schemes kept in this browser could not be read."; }
-  }
-  // Another tab may have saved since: change what is stored now, not a copy.
-  function change(edit) {
-    if (!unsaved) read();
-    const result = edit(store);
-    if (storageKey) try { localStorage.setItem(storageKey, JSON.stringify(store)); note = ""; unsaved = false; }
-    catch { unsaved = true; note = "This browser could not keep the last change. Save the scheme to a file."; }
-    return result;
-  }
-  const current = () => store.plans.find(plan => plan.id === store.current) ?? store.plans[0] ?? null;
-  const openPlace = () => { const plan = store.open && store.plans.find(({ id }) => id === store.open.plan), place = plan && findPaper(plan, store.open.paper); return place ? { plan, ...place } : null; };
+  const current = () => examStore.schemes.plans.find(plan => plan.id === examStore.schemes.current) ?? examStore.schemes.plans[0] ?? null;
+  const openPlace = () => { const plan = examStore.schemes.open && examStore.schemes.plans.find(({ id }) => id === examStore.schemes.open.plan), place = plan && findPaper(plan, examStore.schemes.open.paper); return place ? { plan, ...place } : null; };
   const editPlan = edit => change(({ plans }) => { const plan = plans.find(({ id }) => id === shown); return plan && edit(plan); });
   const editStep = (id, edit) => editPlan(plan => { const index = plan.steps.findIndex(step => step.id === id); return index >= 0 && edit(plan.steps[index], index, plan); });
   const editSet = (id, edit) => editPlan(plan => { for (const step of plan.steps) { const set = step.sets.find(set => set.id === id); if (set) return edit(set, step, plan); } });
   let shown = null;
 
-  window.addEventListener("storage", event => {
-    if (event.key !== storageKey || !storageKey) return;
-    read();
+  examStore.onSchemesChanged(() => {
     if (!$("plan-view").hidden && !view.contains(document.activeElement)) render();
   });
 
@@ -129,7 +112,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
         if (!found) return "This paper is no longer in the scheme. Save it to a file to keep it.";
         Object.assign(found.paper, { title: draft.title, refs: draft.refs, settings: { ...draft.settings } });
         return "Saved in the scheme of work";
-      }) + (note ? ` · ${note}` : ""),
+      }) + (examStore.note ? ` · ${examStore.note}` : ""),
     });
   }
   async function openPaper(plan, id) {
@@ -140,7 +123,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     openAssessments();
     const bank = getBank();
     await readTags(plan);
-    if (bank !== getBank() || store.open?.paper !== id) return;
+    if (bank !== getBank() || examStore.schemes.open?.paper !== id) return;
     annotate();
     const { set, paper } = openPlace(), scope = set.scope === "taught" ? ["now", "earlier"] : ["now"];
     const known = [...questions.values()].some(question => (scope.includes(question.plan.taught) || question.plan.partly));
@@ -254,7 +237,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
   // the questions chosen come to.
   function drawMix(plan, step, set, index, paper) {
     const fold = element("details", "", "plan-mix"), summary = element("summary"), body = element("div", "", "plan-mix-body"), id = "mix:" + paper.id;
-    const paperNow = () => findPaper(store.plans.find(({ id }) => id === plan.id) ?? plan, paper.id)?.paper ?? paper;
+    const paperNow = () => findPaper(examStore.schemes.plans.find(({ id }) => id === plan.id) ?? plan, paper.id)?.paper ?? paper;
     const title = () => { summary.textContent = `Make-up${paperNow().mix ? " · changed from the usual" : ""}`; };
     const save = edit => { editSet(set.id, set => { const at = set.papers.find(({ id }) => id === paper.id); if (!at) return; const mix = structuredClone(at.mix ?? {}); edit(mix); at.mix = cleanMix(mix); }); title(); };
     async function fill() {
@@ -321,7 +304,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
   async function offersFor(set, paper, items) {
     const have = new Set(items.map(({ key }) => key)), candidates = explorer.listed().filter(question => question.plan && !have.has(question.key) && !question.plan.used.length &&
       question.revision != null && (inScope(question.plan.taught, set.scope) || question.plan.partly));
-    if (!await readFacts([...candidates, ...items.flatMap(({ question }) => question ?? [])]).catch(() => true) || store.open?.paper !== paper.id) return null;
+    if (!await readFacts([...candidates, ...items.flatMap(({ question }) => question ?? [])]).catch(() => true) || examStore.schemes.open?.paper !== paper.id) return null;
     return candidates.flatMap(question => {
       // Where only parts fit, those parts stand for the question.
       const { parts, partly } = question.plan, known = new Map(facts.get(question.revision)?.parts.map(({ path, marks }) => [path, marks]));
@@ -348,7 +331,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
       add.disabled = true;
       const offers = await offersFor(set, paper, held), current = openPlace()?.paper ?? paper, follow = offers && await aimsFor(plan, step, set, at, current).catch(() => null);
       add.disabled = false;
-      if (!offers || store.open?.paper !== paper.id) return;
+      if (!offers || examStore.schemes.open?.paper !== paper.id) return;
       const wants = { asks: question => asks(question, undefined, follow?.groupOf), whole: marksOf(paper), ...(follow ? { aims: follow.aims } : {}) };
       const before = filled(paper, held.map(({ question, marks }) => ({ marks, takes: takesFor(paper, question) }))), picked = [], misses = [];
       paper.takes.forEach(({ marks, like }, index) => {
@@ -417,7 +400,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
   // What the banner was drawn for, and what the last suggestion did.
   let bannerFor = null, message = "";
   function paperChanged(items) {
-    const next = JSON.stringify([store.open, items.map(item => [item.id, item.question?.plan?.on(item.paths).taught, item.question?.plan?.used, item.question?.plan?.outside])]);
+    const next = JSON.stringify([examStore.schemes.open, items.map(item => [item.id, item.question?.plan?.on(item.paths).taught, item.question?.plan?.used, item.question?.plan?.outside])]);
     if (next === bannerFor) return;
     bannerFor = next;
     drawBanner(items);
@@ -466,7 +449,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
       await readEditions();
       const plan = current();
       if (plan) await Promise.all([readTags(plan), ...usedEditions(plan).map(contentOf)]);
-    } catch (cause) { note = `The saved syllabuses could not be read: ${cause.message}`; }
+    } catch (cause) { examStore.note = `The saved syllabuses could not be read: ${cause.message}`; }
     if (run === drawing && !$("plan-view").hidden && !typing()) render();
   }
   const typing = () => view.contains(document.activeElement) && document.activeElement.matches('input[type="text"], input[type="number"]');
@@ -503,11 +486,11 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
   const agree = (count, what) => !count || confirm(`Remove ${what}? ${plural(count, "chosen question")} will be lost from the scheme.`);
 
   function render() {
-    const plan = store.plans.find(({ id }) => id === shown) ?? current(), focus = document.activeElement?.dataset?.focus, inside = view.contains(document.activeElement);
+    const plan = examStore.schemes.plans.find(({ id }) => id === shown) ?? current(), focus = document.activeElement?.dataset?.focus, inside = view.contains(document.activeElement);
     shown = plan?.id ?? null;
     const lists = [...view.querySelectorAll("[data-scroll]")].map(node => [node.dataset.scroll, node.scrollTop]);
     drawActions(plan);
-    const notices = [problem, note].filter(Boolean).map(text => element("p", text, "notice"));
+    const notices = [examStore.problem, examStore.note].filter(Boolean).map(text => element("p", text, "notice"));
     if (!plan) {
       const empty = element("div", "", "empty-state");
       empty.append(element("p", "Set out what you teach, unit by unit. Then make exams, class material and revision from what has been taught, without using a question twice by accident."),
@@ -525,7 +508,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
         addingSeries = test.id;
       }), "Add a test that covers whole units, such as an end-of-year exam"));
     const title = field(plan.title, "Name of the scheme, such as Year 10 Science", value => { editPlan(plan => { plan.title = value; }); }, "plan-title");
-    view.replaceChildren(...notices, title, steps, more, ...drawCheck(plan), element("p", storageKey
+    view.replaceChildren(...notices, title, steps, more, ...drawCheck(plan), element("p", examStore.schemesKey
       ? "Kept in this browser. Save it to a file to keep a copy or move it." : "This library was opened without a place to keep schemes. Save to a file before you close this tab.", "muted"));
     for (const [name, top] of lists) { const node = view.querySelector(`[data-scroll="${CSS.escape(name)}"]`); if (node) node.scrollTop = top; }
     if (inside && focus) view.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
@@ -536,24 +519,24 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     const picker = element("input");
     picker.type = "file"; picker.accept = ".json,application/json"; picker.hidden = true;
     picker.onchange = async () => {
-      const [file] = picker.files, key = storageKey, bank = getBank();
+      const [file] = picker.files, key = examStore.schemesKey, bank = getBank();
       if (!file) return;
       try {
         const opened = JSON.parse(await file.text());
         if (opened?.format !== FILE) throw new Error("This is not a scheme of work saved by Peep.");
         if (!(opened.version <= VERSION)) throw new Error("This scheme was saved by a newer version of Peep.");
-        if (key !== storageKey || bank !== getBank()) return;
+        if (key !== examStore.schemesKey || bank !== getBank()) return;
         const plan = cleanPlan(opened.plan);
         plan.id = newId();
         for (const { paper } of papersOf(plan)) { paper.refs = matchRefs(readRefs(paper.refs), questions); paper.settings &&= readSettings(paper.settings); }
         const missing = [...papersOf(plan)].flatMap(({ paper }) => paper.refs).filter(ref => !questions.has(ref.key)).length;
         change(store => { store.plans.push(plan); store.current = shown = plan.id; });
-        if (missing) note = `${plural(missing, "question")} of ${file.name} ${missing === 1 ? "is" : "are"} not in this library.`;
+        if (missing) examStore.note = `${plural(missing, "question")} of ${file.name} ${missing === 1 ? "is" : "are"} not in this library.`;
         await open();
-      } catch (error) { note = `Could not open ${file.name}. ${error instanceof SyntaxError ? "This is not a scheme of work saved by Peep." : error.message}`; render(); }
+      } catch (error) { examStore.note = `Could not open ${file.name}. ${error instanceof SyntaxError ? "This is not a scheme of work saved by Peep." : error.message}`; render(); }
     };
     const pickFile = button("Open file…", () => picker.click());
-    const others = store.plans.length > 1 ? [select(store.plans.map(({ id, title }, index) => [id, title || `Untitled scheme ${index + 1}`]), plan.id, "Scheme shown",
+    const others = examStore.schemes.plans.length > 1 ? [select(examStore.schemes.plans.map(({ id, title }, index) => [id, title || `Untitled scheme ${index + 1}`]), plan.id, "Scheme shown",
       id => { change(store => { store.current = shown = id; }); picking = addingSeries = null; void open(); })] : [];
     actions.replaceChildren(...others, act("New scheme", create), pickFile, picker, ...(plan ? [
       button("Save to file", () => {
@@ -564,16 +547,16 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
       act("Copy without questions", () => change(store => { const copy = copyPlan(store.plans.find(({ id }) => id === plan.id)); store.plans.push(copy); store.current = shown = copy.id; }), "Copy the units and papers, without their questions, for another year or class"),
       act("Delete", () => {
         if (!confirm(`Delete ${plan.title || "this scheme"} and everything in it? Save it to a file first if you may want it again.`)) return;
-        const wasOpen = store.open?.plan === plan.id;
+        const wasOpen = examStore.schemes.open?.plan === plan.id;
         change(store => { store.plans = store.plans.filter(({ id }) => id !== plan.id); store.current = store.plans[0]?.id ?? null; if (wasOpen) store.open = null; });
-        shown = store.current;
+        shown = examStore.schemes.current;
         if (wasOpen) closed();
       }, "Delete this scheme"),
     ] : []));
   }
   // The open paper went with what was removed: Assessments shows its own draft again.
   function closed() { annotate(); bind(); explorer.planChanged({}); drawBanner([]); }
-  const closeIfGone = () => { if (store.open && !openPlace()) { change(store => { store.open = null; }); closed(); } };
+  const closeIfGone = () => { if (examStore.schemes.open && !openPlace()) { change(store => { store.open = null; }); closed(); } };
 
   function drawStep(plan, step, index, topics) {
     const test = isTest(step), name = stepName(plan, step), item = element("li", "", test ? "plan-step plan-test" : "plan-step"), head = element("div", "", "plan-step-head"), last = plan.steps.length - 1;
@@ -643,7 +626,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
   // A test can cover many topics: folded, with what was changed from its units.
   function drawTopics(step, covered, chips) {
     const fold = element("details"), added = covered.filter(topic => step.topics.includes(topic)).length, id = "topics:" + step.id;
-    const left = covered.length - added, out = unitTopics(store.plans.find(({ id }) => id === shown), step).length - left;
+    const left = covered.length - added, out = unitTopics(examStore.schemes.plans.find(({ id }) => id === shown), step).length - left;
     fold.append(element("summary", [`${plural(covered.length, "topic")}`, out && `${out} left out`, added && `${added} added`].filter(Boolean).join(" · ")), chips);
     fold.open = unfolded.has(id) || picking === step.id;
     fold.ontoggle = () => { if (fold.open) unfolded.add(id); else unfolded.delete(id); };
@@ -675,7 +658,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
     box.append(chooser);
     if (!content) {
       box.append(element("p", "Reading its topics…", "muted"));
-      contentOf(edition).then(() => { if (picking === target.id && !$("plan-view").hidden && !typing()) render(); }, cause => { note = `The topics could not be read: ${cause.message}`; picking = null; render(); });
+      contentOf(edition).then(() => { if (picking === target.id && !$("plan-view").hidden && !typing()) render(); }, cause => { examStore.note = `The topics could not be read: ${cause.message}`; picking = null; render(); });
       return box;
     }
     const asTopic = ({ key, label, title }) => ({ board: edition.board, code: edition.code, first: edition.first, key, label, title });
@@ -844,14 +827,14 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
       const gone = paper.refs.filter(({ key, paths }) => questions.has(key) && outsideIn(outside.get(idOf(key)), paths).length).length;
       const early = standing("later"), unknown = standing("unknown"), left = cover ? standing("earlier") : 0;
       const facts = element("span", "", "muted"), chosen = paper.refs.length ? found.map(({ question, marks }) => ({ marks, takes: takesFor(paper, question) })) : [];
-      const describe = () => { const now = findPaper(store.plans.find(({ id }) => id === plan.id), paper.id)?.paper ?? paper, total = marksOf(now);
+      const describe = () => { const now = findPaper(examStore.schemes.plans.find(({ id }) => id === plan.id), paper.id)?.paper ?? paper, total = marksOf(now);
         facts.textContent = (paper.refs.length ? [plural(paper.refs.length, "question"), ...aims(now, chosen).filter(words => / of /.test(words)),
           inPlan.size && `${covered.size} of ${plural(inPlan.size, set.scope === "some" ? "point" : "topic")}`, unknown && `topics not known for ${unknown}`] : ["No questions yet", total && plural(total, "mark")]).filter(Boolean).join(" · "); };
       describe();
       top.append(facts);
       const warn = [again && `${again} also used elsewhere`, early && `${early} with topics not taught by then`, left && `${left} on what this leaves out`, gone && `${gone} not wholly in the syllabus now`, paper.refs.length > found.length && questions.size && `${paper.refs.length - found.length} not in this library`].filter(Boolean).join(" · ");
       if (warn) top.append(element("span", warn, "plan-warning"));
-      top.append(button(paper.refs.length ? "Open" : "Choose questions", () => void openPaper(store.plans.find(({ id }) => id === plan.id), paper.id)));
+      top.append(button(paper.refs.length ? "Open" : "Choose questions", () => void openPaper(examStore.schemes.plans.find(({ id }) => id === plan.id), paper.id)));
       if (set.papers.length > 1) top.append(small(act("×", () => {
         if (!agree(paper.refs.length, paper.title || "this paper")) return;
         editSet(set.id, set => { set.papers = set.papers.filter(({ id }) => id !== paper.id); });
@@ -898,11 +881,7 @@ export function createPlanView({ getBank, exam, explorer, openAssessments }) {
 
   return {
     open, paperChanged,
-    openBank(id) {
-      storageKey = id ? "peep:schemes:" + id : null;
-      store = { current: null, open: null, plans: [] };
-      problem = note = "";
-      unsaved = false;
+    openBank() {
       questions = new Map();
       likes = new Map();
       folds.clear();
