@@ -40,6 +40,16 @@ failing papers from 2021 on, after `written_layout` 95):
 - 0445 and 0979 Paper 5 hold only their cover; the questions are on separate sheets. Nothing
   to fix.
 
+**Chinese First Language papers count every question twice** (29 December 2026). 0509
+Paper 1 (seen in s25 11–13 and s24 12–13) prints the whole paper in Traditional
+characters, then again in Simplified under "QUESTIONS IN SIMPLIFIED CHARACTERS". The
+three questions are found, but the parts of both copies are joined: s25 Paper 11 reads
+23, 25 and 72 marks, 120 for a printed total of 60. Read one copy as the question and
+keep the other as its second script, or leave it out and say so; do not add their marks.
+The five papers stay held, with their older reading of one question, until this is
+fixed. 0262 Paper 1 (s21, s24, s25) also reads 74 marks for a printed 60: cause not
+looked at, perhaps another one.
+
 ## E2: IB papers
 
 > Read AGENTS.md and E2 in roadmap/extraction.md. Compare the latest IB

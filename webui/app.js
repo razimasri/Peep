@@ -946,7 +946,7 @@ async function updateExtraction(bank, source, undo, box = null) {
     if (hostedViewer) phase("Waiting for the Ubuntu importer to finish the current document");
     const result = await withHostedWriter(bank, () => undo
       ? revertJsRevision(bank, lastExtraction.proof) : replaceJsRevision(bank, source, phase));
-    lastExtraction = undo ? undefined : { bank, source: source.id, proof: result.verification };
+    lastExtraction = undo || result.verification.removedQuestions ? undefined : { bank, source: source.id, proof: result.verification };
     work.message = result.warning ?? (undo ? "Reverted to the previous extraction." : "Re-extracted and saved." + duration());
     if (bank === saved && !result.warning) {
       // This was asked for, so show the new revision instead of the pinned one.

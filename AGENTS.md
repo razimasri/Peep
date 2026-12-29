@@ -135,7 +135,8 @@ Report missing evidence explicitly. Never claim a skipped case passed.
   (`question_check`) and stable question IDs; older
   machine drafts are pruned when a replacement is saved. A reverted update stops
   automatic updates. Validate before atomic publication;
-  withhold splits/merges, approved/manual content and annotated questions for
+  withhold splits/merges (except unused papers whose new marks make the printed
+  total), approved/manual content and annotated questions for
   explicit review. Pin the visible question revision during background updates.
 - Persist results and failures in the library. Keep started and interrupted
   notes in browser storage: a transient note is not worth a library save.

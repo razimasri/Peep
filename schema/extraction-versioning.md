@@ -172,13 +172,27 @@ program touches the library meanwhile, the job is retried, not marked failed. A 
 
 Activation is withheld, and the job recorded as failed with the reason, when:
 
-- question identities changed (split/merge) or the paper has competing originals;
+- the set of questions changed (split/merge), except as below, or the paper has competing originals;
+- a question's parts or choices changed (an explicit **Re-extract** may replace these);
 - any revision is approved, manual, derived, pinned or not a draft;
 - questions carry annotations, exemplars or approved scheme mappings (syllabus tags
   are on the question itself, so they stay and hold nothing back);
 - the paper has protected scheme work (other importers, reviewed mappings or
   alignments); proposed Whiskers links can be rebuilt;
 - the run is not `succeeded`.
+
+A changed set of questions is replaced without review only when nothing but
+Peep's own reading would be lost and the marks bear it out
+(`replaceableQuestions`). No question of the paper may be tagged, flagged,
+checked, edited or a base of LLM work, nor the paper be in the exam being made.
+The new marks must add up to the printed total; or, where a candidate chooses,
+every question carries the same marks and a whole number of them makes the total.
+Questions with the same source key keep their ID, new ones are added, and those
+the new reading lacks are removed with their revisions, so Revert is not offered.
+Exams saved to a file and papers planned in a scheme of work are not known here.
+
+Shared pages (such as the notes for qualitative analysis) are matched by kind,
+title, place and text; a difference in spacing alone takes the new text.
 
 Question IDs stay stable by source key. Saving a replacement keeps the revision
 it replaces, revisions anchored by standing checks (`question_check`),

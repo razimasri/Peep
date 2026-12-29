@@ -13,7 +13,7 @@ import { seriesRank } from "../series-rank.js";
 
 // Publisher behaviour, separate from component provenance. Changing this
 // permits one new attempt for replacements rejected by an older activator.
-export const ACTIVATION_REVISION = 1;
+export const ACTIVATION_REVISION = 2;
 // 2: revision 1 failed every mark scheme on an undeclared name.
 const SCHEME_ACTIVATION_REVISION = 2;
 

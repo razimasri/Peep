@@ -2,6 +2,7 @@ import { stage, detail } from "./hosted-performance.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { readFileSnapshot } from "./file-snapshot.js";
 import { checkSidecars, commitLibrary, saveRoom, saveTook } from "./library-storage.js";
+import { examDocuments } from "./intake-order.js";
 import { inspectOriginal, publishFigures, removeFigures } from "./repository.js";
 import { digest } from "./ui.js";
 
@@ -86,6 +87,11 @@ async function prepareRevision(bank, source, options, signal, visibleQuestion, r
       const proof = candidate.verification;
       if (!reviewed && candidate.extractionStatus !== "succeeded") {
         const error = new Error("Replacement requires successful extraction; previous content kept.");
+        error.name = "RevisionHeld";
+        throw error;
+      }
+      if (proof.removedQuestions && examDocuments().includes(sha256)) {
+        const error = new Error("Question split or merge requires review: this paper is in the exam being made.");
         error.name = "RevisionHeld";
         throw error;
       }

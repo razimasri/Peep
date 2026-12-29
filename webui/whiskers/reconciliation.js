@@ -89,6 +89,7 @@ function authoredOnly(db) {
 // Undo one replacement in an open private image. Only pointers move: both
 // revisions stay, and the run records that its result was rejected.
 export function revertActivation(db, proof) {
+  if (proof.removedQuestions) hold("The paper's questions changed with this extraction, so the previous ones were not kept.");
   db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
   for (const link of proof.revisions) {
     if (link.keepActive) continue;
@@ -121,6 +122,12 @@ export function pruneRevisions(db, proof) {
   for (const link of proof.revisions)
     db.run("INSERT INTO old_revision SELECT id FROM question_revision WHERE question_id=? AND id NOT IN (?,?,?)" + keep,
       [link.questionId, link.candidateRevisionId, link.previousRevisionId, link.activeRevisionId ?? link.previousRevisionId]);
+  // Questions the new reading does not have (replaceableQuestions) go whole.
+  const removed = proof.removedQuestions ?? [];
+  for (const id of removed) {
+    db.run("UPDATE question SET active_revision_id=NULL WHERE id=?", [id]);
+    db.run("INSERT INTO old_revision SELECT id FROM question_revision WHERE question_id=?", [id]);
+  }
   let figures = [];
   if (rows(db, "SELECT 1 FROM old_revision LIMIT 1").length) {
     const parts = "(SELECT id FROM old_part)", blocks = "(SELECT id FROM old_block)";
@@ -172,6 +179,12 @@ export function pruneRevisions(db, proof) {
       for (const [name, from] of references(parent))
         if (rows(db, `SELECT 1 FROM main."${name}" WHERE ${name === "mark_scheme" && from === "authored_revision_id" ? authoredOnly(db) : ""}"${from}" IN (SELECT id FROM ${deleted}) LIMIT 1`).length)
           throw new Error(`Removing old revisions would leave ${name}.${from} pointing at deleted rows.`);
+    for (const id of removed) {
+      for (const [name, from] of references("question"))
+        if (rows(db, `SELECT 1 FROM main."${name}" WHERE "${from}"=? LIMIT 1`, [id]).length)
+          throw new Error(`Removing a question would leave ${name}.${from} pointing at it.`);
+      db.run("DELETE FROM question WHERE id=?", [id]);
+    }
     db.run("DELETE FROM file_content WHERE file_id IN (SELECT id FROM old_file)");
     if (db.getRowsModified()) figuresRemoved.add(db);
     db.run(`DELETE FROM local_file WHERE id IN (SELECT id FROM old_file);
@@ -317,6 +330,44 @@ export function revisionBaseline(db, source) {
   };
 }
 
+// After reconcile changed which questions the paper has: the facts to preserve
+// are then those of the questions that stay.
+export function followQuestions(before, target) {
+  if (!target.removed) return;
+  const [revisions, runs] = JSON.parse(before.history);
+  before.history = JSON.stringify([revisions.filter(row => !target.removed.includes(row.question_id)), runs]);
+  before.target = target;
+}
+
+// A different set of questions replaces the saved one only where nothing but
+// Peep's own reading would be lost and the marks bear the new one out: they add
+// up to the printed total or, where a candidate chooses, every question carries
+// the same marks and a whole number of them makes the total. The host adds what
+// the library cannot know, the exam being made (revision-preflight.js).
+function replaceableQuestions(db, target, records) {
+  const { documentId, paperId, questions } = target;
+  const held = "Question split, merge or empty capture requires review.";
+  if (!target.activating || !records.question.length || !records.content_block.length ||
+      records.question_revision.length !== records.question.length ||
+      new Set(records.question.map(q => q.source_key)).size !== records.question.length) hold(held);
+  const total = records.paper[0].maximum_marks;
+  const marks = records.question_revision.map(r => records.question_part
+    .filter(p => p.revision_id === r.id && p.parent_id == null)
+    .reduce((sum, p) => p.maximum_marks == null ? NaN : sum + p.maximum_marks, 0));
+  const sum = marks.reduce((a, b) => a + b, 0);
+  const choice = marks[0] > 1 && marks.every(m => m === marks[0]) && sum > total && total % marks[0] === 0;
+  if (!(total > 0) || !(sum === total || choice))
+    hold(held + " The new questions' marks do not make the paper's total.");
+  const table = name => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length > 0;
+  if (questions.some(q => q.keepActive || q.reverted) || correctionBases(db, paperId).length || protectedRevisions(db, paperId).length ||
+      ["part_syllabus_tag", "question_flag", "question_check"].some(name => table(name) &&
+        rows(db, `SELECT 1 FROM ${name} WHERE question_id IN (SELECT id FROM question WHERE paper_id=?) LIMIT 1`, [paperId]).length) ||
+      hasCorrections(db) && rows(db, "SELECT 1 FROM human_correction WHERE document_id=? LIMIT 1", [documentId]).length ||
+      rows(db, `SELECT 1 FROM extraction_run WHERE document_id=? AND diagnostics_json LIKE '%"second_opinion"%'
+        AND diagnostics_json LIKE '%"choice":%' LIMIT 1`, [documentId]).length)
+    hold(held + " The saved questions are tagged, flagged, checked or edited.");
+}
+
 // Checks the stored replacement against the facts read before it was made.
 export function checkRevision(proposed, before, proof, status, source, activated, reviewed = false) {
   const { target, history } = before;
@@ -358,7 +409,8 @@ export function checkRevision(proposed, before, proof, status, source, activated
 }
 
 export function reconcile(db, target, records) {
-  const { documentId, paperId, questions } = target;
+  const { documentId, paperId } = target;
+  let { questions } = target;
   const [paper] = records.paper;
   const [format] = records.assessment_format;
   const placements = rows(db, `SELECT p.maximum_marks,pe.*,se.syllabus_id,se.first_exam_year,
@@ -399,17 +451,24 @@ export function reconcile(db, target, records) {
   const shared = (list) => list.filter(resource => resource.kind !== "section");
   if (shared(resources).length !== shared(records.paper_resource).length) hold("Shared paper resources changed.");
   const regions = new Map(records.source_region.map(r => [r.id, r]));
+  const letters = text => text?.replace(/\s+/g, "") ?? null;
   const lastId = () => rows(db, "SELECT last_insert_rowid() AS id")[0].id;
   for (const resource of records.paper_resource) {
     const links = records.resource_source.filter(link => link.resource_id === resource.id);
-    const matches = resources.filter(oldResource => {
-      if (!same(oldResource, resource, ["kind", "title", "plain_text"])) return false;
+    const placed = resources.filter(oldResource => {
+      if (!same(oldResource, resource, ["kind", "title"]) || letters(oldResource.plain_text) !== letters(resource.plain_text)) return false;
       const stored = rows(db, `SELECT rs.position,s.* FROM resource_source rs
         JOIN source_region s ON s.id=rs.region_id WHERE rs.resource_id=?`, [oldResource.id]);
       return links.length && stored.length === links.length && stored.every(s =>
         s.document_id === documentId && links.some(link => link.position === s.position &&
           same(s, regions.get(link.region_id), ["page_index", "x0", "y0", "x1", "y1"])));
     });
+    // The same text from the same place, spaced otherwise, is the same resource:
+    // it takes the new spacing ("Cl −" read as "Cl−").
+    const exact = placed.filter(oldResource => oldResource.plain_text === resource.plain_text);
+    const matches = exact.length || resource.kind === "section" ? exact : placed;
+    if (!exact.length && matches.length === 1)
+      db.run("UPDATE paper_resource SET plain_text=? WHERE id=?", [resource.plain_text, matches[0].id]);
     if (resource.kind === "section" && !matches.length) {
       db.run("INSERT INTO paper_resource (paper_id,kind,title,plain_text) VALUES (?,?,?,?)",
         [paperId, resource.kind, resource.title, resource.plain_text]);
@@ -431,10 +490,29 @@ export function reconcile(db, target, records) {
 
   const byKey = new Map(questions.map(q => [q.source_key, q]));
   const mapped = new Map();
-  if (questions.length !== records.question.length || records.question_revision.length !== questions.length ||
-      !records.content_block.length) hold("Question split, merge or empty capture requires review.");
+  const changed = questions.length !== records.question.length || records.question.some(q => !byKey.has(q.source_key));
+  if (changed) {
+    replaceableQuestions(db, target, records);
+    const stay = new Set(records.question.map(q => q.source_key));
+    target.removed = questions.filter(q => !stay.has(q.source_key)).map(q => q.id);
+    questions = target.questions = questions.filter(q => stay.has(q.source_key));
+  } else if (records.question_revision.length !== questions.length || !records.content_block.length)
+    hold("Question split, merge or empty capture requires review.");
+  // Neither is held back by its parts or choices: the user asked, or the
+  // question's extent itself is what changed.
+  const replace = target.reviewed || changed;
+  const added = [];
   for (const q of records.question) {
     const prior = byKey.get(q.source_key);
+    if (!prior && changed) {
+      db.run("INSERT INTO question (origin,paper_id,source_key,printed_label) VALUES (?,?,?,?)",
+        [q.origin, paperId, q.source_key, q.printed_label]);
+      const id = lastId();
+      added.push({ id, source_key: q.source_key, printed_label: q.printed_label, origin: q.origin,
+        active_revision_id: null, previous: null, revision_number: 0, keepActive: false });
+      mapped.set(q.id, id);
+      continue;
+    }
     if (!prior || !same(prior, q, ["printed_label", "origin"])) hold("Question identity changed.");
     const revision = records.question_revision.find(r => r.question_id === q.id);
     if (!revision) hold("Missing question revision.");
@@ -443,14 +521,14 @@ export function reconcile(db, target, records) {
       [prior.previous]);
     const incoming = records.question_part.filter(p => p.revision_id === revision.id);
     const paths = new Map(incoming.map(p => [p.id, p.part_path]));
-    if (!target.reviewed && (!parts.length || parts.length !== incoming.length || parts.some(p => !incoming.some(n =>
+    if (!replace && (!parts.length || parts.length !== incoming.length || parts.some(p => !incoming.some(n =>
       same(p, n, ["part_path", "printed_label"]) && p.parent === (n.parent_id == null ? null : paths.get(n.parent_id))))))
       hold("Question part split, merge or hierarchy change requires review.");
     const choices = rows(db, `SELECT p.part_path,c.label,c.position FROM question_choice c
       JOIN question_part p ON p.id=c.part_id WHERE p.revision_id=?`, [prior.previous]);
     const proposed = records.question_choice.filter(c => paths.has(c.part_id));
     // Choices are revision-local; an explicit re-extraction may replace them.
-    if (!target.reviewed && (choices.length !== proposed.length || choices.some(c => !proposed.some(n =>
+    if (!replace && (choices.length !== proposed.length || choices.some(c => !proposed.some(n =>
       c.part_path === paths.get(n.part_id) && same(c, n, ["label", "position"])))))
       hold("Choice identities changed; explicit review required.");
     mapped.set(q.id, prior.id);
@@ -460,6 +538,7 @@ export function reconcile(db, target, records) {
     if (q.active_revision_id == null)
       db.run("UPDATE question SET active_revision_id=? WHERE id=?", [q.previous, q.id]);
   }
+  questions.push(...added);
   return new Map([
     ["document", new Map([[records.document[0].id, documentId]])],
     ["paper", new Map([[paper.id, paperId]])], ["question", mapped],

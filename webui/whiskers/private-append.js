@@ -5,7 +5,7 @@ import { rows, insert, nameSyllabus, repairBarcodeNames } from "./records.js";
 import { checkBasename, digest, isSourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
 import { verifiedPipeline } from "./versions.js";
-import { carryChecks, checkRevision, pruneRevisions, reconcile, revisionBaseline, revisionTarget, shownReading } from "./reconciliation.js";
+import { carryChecks, checkRevision, followQuestions, pruneRevisions, reconcile, revisionBaseline, revisionTarget, shownReading } from "./reconciliation.js";
 import { carryDecisions } from "./opinion-decisions.js";
 import { linkSchemeEntries } from "./scheme-links.js";
 import { SEARCH_SCHEMA } from "../question-search-schema.js";
@@ -594,6 +594,7 @@ function validateAppend(db, documentId, snapshot, provider, target, runId) {
     questionId: row.id, previousRevisionId: prior.get(row.id).previous, candidateRevisionId: row.revision,
     activeRevisionId: row.active_revision_id, keepActive: prior.get(row.id).keepActive,
   }));
+  if (target?.removed) proof.removedQuestions = target.removed;
   return proof;
 }
 
@@ -639,7 +640,7 @@ function activateRevision(db, proof, target, reviewed) {
   for (const link of proof.revisions) {
     // An active LLM, human or approved revision stays active (D1).
     if (link.keepActive) continue;
-    db.run(`UPDATE question SET active_revision_id=? WHERE id=? AND active_revision_id=?
+    db.run(`UPDATE question SET active_revision_id=? WHERE id=? AND active_revision_id IS ?
       AND EXISTS (SELECT 1 FROM question_revision r JOIN extraction_run er ON er.id=r.extraction_run_id
         WHERE r.id=? AND r.question_id=question.id AND r.review_state='draft'
           AND er.id=? AND (er.state='succeeded' OR (? AND er.state='needs_review')))`,
@@ -714,7 +715,7 @@ async function prepareCandidate(
     const existingSource = rows(db, "SELECT relative_path FROM local_file WHERE sha256=?", [hash])[0];
     const target = revision ? revisionTarget(db, hash, filename) : null;
     // An explicit request may change the part hierarchy; Revert restores the previous one.
-    if (target) target.reviewed = Boolean(activation?.reviewed);
+    if (target) Object.assign(target, { reviewed: Boolean(activation?.reviewed), activating: Boolean(activation) });
     if (!revision &&
       rows(
         db,
@@ -744,6 +745,7 @@ async function prepareCandidate(
     db.run("COMMIT");
     mark("validate");
     if (activation) {
+      followQuestions(before, target);
       checkRevision(db, before, run, snapshot.status, source, false, activation.reviewed);
       mark("check before activation");
       appended.removedFigures = activateRevision(db, run, target, activation.reviewed);
