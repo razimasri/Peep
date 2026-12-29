@@ -27,6 +27,9 @@ import { currentRun, installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
 import { installSyllabusDialog } from "./syllabus-dialog.js";
 import { createSyllabusView } from "./syllabus-view.js";
+import { chooseSyllabuses, markOf, pairKey, readChoice, showWorkingSet, writeChoice } from "./syllabus-chooser.js";
+import { boardLabel, boardValue, paperScope } from "./question-hierarchy.js";
+import { pins } from "./syllabus-marks.js";
 import { createPlanView } from "./plan-view.js";
 import { installExportDialog } from "./export-dialog.js";
 import { installMergeDialog } from "./merge-dialog.js";
@@ -125,7 +128,7 @@ async function renderReview() {
 async function openReview(id, control) {
   control.disabled = true;
   try {
-    await fullIndex();
+    if (!questions.some(item => item.key === `saved:${id}`)) await includeQuestions({ questions: [id] });
     const question = questions.find(item => item.key === `saved:${id}`);
     if (!question) { notify("This question is not in the current library list."); return; }
     navigate("questions");
@@ -212,7 +215,7 @@ async function readTagWords() {
   const bank = saved;
   if (!bank?.syllabusTagWords || bank.window || globalThis.PEEP_WORKER) return;
   let found, names, tree;
-  try { [found, names, tree] = [await bank.syllabusTagWords(), await bank.paperNames?.() ?? [], await bank.syllabusTagTree?.() ?? null]; } catch { return; }
+  try { [found, names, tree] = [await bank.syllabusTagWords(bank.only ? questions.map(({ key }) => Number(key.slice(6))) : undefined), await bank.paperNames?.() ?? [], await bank.syllabusTagTree?.() ?? null]; } catch { return; }
   if (bank !== saved) return;
   // The names saved syllabuses give their papers, for the Explorer's branches.
   const renamed = setPaperNames(names);
@@ -260,6 +263,8 @@ function rebuildBank(tagged = false) {
     exam.load(questions);
   }
   $("bank-name").textContent = saved?.name ?? "";
+  drawWorkingSet();
+  if (saved?.only) void directoryOf(saved).catch(() => {});
   $("bank-loading").hidden = loaded || total > 0;
   $("bank-empty").hidden = !loaded || total > 0;
   $("empty-title").textContent = storageError ? "Library access issue" : "Your library is empty";
@@ -314,16 +319,100 @@ async function reloadLibrary(progress, full) {
 // A partial page must never supply filter domains, placements or exam drafts.
 // Coalesce typing and navigation while switching to the complete reader.
 let expanding;
+// A large library is not loaded whole: this loads the syllabuses chosen for it,
+// and asks for them when none are.
 async function fullIndex() {
   const bank = saved;
   if (!bank?.window) return Boolean(bank);
   if (expanding?.bank !== bank) {
-    expanding = { bank, ready: refreshLibrary(true).finally(() => {
+    expanding = { bank, ready: (async () => {
+      const choice = pagedChoice === "1" ? { all: true } : readChoice(bank.id) ?? await askSyllabuses(bank);
+      if (choice && bank === saved) await openSyllabuses(bank, choice);
+    })().catch(error => notify(`The syllabuses could not be opened. ${error.message}`)).finally(() => {
       if (expanding?.bank === bank) expanding = null;
     }) };
   }
   await expanding.ready;
   return bank === saved && !bank.window;
+}
+// What the library holds, for choosing: read once for each library opened.
+const directories = new WeakMap();
+function directoryOf(bank) {
+  if (!directories.has(bank)) {
+    const reading = bank.syllabusDirectory();
+    directories.set(bank, reading);
+    reading.then(found => { reading.found = found; if (bank === saved) drawWorkingSet(); if (bank === saved && !$("syllabus-view").hidden) syllabusView.questionsChanged(); }, () => directories.delete(bank));
+  }
+  return directories.get(bank);
+}
+const askSyllabuses = async bank => chooseSyllabuses(await directoryOf(bank), bank.only ?? []);
+async function openSyllabuses(bank, choice) {
+  if (!await refreshLibrary({ only: choice.only ?? null })) return false;
+  if (bank.id && pagedChoice == null) writeChoice(bank.id, choice);
+  drawWorkingSet();
+  return bank === saved;
+}
+async function changeSyllabuses() {
+  const bank = saved;
+  try {
+    const choice = await askSyllabuses(bank);
+    if (choice && bank === saved) await openSyllabuses(bank, choice);
+  } catch (error) { notify(`The syllabuses could not be opened. ${error.message}`); }
+}
+function drawWorkingSet() {
+  showWorkingSet($("working-set"), saved?.only, saved?.id && !saved.window && readChoice(saved.id)?.all, directories.get(saved)?.found, () => void changeSyllabuses());
+  $("entire-bank-label").textContent = saved?.only ? "Search all open syllabuses" : "Search entire library";
+}
+// Opens these syllabuses beside those held: [[board, code], …].
+async function includeSyllabuses(pairs) {
+  const bank = saved;
+  if (!bank?.partial) return true;
+  const held = bank.only ?? readChoice(bank.id)?.only ?? [], known = new Set(held.map(pairKey));
+  const more = [...new Map(pairs.map(pair => [pairKey(pair), pair])).values()].filter(pair => !known.has(pairKey(pair)));
+  if (!more.length && !bank.window) return true;
+  return openSyllabuses(bank, { only: [...held, ...more] });
+}
+// The syllabuses of questions that are wanted but not held: by question ID, or
+// by the original's hash. One of several a question is listed under will do.
+async function includeQuestions(request) {
+  const bank = saved;
+  if (!bank?.partial || !(request.questions?.length || request.originals?.length)) return true;
+  const found = new Map();
+  for (const [each, board, code] of await bank.syllabusesOf(request)) found.set(each, [...(found.get(each) ?? []), [board, code]]);
+  if (bank !== saved) return false;
+  const wanted = new Map((bank.only ?? readChoice(bank.id)?.only ?? []).map(pair => [pairKey(pair), pair]));
+  for (const pairs of found.values()) if (!pairs.some(pair => wanted.has(pairKey(pair)))) wanted.set(pairKey(pairs[0]), pairs[0]);
+  return includeSyllabuses([...wanted.values()]);
+}
+const includeRefs = refs => includeQuestions({ originals: [...new Set(refs.map(({ origin }) => origin?.original).filter(Boolean))],
+  questions: refs.filter(({ origin }) => !origin?.original).map(({ key }) => Number(/^saved:(\d+)$/.exec(key)?.[1])).filter(Boolean) });
+// After opening: the starred syllabuses and the kept place's when none were
+// chosen yet, and those the exams and schemes kept in this browser use.
+async function settleSyllabuses(bank) {
+  if (!bank.partial || pagedChoice != null || !bank.id) return;
+  try {
+    const directory = await directoryOf(bank);
+    if (bank !== saved) return;
+    if (!bank.only && !readChoice(bank.id)) {
+      const kept = explorer.savedSyllabus();
+      const own = directory.filter(each => pins.has(markOf(each)) || (kept && each.code === kept.code && boardValue(each.board, each.qualification) === kept.board));
+      if (!own.length) return;
+      await openSyllabuses(bank, { only: own.map(({ board, code }) => [board, code]) });
+    }
+    if (bank !== saved || !bank.only) return;
+    const drafts = [examStore.draftKey, examStore.schemesKey].map(key => key && localStorage.getItem(key)).join(" ");
+    await includeQuestions({ questions: [...new Set([...drafts.matchAll(/"saved:(\d+)"/g)].map(([, id]) => Number(id)))] });
+  } catch (error) { if (bank === saved) notify(`The syllabuses could not be opened. ${error.message}`); }
+}
+// The Syllabuses page also lists those that are not open.
+function allSyllabuses() {
+  const open = explorer.syllabuses(), known = new Set(open.map(({ key }) => key));
+  if (!saved?.only) return open;
+  return [...open, ...(directories.get(saved)?.found ?? []).filter(each => !known.has(markOf(each))).map(each => {
+    const path = paperScope({ paper: [each.board, each.code], title: each.title, qualification: each.qualification }, "syllabus").slice(0, 2);
+    return { key: markOf(each), board: path[0].value, boardLabel: boardLabel(each.board, each.qualification), code: each.code, label: path[1].label,
+      questions: null, papers: each.papers, path, pair: [each.board, each.code] };
+  })];
 }
 
 async function fetchPage(direction, query, preview) {
@@ -349,7 +438,7 @@ async function fetchPage(direction, query, preview) {
 let indexedBank, indexedDocuments, sourceIndex;
 function existing(items) {
   const bank = saved;
-  if (bank.window) return bank.lookupSources(items).then(indexSources);
+  if (bank.partial) return bank.lookupSources(items).then(indexSources);
   if (indexedBank === bank && indexedDocuments === bank.documents) return sourceIndex;
   indexedBank = bank;
   indexedDocuments = bank.documents;
@@ -371,7 +460,9 @@ function indexSources({ documents, identities }) {
 
 
 async function showPaper(key) {
-  if (saved?.window && !await fullIndex()) return;
+  if (saved?.partial && !explorer.hasPaper(key)) {
+    try { if (!await includeSyllabuses([JSON.parse(key).slice(0, 2)])) return; } catch (error) { return notify(error.message); }
+  }
   navigate("questions");
   if (!explorer.showPaper(key)) notify("This paper has no questions in the current library.");
 }
@@ -2058,7 +2149,7 @@ const explorer = createQuestionExplorer({ pagedQueries: pagedChoice === "1", pre
 } });
 const examStore = createExamStore();
 const exam = createExamMaker({
-  fullIndex,
+  fullIndex, include: includeRefs,
   bank: () => saved,
   examStore,
   renderItem: renderExamItem,
@@ -2081,8 +2172,12 @@ const exam = createExamMaker({
     }
   },
 });
-const syllabusView = createSyllabusView({ getBank: () => saved, explorer, openQuestions: () => navigate("questions") });
-const planView = createPlanView({ examStore, getBank: () => saved, exam, explorer, openAssessments: () => navigate("assessments") });
+const syllabusView = createSyllabusView({ getBank: () => saved, explorer: { ...explorer, syllabuses: allSyllabuses, include: ({ pair }) => includeSyllabuses([pair]),
+  async openScope(path) {
+    const shut = allSyllabuses().find(({ questions, path: at }) => questions == null && at[0].value === path[0]?.value && at[1].value === path[1]?.value);
+    if (!shut || await includeSyllabuses([shut.pair])) explorer.openScope(path);
+  } }, openQuestions: () => navigate("questions") });
+const planView = createPlanView({ examStore, getBank: () => saved, exam, explorer, include: includeRefs, openAssessments: () => navigate("assessments") });
 examStore.onPaperChanged(planView.paperChanged);
 window.addEventListener("hashchange", currentRoute);
 currentRoute();
@@ -2112,7 +2207,11 @@ manageSavedBank({
   // A large library opens at a page of its questions; the rest is loaded when a
   // search, filter, tree or workspace needs it. ?paged=0 always loads everything.
   paging: !globalThis.PEEP_WORKER && pagedChoice !== "0"
-    ? { start: id => initialPage(id, pagedChoice === "1"), above: pagedChoice === "1" ? 0 : 20000, anchor: explorer.anchor, visible: visibleQuestion } : null,
+    ? { start(id) {
+        if (pagedChoice === "1") return { page: initialPage(id, true) };
+        const choice = id && readChoice(id);
+        return choice?.all ? {} : choice ? { only: choice.only } : { page: initialPage(id) ?? {} };
+      }, above: pagedChoice === "1" ? 0 : 20000, anchor: explorer.anchor, visible: visibleQuestion } : null,
   canSwitch: () => !intake.isBusy() && whiskers.canSwitch(),
   // Save the debugger's corrections while the current library is still open.
   prepareSwitch: async () => { await endDebugger(); await whiskers.prepareSwitch(); },
@@ -2148,6 +2247,7 @@ manageSavedBank({
     $("merge-library").hidden = !bank.dbHandle;
     if (!keepSelection) void showBackups(bank);
     rebuildBank();
+    if (!keepSelection) void settleSyllabuses(bank);
     if (bank.storageIssue) notify(bank.storageIssue);
   },
 });

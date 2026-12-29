@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id);
 const itemId = (key, paths) => JSON.stringify([key, ...paths]);
 
 // changed: told the items after each change, for a paper of a scheme of work.
-export function createExamMaker({ inspect, reading, selectedRevision, renderItem, bank, fullIndex, examStore, inUse }) {
+export function createExamMaker({ inspect, reading, selectedRevision, renderItem, bank, fullIndex, include, examStore, inUse }) {
   const title = $("exam-title"), add = $("exam-add"), open = $("exam-open");
   const track = $("exam-track"), storage = $("exam-storage");
   const saveButton = $("exam-save"), loadButton = $("exam-load"), picker = $("exam-file");
@@ -230,6 +230,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     try {
       const exam = readExamFile(await file.text());
       if (source?.window && !await fullIndex()) throw new Error("The library could not be read in full.");
+      await include(exam.refs);
       if (library !== examStore.draftKey || !bank()) return;
       if (items.length && !confirm(`Replace the exam in the planner (${items.length} question${items.length === 1 ? "" : "s"}) with ${file.name}?\n\nSave the current one to a file first if you want to keep it.`)) return;
       title.value = exam.title;

@@ -676,11 +676,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (interrupted) break;
           const ready = approved ? schemes.take(pending, index.keys, finished) : pending;
           // A newly available paper can release schemes from an earlier batch.
-          if (getBank().window && ready !== pending) {
+          if (getBank().partial && ready !== pending) {
             const checked = new Set(pending);
             if (ready.some(item => !checked.has(item))) index = await existing(ready);
           }
-          review = prepareReview(ready, previous, defaultScheme, index, getBank().window);
+          review = prepareReview(ready, previous, defaultScheme, index, getBank().partial);
           if (interrupted) break;
           if (approved) {
             await clearStoredCopies(ready);
@@ -1428,7 +1428,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       async function prepare() {
         if (scheme) await prepareSchemeAhead(job.document.file, job.slot);
         else {
-          const index = getBank().window ? await existing([job.document]) : existing();
+          const index = getBank().partial ? await existing([job.document]) : existing();
           if (sharedOriginal(job.document, index) || interrupted) return;
           await job.slot.client.preExtractAppend(job.document.file, job.options, glyphs);
         }

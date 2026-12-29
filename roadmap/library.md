@@ -12,8 +12,8 @@ duplicate checks, syllabus links, global search and consistent backup harder.
 
 [L1 investigation and proposed C2 query contract](../schema/library-query.md)
 · C2 uses question-ID seek: a large library opens at one page by default
-(29 December 2026). Search, filters, the tree and most workspaces still load the
-full list; `?paged=1` scans the library in batches instead.
+(29 December 2026), then holds only the syllabuses chosen for it. Whole-library search
+still needs the full list; `?paged=1` scans the library in batches instead.
 
 Measured on the 28 December backup (267,397 questions; reads are of 64 KiB or
 more, each a disk seek on Hosted):
@@ -30,10 +30,12 @@ more, each a disk seek on Hosted):
 | Review queue | over 55 s of computing alone |
 
 Owner, 29 December 2026: the interface was built for 100 papers and 3 syllabuses.
-Next: make the chosen syllabuses the working set. The tree comes from the paper
-tables, and only the questions of the syllabuses in use are loaded, so filters,
-sorting, Assessments and Scheme of work hold thousands of questions, not all of
-them. Search across the whole library then uses the search index.
+Built the same day: the chosen syllabuses are the working set, taken from the stored
+list by the worker (0654: 237 reads, about 6 s, 9,279 questions held instead of
+267,397). Reading the same rows from the tables takes about 11,000 reads. Still open:
+search across the whole library through the search index; the tag tree read for the
+chosen syllabuses only; the review queue; keeping a chosen list in the browser, so
+that a later opening reads only what was saved since.
 
 > Read AGENTS.md and L1 in roadmap/library.md. Trace one cold open and one
 > scoped refresh from SQLite to the Question bank. Identify which steps still

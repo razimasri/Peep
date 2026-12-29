@@ -308,6 +308,10 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .question-search-tools label { display: flex; align-items: center; gap: .32rem; color: var(--muted); font-size: .82rem; }
 .scope-notice { padding: .5rem .6rem; font-size: .85rem; }
 #questions-in-scope { font-size: .79rem; }
+.syllabuses-form label { display: block; margin-block: .25rem; }
+.syllabuses-form fieldset { margin-block: .8rem; border: 1px solid var(--line); border-radius: var(--radius); }
+#syllabuses-list { max-height: 50vh; overflow: auto; }
+.working-set:not([hidden]) { display: grid; gap: .3rem; padding: .4rem .6rem; font-size: .85rem; }
 #question-results #questions-in-scope {
   color: color-mix(in srgb, var(--muted) 72%, transparent);
 }
@@ -1401,7 +1405,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
   .sidebar-rail .brand { padding-inline: 0; }
   .sidebar-rail .brand img { width: 2.6rem; }
   .hosted .sidebar-rail .hosted-label { width: 2.6rem; font-size: .57rem; letter-spacing: .04em; }
-  .sidebar-rail .nav-label, .sidebar-rail #save-status, .sidebar-rail #bank-name {
+  .sidebar-rail .nav-label, .sidebar-rail #save-status, .sidebar-rail #bank-name, .sidebar-rail .working-set {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   .sidebar-rail nav a, .sidebar-rail .toolbar button { justify-content: center; }

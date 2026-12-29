@@ -259,7 +259,7 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
   // ---- The library's syllabuses ----
   const content = editions => !editions.length ? 'no topics yet'
     : (editions[0].topics ? plural(editions[0].topics, 'topic') : 'content saved') + (editions.some(edition => edition.outstanding) ? ' · a newer version exists' : '');
-  const facts = syllabus => `${syllabus.questions ? plural(syllabus.questions, 'question') : 'No questions'} · ${content(syllabus.editions)}`;
+  const facts = syllabus => `${syllabus.questions == null ? `${plural(syllabus.papers, 'paper')}, not open` : syllabus.questions ? plural(syllabus.questions, 'question') : 'No questions'} · ${content(syllabus.editions)}`;
   function marks(syllabus) {
     const pinned = pins.has(syllabus.key), isHidden = hidden.has(syllabus.key);
     const change = action => () => { action(syllabus.key); explorer.marksChanged(); render(); };
@@ -802,6 +802,10 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
 
   // ---- Papers ----
   function renderPapers(page, syllabus, edition) {
+    if (syllabus.questions == null) {
+      page.append(element('p', 'This syllabus is in the library but not open.', 'empty-state'), button('Open its papers', () => explorer.include(syllabus)));
+      return;
+    }
     const years = syllabus.path ? explorer.papersOf(syllabus.path) : [];
     if (!years.length) { page.append(element('p', 'No question papers of this syllabus are in the library yet.', 'empty-state')); return; }
     if (edition) {

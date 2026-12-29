@@ -284,10 +284,16 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
   chosen for a subject's paper comes first in the tree; before that, the History region of
   the system's time zone. IB time zones are not guessed.
 - A translation without linked answers shows the English mark scheme, and says so.
-- A library of more than 20,000 questions opens at one page of its questions, unless a
-  place in the tree, a search, a filter or a sort order was left open. **Browse by syllabus**,
-  search, filters, sorting and the workspaces that need every question load the full list
-  first. `?paged=0` always loads it. The paged list does not join versions.
+- A library of more than 20,000 questions opens with the syllabuses chosen for it
+  (`syllabus-chooser.js`; kept in this browser). The worker unpacks the stored list and
+  hands the page only their questions and documents (`library-listing.js` `keepOnly`), so
+  the Explorer, search, filters, Catalogue, Assessments and Scheme of work hold just those.
+  **Syllabuses…** in the sidebar changes them; **Open everything** holds the whole library.
+  The first time, the starred syllabuses are opened; with none, one page of all questions
+  is shown until some are chosen. Syllabuses that an exam or scheme kept in this browser
+  uses are added, and so is one a link leads to. Duplicate checks, imports and updates ask
+  the library itself (`bank.partial`). `?paged=0` always loads everything. The paged list
+  does not join versions.
 - With `?paged=1` the library stays paged for search and filters too, which reads every
   question from the library each time (experimental). In All questions,
   paper order, search and **+ Filter** work across pages. Paper identity, language,

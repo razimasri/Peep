@@ -168,7 +168,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     retryTimer = setTimeout(clearIssue, wait);
   }
   function sourceById(id) {
-    return bank?.window ? bank.source(id) : bank?.documents.find(doc => doc.id === id);
+    return bank?.partial ? bank.source(id) : bank?.documents.find(doc => doc.id === id);
   }
   async function originalFile(id) {
     const owner = bank, source = await sourceById(id);
@@ -604,7 +604,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
   function request(source) {
     // In paged mode the panel already fetched this document. The planner
     // checks the requested hash and run against the current bank before use.
-    const current = bank?.window ? source : bank?.documents.find(doc => doc.id === source.id && doc.sha256 === source.sha256);
+    const current = bank?.partial ? source : bank?.documents.find(doc => doc.id === source.id && doc.sha256 === source.sha256);
     if (!bank?.dbHandle || !current) {
       return 'Refresh the catalogue and reopen the document before requesting an extraction.';
     }

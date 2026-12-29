@@ -7,7 +7,7 @@ import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
-import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, removeQuestionSearch, saveListing, trackListing } from "./library-listing.js";
+import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, removeQuestionSearch, saveListing, trackListing, withOnly } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
@@ -173,7 +173,8 @@ const operations = {
   // saved after it. The list's record of those saves is returned as one scoped
   // read, which the page merges; when the list cannot tell, or the saves are
   // many, the open is full.
-  async open({ file, scope, since }, report) {
+  // only: [[board, code], …], the syllabuses the page holds, or none for all.
+  async open({ file, scope, since, only }, report) {
     const started = performance.now();
     return stageReader(file, next => {
       const later = since && !scope && current?.mark ? readSince(next.db, current.mark, SINCE_LIMIT) : null;
@@ -182,17 +183,17 @@ const operations = {
       next.mark = scope ? current?.mark : listingMark(next.db);
       if (later) {
         console.log(`Peep library caught up from its stored list in ${((performance.now() - started) / 1000).toFixed(1)} s (${later.questions.length} questions)`);
-        return later;
+        return withOnly(later, only);
       }
-      const stored = scope ? null : readListing(next.db, report);
+      const stored = scope ? null : readListing(next.db, report, only);
       const contents = stored?.contents ?? readBank(next.db, scope, report);
       console.log(`Peep library opened${stored ? " from its stored list" : ""} in ${((performance.now() - started) / 1000).toFixed(1)} s (${contents.questions.length} questions)`);
       // listing: what the page needs to decide whether to store the list again.
       // A list read in full is held for that save, until another file is accepted.
       if (!scope) contents.listing = { stored: Boolean(stored), deltas: stored?.deltas ?? 0, packed: stored?.packed };
       if (!scope && !stored) next.held = contents;
-      if (!scope) listed = stored && { mark: listingMark(next.db), sources: contents.documents };
-      return contents;
+      if (!scope && !only) listed = stored && { mark: listingMark(next.db), sources: contents.documents };
+      return withOnly(contents, only);
     });
   },
   // Each token belongs to exactly one opened File/RemoteFile, including
@@ -263,7 +264,19 @@ const operations = {
   // List filters read on first use (question-explorer.js deferred facts).
   contentFacts: ({ revisions }) => readContentFacts(current.db, revisions),
   // The words of the syllabus points each question is tagged with, for search.
-  syllabusTagWords: () => tagWords(current.db),
+  syllabusTagWords: ({ questions }) => tagWords(current.db, questions),
+  // Every syllabus with papers, for choosing which to open.
+  syllabusDirectory: () => rows(current.db, `SELECT s.awarding_body, s.code, s.title, s.qualification, count(DISTINCT pe.paper_id)
+    FROM syllabus s JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN paper_entry pe ON pe.edition_id=e.id GROUP BY s.id ORDER BY 1, 2`)
+    .map(([board, code, title, qualification, papers]) => ({ board, code, title, qualification, papers })),
+  // The syllabuses of some questions, by question ID or by their original's
+  // hash: [[ID or hash, board, code], …].
+  syllabusesOf: ({ questions = [], originals = [] }) => [
+    ...rows(current.db, `SELECT DISTINCT q.id, s.awarding_body, s.code FROM question q JOIN paper_entry pe ON pe.paper_id=q.paper_id
+      JOIN syllabus_edition e ON e.id=pe.edition_id JOIN syllabus s ON s.id=e.syllabus_id WHERE q.id IN (SELECT value FROM json_each(?))`, [JSON.stringify(questions)]),
+    ...rows(current.db, `SELECT DISTINCT f.sha256, s.awarding_body, s.code FROM local_file f JOIN document d ON d.file_id=f.id
+      JOIN paper_document pd ON pd.document_id=d.id JOIN paper_entry pe ON pe.paper_id=pd.paper_id JOIN syllabus_edition e ON e.id=pe.edition_id
+      JOIN syllabus s ON s.id=e.syllabus_id WHERE f.sha256 IN (SELECT value FROM json_each(?))`, [JSON.stringify(originals)])],
   // The names saved syllabuses give their papers (question-hierarchy.js).
   paperNames: () => paperNames(current.db),
   syllabusTagTree: () => tagTree(current.db),

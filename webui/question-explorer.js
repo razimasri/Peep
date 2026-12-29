@@ -120,6 +120,8 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     weak.closest("label").hidden = confident.closest("label").hidden;
   }
   let windowPage;
+  // Until the first list of a library just opened is shown.
+  let fresh = false;
   let queryTimer, querySequence = 0, querying = false;
   let moving = false;
   let selectedNode;
@@ -833,6 +835,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     },
     openBank(id) {
       pageMode(null);
+      fresh = true;
       factStatus.clear();
       storageKey = id ? "peep:explorer:" + id : null;
       state = preferences(storageKey);
@@ -855,6 +858,9 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     },
     loadPage(page) {
       pageMode(page);
+      // A search or place kept from before means nothing over one page.
+      if (fresh && !pagedQueries && !this.savedSyllabus()) { state.scope = []; search.value = state.search = ""; state.filters = {}; }
+      fresh = false;
       model = createQuestionIndex([]);
       indexPoints();
       sortKeys = {};
@@ -866,11 +872,12 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       $("scope-carried").hidden = true;
       renderBreadcrumbs();
       renderPage();
-      if (state.search.trim() !== (page.query?.search ?? "").trim() ||
-          JSON.stringify(state.filters) !== JSON.stringify(page.query?.filters ?? {})) requestWindow();
+      if (pagedQueries && state.search.trim() !== (page.query?.search ?? "").trim() ||
+          pagedQueries && JSON.stringify(state.filters) !== JSON.stringify(page.query?.filters ?? {})) requestWindow();
     },
     load(questions) {
       pageMode(null);
+      fresh = false;
       // Without an open paper of a scheme of work its filters match nothing.
       if (questions.length && !questions[0].plan) { planFilters = {}; setPlanFilters({}); }
       model = createQuestionIndex(questions);
@@ -895,6 +902,11 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
         label: child.label, value: child.path.at(-1).value, path: child.path, questions: child.members.length, below: below(child) }));
       const node = model.findPath(path, "syllabus").at(-1);
       return node ? below(node) : [];
+    },
+    // The syllabus the kept place is in, { board, code } as the tree names them.
+    savedSyllabus() {
+      const at = name => state.scope.find(({ dimension }) => dimension === name)?.value;
+      return at("board") && at("syllabus") ? { board: at("board"), code: at("syllabus") } : null;
     },
     openScope: (path) => selectScope(path, true),
     marksChanged: () => renderTree(),

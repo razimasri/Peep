@@ -172,11 +172,12 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     }
     if (handle && paging) await identify();
     let first;
-    const initial = paging?.start(id);
+    // only: the syllabuses chosen for this library; null for all of it.
+    const { only = null, page: initial } = paging?.start(id) ?? {};
     const contents = await settled(async () => {
       first = dbHandle ? await dbHandle.getFile() : file;
-      const page = initial && await library.ask("openPaged", { file: first, explorer: true, ...initial }, progress);
-      return page && !(page.window.total <= paging.above) ? page : held(first, () => library.ask("open", { file: first }, progress));
+      const page = !only && initial && await library.ask("openPaged", { file: first, explorer: true, ...initial }, progress);
+      return page && !(page.window.total <= paging.above) ? page : held(first, () => library.ask("open", { file: first, only }, progress));
     });
     await library.ask("accept", { snapshot: contents.window?.snapshot });
     await attach(first);
@@ -184,6 +185,10 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     if (handle) removeStaleSwaps(dbDirectory, filename, id).catch(() => {});
     return {
       id, name, handle, dbDirectory, dbHandle, storageIssue, databaseClient,
+      // The syllabuses held (syllabus-chooser.js), or null for the whole library.
+      only,
+      // Whether the page holds less than the library: a page of it, or some syllabuses.
+      get partial() { return Boolean(this.window || this.only); },
       get closed() { return closed; },
       get loadedFile() { return current; },
       // published: the file a publisher has just saved and checked.
@@ -200,6 +205,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         let opened;
         const previous = this.window;
         const paged = previous && !full;
+        // full may name the syllabuses to hold from now on: { only }.
+        const only = full && typeof full === "object" ? full.only : this.only;
         const visible = visibleQuestion ?? (this.window && paging.visible);
         // Where a reload's time went, for the page's timing line: reading (with
         // the copy to the page, over every attempt), accepting and attaching.
@@ -208,7 +215,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         let contents = await settled(async () => {
           times.attempts++;
           opened = published ?? (dbHandle ? await dbHandle.getFile() : file);
-          if (!paged) return held(opened, () => library.ask("open", { file: opened, scope, since: !scope && !full && !behind }, progress));
+          if (!paged) return held(opened, () => library.ask("open", { file: opened, scope, since: !scope && !full && !behind, only }, progress));
           if (move) return library.ask("openPaged", { file: opened, explorer: true,
             query: move.query, move, aroundId: move.direction === "query" ? paging.anchor() : undefined }, progress);
           const anchor = paging.anchor();
@@ -228,6 +235,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         times.changed = paged ? "paged" : contents.scope ? contents.scope.documents.length : "all";
         if (contents.scope) contents = mergeBank(this, contents);
         if (full) delete this.window;
+        if (!paged) this.only = only;
         Object.assign(this, contents);
         behind = false;
         lap("merge", since);
@@ -336,7 +344,9 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       syllabusList: () => view("syllabusList", {}),
       savedReadings: (digests) => view("savedReadings", { digests }),
       contentFacts: (revisions) => background("contentFacts", { revisions }),
-      syllabusTagWords: () => background("syllabusTagWords", {}),
+      syllabusTagWords: (questions) => background("syllabusTagWords", { questions }),
+      syllabusDirectory: () => view("syllabusDirectory", {}),
+      syllabusesOf: (request) => view("syllabusesOf", request),
       paperNames: () => background("paperNames", {}),
       syllabusTagTree: () => background("syllabusTagTree", {}),
       humanReadings: (revisions) => background("humanReadings", { revisions }),

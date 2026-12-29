@@ -38,8 +38,20 @@ function* jsonParts({ documents, questions, identities }) {
   }
   yield encoder.encode(before.slice(0, -1) + "}");
 }
+// What of a list belongs to the chosen syllabuses: only is [[board, code], …].
+// The paper identities stay whole; they are few and answer for the library.
+export function keepOnly(only) {
+  const chosen = new Set(only.map(([board, code]) => board + "\n" + code)), in_ = paper => chosen.has(paper[0] + "\n" + paper[1]);
+  return { questions: ({ entries }) => entries.some(({ paper }) => in_(paper)), documents: ({ placements }) => (placements ?? []).some(in_) };
+}
+export function withOnly(contents, only) {
+  if (!only) return contents;
+  const keep = keepOnly(only);
+  return { ...contents, questions: contents.questions.filter(keep.questions), documents: contents.documents.filter(keep.documents) };
+}
 // The value of a JSON object whose every value is a list, from its bytes.
-function parseLists(bytes) {
+// keep: by list name, which elements to hold; the rest is let go part by part.
+function parseLists(bytes, keep) {
   const decoder = new TextDecoder(), result = {};
   const text = (from, to) => decoder.decode(bytes.subarray(from, to));
   let at = 0;
@@ -53,10 +65,10 @@ function parseLists(bytes) {
   const expect = code => { if (bytes[at++] !== code) throw new Error("The library's stored list is damaged."); };
   expect(123);
   for (;;) {
-    const keyEnd = pastString(at), list = result[JSON.parse(text(at, keyEnd))] = [];
+    const keyEnd = pastString(at), name = JSON.parse(text(at, keyEnd)), list = result[name] = [], wanted = keep?.[name];
     at = keyEnd;
     expect(58); expect(91);
-    const take = (from, to) => { for (const element of JSON.parse("[" + text(from, to) + "]")) list.push(element); };
+    const take = (from, to) => { for (const element of JSON.parse("[" + text(from, to) + "]")) if (!wanted || wanted(element)) list.push(element); };
     let from = at, depth = 1;
     while (depth) {
       const code = bytes[at];
@@ -85,14 +97,14 @@ function pack(contents) {
     parts.push(btoa(String.fromCharCode.apply(null, bytes.subarray(at, at + PIECE * 3))));
   return parts.join("");
 }
-function unpack(value) {
+function unpack(value, keep) {
   const bytes = new Uint8Array(Math.floor(value.length / 4) * 3);
   let length = 0;
   for (let at = 0; at < value.length; at += PIECE * 4) {
     const binary = atob(value.slice(at, at + PIECE * 4));
     for (let i = 0; i < binary.length; i++) bytes[length++] = binary.charCodeAt(i);
   }
-  return parseLists(gunzipSync(bytes.subarray(0, length)));
+  return parseLists(gunzipSync(bytes.subarray(0, length)), keep);
 }
 const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
 const serialise = ({ documents, questions, identities, scope }) =>
@@ -238,8 +250,9 @@ function currentNames(db, { questions }) {
 
 // { contents, deltas, packed } when the library holds a current list, otherwise
 // null. packed: false for a base stored as plain JSON, which saveListing packs.
-// report: told { label, value, max } as each step starts.
-export function readListing(db, report) {
+// report: told { label, value, max } as each step starts. only: the chosen
+// syllabuses, for a page that holds just those (keepOnly).
+export function readListing(db, report, only) {
   if (!current(db)) return null;
   const base = rows(db, "SELECT id FROM library_listing WHERE part='base'")[0]?.[0];
   if (base == null) return null;
@@ -255,7 +268,7 @@ export function readListing(db, report) {
   const read = (id, packed) => {
     const text = value(id);
     if (packed) starting("unpacking its list", "list read");
-    const piece = packed ? unpack(text) : JSON.parse(text);
+    const piece = packed ? unpack(text, only && keepOnly(only)) : JSON.parse(text);
     // Lists stored before diagnostics were left out still carry them. Dropped
     // here rather than by a new LIST_VERSION, which would have every library
     // read in full; the next saveListing stores the list without them.
@@ -270,11 +283,11 @@ export function readListing(db, report) {
   // The base is one long record whose pages lie far apart, a few together:
   // large pieces (Database.scan) would fetch many times what the record holds.
   // Where they do lie together they are out of order: Database.near.
-  const contents = mergeBanks(newestFirst(), () => {
+  const contents = withOnly(mergeBanks(newestFirst(), () => {
     const piece = db.near(() => read(base, base !== PLAIN));
     starting("later saves", base === PLAIN ? "list read" : "unpacked");
     return piece;
-  });
+  }), only);
   currentNames(db, contents);
   starting("showing the questions", "later saves merged");
   console.log(`Peep library list read: ${timings.join(", ")}`);

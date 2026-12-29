@@ -28,7 +28,7 @@ const short = given => { const words = given.replace(/\\\([\s\S]*?\\\)/g, "…")
 const timeText = minutes => `${minutes} minutes`; // as printed under Time allowed
 
 // exam: the exam maker's openPaper, items and append. explorer: planChanged and listed.
-export function createPlanView({ examStore, getBank, exam, explorer, openAssessments }) {
+export function createPlanView({ examStore, getBank, exam, explorer, include, openAssessments }) {
   const view = $("plan-body"), actions = $("plan-actions"), banner = $("exam-plan");
   const { read, change } = examStore;
   let questions = new Map();
@@ -528,6 +528,8 @@ export function createPlanView({ examStore, getBank, exam, explorer, openAssessm
         if (key !== examStore.schemesKey || bank !== getBank()) return;
         const plan = cleanPlan(opened.plan);
         plan.id = newId();
+        await include([...papersOf(plan)].flatMap(({ paper }) => readRefs(paper.refs)));
+        if (key !== examStore.schemesKey || bank !== getBank()) return;
         for (const { paper } of papersOf(plan)) { paper.refs = matchRefs(readRefs(paper.refs), questions); paper.settings &&= readSettings(paper.settings); }
         const missing = [...papersOf(plan)].flatMap(({ paper }) => paper.refs).filter(ref => !questions.has(ref.key)).length;
         change(store => { store.plans.push(plan); store.current = shown = plan.id; });

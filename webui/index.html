@@ -63,6 +63,7 @@
           </div>
         </header>
         <nav aria-label="Configuration"><a href="#settings" data-view="settings"><svg class="icon" data-icon="settings" aria-hidden="true"></svg><span class="nav-label">Settings</span></a></nav>
+        <div id="working-set" class="working-set" hidden></div>
         <div class="library-switcher">
           <strong id="bank-name"></strong>
           <button type="button" id="change-bank" class="icon-button" aria-label="Change library" title="Change library"><svg class="icon" data-icon="library" aria-hidden="true"></svg></button>
@@ -95,8 +96,8 @@
               </div>
               <p id="scope-carried" class="scope-notice muted" hidden>The selected scope spans branches in this grouping.</p>
               <div id="paged-explorer" class="scope-notice" hidden>
-                <button type="button" id="load-explorer">Browse by syllabus</button>
-                <p class="muted">Loads every question, which takes a while in a large library. Search, filters and other sort orders do the same.</p>
+                <button type="button" id="load-explorer">Choose syllabuses…</button>
+                <p class="muted">This library is large. Choose the syllabuses you use to search, filter and browse them.</p>
               </div>
               <label class="scope-notice tree-option" hidden><input type="checkbox" id="confident-tags"> Confident tags only</label>
               <label class="scope-notice tree-option" hidden title="Only questions with a proposed tag below 60% that nobody has accepted or rejected yet"><input type="checkbox" id="weak-tags"> Weak tags to review</label>
@@ -114,7 +115,7 @@
                 <label class="visually-hidden" for="question-search">Search questions</label>
                 <input id="question-search" type="search" placeholder="Search within this scope">
                 <div class="question-list-options">
-                  <label><input type="checkbox" id="entire-bank-search"> Search entire library</label>
+                  <label><input type="checkbox" id="entire-bank-search"> <span id="entire-bank-label">Search entire library</span></label>
                   <label>Sort <select id="question-sort"></select></label>
                 </div>
                 <div id="question-filters" class="question-filters"></div>
@@ -461,6 +462,16 @@
       </section>
     </div>
   </dialog>
+  <dialog id="syllabuses-dialog" aria-labelledby="syllabuses-title">
+    <header class="panel-header"><h2 id="syllabuses-title">Choose syllabuses</h2><div class="actions"><button type="button" class="primary" id="syllabuses-open">Open</button><button type="button" data-close-dialog>Cancel</button></div></header>
+    <div class="dialog-body syllabuses-form">
+      <p class="muted">Questions, search, filters, the Catalogue, Assessments and Scheme of work then hold only these. You can change them at any time.</p>
+      <label>Find <input id="syllabuses-find" type="search" autocomplete="off"></label>
+      <div id="syllabuses-list"></div>
+      <p class="muted"><button type="button" id="syllabuses-all">Open everything</button> Slow in a large library, and it uses a lot of memory.</p>
+    </div>
+  </dialog>
+
   <dialog id="syllabus-dialog" aria-labelledby="syllabus-title">
     <header class="panel-header"><h2 id="syllabus-title">Add a syllabus</h2><div class="actions"><button type="button" class="primary" id="syllabus-accept" disabled>Save to library</button><button type="button" data-close-dialog>Close</button></div></header>
     <div class="dialog-body syllabus-form">
