@@ -229,6 +229,14 @@ function rebuildBank(tagged = false) {
   const savedSources = new Map(saved.documents?.map(source => [source.sha256, source]));
   if (!saved.window) documents = [...savedSources.values()].sort((a, b) => a.name.localeCompare(b.name));
   $("source-tools").hidden = !savedSources.size;
+  // Nobody looks at the headless importer's page, and it works from the sources
+  // alone: the questions, their search text and the explorer took most of the
+  // 4 GB that the page and all its workers share.
+  if (globalThis.PEEP_WORKER) {
+    saved.questions = [];
+    $("bank-loading").hidden = true;
+    return;
+  }
   questions = saved.questions ?? [];
   const total = saved.window?.bankTotal ?? saved.window?.total ?? questions.length;
   for (const question of questions) {

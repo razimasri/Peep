@@ -16,12 +16,69 @@
 import { LIST_VERSION, mergeBanks, readBank } from "./browse-questions.js";
 import { buildSearchBatch, searchCurrent, trackSearch } from "./question-search.js";
 import { SEARCH_SCHEMA } from "./question-search-schema.js";
-import { gunzipSync, gzipSync } from "./vendor/fflate-0.8.4/browser.js";
+import { gunzipSync, Gzip } from "./vendor/fflate-0.8.4/browser.js";
 
 const STATE = 1, PLAIN = 2;
 const PIECE = 0x2000;
-function pack(text) {
-  const bytes = gzipSync(new TextEncoder().encode(text), { level: 4 });
+// A browser holds at most 2^29 characters in one string, which the list of some
+// 300,000 questions reaches. It is written and read a part at a time; the bytes
+// stored are those of the one JSON text.
+const PART = 1 << 25, ELEMENTS = 2000;
+function* jsonParts({ documents, questions, identities }) {
+  const encoder = new TextEncoder();
+  let before = "{";
+  for (const [key, list] of Object.entries({ documents, questions, identities: [...identities] })) {
+    before += JSON.stringify(key) + ":[";
+    for (let at = 0; at < list.length; at += ELEMENTS) {
+      yield encoder.encode(before + JSON.stringify(list.slice(at, at + ELEMENTS)).slice(1, -1));
+      before = ",";
+    }
+    if (list.length) before = "";
+    before += "],";
+  }
+  yield encoder.encode(before.slice(0, -1) + "}");
+}
+// The value of a JSON object whose every value is a list, from its bytes.
+function parseLists(bytes) {
+  const decoder = new TextDecoder(), result = {};
+  const text = (from, to) => decoder.decode(bytes.subarray(from, to));
+  let at = 0;
+  // The end of the string that starts at `from`.
+  const pastString = from => {
+    let end = from + 1;
+    for (; end < bytes.length && bytes[end] !== 34; end++) if (bytes[end] === 92) end++;
+    if (end >= bytes.length) throw new Error("The library's stored list is damaged.");
+    return end + 1;
+  };
+  const expect = code => { if (bytes[at++] !== code) throw new Error("The library's stored list is damaged."); };
+  expect(123);
+  for (;;) {
+    const keyEnd = pastString(at), list = result[JSON.parse(text(at, keyEnd))] = [];
+    at = keyEnd;
+    expect(58); expect(91);
+    const take = (from, to) => { for (const element of JSON.parse("[" + text(from, to) + "]")) list.push(element); };
+    let from = at, depth = 1;
+    while (depth) {
+      const code = bytes[at];
+      if (code === 34) { at = pastString(at); continue; }
+      if (code === 123 || code === 91) depth++;
+      else if (code === 125 || code === 93) depth--;
+      else if (code === 44 && depth === 1 && at - from >= PART) { take(from, at); from = at + 1; }
+      else if (code === undefined) throw new Error("The library's stored list is damaged.");
+      at++;
+    }
+    take(from, at - 1);
+    if (bytes[at] === 125) return result;
+    expect(44);
+  }
+}
+function pack(contents) {
+  const packed = [], gzip = new Gzip({ level: 4 }, chunk => packed.push(chunk));
+  for (const part of jsonParts(contents)) gzip.push(part);
+  gzip.push(new Uint8Array(), true);
+  const bytes = new Uint8Array(packed.reduce((sum, chunk) => sum + chunk.length, 0));
+  let length = 0;
+  for (const chunk of packed) { bytes.set(chunk, length); length += chunk.length; }
   const parts = [];
   // A multiple of three bytes at a time, so the pieces of base64 join up.
   for (let at = 0; at < bytes.length; at += PIECE * 3)
@@ -35,7 +92,7 @@ function unpack(value) {
     const binary = atob(value.slice(at, at + PIECE * 4));
     for (let i = 0; i < binary.length; i++) bytes[length++] = binary.charCodeAt(i);
   }
-  return new TextDecoder().decode(gunzipSync(bytes.subarray(0, length)));
+  return parseLists(gunzipSync(bytes.subarray(0, length)));
 }
 const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
 const serialise = ({ documents, questions, identities, scope }) =>
@@ -196,13 +253,9 @@ export function readListing(db, report) {
   };
   const value = id => rows(db, "SELECT value FROM library_listing WHERE id=?", [id])[0][0];
   const read = (id, packed) => {
-    let text = value(id);
-    if (packed) {
-      starting("unpacking its list", "list read");
-      text = unpack(text);
-    }
-    const piece = JSON.parse(text);
-    text = undefined;
+    const text = value(id);
+    if (packed) starting("unpacking its list", "list read");
+    const piece = packed ? unpack(text) : JSON.parse(text);
     // Lists stored before diagnostics were left out still carry them. Dropped
     // here rather than by a new LIST_VERSION, which would have every library
     // read in full; the next saveListing stores the list without them.
@@ -311,7 +364,7 @@ export function trackListing(db) {
 // Store contents (a full readBank result) as the library's list.
 export function saveListing(db, contents) {
   const search = current(db)?.search;
-  const value = pack(serialise(contents));
+  const value = pack(contents);
   db.run("BEGIN IMMEDIATE");
   // Written before the list it replaces is removed, so that it does not take
   // that one's scattered pages: with few pages free, it lies in one run at the
