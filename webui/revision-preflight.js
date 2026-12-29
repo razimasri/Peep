@@ -1,7 +1,7 @@
 import { stage, detail } from "./hosted-performance.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { readFileSnapshot } from "./file-snapshot.js";
-import { checkSidecars, commitLibrary } from "./library-storage.js";
+import { checkSidecars, commitLibrary, updateRoom, updateSaved } from "./library-storage.js";
 import { inspectOriginal, publishFigures, removeFigures } from "./repository.js";
 import { digest } from "./ui.js";
 
@@ -9,8 +9,8 @@ const reopenRequired = new WeakSet();
 
 // Only a saved source enters this boundary. Display pins are sampled at
 // reload, never used to alter the database's active revision pointers.
-export function publishJsRevision(bank, source, options = {}, signal, visibleQuestion, client) {
-  return prepareRevision(bank, source, options, signal, visibleQuestion, false, undefined, client);
+export function publishJsRevision(bank, source, options = {}, signal, visibleQuestion, client, followers) {
+  return prepareRevision(bank, source, options, signal, visibleQuestion, false, undefined, client, followers);
 }
 
 // Explicit re-extraction: replace the saved result in one step. Shares the
@@ -50,92 +50,154 @@ export function revertJsRevision(bank, proof) {
   }));
 }
 
-async function prepareRevision(bank, source, options, signal, visibleQuestion, reviewed = false, onPhase = () => {}, pooled) {
+// followers: automatic updates only; returns the next paper already read,
+// { source, options, client, joined() }, or nothing. Each is prepared on the
+// pages of those before it and saved with them; one saved is given saved, or
+// unknown when nobody can tell. A refused one is left for its own turn.
+async function prepareRevision(bank, source, options, signal, visibleQuestion, reviewed = false, onPhase = () => {}, pooled, followers) {
   const { id, handle, dbHandle, dbDirectory, files } = bank;
-  const { id: documentId, name, path, sha256, size } = source;
-  if (!id || !handle || !dbHandle || !dbDirectory || !files || !documentId ||
-      !name || !path || !sha256 || !size || source.kind !== "question_paper")
-    throw new Error("A saved question paper and writable library are required.");
   function sameBank() {
     return !bank.closed && bank.id === id && bank.handle === handle && bank.files === files &&
       bank.dbHandle === dbHandle && bank.dbDirectory === dbDirectory;
   }
-  function checkSelection() {
-    signal?.throwIfAborted();
-    if (reopenRequired.has(bank)) throw new Error("Reopen the library before publishing revisions.");
-    if (!sameBank() || source.id !== documentId || source.name !== name || source.path !== path ||
-        source.sha256 !== sha256 || source.size !== size || source.kind !== "question_paper")
-      throw new Error("Selected library or source changed during re-extraction.");
+  // One paper's original and the checks that it is still the one chosen.
+  function selected(source) {
+    const { id: documentId, name, path, sha256, size } = source;
+    if (!id || !handle || !dbHandle || !dbDirectory || !files || !documentId ||
+        !name || !path || !sha256 || !size || source.kind !== "question_paper")
+      throw new Error("A saved question paper and writable library are required.");
+    function checkSelection() {
+      signal?.throwIfAborted();
+      if (reopenRequired.has(bank)) throw new Error("Reopen the library before publishing revisions.");
+      if (!sameBank() || source.id !== documentId || source.name !== name || source.path !== path ||
+          source.sha256 !== sha256 || source.size !== size || source.kind !== "question_paper")
+        throw new Error("Selected library or source changed during re-extraction.");
+    }
+    async function original() {
+      const original = await readFileSnapshot(() => files.read("repository/" + path), "repository original");
+      if (!original) throw new Error("The original isn’t included in this library.");
+      if (original.size !== size || await digest(original) !== sha256)
+        throw new Error("The repository original has changed.");
+      return new File([original], name);
+    }
+    async function prepare(file, options, client, changes) {
+      const candidate = await client.preparePrivateRevisionActivation(baseline, file, options, reviewed, changes);
+      checkSelection();
+      const proof = candidate.verification;
+      if (!reviewed && candidate.extractionStatus !== "succeeded") {
+        const error = new Error("Replacement requires successful extraction; previous content kept.");
+        error.name = "RevisionHeld";
+        throw error;
+      }
+      if (candidate.status !== "private_revision_activated" ||
+          candidate.documentId !== documentId || candidate.publication?.eligible !== false ||
+          !proof?.existingSource || proof.sourceSha256 !== sha256 || proof.sourceSize !== size ||
+          proof.sourcePath !== path || candidate.paths[sha256] !== path ||
+          !candidate.changes?.ranges.length)
+        throw new Error("Revision candidate does not match the selected original.");
+      return candidate;
+    }
+    return { documentId, path, sha256, checkSelection, original, prepare };
   }
+  const head = selected(source);
   onPhase("Reading the library");
-  checkSelection();
+  head.checkSelection();
   await checkSidecars(dbDirectory, dbHandle.name);
-  const original = await readFileSnapshot(() => files.read("repository/" + path), "repository original");
-  if (!original) throw new Error("The original isn’t included in this library.");
-  if (original.size !== size || await digest(original) !== sha256)
-    throw new Error("The repository original has changed.");
+  const file = await head.original();
   const baseline = await dbHandle.getFile();
-  checkSelection();
+  head.checkSelection();
   const client = pooled ?? new ExtractionClient();
-  const cancel = () => client.cancel();
+  let preparing = client;
+  const cancel = () => preparing.cancel();
   signal?.addEventListener("abort", cancel, { once: true });
-  let candidate;
+  const members = [head], steps = {};
+  const add = candidate => {
+    for (const [name, value] of Object.entries(candidate.workerSteps ?? {}))
+      steps[name] = typeof value === "number" ? (steps[name] ?? 0) + value : steps[name] ?? value;
+  };
   stage("candidate");
   onPhase("Extracting");
   try {
-    const file = new File([original], name);
-    candidate = await client.preparePrivateRevisionActivation(baseline, file, options, reviewed);
+    const room = updateRoom();
+    head.candidate = await head.prepare(file, options, client);
+    add(head.candidate);
+    while (followers && room(members.at(-1).candidate.changes)) {
+      const next = await followers();
+      if (!next) break;
+      preparing = next.client;
+      try {
+        const member = selected(next.source);
+        member.checkSelection();
+        member.candidate = await member.prepare(await member.original(), next.options, next.client, members.at(-1).candidate.changes);
+        add(member.candidate);
+        members.push(Object.assign(member, { follower: next }));
+      } catch (error) {
+        // Refused on these pages: its own turn says why.
+        if (signal?.aborted) throw error;
+      } finally { next.joined(); }
+    }
   } finally {
     signal?.removeEventListener("abort", cancel);
     if (!pooled) client.cancel();
   }
-  detail(candidate.workerSteps);
-  checkSelection();
-  const proof = candidate.verification;
-  if (!reviewed && candidate.extractionStatus !== "succeeded") {
-    const error = new Error("Replacement requires successful extraction; previous content kept.");
-    error.name = "RevisionHeld";
-    throw error;
-  }
-  if (candidate.status !== "private_revision_activated" ||
-      candidate.documentId !== documentId || candidate.publication?.eligible !== false ||
-      !proof?.existingSource || proof.sourceSha256 !== sha256 || proof.sourceSize !== size ||
-      proof.sourcePath !== path || candidate.paths[sha256] !== path ||
-      !candidate.changes?.ranges.length)
-    throw new Error("Revision candidate does not match the selected original.");
+  detail(steps);
+  if (members.length > 1) detail({ papers: members.length });
+  head.checkSelection();
 
   onPhase("Saving");
   return navigator.locks.request("peep-library:" + id, signal ? { signal } : {}, async () => {
-    checkSelection();
+    const saving = performance.now();
+    // Before anything is written, a follower that fails its last checks is
+    // named by its place, and those before it are saved without it.
+    const each = async (step) => {
+      for (const [place, member] of members.entries()) {
+        try { await step(member); }
+        catch (error) {
+          if (place && error && typeof error === "object") error.follower = place;
+          throw error;
+        }
+      }
+    };
+    head.checkSelection();
     const repository = await handle.getDirectoryHandle("repository");
     let published;
-    try {
-      // The worker checked these pages against this exact file.
-      published = await commitLibrary(bank, baseline, candidate.changes, {
-        async before() {
-          checkSelection();
-          await inspectOriginal(repository, path, sha256, true);
-          await publishFigures(repository, candidate.figures);
-        },
-        after: checkSelection,
-      });
-    } catch (error) {
-      if (error.name === "PublicationUnknown") reopenRequired.add(bank);
-      throw error;
+    for (;;) {
+      try {
+        // The workers checked these pages against this exact file.
+        published = await commitLibrary(bank, baseline, members.at(-1).candidate.changes, {
+          before: () => each(async ({ checkSelection, path, sha256, candidate }) => {
+            checkSelection();
+            await inspectOriginal(repository, path, sha256, true);
+            await publishFigures(repository, candidate.figures);
+          }),
+          after: () => each(({ checkSelection }) => checkSelection()),
+        });
+        break;
+      } catch (error) {
+        if (error.name === "PublicationUnknown") {
+          reopenRequired.add(bank);
+          for (const { follower } of members.slice(1)) follower.unknown = error;
+        }
+        if (!error?.follower || signal?.aborted) throw error;
+        members.length = error.follower;
+      }
     }
     stage("cleanup");
-    await removeFigures(repository, candidate.removedFigures).catch(error => console.warn("Could not remove obsolete figures.", error));
-    const saved = { status: "saved", documentId, extractionStatus: candidate.extractionStatus,
-      verification: proof, reloaded: false };
+    for (const { candidate } of members)
+      await removeFigures(repository, candidate.removedFigures).catch(error => console.warn("Could not remove obsolete figures.", error));
+    const results = members.map(({ documentId, candidate }) => ({ status: "saved", documentId,
+      extractionStatus: candidate.extractionStatus, verification: candidate.verification, reloaded: false }));
     try {
       stage("reload");
-      if (!sameBank() || !await bank.reload(visibleQuestion, published, { documents: [documentId] }) || !sameBank())
+      if (!sameBank() || !await bank.reload(visibleQuestion, published, { documents: members.map(({ documentId }) => documentId) }) || !sameBank())
         throw new Error("Library closed, changed or reload superseded.");
-      saved.reloaded = true;
+      for (const saved of results) saved.reloaded = true;
     } catch (error) {
       reopenRequired.add(bank);
-      saved.warning = "Revision saved. Reopen the library to refresh the view. " + (error?.message ?? String(error));
+      for (const saved of results) saved.warning = "Revision saved. Reopen the library to refresh the view. " + (error?.message ?? String(error));
     }
-    return saved;
+    updateSaved(performance.now() - saving);
+    members.forEach(({ follower }, place) => { if (follower) follower.saved = results[place]; });
+    return results[0];
   });
 }

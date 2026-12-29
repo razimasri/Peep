@@ -707,7 +707,7 @@ const operations = {
   },
   // Read answers again for a mark scheme already in the library, replacing only
   // this importer's earlier reading of it.
-  async extractScheme({ file, schema, documentId, sha256, scheme }) {
+  async extractScheme({ file, schema, documentId, sha256, scheme, overlay }) {
     if (!scheme?.entries?.length && !levelsOnly(scheme)) throw new Error("No answers were read from this mark scheme.");
     const { Database } = await openSqlite();
     const reference = new Database();
@@ -729,7 +729,7 @@ const operations = {
         // the entire library on every save (24 s at 771 MiB) and could find nothing new.
         db.run("COMMIT");
         listing.append({ documents: [documentId] });
-      }).then((changes) => Object.assign(changes, { summary, foreignKeyMs }));
+      }, overlay).then((changes) => Object.assign(changes, { summary, foreignKeyMs }));
     } finally { reference.close(); }
   },
   // A reviewed syllabus reading (schema/ai-document), kept whole and projected

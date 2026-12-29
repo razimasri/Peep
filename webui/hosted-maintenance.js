@@ -69,8 +69,23 @@ export function maintenancePool(width, onSaved) {
     return current;
   }
 
+  // The next document already read that can share the save being made, or
+  // undefined. It leaves the queue; a refused one is read again on its turn.
+  function join(kind) {
+    const slot = [...ahead.values()].find(slot => slot.prepared && slot.candidate.kind === kind);
+    if (slot) ahead.delete(slot.candidate.document_id);
+    return slot;
+  }
+
+  // Its worker is free once a joined document is prepared for the save.
+  function readAhead(bank, candidate) {
+    const slot = reserve(candidate);
+    ahead.set(candidate.document_id, slot);
+    slot.ready = prepare(bank, slot, bank.glyphAssignments().catch(() => null));
+  }
+
   return {
-    clients, take, releaseIdle,
+    clients, take, releaseIdle, join, readAhead, saved: onSaved,
     // Don't keep a whole library-update window resident during a long import.
     yieldToIntake() {
       if (ahead.size > 1) releaseIdle();

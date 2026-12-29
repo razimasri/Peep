@@ -723,9 +723,26 @@ export async function publishSharedOriginal(bank, file, intakePath, slot) {
   return removeIntakeCopy(bank, saved, intakePath);
 }
 
+// How many updates share a save is decided while it is prepared. A save costs
+// about the same however many it holds, so it grows until preparing it has
+// taken five times what the last one cost (5 to 30 s: a change saved meanwhile
+// loses the preparation), or its pages, kept for each member, reach 128 MB.
+let saveCost = 3000;
+export const updateSaved = (ms) => { saveCost = ms; };
+export function updateRoom() {
+  const started = performance.now();
+  let held = 0;
+  return (changes) => {
+    held += changes.ranges.reduce((sum, { bytes }) => sum + bytes.length, 0);
+    return held < 128 * 1048576 && performance.now() - started < Math.min(30000, Math.max(5000, saveCost * 5));
+  };
+}
+
 // Read the answers of a mark scheme already in the library again, replacing
 // this importer's earlier reading. source: the library document; file: its original.
-export async function publishSchemeExtraction(bank, source, file, slot) {
+// followers: returns the next scheme already read, { source, file, slot, joined() },
+// or nothing; each saved with it is given saved, or unknown.
+export async function publishSchemeExtraction(bank, source, file, slot, followers) {
   const { dbHandle, dbDirectory } = bank;
   if (!dbHandle) throw new Error("Open the library folder with write access to extract.");
   if (await digest(file) !== source.sha256) throw new Error("The original PDF does not match the saved mark scheme.");
@@ -743,14 +760,42 @@ export async function publishSchemeExtraction(bank, source, file, slot) {
   const schema = await librarySchema();
   return navigator.locks.request("peep-library:" + bank.id, async () => {
     await checkSidecars(dbDirectory, dbHandle.name);
-    const baseline = await dbHandle.getFile();
-    const changes = await bank.prepareSchemeExtraction(baseline, schema, { documentId: source.id, sha256: source.sha256, scheme });
-    detail({ foreignKeys: changes.foreignKeyMs });
-    const published = await commitLibrary(bank, baseline, changes);
-    stage("reload");
-    const scope = slot ? { documents: [source.id] } : undefined;
-    if (!await bank.reload(undefined, published, scope)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
-    return { summary: changes.summary, variant: scheme.structure.variant };
+    const baseline = await dbHandle.getFile(), room = updateRoom();
+    const head = await bank.prepareSchemeExtraction(baseline, schema, { documentId: source.id, sha256: source.sha256, scheme });
+    detail({ foreignKeys: head.foreignKeyMs });
+    const group = [];
+    let changes = head;
+    while (followers && room(changes)) {
+      const next = await followers();
+      if (!next) break;
+      try {
+        const ahead = preparedSchemes.get(next.slot);
+        preparedSchemes.delete(next.slot);
+        if (!ahead || ahead.file.name !== next.file.name || ahead.result.identified.sha256 !== next.source.sha256 ||
+            await digest(next.file) !== next.source.sha256) continue;
+        const read = ahead.result.scheme;
+        if (!read.entries.length && !levelsOnly(read)) continue;
+        changes = await bank.prepareSchemeExtraction(baseline, schema,
+          { documentId: next.source.id, sha256: next.source.sha256, scheme: read, overlay: changes });
+        group.push(Object.assign(next, { summary: changes.summary }));
+      } catch { /* Refused on these pages: its own turn says why. */ }
+      finally { next.joined(); }
+    }
+    if (group.length) detail({ schemes: group.length + 1 });
+    const saving = performance.now();
+    let published;
+    try {
+      published = await commitLibrary(bank, baseline, changes);
+      stage("reload");
+      const scope = slot ? { documents: [source, ...group.map(member => member.source)].map(({ id }) => id) } : undefined;
+      if (!await bank.reload(undefined, published, scope)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
+    } catch (error) {
+      if (published || error?.name === "PublicationUnknown") for (const member of group) member.unknown = error;
+      throw error;
+    }
+    updateSaved(performance.now() - saving);
+    for (const member of group) member.saved = { summary: member.summary };
+    return { summary: head.summary, variant: scheme.structure.variant };
   });
 }
 

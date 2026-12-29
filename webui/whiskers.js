@@ -146,7 +146,9 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     clearTimeout(timer);
     timer = setTimeout(tick, delay);
   }
-  async function run(candidate, slot) {
+  const answersNote = saved => `Answers updated (${saved.summary?.entries ?? 0} groups, ${saved.summary?.linked ?? 0} linked).`;
+  // followers: the next documents already read, saved with this one (tick).
+  async function run(candidate, slot, followers) {
     activeId = candidate.document_id;
     activeName = candidate.name;
     phaseLabel = 'Preparing';
@@ -171,10 +173,10 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
         render();
         const file = await bank.files.repositoryFile(candidate.path);
         if (!file) throw new Error('The original isn’t included in this library.');
-        const saved = await publishSchemeExtraction(bank, source, file, slot);
+        const saved = await publishSchemeExtraction(bank, source, file, slot, followers);
         problems.delete(candidate.document_id);
         panel.finish({ key: 'update:' + candidate.document_id, name: candidate.name,
-          note: `Answers updated (${saved.summary?.entries ?? 0} groups, ${saved.summary?.linked ?? 0} linked).` }, 'updated');
+          note: answersNote(saved) }, 'updated');
         try { timingStage("refresh"); await refresh(true); }
         catch (error) { issue = 'Saved. Reopen the library to refresh the view. ' + error.message; }
         return;
@@ -188,7 +190,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       let saved;
       try {
         saved = await publishJsRevision(bank, { ...source, kind: 'question_paper', path: candidate.path,
-          size: candidate.size }, candidate.options, controller.signal, visible, slot?.client);
+          size: candidate.size }, candidate.options, controller.signal, visible, slot?.client, followers);
       } finally { extracting = false; controller = undefined; }
       skippable = false;
       interruption = '';
@@ -417,9 +419,9 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
           noteAttempt(id, candidate, true);
           // Only look ahead at eligible automatic jobs. A new plan always
           // decides the next activation; never reuse database changes.
-          let slot;
+          let slot, followers;
+          const group = [], next = [];
           if (pool) {
-            const next = [];
             const limit = Math.min(pool.clients.length - 1, busy(false) ? 1 : Infinity);
             if (!reverted && limit) for (const item of candidates) {
               if (item === candidate || item.manual || item.failure || skipped.has(item.document_id)) continue;
@@ -429,19 +431,57 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
             }
             slot = pool.take(bank, candidate, next);
             detail({ worker: slot.warm ? "warm" : "cold" });
+            // Documents read meanwhile join this save, as long as nobody waits
+            // for the library. Each frees its worker for the next in the plan.
+            const library = bank, planned = new Set([candidate, ...next]);
+            const waiting = reverted || busy(false) ? [] : candidates.filter(c => !planned.has(c) && !c.manual && !c.failure && !skipped.has(c.document_id));
+            if (!request && !reverted) followers = async () => {
+              if (held() || interruption || queuedRequests().length || bank !== library) return;
+              const joined = pool.join(candidate.kind);
+              if (!joined) return;
+              const { document_id, sha256, path, size, options } = joined.candidate;
+              const joining = async () => {
+                while (waiting.length && !held() && !interruption) {
+                  const c = waiting.shift();
+                  if (await library.files.hasOriginal(c.path)) return void pool.readAhead(library, c);
+                }
+              };
+              const follower = { slot: joined, client: joined.client, options, joined: () => { refills.push(joining()); } };
+              const source = await sourceById(document_id);
+              if (source?.sha256 !== sha256) return;
+              if (joined.candidate.kind === 'mark_scheme') {
+                const file = await library.files.repositoryFile(path);
+                if (!file) return;
+                Object.assign(follower, { source, file });
+              } else follower.source = { ...source, kind: 'question_paper', path, size };
+              group.push(follower);
+              return follower;
+            };
           }
-          await run(candidate, slot);
+          const refills = [];
+          try { await run(candidate, slot, followers); }
+          finally { await Promise.all(refills); }
           completed = true;
           disturbed = 0;
           // Still due after three automatic readings: reading it again settles
           // nothing, and it would keep its place before every other document.
-          if (!request) {
+          const reread = candidate => {
             const count = (rereads.get(candidate.document_id) ?? 0) + 1;
             rereads.set(candidate.document_id, count);
             if (count >= 3) {
               skipped.add(candidate.document_id);
               console.warn(`${candidate.name} was read again ${count} times and is left until the library is reopened.`);
             }
+          };
+          if (!request) reread(candidate);
+          for (const { saved, slot: { candidate: follower } } of group) {
+            // One left out of the save is planned again.
+            if (!saved) continue;
+            problems.delete(follower.document_id);
+            pool.saved();
+            reread(follower);
+            panel.finish({ key: 'update:' + follower.document_id, name: follower.name,
+              note: follower.kind === 'mark_scheme' ? answersNote(saved) : 'Questions updated.' }, 'updated');
           }
           noteAttempt(id, candidate, false);
           if (request) requests.delete(request.id);

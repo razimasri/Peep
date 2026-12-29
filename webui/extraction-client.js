@@ -114,8 +114,8 @@ export class ExtractionClient {
   preparePrivateRevision(library, file, options = {}) {
     return this.preparePrivateCandidate("prepare_private_revision", library, file, options);
   }
-  preparePrivateRevisionActivation(library, file, options = {}, reviewed = false) {
-    return this.preparePrivateCandidate("prepare_private_revision_activation", library, file, options, reviewed);
+  preparePrivateRevisionActivation(library, file, options = {}, reviewed = false, overlay) {
+    return this.preparePrivateCandidate("prepare_private_revision_activation", library, file, options, reviewed, overlay);
   }
   // library: the saved database File, which the worker reads in pieces.
   async preparePrivateCandidate(type, library, file, options, reviewed = false, overlay) {
