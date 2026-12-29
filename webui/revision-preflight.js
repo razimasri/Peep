@@ -1,7 +1,7 @@
 import { stage, detail } from "./hosted-performance.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { readFileSnapshot } from "./file-snapshot.js";
-import { checkSidecars, commitLibrary, updateRoom, updateSaved } from "./library-storage.js";
+import { checkSidecars, commitLibrary, saveRoom, saveTook } from "./library-storage.js";
 import { inspectOriginal, publishFigures, removeFigures } from "./repository.js";
 import { digest } from "./ui.js";
 
@@ -118,10 +118,10 @@ async function prepareRevision(bank, source, options, signal, visibleQuestion, r
   stage("candidate");
   onPhase("Extracting");
   try {
-    const room = updateRoom();
+    const room = saveRoom(id);
     head.candidate = await head.prepare(file, options, client);
     add(head.candidate);
-    while (followers && room(members.at(-1).candidate.changes)) {
+    while (followers && await room(members.at(-1).candidate.changes)) {
       const next = await followers();
       if (!next) break;
       preparing = next.client;
@@ -196,7 +196,7 @@ async function prepareRevision(bank, source, options, signal, visibleQuestion, r
       reopenRequired.add(bank);
       for (const saved of results) saved.warning = "Revision saved. Reopen the library to refresh the view. " + (error?.message ?? String(error));
     }
-    updateSaved(performance.now() - saving);
+    saveTook(performance.now() - saving);
     members.forEach(({ follower }, place) => { if (follower) follower.saved = results[place]; });
     return results[0];
   });

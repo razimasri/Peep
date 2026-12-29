@@ -42,8 +42,26 @@ export function removeStaleSwaps(directory, name, id) {
   });
 }
 
-// followers: asked for once this paper is ready, the papers behind it in the
-// queue that are already extracted, each { client, source, options, joined() }.
+// How many documents share a save is decided while it is prepared. A save costs
+// about the same however many it holds, so it grows until preparing it has
+// taken five times what the last one cost (5 to 30 s: a change saved meanwhile
+// loses the preparation), its pages, kept for each member, reach 128 MB, or
+// another save waits for the library in this browser.
+let saveCost = 3000;
+export const saveTook = (ms) => { saveCost = ms; };
+export function saveRoom(id) {
+  const started = performance.now();
+  let held = 0;
+  return async (changes) => {
+    held += changes?.ranges.reduce((sum, { bytes }) => sum + bytes.length, 0) ?? 0;
+    if (held >= 128 * 1048576 || performance.now() - started >= Math.min(30000, Math.max(5000, saveCost * 5))) return false;
+    return !(await navigator.locks.query()).pending.some(({ name }) => name === "peep-library:" + id);
+  };
+}
+
+// followers: asked once this paper is prepared, and again while the save has
+// room (saveRoom), for the next paper behind it in the queue that is already
+// extracted, { client, source, options, joined() }, or nothing.
 // They are prepared on this paper's pages and saved with it in one commit: a
 // commit costs the disk a visit to every table and index, whatever it
 // carries. A follower that cannot join is left as it was, for its own turn;
@@ -51,8 +69,8 @@ export function removeStaleSwaps(directory, name, id) {
 // `unknown`, an error) is set on those that were in the save.
 export async function publishInitialJsAppend(bank, source, options = {}, signal, slot = {}, followers) {
   const { client = new ExtractionClient(), ready } = slot;
-  let group = [];
-  const cancel = () => { for (const member of [{ client }, ...group]) member.client.cancel(); };
+  let preparing = client;
+  const cancel = () => preparing.cancel();
   signal?.addEventListener("abort", cancel, { once: true });
   try {
     // Don't open a baseline while a queued PDF is still extracting.
@@ -62,18 +80,21 @@ export async function publishInitialJsAppend(bank, source, options = {}, signal,
     if (slot.prepMs != null) detail({ ahead: slot.prepMs });
     stage("original");
     publicationStage = "Preparing import";
-    if (followers) group = await followers();
     signal?.throwIfAborted();
-    return await initialAppend(bank, [{ client, source, options }, ...group], signal);
+    return await initialAppend(bank, { client, source, options }, signal, followers && (async () => {
+      const next = await followers();
+      if (next) preparing = next.client;
+      return next;
+    }));
   } finally {
     publicationStage = "";
     signal?.removeEventListener("abort", cancel);
   }
 }
 
-// members[0] is the paper whose turn it is: whatever fails for it fails as it
+// head is the paper whose turn it is: whatever fails for it fails as it
 // would alone. The others only ever join or stay out.
-async function initialAppend(bank, members, signal) {
+async function initialAppend(bank, head, signal, followers) {
   signal?.throwIfAborted();
   const { dbHandle, dbDirectory, handle, id } = bank;
   const files = bank.files;
@@ -109,18 +130,18 @@ async function initialAppend(bank, members, signal) {
     }
     return { member, file, sha256, intakePath, stagedOriginal, checkSelection, recheck };
   }
-  const first = original(members[0]);
+  const first = original(head);
   first.checkSelection();
   await checkSidecars(dbDirectory, dbHandle.name);
   const baseline = await dbHandle.getFile();
   signal?.throwIfAborted();
   // Each paper is prepared on the pages of those before it, in its own worker.
-  const accepted = [], steps = {};
+  const accepted = [], steps = {}, room = saveRoom(id);
   let changes;
-  for (const member of members) {
+  for (let member = head; member; member = followers && await room(changes) ? await followers() : undefined) {
     let paper;
     try {
-      paper = member === members[0] ? first : original(member);
+      paper = member === head ? first : original(member);
       paper.checkSelection();
       paper.input = paper.intakePath != null ? await paper.stagedOriginal() : paper.file;
       paper.checkSelection();
@@ -143,7 +164,7 @@ async function initialAppend(bank, members, signal) {
       accepted.push(paper);
       member.joined?.();
     } catch (error) {
-      if (member === members[0] || signal?.aborted) throw error;
+      if (member === head || signal?.aborted) throw error;
     }
   }
   detail(steps);
@@ -151,6 +172,7 @@ async function initialAppend(bank, members, signal) {
   const lock = "peep-library:" + id;
   return navigator.locks.request(lock, signal ? { signal } : {}, async () => {
     first.checkSelection();
+    const saving = performance.now();
     const repository = await handle.getDirectoryHandle("repository");
     const inspect = (paper, required) => inspectOriginal(repository, paper.proof.sourcePath, paper.sha256, required);
     // A follower that fails its last checks, before anything is written, is
@@ -208,6 +230,7 @@ async function initialAppend(bank, members, signal) {
         throw new Error("Reload did not apply: the library was closed or a newer reload superseded it.");
       if (!sameBank()) throw new Error("Reload discarded: the library was closed or switched during it.");
       for (const saved of results) saved.reloaded = true;
+      saveTook(performance.now() - saving);
       stage("cleanup");
       publicationStage = "Checking stored PDF and cleaning up";
     } catch (error) {
@@ -504,8 +527,8 @@ async function librarySchema() {
 // Keep one verified mark scheme as a source of its paper, with any answers
 // read from it: identify it, store the original in the repository, record and
 // link it, then reload. Returns { path, summary } or throws with the reason.
-// followers: the schemes behind it that are already read, asked for once this
-// one is; those that can be recorded join its save (keepSource).
+// followers: gives the next scheme behind it that is already read, asked once
+// this one is; those that can be recorded join its save (keepSource).
 export async function publishSchemeSource(bank, file, { sourcePath = "", paperKeys = null, slot, followers } = {}) {
   const { dbHandle, handle } = bank;
   if (!dbHandle || !handle) throw new Error("Open the library folder with write access to import.");
@@ -524,12 +547,12 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
     path: repositoryPath(identified.metadata, identified.syllabus_reference?.qualification), kind: "mark_scheme",
     filename: file.name, metadata: identified.metadata, identification: identified, sourcePath, paper: identified.paper, scheme });
   // A follower's reading stays with its slot: left out of this save, it is used on its own turn.
-  const gather = followers && (async () => (await followers()).flatMap((follower) => {
-    const ahead = preparedSchemes.get(follower.slot);
-    if (ahead?.file !== follower.file) return [];
+  const gather = followers && (async () => {
+    const follower = await followers(), ahead = follower && preparedSchemes.get(follower.slot);
+    if (!ahead || ahead.file !== follower.file) return;
     follower.source = described(follower.file, ahead.result, follower.intakePath);
-    return [follower];
-  }));
+    return follower;
+  });
   return keepSource(bank, file, described(file, { identified, scheme }, sourcePath), slot, "Reloading mark scheme and paper", gather);
 }
 
@@ -547,7 +570,10 @@ async function keepSource(bank, file, source, slot, reloading, followers) {
     const baseline = await dbHandle.getFile();
     const members = [{ file, source, changes: await bank.prepareSource(baseline, schema, source) }];
     detail({ foreignKeys: members[0].changes.foreignKeyMs });
-    for (const follower of (await followers?.()) ?? []) {
+    const room = saveRoom(bank.id);
+    while (followers && await room(members.at(-1).changes)) {
+      const follower = await followers();
+      if (!follower) break;
       try {
         follower.changes = await bank.prepareSource(baseline, schema, follower.source, members.at(-1).changes);
         members.push(follower);
@@ -555,6 +581,7 @@ async function keepSource(bank, file, source, slot, reloading, followers) {
       } catch { /* Refused on these pages: its own turn says why. */ }
     }
     if (members.length > 1) detail({ [source.kind === "mark_scheme" ? "schemes" : "materials"]: members.length });
+    const saving = performance.now();
     const repository = await handle.getDirectoryHandle("repository", { create: true });
     let published, written = false;
     try {
@@ -595,6 +622,7 @@ async function keepSource(bank, file, source, slot, reloading, followers) {
       if (written || published || error?.name === "PublicationUnknown") for (const follower of members.slice(1)) follower.unknown = error;
       throw error;
     }
+    saveTook(performance.now() - saving);
     const [head, ...others] = members.map((member) => {
       bank.matches.set(member.source.sha256, member.file);
       return { path: member.source.path, sha256: member.source.sha256, summary: member.changes.summary };
@@ -607,15 +635,20 @@ async function keepSource(bank, file, source, slot, reloading, followers) {
 // Import a verified mark scheme from the bank's import folder: keep it as a
 // source of its question paper, already in the library, with the answers read
 // from it, then remove the import copy. Returns { path, sha256, summary, warning }.
-// followers: returns the read schemes behind it as [{ file, intakePath, slot,
-// joined() }]; each saved with it is given saved, or unknown (keepSource).
+// followers: returns the next read scheme behind it, { file, intakePath, slot,
+// joined() }, or nothing; each saved with it is given saved, or unknown (keepSource).
 export async function publishSchemeIntake(bank, file, intakePath, slot, followers) {
   stage("waitPDF");
   await slot?.ready;
   if (slot?.prepMs != null) detail({ ahead: slot.prepMs });
   if (slot?.timedOut) throw slot.timedOut;
-  let saved, group = [];
-  const gather = followers && (async () => (group = await followers()));
+  let saved;
+  const group = [];
+  const gather = followers && (async () => {
+    const follower = await followers();
+    if (follower) group.push(follower);
+    return follower;
+  });
   try { saved = await publishSchemeSource(bank, file, { sourcePath: intakePath, slot, followers: gather }); }
   finally { if (slot) publicationStage = ""; }
   saved = await removeIntakeCopy(bank, saved, intakePath);
@@ -626,20 +659,20 @@ export async function publishSchemeIntake(bank, file, intakePath, slot, follower
 // Keep verified source material (an IB case study or pre-released statement,
 // a Cambridge insert or transcript) from the import folder, linked by identity to the papers
 // it serves, then remove the import copy. identified: its intake check.
-// followers: returns the material behind it as [{ file, intakePath, identified,
-// slot }]; each saved with it is given saved, or unknown (keepSource).
+// followers: returns the next material behind it, { file, intakePath, identified,
+// slot, joined() }, or nothing; each saved with it is given saved, or unknown (keepSource).
 export async function publishMaterialIntake(bank, file, intakePath, identified, slot, followers) {
   if (!bank.dbHandle || !bank.handle) throw new Error("Open the library folder with write access to import.");
   const source = await materialSource(file, intakePath, identified, slot);
-  let saved, group = [];
+  let saved;
+  const group = [];
   const gather = followers && (async () => {
-    for (const follower of await followers()) {
-      // Refused here: its own turn says why.
-      try { follower.source = await materialSource(follower.file, follower.intakePath, follower.identified, follower.slot); }
-      catch { continue; }
-      group.push(follower);
-    }
-    return group;
+    const follower = await followers();
+    // Refused here: its own turn says why, and the save goes without the rest.
+    try { if (follower) follower.source = await materialSource(follower.file, follower.intakePath, follower.identified, follower.slot); }
+    catch { return; }
+    if (follower) group.push(follower);
+    return follower;
   });
   stage("link");
   try { saved = await keepSource(bank, file, source, slot, "Reloading source material", gather); }
@@ -723,21 +756,6 @@ export async function publishSharedOriginal(bank, file, intakePath, slot) {
   return removeIntakeCopy(bank, saved, intakePath);
 }
 
-// How many updates share a save is decided while it is prepared. A save costs
-// about the same however many it holds, so it grows until preparing it has
-// taken five times what the last one cost (5 to 30 s: a change saved meanwhile
-// loses the preparation), or its pages, kept for each member, reach 128 MB.
-let saveCost = 3000;
-export const updateSaved = (ms) => { saveCost = ms; };
-export function updateRoom() {
-  const started = performance.now();
-  let held = 0;
-  return (changes) => {
-    held += changes.ranges.reduce((sum, { bytes }) => sum + bytes.length, 0);
-    return held < 128 * 1048576 && performance.now() - started < Math.min(30000, Math.max(5000, saveCost * 5));
-  };
-}
-
 // Read the answers of a mark scheme already in the library again, replacing
 // this importer's earlier reading. source: the library document; file: its original.
 // followers: returns the next scheme already read, { source, file, slot, joined() },
@@ -760,12 +778,12 @@ export async function publishSchemeExtraction(bank, source, file, slot, follower
   const schema = await librarySchema();
   return navigator.locks.request("peep-library:" + bank.id, async () => {
     await checkSidecars(dbDirectory, dbHandle.name);
-    const baseline = await dbHandle.getFile(), room = updateRoom();
+    const baseline = await dbHandle.getFile(), room = saveRoom(bank.id);
     const head = await bank.prepareSchemeExtraction(baseline, schema, { documentId: source.id, sha256: source.sha256, scheme });
     detail({ foreignKeys: head.foreignKeyMs });
     const group = [];
     let changes = head;
-    while (followers && room(changes)) {
+    while (followers && await room(changes)) {
       const next = await followers();
       if (!next) break;
       try {
@@ -793,7 +811,7 @@ export async function publishSchemeExtraction(bank, source, file, slot, follower
       if (published || error?.name === "PublicationUnknown") for (const member of group) member.unknown = error;
       throw error;
     }
-    updateSaved(performance.now() - saving);
+    saveTook(performance.now() - saving);
     for (const member of group) member.saved = { summary: member.summary };
     return { summary: head.summary, variant: scheme.structure.variant };
   });

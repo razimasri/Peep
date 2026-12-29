@@ -85,7 +85,7 @@ Read [the Peep Web UI guide](webui/README.md) before changing the browser interf
   recheck duplicates against the current library. Papers already extracted may share one save: each is prepared
   on the pages of those before it and reported only after that save is verified. Mark schemes already read, and
   source material (reports, inserts, transcripts, thresholds), share a save the same way; so do Hosted's library
-  updates, as many as the last save's cost justifies (`updateRoom`). Intake accepts verified
+  updates. A save takes as many as the last save's cost justifies (`saveRoom`). Intake accepts verified
   standalone question papers and mark schemes; a scheme publishes after its
   question paper is in the library and otherwise waits in `import/` without a
   recorded failure. Archives are held until archive review exists.

@@ -1118,23 +1118,35 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.state === "skipped" || job.waiting ? "skipped" : "imported");
   }
 
-  // The schemes straight behind this one that are already read and whose
-  // papers the library holds go into the same save (library-storage.js
-  // keepSource), one for each extraction worker at most.
-  async function schemeFollowers(job) {
-    const followers = [], hashes = new Set([job.document.sha256]);
-    for (let at = batchAt + 1; at < upcoming.length && followers.length < Math.min(width, 8) - 1; at++) {
-      const next = upcoming[at];
-      if (next.state !== "queued" || !next.slot.prepared || next.document.record?.excluded ||
-          next.scheme || !supportedScheme(next.document) || hashes.has(next.document.sha256)) break;
+  // The jobs straight behind this one that can share its save, one at a time
+  // as the save asks for them (library-storage.js saveRoom). follower(next)
+  // gives what the save needs of a job, or nothing: the group ends there. A
+  // worker is free once its document is prepared (joined, and this job's own at
+  // the first call): it starts the file that follows in its slot, so a group
+  // can outgrow the workers.
+  function joining(followers, follower) {
+    let at = batchAt, ended = false;
+    return async () => {
+      if (at === batchAt) refill(at);
+      const next = upcoming[++at], place = at;
+      if (ended || !next || interrupted || skipping || next.state !== "queued" || next.document.record?.excluded) return void (ended = true);
+      const found = await follower(next);
+      if (!found) return void (ended = true);
+      followers.push(Object.assign(found, { job: next, joined: () => refill(place) }));
+      return found;
+    };
+  }
+
+  // Schemes already read whose papers the library holds.
+  function schemeFollower(job) {
+    const hashes = new Set([job.document.sha256]);
+    return async (next) => {
+      if (!next.slot.prepared || next.scheme || !supportedScheme(next.document) || hashes.has(next.document.sha256)) return;
       const bank = await existing([next.document]);
-      if (alreadyHasSource(next.document, bank) || !bank.keys.has(paperKey(next.document.classification.paper))) break;
+      if (alreadyHasSource(next.document, bank) || !bank.keys.has(paperKey(next.document.classification.paper))) return;
       hashes.add(next.document.sha256);
-      // Its worker is free once it has joined: start the file that follows in that slot.
-      followers.push({ job: next, file: next.document.file, intakePath: next.document.path, slot: next.slot,
-        joined: () => refill(at) });
-    }
-    return followers;
+      return { file: next.document.file, intakePath: next.document.path, slot: next.slot };
+    };
   }
 
   function applyScheme(job, saved) {
@@ -1164,8 +1176,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.message = "Reading marking information";
     renderActivity();
     // Chosen once this scheme is read, when more are ready.
-    let followers = [];
-    const gather = async () => (followers = await schemeFollowers(job));
+    const followers = [], gather = joining(followers, schemeFollower(job));
     let saved;
     try { saved = await publishSchemeIntake(getBank(), document.file, document.path, job.slot, gather); }
     finally {
@@ -1208,8 +1219,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.began = true;
     job.message = "Keeping source material";
     renderActivity();
-    let followers = [];
-    const gather = async () => (followers = await materialFollowers(job));
+    const followers = [], gather = joining(followers, materialFollower(job));
     let saved;
     try {
       saved = await publishMaterialIntake(getBank(), document.file, document.path, identifiedMaterial(document), job.slot, gather);
@@ -1237,20 +1247,15 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           : { evidence: "filename", by: "library user", at: confirmed.at } } : document.classification;
   }
 
-  // The source material straight behind this one goes into the same save
-  // (library-storage.js keepSource), one for each extraction worker at most.
-  async function materialFollowers(job) {
-    const followers = [], hashes = new Set([job.document.sha256]);
-    for (let at = batchAt + 1; at < upcoming.length && followers.length < Math.min(width, 8) - 1; at++) {
-      const next = upcoming[at], { document } = next;
-      if (next.state !== "queued" || document.record?.excluded || next.scheme || supportedScheme(document) ||
-          !supportedMaterial(document) || hashes.has(document.sha256)) break;
-      if (alreadyHasSource(document, await existing([document]))) break;
+  // Source material, read as it joins.
+  function materialFollower(job) {
+    const hashes = new Set([job.document.sha256]);
+    return async ({ document, scheme, slot }) => {
+      if (scheme || supportedScheme(document) || !supportedMaterial(document) || hashes.has(document.sha256)) return;
+      if (alreadyHasSource(document, await existing([document]))) return;
       hashes.add(document.sha256);
-      followers.push({ job: next, file: document.file, intakePath: document.path, identified: identifiedMaterial(document),
-        slot: next.slot });
-    }
-    return followers;
+      return { file: document.file, intakePath: document.path, identified: identifiedMaterial(document), slot };
+    };
   }
 
   function applyMaterial(job, saved) {
@@ -1273,24 +1278,18 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     return key;
   }
 
-  // The papers straight behind this one that are already extracted go into
-  // the same save (library-storage.js publishInitialJsAppend), one for each
-  // extraction worker at most. Two papers of one identity or one file never
+  // Papers already extracted. Two papers of one identity or one file never
   // share a save: the second is judged against the library on its own turn.
-  async function followersOf(job, key) {
-    const followers = [], keys = new Set([key]), hashes = new Set([job.document.sha256]);
-    for (let at = batchAt + 1; at < upcoming.length && followers.length < Math.min(width, 8) - 1; at++) {
-      const next = upcoming[at];
-      if (next.state !== "queued" || !next.slot.prepared || next.document.record?.excluded) break;
+  function paperFollower(job, key) {
+    const keys = new Set([key]), hashes = new Set([job.document.sha256]);
+    return async (next) => {
+      if (!next.slot.prepared) return;
       const nextKey = await plainPaper(next);
-      if (nextKey == null || keys.has(nextKey) || hashes.has(next.document.sha256)) break;
+      if (nextKey == null || keys.has(nextKey) || hashes.has(next.document.sha256)) return;
       keys.add(nextKey);
       hashes.add(next.document.sha256);
-      // Its worker is free once it has joined: start the paper that follows in that slot.
-      followers.push({ job: next, client: next.slot.client, source: catalogueRecord(next.document), options: next.options,
-        joined: () => refill(at) });
-    }
-    return followers;
+      return { client: next.slot.client, source: catalogueRecord(next.document), options: next.options };
+    };
   }
 
   function applySaved(job, saved) {
@@ -1335,8 +1334,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.message = "Extracting and saving";
     renderActivity();
     // Chosen once this paper's own extraction is done, when more are ready.
-    let followers = [];
-    const gather = async () => (followers = await followersOf(job, key));
+    const followers = [], gather = joining(followers, paperFollower(job, key));
     try {
       let saved;
       try { saved = await publishInitialJsAppend(getBank(), source, job.options, appendController.signal, job.slot, gather); }
