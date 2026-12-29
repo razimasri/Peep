@@ -266,6 +266,8 @@ without adequate N1 evidence.
 
 ### Remix levels
 
+The first Remix button and the later Remix workspace are planned in [T11](#remixing).
+
 Owner idea, 23 December 2026. A teacher picks the scope, then one or more
 changes. "Added" marks suggestions the owner has not reviewed.
 
@@ -593,3 +595,111 @@ exam. Depends on question tags ([T0](#t0-exam-builder-mvp)), on links between re
 syllabuses ([C4](discovery.md#c4-syllabus-explorer)) and on the remixer
 ([T2](#t2-explainer-and-remixer)). A made question is marked as made, with its source,
 and never mixed unmarked with printed exam questions.
+
+## T11: AI across Peep
+
+> Read AGENTS.md and T11 in roadmap/teaching.md. Do the first unfinished step of
+> the order of work, and nothing beyond it. Reuse the endpoint settings and
+> `llm-client.js`. Peep's rule-based result must keep working without an endpoint.
+> Ask the owner before any schema change.
+
+Owner request, 29 December 2026: list the places where Peep can use the connected AI,
+give them a tab of their own that explains and opens each one, and warn when the chosen
+AI is not up to a task. [T7](#t7-ai-second-opinion) says how a request is put together
+and holds the full list of features it may improve; this thread owns the shared parts
+and the order.
+
+### Places
+
+| Where | What the AI does | What it needs |
+| --- | --- | --- |
+| **Built** | | |
+| Suko, beside a question | Explains, gives hints | Sound subject knowledge |
+| Examiner reports: trends | Finds what recurs over the years | Long reading |
+| Examiner reports: difficulty | Rates comments the phrases leave open | Judgement, exact quotes |
+| Syllabuses: read a PDF | Turns it into topics and points | Long, exact output |
+| **Next** | | |
+| Assessments: exam building | Chooses among Peep's suggestions (below) | Judgement, exact IDs |
+| Questions: Remix button | Writes a variant with its answer (below) | Strong subject knowledge, exact working |
+| Syllabuses: tag questions | Proposes syllabus points for review | Judgement, exact IDs |
+| Syllabuses: compare | Same, broader or narrower meaning ([C4](discovery.md#c4-syllabus-explorer)) | Judgement |
+| Assessments: Balance | Explains gaps, proposes swaps | Judgement |
+| Grade thresholds | Second opinion on boundaries | Careful reasoning |
+| **Later** | | |
+| Assessments: student guide | Drafts for the teacher to edit | Strong writing and subject knowledge |
+| Scheme of work ([T9](#t9-scheme-of-work)) | Proposes order and timing | Judgement |
+| Mark schemes | Links answers Peep could not place | Exact IDs |
+| Catalogue | Identifies unknown files | Short reading |
+| Partial tables, figures and scans | Proposes a repaired reading | Reads images |
+| Marking ([T4](#t4-marking-and-feedback)) | Suggests marks for written answers | Very strong model |
+
+No AI for adding up marks, finding exact duplicates, search, saving or publishing.
+
+### The AI tab
+
+- In the sidebar under Grade thresholds.
+- **Top:** the current AI, whether it runs on this computer or online, **Check this AI**,
+  and a link to Settings.
+- **Below:** a card for each place that works: what the AI does, what is sent, where the
+  result goes, roughly how long it takes, whether the current AI suits it, and **Open**.
+- A planned place gets no card until it works.
+- One shared list describes each place and its needs. The tab and the warnings both read
+  it, so they cannot disagree.
+
+### Is this AI good enough?
+
+A model's name or size does not show how good it is. **Check this AI** runs a few short
+exercises with known answers: keeping to a format, copying a quote exactly, judging
+comments, reading a long text and reading an image. Results are kept in the browser for
+that endpoint and model. Each place then says one of:
+
+- **Suitable:** no warning.
+- **May struggle:** what went wrong, such as "copied quotes wrongly in 2 of 5 tries", and
+  what to check in the result.
+- **Not up to this:** why, such as "cannot read images, so it cannot read scans".
+- **Not checked:** Peep has not checked this AI yet.
+
+**Use anyway** stays available unless the task is impossible for that AI. Passing does not
+prove an answer right: results stay labelled as AI, and the teacher approves them.
+
+### AI exam building
+
+Owner request, 29 December 2026: a layer of non-deterministic decisions on top of the
+rules, which still go first.
+
+1. **Rules.** The current suggestions list the questions that fit the syllabus, marks and
+   make-up, without those already used.
+2. **AI.** It gets that list with Peep's reasons and the teacher's request in words. It
+   picks, swaps and orders, with a reason for each choice.
+3. **Check.** Peep confirms that every question exists, the marks add up and nothing
+   repeats. A failure goes back to the AI, up to three rounds.
+4. **Teacher.** The rules' version and the AI's are shown side by side. The exam changes
+   only when one is accepted.
+
+**Try another** gives a different selection, and a version can be kept. If the AI fails,
+the rules' version is still there.
+
+### Remixing
+
+The levels and safeguards are in [T2](#remix-levels).
+
+- **First: one Remix button** on a question, with fixed defaults: new numbers and a new
+  story, testing the same knowledge with the same marks and parts. It writes the question,
+  answer and mark scheme; the AI then solves the new question separately, and Peep warns
+  when the two answers disagree. It is shown beside the original, labelled as a remix with
+  "Check the answer before using it", and added only when accepted. At first only
+  text-only questions that Peep has read completely. Remixes stay in the exam draft;
+  keeping them in the library needs a schema change, with owner approval.
+- **Later: a Remix workspace** with a framework of its own. The teacher chooses the type
+  of remix, or **Surprise me** picks one at random from the types allowed that suit the
+  question. It can remix a whole exam, carrying changed values through to later parts.
+  Diagrams, graphs and tables follow [N1](native.md#n1-proof-bank) evidence.
+
+### Order of work
+
+1. The shared list of places, the AI tab, **Check this AI** and the warnings.
+2. AI exam building.
+3. The Remix button.
+4. Syllabus tagging, then comparison.
+5. Balance, then grade thresholds.
+6. The Remix workspace, then the other later places, one at a time.

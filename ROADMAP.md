@@ -189,6 +189,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [T8 · Question simulations](roadmap/teaching.md#t8-question-simulations) | Next · show the events of one particular question | Claude high |
 | [T9 · Scheme of work](roadmap/teaching.md#t9-scheme-of-work) | Later, near the end · the teacher's year plan sets each exam's make-up | Claude high |
 | [T10 · Questions for thin syllabus points](roadmap/teaching.md#t10-questions-for-thin-syllabus-points) | Later · new questions where the bank has few for a point | Claude high |
+| [T11 · AI across Peep](roadmap/teaching.md#t11-ai-across-peep) | Next · an AI tab that explains each place and warns when the chosen AI is not up to it; then AI exam building and a Remix button | Claude high |
 
 ## Previous roadmap links
 
