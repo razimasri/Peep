@@ -308,7 +308,9 @@ export function revisionBaseline(db, source) {
     hold("Linked scheme work requires alignment support before activation.");
   return {
     target,
-    runIds: new Set(rows(db, "SELECT id FROM extraction_run").map(row => row.id)),
+    // A new run's ID is above every earlier one. Reading them all would visit
+    // the whole table's index for each paper.
+    lastRun: rows(db, "SELECT max(id) AS id FROM extraction_run")[0].id,
     history: revisionHistory(db, target, null,
       new Set([...target.questions.map(q => q.previous), ...correctionBases(db, target.paperId),
         ...protectedRevisions(db, target.paperId)])),
@@ -318,7 +320,7 @@ export function revisionBaseline(db, source) {
 // Checks the stored replacement against the facts read before it was made.
 export function checkRevision(proposed, before, proof, status, source, activated, reviewed = false) {
   const { target, history } = before;
-  if (before.runIds.has(proof.runId)) hold("Original or extraction history changed.");
+  if (!(proof.runId > before.lastRun)) hold("Original or extraction history changed.");
   const [run] = rows(proposed, "SELECT * FROM extraction_run WHERE id=? AND document_id=?",
     [proof.runId, source.id]);
   if (!run || run.state !== status || !run.profile_key || run.profile_key !== proof.profile ||
