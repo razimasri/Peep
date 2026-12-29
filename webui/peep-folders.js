@@ -281,6 +281,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       prepareSyllabusTags: (file, schema, request) => library.ask("importSyllabusTags", { file, schema, ...request }),
       prepareQuestionFlag: (file, schema, flag) => library.ask("flagQuestion", { file, schema, flag }),
       prepareQuestionCheck: (file, schema, check) => library.ask("checkQuestion", { file, schema, check }),
+      prepareQuestionPerformance: (file, schema, request) => library.ask("savePerformance", { file, schema, request }),
+      reportPerformance: (document) => view("reportPerformance", { document }),
       prepareTagReview: (file, review) => library.ask("reviewSyllabusTags", { file, review }),
       questionTags: (question, board, code) => view("questionTags", { question, board, code }),
       pointChoices: (board, code) => view("pointChoices", { board, code }),

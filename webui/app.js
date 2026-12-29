@@ -1097,6 +1097,20 @@ function showFlags(flags) {
   mark.title = summary;
   meta.append(mark);
 }
+// What examiner reports say of how candidates found the question, by part.
+function showPerformance(performance = []) {
+  const meta = $("question-meta"), ratings = performance.filter(({ measure }) => measure === "rating");
+  if (!ratings.length) return;
+  const named = (path) => path.split("/").filter(Boolean).map(part => `(${part})`).join("");
+  const parts = ratings.map(({ path, rating }) => {
+    const right = performance.find(each => each.measure === "correct" && each.path === path);
+    return `${named(path)} ${rating}${right ? `, ${{ about: "about ", at_least: "at least ", at_most: "at most " }[right.bound] ?? ""}${right.percent}% right` : ""}`.trim();
+  });
+  const mark = element("span", `${meta.textContent ? " · " : ""}Examiners: ${parts.join("; ")}`, "question-performance");
+  mark.title = performance.filter(({ measure }, index, all) => measure === "rating" || all.findIndex(each => each.quote === all[index].quote) === index)
+    .map(({ path, quote, by }) => `${named(path)} “${quote}”${by === "ai" ? " (judged by AI)" : ""}`.trim()).join("\n");
+  meta.append(mark);
+}
 async function refreshFlags(bank, question, sequence = renderSequence) {
   const flags = await bank.questionFlags(savedQuestionId(question)).catch(() => []);
   if (sequence === renderSequence && bank === saved && selected === question.key) showFlags(flags);
@@ -1677,6 +1691,7 @@ async function renderPreview(question) {
     if (sequence !== renderSequence || bank !== saved) return;
     questionDetail = { question, detail, chosen, versions, hints, borrowed };
     renderViewSwitch(detail);
+    showPerformance(detail.performance);
     const shown = chosen?.revision ?? question.revision;
     $("question-check").hidden = !(bank.dbHandle && Number.isInteger(savedQuestionId(question)) &&
       Number.isInteger(shown) && !$("question-view").hidden);

@@ -2,11 +2,12 @@
 // hard or unknown, always with the reasons it rests on. Pure: no DOM, no
 // database, no AI. It reads only what the library already records, so it
 // describes what a question asks a student to do, not how students performed.
-// The teacher's own judgement outranks it.
+// What an examiner report says of the results (measuredDifficulty) outranks it,
+// and the teacher's own judgement both.
 
 // Evidence the roadmap names that Peep cannot read yet. Shown beside ratings
 // so that a missing reason is not mistaken for an easy question.
-export const NOT_ASSESSED = ["examiner report comments", "number of steps", "unfamiliar context"];
+export const NOT_ASSESSED = ["number of steps", "unfamiliar context"];
 
 export const RATINGS = ["easy", "medium", "hard", "unknown"];
 
@@ -16,6 +17,17 @@ const NEGATIVE = /\b(?:not|never|incorrect|incorrectly|false|except|cannot)\b/i;
 // "Which statement is correct?" is the ordinary form; only several at once count.
 const STATEMENTS = /\bwhich (?:of the )?(?:statements|two|three)\b|\bhow many (?:of the )?statements\b/i;
 const COMBINED = /^(?:\d(?:\s*,\s*\d)*\s*(?:and|or)\s*\d|\d only|[A-Z] and [A-Z]|(?:both|all|none)\b.*)$/i;
+
+// What examiner reports say of a part, from question_performance rows: its own,
+// else that of the part it is in. null: nothing is said.
+export function measuredDifficulty(performance, path = "") {
+  for (let at = path; ; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) {
+    const said = (performance ?? []).filter(each => each.path === at), rating = said.find(({ measure }) => measure === "rating");
+    // A verdict on a whole question does not say which of its parts it is about.
+    if (rating) return { rating: rating.rating, quote: rating.quote, by: rating.by, percent: said.find(({ measure }) => measure === "correct")?.percent ?? null };
+    if (!at.includes("/")) return null;
+  }
+}
 
 // What rateDifficulty reads, from a question as the library worker returns it
 // (question-rows.js readQuestion) and its paper's recorded tier.
@@ -29,6 +41,7 @@ export function difficultyEvidence(detail, tier) {
   const options = (part?.choices ?? []).map(choice => choice.blocks.map(blockText)
     .filter((text, index, all) => !(all.length > 1 && text === choice.label.trim())).join(" ").trim());
   return {
+    measured: measuredDifficulty(detail?.performance),
     singleChoice: answered.length === 1,
     tier: tier ?? null,
     stem: blocks.filter(block => block.kind === "text" || block.kind === "equation").map(blockText).filter(Boolean),
@@ -43,6 +56,8 @@ export function difficultyEvidence(detail, tier) {
 // Returns { rating, reasons, demands }. reasons are sentences for a teacher;
 // demands counts the things the question asks beyond recalling one fact.
 export function rateDifficulty(evidence) {
+  if (evidence?.singleChoice && evidence.measured) return { rating: evidence.measured.rating, demands: null,
+    reasons: [`Examiner report: “${evidence.measured.quote}”`] };
   if (!evidence?.singleChoice) return unknown("Not read as one multiple-choice question.");
   const stem = evidence.stem.join(" ");
   if (!stem && !evidence.figure) return unknown("No question wording is recorded.");

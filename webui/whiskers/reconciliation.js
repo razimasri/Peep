@@ -180,6 +180,8 @@ export function pruneRevisions(db, proof) {
         if (rows(db, `SELECT 1 FROM main."${name}" WHERE ${name === "mark_scheme" && from === "authored_revision_id" ? authoredOnly(db) : ""}"${from}" IN (SELECT id FROM ${deleted}) LIMIT 1`).length)
           throw new Error(`Removing old revisions would leave ${name}.${from} pointing at deleted rows.`);
     for (const id of removed) {
+      // Read from examiner reports, and read again from them.
+      if (tables.includes("question_performance")) db.run("DELETE FROM question_performance WHERE question_id=?", [id]);
       for (const [name, from] of references("question"))
         if (rows(db, `SELECT 1 FROM main."${name}" WHERE "${from}"=? LIMIT 1`, [id]).length)
           throw new Error(`Removing a question would leave ${name}.${from} pointing at it.`);

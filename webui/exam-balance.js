@@ -116,7 +116,7 @@ export function createBalance(host, { read }) {
     const asked = rows.flatMap(row => row.asks), sum = (of, order) => tally(asked.flatMap(each => Array(each.marks).fill(of(each))), order).filter(([, count]) => count);
     const word = text => text ? text[0].toUpperCase() + text.slice(1) : UNKNOWN;
     line(list, "Command terms", sum(({ command }) => command ? word(command) : null, []).filter(([key]) => key !== null).sort((a, b) => b[1] - a[1]), "In marks. Multiple choice has none.");
-    line(list, "Difficulty", sum(({ level }) => word(level), [...LEVELS.map(word), UNKNOWN]), "In marks. An estimate from the wording and marks" + (difficulty ? `; not read: ${difficulty.NOT_ASSESSED.join(", ")}.` : "."));
+    line(list, "Difficulty", sum(({ level }) => word(level), [...LEVELS.map(word), UNKNOWN]), "In marks. From examiner reports where a question is tagged, otherwise an estimate from the wording and marks" + (difficulty ? `; not read: ${difficulty.NOT_ASSESSED.join(", ")}.` : "."));
     // Known for a paper of a scheme of work, which says what has been taught.
     const plans = items.map(item => item.question?.plan?.on(item.paths)).filter(Boolean);
     if (plans.length) line(list, "Topics", tally(plans.map(plan => TAUGHT[plan.taught]), Object.values(TAUGHT)).filter(([, count]) => count), "From proposed syllabus tags.");

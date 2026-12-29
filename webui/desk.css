@@ -1710,7 +1710,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .report-trends > * { max-width: 48rem; }
 .report-trends :is(p, .actions) { margin: .5rem 0; }
 .report-trends p:empty { display: none; }
-.report-trends input { width: 4.5rem; }
+.report-trends input[type=number] { width: 4.5rem; }
 .report-source { padding: 0; border: 0; background: none; color: var(--orange-dark); font: inherit; text-decoration: underline; }
 .report-original { display: flex; align-items: center; gap: .4rem; }
 @media (max-width: 60rem) { .threshold-overview { grid-template-columns: minmax(0, 1fr); gap: 0; } }

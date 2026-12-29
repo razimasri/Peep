@@ -550,6 +550,38 @@ CREATE TABLE question_check (
 ) STRICT;
 CREATE INDEX question_check_question ON question_check(question_id, withdrawn_at);
 
+-- How candidates did on a question, or one part of it (part_path, '' is the
+-- whole question), as an examiner report says it: evidence of difficulty from
+-- real results, which outranks an estimate from the wording. measure 'correct'
+-- is a published percentage of right answers; 'option' the percentage that
+-- chose one option of a multiple-choice question; 'rating' the level those
+-- figures or the examiner's words give. Figures are kept as published, so that
+-- levels can be worked out again. bound: "over 90%" is at_least. quote is the
+-- sentence it rests on. report_label is the paper's name in the report. The
+-- derivation run says who judged it: a rule, an AI or a person, whose rating
+-- always stands. It names the question
+-- and path, which outlive a revision, so it never holds back re-extraction.
+CREATE TABLE question_performance (
+    id INTEGER PRIMARY KEY,
+    question_id INTEGER NOT NULL REFERENCES question(id),
+    part_path TEXT NOT NULL DEFAULT '',
+    document_id INTEGER NOT NULL REFERENCES document(id),
+    report_label TEXT NOT NULL,
+    page INTEGER,
+    measure TEXT NOT NULL CHECK (measure IN ('rating', 'correct', 'option')),
+    rating TEXT CHECK (rating IN ('easy', 'medium', 'hard')),
+    option_label TEXT NOT NULL DEFAULT '',
+    percent REAL CHECK (percent BETWEEN 0 AND 100),
+    bound TEXT NOT NULL DEFAULT 'exact' CHECK (bound IN ('exact', 'about', 'at_least', 'at_most')),
+    quote TEXT NOT NULL CHECK (length(quote) BETWEEN 1 AND 600),
+    derivation_run_id INTEGER NOT NULL REFERENCES derivation_run(id),
+    CHECK ((measure = 'rating') = (rating IS NOT NULL)),
+    CHECK ((measure = 'rating') = (percent IS NULL)),
+    CHECK ((measure = 'option') = (option_label <> ''))
+) STRICT;
+CREATE UNIQUE INDEX question_performance_one ON question_performance(question_id, part_path, document_id, measure, option_label);
+CREATE INDEX question_performance_document ON question_performance(document_id, report_label);
+
 -- Native formats (schema/native-formats.md §6.2). A typed reading of a block,
 -- or of characters in its text when char_start is set. value is the canonical
 -- form of format, validated in JS (webui/native/formats.js), not here. LaTeX,

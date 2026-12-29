@@ -437,6 +437,10 @@ export const publishQuestionFlag = (bank, flag) =>
 export const publishQuestionCheck = (bank, check) =>
   personalSave(bank, (baseline, schema) => bank.prepareQuestionCheck(baseline, schema, check));
 
+// What an examiner report says of its questions' difficulty.
+export const publishQuestionPerformance = (bank, request) =>
+  personalSave(bank, (baseline, schema) => bank.prepareQuestionPerformance(baseline, schema, request));
+
 // A person's verdicts on links between syllabuses.
 export const publishLinkReview = (bank, verdicts) =>
   personalSave(bank, (baseline) => bank.prepareLinkReview(baseline, verdicts));

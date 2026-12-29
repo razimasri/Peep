@@ -270,6 +270,18 @@
                 <div id="reports-trends-result"></div>
                 <p id="reports-trends-note" class="muted"></p>
               </details>
+              <details id="reports-tagging" class="report-trends">
+                <summary>Tag questions by difficulty</summary>
+                <p class="muted">Reads what the examiners say of each question: a published percentage, or phrases such as “well answered” and “few candidates were able to”. Questions they say nothing about stay untagged. Uses the paper chosen above.</p>
+                <div class="actions">
+                  <label>Past <input id="reports-tagging-years" type="number" min="1" max="50" value="5"> years</label>
+                  <button id="reports-tagging-start" class="primary" type="button">Tag by difficulty</button>
+                  <button id="reports-tagging-stop" type="button" hidden>Stop</button>
+                </div>
+                <p><label><input id="reports-tagging-ai" type="checkbox"> Ask AI about comments the phrases leave open</label> <span id="reports-tagging-where" class="muted"></span></p>
+                <p id="reports-tagging-status" role="status"></p>
+                <div id="reports-tagging-result"></div>
+              </details>
               <p id="reports-found" class="muted" role="status"></p>
               <div id="reports-list"></div>
             </div>

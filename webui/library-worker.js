@@ -6,6 +6,7 @@ import { fileSource, openSqlite } from "./sqlite.js";
 import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { readQuestion } from "./question-rows.js";
+import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
 import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, removeQuestionSearch, saveListing, trackListing } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
@@ -255,7 +256,7 @@ const operations = {
   },
   hasRevision: ({ key, revision }) => Boolean(rows(current.db,
     "SELECT 1 FROM question_revision WHERE id=? AND question_id=?", [revision, Number(key.slice(6))])[0]),
-  question: ({ revision, document }) => readQuestion(current.db, revision, document),
+  question: ({ revision, document }) => ({ ...readQuestion(current.db, revision, document), performance: performanceOf(current.db, [revision]).get(revision) ?? [] }),
   // List filters read on first use (question-explorer.js deferred facts).
   contentFacts: ({ revisions }) => readContentFacts(current.db, revisions),
   // The words of the syllabus points each question is tagged with, for search.
@@ -352,7 +353,8 @@ const operations = {
   // [[id, revision, path, marks or null]], blocks: [[part, choice, its label, kind, text]] }.
   suggestionFacts({ revisions }) {
     const chosen = JSON.stringify(revisions), db = current.db, own = "SELECT id FROM question_part WHERE revision_id IN (SELECT value FROM json_each(?))";
-    return { parts: rows(db, `SELECT id, revision_id, part_path, maximum_marks FROM question_part WHERE revision_id IN (SELECT value FROM json_each(?)) ORDER BY revision_id, part_path`, [chosen]),
+    return { performance: [...performanceOf(db, revisions)],
+      parts: rows(db, `SELECT id, revision_id, part_path, maximum_marks FROM question_part WHERE revision_id IN (SELECT value FROM json_each(?)) ORDER BY revision_id, part_path`, [chosen]),
       blocks: [...rows(db, `SELECT part_id, NULL, NULL, kind, plain_text FROM content_block WHERE part_id IN (${own}) AND choice_id IS NULL AND kind<>'response_space' ORDER BY part_id, position`, [chosen]),
         ...rows(db, `SELECT c.part_id, c.id, c.label, b.kind, b.plain_text FROM question_choice c JOIN content_block b ON b.choice_id=c.id WHERE c.part_id IN (${own}) ORDER BY c.part_id, c.position, b.position`, [chosen])] };
   },
@@ -808,6 +810,24 @@ const operations = {
         db.run("COMMIT");
         listing.keep();
       });
+    } finally { reference.close(); }
+  },
+  reportPerformance: ({ document }) => reportPerformance(current.db, document),
+  // What an examiner report says of its questions' difficulty (report-tagging.js).
+  async savePerformance({ file, schema, request }) {
+    const { Database } = await openSqlite();
+    const reference = new Database();
+    let summary;
+    try {
+      reference.run(schema);
+      const changes = await edit(file, (db, listing) => {
+        db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+        addMissingTables(db, reference);
+        summary = savePerformance(db, { ...request, run: { ...request.run, at: timestamp() } });
+        db.run("COMMIT");
+        listing.keep();
+      });
+      return { ...changes, summary };
     } finally { reference.close(); }
   },
   // Open problem reports on one question, newest first; none in an older bank.

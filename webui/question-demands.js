@@ -1,7 +1,7 @@
 // What each marked part of a question asks for: its command term and how
-// demanding it is, read by rule from its words and marks. Estimates, not how
-// students performed. Pure: no DOM, no database.
-import { difficultyEvidence, rateDifficulty } from "./question-difficulty.js";
+// demanding it is: as an examiner report says candidates found it, or else an
+// estimate by rule from its words and marks. Pure: no DOM, no database.
+import { difficultyEvidence, measuredDifficulty, rateDifficulty } from "./question-difficulty.js";
 
 export const LEVELS = ["easy", "medium", "hard"];
 // Command terms by what they usually ask for: recall, use, or reasoning.
@@ -45,13 +45,13 @@ export function demandsOf(detail, tier, paths = []) {
     // With the parts below it that have no marks of their own.
     const blocks = parts.filter(part => part.path === path || !path || part.path?.startsWith(path + "/")).flatMap(part => part.blocks ?? []);
     const command = commandOf(blocks.filter(({ kind }) => kind === "text").map(({ runs }) => (runs ?? []).map(run => run.text ?? run.latex ?? "").join("")).join("\n"));
-    return { path, marks, command, level: levelOf(command, marks) };
+    return { path, marks, command, level: measuredDifficulty(detail.performance, path)?.rating ?? levelOf(command, marks) };
   });
 }
 
 // What demandsOf reads, for many questions at once, from the library worker's
-// suggestionFacts: revision → { parts }, each part on its own.
-export function detailsOf({ parts, blocks }) {
+// suggestionFacts: revision → { parts, performance }, each part on its own.
+export function detailsOf({ parts, blocks, performance = [] }) {
   const details = new Map(), found = new Map();
   for (const [id, revision, path, marks] of parts) {
     const part = { path, marks, blocks: [], choices: [], parts: [] };
@@ -66,5 +66,6 @@ export function detailsOf({ parts, blocks }) {
     if (!option) part.choices.push(option = { id: choice, label: label ?? "", blocks: [] });
     option.blocks.push(block);
   }
+  for (const [revision, said] of performance) if (details.has(revision)) details.get(revision).performance = said;
   return details;
 }

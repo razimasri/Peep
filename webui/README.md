@@ -24,8 +24,9 @@ with the arrow buttons or with Alt+Left/Right; remove with × or Delete.
 **Balance**, above the timeline (`exam-balance.js`), shows what the exam is made of: source
 syllabus, Core or Extended, how often each letter is the correct answer and the key in order,
 questions used twice or with the same wording, and each question's unknowns. Answers come from
-linked mark schemes and are not checked. Command terms and difficulty are read by rule from the wording
-and marks of each part (`question-demands.js`, `question-difficulty.js`), so they are estimates; topic waits for syllabus tags. Nothing is saved.
+linked mark schemes and are not checked. Command terms are read by rule from the wording. Difficulty comes from
+examiner reports where a question is tagged (see Examiner reports), and is otherwise an estimate from the wording
+and marks of each part (`question-demands.js`, `question-difficulty.js`); topic waits for syllabus tags. Nothing is saved.
 
 **Preview exam** shows the paper or linked mark-scheme entries in timeline order.
 The paper is laid out on real pages (`exam-pages.js`): breaks are chosen from measured
@@ -141,12 +142,19 @@ Grade thresholds (`threshold-view.js`, `threshold-stats.js`, `threshold-chart.js
 shows published thresholds over time, their averages, and estimated boundaries for a
 teacher's own test: the average plus a chosen number of standard deviations, capped at
 the highest on record. Examiner reports (`report-view.js`) reads each report's text from
-its original when opened and saves nothing; papers and questions are collapsible, and a
+its original when opened, and saves only difficulty tags; papers and questions are collapsible, and a
 search opens what it finds. Its **Trends across years** panel (`report-trends.js`) asks the
 default AI endpoint what recurs and what has changed over the past years, for the paper and
 sections chosen. It shows the size before anything is sent, reads long selections in parts
 (small ones for Ollama, whose context silently drops the rest), links each cited source to
-its passage, crosses out sources that were not sent, and keeps the result in the browser. Neither needs the full question index, and
+its passage, crosses out sources that were not sent, and keeps the result in the browser.
+**Tag questions by difficulty** (`report-tagging.js`) saves how candidates did on each question,
+with the examiner's sentence, in `question_performance`: published percentages, how many chose
+each option, and ratings from stock phrases (`report-difficulty.js`; 75% right or more is easy,
+below 50% hard). An option asks the default AI endpoint about the comments no phrase settles; a
+rating is kept only with words the examiner wrote. Running it again replaces its own phrase
+ratings, never a person's. The question then shows “Examiners: hard, 12% right”, and Balance and
+the exam make-up use it. Neither workspace needs the full question index, and
 both are kept out of the question's study aids. `app.js`
 keeps the shell, searches, filters, selected question and related-material panel in
 the same tab. Workspace navigation keeps those settings and any current jobs.
@@ -713,7 +721,7 @@ Settings row and dialog. Each endpoint also has a **Thinking** setting for reaso
 endpoint with nothing chosen is treated as Off, because a long hidden chain of thought is very
 slow on modest hardware. Suko also caps reply length and says so if a reply is cut off. Nothing is sent to an endpoint until an AI-assisted task is
 started. A page served over HTTPS can reach a local Ollama only if Ollama's
-`OLLAMA_ORIGINS` includes the page's origin. Trends across years in Examiner reports uses the default endpoint too. Document
+`OLLAMA_ORIGINS` includes the page's origin. Trends across years and difficulty tagging in Examiner reports use the default endpoint too. Document
 interpretation uses it only for syllabus readings (below); see [AI-assisted document interpretation](../schema/ai-document/README.md).
 
 **Suko**, the AI tutor, is a study-aid box beside a question (by default the fourth tab of the study aids).

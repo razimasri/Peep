@@ -206,8 +206,11 @@ The library counts and deployment claims above remain dated handover evidence.
   and proposed crosswalks. It explicitly leaves bulk approval and browser checks
   of accept/reject/own-tag saves unfinished. Confident proposals are not approvals.
 - **Partial — step 4:** `question-difficulty.js` provides reasoned MCQ estimates
-  and Unknown. It explicitly excludes examiner comments, step count and unfamiliar
-  context. Do not describe this as the full evidence-based rating specification.
+  and Unknown. Examiner reports now outrank them: ratings from the examiners' words,
+  published percentages and per-option breakdowns are stored in `question_performance`
+  with their quotes (Examiner reports → Tag questions by difficulty). Still to do: a
+  difficulty filter, the teacher's own ratings, showing the per-option breakdown, step
+  count and unfamiliar context. Do not describe this as the full evidence-based rating specification.
 - **Partial — steps 5–6:** Balance shows source syllabus, tier, answers, repeated
   wording, command terms and difficulty. Topics are supplied for scheme-of-work
   exams; general topic/AO targets, observed paper make-up and suggested swaps are

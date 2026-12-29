@@ -1,6 +1,8 @@
 // Examiner reports workspace: what examiners said about one paper, series by
-// series. Reports are read from their originals when opened; nothing is saved.
+// series. Reports are read from their originals when opened; only the difficulty
+// tags (report-tagging.js) are saved.
 import { busy } from "./busy.js";
+import { createReportTagging } from "./report-tagging.js";
 import { createReportTrends, sectionName, sourceName } from "./report-trends.js";
 import { readDocument, seriesName, syllabusChooser } from "./series-workspace.js";
 import { seriesTime } from "./threshold-stats.js";
@@ -23,7 +25,10 @@ export function createReportView({ getBank, client, sourceControl }) {
     }),
     read, sections: chosen, show,
   });
-  $("paper").onchange = $("part").onchange = () => { $("found").textContent = ""; redraw(); trends.refresh(); };
+  const tagging = createReportTagging($("tagging"), { getBank, read,
+    scope: (years) => reports.filter(({ document }) => document.year > reports[0].document.year - years),
+    papers: (report) => report.reading.papers.filter(({ label }) => !$("paper").value || numbers(label).includes($("paper").value)) });
+  $("paper").onchange = $("part").onchange = () => { $("found").textContent = ""; redraw(); trends.refresh(); void tagging.refresh(); };
   $("expand").onclick = () => {
     const sections = [...$("list").querySelectorAll(".report-series[open] details")], open = sections.some(node => !node.open);
     for (const node of sections) node.open = open;
@@ -80,6 +85,7 @@ export function createReportView({ getBank, client, sourceControl }) {
     $("count").textContent = `${reports.length} report${reports.length === 1 ? "" : "s"}, ${reports.at(-1).document.year}–${reports[0].document.year}`;
     reports.forEach((report, index) => { report.node.open = opened ? opened.has(report.document.sha256) : index < openFirst; });
     trends.refresh();
+    void tagging.refresh();
   }
 
   function fillPapers() {
