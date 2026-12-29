@@ -118,7 +118,8 @@ Limit defaults to 50 (1–100). Rows carry id, key, paper, label, revision,
 reviewState, document and runState. Labels over 256 code points are marked
 labelTruncated.
 
-**C2 viewer:** use `?paged=1` on Web or Hosted, with All questions,
+**C2 viewer:** a large library opens paged (webui/README.md); `?paged=1` also
+queries page by page. Use it on Web or Hosted, with All questions,
 paper order and no collapsed sections. This passes
 `explorer: true` to openPaged, returning a window with exact total and
 zero-based start, not the document catalogue. Only displayed questions

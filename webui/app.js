@@ -2030,7 +2030,9 @@ function previewScope(path, ordinals, list) {
   renderScopePreview($("scope-preview"), saved, path, ordinals, list, sourceControl, scopeWork.signal);
 }
 
-const explorer = createQuestionExplorer({ preview, previewScope, clearPreview, fullIndex, fetchPage, showResults: () => dock.open("results"), facts: {
+// ?paged=1 also searches and filters page by page: it reads every question each time.
+const pagedChoice = new URLSearchParams(location.search).get("paged");
+const explorer = createQuestionExplorer({ pagedQueries: pagedChoice === "1", preview, previewScope, clearPreview, fullIndex, fetchPage, showResults: () => dock.open("results"), facts: {
   async content(list) {
     const bits = new Map(await bankWith("contentFacts").contentFacts(revisionsOf(list)));
     return list.map(({ revision }) => bits.get(revision) ?? 0);
@@ -2107,8 +2109,10 @@ const whiskers = installWhiskers({
 });
 manageSavedBank({
   notify,
-  paging: !globalThis.PEEP_WORKER && new URLSearchParams(location.search).get("paged") === "1"
-    ? { start: initialPage, anchor: explorer.anchor, visible: visibleQuestion } : null,
+  // A large library opens at a page of its questions; the rest is loaded when a
+  // search, filter, tree or workspace needs it. ?paged=0 always loads everything.
+  paging: !globalThis.PEEP_WORKER && pagedChoice !== "0"
+    ? { start: id => initialPage(id, pagedChoice === "1"), above: pagedChoice === "1" ? 0 : 20000, anchor: explorer.anchor, visible: visibleQuestion } : null,
   canSwitch: () => !intake.isBusy() && whiskers.canSwitch(),
   // Save the debugger's corrections while the current library is still open.
   prepareSwitch: async () => { await endDebugger(); await whiskers.prepareSwitch(); },

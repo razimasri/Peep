@@ -145,6 +145,24 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       throw error;
     }
   });
+  // Reads over much of the library (tag trees, counts, facts for lists) have a
+  // connection of their own, opened when first wanted: a question someone opens
+  // never waits behind them. It follows the view's file, or a newer one.
+  let gatherer, gathered, seen;
+  const background = (type, request, progress) => settled(async () => {
+    if (closed) throw new Error("The library was closed.");
+    gatherer ??= new LibraryClient();
+    if (!gathered || seen !== current) {
+      seen = current;
+      gathered = current;
+      await gatherer.ask("rebase", { file: gathered });
+    }
+    try { return await gatherer.ask(type, request, progress); }
+    catch (error) {
+      if (error.name === "LibraryChanged" && dbHandle && !closed) await gatherer.ask("rebase", { file: gathered = await dbHandle.getFile() });
+      throw error;
+    }
+  });
   try {
     let id;
     let storageIssue;
@@ -157,8 +175,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     const initial = paging?.start(id);
     const contents = await settled(async () => {
       first = dbHandle ? await dbHandle.getFile() : file;
-      return initial ? library.ask("openPaged", { file: first, explorer: true, ...initial }, progress)
-        : held(first, () => library.ask("open", { file: first }, progress));
+      const page = initial && await library.ask("openPaged", { file: first, explorer: true, ...initial }, progress);
+      return page && !(page.window.total <= paging.above) ? page : held(first, () => library.ask("open", { file: first }, progress));
     });
     await library.ask("accept", { snapshot: contents.window?.snapshot });
     await attach(first);
@@ -291,7 +309,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       prepareReadingChoice: (file, choice) => library.ask("chooseReading", { file, choice }),
       questionFlags: (question) => view("questionFlags", { question }),
       questionChecks: (question) => view("questionChecks", { question }),
-      reviewQueue: () => view("reviewQueue", {}),
+      reviewQueue: () => background("reviewQueue", {}),
       interpretations: (revision) => view("interpretations", { revision }),
       // Remembered in this browser; read again in full after a week, for documents
       // whose identity was corrected.
@@ -300,28 +318,28 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         let kept;
         try { kept = JSON.parse(localStorage.getItem(key)); } catch { /* read in full */ }
         if (!(Date.now() - kept?.at < 7 * 86400000)) kept = null;
-        const { known, subjects } = await view("seriesSubjects", { known: kept?.known }, progress);
+        const { known, subjects } = await background("seriesSubjects", { known: kept?.known }, progress);
         if (known.through !== kept?.known.through) try { localStorage.setItem(key, JSON.stringify({ at: kept?.at ?? Date.now(), known })); } catch { /* read again next time */ }
         return subjects;
       },
-      seriesDocuments: (syllabus) => view("seriesDocuments", syllabus),
-      exportChoices: () => view("exportChoices", {}),
-      exportSummary: (selection) => view("exportSummary", { selection }),
+      seriesDocuments: (syllabus) => background("seriesDocuments", syllabus),
+      exportChoices: () => background("exportChoices", {}),
+      exportSummary: (selection) => background("exportSummary", { selection }),
       syllabusEditions: () => view("syllabusEditions", {}),
       syllabusEdition: (request) => view("syllabusEdition", request),
-      syllabusLinkSummary: () => view("syllabusLinkSummary", {}),
+      syllabusLinkSummary: () => background("syllabusLinkSummary", {}),
       syllabusLinks: (edition, other) => view("syllabusLinks", { edition, other }),
       syllabusChanges: (edition, parent) => view("syllabusChanges", { edition, parent }),
       prepareLinkReview: (file, verdicts) => library.ask("reviewSyllabusLinks", { file, verdicts }),
-      topicTags: (syllabuses) => view("topicTags", { syllabuses }),
-      suggestionFacts: (revisions) => view("suggestionFacts", { revisions }),
+      topicTags: (syllabuses) => background("topicTags", { syllabuses }),
+      suggestionFacts: (revisions) => background("suggestionFacts", { revisions }),
       syllabusList: () => view("syllabusList", {}),
       savedReadings: (digests) => view("savedReadings", { digests }),
-      contentFacts: (revisions) => view("contentFacts", { revisions }),
-      syllabusTagWords: () => view("syllabusTagWords", {}),
-      paperNames: () => view("paperNames", {}),
-      syllabusTagTree: () => view("syllabusTagTree", {}),
-      humanReadings: (revisions) => view("humanReadings", { revisions }),
+      contentFacts: (revisions) => background("contentFacts", { revisions }),
+      syllabusTagWords: () => background("syllabusTagWords", {}),
+      paperNames: () => background("paperNames", {}),
+      syllabusTagTree: () => background("syllabusTagTree", {}),
+      humanReadings: (revisions) => background("humanReadings", { revisions }),
       correction: (ids) => view("correction", { ids }),
       // Keep just the current paper's materials. The detail reader is
       // replaced on every attach/rebase, even if the visible IDs survive.
@@ -347,7 +365,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       },
       readQuestion: (revision) => view("question", { revision }),
       readDebugRevision: (documentId, revision) => view("question", { revision, document: documentId }),
-      close() { closed = true; library.close(); reader.close(); databaseClient.cancel(); },
+      close() { closed = true; library.close(); reader.close(); gatherer?.close(); databaseClient.cancel(); },
     };
   } catch (error) {
     databaseClient.cancel();

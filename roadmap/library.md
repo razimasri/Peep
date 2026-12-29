@@ -11,9 +11,29 @@ duplicate checks, syllabus links, global search and consistent backup harder.
 ## L1: Library size and opening
 
 [L1 investigation and proposed C2 query contract](../schema/library-query.md)
-· C2 uses question-ID seek for opt-in browsing (`?paged=1`). Basic search
-and filters scan bounded batches, but exact counts still visit every batch.
-Advanced views still use the full reader; pagination is not the default.
+· C2 uses question-ID seek: a large library opens at one page by default
+(29 December 2026). Search, filters, the tree and most workspaces still load the
+full list; `?paged=1` scans the library in batches instead.
+
+Measured on the 28 December backup (267,397 questions; reads are of 64 KiB or
+more, each a disk seek on Hosted):
+
+| Action | Reads |
+| --- | --- |
+| First page of questions | 68 |
+| One question, with its tags and source | about 160 |
+| All question IDs of one large syllabus (0654, 9,279) | 133 |
+| Syllabus tag tree, after each full load | 2,418 |
+| Tag words for search, after each full load | 701 |
+| One filter over the library, page by page | 27,559 |
+| One search over the library, page by page | about 62,500 |
+| Review queue | over 55 s of computing alone |
+
+Owner, 29 December 2026: the interface was built for 100 papers and 3 syllabuses.
+Next: make the chosen syllabuses the working set. The tree comes from the paper
+tables, and only the questions of the syllabuses in use are loaded, so filters,
+sorting, Assessments and Scheme of work hold thousands of questions, not all of
+them. Search across the whole library then uses the search index.
 
 > Read AGENTS.md and L1 in roadmap/library.md. Trace one cold open and one
 > scoped refresh from SQLite to the Question bank. Identify which steps still

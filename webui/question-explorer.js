@@ -79,14 +79,15 @@ function pageQuery(state, facets = false) {
 }
 
 // Never interpret a saved scope, unsupported filter or sort over one window.
-export function initialPage(id) {
+// queries: whether a saved search or filter may be read page by page.
+export function initialPage(id, queries) {
   const state = preferences(id && "peep:explorer:" + id);
   if (state.scope.length || state.sort !== "paper" ||
-      !canPageFilters(state.filters) || state.collapsedSections.size) return null;
+      !canPageFilters(state.filters) || state.collapsedSections.size || (!queries && pageQuery(state))) return null;
   return { aroundId: questionId(state.question), query: pageQuery(state) };
 }
 
-export function createQuestionExplorer({ preview, previewScope, clearPreview, showResults, fullIndex, fetchPage, facts: loaders = {} }) {
+export function createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, showResults, fullIndex, fetchPage, facts: loaders = {} }) {
   const grouping = $("question-grouping");
   const tree = $("question-tree");
   const results = $("question-list");
@@ -562,6 +563,16 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
 
   function requestWindow({ openFilters = false, delay = 0 } = {}) {
     clearTimeout(queryTimer);
+    // A search or filter over a page at a time reads every question from the
+    // library, each time. The full list answers it, and those after it, at once.
+    if (!pagedQueries) {
+      if (openFilters || pageQuery(state)) queryTimer = setTimeout(async () => {
+        $("question-count").textContent = "Loading all questions…";
+        if (!await fullIndex()) { if (windowPage) $("question-count").textContent = countLabel(windowPage.total); }
+        else if (openFilters) $("question-filters").querySelector(".filter-add")?.click();
+      }, delay);
+      return;
+    }
     const sequence = ++querySequence;
     querying = true;
     $("previous-questions").disabled = $("next-questions").disabled = true;

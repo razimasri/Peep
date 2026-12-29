@@ -284,7 +284,12 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
   chosen for a subject's paper comes first in the tree; before that, the History region of
   the system's time zone. IB time zones are not guessed.
 - A translation without linked answers shows the English mark scheme, and says so.
-- The experimental paged list (`?paged=1`) does not join versions. In All questions,
+- A library of more than 20,000 questions opens at one page of its questions, unless a
+  place in the tree, a search, a filter or a sort order was left open. **Browse by syllabus**,
+  search, filters, sorting and the workspaces that need every question load the full list
+  first. `?paged=0` always loads it. The paged list does not join versions.
+- With `?paged=1` the library stays paged for search and filters too, which reads every
+  question from the library each time (experimental). In All questions,
   paper order, search and **+ Filter** work across pages. Paper identity, language,
   type, marks, parts, section and extraction state are available here. **More filters**
   opens the full explorer. Early search matches can appear before counting finishes.
