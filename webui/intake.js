@@ -35,7 +35,7 @@ const keptChecks = {
   write: (rows, removed) => request("checked", "", { method: "POST", body: JSON.stringify({ rows, removed }) }),
 };
 
-export function installImport({ bank: getBank, existing, refresh, reload, openActivity, showPaper, showSources, blocked, maintenanceActive = () => false, readingSaved = () => {} }) {
+export function installImport({ bank: getBank, existing, refresh, reload, openActivity, showPaper, showSources, blocked, maintenanceActive = () => false, maintenanceReopen = () => "", readingSaved = () => {} }) {
   // reopenReason: the document and message that stopped the import, reported
   // by Hosted's importer so its server can log why it needed a reopen.
   let appendController, reopenRequired = false, reopenReason;
@@ -1875,7 +1875,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         for (const candidate of maintenance.reading) inFlight.set(updateKey(candidate.sha256), candidate.name);
         const reading = [...inFlight].map(([key, name]) => ({ key, name }));
         const state = { ...snapshot, workers, output, queue, recordings, reading, engine, timings:timingReports, timingSession:globalThis.PEEP_WORKER.id,
-          busy: isBusy() || maintenanceActive(), reopen:reopenRequired, reopenReason,
+          busy: isBusy() || maintenanceActive(), reopen:reopenRequired || Boolean(maintenanceReopen()), reopenReason:reopenReason ?? (maintenanceReopen() || undefined),
           starting:!ready, summary:[$("activity-headline").textContent, $("activity-note").textContent].join(" · "),
           error:!ready && !$("load-bank").disabled ? $("folder-status").textContent : "",
           hostedPriority:ready ? { chosen:readPriority(getBank().id), pending:pendingFolders().slice(0, 500) } : undefined };

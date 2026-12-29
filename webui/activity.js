@@ -40,8 +40,10 @@ function makeRow() {
 
 function fillRow(row, item) {
   setText(row.name, item.name);
-  setText(row.note, item.note ?? "");
-  row.note.hidden = !item.note;
+  // retryAt: when it tries again by itself, in the reader's own time zone.
+  const note = [item.note, item.retryAt ? `Tries again at ${new Date(item.retryAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` : ""].filter(Boolean).join(" ");
+  setText(row.note, note);
+  row.note.hidden = !note;
   setText(row.detail, item.detail ?? "");
   row.details.hidden = !item.detail;
   const actions = item.actions ?? [];

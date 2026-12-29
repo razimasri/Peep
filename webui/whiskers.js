@@ -24,6 +24,15 @@ function noteAttempt(id, candidate, started) {
   try { localStorage.setItem(attemptKey(id), JSON.stringify(attempts)); } catch {}
 }
 
+// A save whose outcome could not be read back (library-storage.js): it must not
+// be repeated before the library is reopened.
+function unknownSave(error) {
+  for (let at = error; at; at = at.cause) if (at.name === 'PublicationUnknown') return true;
+  return false;
+}
+// Minutes before updates try again after an unexpected error; the last repeats.
+const RETRY_MINUTES = [1, 5, 15, 30];
+
 // Whether a paper's latest listed run is the current engine's, components'
 // and evidence provider's (maintenance.js scan, without its glyph check).
 export function currentRun(source) {
@@ -40,8 +49,15 @@ export function currentRun(source) {
 // spends it. importing(): documents are being imported, not only looked for.
 export function installWhiskers({ busy, importing, refresh, pool, visible = () => null, turn = { due: () => false, take() {} } }) {
   let bank, timer, running = false, paused = false;
-  // Set after an infrastructure failure, until someone chooses to continue.
-  let stalled = false;
+  // Set after an unexpected error, until updates try again (retryAt) or
+  // someone chooses to continue.
+  let stalled = false, retryTimer, retryAt;
+  // Such errors since the last completed update, the latest of them, and how
+  // many each document met: at the second it is passed over.
+  let setbacks = 0, lastSetback = '';
+  const faults = new Map();
+  // Set by a save with an unknown outcome. Only open() clears it.
+  let mustReopen = false;
   // Name of a reverted paper; automatic updates wait while it is set.
   let reverted = '';
   let candidates = [], planned = false, blockedBy = '', clock = 0, activeName = '', activeRequested = false;
@@ -51,7 +67,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
   let disturbed = 0;
   // Another program holds the library's lock (Hosted). Nothing was saved and
   // no document is at fault: leave updates for a while, without stalling them.
-  const libraryBusy = error => [error?.name, error?.cause?.name].includes('LibraryBusy');
+  const libraryBusy = error => !unknownSave(error) && [error?.name, error?.cause?.name].includes('LibraryBusy');
   const busyDelay = 30000;
   let activeId;
   let extracting = false, skippable = false, interruption = '', phaseLabel = '';
@@ -88,16 +104,18 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     }
     const attention = [...failures].map(([id, { name, message }]) => ({
       key: 'update:' + id, name,
-      note: /\breview\b/i.test(message) ? 'The new extraction needs review. Existing questions are kept.'
+      note: faults.get(id) >= 2 && skipped.has(id) ? 'Passed over until the library is reopened: updating it stopped library updates twice. Existing questions are kept.'
+        : /\breview\b/i.test(message) ? 'The new extraction needs review. Existing questions are kept.'
         : 'Could not update this paper. Existing questions are kept.',
       detail: message,
       actions: [{ label: 'Try again', disabled: paused, run: () => retry(id) },
         { label: 'Open PDF', run: () => openPdf(() => originalFile(id)) }],
     }));
     if (issue) attention.unshift({
-      key: 'update-issue', name: stalled ? 'Library updates stopped' : 'A library update needs checking',
-      note: 'Existing questions are still available.', detail: issue,
-      actions: [{ label: stalled ? 'Try again' : 'Dismiss', disabled: stalled && paused, run: clearIssue }],
+      key: 'update-issue', name: mustReopen ? 'Library updates stopped' : stalled ? 'Library updates are waiting after a problem' : 'A library update needs checking',
+      note: mustReopen ? 'It is not known whether the last save was completed. Reopen the library to continue.' : 'Existing questions are still available.',
+      retryAt: stalled && !mustReopen ? retryAt : undefined, detail: issue,
+      actions: mustReopen ? [] : [{ label: stalled ? 'Try again now' : 'Dismiss', disabled: stalled && paused, run: clearIssue }],
     });
     panel.report('updates', {
       now: activeName ? { key: 'update:' + activeId, name: activeName, note: phaseLabel, requested: activeRequested,
@@ -111,7 +129,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
         !skipped.has(c.document_id)).length,
       attention, attentionTotal: attention.length,
       checking: running && !planned, blocked: stalled || !!blockedBy,
-      status: blockedBy || (reverted ? `Automatic updates are off because ${reverted} was reverted.`
+      status: blockedBy || (stalled ? 'Library updates are waiting after a problem. See Needs attention.' : reverted ? `Automatic updates are off because ${reverted} was reverted.`
         : withoutOriginal.size ? `Not updated, because the original isn’t included in this library: ${withoutOriginal.size} ${withoutOriginal.size === 1 ? 'document' : 'documents'}.`
         : opinionOff || (opinionsLeft() ? `Maths to read a second time: ${opinionsLeft()} ${opinionsLeft() === 1 ? 'paper' : 'papers'}.` : '')),
     });
@@ -123,10 +141,31 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     else clearIssue();
   });
   function clearIssue() {
+    if (mustReopen) return;
+    clearTimeout(retryTimer);
     issue = '';
     stalled = false;
     render();
     if (!held()) schedule(0);
+  }
+  // An unexpected error, met while updating candidate if one was chosen. The
+  // others behind it still get their turn: updates wait, then go on by themselves.
+  function setback(error, candidate) {
+    issue = lastSetback = error.message;
+    stalled = true;
+    clearTimeout(retryTimer);
+    if (unknownSave(error)) { mustReopen = true; return; }
+    if (candidate) {
+      const id = candidate.document_id, count = (faults.get(id) ?? 0) + 1;
+      faults.set(id, count);
+      if (count >= 2) {
+        fail(id, candidate.name, error.message);
+        skipped.add(id);
+      }
+    }
+    const wait = RETRY_MINUTES[Math.min(setbacks++, RETRY_MINUTES.length - 1)] * 60000;
+    retryAt = Date.now() + wait;
+    retryTimer = setTimeout(clearIssue, wait);
   }
   function sourceById(id) {
     return bank?.window ? bank.source(id) : bank?.documents.find(doc => doc.id === id);
@@ -334,6 +373,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
         : marked ? `Maths to check in ${marked} ${marked === 1 ? 'question' : 'questions'}.` : 'Maths read the same a second time.' }, 'maths read again');
     } catch (error) {
       if (libraryBusy(error)) return;
+      if (unknownSave(error)) throw error;
       // The check is an extra: its failure never stops updates.
       opinionOff = 'Maths second reading stopped: ' + error.message;
     } finally {
@@ -344,7 +384,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
   async function tick() {
     if (running || !bank?.dbHandle || held()) return;
     running = true;
-    let replan = false, completed = false, locked = false;
+    let replan = false, completed = false, locked = false, updating;
     const started = performance.now();
     phaseLabel = queuedRequests().length ? 'Waiting for the current document' : '';
     render();
@@ -411,6 +451,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
         }
         if (request) request.state = 'Running';
         activeRequested = Boolean(request);
+        updating = candidate;
         const { id } = bank;
         beginJob(candidate.kind === "mark_scheme" ? "update scheme" : "update paper", candidate.name,
           { lock: planning - started }, planMs);
@@ -462,7 +503,8 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
           try { await run(candidate, slot, followers); }
           finally { await Promise.all(refills); }
           completed = true;
-          disturbed = 0;
+          disturbed = setbacks = 0;
+          faults.delete(candidate.document_id);
           // Still due after three automatic readings: reading it again settles
           // nothing, and it would keep its place before every other document.
           const reread = candidate => {
@@ -487,6 +529,12 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
           if (request) requests.delete(request.id);
         } catch (error) {
           skippable = false;
+          if (unknownSave(error)) {
+            interruption = '';
+            noteAttempt(id, candidate, false);
+            if (request) request.state = 'Queued';
+            throw error;
+          }
           if (interruption) {
             const reason = interruption;
             interruption = '';
@@ -532,11 +580,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       }));
     } catch (error) {
       if (libraryBusy(error)) locked = true;
-      else {
-        issue = error.message;
-        // Infrastructure failures cannot trigger a busy retry loop.
-        stalled = true;
-      }
+      else setback(error, updating);
     } finally {
       if (locked) blockedBy = 'Another program is using this library. Updates will continue shortly.';
       running = false;
@@ -581,7 +625,9 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       clearTimeout(timer);
       controller?.abort();
       pool?.releaseIdle();
-      bank = next; paused = stalled = planned = false; candidates = [];
+      bank = next; paused = stalled = planned = mustReopen = false; candidates = [];
+      clearTimeout(retryTimer);
+      setbacks = 0; lastSetback = ''; faults.clear();
       switchSuspended = false;
       reverted = '';
       planKey = undefined;
@@ -631,5 +677,8 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       if (!held()) schedule(0);
     },
     isBusy: () => running,
+    // Hosted's importer: why its library must be opened anew, which its server
+    // does; also after three tries in a row that failed. Empty otherwise.
+    reopenReason: () => mustReopen || setbacks > 3 ? 'Library updates: ' + lastSetback : '',
   };
 }

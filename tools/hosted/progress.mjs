@@ -113,6 +113,8 @@ function lines() {
   const rows = [
     `Peep importer  ${status}   ${new Date().toLocaleTimeString()}`,
     `Started        ${start ? `${span((Date.now() - start) / 1000)} ago, ${new Date(start).toLocaleTimeString()}` : 'unknown'}`, '',
+    ...(updates.problem ? [`Problem        ${plain(updates.problem.name)}${updates.problem.retryAt ? `, tries again at ${new Date(updates.problem.retryAt).toLocaleTimeString()}` : ''}`,
+      `  Reason       ${plain(updates.problem.detail) || 'not reported'}`, ''] : []),
     `Import folder  ${files ? `${number(files.left)} files not looked at yet   (${number(files.total)} in the folder)` : 'could not be counted'}`,
     ...(live && files ? forecast(filesFrom, state.at, files.left) : []), '',
     `Read again     ${counted ? `${number(again)} papers` : 'not counted yet'}`,

@@ -806,6 +806,14 @@ jobs do not retry automatically. Approved/manual work, annotated questions,
 changed question identities, papers with linked mark schemes and replacements
 needing review are kept for review.
 Read-only libraries and reference-only catalogue sources are not re-extracted.
+
+An unexpected error outside one document's own failure makes updates wait, not stop:
+they try again after 1, 5 and 15 minutes, then every 30, until an update completes.
+Activity shows the reason, the time of the next try and **Try again now**. A document
+that causes this twice is passed over until the library is reopened. A save whose
+outcome is unknown is never repeated before the library is reopened. Hosted's importer
+asks its server to reopen the library then, and after three failed tries in a row; the
+server logs the reason, and `tools/hosted/progress.mjs` shows it.
 See [the Whiskers maintenance contract](../schema/extraction-versioning.md).
 
 ### Maths read a second time
