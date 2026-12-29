@@ -42,7 +42,7 @@ export function createReportView({ getBank, client, sourceControl }) {
     if (!bank?.seriesSubjects) return;
     const work = busy($("content"), { label: "Reading examiner reports…", dim: true });
     try {
-      chooser.load(await bank.seriesSubjects());
+      chooser.load(await bank.seriesSubjects(progress => work.update({ label: "Finding syllabuses…", ...progress })));
       if (run === sequence) await open(run);
     } catch (error) { if (run === sequence) fail(error); }
     finally { work.done(); }
@@ -65,6 +65,7 @@ export function createReportView({ getBank, client, sourceControl }) {
     try { found = await getBank().seriesDocuments(subject); }
     catch (error) { if (run === sequence) fail(error); return; }
     if (run !== sequence) return;
+    if (!found.some(document => document.kind === "examiner_report")) { $("empty").hidden = false; $("body").hidden = true; $("count").textContent = ""; shownFor = undefined; return; }
     // A library save re-renders this view: leave an unchanged list as it is being read.
     const next = found.filter(document => document.kind === "examiner_report").sort((a, b) => seriesTime(b.year, b.series) - seriesTime(a.year, a.series));
     if (shownFor === key && next.length === reports.length && next.every((each, index) => each.sha256 === reports[index].document.sha256)) return;

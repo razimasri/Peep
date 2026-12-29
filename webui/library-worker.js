@@ -164,6 +164,9 @@ let assessed;
 // need not read every document's run from the library.
 let listed;
 
+// What seriesSubjects has read: { through: the last document, found: [[board, code,
+// sheets, reports]] }, by document ID. It holds across saves of this library.
+let seriesKnown;
 const operations = {
   // A full open uses the library's stored list when it is current.
   // since: the page holds the view this worker last gave it, and wants what was
@@ -429,25 +432,48 @@ const operations = {
         .map(([choice, title, text, availability]) => ({ title, text, availability: JSON.parse(availability), options: options.get(choice) ?? [] }))
         .filter((choice) => choice.options.length) : [] };
   },
-  // Syllabuses with examiner reports or grade threshold sheets, by code.
-  seriesSubjects() {
-    return rows(current.db, `SELECT i.awarding_body, i.syllabus_code, sum(d.kind='grade_threshold'), sum(d.kind='examiner_report'), max(d.id)
-      FROM document d CROSS JOIN document_identity i ON i.document_id=d.id
-      WHERE d.kind IN ('grade_threshold','examiner_report') GROUP BY 1, 2 ORDER BY 2`)
-      .map(([board, code, thresholds, reports, document]) => {
-        const reference = rows(current.db, `SELECT json_extract(identification_json,'$.syllabus_reference.subject'),
-          json_extract(identification_json,'$.syllabus_reference.qualification') FROM document_occurrence
-          WHERE document_id=? AND json_extract(identification_json,'$.syllabus_reference.subject') IS NOT NULL LIMIT 1`, [document])[0] ?? [];
-        return { board, code, thresholds, reports, subject: reference[0] ?? "", qualification: reference[1] ?? "" };
-      });
+  // Syllabuses with examiner reports or grade threshold sheets, by code. Finding
+  // them reads every document, scattered over the file, so what was found is kept
+  // (known, seriesKnown) and only documents added since are read. A save that
+  // interrupts the reading loses one stretch of it, not all.
+  seriesSubjects({ known }, report) {
+    const db = current.db, last = rows(db, "SELECT coalesce(max(id), 0) FROM document")[0][0];
+    if (!seriesKnown) seriesKnown = known;
+    if (!seriesKnown || seriesKnown.through > last) seriesKnown = { through: 0, found: [] };
+    const found = new Map(seriesKnown.found.map(each => [JSON.stringify(each.slice(0, 2)), each]));
+    while (seriesKnown.through < last) {
+      const through = Math.min(last, seriesKnown.through + 4000);
+      report?.({ value: seriesKnown.through, max: last });
+      for (const [board, code, kind, id] of rows(db, `SELECT DISTINCT i.awarding_body, i.syllabus_code, d.kind, d.id
+          FROM document d CROSS JOIN document_identity i ON i.document_id=d.id
+          WHERE d.id > ? AND d.id <= ? AND d.kind IN ('grade_threshold','examiner_report')`, [seriesKnown.through, through])) {
+        const key = JSON.stringify([board, code]);
+        if (!found.has(key)) found.set(key, [board, code, [], []]);
+        found.get(key)[kind === "grade_threshold" ? 2 : 3].push(id);
+      }
+      seriesKnown = { through, found: [...found.values()] };
+    }
+    const names = new Map(rows(db, "SELECT awarding_body, code, title, qualification FROM syllabus")
+      .map(([board, code, ...name]) => [JSON.stringify([board, code]), name]));
+    return { known: seriesKnown, subjects: [...found].map(([key, [board, code, thresholds, reports]]) => {
+      let [subject, qualification] = names.get(key) ?? [];
+      if (!subject) [subject, qualification] = rows(db, `SELECT json_extract(identification_json,'$.syllabus_reference.subject'),
+        json_extract(identification_json,'$.syllabus_reference.qualification') FROM document_occurrence
+        WHERE document_id=? AND json_extract(identification_json,'$.syllabus_reference.subject') IS NOT NULL LIMIT 1`, [Math.max(...thresholds, ...reports)])[0] ?? [];
+      return { board, code, thresholds: thresholds.length, reports: reports.length, subject: subject ?? "", qualification: qualification ?? "" };
+    }).sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : 0) };
   },
   // One syllabus's sheets and reports, with the readings saved for its sheets.
-  seriesDocuments: ({ board, code }) => rows(current.db, `SELECT DISTINCT d.id, d.kind, d.original_filename, f.sha256, f.byte_count,
+  seriesDocuments({ board, code }) {
+    const known = seriesKnown?.found.find(each => each[0] === board && each[1] === code);
+    return rows(current.db, `SELECT DISTINCT d.id, d.kind, d.original_filename, f.sha256, f.byte_count,
       f.relative_path, f.media_type, i.exam_year, i.series_code, json_extract(d.metadata_json,'$.thresholds')
-    FROM document_identity i CROSS JOIN document d ON d.id=i.document_id JOIN local_file f ON f.id=d.file_id
-    WHERE i.awarding_body=? AND i.syllabus_code=? AND d.kind IN ('grade_threshold','examiner_report')`, [board, code])
+    FROM ${known ? "json_each(?3) k CROSS JOIN document_identity i ON i.document_id=k.value" : "document_identity i"} CROSS JOIN document d ON d.id=i.document_id JOIN local_file f ON f.id=d.file_id
+    WHERE i.awarding_body=?1 AND i.syllabus_code=?2 AND d.kind IN ('grade_threshold','examiner_report')`,
+      [board, code, ...(known ? [JSON.stringify([...known[2], ...known[3]])] : [])])
     .map(([id, kind, name, sha256, size, path, media_type, year, series, thresholds]) => ({ id, kind, name, sha256, size, path, media_type,
-      year, series, thresholds: thresholds && JSON.parse(thresholds), saved: true, papers: [], origins: [] })),
+      year, series, thresholds: thresholds && JSON.parse(thresholds), saved: true, papers: [], origins: [] }));
+  },
   // Export part of this library (export-dialog.js): what can be chosen, and what a choice holds.
   exportChoices: () => exportChoices(current.db),
   exportSummary: ({ selection }) => exportSummary(current.db, selection, current.file.size),

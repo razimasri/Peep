@@ -138,8 +138,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     });
     current = file;
   }
-  const view = (type, request) => settled(async () => {
-    try { return await reader.ask(type, request); }
+  const view = (type, request, progress) => settled(async () => {
+    try { return await reader.ask(type, request, progress); }
     catch (error) {
       if (error.name === "LibraryChanged" && dbHandle && !closed) await follow(await dbHandle.getFile());
       throw error;
@@ -293,7 +293,17 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       questionChecks: (question) => view("questionChecks", { question }),
       reviewQueue: () => view("reviewQueue", {}),
       interpretations: (revision) => view("interpretations", { revision }),
-      seriesSubjects: () => view("seriesSubjects", {}),
+      // Remembered in this browser; read again in full after a week, for documents
+      // whose identity was corrected.
+      async seriesSubjects(progress) {
+        const key = "peep:series-known:" + id;
+        let kept;
+        try { kept = JSON.parse(localStorage.getItem(key)); } catch { /* read in full */ }
+        if (!(Date.now() - kept?.at < 7 * 86400000)) kept = null;
+        const { known, subjects } = await view("seriesSubjects", { known: kept?.known }, progress);
+        if (known.through !== kept?.known.through) try { localStorage.setItem(key, JSON.stringify({ at: kept?.at ?? Date.now(), known })); } catch { /* read again next time */ }
+        return subjects;
+      },
       seriesDocuments: (syllabus) => view("seriesDocuments", syllabus),
       exportChoices: () => view("exportChoices", {}),
       exportSummary: (selection) => view("exportSummary", { selection }),

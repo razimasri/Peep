@@ -45,7 +45,7 @@ export function createThresholdView({ getBank, client, sourceControl }) {
     if (!bank?.seriesSubjects) return;
     const work = busy($("content"), { label: "Reading grade thresholds…", dim: true });
     try {
-      chooser.load(await bank.seriesSubjects());
+      chooser.load(await bank.seriesSubjects(progress => work.update({ label: "Finding syllabuses…", ...progress })));
       if (run === sequence) await open(run);
     } catch (error) { if (run === sequence) fail(error); }
     finally { work.done(); }
