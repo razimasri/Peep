@@ -180,7 +180,12 @@ function serial(operation) { const result = tail.then(operation); tail = result.
 let searchPending = false;
 const hostedSearchEnabled = process.env.PEEP_HOSTED_SEARCH === '1';
 async function hostedSearch(req, res, rel) {
-  if (searchPending) throw fail(503, 'Hosted search is busy. Use the local reader.');
+  if (searchPending) {
+    console.log('Hosted search: busy');
+    throw fail(503, 'Hosted search is busy. Use the local reader.');
+  }
+  const started = performance.now();
+  let queued, outcome = 'unavailable';
   searchPending = true;
   try {
     const baseline = req.headers['x-peep-version'];
@@ -189,7 +194,9 @@ async function hostedSearch(req, res, rel) {
         !/^.{3}/us.test(term) || term.includes('\0') || (edge !== null && !Number.isSafeInteger(edge)) ||
         typeof reverse !== 'boolean' || typeof count !== 'boolean' || typeof locale !== 'string' || locale.length > 64)
       throw fail(400, 'Invalid search request.');
+    const waiting = performance.now();
     await serial(async () => {
+      queued = Math.round(performance.now() - waiting);
       const file = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
       if (await stamp(file) !== baseline)
         throw fail(409, 'The library changed. Reopen it.', 'LibraryChanged');
@@ -213,9 +220,16 @@ async function hostedSearch(req, res, rel) {
       });
       if (await stamp(file) !== baseline)
         throw fail(409, 'The library changed. Reopen it.', 'LibraryChanged');
+      if (result) outcome = 'ok';
       return json(res, result ? { available:true, version:baseline, ...result } : { available:false });
     });
-  } finally { searchPending = false; }
+  } catch (error) {
+    outcome = error.name === 'LibraryChanged' ? 'stale' : String(error.status || 500);
+    throw error;
+  } finally {
+    searchPending = false;
+    console.log(`Hosted search: ${outcome}, total=${Math.round(performance.now() - started)}ms, gate wait=${queued ?? '-'}ms`);
+  }
 }
 // A viewer reads the library database in pieces of one version, so the importer
 // must not publish under it. Each viewer range read extends a short lease;

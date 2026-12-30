@@ -1,4 +1,4 @@
-import { SHOWN_REVISION } from "./shown-revision.js";
+import { shownRevision } from "./shown-revision.js";
 import { DRAWING_FORMATS } from "./native/formats.js";
 // The only holder of the open library database. Pages ask it questions; small
 // edits are prepared here and returned as changed pages for the host to save.
@@ -7,7 +7,7 @@ import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
-import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, removeQuestionSearch, saveListing, trackListing, withOnly } from "./library-listing.js";
+import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
@@ -174,16 +174,21 @@ const operations = {
   // read, which the page merges; when the list cannot tell, or the saves are
   // many, the open is full.
   // only: [[board, code], …], the syllabuses the page holds, or none for all.
-  async open({ file, scope, since, only }, report) {
+  async open({ file, scope, since, only, cached }, report) {
     const started = performance.now();
     return stageReader(file, next => {
       const later = since && !scope && current?.mark ? readSince(next.db, current.mark, SINCE_LIMIT) : null;
       // The place in the list's saves the page's view is from. A scope the page
       // chose leaves other saves unread, so the place stays where it was.
       next.mark = scope ? current?.mark : listingMark(next.db);
+      const cacheMark = only && !scope ? next.mark : null;
+      if (only && cached && !scope) {
+        const contents = readSinceCache(next.db, cached, only, SINCE_LIMIT);
+        if (contents) return { ...contents, listing: { stored: true }, cacheMark };
+      }
       if (later) {
         console.log(`Peep library caught up from its stored list in ${((performance.now() - started) / 1000).toFixed(1)} s (${later.questions.length} questions)`);
-        return withOnly(later, only);
+        return { ...withOnly(later, only), cacheMark };
       }
       const stored = scope ? null : readListing(next.db, report, only);
       const contents = stored?.contents ?? readBank(next.db, scope, report);
@@ -193,7 +198,7 @@ const operations = {
       if (!scope) contents.listing = { stored: Boolean(stored), deltas: stored?.deltas ?? 0, packed: stored?.packed };
       if (!scope && !stored) next.held = contents;
       if (!scope && !only) listed = stored && { mark: listingMark(next.db), sources: contents.documents };
-      return withOnly(contents, only);
+      return { ...withOnly(contents, only), cacheMark };
     });
   },
   // Each token belongs to exactly one opened File/RemoteFile, including
@@ -306,7 +311,7 @@ const operations = {
       JOIN syllabus s ON s.id=e.syllabus_id WHERE f.sha256 IN (SELECT value FROM json_each(?))`, [JSON.stringify(originals)])],
   // The names saved syllabuses give their papers (question-hierarchy.js).
   paperNames: () => paperNames(current.db),
-  syllabusTagTree: () => tagTree(current.db),
+  syllabusTagTree: ({ questions }) => tagTree(current.db, questions),
   // The given shown revisions whose question the Peep / LLM / Human switch
   // offers a Human reading: only revisions extracted from a corrected document
   // can, and humanEntry decides each of those exactly as interpretations does.
@@ -944,15 +949,22 @@ const operations = {
     const formats = listed.map(({ format }) => `'${format}'`).join(", ");
     const aliases = listed.filter(({ format, slot }) => format !== slot)
       .map(({ format, slot }) => `WHEN '${format}' THEN '${slot}'`).join(" ");
-    const charts = rows(current.db, `SELECT q.id, ${about}, group_concat(DISTINCT CASE n.format
-        WHEN 'chart' THEN coalesce(json_extract(n.value, '$.kind'), 'chart') ${aliases} ELSE n.format END)
-      FROM question q JOIN question_part p ON p.revision_id = ${SHOWN_REVISION}
-      JOIN content_block b ON b.part_id = p.id JOIN native_object n ON n.block_id = b.id
+    // Start with the format index, not a shown-revision lookup for every
+    // question. Group candidates before fetching paper display metadata.
+    const charts = rows(current.db, `WITH candidates AS (
+      SELECT q.id, group_concat(DISTINCT CASE n.format
+        WHEN 'chart' THEN coalesce(json_extract(n.value, '$.kind'), 'chart') ${aliases} ELSE n.format END) AS kind
+      FROM native_object n CROSS JOIN content_block b ON b.id = n.block_id
+      CROSS JOIN question_part p ON p.id = b.part_id
+      CROSS JOIN question_revision r ON r.id = p.revision_id
+      CROSS JOIN question q ON q.id = r.question_id
       WHERE n.format IN ('chart', ${formats}) AND n.completeness = 'complete'
+        AND r.id = ${shownRevision("", "q", true)}
         AND NOT EXISTS (SELECT 1 FROM paper_entry e WHERE e.paper_id = q.paper_id AND e.language <> '')
         ${checks ? "AND NOT EXISTS (SELECT 1 FROM question_check k WHERE k.question_id = q.id AND k.withdrawn_at IS NULL)" : ""}
         ${flags ? "AND NOT EXISTS (SELECT 1 FROM question_flag f WHERE f.question_id = q.id AND f.resolved_at IS NULL)" : ""}
-      GROUP BY q.id`).map(item).map(({ rest: [kind], ...entry }) => ({ ...entry, kind }));
+      GROUP BY q.id
+    ) SELECT q.id, ${about}, candidates.kind FROM candidates JOIN question q ON q.id = candidates.id`).map(item).map(({ rest: [kind], ...entry }) => ({ ...entry, kind }));
     const priority = (entry) => /^(IGCSE|IBDP) /.test(entry.syllabus ?? "") ? 0 : 1;
     charts.sort((a, b) => priority(a) - priority(b) || (b.year ?? 0) - (a.year ?? 0) || String(a.paper).localeCompare(String(b.paper))
       || String(a.label).localeCompare(String(b.label), undefined, { numeric: true }));

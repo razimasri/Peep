@@ -213,13 +213,18 @@ function notify(message) {
 // The words of the syllabus points each question is tagged with (syllabus-tags.js
 // tagWords), by question: search finds a question by them too. Read after each
 // load of the list, which is rebuilt only when they have changed.
-let tagWords = new Map(), tagWordsOf = null, tagWordsSize = -1;
+let tagWords = new Map(), tagWordsOf = null, tagWordsSize = -1, tagRead = 0;
 async function readTagWords() {
-  const bank = saved;
+  const bank = saved, read = ++tagRead;
   if (!bank?.syllabusTagWords || bank.window || globalThis.PEEP_WORKER) return;
+  const ids = bank.only ? questions.map(({ key }) => Number(key.slice(6))) : undefined;
   let found, names, tree;
-  try { [found, names, tree] = [await bank.syllabusTagWords(bank.only ? questions.map(({ key }) => Number(key.slice(6))) : undefined), await bank.paperNames?.() ?? [], await bank.syllabusTagTree?.() ?? null]; } catch { return; }
-  if (bank !== saved) return;
+  try {
+    found = await bank.syllabusTagWords(ids);
+    names = await bank.paperNames?.() ?? [];
+    tree = await bank.syllabusTagTree?.(ids) ?? null;
+  } catch { return; }
+  if (bank !== saved || read !== tagRead) return;
   // The names saved syllabuses give their papers, for the Explorer's branches.
   const renamed = setPaperNames(names);
   const size = found.reduce((sum, [, words]) => sum + words.length, found.length);

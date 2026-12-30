@@ -13,7 +13,7 @@
 // scattered through the file. A base stored as plain JSON has the id PLAIN and
 // is still read; a packed one never has, so readers from before packing find
 // no base and read the library.
-import { LIST_VERSION, mergeBanks, readBank } from "./browse-questions.js";
+import { LIST_VERSION, mergeBank, mergeBanks, readBank } from "./browse-questions.js";
 import { buildSearchBatch, searchCurrent, trackSearch } from "./question-search.js";
 import { SEARCH_SCHEMA } from "./question-search-schema.js";
 import { gunzipSync, Gzip } from "./vendor/fflate-0.8.4/browser.js";
@@ -137,12 +137,27 @@ export function questionTotal(db) {
 const extent = db => rows(db, `SELECT (SELECT id FROM library_listing WHERE part='base'),
   (SELECT max(id) FROM library_listing WHERE part IN ('base', 'delta'))`)[0];
 
+// A persisted browser view needs stronger evidence than a live reader: a
+// replacement bank can reuse counters and list row IDs. Trust only a token
+// the current uninterrupted listing history still carries.
+export function readSinceCache(db, cached, only, limit) {
+  const { mark } = cached;
+  const trail = current(db)?.cacheTrail;
+  if (typeof mark?.cacheToken !== "string" || !Array.isArray(trail) || !trail.includes(mark.cacheToken)) return null;
+  const changes = readSince(db, mark, limit);
+  if (!changes) return null;
+  const contents = mergeBank(cached.contents, withOnly(changes, only));
+  currentNames(db, contents);
+  return contents;
+}
+
 // A place in the list's record of saves, for changedDocuments; null when the
 // list does not account for every save.
 export function listingMark(db) {
-  if (!current(db)) return null;
+  const state = current(db);
+  if (!state) return null;
   const [base, top] = extent(db);
-  return { counter: db.changeCounter(), base, top };
+  return { counter: db.changeCounter(), base, top, cacheToken: state.cacheTrail?.at(-1) };
 }
 
 // The documents saved since a mark, or null when that cannot be known: a
@@ -174,9 +189,11 @@ export function readSince(db, mark, limit = Infinity) {
 }
 
 // Inside the transaction that ends a save: its commit advances the counter once.
-function stamp(db, questions, search) {
+function stamp(db, questions, search, previousTrail, delta = false) {
+  const trail = Array.isArray(previousTrail) ? previousTrail.slice(-60) : [];
+  if (delta || !trail.length) trail.push(crypto.randomUUID());
   db.run("INSERT OR REPLACE INTO library_listing (id, part, value) VALUES (?, 'state', ?)",
-    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search })]);
+    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, cacheTrail: trail })]);
 }
 
 export function hasQuestionSearch(db) {
@@ -361,7 +378,7 @@ export function trackListing(db) {
         }
         db.run("RELEASE search_update");
       }
-      stamp(db, total, search);
+      stamp(db, total, search, tracked.cacheTrail, Boolean(delta));
       db.run("COMMIT");
     } catch (error) {
       try { db.run("ROLLBACK"); } catch { /* No transaction was open. */ }

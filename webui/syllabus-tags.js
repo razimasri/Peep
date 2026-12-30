@@ -252,13 +252,16 @@ export function paperNames(db) {
 // { editions: [[id, board, code, title, first exam year, last]],
 //   points: [[id, edition, parent, kind, printed label, title]],
 //   tags: [[question id, point id, confidence or null, the lowest confidence still proposed or null]], links: [[from point id, to point id]] }
-export function tagTree(db) {
+export function tagTree(db, questionIds) {
   if (!one(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'")) return { editions: [], points: [], tags: [], links: [] };
-  const direct = "SELECT DISTINCT n.edition_id FROM part_syllabus_tag t JOIN syllabus_node n ON n.id=t.node_id";
+  const scope = questionIds ? "AND t.question_id IN (SELECT value FROM json_each(?))" : "";
+  const args = questionIds ? [JSON.stringify(questionIds)] : [];
+  const direct = `SELECT DISTINCT n.edition_id FROM part_syllabus_tag t JOIN syllabus_node n ON n.id=t.node_id
+    ${questionIds ? "WHERE t.review_state IN ('proposed', 'approved') " + scope : ""}`;
   const live = hasTable(db, "syllabus_crosswalk") ? rows(db, `SELECT c.source_node_id, c.target_node_id, c.relation, a.edition_id, b.edition_id
     FROM syllabus_crosswalk c JOIN syllabus_node a ON a.id=c.source_node_id JOIN syllabus_node b ON b.id=c.target_node_id
     WHERE c.review_state IN ('proposed', 'approved')`) : [];
-  const has = new Set(rows(db, direct).map(([id]) => id)), reached = new Set(), links = [];
+  const has = new Set(rows(db, direct, args).map(([id]) => id)), reached = new Set(), links = [];
   for (const [from, to, , fromEdition, toEdition] of live) {
     if (has.has(fromEdition)) { links.push([from, to]); reached.add(toEdition); }
     if (has.has(toEdition)) { links.push([to, from]); reached.add(fromEdition); }
@@ -270,8 +273,8 @@ export function tagTree(db) {
       JOIN syllabus s ON s.id=e.syllabus_id WHERE e.id IN (${tagged}) ORDER BY 2, 3, 5`),
     points: rows(db, `SELECT id, edition_id, parent_id, kind, printed_label, title FROM syllabus_node
       WHERE edition_id IN (${tagged}) ORDER BY edition_id, position, id`),
-    tags: rows(db, `SELECT question_id, node_id, max(confidence), min(CASE WHEN review_state='proposed' THEN confidence END) FROM part_syllabus_tag
-      WHERE review_state IN ('proposed', 'approved') GROUP BY 1, 2`),
+    tags: rows(db, `SELECT question_id, node_id, max(confidence), min(CASE WHEN review_state='proposed' THEN confidence END) FROM part_syllabus_tag t
+      WHERE review_state IN ('proposed', 'approved') ${scope} GROUP BY 1, 2`, args),
   };
 }
 

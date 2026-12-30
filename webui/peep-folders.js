@@ -9,10 +9,10 @@ import { digest } from "./ui.js";
 import { examDate, newestFirst, readPriority, underPath } from "./intake-order.js";
 
 const $ = (id) => document.getElementById(id);
-function settings(key, value) {
+function settings(key, value, raw = false) {
   if (serverFiles) {
     key = "server:" + key;
-    if (value !== undefined) value = encodeServerHandles(value);
+    if (!raw && value !== undefined) value = encodeServerHandles(value);
   }
   return new Promise((resolve, reject) => {
     const request = indexedDB.open("peep", 1);
@@ -24,7 +24,7 @@ function settings(key, value) {
       const transaction = storage.transaction("settings", value === undefined ? "readonly" : "readwrite");
       const store = transaction.objectStore("settings");
       const operation = value === undefined ? store.get(key) : store.put(value, key);
-      transaction.oncomplete = () => { storage.close(); resolve(serverFiles ? decodeServerHandles(operation.result) : operation.result); };
+      transaction.oncomplete = () => { storage.close(); resolve(serverFiles && !raw ? decodeServerHandles(operation.result) : operation.result); };
       transaction.onabort = () => { storage.close(); reject(transaction.error); };
     };
   });
@@ -175,13 +175,23 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     let first;
     // only: the syllabuses chosen for this library; null for all of it.
     const { only = null, page: initial } = paging?.start(id) ?? {};
+    const cacheKey = id && "syllabus-view-v1:" + id;
+    const remembered = only && cacheKey ? await settings(cacheKey, undefined, true).catch(() => null) : null;
+    const cached = remembered?.choice === JSON.stringify(only) ? remembered : undefined;
+    function rememberView(view, choice) {
+      if (!cacheKey || !choice || !view.cacheMark?.cacheToken) return;
+      const { documents, questions, identities, cacheMark: mark } = view;
+      void settings(cacheKey, { choice: JSON.stringify(choice), mark,
+        contents: { documents, questions, identities } }, true).catch(() => {});
+    }
     const contents = await settled(async () => {
       first = dbHandle ? await dbHandle.getFile() : file;
       const page = !only && initial && await library.ask("openPaged", { file: first, explorer: true, ...initial }, progress);
-      return page && !(page.window.total <= paging.above) ? page : held(first, () => library.ask("open", { file: first, only }, progress));
+      return page && !(page.window.total <= paging.above) ? page : held(first, () => library.ask("open", { file: first, only, cached }, progress));
     });
     await library.ask("accept", { snapshot: contents.window?.snapshot });
     await attach(first);
+    rememberView(contents, only);
     if (handle && !paging) await identify();
     if (handle) removeStaleSwaps(dbDirectory, filename, id).catch(() => {});
     return {
@@ -238,6 +248,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         if (full) delete this.window;
         if (!paged) this.only = only;
         Object.assign(this, contents);
+        if (full && !scope) rememberView(this, this.only);
         behind = false;
         lap("merge", since);
         this.reloadTimes = times;
@@ -351,7 +362,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       assetPage: filters => view("assetPage", filters),
       syllabusesOf: (request) => view("syllabusesOf", request),
       paperNames: () => background("paperNames", {}),
-      syllabusTagTree: () => background("syllabusTagTree", {}),
+      syllabusTagTree: questions => background("syllabusTagTree", { questions }),
       humanReadings: (revisions) => background("humanReadings", { revisions }),
       correction: (ids) => view("correction", { ids }),
       // Keep just the current paper's materials. The detail reader is
