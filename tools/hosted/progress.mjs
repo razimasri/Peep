@@ -29,8 +29,10 @@ function importerStart() {
   return started;
 }
 
-// Documents in the import folder the importer has not looked at yet: file names
-// against the server's own list of checked files. Once a minute; no file is opened.
+// Documents in the import folder the importer has still to check: file names
+// against the server's own list of checked files. A check by an earlier version
+// counts as none where the importer checks again (intake.js boardsCurrent); the
+// list's last check tells the running version. Once a minute; no file is opened.
 const SAMPLE = 60000, WINDOW = 6 * 3600000, ENOUGH = 10 * 60000;
 let folder, folderAt = -Infinity;
 function importFolder() {
@@ -39,19 +41,28 @@ function importFolder() {
   try {
     const library = JSON.parse(readFileSync(join(config, 'importer.json'), 'utf8')).path;
     const root = join(readFileSync(join(config, 'root'), 'utf8').trim(), library);
-    const looked = new Set();
+    const checks = new Map();
+    let latest;
     for (const line of readFileSync(join(config, 'import-checked.jsonl'), 'utf8').split('\n')) {
-      const path = /"path":("(?:[^"\\]|\\.)*")/.exec(line)?.[1];
-      if (!path) continue;
-      if (/"gone":true\}$/.test(line)) looked.delete(JSON.parse(path)); else looked.add(JSON.parse(path));
+      let row;
+      try { row = JSON.parse(line); } catch { continue; }
+      if (!row.path) continue;
+      if (row.gone) { checks.delete(row.path); continue; }
+      const { runtime, boards, classification } = row;
+      if (runtime) latest = { runtime, boards };
+      checks.set(row.path, { runtime, boards, settled:(classification?.board ?? 'Cambridge') === 'Cambridge' && classification?.validation?.state === 'verified' });
     }
+    const looked = path => {
+      const check = checks.get(path);
+      return check && check.runtime === latest?.runtime && (check.settled || check.boards === latest.boards);
+    };
     let total = 0, left = 0;
     const walk = path => {
       for (const entry of readdirSync(join(root, path), { withFileTypes:true })) {
         const child = path + '/' + entry.name;
         // Syllabuses and their readings are not in the importer's walk.
         if (entry.isDirectory()) { if (child !== 'import/syllabi') walk(child); }
-        else if (/\.(pdf|mp3|zip)$/i.test(entry.name)) { total++; if (!looked.has(child)) left++; }
+        else if (/\.(pdf|mp3|zip)$/i.test(entry.name)) { total++; if (!looked(child)) left++; }
       }
     };
     walk('import');
@@ -71,7 +82,7 @@ function measured(start, at, queue, files) {
   } catch { /* None yet. */ }
   const kept = samples.filter(sample => sample.at > at - WINDOW), last = kept.at(-1);
   if (!last || at - last.at >= SAMPLE || last.start !== start) {
-    kept.push({ start, at, left:queue, files });
+    kept.push({ start, at, left:queue, check:files });
     try {
       if (kept.length <= samples.length) writeFileSync(historyFile, kept.map(sample => JSON.stringify(sample) + '\n').join(''), { mode:0o600 });
       else appendFileSync(historyFile, JSON.stringify(kept.at(-1)) + '\n', { mode:0o600 });
@@ -109,13 +120,15 @@ function lines() {
   const again = updates.remaining ?? 0, counted = Boolean(start && (again || (!imports.scanning && state.at - start > ENOUGH))), files = importFolder();
   const samples = live ? measured(start, state.at, counted ? again : undefined, files?.left) : [];
   const againFrom = samples.find(sample => sample.start === start && sample.left);
-  const from = samples.find(sample => sample.files != null), filesFrom = from && { at:from.at, left:from.files };
+  // Measured from the last time many files were added, or were to be checked again.
+  const counts = samples.filter(sample => sample.check != null), rise = counts.findLastIndex((sample, i) => i && sample.check > counts[i - 1].check + 500);
+  const from = counts[Math.max(0, rise)], filesFrom = from && { at:from.at, left:from.check };
   const rows = [
     `Peep importer  ${status}   ${new Date().toLocaleTimeString()}`,
     `Started        ${start ? `${span((Date.now() - start) / 1000)} ago, ${new Date(start).toLocaleTimeString()}` : 'unknown'}`, '',
     ...(updates.problem ? [`Problem        ${plain(updates.problem.name)}${updates.problem.retryAt ? `, tries again at ${new Date(updates.problem.retryAt).toLocaleTimeString()}` : ''}`,
       `  Reason       ${plain(updates.problem.detail) || 'not reported'}`, ''] : []),
-    `Import folder  ${files ? `${number(files.left)} files not looked at yet   (${number(files.total)} in the folder)` : 'could not be counted'}`,
+    `Import folder  ${files ? `${number(files.left)} files still to check   (${number(files.total)} in the folder)` : 'could not be counted'}`,
     ...(live && files ? forecast(filesFrom, state.at, files.left) : []), '',
     `Read again     ${counted ? `${number(again)} papers` : 'not counted yet'}`,
     ...(live && counted ? forecast(againFrom, state.at, again) : []), '',
