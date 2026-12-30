@@ -151,7 +151,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [E5 · Formula fidelity](roadmap/extraction.md#e5-formula-fidelity) | Now · finish the maths; then check every font before reading, report first (before E7) | Claude high |
 | [E6 · Distributor watermarks](roadmap/extraction.md#e6-distributor-watermarks) | Now · cleaner, then intake, then maintenance | Claude high |
 | [E7 · Regression checking and maintainability](roadmap/extraction.md#e7-regression-checking-and-maintainability) | Next · after the maths, native figures and pagination (done) are merged; the runner first | Claude high |
-| [E8 · Every paper imports: heavy pages and the order of reading](roadmap/extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading) | Next · straight after the consolidation; decide the order and the limits before building | Claude high |
+| [E8 · Every paper imports: heavy pages and the order of reading](roadmap/extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading) | Fixed order; optics budget and shared sample cache checked on two local papers. Full streaming pending. | Codex high / Claude high |
 
 ## 4. Native content and review
 

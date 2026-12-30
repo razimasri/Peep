@@ -7,8 +7,9 @@
 // slim closed curve. Rays are often drawn wrong on purpose, so nothing is
 // corrected and no angle is measured: a size is said only where it is printed.
 // Pure: geometry in, an "optics" value out, or null when the figure is not a
-// ray diagram. What cannot be explained is listed under `unrepresented`.
-import { paintColour, paleInk, subpaths, white, boxBox, boxOf, centre, dist, mid, plain, point, pointBox as boxPoint, r1, segDist } from "./drawing-geometry.js";
+// ray diagram. The dispatcher can stop expensive searches through spend().
+// What cannot be explained is listed under `unrepresented`.
+import { paintColour, paleInk, subpaths, traceSubpaths, white, boxBox, boxOf, centre, dist, mid, plain, point, pointBox as boxPoint, r1, segDist } from "./drawing-geometry.js";
 
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const unit = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l]; };
@@ -35,13 +36,14 @@ const angleText = /^(?:\d{1,3}(?:\.\d+)?\s?°|(?:[a-zθαβφ]\s?=\s?)?\d{1,3}(?
 
 // The strokes of a drawing as straight lines: { a, b, width, dashed }. Dashes
 // painted one by one, and the solid ends of a dashed line, are one line.
-function straightLines(strokes) {
+function straightLines(strokes, spend) {
   const lines = [], left = [...strokes].sort((p, q) => dist(q.a, q.b) - dist(p.a, p.b));
   // Long dashes: four or more alike on one line, with equal gaps between them;
   // those at the ends can be cut short.
   for (let i = 0; i < left.length; i++) {
     const one = left[i], long = dist(one.a, one.b), d = way([one.a, one.b]);
     if (one.dashed || long < 9 || long > 30) continue;
+    spend(left.length, "dash_search");
     const along = (p) => dot(minus(p, one.a), d), run = left.filter((s) => Math.abs(s.width - one.width) <= 0.1 && !s.dashed && dist(s.a, s.b) <= long + 0.5 && [s.a, s.b].every((p) => Math.abs(cross(d, minus(p, one.a))) <= 0.6))
       .map((s) => ({ s, from: Math.min(along(s.a), along(s.b)), to: Math.max(along(s.a), along(s.b)) })).sort((p, q) => p.from - q.from);
     const gaps = run.slice(1).map((s, k) => s.from - run[k].to);
@@ -51,10 +53,14 @@ function straightLines(strokes) {
     lines.push({ a: at(run[0].from), b: at(run.at(-1).to), width: one.width, dashed: true });
     i = -1;
   }
+  // The joining rule below needs at least one dashed or short piece.
+  // A dense set of long solid lines needs no pair search at all.
+  if (left.every((s) => !s.dashed && dist(s.a, s.b) > 9)) return lines.concat(left);
   while (left.length) {
     const line = left.shift(), pieces = [line];
     for (let grown = true; grown; ) {
       grown = false;
+      spend(left.length, "stroke_join");
       for (let i = 0; i < left.length; i++) {
         const next = left[i];
         // The solid stub ending a dashed line can be of another width; dashes
@@ -133,28 +139,44 @@ export function boxWith(box, hatched) {
   return boxOf([[box[0], box[1]], [box[2], box[3]], ...hatched.flatMap(({ line, side, hatching }) => [line[0], line.at(-1)].map((p) => [0, 1].map((k) => p[k] + side[k] * hatching.depth)))]);
 }
 
+// At least twelve parallel slanting strokes in one thin path. Check without
+// retaining every stroke of a large hatch. Each needs at least a move and line.
+function mirrorHatching(path) {
+  if (path.segments.length < 24) return false;
+  let first, count = 0;
+  for (const piece of traceSubpaths(path)) {
+    first ??= piece;
+    if (piece.length !== 2 || !parallel(piece, first, 0.02)) return false;
+    count++;
+  }
+  return count >= 12 && Math.min(...way(first).map(Math.abs)) > 0.15;
+}
+
 // block: a figure that is neither a chart nor a flow graph; owned: the labels
 // it owns; text: their printed text; paths: the page's vector paths; images:
 // its raster images; others: the page's text blocks the figure does not own;
 // spaces: its answer spaces.
-export function optics(block, page, owned, text, paths, excluded, images = [], others = [], spaces = [], evidence = null) {
+export function optics(block, page, owned, text, paths, excluded, images = [], others = [], spaces = [], evidence = null, _equations, spend = () => {}) {
   const [bx0, by0, bx1, by1] = block.box, frame = [bx0 - 3, by0 - 3, bx1 + 3, by1 + 3];
   const inside = (b) => b[0] >= frame[0] && b[1] >= frame[1] && b[2] <= frame[2] && b[3] <= frame[3];
   const reasons = new Set(), printed = (b) => String(text.get(b) ?? "").replace(/\s+/g, " ").trim();
+  // Only positive exclusions: unlabelled diagrams can still be read by shape.
+  const words = owned.map(printed).join(" ");
+  if (OTHER.test(words) || /\b(?:NOT TO|SCALE)\b/.test(words)) return null;
 
   // 1. Strokes: straight pieces, open arrowheads, filled heads, arcs, outlines.
-  const strokes = [], heads = [], solids = [], arcs = [], outlines = [], dots = [], corners = [], pale = [], drawn = [], painted = [];
+  let strokes = [];
+  const heads = [], solids = [], arcs = [], outlines = [], dots = [], corners = [], pale = [], drawn = [], painted = [];
   let odd = 0, shaded = false;
   const bodies = [];
   for (const path of paths) {
     if (excluded.has(path.seqno) || path.paint === "endPath" || !path.bbox || boxBox(path.bbox, frame) !== 0 || white(path)) continue;
-    const width = path.lineWidth ?? 0, dashed = Boolean(path.dash?.length), fill = path.paint !== "stroke", pieces = subpaths(path);
+    const width = path.lineWidth ?? 0, dashed = Boolean(path.dash?.length), fill = path.paint !== "stroke";
     // One path of many equal slanting strokes, cut to a strip by a clip, is the
     // hatching behind a mirror.
-    if (!fill && width <= 0.3 && pieces.length >= 12 && pieces.every((p) => p.length === 2 && parallel(p, pieces[0], 0.02)) && Math.min(...way(pieces[0]).map(Math.abs)) > 0.15) { shaded = true; continue; }
+    if (!fill && width <= 0.3 && mirrorHatching(path)) { shaded = true; continue; }
     const grey = paleInk(path);
-    for (const points of pieces) {
-      if (points.length < 2) continue;
+    for (const points of traceSubpaths(path)) {
       const box = boxOf(points);
       if (!inside(box)) continue;
       if (grey) pale.push({ grey, at: centre(box), a: points[0], b: points.at(-1), dot: fill || points.curved });
@@ -181,6 +203,7 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
         continue;
       }
       if (closed && Math.max(w, h) >= 20 && Math.min(w, h) >= 4) {
+        spend(outlines.length, "outline_match");
         painted.push({ box, colour: fill ? paintColour(path) : null });
         if (!outlines.some((one) => boxBox(one.box, box) === 0 && Math.abs(one.box[0] - box[0]) + Math.abs(one.box[1] - box[1]) + Math.abs(one.box[2] - box[2]) + Math.abs(one.box[3] - box[3]) <= 4)) outlines.push({ points, shape, box });
         continue;
@@ -218,6 +241,7 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   }
   // The two faces of a lens drawn as a curve each, from end to end.
   for (const one of outlines) if (one.open) {
+    spend(outlines.length, "lens_search");
     const other = outlines.find((two) => two !== one && two.open && [[0, -1], [-1, 0]].some(([i, j]) => dist(one.points[0], two.points.at(i)) <= 1.5 && dist(one.points.at(-1), two.points.at(j)) <= 1.5));
     if (!other) continue;
     const back = dist(one.points.at(-1), other.points[0]) <= 1.5 ? other.points : [...other.points].reverse(), points = [...one.points, ...back];
@@ -239,11 +263,13 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   }
   // Graph paper behind the drawing: many thin lines both ways at one step.
   const grid = squares(strokes);
-  if (grid) strokes.splice(0, strokes.length, ...strokes.filter((s) => !grid.lines.has(s)));
+  if (grid) strokes = strokes.filter((s) => !grid.lines.has(s));
   // A line with a solid head at each end, pointing out, measures a distance.
   // Read before lines that run on from each other are joined.
   const measures = [];
   for (const s of [...strokes]) {
+    if (solids.length < 2) break;
+    spend(2 * solids.length, "distance_heads");
     const ends = [[s.a, s.b], [s.b, s.a]].map(([end, other]) => solids.map((shape) => ({ shape, tip: tipOf(shape) }))
       .filter(({ shape, tip }) => dist(tip, end) <= 14 && Math.min(...shape.map((p) => dist(p, end))) <= 5 && Math.abs(cross(way([other, end]), minus(tip, end))) <= 0.8 && dot(way([other, end]), unit(minus(tip, mid(...shape.filter((p) => p !== tip))))) >= 0.98)
       .sort((p, q) => dist(p.tip, end) - dist(q.tip, end))[0]);
@@ -256,6 +282,7 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   // away from each other with a length printed between them.
   const lengths = [...owned, ...others].filter((b) => b.box && LENGTH.test(printed(b)));
   for (let i = 0; i < solids.length; i++) for (let j = i + 1; j < solids.length; j++) {
+    spend(1, "head_pairs");
     const ends = [solids[i], solids[j]].map((shape) => ({ shape, tip: tipOf(shape) })), [a, b] = ends.map(({ tip }) => tip);
     if (dist(a, b) < 14 || !ends.every(({ shape, tip }, k) => dot(unit(minus(tip, mid(...shape.filter((p) => p !== tip)))), unit(minus(tip, k ? a : b))) >= 0.98)) continue;
     if (!lengths.some((one) => segDist(centre(one.box), a, b) <= 16 && Math.min(dist(centre(one.box), a), dist(centre(one.box), b)) > 6)) continue;
@@ -265,9 +292,10 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
     solids.splice(j, 1), solids.splice(i--, 1);
     break;
   }
-  const lines = straightLines(strokes);
+  const lines = straightLines(strokes, spend);
   // An arrowhead can be two strokes meeting at its tip.
   for (const one of lines) if (!one.used && dist(one.a, one.b) <= 18) {
+    spend(lines.length, "arrowhead_search");
     const other = lines.find((two) => two !== one && !two.used && !two.dashed && dist(two.a, two.b) <= 18 && Math.abs(dist(two.a, two.b) - dist(one.a, one.b)) <= 2.5 && [one.a, one.b].some((p) => [two.a, two.b].some((q) => dist(p, q) <= 0.6)));
     if (!other || one.dashed) continue;
     const tip = [one.a, one.b].find((p) => [other.a, other.b].some((q) => dist(p, q) <= 0.6)), legs = [one, other].map((l) => (dist(l.a, tip) <= 0.6 ? l.b : l.a));
@@ -278,12 +306,12 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
     heads.push({ tip, legs, points: [legs[0], tip, legs[1]] });
   }
   const free = lines.filter((line) => !line.used);
-  // Strokes that hardly open are no head (the threads that hold the lens of an eye).
-  heads.splice(0, heads.length, ...heads.filter(({ tip, legs }) => dot(...legs.map((p) => unit(minus(p, tip)))) <= 0.97));
-
   // 2. Arrowheads on lines: rays. A filled head at a line's end is an arrow
   // (an object or an image), unless the line meets a surface.
   for (const head of heads) {
+    // Strokes that hardly open are no head (the threads that hold the lens of an eye).
+    if (!(dot(...head.legs.map((p) => unit(minus(p, head.tip)))) <= 0.97)) continue;
+    spend(free.length, "ray_search");
     const back = unit(minus(mid(...head.legs), head.tip));
     const line = free.filter((l) => !l.dashed || dist(l.a, l.b) > 20).map((l) => ({ l, off: segDist(head.tip, l.a, l.b), along: dot(way([l.a, l.b]), back) }))
       .filter(({ off, along }) => off <= 1.5 && Math.abs(along) >= 0.9)
@@ -297,6 +325,7 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   }
   const arrows = [...drawn], tipped = measures.flatMap(({ tips }) => tips);
   for (const [p, q, r] of solids) {
+    spend(3 * free.length, "solid_head_search");
     const tips = [[p, q, r], [q, r, p], [r, p, q]].map(([tip, b, c]) => ({ tip, base: mid(b, c), points: [b, tip, c] }));
     const found = tips.flatMap(({ tip, base, points }) => free.map((l) => ({ l, points, tip, base, off: Math.min(segDist(base, l.a, l.b), segDist(mid(base, tip), l.a, l.b)), along: dot(way([l.a, l.b]), unit(minus(tip, base))), end: Math.min(dist(l.a, base), dist(l.b, base), dist(l.a, tip), dist(l.b, tip)) })))
       .filter(({ off, along }) => off <= 1.8 && Math.abs(along) >= 0.96).sort((s, t) => Number(Boolean(s.l.dashed)) - Number(Boolean(t.l.dashed)) || t.along ** 2 - s.along ** 2)[0];
@@ -372,7 +401,16 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
     if (corner || face) { l.element = true; elements.push({ kind: "surface", points: [l.a, l.b], closed: false, line: l, box: boxOf([l.a, l.b]) }); }
   } }
   // The side of a filled block drawn as a line too, from corner to corner.
-  const sideOf = (e, l) => e.closed && e.points.slice(1).some((q, i) => [[e.points[i], q], [q, e.points[i]]].some(([p, r]) => dist(l.a, p) <= 1.6 && dist(l.b, r) <= 1.6));
+  function sideOf(e, l) {
+    if (!e.closed || boxPoint(l.a, e.box) > 1.6 || boxPoint(l.b, e.box) > 1.6) return false;
+    for (let i = 1; i < e.points.length; i++) {
+      spend(1, "block_edge");
+      const p = e.points[i - 1], q = e.points[i];
+      if ((dist(l.a, p) <= 1.6 && dist(l.b, q) <= 1.6) ||
+          (dist(l.a, q) <= 1.6 && dist(l.b, p) <= 1.6)) return true;
+    }
+    return false;
+  }
   for (const l of free) if (!l.dashed && !l.arrow && !l.guide && !l.element && l.heading === undefined && elements.some((e) => sideOf(e, l))) l.edge = true;
   // A line named as a mirror is one, also where no ray meets it.
   const named = [...owned, ...others].filter((b) => b.box && /\bmirror\b/i.test(printed(b)));
@@ -423,8 +461,7 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   // figures with marked parallel lines, and plain axes are no rays: without a
   // word of optics, a ray must arrive where another leaves, at a normal, a block
   // or a lens.
-  const words = owned.map(printed).join(" "), told = others.filter((b) => !b.owner).map(printed).join(" ");
-  if (OTHER.test(words) || /\b(?:NOT TO|SCALE)\b/.test(words)) return null;
+  const told = others.filter((b) => !b.owner).map(printed).join(" ");
   const optical = OPTICAL.test(words) || (LIGHT.test(told) && !OTHER.test(told));
   const arrives = (one) => one.rays.some((ray) => ray.heading !== undefined && (ray.heading ? ray.bPoint : ray.aPoint) === one);
   const normal = (one) => one.on.closed || free.some((l) => l.dashed && segDist(one.at, l.a, l.b) <= 1.6);

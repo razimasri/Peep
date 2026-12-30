@@ -2509,7 +2509,8 @@ export const components = Object.freeze({
   // 8: the paint of a block or lens (grey glass), and which of its sides are drawn.
   // 9: a thin ray leaving where a heavier one arrives is a ray, no distance; a ray's
   // name on two lines below the figure is its label; an option's letter is none.
-  optics_reading: { version: 9, dependencies: ["figure_capture"] },
+  // 10: budget repeated ray searches per figure, recording skips without limiting line count.
+  optics_reading: { version: 10, dependencies: ["figure_capture"] },
   // Geometry figures (geometry) of mathematics papers (geometry-figure.js), in what no
   // other reader knows: points, straight lines, angles, equal and parallel
   // marks, printed sizes and distances. Names and sizes loose beside the figure

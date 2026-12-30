@@ -73,6 +73,25 @@ evidence. An open case is better than a special-case fix.
 
 ## Recorded cases
 
+### Dense artwork sent to pairwise ray searches
+
+- **Status:** open, first guard in worktree
+- **Category and first failing stage:** native figures, optics candidate processing
+- **Source:** Cambridge 0460_s18_qp_23 p14, map; [incident](../roadmap/extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading).
+- **Symptom and cause:** after the separate memory fix, about 90 seconds
+  recorded for the paper; the ray reader compared lines across dense artwork.
+- **Expected and general rule:** budget repeated comparisons per figure, not
+  printed lines; keep the picture if no reader accepts it. Missing labels
+  alone exclude nothing.
+- **Must not change:** recovery of split rays, mirror hatching and unlabelled
+  diagrams within budget, including other figures on a dense page.
+- **Change:** drawing-readers.js, drawing-geometry.js, optics.js, records.js;
+  optics_reading 9 → 10.
+- **Scope checked:** local CLI extraction succeeded on 0460_s18_qp_23
+  (dash search stopped) and 0625_s23_qp_21 (complete optics readings,
+  no skip). See E8 for timings. No before/after content comparison or
+  visual check; owner confirmed the earlier Hosted map, not this change.
+
 ### Source region off the page or without area failed the document
 
 - Evidence: 8689_s24_qp_22 p3 and four more Tamil papers (8689 w20 21/22, w23

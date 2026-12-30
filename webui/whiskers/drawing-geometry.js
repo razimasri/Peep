@@ -6,8 +6,15 @@ export const point = (p) => [r1(p[0]), r1(p[1])];
 export const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 export const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 export const centre = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
-export const boxOf = (points) => [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])),
-  Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))];
+// Long contours can exceed the engine's argument limit if spread into min/max.
+export function boxOf(points) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of points) {
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y);
+    x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+  }
+  return [x0, y0, x1, y1];
+}
 export const pointBox = (p, b) => Math.hypot(Math.max(b[0] - p[0], 0, p[0] - b[2]), Math.max(b[1] - p[1], 0, p[1] - b[3]));
 export const boxBox = (a, b) => Math.hypot(Math.max(a[0] - b[2], 0, b[0] - a[2]), Math.max(a[1] - b[3], 0, b[1] - a[3]));
 export function segDist(p, a, b) {
@@ -113,13 +120,14 @@ export function bezierSegments(path) {
 // Page-point subpaths of a path: each a list of points, Béziers sampled
 // evenly, each turning point in y (a crest's true height) taking the place of
 // the nearest inner sample.
-export function subpaths(path, least = 2) {
-  const out = [];
+export function* traceSubpaths(path, least = 2) {
   let current = null;
   const at = (values) => transformPoint(values, path.matrix);
   for (const [op, ...values] of path.segments) {
-    if (op === "M") out.push((current = [at(values)]));
-    else if (op === "L" && current) current.push(at(values));
+    if (op === "M") {
+      if (current?.length > 1) yield current;
+      current = [at(values)];
+    } else if (op === "L" && current) current.push(at(values));
     else if (op === "C" && current) {
       current.curved = true;
       const p0 = current.at(-1), [p1, p2, p3] = [values.slice(0, 2), values.slice(2, 4), values.slice(4, 6)].map(at);
@@ -139,5 +147,50 @@ export function subpaths(path, least = 2) {
       current.closed = true;
     }
   }
-  return out.filter((points) => points.length > 1);
+  if (current?.length > 1) yield current;
+}
+
+// The synchronous reader chain can reuse samples without keeping a page's
+// entire point cloud. The original path (including its cubic controls) stays
+// intact; different sampling resolutions have separate entries.
+const TRACE_CACHE_POINTS = 8192;
+let traceCache;
+
+export function withDrawingTraceCache(read) {
+  const previous = traceCache;
+  traceCache = { paths: new Map(), remaining: TRACE_CACHE_POINTS };
+  try {
+    return read();
+  } finally {
+    traceCache = previous;
+  }
+}
+
+function copySubpaths(parts) {
+  return parts.map((points) => {
+    const copy = points.map((point) => point.slice());
+    if (points.curved) copy.curved = true;
+    if (points.closed) {
+      copy.closed = true;
+      // Closing commands reuse the first point, including inside a subpath.
+      points.forEach((point, i) => { if (point === points[0]) copy[i] = copy[0]; });
+    }
+    return copy;
+  });
+}
+
+export function subpaths(path, least = 2) {
+  if (!traceCache) return Array.from(traceSubpaths(path, least));
+  const cached = traceCache.paths.get(path)?.get(least);
+  if (cached) return copySubpaths(cached);
+  const parts = Array.from(traceSubpaths(path, least));
+  // Charge even empty entries so many tiny paths cannot grow the cache
+  // without bound. Oversize traces are usable, just not retained.
+  const cost = 1 + parts.reduce((count, points) => count + points.length, 0);
+  if (cost <= traceCache.remaining) {
+    if (!traceCache.paths.has(path)) traceCache.paths.set(path, new Map());
+    traceCache.paths.get(path).set(least, copySubpaths(parts));
+    traceCache.remaining -= cost;
+  }
+  return parts;
 }

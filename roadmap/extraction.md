@@ -562,35 +562,42 @@ drawn as 17,661 separate lines.
 - *The fault.* The reader of displayed formulae traced every line on the page,
   and by mistake cut each curve into as many pieces as the line's place in the
   list. Memory passed 3 GB within a minute and the whole importer died. Fixed
-  the same day (953f15c): the paper now reads with 0.6 GB.
+  the same day (953f15c): 0.6 GB recorded after the fix.
 - *Why it lasted 13 hours.* A crash leaves no record. The importer starts in a
   fresh container each time, so the page's note of what it was reading is
   lost, and it met the same paper again on every round.
-- *What is still wrong.* The paper takes about 90 seconds, because the
+- *Recorded before the E8 guard.* The paper took about 90 seconds, because the
   ray-diagram reader (`straightLines` and `sideOf` in `optics.js`) compares
   every line with every other. A page with ten times as many lines would not
   finish.
 
-**How reading is ordered today.** For each figure, the kernel's `readDrawing`
-tries about twenty readers one after another in a fixed order (pie chart,
-chromatogram, tree, Venn diagram, formula, ray diagram, circuit and so on)
-until one accepts it. Each reader traces the page's lines for itself, and
-none first asks how much there is to trace. So a map is traced many times by
-readers that could never accept it, and the cost of a page has no limit.
+**First release: fixed order (owner, 30 December 2026).** Written and MCQ
+share [16 ordered readers](../webui/whiskers/drawing-readers.js) after charts
+and flow graphs. Keep first match and the existing later fallbacks. Check
+each figure independently. Registered readers share a bounded sample cache.
+
+**Deferred, not release requirements.** Evidence-based ordering could put
+the most likely reader first for each figure, but fragmented drawings can
+mislead it. Prevalence-based ordering could reduce average work by trying
+common types first, but the mix varies by subject and year. Revisit either
+or a hybrid when cheaper to evaluate. Measure cost and changes to ambiguous
+matches first; prevalence is not evidence that a reading is correct.
 
 **Steps.**
 
-1. **Check the paper.** Confirm that 0460_s18_qp_23 is in the Hosted library
-   and that its map page looks right. Find the other papers that were in the
-   import folder on 27 December and were hit by the same fault.
-2. **Decide the order of reading (design, for the owner).** Settle these
-   before any code:
-   - *Cheap questions first.* Each reader says what a figure must contain
-     before it is worth tracing (element symbols for a formula, a lens or
-     mirror for a ray diagram, a circle for a pie chart). A reader whose
-     needs are not met is skipped.
-   - *Trace once.* The lines of a page are traced one time and shared by all
-     readers, instead of once per reader per figure.
+1. **Confirmed by owner, 30 December.** 0460_s18_qp_23 imported on Hosted,
+   the map on page 14 looks correct and no other paper was affected on
+   27 December. This predates the reader limit below.
+2. **Reading policy.**
+   - *Text before interpretation.* Decide [where glyph identity is resolved](#e8-glyph-identity-and-the-order-of-reading)
+     before words, formulae, tables and figure labels depend on it.
+   - *Cheap questions first.* Reject only on decisive evidence. Missing
+     labels, fragmented strokes and shapes assembled from multiple paths
+     must still have a chance to be recovered.
+   - *Trace once, in bounded memory.* Keep dense drawings eligible. Share
+     the original paths and trace only what a figure needs. For large traces
+     use batches or a bounded cache, not a second full page of sampled points.
+     Allow a path to be revisited rather than requiring it all to fit in RAM.
    - *Keep the printed curves.* The owner wants Béziers used wherever they are
      the better way (27 December 2026). Today tracing turns each Bézier into
      points and drops it. The shared trace should carry both: the Béziers for
@@ -599,9 +606,9 @@ readers that could never accept it, and the cost of a page has no limit.
      (`chart_series` 57); waves, rays, circuits and the rest do not. On graphs
      the gain in looks was small (typically 0.01 pt, at most about 1 pt), so
      weigh each reader by what it gains.
-   - *A limit for each reader.* Each reader states how many lines it can
-     handle. Over the limit, the figure is kept as its picture, the paper is
-     still imported, and the question records why the figure was not read.
+   - *A limit for each reader.* Bound costly searches, not the number of
+     printed lines. Record why a reader stopped, try the remaining readers
+     in order and keep the picture if none succeeds.
    - *Where this sits after the consolidation.* The consolidation gives the
      figure readers one registration (see E7); the order, the needs and the
      limits belong in that same place.
@@ -613,8 +620,36 @@ readers that could never accept it, and the cost of a page has no limit.
    [L3](library.md#l3-unattended-hosted-imports).
    *Built 27 December 2026 (6989b54), ahead of the other steps; not yet run in
    a browser or on Hosted. Its open limits are listed in L3.*
-4. **Build the order and the limits** decided in step 2, one reader at a
-   time, the slow ray-diagram comparison first.
+4. **Build the limits one reader at a time.** First stage in worktree:
+   optics checks existing text exclusions first, traces one subpath at a
+   time and budgets repeated searches per figure (one million candidate
+   comparisons, provisional; some scans reserve their full length). The
+   figure records the operation and limit in `payload_json.skipped_readers`.
+   This is not a memory bound: individual contours and candidate geometry
+   still live in memory. The registered reader chain reuses sampled subpaths
+   on demand, up to 8,192 point/entry units per figure, keyed by path and
+   resolution. Original Bézier commands remain available. Larger traces
+   still work uncached; optics streams subpaths. End-to-end streaming and
+   other readers' limits remain open.
+
+   **Local CLI, 30 December 2026** (Node 24.24.0, one `extract` each,
+   wall time and peak RSS). 0460_s18_qp_23 succeeded in 8.47 s, 635,180 KiB;
+   optics recorded a `dash_search` budget stop. 0625_s23_qp_21 succeeded
+   in 2.78 s, 361,640 KiB; all returned optics readings marked complete,
+   no skip recorded. No matched baseline, visual check or Hosted rerun.
+   With the cache, both succeeded again: Geography 7.50 s, 656,616 KiB
+   (same skip on page 14); Physics 2.47 s, 364,456 KiB (six complete
+   optics records, no skip). Single runs do not establish a speedup.
+   Owner reviewed the page 14 source crop against the fallback asset:
+   mostly good. The white outline around “18” remains in the image;
+   a missing or differently typeset label could leave a minor mismatch.
+   A focused in-memory extraction subsequently found two owned “18” labels
+   at effectively the same position (0.005 pt vertical offset). The
+   compositor now draws coincident plain-text copies once, preserving both
+   source records and labels at distinct positions. Syntax checked; the
+   owner confirmed the label is legible. No independent browser check.
+   This closes the initial fixed-order stage. Defer full streaming until
+   a real paper demonstrates a remaining memory bottleneck.
 5. **Keep it checked.** The E7 runner reports time and peak memory for each
    paper, and its smoke set includes 0460_s18_qp_23 as the heavy page.
 

@@ -1,4 +1,5 @@
 import { FORMATS } from "../native/formats.js";
+import { withDrawingTraceCache } from "./drawing-geometry.js";
 import { circuit } from "./circuit.js";
 import { electronDiagram } from "./electrons.js";
 import { logic } from "./logic.js";
@@ -28,7 +29,8 @@ const READERS = [
   ["venn", venn],
   ["electron_diagram", electronDiagram],
   ["molecule", molecule],
-  ["optics", optics],
+  // Budget repeated searches, not the number of lines in the drawing.
+  ["optics", optics, 1_000_000],
   ["netlist.logic", logic],
   ["netlist.electric", circuit],
   ["field", fieldDiagram],
@@ -36,12 +38,46 @@ const READERS = [
   ["forces", forceDiagram],
   ["particles", particles],
   ["panel", panels],
-].map(([format, read]) => [FORMATS[format].drawing.slot, read]);
+].map(([format, read, comparisons]) => ({ format, slot: FORMATS[format].drawing.slot, read, comparisons }));
 
-export function readDrawing(block, ...page) {
-  for (const [name, read] of READERS) {
-    const found = read(block, ...page);
-    if (found) { for (const label of found.claims ?? []) label.owner ??= block; if (found.box) block.box = found.box; block[name] = found; return true; }
+// Stop nested searches without accepting a partial result. Only this call's
+// own limit signal is a skip; reader errors must still propagate.
+function limitedRead(read, limit, block, page) {
+  const stop = { reason: "comparison_limit", limit };
+  let remaining = limit;
+  function spend(count, operation) {
+    if (count > remaining) {
+      stop.operation = operation;
+      throw stop;
+    }
+    remaining -= count;
+  }
+  try {
+    return read(block, ...page, spend);
+  } catch (error) {
+    if (error !== stop) throw error;
+    return { skipped: stop };
+  }
+}
+
+export function readDrawing(block, number, owned, text, paths, excluded, images, others, spaces, evidence, equations) {
+  // Keep the budget in the same argument position even when optional inputs are absent.
+  const page = [number, owned, text, paths, excluded, images, others, spaces, evidence, equations];
+  return withDrawingTraceCache(() => readInOrder(block, page));
+}
+
+function readInOrder(block, page) {
+  for (const { format, slot, read, comparisons } of READERS) {
+    const found = comparisons == null ? read(block, ...page) : limitedRead(read, comparisons, block, page);
+    if (!found) continue;
+    if (found.skipped) {
+      (block.skipped_readers ??= []).push({ reader: format, ...found.skipped });
+      continue;
+    }
+    for (const label of found.claims ?? []) label.owner ??= block;
+    if (found.box) block.box = found.box;
+    block[slot] = found;
+    return true;
   }
   return false;
 }

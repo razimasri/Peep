@@ -225,6 +225,7 @@ export function compositeFigure(block, parent, blocks, image, current, unlabelle
       label: {...label, runs: lines[i], spatial_runs: undefined, source_spans: row.spans},
     }));
   });
+  const drawnLabels = new Map();
   for (const {c, label} of placements) {
     if (label.kind === "response_space") {
       const [x, y, r, b] = c.region.box;
@@ -246,6 +247,16 @@ export function compositeFigure(block, parent, blocks, image, current, unlabelle
     // the recorded centre: a quarter turn swaps the printed box's sides; a
     // slanted line is about 4/3 of its size high (as its font box is).
     const turn = textTurn(sourceSpans) || slants.get(c.block_id) || 0, turned = Math.abs(turn) > 1;
+    // PDF text can be overprinted (for example a number with a halo).
+    // Draw coincident plain-text copies once, without hiding source records.
+    if (runs.length && runs.every(run => typeof run.text === "string" && !run.latex && !run.symbols?.length)) {
+      const key = runs.map(run => run.text).join("");
+      const copies = drawnLabels.get(key) ?? [];
+      if (copies.some(copy => Math.abs(copy.turn - turn) <= 0.1 &&
+          copy.box.every((edge, i) => Math.abs(edge - c.region.box[i]) <= 0.1))) continue;
+      copies.push({turn, box: c.region.box});
+      drawnLabels.set(key, copies);
+    }
     const [cos, sin] = [Math.cos, Math.sin].map(f => Math.abs(f(turn * Math.PI / 180)));
     const lineHigh = turned && sin < .99 ? 4/3 * labelFontSize(Math.min(r-x, b-y), sourceSpans) : r-x;
     const width = !turned ? r-x : sin > cos ? (b-y - lineHigh*cos) / sin : (r-x - lineHigh*sin) / cos, height = turned ? lineHigh : b-y;
