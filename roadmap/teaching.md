@@ -703,3 +703,56 @@ The levels and safeguards are in [T2](#remix-levels).
 4. Syllabus tagging, then comparison.
 5. Balance, then grade thresholds.
 6. The Remix workspace, then the other later places, one at a time.
+
+## T12: Peep in the terminal
+
+> Read AGENTS.md and T12 in roadmap/teaching.md. Design the commands and the
+> first slice below. Use the browser's own exam and scheme of work code; do not
+> write a second version of it. Ask the owner before any schema change.
+
+Owner request, 30 December 2026: a full command-line interface, where a teacher can set
+the scheme of work and the rest, and have exams made, without leaving the terminal.
+
+What it could look like (names not decided):
+
+```
+peep sow show 0654
+peep sow edit 0654
+peep exam make --sow 0654 --after "Unit 3" --paper 4 --marks 40 --avoid-used
+peep exam show mock-1
+peep exam swap mock-1 5
+peep exam export mock-1 --format docx --mark-scheme
+```
+
+- **Scheme of work.** Show, edit, import and export units, tests and exam series
+  ([T9](#t9-scheme-of-work)). Editing opens a readable text file, checked when it is saved.
+- **Exams.** Make one from a scheme of work or from chosen topics, marks, time and
+  make-up. Show it with the reason for each question, swap or reorder questions, see its
+  balance and warnings, and export it with its mark scheme.
+- **Finding things.** Search questions, list syllabuses and topics, and see import progress.
+- **Two ways to use it.** Commands with options, for scripts and repeated exams, with
+  `--json` output; and a guided mode that asks one question at a time. AI exam building
+  ([T11](#t11-ai-across-peep)) becomes an option once it works in the browser.
+- **Same rules as the browser.** The same choices give the same suggestions and warnings.
+  An exam or scheme started in one opens in the other.
+
+What stands in the way:
+
+- **Drafts live in the browser.** Exam drafts and schemes of work are kept in browser
+  storage, which a terminal cannot reach. Start with files that both can open; keeping
+  them in the library needs a schema change, with owner approval.
+- **Some exam code expects a browser page.** Layout, preview and the document files need
+  separating from the page, or a hidden browser to run in, as the Hosted importer has.
+- **The library may be in use.** Go through the Hosted server where there is one, so a
+  command never competes with an open tab or an import. Reading must not stop either.
+
+Order of work:
+
+1. Read only: list syllabuses, search questions, show a scheme of work from its file.
+2. `exam make` from a scheme of work file to an exam file the browser opens.
+3. Show, swap and balance.
+4. Export to Word, OpenDocument and LaTeX, with the mark scheme; then PDF.
+5. Guided mode, then AI exam building.
+
+Depends on the exam builder MVP ([T0](#t0-exam-builder-mvp)) and T9. `peep-progress` and
+`tools/whiskers.mjs` are separate operator tools and stay as they are.
