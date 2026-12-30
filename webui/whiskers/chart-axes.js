@@ -2397,7 +2397,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
       !flats.some(([p, q, y]) => Math.abs(y - foot) <= 1 && q > at[0] && p < at.at(-1));
   });
   // So is a second y axis that reaches only part of the way up (chart_series 40).
-  const tall = Math.max(0, ...upright.map(({ top, foot }) => foot - top)), part = block.second === undefined ? [] : upright.filter(({ x, top, foot }) => block.second - 16 <= x && x <= block.second && foot - top < 0.85 * tall && foot - top > 20);
+  const tall = upright.reduce((most, { top, foot }) => Math.max(most, foot - top), 0), part = block.second === undefined ? [] : upright.filter(({ x, top, foot }) => block.second - 16 <= x && x <= block.second && foot - top < 0.85 * tall && foot - top > 20);
   for (const { s } of [...hung, ...part]) segments.splice(segments.indexOf(s), 1);
   // White rules painted over others of their place hide them (written_chart 33):
   // what shows is what is drawn over the white.

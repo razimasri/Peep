@@ -385,7 +385,8 @@ function inOrder(side) {
 function measuredWords(side, base) {
   const glyphs = side.some((p) => p.radicand || p.latex || !p.glyphs) ? [] : inOrder(side), ink = glyphs.filter((g) => g.c.trim()),
     at = glyphs.findIndex((g) => g.c === "(");
-  if (at < 1 || ink.at(-1).c !== ")" || ink.some((g) => /\p{L}/u.test(g.c) && isItalic(g))) return null;
+  // (Only spaces before the bracket are no words.)
+  if (at < 1 || !glyphs.slice(0, at).some((g) => g.c.trim()) || ink.at(-1).c !== ")" || ink.some((g) => /\p{L}/u.test(g.c) && isItalic(g))) return null;
   const head = glyphPiece(0, glyphs.slice(0, at), base).text.trim(), inside = glyphs.slice(at + 1, glyphs.indexOf(ink.at(-1)));
   if (!/^\p{L}{3,}(?: \p{L}+)*$/u.test(head) || !inside.some((g) => g.c.trim())) return null;
   const text = compact(glyphPiece(0, inside, base).text), unit = unitOnly(text);

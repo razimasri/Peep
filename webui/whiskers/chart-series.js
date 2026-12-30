@@ -786,7 +786,9 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
   // of its weight runs (a line of the graph that stays at 0 from there on).
   for (const path of value.kind === "sketch" || categorical || line ? [] : paths) {
     if (path.paint !== "stroke" || path.dash?.length || path.segments?.length !== 2 || !(path.lineWidth >= 1.45 * (grid?.widths?.axis ?? Infinity))) continue;
-    const [points] = subpaths(path), [p, q] = points;
+    const [points] = subpaths(path);
+    if (!points) continue;
+    const [p, q] = points;
     if (distance(p, q) < 0.25 * (x1 - x0) || !points.every(onAxis)) continue;
     if (ink.some((other) => other !== path && other.paint === "stroke" && !other.dash?.length && Math.abs(other.lineWidth - path.lineWidth) <= 0.05 && Math.min(other.bbox[2] - other.bbox[0], other.bbox[3] - other.bbox[1]) > 3 &&
       subpaths(other).some((run) => [run[0], run.at(-1)].some((end) => Math.min(distance(end, p), distance(end, q)) <= 0.5)))) along.push(path);

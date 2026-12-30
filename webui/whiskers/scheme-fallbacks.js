@@ -14,6 +14,7 @@ export function columnEntries(evidence) {
   const entries = [],
     used = new Set(),
     roots = new Map();
+  let shared = false;
   for (let page = 0; page < evidence.length; page++) {
     const data = evidence[page],
       lines = Object.entries(data.lines),
@@ -93,6 +94,12 @@ export function columnEntries(evidence) {
         answers = [],
         allocations = [],
         guidance = [];
+      // Two labels on one line ("1" and "(a)"): the second holds the row, and
+      // the page may be an outline rather than columns (mark-scheme.js).
+      if (!owned.length) {
+        shared = true;
+        continue;
+      }
       for (const [id, line] of owned) {
         if (id === key) continue;
         const x = line.bbox[0];
@@ -135,7 +142,7 @@ export function columnEntries(evidence) {
       for (const [id] of owned) used.add(usedKey(page, id));
     }
   }
-  return { entries, used };
+  return { entries, used, shared };
 }
 export function outlineEntries(evidence, structure = []) {
   const known = new Map(structure.map((part) => [part.label, part])),

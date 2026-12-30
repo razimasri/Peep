@@ -289,9 +289,14 @@ export function extractScheme(evidence, questionStructure = []) {
     evidence.map((data) => ({ ...data, lines: contentLines(data.lines) }));
   if (!entries.length) {
     const captured = columnEntries(fallback());
-    entries = captured.entries;
-    for (const key of captured.used) used.add(key);
-    if (entries.length) variant = "scoped_answer_columns";
+    // Labels sharing a line are more often an outline's than a column's: then
+    // the reading that finds more answers holds.
+    const outline = captured.shared && outlineEntries(fallback(), questionStructure).entries.length > captured.entries.length;
+    if (!outline) {
+      entries = captured.entries;
+      for (const key of captured.used) used.add(key);
+      if (entries.length) variant = "scoped_answer_columns";
+    }
   }
   if (!entries.length) {
     const captured = keyGridEntries(fallback());

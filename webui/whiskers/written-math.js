@@ -2100,6 +2100,7 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       }
       if (chain.length < 2 && signs.length) {
         const [block] = first.members, stored = text.get(block);
+        if (stored === undefined) { used.add(first); continue; }
         const lead = Array.from(stored).length - Array.from(stored.trimStart()).length;
         const made = first.members.length === 1 ? signs.map((bar) => barEdit(bar, block, stored.trim(), raw, lead)) : [];
         if (made.length && made.every(Boolean)) edits.push(...made.map((edit) => ({ ...edit, block })));

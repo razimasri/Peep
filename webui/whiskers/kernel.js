@@ -704,8 +704,20 @@ function planChoiceRegions({ number, page, data }, mcq) {
   const running = board ? [] : runningMarkers(lines, Number(questions.at(-1)?.label ?? 0));
   const labelled = board ? [] : labelledMarkers(lines, Number(questions.at(-1)?.label ?? 0));
   const headed = labelled.length > Math.max(running.length, standard.length);
+  const seen = new Set(questions.map((question) => String(question.label)));
+  let latest = Number(questions.at(-1)?.label ?? 0);
   const markers = (headed ? labelled : running.length > standard.length ? running : standard)
-    .filter((marker) => marker.bbox[1] < end);
+    .filter((marker) => marker.bbox[1] < end)
+    // A number at the margin that repeats one already read and does not come
+    // after the last, or jumps far ahead of it, is a label of a drawing or a
+    // number set again: no new question.
+    .filter((marker) => {
+      const label = String(board ? board.label(marker.text) : marker.text).trim(), number = Number(label);
+      if (latest && (number > latest + 5 || (seen.has(label) && number <= latest))) return false;
+      seen.add(label);
+      latest = Math.max(latest, number);
+      return true;
+    });
   const shared = headed ? labelledPage(lines, markers) : null,
     roles = shared ? [...shared.introductions, ...(shared.options ? [shared.options] : [])] : [],
     claimed = new Set(roles.flatMap((role) => role.lines));

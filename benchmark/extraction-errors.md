@@ -705,6 +705,23 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   (filename/cover disagreement, no questions, missing assets, a supplied
   edition that excludes the exam year) still block.
 
+### Covers broken by the quick reading; reports and threshold sheets naming no publisher
+
+- **Category and first failing stage:** identification, before routing
+- **Examples:** IB Economics P1 HL TZ1 M11 ("H I g HE r l E v E l", "PAPE r 1" in PDF.js); 0653_s08_er,
+  0580_s03_er (no cover); 0549_s07_gt (no publisher).
+- **Change:** `inspectDocument` reads a cover that is not verified again through MuPDF, as extraction does,
+  and keeps that reading only when it verifies. `coverlessReport` in `identification.js` takes the series
+  from the page header, else from the filename (`series_evidence`). IB identification 20 has these checked again.
+- **Checks (Dec 30):** of the files left in `import/`, 1,953 of 2,204 IB papers, 587 of 599 reports and 280 of
+  285 threshold sheets verify; 55 IB papers sampled all extract. No component revision: papers already
+  extracted are identified as before.
+- **Same day, readings that stopped with a program error (59 files):** a scheme with two labels on one line
+  takes the outline or column reading, whichever finds more answers; a margin number that repeats or jumps
+  opens no question (92 multiple-choice papers compared, labels unchanged); "Fuentes:" ends a Spanish paper.
+- **Left out:** picture-only files (moved to `rejected/`); reports of 2001 under 87xx codes; Punjabi and
+  Modern Greek covers.
+
 ### Insert or resource booklet identified as a question paper
 
 - **Status:** fixed, awaiting review

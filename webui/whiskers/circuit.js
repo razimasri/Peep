@@ -608,6 +608,10 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
     far.splice(far.indexOf(found.label), 1);
   }
 
+  // An arrow whose wire is not among those read names no current.
+  const wireOf = (a) => runs.find((run) => reach(mid(a.at, centre(a.box)), run) <= 3);
+  if (!arrows.every(wireOf)) reasons.add("unread_mark");
+
   // A label nothing claimed stays with the circuit as a whole.
   for (const { block: b } of labels) if (!links.some((l) => l.block === b)) links.push({ role: "label", key: "", block: b });
 
@@ -617,7 +621,7 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
     components: parts.map((part, i) => ({ key: part.key, type: part.type, ...(part.type === "light_emitting_resistor" ? { nonstandard: true } : {}), ...(part.kind ? { supply: part.kind } : {}),
       ...(part.cells ? { cells: part.cells } : {}), ...(part.coils ? { coils: part.coils.map((coil) => coil.key) } : {}), ...(part.state ? { state: part.state } : {}), terminals: nets[i] })),
     ...(open.length ? { open: [...new Set(open.map((o) => net(o.node)))] } : {}),
-    ...(arrows.length ? { arrows: arrows.map((a) => ({ key: a.key, net: net(runs.find((run) => reach(mid(a.at, centre(a.box)), run) <= 3).id) })) } : {}),
+    ...(arrows.some(wireOf) ? { arrows: arrows.filter(wireOf).map((a) => ({ key: a.key, net: net(wireOf(a).id) })) } : {}),
     ...(spans.length ? { spans: spans.map((s) => ({ key: s.key, between: s.tips.map((tip) => {
       const to = pins.map((q) => ({ q, d: dist(q.part.flex?.at(-1) ?? q.p, tip) })).sort((a, b) => a.d - b.d)[0];
       return to?.d <= 12 ? net(to.q.node) : null;
