@@ -154,7 +154,14 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     issue = lastSetback = error.message;
     stalled = true;
     clearTimeout(retryTimer);
-    if (unknownSave(error)) { mustReopen = true; return; }
+    if (unknownSave(error)) {
+      // The reason goes to Hosted's log; the message alone never says why.
+      let root = error;
+      while (root.cause) root = root.cause;
+      if (root !== error) lastSetback += ` (${root.name}: ${root.message})`;
+      mustReopen = true;
+      return;
+    }
     if (candidate) {
       const id = candidate.document_id, count = (faults.get(id) ?? 0) + 1;
       faults.set(id, count);

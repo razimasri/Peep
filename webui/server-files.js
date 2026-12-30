@@ -224,6 +224,9 @@ class ServerHandle {
     if (database) {
       await response.body?.cancel();
       const version = response.headers.get('X-Peep-Version');
+      // Two callers may ask at once. One version is one File: a save compares
+      // them by identity, and a second would read as a changed library.
+      if (this.cached?.version === version) return this.cached;
       this.cached = { file:new RemoteFile(this.path, version, Number(response.headers.get('X-Peep-Modified')), this.name, 0, Number(response.headers.get('X-Peep-Size'))), version };
       return this.cached;
     }
