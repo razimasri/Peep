@@ -4,9 +4,14 @@
 // text two questions share is a centred title over "Either". The words and
 // titles are marked on the page's lines here; WrittenLayout reads the marks.
 import { centre, union } from "./geometry.js";
-const word = /^(Either|Or)(?=\s|$)\s*/;
-const number = /^([1-9]\d?)\s*(\(([a-z])\))?(?=\s|\(|$)/;
-const bold = (line) => line.spans.some((span) => /^(?:Either|Or)\b/.test(span.text.trim()) && (span.flags & 16 || /bold/i.test(span.font ?? "")));
+// Spanish papers (0488) print "Alternativamente:" and "o". A star or dagger beside
+// the number ("*1", "† 2", "1*") marks a question on a printed passage.
+const word = /^(Either|Or|EITHER|OR|Alternativamente:|o)(?=\s|$)\s*/;
+const first = (value) => /^either$/i.test(value) || value === "Alternativamente:";
+const number = /^(?:[*†]\s*)?([1-9]\d?)(?:\s*[*†](?=\s|\(|$))?\s*(\(([a-z])\))?(?=\s|\(|$)/;
+// The word and star before a question's number, and the star after it.
+export const choiceText = (text) => text.replace(/^\s*(?:(?:Either|Or|EITHER|OR)\s+)?(?:[*†]\s*(?=\d))?/, "").replace(/^(\d{1,2})\s*[*†](?=\s|\(|$)/, "$1");
+const bold = (line) => line.spans.some((span) => /^(?:Either|Or)\b/i.test(span.text.trim()) && (span.flags & 16 || /bold/i.test(span.font ?? "")));
 
 // "CONTENTS" over the set texts with their questions and pages is no question's.
 export const contentsPage = (lines, width) =>
@@ -18,27 +23,46 @@ export const contentsPage = (lines, width) =>
 export function choiceLines(lines, width, state) {
   const entries = Object.entries(lines).filter(([, line]) => line.text.trim());
   const marks = new Map(), words = [];
+  const spanish = state.active || entries.some(([, line]) => line.text.trim() === "Alternativamente:");
+  const mixed = state.active || entries.some(([, line]) => /^(?:Either|Or)(?=\s|$)/.test(line.text.trim()) && line.bbox[0] <= 75 && bold(line)) ||
+    entries.some(([, line]) => /^(?:EITHER\s*)?\*\s*[1-9]\d?(?=\s|$)/.test(line.text.trim()) && line.bbox[0] < 130);
   for (const [key, line] of entries) {
     const match = line.text.trim().match(word);
-    if (!match || line.bbox[0] < 47 || line.bbox[0] > 62 || !bold(line)) continue;
+    const alone = match && /^[Ao]/.test(match[1]);
+    // Capitals count only in a paper that prints the words in small letters or
+    // stars; elsewhere WrittenLayout reads EITHER and OR. Once the words are seen,
+    // one before a number on its own line needs no bold.
+    const beside = match && number.test(line.text.trim().slice(match[0].length));
+    if (!match || line.bbox[0] > 75 || !(alone || bold(line) || state.active) || (/^(?:EITHER|OR)$/.test(match[1]) && !mixed)) continue;
+    // The Spanish words stand alone on their row, "o" only after the other.
+    if (alone && (line.text.trim() !== match[1] || (match[1] === "o" && !spanish))) continue;
     const middle = centre(line.bbox)[1], height = line.bbox[3] - line.bbox[1];
     let at = [key, line], found = line.text.trim().slice(match[0].length).match(number);
     if (!found && line.text.trim() === match[1]) {
       // The number beside the word, else at the margin of the next row.
       const after = entries.filter(([, other]) => other !== line && number.test(other.text.trim()));
-      at = after.find(([, other]) => Math.abs(centre(other.bbox)[1] - middle) < height / 3 && other.bbox[0] > line.bbox[2] && other.bbox[0] < 112) ??
-        after.find(([, other]) => Math.abs(other.bbox[0] - line.bbox[0]) < 4 && other.bbox[1] >= line.bbox[1] + height / 2 && other.bbox[1] < line.bbox[3] + height * 1.5);
+      at = after.find(([, other]) => Math.abs(centre(other.bbox)[1] - middle) < height / 3 && other.bbox[0] > line.bbox[2] && other.bbox[0] < line.bbox[0] + 80) ??
+        after.find(([, other]) => Math.abs(other.bbox[0] - line.bbox[0]) < 4 && other.bbox[1] >= line.bbox[1] + height / 2 && other.bbox[1] < line.bbox[3] + height * (alone ? 3 : 1.5));
       found = at?.[1].text.trim().match(number);
     }
-    if (!found) continue;
+    // A word not in bold, or not known to be, needs the number beside it or a star.
+    if (!found || !(alone || bold(line) || beside || /^[*†]/.test(at[1].text.trim()))) continue;
     if (at[0] !== key) marks.set(key, { choice: { drop: true } });
     marks.set(at[0], { choice: { word: match[1], number: found[1], part: found[3] ?? null, label: found[1] + (found[2] ?? "") } });
     words.push([match[1], line]);
   }
+  // A starred number in bold at the margin whose word was left out (0488 s19 p4).
+  if (state.active || words.length) for (const [key, line] of entries) {
+    const found = !marks.has(key) && line.bbox[0] >= 47 && line.bbox[0] <= 53 && line.spans.some((span) => /\d/.test(span.text) && (span.flags & 16 || /bold/i.test(span.font ?? ""))) &&
+      /^(?:[*†]\s*\d|\d{1,2}\s*[*†](?=\s|$))/.test(line.text.trim()) && line.text.trim().match(number);
+    if (!found) continue;
+    marks.set(key, { choice: { word: "Either", number: found[1], part: null, label: found[1] } });
+    words.push(["Either", line]);
+  }
   if (words.length) state.active = true;
   if (!state.active) return lines;
   for (const [either, line] of words) {
-    if (either !== "Either") continue;
+    if (!first(either)) continue;
     // The centred rows over "Either", nearest first: the set text is the last
     // of them that is no sentence and no section's name.
     const above = entries.map(([key, other]) => ({ key, line: other }))
@@ -160,5 +184,5 @@ export function unreadableReason(cover, bodies) {
   return null;
 }
 // A paper that is one task without a number: "Translate the passage overleaf
-// into Urdu.", or one theme to respond to (Art & Design Externally Set Assignment).
-export const oneTask = (cover) => /\bTranslate the passage overleaf\b|\bfinal outcome in response to the given theme\b/.test(cover.replace(/\s+/g, " "));
+// into Urdu.", "Answer the question." (0486 Paper 3), or one theme to respond to (Art & Design Externally Set Assignment).
+export const oneTask = (cover) => /\bTranslate the passage overleaf\b|\bfinal outcome in response to the given theme\b|\bAnswer the question\./.test(cover.replace(/\s+/g, " "));

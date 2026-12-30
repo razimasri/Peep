@@ -835,6 +835,11 @@ export async function projectRecords(
             (!part.path || other.path.startsWith(part.path + "/")),
         ),
     );
+    // Numbers passed over: pages the copy lost (Literature papers, choice-layout.js).
+    const numbers = model.parts.filter((part) => !part.path).map((part) => Number(part.question)),
+      absent = numbers.flatMap((value, index) => index && value > numbers[index - 1] + 1
+        ? Array.from({ length: value - numbers[index - 1] - 1 }, (_, step) => numbers[index - 1] + 1 + step) : []);
+    if (absent.length) diagnostics.push({ reason: "question numbers missing from the paper", questions: absent });
     const extracted = leaves.reduce(
       (total, part) => total + (part.marks ?? 0),
       0,

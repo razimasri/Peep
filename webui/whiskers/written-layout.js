@@ -9,6 +9,7 @@ import { displayRows } from "./written-display.js";
 import { answerUnit } from "./quantities.js";
 import { functionLatex, mathFunctions } from "./scripts.js";
 import { isItalic } from "./text-styles.js";
+import { choiceText } from "./choice-layout.js";
 const questionPattern = /^([1-9]\d?)(?=\s|\(|$)/;
 // A heading that names the question in words, alone on its line:
 // "Question 1" (General Paper) or "もんだい　1" (Japanese).
@@ -1042,7 +1043,7 @@ export class WrittenLayout {
         const { word, number: numbered, part, label } = line.choice;
         // The words are read as the choice they offer, not as content.
         if (this.section?.group) this.section.instruction.push(word + " " + label);
-        text = text.replace(/^\s*(?:Either|Or)\s+/, "");
+        text = choiceText(text);
         if (numbered === this.question) text = text.replace(/^\s*[1-9]\d?\s*(?=\()/, "");
         if (part) {
           if (!this.alternatives.has(numbered)) this.alternatives.set(numbered, new Set());
@@ -1095,13 +1096,15 @@ export class WrittenLayout {
         ? text.trim().match(letteredQuestionPattern) : null;
       // A lettered question may follow a gap: an archive copy can lose a whole
       // question to "Content removed for copyright reasons." (F1, Biology HL P3 M12).
-      const opens = headed ? true : root ? Number(root[1]) === this.lastQuestion + 1
+      const opens = headed ? true : root ? Number(root[1]) === this.lastQuestion + 1 ||
+        // Beside "Either" or "Or" the number is sure: an archive copy can lose the pages before it.
+        (Boolean(line.choice) && Number(root[1]) > this.lastQuestion && Number(root[1]) <= this.lastQuestion + 12)
         : Boolean(lettered) && lettered[1] === this.section.label.slice(-1) &&
           Number(lettered[2]) > Number(String(this.section.questions.at(-1) ?? "0").replace(/^\D+/, ""));
       if (opens || (left < this.partMargin && partPattern.test(text))) this.numbered = true;
       if (opens) {
         const [printed, label] = headed ? ["", headed] : root ?? [lettered[0], lettered[1] + lettered[2]];
-        this.lastQuestion++;
+        this.lastQuestion = line.choice && root ? Number(root[1]) : this.lastQuestion + 1;
         this.choiceSections = false;
         this.choiceEdge = null;
         this.question = label;

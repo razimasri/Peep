@@ -1131,7 +1131,9 @@ export const components = Object.freeze({
   // written_layout 103: "key:" beside a graph is part of it, not a line of the text over it.
   // written_layout 104: a number on a graph's scale at the left margin opens no question.
   // 105: use resolved line readings for semantic layout decisions.
-  written_layout: { version: 105, dependencies: ["page_text", "classification"] },
+  // 106 (choice-layout.js): starred numbers ("*1", "1*", "† 2"), capitals and the Spanish
+  // "Alternativamente"/"o" beside Either/Or; numbers a copy lost are passed over and noted.
+  written_layout: { version: 106, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

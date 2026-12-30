@@ -11241,6 +11241,29 @@ Only explicit human review approves a snapshot.
   between its lines. The marks are the cover's equal share, not printed beside
   the questions.
 
+### Literature papers with starred question numbers (written_layout 106)
+
+- **Status:** fixed, awaiting review.
+- **Component:** written_layout (choice-layout.js, written-layout.js); records.js
+  for the diagnostic.
+- **Examples:** 0486 w13 Paper 13 "Either *1"; 0486 s08 Paper 1 "EITHER *1";
+  0486 w17 Paper 21 "Or † 2"; 0488 s16 Paper 11 "Alternativamente:", "1*", "o",
+  "2"; 0486 w11 Paper 53 (words at 72 pt); 0476 w11 Paper 1 p5 (page set 20 pt to
+  the left); 0486 w04 Paper 3 ("Answer the question.", no number). 187 papers of
+  0408, 0476, 0477, 0486, 0488 and 0992 failed with "No written questions found."
+- **Cause:** the star that marks a passage-based question hid its number.
+- **Rule:** a star or dagger before or after the number beside the word is the
+  number's. Capital EITHER and OR count so only in a paper with these words or
+  stars. Numbers beside the words may jump by up to 12, as archive copies lack
+  whole pages (0486 s09 Paper 4 has no 7); the diagnostic "question numbers
+  missing from the paper" lists them.
+- **Scope checked:** 186 of 187 read, by CLI. 207 stored Cambridge papers give the
+  same questions, parts and text as before. The covers print no marks, so none
+  are stored.
+- **Open:** 0408 2022 specimen Paper 3 ("Question 1 Read this…"); 0486 s12 Paper
+  12 Q34, w04 Paper 4 Q6 and s17 Paper 31 Q4 stay inside the question before
+  them. PDF.js adapter not checked.
+
 ### Question numbers named in words or another language (written_layout 95)
 
 - **Status:** fixed, awaiting review (branch `attention-written`).
