@@ -147,10 +147,10 @@ export function readSources(database, scope, starting = () => {}) {
     const linked = (column, other, list) => rows(database,
       `SELECT DISTINCT ${column} FROM paper_document WHERE ${other} IN (${list})`).map(([id]) => id);
     const first = idList(scope.documents);
-    papers = idList(linked("paper_id", "document_id", first));
+    papers = idList(scope.selectedPapers ?? linked("paper_id", "document_id", first));
     docs = scope.exact ? first : idList([...scope.documents, ...linked("document_id", "paper_id", papers)]);
     // Every paper a read document belongs to, for its labels only.
-    labelled = scope.exact ? papers : idList(linked("paper_id", "document_id", docs));
+    labelled = scope.exact ? papers : idList([...(scope.selectedPapers ?? []), ...linked("paper_id", "document_id", docs)]);
   }
   const within = (column, keyword = "WHERE", list = docs) => scope ? ` ${keyword} ${column} IN (${list})` : "";
   const identities = paperEntries(database, labelled);
@@ -269,7 +269,7 @@ export function enrichQuestionPage(database, page, { scan = false, wording = fal
   const originals = new Map(), paperOriginals = new Map(), names = new Map();
   // Both a revision's original and the first question paper linked to its
   // paper are possible. Do not fetch metadata, origins or run JSON here.
-  for (const [paper, id, hash, name] of rows(database, `
+  if (!scan || wording) for (const [paper, id, hash, name] of rows(database, `
     SELECT pd.paper_id, d.id, f.sha256, d.original_filename FROM paper_document pd
     JOIN document d ON d.id=pd.document_id JOIN local_file f ON f.id=d.file_id
     WHERE pd.paper_id IN (${papers}) AND d.kind='question_paper'

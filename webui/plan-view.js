@@ -412,8 +412,8 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     const bank = getBank();
     if (!bank?.syllabusEditions || editionsOf?.bank === bank && editionsOf.from === bank.loadedFile) return;
     editionsOf = { bank, from: bank.loadedFile };
-    const found = await bank.syllabusEditions();
-    if (getBank() !== bank) return;
+    const found = await bank.syllabusEditions(editions?.bank === bank ? editions.reading : undefined);
+    if (getBank() !== bank || !found.editions) return;
     if (editions?.reading !== found.reading || editions.bank !== bank) contents = new Map();
     editions = { bank, reading: found.reading, list: found.editions.filter(({ topics }) => topics) };
   }

@@ -83,13 +83,17 @@ export function assess(db, { documents, previous, listed } = {}) {
     }
     if (!stale.size) return assessments;
   }
-  for (const doc of rows(db, `SELECT d.id,d.kind,d.original_filename AS name,f.sha256,f.relative_path AS path,f.byte_count AS size
+  // Batch latest-run lookups without holding the whole library's run JSON.
+  // Diagnostics are large and not used when planning.
+  const docs = rows(db, `SELECT d.id,d.kind,d.original_filename AS name,f.sha256,f.relative_path AS path,f.byte_count AS size
       FROM document d JOIN local_file f ON f.id=d.file_id
-      WHERE d.kind IN ('question_paper','mark_scheme') AND f.media_type='application/pdf'${documents ? ` AND d.id IN (${only})` : ""} ORDER BY d.id`)) {
-    // Not diagnostics_json, which is long and unused here.
-    const [run] = rows(db, `SELECT id,importer_name,components_json,configuration_json,state
-      FROM extraction_run WHERE document_id=? ORDER BY id DESC LIMIT 1`, [doc.id]);
-    add(doc, run);
+      WHERE d.kind IN ('question_paper','mark_scheme') AND f.media_type='application/pdf'${documents ? ` AND d.id IN (${only})` : ""} ORDER BY d.id`);
+  for (let start = 0; start < docs.length; start += 100) {
+    const batch = docs.slice(start, start + 100);
+    const latest = new Map(rows(db, `SELECT document_id,id,importer_name,components_json,configuration_json,state
+      FROM extraction_run WHERE id IN (SELECT (SELECT max(id) FROM extraction_run WHERE document_id=w.value)
+        FROM json_each(?) w)`, [JSON.stringify(batch.map(doc => doc.id))]).map(run => [run.document_id, run]));
+    for (const doc of batch) add(doc, latest.get(doc.id));
   }
   return assessments;
 }
@@ -171,12 +175,17 @@ export function documentPaths(db, { documents, previous, listed } = {}) {
 // also hold them as 'running' rows.
 // paths: documentPaths kept by the host; read here when priorities need it.
 export function scan(db, { accessed = {}, requested = [], attempts = {}, priority = [], viewed = [] } = {}, assessments = assess(db), paths) {
-  const jobs = new Map(hasTable(db, "whiskers_job")
-    ? rows(db, "SELECT * FROM whiskers_job").map(j => [j.document_id, j]) : []);
+  const requestedIds = new Set(requested);
+  const pending = [];
+  for (const [id, item] of assessments) if (item.due || requestedIds.has(id)) pending.push(id);
+  const jobs = new Map(pending.length && hasTable(db, "whiskers_job")
+    ? rows(db, `SELECT document_id, signature, state, attempts, message FROM whiskers_job
+        WHERE document_id IN (SELECT value FROM json_each(?)) AND state IN ('failed','running')`,
+        [JSON.stringify(pending)]).map(j => [j.document_id, j]) : []);
   const candidates = [];
-  for (const { due, reverted, ...found } of assessments.values()) {
-    const manual = requested.includes(found.document_id);
-    if (!due && !manual) continue;
+  for (const id of pending) {
+    const { due, reverted, ...found } = assessments.get(id);
+    const manual = requestedIds.has(id);
     const { signature } = found, job = jobs.get(found.document_id), begun = attempts[found.document_id];
     let failure = "";
     if (job?.signature === signature && job.state === "failed") failure = job.message || "Failed.";

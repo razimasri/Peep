@@ -39,7 +39,7 @@ function* jsonParts({ documents, questions, identities }) {
   yield encoder.encode(before.slice(0, -1) + "}");
 }
 // What of a list belongs to the chosen syllabuses: only is [[board, code], …].
-// The paper identities stay whole; they are few and answer for the library.
+// Catalogue coverage follows the working set. Duplicate checks query the library.
 export function keepOnly(only) {
   const chosen = new Set(only.map(([board, code]) => board + "\n" + code)), in_ = paper => chosen.has(paper[0] + "\n" + paper[1]);
   return { questions: ({ entries }) => entries.some(({ paper }) => in_(paper)), documents: ({ placements }) => (placements ?? []).some(in_) };
@@ -47,7 +47,10 @@ export function keepOnly(only) {
 export function withOnly(contents, only) {
   if (!only) return contents;
   const keep = keepOnly(only);
-  return { ...contents, questions: contents.questions.filter(keep.questions), documents: contents.documents.filter(keep.documents) };
+  const selected = new Set(only.map(pair => JSON.stringify(pair)));
+  const identities = new Set();
+  for (const key of contents.identities) if (selected.has(JSON.stringify(JSON.parse(key).slice(0, 2)))) identities.add(key);
+  return { ...contents, identities, questions: contents.questions.filter(keep.questions), documents: contents.documents.filter(keep.documents) };
 }
 // The value of a JSON object whose every value is a list, from its bytes.
 // keep: by list name, which elements to hold; the rest is let go part by part.
@@ -146,7 +149,7 @@ export function readSinceCache(db, cached, only, limit) {
   if (typeof mark?.cacheToken !== "string" || !Array.isArray(trail) || !trail.includes(mark.cacheToken)) return null;
   const changes = readSince(db, mark, limit);
   if (!changes) return null;
-  const contents = mergeBank(cached.contents, withOnly(changes, only));
+  const contents = mergeBank(withOnly(cached.contents, only), withOnly(changes, only));
   currentNames(db, contents);
   return contents;
 }
@@ -164,12 +167,17 @@ export function listingMark(db) {
 // writer that did not keep the list, a plain base (its ids are used again), or
 // a list stored again with additions later than the mark folded into it. A
 // list stored again straight after the mark changed no document: the mark holds.
-export function changedDocuments(db, mark) {
+function canReadSince(db, mark) {
   if (!mark || !current(db)) return null;
-  if (db.changeCounter() === mark.counter) return [];
+  if (db.changeCounter() === mark.counter) return true;
   const [base] = extent(db);
   if (base == null || base === PLAIN || mark.base == null || mark.base === PLAIN || mark.top == null) return null;
-  if (base !== mark.base && base !== mark.top + 1) return null;
+  return base === mark.base || base === mark.top + 1;
+}
+
+export function changedDocuments(db, mark) {
+  if (!canReadSince(db, mark)) return null;
+  if (db.changeCounter() === mark.counter) return [];
   return [...new Set(rows(db, "SELECT value FROM library_listing WHERE part='delta' AND id>? ORDER BY id", [mark.top])
     .flatMap(([value]) => JSON.parse(value).scope.documents))];
 }
@@ -179,7 +187,7 @@ export function changedDocuments(db, mark) {
 // which lie scattered. null as for changedDocuments, or past `limit` saves,
 // when the list read whole costs less.
 export function readSince(db, mark, limit = Infinity) {
-  if (!changedDocuments(db, mark)) return null;
+  if (!canReadSince(db, mark)) return null;
   const ids = rows(db, "SELECT id FROM library_listing WHERE part='delta' AND id>? ORDER BY id DESC", [mark.top]);
   if (ids.length > limit) return null;
   const pieces = ids.map(([id]) => JSON.parse(rows(db, "SELECT value FROM library_listing WHERE id=?", [id])[0][0]));

@@ -23,9 +23,21 @@ export const markOf = ({ board, code, qualification }) => syllabusMark(boardValu
 
 // directory: [{ board, code, title, qualification, papers }]; chosen: pairs.
 // Resolves to a choice as readChoice gives it, or null when cancelled.
-export function chooseSyllabuses(directory, chosen = []) {
+export async function chooseSyllabuses(reading, chosen = []) {
   const dialog = document.getElementById("syllabuses-dialog"), list = document.getElementById("syllabuses-list");
   const find = document.getElementById("syllabuses-find"), open = document.getElementById("syllabuses-open");
+  const all = document.getElementById("syllabuses-all");
+  open.disabled = all.disabled = find.disabled = true;
+  find.value = "";
+  list.textContent = "Reading syllabuses…";
+  open.textContent = "Open";
+  const cancelled = new Promise(resolve => { dialog.onclose = () => resolve(null); });
+  dialog.showModal();
+  let directory;
+  try { directory = await Promise.race([reading, cancelled]); }
+  catch (error) { dialog.close(); throw error; }
+  if (!directory || !dialog.open) return null;
+  all.disabled = find.disabled = false;
   const picked = new Set(chosen.map(pairKey)), rows = [];
   const count = () => {
     open.disabled = !picked.size;
@@ -40,8 +52,9 @@ export function chooseSyllabuses(directory, chosen = []) {
     }
     return groups.get(key);
   };
-  const own = each => pins.has(markOf(each)) || chosen.some(pair => pairKey(pair) === pairKey([each.board, each.code]));
-  for (const each of [...directory].sort((a, b) => own(b) - own(a) || a.board.localeCompare(b.board) || a.code.localeCompare(b.code, undefined, { numeric: true }))) {
+  const own = each => pins.has(markOf(each)) || picked.has(pairKey([each.board, each.code]));
+  const codes = new Intl.Collator(undefined, { numeric: true });
+  for (const each of [...directory].sort((a, b) => own(b) - own(a) || a.board.localeCompare(b.board) || codes.compare(a.code, b.code))) {
     const key = pairKey([each.board, each.code]), name = syllabusLabel(each.board, each.code, each.title);
     const label = element("label"), box = Object.assign(element("input"), { type: "checkbox", checked: picked.has(key) });
     box.onchange = () => { if (box.checked) picked.add(key); else picked.delete(key); count(); };
@@ -61,9 +74,8 @@ export function chooseSyllabuses(directory, chosen = []) {
   return new Promise(resolve => {
     let result = null;
     open.onclick = () => { result = { only: [...picked].map(key => JSON.parse(key)) }; dialog.close(); };
-    document.getElementById("syllabuses-all").onclick = () => { result = { all: true }; dialog.close(); };
+    all.onclick = () => { result = { all: true }; dialog.close(); };
     dialog.onclose = () => resolve(result);
-    dialog.showModal();
     find.focus();
   });
 }

@@ -260,7 +260,7 @@ export const SERIES_THRESHOLD = 10;
 // it lacks reads as words and sorts last; nothing is inferred from codes.
 const qualificationWords = code => String(code).split(/[_\s]+/).map(word =>
   /^(GCSE|IGCSE|IB|DP|AS|IPQ)$/i.test(word) ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1).toLowerCase()).join(' ');
-const syllabusOf = row => scopeLabels(row.placement)[0];
+const syllabusOf = ({ placement: [board, code] }) => code ? `${board ?? ''} ${code}`.trim() : 'Unclassified';
 function seriesOf(row, references) {
   const [board, code] = row.placement;
   if (!code) return { name: 'Unclassified', board: '', stage: 9, known: false };
@@ -573,7 +573,8 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
   let references = new Map();
   let timetables = {};
   let selection, returnFocus, assessments = new Map(), scanError = '';
-  let snapshotBank, snapshotDocuments = [], identities, generation = 0;
+  const rowsByYear = new Map(), rowsBySubject = new Map();
+  let snapshotBank, snapshotOnly, snapshotDocuments = [], identities, generation = 0;
   let inspectedKey, inspectionDocuments, inspectionAssessments;
   // Active filters ({ id: [keys] }), the rows and kinds of the last render and
   // the options present per filter.
@@ -599,9 +600,38 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     // its countNote names, as the catalogue count reports it.
     counts(id) {
       const found = new Map(), shown = new Set();
-      for (const key of domains.get(id).keys()) {
+      if (id === 'status') {
+        // Count each scope once per status, even when several roles share it.
+        for (const key of statusOptions.keys()) found.set(key, 0);
+        for (const { row, cells } of selectRows({...filters, status: undefined}).visible) {
+          const states = new Set();
+          for (const kind of cells) {
+            const values = row.states.get(kind) ?? ['unknown'];
+            if (incomplete(values)) states.add('incomplete');
+            for (const value of values) if (found.has(value)) states.add(value);
+          }
+          for (const key of states) {
+            shown.add(key);
+            found.set(key, found.get(key) + 1);
+          }
+        }
+      } else if (id === 'syllabus' || id === 'type') {
+        // Group one selection, keeping scopes without originals selectable.
+        const groups = new Map();
+        const active = id === 'type' ? {...filters, type: [...kinds.keys()]} : {...filters, syllabus: undefined};
+        for (const { row, cells } of selectRows(active).visible) {
+          for (const kind of cells) {
+            const key = id === 'type' ? kind : syllabusOf(row);
+            if (!groups.has(key)) groups.set(key, new Set());
+            shown.add(key);
+            for (const doc of row.cells.get(kind) ?? []) groups.get(key).add(doc);
+          }
+        }
+        for (const key of domains.get(id).keys()) found.set(key, groups.get(key)?.size ?? 0);
+      } else for (const key of domains.get(id).keys()) {
+        // A year can change which roles are expected across that syllabus.
         const { visible, matchingDocs } = selectRows({...filters, [id]: [key]});
-        found.set(key, id === 'status' ? visible.length : matchingDocs.size);
+        found.set(key, matchingDocs.size);
         if (visible.length) shown.add(key);
       }
       showing.set(id, shown);
@@ -813,7 +843,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
       panel.insertBefore(duplicateGroup, panel.children[firstSource] ?? null);
     }
     // Associated resources stay at their recorded scope, never cloned into a paper.
-    const related = coverageRows(snapshotDocuments, identities, assessments).filter(other =>
+    const related = (rowsBySubject.get(syllabusOf(row)) ?? []).filter(other =>
       other.key !== row.key && other.placement[0] === row.placement[0] && other.placement[1] === row.placement[1] &&
       (other.placement[2] == null || other.placement[2] === row.placement[2]) &&
       (!other.placement[6] || row.placement[2] == null ||
@@ -843,7 +873,8 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     const revision = ++generation;
     const documents = getDocuments();
     const currentIdentities = bank?.identities;
-    if (snapshotBank !== bank) {
+    if (snapshotBank !== bank || snapshotOnly !== bank?.only) {
+      snapshotOnly = bank?.only;
       snapshotBank = bank;
       scope = {};
       snapshotDocuments = documents;
@@ -855,6 +886,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
       scanError = '';
       filterBar.reset();
       $('catalogue-inspector').hidden = true;
+      indexSnapshot();
       render();
     }
     const control = $('refresh-catalogue');
@@ -868,7 +900,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
       errorMessage = error.message;
     }
     if (revision !== generation || bank !== getBank()) return;
-    const scopes = coverageRows(documents, currentIdentities);
+    const scopes = documents === snapshotDocuments && currentIdentities === identities ? allRows : coverageRows(documents, currentIdentities);
     let evidence = {}, referenceError = '';
     if (scopes.length) {
       try { evidence = await getReferences(scopes.map(r => r.placement)); }
@@ -881,19 +913,20 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     identities = currentIdentities;
     assessments = new Map(candidates.map(c => [c.document_id, c]));
     scanError = errorMessage;
+    indexSnapshot();
     render();
     control.disabled = !bank;
     status.textContent = [scanError && `Version check unavailable: ${scanError}`, referenceError].filter(Boolean).join(" ");
   }
   // The rows, roles and documents shown for some filters and the search.
-  function selectRows(active) {
+  function selectRows(active, countIncomplete = false) {
     const year = active.year ? Number(active.year[0]) : 0;
     const inScope = row => (!scope.syllabus || syllabusOf(row) === scope.syllabus) &&
       (!scope.series || syllabusSeries.get(syllabusOf(row)) === scope.series);
-    const rows = allRows.filter(({placement: p}) => !year || Number(p[2]) === year ||
-      (p[2] == null && p[7] != null && p[7] <= year && year <= p[8])).filter(inScope);
+    const pool = year ? rowsByYear.get(year) : scope.syllabus ? rowsBySubject.get(scope.syllabus) : allRows;
+    const rows = (pool ?? []).filter(inScope);
     const syllabuses = active.syllabus && new Set(active.syllabus);
-    const inSyllabus = row => !syllabuses || syllabuses.has(scopeLabels(row.placement)[0]);
+    const inSyllabus = row => !syllabuses || syllabuses.has(syllabusOf(row));
     const status = active.status?.[0] ?? '';
     const term = $('source-search').value.toLocaleLowerCase().trim();
     const roles = active.type ? [...kinds.keys()].filter(kind => active.type.includes(kind))
@@ -902,29 +935,51 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     const labels = row => [...scopeLabels(row.placement), references.get(row.key)?.subject];
     const componentRoles = new Map();
     for (const row of rows) {
-      const key = scopeLabels(row.placement)[0];
+      const key = syllabusOf(row);
       if (!componentRoles.has(key)) componentRoles.set(key, new Set(['question_paper', 'mark_scheme']));
       if (row.placement[4]) for (const kind of row.cells.keys()) componentRoles.get(key).add(kind);
     }
+    let incompleteCount = 0;
     const visible = rows.filter(inSyllabus).map(row => {
+      let hasIncomplete = false;
+      const expected = componentRoles.get(syllabusOf(row));
       const cells = roles.filter(kind => {
         const docs = row.cells.get(kind) ?? [];
-        if (!docs.length && (!row.placement[4] || !componentRoles.get(scopeLabels(row.placement)[0]).has(kind))) return false;
-        return matchesState(row.states.get(kind) ?? ['unknown']) && (!term ||
-          [...labels(row), ...docs.map(d => d.name)].join(' ').toLocaleLowerCase().includes(term));
+        if (!docs.length && (!row.placement[4] || !expected.has(kind))) return false;
+        const states = row.states.get(kind) ?? ['unknown'];
+        const match = matchesState(states);
+        const pending = countIncomplete && !hasIncomplete && incomplete(states);
+        if (!match && !pending) return false;
+        if (term && ![...labels(row), ...docs.map(d => d.name)].join(' ').toLocaleLowerCase().includes(term)) return false;
+        if (pending) hasIncomplete = true;
+        return match;
       });
+      if (hasIncomplete) incompleteCount++;
       return {row, cells};
     }).filter(item => item.cells.length);
     const matchingDocs = new Set(visible.flatMap(({row, cells}) => cells.flatMap(k => row.cells.get(k) ?? [])));
-    return { year, rows, inSyllabus, status, term, roles, labels, visible, matchingDocs };
+    return { year, rows, inSyllabus, status, term, roles, labels, visible, matchingDocs, incompleteCount };
   }
-  function render() {
+  function indexSnapshot() {
     const documents = snapshotDocuments;
     allRows = coverageRows(documents, identities, assessments);
     const years = [...new Set(allRows.map(r => r.placement[2]).filter(Boolean))].sort((a, b) => b - a);
+    // Keep the original placement order, including edition-wide resources
+    // in each recorded year to which the edition applies.
+    rowsByYear.clear();
+    rowsBySubject.clear();
+    for (const year of years) rowsByYear.set(Number(year), []);
+    for (const row of allRows) {
+      const p = row.placement, key = syllabusOf(row);
+      if (!rowsBySubject.has(key)) rowsBySubject.set(key, []);
+      rowsBySubject.get(key).push(row);
+      if (p[2] != null) rowsByYear.get(Number(p[2]))?.push(row);
+      else if (p[7] != null) for (const [year, group] of rowsByYear)
+        if (p[7] <= year && year <= p[8]) group.push(row);
+    }
     kinds = new Map(Object.entries(documentTypes));
     for (const doc of documents) if (!kinds.has(doc.kind)) kinds.set(doc.kind, doc.kind);
-    const syllabuses = [...new Set(allRows.map(r => scopeLabels(r.placement)[0]))];
+    const syllabuses = [...rowsBySubject.keys()];
     domains = new Map([['syllabus', new Map(syllabuses.map(s => [s, s]))], ['year', new Map(years.map(y => [String(y), String(y)]))],
       ['type', kinds], ['status', statusOptions]]);
     // A chosen option this library lacks is dropped, as the old selects did.
@@ -937,6 +992,9 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
       if (syllabusSeries.has(name) && (!series.known || seriesInfo.get(syllabusSeries.get(name)).known)) continue;
       syllabusSeries.set(name, series.name); seriesInfo.set(series.name, series);
     }
+  }
+  function render() {
+    const documents = snapshotDocuments;
     const seriesMode = syllabusSeries.size >= SERIES_THRESHOLD;
     if (scope.syllabus && !syllabusSeries.has(scope.syllabus)) scope = {};
     if (!seriesMode || (scope.series && ![...syllabusSeries.values()].includes(scope.series))) delete scope.series;
@@ -948,14 +1006,14 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     select.replaceChildren(...VIEWS[levelKind].map(([value, label]) => { const option = element('option', label); option.value = value; return option; }));
     select.value = shownView = viewChoice[levelKind];
     renderCrumbs(seriesMode);
-    const { year, rows, inSyllabus, status, term, roles, labels, visible, matchingDocs } = selectRows(filters);
+    const { year, rows, inSyllabus, status, term, roles, labels, visible, matchingDocs, incompleteCount } = selectRows(filters, true);
     const summary = $('catalogue-summary');
     summary.replaceChildren();
     const summaryRows = rows.filter(row => inSyllabus(row) &&
       (!term || [...labels(row), ...roles.flatMap(k => (row.cells.get(k) ?? []).map(d => d.name))].join(' ').toLocaleLowerCase().includes(term)));
     const summaryDocs = [...new Set(summaryRows.flatMap(row => roles.flatMap(k => row.cells.get(k) ?? [])))];
     // The scopes choosing the Incomplete status shows, as its option counts them.
-    const totals = {incomplete: selectRows({...filters, status: ['incomplete']}).visible.length,
+    const totals = {incomplete: incompleteCount,
       failed: summaryDocs.filter(d => documentStates(d, assessments.get(d.id)).includes('failed')).length,
       outdated: summaryDocs.filter(d => documentStates(d, assessments.get(d.id)).includes('outdated')).length};
     for (const [value, label] of [['incomplete', 'incomplete scopes'], ['failed', 'failed documents'], ['outdated', 'outdated documents']]) {
@@ -999,7 +1057,19 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
       for (const row of rows) for (const [kind, sources] of row.cells) if (row.states.get(kind)?.includes('duplicated'))
         for (const source of sources) if (source.kind === kind) duplicated.add(source);
     }
-    $('source-list').replaceChildren(...[...(listView ? matchingDocs : [])].map(source => {
+    const list = listView ? [...matchingDocs] : [];
+    const pages = $('source-pages');
+    pages.hidden = list.length <= 50;
+    function showPage(offset) {
+      $('source-prev').disabled = offset === 0;
+      $('source-next').disabled = offset + 50 >= list.length;
+      $('source-range').textContent = list.length ? `${offset + 1}–${Math.min(offset + 50, list.length)} of ${list.length}` : '';
+      $('source-prev').onclick = () => showPage(offset - 50);
+      $('source-next').onclick = () => showPage(offset + 50);
+      $('catalogue-table').scrollTop = 0;
+      $('source-list').replaceChildren(...list.slice(offset, offset + 50).map(documentRow));
+    }
+    function documentRow(source) {
       const tr = element('tr'), name = element('th'); name.scope = 'row';
       const row = rowOf.get(source);
       name.append(button(source.name, () => inspect(row, source.kind)));
@@ -1010,7 +1080,8 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
       const original = element('td'); original.append(sourceControl(source));
       const type = element('td', kinds.get(source.kind)); type.prepend(lead(source.kind));
       tr.append(name, type, status, original); return tr;
-    }));
+    }
+    showPage(0);
     if (selection) {
       const { key, kind, documents } = selection;
       const matches = visible.filter(item => item.cells.includes(kind)).map(item => item.row);
@@ -1067,7 +1138,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
   }
   function renderCrumbs(seriesMode) {
     const series = seriesMode ? scope.series ?? (scope.syllabus && syllabusSeries.get(scope.syllabus)) : undefined;
-    const subject = scope.syllabus && allRows.filter(row => syllabusOf(row) === scope.syllabus).map(row => references.get(row.key)?.subject).find(Boolean);
+    const subject = scope.syllabus && (rowsBySubject.get(scope.syllabus) ?? []).map(row => references.get(row.key)?.subject).find(Boolean);
     const trail = [['Archive', {}]];
     if (series) trail.push([series, { series }]);
     if (scope.syllabus) trail.push([[scope.syllabus, subject].filter(Boolean).join(' · '), scope]);
@@ -1084,11 +1155,15 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     if (viewChoice[levelKind] !== 'list') try { localStorage.setItem(`peep-catalogue-view:${levelKind}`, viewChoice[levelKind]); } catch {}
     render();
   };
-  $('source-search').oninput = render;
+  let searchTimer;
+  $('source-search').oninput = () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(render, 180);
+  };
   $('refresh-catalogue').onclick = refresh;
   $('reset-catalogue').onclick = resetOverview;
   return {
-    open() { if (snapshotBank !== getBank()) void refresh(); },
+    open() { if (snapshotBank !== getBank() || snapshotOnly !== getBank()?.only) void refresh(); },
     refresh,
     // Clear the named filters, or all of them, without rendering the catalogue.
     clearFilters(...ids) {

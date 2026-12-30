@@ -244,7 +244,17 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         await attach(opened);
         since = lap("attach", since);
         times.changed = paged ? "paged" : contents.scope ? contents.scope.documents.length : "all";
-        if (contents.scope) contents = mergeBank(this, contents);
+        if (contents.scope) {
+          const { documents, papers } = contents.scope;
+          // An empty filtered delta can also mean a removal. Check the old
+          // membership before reusing arrays and skipping the UI rebuild.
+          if (!contents.documents.length && !contents.questions.length && !contents.identities.size) {
+            const removed = new Set(documents), replaced = new Set(papers);
+            times.unchanged = !(removed.size && this.documents.some(doc => removed.has(doc.id))) &&
+              !(replaced.size && this.questions.some(question => replaced.has(question.paper)));
+          }
+          contents = times.unchanged ? {} : mergeBank(this, contents);
+        }
         if (full) delete this.window;
         if (!paged) this.only = only;
         Object.assign(this, contents);
@@ -295,8 +305,11 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       // Each attempt reads the library as it is now: the file on view may have
       // been replaced since, and then never reads. Assessing takes long enough
       // that a library saved throughout is left for the next refresh.
-      assessVersions: async () => (await settled(async () =>
-        library.ask("plan", { file: dbHandle && await dbHandle.getFile() }), 3)).candidates,
+      async assessVersions() {
+        const documents = this.only ? this.documents.map(source => source.id) : undefined;
+        return (await settled(async () =>
+          library.ask("plan", { file: dbHandle && await dbHandle.getFile(), documents }), 3)).candidates;
+      },
       plan(file, options) {
         let latest = file;
         return settled(async () => {
@@ -345,7 +358,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       seriesDocuments: (syllabus) => background("seriesDocuments", syllabus),
       exportChoices: () => background("exportChoices", {}),
       exportSummary: (selection) => background("exportSummary", { selection }),
-      syllabusEditions: () => view("syllabusEditions", {}),
+      syllabusEditions: previous => view("syllabusEditions", { previous }),
       syllabusEdition: (request) => view("syllabusEdition", request),
       syllabusLinkSummary: () => background("syllabusLinkSummary", {}),
       syllabusLinks: (edition, other) => view("syllabusLinks", { edition, other }),
@@ -359,7 +372,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       syllabusTagWords: (questions) => background("syllabusTagWords", { questions }),
       syllabusDirectory: () => view("syllabusDirectory", {}),
       authoringOrigins: refs => view("authoringOrigins", { refs }),
-      assetPage: filters => view("assetPage", filters),
+      fileSubjects: () => background("fileSubjects", {}),
+      assetPage: filters => background("assetPage", filters),
       syllabusesOf: (request) => view("syllabusesOf", request),
       paperNames: () => background("paperNames", {}),
       syllabusTagTree: questions => background("syllabusTagTree", { questions }),
@@ -624,7 +638,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     // A library opened without a current stored list, with a long tail of
     // additions to it, or with one not yet packed, has the list stored now: requested before maintenance and
     // imports queue for the library, so that they build on the file this saves.
-    const listed = !bank.window && !hostedViewer && (!bank.listing?.stored || bank.listing.deltas > 30 || !bank.listing.packed)
+    const listed = !bank.partial && !hostedViewer && (!bank.listing?.stored || bank.listing.deltas > 30 || !bank.listing.packed)
       ? publishListing(bank).catch((error) => console.warn("Peep library list not stored: " + error.message)) : Promise.resolve();
     if (!bank.window && !hostedViewer && bank.handle)
       void listed.then(() => refileOriginals(bank)).catch((error) => console.warn("Originals not refiled: " + error.message));

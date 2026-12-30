@@ -2,7 +2,7 @@
 // Keep a batch, a window and one query's counts, never all matching IDs/text.
 import { enrichQuestionPage, readQuestionIds, readQuestionPage } from "./browse-questions.js";
 import { hasQuestionSearch } from "./library-listing.js";
-import { searchBatch } from "./question-search.js";
+import { matchingIds, searchBatch } from "./question-search.js";
 import { canPageFilters, collectDomains, countOptions, filterDomains, matcher, PAGE_FILTERS, validFilters } from "./question-filters.js";
 import { tagWords } from "./syllabus-tags.js";
 
@@ -70,7 +70,8 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
   const hosted = canSearch && !facets && aroundId == null && !move && reader.hostedSearch
     ? await hostedHits(reader.hostedSearch, term, cursor?.id, reverse, !cached)
     : null;
-  const indexed = hosted || (!collect && !reader.searchDisabled && canSearch && hasQuestionSearch(db));
+  const projected = !hosted && term && !term.includes("\0") && !reader.searchDisabled && hasQuestionSearch(db);
+  const indexed = hosted || (!collect && projected);
   const summaries = rows => indexed && !facets ? readQuestionIds(db, rows.map(row => row.id)) : rows;
   const selected = [], fallback = [];
   let boundary = cached && cursor ? { snapshot, id: cursor.id } : null;
@@ -101,10 +102,22 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
     } else {
       const batch = readQuestionPage(db, snapshot, { limit: 100, [step]: boundary, last: reverse && !boundary });
       boundary = reverse ? batch.prev : batch.next;
-      enrichQuestionPage(db, batch, { scan: true, wording: Boolean(term) });
       rows = batch.rows;
-      const words = term ? new Map(tagWords(db, rows.map(row => row.id))) : null;
-      searched = term ? rows.filter(row => (row.search + (words.get(row.id) ?? "")).includes(term)) : rows;
+      let ids;
+      if (projected) {
+        try { ids = matchingIds(db, term, rows.map(row => row.id)); }
+        catch (error) {
+          if (error.name === "LibraryChanged") throw error;
+          reader.searchDisabled = true;
+          return queryWindow(reader, { query, after, before, last, aroundId, move, limit }, report, cancelled, preview);
+        }
+      }
+      enrichQuestionPage(db, batch, { scan: true, wording: Boolean(term && !ids) });
+      if (ids) searched = rows.filter(row => ids.has(row.id));
+      else if (term) {
+        const words = new Map(tagWords(db, rows.map(row => row.id)));
+        searched = rows.filter(row => (row.search + (words.get(row.id) ?? "")).includes(term));
+      } else searched = rows;
     }
     examined += rows.length;
     if (facets && !cached) {

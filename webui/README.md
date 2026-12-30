@@ -5,8 +5,8 @@ Peep is a recursive acronym: **PEEP** = Pedantic Exam Examining PEEP.
 Open an existing Peep library or create one in an empty folder. Peep opens the
 Questions workspace for that folder. Browse questions in the Explorer, search within a
 branch or across the library, and select a result to see its preview, mark scheme
-and original PDF. The Catalogue shows corpus coverage and document
-processing, with a secondary document list for inspection. Use Assessments to
+and original PDF. Catalogue opens on Files & assets across the library. Coverage & processing
+shows the open syllabuses and a document list for inspection. Use Assessments to
 assemble and preview an exam from library questions.
 
 ## Exam maker
@@ -351,17 +351,19 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
   the system's time zone. IB time zones are not guessed.
 - A translation without linked answers shows the English mark scheme, and says so.
 - A library of more than 20,000 questions opens with the syllabuses chosen for it
-  (`syllabus-chooser.js`; kept in this browser). The worker unpacks the stored list and
-  hands the page only their questions and documents (`library-listing.js` `keepOnly`), so
-  the Explorer, search, filters, Catalogue, Assessments and Scheme of work hold just those.
+  (`syllabus-chooser.js`; kept in this browser). The worker reuses the saved working set and
+  later changes, or reads the selected papers and documents directly (`library-worker.js`
+  `readSubjects`) without unpacking the full listing, so
+  the Explorer, search, filters, Catalogue coverage, Assessments and Scheme of work hold just those.
   **Syllabuses…** in the sidebar changes them; **Open everything** holds the whole library.
   The first time, the starred syllabuses are opened; with none, one page of all questions
   is shown until some are chosen. Syllabuses that an exam or scheme kept in this browser
   uses are added, and so is one a link leads to. Duplicate checks, imports and updates ask
   the library itself (`bank.partial`). `?paged=0` always loads everything. The paged list
   does not join versions.
-- With `?paged=1` the library stays paged for search and filters too, which reads every
-  question from the library each time (experimental). In All questions,
+- Hosted searches and filters page by page until a working set is opened.
+  `?paged=1` forces a paged start. Exact counts without an index and the first
+  collection of filter options can still visit every question. In All questions,
   paper order, search and **+ Filter** work across pages. Paper identity, language,
   type, marks, parts, section and extraction state are available here. **More filters**
   opens the full explorer. Early search matches can appear before counting finishes.
@@ -1049,7 +1051,12 @@ explorer's index. Questions are not matched to topics yet, and the topic page sa
 
 ## Catalogue coverage
 
-Catalogue opens on the archive and drills down by breadcrumb: exam series
+Files & assets shows the newest originals first, 50 at a time, without loading
+the question index. Search by filename, syllabus or type. Recordings show
+listening alignment and source PDFs offer **Recut pages**. The old Assets
+address also opens this view.
+
+**Coverage & processing** uses the open syllabuses and drills down by breadcrumb: exam series
 (awarding body and qualification from the syllabus reference, shown once the
 library has ten or more syllabuses), then syllabuses, then one syllabus. References come from the Cambridge syllabus
 index (including Cambridge Primary and Lower Secondary Checkpoint subjects,

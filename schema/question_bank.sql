@@ -976,6 +976,12 @@ CREATE INDEX extraction_run_document ON extraction_run(document_id);
 CREATE INDEX extraction_run_snapshot ON extraction_run(raw_snapshot_file_id);
 CREATE INDEX revision_run ON question_revision(extraction_run_id);
 CREATE INDEX question_active_revision ON question(active_revision_id);
+-- Catalogue and working-set reads should not walk document metadata or
+-- scan identities in document order to find one subject.
+CREATE INDEX document_subject ON document_identity(awarding_body, syllabus_code, document_id);
+CREATE INDEX document_by_kind ON document(kind, id);
+CREATE INDEX document_filenames ON document(id, original_filename, kind, file_id);
+CREATE INDEX paper_entry_by_edition ON paper_entry(edition_id, paper_id);
 CREATE INDEX paper_document_document ON paper_document(document_id);
 CREATE INDEX paper_entry_by_paper ON paper_entry(paper_id, edition_id);
 CREATE INDEX mark_scheme_run ON mark_scheme(extraction_run_id);

@@ -167,6 +167,35 @@ let listed;
 // What seriesSubjects has read: { through: the last document, found: [[board, code,
 // sheets, reports]] }, by document ID. It holds across saves of this library.
 let seriesKnown;
+// All placement sources used by readSources, including legacy banks without
+// document_identity. Keep the matching paper IDs even for missing originals.
+function subjectDocuments(db) {
+  const identities = rows(db, "SELECT 1 FROM sqlite_schema WHERE name='document_identity'").length;
+  return `WITH wanted(board, code) AS (
+          SELECT json_extract(value,'$[0]'), json_extract(value,'$[1]') FROM json_each(?))
+        ${identities ? `SELECT i.document_id FROM document_identity i JOIN wanted w ON w.board=i.awarding_body AND w.code=i.syllabus_code UNION` : ""}
+        SELECT pd.document_id FROM syllabus s JOIN wanted w ON w.board=s.awarding_body AND w.code=s.code
+          JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN paper_entry pe ON pe.edition_id=e.id
+          JOIN paper_document pd ON pd.paper_id=pe.paper_id
+        UNION SELECT sd.document_id FROM syllabus s JOIN wanted w ON w.board=s.awarding_body AND w.code=s.code
+          JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN series_document sd ON sd.edition_id=e.id
+        UNION SELECT e.document_id FROM syllabus s JOIN wanted w ON w.board=s.awarding_body AND w.code=s.code
+          JOIN syllabus_edition e ON e.syllabus_id=s.id`;
+}
+
+function readSubjects(db, only, report) {
+  const params = [JSON.stringify(only)];
+  report?.({ label: "Reading selected papers" });
+  const papers = rows(db, `SELECT DISTINCT pe.paper_id FROM json_each(?) w
+    JOIN syllabus s ON s.awarding_body=json_extract(w.value,'$[0]') AND s.code=json_extract(w.value,'$[1]')
+    JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN paper_entry pe ON pe.edition_id=e.id`, params).flat();
+  const documents = rows(db, subjectDocuments(db), params).flat().filter(Number.isSafeInteger);
+  const contents = readBank(db, { documents, selectedPapers: papers });
+  // This replaces the working set; it is not a delta for the previous set.
+  delete contents.scope;
+  return withOnly(contents, only);
+}
+
 const operations = {
   // A full open uses the library's stored list when it is current.
   // since: the page holds the view this worker last gave it, and wants what was
@@ -190,7 +219,9 @@ const operations = {
         console.log(`Peep library caught up from its stored list in ${((performance.now() - started) / 1000).toFixed(1)} s (${later.questions.length} questions)`);
         return { ...withOnly(later, only), cacheMark };
       }
-      const stored = scope ? null : readListing(next.db, report, only);
+      // A cold working set should not decompress every question in the bank.
+      if (only && !scope) return { ...readSubjects(next.db, only, report), cacheMark };
+      const stored = scope ? null : readListing(next.db, report);
       const contents = stored?.contents ?? readBank(next.db, scope, report);
       console.log(`Peep library opened${stored ? " from its stored list" : ""} in ${((performance.now() - started) / 1000).toFixed(1)} s (${contents.questions.length} questions)`);
       // listing: what the page needs to decide whether to store the list again.
@@ -224,7 +255,7 @@ const operations = {
       // The old boundary or everything beyond it may have disappeared.
       if (move && total && !page.rows.length)
         page = readQuestionPage(next.db, next.snapshot, { limit, last: move.direction === "next" });
-      const start = page.prev ? rows(next.db, "SELECT count(*) FROM question WHERE id < ?", [page.rows[0].id])[0][0] : 0;
+      const start = page.prev && !page.next ? total - page.rows.length : page.prev ? rows(next.db, "SELECT count(*) FROM question WHERE id < ?", [page.rows[0].id])[0][0] : 0;
       if (!start) page.prev = null;
       if (start + page.rows.length === total) page.next = null;
       return { window: { ...enrichQuestionPage(next.db, page), total, start } };
@@ -238,8 +269,10 @@ const operations = {
       return queryWindow(current, { query, after, before, last, limit, aroundId }, report, cancelled, true);
     if (after?.query || before?.query) throw new Error("A filtered cursor requires its query.");
     const page = readQuestionPage(current.db, snapshot, { after, before, last, limit, aroundId });
-    if (current.explorer && query === null) {
-      const start = page.prev ? rows(current.db, "SELECT count(*) FROM question WHERE id < ?", [page.rows[0].id])[0][0] : 0;
+    // Previous/next ranks are already known to the host on this snapshot.
+    if (current.explorer && query === null && !after && !before) {
+      const start = !page.prev ? 0 : !page.next ? current.total - page.rows.length
+        : rows(current.db, "SELECT count(*) FROM question WHERE id < ?", [page.rows[0].id])[0][0];
       return { ...enrichQuestionPage(current.db, page), total: current.total, start };
     }
     return current.explorer ? enrichQuestionPage(current.db, page) : page;
@@ -285,21 +318,48 @@ const operations = {
   contentFacts: ({ revisions }) => readContentFacts(current.db, revisions),
   // The words of the syllabus points each question is tagged with, for search.
   syllabusTagWords: ({ questions }) => tagWords(current.db, questions),
-  assetPage: ({ board, code, kind, after = 0 }) => rows(current.db, `
-    SELECT d.id, d.original_filename, f.sha256, f.relative_path, f.media_type,
-      json_extract(d.metadata_json, '$.confirmation.heard.alignment.status'),
-      json_array_length(d.metadata_json, '$.confirmation.heard.alignment.spans')
-    FROM document d JOIN local_file f ON f.id=d.file_id
-    WHERE d.id>? AND EXISTS (SELECT 1 FROM document_identity i WHERE i.document_id=d.id
-      AND i.awarding_body=? AND i.syllabus_code=?)
-      AND CASE ? WHEN 'recording' THEN f.media_type LIKE 'audio/%'
-        ELSE d.kind IN ('resource','pre_release_material') AND f.media_type='application/pdf' END
-    ORDER BY d.id LIMIT 51
-  `, [after, board, code, kind]).map(([id, name, sha256, path, media_type, alignment, spans]) =>
-    ({ id, name, sha256, path, media_type, alignment, spans, saved: true })),
+  // Include subjects with resources but no question papers.
+  fileSubjects() {
+    const db = current.db;
+    const extra = rows(db, "SELECT 1 FROM sqlite_schema WHERE name='document_identity'").length
+      ? `UNION ALL SELECT i.awarding_body, i.syllabus_code, '' FROM
+          (SELECT DISTINCT awarding_body, syllabus_code FROM document_identity) i
+          WHERE NOT EXISTS (SELECT 1 FROM syllabus s WHERE s.awarding_body=i.awarding_body AND s.code=i.syllabus_code)` : "";
+    return rows(db, `SELECT awarding_body, code, title FROM syllabus ${extra} ORDER BY 1, 2`)
+      .map(([board, code, title]) => ({ board, code, title }));
+  },
+  // Keyset paging keeps file browsing independent of the question index.
+  assetPage({ pairs, kind, before, term }) {
+    const where = [], params = [];
+    if (before) { where.push("d.id < ?"); params.push(before); }
+    if (term) { where.push("instr(lower(d.original_filename), lower(?)) > 0"); params.push(term); }
+    if (kind === "recording") where.push("f.media_type LIKE 'audio/%'");
+    else if (kind === "source_pdf") where.push("d.kind IN ('resource','pre_release_material') AND f.media_type='application/pdf'");
+    else if (kind) { where.push("d.kind=?"); params.push(kind); }
+    if (pairs) {
+      where.push(`d.id IN (${subjectDocuments(current.db)})`);
+      params.push(JSON.stringify(pairs));
+    }
+    // Literal substring search cannot seek by prefix. Scan the small covering
+    // index, not metadata, and fetch payloads only for the requested page.
+    const filenames = term && !kind && !pairs && rows(current.db,
+      "SELECT 1 FROM sqlite_schema WHERE type='index' AND name='document_filenames'").length;
+    const audio = kind === "recording";
+    return rows(current.db, `WITH page AS MATERIALIZED (
+      SELECT d.id FROM document d ${filenames ? "INDEXED BY document_filenames" : ""}
+      ${audio || kind === "source_pdf" ? "JOIN local_file f ON f.id=d.file_id" : ""}
+      ${where.length ? "WHERE " + where.join(" AND ") : ""}
+      ORDER BY d.id DESC LIMIT 51)
+      SELECT d.id, d.original_filename, f.sha256, f.relative_path, f.media_type, d.kind,
+        CASE WHEN f.media_type LIKE 'audio/%' THEN json_extract(d.metadata_json, '$.confirmation.heard.alignment.status') END,
+        CASE WHEN f.media_type LIKE 'audio/%' THEN json_array_length(d.metadata_json, '$.confirmation.heard.alignment.spans') END
+      FROM page CROSS JOIN document d ON d.id=page.id JOIN local_file f ON f.id=d.file_id
+      ORDER BY d.id DESC`, params).map(([id, name, sha256, path, media_type, kind, alignment, spans]) =>
+        ({ id, name, sha256, path, media_type, kind, alignment, spans, saved: true }));
+  },
   // Every syllabus with papers, for choosing which to open.
   syllabusDirectory: () => rows(current.db, `SELECT s.awarding_body, s.code, s.title, s.qualification, count(DISTINCT pe.paper_id)
-    FROM syllabus s JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN paper_entry pe ON pe.edition_id=e.id GROUP BY s.id ORDER BY 1, 2`)
+    FROM syllabus s CROSS JOIN syllabus_edition e ON e.syllabus_id=s.id CROSS JOIN paper_entry pe ON pe.edition_id=e.id GROUP BY s.id ORDER BY 1, 2`)
     .map(([board, code, title, qualification, papers]) => ({ board, code, title, qualification, papers })),
   // The syllabuses of some questions, by question ID or by their original's
   // hash: [[ID or hash, board, code], …].
@@ -350,8 +410,15 @@ const operations = {
   // withdrawn included, and whether a later version is known. There may be
   // hundreds, so each question is asked once for all of them. reading: the last
   // reading saved; while it stays the same, so does every edition's content.
-  syllabusEditions() {
+  syllabusEditions({ previous } = {}) {
     const db = current.db, full = syllabusTables(db);
+    // The editions each is recorded as following (syllabus_lineage), where it is not its own syllabus's previous one.
+    const follows = new Map();
+    if (rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='syllabus_lineage'").length)
+      for (const [edition, parent] of rows(db, "SELECT edition_id, parent_edition_id FROM syllabus_lineage WHERE review_state<>'rejected'"))
+        follows.set(edition, [...(follows.get(edition) ?? []), parent]);
+    const reading = JSON.stringify([full, rows(db, "SELECT max(id) FROM document_import_batch")[0][0], [...follows]]);
+    if (previous === reading) return { reading };
     const topics = new Map(rows(db, "SELECT edition_id, count(*) FROM syllabus_node WHERE kind='topic' GROUP BY edition_id"));
     const versions = new Map();
     if (full) for (const [edition, version] of rows(db, `SELECT DISTINCT edition_id, json_extract(data_json, '$.attributes."peep.change.v1".version')
@@ -363,12 +430,7 @@ const operations = {
       : `SELECT e.id, s.awarding_body, s.code, s.qualification, s.title, e.first_exam_year, e.last_exam_year, e.publication_version
         FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id WHERE e.id IN (SELECT value FROM json_each(?)) ORDER BY 2, 3, 6 DESC, 1`,
       [JSON.stringify([...topics.keys()])]);
-    // The editions each is recorded as following (syllabus_lineage), where it is not its own syllabus's previous one.
-    const follows = new Map();
-    if (rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='syllabus_lineage'").length)
-      for (const [edition, parent] of rows(db, "SELECT edition_id, parent_edition_id FROM syllabus_lineage WHERE review_state<>'rejected'"))
-        follows.set(edition, [...(follows.get(edition) ?? []), parent]);
-    return { reading: JSON.stringify([full, rows(db, "SELECT max(id) FROM document_import_batch")[0][0], [...follows]]), editions: editions.map(([id, board, code, qualification, title, first, last, version]) =>
+    return { reading, editions: editions.map(([id, board, code, qualification, title, first, last, version]) =>
       ({ id, board, code, qualification, title, first, last, version, topics: topics.get(id) ?? 0, follows: follows.get(id) ?? [],
         outstanding: (versions.get(id) ?? []).some((other) => isLater(other, version)) })) };
   },
@@ -478,7 +540,7 @@ const operations = {
         .filter((choice) => choice.options.length) : [] };
   },
   // Syllabuses with examiner reports or grade threshold sheets, by code. Finding
-  // them reads every document, scattered over the file, so what was found is kept
+  // them on older banks without document_by_kind reads every document, so the result is kept
   // (known, seriesKnown) and only documents added since are read. A save that
   // interrupts the reading loses one stretch of it, not all.
   seriesSubjects({ known }, report) {
@@ -528,19 +590,22 @@ const operations = {
       JOIN file_content c ON c.file_id=f.id WHERE f.relative_path=?`, [path])[0];
     return value ? { mediaType: value[0], image: value[1] } : null;
   },
-  async plan({ file, options }) {
+  async plan({ file, options, documents }) {
     const opened = file && !sameFile(file, current.file) ? await openReader(file) : current;
     try {
       const { db } = opened;
+      // A working-set check must neither scan unrelated runs nor replace
+      // the complete maintenance plan's incremental cache.
+      if (documents) return { candidates: scan(db, options, assess(db, { documents })) };
       // Only documents saved since the last plan are assessed again.
       const glyphs = JSON.stringify(glyphAssignments(db));
       const changed = assessed?.glyphs === glyphs ? changedDocuments(db, assessed.mark) : null;
       const since = !changed && listed ? changedDocuments(db, listed.mark) : null;
       const mark = listingMark(db);
-      const assessments = assess(db, changed ? { documents: changed, previous: assessed.assessments }
+      const assessments = changed?.length === 0 ? assessed.assessments : assess(db, changed ? { documents: changed, previous: assessed.assessments }
         : since ? { documents: since, listed: listed.sources } : {});
       // Paths are read only while a priority asks for them, then kept the same way.
-      const paths = options?.priority?.length
+      const paths = changed?.length === 0 && assessed.paths ? assessed.paths : options?.priority?.length
         ? documentPaths(db, changed && assessed.paths ? { documents: changed, previous: assessed.paths }
           : since ? { documents: since, listed: listed.sources } : {}) : undefined;
       listed = undefined;

@@ -147,13 +147,14 @@ function navigate(view) {
 // The address shown; only Syllabuses has levels ("syllabus/<board>/<code>/…").
 let shownRoute;
 function showView(route, focus = false) {
-  const [view] = route.split("/");
+  const view = route === "assets" ? "sources" : route.split("/")[0];
+  const coverage = route === "sources/coverage";
   shownRoute = route;
-  if (saved?.window && ["assessments", "sources", "syllabus", "plan"].includes(view)) {
+  if (saved?.window && (coverage || ["assessments", "plan"].includes(view))) {
     void fullIndex().then(ready => {
       if (location.hash === "#" + route) {
         if (ready) showView(route, focus);
-        else navigate("questions");
+        else navigate(coverage ? "sources" : "questions");
       }
     });
     return;
@@ -180,8 +181,14 @@ function showView(route, focus = false) {
   if (name === "plan") planView.open();
   const heading = active.querySelector("h1");
   document.title = `${hosted ? "Peep Hosted" : "Peep"} · ${heading.textContent}`;
-  if (name === "sources") renderSources();
-  if (name === "assets") void assets.open();
+  if (name === "sources") {
+    $("assets").hidden = coverage;
+    $("catalogue-coverage").hidden = !coverage;
+    $("coverage-link").setAttribute("aria-current", coverage ? "page" : "false");
+    $("files-link").setAttribute("aria-current", coverage ? "false" : "page");
+    if (coverage) renderSources();
+    else void assets.open();
+  }
   if (name === "reports" || name === "thresholds") renderSeriesView(name);
   if (name === "review") void renderReview();
   if (focus) heading.focus({ preventScroll: true });
@@ -235,11 +242,16 @@ async function readTagWords() {
   explorer.setTags(tree);
 }
 
+let sourceRows, savedSources;
 function rebuildBank(tagged = false) {
   if (tagWordsOf !== saved) [tagWords, tagWordsOf, tagWordsSize] = [new Map(), saved, -1];
-  const savedSources = new Map(saved.documents?.map(source => [source.sha256, source]));
-  if (!saved.window) documents = [...savedSources.values()].sort((a, b) => a.name.localeCompare(b.name));
-  $("source-tools").hidden = !savedSources.size;
+  if (!savedSources || sourceRows !== saved.documents) {
+    sourceRows = saved.documents;
+    savedSources = new Map(sourceRows?.map(source => [source.sha256, source]));
+    documents = [...savedSources.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }
+  $("source-tools").hidden = !savedSources.size && !saved.window;
+  $("add-pdfs").hidden = Boolean(saved.window);
   // Nobody looks at the headless importer's page, and it works from the sources
   // alone: the questions, their search text and the explorer took most of the
   // 4 GB that the page and all its workers share.
@@ -272,7 +284,7 @@ function rebuildBank(tagged = false) {
   }
   $("bank-name").textContent = saved?.name ?? "";
   drawWorkingSet();
-  if (saved?.only) void directoryOf(saved).catch(() => {});
+  if (saved?.only && !directories.has(saved)) void directoryOf(saved).catch(() => {});
   $("bank-loading").hidden = loaded || total > 0;
   $("bank-empty").hidden = !loaded || total > 0;
   $("empty-title").textContent = storageError ? "Library access issue" : "Your library is empty";
@@ -283,9 +295,12 @@ function rebuildBank(tagged = false) {
   if (saved.window) explorer.loadPage(saved.window);
   else explorer.load(listed);
   if (!loaded && !total) $("question-count").textContent = "";
-  if (!saved.window && !$("sources").hidden) renderSources();
-  if (!$("assets").hidden) void assets.open();
-  if (!saved.window && !$("syllabus-view").hidden) syllabusView.questionsChanged();
+  if (!$("sources").hidden && !$("catalogue-coverage").hidden) {
+    if (saved.window) navigate("sources");
+    else renderSources();
+  }
+  if (!$("sources").hidden && !$("assets").hidden) void assets.open();
+  if (!$("syllabus-view").hidden) syllabusView.questionsChanged();
   if (shownWorkspace === "reports" || shownWorkspace === "thresholds") renderSeriesView(shownWorkspace);
   if (!tagged) void readTagWords();
 }
@@ -317,7 +332,13 @@ async function reloadLibrary(progress, full) {
   if (storageError) notify(storageError);
   loaded = true;
   const rebuilding = performance.now();
-  rebuildBank();
+  if (times?.unchanged && !storageError) {
+    // A save outside this working set can still change tags or other panels.
+    void readTagWords();
+    if (!$("sources").hidden && !$("assets").hidden) void assets.open();
+    if (!$("syllabus-view").hidden) void syllabusView.reload();
+    if (shownWorkspace === "reports" || shownWorkspace === "thresholds") renderSeriesView(shownWorkspace);
+  } else rebuildBank();
   // A slow reload says where its time went.
   const rebuild = Math.round(performance.now() - rebuilding);
   if (times && times.read + rebuild > 1000)
@@ -335,7 +356,7 @@ async function fullIndex() {
   if (!bank?.window) return Boolean(bank);
   if (expanding?.bank !== bank) {
     expanding = { bank, ready: (async () => {
-      const choice = pagedChoice === "1" ? { all: true } : readChoice(bank.id) ?? await askSyllabuses(bank);
+      const choice = await askSyllabuses(bank);
       if (choice && bank === saved && await openSyllabuses(bank, choice) && bank.only) await includeRefs(examStore.refs());
     })().catch(error => notify(`The syllabuses could not be opened. ${error.message}`)).finally(() => {
       if (expanding?.bank === bank) expanding = null;
@@ -344,17 +365,23 @@ async function fullIndex() {
   await expanding.ready;
   return bank === saved && !bank.window;
 }
-// What the library holds, for choosing: read once for each library opened.
+// Keep one directory per accepted file. A replacement may add new subjects.
 const directories = new WeakMap();
 function directoryOf(bank) {
-  if (!directories.has(bank)) {
+  if (!directories.has(bank) || directories.get(bank).file !== bank.loadedFile) {
     const reading = bank.syllabusDirectory();
+    reading.file = bank.loadedFile;
     directories.set(bank, reading);
-    reading.then(found => { reading.found = found; if (bank === saved) drawWorkingSet(); if (bank === saved && !$("syllabus-view").hidden) syllabusView.questionsChanged(); }, () => directories.delete(bank));
+    reading.then(found => {
+      reading.found = found;
+      if (bank === saved && directories.get(bank) === reading) drawWorkingSet();
+    }, () => { if (directories.get(bank) === reading) directories.delete(bank); });
   }
   return directories.get(bank);
 }
-const askSyllabuses = async bank => chooseSyllabuses(await directoryOf(bank), bank.only ?? []);
+function askSyllabuses(bank) {
+  return chooseSyllabuses(directoryOf(bank), bank.only ?? []);
+}
 async function openSyllabuses(bank, choice) {
   if (!await refreshLibrary({ only: choice.only ?? null })) return false;
   if (bank.id && pagedChoice == null) writeChoice(bank.id, choice);
@@ -402,7 +429,7 @@ async function settleSyllabuses(bank) {
   try {
     const directory = await directoryOf(bank);
     if (bank !== saved) return;
-    if (!bank.only && !readChoice(bank.id)) {
+    if (!bank.only && !readChoice(bank.id) && !expanding) {
       const kept = explorer.savedSyllabus();
       const own = directory.filter(each => pins.has(markOf(each)) || (kept && each.code === kept.code && boardValue(each.board, each.qualification) === kept.board));
       if (!own.length) return;
@@ -415,7 +442,7 @@ async function settleSyllabuses(bank) {
 // The Syllabuses page also lists those that are not open.
 function allSyllabuses() {
   const open = explorer.syllabuses(), known = new Set(open.map(({ key }) => key));
-  if (!saved?.only) return open;
+  if (!saved?.partial) return open;
   return [...open, ...(directories.get(saved)?.found ?? []).filter(each => !known.has(markOf(each))).map(each => {
     const path = paperScope({ paper: [each.board, each.code], title: each.title, qualification: each.qualification }, "syllabus").slice(0, 2);
     return { key: markOf(each), board: path[0].value, boardLabel: boardLabel(each.board, each.qualification), code: each.code, label: path[1].label,
@@ -481,7 +508,7 @@ async function showSources(name) {
   $("source-search").value = name;
   $("catalogue-view").value = "list";
   renderSources(true);
-  navigate("sources");
+  navigate("sources/coverage");
 }
 
 function originalURL(file, page = null) {
@@ -1990,7 +2017,7 @@ const intake = installImport({ existing, openActivity: setActivity, showPaper, s
   bank: () => saved, refresh: () => publishChange(true), blocked: () => !$("bank-start").hidden,
   async reload() {
     const refreshed = await refreshLibrary();
-    if (refreshed && !$("sources").hidden) renderSources(true);
+    if (refreshed && !$("sources").hidden && !$("catalogue-coverage").hidden) renderSources(true);
     return refreshed;
   },
   maintenanceActive: () => whiskers.isBusy(), maintenanceReopen: () => whiskers.reopenReason(), readingSaved: () => syllabusView.reload() });
@@ -2130,8 +2157,10 @@ function previewScope(path, ordinals, list) {
 }
 
 // ?paged=1 also searches and filters page by page: it reads every question each time.
-const pagedChoice = new URLSearchParams(location.search).get("paged") ?? (hostedViewer ? "1" : null);
-const explorer = createQuestionExplorer({ pagedQueries: pagedChoice === "1", preview, previewScope, clearPreview, fullIndex, fetchPage, showResults: () => dock.open("results"), facts: {
+const pagedChoice = new URLSearchParams(location.search).get("paged");
+// Hosted can search a page at a time without opting out of syllabus selection.
+const pagedQueries = pagedChoice === "1" || (hostedViewer && pagedChoice == null);
+const explorer = createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, fullIndex, fetchPage, showResults: () => dock.open("results"), facts: {
   async content(list) {
     const bits = new Map(await bankWith("contentFacts").contentFacts(revisionsOf(list)));
     return list.map(({ revision }) => bits.get(revision) ?? 0);
@@ -2155,7 +2184,8 @@ const explorer = createQuestionExplorer({ pagedQueries: pagedChoice === "1", pre
     });
   },
 } });
-const assets = assetView({ bank: () => saved, directory: directoryOf, sourceControl,
+$("coverage-choose").onclick = changeSyllabuses;
+const assets = assetView({ bank: () => saved, sourceControl,
   recut: assetRecut({ bank: () => saved, original: findOriginal }) });
 const examStore = createExamStore({ status(message) {
   $("exam-storage").textContent = message;
@@ -2187,7 +2217,8 @@ const exam = createExamMaker({
     }
   },
 });
-const syllabusView = createSyllabusView({ getBank: () => saved, explorer: { ...explorer, syllabuses: allSyllabuses, include: ({ pair }) => includeSyllabuses([pair]),
+const syllabusView = createSyllabusView({ getBank: () => saved, explorer: { ...explorer, syllabuses: allSyllabuses,
+  directory: directoryOf, include: ({ pair }) => includeSyllabuses([pair]),
   async openScope(path) {
     const shut = allSyllabuses().find(({ questions, path: at }) => questions == null && at[0].value === path[0]?.value && at[1].value === path[1]?.value);
     if (!shut || await includeSyllabuses([shut.pair])) explorer.openScope(path);
@@ -2204,7 +2235,7 @@ installExportDialog(() => saved);
 const showBackups = installBackupDialog(() => saved, notify);
 installMergeDialog(() => saved, async () => {
   await publishChange();
-  if (!$("sources").hidden) renderSources(true);
+  if (!$("sources").hidden && !$("catalogue-coverage").hidden) renderSources(true);
 });
 // Maintenance yields to imports, but takes one turn after every few imported documents.
 const MAINTENANCE_TURN = 5;
@@ -2223,10 +2254,10 @@ manageSavedBank({
   // search, filter, tree or workspace needs it. ?paged=0 always loads everything.
   paging: !globalThis.PEEP_WORKER && pagedChoice !== "0"
     ? { start(id) {
-        if (pagedChoice === "1") return { page: initialPage(id, true) };
+        if (pagedChoice === "1") return { page: initialPage(id, true) ?? {} };
         const choice = id && readChoice(id);
-        return choice?.all ? {} : choice ? { only: choice.only } : { page: initialPage(id) ?? {} };
-      }, above: pagedChoice === "1" ? 0 : 20000, anchor: explorer.anchor, visible: visibleQuestion } : null,
+        return choice?.all ? {} : choice ? { only: choice.only } : { page: initialPage(id, pagedQueries) ?? {} };
+      }, above: pagedQueries ? 0 : 20000, anchor: explorer.anchor, visible: visibleQuestion } : null,
   canSwitch: () => !intake.isBusy() && whiskers.canSwitch(),
   // Save the debugger's corrections while the current library is still open.
   prepareSwitch: async () => {
@@ -2244,6 +2275,7 @@ manageSavedBank({
       if (!$("activity").hidden) setActivity(false);
       selected = undefined;
       documents = [];
+      sourceRows = savedSources = undefined;
       indexedBank = indexedDocuments = sourceIndex = undefined;
       $("source-search").value = "";
       catalogue?.clearFilters("type");

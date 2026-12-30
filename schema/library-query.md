@@ -143,7 +143,8 @@ supersedes an in-progress scan between batches. Results keep translations separa
 
 Without a usable index, exact counts still require a scan; this bounds
 retained question data, not search latency. **More filters**, grouping, other sorts, section collapse,
-Catalogue, Syllabuses and planning/assessment actions use the full reader. Its incremental
+Catalogue coverage and planning/assessment actions use the chosen working set.
+Catalogue files and the Syllabuses directory open independently of it. Working-set
 reloads use the listing's save history; paged reads do not depend on it.
 The headless importer never opts in.
 
@@ -373,7 +374,7 @@ process runs under the existing publication gate, with one request in
 flight and a 1.5 s deadline. On an indexed Peep Proof copy, “energy” returned
 the same 12 ordered IDs and count as the browser query in 106 ms over
 localhost HTTPS. Reverse seek and stale-version rejection also passed.
-Hosted viewers default to `?paged=1` behavior; `?paged=0` disables it.
+Hosted viewers default to paged search unless a working set was chosen; `?paged=0` disables it.
 When a current optional index is available, plain-text first/last pages and
 same-snapshot cursors use Hosted IDs,
 then enrich only the displayed rows through the existing range reader.

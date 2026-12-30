@@ -208,15 +208,24 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
     const mine = loading = (async () => {
       let read = null, problem = '';
       let links = [];
-      try { read = await current.syllabusEditions(); links = await current.syllabusLinkSummary?.() ?? []; }
+      try {
+        if (current.partial) {
+          await explorer.directory(current);
+          if (loading !== mine) { work.done(); return; }
+          if (!view.contains(document.activeElement)) render();
+        }
+        read = await current.syllabusEditions(error ? undefined : reading);
+        links = await current.syllabusLinkSummary?.() ?? [];
+      }
       catch (cause) { problem = `The saved syllabuses could not be read: ${cause.message}`; }
       const linked = JSON.stringify(links) !== JSON.stringify(map);
-      map = links;
       work.done();
       if (loading !== mine) return;
+      map = links;
       loading = null; listedFrom = from;
       if (read && read.reading === reading && !error && !linked) return;
-      if (read) { ({ reading, editions } = read); forget(); }
+      if (read?.editions) { ({ reading, editions } = read); forget(); }
+      else if (linked) linkPages.clear();
       error = problem;
       const typing = document.activeElement?.id === 'syllabus-search';
       render();

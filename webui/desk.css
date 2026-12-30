@@ -1722,3 +1722,12 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .review-group { margin-block: 1rem 1.5rem; }
 .review-list { margin: 0; padding-inline-start: 1.5rem; }
 .review-list li { margin-block: 0.25rem; }
+
+.catalogue-tabs a { padding: .4rem .65rem; border-bottom: 2px solid transparent; }
+.catalogue-tabs a[aria-current="page"] { border-color: currentColor; font-weight: 600; text-decoration: none; }
+.file-paging { margin-block: .65rem; }
+#asset-status { margin-inline-end: auto; }
+#assets .table-scroll { max-height: 60vh; overflow: auto; }
+#asset-results th { overflow-wrap: anywhere; }
+#asset-results td:last-child { min-width: 9rem; }
+#sources .source-tools { margin-top: 1rem; }

@@ -107,18 +107,31 @@ export function trackSearch(db, state) {
 
 // FTS is only a candidate generator. Quote the entire phrase (including any
 // embedded quotes) and recheck literal, already-normalised substring matches.
-const searchPredicate = "question_search MATCH ? AND instr(body, ?) > 0";
-const searchArguments = term => ['"' + term.replaceAll('"', '""') + '"', term];
+function searchClause(term) {
+  // A short substring has no trigram. Scan only the stored wording.
+  if (!/^.{3}/us.test(term)) return { predicate: "instr(body, ?) > 0", args: [term] };
+  return { predicate: "question_search MATCH ? AND instr(body, ?) > 0",
+    args: ['"' + term.replaceAll('"', '""') + '"', term] };
+}
+
+// While collecting every facet domain the caller already has a bounded
+// page of IDs. Check the stored wording instead of reconstructing it.
+export function matchingIds(db, term, ids) {
+  return new Set(rows(db, `SELECT rowid FROM question_search
+    WHERE rowid IN (SELECT value FROM json_each(?)) AND instr(body, ?) > 0`,
+    [JSON.stringify(ids), term]).flat());
+}
 
 export function searchTotal(db, term) {
-  return rows(db, `SELECT count(*) FROM question_search WHERE ${searchPredicate}`, searchArguments(term))[0][0];
+  const { predicate, args } = searchClause(term);
+  return rows(db, `SELECT count(*) FROM question_search WHERE ${predicate}`, args)[0][0];
 }
 
 export function searchBatch(db, term, edge, reverse) {
-  const args = searchArguments(term);
+  const { predicate, args } = searchClause(term);
   if (edge != null) args.push(edge);
   const ids = rows(db, `SELECT rowid FROM question_search
-    WHERE ${searchPredicate}
+    WHERE ${predicate}
     ${edge == null ? "" : "AND rowid " + (reverse ? "<" : ">") + " ?"}
     ORDER BY rowid ${reverse ? "DESC" : "ASC"} LIMIT 101`, args).flat();
   const more = ids.length > 100;

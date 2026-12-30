@@ -48,7 +48,6 @@
         <a href="#syllabus" data-view="syllabus"><svg class="icon" data-icon="syllabus" aria-hidden="true"></svg><span class="nav-label">Syllabuses</span></a>
         <a href="#questions" data-view="questions" aria-current="page"><svg class="icon" data-icon="questions" aria-hidden="true"></svg><span class="nav-label">Questions</span></a>
         <a href="#sources" data-view="sources"><svg class="icon" data-icon="catalogue" aria-hidden="true"></svg><span class="nav-label">Catalogue</span></a>
-        <a href="#assets" data-view="assets"><svg class="icon" data-icon="catalogue" aria-hidden="true"></svg><span class="nav-label">Assets</span></a>
         <a href="#assessments" data-view="assessments"><svg class="icon" data-icon="assessments" aria-hidden="true"></svg><span class="nav-label">Assessments</span></a>
         <a href="#plan" data-view="plan"><svg class="icon" data-icon="plan" aria-hidden="true"></svg><span class="nav-label">Scheme of work</span></a>
         <a href="#reports" data-view="reports"><svg class="icon" data-icon="examiner_report" aria-hidden="true"></svg><span class="nav-label">Examiner reports</span></a>
@@ -221,7 +220,27 @@
         </section>
 
         <section id="sources" class="work-view" data-workspace-view="sources" aria-labelledby="sources-title" hidden>
-          <header class="view-heading"><h1 id="sources-title" tabindex="-1">Catalogue</h1><div class="actions"><span id="catalogue-count" class="muted" role="status"></span><button type="button" id="reset-catalogue" hidden>Return to overview</button><button type="button" id="refresh-catalogue" disabled>Refresh catalogue</button></div></header>
+          <header class="view-heading"><h1 id="sources-title" tabindex="-1">Catalogue</h1>
+            <nav class="actions catalogue-tabs" aria-label="Catalogue views">
+              <a href="#sources" id="files-link">Files &amp; assets</a>
+              <a href="#sources/coverage" id="coverage-link">Coverage &amp; processing</a>
+            </nav>
+          </header>
+          <div id="assets">
+            <div class="filters catalogue-filters">
+              <label class="search-field">Find files<input id="asset-search" type="search" placeholder="Search filenames"></label>
+              <label>Syllabus<input id="asset-syllabus" type="search" list="asset-directory" placeholder="All · code or subject"></label>
+              <datalist id="asset-directory"></datalist>
+              <label>Type<select id="asset-kind"><option value="">All file types</option><option value="recording">Recordings</option><option value="source_pdf">Source PDFs</option></select></label>
+              <button type="button" id="asset-clear">Clear filters</button>
+            </div>
+            <div class="actions file-paging"><span id="asset-status" class="muted" role="status"></span>
+              <button type="button" id="asset-first">First</button><button type="button" id="asset-prev">Previous</button><button type="button" id="asset-next">Next</button>
+            </div>
+            <div class="table-scroll"><table aria-label="Library files"><thead><tr><th>Filename</th><th>Type</th><th>Original</th></tr></thead><tbody id="asset-results"></tbody></table></div>
+          </div>
+          <div id="catalogue-coverage" hidden>
+          <div class="actions"><strong>Open syllabuses</strong><button type="button" id="coverage-choose">Choose syllabuses…</button><span id="catalogue-count" class="muted" role="status"></span><button type="button" id="reset-catalogue" hidden>Return to overview</button><button type="button" id="refresh-catalogue" disabled>Refresh catalogue</button></div>
           <div class="filters catalogue-filters">
             <label class="search-field">Search catalogue<input id="source-search" type="search" placeholder="Syllabus, session, component or filename"></label>
             <label>View<select id="catalogue-view"><option value="strips">Calendar strips</option><option value="progress">Progress</option><option value="table">Table</option><option value="list">Document list</option></select></label>
@@ -230,6 +249,18 @@
           <nav id="catalogue-crumbs" class="catalogue-crumbs" aria-label="Catalogue level"></nav>
           <div id="catalogue-summary" class="actions" aria-label="Catalogue summary"></div>
           <div class="catalogue-help"><p id="catalogue-version-status" class="muted" role="status"></p><details class="catalogue-key"><summary>Key and coverage rules</summary><p class="muted catalogue-note">Papers run down; years and recorded sessions run across. Shared resources appear once at their own scope. A dot means coverage unknown, not missing. Missing is reserved for a recorded paper without its question-paper original. Historical applicability is never inferred.</p><div id="catalogue-legend"></div></details></div>
+          <p class="empty-state" id="catalogue-empty">Imported and linked source documents appear here.</p>
+          <div class="catalogue-workbench">
+          <div id="catalogue-matrix" aria-label="Corpus coverage matrix" hidden><div id="coverage-body"></div></div>
+          <div class="table-scroll" id="catalogue-table" hidden>
+            <div class="actions file-paging" id="source-pages" hidden>
+              <button type="button" id="source-prev">Previous</button><span id="source-range" role="status"></span><button type="button" id="source-next">Next</button>
+            </div>
+            <table aria-label="Source documents"><thead><tr><th scope="col">Document</th><th scope="col">Type</th><th scope="col">Content</th><th scope="col">Original PDF</th></tr></thead><tbody id="source-list"></tbody></table>
+          </div>
+          <aside id="catalogue-inspector" class="catalogue-inspector" aria-label="Document inspector" hidden></aside>
+          </div>
+          </div>
           <div id="source-tools" class="source-tools actions" hidden>
             <button type="button" id="add-pdfs">Find missing originals</button>
             <button type="button" id="add-syllabus">Add a syllabus…</button>
@@ -237,26 +268,6 @@
             <button type="button" id="merge-library">Merge another library into this one…</button>
             <button type="button" id="backup-library" hidden>Backups…</button>
           </div>
-          <p class="empty-state" id="catalogue-empty">Imported and linked source documents appear here.</p>
-          <div class="catalogue-workbench">
-          <div id="catalogue-matrix" aria-label="Corpus coverage matrix" hidden><div id="coverage-body"></div></div>
-          <div class="table-scroll" id="catalogue-table" hidden>
-            <table aria-label="Source documents"><thead><tr><th scope="col">Document</th><th scope="col">Type</th><th scope="col">Content</th><th scope="col">Original PDF</th></tr></thead><tbody id="source-list"></tbody></table>
-          </div>
-          <aside id="catalogue-inspector" class="catalogue-inspector" aria-label="Document inspector" hidden></aside>
-          </div>
-        </section>
-
-        <section id="assets" class="work-view" data-workspace-view="assets" aria-labelledby="assets-title" hidden>
-          <header class="view-heading"><h1 id="assets-title" tabindex="-1">Manage assets</h1></header>
-          <div class="filters">
-            <label>Syllabus <select id="asset-syllabus"></select></label>
-            <label>Type <select id="asset-kind"><option value="recording">Recordings</option><option value="resource">Source PDFs</option></select></label>
-          </div>
-          <p id="asset-status" role="status"></p>
-          <ul id="asset-results"></ul>
-          <button type="button" id="asset-next" hidden>Next 50</button>
-          <button type="button" id="asset-first" hidden>First page</button>
         </section>
 
         <section id="reports" class="work-view" data-workspace-view="reports" aria-labelledby="reports-title" hidden>
@@ -504,7 +515,7 @@
   <dialog id="syllabuses-dialog" aria-labelledby="syllabuses-title">
     <header class="panel-header"><h2 id="syllabuses-title">Choose syllabuses</h2><div class="actions"><button type="button" class="primary" id="syllabuses-open">Open</button><button type="button" data-close-dialog>Cancel</button></div></header>
     <div class="dialog-body syllabuses-form">
-      <p class="muted">Questions, search, filters, the Catalogue, Assessments and Scheme of work then hold only these. You can change them at any time.</p>
+      <p class="muted">Questions, search, filters, Catalogue coverage, Assessments and Scheme of work then hold only these. You can change them at any time.</p>
       <label>Find <input id="syllabuses-find" type="search" autocomplete="off"></label>
       <div id="syllabuses-list"></div>
       <p class="muted"><button type="button" id="syllabuses-all">Open everything</button> Slow in a large library, and it uses a lot of memory.</p>
