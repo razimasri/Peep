@@ -181,7 +181,7 @@ self.onmessage = ({ data: request }) => {
         }
         const { openMupdfEvidence } =
           await import("./whiskers/mupdf-evidence.js");
-        const document = openMupdfEvidence(new Uint8Array(request.data));
+        const document = openMupdfEvidence(new Uint8Array(request.data), { glyphAssignments: request.options.glyphAssignments });
         try {
           result = await reconstructDocument(
             document,

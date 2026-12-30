@@ -10,32 +10,64 @@ import { button, element } from "./ui.js";
 export function glyphAssigner(diagnostics, { assignments = {}, show, assign = null }) {
   const glyphs = diagnostics.flatMap((entry) => entry.glyphs ?? []);
   if (!glyphs.length) return null;
-  // One row per assignment key; glyphs without one stay separate.
-  const groups = new Map();
+  // A barcode occurrence is never the evidence for a reading, even when
+  // the same outline appears in the question. No key means no safe match.
+  const content = new Map(), barcodes = new Map();
   for (const glyph of glyphs) {
-    const id = glyph.key ?? glyph.font + ":" + glyph.gid;
-    const group = groups.get(id);
-    if (group) {
-      group.count += glyph.count;
-      group.pages.add(glyph.page);
-    } else groups.set(id, { ...glyph, pages: new Set([glyph.page]) });
+    const groups = glyph.usage === "barcode" ? barcodes : content;
+    const id = glyph.key || glyph;
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(glyph);
   }
   const details = element("details", "", "dev-only glyph-assigner");
-  details.append(
-    element("summary", `Unidentified symbols (${groups.size})`),
-    element("p", "Whiskers could not tell what these glyphs are, so they stay as raw codes and remain in figures. " +
-      "Type what each one shows. Your reading applies to the same glyph in every paper; Peep updates those papers in the background.",
-      "debug-hint"),
-  );
-  const list = element("ul", "", "glyph-list");
-  for (const glyph of groups.values()) {
+  details.append(element("summary", `Unidentified symbols (${content.size})` +
+    (barcodes.size ? ` · Likely barcodes (${barcodes.size})` : "")));
+  if (content.size) {
+    details.append(element("p", "□ marks the unidentified symbol. Check the original before saving a reading. " +
+      "It applies to the same glyph in every paper.", "debug-hint"), rows(content));
+  }
+  if (barcodes.size) {
+    const marks = element("details");
+    marks.append(element("summary", `Likely barcodes (${barcodes.size}) · read only`));
+    marks.addEventListener("toggle", () => {
+      if (marks.open && !marks.querySelector("ul")) marks.append(rows(barcodes));
+    });
+    details.append(marks);
+  }
+  return details;
+
+  function rows(groups) {
+    const list = element("ul", "", "glyph-list");
+    for (const group of groups.values()) list.append(row(group));
+    return list;
+  }
+
+  function row(group) {
+    const rank = glyph => !glyph.usage || glyph.usage === "unplaced" ? 1 : 0;
+    group.sort((a, b) => rank(a) - rank(b));
+    const glyph = group[0];
+    let reviewed = glyph;
     const item = element("li");
-    const pages = [...glyph.pages].sort((a, b) => a - b);
-    const where = `Page ${pages.join(", ")} · ${glyph.font} glyph ${glyph.gid}` +
-      (glyph.name ? ` “${glyph.name}”` : "") + ` · ${glyph.code} · ${glyph.count}×`;
-    const point = button("Show", () => show(glyph.page, glyph.bbox));
-    point.setAttribute("aria-label", "Show " + where + " in the original");
-    item.append(element("span", where), point);
+    const count = group.reduce((sum, entry) => sum + (entry.count ?? 1), 0);
+    const identity = `${glyph.font} glyph ${glyph.gid}` +
+      (glyph.name ? ` “${glyph.name}”` : "") + ` · ${glyph.code} · ${count}×`;
+    item.append(element("span", identity));
+    // Prefer different pages, then other locations on the same page.
+    const pages = new Map();
+    for (const entry of group) if (!pages.has(entry.page)) pages.set(entry.page, entry);
+    const examples = new Set([...pages.values(), ...group]);
+    for (const entry of [...examples].slice(0, 3)) {
+      const use = entry.usage === "unplaced" ? "No block identified" : entry.usage;
+      const where = [`Page ${entry.page}`, entry.question && `Q${entry.question}`, use, entry.context]
+        .filter(Boolean).join(" · ");
+      const point = button("Show", () => {
+        reviewed = entry;
+        show(entry.page, entry.bbox);
+      });
+      point.setAttribute("aria-label", `Show ${identity} at ${where} in the original`);
+      item.append(element("span", where), point);
+    }
+    if (glyph.usage === "barcode") return item;
     const status = element("span", "", "debug-hint");
     status.setAttribute("role", "status");
     if (!glyph.key) {
@@ -57,7 +89,7 @@ export function glyphAssigner(diagnostics, { assignments = {}, show, assign = nu
         save.disabled = remove.disabled = true;
         status.textContent = "Saving…";
         try {
-          await assign(glyph, text);
+          await assign(reviewed, text);
           if (text == null) delete assignments[glyph.key];
           else assignments[glyph.key] = text;
           input.value = text ?? "";
@@ -75,8 +107,6 @@ export function glyphAssigner(diagnostics, { assignments = {}, show, assign = nu
       status.textContent = `Saved reading: ${assignments[glyph.key]}`;
       item.append(status);
     }
-    list.append(item);
+    return item;
   }
-  details.append(list);
-  return details;
 }

@@ -335,10 +335,11 @@ export function tableInputs(evidence) {
   // character of the same text at the same origin (to 0.01 pt) gives one of
   // them its box, each page-text character once.
   const at = (text, [x, y]) => text + "," + Math.round(x * 100) + "," + Math.round(y * 100);
-  const laid = new Map(raw.filter(char => char.origin && char.bbox).map(char => [at(char.c, char.origin), char.bbox]));
+  const laid = new Map(raw.filter(char => char.origin && char.bbox).map(char => [at(char.decoded ?? char.c, char.origin), char.bbox]));
   for (const run of evidence.textRuns) {
     for (const glyph of run.glyphs) {
-      const text = glyph.unread ?? glyph.text;
+      // An empty reading continues a ligature already emitted by its first glyph.
+      const text = glyph.unread ?? glyph.reading ?? glyph.text;
       const key = !glyph.bbox && text && glyph.origin ? at(text, glyph.origin) : null;
       const box = glyph.bbox ?? (key ? laid.get(key) : null);
       if (key) laid.delete(key);
@@ -351,9 +352,10 @@ export function tableInputs(evidence) {
   // glyph drew; a drawn one is already among the glyphs.
   const drawn = new Set(chars.map(c => c.text + "," + Math.round(c.x0 * 10) + "," + Math.round(c.top)));
   for (const char of raw) {
-    if (!NARROW_SPACE.test(char.c) || !char.bbox) continue;
+    const text = char.decoded ?? char.c;
+    if (!NARROW_SPACE.test(text) || !char.bbox) continue;
     const [x0, top, x1, bottom] = char.bbox;
-    if (!drawn.has(char.c + "," + Math.round(x0 * 10) + "," + Math.round(top))) chars.push({ text: char.c, x0, top, x1, bottom });
+    if (!drawn.has(text + "," + Math.round(x0 * 10) + "," + Math.round(top))) chars.push({ text, x0, top, x1, bottom });
   }
   const edges = [...evidence.paths.flatMap(pathEdges), ...(evidence.images ?? []).map(imageEdge).filter(Boolean)];
   return { edges, chars, width: evidence.width, height: evidence.height };

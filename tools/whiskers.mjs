@@ -101,6 +101,59 @@ export async function runDocument(
     await document.close();
   }
 }
+// Time the evidence pass only. Keep dominant-font checks separate so that
+// earlier surveys of the non-dominant slots remain comparable.
+export async function fontProfiles(data, { shortcut = false } = {}) {
+  const started = performance.now();
+  const counts = () => ({ matched: 0, mismatched: 0, unavailable: 0, conflicts: 0 });
+  const survey = () => ({
+    asciiChecks: 0, excludedContext: 0, ambiguous: 0, unsupported: 0,
+    trueTypeWinAnsi: counts(), simpleCff: counts(),
+  });
+  const fontReport = {
+    ...survey(), dominant: survey(), shortcutEnabled: shortcut, shortcuts: 0,
+    fingerprints: { computed: 0, reused: 0 }, examples: [],
+    recognition: { corrections: 0, disagreements: 0, unresolved: 0, likelyBarcode: 0, examples: [] },
+    check(page, font, profile, text, gid, expected, result, dominant = false) {
+      const bucket = (dominant ? this.dominant : this)[profile];
+      if (!result.fingerprint || !(expected > 0)) return bucket.unavailable++;
+      const conflict = !!result?.text && result.text !== text;
+      if (expected !== gid) bucket.mismatched++;
+      else if (conflict) bucket.conflicts++;
+      else bucket.matched++;
+      if ((expected !== gid || conflict) && this.examples.length < 10)
+        this.examples.push({ page, font, text, gid, expected, dominant, reading: result.text });
+    },
+  };
+  const document = openMupdfEvidence(data, { fontReport });
+  const reviewShapes = new Set(), barcodeShapes = new Set();
+  try {
+    for (let page = 1; page <= document.pageCount; page++) {
+      const { evidence } = await document.page(page);
+      const { recognition } = fontReport;
+      for (const { origins, ...issue } of evidence.glyphs.conflicts) {
+        if (issue.alternatives || issue.profile) recognition.disagreements += origins.length;
+        else recognition.corrections += origins.length;
+        if (recognition.examples.length < 10)
+          recognition.examples.push({ ...issue, count: origins.length, origin: origins[0] });
+      }
+      for (const issue of evidence.glyphs.unresolved) {
+        const barcode = issue.usage === "barcode";
+        if (barcode) recognition.likelyBarcode += issue.count;
+        else recognition.unresolved += issue.count;
+        if (issue.fingerprint) (barcode ? barcodeShapes : reviewShapes).add(issue.fingerprint);
+      }
+      document.release(page);
+    }
+    const { check, ...report } = fontReport;
+    report.recognition.unresolvedShapes = reviewShapes.size;
+    report.recognition.likelyBarcodeShapes = barcodeShapes.size;
+    return { pages: document.pageCount, ...report, evidenceMs: Math.round(performance.now() - started) };
+  } finally {
+    await document.close();
+  }
+}
+
 // The picture reader of the maths second opinion, from the model files in
 // directory (default: webui/vendor/models/pix2text-mfr-1.5, or the folder
 // named by PEEP_FORMULA_MODEL). null when the files are not there: the check
@@ -313,14 +366,18 @@ if (
   try {
     const [command, source, ...extra] = process.argv.slice(2);
     const json = ["coverage", "second-opinion"].includes(command) && extra.length === 1 && extra[0] === "--json";
-    if (!source || (extra.length && !json))
+    const shortcut = command === "font-profiles" && extra.length === 1 && extra[0] === "--shortcut";
+    if (!source || (extra.length && !json && !shortcut))
       throw new Error(
         "Usage: node tools/whiskers.mjs inspect|reconstruct|extract SOURCE.pdf\n" +
+          "       node tools/whiskers.mjs font-profiles SOURCE.pdf [--shortcut]\n" +
           "       node tools/whiskers.mjs flags LIBRARY/database/bank.sqlite\n" +
           "       node tools/whiskers.mjs coverage LIBRARY/database/bank.sqlite [--json]\n" +
           "       node tools/whiskers.mjs second-opinion SOURCE.pdf [--json]",
       );
-    if (command === "flags") {
+    if (command === "font-profiles") {
+      process.stdout.write(JSON.stringify(await fontProfiles(await readFile(source), { shortcut })) + "\n");
+    } else if (command === "flags") {
       for (const flag of await openFlags(source)) process.stdout.write(JSON.stringify(flag) + "\n");
     } else if (command === "coverage") {
       const questions = await proofCoverage(source);

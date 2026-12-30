@@ -3,6 +3,7 @@
 import * as ibRecords from "./boards/ib/records.js";
 import { digest, sourcePath } from "./catalogue.js";
 import { union, readingOrder } from "./geometry.js";
+import { glyphReviewDiagnostics } from "./glyph-review.js";
 import { componentSnapshot } from "./versions.js";
 import { headerQuantity } from "./quantities.js";
 import { DRAWING_FORMATS, FORMATS } from "../native/formats.js";
@@ -636,9 +637,7 @@ export async function projectRecords(
   const diagnostics = [
     ...(format.defaulted ? [{ reason: format.defaulted, review: "component" }] : []),
     ...model.missing.map((reason) => ({ reason })),
-    ...(model.glyphs?.unresolved.length
-      ? [{ reason: "Undecoded symbol glyphs", glyphs: model.glyphs.unresolved }]
-      : []),
+    ...glyphReviewDiagnostics(model.glyphs),
     ...(model.not_extracted?.length
       ? [{ reason: "Not extracted by this engine", not_extracted: model.not_extracted }]
       : []),

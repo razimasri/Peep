@@ -2,14 +2,17 @@
 // structured text, vector/device evidence and native SVG replay on both hosts.
 import * as mupdf from "../vendor/mupdf-1.28.6/dist/mupdf.js";
 import { evidenceDocument } from "./document.js";
+import { resolveDrawnText } from "./text-evidence.js";
+import { barOutline, reviewLocations } from "./glyph-review.js";
 import { union, transformBox } from "./geometry.js";
-import { fixedPitchEvidence, splitOffsetDigits } from "./typography.js";
+import { applyOutlineStyles, fixedPitchEvidence, splitOffsetDigits } from "./typography.js";
+import { outlineStyle } from "./outline-weights.js";
 import { hasRightToLeft, logicalOrder } from "./bidi.js";
 import { unicodeRegistry } from "./unicode.js";
 import unicodeDefaults from "./unicode-defaults.js";
-import { fontProgram, outlineFingerprint, readDrawnGlyphs, shippedReading, symbolFonts, undecodable } from "./glyph-identity.js";
+import { fontProgram, glyphNameText, readDrawnGlyphs, shippedReading, symbolFonts, undecodable } from "./glyph-identity.js";
 import { blankOutlines } from "./glyph-outlines.js";
-import { alsoDrawnAs, checkedCode, codedMathsFont, glyphShape, holdsMaths, mergedFont, pictureShape, plainlyText, symbolCharacter,
+import { alsoDrawnAs, checkedCode, codedMathsFont, glyphShape, holdsMaths, matchesDingbat, mergedFont, pictureShape, plainlyText, retainSymbol,
   unlikeEvery } from "./unread-symbols.js";
 import { readUnderlines } from "./underlines.js";
 import { readRadicals } from "./radicals.js";
@@ -318,9 +321,9 @@ function placedAsMarks(runs) {
 const ordinaryFaces = ["Times-Roman", "Helvetica", "Times-Italic", "Times-Bold", "Helvetica-Bold", "Helvetica-Oblique",
   "Times-BoldItalic", "Helvetica-BoldOblique", "Courier"];
 const faceShapes = new Map();
-function* facesOf(text) {
+function* facesOf(text, faces = ordinaryFaces) {
   const em = 100, size = 200, origin = [50, 125], code = text.codePointAt(0);
-  for (const face of ordinaryFaces) {
+  for (const face of faces) {
     const key = face + text;
     if (!faceShapes.has(key)) {
       const font = new mupdf.Font(face), gid = font.encodeCharacter(code);
@@ -352,21 +355,58 @@ function* facesOf(text) {
 function mathsProgram(reader) {
   return (reader.maths ??= (async () => {
     const readings = [];
-    for (let gid = 1; reader.outline && gid < 2000; gid++) {
-      const outline = reader.outline(gid);
-      readings.push(outline ? (shippedReading("outline:" + await outlineFingerprint(outline)) ?? "") : "");
+    for (let gid = 1; reader.fingerprintOf && gid < 2000; gid++) {
+      const fingerprint = reader.fingerprintOf(gid);
+      readings.push(fingerprint ? (shippedReading("outline:" + await fingerprint) ?? "") : "");
     }
     return holdsMaths(readings);
   })());
 }
+// Zapf Dingbats 0x33 (a19) and 0x38 (a24). These are candidates, not
+// replacements: merged subsets also draw ordinary digits under these codes.
+const zapfFont = (name) => name === "ZapfDingbatsITC" || name === "ZapfDingbats";
+const zapfMarks = new Map([["3", glyphNameText("a19", true)], ["8", glyphNameText("a24", true)]]);
+const profileFont = /^Arial(?:-Bold|-Italic)?MT$/;
+const profileText = /^[A-Za-z0-9]$/;
+
+// The PDF dictionary, not just the face name, determines the numbering.
+// A damaged dictionary can still be useful for ordinary outline recovery.
+function encodingProfile(value, source) {
+  if (!source || source.symbolic) return null;
+  try {
+    const dict = value.resolve(), subtype = dict.get("Subtype");
+    if (!subtype.isName()) return null;
+    if (subtype.asName() === "Type1" && source.kind === "cff") return "simpleCff";
+    if (subtype.asName() === "TrueType" && source.kind === "truetype") {
+      const encoding = dict.get("Encoding");
+      if (encoding.isName() && encoding.asName() === "WinAnsiEncoding") return "trueTypeWinAnsi";
+    }
+  } catch {}
+  return null;
+}
+
+function profileGid(reader, text) {
+  return reader.profile === "trueTypeWinAnsi" ? text.codePointAt(0) - 29 : reader.advance?.encode(text);
+}
+
+// A Latin-looking code inside a shaped run is not independent evidence.
+function ordinaryRun(run) {
+  return run.glyphs.every(({ text, gid, writingMode }) => {
+    if (writingMode !== 0 || gid <= 0 || !text || text.length !== 1) return false;
+    if (text >= " " && text <= "~") return true;
+    return !hasRightToLeft(text) && !/[\p{L}\p{Nd}\p{M}\p{C}\uFFFD]/u.test(text);
+  });
+}
+
 // Identify drawn glyphs whose text no reader can show, or that are placed like
 // marks, from confirmed human assignments and their embedded font programs.
-// A glyph in a font that strays from the page's bulk font is also checked
-// against reviewed outlines: a custom font can map a symbol to any code ("À"
-// for ⦵ in ChemTimes), so its text, code and glyph name prove nothing; its
-// outline does. Keyed "font id:gid"; dictionaries sharing a name must agree.
-async function identifyGlyphs(evidence, fontNames, pageObject, registry, programs, assignments, symbols) {
+// Check readable slots against exact outlines, including ordinary printable
+// codes in the main font. Never infer a replacement from frequency or GID.
+// Keyed "font id:gid"; dictionaries sharing a name must agree.
+async function identifyGlyphs(evidence, fontNames, pageObject, registry, programs, assignments, symbols, fontReport) {
   const wanted = new Map(), trusted = new Set(), blank = new Set();
+  const dominant = new Set(), protectedSlots = new Set();
+  const inputs = evidence.glyphs.inputs;
   const suspect = placedAsMarks(evidence.textRuns);
   const counts = new Map();
   for (const run of evidence.textRuns) counts.set(run.font, (counts.get(run.font) ?? 0) + run.glyphs.length);
@@ -384,17 +424,24 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
       else if (gid !== glyph.gid) merged.add(run.font);
     }
   for (const run of evidence.textRuns) {
+    const protect = run.font === bulk && !ordinaryRun(run);
     for (const glyph of run.glyphs) {
       const text = glyph.text ?? "\ufffd";
       const name = evidence.fonts[run.font].name;
       if (!(glyph.gid > 0)) continue;
       // A Symbol font subset's own glyph names outrank its text (symbolFonts).
-      const odd = undecodable(registry.normalise(text, name)) || suspect.has(glyph) || symbolFonts.has(name);
-      if (!odd && run.font === bulk && !merged.has(run.font) && !codedMathsFont(name)) continue;
+      const missing = undecodable(registry.normalise(text, name));
+      const odd = missing || suspect.has(glyph) || symbolFonts.has(name);
+      const dingbat = zapfFont(name) && zapfMarks.has(text);
+      if (!odd && !dingbat && run.font === bulk && !merged.has(run.font) && !codedMathsFont(name)) {
+        if (protect) protectedSlots.add(glyph.gid);
+        else if (/^[!-~]$/.test(text)) dominant.add(glyph.gid);
+        continue;
+      }
       if (!wanted.has(run.font)) wanted.set(run.font, new Set());
       wanted.get(run.font).add(glyph.gid);
       if (odd) trusted.add(run.font + ":" + glyph.gid);
-      if (undecodable(registry.normalise(text, name))) blank.add(run.font + ":" + glyph.gid);
+      if (missing) blank.add(run.font + ":" + glyph.gid);
     }
   }
   // Word's converted TrueType subsets ("TTFB7o00", one per equation) keep no
@@ -402,20 +449,26 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
   const unstyled = new Set(
     [...counts.keys()].filter((id) => !evidence.fonts[id].italic && /^TT[0-9A-F]+o\d\d$/i.test(evidence.fonts[id].name)),
   );
-  const identities = new Map();
-  if (!wanted.size && !merged.size && !unstyled.size) return { identities, italic: new Set() };
+  const identities = new Map(), styles = new Map();
+  for (const gid of dominant)
+    if (protectedSlots.has(gid) || wanted.get(bulk)?.has(gid)) dominant.delete(gid);
+  if (!wanted.size && !merged.size && !unstyled.size && !dominant.size) return { identities, styles, italic: new Set() };
   const advances = new Map();
   for (const run of evidence.textRuns)
     for (const glyph of run.glyphs)
       if (glyph.gid > 0 && glyph.intrinsicAdvance != null)
         (advances.get(run.font) ?? advances.set(run.font, new Map()).get(run.font)).set(glyph.gid, glyph.intrinsicAdvance);
   // The one character each glyph id of a font is printed as (null if several).
-  const printed = new Map();
+  const printed = new Map(), competing = new Map();
   for (const run of evidence.textRuns)
     for (const glyph of run.glyphs) {
       if (!(glyph.gid > 0)) continue;
       const key = run.font + ":" + glyph.gid, text = glyph.text ?? null;
-      printed.set(key, printed.has(key) && printed.get(key) !== text ? null : text);
+      if (printed.has(key) && printed.get(key) !== text) {
+        if (!competing.has(key)) competing.set(key, new Set([printed.get(key)]));
+        competing.get(key).add(text);
+        printed.set(key, null);
+      } else printed.set(key, text);
     }
   const dicts = pageFontDicts(pageObject);
   function readersFor(id, gids) {
@@ -438,9 +491,10 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
           source = embeddedProgram(value);
         } catch {}
         const reader = source
-          ? fontProgram(source)
+          ? fontProgram(source, fontReport?.fingerprints)
           : { identify: async () => ({ text: null, reason: "no embedded font program" }) };
         reader.advance = programAdvance(source, full);
+        if (profileFont.test(evidence.fonts[id].name)) reader.profile = encodingProfile(value, source);
         if (typeof key === "number") programs.set(key, reader);
         readers.push(reader);
       } else readers.push(programs.get(key));
@@ -455,6 +509,31 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
       if (matching.length) readers = matching;
     }
     return { full, readers };
+  }
+  // A code only nominates a Zapf glyph name. The drawing must support it
+  // independently, and the same slot must not carry conflicting readings.
+  const mixedRuns = new Map();
+  function dingbatReading(id, gid, font, reader, result) {
+    if (!result.fingerprint || !(zapfFont(font) || mergedFont(font))) return null;
+    const code = printed.get(id + ":" + gid), mark = zapfMarks.get(code);
+    if (!mark || registry.normalise(code, font) !== code) return null;
+    // Identities apply to the entire page slot: abstain if even one use
+    // is part of a shaped, vertical or mixed-script run.
+    if (!mixedRuns.has(id)) {
+      const excluded = new Set();
+      for (const run of evidence.textRuns)
+        if (run.font === id && !ordinaryRun(run))
+          for (const glyph of run.glyphs) excluded.add(glyph.gid);
+      mixedRuns.set(id, excluded);
+    }
+    if (mixedRuns.get(id).has(gid)) return null;
+    const { fingerprint, key } = result, comparison = fingerprint + code;
+    if (!symbols.dingbats.has(comparison)) {
+      const [reference] = facesOf(mark, ["ZapfDingbats"]);
+      const shape = glyphShape(reader.outline(gid));
+      symbols.dingbats.set(comparison, matchesDingbat(shape, reference, facesOf(code)));
+    }
+    return symbols.dingbats.get(comparison) ? { text: mark, rule: "glyph-reference", fingerprint, key } : null;
   }
   // A maths font's private code read as text although no outline names the
   // glyph and it is drawn unlike that character in any ordinary face: an
@@ -476,24 +555,89 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
     const [{ fingerprint, key, reader }] = drawn, known = fingerprint + text;
     if (!symbols.checked.has(known)) {
       const shape = glyphShape(reader.outline(gid), advances.get(id)?.get(gid));
-      const strange = shape && unlikeEvery(shape, facesOf(text)) &&
-        (!merged || (alsoDrawnAs(text).every((other) => unlikeEvery(shape, facesOf(other))) && await mathsProgram(reader)));
-      symbols.checked.set(known, strange ? shape.symbol : null);
+      // Only the shape comparison is reusable. Maths membership and word
+      // context belong to the actual programme and occurrence.
+      symbols.checked.set(known, shape && unlikeEvery(shape, facesOf(text)) ? shape : null);
     }
-    const symbol = symbols.checked.get(known);
-    if (!symbol) return null;
-    if (!symbols.shapes.has(fingerprint)) symbols.shapes.set(fingerprint, [symbolCharacter(symbols.shapes.size), symbol]);
-    return { text: symbols.shapes.get(fingerprint)[0], rule: "unread-symbol", fingerprint, key, reason: "unlike the character of its code" };
+    const shape = symbols.checked.get(known);
+    if (!shape || (merged && (!alsoDrawnAs(text).every((other) => unlikeEvery(shape, facesOf(other))) ||
+        !await mathsProgram(reader)))) return null;
+    const marker = retainSymbol(symbols.shapes, fingerprint, shape.symbol);
+    return { text: marker ?? "\ufffd", rule: "unread-symbol", fingerprint, key, sourceOnly: !marker,
+      reason: marker ? "unlike the character of its code" : "shape limit reached; see original region" };
   }
   const hollow = [];
-  for (const [id, gids] of wanted) {
+  let ordinary;
+  function exclusion(id, readers) {
+    if (merged.has(id) || !(ordinary ??= evidence.textRuns.every(ordinaryRun))) return "excludedContext";
+    if (!profileFont.test(evidence.fonts[id].name)) return "unsupported";
+    if (readers.length > 1) return "ambiguous";
+    return readers[0]?.profile ? null : "unsupported";
+  }
+  // Keep separate advance checks for ordinary and damaged slots. Neither
+  // group may discard a candidate dictionary needed by the other.
+  const groups = [...wanted];
+  if (dominant.size) groups.push([bulk, dominant]);
+  for (const [id, gids] of groups) {
     const { full, readers } = readersFor(id, gids);
+    const font = full.replace(/^(?:[A-Z]{6}\+)+/, "");
+    const survey = gids === dominant ? fontReport?.dominant : fontReport;
+    const excluded = survey || readers[0]?.profile ? exclusion(id, readers) : "unsupported";
+    const candidate = excluded ? null : readers[0];
     for (const gid of gids) {
-      const font = full.replace(/^(?:[A-Z]{6}\+)+/, ""),
-        outlineOnly = !trusted.has(id + ":" + gid);
+      const outlineOnly = !trusted.has(id + ":" + gid);
+      const text = outlineOnly && printed.get(id + ":" + gid);
+      const ascii = text && profileText.test(text);
+      if (ascii && survey) {
+        survey.asciiChecks++;
+        if (excluded) survey[excluded]++;
+      }
+      if (ascii && candidate && fontReport?.shortcutEnabled && gids !== dominant) {
+        // A first lookup is mandatory. Only reuse a non-empty, unassigned
+        // outline whose exact reading also agreed with the encoding profile.
+        const slot = candidate.slots?.get(gid);
+        if (slot?.text === text && assignments[slot.key] == null) {
+          inputs[slot.key] = null;
+          fontReport[candidate.profile].matched++;
+          fontReport.shortcuts++;
+          continue;
+        }
+      }
       const results = await Promise.all(
-        readers.map((reader) => reader.identify(gid, font, assignments, { outlineOnly })),
+        readers.map((reader) => reader.identify(gid, font, assignments, { outlineOnly, inputs })),
       );
+      // Style belongs to the drawing, independent of what the character
+      // means. Reuse existing fingerprints; never guess between subsets.
+      if ((merged.has(id) || mergedFont(font)) && results[0]?.fingerprint) {
+        const fingerprint = results[0].fingerprint, style = outlineStyle(fingerprint);
+        if (style && results.every(r => r.fingerprint === fingerprint))
+          styles.set(id + ":" + gid, style);
+      }
+      if (readers.length === 1 && results[0].fingerprint && !results[0].text &&
+          printed.get(id + ":" + gid) === "\ufffd") {
+        const reader = readers[0], bars = reader.bars ??= new Map();
+        if (!bars.has(gid)) bars.set(gid, barOutline(reader.outline(gid)));
+        results[0].bars = bars.get(gid);
+      }
+      if (ascii && candidate) {
+        const expected = profileGid(candidate, text), result = results[0];
+        if (fontReport?.shortcutEnabled && expected === gid && result.fingerprint && !result.text && !result.rule)
+          (candidate.slots ??= new Map()).set(gid, { text, key: result.key });
+        fontReport?.check(evidence.number, font, candidate.profile, text, gid, expected, result, gids === dominant);
+        // Numbering can disagree even when the character is correct. It is
+        // evidence to report, never a reason by itself to change the text.
+        if (expected > 0 && expected !== gid) {
+          results[0] = { ...result, reason: "encoding profile disagrees", profile: candidate.profile, expected };
+          identities.set(id + ":" + gid, results[0]);
+        }
+      }
+      if (gids === dominant) {
+        const readings = new Set(results.map(result => result.text));
+        if (readings.size > 1) identities.set(id + ":" + gid,
+          { text: null, reason: "font dictionaries disagree", alternatives: [...readings] });
+        else if (results[0]?.text && text) identities.set(id + ":" + gid, results[0]);
+        continue;
+      }
       if (outlineOnly && !results.some((result) => result.text)) {
         // A sign that draws nothing: Word's converted symbol subsets set a
         // blank glyph under "=" beside their ⩽ ("x ⩽ 3"). It is a space.
@@ -503,8 +647,9 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
           continue;
         }
         if (results.length && results.every((result) => result.blank)) { hollow.push([id, gid]); continue; }
-        const unread = await unreadSymbol(id, gid, readers, results);
-        if (unread) identities.set(id + ":" + gid, unread);
+        const dingbat = readers.length === 1 && dingbatReading(id, gid, font, readers[0], results[0]);
+        const reading = dingbat || await unreadSymbol(id, gid, readers, results);
+        if (reading) identities.set(id + ":" + gid, reading);
         continue;
       }
       // A glyph without Unicode that draws nothing is a space (one that takes
@@ -543,7 +688,7 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
             // glyph carries its outline (a same-named subset may leave the
             // glyph empty).
             ? results.find((result) => result.fingerprint) ?? results[0]
-            : { text: null, reason: "font dictionaries disagree" },
+            : { text: null, reason: "font dictionaries disagree", alternatives: [...texts] },
       );
     }
   }
@@ -596,7 +741,8 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
   // A merged or unstyled font keeps no italic flag or style name for its
   // faces; the outline of each letter tells (glyph-identity.js outlineItalic).
   const italic = new Set();
-  for (const id of new Set([...merged, ...unstyled])) {
+  const anonymous = [...counts.keys()].filter(id => mergedFont(evidence.fonts[id].name));
+  for (const id of new Set([...merged, ...unstyled, ...anonymous])) {
     const letters = new Map();
     for (const run of evidence.textRuns)
       if (run.font === id)
@@ -612,24 +758,31 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
     const { readers } = readersFor(id, letters.keys());
     if (readers.length !== 1 || !readers[0].italic) continue;
     for (const [gid, text] of letters) {
+      if (styles.get(id + ":" + gid)?.italic != null) continue;
       const shape = /^[CcOoeSsε]$/u.test(text) ? "round" : /^[xX]$/.test(text) ? "crossed"
         : /^[zZ]$/.test(text) ? "zigzag" : text === "y" ? "tailed" : null;
       if (readers[0].italic(gid, shape)) italic.add(id + ":" + gid);
     }
   }
-  return { identities, italic };
+  for (const [key, readings] of competing) {
+    const prior = identities.get(key);
+    identities.set(key, { ...prior, reason: prior?.reason ?? "multiple readings for the same slot",
+      alternatives: [...new Set([...readings, ...(prior?.alternatives ?? [])])] });
+  }
+  return { identities, styles, italic };
 }
 const codeLabel = (text) =>
   Array.from(text, (c) =>
     "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
   ).join(" ");
-function textEvidence(list, evidence, registry, identities = new Map(), italic = new Set()) {
+function textEvidence(list, evidence, registry, identities, styles, italic) {
   const structured = list.toStructuredText(
     "preserve-ligatures,preserve-whitespace",
   );
   const lines = [],
     raw = new Map(),
     owner = new WeakMap(),
+    drawings = new WeakMap(),
     unresolved = new Map();
   const trace = new Map(),
     advances = new Map();
@@ -787,9 +940,11 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
         // A letter whose outline leans, in a font without styles, is italic:
         // it takes a span of its own, flagged so, as a font of its own would.
         // (The maths fonts' own z, "zmath", is an italic letter.)
-        const leaning = gid != null && (italic.has(id + ":" + gid) || identities.get(id + ":" + gid)?.name === "zmath");
+        const style = gid != null ? styles.get(id + ":" + gid) : null;
+        const leaning = style?.italic ?? (gid != null && (italic.has(id + ":" + gid) || identities.get(id + ":" + gid)?.name === "zmath"));
+        const spanFlags = leaning ? flags | 2 : style?.italic === false ? flags & ~2 : flags;
         if (previous && previous.font_id === id && previous.size === size &&
-            Boolean(previous.flags & 2) === Boolean((flags | (leaning ? 2 : 0)) & 2)) {
+            (previous.flags & 2) === (spanFlags & 2)) {
           previous.text += c;
           previous.bbox = union([previous.bbox, bbox]);
         } else
@@ -797,13 +952,13 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
             text: c,
             font: info.name,
             font_id: id,
-            flags: flags | (leaning ? 2 : 0),
+            flags: spanFlags,
             size,
             origin: [...origin],
             bbox,
           });
         const odd = undecodable(registry.normalise(c, info.name));
-        // A mapped glyph takes a reading only from a reviewed outline.
+        // Match on the provider character, then consume the shared decision.
         const looked = gid != null ? identities.get(id + ":" + gid) : null;
         const identity = odd || looked?.text ? looked : null;
         const char = {
@@ -813,6 +968,7 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
           font: info.name,
           size,
           ...(leaning ? { italic: true } : {}),
+          ...(style ? { ...style, outlineStyle: style } : {}),
           ...(c === "\ufffd" && positioned.length === 1
             ? { gid: positioned[0].gid }
             : odd && c !== "\ufffd" && gid != null
@@ -820,13 +976,14 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
               : {}),
           ...(identity?.text
             ? {
-                decoded: identity.text,
+                decoded: matched[0].reading ?? identity.text,
                 decoded_by: identity.rule,
                 ...(identity.key ? { glyph_key: identity.key } : {}),
               }
             : {}),
         };
         owner.set(char, line.spans.at(-1));
+        if (gid != null) drawings.set(char, matched);
         // A character without width that no widthless glyph drew: the rest of
         // a ligature's text (bidi.js ligatureTails).
         if (bbox[2] - bbox[0] < 0.05 && !positioned.some((glyph) => glyph.gid >= 0 && glyph.text === c && Math.abs(glyph.intrinsicAdvance ?? 0) < 0.001))
@@ -969,7 +1126,10 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
                   )
                   .join("");
                 spanChars.forEach((char, i) => {
-                  if (leaders[i] !== char.c) unresolved.delete(char);
+                  if (leaders[i] !== char.c) {
+                    char.decoded = registry.normalise(leaders[i], span.font);
+                    unresolved.delete(char);
+                  }
                 });
               }
             }
@@ -993,29 +1153,35 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
   } finally {
     structured.destroy();
   }
-  // The assignment keys this page looked up (the text applied, assigned or
-  // shipped, or null), taken before bracket pieces are joined: a joined
-  // bracket's text is not its first piece's reading, and maintenance would see
-  // a changed reading and read the paper again without end.
-  const inputs = {};
+  // Observe assignment dependencies at lookup, not after ligatures or
+  // brackets have been joined into a different reading.
+  const { inputs } = evidence.glyphs;
+  // Cluster repairs (ligature tails, overstruck signs, leaders) happen
+  // after individual slots were identified. Reconcile on the exact drawing,
+  // not by replacing all occurrences of the same character or GID.
   for (const fragment of raw.values())
-    for (const char of fragment)
-      if (char.glyph_key)
-        inputs[char.glyph_key] = ["assignment", "glyph-outline"].includes(char.decoded_by) ? char.decoded : null;
+    for (const char of fragment) {
+      const matched = drawings.get(char);
+      if (matched) for (const glyph of matched)
+        glyph.reading = char.decoded ?? registry.normalise(char.c, char.font);
+    }
   lines.splice(0, lines.length, ...partedScripts(joinInterleavedLines(greekWordGaps(singleSpaces(stackedBrackets(marksOverGlyphs(lines, raw, (char) => char.decoded ?? registry.normalise(char.c, char.font)), raw), raw), raw), raw), raw));
   // Subset fonts often have opaque names (TTB70o00) and no bold flag or
   // weight. Their drawn advances still identify the weight.
   for (const id of weightFromAdvances(advances)) {
+    if (mergedFont(evidence.fonts[id].name)) continue;
     evidence.fonts[id].bold = true;
     for (const fragment of lines)
       for (const span of fragment.spans)
         if (span.font_id === id) span.flags |= 16;
   }
+  if (styles.size)
+    for (const line of lines) applyOutlineStyles(line.spans, raw.get(line));
   for (const id of mathItalicFonts(lines, evidence.fonts)) {
     evidence.fonts[id].italic = true;
     for (const fragment of lines)
       for (const span of fragment.spans)
-        if (span.font_id === id) span.flags |= 2;
+        if (span.font_id === id && !span.style_ranges?.some(range => range.italic === false)) span.flags |= 2;
   }
   lines.sort(
     (a, b) =>
@@ -1038,24 +1204,30 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
     raw: Object.fromEntries(
       lines.map((value, index) => [
         String(index + 1),
-        raw.get(value).map(({ decoded, ...char }) => ({
+        raw.get(value).map(({ decoded, outlineStyle, ...char }) => ({
           ...char,
-          ...(heavy.has(char.font) ? { bold: true } : {}),
+          ...(char.bold == null && heavy.has(char.font) ? { bold: true } : {}),
           c: decoded ?? registry.normalise(char.c, char.font),
         })),
       ]),
     ),
     missing: [],
   };
-  // Glyphs left raw, once per font and glyph on the page.
+  // Keep separate lines separate until their owning blocks are known.
+  const locations = reviewLocations(lines, raw, unresolved, evidence.height);
   const unresolvedGlyphs = new Map();
   for (const [char, { id, gid, identity }] of unresolved) {
-    const font = evidence.fonts[id]?.name ?? id,
-      group = id + ":" + gid;
+    const font = evidence.fonts[id]?.name ?? id, location = locations.get(char) ?? { usage: "unplaced" },
+      group = id + ":" + gid + ":" + location.line;
     if (identity?.key) inputs[identity.key] ??= null;
-    if (unresolvedGlyphs.has(group)) unresolvedGlyphs.get(group).count++;
+    if (unresolvedGlyphs.has(group)) {
+      const entry = unresolvedGlyphs.get(group);
+      entry.count++;
+      entry.source_regions?.push(char.bbox);
+    }
     else
       unresolvedGlyphs.set(group, {
+        ...location,
         key: identity?.key ?? null,
         font,
         gid,
@@ -1065,11 +1237,12 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
         reason: identity?.reason ?? "not identified",
         page: evidence.number,
         bbox: char.bbox,
+        ...(identity?.sourceOnly ? { source_regions: [char.bbox] } : {}),
         size: char.size,
         count: 1,
       });
   }
-  evidence.glyphs = { inputs, unresolved: [...unresolvedGlyphs.values()] };
+  evidence.glyphs.unresolved = [...unresolvedGlyphs.values()];
 }
 // The visible part of a box inside the current clip; null when nothing shows.
 function clipped(box, clip) {
@@ -1367,7 +1540,7 @@ function maskInk(kind, image, width, height, matrix) {
   } finally { pixmap.destroy?.(); }
 }
 
-export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
+export function openMupdfEvidence(data, { glyphAssignments = {}, fontReport = null } = {}) {
   const pdf = mupdf.Document.openDocument(data, "application/pdf"),
     pages = new Map(),
     rotations = new Map();
@@ -1375,7 +1548,7 @@ export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
     programs = new Map(),
     // Unread symbols of this document: outlines compared with their code's
     // character, and the internal character and shape of each unread one.
-    symbols = { checked: new Map(), shapes: new Map() };
+    symbols = { checked: new Map(), shapes: new Map(), dingbats: new Map() };
   if (pdf.needsPassword() || !pdf.countPages()) {
     pdf.destroy();
     throw new Error("PDF is empty or requires a password.");
@@ -1413,6 +1586,7 @@ export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
           provider: "mupdf-1.28.6",
           userUnit: 1,
           fonts: {},
+          glyphs: { inputs: {}, unresolved: [], conflicts: [] },
           textRuns: [],
           paths: [],
           images: [],
@@ -1435,7 +1609,7 @@ export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
             "Semantic path visibility within arbitrary clips is not yet evaluated",
           );
         }
-        const { identities, italic } = await identifyGlyphs(
+        const { identities, styles, italic } = await identifyGlyphs(
           evidence,
           fontNames,
           page.getObject(),
@@ -1443,14 +1617,10 @@ export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
           programs,
           glyphAssignments,
           symbols,
+          fontReport,
         );
-        // Tables are read from the drawn glyphs: an unread symbol goes with its own.
-        for (const run of evidence.textRuns)
-          for (const glyph of run.glyphs) {
-            const identity = identities.get(run.font + ":" + glyph.gid);
-            if (identity?.rule === "unread-symbol") glyph.unread = identity.text;
-          }
-        textEvidence(list, evidence, registry, identities, italic);
+        resolveDrawnText(evidence, registry, identities);
+        textEvidence(list, evidence, registry, identities, styles, italic);
         await readDrawnGlyphs(evidence);
         readUnderlines(evidence);
         readRadicals(evidence);

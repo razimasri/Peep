@@ -24,8 +24,8 @@ builder continues after that. **The [review](roadmap/architecture-review.md) is 
 (28 December); the consolidation is handed over in [consolidation.md](roadmap/consolidation.md) and has not started.** **Straight after the consolidation (owner, 27 December):
 [E8](roadmap/extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading),
 so that a paper with a very heavy page is imported and can never stop the importer.**
-The font check in
-[E5](roadmap/extraction.md#e5-formula-fidelity) comes after the maths and before E7. [E7](roadmap/extraction.md#e7-regression-checking-and-maintainability)
+E8 also owns [when Whiskers identifies glyphs](roadmap/extraction.md#e8-glyph-identity-and-the-order-of-reading):
+prevent silent substitutions before they reach question content. [E7](roadmap/extraction.md#e7-regression-checking-and-maintainability)
 holds the plan from a first static scan.
 
 **After the MVP, where to start:** [L1](roadmap/library.md#l1-library-size-and-opening)
@@ -148,10 +148,10 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [E2 · IB papers](roadmap/extraction.md#e2-ib-papers) | Now · one board-specific coverage gap | GPT high |
 | [E3 · Mark schemes](roadmap/extraction.md#e3-mark-schemes) | Now · capture, linking and scoring are distinct. Later · picture equations to the maths picture reader ([E4](roadmap/extraction.md#e4-scans-and-independent-readings)), after the question-paper maths | Claude high |
 | [E4 · Scans and independent readings](roadmap/extraction.md#e4-scans-and-independent-readings) | Next · separate missing evidence from bad layout. Check · the maths picture reader has not been seen working on Hosted | GPT high |
-| [E5 · Formula fidelity](roadmap/extraction.md#e5-formula-fidelity) | Now · finish the maths; then check every font before reading, report first (before E7) | Claude high |
+| [E5 · Formula fidelity](roadmap/extraction.md#e5-formula-fidelity) | Now · finish the maths; shared glyph recognition belongs to E8 | Claude high |
 | [E6 · Distributor watermarks](roadmap/extraction.md#e6-distributor-watermarks) | Now · cleaner, then intake, then maintenance | Claude high |
 | [E7 · Regression checking and maintainability](roadmap/extraction.md#e7-regression-checking-and-maintainability) | Next · after the maths, native figures and pagination (done) are merged; the runner first | Claude high |
-| [E8 · Every paper imports: heavy pages and the order of reading](roadmap/extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading) | Fixed order; optics budget and shared sample cache checked on two local papers. Full streaming pending. | Codex high / Claude high |
+| [E8 · Every paper imports: heavy pages and the order of reading](roadmap/extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading) | Fixed order; optics budget and shared sample cache checked on two local papers. Full streaming pending. [Shared glyph reading](roadmap/extraction.md#e8-glyph-identity-and-the-order-of-reading) in worktree, broader comparison pending | Codex high / Claude high |
 
 ## 4. Native content and review
 

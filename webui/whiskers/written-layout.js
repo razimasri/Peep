@@ -1,5 +1,7 @@
 // Written hierarchy and text/response blocks ported from written_layout.py,
 // layout_common.py and pdf_structure.content_lines at 1ba451e.
+import { readingText } from "./cover-text.js";
+import { edgeBand } from "./glyph-review.js";
 import { centre, union, within } from "./geometry.js";
 import { fractionLatex, overlapsBar } from "./fractions.js";
 import { isRootSign, rootLatex, rootOpening } from "./roots.js";
@@ -81,11 +83,7 @@ const copyright =
   /^(?:Copyright\s+Acknowledg(?:e)?ments\s*:?$|Permission to reproduce items\b|Every reasonable effort has been made (?:to trace|by the publisher)\b|(?:University of )?Cambridge International Examinations is part of\b)/i;
 const pageLimit = 788;
 const compact = (text) => text.replace(/\s+/g, "");
-const normalize = (line) =>
-  line.spans
-    .map((span) => span.decoded_text ?? span.text)
-    .join("")
-    .trim();
+const normalize = (line) => readingText(line).trim();
 
 export function contentLines(lines) {
   return Object.fromEntries(
@@ -177,8 +175,8 @@ function fractionPiece(line, glyphs = []) {
       text += value;
       // An upright d before its italic variable (dy, or the d² of d²y) is a
       // differential's (written-display.js differentialD).
-      const after = line.spans.slice(line.spans.indexOf(span) + 1).find((next) => !/^[\s\d]*$/.test(next.text)),
-        differential = !isItalic(span) && /(?:^|[^A-Za-z])d$/.test(tex) && after && isItalic(after) && /^\s*[A-Za-z\u03b1-\u03c9]/u.test(after.text);
+      const after = line.spans.slice(line.spans.indexOf(span) + 1).find((next) => !/^[\s\d]*$/.test(next.decoded_text ?? next.text)),
+        differential = !isItalic(span) && /(?:^|[^A-Za-z])d$/.test(tex) && after && isItalic(after) && /^\s*[A-Za-z\u03b1-\u03c9]/u.test(after.decoded_text ?? after.text);
       latex += isItalic(span) ? tex : tex.replace(functionWord, functionLatex).replace(/d$/, differential ? "\\mathrm{d}" : "$&");
     }
   }
@@ -189,8 +187,8 @@ export function stackFractions(lines, bars = [], raw = {}) {
     short = entries.filter(
       ([, line]) =>
         line.bbox[2] - line.bbox[0] <= 40 &&
-        line.text.trim().length <= 8 &&
-        !/[.…]{3}/.test(line.text),
+        readingText(line).trim().length <= 8 &&
+        !/[.…]{3}/.test(readingText(line)),
     );
   const used = new Set();
   for (const [topKey, top] of short) {
@@ -312,7 +310,7 @@ function filledAnswers(blocks, text) {
 export function referencePage(data) {
   const lines = Object.values(data.lines);
   for (const line of lines) {
-    const title = line.text.trim();
+    const title = normalize(line);
     if (
       /^(?:the )?periodic table(?: of (?:the )?elements)?$/i.test(title) &&
       lines.length > 100
@@ -330,11 +328,7 @@ function fullExaminer(text) {
 // Barcodes are set in fonts with no Unicode mapping. Drop a wholly unreadable
 // line only in the page's edge bands; elsewhere it is missing evidence to keep.
 function edgeBarcode(line, height) {
-  const middle = (line.bbox[1] + line.bbox[3]) / 2;
-  return (
-    (middle < height * 0.1 || middle > height * 0.9) &&
-    /^(?:\ufffd\s*){5,}$/.test(normalize(line))
-  );
+  return edgeBand(line.bbox, height) && /^(?:\ufffd\s*){5,}$/.test(normalize(line));
 }
 // Answer-line dots drawn in an unmapped font arrive as control characters; the
 // mark (and any unit) printed after them still counts.
@@ -355,7 +349,7 @@ const unreadable = (text) => {
   return count > 0 && count * 4 > readable && (count > 1 || !readable);
 };
 export function bodyLine(line) {
-  const text = line.text.trim(),
+  const text = normalize(line),
     box = line.bbox;
   return (
     Boolean(text) &&
@@ -373,7 +367,7 @@ export function bodyLine(line) {
 // The page's own number, printed over the middle of its text. Most papers set
 // it above the text block; those of June 2024 set it just inside (48.4 pt).
 const pageNumber = (line, number, width) =>
-  line.text.trim() === String(number) && line.bbox[1] < 52 && Math.abs(centre(line.bbox)[0] - width / 2) <= 3;
+  normalize(line) === String(number) && line.bbox[1] < 52 && Math.abs(centre(line.bbox)[0] - width / 2) <= 3;
 const rowOrder = ([, a], [, b]) =>
   Math.round(a.bbox[1] / 3) - Math.round(b.bbox[1] / 3) ||
   a.bbox[0] - b.bbox[0];
@@ -510,7 +504,7 @@ function splitExaminerHeading(data) {
       if (
         group.length === length &&
         group.at(-1)[1].bbox[1] - group[0][1].bbox[1] <= 45 &&
-        fullExaminer(group.map(([, line]) => line.text.trim()).join(" "))
+        fullExaminer(group.map(([, line]) => normalize(line)).join(" "))
       )
         return new Set(group.map(([key]) => key));
     }
@@ -781,7 +775,7 @@ export class WrittenLayout {
     // question numbers: 49.6 pt on most papers, 58 or 64 pt on some (8685 2020,
     // 9274 2011). Margins are measured from it; a page without one keeps the last.
     const imprint = Object.values(source.lines).find(
-      (line) => line.bbox[1] >= data.height * 0.85 && /^©\s*UCLES\b/.test(line.text.trim()),
+      (line) => line.bbox[1] >= data.height * 0.85 && /^©\s*UCLES\b/.test(normalize(line)),
     );
     const shift = imprint && imprint.bbox[0] - textEdge;
     if (shift !== undefined && -8 <= shift && shift <= 24) this.indent = shift;
@@ -792,7 +786,7 @@ export class WrittenLayout {
         .filter(
           (line) =>
             line.bbox[1] >= data.height * 0.65 &&
-            copyright.test(line.text.trim()),
+            copyright.test(normalize(line)),
         )
         .map((line) => line.bbox[1]),
     );
@@ -804,7 +798,7 @@ export class WrittenLayout {
     const ruby = (line) => {
       const [x0, y0, x1, y1] = line.bbox;
       // Pinyin over Chinese (Mandarin ab initio M25: "xuǎn" over 选) likewise.
-      return /^(?:[\p{Script=Hiragana}\p{Script=Katakana}ー\s]+|[a-zü\u00e0-\u00fc\u0101-\u01dc\s]+)$/u.test(line.text.trim()) &&
+      return /^(?:[\p{Script=Hiragana}\p{Script=Katakana}ー\s]+|[a-zü\u00e0-\u00fc\u0101-\u01dc\s]+)$/u.test(normalize(line)) &&
         all.some((base) => {
           const { bbox: b, text } = base;
           // The base's spans keep their sizes when a board rewrites its text.
@@ -826,8 +820,8 @@ export class WrittenLayout {
     // use the following lined page to complete the answer(s) to any
     // question(s), …") belongs to no question: none of its text is read.
     const top = body.reduce((a, b) => (!a || b[1].bbox[1] < a[1].bbox[1] ? b : a), null);
-    if (top && /^Additional pages?$/i.test(top[1].text.trim()) && body.some(([, line]) => /^If you use the following\b/.test(line.text.trim())) ||
-        this.named && top && /^Hojas adicionales$/.test(top[1].text.trim()))
+    if (top && /^Additional pages?$/i.test(normalize(top[1])) && body.some(([, line]) => /^If you use the following\b/.test(normalize(line))) ||
+        this.named && top && /^Hojas adicionales$/.test(normalize(top[1])))
       body.length = 0;
     // Assemble displays before a short fraction or a part boundary can take
     // individual pieces. Collapse only the ordering view, never the evidence.
@@ -865,7 +859,7 @@ export class WrittenLayout {
     // A page mostly in right-to-left script is laid out as a mirror image:
     // numbers and part labels at the right margin, marks at the left.
     const letters = (pattern) =>
-      body.reduce((total, [, line]) => total + (line.text.match(pattern)?.length ?? 0), 0);
+      body.reduce((total, [, line]) => total + (readingText(line).match(pattern)?.length ?? 0), 0);
     // A page with no letters (Hebrew B listening: only gap labels) keeps the
     // direction of the page before it.
     const rightToLeft = letters(/[\p{Script=Arabic}\p{Script=Hebrew}]/gu), latin = letters(/\p{Script=Latin}/gu);
@@ -886,19 +880,19 @@ export class WrittenLayout {
         .sort(([, a], [, b]) => a.bbox[0] - b.bbox[0]);
       if (row[0][1] !== line || row.some(([, other], index) => index && other.bbox[0] > row[index - 1][1].bbox[2] + 6)) continue;
       const x0 = line.bbox[0], y1 = Math.max(...row.map(([, other]) => other.bbox[3]));
-      const title = row.map(([, other]) => other.text.replace(controls, "").trim()).join("");
+      const title = row.map(([, other]) => readingText(other).replace(controls, "").trim()).join("");
       const cjk = topicTitle.test(title);
       // An instruction set clear of the text above it (English B listening:
       // "Choose the correct answer." over 11–15) leads the questions after it.
-      const clear = !entries.some(([, other]) => other.bbox[1] < line.bbox[1] - 2 && other.bbox[3] > line.bbox[1] - 10 && other.text.trim());
+      const clear = !entries.some(([, other]) => other.bbox[1] < line.bbox[1] - 2 && other.bbox[3] > line.bbox[1] - 10 && normalize(other));
       if (!cjk && !latinTitle.test(title) && !(clear && leadIn.test(title))) continue;
-      const below = entries.filter(([, other]) => other.bbox[1] >= y1 - 2 && other.text.trim());
+      const below = entries.filter(([, other]) => other.bbox[1] >= y1 - 2 && normalize(other));
       const nextRow = Math.min(...below.map(([, other]) => other.bbox[1]));
       const next = below.filter(([, other]) => other.bbox[1] < nextRow + 4).sort(([, a], [, b]) => a.bbox[0] - b.bbox[0])[0]?.[1];
       // For a board that asks, a number already passed is a table's ("Año" over
       // 1, 2, 3: Business management P1 N19), not the next question's.
-      const passed = this.keepsSources && Number(next?.text.trim().match(questionPattern)?.[1]) <= this.lastQuestion;
-      if (next && !passed && questionPattern.test(next.text.trim()) && next.bbox[0] <= x0 + 3 && (cjk || next.bbox[0] >= x0 - 3))
+      const passed = this.keepsSources && next && Number(normalize(next).match(questionPattern)?.[1]) <= this.lastQuestion;
+      if (next && !passed && questionPattern.test(normalize(next)) && next.bbox[0] <= x0 + 3 && (cjk || next.bbox[0] >= x0 - 3))
         for (const [key] of row) {
           titles.add(key);
           if (!cjk && !latinTitle.test(title)) leads.add(key);
@@ -911,21 +905,21 @@ export class WrittenLayout {
     // character grid) is read from its own edge likewise.
     let indent = this.indent;
     const next = (line) => {
-      const text = line.text.trim(), number = String(this.lastQuestion + 1);
+      const text = normalize(line), number = String(this.lastQuestion + 1);
       if (text.match(/^([1-9]\d?)\s+\S/)?.[1] === number) return true;
       // The number alone, its text beginning on the same row just after it.
-      return text === number && body.some(([, other]) => other !== line && other.text.trim() &&
+      return text === number && body.some(([, other]) => other !== line && normalize(other) &&
         Math.abs(other.bbox[1] - line.bbox[1]) < 4 && other.bbox[0] > line.bbox[2] && other.bbox[0] < line.bbox[2] + 30);
     };
     if (!mirror && !body.some(([, line]) => next(line) && Math.abs(line.bbox[0] - this.indent - 50.5) <= 2.5)) {
       // Set in, a number alone is bold: a passage's line number ("5") is not.
-      const joined = (line) => /^[1-9]\d?\s+\S/.test(line.text.trim());
+      const joined = (line) => /^[1-9]\d?\s+\S/.test(normalize(line));
       const bold = (line) => line.spans.some((span) => span.text.trim() && (span.flags & 16 || /bold/i.test(span.font ?? "")));
       const moved = body.find(([, line]) => {
         const offset = line.bbox[0] - this.indent - textEdge;
         // Further in only where the whole page is: the bold number opens it and
         // nothing stands left of it (0420 November 2009 Q9, 18 pt).
-        const opensPage = () => bold(line) && body.every(([, other]) => other === line || !other.text.trim() ||
+        const opensPage = () => bold(line) && body.every(([, other]) => other === line || !normalize(other) ||
           (other.bbox[0] >= line.bbox[0] - 2 && other.bbox[1] >= line.bbox[1] - 4));
         return offset < -9.6 ? joined(line) && next(line)
           : 5 <= offset && offset <= 14 ? (joined(line) || bold(line)) && next(line)
@@ -938,21 +932,21 @@ export class WrittenLayout {
     const groupHeads = new Map();
     for (const [key, line] of this.groups && !mirror ? entries : []) {
       const atEdge = ({ bbox }) => bbox[0] - indent >= 48 && bbox[0] - indent <= 53;
-      const match = atEdge(line) && line.text.trim().match(groupPattern);
+      const match = atEdge(line) && normalize(line).match(groupPattern);
       if (!match) continue;
       const { size } = mainSpan(line), head = [[key, line]];
-      for (let above; (above = entries.find(([, other]) => atEdge(other) && other.text.trim() && other.text.trim().length <= 40 &&
-        !/[.?!\u2026]$|^\(|^\d/.test(other.text.trim()) && other.bbox[1] < head[0][1].bbox[1] - 2 &&
+      for (let above; (above = entries.find(([, other]) => atEdge(other) && normalize(other) && normalize(other).length <= 40 &&
+        !/[.?!\u2026]$|^\(|^\d/.test(normalize(other)) && other.bbox[1] < head[0][1].bbox[1] - 2 &&
         head[0][1].bbox[1] - other.bbox[3] < size * 0.6));) head.unshift(above);
       // "Question 3" alone opens the question itself.
       if (!match[1] && !match[3] && head.length === 1) continue;
       const group = { first: Number(match[2]), last: Number(match[3] ?? match[2]),
-        text: [...new Set(head.map(([, item]) => item.text.trim()))].join(" ") };
+        text: [...new Set(head.map(([, item]) => normalize(item)))].join(" ") };
       for (const [id] of head) groupHeads.set(id, group);
     }
     const ordered = entries.sort(mirror ? rightToLeftRowOrder : rowOrder);
     for (const [key, line] of markersFirst(ordered, mirror)) {
-      const rawText = line.text,
+      const rawText = readingText(line),
         box = line.bbox,
         // Horizontal rules below are for a text block at the standard edge.
         left = mirror ? inset(line, mirror) : box[0] - indent,
@@ -1083,7 +1077,7 @@ export class WrittenLayout {
       // and ending level, is on a graph's scale at the margin: it opens no question.
       const onScale = ({ text: printed, bbox: [, y0, x1] }) => {
         if (!/^\d+$/.test(printed.trim())) return false;
-        const [over, under] = [1, -1].map((step) => body.map(([, other]) => other).filter((other) => other.text.trim() === String(Number(printed) + step) &&
+        const [over, under] = [1, -1].map((step) => body.map(([, other]) => other).filter((other) => normalize(other) === String(Number(printed) + step) &&
           Math.abs(other.bbox[2] - x1) <= 1.5 && step * (y0 - other.bbox[1]) > 0).map((other) => step * (y0 - other.bbox[1])));
         return over.some((gap) => gap <= 80 && under.some((other) => Math.abs(other - gap) <= 1.5));
       };

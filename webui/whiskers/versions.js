@@ -23,7 +23,8 @@ export const components = Object.freeze({
   // INSERT"), so browsers and the importer identify it too.
   // metadata 12: a mark scheme printed with a placeholder in its code
   // ("0530/COMP", "CODE/21") takes the missing half from its filename.
-  metadata: { version: 12, dependencies: [] },
+  // 13: cover routing honours corrected spans even under printable codes.
+  metadata: { version: 13, dependencies: [] },
   // Facts read from an audio file's head (whiskers/media.js); not in a pipeline.
   media_probe: { version: 1, dependencies: [] },
   // Grade threshold tables (whiskers/threshold-layout.js); not in a pipeline.
@@ -190,7 +191,16 @@ export const components = Object.freeze({
   // glyphs 42 (glyph-outlines.js): the brackets and set signs ∪ ∩ of the
   // MathematicalPi fonts in a subset with no text (0606 w17 Paper 23); the
   // ring of a drawn ⦵ outlined from its outer edge (9701 s25 Paper 42).
-  glyphs: { version: 42, dependencies: [] },
+  // glyphs 43: distinguish Zapf ticks and crosses encoded as 3 and 8 from
+  // actual digits by comparing the drawing with both reference faces.
+  // 44: include ordinary dominant slots in exact recognition; preserve
+  // conflicting readings and negative assignment lookups across routes.
+  // 45: classify probable barcode runs separately and retain review context
+  // and layout ownership for unresolved glyphs.
+  // 46: exact verified CFF weight per glyph in merged font programmes.
+  // 47: verified upright/italic CFF faces and Times matrix weights;
+  // recognise a merged face even on pages without a duplicate code.
+  glyphs: { version: 47, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -375,7 +385,10 @@ export const components = Object.freeze({
   // as a source line of its own (a small o under a drawn bar, 9701 2023-24) or
   // drawn alone as a shape (9701 s25) joins the line of the H, G, S, E or U
   // before it, and the row runs on through its label ("ΔH", "o", "f , and …").
-  page_text: { version: 47, dependencies: ["glyphs"] },
+  // 48: share resolved characters with drawn text, tables and formula regions.
+  // 49: preserve verified bold and regular ranges in the same source span.
+  // 50: aligned source ranges preserve weight and slant independently.
+  page_text: { version: 50, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -1117,7 +1130,8 @@ export const components = Object.freeze({
   // drawing; a filled-in table printed over a graph's grid is a table, not part of the figure.
   // written_layout 103: "key:" beside a graph is part of it, not a line of the text over it.
   // written_layout 104: a number on a graph's scale at the left margin opens no question.
-  written_layout: { version: 104, dependencies: ["page_text", "classification"] },
+  // 105: use resolved line readings for semantic layout decisions.
+  written_layout: { version: 105, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -2456,6 +2470,8 @@ export const components = Object.freeze({
   // by the names without one and the pictures that are no node's (apparatus
   // with "heat" and an arrow under it; a food web of drawn organisms stays).
   flow_graph: { version: 6, dependencies: ["written_artwork"] },
+  // E8: each of the 16 readers in drawing-readers.js now has a separate
+  // geometry search budget. A skip is stored on the figure, not a failure.
   // Electrical circuits (netlist.electric), written and MCQ (circuit.js): figures
   // that are no chart and no flow graph; symbols as Cambridge prints them in 2024–2025.
   // v2: the layout keeps slanted strokes, light arrows and label leaders; a dashed line is no wire.
@@ -2470,8 +2486,6 @@ export const components = Object.freeze({
   // Venn diagrams (venn), written and MCQ (venn.js): sets, regions, contents and shading.
   // 2: the universal set's letter past the figure's edge is linked too.
   // 3: sets drawn as upright ellipses (`radius_y`).
-  // E8: each of the 16 readers in drawing-readers.js now has a separate
-  // geometry search budget. A skip is stored on the figure, not a failure.
   venn_reading: { version: 4, dependencies: ["figure_capture"] },
   // Probability trees (tree), written and MCQ (tree.js): outcomes, branches,
   // stages and the probability or blank on each branch.

@@ -480,6 +480,7 @@ function schemePayload(capture) {
   return {
     entries,
     route: capture?.route ?? "cambridge/scheme",
+    glyphs: capture?.glyphs,
     components: capture?.components ?? {},
     provider: "mupdf-1.28.6",
     structure: {
@@ -494,7 +495,7 @@ function schemePayload(capture) {
 }
 
 // Identify a PDF and read its scheme with the shared engine (MuPDF evidence).
-async function readSchemeFile(file, pooled) {
+async function readSchemeFile(file, pooled, glyphAssignments) {
   const client = pooled ?? new ExtractionClient();
   const generation = client.generation;
   try {
@@ -509,7 +510,7 @@ async function readSchemeFile(file, pooled) {
     if (identified.validation?.state !== "verified" || !identified.paper)
       throw new Error(`${file.name} could not be verified against its cover. ${identified.issue ?? ""}`.trim());
     if (generation !== client.generation) throw new Error("Scheme reading cancelled.");
-    const capture = (await client.reconstruct(file, { provider: "mupdf" })).mark_scheme;
+    const capture = (await client.reconstruct(file, { provider: "mupdf", glyphAssignments })).mark_scheme;
     return { identified, scheme: schemePayload(capture) };
   } finally { if (!pooled) client.cancel(); }
 }
@@ -517,9 +518,16 @@ async function readSchemeFile(file, pooled) {
 // Only PDF results are prepared ahead. Linking and duplicate checks still
 // use the current library during the serialized publication turn.
 const preparedSchemes = new WeakMap();
-export async function prepareSchemeAhead(file, slot) {
-  const result = await readSchemeFile(file, slot.client);
-  preparedSchemes.set(slot, { file, result });
+export async function prepareSchemeAhead(file, slot, glyphAssignments) {
+  const result = await readSchemeFile(file, slot.client, glyphAssignments);
+  preparedSchemes.set(slot, { file, result, glyphAssignments });
+}
+
+// A prepared scheme may predate an assignment made during the batch.
+// Compare only the lookup keys this reading actually depended on.
+function sameSchemeInputs(prepared, current) {
+  return Object.keys(prepared.result.scheme.glyphs?.inputs ?? {}).every(
+    key => prepared.glyphAssignments?.[key] === current[key]);
 }
 
 async function librarySchema() {
@@ -539,8 +547,9 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
   const prepared = preparedSchemes.get(slot);
   preparedSchemes.delete(slot);
   stage("pdf");
-  const reused = prepared?.file === file;
-  const { identified, scheme } = reused ? prepared.result : await readSchemeFile(file, slot?.client);
+  const assignments = await bank.glyphAssignments();
+  const reused = prepared?.file === file && sameSchemeInputs(prepared, assignments);
+  const { identified, scheme } = reused ? prepared.result : await readSchemeFile(file, slot?.client, assignments);
   detail({ mode: reused ? "reused" : "inline" });
   stage("link");
   if (slot) publicationStage = "Linking answers to questions";
@@ -553,7 +562,7 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
   // A follower's reading stays with its slot: left out of this save, it is used on its own turn.
   const gather = followers && (async () => {
     const follower = await followers(), ahead = follower && preparedSchemes.get(follower.slot);
-    if (!ahead || ahead.file !== follower.file) return;
+    if (!ahead || ahead.file !== follower.file || !sameSchemeInputs(ahead, assignments)) return;
     follower.source = described(follower.file, ahead.result, follower.intakePath);
     return follower;
   });
@@ -772,9 +781,11 @@ export async function publishSchemeExtraction(bank, source, file, slot, follower
   // the filename before reusing an earlier reading of that PDF.
   const prepared = preparedSchemes.get(slot);
   preparedSchemes.delete(slot);
-  const reused = prepared?.file.name === file.name && prepared?.result.identified.sha256 === source.sha256;
+  const assignments = await bank.glyphAssignments();
+  const reused = prepared?.file.name === file.name && prepared?.result.identified.sha256 === source.sha256 &&
+    sameSchemeInputs(prepared, assignments);
   stage("pdf");
-  const { identified, scheme } = reused ? prepared.result : await readSchemeFile(file, slot?.client);
+  const { identified, scheme } = reused ? prepared.result : await readSchemeFile(file, slot?.client, assignments);
   detail({ mode: reused ? "reused" : "inline" });
   stage("link");
   if (identified.sha256 !== source.sha256) throw new Error("The original PDF changed while it was being read.");
@@ -794,6 +805,7 @@ export async function publishSchemeExtraction(bank, source, file, slot, follower
         const ahead = preparedSchemes.get(next.slot);
         preparedSchemes.delete(next.slot);
         if (!ahead || ahead.file.name !== next.file.name || ahead.result.identified.sha256 !== next.source.sha256 ||
+            !sameSchemeInputs(ahead, assignments) ||
             await digest(next.file) !== next.source.sha256) continue;
         const read = ahead.result.scheme;
         if (!read.entries.length && !levelsOnly(read)) continue;

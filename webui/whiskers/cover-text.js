@@ -1,6 +1,8 @@
-// A cover's text, for identification and routing. A line whose font keeps no
-// codes reads as its letters' outlines were decoded; every other line is as
-// the file stores it.
-export const coverLineText = (line) =>
-  line.text.includes("\ufffd") ? line.spans.map((span) => span.decoded_text ?? span.text).join("") : line.text;
+// A plausible source code can still print a different letter. Keep the
+// assembled line (including its spacing) when no span needs correction.
+export const readingText = (line) =>
+  line.spans && (line.text == null || line.spans.some(span => span.decoded_text != null && span.decoded_text !== span.text))
+    ? line.spans.map(span => span.decoded_text ?? span.text).join("")
+    : line.text ?? "";
+export const coverLineText = readingText;
 export const coverText = (pageText) => Object.values(pageText.lines).map(coverLineText).join("\n");

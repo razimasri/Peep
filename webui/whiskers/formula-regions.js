@@ -67,7 +67,7 @@ export const plain = (character) => PLAIN[SCRIPTS.indexOf(character)] ?? ({ "−
 // and extension fonts). Spaces are kept: they part words set close.
 function pageCharacters(evidence) {
   return evidence.textRuns.flatMap((run) => run.glyphs.flatMap((glyph) => {
-    const c = glyph.unread ?? Array.from(glyph.text ?? "")[0], base = glyph.origin?.[1];
+    const c = glyph.unread ?? Array.from(glyph.reading ?? glyph.text ?? "")[0], base = glyph.origin?.[1];
     return c && glyph.bbox ? [{ c: plain(c), size: run.size, base, font: run.font, patches: [],
       box: [glyph.bbox[0], base - 0.8 * run.size, glyph.bbox[2], base + 0.25 * run.size] }] : [];
   }));

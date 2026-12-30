@@ -100,6 +100,10 @@ adding rules. Add or record examples only when the existing workflow requires it
 use existing focused checks rather than expanding verification automatically.
 Report missing evidence explicitly. Never claim a skipped case passed.
 
+For font, glyph or symbol work, consult the [Unicode and font findings](benchmark/unicode-reports.md).
+Keep source encoding, semantic Unicode and rendering fonts separate: a subset
+that prints correctly in the PDF need not work as a Unicode rendering font.
+
 - Whiskers is Peep's only extraction engine: browser-native ES modules in
   `webui/whiskers/`, shared by the browser workers and the Node CLI
   (`tools/whiskers.mjs`). There is no Python engine, Pyodide runtime, parity

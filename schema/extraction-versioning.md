@@ -69,13 +69,21 @@ Every run stores, in `extraction_run`:
   `{"mcq_notation":{"version":1,"inputs":{"mcq_layout":2,"glyphs":1}}}`,
   even when a stage found nothing.
 - `configuration_json.glyph_inputs`: every glyph assignment key the run looked
-  up, with the text applied (a library assignment or a shipped
+  up, with the effective value at lookup (a library assignment or a shipped
   `glyph-outlines.js` entry) or `null` when none applied. Keys come from
   the debugger glyph assigner (`glyph_assignment`): `outline:<sha256>` for an
   exact embedded outline, `name:<font>/<glyph>` otherwise. Shapes drawn as
   page paths and looked up by `readDrawnGlyphs` record `path:<sha256>`; these
   are shipped-only (the assigner accepts no path keys). Glyphs left raw are
   listed in the run diagnostics under "Undecoded symbol glyphs".
+  From glyphs 44, question and scheme runs also retain negative lookups on
+  readable slots and competing keys, before page assembly joins characters.
+  "Conflicting glyph readings" records differences with their source
+  positions and decision basis. A reference correction is not a confirmed
+  assignment. Prior runs do not acquire keys retroactively.
+  From glyphs 45 the diagnostic "Likely barcode components" keeps machine
+  marks separate from "Undecoded symbol glyphs". Both retain source positions.
+  Usage and nearby text are review evidence, never assignment keys.
 - `importer_name` `whiskers-js-<pipeline>` and `state`
   (`succeeded`, `needs_review`, `failed`).
 
@@ -125,7 +133,8 @@ A list whose length does not match its text is ignored, and content without
 the field reads as it always has. The field is untrusted input to a reader:
 `webui/unread-symbol.js` checks the path against a strict pattern and builds
 the picture through the DOM. A document keeps 32 different shapes; further ones
-are U+FFFD alone. Unread symbols are listed with the undecoded glyphs in the
+are U+FFFD with original page boxes in the diagnostic's `source_regions`,
+not a substitute drawing. Unread symbols are listed with the undecoded glyphs in the
 run diagnostics, so a reading can be assigned in the debugger or added to
 `glyph-outlines.js`. The PDF.js provider identifies no glyphs and finds none.
 

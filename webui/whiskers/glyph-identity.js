@@ -1,8 +1,8 @@
 // Identify a glyph by what its embedded font program says it is, never by the
 // subset font's name. Providers pass the font program bytes; this module only
-// parses them. Precedence (applied by the provider): confirmed annotations and
-// named-font defaults (unicode.js), then the font's own glyph name, then a
-// reviewed outline fingerprint. Anything else stays raw and is reported.
+// parses them. For a readable code the provider checks the drawing, not
+// an inferred glyph name. Damaged text can also use the embedded name.
+// A library assignment overrides the shipped reading of its own key.
 import { digest } from "./catalogue.js";
 import { symbolMtGlyphText, zapfDingbats } from "./glyph-names.js";
 import outlines, { drawnArrows, drawnShapes } from "./glyph-outlines.js";
@@ -576,7 +576,7 @@ export function glyphNameText(name, symbolic) {
  * { text, rule } when a glyph is identified, otherwise { text: null, reason },
  * with the outline fingerprint whenever one exists.
  */
-export function fontProgram({ kind, bytes, symbolic }) {
+export function fontProgram({ kind, bytes, symbolic }, fingerprintStats = null) {
   let names = null,
     tables = null,
     charstrings = null;
@@ -591,7 +591,7 @@ export function fontProgram({ kind, bytes, symbolic }) {
             tables["CFF "][0] + tables["CFF "][1],
           ),
           symbolic,
-        });
+        }, fingerprintStats);
       kind = "truetype";
     }
     if (kind === "cff") {
@@ -606,45 +606,69 @@ export function fontProgram({ kind, bytes, symbolic }) {
   } catch {
     return { identify: async () => ({ text: null, reason: "unreadable font program" }) };
   }
+  function readOutline(gid) {
+    try {
+      return kind === "truetype" ? trueTypeOutline(bytes, tables, gid) : charstrings?.(gid) ?? null;
+    } catch {
+      return null;
+    }
+  }
+  // One reader per embedded program, never shared by name. Keep only the
+  // digest (including in-flight work), not points, assignments or readings.
+  // Null means unreadable; an empty string means a known empty outline.
+  const fingerprints = new Map();
+  function fingerprintOf(gid) {
+    const cached = fingerprints.get(gid);
+    if (cached) {
+      if (fingerprintStats) fingerprintStats.reused++;
+      return cached;
+    }
+    const outline = readOutline(gid);
+    if (!outline || outline.empty) return outline ? "" : null;
+    if (fingerprintStats) fingerprintStats.computed++;
+    const pending = outlineFingerprint(outline).catch((error) => {
+      fingerprints.delete(gid);
+      throw error;
+    });
+    fingerprints.set(gid, pending);
+    return pending;
+  }
   return {
+    fingerprintOf,
     // A glyph's outline, or null when it is empty or cannot be read.
     outline(gid) {
-      try {
-        const outline = kind === "truetype" ? trueTypeOutline(bytes, tables, gid) : charstrings?.(gid) ?? null;
-        return outline?.empty ? null : outline;
-      } catch {
-        return null;
-      }
+      const outline = readOutline(gid);
+      return outline?.empty ? null : outline;
     },
     // Whether a glyph's outline is drawn italic (outlineItalic), or null.
     italic(gid, shape = null) {
-      let outline = null;
-      try {
-        outline = kind === "truetype" ? trueTypeOutline(bytes, tables, gid) : charstrings?.(gid) ?? null;
-      } catch {}
+      const outline = readOutline(gid);
       return outline && !outline.empty ? outlineItalic(outline, shape) : null;
     },
     // font: the font name without its subset prefix, for glyph-name keys.
     // assignments: confirmed human readings by key (see assignmentKey).
     // outlineOnly: the glyph's text is readable but, from a custom font, not
     // trusted: only its reviewed outline (shipped or assigned) may replace it.
-    async identify(gid, font = "", assignments = {}, { outlineOnly = false } = {}) {
+    async identify(gid, font = "", assignments = {}, { outlineOnly = false, inputs } = {}) {
       let name = null;
       try {
         name = names?.(gid) ?? null;
       } catch {}
       const nameKey = name ? assignmentKey({ font, name }) : null;
-      const assigned = (key, rest) =>
-        key && assignments[key] != null
-          ? { text: assignments[key], rule: "assignment", key, ...rest }
-          : null;
+      // A missed lookup matters too: a later assignment or shipped reading
+      // can change this run even if the provider supplied plausible text.
+      const assigned = (key, rest) => {
+        if (!key) return null;
+        const text = assignments[key];
+        if (inputs) inputs[key] = text ?? shippedReading(key) ?? null;
+        return text != null ? { text, rule: "assignment", key, ...rest } : null;
+      };
       if (outlineOnly) {
-        let outline = null;
-        try {
-          outline = kind === "truetype" ? trueTypeOutline(bytes, tables, gid) : charstrings?.(gid) ?? null;
-        } catch {}
-        if (!outline || outline.empty) return { text: null, ...(outline?.empty ? { empty: true, blank: true } : {}) };
-        const fingerprint = await outlineFingerprint(outline), key = assignmentKey({ fingerprint });
+        const fingerprint = await fingerprintOf(gid);
+        if (fingerprint === null)
+          return assigned(nameKey, { name }) ?? { text: null, name, key: nameKey };
+        if (fingerprint === "") return { text: null, empty: true, blank: true };
+        const key = assignmentKey({ fingerprint });
         return assigned(key, { fingerprint }) ??
           (outlines[fingerprint] ? { text: outlines[fingerprint], rule: "glyph-outline", fingerprint, key } : { text: null, fingerprint, key });
       }
@@ -657,17 +681,13 @@ export function fontProgram({ kind, bytes, symbolic }) {
       if (ordered) return { text: ordered, rule: "glyph-order", name, key: nameKey };
       const named = glyphNameText(name, symbolic);
       if (named) return { text: named, rule: "glyph-name", name };
-      let outline = null;
-      try {
-        outline = kind === "truetype" ? trueTypeOutline(bytes, tables, gid) : charstrings?.(gid) ?? null;
-      } catch {}
-      if (!outline)
+      const fingerprint = await fingerprintOf(gid);
+      if (fingerprint === null)
         return {
           text: null, name, key: nameKey,
           reason: kind === "truetype" ? "unreadable outline" : "unreadable charstring",
         };
-      if (outline.empty) return { text: null, name, empty: true };
-      const fingerprint = await outlineFingerprint(outline);
+      if (fingerprint === "") return { text: null, name, empty: true };
       const key = assignmentKey({ fingerprint });
       const byOutline = assigned(key, { fingerprint });
       if (byOutline) return byOutline;

@@ -48,6 +48,18 @@ const FIRST = 0xfdd0, COUNT = 32;
 const internal = /[\ufdd0-\ufdef]/;
 export const symbolCharacter = (index) => (index < COUNT ? String.fromCharCode(FIRST + index) : "\ufffd");
 
+// Notation readers require a single BMP noncharacter. Private-use codes can
+// occur in the source. On exhaustion keep earlier shapes addressable and
+// signal the caller to record the source region, never key a shape by U+FFFD.
+export function retainSymbol(shapes, fingerprint, symbol) {
+  const existing = shapes.get(fingerprint);
+  if (existing) return existing[0];
+  const marker = symbolCharacter(shapes.size);
+  if (marker === "\ufffd") return null;
+  shapes.set(fingerprint, [marker, symbol]);
+  return marker;
+}
+
 // A glyph's contours as path segments in font units, y up.
 function segments({ kind, ends, on, points }) {
   const out = [];
@@ -177,6 +189,31 @@ const unlike = (a, b) => Math.max(apart(a.ink, b.ink), apart(b.ink, a.ink)) +
 // letters and figures lie within 0.17 of an ordinary face, symbols at 0.25 or
 // more. (Handwriting in a merged font lies anywhere from 0.2 to 1.2.)
 const UNLIKE = 0.21;
+function inkOverlap(shape, reference) {
+  let common = 0, union = 0;
+  for (let i = 0; i < shape.ink.length; i++) {
+    if (shape.ink[i] || reference.ink[i]) union++;
+    if (shape.ink[i] && reference.ink[i]) common++;
+  }
+  return union ? common / union : 0;
+}
+
+// Positive identification needs much closer agreement than "not unlike".
+// Allow two pixels at 100 px/em on each edge. Require every ink cell to
+// have a neighbour and at least 90% overlap. The loose maths comparison
+// alone mistakes a heavy cross for a bold 8; compare actual ink as well.
+export function matchesDingbat(shape, reference, digits) {
+  if (!shape || !reference || shape.box.some((v, i) => Math.abs(v - reference.box[i]) > 0.02) ||
+      inkOverlap(shape, reference) < 0.9 || unlike(shape, reference) !== 0) return false;
+  let compared = false;
+  for (const digit of digits) {
+    if (!digit) continue;
+    if (inkOverlap(shape, digit) >= 0.5) return false;
+    compared = true;
+  }
+  return compared;
+}
+
 /** Whether a shape is unlike a character in every ordinary face (shapes drawn on demand, an iterable). */
 export function unlikeEvery(shape, faces) {
   let compared = false;

@@ -31,11 +31,11 @@ export function maintenancePool(width, onSaved) {
     try {
       const file = await bank.files.repositoryFile(candidate.path);
       if (!file || file.size !== candidate.size || bank.closed || generation !== client.generation) return;
+      const assignments = await glyphs;
+      if (!assignments || generation !== client.generation) return;
       if (candidate.kind === "mark_scheme") {
-        await prepareSchemeAhead(file, slot);
+        await prepareSchemeAhead(file, slot, assignments);
       } else {
-        const assignments = await glyphs;
-        if (!assignments || generation !== client.generation) return;
         await client.preExtractRevision(file, candidate.name, candidate.options, assignments);
       }
       slot.prepared = generation === client.generation;
@@ -62,7 +62,7 @@ export function maintenancePool(width, onSaved) {
     let glyphs;
     for (const item of upcoming) {
       if (ahead.has(item.document_id)) continue;
-      if (item.kind === "question_paper") glyphs ??= bank.glyphAssignments().catch(() => null);
+      glyphs ??= bank.glyphAssignments().catch(() => null);
       readAhead(bank, item, glyphs);
     }
     return current;

@@ -4,6 +4,7 @@ import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock, chartRegions, chartRows, onRows } from "./chart-axes.js";
 import { longTitle, withRight, withTitles, chartAmong, chartSeries, CURVE_EQUATION } from "./chart-series.js";
 import { readDrawing } from "./drawing-readers.js";
+import { placeGlyphReviews } from "./glyph-review.js";
 import { geometryFigure } from "./geometry-figure.js";
 import { claimPyramids, joinSides } from "./pyramid.js";
 import { flowGraph } from "./flow-graph.js";
@@ -43,7 +44,7 @@ const withheld = /^(?:Awaiting copyright clearance|Content removed (?:due to cop
 function textCovers({ paths, images, pageText }) {
   const shown = paths.filter((path) => path.paint !== "endPath" && path.visibleBox);
   if (!images.length && shown.every((path) => path.paint === "fill" && path.fill === "#ffffff")) return { covers: shown, hidden: new Set() };
-  const lines = Object.entries(pageText.lines), notices = lines.filter(([, line]) => withheld.test(line.text.trim()));
+  const lines = Object.entries(pageText.lines), notices = lines.filter(([, line]) => withheld.test(readingText(line).trim()));
   const covers = shown.filter((path) => path.paint === "fill" && notices.some(([, line]) => within(path.visibleBox, line.bbox)));
   return { covers, hidden: new Set(lines.filter((entry) => !notices.includes(entry) && covers.some((path) => within(path.visibleBox, entry[1].bbox))).map(([key]) => key)) };
 }
@@ -53,7 +54,7 @@ const gridCount = /^\(?\d{1,4}\)?$/;
 function answerGrid(data) {
   const text = Object.values(data.lines)
     .filter((line) => line.bbox[1] > 55 && line.bbox[1] < data.height * 0.65)
-    .map((line) => line.text.trim())
+    .map((line) => readingText(line).trim())
     .filter(Boolean);
   return text.filter((item) => gridCount.test(item)).length >= 5 &&
     text.every((item) => gridCount.test(item) || /選んだ問題の番号|^[\p{Script=Hiragana}\s]+$/u.test(item));
@@ -80,7 +81,7 @@ import { answerFurniture, isFrame, labelledMarkers, framedPictures, labelledPage
 import { greekLatex } from "./greek.js";
 import { barPatterns } from "./bar-patterns.js";
 import { coverMarks } from "./cover-marks.js";
-import { coverLineText, coverText } from "./cover-text.js";
+import { coverLineText, coverText, readingText } from "./cover-text.js";
 import { answerPage, choiceLines, contentsPage, namedLines, oneTask, scriptHeading, unreadableReason } from "./choice-layout.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
@@ -173,7 +174,7 @@ async function reconstruct(
     questions = [],
     references = [],
     missing = new Set(),
-    glyphs = { inputs: {}, unresolved: [] },
+    glyphs = { inputs: {}, unresolved: [], conflicts: [] },
     excludedPaints = {},
     tablePlacements = {},
     assets = new Map(),
@@ -191,13 +192,14 @@ async function reconstruct(
       const page = await document.page(number);
       try {
         evidence.push({ pageText: page.evidence.pageText });
+        recordGlyphs(glyphs, page.evidence.glyphs);
         for (const issue of page.evidence.missing) missing.add(issue);
       } finally {
         document.release(number);
       }
     }
     return { status: "partial", route, parts: [], questions: [], assets: [], references: [],
-      examiner_report: readExaminerReport(evidence), missing: [...missing],
+      examiner_report: readExaminerReport(evidence), missing: [...missing], glyphs,
       not_extracted: ["examiner report storage", "links to questions"] };
   }
   if (route.path === "cambridge/scheme" || route.path === "ib/scheme") {
@@ -207,11 +209,16 @@ async function reconstruct(
       const page = await document.page(number);
       try {
         evidence.push({ pageText: page.evidence.pageText, tables: page.tables(), paths: page.evidence.paths, images: page.evidence.images });
+        recordGlyphs(glyphs, page.evidence.glyphs);
         for (const issue of page.evidence.missing) missing.add(issue);
       } finally {
         document.release(number);
       }
     }
+    const scheme = route.path === "ib/scheme" ? (route.scheme === "written" ? readWrittenMarkscheme(evidence)
+      : route.scheme === "maths" ? readMathsMarkscheme(evidence, route.subject)
+      : route.scheme === "text" ? readTextMarkscheme(evidence, route.subject, route.timezone) : readAnswerKey(evidence))
+      : readScheme(evidence, options.question_structure ?? []);
     return {
       status: "partial",
       route,
@@ -219,10 +226,7 @@ async function reconstruct(
       questions: [],
       assets: [],
       references: [],
-      mark_scheme: route.path === "ib/scheme" ? (route.scheme === "written" ? readWrittenMarkscheme(evidence)
-        : route.scheme === "maths" ? readMathsMarkscheme(evidence, route.subject)
-        : route.scheme === "text" ? readTextMarkscheme(evidence, route.subject, route.timezone) : readAnswerKey(evidence))
-        : readScheme(evidence, options.question_structure ?? []),
+      mark_scheme: scheme && { ...scheme, glyphs },
       missing: [...missing],
       not_extracted: ["scheme notation", "persistent scheme alignment", "database publication"],
     };
@@ -264,6 +268,7 @@ async function reconstruct(
       if (route.path === "cambridge/written" || writtenBoard) readWrittenPage(context, writing);
       else readChoicePage(context, mcq);
       await captureLayouts(context, capture);
+      placeGlyphReviews(page.evidence.glyphs?.unresolved, context.layouts);
     } finally {
       document.release(number);
     }
@@ -353,8 +358,14 @@ function recordPageEvidence({ number, page, data, missing }, pages, glyphs) {
   for (const issue of page.evidence.missing) missing.add(issue);
   // Glyph assignment keys looked up, and glyphs left raw (evidence providers
   // that identify glyphs supply these).
-  Object.assign(glyphs.inputs, page.evidence.glyphs?.inputs);
-  glyphs.unresolved.push(...(page.evidence.glyphs?.unresolved ?? []));
+  recordGlyphs(glyphs, page.evidence.glyphs);
+}
+
+function recordGlyphs(glyphs, page) {
+  if (!page) return;
+  Object.assign(glyphs.inputs, page.inputs);
+  glyphs.unresolved.push(...(page.unresolved ?? []));
+  glyphs.conflicts.push(...(page.conflicts ?? []));
 }
 
 // A skipped page can still supply cover facts, marks, diagnostics or references.
@@ -366,9 +377,9 @@ function scanQuestionPage({ number, page, data }, scan) {
   if (["cambridge/written", "cambridge/mcq"].includes(route.path) && number === 1) return false;
   if (route.path === "cambridge/written" && (answerGrid(data) || contentsPage(data.lines, data.width))) return false;
   if (route.path === "cambridge/written") {
-    const foot = Math.min(...Object.values(data.lines).filter((line) => /^Permission to reproduce\b/.test(line.text.trim())).map((line) => line.bbox[1]));
+    const foot = Math.min(...Object.values(data.lines).filter((line) => /^Permission to reproduce\b/.test(readingText(line).trim())).map((line) => line.bbox[1]));
     const body = Object.values(data.lines).filter((line) => bodyLine(line) && line.bbox[1] < foot);
-    bodies.push({ letters: body.reduce((total, line) => total + (line.text.match(/\p{L}/gu)?.length ?? 0), 0), images: page.evidence.images.length });
+    bodies.push({ letters: body.reduce((total, line) => total + (readingText(line).match(/\p{L}/gu)?.length ?? 0), 0), images: page.evidence.images.length });
     if (options.named && answerPage(data.lines, data.height)) return false;
     if (options.named && scriptHeading(data.lines) && scan.versionPages++) scan.repeated = true;
   }
@@ -383,7 +394,7 @@ function scanQuestionPage({ number, page, data }, scan) {
     scan.choice ||= writtenBoard.offersChoice(data.lines);
     if (!writtenBoard.coverPage(data.lines))
       for (const line of Object.values(data.lines))
-        if (line.bbox[1] >= 60 && line.bbox[1] < 780) scan.bodyLetters += line.text.match(/\p{L}/gu)?.length ?? 0;
+        if (line.bbox[1] >= 60 && line.bbox[1] < 780) scan.bodyLetters += readingText(line).match(/\p{L}/gu)?.length ?? 0;
     if (languagePaper && !writtenBoard.coverPage(data.lines)) writtenBoard.readLanguageText(languagePaper, data.lines);
   }
   if (writtenBoard?.frontPage(data.lines)) return false;
@@ -395,7 +406,7 @@ function scanQuestionPage({ number, page, data }, scan) {
       kind: reference[0],
       title: reference[1],
       plain_text: Object.values(data.lines)
-        .map((line) => line.text)
+        .map(readingText)
         .join("\n"),
     });
     return false;
@@ -668,6 +679,7 @@ function readWrittenFigures({ number, page, mathsPaper }, { lines, parts, paths 
 function collectWrittenLayouts({ number, layouts }, { lines, parts }, excluded) {
   for (const part of parts) {
     layouts.push({
+      question: part.question,
       blocks: part.blocks.get(number) ?? [],
       lines,
       text: part.text_overrides,
@@ -984,6 +996,7 @@ function collectChoiceLayout({ number, layouts }, { board, headed }, region, rea
     keyed = unlettered && section?.key,
     listed = headed && unlettered ? mcq.optionList : null;
   const label = board ? board.label(marker.text) : marker.label ?? marker.text.trim();
+  layouts.at(-1).question = label;
   section?.questions.push(label);
   questions.push({
     label,

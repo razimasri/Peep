@@ -1420,11 +1420,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       // A slot refilled early, when its paper joined a save, is not filled twice.
       if (!job || interrupted || job.slot.ready) return;
       const scheme = supportedScheme(job.document) && !job.scheme;
-      if (!scheme && (!glyphs || !supportedPaper(job.document))) return;
+      if (!glyphs || (!scheme && !supportedPaper(job.document))) return;
       const started = performance.now();
       preparing.add(job);
       async function prepare() {
-        if (scheme) await prepareSchemeAhead(job.document.file, job.slot);
+        if (scheme) await prepareSchemeAhead(job.document.file, job.slot, glyphs);
         else {
           const index = getBank().partial ? await existing([job.document]) : existing();
           if (sharedOriginal(job.document, index) || interrupted) return;

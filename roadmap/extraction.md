@@ -223,37 +223,24 @@ joinExpression) and must be re-derived there in step 3; `fractionBars`
 (written-artwork.js) follows step 4 as the fallback for bars no display read.
 Number its versions when it is merged.
 
-**Next after the maths work: check every font before reading** (owner, 27 December
-2026; before E7). Today `identifyGlyphs` (mupdf-evidence.js) checks suspicious glyphs
-page by page: the page's main font is mostly trusted, and in other fonts a glyph no
-reviewed outline names usually keeps its code's character without a warning. The
-comparison with an ordinary face (unread-symbols.js) runs only for fonts named `MM…`
-or `AllAndNone`, so a new bad font is found only when someone sees a wrong symbol.
+**Shared glyph recognition moved to [E8](#e8-glyph-identity-and-the-order-of-reading).**
+The 27 December proposal to check every font in a separate pass was an option,
+not a decision. E5 consumes the resolved reading. **Drawn Δ, σ, π and ⦵
+already have a reader** (glyphs 38–39). At glyphs 47, 9701 w23 P11 and P13
+both yielded the same 24 drawn signs in decoded lines on pp4, 5 and 10.
+P13 is not an independent font-based control for those signs. See the
+[error register](../benchmark/extraction-errors.md) under “Δ, σ, π and ⦵ drawn as curves”
+and [shape catalogue](../webui/whiskers/glyph-outlines.js). Owner confirmation
+of the shapes remains open. Trace matching and placement before adding rules.
 
-1. Report only, extraction unchanged: one pass over all fonts of a document compares
-   each glyph used with the character it claims to be. *Confirmed*: the shape matches.
-   *Known*: a reviewed outline names it. *Unread*: neither, or no embedded font to
-   check. Remember results by shape. Run it on the 73 corpus papers and a few with
-   handwriting, small capitals, Arabic and decorative fonts; count the wrong symbols
-   missed today, the false alarms and the time added.
-2. Owner decides from those counts. The threshold (0.21) was measured on maths fonts
-   only and may need to differ by kind of font.
-3. If good, turn it on in one `glyphs` update, since that makes the library due for
-   re-extraction: an unread glyph is shown as printed and reported, never as a letter.
-
-It finds wrong symbols but does not name them: new shapes still need a reviewed
-outline. It cannot part lookalikes (− and –, × and x, O and 0). Symbols drawn as
-curves (Δ, σ, π in 9701 w23 P11 and P13) are not in a font and need their own check
-for unexplained drawn shapes.
-
-Bold belongs to this check too (owner, 28 December 2026: not a maths fault). A merged
-font ("AllAndNone", 2024-25 papers) carries no weight, so every letter is read as
-regular: the bold matrices **A**, **P**, **D** of 9231 s25 Paper 24, PDF p12, are
-stored plain. Slant is already told from the outline; weight is not. Measured on that
-page with the existing coarse shape comparison: the share of the letter's box that is
-inked separates some letters (bold a 0.58 against 0.43 regular) and not others (bold P
-0.45, between 0.41 regular and 0.49 bold). It needs a finer measure, such as stroke
-thickness from the outline, and a run over the merged-font papers first, because bold
+Bold is a separate style question for E8 (owner, 28 December 2026: not a maths fault).
+Merged fonts can lose per-letter weight and slant. **Worktree, glyphs 47:** restored the
+[203 verified weights](../benchmark/extraction-errors.md#lost-bold-in-merged-font-html-typography--0478_m25_qp_22-q9)
+by exact drawing, including the two different As in 0478 m25 P22 Q9.
+Verified in glyphs and projected typography: bold upright **A**, **P**, **D**
+in 9231 s25 P24 p12 and the italic *A* of relative atomic mass in 0654 s25
+P42 p19. Ink area alone did not separate bold P from regular. Keep unknown
+weights unknown and verify whole-paper layout before wider rollout: weight
 also guides the reading of question numbers and part labels.
 
 **Raised and lowered figures still left as Unicode characters** (owner, 28 December
@@ -643,17 +630,12 @@ matches first; prevalence is not evidence that a reading is correct.
    optics recorded a `dash_search` budget stop. 0625_s23_qp_21 succeeded
    in 2.78 s, 361,640 KiB; all returned optics readings marked complete,
    no skip recorded. No matched baseline, visual check or Hosted rerun.
-   Each registered reader now has a comparison allowance without a hard
-   line count. Geography succeeded in 7.70 s and 628,044 KiB (pie, electron
-   and optics budget skips on page 14); Physics succeeded in 2.72 s and
-   364,184 KiB with six complete optics readings and no skips.
    With the cache, both succeeded again: Geography 7.50 s, 656,616 KiB
    (same skip on page 14); Physics 2.47 s, 364,456 KiB (six complete
    optics records, no skip). Single runs do not establish a speedup.
    Owner reviewed the page 14 source crop against the fallback asset:
    mostly good. The white outline around “18” remains in the image;
    a missing or differently typeset label could leave a minor mismatch.
-The ten-times-heavier case remains unverified.
    A focused in-memory extraction subsequently found two owned “18” labels
    at effectively the same position (0.005 pt vertical offset). The
    compositor now draws coincident plain-text copies once, preserving both
@@ -661,9 +643,130 @@ The ten-times-heavier case remains unverified.
    owner confirmed the label is legible. No independent browser check.
    This closes the initial fixed-order stage. Defer full streaming until
    a real paper demonstrates a remaining memory bottleneck.
+   Each registered reader now has a comparison allowance without a hard
+   line count. Geography succeeded in 7.70 s and 628,044 KiB (pie, electron
+   and optics budget skips on page 14); Physics succeeded in 2.72 s and
+   364,184 KiB with six complete optics readings and no skips.
 5. **Keep it checked.** The E7 runner reports time and peak memory for each
    non-blind paper; its smoke set includes 0460_s18_qp_23 when supplied.
 
 **Done when.** 0460_s18_qp_23 imports in seconds, a page ten times as heavy
 still imports with its figure as a picture, and a paper that kills the
 importer stops it at most twice before it is set aside and reported.
+The ten-times-heavier case remains unverified.
+
+### E8: Glyph identity and the order of reading
+
+**Owner, 29 December 2026: prevent plausible but wrong text.** A tick read
+as 3 can change a whole table while producing perfectly valid text. Speed is
+secondary. This is the text part of step 2, not a new maths reader or an
+instruction to put a mandatory font scan in front of import.
+
+**Starting point.** Read the [mapping inventory, measurements and Zapf cases](../benchmark/unicode-reports.md).
+All 70 historical shipped replacements are present. That says nothing about
+whether the right key reaches them. The worktree has document-local fingerprint
+reuse, an experimental Arial report and a narrow Zapf reference comparison
+(`glyphs` 43). These are not a general solution or evidence of multilingual
+safety. The optional shortcut showed no reliable gain. Do not promote it on
+coverage counts.
+
+1. **Audit (29 December).** The [0654 traces](../benchmark/unicode-reports.md#zapf-ticks-and-crosses-misread-as-digits-glyphs-43)
+   reached reconstructed instructions and tables. Stored rows and display were
+   traced in code only; mixed-script evidence came from the register. Confirm
+   those gaps on designated material before rollout. Distinguish missing
+   knowledge from unavailable keys, skipped rules, conflicting readings and
+   a correct reading lost downstream. Add no mapping for a downstream failure.
+2. **Recognition boundary (first implementation in the worktree).** [Resolve within the page
+   read](#one-reading-before-the-page-is-returned), not in a second traversal
+   or a final text repair. The print is authoritative. Performance is secondary.
+3. **One decision path, reuse the maps.** Providers supply evidence;
+   Whiskers decides. Make current precedence and exceptions explicit before
+   changing them. Respect confirmed assignments in their scope. Keep the
+   source reading, semantic Unicode, reason and rendering choice distinct.
+   Use encoding profiles to direct checks, never as proof. Neither a dominant
+   font, a familiar name, nor a low GID exempts contradictory evidence.
+   Distinguish an ordinary unverified reading from a known mismatch: lack
+   of an outline alone does not condemn text. When a mismatch is established
+   but its meaning is not, preserve the drawing and report it rather than
+   guessing. Keep lookalikes (−/–, ×/x, O/0) contextual. Preserve script
+   shaping, direction, marks, ligatures and existing recovery. Treat weight
+   and slant separately from identity. Cache evidence, not the first
+   interpretation; page order, import order and cache warmth must not decide.
+4. **Compare in report-only mode before widening coverage.** Show current
+   versus proposed decisions, grouped by cause, with page examples. Count
+   missed substitutions, false corrections, false alarms and unresolved
+   readings separately, with denominators for distinct slots and occurrences.
+   Include genuine digits beside symbols, merged and ordinary fonts, maths,
+   handwriting, small capitals, decorative faces and non-Latin/mixed runs.
+   The maths threshold 0.21 is not a general script test. Compare time and
+   peak memory second. Start small; the earlier 73-paper proposal is not
+   permission for a bulk run. Use E7 and owner review for wider comparisons.
+5. **Owner decision and rollout.** Choose the smallest change that fixes the
+   first failing stage. Require the known substitutions corrected in the
+   final content, genuine controls preserved, no unexplained regressions in
+   reviewed cases, and explicit limits for unexamined scripts. Keep source
+   and assignment provenance through storage and export. Version meaningful
+   changes once in the affected components and use guarded maintenance, not
+   a blanket rewrite. Report what remains uncertain before expanding scope.
+
+#### One reading before the page is returned
+
+**Why here.** [MuPDF](../webui/whiskers/mupdf-evidence.js) already identifies
+selected slots before joining drawn glyphs to structured text. It passes unread
+markers, but not all corrections, back to drawn glyphs. [Table detection](../webui/whiskers/tables.js)
+can therefore see a digit while the written table reader sees a tick.
+[Cover routing](../webui/whiskers/cover-text.js) normally takes the source
+line unless it contains U+FFFD. Neither can be fixed reliably by replacing a
+string after reconstruction. No measured case required a second PDF traversal.
+
+1. **Collect once.** As a font is used, retain its dictionary and programme
+   evidence separately from its per-use mapping. Reuse the reader and exact
+   fingerprints within the document. Keep PDF code/CID where actually exposed,
+   GID, provider text, origin and writing mode distinct. Never reconstruct a
+   missing code from Unicode. Do not enumerate unused slots as a new prerequisite.
+2. **Resolve uses, not just slots.** During page assembly associate the drawn
+   evidence with structured characters and runs. Use the existing maps and
+   assignments; spend extra work on contradictory or uncertain evidence.
+   A profile can route a check, not certify a reading. No requirement to hash
+   every glyph. An ordinary reading can pass through without being called
+   verified. Never learn an override from the first paper or page encountered.
+3. **Respect clusters.** Preserve the links when several glyphs produce one
+   character or one glyph produces a sequence. Keep visual positions separate
+   from logical order. Retain existing bidi, mark placement, ligature and
+   script recovery. Exclude uncertain clusters from Latin shortcuts, not from
+   recognition. Join separately drawn signs without counting the same ink twice.
+4. **Publish one semantic view.** Before [the page promise resolves](../webui/whiskers/document.js),
+   expose a common reading for each occurrence or cluster, linked to its source,
+   basis and any conflict. Use that reading for cover, prose, maths, tables,
+   labels and schemes, including text in the drawn-glyph view. Keep source text
+   and geometry for evidence, capture and replay. Consumers may interpret the
+   role of a character but must not independently change its identity. Rendering
+   picks a suitable face; it does not decode the PDF again.
+5. **Handle disagreement centrally.** Compare competing evidence during
+   recognition; consumers need not detect conflicts. If one does, report the
+   location, competing readings, reason and affected use. Group repeated
+   reports without losing locations. If a code is demonstrably wrong and no
+   reading is justified, preserve the printed shape and mark text unread.
+   Where shape retention fails (including the current [32-shape limit](../schema/extraction-versioning.md#unread-symbols)),
+   retain a source-region reference and report the gap. Missing evidence
+   alone is not proof of a wrong character.
+6. **Close the page.** Do not hold pages open for speculative later evidence.
+   A late contradiction is a correction case, not permission to mutate an
+   earlier page. Record why it escaped; revisit through guarded reconstruction
+   from the original, including routing, boundaries, tables and maths affected.
+   Track actionable negative lookups as well as hits (a future assignment or
+   shipped entry could change the answer), not every failed comparison.
+   Bound work by evidence size, not elapsed time. A limit must not turn an
+   unexamined reading into a verified one or prevent the paper importing.
+
+**Worktree status (glyphs 47, page text 50).** [Decision table](../benchmark/unicode-reports.md#shared-reading-decisions-glyphs-44)
+and [first seven-paper comparison](../benchmark/unicode-reports.md#controlled-comparison-glyphs-42-to-45).
+Only the 17 expected tick and cross readings changed in paired page text
+through glyphs 45. The later weight and slant work had focused typography
+checks only; see [E5](#e5-formula-fidelity).
+The [language and storage follow-up](../benchmark/unicode-reports.md#multilingual-and-storage-follow-up)
+found no changed Arabic or Urdu readings in two papers and confirmed both
+0654 tables through SQLite and display-tree readback. Close the focused pass
+here. Wider E7 comparison, browser rendering and assignment controls, scheme
+publication and owner rollout review remain open. The numerical shortcut
+stays experimental. The 32-shape fallback records regions, not a rendered crop.

@@ -562,6 +562,21 @@ capture yields proportional `them in the array ` plus monospace `Names[]`, with
 unchanged text; all ten existing typography tests pass. Manual HTML verification
 pending, including surrounding prose and previously reported Q7/Q8 font cases.
 
+### Merged matrix weights and italic evidence (glyphs 47, page text 50)
+
+The historical catalogue held weight only. Matched 35 additional CFF outlines
+on 9231 s25 P24 p12 against named Times New Roman TrueType faces in the IB
+2014 HL guide, and an italic A on 0654 s25 P42 p19 against Arial Italic
+in 0654 s24 P41. Reference comparison used 1000 em, bounds and bidirectional
+sampled contour distances within 2.5 units and area within 3%. Runtime uses
+only exact fingerprints, not these tolerances. A verified upright reading
+outranks estimated slant; weight alone never establishes slant.
+
+In raw glyphs and projected typography A, P and D were bold upright, the A
+of relative atomic mass italic regular, and the 0478 control below retained
+bold variables and regular operators. Other estimated slants (including
+the l in Cl), whole-paper layout, browser and export remain unverified.
+
 ### Lost bold in merged-font HTML typography — 0478_m25_qp_22 Q9
 
 Source: PDF page 10, same SHA-256 as Q7 below. Reported expression:
@@ -579,6 +594,16 @@ glyph 90 area 228766, bounds (0,0,718,716); Arial Bold area 229424, bounds
 (0,0,718.26,715.82). Glyph 20 area 154753, bounds (-2,0,669,716); Arial Regular
 area 154028, bounds (-1.46,0,668.46,715.82). The native debugger can therefore
 show the distinction through source outlines while span flags cannot recover it.
+
+**Whiskers (glyphs 46, page text 49).** The retired engine's catalogue was
+not loaded by the JS engine. All 203 historical keys matched expanded CFF
+glyphs in 0478 m25 P22; each mapped one-to-one to a current fingerprint.
+[Outline weights](../webui/whiskers/outline-weights.js) reuses those verified
+values with the existing fingerprint cache. Keep explicit false (regular)
+distinct from unknown. Only aligned source spans get ranges. On p10 the
+glyphs Z/A/B/B/C are bold and the projected operators regular, including
+the other A inside NAND. No browser verification or generalisation to unseen
+outlines. The following historical measurements describe the retired engine.
 
 Implemented: expand embedded CFF outlines and match exact drawing fingerprints
 against `importers/font_outline_weights.json`. Its 203 entries (70 bold) were
@@ -1531,6 +1556,42 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Change:** `markedDiagrams` in `mcq-layout.js`; mcq_layout 19 → 20 (same change).
 - **Not verified:** ionic diagrams with drawn brackets or charges; dot-and-cross
   layouts in written papers (not routed through this code); the web view.
+
+### Corrected span, original digit still supplied to the table detector
+
+- **Stage:** page evidence → table inputs. Worktree glyphs 44, page text 48,
+  metadata 13 and written layout 105. [Decision table](unicode-reports.md#shared-reading-decisions-glyphs-44).
+- **Cause:** the drawn run still supplied its original code even where the
+  span had a correction. The dominant font also bypassed outline lookup and
+  lookup misses could disappear from maintenance inputs.
+- **Measured:** 0654 s25 P42 p15 table detector now reads six ✓ and six ✘;
+  the page still contains an ordinary 8. The 0654 s23 P41 p21 table heading
+  reads ✓. Drawn readings include ✓ (0478 s24 P21 p2) and θ (0625 s17 P63
+  p10). The 1,930 unresolved occurrences on 0654 s25 P42 are 167 distinct
+  AllAndNone2 outlines, not 1,930 confirmed errors. [Glyphs 45](unicode-reports.md#classify-before-asking-for-readings-glyphs-45)
+  separates all of them as likely barcode components by shape and placement.
+  This does not remove content. [Follow-up](unicode-reports.md#multilingual-and-storage-follow-up):
+  two language controls unchanged; both 0654 tables verified through
+  in-memory SQLite and display-tree readback.
+- **Open:** browser rendering, debugger controls and layout ownership,
+  scheme publication and broader reliability.
+
+### Zapf ticks and crosses read as digits
+
+- **Status:** fixed in Whiskers (glyphs 43), awaiting owner review.
+- **Source:** [0654 examples and fingerprints](unicode-reports.md#zapf-ticks-and-crosses-misread-as-digits-glyphs-43).
+  On s23 P41 p21 “Tick (3)” and the table heading retained a digit.
+  On s25 P42 p15 the reaction table printed as six 3s and six 8s.
+- **Cause:** missing Zapf glyph names prevent the existing a19/a24 mapping
+  from applying. A merged font can also contain real digits at other GIDs.
+- **Rule:** only a single reader with an unambiguous slot, no higher-priority
+  reading, and ordinary horizontal runs can use the Zapf reference. Require
+  close ink and box agreement and poor overlap with ordinary digits. Never
+  replace digits globally, by wording, or by font name alone.
+- **Checked:** in-memory reconstruction of both tables and the reaction key
+  (✓/✘); source codes retained in instruction and key text. Page evidence
+  retains an ordinary 8 on s25 P42 p15. No visual, multilingual, bank or
+  PDF.js verification. Other Dingbats encodings remain unverified.
 
 ### Wingdings tick and cross read as unknown glyphs
 

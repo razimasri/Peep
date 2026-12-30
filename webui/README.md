@@ -922,8 +922,13 @@ corrections stay in `human_correction` and notes in `question_flag`.
   answered entry.
 
 **Unidentified symbols** lists glyphs Whiskers left as raw codes in the paper
-(for example ticks from a subset font without names). **Show** points at one in
-the original; **Save reading** stores what it shows in the library's
+(for example ticks from a subset font without names). Each exact assignment key
+shows up to three examples, favouring different pages. Where available, the
+question, use and nearby text (□ for the unknown) help locate the symbol.
+**Show** points at that example in the original; **Save reading** records the
+last example shown for that key (otherwise the first) as the source of the
+reading. Likely barcodes are listed separately, collapsed and read-only.
+The reading is stored in the library's
 `glyph_assignment` table. A reading is keyed by the glyph's exact outline or its
 font glyph name, so it decodes that glyph in every paper: this paper is
 re-extracted at once and maintenance updates the other papers that use it.

@@ -1,5 +1,33 @@
 // Pure ports of measured-pitch and offset-digit rules in evidence.py at 1ba451e.
 import { union } from "./geometry.js";
+
+// Build ranges only after spacing, bidi and split-line repairs. A changed
+// character count cannot safely carry source offsets into decoded text.
+export function applyOutlineStyles(spans, chars) {
+  if (!chars?.some(c => c.outlineStyle) ||
+      chars.map(c => c.c).join("") !== spans.map(s => s.text).join("")) return;
+  let start = 0;
+  for (const span of spans) {
+    const text = Array.from(span.text), own = chars.slice(start, start + text.length);
+    start += text.length;
+    if (span.decoded_text != null && Array.from(span.decoded_text).length !== text.length) continue;
+    const ranges = [];
+    for (const [index, { outlineStyle }] of own.entries()) {
+      if (!outlineStyle) continue;
+      const last = ranges.at(-1);
+      if (last?.end === index && last.bold === outlineStyle.bold && last.italic === outlineStyle.italic) last.end++;
+      else ranges.push({ start: index, end: index + 1, ...outlineStyle, evidence: "verified_outline" });
+    }
+    if (!ranges.length) continue;
+    span.style_ranges = [...(span.style_ranges ?? []), ...ranges];
+    // Layout readers use whole-span flags for headings and labels. Never
+    // promote a mixed or partially identified span because one letter is bold.
+    const ink = own.filter(c => c.c.trim());
+    if (ink.length && ink.every(c => c.bold === true)) span.flags |= 16;
+    else if (ink.some(c => c.bold === false)) span.flags &= ~16;
+  }
+}
+
 const alpha = (value) => /^\p{L}$/u.test(value);
 const alnum = (value) => /^[\p{L}\p{N}]$/u.test(value);
 const space = (value) => /^\s+$/u.test(value);

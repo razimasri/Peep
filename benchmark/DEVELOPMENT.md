@@ -60,7 +60,13 @@ The Node CLI runs the same engine without the browser:
 node tools/whiskers.mjs inspect SOURCE.pdf       # identity and routing
 node tools/whiskers.mjs reconstruct SOURCE.pdf   # partial semantic model (JSON)
 node tools/whiskers.mjs extract SOURCE.pdf       # validated API v1 snapshot (JSON)
+node tools/whiskers.mjs font-profiles SOURCE.pdf [--shortcut] # profile counts (JSON)
 ```
+
+The [font report](unicode-reports.md#encoding-profiles-same-15-papers-report-only)
+observes MuPDF evidence checks and separately surveys skipped dominant-font
+slots. It releases each page after reading it. Use `--shortcut` to compare
+repeat identification work. Neither mode opens a bank or changes imports.
 
 ## Local register
 

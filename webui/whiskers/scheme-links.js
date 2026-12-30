@@ -6,6 +6,7 @@
 // re-extraction may withdraw and recreate them. Approved or rejected links are
 // a person's decisions and are never touched here.
 // db: an open SQLite database (sqlite.js); the caller owns the transaction.
+import { glyphReviewDiagnostics } from "./glyph-review.js";
 export const SCHEME_IMPORTER = "whiskers-js-scheme";
 const values = (db, sql, params = []) => db.exec(sql, params)[0]?.values ?? [];
 
@@ -97,6 +98,7 @@ export function saveSchemeEntries(db, documentId, paperId, scheme, startedAt) {
       VALUES (?, ?, '1', ?, ?, '1', ?, 'started', '[]', ?)`,
     [documentId, SCHEME_IMPORTER, JSON.stringify(scheme.components ?? {}), scheme.route ?? "cambridge/scheme",
       JSON.stringify({ engine: "whiskers-js", resolved_path: scheme.route ?? "cambridge/scheme", evidence_provider: scheme.provider ?? "mupdf",
+        ...(Object.keys(scheme.glyphs?.inputs ?? {}).length ? { glyph_inputs: scheme.glyphs.inputs } : {}),
         variant: scheme.structure?.variant ?? null }), startedAt]);
   const runId = values(db, "SELECT last_insert_rowid()")[0][0];
   db.run("INSERT INTO mark_scheme (extraction_run_id, general_guidance, structure_json) VALUES (?, ?, ?)",
@@ -113,6 +115,7 @@ export function saveSchemeEntries(db, documentId, paperId, scheme, startedAt) {
   const unlinked = linkSchemeEntries(db, paperId, schemeId);
   const choicesOnly = scheme.entries.every((entry) => entry.rules?.kind === "choice");
   const diagnostics = unlinked.length ? [{ code: "unlinked_scheme_entries", message: "No question part for " + unlinked.join(", ") }] : [];
+  diagnostics.push(...glyphReviewDiagnostics(scheme.glyphs));
   if (!choicesOnly) diagnostics.push({ code: "marking_logic_not_interpreted", message: "Written marking groups are captured; scoring logic needs review." });
   db.run("UPDATE extraction_run SET state=?, diagnostics_json=? WHERE id=?",
     [choicesOnly && !unlinked.length ? "succeeded" : "needs_review", JSON.stringify(diagnostics), runId]);
