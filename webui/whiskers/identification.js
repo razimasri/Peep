@@ -210,7 +210,27 @@ export function parseFirstPage(text) {
 export const isVariantNotice = (text) =>
   /Location Entry Codes/.test(text) && /variant Question Paper/.test(text.replace(/\s+/g, " "));
 const cambridgeEvidence = (text) =>
-  /\bCAMBRIDGE\b|\bUCLES\b|\bCIE\b|INTERNATIONAL GCSE/.test(text.toUpperCase());
+  /\bCAMBRIDGE\b|\bUCLES\b|\bCIE\b|INTERNATIONAL GCSE/.test(text.toUpperCase()) ||
+  // Threshold sheets to June 2008 name no publisher; their sentence is Cambridge's own.
+  /\bGrade thresholds taken for Syllabus \d{4}\b/i.test(text.replace(/\s+/g, " "));
+// Examiner reports to 2009 have no cover and print no "Examiner Report": they
+// open with their contents, or the first paper's comments or answer key, below
+// "Paper 0653/01". Most head the page "0580 Mathematics June 2003", which gives
+// the series; one without that line takes it from its filename. Returns what is
+// printed and claimed together, or null.
+const reportHeader = /^[ \t]*(\d{4}(?:(?:,| and| &) \d{4})*) [^\n]{3,80}? (June|November) (20\d{2})[ \t]*$/m;
+function coverlessReport(text, printed, claims) {
+  // The "Location Entry Codes" notice names mark schemes too.
+  if ((printed.type && !isVariantNotice(text)) || claims?.type !== "er" || !claims.syllabus.length) return null;
+  const header = reportHeader.exec(text), [code] = claims.syllabus;
+  const opening = /\bPapers? \d{4}\s*\/\s*\d/i.test(text) &&
+    (/^[ \t]*(?:General comments|Contents|Foreword)\b/im.test(text) || /\.{12}/.test(text) || /Question\s+Number\s+Key\b/i.test(text));
+  if (!header && !opening) return null;
+  if (!printed.syllabus.includes(code) && !header?.[1].includes(code)) return null;
+  return { syllabus: [code], type: "er", paper: null, timezone: null,
+    ...(header ? { session: header[2] === "June" ? "s" : "w", year: header[3].slice(-2) }
+      : { session: claims.session, year: claims.year, series_evidence: "filename" }) };
+}
 // A few mark schemes were published with a placeholder in their code on every
 // page: "0530/COMP", "CODE/21". The half that is printed and the cover's own
 // "Paper 2" must be the filename's; the missing half is then the filename's too.
@@ -237,7 +257,13 @@ export function identifyDocument(filename, text) {
     misprint = misprintedCode(text, printed, claims);
   if (misprint)
     Object.assign(printed, { syllabus: [...claims.syllabus], paper: claims.paper, timezone: claims.timezone });
-  if (!cambridgeEvidence(text))
+  const report = coverlessReport(text, printed, claims);
+  if (report) Object.assign(printed, report);
+  // One threshold sheet for two syllabi, "Syllabus 0580/0581": the filename's is its own.
+  if (printed.type === "gt" && claims?.syllabus.length === 1 &&
+      new RegExp("\\bSYLLABUS \\d{4}/" + claims.syllabus[0] + "\\b").test(text.toUpperCase().replace(/\s+/g, " ")))
+    printed.syllabus = [...claims.syllabus];
+  if (!report && !cambridgeEvidence(text))
     issues.push(
       "No Cambridge publisher or qualification evidence on the cover.",
     );

@@ -11,7 +11,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 // spaces among them ("&DPEULGJH\u0003,QWHUQDWLRQDO"). MuPDF's evidence reads such
 // letters by their outlines, as extraction does.
 const storesCodes = (text) => (text.match(/[\x01-\x07\x0e-\x1f]/g) ?? []).length >= 20;
-async function decodedCover(data, pageNumber) {
+export async function decodedCover(data, pageNumber) {
   const [{ openMupdfEvidence }, { coverText }] = await Promise.all([import("./mupdf-evidence.js"), import("./cover-text.js")]);
   const document = openMupdfEvidence(data);
   try {

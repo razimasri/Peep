@@ -7,6 +7,8 @@ import { versions } from "./whiskers/versions.js";
 import { fileSource, openSqlite } from "./sqlite.js";
 const readCover = async (data, page) =>
   (await import("./whiskers/pdfjs-source.js")).readCover(data, page);
+const readDecodedCover = async (data, page) =>
+  (await import("./whiskers/pdfjs-source.js")).decodedCover(data, page);
 
 let index, boardIndex;
 let schema;
@@ -71,7 +73,7 @@ self.onmessage = ({ data: request }) => {
         result = await (type === "expand" ? expandArchive : inspectDocument)(
           new Uint8Array(request.data),
           request.filename,
-          { readCover, syllabusIndex: await references() },
+          { readCover, readDecodedCover, syllabusIndex: await references() },
           request.options,
         );
       } else if (type === "extract" || type === "pre_extract_append" || type === "pre_extract_revision" || type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation") {

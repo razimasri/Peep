@@ -171,7 +171,7 @@ function identifyRecording(result, filename, media, syllabusIndex) {
 export async function inspectDocument(
   data,
   filename,
-  { readCover, syllabusIndex = {}, mediaType = () => null },
+  { readCover, readDecodedCover, syllabusIndex = {}, mediaType = () => null },
   { router_path = "auto" } = {},
 ) {
   checkBasename(filename);
@@ -196,13 +196,26 @@ export async function inspectDocument(
       media_type: mediaType(filename) ?? "application/octet-stream",
     };
   }
-  let cover = await readCover(data, 1);
-  // IB question papers carry a licence notice before the printed cover.
-  if (isIbLicencePage(cover)) cover += "\n" + (await readCover(data, 2));
-  // Both variants of the paper follow the notice, each with its own cover.
-  const variants = !isIbLicencePage(cover) && isVariantNotice(cover);
-  if (variants) cover = await readCover(data, 2);
-  Object.assign(result, identifyDocument(filename, cover), {
+  const identify = async (read) => {
+    let cover = await read(data, 1);
+    // IB question papers carry a licence notice before the printed cover.
+    if (isIbLicencePage(cover)) cover += "\n" + (await read(data, 2));
+    // Both variants of the paper follow the notice, each with its own cover. An
+    // examiner report opening with it (0450_s07_er) is one report on both.
+    const variants = !isIbLicencePage(cover) && isVariantNotice(cover) && parseFileName(filename)?.type !== "er";
+    if (variants) cover = await read(data, 2);
+    return { cover, variants, identity: identifyDocument(filename, cover) };
+  };
+  let found = await identify(readCover);
+  // PDF.js breaks some printed words ("H I g HE r l E v E l", "PAPE r 1") that
+  // extraction's own reading of the page keeps: a cover not recognised is read
+  // again that way, and only a verified reading replaces the first.
+  if (found.identity.validation.state !== "verified" && readDecodedCover) {
+    const again = await identify(readDecodedCover).catch(() => null);
+    if (again?.identity.validation.state === "verified") found = again;
+  }
+  const { cover, variants } = found;
+  Object.assign(result, found.identity, {
     media_type: "application/pdf",
   });
   const board = result.board ?? "Cambridge";

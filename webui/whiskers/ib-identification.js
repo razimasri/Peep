@@ -19,7 +19,11 @@
 // 19: question papers of languages that go by two codes (Japanese, Mandarin,
 // Malay) or by a library code ("Croatian A: literature"), school based syllabuses (Classical
 // Greek and Roman studies, Art history) and booklets headed "Resource booklet".
-export const IB_IDENTIFICATION_REVISION = 19;
+// 20: a cover PDF.js misreads is read again as extraction reads it (catalogue.js),
+// and the codes of more school based syllabuses. The new stamp also checks again
+// the Cambridge files not recognised before: reports without a cover and
+// threshold sheets naming no publisher (identification.js).
+export const IB_IDENTIFICATION_REVISION = 20;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -94,6 +98,12 @@ const referenceCodes = {
   LITERATUREANDPERFORMANCE: { S: "TEXTP" },
   CLASSICALGREEKANDROMANSTUDIES: { S: "CLGRS" },
   ARTHISTORY: { S: "ARTHS" },
+  ASTRONOMY: { S: "ASTRO" },
+  NATUREOFSCIENCE: { S: "NATSC" },
+  PEACEANDCONFLICTSTUDIES: { S: "PCONS" },
+  POLITICALTHOUGHT: { S: "POLTH" },
+  TEXTANDPERFORMANCE: { S: "TEXTP" },
+  WORLDPOLITICSANDINTERNATIONALRELATIONS: { S: "WLDPO" },
 };
 // Papers set as several booklets of one session, level and number: the options
 // of Mathematics P3, the prescribed subjects of History route 2 P1 (S1–S3) and
