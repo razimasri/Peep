@@ -70,8 +70,8 @@ No runner, no schema. Each is its own commit.
 
 - **Exam store.** One module that reads, changes and announces exam drafts and
   schemes of work, behind `webui/exam-maker.js` and `webui/plan-view.js`, still
-  saving to browser storage. Moving them into the library needs tables: propose
-  them to the owner; do not add them.
+  saving to browser storage. The owner approved moving them to a separate
+  authoring database, not adding them to the question bank.
 - **Renderer out of `app.js`.** Move the question renderer and its module
   state to its own module, unchanged, created with what it needs passed in.
 
@@ -90,6 +90,11 @@ format; the kernel's reading order as named stages; `readQuestion` and the
 series rank out of the interface code; then the shared maths base, one
 construct at a time. Run the figures after any maths step.
 
+**Extraction record display follow-up.** The badges wrap for now. A later UI
+pass can group related extractors into one badge, showing the most significant
+status in the group and keeping each component's version and status available
+in the details. This does not change component versions or invalidation.
+
 ### 5. Import
 
 One phase value in place of the flags, and a reset that stops a running check.
@@ -98,13 +103,26 @@ Split the function only after that.
 
 ### 6. Schema version
 
-With the next approved schema change, not before.
+Give the new authoring database its own SQLite schema version from the start.
+Version the existing question bank with its next approved schema change, not
+as a side effect of adding the authoring database.
+
+The first authoring migration covers exam drafts and schemes of work only.
+Keep their browser copies through a successful transfer and do not overwrite
+existing authoring work on retry. Keep official papers, extraction revisions
+and source evidence in the question bank. Authoring references those records
+without copying them or depending solely on database-local row IDs; preserve
+revision pins and report missing references rather than silently relinking.
+Teacher-written and AI-remixed questions belong in authoring when implemented,
+with provenance retained for remixes. AI readings of original questions remain
+in the question bank.
 
 ## Decisions that belong to the owner
 
 Ask; do not assume.
 
-- Tables in the library for exams and schemes of work.
+- Decided: a separate authoring database; migrate exams and schemes of work
+  first, with authored questions to follow.
 - Decided: agents may start bounded smoke checks only; the owner runs larger sets.
 - Where import failures are kept: the library, as the policy says, or the
   cache, as the code does.
@@ -131,7 +149,7 @@ Ask; do not assume.
 | 4e — brackets | Done | 492b80a, e960dbe | Shared bracket pieces, column grouping and notation. Against eee0809: 200 question papers including figures, 0 changed, 185 read, 15 consistently unread, 0 incomplete. Scheme modules loaded; scheme output not compared. |
 | 5 | Implemented | bc11b9a through cf36b09 | One phase, awaited reset, separate review and Hosted viewer. Syntax, move and local serving checked; browser switch and live Hosted not exercised. E8 heavy-page work remains separate. |
 | Second pass (1c, 2, 5) | Implemented | b73c6e3, c677763, 52662c3 | Keep attention reports with their library; honour same-revision native verdicts in exams; use the displayed revision for marks and balance without overwriting the saved pin. Syntax, selected module imports and local serving checked. Browser connections refused; exam fallback, corrected tables and switching libraries not exercised end to end. |
-| 6 | Waiting | | Next approved schema change |
+| 6 | Authoring v1 integrated locally | 2739acc | Separate authoring schema and browser transfer. Disposable Chromium draft and scheme saves/reloads passed in the authoring session. Live listening import and browser audio/PDF recuts were not verified. Question-bank versioning remains separate. |
 
 The first 4a comparison reported 189 changes but loaded two MuPDF builds
 in one process with shared global callbacks. Disregard that run and its v1
