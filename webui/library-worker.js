@@ -201,6 +201,7 @@ const operations = {
   openPaged({ file, limit, aroundId, explorer, move, query, ...unsupported }, report) {
     if (Object.keys(unsupported).length || (query && !explorer)) throw new Error("Only explorer queries in paper order are supported.");
     return stageReader(file, async next => {
+      if (new URLSearchParams(self.location.search).has("hostedSearch")) next.hostedSearch = file.peepRemote;
       next.snapshot = "paper-v1:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
       if (explorer) {
         next.explorer = true;

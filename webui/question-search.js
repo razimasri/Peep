@@ -107,11 +107,18 @@ export function trackSearch(db, state) {
 
 // FTS is only a candidate generator. Quote the entire phrase (including any
 // embedded quotes) and recheck literal, already-normalised substring matches.
+const searchPredicate = "question_search MATCH ? AND instr(body, ?) > 0";
+const searchArguments = term => ['"' + term.replaceAll('"', '""') + '"', term];
+
+export function searchTotal(db, term) {
+  return rows(db, `SELECT count(*) FROM question_search WHERE ${searchPredicate}`, searchArguments(term))[0][0];
+}
+
 export function searchBatch(db, term, edge, reverse) {
-  const args = ['"' + term.replaceAll('"', '""') + '"', term];
+  const args = searchArguments(term);
   if (edge != null) args.push(edge);
   const ids = rows(db, `SELECT rowid FROM question_search
-    WHERE question_search MATCH ? AND instr(body, ?) > 0
+    WHERE ${searchPredicate}
     ${edge == null ? "" : "AND rowid " + (reverse ? "<" : ">") + " ?"}
     ORDER BY rowid ${reverse ? "DESC" : "ASC"} LIMIT 101`, args).flat();
   const more = ids.length > 100;

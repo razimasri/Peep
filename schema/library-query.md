@@ -360,6 +360,27 @@ fixed, version-bound Hosted search operation returning bounded IDs with
 range reads before enabling automatic indexing. Avoid a full-file Web
 rewrite per slice; measure staging on a private copy separately.
 
+The isolated Hosted prototype exposes `POST /api/question-search?path=...`
+only when started with `PEEP_HOSTED_SEARCH=1`. Send the bank's existing
+`X-Peep-Version` and JSON `{term, locale, edge?, reverse?, count?}`. The
+term is already normalised by the browser. A response returns at most 100
+IDs, a seek boundary and optionally the exact total. A bank with no usable
+index, a different locale or SQLite sidecars returns `available:false`;
+a stale version returns `409 LibraryChanged`.
+
+The prototype shares literal matching with Web. A short-lived read-only
+process runs under the existing publication gate, with one request in
+flight and a 1.5 s deadline. On an indexed Peep Proof copy, “energy” returned
+the same 12 ordered IDs and count as the browser query in 106 ms over
+localhost HTTPS. Reverse seek and stale-version rejection also passed.
+With both `PEEP_HOSTED_SEARCH=1` and the viewer opt-in `?paged=1`,
+plain-text first/last pages and same-snapshot cursors use Hosted IDs,
+then enrich only the displayed rows through the existing range reader.
+Facet queries and rank recovery around an old ID stay with the range
+reader. Unavailable search falls back there too; a stale response goes
+through the existing reload/reseek path. Large-bank network timings and
+importer contention measurement remain open.
+
 ### Search write cost
 
 On a disposable 15,000-row trigram projection, replaying five saved listing

@@ -6,6 +6,40 @@ import { searchBatch } from "./question-search.js";
 import { canPageFilters, collectDomains, countOptions, filterDomains, matcher, PAGE_FILTERS, validFilters } from "./question-filters.js";
 import { tagWords } from "./syllabus-tags.js";
 
+// The worker receives the authenticated, versioned file descriptor used by
+// range reads. Keep the endpoint bound to that exact database snapshot.
+async function hostedHits(remote, term, edge, reverse, count) {
+  const suffix = /(?:^|\/)database\/bank\.sqlite$/;
+  if (!remote || !suffix.test(remote.path) || term.length > 256) return null;
+  const path = remote.path.replace(suffix, "");
+  try {
+    const response = await fetch("/api/question-search?path=" + encodeURIComponent(path), {
+      method: "POST",
+      headers: { "X-Peep-Client": remote.client, "X-Peep-Namespace": remote.namespace ?? "",
+        "X-Peep-Version": remote.version, "Content-Type": "application/json" },
+      body: JSON.stringify({ term, edge, reverse, count, locale: Intl.DateTimeFormat().resolvedOptions().locale }),
+      signal: AbortSignal.timeout(2500)
+    });
+    if (response.status === 409) {
+      const error = await response.json();
+      if (error.name === "LibraryChanged") throw Object.assign(new Error(error.message), { name: error.name });
+      return null;
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      return null;
+    }
+    const hits = await response.json();
+    if (hits?.available !== true || hits.version !== remote.version || !Array.isArray(hits.ids) ||
+        hits.ids.length > 100 || !hits.ids.every(Number.isSafeInteger) ||
+        (count && (!Number.isSafeInteger(hits.total) || hits.total < hits.ids.length))) return null;
+    return hits;
+  } catch (error) {
+    if (error.name === "LibraryChanged") throw error;
+    return null;
+  }
+}
+
 export async function queryWindow(reader, { query, after, before, last, aroundId, move, limit = 50 }, report, cancelled, preview = false) {
   const { db, snapshot } = reader;
   const filters = validFilters(query.filters);
@@ -30,8 +64,13 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
   // The first facet request also needs options present only on nonmatches.
   // Reuse those small domains for subsequent queries on this snapshot.
   const collect = facets && !reader.domains;
-  const indexed = !collect && !reader.searchDisabled && /^.{3}/us.test(term) &&
-    !term.includes("\0") && hasQuestionSearch(db);
+  const canSearch = /^.{3}/us.test(term) && !term.includes("\0");
+  // First/last windows and accepted cursors already have a known rank.
+  // A reopen around an old ID must establish its rank on the new snapshot.
+  const hosted = canSearch && !facets && aroundId == null && !move && reader.hostedSearch
+    ? await hostedHits(reader.hostedSearch, term, cursor?.id, reverse, !cached)
+    : null;
+  const indexed = hosted || (!collect && !reader.searchDisabled && canSearch && hasQuestionSearch(db));
   const summaries = rows => indexed && !facets ? readQuestionIds(db, rows.map(row => row.id)) : rows;
   const selected = [], fallback = [];
   let boundary = cached && cursor ? { snapshot, id: cursor.id } : null;
@@ -42,7 +81,7 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
     let rows, searched;
     if (indexed) {
       let hits;
-      try { hits = searchBatch(db, term, boundary?.id, reverse); }
+      try { hits = hosted ?? searchBatch(db, term, boundary?.id, reverse); }
       catch (error) {
         if (error.name === "LibraryChanged") throw error;
         reader.searchDisabled = true;
@@ -94,6 +133,9 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
       }
       total++;
     }
+    // A Hosted batch covers any supported window size. Its exact count on
+    // a fresh query is independent of how many hits fit in that window.
+    if (hosted) break;
     if (cached && selected.length === limit && (aroundId == null || rows.at(-1).id >= aroundId)) break;
     // A fresh search can paint the first matches while the exact count is
     // still running. Never publish a preview from an unaccepted snapshot.
@@ -116,7 +158,7 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
   }
   if (reverse) selected.reverse();
   if (collect) reader.domains = filterDomains([], PAGE_FILTERS, domains);
-  const result = cached ?? { signature, token: (reader.results?.token ?? 0) + 1, total,
+  const result = cached ?? { signature, token: (reader.results?.token ?? 0) + 1, total: hosted?.total ?? total,
     domains: facets ? reader.domains : null, counts };
   const offset = cursor?.rank ?? (reverse ? result.total - skipped : skipped);
   const start = reverse ? offset - selected.length : offset;

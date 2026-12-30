@@ -175,6 +175,48 @@ function json(res, data, status = 200) { res.writeHead(status, { 'Content-Type':
 // Only one filesystem mutation is in flight, including compare-and-replace.
 let tail = Promise.resolve();
 function serial(operation) { const result = tail.then(operation); tail = result.catch(() => {}); return result; }
+
+// Prototype only. No arbitrary SQL or access to the authoritative scan.
+let searchPending = false;
+const hostedSearchEnabled = process.env.PEEP_HOSTED_SEARCH === '1';
+async function hostedSearch(req, res, rel) {
+  if (searchPending) throw fail(503, 'Hosted search is busy. Use the local reader.');
+  searchPending = true;
+  try {
+    const baseline = req.headers['x-peep-version'];
+    const { term, edge = null, reverse = false, count = false, locale } = JSON.parse((await body(req, 4096)).toString());
+    if (typeof baseline !== 'string' || typeof term !== 'string' || term.length > 256 ||
+        !/^.{3}/us.test(term) || term.includes('\0') || (edge !== null && !Number.isSafeInteger(edge)) ||
+        typeof reverse !== 'boolean' || typeof count !== 'boolean' || typeof locale !== 'string' || locale.length > 64)
+      throw fail(400, 'Invalid search request.');
+    await serial(async () => {
+      const file = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
+      if (await stamp(file) !== baseline)
+        throw fail(409, 'The library changed. Reopen it.', 'LibraryChanged');
+      // Do not run recovery or open a WAL database through this read path.
+      for (const suffix of ['-wal', '-shm', '-journal']) {
+        if (await fs.lstat(file + suffix).catch(error => {
+          if (error.code !== 'ENOENT') throw error;
+        })) return json(res, { available:false });
+      }
+      const result = await new Promise((resolve, reject) => {
+        // A process deadline also releases the SQLite read lock if a query
+        // is still executing inside native code.
+        const child = execFile(process.execPath, [fileURLToPath(new URL('search-worker.mjs', import.meta.url))],
+          { timeout:1500, killSignal:'SIGKILL', maxBuffer:16 * 1024 }, (error, stdout) => {
+          if (error) return reject(fail(503, 'Hosted search unavailable. Use the local reader.'));
+          try { resolve(JSON.parse(stdout)); }
+          catch { reject(fail(503, 'Hosted search unavailable. Use the local reader.')); }
+        });
+        child.stdin.on('error', () => {});
+        child.stdin.end(JSON.stringify({ file, term, edge, reverse, count, locale }));
+      });
+      if (await stamp(file) !== baseline)
+        throw fail(409, 'The library changed. Reopen it.', 'LibraryChanged');
+      return json(res, result ? { available:true, version:baseline, ...result } : { available:false });
+    });
+  } finally { searchPending = false; }
+}
 // A viewer reads the library database in pieces of one version, so the importer
 // must not publish under it. Each viewer range read extends a short lease;
 // importer publication waits for the lease to lapse (up to a bound, so a viewer
@@ -295,6 +337,9 @@ async function api(req, res, url) {
   claim(req);
   if (url.pathname === '/api/heartbeat' && req.method === 'POST') return json(res, {});
   const rel = relative(url.searchParams.get('path') ?? '');
+  if (hostedSearchEnabled && !req.worker &&
+      url.pathname === '/api/question-search' && req.method === 'POST')
+    return hostedSearch(req, res, rel);
   if (url.pathname === '/api/export' && !req.worker) {
     if (req.method === 'POST') await exports.start(rel, await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/')), await pathFor(rel), JSON.parse((await body(req, 1024 * 1024)).toString()));
     else if (req.method === 'DELETE') await exports.clear();
@@ -531,7 +576,7 @@ async function serve(req, res) {
       const name = basename(url.searchParams.get('path') ?? '');
       const snapshot = writer && ((url.pathname === '/api/file' && name === 'bank.sqlite') ||
         (url.pathname === '/api/entries' && name === 'database'));
-      if ((req.method === 'GET' && !snapshot) || ['/api/heartbeat','/api/report','/api/export','/api/backups'].includes(url.pathname)) await api(req,res,url);
+      if ((req.method === 'GET' && !snapshot) || ['/api/heartbeat','/api/report','/api/export','/api/backups','/api/question-search'].includes(url.pathname)) await api(req,res,url);
       else if (publishesBank(req, url)) await publication(req, res, url);
       else await serial(() => api(req,res,url));
       return;
@@ -543,7 +588,8 @@ async function serve(req, res) {
     let data = await fs.readFile(file);
     if (file === join(web,'index.html')) data = Buffer.from(data.toString().replace('<html lang="en">','<html lang="en" class="hosted">')
       .replace('<head>', '<head><script>globalThis.PEEP_SERVER = true;globalThis.PEEP_WORKER = ' +
-        JSON.stringify(req.worker ?? null).replaceAll('<','\\u003c') + ';globalThis.PEEP_NATIVE_SQLITE = ' + Boolean(writer) + ';</script>')
+        JSON.stringify(req.worker ?? null).replaceAll('<','\\u003c') + ';globalThis.PEEP_NATIVE_SQLITE = ' + Boolean(writer) +
+        ';globalThis.PEEP_HOSTED_SEARCH = ' + (hostedSearchEnabled && !req.worker) + ';</script>')
       .replace(/<p class="hosted-guide">.*?<\/p>/g, '<p class="hosted-guide">Imports run on Ubuntu. Once files are copied, you can close this tab and return to Activity later.</p>'));
     res.writeHead(200, { 'Content-Type':types[extname(file)] || 'application/octet-stream' }); res.end(req.method === 'HEAD' ? undefined : data);
   } catch(e) {
