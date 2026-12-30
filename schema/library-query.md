@@ -360,8 +360,8 @@ fixed, version-bound Hosted search operation returning bounded IDs with
 range reads before enabling automatic indexing. Avoid a full-file Web
 rewrite per slice; measure staging on a private copy separately.
 
-The isolated Hosted prototype exposes `POST /api/question-search?path=...`
-only when started with `PEEP_HOSTED_SEARCH=1`. Send the bank's existing
+Hosted exposes `POST /api/question-search?path=...` unless started with
+`PEEP_HOSTED_SEARCH=0`. Send the bank's existing
 `X-Peep-Version` and JSON `{term, locale, edge?, reverse?, count?}`. The
 term is already normalised by the browser. A response returns at most 100
 IDs, a seek boundary and optionally the exact total. A bank with no usable
@@ -373,8 +373,9 @@ process runs under the existing publication gate, with one request in
 flight and a 1.5 s deadline. On an indexed Peep Proof copy, “energy” returned
 the same 12 ordered IDs and count as the browser query in 106 ms over
 localhost HTTPS. Reverse seek and stale-version rejection also passed.
-With both `PEEP_HOSTED_SEARCH=1` and the viewer opt-in `?paged=1`,
-plain-text first/last pages and same-snapshot cursors use Hosted IDs,
+Hosted viewers default to `?paged=1` behavior; `?paged=0` disables it.
+When a current optional index is available, plain-text first/last pages and
+same-snapshot cursors use Hosted IDs,
 then enrich only the displayed rows through the existing range reader.
 Facet queries and rank recovery around an old ID stay with the range
 reader. Unavailable search falls back there too; a stale response goes

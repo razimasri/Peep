@@ -2130,7 +2130,7 @@ function previewScope(path, ordinals, list) {
 }
 
 // ?paged=1 also searches and filters page by page: it reads every question each time.
-const pagedChoice = new URLSearchParams(location.search).get("paged");
+const pagedChoice = new URLSearchParams(location.search).get("paged") ?? (hostedViewer ? "1" : null);
 const explorer = createQuestionExplorer({ pagedQueries: pagedChoice === "1", preview, previewScope, clearPreview, fullIndex, fetchPage, showResults: () => dock.open("results"), facts: {
   async content(list) {
     const bits = new Map(await bankWith("contentFacts").contentFacts(revisionsOf(list)));

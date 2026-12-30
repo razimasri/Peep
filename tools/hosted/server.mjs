@@ -178,7 +178,7 @@ function serial(operation) { const result = tail.then(operation); tail = result.
 
 // Prototype only. No arbitrary SQL or access to the authoritative scan.
 let searchPending = false;
-const hostedSearchEnabled = process.env.PEEP_HOSTED_SEARCH === '1';
+const hostedSearchEnabled = process.env.PEEP_HOSTED_SEARCH !== '0';
 async function hostedSearch(req, res, rel) {
   if (searchPending) {
     console.log('Hosted search: busy');
