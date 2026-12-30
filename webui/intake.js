@@ -1,5 +1,5 @@
 import { maintenancePool } from "./hosted-maintenance.js";
-import { ASIDE_MESSAGE, importKey, isAside, setAside, updateKey } from "./hosted-aside.js";
+import { ASIDE_MESSAGE, engineId, importKey, isAside, readingSnapshot, setAside, whileReading } from "./hosted-aside.js";
 import { beginJob, endJob, measuredStage, timingReports, stage } from "./hosted-performance.js";
 import { pathParts } from "./bank-files.js";
 import { hostedViewer, request } from "./server-files.js";
@@ -113,7 +113,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   // Hosted: a file's name in the server's record of files in flight (hosted-aside.js),
   // and the files being checked now.
   const asideKey = (item) => importKey(item.path, stamp(item.file));
-  const inspecting = new Set();
+  const readImport = (item, read) => whileReading(asideKey(item), item.path, read);
   // Other boards' identification revisions (IB, later AP, Pearson...) stay outside
   // the queue's runtime stamp so that they never re-check Cambridge files: a saved
   // check of a file not verified as Cambridge is reused only while every board's
@@ -557,7 +557,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         // Hosted: a file the server set aside is not read; the viewer lists it.
         if (isAside(asideKey(item))) { item.aside = true; item.message = ASIDE_MESSAGE; }
         else try {
-          inspecting.add(item);
           const old = inventory?.rows.get(item.path);
           if (inventory && !item.containers) {
             item.record = old?.key === cacheKey && old.runtime === inventory.sha256 && boardsCurrent(old)
@@ -573,7 +572,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           let cached = inspections.get(cacheKey) ?? (item.record?.classification ? item.record : null);
           if (cached?.classification) restored++;
           if (cached?.error || item.record?.error) throw new Error(cached?.error ?? item.record.error);
-          item.classification = structuredClone(cached?.classification ?? item.classification ?? await checker.inspect(item.file, options));
+          item.classification = structuredClone(cached?.classification ?? item.classification ??
+            await readImport(item, () => checker.inspect(item.file, options)));
           if (!cached) {
             cached = { classification: structuredClone(item.classification) };
             if (!item.record && !item.containers) inspections.set(cacheKey, cached);
@@ -584,7 +584,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           item.origins ??= [{ source_path: item.path, original_filename: item.file.name, identification: item.classification }];
         } catch (error) {
           if (phase === "reset") return;
-          if (error.name === "WorkerLoadError") { stopForHostFault(error); return; }
+          if (error.name === "WorkerLoadError" || error.name === "LibraryBusy") { stopForHostFault(error); return; }
           checkErrors = true;
           if (!interrupted) {
             checkFailures++;
@@ -592,8 +592,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
             else inspections.set(cacheKey, { error: error.message });
           }
           item.message = `Could not identify the PDF. ${error.message}`;
-        } finally {
-          inspecting.delete(item);
         }
         completed++;
         total = eligible.length;
@@ -1434,7 +1432,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         }
         job.slot.prepared = true;
       }
-      job.slot.ready = prepare()
+      job.slot.ready = readImport(job.document, prepare)
         // A stale File or failed worker isn't an import failure. Retry from
         // the verified intake copy during this paper's normal turn.
         // One stopped by the time limit would only take as long again: it fails then.
@@ -1487,7 +1485,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (interrupted && !recorded) return;
           beginJob(supportedScheme(job.document) ? "import scheme" : "import paper", job.document.file.name,
             { lock: performance.now() - waiting });
-          try { await runJob(job); }
+          try {
+            if (recorded) await runJob(job);
+            else await readImport(job.document, () => runJob(job));
+          }
           finally { endJob(job.state === "active" ? "error" : job.state); }
         });
       } catch (error) {
@@ -1829,11 +1830,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       lastBusy.set(clients.filter(item => item.pending.size).length, performance.now());
     };
     let scan = 0, stageKey, stageStart;
-    // The engine's versions, in short: the server keeps a file aside only while they last.
-    let engine;
-    void crypto.subtle.digest("SHA-256", new TextEncoder().encode(engineStamp)).then((bytes) => {
-      engine = Array.from(new Uint8Array(bytes, 0, 8), byte => byte.toString(16).padStart(2, "0")).join("");
-    });
     const report = async () => {
       try {
         const ready = Boolean(getBank()?.handle);
@@ -1868,13 +1864,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         if (!queue.length) queue.push(...updates);
         const recordings = review.filter(item => item.awaiting).slice(0, 200)
           .map(waitingRecording);
-        // The files being read now. The server keeps them if this page dies (hosted-aside.js).
-        const inFlight = new Map([...inspecting].map(item => [asideKey(item), item.path]));
-        for (const job of new Set([active, ...preparing])) for (const item of [job?.document, job?.scheme])
-          if (item?.file) inFlight.set(asideKey(item), item.path);
-        for (const candidate of maintenance.reading) inFlight.set(updateKey(candidate.sha256), candidate.name);
-        const reading = [...inFlight].map(([key, name]) => ({ key, name }));
-        const state = { ...snapshot, workers, output, queue, recordings, reading, engine, timings:timingReports, timingSession:globalThis.PEEP_WORKER.id,
+        const state = { ...snapshot, workers, output, queue, recordings, engine: await engineId, ...readingSnapshot(), timings:timingReports, timingSession:globalThis.PEEP_WORKER.id,
           busy: isBusy() || maintenanceActive(), reopen:reopenRequired || Boolean(maintenanceReopen()), reopenReason:reopenReason ?? (maintenanceReopen() || undefined),
           starting:!ready, summary:[$("activity-headline").textContent, $("activity-note").textContent].join(" · "),
           error:!ready && !$("load-bank").disabled ? $("folder-status").textContent : "",

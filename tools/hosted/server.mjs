@@ -262,9 +262,14 @@ async function api(req, res, url) {
     if (owner === req.headers['x-peep-client']) owner = undefined;
     return json(res,{});
   }
-  if (req.worker && url.pathname === '/api/report' && req.method === 'POST') {
-    claim(req);
-    worker.report(JSON.parse((await body(req, 1024 * 1024)).toString()));
+  if (req.worker && ['/api/report', '/api/reading'].includes(url.pathname) && req.method === 'POST') {
+    const value = JSON.parse((await body(req, 1024 * 1024)).toString());
+    claim(req); // The worker may have been replaced while receiving the body.
+    if (url.pathname === '/api/reading') {
+      worker.reading(value);
+      return json(res, {});
+    }
+    worker.report(value);
     return json(res, { ...worker.job, confirm:hearing.confirmations(worker.job.path, worker.job.confirm) });
   }
   // The importer's browser is new at every start: the files it has checked are

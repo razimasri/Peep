@@ -2463,35 +2463,37 @@ export const components = Object.freeze({
   // v4: the layout keeps the printed arrowheads, solid or open; titles and notes
   // of the whole figure; sliding contacts, a motor's line, symbols shown apart,
   // and the resistor with light leaving it, a wrong symbol papers offer.
-  circuit_reading: { version: 4, dependencies: ["figure_capture"] },
+  circuit_reading: { version: 5, dependencies: ["figure_capture"] },
   // Logic gates (netlist.logic), written and MCQ (logic.js): the distinctive
   // shapes of 0478 and 9618, read before a figure is tried as an electrical circuit.
-  logic_reading: { version: 1, dependencies: ["figure_capture"] },
+  logic_reading: { version: 2, dependencies: ["figure_capture"] },
   // Venn diagrams (venn), written and MCQ (venn.js): sets, regions, contents and shading.
   // 2: the universal set's letter past the figure's edge is linked too.
   // 3: sets drawn as upright ellipses (`radius_y`).
-  venn_reading: { version: 3, dependencies: ["figure_capture"] },
+  // E8: each of the 16 readers in drawing-readers.js now has a separate
+  // geometry search budget. A skip is stored on the figure, not a failure.
+  venn_reading: { version: 4, dependencies: ["figure_capture"] },
   // Probability trees (tree), written and MCQ (tree.js): outcomes, branches,
   // stages and the probability or blank on each branch.
-  tree_reading: { version: 1, dependencies: ["figure_capture"] },
+  tree_reading: { version: 2, dependencies: ["figure_capture"] },
   // Displayed formulae (molecule), written and MCQ (molecule.js): atoms, bonds
   // and a SMILES string for each molecule.
   // Structures in the cells of a ruled table: its rules, headings and letters.
   // molecule_reading 3: structures either side of an arrow are a chemical
   // equation, a `reaction` object with the species of each side.
   // 4: CH₂OH groups and the R of a general formula.
-  molecule_reading: { version: 4, dependencies: ["figure_capture"] },
+  molecule_reading: { version: 5, dependencies: ["figure_capture"] },
   // Electron diagrams (electron_diagram), written and MCQ (electrons.js): the
   // electrons on each shell or beside each symbol, and those shared.
   // 2: atoms without a symbol, with their nucleus printed ("9p 9n") or drawn as
   // circles, and symbols off the middle of their shell.
   // 3: the answer space for a charge beside the brackets belongs to the diagram.
-  electron_reading: { version: 3, dependencies: ["figure_capture"] },
+  electron_reading: { version: 4, dependencies: ["figure_capture"] },
   // Pedigrees (pedigree), written and MCQ (pedigree.js): individuals, couples,
   // their children and the key.
   // 2: the words of a key past the edge of the figure are linked too.
   // 3: hatching cut to its symbol, half filled symbols, a box round individuals.
-  pedigree_reading: { version: 3, dependencies: ["figure_capture"] },
+  pedigree_reading: { version: 4, dependencies: ["figure_capture"] },
   // Ray diagrams (optics), written and MCQ (optics.js): surfaces, blocks and
   // lenses, rays and where they meet them, normals, angles and media.
   // 2: objects drawn as circles, graph paper, measured distances on one line,
@@ -2510,7 +2512,7 @@ export const components = Object.freeze({
   // 9: a thin ray leaving where a heavier one arrives is a ray, no distance; a ray's
   // name on two lines below the figure is its label; an option's letter is none.
   // 10: budget repeated ray searches per figure, recording skips without limiting line count.
-  optics_reading: { version: 10, dependencies: ["figure_capture"] },
+  optics_reading: { version: 11, dependencies: ["figure_capture"] },
   // Geometry figures (geometry) of mathematics papers (geometry-figure.js), in what no
   // other reader knows: points, straight lines, angles, equal and parallel
   // marks, printed sizes and distances. Names and sizes loose beside the figure
@@ -2530,36 +2532,36 @@ export const components = Object.freeze({
   geometry_reading: { version: 10, dependencies: ["figure_capture"] },
   // Force diagrams (forces), written and MCQ (forces.js): arrows on a box, a bar
   // with its pivot or one point, distances along a bar, angles between arrows.
-  forces_reading: { version: 1, dependencies: ["figure_capture"] },
+  forces_reading: { version: 2, dependencies: ["figure_capture"] },
   // Magnetic and electric field diagrams (field), written and MCQ (fields.js):
   // magnets, plates, charges, wires end-on or through a card, field lines, compasses.
   // v2: what a body or a white stroke hides, names clear of lines, names printed beside the figure.
-  field_reading: { version: 2, dependencies: ["figure_capture"] },
+  field_reading: { version: 3, dependencies: ["figure_capture"] },
   // Wave diagrams (wave), written and MCQ (waves.js): wavefronts with barriers,
   // gaps and boundaries, and waves drawn as curves with their marked distances.
   // v2: boundaries hatched with a painted pattern, and barriers painted over the wavefronts.
   // v3: the depth and slope of printed hatching; a wave drawn in pieces has no doubled points.
   // v4: curves that close on themselves or run straight are no arcs (a figure with one never ended); curves
   // cut to a shape as they are painted keep only the part that shows.
-  wave_reading: { version: 4, dependencies: ["figure_capture"] },
+  wave_reading: { version: 5, dependencies: ["figure_capture"] },
   // Pie charts (pie), written and MCQ (pie.js): sectors with their names, sizes
   // and shading, and circles to complete.
   // 2: also where the question does not say pie chart, when every sector is named.
   // 3: a circle in nearly equal parts is no pie.
-  pie_reading: { version: 3, dependencies: ["figure_capture"] },
+  pie_reading: { version: 4, dependencies: ["figure_capture"] },
   // Paper chromatograms (chromatogram.js). 1: the paper, baseline, solvent front,
   // spots, scale and measured distances.
-  chromatogram_reading: { version: 1, dependencies: ["figure_capture"] },
+  chromatogram_reading: { version: 2, dependencies: ["figure_capture"] },
   // Boxes of text (panels.js): number lists, rules and worked lines in a ruled box,
   // and number cards. 1: the boxes, with the words of each.
-  panel_reading: { version: 1, dependencies: ["figure_capture"] },
+  panel_reading: { version: 2, dependencies: ["figure_capture"] },
   // Particles and counters (particles), written and MCQ (particles.js): circles in boxes
   // or bags, counted by kind and by how they are joined.
   // 2: signs and symbols in the circles, and lattices told by their bonds.
-  particles_reading: { version: 2, dependencies: ["figure_capture"] },
+  particles_reading: { version: 3, dependencies: ["figure_capture"] },
   // Stem-and-leaf diagrams (stem_leaf), written and MCQ (stem-leaf.js): rows of stems
   // and leaves as printed or left to fill, with their key.
-  stem_leaf_reading: { version: 1, dependencies: ["figure_capture"] },
+  stem_leaf_reading: { version: 2, dependencies: ["figure_capture"] },
   // Population pyramids (chart kind "pyramid"), written and MCQ (pyramid.js):
   // ages, two sides of bars and their mirrored scale, keys, named age ranges.
   // A pyramid the layout cut into a male and a female figure is joined.

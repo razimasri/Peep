@@ -5,13 +5,14 @@
 // Pure: geometry in, a "venn" value out, or null when the figure is not one or
 // more circles in a rectangle. What cannot be explained is listed under
 // `unrepresented`, never guessed.
-import { subpaths, white, axisOf, boxBox, boxOf, centre, corners, dist, r1 } from "./drawing-geometry.js";
+import { spendComparisons, subpaths, white, axisOf, boxBox, boxOf, centre, corners, dist, r1 } from "./drawing-geometry.js";
 
 const UNIVERSAL = /^(?:[ℰξεE𝓔𝜉]|U|universal set)$/u;
 // Whether a point is inside an outline of several closed lines, by the path's own fill rule.
 function filled([x, y], lines, evenOdd) {
   let turns = 0, crossed = 0;
   for (const points of lines) for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    spendComparisons(1, "fill_crossings");
     const [ax, ay] = points[j], [bx, by] = points[i];
     if ((ay > y) === (by > y) || x >= ax + (bx - ax) * (y - ay) / (by - ay)) continue;
     crossed++;

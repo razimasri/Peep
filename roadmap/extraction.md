@@ -379,7 +379,10 @@ to be established. Use the same list across comparisons.
 - Temporary detached checkouts supply engine code. Each paper and revision
   runs in a fresh process to isolate MuPDF callbacks and font identifiers. Only hashes and status are
   cached under `~/.cache/peep/e7-v2/` by Node version, commit, filename and
-  content hash. The report directory holds non-blind changes and errors only.
+  content hash, together with any performance measurements. The report
+  directory includes `measurements.jsonl`: elapsed extraction time and
+  process peak RSS per non-blind paper and revision. Cached runs are marked;
+  old cache entries have no measurement.
   The CLI extract route does not yet publish schemes; they count as unread.
 
 1. **Runner.** A plain Node script on the modules of the CLI
@@ -618,8 +621,11 @@ matches first; prevalence is not evidence that a reading is correct.
    reason, until the engine changes or a person retries it. This is the
    importer's side, shared with
    [L3](library.md#l3-unattended-hosted-imports).
-   *Built 27 December 2026 (6989b54), ahead of the other steps; not yet run in
-   a browser or on Hosted. Its open limits are listed in L3.*
+   *Verified on a disposable local Hosted instance, 30 December.* Two
+   stops during Geography extraction put it aside. A server restart
+   preserved the hold; Physics published while Geography stayed in intake.
+   Try again cleared the hold and Geography published. Production Hosted
+   was not touched. Remaining limits are listed in L3.
 4. **Build the limits one reader at a time.** First stage in worktree:
    optics checks existing text exclusions first, traces one subpath at a
    time and budgets repeated searches per figure (one million candidate
@@ -637,12 +643,17 @@ matches first; prevalence is not evidence that a reading is correct.
    optics recorded a `dash_search` budget stop. 0625_s23_qp_21 succeeded
    in 2.78 s, 361,640 KiB; all returned optics readings marked complete,
    no skip recorded. No matched baseline, visual check or Hosted rerun.
+   Each registered reader now has a comparison allowance without a hard
+   line count. Geography succeeded in 7.70 s and 628,044 KiB (pie, electron
+   and optics budget skips on page 14); Physics succeeded in 2.72 s and
+   364,184 KiB with six complete optics readings and no skips.
    With the cache, both succeeded again: Geography 7.50 s, 656,616 KiB
    (same skip on page 14); Physics 2.47 s, 364,456 KiB (six complete
    optics records, no skip). Single runs do not establish a speedup.
    Owner reviewed the page 14 source crop against the fallback asset:
    mostly good. The white outline around “18” remains in the image;
    a missing or differently typeset label could leave a minor mismatch.
+The ten-times-heavier case remains unverified.
    A focused in-memory extraction subsequently found two owned “18” labels
    at effectively the same position (0.005 pt vertical offset). The
    compositor now draws coincident plain-text copies once, preserving both
@@ -651,7 +662,7 @@ matches first; prevalence is not evidence that a reading is correct.
    This closes the initial fixed-order stage. Defer full streaming until
    a real paper demonstrates a remaining memory bottleneck.
 5. **Keep it checked.** The E7 runner reports time and peak memory for each
-   paper, and its smoke set includes 0460_s18_qp_23 as the heavy page.
+   non-blind paper; its smoke set includes 0460_s18_qp_23 when supplied.
 
 **Done when.** 0460_s18_qp_23 imports in seconds, a page ten times as heavy
 still imports with its figure as a picture, and a paper that kills the

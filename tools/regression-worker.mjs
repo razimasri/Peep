@@ -98,20 +98,28 @@ async function run({ file, version: { root, commit }, cache, repeat, diff, befor
     try {
       const hashes = JSON.parse(await readFile(target, "utf8"));
       if (!hashes.whole || !hashes.parts || typeof hashes.ok !== "boolean") throw Error("Invalid baseline");
-      return { key, hashes };
+      const { measurement, ...fingerprint } = hashes;
+      return { key, hashes: fingerprint, cached: true, measurement };
     } catch (error) { if (error.code !== "ENOENT") throw error; }
   }
   const extract = await engine(root);
+  const started = performance.now();
   const output = await extract(bytes, filename);
+  // One fresh process per paper. Take RSS before comparison or IPC can
+  // inflate it. Timing includes page and picture hashing, not engine load.
+  const measurement = {
+    elapsed_ms: Math.round(performance.now() - started),
+    peak_rss_kib: process.resourceUsage().maxRSS,
+  };
   const hashes = fingerprints(output);
-  if (diff) return before ? { key, hashes, lines: differences(before, output) } : { key, hashes, before: output };
+  if (diff) return before ? { key, hashes, measurement, lines: differences(before, output) } : { key, hashes, measurement, before: output };
   if (!repeat) {
     await mkdir(dir, { recursive: true });
     const temp = target + "." + process.pid;
-    await writeFile(temp, JSON.stringify(hashes), { mode: 0o600 });
+    await writeFile(temp, JSON.stringify({ ...hashes, measurement }), { mode: 0o600 });
     await rename(temp, target);
   }
-  return { key, hashes };
+  return { key, hashes, measurement };
 }
 
 process.once("message", job => run(job).then(

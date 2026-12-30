@@ -200,8 +200,10 @@ that list (`import-in-flight.json` in its configuration folder, by library). A
 file in flight at two such stops in a row is left unread from then on, and
 the viewer lists it first under Needs attention with **Try again**. It is read
 again when the engine's versions change, when a person retries it, or when a
-file in `import/` is replaced. Checked by reading the code only: not yet run
-in a browser, and not on Hosted until its next update. On Hosted, look for
+file in `import/` is replaced. Active reads now wait for server
+acknowledgement before dispatch. Two interruptions, restart persistence,
+progress on the next paper and manual retry were verified in a disposable
+local Hosted bank, not live Hosted. On Hosted, look for
 “setting the file aside” in the `peep-web` journal.
 
 Open limits:
@@ -209,13 +211,11 @@ Open limits:
 - *Neighbours are set aside too.* Files being read beside the killing file at
   both stops go with it; they cannot be told apart without a third stop.
   **Try again** brings them back.
-- *A very fast kill is missed.* The page reports every 1.5 seconds, so a file
-  that kills it sooner than that after starting is not recorded.
 - *A stop with nothing in flight is still unlimited.* The restart after five
   silent minutes is not counted, so a page that dies with no file being read
   is started again every five minutes, as before.
-- *The maths second reading is not covered.* A paper that kills the page
-  during its second reading is not recorded.
+- *Maths second reading.* Tracked separately from import and extraction;
+  deliberate stops were checked on question-paper extraction, not maths.
 
 ## L4: Web publication
 

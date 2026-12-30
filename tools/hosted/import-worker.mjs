@@ -48,9 +48,21 @@ export function importWorker(serve) {
     try { writeFileSync(flightFile + '.new', JSON.stringify(flights), { mode:0o600 }); renameSync(flightFile + '.new', flightFile); }
     catch (error) { console.error('Could not keep the importer’s files in flight: ' + error.message); }
   }
-  // The page died or stopped reporting: its last report names the files in flight.
+  let reading = [], readingRevision = -1;
+  function noteReading(value) {
+    if (!Number.isSafeInteger(value.readingRevision) || value.readingRevision < readingRevision ||
+        !Array.isArray(value.reading)) return;
+    readingRevision = value.readingRevision;
+    reading = value.reading.filter(file => typeof file?.key === 'string');
+    const engine = value.engine, record = flight(job.path);
+    if (typeof engine === 'string' && engine && record.engine !== engine) {
+      const held = record.aside.length + record.last.length;
+      Object.assign(record, { engine, last:[], aside:[] });
+      if (held) released();
+    }
+  }
+  // The page died or stopped reporting: use the last acknowledged active set.
   function died() {
-    const reading = Array.isArray(status?.reading) ? status.reading.filter(file => typeof file?.key === 'string').slice(0, 100) : [];
     // A stop with nothing in flight says nothing about any file.
     if (!reading.length) return;
     const record = flight(job.path);
@@ -78,6 +90,8 @@ export function importWorker(serve) {
     // Reserve two logical CPUs for the host and one GiB per active PDF worker.
     const workers = Math.max(1, Math.min(availableParallelism() - 2, Math.floor(totalmem() / 2**30) - 2));
     job = { path, id:randomUUID(), paused:false, scan:0, workers, aside:asideKeys(path) };
+    reading = [];
+    readingRevision = -1;
     status = { starting:true }; lastReport = Date.now(); reopenSince = undefined;
     const current = job;
     listener = createServer((req,res) => {
@@ -136,26 +150,22 @@ export function importWorker(serve) {
   return {
     start,
     get job() { return job; },
+    reading: noteReading,
     report(value) {
+      noteReading(value);
       status = value; lastReport = Date.now();
       keepProgress(progress, { ...value, requestedPause:job.paused });
       // Logged once per stall: why the page stopped (intake.js stopForReopen).
       if (value?.reopen && !reopenSince)
         console.error('Hosted importer stopped for a reopen: ' + String(value.reopenReason ?? 'no reason reported').slice(0, 2000));
       reopenSince = value?.reopen ? reopenSince ?? Date.now() : undefined;
-      // Other engine versions may read what these could not: nothing stays aside.
-      const engine = typeof value?.engine === 'string' ? value.engine.slice(0, 64) : undefined, record = flight(job.path);
-      if (engine && record.engine !== engine) {
-        const held = record.aside.length + record.last.length;
-        Object.assign(record, { engine, last:[], aside:[] });
-        if (held) released();
-      }
     },
     // A person asked for a file set aside to be tried again.
     retry(key) {
       const record = flight(job.path), kept = record.aside.filter(file => file.key !== key);
       if (kept.length === record.aside.length) return;
       record.aside = kept;
+      record.last = record.last.filter(previous => previous !== key);
       released();
     },
     changed() { revision++; failures = 0; },

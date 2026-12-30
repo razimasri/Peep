@@ -12,7 +12,7 @@ function boxed(points) {
   const top = points.filter(([, y]) => y - y0 <= 0.3).map(([x]) => x);
   const edge = ([x, y]) => Math.min(x - x0, x1 - x, y - y0, y1 - y) <= 0.5, corner = ([x, y]) => Math.min(x - x0, x1 - x) <= reach && Math.min(y - y0, y1 - y) <= reach;
   if (!points.every((p) => edge(p) || corner(p)) || !points.curved && !points.every(edge)) return null;
-  const radius = Math.max(0, Math.min(...top) - x0);
+  const radius = Math.max(0, top.reduce((left, x) => Math.min(left, x), Infinity) - x0);
   return radius > reach + 0.5 || (radius > 0.5) !== Boolean(points.curved) ? null : { box, radius };
 }
 
@@ -34,6 +34,7 @@ export function panels(block, page, owned, text, paths, excluded, images = [], o
       if (!one) return null;
       const same = found.find((p) => p.box.every((v, i) => Math.abs(v - one.box[i]) <= 1)), look = { ...(fill && !white(path) ? { colour: paintColour(path) } : {}), ...(ink ? { width: path.lineWidth ?? 1 } : {}) };
       if (same) Object.assign(same, look); else found.push({ ...one, ...look });
+      if (found.length > 40) return null;
     }
   }
   const within = (b, p) => { const [x, y] = centre(b.box); return x > p.box[0] && x < p.box[2] && y > p.box[1] && y < p.box[3]; };

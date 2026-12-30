@@ -9,7 +9,7 @@
 // Pure: geometry in, an "optics" value out, or null when the figure is not a
 // ray diagram. The dispatcher can stop expensive searches through spend().
 // What cannot be explained is listed under `unrepresented`.
-import { paintColour, paleInk, subpaths, traceSubpaths, white, boxBox, boxOf, centre, dist, mid, plain, point, pointBox as boxPoint, r1, segDist } from "./drawing-geometry.js";
+import { paintColour, paleInk, spendComparisons as spend, subpaths, traceSubpaths, white, boxBox, boxOf, centre, dist, mid, plain, point, pointBox as boxPoint, r1, segDist } from "./drawing-geometry.js";
 
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const unit = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l]; };
@@ -36,7 +36,7 @@ const angleText = /^(?:\d{1,3}(?:\.\d+)?\s?°|(?:[a-zθαβφ]\s?=\s?)?\d{1,3}(?
 
 // The strokes of a drawing as straight lines: { a, b, width, dashed }. Dashes
 // painted one by one, and the solid ends of a dashed line, are one line.
-function straightLines(strokes, spend) {
+function straightLines(strokes) {
   const lines = [], left = [...strokes].sort((p, q) => dist(q.a, q.b) - dist(p.a, p.b));
   // Long dashes: four or more alike on one line, with equal gaps between them;
   // those at the ends can be cut short.
@@ -105,7 +105,13 @@ function squares(strokes) {
   if (Math.abs(step[0] - step[1]) > 0.5 || steps.some((list, k) => list.filter((d) => Math.abs(d / step[k] - Math.round(d / step[k])) <= 0.1).length < 0.9 * list.length)) return null;
   const lines = new Set(sets.flat());
   // Graph paper rules its fives and tens heavier: those lines, by weight.
-  const weights = at.map((list, k) => list.map((v) => Math.max(...sets[k].filter((s) => Math.abs(s.a[1 - k] - v) <= 0.5).map((s) => s.width)))), all = weights.flat(), thin = Math.min(...all), top = Math.max(...all);
+  const weights = at.map((list, k) => list.map((v) => {
+    spend(sets[k].length, "grid_weights");
+    let weight = -Infinity;
+    for (const s of sets[k]) if (Math.abs(s.a[1 - k] - v) <= 0.5) weight = Math.max(weight, s.width);
+    return weight;
+  }));
+  const all = weights.flat(), thin = Math.min(...all), top = Math.max(...all);
   const pick = (test) => { const [y, x] = at.map((list, k) => list.filter((_, i) => test(weights[k][i])).map(r1)); return x.length || y.length ? { x, y } : null; };
   const bold = top >= 1.4 * thin ? pick((w) => w >= top - 0.05) : null, mid = bold && pick((w) => w >= 1.4 * thin && w < top - 0.05);
   return { lines, bold, mid, step: r1(step[0]), y: at[0], x: at[1], box: boxOf([...lines].flatMap(({ a, b }) => [a, b])) };
@@ -156,7 +162,7 @@ function mirrorHatching(path) {
 // it owns; text: their printed text; paths: the page's vector paths; images:
 // its raster images; others: the page's text blocks the figure does not own;
 // spaces: its answer spaces.
-export function optics(block, page, owned, text, paths, excluded, images = [], others = [], spaces = [], evidence = null, _equations, spend = () => {}) {
+export function optics(block, page, owned, text, paths, excluded, images = [], others = [], spaces = [], evidence = null) {
   const [bx0, by0, bx1, by1] = block.box, frame = [bx0 - 3, by0 - 3, bx1 + 3, by1 + 3];
   const inside = (b) => b[0] >= frame[0] && b[1] >= frame[1] && b[2] <= frame[2] && b[3] <= frame[3];
   const reasons = new Set(), printed = (b) => String(text.get(b) ?? "").replace(/\s+/g, " ").trim();
@@ -292,7 +298,7 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
     solids.splice(j, 1), solids.splice(i--, 1);
     break;
   }
-  const lines = straightLines(strokes, spend);
+  const lines = straightLines(strokes);
   // An arrowhead can be two strokes meeting at its tip.
   for (const one of lines) if (!one.used && dist(one.a, one.b) <= 18) {
     spend(lines.length, "arrowhead_search");

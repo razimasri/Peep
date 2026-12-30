@@ -120,6 +120,7 @@ async function main() {
   await mkdir(cache, { recursive: true, mode: 0o700 });
   const session = await mkdtemp(join(cache, "report-"));
   const report = join(session, "changes.jsonl");
+  const measurements = join(session, "measurements.jsonl");
   const temp = await mkdtemp(join(tmpdir(), "peep-e7-"));
   const trees = new Map();
   const counts = { selected: papers.length, checked: 0, changed: 0, unread: 0, newlyUnread: 0, incomplete: 0, timeout: 0 };
@@ -137,6 +138,7 @@ async function main() {
       while (index < papers.length && Date.now() < deadline) {
         const paper = papers[index++];
         let outcome;
+        const runs = [];
         try {
           const file = await realpath(paper.file);
           const info = await stat(file);
@@ -148,6 +150,7 @@ async function main() {
             if (Date.now() >= deadline) { outcome.error = "timeout"; break; }
             const result = await check({ file, version, cache, repeat: values.repeat, diff: !!values.diff, before },
               Math.min(90000, deadline - Date.now()));
+            runs.push({ commit: version.commit, cached: !!result.cached, measurement: result.measurement ?? null, error: result.error });
             if (result.error) { outcome.error = result.error; break; }
             if (key && key !== result.key) { outcome.error = "input_changed"; break; }
             key = result.key;
@@ -156,6 +159,8 @@ async function main() {
             outcome.lines = result.lines;
           }
         } catch (error) { outcome = { error: error.code ?? "input" }; }
+        // Keep measurements out of fingerprints and the changes-only report.
+        if (!paper.blind) await appendFile(measurements, JSON.stringify({ path: paper.path, runs, error: outcome.error }) + "\n", { mode: 0o600 });
         let changed;
         if (outcome.error) {
           counts.incomplete++;

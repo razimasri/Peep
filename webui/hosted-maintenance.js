@@ -1,6 +1,7 @@
 // Hosted only. Speculate on the PDF, never on database pages. The scheduler
 // still chooses exactly one job from the live plan under the document lock.
 import { ExtractionClient } from "./extraction-client.js";
+import { updateKey, whileReading } from "./hosted-aside.js";
 import { prepareSchemeAhead } from "./library-storage.js";
 
 export function maintenancePool(width, onSaved) {
@@ -62,9 +63,7 @@ export function maintenancePool(width, onSaved) {
     for (const item of upcoming) {
       if (ahead.has(item.document_id)) continue;
       if (item.kind === "question_paper") glyphs ??= bank.glyphAssignments().catch(() => null);
-      const slot = reserve(item);
-      ahead.set(item.document_id, slot);
-      slot.ready = prepare(bank, slot, glyphs);
+      readAhead(bank, item, glyphs);
     }
     return current;
   }
@@ -78,10 +77,16 @@ export function maintenancePool(width, onSaved) {
   }
 
   // Its worker is free once a joined document is prepared for the save.
-  function readAhead(bank, candidate) {
+  function readAhead(bank, candidate, glyphs = bank.glyphAssignments().catch(() => null)) {
     const slot = reserve(candidate);
     ahead.set(candidate.document_id, slot);
-    slot.ready = prepare(bank, slot, bank.glyphAssignments().catch(() => null));
+    slot.ready = whileReading(updateKey(candidate.sha256), candidate.name, () => prepare(bank, slot, glyphs))
+      .catch(error => {
+        // Speculation is optional. Registration failure leaves the document
+        // for a normal read when the scheduler selects it.
+        if (error.name !== "LibraryBusy") throw error;
+        slot.prepMs = 0;
+      });
   }
 
   return {
@@ -94,10 +99,6 @@ export function maintenancePool(width, onSaved) {
       if (completed) onSaved();
       else current?.client.cancel();
       current = undefined;
-    },
-    // The documents being read now, for the server's record of files in flight.
-    get reading() {
-      return [current, ...[...ahead.values()].filter(slot => slot.prepMs == null)].filter(Boolean).map(slot => slot.candidate);
     },
     get queue() {
       return [...ahead.values()].map(({ candidate, prepared, prepMs }) => ({

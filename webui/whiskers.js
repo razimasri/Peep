@@ -8,7 +8,7 @@ import { documentsInUse, examDocuments, noteViewed, readPriority, setExamDocumen
 import { opinionProvenance } from './whiskers/maintenance.js';
 import { opinionDiagnostic } from './whiskers/second-opinion.js';
 import { createMathsChecker } from './maths-check.js';
-import { asideVersion, isAside, updateKey } from './hosted-aside.js';
+import { asideVersion, isAside, opinionKey, updateKey, whileReading } from './hosted-aside.js';
 
 // Attempts in progress, per library. A transient note is not worth a library
 // save each time. An entry left behind means the tab stopped mid-update.
@@ -328,7 +328,8 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     if (opinionOff || reverted || opinionYields()) return;
     const library = bank;
     try {
-      const candidate = opinions.candidates.find(c => !opinionsDone.has(c.document_id) && !opinionsSkipped.has(c.document_id));
+      const candidate = opinions.candidates.find(c => !opinionsDone.has(c.document_id) &&
+        !opinionsSkipped.has(c.document_id) && !isAside(opinionKey(c.signature)));
       // Saved when this plan's papers are read, or every ten minutes.
       if (!candidate || unsavedOpinions[0]?.at < Date.now() - 600000) {
         // Only a save changes the plan: with nothing saved there is nothing new to plan.
@@ -354,11 +355,12 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
         if (opinionYields() || pending.some(lock => lock.name === 'peep-whiskers:' + library.id)) checker.stop();
       }, 250);
       try {
-        result = await checker.check({ data: new Uint8Array(await file.arrayBuffer()), questions: input.questions, spans: input.spans },
+        result = await whileReading(opinionKey(candidate.signature), candidate.name, async () =>
+          checker.check({ data: new Uint8Array(await file.arrayBuffer()), questions: input.questions, spans: input.spans },
           (done, total) => {
             phaseLabel = `Reading the maths a second time (${done + 1} of ${total})`;
             render();
-          });
+          }));
       } catch (error) {
         if (error.host) throw error;
         result = { error: error.message };
@@ -507,7 +509,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
             };
           }
           const refills = [];
-          try { await run(candidate, slot, followers); }
+          try { await whileReading(updateKey(candidate.sha256), candidate.name, () => run(candidate, slot, followers)); }
           finally { await Promise.all(refills); }
           completed = true;
           disturbed = setbacks = 0;
