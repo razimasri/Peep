@@ -1,3 +1,4 @@
+import { readClips } from "./exam-audio.js";
 // An exam as a file: which questions, in what order, and its layout. It holds
 // references, not question text, so it needs a library that has the papers.
 import { defaults, fields, papers, styles } from "./exam-style.js";
@@ -11,9 +12,9 @@ const within = (value, low, high, otherwise) => Number.isFinite(value) ? Math.mi
 export function examFile(title, items, settings) {
   return new Blob([JSON.stringify({ format: FORMAT, version: VERSION, title, settings, questions: fileRefs(items) }, null, 2)], { type: "application/json" });
 }
-export const fileRefs = items => items.map(({ key, reading, paths, marks, savedMarks = marks, revision, layout, question, source, origin }) => ({
-  key, reading, paths, marks: savedMarks, revision, layout,
-  ...(question ? { original: question.original, label: String(question.label), source } : origin),
+export const fileRefs = items => items.map(({ key, reading, paths, marks, savedMarks = marks, revision, pin, layout, question, source, origin }) => ({
+  key, reading, paths, marks: savedMarks, revision, pin, layout,
+  ...(origin ?? (question && { original: question.original, label: String(question.label), source })),
 }));
 
 export function readExamFile(content) {
@@ -38,6 +39,7 @@ export function readSettings(given) {
   settings.boundaries = given.boundaries !== false;
   if (Array.isArray(given.fields)) settings.fields = Object.keys(fields).filter(name => given.fields.includes(name));
   for (const name of ["time", "instructions", "school"]) if (typeof given[name] === "string") settings[name] = given[name];
+  if (Array.isArray(given.audioClips)) settings.audioClips = readClips(given.audioClips);
   return settings;
 }
 
@@ -47,20 +49,27 @@ export function readRefs(questions) {
       throw new Error("This exam file is damaged.");
     return { key: entry.key, reading: text(entry.reading) || undefined, paths: entry.paths ?? [],
       marks: Number.isFinite(entry.marks) ? entry.marks : null, revision: Number.isSafeInteger(entry.revision) ? entry.revision : null,
+      pin: typeof entry.pin?.bank === "string" && typeof entry.pin?.key === "string" ? entry.pin : undefined,
       layout: entry.layout ? { space: within(entry.layout.space, 0, 10, 1), page: entry.layout.page === true } : undefined,
       origin: { original: text(entry.original) || undefined, label: text(entry.label), source: text(entry.source) } };
   });
 }
 
-// The file's questions as references into this library. One that is not here
-// gets a key no question has, so another question can never stand in for it.
-export function matchRefs(refs, questions) {
-  const same = (question, { original, label }) => question?.original === original && String(question?.label) === label;
-  return refs.map((ref, index) => {
-    const { origin } = ref, known = questions.get(ref.key);
-    // Without an original to compare, only the very same revision will do.
-    if (same(known, origin) && (origin.original || known.revision === ref.revision)) return ref;
-    const found = origin.original ? [...questions.values()].filter(question => same(question, origin)) : [];
-    return found.length === 1 ? { ...ref, key: found[0].key, revision: null } : { ...ref, key: `file:${origin.original ?? index}:${origin.label}`, revision: null };
-  });
+// Numeric row IDs are hints, never portable identity. A duplicate identity
+// or a missing original stays unavailable, rather than picking an arbitrary row.
+export function referenceMatcher(questions) {
+  const byOrigin = new Map();
+  const identity = ({ original, label }) => JSON.stringify([original, String(label)]);
+  for (const question of questions.values()) {
+    if (!question.original) continue;
+    const id = identity(question);
+    byOrigin.set(id, byOrigin.has(id) ? null : question.key);
+  }
+  return ref => {
+    const { origin } = ref;
+    const found = origin?.original && byOrigin.get(identity(origin));
+    return { ...ref, key: found || (ref.key?.startsWith("file:") ? ref.key : `file:${ref.key ?? ref.id}`) };
+  };
 }
+
+export const matchRefs = (refs, questions) => refs.map(referenceMatcher(questions));

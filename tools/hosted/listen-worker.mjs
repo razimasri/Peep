@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseFileName } from '../../webui/whiskers/identification.js';
+import { listeningSpans } from './listening-spans.mjs';
 import { probeMp3 } from '../../webui/whiskers/media.js';
 
 // Raise when the rules below change, so unsettled recordings are heard again.
@@ -105,6 +106,27 @@ async function hear(bytes, language) {
   });
 }
 
+// Full-audio recognition is separate from the identity check. Failure must
+// not turn an already verified recording into a rejected import.
+async function timedSpans(bytes, language, printed) {
+  const path = join(area, "recording.mp3");
+  await fs.writeFile(path, bytes);
+  const output = join(area, 'timed');
+  await fs.rm(output + '.json', { force: true });
+  try {
+    await new Promise((resolve, reject) => {
+      const child = spawn(program, ['-m', model, '-f', path, '-l', language, '-t', threads,
+        '-np', '-oj', '-of', output], { stdio: 'ignore' });
+      child.on('error', reject);
+      child.on('close', code => code === 0 ? resolve() : reject(new Error(`Timestamp recognition stopped (${code}).`)));
+    });
+    const { transcription } = JSON.parse(await fs.readFile(output + '.json', 'utf8'));
+    return listeningSpans(printed, transcription);
+  } finally {
+    await Promise.all([path, output + '.json'].map(file => fs.rm(file, { force: true })));
+  }
+}
+
 export async function listen(bytes, claim, transcripts) {
   const probe = probeMp3(bytes);
   if (!probe) throw new Error('Not a readable MP3.');
@@ -196,7 +218,15 @@ async function main(root) {
         const bytes = await fs.readFile(path);
         found.sha256 = createHash('sha256').update(bytes).digest('hex');
         Object.assign(found, await listen(bytes, claim, transcripts));
-        if (found.result === 'match') found.transcript = createHash('sha256').update(await fs.readFile(printed.get(code).get(claim.key))).digest('hex');
+        if (found.result === 'match') {
+          found.transcript = createHash('sha256').update(await fs.readFile(printed.get(code).get(claim.key))).digest('hex');
+          try {
+            const spans = await timedSpans(bytes, languageOf(announced(found.announcement.toLowerCase())) ?? claim.language ?? 'auto', texts.get(claim.key));
+            found.alignment = { version: 1, spans, status: spans.length ? 'proposed' : 'no-clear-cues' };
+          } catch (error) {
+            found.alignment = { version: 1, spans: [], status: 'failed', message: error.message.slice(0, 200) };
+          }
+        }
       } catch (error) { Object.assign(found, { result:'failed', message:error.message.slice(0, 200) }); }
       say(found);
     }

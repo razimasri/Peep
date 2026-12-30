@@ -1,3 +1,5 @@
+import { assetRecut } from "./asset-recut.js";
+import { assetView } from "./asset-view.js";
 ﻿import { createCatalogue, documentStates } from "./catalogue.js";
 import { setPaperNames } from "./question-hierarchy.js";
 import { questionSearchText } from "./browse-questions.js";
@@ -179,6 +181,7 @@ function showView(route, focus = false) {
   const heading = active.querySelector("h1");
   document.title = `${hosted ? "Peep Hosted" : "Peep"} · ${heading.textContent}`;
   if (name === "sources") renderSources();
+  if (name === "assets") void assets.open();
   if (name === "reports" || name === "thresholds") renderSeriesView(name);
   if (name === "review") void renderReview();
   if (focus) heading.focus({ preventScroll: true });
@@ -276,6 +279,7 @@ function rebuildBank(tagged = false) {
   else explorer.load(listed);
   if (!loaded && !total) $("question-count").textContent = "";
   if (!saved.window && !$("sources").hidden) renderSources();
+  if (!$("assets").hidden) void assets.open();
   if (!saved.window && !$("syllabus-view").hidden) syllabusView.questionsChanged();
   if (shownWorkspace === "reports" || shownWorkspace === "thresholds") renderSeriesView(shownWorkspace);
   if (!tagged) void readTagWords();
@@ -327,7 +331,7 @@ async function fullIndex() {
   if (expanding?.bank !== bank) {
     expanding = { bank, ready: (async () => {
       const choice = pagedChoice === "1" ? { all: true } : readChoice(bank.id) ?? await askSyllabuses(bank);
-      if (choice && bank === saved) await openSyllabuses(bank, choice);
+      if (choice && bank === saved && await openSyllabuses(bank, choice) && bank.only) await includeRefs(examStore.refs());
     })().catch(error => notify(`The syllabuses could not be opened. ${error.message}`)).finally(() => {
       if (expanding?.bank === bank) expanding = null;
     }) };
@@ -400,8 +404,7 @@ async function settleSyllabuses(bank) {
       await openSyllabuses(bank, { only: own.map(({ board, code }) => [board, code]) });
     }
     if (bank !== saved || !bank.only) return;
-    const drafts = [examStore.draftKey, examStore.schemesKey].map(key => key && localStorage.getItem(key)).join(" ");
-    await includeQuestions({ questions: [...new Set([...drafts.matchAll(/"saved:(\d+)"/g)].map(([, id]) => Number(id)))] });
+    await includeRefs(examStore.refs());
   } catch (error) { if (bank === saved) notify(`The syllabuses could not be opened. ${error.message}`); }
 }
 // The Syllabuses page also lists those that are not open.
@@ -2147,7 +2150,14 @@ const explorer = createQuestionExplorer({ pagedQueries: pagedChoice === "1", pre
     });
   },
 } });
-const examStore = createExamStore();
+const assets = assetView({ bank: () => saved, directory: directoryOf, sourceControl,
+  recut: assetRecut({ bank: () => saved, original: findOriginal }) });
+const examStore = createExamStore({ status(message) {
+  $("exam-storage").textContent = message;
+  const status = $("plan-authoring-status");
+  if (status) status.textContent = message;
+  if (message.startsWith("Not saved:")) notify(message);
+} });
 const exam = createExamMaker({
   fullIndex, include: includeRefs,
   bank: () => saved,
@@ -2214,7 +2224,12 @@ manageSavedBank({
       }, above: pagedChoice === "1" ? 0 : 20000, anchor: explorer.anchor, visible: visibleQuestion } : null,
   canSwitch: () => !intake.isBusy() && whiskers.canSwitch(),
   // Save the debugger's corrections while the current library is still open.
-  prepareSwitch: async () => { await endDebugger(); await whiskers.prepareSwitch(); },
+  prepareSwitch: async () => {
+    await examStore.flush();
+    if (examStore.failed && !confirm("Authoring changes are not saved. Leave this library anyway?")) return false;
+    await endDebugger();
+    await whiskers.prepareSwitch();
+  },
   returnToBank: () => { whiskers.resumeAfterSwitch(); navigate("questions"); },
   changed: async (bank, keepSelection) => {
     if (!keepSelection) {
@@ -2227,7 +2242,7 @@ manageSavedBank({
       indexedBank = indexedDocuments = sourceIndex = undefined;
       $("source-search").value = "";
       catalogue?.clearFilters("type");
-      examStore.openBank(bank.id);
+      await examStore.openBank(bank, Boolean(bank.handle && !serverFiles && !globalThis.PEEP_WORKER));
       exam.openBank();
       planView.openBank();
       explorer.openBank(bank.id);
@@ -2248,7 +2263,8 @@ manageSavedBank({
     if (!keepSelection) void showBackups(bank);
     rebuildBank();
     if (!keepSelection) void settleSyllabuses(bank);
-    if (bank.storageIssue) notify(bank.storageIssue);
+    if (!keepSelection && examStore.problem) notify(examStore.problem);
+    else if (bank.storageIssue) notify(bank.storageIssue);
   },
 });
 // intake.js sets "Import complete" only once its imports have been published:

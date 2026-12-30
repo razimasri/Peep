@@ -1,9 +1,10 @@
+import { examAudio, readClips } from "./exam-audio.js";
 import { createBalance } from "./exam-balance.js";
 import { createTimeline } from "./exam-timeline.js";
 import { createExamPreview, examTotals } from "./exam-preview.js";
 import { defaults } from "./exam-style.js";
 import { saveFile } from "./exam-files.js";
-import { examFile, matchRefs, readExamFile } from "./exam-save.js";
+import { examFile, matchRefs, readExamFile, referenceMatcher } from "./exam-save.js";
 import { partNames, partSelection } from "./exam-parts.js";
 import { paperPace } from "./exam-timing.js";
 import { sharedMarks } from "./question-summary.js";
@@ -19,6 +20,13 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   const track = $("exam-track"), storage = $("exam-storage");
   const saveButton = $("exam-save"), loadButton = $("exam-load"), picker = $("exam-file");
   let settings = { ...defaults };
+  const audioButton = $("exam-audio");
+  const audio = examAudio({ bank, title: () => title.value.trim() || "Exam", items: () => items, clips: () => readClips(settings.audioClips),
+    save(clips) { settings = { ...settings, audioClips: clips }; update(); } });
+  audioButton.onclick = async () => {
+    if (bank()?.window && !await fullIndex()) return;
+    if (bank()) await audio.open();
+  };
   const preview = createExamPreview({ changed: () => save(), bank });
   const previewAdd = $("exam-preview-add");
   const paces = new Map();
@@ -26,7 +34,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   let selected, items = [], questions = new Map();
   // The open paper of a scheme of work (plan-view.js), which keeps its own
   // questions; otherwise the draft of this browser is shown.
-  let planned = null;
+  let planned = null, match = ref => ref;
   const balancePanel = document.createElement("details");
   track.before(balancePanel);
   const balance = createBalance(balancePanel, { read: revision => bank().readQuestion(revision) });
@@ -64,7 +72,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     const revision = await source.examRevision(item);
     item.displayRevision = revision;
     if (revision == null) return null;
-    if (revision === item.revision && item.savedMarks != null) return item.savedMarks;
+    if (!item.pinUnavailable && revision === item.revision && item.savedMarks != null) return item.savedMarks;
     if (revision === item.question.revision && !item.paths.length) return item.question.marks;
     const detail = await source.readQuestion(revision);
     return partSelection(detail.parts, item.paths).marks;
@@ -72,14 +80,17 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
 
   // Drafts contain references only. Re-resolve against the open library after
   // each refresh, retaining the position of any question that disappeared.
-  function resolve({ id, key = id, reading, paths = [], marks, savedMarks = marks, revision, layout, origin }) {
+  function resolve(ref) {
+    const { id, key = id, reading, paths = [], marks, savedMarks = marks, revision, pin, layout, origin } =
+      examStore.local || ref.origin ? match(ref) : ref;
     const question = questions.get(key);
-    const item = { id: itemId(key, paths), key, reading, paths, question, revision, layout, origin };
-    if (!question) return { ...item, marks: null, source: origin?.source ? `Unavailable: ${origin.source}` : "Unavailable", excerpt: origin ? "Question not in this library" : "Question no longer in library" };
+    const pinUnavailable = revision != null && Boolean(origin) && (pin?.bank !== bank()?.id || pin?.key !== key);
+    const item = { id: itemId(key, paths), key, reading, paths, question, revision, pin, pinUnavailable, layout, origin };
+    if (!question) return { ...item, marks: null, savedMarks, source: origin?.source ? `Unavailable: ${origin.source}` : "Unavailable", excerpt: "Question not in this library or not uniquely identified" };
     const paper = question.name || paperLabel(question.entries[0]?.paper, question.entries[0]?.title) || "Unclassified";
     item.source = `Q${question.label}${partNames(paths)} · ${paper}`;
     item.excerpt = paths.length ? partNames(paths) : question.snippet;
-    if (revision != null && revision !== question.revision) {
+    if (revision != null && (pinUnavailable || revision !== question.revision)) {
       // Keep the pin and its marks together on save and reload. The current
       // revision's marks are for display only, never saved against the old ID.
       item.savedMarks = savedMarks ?? null;
@@ -92,6 +103,8 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
         if (!items.includes(item)) return;
         item.checkingMarks = false;
         item.marks = value;
+        if (item.displayRevision != null && (item.pinUnavailable || item.displayRevision !== item.revision))
+          item.excerpt = "Saved revision unavailable · Current version";
         fillPaperShare(item);
         render();
       });
@@ -111,9 +124,15 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     return item;
   }
 
+  function picked(key, revision, selection) {
+    const question = questions.get(key);
+    const origin = question.original || examStore.local ? { original: question.original, label: String(question.label), source: question.name } : undefined;
+    return resolve({ key, revision, reading: reading(key), ...selection, origin, pin: { bank: bank()?.id, key } });
+  }
+
   function save() {
-    const refs = items.map(({ key, reading, paths, marks, savedMarks = marks, revision, layout, origin }) =>
-      ({ key, reading, paths, marks: savedMarks, revision, layout, origin }));
+    const refs = items.map(({ key, reading, paths, marks, savedMarks = marks, revision, pin, layout, origin }) =>
+      ({ key, reading, paths, marks: savedMarks, revision, pin, layout, origin }));
     if (planned) {
       storage.textContent = planned.save({ title: title.value, refs, settings });
       return;
@@ -153,7 +172,8 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     add.disabled = previewAdd.disabled;
     const checking = items.some(item => item.checkingMarks);
     open.disabled = !items.length || checking;
-    saveButton.disabled = !items.length;
+    audioButton.hidden = !(examStore.authoringReady || (!examStore.local && examStore.draftKey));
+    saveButton.disabled = !items.length && !settings.audioClips?.length;
     timeline.render(items, current);
     balance.update(items);
     examStore.announcePaper(items);
@@ -168,7 +188,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   }
   function showDraft() {
     show(null);
-    storage.textContent = examStore.draftKey ? "Browser draft" : "This tab only";
+    storage.textContent = examStore.note || examStore.location;
     try { if (examStore.draftKey) show(examStore.readDraft()); }
     catch { storage.textContent = "Could not read browser draft"; }
   }
@@ -188,11 +208,11 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
 
   function insert(key, slot, selection = { paths: [] }) {
     const revision = selectedRevision(key) ?? questions.get(key)?.revision;
-    if (revision == null) return;
+    if (revision == null || !questions.has(key)) return;
     const id = itemId(key, selection.paths);
     const existing = items.findIndex(item => item.id === id);
     if (existing >= 0) return move(existing, slot);
-    items.splice(slot, 0, resolve({ key, revision, reading: reading(key), ...selection }));
+    items.splice(slot, 0, picked(key, revision, selection));
     update(slot);
   }
 
@@ -254,8 +274,10 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       render();
     },
     openBank() {
+      audio.close();
       preview.close();
       questions.clear();
+      match = ref => ref;
       paces.clear();
       balance.clear();
       planned = selected = null;
@@ -264,11 +286,12 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     // Show a paper of a scheme of work, { draft, save(draft) → a note }, or
     // with null the browser's own draft again.
     openPaper(paper) {
+      audio.close();
       preview.close();
       planned = paper;
       if (paper) {
         show(paper.draft);
-        storage.textContent = "Saved in the scheme of work";
+        storage.textContent = examStore.local ? examStore.note || examStore.location : "Saved in the scheme of work";
       } else showDraft();
       render();
     },
@@ -276,20 +299,22 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     // Put one question in the place of another: { key, paths, marks } as append takes.
     replace(index, { key, paths = [], marks }) {
       const revision = selectedRevision(key) ?? questions.get(key)?.revision;
-      if (revision == null || !items[index]) return;
-      items[index] = resolve({ key, revision, reading: reading(key), paths, ...(paths.length ? { marks } : {}) });
+      if (revision == null || !questions.has(key) || !items[index]) return;
+      items[index] = picked(key, revision, { paths, ...(paths.length ? { marks } : {}) });
       update(index);
     },
     // chosen: [{ key, paths, marks }], paths and marks for parts of a question only.
     append(chosen) {
       for (const { key, paths = [], marks } of chosen) {
         const revision = selectedRevision(key) ?? questions.get(key)?.revision, id = itemId(key, paths);
-        if (revision != null && !items.some(item => item.id === id)) items.push(resolve({ key, revision, reading: reading(key), paths, ...(paths.length ? { marks } : {}) }));
+        if (revision != null && questions.has(key) && !items.some(item => item.id === id)) items.push(picked(key, revision, { paths, ...(paths.length ? { marks } : {}) }));
       }
       update(items.length - 1);
     },
     load(list) {
       questions = new Map(list.map(question => [question.key, question]));
+      let matcher;
+      match = ref => (matcher ??= referenceMatcher(questions))(ref);
       items = items.map(resolve);
       render();
     },
@@ -299,6 +324,6 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       selected = id;
       render();
     },
-    close: preview.close,
+    close() { audio.close(); preview.close(); },
   };
 }

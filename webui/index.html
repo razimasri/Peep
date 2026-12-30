@@ -48,6 +48,7 @@
         <a href="#syllabus" data-view="syllabus"><svg class="icon" data-icon="syllabus" aria-hidden="true"></svg><span class="nav-label">Syllabuses</span></a>
         <a href="#questions" data-view="questions" aria-current="page"><svg class="icon" data-icon="questions" aria-hidden="true"></svg><span class="nav-label">Questions</span></a>
         <a href="#sources" data-view="sources"><svg class="icon" data-icon="catalogue" aria-hidden="true"></svg><span class="nav-label">Catalogue</span></a>
+        <a href="#assets" data-view="assets"><svg class="icon" data-icon="catalogue" aria-hidden="true"></svg><span class="nav-label">Assets</span></a>
         <a href="#assessments" data-view="assessments"><svg class="icon" data-icon="assessments" aria-hidden="true"></svg><span class="nav-label">Assessments</span></a>
         <a href="#plan" data-view="plan"><svg class="icon" data-icon="plan" aria-hidden="true"></svg><span class="nav-label">Scheme of work</span></a>
         <a href="#reports" data-view="reports"><svg class="icon" data-icon="examiner_report" aria-hidden="true"></svg><span class="nav-label">Examiner reports</span></a>
@@ -199,6 +200,7 @@
               <button type="button" id="exam-load" title="Open an exam saved from Peep">Open file…</button>
               <button type="button" id="exam-save" title="Keep this exam outside the browser, or move it to another" disabled>Save to file</button>
               <input id="exam-file" type="file" accept=".json,application/json" hidden>
+              <button type="button" id="exam-audio" hidden>Listening clips…</button>
               <button type="button" id="exam-add" disabled>Add selected</button>
               <button type="button" id="exam-open" class="primary" disabled>Preview exam</button>
             </header>
@@ -243,6 +245,18 @@
           </div>
           <aside id="catalogue-inspector" class="catalogue-inspector" aria-label="Document inspector" hidden></aside>
           </div>
+        </section>
+
+        <section id="assets" class="work-view" data-workspace-view="assets" aria-labelledby="assets-title" hidden>
+          <header class="view-heading"><h1 id="assets-title" tabindex="-1">Manage assets</h1></header>
+          <div class="filters">
+            <label>Syllabus <select id="asset-syllabus"></select></label>
+            <label>Type <select id="asset-kind"><option value="recording">Recordings</option><option value="resource">Source PDFs</option></select></label>
+          </div>
+          <p id="asset-status" role="status"></p>
+          <ul id="asset-results"></ul>
+          <button type="button" id="asset-next" hidden>Next 50</button>
+          <button type="button" id="asset-first" hidden>First page</button>
         </section>
 
         <section id="reports" class="work-view" data-workspace-view="reports" aria-labelledby="reports-title" hidden>
@@ -442,6 +456,31 @@
         <button type="button" id="retry-review" hidden>Retry failed scans</button>
       </div>
     </div>
+  </dialog>
+
+  <dialog id="asset-recut-dialog" aria-labelledby="asset-recut-title">
+    <h2 id="asset-recut-title">Recut source PDF</h2>
+    <p id="asset-recut-name"></p>
+    <label>Pages in output order <input id="asset-recut-pages" type="text" placeholder="2–4, 1" maxlength="500"></label>
+    <p id="asset-recut-status" role="status"></p>
+    <button type="button" id="asset-recut-download" disabled>Download PDF</button>
+    <form method="dialog"><button>Done</button></form>
+  </dialog>
+
+  <dialog id="exam-audio-dialog" aria-labelledby="exam-audio-title">
+    <h2 id="exam-audio-title">Listening clips</h2>
+    <label>Original recording <select id="exam-audio-source"></select></label>
+    <label>Start (seconds) <input id="exam-audio-start" type="number" min="0" step="any" value="0"></label>
+    <label>End (seconds) <input id="exam-audio-end" type="number" min="0" step="any"></label>
+    <button type="button" id="exam-audio-add">Add clip</button>
+    <button type="button" id="exam-audio-suggest" disabled>Add proposed clips</button>
+    <ul id="exam-audio-proposals" aria-label="Proposed and unresolved clips"></ul>
+    <ol id="exam-audio-clips" aria-label="Clips in playback order"></ol>
+    <button type="button" id="exam-audio-play">Preview in order</button>
+    <button type="button" id="exam-audio-download" disabled>Download WAV</button>
+    <button type="button" id="exam-audio-stop" disabled>Stop</button>
+    <p id="exam-audio-status" role="status"></p>
+    <form method="dialog"><button>Done</button></form>
   </dialog>
 
   <dialog id="recording-dialog" aria-labelledby="recording-title">

@@ -80,8 +80,8 @@ export async function listener({ config, folder, active }) {
       const ready = matches(rel).filter(([at]) => passed.has(rel + '\n' + at) && !chosen.some(item => item.path === at));
       if (!ready.length) return chosen;
       const from = turn++ * GROUP % (Math.ceil(ready.length / GROUP) * GROUP);
-      return [...chosen, ...ready.slice(from, from + GROUP).map(([path, { sha256, heard_at, rules, transcript, score, next, next_score, same, announcement, opening }]) =>
-        ({ path, sha256, at:heard_at, heard:{ engine:'whisper.cpp 1.9.6', model:'whisper-base', rules, transcript, score, next, next_score, same, announcement, opening } }))];
+      return [...chosen, ...ready.slice(from, from + GROUP).map(([path, { sha256, heard_at, rules, transcript, score, next, next_score, same, announcement, opening, alignment }]) =>
+        ({ path, sha256, at:heard_at, heard:{ engine:'whisper.cpp 1.9.6', model:'whisper-base', rules, transcript, score, next, next_score, same, announcement, opening, alignment } }))];
     },
     // For the viewer: what was heard, beside each recording still waiting.
     describe(rel, recordings) {

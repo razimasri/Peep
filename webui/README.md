@@ -66,15 +66,16 @@ uses saved sheets only, says it is an estimate, and can be turned off; without t
 Expand fills the window; Restore returns to the popup. Unknown marks are reported
 separately. Minutes are estimated per selection from its share of the source
 paper's marks and duration, then summed. Missing timings are flagged.
-A directly opened library has one draft in this browser (title,
-question IDs and reading preferences, not frozen content). A read-only folder
-copy keeps its draft only in this tab until you change libraries or reload.
+A directly opened local library has one exam draft in its authoring file (see
+[Authoring storage](#authoring-storage)). Hosted keeps using its browser draft;
+a read-only folder copy keeps its draft only in this tab.
 
 **Save to file** and **Open file** (`exam-save.js`) keep an exam outside the browser or move it
 to another. The file holds the title, layout and which questions, not their text. Each question
 is found by its original PDF's hash and its number, so the file also works in another library
 that has the paper; one that is not there stays in the timeline as unavailable.
-If a saved revision is gone, preview says it is showing the current version. The
+If a saved revision is gone or could not be verified in this library, Peep says
+it is showing the current version. The
 timeline and Balance use that version's marks, counting only the selected parts.
 If those parts cannot be found, their marks are unknown. The saved reference
 still pairs the original revision with its own marks.
@@ -129,8 +130,73 @@ others cannot make up the marks, or takes its other parts. The marks come with t
 
 Topics come from syllabus tags, proposals included, read by the worker's `topicTags`. A tag on
 another edition counts where the topic or point has the same address and title. Untagged questions are
-"not known". Schemes are kept in this browser for each library (`peep:schemes:<library>`), not in
-the library, and can be saved to a file. They change neither the syllabus nor the questions.
+"not known". Schemes use the same authoring file as the exam draft. They can still be
+saved to a separate file and change neither the syllabus nor the questions.
+
+## Authoring storage
+
+Opening a local library with direct folder access also opens **authoring.sqlite**
+at the root of that folder. Back up this file separately from the source bank:
+it holds the draft and schemes and is not included in source-bank exports.
+Hosted still uses the existing browser store; read-only folder copies are
+tab-only. No source-bank schema or publication is involved.
+
+The [v1 schema](authoring.sql) has its own SQLite application ID and version.
+It stores a draft, ordered scheme records (including their papers), and
+current/open selection. The JSON records inside SQLite use the editor's existing
+shapes; they do not contain question text or extraction records. Future authored
+or remixed questions belong here, but v1 does not store them. AI readings of
+originals still belong to the source bank.
+
+**Listening clips** in the exam planner lets an author select time ranges
+from recordings in the open library, reorder them, adjust their start and end, and preview them individually or in
+order. **Download WAV** joins the saved ranges in order without extra pauses
+or an announcement. The draft or scheme paper saves the edit list; the exam
+file carries that list, not the audio. Preview and WAV export check the
+recording’s hash before using it and never change the source file.
+
+For new recordings that Hosted matches to a printed transcript during intake,
+the local listener also runs timestamped speech recognition. Peep proposes a
+span only when adjacent, unambiguous question cues agree in both the printed
+transcript and the timed output. A range of questions can share one clip.
+The planner shows proposed ranges beside their source question labels and lists
+questions without a unique range. Preview or add a range individually, or
+use **Add proposed clips** to add all in exam order. A shared range appears
+once, and adjusting its times does not cause the proposal to be added again.
+Unmatched questions can still use manual clips. A timing failure does not reject an otherwise verified
+recording. Existing recordings are not processed in bulk.
+
+**Assets** lists recordings and source PDFs for a selected syllabus and type,
+50 at a time. It shows alignment status without opening the audio. The planner
+looks up recordings for the papers in the exam rather than loading the catalogue.
+
+In **Assets**, **Recut pages** on a source PDF downloads selected physical pages
+in the entered order, without changing the original. The PDF export is a
+derivative; saving a reusable page-cut recipe with the authored paper is still
+future work.
+
+For a listening paper, Peep could draft an opening announcement from the exam's
+title, time allowed and teacher-approved listening instructions. The teacher
+can edit the script, then generate and preview its spoken audio before placing
+it ahead of the clips. Keep the script and generated audio with the authored
+paper, separate from the source recording. If the paper changes, flag the
+announcement for review rather than silently replacing approved audio.
+
+On first open Peep copies the old browser draft and schemes for this folder,
+using the source bank to recover original PDF hashes and printed question labels
+from legacy IDs. It does not edit or remove either browser key. A published
+authoring file always takes precedence, even if its draft or scheme list has
+since been cleared. A failed transfer can be retried by reopening. Saves
+serialize across tabs and check the file's publication ID before replacing it;
+if another tab saved first, export unsaved work and reopen rather than
+overwriting that save.
+
+A reference stores the original PDF hash and printed question label; no match
+or multiple matches leave it unavailable. Part paths, layout and saved marks
+travel with the reference. Revision IDs are local pins scoped to the source
+folder's browser identity and question key, not portable IDs. Moving the file to
+a different source-bank opening may resolve the question without resolving its
+pin; Peep reports the fallback and keeps the original pin and its marks.
 
 ## Application architecture
 

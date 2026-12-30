@@ -258,6 +258,20 @@ const operations = {
     replace(await openReader(file));
     current.mark = mark;
   },
+  // Recover portable identities from the owning browser's legacy row IDs,
+  // independent of the working set. Never guess if the saved pin is gone.
+  authoringOrigins: ({ refs }) => rows(current.db, `
+    SELECT json_extract(ref.value,'$.token'), q.printed_label, f.sha256, d.original_filename
+    FROM json_each(?) ref
+    JOIN question q ON q.id=json_extract(ref.value,'$.id')
+    LEFT JOIN question_revision r ON r.question_id=q.id AND r.id=json_extract(ref.value,'$.revision')
+    LEFT JOIN extraction_run er ON er.id=r.extraction_run_id
+    JOIN paper_document pd ON pd.paper_id=q.paper_id
+    JOIN document d ON d.id=pd.document_id AND d.kind='question_paper'
+    JOIN local_file f ON f.id=d.file_id
+    WHERE (json_extract(ref.value,'$.revision') IS NULL OR r.id IS NOT NULL)
+      AND (er.document_id IS NULL OR er.document_id=d.id)
+  `, [JSON.stringify(refs)]),
   hasRevision: ({ key, revision }) => Boolean(rows(current.db,
     "SELECT 1 FROM question_revision WHERE id=? AND question_id=?", [revision, Number(key.slice(6))])[0]),
   question: ({ revision, document }) => ({ ...readQuestion(current.db, revision, document), performance: performanceOf(current.db, [revision]).get(revision) ?? [] }),
@@ -265,6 +279,18 @@ const operations = {
   contentFacts: ({ revisions }) => readContentFacts(current.db, revisions),
   // The words of the syllabus points each question is tagged with, for search.
   syllabusTagWords: ({ questions }) => tagWords(current.db, questions),
+  assetPage: ({ board, code, kind, after = 0 }) => rows(current.db, `
+    SELECT d.id, d.original_filename, f.sha256, f.relative_path, f.media_type,
+      json_extract(d.metadata_json, '$.confirmation.heard.alignment.status'),
+      json_array_length(d.metadata_json, '$.confirmation.heard.alignment.spans')
+    FROM document d JOIN local_file f ON f.id=d.file_id
+    WHERE d.id>? AND EXISTS (SELECT 1 FROM document_identity i WHERE i.document_id=d.id
+      AND i.awarding_body=? AND i.syllabus_code=?)
+      AND CASE ? WHEN 'recording' THEN f.media_type LIKE 'audio/%'
+        ELSE d.kind IN ('resource','pre_release_material') AND f.media_type='application/pdf' END
+    ORDER BY d.id LIMIT 51
+  `, [after, board, code, kind]).map(([id, name, sha256, path, media_type, alignment, spans]) =>
+    ({ id, name, sha256, path, media_type, alignment, spans, saved: true })),
   // Every syllabus with papers, for choosing which to open.
   syllabusDirectory: () => rows(current.db, `SELECT s.awarding_body, s.code, s.title, s.qualification, count(DISTINCT pe.paper_id)
     FROM syllabus s JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN paper_entry pe ON pe.edition_id=e.id GROUP BY s.id ORDER BY 1, 2`)

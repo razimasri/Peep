@@ -1,4 +1,5 @@
 import { hostedViewer, workerFolder, serverFiles, encodeServerHandles, decodeServerHandles } from "./server-files.js";
+import { AUTHORING_FILE } from "./authoring-db.js";
 import { bankFiles } from "./bank-files.js";
 import { mergeBank } from "./browse-questions.js";
 import { ExtractionClient } from "./extraction-client.js";
@@ -61,7 +62,7 @@ const isDatabase = ({ file }) => /\.(?:sqlite3?|db)$/i.test(file.name);
 function chooseDatabase(entries) {
   const canonical = entries.find(({ path }) => path === "database/bank.sqlite");
   if (canonical) return canonical.file;
-  const databases = entries.filter((entry) => isDatabase(entry) && !/^(import|repository)\//i.test(entry.path));
+  const databases = entries.filter((entry) => isDatabase(entry) && entry.path !== AUTHORING_FILE && !/^(import|repository)\//i.test(entry.path));
   if (databases.length === 1) return databases[0].file;
   const preferred = databases.filter(({ file }) => file.name.toLowerCase() === "bank.sqlite");
   if (preferred.length === 1) return preferred[0].file;
@@ -346,6 +347,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       contentFacts: (revisions) => background("contentFacts", { revisions }),
       syllabusTagWords: (questions) => background("syllabusTagWords", { questions }),
       syllabusDirectory: () => view("syllabusDirectory", {}),
+      authoringOrigins: refs => view("authoringOrigins", { refs }),
+      assetPage: filters => view("assetPage", filters),
       syllabusesOf: (request) => view("syllabusesOf", request),
       paperNames: () => background("paperNames", {}),
       syllabusTagTree: () => background("syllabusTagTree", {}),
@@ -368,9 +371,9 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         papers: items.map(item => item.classification?.paper).filter(Boolean),
       }),
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
-      async examRevision({ key, revision, question }) {
+      async examRevision({ key, revision, question, pinUnavailable }) {
         const current = question?.revision;
-        if (current == null || revision == null || revision === current) return current;
+        if (current == null || revision == null || pinUnavailable || revision === current) return current;
         return await view("hasRevision", { key, revision }) ? revision : current;
       },
       readQuestion: (revision) => view("question", { revision }),
@@ -678,7 +681,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
   $("choose-another-bank").onclick = pickExisting;
   $("change-bank").onclick = async () => {
     if (!canSwitch() || busy) { notify("Finish or cancel the current operation before changing libraries."); return; }
-    await prepareSwitch();
+    if (await prepareSwitch() === false) return;
     if (!canSwitch() || busy) { notify("Finish or cancel the current operation before changing libraries."); return; }
     interacted = true;
     showOpenOptions();

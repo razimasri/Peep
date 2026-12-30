@@ -541,13 +541,14 @@ export function createQuestionRenderer(host) {
     if (question?.revision == null) throw new Error("Question unavailable in this library.");
     const versions = await bank.interpretations(question.revision).catch(() => []);
     if (signal.aborted) return;
-    const pinned = item.revision != null && item.revision === question.revision;
+    const pinned = !item.pinUnavailable && item.revision != null && item.revision === question.revision;
     const choices = item.revision == null ? versions : versions.filter(version => version.revision === question.revision);
     const chosen = choices.find(version => version.kind === item.reading) ?? choices[0];
     const { detail } = await readReading(bank, question, chosen, versions);
     if (signal.aborted) return;
     if (item.revision != null && !pinned) target.append(element("p",
-      "This question has been updated since the exam was saved. Showing the current version.", "muted"));
+      item.pinUnavailable ? "The saved revision could not be verified in this library. Showing the current version."
+        : "This question has been updated since the exam was saved. Showing the current version.", "muted"));
     // Before the unselected parts go: their positions bound the answer spaces.
     measureSpace(detail.parts);
     detail.parts = examParts(detail.parts, item.paths);

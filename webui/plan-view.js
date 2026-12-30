@@ -111,7 +111,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
         const at = plans.find(({ id }) => id === plan.id), found = at && findPaper(at, paper.id);
         if (!found) return "This paper is no longer in the scheme. Save it to a file to keep it.";
         Object.assign(found.paper, { title: draft.title, refs: draft.refs, settings: { ...draft.settings } });
-        return "Saved in the scheme of work";
+        return examStore.local ? "Scheme paper" : "Saved in the scheme of work";
       }) + (examStore.note ? ` · ${examStore.note}` : ""),
     });
   }
@@ -490,7 +490,13 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     shown = plan?.id ?? null;
     const lists = [...view.querySelectorAll("[data-scroll]")].map(node => [node.dataset.scroll, node.scrollTop]);
     drawActions(plan);
-    const notices = [examStore.problem, examStore.note].filter(Boolean).map(text => element("p", text, "notice"));
+    const notices = [examStore.problem, !examStore.local && examStore.note].filter(Boolean).map(text => element("p", text, "notice"));
+    if (examStore.local) {
+      const status = element("p", examStore.note || examStore.location, "muted");
+      status.id = "plan-authoring-status";
+      status.setAttribute("role", "status");
+      notices.push(status);
+    }
     if (!plan) {
       const empty = element("div", "", "empty-state");
       empty.append(element("p", "Set out what you teach, unit by unit. Then make exams, class material and revision from what has been taught, without using a question twice by accident."),
@@ -508,8 +514,8 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
         addingSeries = test.id;
       }), "Add a test that covers whole units, such as an end-of-year exam"));
     const title = field(plan.title, "Name of the scheme, such as Year 10 Science", value => { editPlan(plan => { plan.title = value; }); }, "plan-title");
-    view.replaceChildren(...notices, title, steps, more, ...drawCheck(plan), element("p", examStore.schemesKey
-      ? "Kept in this browser. Save it to a file to keep a copy or move it." : "This library was opened without a place to keep schemes. Save to a file before you close this tab.", "muted"));
+    view.replaceChildren(...notices, title, steps, more, ...drawCheck(plan), ...(!examStore.local ? [element("p", examStore.schemesKey
+      ? "Kept in this browser. Save it to a file to keep a copy or move it." : "This library was opened without a place to keep schemes. Save to a file before you close this tab.", "muted")] : []));
     for (const [name, top] of lists) { const node = view.querySelector(`[data-scroll="${CSS.escape(name)}"]`); if (node) node.scrollTop = top; }
     if (inside && focus) view.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   }
@@ -834,7 +840,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
           inPlan.size && `${covered.size} of ${plural(inPlan.size, set.scope === "some" ? "point" : "topic")}`, unknown && `topics not known for ${unknown}`] : ["No questions yet", total && plural(total, "mark")]).filter(Boolean).join(" · "); };
       describe();
       top.append(facts);
-      const warn = [again && `${again} also used elsewhere`, early && `${early} with topics not taught by then`, left && `${left} on what this leaves out`, gone && `${gone} not wholly in the syllabus now`, paper.refs.length > found.length && questions.size && `${paper.refs.length - found.length} not in this library`].filter(Boolean).join(" · ");
+      const warn = [again && `${again} also used elsewhere`, early && `${early} with topics not taught by then`, left && `${left} on what this leaves out`, gone && `${gone} not wholly in the syllabus now`, paper.refs.length > found.length && `${paper.refs.length - found.length} not in this library`].filter(Boolean).join(" · ");
       if (warn) top.append(element("span", warn, "plan-warning"));
       top.append(button(paper.refs.length ? "Open" : "Choose questions", () => void openPaper(examStore.schemes.plans.find(({ id }) => id === plan.id), paper.id)));
       if (set.papers.length > 1) top.append(small(act("×", () => {
@@ -898,6 +904,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     load(list) {
       questions = new Map(list.map(question => [question.key, question]));
       likes = new Map();
+      examStore.matchSchemes(questions);
       annotate();
       const place = openPlace();
       if (place && !tags) void readTags(place.plan).then(found => { if (found) { annotate(); explorer.planChanged(); drawBanner(exam.items()); } });
