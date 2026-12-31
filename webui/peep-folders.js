@@ -307,8 +307,9 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       // that a library saved throughout is left for the next refresh.
       async assessVersions() {
         const documents = this.only ? this.documents.map(source => source.id) : undefined;
-        return (await settled(async () =>
-          library.ask("plan", { file: dbHandle && await dbHandle.getFile(), documents }), 3)).candidates;
+        const { candidates, unaffected } = await settled(async () =>
+          library.ask("plan", { file: dbHandle && await dbHandle.getFile(), documents }), 3);
+        return [...candidates, ...unaffected];
       },
       plan(file, options) {
         let latest = file;

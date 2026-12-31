@@ -1,6 +1,7 @@
 // Private, standalone question-paper subset of importers/library.py.
 // No filesystem handles or caller-supplied record sets enter this boundary.
-import { glyphAssignments } from "./maintenance.js";
+import { assess, glyphAssignments } from "./maintenance.js";
+import { recordQuestionChange } from "./change-metrics.js";
 import { rows, insert, nameSyllabus, repairBarcodeNames } from "./records.js";
 import { checkBasename, digest, isSourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
@@ -744,6 +745,10 @@ async function prepareCandidate(
     const source = activation && { id: target.documentId, name: filename, sha256: hash,
       path: existingSource?.relative_path, size };
     const before = activation && revisionBaseline(db, source);
+    // The revisions this one replaces, and whether a declared scope had ruled
+    // the paper out: then nothing should change (scopes.js).
+    const replaced = target?.questions.map(q => q.previous);
+    const outside = Boolean(activation && assess(db, { documents: [target.documentId] }).get(target.documentId)?.unaffected);
     mark("baseline");
     // The library's confirmed glyph readings are an input of every extraction.
     const glyphs = glyphAssignments(db);
@@ -761,6 +766,10 @@ async function prepareCandidate(
       followQuestions(before, target);
       checkRevision(db, before, run, snapshot.status, source, false, activation.reviewed);
       mark("check before activation");
+      // A record for planning only: failing to make it never stops the save.
+      try { recordQuestionChange(db, run.runId, replaced, outside); }
+      catch (error) { console.warn("What this extraction changed was not recorded.", error); }
+      mark("compare");
       appended.removedFigures = activateRevision(db, run, target, activation.reviewed);
       mark("activate");
     }

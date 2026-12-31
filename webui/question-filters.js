@@ -25,7 +25,7 @@ const known = (question, name) => question.facts?.[name] !== undefined;
 const later = (name, read, yes, no) => ({ fact: name, kind: "set", order: ["yes", "no"],
   keys: (question) => known(question, name) ? [read(question.facts[name]) ? "yes" : "no"] : [],
   option: (key) => key === "yes" ? yes : no });
-const versions = { current: "Current", outdated: "Outdated", provenance: "Unknown version", none: "Not assessed" };
+const versions = { current: "Current", unaffected: "Older, unaffected", outdated: "Outdated", provenance: "Unknown version", none: "Not assessed" };
 
 // Set filters give option keys (strings) for a question or, for identity
 // filters, for one placement. Range filters read a number or null and keep

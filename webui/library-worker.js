@@ -8,7 +8,7 @@ import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQues
 import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
 import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly } from "./library-listing.js";
-import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan } from "./whiskers/maintenance.js";
+import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan, updateCounts } from "./whiskers/maintenance.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables, migrateBankSchema, syncIndexes, upkeepSchema } from "./whiskers/private-append.js";
@@ -196,6 +196,9 @@ function readSubjects(db, only, report) {
   return withOnly(contents, only);
 }
 
+// Older runs that no later change can affect, for the Catalogue's states.
+const unaffectedOf = assessments => [...assessments.values()].filter(item => item.unaffected)
+  .map(({ document_id, components }) => ({ document_id, components, unaffected: true, unknown: false }));
 const operations = {
   // A full open uses the library's stored list when it is current.
   // since: the page holds the view this worker last gave it, and wants what was
@@ -596,7 +599,10 @@ const operations = {
       const { db } = opened;
       // A working-set check must neither scan unrelated runs nor replace
       // the complete maintenance plan's incremental cache.
-      if (documents) return { candidates: scan(db, options, assess(db, { documents })) };
+      if (documents) {
+        const assessments = assess(db, { documents });
+        return { candidates: scan(db, { ...options, sampling: false }, assessments), unaffected: unaffectedOf(assessments) };
+      }
       // Only documents saved since the last plan are assessed again.
       const glyphs = JSON.stringify(glyphAssignments(db));
       const changed = assessed?.glyphs === glyphs ? changedDocuments(db, assessed.mark) : null;
@@ -610,7 +616,10 @@ const operations = {
           : since ? { documents: since, listed: listed.sources } : {}) : undefined;
       listed = undefined;
       assessed = mark && { mark, glyphs, assessments, paths };
-      return { reverted: revertedUpdate(assessments), candidates: scan(db, options, assessments, paths),
+      return { reverted: revertedUpdate(assessments), counts: updateCounts(assessments),
+        // Without options the plan is only looked at (assessVersions).
+        ...(options ? { candidates: scan(db, options, assessments, paths) }
+          : { candidates: scan(db, { sampling: false }, assessments), unaffected: unaffectedOf(assessments) }),
         // The maths second opinion is planned only when asked: it reads every latest run's diagnostics.
         ...(options?.opinions && { opinions: opinionScan(db, assessments) }) };
     }
@@ -868,7 +877,8 @@ const operations = {
           throw new Error("This mark scheme is no longer in the library as it was.");
         const papers = rows(db, "SELECT paper_id FROM paper_document WHERE document_id=?", [documentId]);
         if (papers.length !== 1) throw new Error(papers.length ? "This mark scheme is linked to more than one paper." : "This mark scheme is not linked to a paper.");
-        summary = saveSchemeEntries(db, documentId, papers[0][0], scheme, timestamp());
+        const outside = Boolean(assess(db, { documents: [documentId] }).get(documentId)?.unaffected);
+        summary = saveSchemeEntries(db, documentId, papers[0][0], scheme, timestamp(), outside);
         // foreign_keys=ON (set before BEGIN; no constraint is deferred) refuses a bad
         // reference as it is written. A whole-database foreign_key_check here read
         // the entire library on every save (24 s at 771 MiB) and could find nothing new.

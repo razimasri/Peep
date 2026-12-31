@@ -175,6 +175,9 @@ async function reconstruct(
     references = [],
     missing = new Set(),
     glyphs = { inputs: {}, unresolved: [], conflicts: [] },
+    // For update scopes (run-state.js), never output: the figures each drawing
+    // reader was given, and the fonts' names.
+    facts = { tried: {}, fonts: new Set() },
     excludedPaints = {},
     tablePlacements = {},
     assets = new Map(),
@@ -193,6 +196,7 @@ async function reconstruct(
       try {
         evidence.push({ pageText: page.evidence.pageText });
         recordGlyphs(glyphs, page.evidence.glyphs);
+        recordFonts(facts, page.evidence.fonts);
         for (const issue of page.evidence.missing) missing.add(issue);
       } finally {
         document.release(number);
@@ -210,6 +214,7 @@ async function reconstruct(
       try {
         evidence.push({ pageText: page.evidence.pageText, tables: page.tables(), paths: page.evidence.paths, images: page.evidence.images });
         recordGlyphs(glyphs, page.evidence.glyphs);
+        recordFonts(facts, page.evidence.fonts);
         for (const issue of page.evidence.missing) missing.add(issue);
       } finally {
         document.release(number);
@@ -226,7 +231,7 @@ async function reconstruct(
       questions: [],
       assets: [],
       references: [],
-      mark_scheme: scheme && { ...scheme, glyphs },
+      mark_scheme: scheme && { ...scheme, glyphs, facts: { fonts: fontNames(facts) } },
       missing: [...missing],
       not_extracted: ["scheme notation", "persistent scheme alignment", "database publication"],
     };
@@ -262,8 +267,9 @@ async function reconstruct(
     const page = await document.page(number);
     evidenceMs += performance.now() - evidenceStarted;
     try {
-      const context = { number, page, data: page.evidence.pageText, layouts: [], missing, mathsPaper };
+      const context = { number, page, data: page.evidence.pageText, layouts: [], missing, mathsPaper, tried: facts.tried };
       recordPageEvidence(context, pages, glyphs);
+      recordFonts(facts, page.evidence.fonts);
       if (!scanQuestionPage(context, scan)) continue;
       if (route.path === "cambridge/written" || writtenBoard) readWrittenPage(context, writing);
       else readChoicePage(context, mcq);
@@ -324,6 +330,7 @@ async function reconstruct(
       })),
     missing: [...missing],
     glyphs,
+    facts: { tried: facts.tried, fonts: fontNames(facts) },
     excluded_paints: excludedPaints,
     table_placements: tablePlacements,
     assets: [...assets.values()],
@@ -359,6 +366,16 @@ function recordPageEvidence({ number, page, data, missing }, pages, glyphs) {
   // Glyph assignment keys looked up, and glyphs left raw (evidence providers
   // that identify glyphs supply these).
   recordGlyphs(glyphs, page.evidence.glyphs);
+}
+
+function recordFonts(facts, fonts) {
+  for (const { name } of Object.values(fonts ?? {})) if (name) facts.fonts.add(name.replace(/^[A-Z]{6}\+/, ""));
+}
+// Left out when there are too many to be worth keeping: then unknown.
+const fontNames = ({ fonts }) => fonts.size <= 40 ? [...fonts].sort() : undefined;
+function countTried(tried, block) {
+  for (const name of block.tried_readers ?? []) tried[name] = (tried[name] ?? 0) + 1;
+  delete block.tried_readers;
 }
 
 function recordGlyphs(glyphs, page) {
@@ -599,7 +616,7 @@ function readWrittenInline({ number, page, data, missing }, { lines, parts, path
 // Each part first claims charts and equation labels, then retries unread
 // figures with shared rows, drawing readers, sketches and finally geometry.
 // Cache bar patterns across parts, but take a fresh view of free ink per part.
-function readWrittenFigures({ number, page, mathsPaper }, { lines, parts, paths }, excluded) {
+function readWrittenFigures({ number, page, mathsPaper, tried }, { lines, parts, paths }, excluded) {
   let patterns = null; // of the page's bars, read once
   // Numeric axes of written graphs (native chart, partial when plotted).
   for (const part of parts) {
@@ -654,6 +671,7 @@ function readWrittenFigures({ number, page, mathsPaper }, { lines, parts, paths 
         if (flow) block.flow = flow;
         // Other drawings, in figures that are neither.
         drawn = Boolean(flow) || readDrawing(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces, page.evidence, (part.blocks.get(number) ?? []).filter((other) => other.kind === "equation"));
+        countTried(tried, block);
       }
       // Sketch graphs and two graphs in one figure, in what is still left (mcq-chart.js).
       const leftOf = () => leftChart(block, number, part.blocks.get(number) ?? [], part.text_overrides, lines, free, page.evidence.images, (patterns ??= barPatterns(page.evidence)));
@@ -930,7 +948,7 @@ function readChoiceText({ number, data }, { result, paths }) {
 
 // Figure titles and keys can claim loose blocks. Use page drawing paths here,
 // not the region subset used for maths. The pattern cache is per region.
-function readChoiceFigures({ number, page, mathsPaper }, { board, drawings }, result, { blocks, text }) {
+function readChoiceFigures({ number, page, mathsPaper, tried }, { board, drawings }, result, { blocks, text }) {
   // Numeric axes and plotted series of multiple-choice graphs (native chart),
   // after sketch graphs take back title lines the layout split from them.
   claimLetterOptions(number, blocks, text, result.lines, drawings.paths, page.evidence.images,
@@ -959,6 +977,7 @@ function readChoiceFigures({ number, page, mathsPaper }, { board, drawings }, re
           const others = blocks.filter((other) => other.kind === "text" && other.owner !== block);
           if (!readDrawing(block, number, owned, text, drawings.paths, new Set(), page.evidence.images, others, [], page.evidence, blocks.filter((other) => other.kind === "equation")))
             readGeometry(block, number, blocks, text, drawings.paths, new Set(), page.evidence.images, mathsPaper);
+          countTried(tried, block);
         }
       }
     }

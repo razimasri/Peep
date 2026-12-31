@@ -60,6 +60,8 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
   let mustReopen = false;
   // Name of a reverted paper; automatic updates wait while it is set.
   let reverted = '';
+  // Counts of the last plan (maintenance.js updateCounts).
+  let counts;
   let candidates = [], planned = false, blockedBy = '', clock = 0, activeName = '', activeRequested = false;
   let issue = '';
   let planKey, plannedClock;
@@ -117,6 +119,12 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       retryAt: stalled && !mustReopen ? retryAt : undefined, detail: issue,
       actions: mustReopen ? [] : [{ label: stalled ? 'Try again now' : 'Dismiss', disabled: stalled && paused, run: clearIssue }],
     });
+    // A paper outside every declared scope changed: the scope is wrong (scopes.js).
+    for (const { document_id, name, from, parts } of counts?.sample.wrong ?? []) attention.push({
+      key: 'scope:' + document_id, name,
+      note: 'Changed by an update that should not have reached it. Papers like it may need reading again: report this to the developer.',
+      detail: `Changed: ${parts.join(', ')}. From: ${Object.entries(from ?? {}).map(([part, version]) => part + ' ' + version).join(', ')}.`, actions: [],
+    });
     panel.report('updates', {
       now: activeName ? { key: 'update:' + activeId, name: activeName, note: phaseLabel, requested: activeRequested,
         actions: [{ label: 'Skip', disabled: !skippable || !!interruption, run: skipActive }] } : undefined,
@@ -131,8 +139,17 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       checking: running && !planned, blocked: stalled || !!blockedBy,
       status: blockedBy || (stalled ? 'Library updates are waiting after a problem. See Needs attention.' : reverted ? `Automatic updates are off because ${reverted} was reverted.`
         : withoutOriginal.size ? `Not updated, because the original isn’t included in this library: ${withoutOriginal.size} ${withoutOriginal.size === 1 ? 'document' : 'documents'}.`
-        : opinionOff || (opinionsLeft() ? `Maths to read a second time: ${opinionsLeft()} ${opinionsLeft() === 1 ? 'paper' : 'papers'}.` : '')),
+        : countsNote() || opinionOff || (opinionsLeft() ? `Maths to read a second time: ${opinionsLeft()} ${opinionsLeft() === 1 ? 'paper' : 'papers'}.` : '')),
     });
+  }
+  // The same counts as tools/update-preview.mjs.
+  function countsNote() {
+    if (!counts?.due) return '';
+    const n = value => value.toLocaleString();
+    return `${n(counts.due)} ${counts.due === 1 ? 'document' : 'documents'} to read again. ` +
+      (counts.known ? `Expected to change: about ${n(counts.expected)} of ${n(counts.known)}${counts.unknown ? `; unknown for ${n(counts.unknown)}` : ''}. ` : 'How many will change is unknown. ') +
+      (counts.unaffected ? `Older but unaffected, so not read again: ${n(counts.unaffected)}. ` : '') +
+      (counts.sample.waiting || counts.sample.done ? `Safety sample: ${counts.sample.done} of ${counts.sample.done + counts.sample.waiting} read.` : '');
   }
   const held = () => paused || stalled || switchSuspended;
   panel.onPause(value => {
@@ -299,6 +316,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     const observed = clock;
     const result = await bank.plan(file, { accessed, requested: ids, attempts: readAttempts(bank.id), priority: readPriority(bank.id), viewed: documentsInUse(), opinions: wantOpinions });
     reverted = result.reverted;
+    counts = result.counts;
     opinions = result.opinions ?? { candidates: [], remaining: 0 };
     planKey = ids.length ? undefined : signature();
     plannedClock = observed;
@@ -639,6 +657,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       setbacks = 0; lastSetback = ''; faults.clear();
       switchSuspended = false;
       reverted = '';
+      counts = undefined;
       planKey = undefined;
       requests.clear(); problems.clear();
       skipped.clear(); rereads.clear(); withoutOriginal.clear(); interruption = '';

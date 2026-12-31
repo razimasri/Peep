@@ -481,6 +481,7 @@ function schemePayload(capture) {
     entries,
     route: capture?.route ?? "cambridge/scheme",
     glyphs: capture?.glyphs,
+    facts: capture?.facts,
     components: capture?.components ?? {},
     provider: "mupdf-1.28.6",
     structure: {

@@ -1,0 +1,51 @@
+// Which papers each version of a component can affect. Data only: the rules are
+// in schema/extraction-versioning.md ("Update scopes") and run-state.js applies
+// them. A version not listed here affects every paper.
+// Every new version in versions.js gets an entry: conditions under `affects`, or
+// "all" with the reason. When in doubt, "all".
+const question = ["question_paper"];
+// Stopping a search early can only take a reading from a stored figure or note
+// the stop on one. readDrawing is called for figure blocks alone.
+const searchBudget = { affects: [{ role: question, figures: true }],
+  why: "Each drawing reader stops after a set number of comparisons; only figures are given to them." };
+
+export const SCOPES = Object.freeze({
+  metadata: {
+    13: { affects: "all", why: "A cover is routed by its corrected letters; which covers were corrected is not stored." },
+  },
+  glyphs: {
+    43: { affects: "all", why: "Zapf ticks and crosses told from digits by their drawing; older runs do not store their fonts." },
+    44: { affects: "all", why: "Each page's main font is now checked against reviewed outlines, on every board and in schemes; older runs did not record those lookups." },
+    45: { affects: "all", why: "Unresolved glyphs are classified again; older runs do not hold what the classification needs." },
+    46: { affects: "all", why: "Weight per glyph in merged fonts; older runs do not store their fonts." },
+    47: { affects: "all", why: "Slant and weight per glyph from more fonts; older runs do not store their fonts." },
+  },
+  page_text: {
+    48: { affects: "all", why: "Corrected characters reach drawn text, tables and formulas; follows glyphs 44." },
+    49: { affects: "all", why: "Bold and regular ranges inside one span; follows glyphs 46." },
+    50: { affects: "all", why: "Weight and slant kept apart in one span; follows glyphs 47." },
+  },
+  written_layout: {
+    104: { affects: [{ role: question, route: ["cambridge/written", "ib/written"] }],
+      why: "A number on a graph's scale opens no question: WrittenLayout alone, which mark schemes and multiple choice do not run." },
+    105: { affects: "all", why: "Layout decisions use corrected characters, also in the lines schemes read; follows glyphs 44." },
+    106: { affects: [{ role: question, route: ["cambridge/written"] }],
+      why: "Starred numbers and Either/Or (choice-layout.js) are read on this route alone. The new note on missing numbers needs a gap in them, which no stored IB paper has." },
+  },
+  circuit_reading: { 5: searchBudget },
+  logic_reading: { 2: searchBudget },
+  venn_reading: { 4: searchBudget },
+  tree_reading: { 2: searchBudget },
+  molecule_reading: { 5: searchBudget },
+  electron_reading: { 4: searchBudget },
+  pedigree_reading: { 4: searchBudget },
+  optics_reading: { 10: searchBudget, 11: searchBudget },
+  forces_reading: { 2: searchBudget },
+  field_reading: { 3: searchBudget },
+  wave_reading: { 5: searchBudget },
+  pie_reading: { 4: searchBudget },
+  chromatogram_reading: { 2: searchBudget },
+  panel_reading: { 2: searchBudget },
+  particles_reading: { 3: searchBudget },
+  stem_leaf_reading: { 2: searchBudget },
+});

@@ -8,7 +8,7 @@ import { mathElement } from './math.js';
 export const statusLabels = {
   available: 'Available', extracted: 'Extracted', pending: 'Pending', outdated: 'Outdated',
   failed: 'Failed', missing: 'Missing file', gap: 'Gap', duplicated: 'Conflict', unknown: 'Unknown',
-  not_applicable: 'Not applicable', review: 'Review required', provenance: 'Version unknown',
+  not_applicable: 'Not applicable', review: 'Review required', provenance: 'Version unknown', unaffected: 'Older version, unaffected',
 };
 const statusDescriptions = {
   available: 'An original is registered in the library. Open or locate it to verify access.',
@@ -23,6 +23,7 @@ const statusDescriptions = {
   not_applicable: 'A shared resource has no paper component at this scope.',
   review: 'The latest extraction requires review.',
   provenance: 'Whiskers cannot establish extraction component provenance.',
+  unaffected: 'Read by an older version of Peep. No later change can affect this document, so it is not read again.',
 };
 
 export function documentStates(source, assessment) {
@@ -33,7 +34,8 @@ export function documentStates(source, assessment) {
   if (source.state === 'needs_review') states.push('review');
   if (source.origins?.length > 1) states.push('duplicated');
   if (assessment?.unknown) states.push('provenance');
-  if (assessment && (!assessment.unknown || assessment.distance > 0)) states.push('outdated');
+  if (assessment?.unaffected) states.push('unaffected');
+  else if (assessment && (!assessment.unknown || assessment.distance > 0)) states.push('outdated');
   return states;
 }
 
@@ -775,7 +777,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
       const latest = source.runs?.at(-1);
       article.append(element('p', latest ? `Extractor: ${latest.importer} ${latest.version}` : 'Extractor version: unknown; no extraction run recorded.'));
       const assessment = assessments.get(source.id);
-      if (assessment) article.append(element('p', `${assessment.unknown ? 'Unknown provenance' : 'Outdated components'}: ${assessment.components.join(', ')}${assessment.failure ? ` · ${assessment.failure}` : ''}`));
+      if (assessment) article.append(element('p', `${assessment.unknown ? 'Unknown provenance' : assessment.unaffected ? 'Older components, unaffected by later changes' : 'Outdated components'}: ${assessment.components.join(', ')}${assessment.failure ? ` · ${assessment.failure}` : ''}`));
       if (developerMode) {
         const records = element('div');
         article.append(records);

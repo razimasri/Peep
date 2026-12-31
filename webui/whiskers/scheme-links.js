@@ -7,6 +7,7 @@
 // a person's decisions and are never touched here.
 // db: an open SQLite database (sqlite.js); the caller owns the transaction.
 import { glyphReviewDiagnostics } from "./glyph-review.js";
+import { recordSchemeChange, schemeChange } from "./change-metrics.js";
 export const SCHEME_IMPORTER = "whiskers-js-scheme";
 const values = (db, sql, params = []) => db.exec(sql, params)[0]?.values ?? [];
 
@@ -78,9 +79,13 @@ function levelEntries(db, paperId, levels, total) {
 
 // Replace this importer's earlier reading of one scheme document with a new
 // one. Refuses when a person has approved or rejected any of its links.
-export function saveSchemeEntries(db, documentId, paperId, scheme, startedAt) {
+// outside: a declared scope had ruled this scheme out of every later change.
+export function saveSchemeEntries(db, documentId, paperId, scheme, startedAt, outside = false) {
   const prior = values(db, "SELECT id FROM extraction_run WHERE document_id=? AND importer_name=?", [documentId, SCHEME_IMPORTER]).map(([id]) => id);
+  let change;
   if (prior.length) {
+    try { change = schemeChange(db, Math.max(...prior), scheme.components ?? {}, outside); }
+    catch (error) { console.warn("What this reading changed was not recorded.", error); }
     const list = "(" + prior.join(",") + ")";
     const entries = `(SELECT m.id FROM mark_entry m JOIN mark_scheme ms ON ms.id=m.scheme_id WHERE ms.extraction_run_id IN ${list})`;
     if (values(db, `SELECT 1 FROM part_mark_entry WHERE entry_id IN ${entries} AND review_state<>'proposed' LIMIT 1`).length)
@@ -99,6 +104,7 @@ export function saveSchemeEntries(db, documentId, paperId, scheme, startedAt) {
     [documentId, SCHEME_IMPORTER, JSON.stringify(scheme.components ?? {}), scheme.route ?? "cambridge/scheme",
       JSON.stringify({ engine: "whiskers-js", resolved_path: scheme.route ?? "cambridge/scheme", evidence_provider: scheme.provider ?? "mupdf",
         ...(Object.keys(scheme.glyphs?.inputs ?? {}).length ? { glyph_inputs: scheme.glyphs.inputs } : {}),
+        ...(scheme.facts ? { facts: scheme.facts } : {}),
         variant: scheme.structure?.variant ?? null }), startedAt]);
   const runId = values(db, "SELECT last_insert_rowid()")[0][0];
   db.run("INSERT INTO mark_scheme (extraction_run_id, general_guidance, structure_json) VALUES (?, ?, ?)",
@@ -112,6 +118,7 @@ export function saveSchemeEntries(db, documentId, paperId, scheme, startedAt) {
       VALUES (?, ?, ?, ?, ?, ?, ?)`, [schemeId, position, entry.label, marks, entry.answer ?? null, entry.guidance ?? null,
       JSON.stringify(entry.rules ?? {})]);
   });
+  if (change) recordSchemeChange(db, runId, change);
   const unlinked = linkSchemeEntries(db, paperId, schemeId);
   const choicesOnly = scheme.entries.every((entry) => entry.rules?.kind === "choice");
   const diagnostics = unlinked.length ? [{ code: "unlinked_scheme_entries", message: "No question part for " + unlinked.join(", ") }] : [];

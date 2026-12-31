@@ -2180,7 +2180,7 @@ const explorer = createQuestionExplorer({ pagedQueries, preview, previewScope, c
       const source = sources.get(document);
       if (source?.kind !== "question_paper" || source.media_type !== "application/pdf") return "none";
       const states = documentStates(source, assessments.get(source.id));
-      return states.includes("outdated") ? "outdated" : states.includes("provenance") ? "provenance" : "current";
+      return states.includes("unaffected") ? "unaffected" : states.includes("outdated") ? "outdated" : states.includes("provenance") ? "provenance" : "current";
     });
   },
 } });

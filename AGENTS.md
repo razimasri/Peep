@@ -116,7 +116,10 @@ that prints correctly in the PDF need not work as a Unicode rendering font.
 - `webui/whiskers/versions.js` is the one component registry. Each component has
   an independent positive integer behaviour revision; increment the affected
   components for meaningful output changes and follow dependency invalidation.
-  Pure refactoring needs no bump. Register new components, dependencies and
+  Pure refactoring needs no bump. Every bump also declares in
+  `webui/whiskers/scopes.js` which papers it can affect, or `"all"` with the
+  reason it affects every paper ([rules](schema/extraction-versioning.md#update-scopes)).
+  When in doubt, declare `"all"`. Register new components, dependencies and
   pipelines there. Keep detection/reconstruction together where they cannot be
   separated.
 - Persist the engine identity, component and input versions on every new run.

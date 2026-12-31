@@ -12,3 +12,4 @@ Read [AGENTS.md](../AGENTS.md) and follow it as the repository-wide policy.
 - Do not repeatedly run tests after sufficient evidence, investigate unrelated failures or weaken existing tests.
 - Avoid scope expansion, opportunistic refactoring and unnecessary abstractions. Reuse existing architecture and stop once the requested outcome is achieved.
 - Essential exceptions for database integrity, data loss, security or safe migrations must be explained briefly.
+- Every version bump in `webui/whiskers/versions.js` must declare its scope in `webui/whiskers/scopes.js`, or say there why it affects every paper. Follow [the scope rules](../schema/extraction-versioning.md#update-scopes); when in doubt, declare `"all"`.

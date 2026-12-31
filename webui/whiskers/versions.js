@@ -1,4 +1,5 @@
-// JavaScript behavior revisions. These describe executable JS stages; they
+// JavaScript behavior revisions; declare what each new one can affect in
+// scopes.js. These describe executable JS stages; they
 // never claim that an unported Python component ran or that outputs have parity.
 export const components = Object.freeze({
   // metadata 3: a Cambridge cover with only "The total mark for this paper is
@@ -2679,15 +2680,18 @@ export function componentSnapshot(pipeline) {
 }
 // Published routes and the registered pipeline each runs.
 const routePipelines = { "cambridge/mcq": "mcq", "cambridge/written": "written", "ib/mcq": "ib_mcq", "ib/written": "ib_written" };
-export function verifiedPipeline(run, provider) {
+// The pipeline of a run by the current engine and evidence provider, whatever
+// its component versions.
+export function runPipeline(run, provider) {
   const config = JSON.parse(run.configuration_json);
   const pipeline = Object.hasOwn(routePipelines, config.resolved_path) ? routePipelines[config.resolved_path] : null;
   const current = versions();
-  if (!pipeline ||
-      config.engine !== current.engine || config.engine_revision !== current.engine_revision ||
-      config.evidence_provider !== provider || run.importer_name !== "whiskers-js-" + pipeline ||
-      run.components_json !== JSON.stringify(componentSnapshot(pipeline))) return null;
-  return pipeline;
+  return pipeline && config.engine === current.engine && config.engine_revision === current.engine_revision &&
+    config.evidence_provider === provider && run.importer_name === "whiskers-js-" + pipeline ? pipeline : null;
+}
+export function verifiedPipeline(run, provider) {
+  const pipeline = runPipeline(run, provider);
+  return pipeline && run.components_json === JSON.stringify(componentSnapshot(pipeline)) ? pipeline : null;
 }
 
 export function versions() {

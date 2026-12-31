@@ -889,6 +889,15 @@ export async function projectRecords(
       if (part) insert(database, "part_resource", { part_id: part, resource_id: id });
     }
   }
+  // What later update scopes can ask of this run (run-state.js).
+  const blocks = rows(database, "SELECT kind,count(*) AS count FROM content_block GROUP BY kind");
+  const count = (...kinds) => blocks.reduce((sum, block) => sum + (kinds.includes(block.kind) ? block.count : 0), 0);
+  configuration.facts = {
+    figures: count("figure", "graph", "matching"), tables: count("table"),
+    formats: Object.fromEntries(rows(database, "SELECT format,count(*) AS count FROM native_object GROUP BY format").map((row) => [row.format, row.count])),
+    ...model.facts,
+  };
+  database.run("UPDATE extraction_run SET configuration_json=? WHERE id=?", [JSON.stringify(configuration), run]);
   if (assets.size)
     diagnostics.push({
       reason:

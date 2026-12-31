@@ -91,12 +91,112 @@ Question revisions resolve to their exact run through
 `question_revision.extraction_run_id`; never assume the newest run. Document,
 page and source records resolve through their document.
 
-A run is **current** only when `verifiedPipeline` (`versions.js`) matches the
-current engine, engine revision, evidence provider, importer name and exact
-component snapshot. Runs from any other engine, including Python runs in
-existing banks, have **unknown** provenance. Never stamp current versions onto
-existing runs, and keep `components_json` intact through copying, export and
-reconciliation. A version bump alone never rewrites stored provenance.
+A run is in one of four states:
+
+| State | Meaning | Read again automatically |
+| --- | --- | --- |
+| **current** | `verifiedPipeline` (`versions.js`) matches the engine, engine revision, evidence provider, importer name and exact component snapshot | no |
+| **unaffected** | an older snapshot, and every version step from it to the current one has a [declared scope](#update-scopes) that rules this paper out | no, except as a [sample](#samples-outside-the-scope) |
+| **outdated** | any other older snapshot | yes |
+| **unknown** | another engine, including Python runs in existing banks | yes |
+
+An unaffected run keeps its stored versions, and the interface shows it as an
+older version unaffected by later changes, never as current. Never stamp current
+versions onto existing runs, and keep `components_json` intact through copying,
+export and reconciliation. A version bump alone never rewrites stored provenance.
+
+## Update scopes
+
+`webui/whiskers/scopes.js` holds, for a component and a version, which papers
+that version can affect. It is data; `webui/whiskers/run-state.js` applies it.
+**Every version bump adds an entry there**: a scope, or `affects: "all"` with the
+reason it reaches every paper. A version without an entry affects every paper.
+
+`affects` lists alternatives; a paper is affected when any of them may hold. One
+alternative is a set of conditions that must all hold:
+
+| Condition | Holds for |
+| --- | --- |
+| `role`, `route`, `board`, `syllabus`, `component`, `series` | a paper with one of the listed values (`component` is the paper number without its variant) |
+| `year: [first, last]` | a paper of those exam years |
+| `format` | a stored native object of one of the formats |
+| `figures`, `tables` (`true`) | any stored figure (figure, graph or matching block) or table |
+| `diagnostic` | a run diagnostic with one of the reasons |
+| `glyph` | a run that looked up one of the glyph keys (glyphs 44 onwards) |
+| `tried` | a figure that one of the readers was given, whether it read it or not |
+| `font` | a font whose name begins with one of the texts |
+
+Rules:
+
+- A paper is ruled out only when every alternative has a condition **known** not
+  to hold. A missing fact, an unknown condition or a paper with no identity
+  counts as affected.
+- A run skips several steps only when each one rules the paper out. A component
+  the run does not have counts from version 0; one the pipeline no longer has,
+  or changed dependencies, make the run outdated.
+- A scope covers everything the change does to the output, including through
+  dependants, shared helpers and diagnostics. Trace every caller first.
+- **A fix often helps papers where the reader found nothing.** A chart fix must
+  cover figures not recognised as charts, so `format: ["chart"]` alone is wrong:
+  use `figures`, or `tried` where the change is inside one reader. Something
+  never captured as a figure at all has no fact: then the scope is every paper of
+  the route.
+- A scope never excuses a run that is not `succeeded` (question papers), was
+  reverted, or whose glyph readings changed, nor a new engine revision or
+  evidence provider.
+- Only a declared scope can skip a paper. A measured rate never does.
+
+### Facts a run records
+
+A run stores in `configuration_json.facts` what later scopes can use:
+
+`{ "figures": 12, "tables": 3, "formats": { "chart": 2 }, "tried": { "pie": 9 }, "fonts": ["AllAndNone2"] }`
+
+`tried` counts the figures given to each drawing reader, so one that declined is
+known. `fonts` are the names without subset prefix, left out when there are more
+than 40. For older runs `figures`, `tables` and `format` are read from the stored
+questions, and `tried` and `font` are unknown. Old runs gain facts only when they
+are next read for another reason. Facts are not output: E7 leaves them out.
+
+Still to consider, each unrecorded now: figures dropped before storing, the number
+of glyph readings changed by outline evidence, and per-reader reasons for declining.
+
+### What a re-read changed
+
+A re-read stores in `configuration_json.change` how it differs from the revision
+it replaces, for question papers and mark schemes:
+
+`{ "run": 812, "from": { "written_layout": 105 }, "parts": ["text", "chart"], "outside": true }`
+
+- `from`: each component whose version differs, with the replaced version (0 when
+  it was absent); the new versions are the run's own. `null` when the replaced run
+  is another engine's. All are recorded: a change is never credited to one of them.
+- `parts`: `structure` (questions, parts, choices, marks), `text`, `notation`,
+  `typography`, `tables`, `pictures`, `positions`, and each native format by
+  name. Empty means the same output. Row IDs, timings and provenance are left out.
+- `outside`: the replaced run was unaffected, so any part listed shows that a
+  declared scope is wrong.
+- A comparison that fails is left out and never stops the save.
+
+`webui/whiskers/change-metrics.js` summarises the last re-read of each paper by
+role, board, syllabus, component, route and five-year band. Rates come with the
+number of papers behind them; fewer than 20 is unknown. They order updates and
+feed estimates, nothing else.
+
+### Samples outside the scope
+
+After each update up to **30** unaffected documents are re-read, chosen by a hash
+of the original and the current versions, in turn from each set of steps, so the
+choice is the same on every plan. If none of 30 changes, fewer than about one in
+ten of the skipped papers would (95% confidence): a bounded check, not proof. Any
+change is listed in Activity under Needs attention.
+
+### Before a change ships
+
+- `node tools/update-preview.mjs BACKUP.sqlite` counts the papers a change would
+  re-read, why, and how many the metrics expect to change. It refuses a library in use.
+- `node tools/regression.mjs LIST.jsonl --scope` checks papers inside and outside
+  the declared scope. Any changed hash outside means the scope is wrong.
 
 ## Unread symbols
 
@@ -149,14 +249,16 @@ maintenance.
 
 `webui/whiskers/maintenance.js` plans from the live SQLite snapshot:
 
-- Every question paper whose latest run is not current is a candidate;
-  explicit requests are included even when current. A run is also out of date
+- Every question paper whose latest run is outdated or unknown is a candidate;
+  explicit requests are included even when current or unaffected. A run is also out of date
   when the effective reading of one of its `glyph_inputs` keys differs from
   the recorded text (library assignment, else shipped outline entry, else
   none, as `identify` applies them); only those papers are re-extracted, and
   the changed keys join the job signature. A new reviewed outline entry
   therefore needs no `glyphs` bump.
-- Order: newer exam years, then recently viewed papers, then document order.
+- Order: papers in use, prioritised folders, the sample outside the scope, papers
+  whose group usually changed in this same update, then newer exam years, recently
+  viewed papers and document order. Groups that rarely changed come last.
 - Each candidate has a signature over the activation revision, source hash,
   latest run, engine identity, component versions, evidence provider and
   routing options.

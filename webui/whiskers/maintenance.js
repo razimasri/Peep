@@ -3,7 +3,9 @@ import { SHOWN_REVISION } from "../shown-revision.js";
 // produced by the current JS engine, components and evidence provider.
 // Read-only; scheduling and publication belong to the browser host.
 import { rows } from "./records.js";
-import { checks, componentSnapshot, verifiedPipeline, versions } from "./versions.js";
+import { checks, componentSnapshot, runPipeline, versions } from "./versions.js";
+import { allScoped, identityFacts, runFacts, stepsKey, unaffectedRuns, versionSteps } from "./run-state.js";
+import { changeGroup, changeMetrics, changeRate, changeTier } from "./change-metrics.js";
 import { SECOND_OPINION_MODEL } from "./second-opinion.js";
 import { readQuestion } from "../question-rows.js";
 import { drawnShapeKey, shippedReading } from "./glyph-identity.js";
@@ -16,6 +18,8 @@ import { seriesRank } from "../series-rank.js";
 export const ACTIVATION_REVISION = 2;
 // 2: revision 1 failed every mark scheme on an undeclared name.
 const SCHEME_ACTIVATION_REVISION = 2;
+// Unaffected documents read again after an update, to test the scopes.
+export const SAMPLE_SIZE = 30;
 
 export const provider = () => "mupdf-" + versions().dependencies["MuPDF.js"];
 
@@ -59,10 +63,24 @@ export function assess(db, { documents, previous, listed } = {}) {
   const only = documents?.map(Number).join(",");
   for (const id of documents ?? []) assessments.delete(id);
   const whole = !documents || Boolean(listed), series = newestSeries(db, whole ? undefined : only), reviewed = reviewedRuns(db, whole);
+  const identities = identityFacts(db, whole ? undefined : documents.map(Number)), scoped = [];
   const add = (doc, run) => {
     const found = doc.kind === "mark_scheme" ? assessScheme(db, doc, run, assignments, reviewed) : assessPaper(doc, run, assignments);
-    if (found) assessments.set(doc.id, { document_id: doc.id, run_id: run?.id ?? null, kind: doc.kind, name: doc.name,
-      sha256: doc.sha256, path: doc.path, size: doc.size, exam_year: 0, exam_series: 0, ...series.get(doc.id), ...found });
+    if (!found) return;
+    const { steps, config, stored, ...rest } = found, facts = { ...runFacts(doc.kind, config, stored), ...identities.get(doc.id) };
+    const item = { document_id: doc.id, run_id: run?.id ?? null, kind: doc.kind, name: doc.name,
+      sha256: doc.sha256, path: doc.path, size: doc.size, exam_year: 0, exam_series: 0, ...series.get(doc.id), ...rest,
+      unaffected: false, steps: steps?.length ? stepsKey(steps) : "", group: changeGroup(facts),
+      // What its last re-read changed; the versions it reached are its run's.
+      ...(config.change && { change: config.change, reached: Object.fromEntries(Object.keys(config.change.from ?? {}).map(name => [name, stored[name]])) }) };
+    assessments.set(doc.id, item);
+    // Older, but maybe out of reach of every version since.
+    if (item.due && steps?.length && allScoped(steps)) scoped.push({ run_id: item.run_id, steps, facts, item });
+  };
+  const settle = () => {
+    const kept = scoped.length ? unaffectedRuns(db, scoped) : new Set();
+    for (const { run_id, item } of scoped) if (kept.has(run_id)) Object.assign(item, { due: false, unaffected: true });
+    return assessments;
   };
   if (listed) {
     const stale = new Set(documents);
@@ -72,7 +90,7 @@ export function assess(db, { documents, previous, listed } = {}) {
       add({ id, kind, name, sha256, path, size }, run && { id: run.id, importer_name: run.importer, state: run.state,
         components_json: JSON.stringify(run.components), configuration_json: JSON.stringify(run.configuration) });
     }
-    if (!stale.size) return assessments;
+    if (!stale.size) return settle();
   }
   // Batch latest-run lookups without holding the whole library's run JSON.
   // Diagnostics are large and not used when planning.
@@ -86,7 +104,7 @@ export function assess(db, { documents, previous, listed } = {}) {
         FROM json_each(?) w)`, [JSON.stringify(batch.map(doc => doc.id))]).map(run => [run.document_id, run]));
     for (const doc of batch) add(doc, latest.get(doc.id));
   }
-  return assessments;
+  return settle();
 }
 
 // The newest series each document serves, by document ID.
@@ -117,7 +135,8 @@ function assessPaper(doc, run, assignments) {
   const engine = versions(), evidence = provider();
   const config = run ? JSON.parse(run.configuration_json || "{}") : {};
   const glyphChanges = changedGlyphInputs(config, assignments);
-  const verified = Boolean(run && verifiedPipeline(run, evidence));
+  const pipeline = run && runPipeline(run, evidence);
+  const verified = Boolean(pipeline && run.components_json === JSON.stringify(componentSnapshot(pipeline)));
   const current = run?.state === "succeeded" && verified && !glyphChanges.length;
   const options = Object.fromEntries(["router_path", "edition", "component"].filter(k => k in config).map(k => [k, config[k]]));
   const signature = JSON.stringify([ACTIVATION_REVISION, doc.sha256, run?.id ?? null,
@@ -136,8 +155,12 @@ function assessPaper(doc, run, assignments) {
     .map(([name]) => name);
   if (glyphChanges.length && !components.includes("glyphs")) components.push("glyphs");
   const distance = unknown ? 0 : Math.max(0, ...components.map(n => engine.components[n] - (stored[n]?.version ?? engine.components[n])));
+  // Only its versions are old: a declared scope may rule it out. A reverted run
+  // is always read again at the next version, as its result was wrong.
+  const steps = pipeline && !verified && run.state === "succeeded" && !glyphChanges.length && config.manual_revert == null
+    ? versionSteps(stored, componentSnapshot(pipeline)) : null;
   return { due: Boolean(run) && !current && !newer, reverted: verified && config.manual_revert != null,
-    unknown, components, distance, engine: config.engine ?? "python", options, signature };
+    unknown, components, distance, engine: config.engine ?? "python", options, signature, steps, config, stored };
 }
 
 // Every path a document is known by: its library path and those it was
@@ -160,22 +183,25 @@ export function documentPaths(db, { documents, previous, listed } = {}) {
   return paths;
 }
 
-// Newest exam series first, then recent access, then document order.
+// Sample and likely changes first, then the newest exam series, recent access
+// and document order.
 // requested: document IDs to include even when current (explicit re-extraction).
 // attempts: the host's unfinished attempts, by document ID. Older libraries may
 // also hold them as 'running' rows.
+// sampling: false when assessments do not cover the whole library.
 // paths: documentPaths kept by the host; read here when priorities need it.
-export function scan(db, { accessed = {}, requested = [], attempts = {}, priority = [], viewed = [] } = {}, assessments = assess(db), paths) {
+export function scan(db, { accessed = {}, requested = [], attempts = {}, priority = [], viewed = [], sampling = true } = {}, assessments = assess(db), paths) {
   const requestedIds = new Set(requested);
   const pending = [];
-  for (const [id, item] of assessments) if (item.due || requestedIds.has(id)) pending.push(id);
+  const metrics = metricsOf(assessments), sampled = sampling ? outsideSample(assessments).chosen : new Set();
+  for (const [id, item] of assessments) if (item.due || requestedIds.has(id) || sampled.has(id)) pending.push(id);
   const jobs = new Map(pending.length && hasTable(db, "whiskers_job")
     ? rows(db, `SELECT document_id, signature, state, attempts, message FROM whiskers_job
         WHERE document_id IN (SELECT value FROM json_each(?)) AND state IN ('failed','running')`,
         [JSON.stringify(pending)]).map(j => [j.document_id, j]) : []);
-  const candidates = [];
+  const candidates = [], tiers = new Map();
   for (const id of pending) {
-    const { due, reverted, ...found } = assessments.get(id);
+    const { due, reverted, unaffected, steps, group, change, reached, ...found } = assessments.get(id);
     const manual = requestedIds.has(id);
     const { signature } = found, job = jobs.get(found.document_id), begun = attempts[found.document_id];
     let failure = "";
@@ -184,7 +210,8 @@ export function scan(db, { accessed = {}, requested = [], attempts = {}, priorit
         (begun?.signature === signature && begun.count >= 2))
       failure = "Interrupted twice; automatic retries stopped.";
     if (manual) failure = "";
-    candidates.push({ ...found, failure, manual });
+    candidates.push({ ...found, failure, manual, ...(sampled.has(id) && { sample: true }) });
+    tiers.set(id, sampled.has(id) ? -1 : changeTier(due ? changeRate(metrics, steps, group) : null));
   }
   const recency = c => accessed[String(c.document_id)] ?? 0;
   // Prioritised folders (Activity's import priority, latest choice first) match
@@ -207,7 +234,8 @@ export function scan(db, { accessed = {}, requested = [], attempts = {}, priorit
     if (place < (inUse.get(id) ?? 0)) inUse.set(id, place);
   }
   const rank = c => inUse.get(c.document_id) ?? ranks.get(c.document_id) ?? priority.length;
-  const order = (a, b) => rank(a) - rank(b) || b.exam_year - a.exam_year || b.exam_series - a.exam_series || recency(b) - recency(a) || a.document_id - b.document_id;
+  // Then the sample, and papers whose group usually changed in this update.
+  const order = (a, b) => rank(a) - rank(b) || tiers.get(a.document_id) - tiers.get(b.document_id) || b.exam_year - a.exam_year || b.exam_series - a.exam_series || recency(b) - recency(a) || a.document_id - b.document_id;
   // Mark schemes follow every question paper: a scheme links to its paper's
   // current parts, so it is read again after them. Those of papers in use
   // follow only the papers in use.
@@ -257,13 +285,59 @@ function assessScheme(db, doc, latest, assignments, reviewed) {
   if (glyphChanges.length && !components.includes("glyphs")) components.push("glyphs");
   return { due: !current && !newer, unknown: false, components,
     distance: Math.max(0, ...components.map(n => engine.components[n] - (stored[n]?.version ?? engine.components[n]))),
-    engine: config.engine, options: {}, signature };
+    engine: config.engine, options: {}, signature, config, stored,
+    steps: !current && reader && run.id != null && config.engine === engine.engine && config.evidence_provider === evidence && !glyphChanges.length
+      ? versionSteps(stored, reader) : null };
+}
+
+// The sample: unaffected documents to read again after an update, up to
+// SAMPLE_SIZE in all, in turn from each set of steps and by a hash of the
+// original and the versions, so every plan chooses the same. One read again is
+// current and noted (change.outside), so it counts and is not replaced.
+const mix = text => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return (h ^ h >>> 13) >>> 0; };
+export function outsideSample(assessments) {
+  const versionsNow = JSON.stringify(versions().components), pools = new Map(), done = [];
+  for (const item of assessments.values()) {
+    if (item.unaffected) {
+      if (!pools.has(item.steps)) pools.set(item.steps, []);
+      pools.get(item.steps).push([mix(item.sha256 + versionsNow), item]);
+    } else if (item.change?.outside && !item.due) done.push(item);
+  }
+  const lists = [...pools.values()].map(list => list.sort((a, b) => a[0] - b[0] || a[1].document_id - b[1].document_id)), chosen = [];
+  for (let round = 0; done.length + chosen.length < SAMPLE_SIZE && lists.some(list => list.length > round); round++)
+    for (const list of lists) if (list.length > round && done.length + chosen.length < SAMPLE_SIZE) chosen.push(list[round][1].document_id);
+  return { chosen: new Set(chosen), done: done.length,
+    wrong: done.filter(item => item.change.parts.length).map(({ document_id, name, change }) => ({ document_id, name, from: change.from, parts: change.parts })) };
+}
+
+// What re-reads changed so far, kept with the assessments they come from.
+const measured = new WeakMap();
+export function metricsOf(assessments) {
+  if (!measured.has(assessments)) measured.set(assessments,
+    changeMetrics([...assessments.values()].filter(item => item.change).map(({ group, change, reached }) => ({ group, change, components: reached }))));
+  return measured.get(assessments);
+}
+
+// Counts for the preview and Activity. expected: papers that will really
+// change, from the rate of each one's group; unknown: papers without one.
+export function updateCounts(assessments) {
+  const metrics = metricsOf(assessments), sample = outsideSample(assessments);
+  const counts = { due: 0, unaffected: 0, expected: 0, known: 0, unknown: 0 };
+  for (const item of assessments.values()) {
+    if (item.unaffected) counts.unaffected++;
+    if (!item.due) continue;
+    counts.due++;
+    const found = changeRate(metrics, item.steps, item.group);
+    if (found) counts.known++, counts.expected += found.rate;
+    else counts.unknown++;
+  }
+  return { ...counts, expected: Math.round(counts.expected), sample: { size: SAMPLE_SIZE, waiting: sample.chosen.size, done: sample.done, wrong: sample.wrong } };
 }
 
 // Records a failed job in an open, writable image, after checking that the
 // candidate still matches a fresh scan of the same image.
 export function recordFailure(db, candidate, message) {
-  const current = scan(db, { requested: candidate.manual ? [candidate.document_id] : [] },
+  const current = scan(db, { requested: candidate.manual || candidate.sample ? [candidate.document_id] : [], sampling: false },
     assess(db, { documents: [candidate.document_id] }))
     .find(c => c.document_id === candidate.document_id);
   if (!current || current.signature !== candidate.signature)

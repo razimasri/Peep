@@ -47,6 +47,7 @@ export function readDrawing(block, ...page) {
 
 function readInOrder(block, page) {
   for (const { format, slot, read, comparisons } of READERS) {
+    (block.tried_readers ??= []).push(format);
     const found = withComparisonBudget(comparisons, () => read(block, ...page));
     if (!found) continue;
     if (found.skipped) {
