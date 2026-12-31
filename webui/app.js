@@ -1634,7 +1634,7 @@ $("accept-ticked").addEventListener("click", async () => {
     const { publishTagReview } = await import("./library-storage.js");
     await publishTagReview(bank, { accept: { points, least: 0.6 } });
     void readTagWords();
-    if (questionDetail?.question?.key === selected && bank === saved) void refreshTags(bank, questionDetail.question);
+    if (questionDetail && questionDetail.question?.key === selected && bank === saved) void refreshTags(bank, questionDetail.question);
     say(`Accepted ${total.toLocaleString()}.`);
   } catch (error) { say("Could not save. " + error.message); }
 });
