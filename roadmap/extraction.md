@@ -359,13 +359,20 @@ to be established. Use the same list across comparisons.
   missing, crashed, timed-out and unstarted papers are incomplete, not passes.
   Exit 2 means incomplete or none readable, 1 changed, 0 unchanged. Check
   unread counts too: unchanged failures are not successful extractions.
+- Scopes: `--scope` also judges each paper by the
+  [declared scopes](../schema/extraction-versioning.md#update-scopes) of the versions
+  between base and HEAD, on facts from the base's output. Exit 3: a paper outside
+  them changed, so a scope is wrong. `node tools/update-preview.mjs BACKUP.sqlite
+  --base COMMIT --list OUT.jsonl --originals DIR` writes a list marked inside or
+  outside; half of the sample is then taken from outside. Component versions and
+  run facts are not output, so a bump alone changes no hash.
 - Owner: `--full` processes the supplied list without smoke sampling, size or
   batch-time caps (up to eight workers). `--merge` compares HEAD with both
   parents. `--diff PATH` reruns one non-blind entry and prints up to 30 differences.
   These are local checks, not a Hosted scheduler or evidence cache.
 - Temporary detached checkouts supply engine code. Each paper and revision
   runs in a fresh process to isolate MuPDF callbacks and font identifiers. Only hashes and status are
-  cached under `~/.cache/peep/e7-v2/` by Node version, commit, filename and
+  cached under `~/.cache/peep/e7-v3/` by Node version, commit, filename and
   content hash, together with any performance measurements. The report
   directory includes `measurements.jsonl`: elapsed extraction time and
   process peak RSS per non-blind paper and revision. Cached runs are marked;

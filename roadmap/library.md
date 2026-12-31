@@ -118,15 +118,22 @@ The first plan after opening takes the latest runs from the stored list (24
 December 2026). The same scan serves the Catalogue:
 see [C1](discovery.md#catalogue-is-slow-to-open).
 
-**Next: narrower invalidation.** At ~20,000 questions any component bump
-queues the whole library (`metadata` 9, a transcript-only fix, re-extracts
-every question paper). Ordering only softens this. Assess whether a change can
-declare which documents it affects (for example by document role or a stored
-input) so unaffected runs stay current, without stamping old runs with new
-versions or weakening provenance. This changes the versioning contract in
-[schema/extraction-versioning.md](../schema/extraction-versioning.md): decide
-it there first. Also open: the viewed-papers list is lost when the Hosted
-importer or server restarts (priority folders persist).
+**Narrower invalidation (built 31 December 2026).** A version declares in
+[scopes.js](../webui/whiskers/scopes.js) which papers it can affect, and a run
+stays good when every later version rules its paper out. The rules, the facts runs
+record, the comparison of each re-read and the sample of 30 are in
+[the contract](../schema/extraction-versioning.md#update-scopes). Before a change
+ships, count what it would re-read on a backup:
+`node tools/update-preview.mjs BACKUP.sqlite --base origin/main`.
+
+On the backup of 30 December, 3,351 of 66,073 waiting documents left the queue.
+The rest cross glyphs 43 to 47 and page text 48 to 50, which older runs cannot
+rule out: they store neither their fonts nor every glyph looked up. Runs made from
+now on store both, so a later font change can be narrower.
+
+Open: a failed paper is tried again after any version bump, also one that
+cannot affect it. The viewed-papers list is lost when the Hosted importer or
+server restarts (priority folders persist).
 
 **Re-extracting one paper is slow** (owner, 24 December 2026). The unit of work is
 a whole paper, even when one question needs the change.

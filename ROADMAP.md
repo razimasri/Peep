@@ -71,7 +71,8 @@ within a priority; it does not replace the current priority above.
     order from these needs no outside figures; check it against the published
     top five.
 - **Import and re-reading order today** is manual priority, recently viewed
-  papers, priority folders, then newer years and access
+  papers, priority folders, for re-reads the papers likely to change, then newer
+  years and access
   ([L2](roadmap/library.md#l2-maintenance-planning)). Candidate numbers would rank below a person's own
   action and above year. Changing that order is a change to the importer and
   needs its own brief.
@@ -129,7 +130,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | Thread | Start | Suggested model |
 | --- | --- | --- |
 | [L1 · Library size and opening](roadmap/library.md#l1-library-size-and-opening) | Now · bound the single-row listing cache | GPT high |
-| [L2 · Maintenance planning](roadmap/library.md#l2-maintenance-planning) | Now · stop repeatedly looking up every run | Claude high |
+| [L2 · Maintenance planning](roadmap/library.md#l2-maintenance-planning) | Now · after an update, check the sample outside the declared scopes | Claude high |
 | [L3 · Unattended Hosted imports](roadmap/library.md#l3-unattended-hosted-imports) | Now · distinguish a silent worker from stalled work. Check on Hosted · a file that stops the importer twice is set aside (built 27 December, four open limits). After pagination · the “database is locked” messages | GPT high |
 | [L4 · Web publication](roadmap/library.md#l4-web-publication) | Next · evaluate fewer folder rewrites | Claude high |
 | [L5 · Merge libraries](roadmap/library.md#l5-merge-libraries) | Later · settle what a merge held back | Claude high |

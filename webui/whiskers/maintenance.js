@@ -23,6 +23,27 @@ export const SAMPLE_SIZE = 30;
 
 export const provider = () => "mupdf-" + versions().dependencies["MuPDF.js"];
 
+// The registry never changes while Peep runs, and a plan asks for every paper.
+const snapshots = new Map();
+function snapshotOf(pipeline) {
+  if (!snapshots.has(pipeline)) {
+    const value = componentSnapshot(pipeline);
+    snapshots.set(pipeline, { value, text: JSON.stringify(value) });
+  }
+  return snapshots.get(pipeline);
+}
+// Few sets of versions are ever stored, so each is compared once:
+// { list, key, scoped }, or null when they cannot be.
+const compared = new Map();
+function stepsTo(snapshot, stored, text) {
+  const known = compared.get(snapshot) ?? compared.set(snapshot, new Map()).get(snapshot);
+  if (!known.has(text)) {
+    const list = versionSteps(stored, snapshot);
+    known.set(text, list && { list, key: stepsKey(list), scoped: list.length > 0 && allScoped(list) });
+  }
+  return known.get(text);
+}
+
 const hasTable = (db, name) =>
   rows(db, "SELECT 1 FROM sqlite_schema WHERE name=?", [name]).length > 0;
 
@@ -67,15 +88,15 @@ export function assess(db, { documents, previous, listed } = {}) {
   const add = (doc, run) => {
     const found = doc.kind === "mark_scheme" ? assessScheme(db, doc, run, assignments, reviewed) : assessPaper(doc, run, assignments);
     if (!found) return;
-    const { steps, config, stored, ...rest } = found, facts = { ...runFacts(doc.kind, config, stored), ...identities.get(doc.id) };
+    const { steps, config, stored, ...rest } = found, identity = identities.get(doc.id);
     const item = { document_id: doc.id, run_id: run?.id ?? null, kind: doc.kind, name: doc.name,
       sha256: doc.sha256, path: doc.path, size: doc.size, exam_year: 0, exam_series: 0, ...series.get(doc.id), ...rest,
-      unaffected: false, steps: steps?.length ? stepsKey(steps) : "", group: changeGroup(facts),
+      unaffected: false, steps: steps?.key ?? "", group: changeGroup({ role: doc.kind, route: config.resolved_path, ...identity }),
       // What its last re-read changed; the versions it reached are its run's.
       ...(config.change && { change: config.change, reached: Object.fromEntries(Object.keys(config.change.from ?? {}).map(name => [name, stored[name]])) }) };
     assessments.set(doc.id, item);
     // Older, but maybe out of reach of every version since.
-    if (item.due && steps?.length && allScoped(steps)) scoped.push({ run_id: item.run_id, steps, facts, item });
+    if (item.due && steps?.scoped) scoped.push({ run_id: item.run_id, steps: steps.list, item, facts: { ...runFacts(doc.kind, config, stored), ...identity } });
   };
   const settle = () => {
     const kept = scoped.length ? unaffectedRuns(db, scoped) : new Set();
@@ -136,7 +157,7 @@ function assessPaper(doc, run, assignments) {
   const config = run ? JSON.parse(run.configuration_json || "{}") : {};
   const glyphChanges = changedGlyphInputs(config, assignments);
   const pipeline = run && runPipeline(run, evidence);
-  const verified = Boolean(pipeline && run.components_json === JSON.stringify(componentSnapshot(pipeline)));
+  const verified = Boolean(pipeline && run.components_json === snapshotOf(pipeline).text);
   const current = run?.state === "succeeded" && verified && !glyphChanges.length;
   const options = Object.fromEntries(["router_path", "edition", "component"].filter(k => k in config).map(k => [k, config[k]]));
   const signature = JSON.stringify([ACTIVATION_REVISION, doc.sha256, run?.id ?? null,
@@ -158,7 +179,7 @@ function assessPaper(doc, run, assignments) {
   // Only its versions are old: a declared scope may rule it out. A reverted run
   // is always read again at the next version, as its result was wrong.
   const steps = pipeline && !verified && run.state === "succeeded" && !glyphChanges.length && config.manual_revert == null
-    ? versionSteps(stored, componentSnapshot(pipeline)) : null;
+    ? stepsTo(snapshotOf(pipeline).value, stored, run.components_json) : null;
   return { due: Boolean(run) && !current && !newer, reverted: verified && config.manual_revert != null,
     unknown, components, distance, engine: config.engine ?? "python", options, signature, steps, config, stored };
 }
@@ -251,8 +272,8 @@ export function scan(db, { accessed = {}, requested = [], attempts = {}, priorit
 const IB_SCHEME_PIPELINES = ["ib_scheme", "ib_markscheme", "ib_maths_markscheme", "ib_text_markscheme"];
 function ibSchemeSnapshot(stored) {
   const names = JSON.stringify(Object.keys(stored).sort());
-  const pipeline = IB_SCHEME_PIPELINES.find(name => JSON.stringify(Object.keys(componentSnapshot(name)).sort()) === names);
-  return pipeline ? componentSnapshot(pipeline) : null;
+  const pipeline = IB_SCHEME_PIPELINES.find(name => JSON.stringify(Object.keys(snapshotOf(name).value).sort()) === names);
+  return pipeline ? snapshotOf(pipeline).value : null;
 }
 
 // Mark schemes whose latest Whiskers reading predates the current scheme
@@ -271,7 +292,7 @@ function assessScheme(db, doc, latest, assignments, reviewed) {
   if (route !== "cambridge/scheme" && route !== "ib/scheme") return null;
   const glyphChanges = changedGlyphInputs(config, assignments);
   const stored = JSON.parse(run.components_json || "{}");
-  const reader = route === "cambridge/scheme" ? componentSnapshot("scheme") : ibSchemeSnapshot(stored);
+  const reader = route === "cambridge/scheme" ? snapshotOf("scheme").value : ibSchemeSnapshot(stored);
   const current = run.components_json === (reader ? JSON.stringify(reader) : null) &&
     config.evidence_provider === evidence && !glyphChanges.length;
   // Newer engine code than this planner (see assessPaper) is not out of date.
@@ -287,7 +308,7 @@ function assessScheme(db, doc, latest, assignments, reviewed) {
     distance: Math.max(0, ...components.map(n => engine.components[n] - (stored[n]?.version ?? engine.components[n]))),
     engine: config.engine, options: {}, signature, config, stored,
     steps: !current && reader && run.id != null && config.engine === engine.engine && config.evidence_provider === evidence && !glyphChanges.length
-      ? versionSteps(stored, reader) : null };
+      ? stepsTo(reader, stored, run.components_json) : null };
 }
 
 // The sample: unaffected documents to read again after an update, up to
