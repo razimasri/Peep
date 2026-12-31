@@ -13342,3 +13342,20 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Check:** 47 multiple-choice papers of 11 subjects and IB, before and after: only
   the two questions above changed. Schemes: 181 of 0625 and 0654 and 58 others.
 - **Printed so by Cambridge:** 0625 w21 P32 12(a) "gamma OR", m20 P42 7(b)(i).
+
+### Choice pictures cut, shared or missing (mcq_layout 53)
+
+- **Date:** 2026-12-31. First failing stage: MCQ graphics (mcq-graphics.js).
+- **Stacked pictures cut at their letters** (0625 s05 P1 Q34, w03 P1 Q23, s21 P12
+  Q26; 9702 w22 P13 Q28): each letter stands halfway down its picture. The cuts now
+  fall in the empty bands between the pictures.
+- **One drawing cut into four** (0625 w20 P11 Q22, s18 P12 Q14, w24 P22 Q21; 0654 s15
+  P11 Q15): the letters stand in a row inside it.
+- **Upright arrow missing** (0625 w24 P23 Q25, w09 P11 Q20, m16 P12 Q25): narrower
+  than 13 pt, taken for a stray rule.
+- **Pictures on the wrong choice** (0625 y20 P2 Q11): letters beneath the pictures,
+  all drawn as one path.
+- **Check:** 165 papers of 0625, 0654, 10 other subjects and IB before and after: 36
+  questions changed, each compared with its page.
+- **Open:** 0625 w04 P1 Q27 (= 0654 w04 P1 Q37) choice A still shares a box with the
+  circuit.

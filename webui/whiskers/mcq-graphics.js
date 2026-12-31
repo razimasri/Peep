@@ -258,6 +258,17 @@ export function graphicBlocks(bounds, paths, images, markers, regular, lead = fa
     return groups;
   };
   const figures = [];
+  const keepWhole = (group) => {
+    const inside = (box) => within(group.box, box, 1.25);
+    paths = paths.filter((path) => !inside(pathBounds(path)));
+    const localImages = images.filter((image) => inside(image.bbox));
+    images = images.filter((image) => !inside(image.bbox));
+    const [x0, y0, x1, y1] = group.box;
+    figures.push({
+      ...block([x0 - 1.25, y0 - 1.25, x1 + 1.25, y1 + 1.25], null, localImages),
+      labelled: true,
+    });
+  };
   // Letters stacked in one column beside a single connected drawing that runs
   // through three or more of their rows are its labels (parts of one diagram
   // named A to D), not separate answer drawings: keep the drawing whole.
@@ -271,22 +282,24 @@ export function graphicBlocks(bounds, paths, images, markers, regular, lead = fa
           .map((box) => slots.find(([, slot]) => holds(slot, box))?.[0])
           .filter(Boolean),
       );
-      if (rows.size < 3) continue;
-      const inside = (box) => within(group.box, box, 1.25);
-      paths = paths.filter((path) => !inside(pathBounds(path)));
-      const localImages = images.filter((image) => inside(image.bbox));
-      images = images.filter((image) => !inside(image.bbox));
-      const [x0, y0, x1, y1] = group.box;
-      figures.push({
-        ...block([x0 - 1.25, y0 - 1.25, x1 + 1.25, y1 + 1.25], null, localImages),
-        labelled: true,
-      });
+      if (rows.size >= 3) keepWhole(group);
     }
+  }
+  // A row of letters standing inside one connected drawing that runs through
+  // three or more of their columns names parts of it, in the same way.
+  const letters = Object.values(markers).map(([, box]) => box);
+  const row = slots.length > 3 && Math.max(...letters.map((box) => centre(box)[1])) - Math.min(...letters.map((box) => centre(box)[1])) < 4;
+  if (row) {
+    const group = nearbyGroups(paths.flatMap(optionStrokeBoxes), 3).find(({ box, members }) =>
+      letters.every((letter) => within(box, letter)) &&
+      new Set(members.map((member) => slots.slice(1).find(([, slot]) => holds(slot, member))?.[0]).filter(Boolean)).size >= 3);
+    if (group) keepWhole(group);
   }
   const groups = {
     stem: pieces(paths.map(pathBounds)),
     choice: pieces(paths.flatMap(optionStrokeBoxes)),
   };
+  const slender = [];
   for (const [choice, slot] of slots) {
     const localImages = images.filter((image) => within(slot, image.bbox));
     const owned = groups[choice ? "choice" : "stem"].filter((group) => group.whole && holds(slot, group.box));
@@ -318,14 +331,16 @@ export function graphicBlocks(bounds, paths, images, markers, regular, lead = fa
           .filter((group) => within(cluster, group.box))
           .reduce((count, group) => count + group.members.length, 0) +
         split.filter((box) => within(cluster, box)).length;
-      if (!box || box[2] - box[0] < 13 || (box[3] - box[1] < 7 && marks < 3)) continue;
+      if (!box) continue;
+      const narrow = box[2] - box[0] < 13;
+      if (narrow ? choice === null || box[3] - box[1] < 13 : box[3] - box[1] < 7 && marks < 3) continue;
       box = intersection(limit, [
         box[0] - 1.25,
         box[1] - 1.25,
         box[2] + 1.25,
         box[3] + 1.25,
       ]);
-      figures.push(
+      (narrow ? slender : figures).push(
         block(
           box,
           choice,
@@ -334,6 +349,11 @@ export function graphicBlocks(bounds, paths, images, markers, regular, lead = fa
       );
     }
   }
+  // An upright arrow is as narrow as a stray rule: it is a choice's picture
+  // when with it every choice has one.
+  const pictured = new Set(figures.map((figure) => figure.choice).filter(Boolean));
+  const added = slender.filter((figure) => !pictured.has(figure.choice));
+  if (pictured.size && added.length && pictured.size + added.length === slots.length - 1) figures.push(...added);
   return figures;
 }
 // An equation of displayed formulae in the stem is one figure (equationRow).
@@ -362,6 +382,7 @@ export function lettersBeneath(lines, paths, images, markers, regular) {
   if (!regular) return null;
   const letters = Object.entries(markers);
   if (letters.some(([key, [number]]) => lines[number].text.trim() !== key)) return null;
+  paths = withoutBlankFills(paths);
   const numbers = new Set(letters.map(([, [number]]) => number));
   const firstLine = openingLine(lines),
     stemLeft = (firstLine.content_box ?? firstLine.bbox)[0];
@@ -381,7 +402,7 @@ export function lettersBeneath(lines, paths, images, markers, regular) {
     ...Object.entries(lines)
       .filter(([number]) => !numbers.has(number))
       .map(([, line]) => ({ box: line.content_box ?? line.bbox, line })),
-    ...paths.map((path) => ({ box: pathBounds(path) })),
+    ...paths.flatMap(optionStrokeBoxes).map((box) => ({ box })),
     ...images.map((image) => ({ box: image.bbox })),
   ];
   // "Space for working" in the question-number margin is not content.
@@ -439,6 +460,49 @@ export function lettersBeneath(lines, paths, images, markers, regular) {
     else if (connected) drawing = connected.box;
   }
   return { markers: moved, drawing };
+}
+// Choice letters stacked at the left of their pictures, each about halfway
+// down its own ("A" beside the middle of a graph): the letters moved to where
+// their picture begins, so that slots and text are cut in the empty bands
+// between the pictures. Null when the letters already stand at the top.
+export function lettersHalfway(lines, paths, images, markers, regular) {
+  if (!regular) return null;
+  const letters = Object.entries(markers).sort(([, [, a]], [, [, b]]) => a[1] - b[1]);
+  if (letters.some(([key, [number]]) => lines[number].text.trim() !== key)) return null;
+  const boxes = letters.map(([, [, box]]) => box), left = Math.max(...boxes.map((box) => box[2]));
+  const height = Math.max(...boxes.map((box) => box[3] - box[1]));
+  if (Math.max(...boxes.map((box) => box[0])) - Math.min(...boxes.map((box) => box[0])) >= 5) return null;
+  const numbers = new Set(letters.map(([, [number]]) => number));
+  const art = [...withoutBlankFills(paths).flatMap(optionStrokeBoxes), ...images.map((image) => image.bbox)];
+  const ink = [...art, ...Object.entries(lines).filter(([number]) => !numbers.has(number)).map(([, line]) => line.content_box ?? line.bbox)]
+    .sort((a, b) => a[1] - b[1]);
+  // Bands with nothing printed in them, from top to bottom.
+  const empty = [];
+  let end = ink[0]?.[3];
+  for (const box of ink) {
+    if (box[1] - end >= 3) empty.push([end, box[1]]);
+    end = Math.max(end, box[3]);
+  }
+  const middle = boxes.map((box) => centre(box)[1]), cuts = [];
+  for (let index = 1; index < boxes.length; index++) {
+    const between = empty.filter(([top, bottom]) => top > middle[index - 1] && bottom < middle[index]);
+    if (!between.length) return null;
+    const [top, bottom] = between.reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a));
+    cuts.push((top + bottom) / 2);
+  }
+  // The first picture reaches as far above its letter as the others do.
+  const reach = cuts.reduce((sum, cut, index) => sum + middle[index + 1] - cut, 0) / cuts.length;
+  // It begins below the question's last sentence.
+  const asked = Math.max(0, ...Object.values(lines).filter((line) => /[.?:]\s*$/.test(line.text) && (line.text.match(/\p{L}+/gu) ?? []).length >= 3)
+    .map((line) => line.content_box ?? line.bbox).filter((box) => box[3] < middle[0]).map((box) => box[3]));
+  const above = empty.filter(([top, bottom]) => bottom < middle[0] && top >= asked - 1).map(([top, bottom]) => (top + bottom) / 2);
+  if (!above.length) return null;
+  cuts.unshift(above.reduce((a, b) => (Math.abs(middle[0] - reach - b) < Math.abs(middle[0] - reach - a) ? b : a)));
+  const pictures = cuts.map((cut, index) => art.filter((box) => box[2] > left && box[1] > cut && box[3] < (cuts[index + 1] ?? Infinity)));
+  if (!pictures.every((own) => own.length)) return null;
+  const extents = pictures.map(union);
+  if (!extents.every((box) => box[3] - box[1] > 2 * height) || extents.filter((box, index) => box[1] < boxes[index][1] - height).length < 2) return null;
+  return Object.fromEntries(letters.map(([key, [number, box]], index) => [key, [number, [box[0], cuts[index] + 2.9, box[2], cuts[index] + 3]]]));
 }
 export function choiceCaptions(figures, lines, markers, assigned, lead = false) {
   const result = [];

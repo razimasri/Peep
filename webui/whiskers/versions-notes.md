@@ -517,6 +517,10 @@ The comments below were moved verbatim from [the component registry](versions.js
   // 52: a raised figure printed above the question's first line (the 3 of ³₂He)
   // no longer sets the question's left edge; letters standing alone in their span
   // win over a formula that opens with one ("C₂H₃BrCl₂").
+  // 53: letters halfway down stacked pictures no longer cut them (lettersHalfway);
+  // a drawing with a row of letters inside it stays whole and keeps its own words;
+  // an upright arrow is a choice's picture when it completes the four; a white
+  // page background no longer hides letters printed beneath their pictures.
 ```
 
 ## `written_layout`

@@ -25,6 +25,7 @@ import {
   choiceConnectors,
   intersection,
   lettersBeneath,
+  lettersHalfway,
   optionStrokeBoxes,
 } from "./mcq-graphics.js";
 import { leaderOwner, arrowheadOwner, linkFigureLabels } from "./mcq-labels.js";
@@ -134,7 +135,8 @@ export function questionLayout(
   // stood above its content (R3), unless they label one drawing (R2). The
   // stored marker blocks and the question's choices keep the printed boxes.
   const beneath = lettersBeneath(lines, drawings, initialImages, printed, regular),
-    markers = beneath && !beneath.drawing ? beneath.markers : printed;
+    markers = beneath ? (beneath.drawing ? printed : beneath.markers)
+      : lettersHalfway(lines, drawings, initialImages, printed, regular) ?? printed;
   const markerLines = new Map(
     Object.entries(markers).map(([key, [number]]) => [number, key]),
   );
@@ -383,6 +385,8 @@ export function questionLayout(
       else if (line.spans.every((span) => !span.text.trim() || span.size < markerSize * 0.85))
         key = choiceFor([box[0], box[3], box[2], box[3]], markers, lettersLead);
       if (key === null && !bar) key = textChoiceFor(box, markers, lettersLead);
+      // Letters inside one drawing name its parts: its other words are its own.
+      if (key !== null && !markerLines.has(number) && figures.some((figure) => figure.labelled && Object.values(markers).every(([, letter]) => within(figure.box, letter)))) key = null;
     }
     const stemSentence =
       key === null &&
