@@ -1,6 +1,7 @@
 // Shared document eligibility and review. Publication still rechecks the live library.
-import { cambridgeMaterialTypes } from "./whiskers/identification.js";
+import { isPaperMaterial } from "./whiskers/identification.js";
 import { paperKey, seriesKey } from "./ui.js";
+import { failureReason, openingReason, waitingReason, waitingText } from "./waiting-reasons.js";
 
 // Cambridge documents that serve a whole series, kept by intake without being read.
 const seriesKinds = ["examiner_report", "grade_threshold"];
@@ -43,16 +44,15 @@ function supportedScheme(item) {
   return c?.identification_engine === "whiskers-js" && c.kind === "mark_scheme" && ["cambridge/scheme", "ib/scheme"].includes(c.route) &&
     c.validation?.state === "verified" && c.paper && !item.containers?.length && !item.provenanceOnly;
 }
-// Verified source material (IB case studies and pre-released statements,
-// Cambridge inserts and transcripts) is kept unextracted, linked by identity to its paper
-// whether or not that is imported. A Cambridge examiner report or grade
+// Verified source material (case studies, pre-release material, inserts, resource
+// booklets, transcripts, confidential instructions) is kept unextracted, linked by
+// identity to its paper whether or not that is imported. A Cambridge examiner report or grade
 // threshold sheet serves its series: it is kept, not read yet (schema/grade-thresholds.md).
 function supportedMaterial(item) {
   const c = item.classification;
   const cambridge = (c?.board ?? "Cambridge") === "Cambridge";
   const threshold = cambridge && seriesKinds.includes(c?.kind) && c.series?.length === 4;
-  const material = (c?.board === "IB" && c.kind === "pre_release_material") ||
-    (cambridge && c?.kind === "resource" && cambridgeMaterialTypes.includes(c.metadata?.type));
+  const material = isPaperMaterial(c?.kind, c?.metadata?.type);
   return c?.identification_engine === "whiskers-js" && ((material && c.validation?.state === "verified" && c.paper) ||
     (threshold && c.validation?.state === "verified") || confirmedRecording(item)) &&
     !item.containers?.length && !item.provenanceOnly;
@@ -67,6 +67,19 @@ function recordingClaim(item) {
 }
 const confirmedRecording = (item) => recordingClaim(item) && !item.rival &&
   (item.confirmed ?? item.record?.confirmed)?.paper === paperKey(item.classification.paper);
+
+const schemeWaits = { reason: "A mark scheme whose question paper is not in the library.", help: "Add that question paper; the scheme then imports by itself." };
+// Why a file stays in the import folder: { reason, help }, or null.
+function waitsFor(item) {
+  if (item.record?.failure) return failureReason(item.record.failure);
+  if (item.record?.error || !item.classification) return item.message ? openingReason(item.record?.error ?? item.message) : null;
+  if (item.conflict) return { reason: "Several files here are the same paper.", help: "Import the copy you want; the others can go." };
+  if (item.duplicate) return item.stored || item.message?.startsWith("Already") ? { reason: "The library or this folder already has the same file.", help: "Nothing to import. You can remove this copy." }
+    : { reason: "The library already has this paper from a different file.", help: "Compare the two. If the library's is right, you can remove this one." };
+  if (item.waiting) return schemeWaits;
+  if (item.awaiting) return { reason: "A recording named by its filename only.", help: "Confirm that it belongs to that paper. Hosted also confirms clear matches itself." };
+  return item.unsupported ? waitingReason(item.classification) : null;
+}
 
 function category(item) {
   if (item.include) return "ready";
@@ -155,7 +168,7 @@ function prepareReview(eligible, previous, defaultScheme, bank, paged) {
     item.include = false;
     if (!item.duplicate && !item.record?.failure && item.classification.readable !== false) {
       item.unsupported = true;
-      item.message = "Not importable yet: only verified standalone question papers, mark schemes, Cambridge inserts, transcripts, examiner reports and grade thresholds, and IB source material are supported.";
+      item.message = waitingText(item.classification);
     }
   }
   // A mark scheme whose paper is neither in the library nor about to be imported
@@ -169,7 +182,7 @@ function prepareReview(eligible, previous, defaultScheme, bank, paged) {
     if (bank.keys.has(key) || arriving.has(key)) continue;
     item.include = false;
     item.waiting = true;
-    item.message = "Waiting for its question paper to be imported.";
+    item.message = schemeWaits.reason + " " + schemeWaits.help;
   }
   const groups = new Map();
   for (const item of eligible) {
@@ -211,4 +224,4 @@ function prepareReview(eligible, previous, defaultScheme, bank, paged) {
 }
 
 export { alreadyHasSource, catalogueRecord, category, confirmedRecording, prepareReview, recordingClaim,
-  sharedOriginal, supportedMaterial, supportedPaper, supportedScheme };
+  sharedOriginal, supportedMaterial, supportedPaper, supportedScheme, waitsFor };

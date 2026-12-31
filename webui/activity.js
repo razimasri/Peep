@@ -1,6 +1,7 @@
 // The Activity panel. Imports and library updates report plain state here;
 // this module alone decides what is shown and owns the single Pause.
 import { button, element } from "./ui.js";
+import { renderWaiting } from "./import-tree.js";
 
 const $ = (id) => document.getElementById(id);
 const rowLimit = 20, finishedLimit = 40;
@@ -235,6 +236,11 @@ function render() {
   $("activity-more").hidden = hiddenRows <= 0;
   setText($("activity-more"), `${hiddenRows.toLocaleString()} more not shown. Resolve these first to see the rest.`);
 
+  const waits = imports.waiting ?? [];
+  $("activity-waiting").hidden = !waits.length;
+  setText($("activity-waiting-title"), `Waiting in the import folder (${waits.reduce((sum, { count }) => sum + count, 0).toLocaleString()})`);
+  renderWaiting($("activity-waiting-list"), waits, activity.waitingFiles);
+
   const summary = Object.entries(totals).map(([outcome, count]) => `${count.toLocaleString()} ${outcome}`).join(" · ");
   $("activity-done").hidden = !summary;
   setText($("activity-done-summary"), `Done: ${summary}`);
@@ -263,6 +269,8 @@ function changed() {
 }
 
 export const activity = {
+  // The paths behind one of imports.waiting's reasons, supplied by intake.
+  waitingFiles: async () => [],
   failure(note) {
     const key = "page:" + note;
     if (pageFailures.has(key)) return;

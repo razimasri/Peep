@@ -859,6 +859,7 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 .import-coverage :is(th, td) { padding: .3rem .8rem .3rem 0; text-align: start; border-bottom: 1px solid var(--line); }
 .import-coverage td { text-align: end; }
 .import-group > summary { cursor: pointer; font-weight: 600; }
+.waiting-files { max-height: 18rem; overflow-y: auto; overflow-wrap: anywhere; }
 .component-form label { display: grid; gap: .2rem; }
 #component-status:empty { display: none; }
 .flag-form label { display: grid; gap: .2rem; }

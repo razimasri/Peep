@@ -12,7 +12,7 @@ import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, rec
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables, migrateBankSchema, syncIndexes, upkeepSchema } from "./whiskers/private-append.js";
-import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
+import { cambridgeRecordingTypes, isPaperMaterial } from "./whiskers/identification.js";
 import { refiledPath } from "./whiskers/catalogue.js";
 import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
@@ -765,11 +765,11 @@ const operations = {
     const recording = kind === "resource" && cambridgeRecordingTypes.includes(metadata?.type) && Boolean(metadata?.confirmation?.at);
     // Examiner reports and grade threshold sheets serve a series.
     const threshold = kind === "grade_threshold" || kind === "examiner_report";
-    const material = kind === "pre_release_material" || recording || threshold || (kind === "resource" && cambridgeMaterialTypes.includes(metadata?.type));
+    const material = recording || threshold || isPaperMaterial(kind, metadata?.type);
     const mediaType = recording ? "audio/mpeg" : "application/pdf";
     if ((source.mediaType ?? "application/pdf") !== mediaType) throw new Error("Unexpected media type for this source.");
     if (kind !== "mark_scheme" && !shared && !material) throw new Error("Only mark schemes, shared originals, inserts and source material can be kept as sources here.");
-    if (material && !(source.identities?.length && source.identities.every((identity) => Array.isArray(identity) && identity.length === 6)))
+    if (material && !(source.identities?.length && source.identities.every((identity) => Array.isArray(identity) && [6, 7].includes(identity.length))))
       throw new Error("Source material needs the identity of its paper.");
     if (!/^[0-9a-f]{64}$/.test(sha256 ?? "") || !Number.isSafeInteger(size) || size < 0) throw new Error("Invalid original.");
     const { Database } = await openSqlite();
@@ -793,6 +793,14 @@ const operations = {
           WHERE s.awarding_body=? AND s.code=? AND pe.exam_year=? AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=? AND pe.language=?`,
           [board, code, year, series, component, variant ?? "", language]);
         if (!material && papers.length !== 1) throw new Error(papers.length ? "More than one paper matches this mark scheme." : "Its question paper is not in the library.");
+        // Reading and listening comprehension of a language are both its Paper 2: a
+        // scheme joins only the paper on the same skill.
+        const skill = (record) => /^(reading|listening) comprehension/.exec(record?.booklet ?? "")?.[1];
+        if (kind === "mark_scheme" && skill(metadata)) {
+          const other = rows(db, `SELECT d.metadata_json FROM paper_document pd JOIN document d ON d.id=pd.document_id
+            WHERE pd.paper_id=? AND d.kind='question_paper'`, [papers[0][0]]).map(([text]) => skill(JSON.parse(text || "{}"))).find((name) => name && name !== skill(metadata));
+          if (other) throw new Error(`This is the mark scheme of the ${skill(metadata)} paper; the library's Paper 2 is the ${other} paper.`);
+        }
         // Only the same paper: entered under exactly the codes this cover prints.
         if (shared) {
           const codes = rows(db, `SELECT s.code FROM paper_entry pe JOIN syllabus_edition se ON se.id=pe.edition_id

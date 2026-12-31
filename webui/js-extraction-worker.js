@@ -9,6 +9,13 @@ const readCover = async (data, page) =>
   (await import("./whiskers/pdfjs-source.js")).readCover(data, page);
 const readDecodedCover = async (data, page) =>
   (await import("./whiskers/pdfjs-source.js")).decodedCover(data, page);
+// The page count of a PDF that is only pictures of pages, or 0.
+async function picturePages(data) {
+  const [mupdf, { pictureOnlyPages }] = await Promise.all([import("./vendor/mupdf-1.28.6/dist/mupdf.js"), import("./whiskers/picture-only.js")]);
+  const document = mupdf.Document.openDocument(data, "application/pdf");
+  try { return pictureOnlyPages(document); }
+  finally { document.destroy(); }
+}
 
 let index, boardIndex;
 let schema;
@@ -73,7 +80,7 @@ self.onmessage = ({ data: request }) => {
         result = await (type === "expand" ? expandArchive : inspectDocument)(
           new Uint8Array(request.data),
           request.filename,
-          { readCover, readDecodedCover, syllabusIndex: await references() },
+          { readCover, readDecodedCover, picturePages, syllabusIndex: await references() },
           request.options,
         );
       } else if (type === "extract" || type === "pre_extract_append" || type === "pre_extract_revision" || type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation") {

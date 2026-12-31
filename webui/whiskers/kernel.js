@@ -25,7 +25,7 @@ import {
   meanBars,
   vectorArrows,
 } from "./written-math.js";
-import { resolveRoute } from "./identification.js";
+import { identifyDocument, resolveRoute } from "./identification.js";
 import {
   WrittenLayout,
   contentLines,
@@ -81,7 +81,7 @@ import { answerFurniture, isFrame, labelledMarkers, framedPictures, labelledPage
 import { greekLatex } from "./greek.js";
 import { barPatterns } from "./bar-patterns.js";
 import { coverMarks } from "./cover-marks.js";
-import { coverLineText, coverText, readingText } from "./cover-text.js";
+import { coverLineText, coverText, printedCoverText, readingText } from "./cover-text.js";
 import { answerPage, choiceLines, contentsPage, namedLines, oneTask, scriptHeading, unreadableReason } from "./choice-layout.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
@@ -140,11 +140,16 @@ async function reconstruct(
   let evidenceMs = performance.now() - firstStarted;
   let cover = coverText(first.evidence.pageText);
   // IB question papers carry a licence notice before the printed cover.
+  let printedCover = printedCoverText(first.evidence.pageText);
   if (isIbLicencePage(cover) && document.pageCount > 1) {
     const second = await document.page(2);
     cover += "\n" + coverText(second.evidence.pageText);
+    printedCover += "\n" + printedCoverText(second.evidence.pageText);
     document.release(2);
   }
+  // A cover whose stored order hides its identity is read in printed order.
+  if (identifyDocument(filename, cover).validation.state !== "verified" &&
+      identifyDocument(filename, printedCover).validation.state === "verified") cover = printedCover;
   const coverLines = Object.values(first.evidence.pageText.lines);
   const codes = new Set(
     coverLines.flatMap((line) =>

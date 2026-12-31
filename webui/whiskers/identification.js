@@ -17,14 +17,27 @@ const kinds = {
   // of their paper, not extracted.
   in: "resource",
   qr: "resource",
+  // Speaking tests: the teacher's notes are staff material, a role-play or
+  // candidate card is the candidate's. A separate answer booklet.
+  tn: "confidential_instructions",
+  rp: "resource",
+  ab: "resource",
 };
 // Printed Cambridge types kept unextracted as material of exactly one paper.
-export const cambridgeMaterialTypes = Object.freeze(["in", "qr"]);
+export const cambridgeMaterialTypes = Object.freeze(["in", "qr", "rp", "ab"]);
+// Kinds kept unextracted under the paper their cover names. The kind stays with
+// the document, so staff material (confidential instructions, notices) is listed
+// in the catalogue but never beside a question or in an export.
+const materialKinds = ["pre_release_material", "confidential_instructions", "erratum", "administrative_notice"];
+// Whether an identified document is material of a paper: these kinds, a Cambridge
+// insert or transcript, or an IB resource, source or text booklet.
+export const isPaperMaterial = (kind, type) => materialKinds.includes(kind) ||
+  (kind === "resource" && (cambridgeMaterialTypes.includes(type) || type === "resource"));
 // Filename roles of Cambridge recordings: no printed identity, so the filename
 // is a claim to confirm, never verification.
 export const cambridgeRecordingTypes = Object.freeze(["sf", "su"]);
-const aliases = { pre: "pm", spm: "pm", sp: "qp", sm: "ms", ir: "ci", ts: "qr" };
-const roles = "qp|ms|er|gt|ci|eq|pm|pre|spm|sp|sm|ir|sy|in|qr|ts|sf|su";
+const aliases = { pre: "pm", spm: "pm", sp: "qp", sm: "ms", ir: "ci", ts: "qr", rpc: "rp", si: "in", rb: "in", sci: "ci", srp: "rp", sin: "in", pr: "pm" };
+const roles = "qp|ms|er|gt|ci|eq|pm|pre|spm|sp|sm|ir|sy|in|qr|ts|sf|su|tn|rpc|rp|ab|sci|si|rb|srp|sin|pr|notice";
 const metadata = (values) => ({
   syllabus: [],
   session: null,
@@ -44,9 +57,10 @@ function component(code) {
   return value ? [value[0], value.slice(1) || null] : [null, null];
 }
 export function parseFileName(filename) {
+  // A copy's own suffix is not a claim: "0530_s04_rp_3 (1)", "0511_s15_rp_51[1]".
   const name = stem(filename)
     .toLowerCase()
-    .replace(/\s+\(\d+\)$/, "");
+    .replace(/\s*(?:\(\d+\)|\[\d+\])$/, "");
   const head = name.match(/^(\d{4})_([smwy])(\d{2})_(.+)$/);
   if (head) {
     const notice = head[4].endsWith("_notice"),
@@ -60,7 +74,7 @@ export function parseFileName(filename) {
       type = aliases[rawRole] ?? rawRole;
     let [paper, timezone] = conventional
       ? component(conventional[2])
-      : [alternate[1], alternate[2]];
+      : component(alternate[1] + (alternate[2] === "0" ? "" : alternate[2]));
     if (["er", "gt", "sy"].includes(type) && paper === "0" && timezone === "0")
       paper = timezone = null;
     return metadata({
@@ -92,10 +106,18 @@ export function parseFileName(filename) {
   const [paper, timezone] = component(code?.[1]);
   const type = name.includes("confidential-instructions")
     ? "ci"
+    : /teachers?-notes|instructions-for-teachers/.test(name)
+      ? "tn"
+    : /candidate-cards?|role-play-cards?/.test(name)
+      ? "rp"
     : /pre[-_ ]?release/.test(name)
       ? "pm"
       : /mark[-_ ]?scheme/.test(name)
         ? "ms"
+      : /[-_ ]insert\b/.test(name)
+        ? "in"
+      : /transcript|tapescript/.test(name)
+        ? "qr"
         : "qp";
   return metadata({
     session: "y",
@@ -171,9 +193,9 @@ export function parseFirstPage(text) {
   if (/\bSPECIMEN\b/.test(flat)) {
     result.session = "y";
     const year = flat.match(
-      /\bFOR EXAMINATION(?:S)?\s+(?:FROM\s+|IN\s+)?(20\d{2})\b/,
+      /\bFOR EXAMINATION(?:S)?\s+(?:FROM\s+|IN\s+)?(2 ?0 ?\d ?\d)\b/,
     );
-    if (year) result.year = year[1].slice(-2);
+    if (year) result.year = year[1].replaceAll(" ", "").slice(-2);
   } else {
     const date = flat.match(
       /\b(FEBRUARY(?:\s*\/\s*MARCH)?|MARCH|MAY(?:\s*\/\s*JUNE)?|JUNE|OCTOBER(?:\s*\/\s*NOVEMBER)?|NOVEMBER)\s+(?:SESSION\s+)?(20\d{2})\b/,
@@ -189,8 +211,11 @@ export function parseFirstPage(text) {
     } else {
       // Speaking and practical tests of the June series are held over a window:
       // "1 March – 30 April 2004".
-      const window = flat.match(/\b(?:0?1 MARCH\s*[–—-]\s*30 APRIL|MARCH\s*\/\s*APRIL) (20\d{2})\b/);
+      const window = flat.match(/\b(?:0?1 MARCH\s*[–—−-]\s*30 APRIL|MARCH\s*\/\s*APRIL) (20\d{2})\b/);
       if (window) Object.assign(result, { session: "s", year: window[1].slice(-2) });
+      // Design papers head each sheet "0445/53 Oct/Nov 2022 1 hour".
+      const short = window ? null : flat.match(/\b(OCT\/NOV|FEB\/MAR) (20\d{2})\b/);
+      if (short) Object.assign(result, { session: short[1] === "OCT/NOV" ? "w" : "m", year: short[2].slice(-2) });
     }
   }
   if (codes.length && !["er", "gt", "sy"].includes(result.type)) {
@@ -221,7 +246,8 @@ const cambridgeEvidence = (text) =>
 const reportHeader = /^[ \t]*(\d{4}(?:(?:,| and| &) \d{4})*) [^\n]{3,80}? (June|November) (20\d{2})[ \t]*$/m;
 function coverlessReport(text, printed, claims) {
   // The "Location Entry Codes" notice names mark schemes too.
-  if ((printed.type && !isVariantNotice(text)) || claims?.type !== "er" || !claims.syllabus.length) return null;
+  // A comment on "the question paper" is not a paper's own heading.
+  if ((printed.type && printed.type !== "qp" && !isVariantNotice(text)) || claims?.type !== "er" || !claims.syllabus.length) return null;
   const header = reportHeader.exec(text), [code] = claims.syllabus;
   const opening = /\bPapers? \d{4}\s*\/\s*\d/i.test(text) &&
     (/^[ \t]*(?:General comments|Contents|Foreword)\b/im.test(text) || /\.{12}/.test(text) || /Question\s+Number\s+Key\b/i.test(text));
@@ -248,6 +274,27 @@ function misprintedCode(text, printed, claims) {
     : first === claims.syllabus[0];
   return agrees ? code : null;
 }
+// Material that repeats its paper's cover, instructions included, under a
+// heading of its own: "TEACHERS’ NOTES", "EXAMINER’S NOTES", "INSTRUCTIONS FOR
+// TEACHERS/EXAMINERS"; "INSTRUCTIONS" to be given to the
+// Examinations Officer or kept from candidates; "CANDIDATE CARD ONE", "Role Play Card One", "Speaking Assessment A" (the notes
+// name a range, "Assessment A–J"); "SPECIMEN INSERT", "Sheet 1 of 4" (design
+// papers answered on numbered sheets); "TAPESCRIPT", "… COMPREHENSION SCRIPT"; "ANSWER BOOKLET".
+const headedRoles = [
+  ["tn", /\b(?:TEACHER|EXAMINER)S?\s+NOTES\b|\bINSTRUCTIONS FOR (?:TEACHERS|EXAMINERS)\b/],
+  ["ci", /^[ \t]*INSTRUCTIONS\b(?=[^]*(?:To be given to the Exam|any confidential information given\s+does not reach))/m],
+  ["rp", /\bCANDIDATE CARDS?\b|\bRole[- ]Play Card\b(?!s)|\bROLE PLAY CARD\b|\bAssessment [A-Z]\b(?!\s*[–—-])/],
+  ["in", /^[ \t]*SPECIMEN (?:READING BOOKLET )?INSERT\b|^[ \t]*(?:Specimen )?(?:Answer )?[Ss]heet \d+ of \d+\b/m],
+  ["qr", /^[ \t]*(?:SPECIMEN (?:TRANSCRIPT|TAPESCRIPT)|TAPESCRIPT)\b|\bLISTENING COMPREHENSION SCRIPT\b/m],
+  ["ab", /^[ \t]*ANSWER BOOKLET\b/m],
+];
+const materialTypes = ["in", "qr", "rp", "ab", "tn", "ci", "pm", "eq", "notice"];
+// Read only for a file not named as a question paper or mark scheme.
+function headedRole(text, claims) {
+  if (["qp", "ms"].includes(claims?.type)) return null;
+  const plain = text.replace(/[’'‘]/g, "");
+  return headedRoles.find(([, heading]) => heading.test(plain))?.[0] ?? null;
+}
 export function identifyDocument(filename, text) {
   if (!cambridgeEvidence(text) && hasIbEvidence(text))
     return identifyIbDocument(filename, text);
@@ -257,6 +304,7 @@ export function identifyDocument(filename, text) {
     misprint = misprintedCode(text, printed, claims);
   if (misprint)
     Object.assign(printed, { syllabus: [...claims.syllabus], paper: claims.paper, timezone: claims.timezone });
+  if (!printed.type || printed.type === "qp") printed.type = headedRole(text, claims) ?? printed.type;
   const report = coverlessReport(text, printed, claims);
   if (report) Object.assign(printed, report);
   // One threshold sheet for two syllabi, "Syllabus 0580/0581": the filename's is its own.
@@ -274,7 +322,7 @@ export function identifyDocument(filename, text) {
     )
       issues.push("Missing printed " + field + ".");
   }
-  if (["qp", "pm", "ci", "notice", "in", "qr"].includes(printed.type) && !printed.paper)
+  if (["qp", "pm", "ci", "notice", "in", "qr", "tn", "rp", "ab"].includes(printed.type) && !printed.paper)
     issues.push("Missing or ambiguous printed component.");
   // A cover shared by two syllabi ("0580/04 0581/04") names the filename's
   // code among its own; that code is the paper's primary syllabus.
@@ -291,6 +339,9 @@ export function identifyDocument(filename, text) {
   if (claims) {
     for (const [field, value] of Object.entries(claims)) {
       if (field === "syllabus" && shared) continue;
+      // Filenames call the materials of a paper by each other's names (teachers'
+      // notes "in" or "ir"): between those the printed heading decides.
+      if (field === "type" && materialTypes.includes(value) && materialTypes.includes(printed.type)) continue;
       if (
         value !== null &&
         JSON.stringify(value) !== "[]" &&
