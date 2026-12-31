@@ -1,5 +1,5 @@
 import { beginJob, detail, endJob, stage as timingStage } from "./hosted-performance.js";
-import { hostedViewer, request as hostedRequest, withHostedWriter } from './server-files.js';
+import { hostedViewer, sharedViewer, request as hostedRequest, withHostedWriter } from './server-files.js';
 import { publishMaintenanceFailure, publishSchemeExtraction, publishSecondOpinions } from './library-storage.js';
 import { publishJsRevision } from './revision-preflight.js';
 import { activity as panel, openPdf } from './activity.js';
@@ -674,7 +674,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       const sha256 = source?.sha256 ?? question?.original;
       if (!sha256) return;
       noteViewed(sha256);
-      if (hostedViewer && bank?.handle?.path != null) void hostedRequest('jobs', bank.handle.path,
+      if (hostedViewer && !sharedViewer && bank?.handle?.path != null) void hostedRequest('jobs', bank.handle.path,
         { method: 'POST', body: JSON.stringify({ action: 'viewed', sha256 }) }).catch(() => {});
     },
     // The original papers (sha256) of the exam being made.
@@ -682,7 +682,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       const next = [...new Set(list)].slice(0, 100);
       if (JSON.stringify(next) === JSON.stringify(examDocuments())) return;
       setExamDocuments(next);
-      if (hostedViewer && bank?.handle?.path != null) void hostedRequest('jobs', bank.handle.path,
+      if (hostedViewer && !sharedViewer && bank?.handle?.path != null) void hostedRequest('jobs', bank.handle.path,
         { method: 'POST', body: JSON.stringify({ action: 'exam', documents: next }) }).catch(() => {});
     },
     canSwitch: () => !running || (skippable && !interruption),

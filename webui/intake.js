@@ -2,7 +2,7 @@ import { maintenancePool } from "./hosted-maintenance.js";
 import { ASIDE_MESSAGE, engineId, importKey, isAside, readingSnapshot, setAside, whileReading } from "./hosted-aside.js";
 import { beginJob, endJob, measuredStage, timingReports, stage } from "./hosted-performance.js";
 import { pathParts } from "./bank-files.js";
-import { hostedViewer, request } from "./server-files.js";
+import { hostedViewer, sharedViewer, request } from "./server-files.js";
 import { openIntake, SchemeQueue } from "./intake-queue.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { developerMode } from "./development-engine.js";
@@ -1018,7 +1018,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   // "Needs attention" list in the library's database/attention.json for an
   // agent. The intake cache holds errors and failures across scans; the
   // current review adds conflicts and unreadable files.
-  let attentionTimer, attentionSent = "", attentionOff = location.hostname !== "localhost" && location.hostname !== "127.0.0.1";
+  let attentionTimer, attentionSent = "", attentionOff = sharedViewer || location.hostname !== "localhost" && location.hostname !== "127.0.0.1";
   function publishAttention() {
     if (attentionOff || attentionTimer || phase === "reset") return;
     attentionTimer = setTimeout(async () => {
@@ -1945,6 +1945,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     documentsFinished: () => finished,
     isForegroundBusy,
     watch() {
+      if (sharedViewer) return; // Nothing is imported here.
       if (hostedViewer) return viewer.watch();
       scheduleCheck(0);
     },
