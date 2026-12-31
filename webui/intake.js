@@ -1018,6 +1018,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   // "Needs attention" list in the library's database/attention.json for an
   // agent. The intake cache holds errors and failures across scans; the
   // current review adds conflicts and unreadable files.
+  // Library updates that failed are listed beside them, under "updates".
   let attentionTimer, attentionSent = "", attentionOff = sharedViewer || location.hostname !== "localhost" && location.hostname !== "127.0.0.1";
   function publishAttention() {
     if (attentionOff || attentionTimer || phase === "reset") return;
@@ -1041,8 +1042,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           identification: item.classification && { kind: item.classification.kind, route: item.classification.route, paper: item.classification.paper } });
       }
       const list = [...files.values()].sort((a, b) => a.path.localeCompare(b.path));
-      const waiting = waitingGroups();
-      const body = JSON.stringify({ library: bank.name, files: list, waiting });
+      const waiting = waitingGroups(), updates = activity.updateProblems();
+      const body = JSON.stringify({ library: bank.name, files: list, updates, waiting });
       if (body === attentionSent) return;
       try {
         if (await bank.handle.queryPermission({ mode: "readwrite" }) !== "granted") return;
@@ -1052,12 +1053,14 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         const writer = await (await bank.dbDirectory.getFileHandle("attention.json", { create: true })).createWritable();
         await writer.write(JSON.stringify({ updated: new Date().toISOString(), library: bank.name,
           note: "Paths are relative to the library folder. Clicking Try again in Peep clears an entry.",
-          count: list.length, files: list, waiting }, null, 2));
+          count: list.length, files: list, updates, waiting }, null, 2));
         await writer.close();
         if (sequence === generation && bank === getBank()) attentionSent = body;
       } catch { /* A sync client may hold the file; the next change tries again. */ }
     }, 3000);
   }
+
+  activity.updatesReported = publishAttention;
 
   const missingComponent = /cover must identify a supported written component/i;
   function componentAction(item, message) {
@@ -1157,7 +1160,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     activity.finish({ key: "import:" + path, name: path, actions,
       note: [job.message, job.state === "partial" ? "Review recommended." : "",
         job.document.component ? `Component assigned by you: ${job.document.component.description}.` : ""].filter(Boolean).join(" ") },
-    job.state === "skipped" || job.waiting ? "skipped" : "imported");
+    job.waiting ? "waiting" : job.state === "skipped" ? "skipped" : "imported");
   }
 
   // The jobs straight behind this one that can share its save, one at a time

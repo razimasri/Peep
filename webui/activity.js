@@ -321,7 +321,9 @@ export const activity = {
   report(source, state) {
     sources[source] = { ...sources[source], ...state };
     changed();
+    if (source === "updates") activity.updatesReported?.();
   },
+  updateProblems: () => (sources.updates.attention ?? []).map(({ name, note, detail }) => ({ name, note, message: detail })),
   finish(item, outcome) {
     totals[outcome] = (totals[outcome] ?? 0) + 1;
     if (globalThis.PEEP_WORKER) item = { ...item, at: Date.now(), outcome };
