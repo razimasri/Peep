@@ -615,11 +615,17 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     }
   }
 
-  // Opening says how far it is: the steps of the stored list, or those of a
-  // library read in full because it has no current one.
+  // Some reads report numbered steps; others only report their current stage.
   function reading({ label, value, max }) {
-    report(`Reading the library: ${label} (step ${value + 1} of ${max})…`);
-    Object.assign($("folder-progress"), { max, value, hidden: false });
+    const progress = $("folder-progress");
+    if (Number.isFinite(value) && Number.isFinite(max) && max > 0) {
+      report(`Reading the library: ${label} (step ${value + 1} of ${max})…`);
+      Object.assign(progress, { max, value });
+    } else {
+      report(`Reading the library: ${label}…`);
+      progress.removeAttribute("value");
+    }
+    progress.hidden = false;
   }
 
   function resume() {
