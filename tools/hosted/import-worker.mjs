@@ -8,6 +8,10 @@ import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { keepProgress, progressFile } from './progress-file.mjs';
 
+// Hard-disk publication and read-back can legitimately take minutes with
+// no visible progress. Give all active stages a full hour before restarting.
+const STALLED_STAGE_SECONDS = 3600;
+
 export function importWorker(serve) {
   const server = createHash('sha256').update(process.env.PEEP_CONFIG ?? '').digest('hex').slice(0, 16);
   // A restart cannot stop the previous importer reliably (systemd ends the
@@ -48,7 +52,23 @@ export function importWorker(serve) {
     try { writeFileSync(flightFile + '.new', JSON.stringify(flights), { mode:0o600 }); renameSync(flightFile + '.new', flightFile); }
     catch (error) { console.error('Could not keep the importer’s files in flight: ' + error.message); }
   }
-  let reading = [], readingRevision = -1;
+  let reading = [], readingRevision = -1, stageProgress;
+  function noteStage(value) {
+    const { stage, seconds, writing } = value.workers ?? {};
+    if (!(value.busy || value.starting || writing) || !stage || stage === 'Idle' ||
+        stage === 'Paused' || !Number.isFinite(seconds) || seconds < 0) {
+      stageProgress = undefined;
+      return;
+    }
+    const imports = value.sources?.imports, updates = value.sources?.updates;
+    const { papers, schemes, updates: updated, readings } = value.output ?? {};
+    const progress = JSON.stringify([imports?.done, imports?.total, updates?.remaining,
+      papers, schemes, updated, readings, readingRevision, value.timings?.at(-1)?.id, revision]);
+    const now = performance.now();
+    const since = stageProgress?.stage === stage && seconds >= stageProgress.seconds &&
+      progress === stageProgress.progress ? stageProgress.since : now;
+    stageProgress = { stage, seconds, progress, since };
+  }
   function noteReading(value) {
     if (!Number.isSafeInteger(value.readingRevision) || value.readingRevision < readingRevision ||
         !Array.isArray(value.reading)) return;
@@ -92,6 +112,7 @@ export function importWorker(serve) {
     job = { path, id:randomUUID(), paused:false, scan:0, workers, aside:asideKeys(path) };
     reading = [];
     readingRevision = -1;
+    stageProgress = undefined;
     status = { starting:true }; lastReport = Date.now(); reopenSince = undefined;
     const current = job;
     listener = createServer((req,res) => {
@@ -145,6 +166,12 @@ export function importWorker(serve) {
     if (Date.now() - lastReport >= 300000) { died(); restart('Hosted importer stopped reporting; restarting it.'); }
     else if (reopenSince && Date.now() - reopenSince >= 60000 && Date.now() - lastRestart >= 600000)
       restart('Hosted importer needs its library reopened; restarting it.');
+    else if (!reopenSince && stageProgress?.seconds >= STALLED_STAGE_SECONDS &&
+             performance.now() - stageProgress.since >= STALLED_STAGE_SECONDS * 1000) {
+      const files = reading.map(({ name }) => String(name ?? '').slice(0, 1024));
+      died();
+      restart(`Hosted importer made no progress for an hour at ${JSON.stringify(stageProgress.stage)}; restarting. Files in flight: ${JSON.stringify(files)}.`);
+    }
   }, 60000).unref();
   process.once('SIGTERM', () => { stop(); process.exit(); });
   return {
@@ -153,6 +180,7 @@ export function importWorker(serve) {
     reading: noteReading,
     report(value) {
       noteReading(value);
+      noteStage(value);
       status = value; lastReport = Date.now();
       keepProgress(progress, { ...value, requestedPause:job.paused });
       // Logged once per stall: why the page stopped (intake.js stopForReopen).
