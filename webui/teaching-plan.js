@@ -11,8 +11,8 @@
 //        points chosen, where scope is some
 // paper  { id, title, minutes, takes, mix, refs, settings }   refs as an exam draft keeps them; mix:
 //        the make-up aimed for where the teacher changed it (exam-mix.js), or null
-// takes  what the paper is made of, at least one { marks, like }: so many marks (null: any) of
-//        one type of question
+// takes  the paper's sections in order, at least one { title, marks, like, topics }: so many marks
+//        (null: any) of one type of question, on these of the topics covered (null: all)
 // like   the type of question it takes: null (any), { type: "choice" or "written" }, or
 //        { board, code, components } for questions like those of these papers of a syllabus
 //
@@ -38,7 +38,7 @@ const number = value => Number.isFinite(value) && value > 0 ? value : null;
 const list = value => Array.isArray(value) ? value : [];
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
-export const makeTake = (like = null, marks = null) => ({ marks: number(marks), like });
+export const makeTake = (like = null, marks = null, topics = null, title = "") => ({ title, marks: number(marks), like, topics: topics?.length ? topics : null });
 export const makePaper = (title, { minutes, takes = [makeTake()] } = {}) => ({ id: newId(), title, minutes: number(minutes), takes, mix: null, refs: [], settings: null });
 export const makeSet = (kind, title, papers, scope = KINDS[kind].scope) => ({ id: newId(), kind, title, scope, topics: [], papers });
 export const marksOf = paper => paper.takes.reduce((sum, { marks }) => sum + (marks ?? 0), 0) || null;
@@ -58,7 +58,7 @@ const cleanTopics = topics => list(topics).filter(topic => ["board", "code", "ke
   .map(({ board, code, first, key, label, title }) => ({ board, code, first, key, label: text(label), title }));
 // A paper kept before it could mix types had one type and its marks.
 function cleanTakes(paper) {
-  const takes = list(paper?.takes).map(take => makeTake(cleanLike(take?.like), take?.marks));
+  const takes = list(paper?.takes).map(take => makeTake(cleanLike(take?.like), take?.marks, cleanTopics(take?.topics), text(take?.title, 80)));
   return takes.length ? takes : [makeTake(cleanLike(paper?.like), paper?.marks)];
 }
 const validRef = ref => typeof ref?.key === "string" && (ref.paths == null || (Array.isArray(ref.paths) && ref.paths.every(path => typeof path === "string")));
@@ -282,6 +282,23 @@ export function filled(paper, chosen) {
     if (at != null) held[at] += marks ?? 0;
   }
   return held;
+}
+
+export const sectionName = (paper, index) => paper.takes[index].title || `Section ${String.fromCharCode(65 + index % 26)}`;
+// The section each question of a paper is in, going through them in order.
+// chosen: as filled has it. A question stays in the section before it while that
+// one wants marks and it fits; one that fits none stays with the one before it.
+// ordered: whether no section is returned to.
+export function sectionsOf(paper, chosen) {
+  const held = paper.takes.map(() => 0), wants = index => paper.takes[index].marks == null || held[index] < paper.takes[index].marks;
+  let last = 0, ordered = true;
+  const at = chosen.map(({ marks, takes }) => {
+    const next = takes.length ? takes.find(index => index >= last && wants(index)) ?? takes.find(index => index >= last) ?? takes[0] : last;
+    held[next] += marks ?? 0;
+    if (next < last) ordered = false;
+    return last = next;
+  });
+  return { at, ordered };
 }
 
 const wordings = new WeakMap();

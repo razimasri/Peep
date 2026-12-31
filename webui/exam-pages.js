@@ -93,9 +93,9 @@ function blocksOf(paper, pageHeight) {
     previous = node;
   }
   function atom(node, target) {
-    let cost = level(target);
+    let cost = node.matches(".exam-section-heading") ? 0 : level(target);
     const text = node.textContent;
-    if (previous?.matches(".part-heading, .question-section-instruction, .exam-preview-cover, h3, h4, .exam-total-marks:first-child")) cost += 600;
+    if (previous?.matches(".part-heading, .question-section-instruction, .exam-section-heading, .exam-preview-cover, h3, h4, .exam-total-marks:first-child")) cost += 600;
     if (node.matches(".exam-total-marks") && previous) cost += 600;
     if (node.matches("figure, table, .question-table") && previous?.matches("p")) cost += 60;
     if (previous?.matches("figure") && captions.test(text) && text.length < 160) cost += 500;
@@ -209,12 +209,14 @@ export function paginate(paper, { size: [width, height], margin, forced = () => 
 
   const blocks = blocksOf(paper, inner);
   const heights = new Map();
-  let seen = null, previousBottom, startAt;
+  let seen = null, headed = null, previousBottom, startAt;
   for (const block of blocks) {
     if (block.item && block.item !== seen) startAt = previousBottom ?? block.top;
     if (block.item) heights.set(block.item, block.bottom - startAt);
     previousBottom = block.bottom;
-    block.forced = Boolean(block.item) && block.item !== seen && forced(block.item);
+    // A question that starts a page takes the heading of its section with it.
+    if (block.node.matches(".exam-section-heading")) headed = block.node.nextElementSibling;
+    block.forced = block.item ? block.item !== seen && block.item !== headed && forced(block.item) : block.node.matches(".exam-section-heading") && forced(headed);
     seen = block.item ?? seen;
   }
   const starts = choose(blocks, inner), pages = [], result = { pages: starts.length, gaps: [], tall: [], heights };

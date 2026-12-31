@@ -295,7 +295,7 @@ function rebuildBank(tagged = false) {
     planView.load(questions);
     exam.load(questions);
   } else if (shownWorkspace === "assessments" && pagedExam() && !(examStore.schemes.open && !sharedViewer ? schemeSets : examPapers).has(saved)) void examPart();
-  else if (shownWorkspace === "plan" && pagedScheme() && !schemeSets.has(saved)) void planView.open();
+  else if (shownWorkspace === "plan" && pagedScheme() && !schemeSets.has(saved)) void planView.open(true);
   $("bank-name").textContent = saved?.name ?? "";
   drawWorkingSet();
   if (saved?.only && !directories.has(saved)) void directoryOf(saved).catch(() => {});

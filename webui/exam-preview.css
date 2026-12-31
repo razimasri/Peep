@@ -123,6 +123,8 @@
   border-top: 1px solid var(--line);
 }
 
+.exam-section-heading { margin: 1.4rem 0 .9rem; font-size: 1.15em; }
+.exam-section-heading.page-start { margin-top: 0; }
 .exam-preview-number { margin: 0; font-size: 1.07rem; }
 
 .exam-preview-marks {

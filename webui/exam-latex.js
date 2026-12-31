@@ -108,7 +108,7 @@ export function latexFile(exam) {
   const narrow = exam.student.filter(each => !each.wide);
   if (narrow.length) cover.push(`\\noindent${narrow.map(each => field(each, (.97 / narrow.length).toFixed(3))).join("\\hfill\n")}\\par`);
   if (exam.instructions.length) cover.push(`\\begin{itemize}\n${exam.instructions.map(line => `\\item ${escape(line)}`).join("\n")}\n\\end{itemize}`);
-  const questions = exam.questions.map((question, at) => `${at && question.newPage ? "\\clearpage\n" : ""}% Question ${at + 1}\n${item(escape(question.number), question.blocks, question.ib, "question")}`);
+  const questions = exam.questions.map((question, at) => `${at && question.newPage ? "\\clearpage\n" : ""}${question.heading ? `\\bigskip{\\large\\bfseries ${escape(question.heading)}\\par}\\nopagebreak\n` : ""}% Question ${at + 1}\n${item(escape(question.number), question.blocks, question.ib, "question")}`);
   const body = `${cover.join("\n")}\n\\bigskip\n\n${write(exam.key, false)}\n\n${questions.join("\n\n")}\n`;
 
   const used = [...new Set(body)].filter(sign => !/[\u0000-\u007f]/.test(sign));

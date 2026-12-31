@@ -371,7 +371,13 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
         cover.append(answerKey(answers));
       }
     }
-    paper.replaceChildren(cover, ...sections.keys());
+    const headings = exam.sections?.(exam.items);
+    let under = null;
+    paper.replaceChildren(cover, ...[...sections].flatMap(([section, item]) => {
+      const heading = headings?.[exam.items.indexOf(item)] ?? null, opens = heading && heading !== under;
+      under = heading;
+      return opens ? [element("h4", heading, "exam-section-heading"), section] : [section];
+    }));
     // Large print: figures grow with the text, as far as the page is wide.
     if (settings.text > defaults.text) for (const drawing of paper.querySelectorAll("figure :is(svg, img)"))
       if (/px$/.test(drawing.style.maxWidth)) drawing.style.maxWidth = parseFloat(drawing.style.maxWidth) * settings.text / defaults.text + "px";
@@ -472,7 +478,7 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
 
   // A fit is an estimate, not permission to change a teacher's subject order.
   function suggestMove({ gaps, heights }, sections) {
-    const { items } = exam, nodes = [...sections.keys()];
+    const { items } = exam, nodes = [...sections.keys()], headings = exam.sections?.(items);
     for (const { page, left, item } of gaps) {
       const slot = nodes.indexOf(item);
       if (slot < 0) continue;
@@ -480,7 +486,7 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
       let from = -1, best = 0;
       for (let i = slot + 1; i < items.length; i++) {
         const candidate = items[i];
-        if (candidate.layout?.page || candidate.question?.section?.key !== section) break;
+        if (candidate.layout?.page || candidate.question?.section?.key !== section || headings && headings[i] !== headings[slot]) break;
         const height = heights.get(nodes[i]);
         if (height > best && height <= left - 2 && nodes[i].querySelector(".question-content")) {
           best = height;
@@ -565,8 +571,8 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
     document.title = pageTitle;
   });
 
-  function open(title, items, renderItem, settings) {
-    exam = { title: title || "Untitled exam", items: [...items], renderItem, settings };
+  function open(title, items, renderItem, settings, sections) {
+    exam = { title: title || "Untitled exam", items: [...items], renderItem, settings, sections };
     try { settings.school ??= localStorage.getItem(SCHOOL) ?? ""; } catch { settings.school ??= ""; }
     for (const [name, control] of Object.entries(controls)) control.value = settings[name];
     for (const tick of ticks) tick.checked = settings.fields.includes(tick.value);

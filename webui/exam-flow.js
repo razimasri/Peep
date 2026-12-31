@@ -87,8 +87,8 @@ export function examFlow(exam) {
 
   const body = exam.questions.flatMap((question, index) => {
     const flow = flowOf(question.blocks, step, width, question.ib, [{ at: 0, text: question.number, bold: true }]);
-    if (flow[0]) { flow[0].before = Math.max(flow[0].before ?? 0, exam.text * 1.8); flow[0].page = index > 0 && question.newPage; }
-    return flow;
+    if (flow[0]) { flow[0].before = Math.max(flow[0].before ?? 0, exam.text * 1.8); flow[0].page = !question.heading && index > 0 && question.newPage; }
+    return question.heading ? [{ type: "p", indent: 0, align: "left", runs: [text(question.heading, { bold: true })], size: exam.text * 1.2, before: exam.text * 2, after: gap, keep: true, page: index > 0 && question.newPage }, ...flow] : flow;
   });
   return { flow: [...cover, ...flowOf(exam.key, 0, width, false), ...body], page: { width: paperWidth, height: paperHeight, margin }, text: exam.text, font: exam.serif ? "Times New Roman" : "Arial",
     easy, leading: easy ? 1.5 : 1.15, title: exam.title };

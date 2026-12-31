@@ -275,7 +275,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   };
   open.onclick = async () => {
     if (bank()?.window && !await ready()) return;
-    if (items.length) preview.open(title.value.trim(), items, renderItem, settings);
+    if (items.length) preview.open(title.value.trim(), items, renderItem, settings, planned?.sections);
   };
 
   return {
@@ -295,7 +295,8 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       planned = selected = null;
       showDraft();
     },
-    // Show a paper of a scheme of work, { draft, save(draft) → a note }, or
+    // Show a paper of a scheme of work, { draft, save(draft) → a note, sections(items)
+    // → the heading of the section each is in, or null for no headings }, or
     // with null the browser's own draft again.
     openPaper(paper) {
       audio.close();
@@ -315,11 +316,19 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       items[index] = picked(key, revision, { paths, ...(paths.length ? { marks } : {}) });
       update(index);
     },
-    // chosen: [{ key, paths, marks }], paths and marks for parts of a question only.
+    // The questions in another order, given as their positions now.
+    reorder(order) {
+      if (order.length !== items.length) return;
+      items = order.map(index => items[index]);
+      update();
+    },
+    // chosen: [{ key, paths, marks, at }], paths and marks for parts of a question
+    // only; at: the position now of the question to put it before, or none for the end.
     append(chosen) {
-      for (const { key, paths = [], marks } of chosen) {
+      const now = [...items], place = at => { const next = now[at]; return next ? items.indexOf(next) : items.length; };
+      for (const { key, paths = [], marks, at } of chosen) {
         const revision = selectedRevision(key) ?? questions.get(key)?.revision, id = itemId(key, paths);
-        if (revision != null && questions.has(key) && !items.some(item => item.id === id)) items.push(picked(key, revision, { paths, ...(paths.length ? { marks } : {}) }));
+        if (revision != null && questions.has(key) && !items.some(item => item.id === id)) items.splice(place(at), 0, picked(key, revision, { paths, ...(paths.length ? { marks } : {}) }));
       }
       update(items.length - 1);
     },

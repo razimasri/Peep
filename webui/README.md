@@ -112,9 +112,10 @@ revision of its own. It covers whole units, all those before it at first. Topics
 added; only these differences are kept, so a later change to a unit reaches the test. Its questions
 must be wholly on its topics.
 
-Each paper has a time, which starts its **Time allowed**, and is made of so many marks from each type
-of question: any, multiple choice, written, or that of a paper of the syllabus, such as 20 marks from
-Paper 4 and 20 from Paper 6. "From Paper 2" means the same component, with the format
+Each paper has a time, which starts its **Time allowed**, and one section or several. A section has a
+name, so many marks, topics of its own among those covered, and one type of question: any, multiple choice, written, or that of a paper of the syllabus, such as 20 marks from
+Paper 4 on P2 and then 20 from Paper 6 on P1 and P2. The sections are printed with headings while the
+questions follow their order. "From Paper 2" means the same component, with the format
 and tier that component has in its newest year, as papers are renumbered (`likeness`).
 
 Opening one of its papers shows it in Assessments in place of the browser's exam draft, which

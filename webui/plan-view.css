@@ -14,6 +14,8 @@
 .plan-without { background: none; color: var(--muted); }
 .plan-paper, .plan-takes, .plan-take { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
 .plan-take { padding: .15rem .3rem .15rem .15rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.plan-sections .plan-take { flex: 1 1 100%; }
+.plan-section { width: 9rem; font-weight: 700; }
 .plan-take select { max-width: 19rem; border-color: transparent; }
 .plan-takes > label { display: inline-flex; align-items: center; gap: .4rem; }
 .plan-amount { width: 4.2rem; }
