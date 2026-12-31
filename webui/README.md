@@ -708,8 +708,11 @@ paper or series link.
 A file named `….peep-reading.json` anywhere under `import/` is a syllabus reading
 (see **Add a syllabus…** below) and is saved without the dialog
 (`syllabus-intake.js`). Put the PDFs it was made from in `import/` too: they are found
-by name and checked by SHA-256. Once the reading is saved its PDFs move to
-`repository/syllabuses/`, where a later reading of the same PDF finds them. It is saved under the suggested edition, and its record
+by name and checked by SHA-256. Once the reading is saved, the next look at
+the folder files its PDFs beside the syllabus's papers, as
+`repository/<board>/<qualification>/<code>/Syllabus/<first examined>/<name>`, records
+each as a document of kind `syllabus` and takes it out of `import/`. A later reading of
+the same PDF finds it there, and the Syllabus page opens it. It is saved under the suggested edition, and its record
 says that no person checked it. Papers come first: readings are saved one after another
 once the folder has no paper left, or one a minute during a long import. Update notices
 follow the syllabuses, and one whose syllabus is not saved yet waits without a failure.
@@ -906,8 +909,11 @@ run the workflow from `main` in **Actions**. The default standalone site is
 Successful imports verify hashes and store original PDFs in `repository/`, and extracted
 graphics and records in SQLite. Only then are matching originals removed from
 `import/`. Failed imports remain in `import/`. Files outside it are never deleted.
-A PDF whose every page is a picture without text moves to the same subfolder of
-`rejected/`, with a line in `rejected/moved-<date>.tsv` (`set-aside.js`). A taken name
+What Peep can never use (`unusable-files.js`) moves to the same subfolder of
+`rejected/`: a PDF whose every page is a picture without text, an empty or damaged PDF
+older than a day, a one-page notice that the document is not available, and parts of web
+pages and programs (images only inside one). Archives, recordings and exam source files stay.
+Each has a line in `rejected/moved-<date>.tsv` (`set-aside.js`). A taken name
 keeps both files. Where the browser or server cannot move files, it stays and says why.
 
 Peep organises identified documents, for example:

@@ -1176,6 +1176,9 @@ The comments below were moved verbatim from [the component registry](versions.js
   // a wrapped line that begins with a label the text refers to ("(a) and (b).
   // Give …"), further in than that label stands, opens no part; answer lines
   // numbered 1 and 2 are not the next question's, so the mark below them counts.
+  // 108: the rule of the "For Examiner's Use" column and a white ground behind
+  // the page (geometry.js pageGrounds) join no figure and make no table; words
+  // that such a page-wide table had swallowed are read again.
 ```
 
 ## `mcq_notation`

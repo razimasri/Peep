@@ -61,6 +61,23 @@ export function sourcePath(metadata, qualification, extension = ".pdf") {
   return parts.join("/");
 }
 
+// Where a syllabus's PDF is filed: beside its papers, by the first year its
+// edition is examined, which stays the same when a last year becomes known. It
+// keeps its publisher's name; another PDF of that name there gets a folder named
+// by its digest. edition: { board, code, qualification, first }.
+const safePart = (part) => String(part).replace(/[/\\:\0]/g, "_");
+export function syllabusFolder({ board, code, qualification, first }) {
+  const subject = board === "Cambridge" ? [board, QUALIFICATION_FOLDERS[qualification] ?? codeFolder(code), code] : [board === "IB" ? "IBO" : board, code];
+  const folder = [...subject, "Syllabus", first].map(safePart);
+  if (folder.some((part) => !part || [".", ".."].includes(part))) throw new Error("Invalid syllabus repository identity.");
+  return folder.join("/");
+}
+export function syllabusPaths({ filename, sha256 }, edition) {
+  const folder = syllabusFolder(edition), name = safePart(filename);
+  checkBasename(name);
+  return [`${folder}/${name}`, `${folder}/${sha256.slice(0, 8)}/${name}`];
+}
+
 export async function digest(data) {
   return Array.from(
     new Uint8Array(await crypto.subtle.digest("SHA-256", data)),
@@ -207,7 +224,11 @@ export async function inspectDocument(
     if (variants) cover = await read(data, 2);
     return { cover, variants, identity: identifyDocument(filename, cover) };
   };
-  let found = await identify(readCover);
+  // A damaged file that extraction's own reader still opens is no loss.
+  let found = await identify(readCover).catch(async (error) => {
+    if (!readDecodedCover) throw error;
+    return identify(readDecodedCover).catch(() => { throw error; });
+  });
   // PDF.js breaks some printed words ("H I g HE r l E v E l", "PAPE r 1") that
   // extraction's own reading of the page keeps: a cover not recognised is read
   // again that way, and only a verified reading replaces the first.
@@ -219,6 +240,11 @@ export async function inspectDocument(
   Object.assign(result, found.identity, {
     media_type: "application/pdf",
   });
+  // "For copyright reasons the survey map accompanying this question paper is
+  // not available": one short page in place of the document. A second page, which
+  // may be the map as a picture, opens; a missing one does not.
+  if (cover.length < 800 && /for copyright reasons[^.]{0,120}\bnot\s+(?:been\s+)?(?:available|included|reproduced)/i.test(cover.replace(/\s+/g, " ")) &&
+      await readDecodedCover?.(data, 2).then(() => false, () => true)) result.notice_only = true;
   const board = result.board ?? "Cambridge";
   // These revisions identify the port itself, never pretend Python parity.
   result.identification_components = { ...(boardIdentification[board] ?? { metadata: 1 }) };

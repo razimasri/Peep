@@ -2,7 +2,7 @@
 
 Peep is a recursive acronym: **PEEP** = Pedantic Exam Examining PEEP.
 
-**One roadmap · six areas · 43 independent thread briefs.** Pick a row and
+**One roadmap · six areas · 49 independent thread briefs.** Pick a row and
 paste its quoted prompt into a new Claude or GPT thread in this repository.
 Use the ID as the thread title. The prompts are small assignments, not a request
 to implement an entire area.
@@ -135,7 +135,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [L4 · Web publication](roadmap/library.md#l4-web-publication) | Next · evaluate fewer folder rewrites | Claude high |
 | [L5 · Merge libraries](roadmap/library.md#l5-merge-libraries) | Later · settle what a merge held back | Claude high |
 | [L6 · Backup](roadmap/library.md#l6-backup) | Now · manual and periodic, checked and restorable | Claude high |
-| [L7 · Syllabus PDFs filed with their syllabus](roadmap/library.md#l7-syllabus-pdfs-filed-with-their-syllabus) | Later · propose the schema that records the place | Claude high |
+| [L7 · Syllabus PDFs filed with their syllabus](roadmap/library.md#l7-syllabus-pdfs-filed-with-their-syllabus) | Built · decide what happens to saved reading, tag and link files | Claude high |
 
 ## 2. Supporting materials and intake
 
@@ -150,6 +150,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [M7 · Listening exams](roadmap/materials.md#m7-listening-exams) | Later, after the MVP · recordings confirm themselves by their spoken opening (built); clips and one exam recording next | Claude high |
 | [M8 · Candidate numbers](roadmap/materials.md#m8-candidate-numbers) | Later, after the MVP · map one IB bulletin to the library's subjects | Claude high |
 | [M9 · Exam reference inserts](roadmap/materials.md#m9-exam-reference-inserts) | T0 supporting slice · attach original appendix pages first; automatic identification follows | GPT medium |
+| [M10 · Post-errata view only](roadmap/materials.md#m10-post-errata-view-only) | Later, after the MVP · show questions with their errata applied; flag any that could not be | Claude high |
 
 ## 3. Whiskers extraction
 

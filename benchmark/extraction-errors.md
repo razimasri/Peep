@@ -13359,3 +13359,17 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   questions changed, each compared with its page.
 - **Open:** 0625 w04 P1 Q27 (= 0654 w04 P1 Q37) choice A still shares a box with the
   circuit.
+
+### A whole page stored as the figure; sub-questions lost under it (written_layout 108)
+
+- **Date:** 2026-12-31. First failing stage: written artwork and tables (kernel.js).
+- **Page-wide figure** (every subject, about 2004 to 2013; 0625 s13 P31 Q7, 0606 w12
+  P22 Q2, 9702 s10 P42 Q1): the vertical rule of the "For Examiner's Use" column was
+  taken as artwork and joined to the drawing, or to a line between questions.
+- **Sub-questions lost** (0625 w03 P3 1(a)(ii), 3(b), 4(a), 5(b)(i), 9(a)(ii), 10(a);
+  s05 P5 1(a)(i), 2(a)): a white rectangle behind the page was read as a table.
+- **Check:** 69 written papers of 11 subjects, 2002 to 2021, before and after; most
+  of the changed questions compared with the page, all of them repairs.
+- **Open:** fractions at the end of a sentence whose bar stays a small figure (0625
+  w19 P53 2(b)(iii), w21 P53 3(c), w21 P63 3(d)); the university's logo (0625 s05 P5
+  4(m)); the answer booklet's cover (0625 w02 P5 4(l)).

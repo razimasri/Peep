@@ -111,6 +111,13 @@ export function registrationMarks(paths, width, height) {
   }
   return new Set(corners.size >= 3 ? [...corners.values()].flat() : []);
 }
+// The rule of the "For Examiner's Use" column and white grounds behind the
+// whole page: the page's own ink, never a drawing's.
+export function pageGrounds(paths) {
+  const white = (color) => Array.isArray(color) && color.every((v) => v === (color.length === 4 ? 0 : 1));
+  return paths.filter(({ paint, color, bbox: box }) => paint !== "endPath" && box && box[3] - box[1] >= 600 &&
+    (box[2] - box[0] <= 2 ? box[0] >= 500 : paint === "fill" && box[2] - box[0] >= 400 && white(color)));
+}
 export function linkScaleNotes(blocks, text) {
   const notes = blocks.filter(
     (b) =>

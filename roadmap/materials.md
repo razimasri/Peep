@@ -41,6 +41,7 @@ A role can apply at several scopes. Distinguish original, specimen, amended,
 translated and accessible versions. Never infer student visibility from a
 filename. Keep restricted resources out of student views and exports by
 default. An erratum should identify what it amends, not overwrite the source.
+What the reader sees is the corrected question ([M10](#m10-post-errata-view-only)).
 
 **Common contract for all six threads:**
 
@@ -345,3 +346,35 @@ original reference pages once, with traceable sources; automatic suggestions use
 verified source links and remain optional. Missing or ambiguous references are
 shown as unresolved, never invented. Broader booklet reconstruction and automatic
 question-level dependency inference are outside this first task.
+
+## M10: Post-errata view only
+
+> Read AGENTS.md, M1 and M10 in roadmap/materials.md, and schema/materials.md.
+> Take one real erratum and the paper it amends. Propose how the correction is
+> stored, applied to the shown question and flagged when it cannot be applied.
+> Ask the owner before any schema change. No bulk import in this thread.
+
+**Owner request, 31 December 2026.** Where a paper has a clear erratum and Peep
+can import it, show only the question with the correction applied. People cannot
+keep track of the changes themselves, so do not show the old wording beside the
+new one or leave the reader to combine them. Planned, not built.
+
+- **Applied:** the correction is blended into the question, and that is the only
+  version shown wherever the question appears, including exams and their printed
+  copies.
+- **Not applied:** the question is flagged as having an erratum that is not yet
+  in its text. Never show it as if it were correct. Blending may need AI; an AI
+  correction follows the [AI document contract](../schema/ai-document/README.md),
+  so it is checked before it is shown as applied.
+- **Underneath:** the original PDF and the extracted text stay unchanged, and the
+  correction keeps its link to the erratum. Reading the paper again must not lose
+  the correction.
+- **Unclear:** an erratum whose paper or question is uncertain waits for review;
+  it changes nothing until then.
+
+**Depends on** M1's identity and `amends` links (phase P3 in
+[schema/materials.md](../schema/materials.md)).
+
+**Done when:** one real erratum shows as a corrected question in the Question bank
+and in a printed exam, one that cannot be blended shows its flag, and both survive
+a fresh extraction.

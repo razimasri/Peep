@@ -1,4 +1,4 @@
-import { registrationMarks, union, within, withoutWatermark } from "./geometry.js";
+import { pageGrounds, registrationMarks, union, within, withoutWatermark } from "./geometry.js";
 import { writtenGridRuleTest } from "./fractions.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock, chartRegions, chartRows, onRows } from "./chart-axes.js";
@@ -527,6 +527,7 @@ function claimWrittenInk({ number, page, data }, layout, { languagePaper, writte
     data.height,
   ))
     excluded.add(path.seqno);
+  for (const { seqno } of pageGrounds(page.evidence.paths)) excluded.add(seqno);
   // Modulus and "such that" bars drawn on a line of text are that
   // line's signs (written-math.js drawnBars), never artwork.
   for (const id of textBarPaths(paths, data.raw)) excluded.add(id);
@@ -545,11 +546,12 @@ function placeWrittenMaterial({ number, page, data }, layout, excluded, tablePla
   const windows = new Map(
     parts.map((part) => [part, figureWindows(part, number)]),
   );
+  const grounds = pageGrounds(page.evidence.paths);
   const placedTables = placeTables(
     number,
     boundaries,
     lines,
-    tables.filter((table) => !across(table.bbox)),
+    tables.filter((table) => !across(table.bbox) && !grounds.some(({ bbox }) => table.bbox.every((value, side) => Math.abs(value - bbox[side]) <= 2))),
     page.evidence.paths,
     excluded,
     null,

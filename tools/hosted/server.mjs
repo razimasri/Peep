@@ -6,6 +6,7 @@ import { backups } from './backup.mjs';
 import { listener } from './listener.mjs';
 import { checkedFiles } from './checked-files.mjs';
 import { CATALOGUE_REQUEST, validMatches, validPlace } from '../../webui/question-place.js';
+import { setAside } from './set-aside.mjs';
 // Direct LAN UI: authenticated HTTPS and a confined filesystem adapter.
 import { createServer } from 'node:https';
 import { promises as fs, constants } from 'node:fs';
@@ -697,6 +698,11 @@ async function api(req, res, url) {
       const dir = await fs.open(dirname(file), 'r'); try { await dir.sync(); } finally { await dir.close(); }
     } finally { await fs.unlink(tmp).catch(() => {}); }
     return json(res, {});
+  }
+  // A file the importer can never use: from import/ to rejected/, recorded there.
+  if (url.pathname === '/api/aside' && req.method === 'POST') {
+    claim(req);
+    return json(res, await setAside(pathFor, rel, JSON.parse((await body(req, 4096)).toString())));
   }
   if (url.pathname === '/api/entry' && req.method === 'DELETE') {
     if (!rel) throw fail(403, 'Cannot delete the library root.');

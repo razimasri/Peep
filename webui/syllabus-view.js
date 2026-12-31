@@ -9,6 +9,7 @@ import { objectiveGroups, paperName, paperTitle, shareText } from './syllabus-pr
 import { boardLabel, boardValue } from './question-hierarchy.js';
 import { boardMark, hidden, pins, syllabusMark, toggleHidden, togglePin } from './syllabus-marks.js';
 import { subjectGroups } from './subject-groups.js';
+import { pdfNameLink } from './activity.js';
 import { busy } from './busy.js';
 import { button, element, syllabusLabel } from './ui.js';
 import { mathElement } from './math.js';
@@ -382,6 +383,7 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
       const label = element('label', 'Edition '); label.append(choice);
       about.append(label);
     } else if (edition) about.append(element('span', `${editionStanding(edition, syllabus.editions)} · examinations ${editionYears(edition)} · version ${edition.version}`));
+    for (const { name, path } of content?.pdfs ?? []) about.append(pdfNameLink(name, () => bank.files.repositoryFile(path)));
     const ctx = content && context(syllabus, content), scrolled = view.querySelector('.syllabus-contents')?.scrollTop;
     view.replaceChildren(about, ...(ctx ? outstanding(ctx, edition, tab == null) : []), tabs, page);
     if (here === 'related') renderRelated(page, syllabus, pairs, id);
