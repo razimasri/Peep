@@ -90,10 +90,9 @@ format; the kernel's reading order as named stages; `readQuestion` and the
 series rank out of the interface code; then the shared maths base, one
 construct at a time. Run the figures after any maths step.
 
-**Extraction record display follow-up.** The badges wrap for now. A later UI
-pass can group related extractors into one badge, showing the most significant
-status in the group and keeping each component's version and status available
-in the details. This does not change component versions or invalidation.
+**Extraction record display.** Related extractors share one badge with the most
+significant status in the group; each component's version and status is in the
+details. Component versions and invalidation are unchanged.
 
 ### 5. Import
 

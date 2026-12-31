@@ -99,10 +99,37 @@ function copyIcon() {
   return icon("copy");
 }
 
+// Presentation groups only: unlisted or legacy components remain visible under Other.
+const extractionGroups = {
+  "Source documents": ["metadata", "classification", "media_probe", "report_layout", "examiner_report_layout", "threshold_layout"],
+  "Text and notation": [
+    "glyphs", "page_text", "mcq_notation", "written_notation",
+    "mcq_typography", "written_typography", "maths_second_opinion",
+  ],
+  "Question structure": ["mcq_layout", "written_layout", "ib_mcq_layout", "ib_written_layout", "intent_cues"],
+  "Figures and charts": [
+    "figure_capture", "mcq_artwork", "written_artwork", "flow_graph",
+    "circuit_reading", "logic_reading", "venn_reading", "tree_reading", "molecule_reading",
+    "electron_reading", "pedigree_reading", "optics_reading", "geometry_reading", "forces_reading",
+    "field_reading", "wave_reading", "panel_reading", "chromatogram_reading", "particles_reading",
+    "mcq_chart", "written_chart", "chart_series", "pie_reading", "stem_leaf_reading", "pyramid_reading",
+  ],
+  "Mark schemes": [
+    "scheme_layout", "scheme_notation", "ib_scheme_layout", "ib_markscheme_layout",
+    "ib_maths_markscheme_layout", "ib_text_markscheme_layout",
+  ],
+};
+const extractionStatusLabels = {
+  invalidated: "Invalidated",
+  behind: "Behind",
+  unassessed: "Not assessed",
+  current: "Current",
+};
+
 export function extractionRecordDetails(summary, report, currentComponents, copyLabel = "Copy extraction record") {
   const details = diagnosticDetails(summary, report, copyLabel, true);
+  details.classList.add("extraction-record");
   if (report.importer?.startsWith("whiskers-js-")) currentComponents = versions().components;
-  if (!currentComponents) return details;
 
   const saved = report.components ?? {};
   const states = new Map();
@@ -129,22 +156,38 @@ export function extractionRecordDetails(summary, report, currentComponents, copy
     return state;
   }
 
-  const row = element("span", "", "extraction-version-row");
-  row.setAttribute("aria-label", "Extraction component versions");
-  for (const [name, component] of Object.entries(saved)) {
-    const state = assess(name);
-    const box = element("span", String(component.version ?? "?"), `extraction-version extraction-version-${state.status}`);
-    box.tabIndex = 0;
-    const current = state.currentVersion === undefined ? "unknown" : String(state.currentVersion);
-    const stored = state.savedVersion === undefined ? "unknown" : String(state.savedVersion);
-    const detail = state.invalidatedBy.length ? `invalidated by ${state.invalidatedBy.join(", ")}`
-      : state.status === "behind" ? `${current - stored} revision(s) behind` : state.status;
-    box.dataset.tooltip = `${name} · stored ${stored} · current ${current}${detail === "current" ? "" : ` · ${detail}`}`;
-    box.setAttribute("aria-label", box.dataset.tooltip);
-    row.append(box);
+  const remaining = new Set(Object.keys(saved));
+  if (!remaining.size) return details;
+
+  const groups = Object.entries(extractionGroups).map(([label, names]) =>
+    [label, names.filter((name) => remaining.delete(name))]);
+  groups.push(["Other", [...remaining]]);
+
+  const badges = element("span", "", "extraction-version-row");
+  const componentDetails = element("dl", "", "extraction-component-details");
+  for (const [label, names] of groups) {
+    if (!names.length) continue;
+    const groupStatuses = new Set();
+    const list = element("ul");
+    for (const name of names) {
+      const state = currentComponents ? assess(name) : {
+        status: "unassessed", savedVersion: saved[name]?.version, invalidatedBy: [],
+      };
+      const { status, savedVersion, currentVersion, invalidatedBy } = state;
+      groupStatuses.add(status);
+      const reason = invalidatedBy.length ? ` · invalidated by ${invalidatedBy.join(", ")}`
+        : status === "behind" ? ` · ${currentVersion - savedVersion} revision(s) behind` : "";
+      list.append(element("li", `${name} · stored ${savedVersion ?? "unknown"} · current ${currentVersion ?? "unknown"} · ${extractionStatusLabels[status]}${reason}`));
+    }
+    // Status labels are ordered from most to least significant.
+    const status = Object.keys(extractionStatusLabels).find((key) => groupStatuses.has(key));
+    badges.append(element("span", `${label}: ${extractionStatusLabels[status]}`, `extraction-version extraction-version-${status}`));
+    const description = element("dd");
+    description.append(list);
+    componentDetails.append(element("dt", label), description);
   }
-  const summaryNode = details.querySelector("summary");
-  summaryNode.append(row);
+  details.querySelector("summary").append(badges);
+  details.lastElementChild.before(componentDetails);
   return details;
 }
 

@@ -562,11 +562,14 @@ h1:focus, h2:focus, main:focus { outline: none; }
   flex: 1 1 12rem;
   min-width: 0;
 }
-.material-content > details {
+.material-content > details,
+.extraction-record {
   position: relative;
+  min-width: 0;
   padding-top: .15rem;
 }
-.material-content > details > summary {
+.material-content > details > summary,
+.extraction-record > summary {
   min-height: 1.85rem;
   padding: .22rem 2.15rem .22rem 0;
   font-size: .84rem;
@@ -756,44 +759,29 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .extraction-version-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 2px;
-  margin: .25rem 0 0 1rem;
+  gap: .25rem;
+  margin-block-start: .25rem;
 }
 .extraction-version {
-  position: relative;
-  display: inline-grid;
-  width: 13px;
-  height: 14px;
-  place-items: center;
-  border: 1px solid;
-  border-radius: 2px;
-  font: 700 8px/12px "Courier New", monospace;
-  cursor: default;
+  min-width: 0;
+  padding: .05rem .35rem;
+  border: 1px solid var(--line);
+  border-radius: .25rem;
+  font-size: .75rem;
+  overflow-wrap: anywhere;
 }
-.extraction-version-current { color: #3f7f52; border-color: #cfe1d2; background: #edf6ef; }
-.extraction-version-behind { color: #9a7418; border-color: #eadb98; background: #fff5c9; }
+.extraction-version-current { color: #326840; border-color: #cfe1d2; background: #edf6ef; }
+.extraction-version-behind { color: #795910; border-color: #eadb98; background: #fff5c9; }
 .extraction-version-invalidated { color: #a84438; border-color: #efcbc4; background: #fdebe7; }
-.material-content details pre { max-height: min(240px, 40dvh); overflow: auto; }
-.extraction-version:hover::after,
-.extraction-version:focus-visible::after {
-  content: attr(data-tooltip);
-  position: absolute;
-  z-index: 20;
-  left: 50%;
-  bottom: calc(100% + 5px);
-  width: max-content;
-  max-width: 220px;
-  transform: translateX(-50%);
-  border: 1px solid #bbb4a5;
-  border-radius: 4px;
-  background: #282923;
-  color: #fff;
-  padding: 6px 7px;
-  font: 11px/1.35 Georgia, "Times New Roman", serif;
-  white-space: normal;
-  box-shadow: 0 5px 12px rgb(40 41 35 / 18%);
+.extraction-component-details {
+  margin: .45rem 0;
+  font-size: .82rem;
+  overflow-wrap: anywhere;
 }
+.extraction-component-details dt { font-weight: 600; }
+.extraction-component-details dd { margin: 0 0 .45rem; }
+.extraction-component-details ul { margin: .15rem 0; padding-inline-start: 1.25rem; }
+.material-content details pre { max-height: min(240px, 40dvh); overflow: auto; }
 .source-paper-link { display: block; font-size: .87rem; }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; background: var(--paper); }

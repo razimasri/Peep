@@ -660,7 +660,9 @@ matches first; prevalence is not evidence that a reading is correct.
 **Done when.** 0460_s18_qp_23 imports in seconds, a page ten times as heavy
 still imports with its figure as a picture, and a paper that kills the
 importer stops it at most twice before it is set aside and reported.
-The ten-times-heavier case remains unverified.
+**Rollout complete.** E8 was deployed to Hosted at `879d996`. No suitable
+ten-times-heavier original was found, so that case remains unverified. The
+owner accepted this as a non-blocker for rollout.
 
 ### E8: Glyph identity and the order of reading
 

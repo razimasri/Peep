@@ -10,7 +10,7 @@ database and the original PDFs.
 [Library architecture and responsibilities](schema/library.md) ·
 [Roadmap](ROADMAP.md)
 
-Peep **alpha 0.8** is deployed from `main` to
+Peep **alpha 0.9** is deployed from `main` to
 [GitHub Pages](https://razimasri.github.io/Peep/).
 
 Peep application code is **AGPL-3.0-or-later**; see [LICENSE](LICENSE).
