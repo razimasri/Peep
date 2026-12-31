@@ -43,6 +43,8 @@ export const SCOPES = Object.freeze({
   mcq_layout: {
     52: { affects: "all", why: "Raised figures above a question and formulas opening with a choice letter: which papers print them is not stored. Only multiple choice has this component." },
     53: { affects: "all", why: "Letters across stacked pictures, letters inside a drawing, upright arrows and white page backgrounds: which papers print them is not stored." },
+    54: { affects: [{ board: ["Cambridge"] }],
+      why: "Questions headed by a label word (\"Vraag 3\") are read for Cambridge papers alone; which of them print one is not stored." },
   },
   scheme_layout: {
     13: { affects: "all", why: "Any scheme can hold the labels, totals, shading or turned pages read now; older runs do not store them. Only mark schemes have this component." },

@@ -829,7 +829,7 @@ function layoutChoiceRegion({ data }, plan, index) {
     box[3] = index + 1 < starts.length ? starts[index + 1].top - 2
       : Math.max(box[3], ...Object.values(lines).filter((line) => line.text.trim().startsWith("©")).map((line) => line.bbox[1]));
   }
-  let selected = questionLines(lines, box, marker, data.raw, board?.furniture),
+  let selected = questionLines(marker.line ? Object.fromEntries(Object.entries(lines).filter(([, line]) => line !== marker.line)) : lines, box, marker, data.raw, board?.furniture),
     paths = drawings.paths.filter((path) => contains(box, path.bbox)),
     images = drawings.images.filter((image) => contains(box, image.bbox)),
     printedMarks = null, labels = "ABCD", pictures = [];
@@ -842,7 +842,7 @@ function layoutChoiceRegion({ data }, plan, index) {
     ({ lines: selected, marks: printedMarks } = answerFurniture(selected));
     labels = stem?.labels ?? optionLabels(selected);
     const letters = choiceMarkers(selected, labels),
-      answered = stem ? paths.filter(isFrame) : tickBoxes(paths, selected, letters);
+      answered = stem ? paths.filter(isFrame) : tickBoxes(marker.mirrored ? drawings.paths : paths, selected, letters, marker.mirrored);
     paths = paths.filter((path) => !answered.includes(path));
     const framed = stem ? null : framedPictures(paths, letters);
     if (framed) {
@@ -1005,7 +1005,15 @@ function collectChoiceLayout({ number, layouts }, { board, headed }, region, rea
     excluded: [],
   });
   if (stem?.role) {
-    if (stem.role === "options") mcq.optionList = { page: number, blocks, choices: result.markers, labels };
+    if (stem.role === "options") {
+      mcq.optionList = { page: number, blocks, choices: result.markers, labels };
+      // Printed below the questions that share it, on their page.
+      if (stem.below)
+        for (const question of questions.filter((question) => question.page === number && !Object.keys(question.choices).length)) {
+          Object.assign(question, { choices: result.markers, labels });
+          question.shared.push(mcq.optionList);
+        }
+    }
     else if (stem.role === "picture") mcq.picture = { page: number, blocks };
     else mcq.introduction = { page: number, blocks };
     return;

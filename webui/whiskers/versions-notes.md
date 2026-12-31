@@ -526,6 +526,10 @@ The comments below were moved verbatim from [the component registry](versions.js
   // a drawing with a row of letters inside it stays whole and keeps its own words;
   // an upright arrow is a choice's picture when it completes the four; a white
   // page background no longer hides letters printed beneath their pictures.
+  // 54: listening papers in any language: a question headed by its own label word
+  // ("Vraag 3") or, set from the right, by a number at the right margin; tick
+  // boxes ruled as four lines or left of their letters; five options; a list of
+  // statements below the questions that share it.
 ```
 
 ## `written_layout`
