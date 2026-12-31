@@ -3,6 +3,7 @@ import { shownRevision, SHOWN_REVISION } from "./shown-revision.js";
 import { assessmentType, paperKey, paperLabel, seriesKey } from "./ui.js";
 import { hasRightToLeft } from "./whiskers/bidi.js";
 import { rows } from "./question-rows.js";
+import { levelPapers } from "./whiskers/served-papers.js";
 import { boardValue } from "./question-hierarchy.js";
 export { readQuestion, textRuns } from "./question-rows.js";
 
@@ -376,7 +377,7 @@ export function lookupSources(db, { hashes, papers }) {
     JOIN local_file f ON f.sha256=h.value JOIN document d ON d.file_id=f.id`,
     [JSON.stringify(hashes)]).map(([id]) => id);
   const documents = ids.length ? readSources(db, { documents: ids, exact: true }).contents.documents : [];
-  const wanted = new Set([...papers.map(paperKey), ...documents.flatMap(d => d.papers)]);
+  const wanted = new Set([...papers.flatMap(paper => [paper, ...levelPapers(paper)]).map(paperKey), ...documents.flatMap(d => d.papers)]);
   const keys = new Set(rows(db, `SELECT DISTINCT k.value FROM json_each(?) k
     JOIN syllabus s ON s.awarding_body=json_extract(k.value,'$[0]') AND s.code=json_extract(k.value,'$[1]')
     JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN paper_entry pe ON pe.edition_id=e.id

@@ -1,6 +1,7 @@
 // Shared document eligibility and review. Publication still rechecks the live library.
 import { isPaperMaterial } from "./whiskers/identification.js";
 import { paperKey, seriesKey } from "./ui.js";
+import { hasPapers, levelPapers } from "./whiskers/served-papers.js";
 import { failureReason, openingReason, waitingReason, waitingText } from "./waiting-reasons.js";
 
 // Cambridge documents that serve a whole series, kept by intake without being read.
@@ -69,6 +70,8 @@ const confirmedRecording = (item) => recordingClaim(item) && !item.rival &&
   (item.confirmed ?? item.record?.confirmed)?.paper === paperKey(item.classification.paper);
 
 const schemeWaits = { reason: "A mark scheme whose question paper is not in the library.", help: "Add that question paper; the scheme then imports by itself." };
+const levelSchemeWaits = { reason: "A mark scheme of an HL and an SL paper that are not both in the library.", help: "Add those question papers; the scheme then imports by itself." };
+const waitsForPaper = (item) => levelPapers(item.classification?.paper).length ? levelSchemeWaits : schemeWaits;
 // Why a file stays in the import folder: { reason, help }, or null.
 function waitsFor(item) {
   if (item.record?.failure) return failureReason(item.record.failure);
@@ -76,7 +79,7 @@ function waitsFor(item) {
   if (item.conflict) return { reason: "Several files here are the same paper.", help: "Import the copy you want; the others can go." };
   if (item.duplicate) return item.stored || item.message?.startsWith("Already") ? { reason: "The library or this folder already has the same file.", help: "Nothing to import. You can remove this copy." }
     : { reason: "The library already has this paper from a different file.", help: "Compare the two. If the library's is right, you can remove this one." };
-  if (item.waiting) return schemeWaits;
+  if (item.waiting) return waitsForPaper(item);
   if (item.awaiting) return { reason: "A recording named by its filename only.", help: "Confirm that it belongs to that paper. Hosted also confirms clear matches itself." };
   return item.unsupported ? waitingReason(item.classification) : null;
 }
@@ -178,11 +181,11 @@ function prepareReview(eligible, previous, defaultScheme, bank, paged) {
     .map((item) => paperKey(item.classification.paper)));
   for (const item of eligible) {
     if (!item.include || !supportedScheme(item)) continue;
-    const key = paperKey(item.classification.paper);
-    if (bank.keys.has(key) || arriving.has(key)) continue;
+    if (hasPapers(item.classification.paper, (paper) => bank.keys.has(paperKey(paper)) || arriving.has(paperKey(paper)))) continue;
     item.include = false;
     item.waiting = true;
-    item.message = schemeWaits.reason + " " + schemeWaits.help;
+    const { reason, help } = waitsForPaper(item);
+    item.message = reason + " " + help;
   }
   const groups = new Map();
   for (const item of eligible) {

@@ -23,6 +23,7 @@ import { groupWaiting, waitingText } from "./waiting-reasons.js";
 import { isReading, isTags, readingIntake } from "./syllabus-intake.js";
 import { recordingCheck } from "./recording-check.js";
 import { button, digest, element, paperKey } from "./ui.js";
+import { hasPapers } from "./whiskers/served-papers.js";
 const $ = (id) => document.getElementById(id);
 const phases = {
   ready: "Extraction engine ready",
@@ -1249,7 +1250,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     return async (next) => {
       if (!next.slot.prepared || next.scheme || !supportedScheme(next.document) || hashes.has(next.document.sha256)) return;
       const bank = await existing([next.document]);
-      if (alreadyHasSource(next.document, bank) || !bank.keys.has(paperKey(next.document.classification.paper))) return;
+      if (alreadyHasSource(next.document, bank) || !hasPapers(next.document.classification.paper, (paper) => bank.keys.has(paperKey(paper)))) return;
       hashes.add(next.document.sha256);
       return { file: next.document.file, intakePath: next.document.path, slot: next.slot };
     };
@@ -1270,7 +1271,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       job.message = "This source is already in the library.";
       return;
     }
-    if (!bank.keys.has(paperKey(document.classification.paper))) {
+    if (!hasPapers(document.classification.paper, (paper) => bank.keys.has(paperKey(paper)))) {
       // Not a failure: the scheme stays in the import folder and is tried
       // again once its question paper has been imported.
       job.state = "held";

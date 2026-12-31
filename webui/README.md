@@ -774,6 +774,8 @@ has no classification evidence.
 Exact source duplicates are recognised by SHA-256. A second original for an
 existing paper identity is held. Verified standalone papers and schemes can
 import; a scheme without its paper waits in `import/` without a failure.
+  An IB scheme printed for HL and SL together (`BP2`) waits for both papers and is attached to
+  each, its answers linked by question label (`whiskers/served-papers.js`).
 Verified material of a paper is kept as a source, linked to that paper whether or not
 it is imported: inserts, booklets, transcripts, case studies, pre-release material,
 errata, candidates' cards, and staff material (confidential instructions, teachers'

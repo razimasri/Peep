@@ -1,3 +1,4 @@
+import { hasPapers, levelPapers } from "./whiskers/served-papers.js";
 /** Disposable browser queue. Only the verified SQLite publication establishes completion. */
 // kept: { read() -> rows, write(rows, removed) }, for a host whose browser
 // storage does not last (Hosted's importer starts in a new browser each time).
@@ -88,11 +89,11 @@ export async function openIntake(bank, kept) {
 export class SchemeQueue {
   waiting = new Map();
   take(items, keys, final) {
-    const ready = [];
+    const ready = [], passing = new Set();
     for (const item of items) {
       const { kind, paper } = item.classification ?? {};
       const key = JSON.stringify(paper);
-      if (kind === "mark_scheme" && paper && !keys.has(key)) {
+      if (kind === "mark_scheme" && paper && !hasPapers(paper, (each) => keys.has(JSON.stringify(each)))) {
         if (!this.waiting.has(key)) this.waiting.set(key, []);
         this.waiting.get(key).push(item);
       } else ready.push(item);
@@ -101,6 +102,14 @@ export class SchemeQueue {
       if (item.classification?.kind !== "question_paper") continue;
       const key = JSON.stringify(item.classification.paper);
       for (const scheme of this.waiting.get(key) ?? []) ready.push(scheme);
+      this.waiting.delete(key);
+      passing.add(key);
+    }
+    // A scheme of the HL and SL papers follows the later of the two.
+    if (passing.size) for (const [key, group] of this.waiting) {
+      const paper = JSON.parse(key), both = levelPapers(paper).map((each) => JSON.stringify(each));
+      if (!both.some((each) => passing.has(each)) || !both.every((each) => passing.has(each) || keys.has(each))) continue;
+      ready.push(...group);
       this.waiting.delete(key);
     }
     if (final) {

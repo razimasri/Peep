@@ -113,7 +113,7 @@ export function linkSchemeEntries(db, paperId, schemeId = null, placed = []) {
 }
 
 // A paper just added takes the mark scheme kept without one under exactly its
-// identity (../misfiled.js separates a scheme from a paper that is not its own).
+// identity, so not one for HL and SL together (../misfiled.js separates a scheme from a paper that is not its own).
 export function joinWaitingSchemes(db, documentId, paperId) {
   const waiting = values(db, `SELECT DISTINCT o.document_id FROM document_identity i JOIN document_identity o
       USING (awarding_body, syllabus_code, exam_year, series_code, component, variant, language)
@@ -133,10 +133,10 @@ export function joinWaitingSchemes(db, documentId, paperId) {
 // total above it (75 → 25: "Answer any three questions").
 export const levelsOnly = (scheme) =>
   !scheme?.entries?.length && scheme?.structure?.variant === "level_descriptors" && scheme.structure.levels?.length > 0;
-function levelEntries(db, paperId, levels, total) {
+function levelEntries(db, papers, levels, total) {
   const own = ({ question, path }) => values(db, `SELECT p.maximum_marks FROM question q JOIN question_revision r ON r.question_id=q.id
-      JOIN question_part p ON p.revision_id=r.id AND p.part_path=? WHERE q.paper_id=? AND q.printed_label=?
-      AND r.review_state IN ('draft','approved') AND p.maximum_marks IS NOT NULL`, [path, paperId, question])[0]?.[0] ?? null;
+      JOIN question_part p ON p.revision_id=r.id AND p.part_path=? WHERE q.paper_id IN (SELECT value FROM json_each(?)) AND q.printed_label=?
+      AND r.review_state IN ('draft','approved') AND p.maximum_marks IS NOT NULL`, [path, JSON.stringify(papers), question])[0]?.[0] ?? null;
   const share = (tables) => {
     const top = tables.length === 1 ? tables[0].bands.reduce((best, band) => (band.min > best.min ? band : best)) : null;
     if (!total || !top || top.max != null) return null;
@@ -146,8 +146,8 @@ function levelEntries(db, paperId, levels, total) {
   };
   const scoped = levels.flatMap((table) => (table.scope ?? []).map((label) => [label, [table]]));
   const targets = scoped.length ? scoped : values(db, `SELECT DISTINCT q.printed_label FROM question q
-      JOIN question_revision r ON r.question_id=q.id WHERE q.paper_id=? AND r.review_state IN ('draft','approved')
-      ORDER BY CAST(q.printed_label AS INTEGER), q.printed_label`, [paperId]).map(([label]) => [label, levels]);
+      JOIN question_revision r ON r.question_id=q.id WHERE q.paper_id IN (SELECT value FROM json_each(?)) AND r.review_state IN ('draft','approved')
+      ORDER BY CAST(q.printed_label AS INTEGER), q.printed_label`, [JSON.stringify(papers)]).map(([label]) => [label, levels]);
   const range = (band) => band.max == null ? band.min + "+" : band.min === band.max ? String(band.min) : band.min + "–" + band.max;
   return targets.filter(([label]) => labelPath(label)).map(([label, tables]) => {
     const tops = tables.length === 1 ? tables[0].bands.map((band) => band.max) : [null];
@@ -163,9 +163,10 @@ function levelEntries(db, paperId, levels, total) {
 }
 
 // Replace this importer's earlier reading of one scheme document with a new
-// one. Refuses when a person has approved or rejected any of its links.
+// one. papers: the IDs of those it answers, two for an IB scheme of HL and SL;
+// an entry is unlinked when none has its question. Refuses when a person has approved or rejected any of its links.
 // outside: a declared scope had ruled this scheme out of every later change.
-export function saveSchemeEntries(db, documentId, paperId, scheme, startedAt, outside = false) {
+export function saveSchemeEntries(db, documentId, papers, scheme, startedAt, outside = false) {
   const prior = values(db, "SELECT id FROM extraction_run WHERE document_id=? AND importer_name=?", [documentId, SCHEME_IMPORTER]).map(([id]) => id);
   let change;
   if (prior.length) {
@@ -195,7 +196,7 @@ export function saveSchemeEntries(db, documentId, paperId, scheme, startedAt, ou
   db.run("INSERT INTO mark_scheme (extraction_run_id, general_guidance, structure_json) VALUES (?, ?, ?)",
     [runId, scheme.general_guidance ?? null, JSON.stringify(scheme.structure ?? {})]);
   const schemeId = values(db, "SELECT last_insert_rowid()")[0][0];
-  if (levelsOnly(scheme)) scheme = { ...scheme, entries: levelEntries(db, paperId, scheme.structure.levels, scheme.structure.printed_maximum) };
+  if (levelsOnly(scheme)) scheme = { ...scheme, entries: levelEntries(db, papers, scheme.structure.levels, scheme.structure.printed_maximum) };
   scheme.entries.forEach((entry, position) => {
     if (!labelPath(entry.label)) throw new Error("Unexpected question label in answer row " + (position + 1) + ".");
     const marks = Number.isSafeInteger(entry.marks) && entry.marks >= 0 ? entry.marks : null;
@@ -204,7 +205,8 @@ export function saveSchemeEntries(db, documentId, paperId, scheme, startedAt, ou
       JSON.stringify(entry.rules ?? {})]);
   });
   if (change) recordSchemeChange(db, runId, change);
-  const placed = [], unlinked = linkSchemeEntries(db, paperId, schemeId, placed);
+  const placed = [], unlinked = papers.map((paperId) => linkSchemeEntries(db, paperId, schemeId, placed))
+    .reduce((left, other) => left.filter((label) => other.includes(label)));
   const choicesOnly = scheme.entries.every((entry) => entry.rules?.kind === "choice");
   const diagnostics = unlinked.length ? [{ code: "unlinked_scheme_entries", message: "No question part for " + unlinked.join(", ") }] : [];
   if (placed.length) diagnostics.push({ code: "scheme_entries_linked_by_place", message: "Linked by their place, not the printed label: " + placed.join(", ") });

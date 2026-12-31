@@ -18,6 +18,7 @@ import { addMissingTables, migrateBankSchema, syncIndexes, upkeepSchema } from "
 import { cambridgeRecordingTypes, isPaperMaterial } from "./whiskers/identification.js";
 import { refiledPath, syllabusFolder } from "./whiskers/catalogue.js";
 import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
+import { levelPapers } from "./whiskers/served-papers.js";
 import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
 import { isLater } from "./syllabus-identity.js";
@@ -838,17 +839,24 @@ const operations = {
         if (threshold && source.identities.some(([b, c, y, s]) => rows(db, `SELECT 1 FROM document_identity i JOIN document d ON d.id=i.document_id
             WHERE d.kind=? AND i.awarding_body=? AND i.syllabus_code=? AND i.exam_year=? AND i.series_code=?`, [kind, b, c, y, s]).length))
           throw new Error(`The library already holds a different ${kind === "grade_threshold" ? "grade threshold sheet" : "examiner report"} for this series. Compare the two before keeping this one.`);
-        const papers = material ? [] : rows(db, `SELECT DISTINCT pe.paper_id FROM paper_entry pe
+        const stored = ([board, code, year, series, component, variant, language = ""]) => rows(db, `SELECT DISTINCT pe.paper_id FROM paper_entry pe
           JOIN syllabus_edition se ON se.id=pe.edition_id JOIN syllabus s ON s.id=se.syllabus_id
           WHERE s.awarding_body=? AND s.code=? AND pe.exam_year=? AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=? AND pe.language=?`,
-          [board, code, year, series, component, variant ?? "", language]);
-        if (!material && papers.length !== 1) throw new Error(papers.length ? "More than one paper matches this mark scheme." : "Its question paper is not in the library.");
+          [board, code, year, series, component, variant ?? "", language]).flat();
+        const exact = material ? [] : stored(paper);
+        // One scheme for the HL and the SL paper is attached to both.
+        const both = kind === "mark_scheme" && !exact.length ? levelPapers(paper).map(stored) : [];
+        const places = both.length ? both : [exact];
+        if (!material && places.some((found) => found.length !== 1))
+          throw new Error(places.some((found) => found.length > 1) ? "More than one paper matches this mark scheme."
+            : places.length > 1 ? "Its HL and SL question papers are not both in the library." : "Its question paper is not in the library.");
+        const papers = places.flat();
         // Reading and listening comprehension of a language are both its Paper 2: a
         // scheme joins only the paper on the same skill.
         const skill = (record) => /^(reading|listening) comprehension/.exec(record?.booklet ?? "")?.[1];
         if (kind === "mark_scheme" && skill(metadata)) {
           const other = rows(db, `SELECT d.metadata_json FROM paper_document pd JOIN document d ON d.id=pd.document_id
-            WHERE pd.paper_id=? AND d.kind='question_paper'`, [papers[0][0]]).map(([text]) => skill(JSON.parse(text || "{}"))).find((name) => name && name !== skill(metadata));
+            WHERE pd.paper_id IN (SELECT value FROM json_each(?)) AND d.kind='question_paper'`, [JSON.stringify(papers)]).map(([text]) => skill(JSON.parse(text || "{}"))).find((name) => name && name !== skill(metadata));
           if (other) throw new Error(`This is the mark scheme of the ${skill(metadata)} paper; the library's Paper 2 is the ${other} paper.`);
         }
         // Only the same paper: entered under exactly the codes this cover prints.
@@ -856,7 +864,7 @@ const operations = {
           const codes = rows(db, `SELECT s.code FROM paper_entry pe JOIN syllabus_edition se ON se.id=pe.edition_id
             JOIN syllabus s ON s.id=se.syllabus_id WHERE pe.paper_id=? AND s.awarding_body=? AND pe.exam_year=?
             AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=? AND pe.language=?`,
-            [papers[0][0], board, year, series, component, variant ?? "", language]).map(([code]) => code).sort();
+            [papers[0], board, year, series, component, variant ?? "", language]).map(([code]) => code).sort();
           if (JSON.stringify(codes) !== JSON.stringify([...metadata.syllabus].sort()))
             throw new Error("The paper in the library is not entered under the syllabi this cover prints.");
         }
@@ -871,10 +879,10 @@ const operations = {
         for (const [board, code, year, series, component, variant, language = ""] of identities)
           db.run(`INSERT INTO document_identity (document_id, awarding_body, syllabus_code, exam_year, series_code, component, variant, language)
             VALUES (?,?,?,?,?,?,?,?)`, [documentId, board, code, year, series, component, variant ?? "", language]);
-        if (!material) db.run("INSERT INTO paper_document (paper_id, document_id) VALUES (?, ?)", [papers[0][0], documentId]);
+        for (const id of papers) db.run("INSERT INTO paper_document (paper_id, document_id) VALUES (?, ?)", [id, documentId]);
         // Answers read from the scheme (answer keys or written groups), linked
         // to the paper's questions by label.
-        if (source.scheme?.entries?.length || levelsOnly(source.scheme)) summary = saveSchemeEntries(db, documentId, papers[0][0], source.scheme, timestamp());
+        if (source.scheme?.entries?.length || levelsOnly(source.scheme)) summary = saveSchemeEntries(db, documentId, papers, source.scheme, timestamp());
         // foreign_keys=ON (set before BEGIN; no constraint is deferred) refuses a bad
         // reference as it is written. A whole-database foreign_key_check here read
         // the entire library on every save (24 s at 771 MiB) and could find nothing new.
@@ -951,10 +959,10 @@ const operations = {
         if (!rows(db, `SELECT 1 FROM document d JOIN local_file f ON f.id=d.file_id
             WHERE d.id=? AND d.kind='mark_scheme' AND f.sha256=?`, [documentId, sha256]).length)
           throw new Error("This mark scheme is no longer in the library as it was.");
-        const papers = rows(db, "SELECT paper_id FROM paper_document WHERE document_id=?", [documentId]);
-        if (papers.length !== 1) throw new Error(papers.length ? "This mark scheme is linked to more than one paper." : "This mark scheme is not linked to a paper.");
+        const papers = rows(db, "SELECT paper_id FROM paper_document WHERE document_id=? ORDER BY paper_id", [documentId]).flat();
+        if (!papers.length) throw new Error("This mark scheme is not linked to a paper.");
         const outside = Boolean(assess(db, { documents: [documentId] }).get(documentId)?.unaffected);
-        summary = saveSchemeEntries(db, documentId, papers[0][0], scheme, timestamp(), outside);
+        summary = saveSchemeEntries(db, documentId, papers, scheme, timestamp(), outside);
         // foreign_keys=ON (set before BEGIN; no constraint is deferred) refuses a bad
         // reference as it is written. A whole-database foreign_key_check here read
         // the entire library on every save (24 s at 771 MiB) and could find nothing new.
