@@ -27,7 +27,14 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     if (bank()?.window && !await fullIndex()) return;
     if (bank()) await audio.open();
   };
-  const preview = createExamPreview({ changed: () => save(), bank });
+  const preview = createExamPreview({ changed: () => save(), bank,
+    moveQuestion(order, from, slot) {
+      // A background reload can replace the items while the preview is open.
+      if (items.length !== order.length || items.some((item, i) => item !== order[i])) return false;
+      move(from, slot);
+      return true;
+    },
+  });
   const previewAdd = $("exam-preview-add");
   const paces = new Map();
   let choice, dragging;

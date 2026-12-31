@@ -1,3 +1,4 @@
+import { readInserts } from "./exam-booklet.js";
 import { readClips } from "./exam-audio.js";
 // An exam as a file: which questions, in what order, and its layout. It holds
 // references, not question text, so it needs a library that has the papers.
@@ -36,6 +37,8 @@ export function readSettings(given) {
   settings.text = within(given.text, 9, 24, defaults.text);
   settings.space = within(given.space, 0, 1.5, defaults.space);
   settings.newPage = given.newPage === true;
+  settings.booklet = given.booklet === true;
+  if (given.inserts != null) settings.inserts = readInserts(given.inserts);
   settings.boundaries = given.boundaries !== false;
   if (Array.isArray(given.fields)) settings.fields = Object.keys(fields).filter(name => given.fields.includes(name));
   for (const name of ["time", "instructions", "school"]) if (typeof given[name] === "string") settings[name] = given[name];

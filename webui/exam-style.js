@@ -179,16 +179,16 @@ function shareBox(parts, spaces) {
 // Sets one freshly rendered question in a style.
 export function styleQuestion(section, item, style, factor, basis) {
   section.dataset.style = style;
-  const parts = [...section.querySelectorAll(".question-part")];
+  const entry = section.querySelector(".exam-preview-entry");
+  const parts = [...entry.querySelectorAll(".question-part")];
   const marked = parts.filter(part => part.querySelector(":scope > .part-marks, :scope > .question-answer-marks > .part-marks")).length;
   const spaces = new Map(parts.map(part => [part, basis === "printed" && part.dataset.space ? JSON.parse(part.dataset.space) : null]));
   if (style === "cambridge") shareBox(parts, spaces);
   for (const part of parts) stylePart(part, style, factor, spaces.get(part));
-  glue(section);
+  glue(entry);
   if (marked < 2 || !Number.isFinite(item.marks)) return;
   // Printed totals already in the text are not repeated.
-  if (/\[(?:Maximum mark|Total)/i.test(section.textContent)) return;
+  if (/\[(?:Maximum mark|Total)/i.test(entry.textContent)) return;
   const total = element("p", style === "ib" ? `[Maximum mark: ${item.marks}]` : `[Total: ${item.marks}]`, "exam-total-marks");
-  const entry = section.querySelector(".exam-preview-entry");
   style === "ib" ? entry.prepend(total) : entry.append(total);
 }

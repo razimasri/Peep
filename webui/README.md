@@ -29,11 +29,29 @@ examiner reports where a question is tagged (see Examiner reports), and is other
 and marks of each part (`question-demands.js`, `question-difficulty.js`); topic waits for syllabus tags. Nothing is saved.
 
 **Preview exam** shows the paper or linked mark-scheme entries in timeline order.
+**Combined** is a teacher copy for printing or saving as PDF. Each question is followed
+by its linked answers, including multiple-choice answers, with missing links flagged.
+**Covers & inserts** takes physical pages from imported candidate PDFs, for example
+a periodic table or chemical-test notes from an original paper. Pick a front cover,
+reference pages in reading order, or a back cover. These are unnumbered and excluded
+from the separate mark scheme. Drafts and saved exam files keep source hashes and page
+numbers, not the PDF bytes. Missing or changed originals must be restored or removed
+before printing.
+
+**Booklet** previews the front and back of each folded sheet. Padding to a multiple
+of four goes before the back cover. Print landscape, duplex, short-edge flip, at
+100%, one side per page; do not apply the printer's own booklet option. Use Print
+or save as PDF for booklets and inserts. Editable downloads remain available for
+the separate, ordinary paper and mark scheme without inserts.
+
 The paper is laid out on real pages (`exam-pages.js`): breaks are chosen from measured
 heights so that a part keeps its marks and answer space, a figure its caption and a choice
 its stem; long paragraphs, tables and answer spaces split between lines, and spare room goes
 to the answer spaces of the page. The toolbar says how many pages there are and which are
-mostly empty. **Style** (`exam-style.js`) sets every question as Cambridge or IB papers do,
+mostly empty. When a later question may fit, the preview suggests a move within
+the same printed section, without crossing forced page breaks. Only the **Move**
+button changes the draft. **Keep order** dismisses suggestions until you reopen
+the preview, for example to preserve Biology, Chemistry and Physics order. **Style** (`exam-style.js`) sets every question as Cambridge or IB papers do,
 or each as its own board does: number, part labels, option letters, where marks stand, and
 dotted lines, open working or a ruled answer box. It is visual only; wording, marks and order
 never change. The one exception is numbering (`exam-figures.js`): figures and tables, and every mention

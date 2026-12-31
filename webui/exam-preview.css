@@ -22,7 +22,7 @@
 
 .exam-preview-toolbar {
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  grid-template-columns: auto 1fr auto;
   gap: .6rem 1rem;
   padding: .65rem .9rem;
 }
@@ -37,6 +37,8 @@
 .exam-preview-actions { justify-self: end; }
 
 .exam-preview-views {
+  justify-self: center;
+  flex-wrap: wrap;
   padding: .2rem;
   border: 1px solid var(--line);
   border-radius: var(--control-radius);
@@ -138,11 +140,23 @@
 .exam-preview-source { margin-bottom: .35rem; font-size: .83rem; }
 .exam-preview-loading { font-size: .86rem; }
 
-@media (max-width: 36rem) {
-  .exam-preview { width: calc(100% - 1rem); height: 94dvh; max-height: 94dvh; }
-  .exam-preview-toolbar { grid-template-columns: 1fr auto; gap: .5rem; padding: .5rem .65rem; }
+.exam-answer-heading {
+  margin: 1.2em 0 .5em;
+  padding-top: .5em;
+  border-top: 1px solid currentColor;
+  font-size: 1em;
+}
+.exam-answer-heading span { display: block; font-size: .85em; font-weight: normal; }
+
+@media (max-width: 60rem) {
+  .exam-preview-toolbar { grid-template-columns: 1fr auto; }
   .exam-preview-views { grid-row: 2; grid-column: 1 / -1; justify-self: start; }
   .exam-preview-actions { grid-row: 1; grid-column: 2; }
+}
+
+@media (max-width: 36rem) {
+  .exam-preview { width: calc(100% - 1rem); height: 94dvh; max-height: 94dvh; }
+  .exam-preview-toolbar { gap: .5rem; padding: .5rem .65rem; }
   .exam-preview-views .icon { display: none; }
   .exam-preview-scroll { scrollbar-gutter: auto; }
   .exam-preview-main { min-height: 40dvh; }
@@ -158,6 +172,8 @@
 .exam-preview-top-fields { position: absolute; z-index: 3; top: calc(100% + .35rem); right: 0; display: grid; gap: .5rem; width: min(22rem, 80vw); padding: .75rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper, #fff); box-shadow: 0 4px 18px #2d211c33; }
 .exam-preview-top-fields label:not(.exam-preview-check) { display: grid; gap: .2rem; }
 .exam-preview-pages { margin: 0 0 0 auto; }
+.exam-fill-suggestion { flex-basis: 100%; }
+.exam-fill-suggestion span { margin-inline-end: auto; }
 
 /* Pages: one continuous flow over absolutely placed sheets (exam-pages.js) */
 .exam-paged {
@@ -251,3 +267,30 @@
 .exam-paged .exam-key tr > :is(th, td), .exam-paged .exam-key tr:last-child > :is(th, td) { width: 10%; padding: .2em .6em; border: 1px solid #000; text-align: center; }
 .exam-key p { margin: .3em 0; }
 .exam-key .exam-key-sources { font-size: .85em; }
+
+/* Booklet sides are already in duplex order. The clips retain the geometry
+   measured on screen; only the space between physical sides disappears. */
+.exam-inserts { width: min(34rem, 94vw); max-height: 86dvh; overflow: auto; }
+.exam-inserts label { display: grid; gap: .25rem; margin-block: .6rem; }
+.exam-inserts select { max-width: 100%; }
+.exam-inserts li { overflow-wrap: anywhere; margin-bottom: .35rem; }
+.exam-imposed { margin-inline: auto; }
+.exam-side { display: flex; overflow: hidden; background: white; box-shadow: 0 1px 8px #2d211c2b; }
+.exam-side + .exam-side { margin-top: 24px; }
+.exam-slot { display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: 0; overflow: hidden; }
+.exam-leaf { flex: none; overflow: hidden; box-sizing: border-box; box-shadow: none; }
+.exam-insert { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 5mm; }
+.exam-insert img { width: 100%; height: 100%; min-height: 0; min-width: 0; object-fit: contain; }
+@media print {
+  .exam-print .exam-imposed { zoom: 1 !important; margin: 0; }
+  .exam-print .exam-side { break-inside: avoid; box-shadow: none; }
+  .exam-print .exam-side + .exam-side { margin-top: 0; break-before: page; }
+  .exam-print .exam-imposed .exam-leaf { --sheet-gap: 24px !important; overflow: hidden; }
+}
+
+@media screen {
+  .exam-side[data-side] { position: relative; margin-top: 2rem; overflow: visible; }
+  .exam-side[data-side]::before { content: attr(data-side); position: absolute; bottom: 100%; padding-block: .25rem; font-weight: 600; }
+  .exam-side[data-side] .exam-slot + .exam-slot { box-shadow: -1px 0 var(--line); }
+  .exam-slot[aria-label]::before { content: attr(aria-label); color: var(--muted); }
+}

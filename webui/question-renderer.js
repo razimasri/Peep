@@ -535,7 +535,7 @@ export function createQuestionRenderer(host) {
   }
 
   // `number`: the question's place in the exam, which its figures are named after.
-  async function renderExamItem(item, target, scheme, signal, number) {
+  async function renderExamItem(item, target, scheme, signal, number, combinedAnswer) {
     const bank = host.saved;
     const question = { ...item.question, revision: await bank.examRevision(item) };
     if (question?.revision == null) throw new Error("Question unavailable in this library.");
@@ -554,15 +554,28 @@ export function createQuestionRenderer(host) {
     detail.parts = examParts(detail.parts, item.paths);
     if (item.paths.length) detail.answers = (detail.answers ?? []).filter(answer =>
       item.paths.some(path => answer.part === path || answer.part?.startsWith(path + "/")));
-    const renumber = () => {
-      const left = renumberFigures(target, figureNumbers(detail.parts, number));
-      if (left.length) target.dataset.figures = left.join(", ");
+    const numbers = figureNumbers(detail.parts, number);
+    const renumber = node => {
+      const left = renumberFigures(node, numbers);
+      if (left.length) node.dataset.figures = left.join(", ");
     };
-    if (scheme) {
-      appendAnswers(detail, target);
-      renumber();
-      if (!detail.answers?.length) target.append(element("p", "No extracted answer is linked to this question.", "muted"));
-      return;
+    // Both halves of the teacher copy use this same reading and part selection.
+    const answer = scheme ? target : combinedAnswer;
+    if (answer) {
+      try {
+        appendAnswers(detail, answer);
+        renumber(answer);
+        if (combinedAnswer && item.paths.length) {
+          for (const path of item.paths) {
+            if (!detail.answers.some(link => link.part === path || link.part?.startsWith(path + "/")))
+              answer.append(element("p", `No extracted answer is linked to part ${partPathName(path)}.`, "muted"));
+          }
+        } else if (!detail.answers?.length) answer.append(element("p", "No extracted answer is linked to this question.", "muted"));
+      } catch (error) {
+        if (scheme) throw error;
+        answer.replaceChildren(element("p", "Could not load this mark scheme.", "muted"));
+      }
+      if (scheme) return;
     }
     if (!detail.parts.length) throw new Error("No question content is recorded for this revision.");
     if (question.section?.instruction) {
@@ -585,7 +598,7 @@ export function createQuestionRenderer(host) {
         mark(part.parts, `${trail}/${index}`);
       }
     })(detail.parts, "");
-    renumber();
+    renumber(target);
     groupCodeParagraphs(content);
     setPreviewFont(content, host.previewFontSelection);
     if (detail.second?.laid.size) {

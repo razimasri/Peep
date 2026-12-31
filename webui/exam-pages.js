@@ -189,7 +189,7 @@ function choose(blocks, height) {
 }
 
 // Lays `paper` out on sheets. Returns
-// { pages, gaps: [{ page, share, item }], tall: [page] }.
+// heights includes the space before each question, measured before page breaks.
 export function paginate(paper, { size: [width, height], margin, forced = () => false }) {
   const inner = (height - 2 * margin) * mm - 6, gap = 24;
   paper.style.setProperty("--sheet-width", width + "mm");
@@ -202,12 +202,16 @@ export function paginate(paper, { size: [width, height], margin, forced = () => 
   for (const box of paper.querySelectorAll(".answer-box")) box.style.marginInlineStart = left - box.parentElement.getBoundingClientRect().left - parseFloat(getComputedStyle(box.parentElement).paddingLeft) + "px";
 
   const blocks = blocksOf(paper, inner);
-  let seen = null;
+  const heights = new Map();
+  let seen = null, previousBottom, startAt;
   for (const block of blocks) {
+    if (block.item && block.item !== seen) startAt = previousBottom ?? block.top;
+    if (block.item) heights.set(block.item, block.bottom - startAt);
+    previousBottom = block.bottom;
     block.forced = Boolean(block.item) && block.item !== seen && forced(block.item);
     seen = block.item ?? seen;
   }
-  const starts = choose(blocks, inner), pages = [], result = { pages: starts.length, gaps: [], tall: [] };
+  const starts = choose(blocks, inner), pages = [], result = { pages: starts.length, gaps: [], tall: [], heights };
   starts.forEach((start, page) => {
     const end = (starts[page + 1] ?? blocks.length) - 1;
     pages.push({ start, end, left: inner - (blocks[end].bottom - blocks[start].top) });
@@ -240,7 +244,12 @@ export function paginate(paper, { size: [width, height], margin, forced = () => 
         break;
       }
     }
-    if (page.left > inner * .35 && !blocks[pages[index + 1].start].forced) result.gaps.push({ page: index + 1, share: page.left / inner, item: blocks[pages[index + 1].start].item });
+    const next = blocks[pages[index + 1].start];
+    if (page.left > inner * .35 && !next.forced) result.gaps.push({
+      page: index + 1, share: page.left / inner, left: page.left,
+      // Never insert a question into a break within another question.
+      item: next.item !== blocks[page.end].item ? next.item : null,
+    });
   });
 
   openers.forEach((opener, page) => {
