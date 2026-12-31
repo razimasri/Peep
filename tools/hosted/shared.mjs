@@ -99,19 +99,22 @@ async function search(req, res) {
 // The same requests Hosted's own catalogue operation accepts (server.mjs).
 const text = (value, limit) => typeof value === 'string' && value.length <= limit;
 const pair = value => Array.isArray(value) && value.length === 2 && value.every(part => text(part, 200));
+const branches = ['board', 'syllabus', 'year', 'session', 'component', 'variant'];
+const branch = value => typeof value === 'object' && !Array.isArray(value) && Object.entries(value).every(([key, part]) =>
+  branches.includes(key) && (part === null || Number.isSafeInteger(part) || text(part, 200)));
 async function catalogue(req, res) {
   const request = await body(req);
-  const { operation, snapshot, count, limit, subject, move, filters } = request ?? {};
-  const valid = operation === 'syllabuses' || operation === 'fileSubjects' ||
+  const { operation, snapshot, count, limit, place, move, filters } = request ?? {};
+  const valid = operation === 'papers' || operation === 'syllabuses' || operation === 'fileSubjects' ||
     (operation === 'page' && text(snapshot, 100) && typeof count === 'boolean' &&
-      (limit == null || (Number.isSafeInteger(limit) && limit > 0 && limit <= 100)) && (subject == null || pair(subject)) &&
+      (limit == null || (Number.isSafeInteger(limit) && limit > 0 && limit <= 100)) && (place == null || branch(place)) &&
       (move == null || ['last','query'].includes(move.direction) ||
         (['next','prev'].includes(move.direction) && Number.isSafeInteger(move.edge)))) ||
     (operation === 'assets' && filters && text(filters.kind, 64) && text(filters.term, 256) &&
       (filters.before == null || Number.isSafeInteger(filters.before)) &&
       (filters.pairs == null || (Array.isArray(filters.pairs) && filters.pairs.every(pair))));
   if (!valid) throw fail(400, 'Invalid catalogue request.');
-  json(res, await read(req, 'catalogue-worker.mjs', { request }, 2500, 4 * 1024 * 1024));
+  json(res, await read(req, 'catalogue-worker.mjs', { request }, operation === 'papers' ? 15000 : 2500, 4 * 1024 * 1024));
 }
 
 async function readDatabase(req, res) {
