@@ -692,6 +692,9 @@ CREATE TABLE part_syllabus_tag (
 CREATE UNIQUE INDEX part_syllabus_one_live
     ON part_syllabus_tag(question_id, part_path, node_id) WHERE review_state <> 'superseded';
 CREATE INDEX part_syllabus_search ON part_syllabus_tag(node_id, review_state, question_id);
+-- Every tag of a question, superseded ones too. Without it, removing one question
+-- read the whole table to check that no tag refers to it.
+CREATE INDEX part_syllabus_question ON part_syllabus_tag(question_id);
 
 -- A structured reading of documents (schema/ai-document), kept whole as received.
 -- A batch is approved only by a person's review; projection follows approval.
