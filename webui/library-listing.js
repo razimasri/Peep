@@ -191,9 +191,10 @@ export function readSince(db, mark, limit = Infinity) {
   const ids = rows(db, "SELECT id FROM library_listing WHERE part='delta' AND id>? ORDER BY id DESC", [mark.top]);
   if (ids.length > limit) return null;
   const pieces = ids.map(([id]) => JSON.parse(rows(db, "SELECT value FROM library_listing WHERE id=?", [id])[0][0]));
-  const scope = name => [...new Set(pieces.flatMap(piece => piece.scope[name]))];
-  return { ...mergeBanks(pieces, () => ({ documents: [], questions: [], identities: [] })),
-    scope: { documents: scope("documents"), papers: scope("papers") } };
+  const scope = name => [...new Set(pieces.flatMap(piece => piece.scope[name] ?? []))];
+  const merged = mergeBanks(pieces, () => ({ documents: [], questions: [], identities: [] }));
+  return { ...merged, scope: { documents: scope("documents"), papers: scope("papers"),
+    vacated: scope("vacated").filter(key => !merged.identities.has(key)) } };
 }
 
 // Inside the transaction that ends a save: its commit advances the counter once.

@@ -93,9 +93,8 @@ not notice a scheme filed on another paper, and nobody can move or detach one. W
 specific warning when the cover's examination, total marks or question labels disagree
 with the paper ("Reading" on a listening paper, 40 marks against 25), and **Move to the
 right paper** and **Detach** beside the scheme, suggested by Peep and confirmed by a
-person. Try it on a copy of the library. First cases, six IB Paper 2 schemes: Chinese B
-HL and SL, Japanese B SL and Mandarin ab initio SL, May 2024; French B HL and SL,
-November 2023.
+person. Try it on a copy of the library. The first cases, IB Paper 2 schemes on the other
+skill's paper, are detached by Peep itself (`webui/misfiled.js`).
 
 ## E4: Scans and independent readings
 

@@ -8,7 +8,7 @@ import { extractDocument } from "./extract.js";
 import { verifiedPipeline } from "./versions.js";
 import { carryChecks, checkRevision, followQuestions, pruneRevisions, reconcile, revisionBaseline, revisionTarget, shownReading } from "./reconciliation.js";
 import { carryDecisions } from "./opinion-decisions.js";
-import { linkSchemeEntries } from "./scheme-links.js";
+import { joinWaitingSchemes, linkSchemeEntries } from "./scheme-links.js";
 import { SEARCH_SCHEMA } from "../question-search-schema.js";
 
 // Content-addressed, so a path always names the same bytes.
@@ -575,6 +575,7 @@ async function appendSnapshot(db, result, hash, size, filename, target) {
       records.paper_entry[0].variant_code,
       metadata.language ?? "",
     ]);
+  joinWaitingSchemes(db, documentId, ids.get("paper").get(records.paper[0].id));
   return { documentId, paths, figures };
 }
 

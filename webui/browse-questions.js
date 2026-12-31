@@ -103,16 +103,17 @@ function questionRows(database, where, params, reverse, limit) {
 // document's and paper's rows are kept only from the last read that covers
 // them. view() gives the full view, asked for once the rest has been taken.
 export function mergeBanks(newestFirst, view) {
-  const documents = new Set(), papers = new Set(), identities = [], kept = [];
+  const documents = new Set(), papers = new Set(), vacated = new Set(), identities = [], kept = [];
   const keep = piece => {
     kept.push({ documents: piece.documents.filter(({ id }) => !documents.has(id)),
       questions: piece.questions.filter(({ paper }) => !papers.has(paper)) });
-    identities.push(piece.identities);
+    identities.push([...piece.identities].filter(key => !vacated.has(key)));
   };
   for (const piece of newestFirst) {
     keep(piece);
     for (const id of piece.scope.documents) documents.add(id);
     for (const id of piece.scope.papers) papers.add(id);
+    for (const key of piece.scope.vacated ?? []) vacated.add(key);
   }
   keep(view());
   kept.reverse();
@@ -128,6 +129,8 @@ export const mergeBank = (view, scoped) => mergeBanks([scoped], () => view);
 // scope: { documents: [id…] } reads only those documents, the papers they
 // belong to, those papers' other documents and questions. The page merges the
 // result into its full view after a publish that changed only these.
+// papers: more papers to read, which a save took their documents from; vacated:
+// the paper identities it left free, which earlier views still list.
 // report: told { label, value, max } as each step of a full read starts.
 export function readBank(database, scope, report) {
   const timings = [];
@@ -172,7 +175,7 @@ export function readSources(database, scope, starting = () => {}) {
     const linked = (column, other, list) => rows(database,
       `SELECT DISTINCT ${column} FROM paper_document WHERE ${other} IN (${list})`).map(([id]) => id);
     const first = idList(scope.documents);
-    papers = idList(scope.selectedPapers ?? linked("paper_id", "document_id", first));
+    papers = idList([...(scope.selectedPapers ?? linked("paper_id", "document_id", first)), ...(scope.papers ?? [])]);
     docs = scope.exact ? first : idList([...scope.documents, ...linked("document_id", "paper_id", papers)]);
     // Every paper a read document belongs to, for its labels only.
     labelled = scope.exact ? papers : idList([...(scope.selectedPapers ?? []), ...linked("paper_id", "document_id", docs)]);
@@ -272,7 +275,7 @@ export function readSources(database, scope, starting = () => {}) {
   const contents = {
     documents: [...documents.values()],
     identities: new Set([...identities.values()].flat().map(({ paper }) => paperKey(paper))),
-    ...(scope && { scope: { documents: ids(docs), papers: ids(papers) } }),
+    ...(scope && { scope: { documents: ids(docs), papers: ids(papers), ...(scope.vacated?.length && { vacated: scope.vacated }) } }),
   };
   return { contents, identities, paperOriginals, tables, papers,
     originals: new Map(contents.documents.filter(d => d.kind === "question_paper").map(d => [d.id, d.sha256])) };
