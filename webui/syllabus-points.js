@@ -173,15 +173,23 @@ function proposeOther({ kind, label, node, above }, free) {
 const wording = (title, text) => !text ? title ?? "" : phrase(text).startsWith(phrase(title)) ? text : `${title} ${text}`;
 const figures = (text) => words(text).filter((word) => /\d/.test(word)).join(" ");
 
+// Two sentences that begin alike and end on different things ("No other changes
+// have been made to the assessment model." and "… to the specimen papers.").
+export function endsApart(a, b) {
+  const [x, y] = [words(a), words(b)];
+  while (x.length && x[0] === y[0]) { x.shift(); y.shift(); }
+  return x.length > 0 && y.length > 0 && !x.some((word) => y.includes(word));
+}
+
 // Pairs entries with saved rows: by label with alike wording, then by the same
 // wording, then by close wording. Never by place in a list.
 function pair(entries, rows) {
   const left = new Set(rows.filter((row) => !row.met));
   const near = (entry, row) => Math.max(...entry.says.map((text) => alike(text, row.says[0])));
   const sameLabel = (entry, row) => compact(entry.label) === compact(row.label);
-  // Two changes that differ in a number or a version are two changes.
+  // Two changes that differ in a number, a version or what they end on are two changes.
   const apart = (entry, row) => entry.family !== row.family || (entry.family === "change" &&
-    (figures(entry.says[0]) !== figures(row.says[0]) || (entry.version && row.version && entry.version !== row.version)));
+    (figures(entry.says[0]) !== figures(row.says[0]) || entry.says.every((text) => endsApart(text, row.says[0])) || (entry.version && row.version && entry.version !== row.version)));
   const take = (score) => {
     for (const entry of entries) {
       let best = null, most = 0;
