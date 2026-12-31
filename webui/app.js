@@ -21,7 +21,7 @@ import { spatialQuestion } from "./question-layout.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, applyNativeVerdicts, mergeCorrections } from "./human-hints.js";
 ﻿import { createQuestionExplorer, initialBranch, initialPage } from "./question-explorer.js";
-import { linkStudyAids } from "./question-filters.js";
+import { difficultyKeys, linkStudyAids } from "./question-filters.js";
 import { chooseLanguage, chooseVariant, languageOf, listVersions, placementsOf, translationsOf, variantName, variantsOf } from "./paper-versions.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal, importEntries } from "./peep-folders.js";
@@ -82,7 +82,8 @@ const changes = typeof BroadcastChannel === "function" ? new BroadcastChannel("p
 // Examiner reports and Grade thresholds: series documents, each in its own workspace.
 const seriesViews = {};
 function renderSeriesView(name) {
-  seriesViews[name] ??= (name === "reports" ? createReportView : createThresholdView)({ getBank: () => saved, client: databaseClient, sourceControl });
+  seriesViews[name] ??= (name === "reports" ? createReportView : createThresholdView)({ getBank: () => saved, client: databaseClient, sourceControl,
+    ratingsChanged: () => explorer.forget("difficulty") });
   void seriesViews[name].render();
 }
 
@@ -1415,17 +1416,29 @@ function showFlags(flags) {
 }
 // What examiner reports say of how candidates found the question, by part.
 function showPerformance(performance = []) {
-  const meta = $("question-meta"), ratings = performance.filter(({ measure }) => measure === "rating");
-  if (!ratings.length) return;
-  const named = (path) => path.split("/").filter(Boolean).map(part => `(${part})`).join("");
-  const parts = ratings.map(({ path, rating }) => {
-    const right = performance.find(each => each.measure === "correct" && each.path === path);
-    return `${named(path)} ${rating}${right ? `, ${{ about: "about ", at_least: "at least ", at_most: "at most " }[right.bound] ?? ""}${right.percent}% right` : ""}`.trim();
-  });
-  const mark = element("span", `${meta.textContent ? " · " : ""}Examiners: ${parts.join("; ")}`, "question-performance");
-  mark.title = performance.filter(({ measure }, index, all) => measure === "rating" || all.findIndex(each => each.quote === all[index].quote) === index)
-    .map(({ path, quote, by }) => `${named(path)} “${quote}”${by === "ai" ? " (judged by AI)" : ""}`.trim()).join("\n");
-  meta.append(mark);
+  const meta = $("question-meta");
+  const named = path => path.split("/").filter(Boolean).map(part => `(${part})`).join("");
+  const percentage = ({ percent, bound }) =>
+    `${{ about: "about ", at_least: "at least ", at_most: "at most " }[bound] ?? ""}${percent}%`;
+  // Each report may describe a different cohort. Never combine their option shares.
+  const groups = new Map();
+  for (const finding of performance) {
+    const key = `${finding.document}:${finding.path}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(finding);
+  }
+  for (const findings of groups.values()) {
+    const label = named(findings[0].path);
+    const rating = findings.find(each => each.measure === "rating");
+    const right = findings.find(each => each.measure === "correct");
+    const options = findings.filter(each => each.measure === "option").sort((a, b) => a.option.localeCompare(b.option));
+    const summary = [rating?.rating, right && `${percentage(right)} right`,
+      options.length && "Chose " + options.map(each => `${each.option}: ${percentage(each)}`).join(", ")].filter(Boolean);
+    if (!summary.length) continue;
+    const mark = element("span", `${meta.textContent ? " · " : ""}Examiners: ${label ? label + " " : ""}${summary.join(", ")}`, "question-performance");
+    mark.title = [...new Set(findings.map(({ quote, by }) => `“${quote}”${by === "ai" ? " (judged by AI)" : ""}`))].join("\n");
+    meta.append(mark);
+  }
 }
 async function refreshFlags(bank, question, sequence = renderSequence) {
   const flags = await bank.questionFlags(savedQuestionId(question)).catch(() => []);
@@ -2357,6 +2370,15 @@ const explorer = createQuestionExplorer({ pagedQueries, preview, previewScope, c
   async content(list) {
     const bits = new Map(await bankWith("contentFacts").contentFacts(revisionsOf(list)));
     return list.map(({ revision }) => bits.get(revision) ?? 0);
+  },
+  async difficulty(list) {
+    const bank = bankWith("suggestionFacts"), step = bank.window ? 2000 : 200, levels = [];
+    for (let at = 0; at < list.length; at += step) {
+      if (saved !== bank) throw new Error("The library changed.");
+      const batch = list.slice(at, at + step);
+      levels.push(...difficultyKeys(batch, await bank.suggestionFacts(revisionsOf(batch))));
+    }
+    return levels;
   },
   async human(list) {
     const found = new Set(await bankWith("humanReadings").humanReadings(revisionsOf(list)));

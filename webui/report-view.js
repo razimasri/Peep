@@ -10,7 +10,7 @@ import { element } from "./ui.js";
 
 const openFirst = 1;
 
-export function createReportView({ getBank, client, sourceControl }) {
+export function createReportView({ getBank, client, sourceControl, ratingsChanged }) {
   const $ = (id) => document.getElementById("reports-" + id);
   const chooser = syllabusChooser($("subject"), "reports", () => void open());
   let reports = [], papers = new Set(), sequence = 0, shownFor;
@@ -25,7 +25,7 @@ export function createReportView({ getBank, client, sourceControl }) {
     }),
     read, sections: chosen, show,
   });
-  const tagging = createReportTagging($("tagging"), { getBank, read,
+  const tagging = createReportTagging($("tagging"), { getBank, read, ratingsChanged,
     scope: (years) => reports.filter(({ document }) => document.year > reports[0].document.year - years),
     papers: (report) => report.reading.papers.filter(({ label }) => !$("paper").value || numbers(label).includes($("paper").value)) });
   $("paper").onchange = $("part").onchange = () => { $("found").textContent = ""; redraw(); trends.refresh(); void tagging.refresh(); };

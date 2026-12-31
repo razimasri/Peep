@@ -206,9 +206,16 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     if (!place) return exam.openPaper(null);
     const { plan, paper } = place;
     exam.openPaper({
-      sections: items => { const place = openPlace(), found = place && place.paper.takes.length > 1 && sectioned(place.paper, items);
-        return found?.ordered ? found.at.map((index, at) => { const sum = items.reduce((sum, item, other) => sum + (found.at[other] === found.at[at] ? item.marks ?? 0 : 0), 0);
-          return `${sectionName(place.paper, index)}${sum ? ` [${plural(sum, "mark")}]` : ""}`; }) : null; },
+      sections: items => {
+        const paper = openPlace()?.paper;
+        if (!paper || paper.takes.length < 2) return null;
+        const { at, ordered } = sectioned(paper, items);
+        const sums = paper.takes.map(() => 0);
+        items.forEach((item, i) => { sums[at[i]] += item.marks ?? 0; });
+        const headings = ordered ? sums.map((sum, index) =>
+          `${sectionName(paper, index)}${sum ? ` [${plural(sum, "mark")}]` : ""}`) : null;
+        return { at, headings };
+      },
       draft: { ...paper, settings: { ...paper.settings, time: paper.settings?.time || (paper.minutes ? timeText(paper.minutes) : "") } },
       save: draft => change(({ plans }) => {
         const at = plans.find(({ id }) => id === plan.id), found = at && findPaper(at, paper.id);

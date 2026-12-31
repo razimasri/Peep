@@ -44,7 +44,7 @@ function packed(comments, size) {
 
 // scope(years) → the reports, newest first; read(report) reads one; papers(report)
 // → its chosen papers, whole.
-export function createReportTagging(panel, { getBank, scope, read, papers }) {
+export function createReportTagging(panel, { getBank, scope, read, papers, ratingsChanged }) {
   const $ = (id) => document.getElementById("reports-tagging-" + id);
   let controller = null;
   $("start").onclick = () => void start();
@@ -126,11 +126,12 @@ export function createReportTagging(panel, { getBank, scope, read, papers }) {
     const own = controller = new AbortController(), { signal } = own, reports = scope(years()), status = $("status");
     const stopped = () => { if (signal.aborted || getBank() !== bank) throw Object.assign(new Error("Stopped."), { kind: "cancelled" }); };
     const work = busy(panel, { label: "Tagging questions…", announce: false });
-    let kept = 0, unmatched = 0, open = 0, unread = 0, failed = 0;
+    let kept = 0, unmatched = 0, open = 0, unread = 0, failed = 0, changed = false;
     describe();
     const save = async (document, labels, findings, run) => {
       const { publishQuestionPerformance } = await import("./library-storage.js");
       const { summary } = await publishQuestionPerformance(bank, { document, labels, findings, run });
+      changed = true;
       kept += summary.kept; unmatched += summary.unmatched;
     };
     try {
@@ -172,6 +173,7 @@ export function createReportTagging(panel, { getBank, scope, read, papers }) {
       work.done();
       controller = null;
       describe();
+      if (changed && getBank() === bank) ratingsChanged?.();
       if (getBank() === bank) await show(reports).catch(() => {});
     }
   }

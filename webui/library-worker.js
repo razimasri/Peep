@@ -321,6 +321,21 @@ const operations = {
     return current.explorer ? enrichQuestionPage(current.db, page) : page;
   },
   relatedSources: request => readRelatedSources(current.db, request),
+  // Whiskers already records reference pages at intake. Match both the
+  // selected paper and the original, never a sibling variant or mark scheme.
+  referencePages({ papers }) {
+    const db = current.db;
+    if (rows(db, "SELECT name FROM sqlite_schema WHERE name IN ('paper_resource','resource_source')").length !== 2) return [];
+    return rows(db, `SELECT DISTINCT f.sha256, d.original_filename, f.relative_path, g.page_index + 1, r.kind, r.title
+      FROM json_each(?) p
+      JOIN paper_resource r ON r.paper_id=json_extract(p.value,'$[0]') AND r.kind IN ('periodic_table','qualitative_analysis')
+      JOIN resource_source s ON s.resource_id=r.id JOIN source_region g ON g.id=s.region_id
+      JOIN paper_document pd ON pd.paper_id=r.paper_id AND pd.document_id=g.document_id
+      JOIN document d ON d.id=g.document_id AND d.kind='question_paper'
+      JOIN local_file f ON f.id=d.file_id AND f.sha256=json_extract(p.value,'$[1]') AND f.media_type='application/pdf'
+      ORDER BY 2, 1, 4`, [JSON.stringify(papers)]).map(([sha256, name, path, page, kind, title]) =>
+      ({ sha256, name, path, page, kind, title }));
+  },
   lookupSources: request => lookupSources(current.db, request),
   source: ({ document }) => readSources(current.db, { documents: [document], exact: true }).contents.documents[0],
   accept({ pin, snapshot }) {

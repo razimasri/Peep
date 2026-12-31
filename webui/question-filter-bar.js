@@ -105,7 +105,8 @@ export function createFilterBar(container, { active, change, domains, base, filt
     const known = domains().get(filter.id) ?? new Map();
     const note = pending(filter.id, opened);
     const found = note ? new Map() : counts(filter.id);
-    const count = (key) => note ? "" : (found.get(key) ?? 0).toLocaleString();
+    // A paged filter may defer its counts until an option is selected.
+    const count = (key) => note || !found ? "" : (found.get(key) ?? 0).toLocaleString();
     const fieldset = element("fieldset");
     fieldset.append(element("legend", filter.name));
     if (note) {
@@ -131,7 +132,7 @@ export function createFilterBar(container, { active, change, domains, base, filt
           else next.delete(key);
           update(filter.id, [...next]);
         };
-        option.classList.toggle("filter-option-empty", !note && empty(filter.id, key, found));
+        option.classList.toggle("filter-option-empty", !note && !!found && empty(filter.id, key, found));
         option.append(box, element("span", label, "filter-option-label"), element("span", count(key), "filter-count"));
         fieldset.append(option);
         // A definition with icon(key) names a registry icon (icons.js) for each option.

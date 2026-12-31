@@ -47,6 +47,7 @@ export function wordFile({ flow, page, text, font, easy, leading, title }) {
   }
 
   function table(block) {
+    const unruled = '<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>';
     const border = side => `<w:${side} w:val="${block.borders ? "single" : "nil"}" w:sz="4" w:space="0" w:color="000000"/>`;
     const open = [];
     const rows = block.rows.map(cells => {
@@ -55,7 +56,7 @@ export function wordFile({ flow, page, text, font, easy, leading, title }) {
       for (const cell of cells) {
         joined();
         const span = cell.colspan ?? 1;
-        out += `<w:tc><w:tcPr><w:tcW w:w="${width(column, span)}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ""}${cell.rowspan > 1 ? '<w:vMerge w:val="restart"/>' : ""}</w:tcPr>${stream(cell.flow, true)}</w:tc>`;
+        out += `<w:tc><w:tcPr><w:tcW w:w="${width(column, span)}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ""}${cell.rowspan > 1 ? '<w:vMerge w:val="restart"/>' : ""}${cell.open ? unruled : ""}</w:tcPr>${stream(cell.flow, true)}</w:tc>`;
         if (cell.rowspan > 1) open[column] = { rows: cell.rowspan - 1, span };
         column += span;
       }

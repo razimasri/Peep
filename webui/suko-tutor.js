@@ -31,7 +31,7 @@ const DROP = new Set(["evidence", "chars", "box", "anchor"]);
 const contexts = new WeakMap();
 
 // Undefined when the question cannot be serialised.
-function contextOf(shown) {
+export function contextOf(shown) {
   if (!contexts.has(shown)) {
     try {
       const papers = shown.question.entries.map(({ paper, title }) => paperLabel(paper, title));
@@ -59,7 +59,7 @@ function contextOf(shown) {
 
 // Rasterise stored figures (including SVG) for OpenAI-compatible vision endpoints.
 // Keep image bytes in the request history only, not in the saved conversation.
-async function figureContent(assets, library, signal) {
+export async function figureContent(assets, library, signal) {
   const content = [], missing = [];
   let attached = 0;
   for (const asset of assets) {

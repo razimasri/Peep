@@ -296,7 +296,8 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       showDraft();
     },
     // Show a paper of a scheme of work, { draft, save(draft) → a note, sections(items)
-    // → the heading of the section each is in, or null for no headings }, or
+    // → { at: section index per item, headings: titles by section or null }
+    // or null for a single section }, or
     // with null the browser's own draft again.
     openPaper(paper) {
       audio.close();

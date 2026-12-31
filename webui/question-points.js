@@ -18,7 +18,7 @@ const union = (lists) => lists.length === 1 ? lists[0] : [...new Set(lists.flat(
 
 // A scope made of ticked points: [{ dimension: "ticks", value: [point ids], label }].
 export const ticksOf = (path) => path[0]?.dimension === "ticks" ? path[0].value : [];
-export const isPointScope = (path) => ["ticks", "edition"].includes(path[0]?.dimension);
+export const isPointScope = (path) => ["ticks", "edition", "stretch"].includes(path[0]?.dimension);
 
 // data: what the library worker's syllabusTagTree gives. questions: the list's
 // questions, whose place in it is their ordinal.
@@ -34,15 +34,28 @@ export function createPointIndex(questions, data, confident = false, weak = fals
   const points = new Map((data?.points ?? []).map(([id, edition, parent, kind, printed, title]) =>
     [id, { id, edition, parent, kind, printed, title, own: new Set(), below: [] }]));
   const facets = facetsOf([...points.values()]);
+  const directContent = new Map();
   for (const point of points.values()) points.get(point.parent)?.below.push(point);
   for (const [question, id, confidence, waiting] of data?.tags ?? []) {
     const ordinal = ordinalOf.get(`saved:${question}`), point = points.get(id);
     if (ordinal == null || !point) continue;
     if (weak ? !(waiting != null && waiting < CONFIDENT) : confident && confidence != null && confidence < CONFIDENT) continue;
     point.own.add(ordinal);
+    if (!weak && facets.get(id) === "content") {
+      if (!directContent.has(point.edition)) directContent.set(point.edition, new Set());
+      directContent.get(point.edition).add(ordinal);
+    }
   }
   // A link carries the questions tagged with one point to another, one step only.
-  const carried = (weak ? [] : data?.links ?? []).map(([from, to]) => [points.get(to), [...points.get(from)?.own ?? []]]);
+  const related = new Map();
+  const carried = (weak ? [] : data?.links ?? []).map(([from, to]) => {
+    const source = points.get(from), target = points.get(to);
+    if (source && target && facets.get(from) === "content" && facets.get(to) === "content") {
+      if (!related.has(target.edition)) related.set(target.edition, new Set());
+      related.get(target.edition).add(source.edition);
+    }
+    return [target, [...source?.own ?? []]];
+  });
   for (const [point, ordinals] of carried) for (const ordinal of point ? ordinals : []) point.own.add(ordinal);
   const membersOf = (point) => point.members ??= union([[...point.own].sort((a, b) => a - b), ...point.below.map(membersOf)]);
   const label = ({ printed, title }) => !printed || title.startsWith(printed) ? title : `${printed} ${title}`;
@@ -53,11 +66,11 @@ export function createPointIndex(questions, data, confident = false, weak = fals
   const tagged = (list) => list.filter((point) => membersOf(point).length);
 
   const root = node([], questions.map((_, index) => index), { opens: true });
-  root.children = (data?.editions ?? []).map(([id, board, code, title, first, last]) => {
+  const editions = (data?.editions ?? []).map(([id, board, code, title, first, last]) => {
     const tops = tagged([...points.values()].filter((point) => point.edition === id && point.parent == null));
     const years = last && last !== first ? `${first}–${last}` : String(first);
     const path = [{ dimension: "edition", value: id, label: `${board === "IB" ? "IB " : ""}${syllabusLabel(board, code, title)} · ${years}` }];
-    const edition = node(path, union(tops.map(membersOf).concat([[]])), { opens: true });
+    const edition = node(path, union(tops.map(membersOf).concat([[]])), { opens: true, id, board, code });
     edition.children = Object.entries(GROUPS).map(([facet, name]) => {
       const group = tops.filter((point) => facets.get(point.id) === facet);
       const groupPath = [...path, { dimension: "facet", value: facet, label: name }];
@@ -66,7 +79,25 @@ export function createPointIndex(questions, data, confident = false, weak = fals
       return branch;
     }).filter((branch) => branch.children.length);
     return edition;
-  }).filter((edition) => edition.members.length);
+  });
+  root.children = editions.filter((edition) => edition.members.length);
+
+  // Keep possible stretch separate from the syllabus counts and tick scopes.
+  // Only direct content tags qualify as sources. A shared objective does not
+  // establish coverage, and a different edition of the same syllabus isn't a sister.
+  for (const target of editions) {
+    const sources = related.get(target.id);
+    if (!sources) continue;
+    const covered = new Set(target.children.find((branch) => branch.path.at(-1).value === "content")?.members);
+    const path = [{ dimension: "stretch", value: target.id, label: "Possible stretch for " + target.label }];
+    const children = [];
+    for (const source of editions) {
+      if (!sources.has(source.id) || (source.board === target.board && source.code === target.code)) continue;
+      const members = [...directContent.get(source.id) ?? []].filter((ordinal) => !covered.has(ordinal)).sort((a, b) => a - b);
+      if (members.length) children.push(node([...path, { dimension: "source", value: source.id, label: "Tagged in " + source.label }], members));
+    }
+    if (children.length) root.children.push(node(path, union(children.map((child) => child.members)), { opens: true, children }));
+  }
 
   function children(branch) {
     if (!branch.children) branch.children = branch.source ? tagged(branch.source.below).map((point) => pointNode(branch.path, point)) : [];

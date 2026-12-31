@@ -188,11 +188,16 @@ export function createQuestionRenderer(host) {
   // A table in Paper: its printed region, drawn from the page of the original
   // (page-picture.js), sharp at any zoom. The rebuilt table stands in when that
   // cannot be drawn.
-  function appendPaperTable(block, parent, sequence) {
+  function appendPaperTable(block, parent, sequence, wordTables) {
     const region = singleRegion(block), bank = host.saved;
     const source = region && host.documents.find(doc => doc.id === region.document);
     if (!source?.path || !bank?.files) return false;
     const figure = element("figure", "", "paper-table");
+    // Clones keep the index, not a second rendering or a copy of the payload.
+    if (wordTables && !nativeRejected(block.native_verdict) && !partialTable(block) &&
+        block.table.cells?.length && block.native?.some(item => item.format === "table" && item.completeness === "complete")) {
+      figure.dataset.wordTable = wordTables.push(block.table) - 1;
+    }
     figure.append(element("figcaption", "Loading table…", "muted"));
     parent.append(figure);
     const width = (region.box[2] - region.box[0]) * 4 / 3;
@@ -344,7 +349,7 @@ export function createQuestionRenderer(host) {
       }
       if (block.table) {
         // A rejected table falls back on its printed region, as Paper draws it.
-        const printed = (!nativeOn() || rejected) && appendPaperTable(block, parent, sequence);
+        const printed = (!nativeOn() || rejected) && appendPaperTable(block, parent, sequence, context.wordTables);
         if (!printed) appendTable(block, parent);
         if (rejected) fellBack(printed ? "showing the printed table" : "no picture to fall back on, so the table is still drawn");
       }
@@ -565,12 +570,23 @@ export function createQuestionRenderer(host) {
       try {
         appendAnswers(detail, answer);
         renumber(answer);
-        if (combinedAnswer && item.paths.length) {
-          for (const path of item.paths) {
-            if (!detail.answers.some(link => link.part === path || link.part?.startsWith(path + "/")))
+        const links = detail.answers ?? [];
+        if (!links.length && (scheme || !item.paths.length)) {
+          answer.append(element("p", "No extracted answer is linked to this question.", "muted"));
+        } else if (combinedAnswer) {
+          // A link can cover a whole branch. Otherwise check its marked children
+          // too: an answer to (a) must not hide a missing answer to (b).
+          function checkLinks({ path, marks, parts }) {
+            if (links.some(link => link.part === path)) return;
+            if (path && (marks > 0 || item.paths.includes(path)) &&
+                !links.some(link => link.part?.startsWith(path + "/"))) {
               answer.append(element("p", `No extracted answer is linked to part ${partPathName(path)}.`, "muted"));
+              return;
+            }
+            parts.forEach(checkLinks);
           }
-        } else if (!detail.answers?.length) answer.append(element("p", "No extracted answer is linked to this question.", "muted"));
+          detail.parts.forEach(checkLinks);
+        }
       } catch (error) {
         if (scheme) throw error;
         answer.replaceChildren(element("p", "Could not load this mark scheme.", "muted"));
@@ -585,6 +601,7 @@ export function createQuestionRenderer(host) {
     target.append(content);
     const context = compositionContext(detail.parts, safeImages);
     context.exam = true;
+    context.wordTables = [];
     renderParts(detail.parts, content, async ({ path, media_type }) => {
       const file = await bank.files.repositoryFile(path);
       if (!file || signal.aborted) return null;
@@ -605,6 +622,7 @@ export function createQuestionRenderer(host) {
       const checks = await bank.questionChecks(savedQuestionId(question)).catch(() => []);
       markSecondReadings(content, checks.some(check => check.revision === (chosen?.revision ?? question.revision)));
     }
+    return { question, detail, chosen, versions, wordTables: { models: context.wordTables, numbers } };
   }
 
   function appendAnswers(detail, panel) {

@@ -36,6 +36,20 @@ async function original(bank, source) {
   return { engine, pdf };
 }
 
+// Compare the actual printed pages, not their titles or extracted text: two
+// editions may differ by just a number, a symbol or a line of the table.
+function pageImage({ pdf, engine }, page, name) {
+  if (page > pdf.countPages()) throw new Error(`Page ${page} is not in ${name}.`);
+  const leaf = pdf.loadPage(page - 1);
+  let bitmap;
+  try {
+    const [x, y, right, bottom] = leaf.getBounds();
+    const scale = Math.min(3, 3000 / Math.max(right - x, bottom - y));
+    bitmap = leaf.toPixmap(engine.Matrix.scale(scale, scale), engine.ColorSpace.DeviceRGB);
+    return bitmap.asPNG();
+  } finally { bitmap?.destroy(); leaf.destroy(); }
+}
+
 export function editInserts(bank, exam, save) {
   const dialog = element("dialog", "", "exam-inserts");
   dialog.setAttribute("aria-label", "Cover and reference pages");
@@ -63,7 +77,34 @@ export function editInserts(bank, exam, save) {
   find.oninput = () => { limit = 50; listSources(); };
   listSources();
   const entries = [...(exam.settings.inserts ?? [])];
+  const suggestions = element("div", "", "exam-references"), checks = element("div"), progress = element("p", "", "muted");
+  const groups = new Map();
+  const samePage = (a, b) => a.sha256 === b.sha256 && a.page === b.page;
+  const cite = entry => `${entry.name} · ${entry.sha256.slice(0, 8)} · p. ${entry.page}`;
+  function drawChecks() {
+    const focused = [...checks.querySelectorAll("input")].indexOf(document.activeElement);
+    checks.replaceChildren();
+    for (const group of groups.values()) {
+      const selected = entries.find(entry => group.some(page => samePage(page, entry)));
+      const page = selected ?? group[0];
+      const field = element("label"), tick = element("input");
+      tick.type = "checkbox";
+      tick.checked = selected?.place === "end";
+      tick.disabled = Boolean(selected && !tick.checked);
+      tick.onchange = () => {
+        if (tick.checked) entries.push({ sha256: page.sha256, name: page.name, page: page.page, place: "end" });
+        else entries.splice(entries.indexOf(selected), 1);
+        draw();
+      };
+      const kind = group[0].kind === "periodic_table" ? "Periodic table" : "Chemical tests";
+      field.append(tick, `${kind} · ${cite(page)}${tick.disabled ? " (used as cover)" : ""}`);
+      if (group.length > 1) field.append(element("small", "Identical in: " + group.filter(p => !samePage(p, page)).map(cite).join("; ")));
+      checks.append(field);
+      if (checks.childElementCount === focused + 1) tick.focus({ preventScroll: true });
+    }
+  }
   function draw() {
+    drawChecks();
     list.replaceChildren(...entries.map((entry, i) => {
       const row = element("li", `${positions[entry.place]} · ${entry.name} · p. ${entry.page} `);
       row.append(button("Remove", () => { entries.splice(i, 1); draw(); }));
@@ -71,6 +112,55 @@ export function editInserts(bank, exam, save) {
     }));
   }
   draw();
+  async function suggest() {
+    const papers = new Map();
+    for (const { question } of exam.items) {
+      if (question?.original && question.paper != null) papers.set(question.original + ":" + question.paper, [question.paper, question.original]);
+    }
+    if (exam.items.some(item => !item.question?.original || item.question.paper == null))
+      suggestions.append(element("p", "Some questions have no source paper to check.", "muted"));
+    const found = papers.size ? await bank.referencePages([...papers.values()]) : [];
+    if (!dialog.open) return;
+    if (!found.length) { progress.textContent = "No reference pages identified in these papers. You can still add pages below."; return; }
+    const pending = new Map();
+    for (const doc of found) {
+      if (!pending.has(doc.sha256)) pending.set(doc.sha256, []);
+      pending.get(doc.sha256).push(doc);
+    }
+    const next = button("Check more papers", check);
+    suggestions.append(next);
+    async function check() {
+      next.hidden = true;
+      // One original in memory at a time; a long exam need not read every PDF.
+      for (const [hash, pages] of [...pending].slice(0, 5)) {
+        if (!dialog.open) return;
+        pending.delete(hash);
+        const doc = pages[0];
+        progress.textContent = "Checking " + doc.name + "…";
+        let opened;
+        try {
+          opened = await original(bank, doc);
+          for (const page of pages) {
+            if (!dialog.open) return;
+            // Older readings sometimes mistook directions to the notes for the notes.
+            if (/\b(?:for this question|on page|printed on)\b/i.test(page.title)) {
+              suggestions.append(element("p", "Unresolved reference: " + cite(page), "muted"));
+              continue;
+            }
+            const key = await digest(pageImage(opened, page.page, page.name));
+            if (!groups.has(key)) groups.set(key, []);
+            const group = groups.get(key);
+            if (!group.some(other => samePage(other, page))) group.push(page);
+          }
+        } catch (error) { suggestions.append(element("p", `Unresolved: ${doc.name} · ${error.message}`, "muted")); }
+        finally { opened?.pdf.destroy(); }
+        drawChecks();
+      }
+      next.hidden = !pending.size;
+      progress.textContent = pending.size ? `${pending.size} more papers to check.` : "";
+    }
+    await check();
+  }
   for (const [key, label] of Object.entries(positions)) place.add(new Option(label, key));
   place.value = "end";
   pages.placeholder = "e.g. 18–19, 21";
@@ -97,9 +187,13 @@ export function editInserts(bank, exam, save) {
   const apply = button("Apply", () => { dialog.close(); save(entries); });
   const actions = element("div", "", "actions");
   actions.append(add, apply, button("Cancel", () => dialog.close()));
+  progress.setAttribute("role", "status");
+  progress.textContent = "Finding reference pages…";
+  suggestions.append(element("strong", "Suggested references"), element("p",
+    "Found in the original papers, not necessarily needed. Choose only the versions you want.", "muted"), checks, progress);
   dialog.append(element("h2", "Cover and reference pages"),
     element("p", "Use physical PDF page numbers. Choose one page per cover. References print after the questions, in the order added. Check that each page is suitable for candidates."),
-    list);
+    list, suggestions);
   for (const [label, control] of [["Find in open syllabuses", find], ["Source PDF", source], ["Position", place], ["Pages", pages]]) {
     const field = element("label", label);
     field.append(control);
@@ -110,6 +204,7 @@ export function editInserts(bank, exam, save) {
   document.body.append(dialog);
   dialog.onclose = () => dialog.remove();
   dialog.showModal();
+  suggest().catch(error => { progress.textContent = "Could not check references. " + error.message; });
   return dialog;
 }
 
@@ -132,21 +227,14 @@ export async function insertImages(bank, inserts, cache, signal) {
       try {
         for (const { page } of entries) {
           signal.throwIfAborted();
-          if (page > pdf.countPages()) throw new Error(`Page ${page} is not in ${source.name}.`);
-          const leaf = pdf.loadPage(page - 1);
-          let bitmap;
-          try {
-            const [x, y, right, bottom] = leaf.getBounds();
-            const scale = Math.min(3, 3000 / Math.max(right - x, bottom - y));
-            bitmap = leaf.toPixmap(engine.Matrix.scale(scale, scale), engine.ColorSpace.DeviceRGB);
-            const url = URL.createObjectURL(new Blob([bitmap.asPNG()], { type: "image/png" }));
-            signal.addEventListener("abort", () => URL.revokeObjectURL(url), { once: true });
-            const image = new Image();
-            image.alt = `${source.name}, page ${page}`;
-            image.src = url;
-            await image.decode();
-            cache.set(hash + ":" + page, image);
-          } finally { bitmap?.destroy(); leaf.destroy(); }
+          const png = pageImage({ pdf, engine }, page, source.name);
+          const url = URL.createObjectURL(new Blob([png], { type: "image/png" }));
+          signal.addEventListener("abort", () => URL.revokeObjectURL(url), { once: true });
+          const image = new Image();
+          image.alt = `${source.name}, page ${page}`;
+          image.src = url;
+          await image.decode();
+          cache.set(hash + ":" + page, image);
         }
       } finally { pdf.destroy(); }
     }

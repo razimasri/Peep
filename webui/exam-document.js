@@ -18,6 +18,28 @@
 //   for a printed symbol Peep could not name or a formula holding one.
 import { mathML } from "./math.js";
 import { mathText, mathTree } from "./exam-math.js";
+import { renumberFigures } from "./exam-figures.js";
+import { nativeTable } from "./question-layout.js";
+
+// Only the Word export copy changes. Keep the printed picture unless the
+// selected reading supplied a complete table that can be rebuilt as cells.
+export function prepareWordTables(section, tables) {
+  if (!tables?.models.length) return;
+  for (const figure of section.querySelectorAll("figure[data-word-table]")) {
+    const model = tables.models[figure.dataset.wordTable];
+    if (!model?.cells.some(row => row.length)) continue;
+    const wrap = document.createElement("div");
+    wrap.className = "table-scroll question-table";
+    try {
+      wrap.append(nativeTable(model));
+      renumberFigures(wrap, tables.numbers);
+    } catch {
+      // Unusable cell or header metadata must not cost the paper its picture.
+      continue;
+    }
+    figure.replaceWith(wrap);
+  }
+}
 
 const DPI = 300;
 const ligatures = { "ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st" };
@@ -239,7 +261,8 @@ export async function readExam(cover, sections, settings) {
   }
 
   function table(node) {
-    const rows = [...node.rows].map(row => [...row.cells].map(cell => ({ blocks: read(cell), colspan: cell.colSpan, rowspan: cell.rowSpan, header: cell.localName === "th" })));
+    const rows = [...node.rows].map(row => [...row.cells].map(cell => ({ blocks: read(cell), colspan: cell.colSpan, rowspan: cell.rowSpan,
+      header: cell.localName === "th", open: cell.classList.contains("question-table-open") })));
     const widest = [...node.rows].find(row => [...row.cells].every(cell => cell.colSpan === 1) && row.cells.length === Math.max(...[...node.rows].map(each => each.cells.length)));
     const widths = widest && [...widest.cells].map(cell => cell.getBoundingClientRect().width), total = widths?.reduce((sum, width) => sum + width, 0);
     return { type: "table", rows, widths: total ? widths.map(width => width / total) : null, width: node.getBoundingClientRect().width };

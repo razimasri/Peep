@@ -19,7 +19,7 @@ const marksLabel = (marks) => marks === 1 ? " mark" : " marks";
 const rowHeights = { comfortable: 78, compact: 30 };
 // The Questions box line while a deferred fact is read (question-filters.js fact).
 const factLabels = { content: "Counting tables and answer spaces…", human: "Finding Human readings…",
-  version: "Checking extraction versions…" };
+  difficulty: "Reading question difficulty…", version: "Checking extraction versions…" };
 
 // List orders. key gives a number per question, smaller first, or null for
 // unknown (always last). Equal keys keep paper order: the sort is stable.
@@ -313,7 +313,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     },
     base: () => searched,
     domains: () => domains,
-    counts: id => planned() && PLAN_FILTERS.includes(id) ? planCounts(id) : windowPage && !local() ? windowPage.counts.get(id) ?? new Map() : countOptions(searched, state.filters, id),
+    counts: id => planned() && PLAN_FILTERS.includes(id) ? planCounts(id) : windowPage && !local() ? windowPage.counts.get(id) : countOptions(searched, state.filters, id),
     // Opening a filter's panel again retries a read that failed.
     pending: (id, opened) => windowPage && !local() ? (querying ? "Counting…" : "") : need(filterById.get(id)?.fact, opened),
   });
@@ -610,7 +610,12 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     return selectedNode;
   }
 
+  function showStretchNotice() {
+    $("stretch-notice").hidden = state.entireBank || state.scope[0]?.dimension !== "stretch";
+  }
+
   function renderBreadcrumbs() {
+    showStretchNotice();
     const crumbs = [{ label: "All questions" }, ...state.scope];
     $("question-breadcrumbs").replaceChildren(...crumbs.map(({ label }, index) => {
       const li = element("li");
@@ -835,6 +840,12 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     const { rows, total, start, prev, next } = partial ?? windowPage;
     drawMode();
     domains = new Map(windowPage.domains ?? []);
+    // Scheme suggestions also match against their own held questions.
+    if (planned() && state.filters.difficulty) need("difficulty");
+    if (windowPage.domains) {
+      const difficulty = filterById.get("difficulty");
+      domains.set(difficulty.id, new Map(difficulty.order.map(key => [key, difficulty.option(key)])));
+    }
     if (planned()) {
       const any = [0, FLAGS.choices].map((flags) => ({ entries: [], flags })).map((row) => ({ ...row, plan: strange.plan(row) }));
       for (const [id, options] of filterDomains([...own.questions, ...any], FILTERS.filter(({ id }) => PLAN_FILTERS.includes(id)))) domains.set(id, options);
@@ -998,6 +1009,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   };
   entireBank.onchange = () => {
     state.entireBank = entireBank.checked;
+    showStretchNotice();
     relist({ start: true });
     remember();
   };
@@ -1013,6 +1025,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     if (event.target === confident && confident.checked) weak.checked = false;
     [state.confident, reviewing] = [confident.checked, weak.checked];
     indexPoints();
+    if (reviewing && state.scope[0]?.dimension === "stretch") return selectScope([]);
     scoped = membersAt(state.scope);
     renderTree(selectedPath());
     if (!windowPage) renderResults();
@@ -1173,10 +1186,19 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       if (!byPoints() && last?.dimension === "variant" && last.value !== entry.paper[5]) selectScope(paperScope(entry, state.grouping), true);
       this.inspect(question);
     },
-    // A deferred fact changed without a reload (a saved debugger correction).
+    // A saved correction or new report ratings changed a deferred fact.
     forget(name) {
+      if (!factStatus.has(name) && !state.filters[name]) return;
       for (const question of model.questions) if (question.facts) delete question.facts[name];
+      if (own) {
+        for (const question of own.list) if (question.facts) delete question.facts[name];
+        own.domains = null;
+      }
       factStatus.delete(name);
+      if (windowPage && !local()) {
+        if (state.filters[name]) requestWindow();
+        return;
+      }
       if (!windowPage) domains = filterDomains(model.questions);
       renderResults({ reveal: false });
     },

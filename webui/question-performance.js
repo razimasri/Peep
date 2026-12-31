@@ -4,17 +4,17 @@ const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
 const TABLE = "question_performance";
 const saved = (db) => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [TABLE]).length > 0;
 
-// Of the questions these revisions belong to: revision → [{ path, measure,
+// Of the questions these revisions belong to: revision → [{ document, path, measure,
 // rating, option, percent, bound, quote, by }], a person's before a report's.
 export function performanceOf(db, revisions) {
   const found = new Map();
   if (!saved(db)) return found;
-  for (const [revision, path, measure, rating, option, percent, bound, quote, by] of rows(db, `SELECT r.id, p.part_path, p.measure, p.rating,
+  for (const [revision, document, path, measure, rating, option, percent, bound, quote, by] of rows(db, `SELECT r.id, p.document_id, p.part_path, p.measure, p.rating,
       p.option_label, p.percent, p.bound, p.quote, d.producer_kind FROM question_revision r JOIN ${TABLE} p ON p.question_id=r.question_id
       JOIN derivation_run d ON d.id=p.derivation_run_id WHERE r.id IN (SELECT value FROM json_each(?))
       ORDER BY d.producer_kind='human' DESC, d.producer_kind='rule' DESC, p.id`, [JSON.stringify(revisions)])) {
     if (!found.has(revision)) found.set(revision, []);
-    found.get(revision).push({ path, measure, rating, option, percent, bound, quote, by });
+    found.get(revision).push({ document, path, measure, rating, option, percent, bound, quote, by });
   }
   return found;
 }

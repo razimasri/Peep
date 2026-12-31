@@ -276,6 +276,9 @@
 .exam-inserts label { display: grid; gap: .25rem; margin-block: .6rem; }
 .exam-inserts select { max-width: 100%; }
 .exam-inserts li { overflow-wrap: anywhere; margin-bottom: .35rem; }
+.exam-references { margin-block: 1rem; overflow-wrap: anywhere; }
+.exam-references label { grid-template-columns: auto 1fr; align-items: start; gap: .4rem; }
+.exam-references small { grid-column: 2; }
 .exam-imposed { margin-inline: auto; }
 .exam-side { display: flex; overflow: hidden; background: white; box-shadow: 0 1px 8px #2d211c2b; }
 .exam-side + .exam-side { margin-top: 24px; }
@@ -296,3 +299,9 @@
   .exam-side[data-side] .exam-slot + .exam-slot { box-shadow: -1px 0 var(--line); }
   .exam-slot[aria-label]::before { content: attr(aria-label); color: var(--muted); }
 }
+
+.exam-guide { width: min(46rem, 95vw); }
+.exam-guide > * + * { margin-top: .75rem; }
+.exam-guide textarea { width: 100%; resize: vertical; }
+.exam-guide details { max-height: 35vh; overflow: auto; }
+.exam-guide summary { cursor: pointer; }

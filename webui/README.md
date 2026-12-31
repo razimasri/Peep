@@ -32,8 +32,18 @@ assessment objectives come from syllabus tags, approved or proposed (`syllabus-t
 **Preview exam** shows the paper or linked mark-scheme entries in timeline order.
 **Combined** is a teacher copy for printing or saving as PDF. Each question is followed
 by its linked answers, including multiple-choice answers, with missing links flagged.
+**Student guide** adds commentary after selected questions. Choose a question and
+**Review guidance…** to write a note or explicitly send the selected parts, figures
+and linked answers to the default AI endpoint. Check the draft against the source,
+edit it and approve it for printing. AI-assisted notes are labelled; no mark scheme
+is printed in this view. Notes last only until preview closes; print or save as PDF
+before closing. They are not saved in the exam file or the bank.
 **Covers & inserts** takes physical pages from imported candidate PDFs, for example
-a periodic table or chemical-test notes from an original paper. Pick a front cover,
+a periodic table or chemical-test notes from an original paper. **Suggested references**
+checks the pages Whiskers identified in the selected papers against their original PDFs,
+five papers at a time. Identical printed pages share a checkbox; other versions stay
+separate. Choosing a page is optional, and a missing suggestion does not rule out
+manually adding a page. Pick a front cover,
 reference pages in reading order, or a back cover. These are unnumbered and excluded
 from the separate mark scheme. Drafts and saved exam files keep source hashes and page
 numbers, not the PDF bytes. Missing or changed originals must be restored or removed
@@ -74,7 +84,9 @@ OpenDocument (`exam-odt.js`) or LaTeX with its figures (`exam-latex.js`). `exam-
 the styled questions before their page breaks, so wording, numbers, marks and answer space agree
 with the preview; the program that opens the file chooses its own page breaks. Simple formulas
 become text, others Word or Writer equations (`exam-math.js`); LaTeX keeps the stored source.
-Figures and tables shown as on the paper are pictures at 300 dpi. A symbol Whiskers could not read is drawn
+Word uses editable cells for complete, non-rejected native tables even when the preview
+shows the printed page. Other printed tables and figures are pictures at 300 dpi.
+A symbol Whiskers could not read is drawn
 from its stored shape (`unread-symbol.js`) wherever its text or formula appears, and is a small picture on the
 baseline in these files. `exam-flow.js` holds the
 paragraphs and tab stops Word and OpenDocument share.
@@ -264,7 +276,9 @@ with the examiner's sentence, in `question_performance`: published percentages, 
 each option, and ratings from stock phrases (`report-difficulty.js`; 75% right or more is easy,
 below 50% hard). An option asks the default AI endpoint about the comments no phrase settles; a
 rating is kept only with words the examiner wrote. Running it again replaces its own phrase
-ratings, never a person's. The question then shows “Examiners: hard, 12% right”, and Balance and
+ratings, never a person's. The question shows “Examiners: hard, 12% right” and any
+reported option percentages, grouped by report and part. Missing percentages
+are not inferred. Balance and
 the exam make-up use it. Neither workspace needs the full question index, and
 both are kept out of the question's study aids. `app.js`
 keeps the shell, searches, filters, selected question and related-material panel in
@@ -368,6 +382,10 @@ general document editing is provided.
   step only, both ways and whatever the link's relation: the list is every question a teacher can
   use for the point, and how closely the points agree stays on the link. So an edition, or a
   related syllabus, linked to a tagged one is listed with the questions that reach it.
+  **Possible stretch for…** lists questions tagged directly with content in a linked
+  syllabus but without a matching content tag or link in the target edition in this view.
+  Expand it to choose a source edition. Missing links do not prove a question is outside
+  the syllabus. This list stays separate from the edition's counts and ticked points.
   With points ticked, **Accept confident tags…** accepts together every proposal of 0.6 and above on
   those points and the points below them, after saying how many (`syllabus-tags.js` `acceptBelow`,
   recorded as reviewed by "person, together"); weaker proposals stay to be read one by one.
@@ -432,7 +450,7 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
   `?paged=1` forces a paged start. Exact counts without an index and the first
   collection of filter options can still visit every question. In All questions,
   paper order, search and **+ Filter** work across pages. Paper identity, language,
-  type, marks, parts, section and extraction state are available here. **More filters**
+  type, difficulty, marks, parts, section and extraction state are available here. **More filters**
   opens the full explorer. Early search matches can appear before counting finishes.
 
 Select a branch label to browse all its questions. Preview shows the paper cover,
@@ -486,7 +504,12 @@ syllabus, year range, session, paper, variant) must all hold for one placement.
 **Right-to-left script** marks every question of a paper whose stored question text has
 Arabic, Hebrew, Syriac or Thaana letters (the test Whiskers uses in `bidi.js`).
 Question filters are type (multiple choice when lettered options are recorded), marks
-range or unknown, number of parts without subparts, and printed section. Content filters
+range or unknown, number of parts without subparts, printed section and **Difficulty**.
+Difficulty uses the same examiner ratings and fallback estimates as exam suggestions.
+A written question matches each level found among its marked parts; **Unknown**
+includes unrated parts and questions without enough evidence. On a paged list,
+difficulty counts appear only after selecting a level, to avoid reading question
+content for unrelated filters. Content filters
 are a captured figure (block asset), a chart (native chart object), maths or chemistry
 (`content_math` spans by their `\ce{` marker), a table (a `table` block whose cells are
 rows, as the preview draws it) and an answer space (a `response_space` block). Status filters are extraction state,

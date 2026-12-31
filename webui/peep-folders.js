@@ -415,6 +415,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         return materials.result;
       },
       source: document => view("source", { document }),
+      referencePages: papers => view("referencePages", { papers }),
       lookupSources: items => view("lookupSources", {
         hashes: [...new Set(items.map(item => item.sha256).filter(Boolean))],
         papers: items.map(item => item.classification?.paper).filter(Boolean),
