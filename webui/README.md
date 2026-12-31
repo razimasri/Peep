@@ -718,6 +718,11 @@ library** to reconnect. If direct access is blocked, a folder snapshot supports
 read-only browsing. Use **Locate PDF** or **Find missing originals** to match files
 by checksum. To import again, reopen the folder and grant write permission.
 
+On Hosted, a foreground question-bank edit that needs a turn from the importer
+waits up to ten seconds for it. If there is no safe turn, retry the original
+action or watch progress in Activity. No edit is queued, and an active save
+is not interrupted. Exam and scheme saves do not use this wait.
+
 ### Backups (Hosted)
 
 **Backups…** in the Catalogue copies the library's database, now or every 6

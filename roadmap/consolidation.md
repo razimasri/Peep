@@ -126,7 +126,8 @@ Ask; do not assume.
 - Decided: agents may start bounded smoke checks only; the owner runs larger sets.
 - Where import failures are kept: the library, as the policy says, or the
   cache, as the code does.
-- How long a person may wait for background work on Hosted (180 seconds today).
+- Decided: wait up to ten seconds for a safe turn from Hosted background work.
+  The importer can finish its save; a timed-out edit is not queued.
 
 ## Progress
 
