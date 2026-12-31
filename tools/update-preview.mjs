@@ -3,7 +3,7 @@
 // library (schema/extraction-versioning.md, "Before a change ships"). Read-only.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -12,12 +12,15 @@ import { parseArgs } from "node:util";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-  base: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, help: { type: "boolean" } } });
+  base: { type: "string" }, list: { type: "string" }, originals: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, help: { type: "boolean" } } });
 const DIMENSIONS = ["role", "board", "syllabus", "component", "route", "band"];
-if (values.help || positionals.length !== 1 || (values.by && !DIMENSIONS.includes(values.by))) {
+if (values.help || positionals.length !== 1 || (values.list && !(values.base && values.originals)) || (values.by && !DIMENSIONS.includes(values.by))) {
   console.log(`node tools/update-preview.mjs BACKUP.sqlite [--base COMMIT] [--by ${DIMENSIONS.join("|")}] [--json]
+       node tools/update-preview.mjs BACKUP.sqlite --base COMMIT --list OUT.jsonl --originals DIR
   Counts what this checkout would read again, and why. --base compares with a
-  commit's versions; --by adds what earlier re-reads changed.`);
+  commit's versions; --by adds what earlier re-reads changed.
+  --list writes the question papers found under DIR for tools/regression.mjs
+  --scope, each marked inside or outside the scopes declared since COMMIT.`);
   process.exit(values.help ? 0 : 2);
 }
 const path = await realpath(positionals[0]);
@@ -36,7 +39,7 @@ const db = { exec(sql, params = []) {
 } };
 const started = performance.now();
 const load = (from, name) => import(pathToFileURL(join(from, "webui/whiskers", name)).href);
-const [{ assess, metricsOf, updateCounts }, { crossed, scopeOf }, { changeRate, changeSummary }] =
+const [{ assess, metricsOf, updateCounts }, { crossed, identityFacts, runFacts, scopeOf, unaffectedRuns, versionSteps }, { changeRate, changeSummary }] =
   await Promise.all(["maintenance.js", "run-state.js", "change-metrics.js"].map((name) => load(root, name)));
 const assessments = assess(db), counts = updateCounts(assessments), metrics = metricsOf(assessments);
 
@@ -71,6 +74,23 @@ if (values.base) {
     base = { commit, due: [...before.values()].filter((item) => item.due).length, added: added.length,
       removed: now.filter((item) => !item.due && was(item.document_id)).length,
       expected: rates.length ? Math.round(rates.reduce((sum, { rate }) => sum + rate, 0)) : null, known: rates.length };
+    if (values.list) {
+      const [then, today] = await Promise.all([load(join(temp, "base"), "versions.js"), load(root, "versions.js")]);
+      const items = [], identities = identityFacts(db);
+      for (const row of file.prepare(`SELECT d.id,f.relative_path AS path,r.id AS run_id,r.importer_name AS importer,r.configuration_json AS config,r.components_json AS stored
+          FROM extraction_run r JOIN document d ON d.id=r.document_id JOIN local_file f ON f.id=d.file_id
+          WHERE d.kind='question_paper' AND r.id IN (SELECT max(id) FROM extraction_run GROUP BY document_id)`).iterate()) {
+        const path = join(values.originals, row.path), pipeline = row.importer.replace(/^whiskers-js-/, "");
+        if (!existsSync(path)) continue;
+        const steps = versionSteps(then.componentSnapshot(pipeline), today.componentSnapshot(pipeline));
+        const facts = { ...runFacts("question_paper", JSON.parse(row.config), JSON.parse(row.stored)), ...identities.get(row.id) };
+        items.push({ run_id: row.run_id, steps: steps ?? [["", 0, 1]], facts, path });
+      }
+      const outside = unaffectedRuns(db, items);
+      await writeFile(values.list, items.map(({ run_id, facts, path }) => JSON.stringify({ path, board: facts.board?.[0], subject: facts.syllabus?.[0],
+        type: facts.component?.[0], year: facts.year?.[0], outside: outside.has(run_id) }) + "\n").join(""));
+      console.error(`${items.length} papers listed, ${outside.size} outside the scopes.`);
+    }
   } finally {
     git("worktree", "remove", "--force", join(temp, "base"));
     await rm(temp, { recursive: true, force: true });

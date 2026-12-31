@@ -7,14 +7,14 @@ import { appendFile, mkdir, mkdtemp, readFile, realpath, rmdir, stat } from "nod
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   base: { type: "string" }, full: { type: "boolean" }, repeat: { type: "boolean" },
-  merge: { type: "boolean" }, diff: { type: "string" }, workers: { type: "string" }, help: { type: "boolean" },
+  merge: { type: "boolean" }, scope: { type: "boolean" }, diff: { type: "string" }, workers: { type: "string" }, help: { type: "boolean" },
 } });
 const smoke = !values.full;
 const rank = name => createHash("sha256").update(name).digest("hex");
@@ -41,10 +41,11 @@ async function select(list) {
     seen.add(file);
     const name = slug(file), match = name.match(/^(\d{4})_[msw](\d\d)_qp_(\d)/);
     const year = row.year ?? (match && 2000 + Number(match[2]));
-    const group = JSON.stringify([row.board ?? (match ? "Cambridge" : "other"), row.subject ?? match?.[1],
+    const group = JSON.stringify([values.scope ? row.outside ?? null : null, row.board ?? (match ? "Cambridge" : "other"), row.subject ?? match?.[1],
       row.type ?? match?.[3], year ? Math.floor(year / 5) : null, !!row.fitted || fitted.has(name)]);
     const paper = { file, path: row.path, blind: !!row.blind, rank: rank(row.path), fitted: !!row.fitted || fitted.has(name),
-      family: JSON.stringify([row.board ?? (match ? "Cambridge" : "other"), row.type ?? match?.[3]]) };
+      // Outside the declared scopes, as tools/update-preview.mjs --list found it.
+      outside: row.outside, family: JSON.stringify([row.board ?? (match ? "Cambridge" : "other"), row.type ?? match?.[3]]) };
     if (name === "0460_s18_qp_23") heavy = paper;
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group).push(paper);
@@ -58,20 +59,28 @@ async function select(list) {
   }
   if (!smoke || papers.length <= 200) return papers;
   const order = (a, b) => a.rank.localeCompare(b.rank);
-  const buckets = [...groups.values()].map(group => group.sort(order));
+  if (values.scope && papers.some(paper => paper.outside)) {
+    // Half from outside the scopes: a change there means a scope is wrong.
+    const all = [...groups.values()], outside = pick(all.filter(group => group[0].outside), 100, order, null);
+    return [...outside, ...pick(all.filter(group => !group[0].outside), 200 - outside.length, order, heavy?.outside ? null : heavy)];
+  }
+  return pick([...groups.values()], 200, order, heavy);
+}
+function pick(groups, limit, order, heavy) {
+  const buckets = groups.map(group => group.sort(order));
   const chosen = new Set(heavy ? [heavy] : []);
   // Include small boards even when a large board has hundreds of strata.
   const rounds = buckets.flatMap(group => group.map((paper, round) => ({ paper, round })))
     .sort((a, b) => a.round - b.round || order(a.paper, b.paper));
   const families = new Set();
   for (const { paper } of rounds) {
-    if (chosen.size >= 200) break;
+    if (chosen.size >= limit) break;
     if (!families.has(paper.family)) chosen.add(paper);
     families.add(paper.family);
   }
   // Reserve space for fitted cases, then take one per stratum per round.
-  for (const { paper } of rounds) if (paper.fitted && chosen.size < 50) chosen.add(paper);
-  for (const { paper } of rounds) if (chosen.size < 200) chosen.add(paper);
+  for (const { paper } of rounds) if (paper.fitted && chosen.size < limit / 4) chosen.add(paper);
+  for (const { paper } of rounds) if (chosen.size < limit) chosen.add(paper);
   return [...chosen];
 }
 
@@ -102,21 +111,21 @@ function check(job, timeout) {
 
 async function main() {
   if (values.help || positionals.length !== 1) {
-    console.log("node tools/regression.mjs LIST.jsonl [--base COMMIT | --merge | --repeat] [--diff PATH] [--full] [--workers N]");
+    console.log("node tools/regression.mjs LIST.jsonl [--base COMMIT | --merge | --repeat] [--scope] [--diff PATH] [--full] [--workers N]");
     if (!values.help) process.exitCode = 2;
     return;
   }
   const workers = Number(values.workers ?? 2);
   if (!Number.isInteger(workers) || workers < 1 || workers > (smoke ? 2 : 8)) throw Error("Invalid worker count");
   if ([values.base, values.merge, values.repeat].filter(Boolean).length > 1 ||
-      (values.diff && (values.merge || values.repeat)) || (values.repeat && !smoke)) throw Error("Incompatible options");
+      (values.diff && (values.merge || values.repeat)) || (values.repeat && !smoke) || (values.scope && (values.repeat || values.merge))) throw Error("Incompatible options");
   const head = git("rev-parse", "HEAD");
   const commit = ref => git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}");
   const bases = values.merge ? [commit("HEAD^1"), commit("HEAD^2")] :
     [values.repeat ? head : values.base ? commit(values.base) : git("merge-base", "origin/main", head)];
   if (!values.repeat && bases.includes(head)) throw Error("No distinct base; specify --base COMMIT or --repeat");
   const papers = await select(resolve(positionals[0]));
-  const cache = join(homedir(), ".cache", "peep", "e7-v2", process.versions.node);
+  const cache = join(homedir(), ".cache", "peep", "e7-v3", process.versions.node);
   await mkdir(cache, { recursive: true, mode: 0o700 });
   const session = await mkdtemp(join(cache, "report-"));
   const report = join(session, "changes.jsonl");
@@ -125,6 +134,9 @@ async function main() {
   const trees = new Map();
   const counts = { selected: papers.length, checked: 0, changed: 0, unread: 0, newlyUnread: 0, incomplete: 0, timeout: 0 };
   const categories = {}, errors = {};
+  // Papers the declared scopes rule out, judged on the base commit's own output.
+  const scope = values.scope && { outside: 0, outsideChanged: 0, inside: 0, insideChanged: 0 };
+  let isOutside;
   try {
     for (const id of new Set([...bases, head])) {
       const path = join(temp, id);
@@ -132,6 +144,14 @@ async function main() {
       trees.set(id, path);
     }
     const versions = [...bases, head].map(commit => ({ commit, root: trees.get(commit) }));
+    if (scope) {
+      const load = (id, name) => import(pathToFileURL(join(trees.get(id), "webui/whiskers", name)).href);
+      const [before, after, state] = await Promise.all([load(bases[0], "versions.js"), load(head, "versions.js"), load(head, "run-state.js")]);
+      isOutside = ({ pipeline, facts }) => {
+        const steps = state.versionSteps(before.componentSnapshot(pipeline), after.componentSnapshot(pipeline));
+        return Boolean(steps && state.unaffected(steps, facts));
+      };
+    }
     const deadline = smoke ? Date.now() + 600000 : Infinity;
     let index = 0;
     async function lane() {
@@ -171,7 +191,15 @@ async function main() {
           const current = outcome.results.pop(), previous = outcome.results;
           if (!current.ok) counts.unread++;
           if (!current.ok && previous.some(p => p.ok)) counts.newlyUnread++;
-          if (previous.some(p => p.whole === current.whole)) continue;
+          // A paper the base could not read has no run to skip.
+          const same = previous.some(p => p.whole === current.whole);
+          const outside = scope && previous[0].scope ? isOutside(previous[0].scope) : undefined;
+          if (outside !== undefined) {
+            scope[outside ? "outside" : "inside"]++;
+            if (!same) scope[outside ? "outsideChanged" : "insideChanged"]++;
+          }
+          if (same) continue;
+          paper.wrong = outside;
           counts.changed++;
           const keys = new Set([current, ...previous].flatMap(p => Object.keys(p.parts)));
           changed = [...keys].filter(key => previous.every(p => p.parts[key] !== current.parts[key]));
@@ -179,14 +207,15 @@ async function main() {
           if (!paper.blind) for (const key of changed) categories[key] = (categories[key] ?? 0) + 1;
           if (outcome.lines) console.log(outcome.lines.join("\n"));
         }
-        if (!paper.blind) await appendFile(report, JSON.stringify({ path: paper.path, changed, error: outcome.error }) + "\n", { mode: 0o600 });
+        if (!paper.blind) await appendFile(report, JSON.stringify({ path: paper.path, changed, ...(paper.wrong && { outside: true }), error: outcome.error }) + "\n", { mode: 0o600 });
       }
     }
     const lanes = await Promise.allSettled(Array.from({ length: Math.min(workers, papers.length) }, lane));
     for (const lane of lanes) if (lane.status === "rejected") throw lane.reason;
     counts.incomplete += papers.length - index;
-    console.log(JSON.stringify({ ...counts, categories, errors, head, bases, reportDirectory: session }));
-    if (counts.incomplete || counts.checked === counts.unread) process.exitCode = 2;
+    console.log(JSON.stringify({ ...counts, ...(scope && { scope }), categories, errors, head, bases, reportDirectory: session }));
+    if (scope?.outsideChanged) process.exitCode = 3;
+    else if (counts.incomplete || counts.checked === counts.unread) process.exitCode = 2;
     else if (counts.changed) process.exitCode = 1;
   } finally {
     for (const path of trees.values()) git("worktree", "remove", path);

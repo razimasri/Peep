@@ -45,7 +45,25 @@ async function engine(root) {
         } };
       },
     });
-    const { timings, record_times, assets, ...output } = snapshot;
+    const { timings, record_times, assets, provenance, ...output } = snapshot;
+    // What update scopes ask of a paper (whiskers/run-state.js), from this output.
+    const run = output.records?.extraction_run?.[0], stored = JSON.parse(run?.configuration_json ?? "{}");
+    const kinds = (output.records?.content_block ?? []).map(block => block.kind);
+    const entries = output.records?.paper_entry ?? [], unique = list => [...new Set(list)].filter(value => value != null && value !== "");
+    Object.defineProperty(output, "scope", { enumerable: false, value: run && {
+      pipeline: run.importer_name.replace(/^whiskers-js-/, ""),
+      facts: { role: "question_paper", route: stored.resolved_path, board: unique(output.records.syllabus.map(row => row.awarding_body)),
+        syllabus: unique(output.records.syllabus.map(row => row.code)), year: unique(entries.map(row => row.exam_year)),
+        series: unique(entries.map(row => row.series_code)), component: unique(entries.map(row => row.component_code)),
+        figures: kinds.filter(kind => ["figure", "graph", "matching"].includes(kind)).length, tables: kinds.filter(kind => kind === "table").length,
+        formats: Object.fromEntries((output.records.native_object ?? []).map(row => [row.format, 1])),
+        diagnostics: JSON.parse(run.diagnostics_json).map(({ reason }) => reason), glyphs: Object.keys(stored.glyph_inputs ?? {}),
+        tried: stored.facts?.tried, fonts: stored.facts?.fonts } } });
+    // Versions and facts are provenance: a bump alone changes no output.
+    delete output.configuration?.facts;
+    delete stored.facts;
+    if (run) { delete run.components_json; run.configuration_json = JSON.stringify(stored); }
+    for (const each of output.runs ?? []) delete each.components;
     // Never duplicate large base64 strings in the sorted snapshot or the IPC message.
     output.pictures = assets?.map(({ path, media_type, base64 }) => ({ path, media_type, hash: digest(base64) })) ?? [];
     output.pages = pages;
@@ -66,9 +84,10 @@ function fingerprints(output) {
     regions: [r.source_region, r.figure_component, r.native_object_source, r.block_source],
     pictures: output.pictures,
     reason: [output.status, output.errors],
+    diagnostics: output.diagnostics,
   };
   for (const row of r.native_object ?? []) (parts["native:" + row.format] ??= []).push(row);
-  return { whole: hash(output), ok: output.status === "succeeded",
+  return { whole: hash(output), ok: output.status === "succeeded", scope: output.scope ?? null,
     parts: Object.fromEntries(Object.entries(parts).map(([name, data]) => [name, hash(data)])) };
 }
 
