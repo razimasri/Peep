@@ -396,12 +396,14 @@ from the opening optimisation.
 **Keeping the index.** A changed syllabus point refreshes the questions tagged
 with it or below it, in the same save. A change that reaches more than 500
 questions, or renames a syllabus or document, still drops the index mark. The
-background saves of papers then repair it: each checks up to 1,000 questions
+background saves of papers then repair it: each checks up to 3,000 questions
 (about a second at most) and the last one sets the mark again. A person's own
 save never does this work, and a library without the index does not get one.
-On the 31 December 2026 backup (415,206 questions) a step took 0.2 to 0.35 s and
-600 to 720 reads in memory, and added nothing measurable to an unchanged paper's
-save. Until the mark is back, search reads the questions as before.
+On the 31 December 2026 backup (415,206 questions) 1,000 questions took 0.2 to
+0.35 s and 600 to 720 reads in memory, and added nothing measurable to an unchanged paper's
+save. On Hosted's hard disk the same reads
+take most of a minute, nearly all seeking, so the server reads the next slices'
+pages ahead at the lowest priority (`tools/hosted/search-warmer.mjs`). Until the mark is back, search reads the questions as before.
 
 If repeated enrichment or global sorts still dominate, add a rebuildable
 in-bank question_summary keyed by question ID with shown revision, bounded

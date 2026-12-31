@@ -4,6 +4,7 @@ import { exporter } from './exporter.mjs';
 import { snapshots } from './snapshot.mjs';
 import { backups } from './backup.mjs';
 import { listener } from './listener.mjs';
+import { searchWarmer } from './search-warmer.mjs';
 import { checkedFiles } from './checked-files.mjs';
 import { CATALOGUE_REQUEST, validMatches, validPlace } from '../../webui/question-place.js';
 import { setAside } from './set-aside.mjs';
@@ -758,6 +759,7 @@ const worker = importWorker(serve);
 // Recordings are heard for the library being imported, never while a person has it paused.
 const hearing = await listener({ config, folder:rel => pathFor(rel),
   active:() => worker.job && !worker.job.paused && !updater && !worker.state(worker.job.path).error ? worker.job.path : undefined });
+searchWarmer({ folder:rel => pathFor(rel), active:() => worker.job && !worker.job.paused && !updater ? worker.job.path : undefined });
 const server = createServer({ key:await fs.readFile(join(config,'tls.key')), cert:await fs.readFile(join(config,'tls.crt')) }, serve);
 server.listen(Number(process.env.PEEP_PORT || 8000), process.env.PEEP_BIND || '0.0.0.0', () => console.log('Peep direct HTTPS UI ready.'));
 // An update restarts the importer itself once the server is back.
