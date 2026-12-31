@@ -103,7 +103,7 @@ export function initialPage(id, queries) {
   return { aroundId: questionId(state.question), query: pageQuery(state) };
 }
 
-export function createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, showResults, fullIndex, fetchPage, pagedTree, treeChanged, facts: loaders = {} }) {
+export function createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, showResults, fullIndex, fetchPage, pagedTree, pagedPoints, readOnly, treeChanged, facts: loaders = {} }) {
   const grouping = $("question-grouping");
   const tree = $("question-tree");
   const results = $("question-list");
@@ -123,7 +123,34 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   // finds the questions of the branch selected, a page at a time.
   let treeReading, treeReady = false;
   const samePlace = (left, right) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
-  const place = () => state.entireBank ? undefined : placeOf(state.scope);
+  // A page of syllabus points is asked for by its questions, once their tags are read.
+  const place = () => state.entireBank ? undefined : placeOf(state.scope) ??
+    (isPointScope(state.scope) && tagged ? { questions: points.members(state.scope).map((ordinal) => tagged[ordinal].id) } : undefined);
+  // Over one page of the library: the tagged questions, by ID, which the points are drawn from.
+  let tagged = null, pointsReading;
+  function readPagedPoints() {
+    const reading = pagedPoints();
+    if (reading === pointsReading) return;
+    pointsReading = reading;
+    const status = $("paged-tree-status");
+    if (!tagged) status.textContent = "Reading the syllabus points…";
+    reading.then((data) => {
+      if (pointsReading !== reading || !windowPage) return;
+      const first = !tagged;
+      status.textContent = "";
+      [tagData, tagKey] = [data, ""];
+      tagged = [...new Set((data?.tags ?? []).map(([id]) => id))].sort((a, b) => a - b).map((id) => ({ id, key: `saved:${id}` }));
+      indexPoints();
+      if (!byPoints() && !isPointScope(state.scope)) return;
+      renderBreadcrumbs();
+      renderTree(selectedPath(first), { reveal: first });
+      if (!samePlace(place(), windowPage.query?.place)) requestWindow();
+    }, (error) => {
+      if (pointsReading !== reading) return;
+      pointsReading = undefined;
+      status.textContent = `Could not read the syllabus points. ${error.message}`;
+    });
+  }
   function readPagedTree() {
     const reading = pagedTree();
     if (reading === treeReading) return;
@@ -148,6 +175,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   // A paper of the paged tree counts for its questions.
   function countOf(node) {
     if (!windowPage) return node.members.length;
+    if (byPoints()) return node.path.length ? node.members.length : windowPage.bankTotal ?? windowPage.total;
     return node.questionCount ??= node.members.reduce((sum, ordinal) => sum + model.questions[ordinal].count, 0);
   }
   let model = createQuestionIndex([]);
@@ -161,10 +189,11 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   const shown = () => byPoints() ? points : model;
   const membersAt = (path) => isPointScope(path) ? points.members(path) : model.members(path, byPoints() ? "syllabus" : state.grouping);
   function indexPoints() {
-    points = createPointIndex(windowPage ? [] : model.questions, tagData, state.confident, reviewing);
-    $("no-tagged").hidden = !byPoints() || Boolean(windowPage) || !points.empty;
+    points = createPointIndex(windowPage ? tagged ?? [] : model.questions, tagData, state.confident, reviewing);
+    const unread = Boolean(windowPage) && !tagged;
+    $("no-tagged").hidden = !byPoints() || unread || !points.empty;
     $("no-tagged").textContent = reviewing ? "No weak tags are waiting for review." : "No questions are tagged with syllabus points yet.";
-    confident.closest("label").hidden = !byPoints() || Boolean(windowPage) || (points.empty && !state.confident && !reviewing);
+    confident.closest("label").hidden = !byPoints() || unread || (points.empty && !state.confident && !reviewing);
     weak.closest("label").hidden = confident.closest("label").hidden;
   }
   let windowPage;
@@ -504,7 +533,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       if (index && hidden.has(hideKey(node))) state.expanded[state.grouping].add(moreKey(path[index - 1].key));
     }
     $("scope-carried").hidden = !state.scope.length || Boolean(path.length) || (byPoints() && ticksOf(state.scope).length > 0);
-    $("accept-ticked").hidden = !byPoints() || Boolean(windowPage) || !ticksOf(state.scope).length;
+    $("accept-ticked").hidden = readOnly || !byPoints() || !ticksOf(state.scope).length;
     return selectedNode;
   }
 
@@ -826,9 +855,10 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   };
 
   grouping.onchange = async () => {
-    if (windowPage && !(pagedTree && grouping.value !== POINTS) && !await fullIndex()) { grouping.value = state.grouping; return; }
+    if (windowPage && !(pagedTree && (grouping.value !== POINTS || pagedPoints)) && !await fullIndex()) { grouping.value = state.grouping; return; }
     state.grouping = grouping.value;
     indexPoints();
+    if (windowPage && byPoints()) readPagedPoints();
     const projected = shown().findPath(state.scope, state.grouping).at(-1);
     if (projected) state.scope = projected.path;
     const branch = selectedPath(true);
@@ -863,7 +893,8 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     indexPoints();
     scoped = membersAt(state.scope);
     renderTree(selectedPath());
-    renderResults();
+    if (!windowPage) renderResults();
+    else if (isPointScope(state.scope)) requestWindow();
     remember();
   };
   density.onclick = () => {
@@ -912,8 +943,9 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       changePreview(question);
     },
     openBank(id) {
-      treeReading = undefined;
+      treeReading = pointsReading = undefined;
       treeReady = false;
+      tagged = null;
       pageMode(null);
       fresh = true;
       factStatus.clear();
@@ -941,9 +973,8 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       // A search or place kept from before means nothing over one page.
       if (fresh && !pagedQueries && !this.savedSyllabus()) { state.scope = []; search.value = state.search = ""; state.filters = {}; }
       fresh = false;
-      // The syllabus points are drawn from every question, which one page does not hold.
-      if (pagedTree && byPoints()) grouping.value = state.grouping = "syllabus";
-      if (pagedTree && !placeOf(state.scope)) state.scope = [];
+      if (!pagedPoints && pagedTree && byPoints()) grouping.value = state.grouping = "syllabus";
+      if (pagedTree && !placeOf(state.scope) && !(pagedPoints && isPointScope(state.scope))) state.scope = [];
       [shownScope, shownEntire] = [state.scope, state.entireBank];
       // The tree already drawn stays until its papers have been read again.
       if (!treeReady) {
@@ -958,6 +989,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       searched = [];
       domains = new Map();
       if (pagedTree) readPagedTree();
+      if (pagedPoints && (byPoints() || isPointScope(state.scope))) readPagedPoints();
       renderBreadcrumbs();
       renderPage();
       if (pagedQueries && (!samePlace(pagedTree && place(), page.query?.place) || state.search.trim() !== (page.query?.search ?? "").trim() ||
@@ -965,8 +997,9 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     },
     load(questions) {
       pageMode(null);
-      treeReading = undefined;
+      treeReading = pointsReading = undefined;
       treeReady = false;
+      tagged = null;
       fresh = false;
       // Without an open paper of a scheme of work its filters match nothing.
       if (questions.length && !questions[0].plan) { planFilters = {}; setPlanFilters({}); }

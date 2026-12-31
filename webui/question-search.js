@@ -107,7 +107,7 @@ export function trackSearch(db, state) {
 
 // FTS is only a candidate generator. Quote the entire phrase (including any
 // embedded quotes) and recheck literal, already-normalised substring matches.
-function searchClause(term) {
+export function searchClause(term) {
   // A short substring has no trigram. Scan only the stored wording.
   if (!/^.{3}/us.test(term)) return { predicate: "instr(body, ?) > 0", args: [term] };
   return { predicate: "question_search MATCH ? AND instr(body, ?) > 0",
