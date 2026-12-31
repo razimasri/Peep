@@ -1,7 +1,8 @@
 // A scheme of work: what is taught with what, in order, and the exams, class
 // material and revision set along the way. Pure: no DOM, no storage.
 //
-// plan   { id, title, steps }            steps are units in teaching order, and tests between them
+// plan   { id, title, steps }            steps are units in teaching order, and tests between them;
+//        single: true for a one-off exam, which has one unit holding its topics and one paper
 // step   { id, title, when, topics, sets }
 // test   a step with { kind: "test", units, without }: it covers the topics of the units with
 //        those ids, except the topic ids in without, and its own topics besides
@@ -47,6 +48,11 @@ export const isTest = step => step.kind === "test";
 // A test on every unit of the plan so far.
 export const makeTest = (title, plan) => ({ ...makeStep(title), kind: "test", units: plan.steps.filter(step => !isTest(step)).map(({ id }) => id), without: [] });
 export const makePlan = title => ({ id: newId(), title, steps: [makeStep("Unit 1")] });
+export function makeSingle() {
+  const step = makeStep("");
+  step.sets.push(makeSet("series", "", [makePaper("")], "step"));
+  return { id: newId(), title: "", single: true, steps: [step] };
+}
 
 const strings = value => list(value).filter(each => typeof each === "string");
 function cleanLike(like) {
@@ -65,7 +71,7 @@ const validRef = ref => typeof ref?.key === "string" && (ref.paths == null || (A
 
 // A stored or opened plan with everything the page relies on present.
 export function cleanPlan(plan) {
-  return { id: text(plan?.id, 40) || newId(), title: text(plan?.title), steps: list(plan?.steps).map(step => ({
+  return { id: text(plan?.id, 40) || newId(), title: text(plan?.title), ...(plan?.single === true ? { single: true } : {}), steps: list(plan?.steps).map(step => ({
     id: text(step?.id, 40) || newId(), title: text(step?.title), when: text(step?.when),
     ...(step?.kind === "test" ? { kind: "test", units: strings(step.units), without: strings(step.without) } : {}),
     topics: cleanTopics(step?.topics),

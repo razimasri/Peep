@@ -153,6 +153,16 @@ another edition counts where the topic or point has the same address and title. 
 "not known". Schemes use the same authoring file as the exam draft. They can still be
 saved to a separate file and change neither the syllabus nor the questions.
 
+### Guided and Classic
+
+A **Guided | Classic** switch on Assessments and the Scheme of work is kept for the browser
+(`peep:mode`). In Guided, Assessments opens on a first page with two choices: a test from the scheme
+of work, or a **one-off exam**. A one-off exam is a scheme marked `single` with one unit and one
+paper, so it has topics, sections, a make-up and suggestions like any other paper; the scheme list
+leaves it out. Its page, **Exam structure**, asks what it is on and how it is made up before its
+questions are chosen. The exam planner without a structure stays behind a button on the first page,
+and Classic shows the pages as before.
+
 ## Authoring storage
 
 Opening a local library with direct folder access also opens **authoring.sqlite**

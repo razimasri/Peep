@@ -53,6 +53,32 @@
 .plan-mix-part td:not(:first-child) { width: 4.6rem; text-align: right; }
 .plan-mix-part p { margin: .2rem 0 0; }
 .plan-left { margin-top: .6rem; }
+/* Guided mode: the first page of Assessments, and the structure of a one-off exam. */
+#questions:not(.planning) #exam-mode, #questions:not(.planning.starting) > #exam-start { display: none; }
+.planning.starting { display: block; height: auto; }
+.planning.starting > :not(.view-heading, #exam-start) { display: none !important; }
+.mode-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.mode-switch button { min-height: 1.7rem; padding: 0 .7rem; border: 0; border-radius: 0; background: var(--paper); font-size: .82rem; }
+.mode-switch button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+#exam-start { max-width: 62rem; }
+#exam-start > h2 { margin: .4rem 0 .8rem; font-size: 1.3rem; }
+.start-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
+.start-card { padding: 1rem 1.1rem; background: var(--paper); border: 1px solid var(--line); border-radius: .7rem; }
+.start-card h3 { margin: 0 0 .3rem; font-size: 1.1rem; }
+.start-card > p { margin: 0 0 .7rem; }
+.start-card ul { margin: .7rem 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.start-card li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; padding: .4rem 0; border-bottom: 1px solid var(--line); }
+.start-card li > span:first-child { flex: 1 1 12rem; min-width: 0; }
+.start-card li small { display: block; color: var(--muted); }
+.start-more { margin-top: 1rem; }
+.guide-steps { display: flex; gap: .4rem; margin: 0 0 .9rem; padding: 0; list-style: none; font-size: .85rem; }
+.guide-steps li { flex: 1; padding: .35rem .6rem; background: var(--warm); border: 1px solid var(--line); border-radius: var(--radius); color: var(--muted); }
+.guide-steps li[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 700; }
+.guide-block { margin-top: .8rem; }
+.guide-block h2 { margin: 0 0 .2rem; font-size: 1.05rem; }
+.guide-block > p { margin: 0 0 .5rem; }
+.guide-next { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: 1rem; }
+.guide-next .primary { min-height: 2.4rem; padding-inline: 1.1rem; font-size: 1rem; }
 .plan-left summary { cursor: pointer; }
 #exam-plan { margin-bottom: .5rem; padding: .35rem .6rem; background: var(--warm); border: 1px solid var(--line); border-radius: var(--radius); font-size: .85rem; }
 #exam-plan[hidden] { display: none; }

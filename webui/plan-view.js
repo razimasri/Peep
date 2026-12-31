@@ -9,7 +9,7 @@ import { partNames } from "./exam-parts.js";
 import { paperTitle } from "./syllabus-projection.js";
 import { pins, syllabusMark } from "./syllabus-marks.js";
 import { boardValue } from "./question-hierarchy.js";
-import { KINDS, SCOPES, cleanPlan, copyPlan, coverOf, filled, findPaper, coverTopics, inScope, isTest, likeness, makePaper, makePlan, makeSet, makeStep, makeTake, makeTest, marksAt, marksOf, newId, paperName, papersOf, sectionName, sectionsOf,
+import { KINDS, SCOPES, cleanPlan, copyPlan, coverOf, filled, findPaper, coverTopics, inScope, isTest, likeness, makePaper, makePlan, makeSet, makeSingle, makeStep, makeTake, makeTest, marksAt, marksOf, newId, paperName, papersOf, sectionName, sectionsOf,
   onParts, outsideIn, outsideOf, partsThatFit, placeTopics, standingAt, stepName, syllabusOf, topicId, topicsAt, unitTopics, usage, wordingOf } from "./teaching-plan.js";
 import { LEVEL_MIX, alternative, repeatedSkills, skillsOf, suggest } from "./question-choice.js";
 import { LEVELS, demandsOf, detailsOf } from "./question-demands.js";
@@ -35,6 +35,67 @@ const timeText = minutes => `${minutes} minutes`; // as printed under Time allow
 export function createPlanView({ examStore, getBank, exam, explorer, include, openAssessments, ready, source, tagsOf }) {
   const view = $("plan-body"), actions = $("plan-actions"), banner = $("exam-plan");
   const { read, change } = examStore;
+  // Guided mode asks for the kind of exam and its structure before its questions;
+  // Classic shows the pages as they were. Kept for this browser.
+  const start = $("exam-start");
+  let started = false; // the exam in the planner was chosen from the first page
+  const guided = () => { try { return localStorage.getItem("peep:mode") !== "classic"; } catch { return true; } };
+  function modeSwitch() {
+    const box = element("span", "", "mode-switch");
+    box.setAttribute("role", "group"); box.setAttribute("aria-label", "How the pages are laid out");
+    for (const [name, label, title] of [["guided", "Guided", "Asks what you are making and its structure first"], ["classic", "Classic", "Every control at once, as before"]]) {
+      const each = button(label, () => { try { localStorage.setItem("peep:mode", name); } catch { /* this visit only is not kept */ } drawStart(); if (!$("plan-view").hidden) render(); });
+      each.title = title; each.dataset.focus = "mode:" + name;
+      each.setAttribute("aria-pressed", String(guided() === (name === "guided")));
+      box.append(each);
+    }
+    return box;
+  }
+  const examName = plan => plan.title || "Untitled exam";
+  const showPlan = id => { change(store => { store.current = id; }); shown = id; if ($("plan-view").hidden) location.hash = "#plan"; else void open(); };
+  // The first page of Assessments: a test of a scheme of work, or a one-off exam.
+  function drawStart() {
+    const show = guided() && !openPlace() && !started && $("questions").classList.contains("planning");
+    $("questions").classList.toggle("starting", show);
+    start.hidden = !show;
+    $("exam-mode").replaceChildren(modeSwitch());
+    if (!show) return start.replaceChildren();
+    read();
+    const row = (name, facts, ...actions) => { const item = element("li"), words = element("span", name); words.append(element("small", facts)); item.append(words, ...actions); return item; };
+    const factsOf = paper => [paper.refs.length ? plural(paper.refs.length, "question") : "no questions yet", marksOf(paper) && plural(marksOf(paper), "mark")].filter(Boolean).join(" · ");
+    const schemes = examStore.schemes.plans.filter(plan => !plan.single), singles = examStore.schemes.plans.filter(plan => plan.single);
+    const fromScheme = element("section", "", "start-card"), oneOff = element("section", "", "start-card"), cards = element("div", "", "start-cards");
+    fromScheme.append(element("h3", "A test from your scheme of work"),
+      element("p", "For tests, class material and revision that follow what you teach. Peep knows what has been taught by then and keeps a question from being used twice in the year.", "muted"));
+    const toScheme = button(schemes.length ? "Open the scheme of work" : "Set up a scheme of work", () => showPlan(schemes.find(({ id }) => id === examStore.schemes.current)?.id ?? schemes[0]?.id ?? null));
+    if (!singles.length || schemes.length) toScheme.classList.add("primary");
+    fromScheme.append(toScheme);
+    const papers = schemes.flatMap(plan => [...papersOf(plan)].map(place => ({ plan, ...place })));
+    if (papers.length) {
+      const list = element("ul");
+      for (const place of papers.slice(0, 8)) list.append(row(`${place.plan.title || "Scheme of work"} · ${paperName(place)}`, factsOf(place.paper),
+        small(button(place.paper.refs.length ? "Open" : "Choose questions", () => void openPaper(place.plan, place.paper.id)))));
+      if (papers.length > 8) list.append(row(`and ${papers.length - 8} more`, "in the scheme of work"));
+      fromScheme.append(list);
+    }
+    oneOff.append(element("h3", "A one-off exam"),
+      element("p", "For an exam that stands alone. You say what it is on and how it is made up, then choose its questions. It is not checked against a year's plan.", "muted"));
+    const begin = button("Start a one-off exam", () => { const plan = makeSingle(); change(store => { store.plans.push(plan); }); picking = plan.steps[0].id; showPlan(plan.id); });
+    if (!schemes.length && singles.length) begin.classList.add("primary");
+    oneOff.append(begin);
+    if (singles.length) {
+      const list = element("ul");
+      for (const plan of singles.slice().reverse().slice(0, 8)) { const paper = plan.steps[0]?.sets[0]?.papers[0];
+        if (paper) list.append(row(examName(plan), factsOf(paper), small(button("Structure", () => showPlan(plan.id))), small(button(paper.refs.length ? "Open" : "Choose questions", () => void openPaper(plan, paper.id))))); }
+      oneOff.append(list);
+    }
+    cards.append(fromScheme, oneOff);
+    let kept = 0;
+    try { kept = examStore.readDraft()?.refs?.length ?? 0; } catch { /* the planner says so */ }
+    const more = element("p", "", "start-more muted");
+    more.append(kept ? `The exam planner also holds an exam of ${plural(kept, "question")} made without a structure. ` : "", small(button(kept ? "Continue it" : "Use the exam planner without a structure", () => { started = true; drawStart(); })));
+    start.replaceChildren(element("h2", "What would you like to make?"), cards, more);
+  }
   let questions = new Map();
   // What the library's tags say, for the syllabuses in `of`.
   let tags = null, reading = null;
@@ -48,7 +109,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   const small = node => { node.classList.add("plan-small"); return node; };
 
   // ---- Keeping the schemes ----
-  const current = () => examStore.schemes.plans.find(plan => plan.id === examStore.schemes.current) ?? examStore.schemes.plans[0] ?? null;
+  const current = () => examStore.schemes.plans.find(plan => plan.id === examStore.schemes.current) ?? examStore.schemes.plans.find(plan => !plan.single) ?? null;
   const openPlace = () => { const plan = examStore.schemes.open && examStore.schemes.plans.find(({ id }) => id === examStore.schemes.open.plan), place = plan && findPaper(plan, examStore.schemes.open.paper); return place ? { plan, ...place } : null; };
   const editPlan = edit => change(({ plans }) => { const plan = plans.find(({ id }) => id === shown); return plan && edit(plan); });
   const editStep = (id, edit) => editPlan(plan => { const index = plan.steps.findIndex(step => step.id === id); return index >= 0 && edit(plan.steps[index], index, plan); });
@@ -163,6 +224,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     change(store => { store.open = { plan: plan.id, paper: id }; });
     annotate();
     bind();
+    drawStart();
     openAssessments();
     const bank = getBank();
     await readTags(plan);
@@ -177,10 +239,12 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   }
   function leave() {
     change(store => { store.open = null; });
+    started = false;
     annotate();
     bind();
     explorer.planChanged({});
     drawBanner([]);
+    drawStart();
   }
 
   // What the parts of questions ask for (question-demands.js), kept by revision.
@@ -373,9 +437,10 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     const place = openPlace();
     banner.hidden = !place;
     if (!place) return banner.replaceChildren();
-    const { plan, step, set, paper, index: at } = place, where = element("a", `${plan.title || "Scheme of work"} · ${paperName(place)}`);
-    where.href = "#plan";
-    const summary = element("span", [`Covers ${set.scope === "some" ? plural(set.topics.length, "chosen point") : isTest(step) ? "the topics of this test" : SCOPES[set.scope]}`,
+    const { plan, step, set, paper, index: at } = place, where = element("a", plan.single ? examName(plan) : `${plan.title || "Scheme of work"} · ${paperName(place)}`);
+    where.href = "#plan"; where.title = plan.single ? "Its topics and sections" : "The scheme of work";
+    where.onclick = () => { change(store => { store.current = plan.id; }); };
+    const summary = element("span", [`Covers ${set.scope === "some" ? plural(set.topics.length, "chosen point") : plan.single ? "its topics" : isTest(step) ? "the topics of this test" : SCOPES[set.scope]}`,
       ...aims(paper, items.filter(({ question }) => question).map(({ question, paths, marks }) => ({ marks, takes: takesFor(paper, question, paths) }))), paper.minutes && `${paper.minutes} min`].filter(Boolean).join(" · "), "muted");
     const count = element("input"), label = element("label", "Questions "), open = paper.takes.some(({ marks }) => !marks);
     const add = button("Suggest questions", async () => {
@@ -580,6 +645,13 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
       status.setAttribute("role", "status");
       notices.push(status);
     }
+    $("plan-page-title").textContent = plan?.single ? "Exam structure" : "Scheme of work";
+    const settle = () => {
+      for (const [name, top] of lists) { const node = view.querySelector(`[data-scroll="${CSS.escape(name)}"]`); if (node) node.scrollTop = top; }
+      if (inside && focus) (view.querySelector(`[data-focus="${CSS.escape(focus)}"]`) ?? actions.querySelector(`[data-focus="${CSS.escape(focus)}"]`))?.focus({ preventScroll: true });
+      for (const [node, top] of scrolled) node.scrollTop = top;
+    };
+    if (plan?.single) { view.replaceChildren(...notices, ...drawSingle(plan)); return settle(); }
     if (!plan) {
       const empty = element("div", "", "empty-state");
       empty.append(element("p", "Set out what you teach, unit by unit. Then make exams, class material and revision from what has been taught, without using a question twice by accident."),
@@ -599,9 +671,37 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     const title = field(plan.title, "Name of the scheme, such as Year 10 Science", value => { editPlan(plan => { plan.title = value; }); }, "plan-title");
     view.replaceChildren(...notices, title, steps, more, ...drawCheck(plan), ...(!examStore.local ? [element("p", examStore.schemesKey
       ? "Kept in this browser. Save it to a file to keep a copy or move it." : "This library was opened without a place to keep schemes. Save to a file before you close this tab.", "muted")] : []));
-    for (const [name, top] of lists) { const node = view.querySelector(`[data-scroll="${CSS.escape(name)}"]`); if (node) node.scrollTop = top; }
-    if (inside && focus) view.querySelector(`[data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
-    for (const [node, top] of scrolled) node.scrollTop = top;
+    settle();
+  }
+
+  // A one-off exam: what it is on and how it is made up, before its questions.
+  function drawSingle(plan) {
+    const step = plan.steps[0], set = step?.sets[0], paper = set?.papers[0];
+    if (!paper) return [element("p", "This exam has lost its paper. Delete it and start another.", "notice")];
+    const strip = element("ol", "", "guide-steps");
+    ["Structure", "Questions", "Preview and print"].forEach((name, index) => { const item = element("li", `${index + 1} · ${name}`); if (!index) item.setAttribute("aria-current", "step"); strip.append(item); });
+    const title = field(plan.title, "Name of the exam, such as Year 10 Physics quiz", value => { editPlan(plan => { plan.title = value; const set = plan.steps[0].sets[0]; set.title = set.papers[0].title = value; }); }, "plan-title");
+    const on = element("section", "", "plan-step guide-block"), made = element("section", "", "plan-step guide-block"), chips = element("div", "", "plan-topics");
+    on.append(element("h2", "What is it on?"), element("p", "Choose topics, or single points, of a saved syllabus. Suggestions and the checks on the paper go by them.", "muted"));
+    for (const topic of step.topics) {
+      const chip = element("span", short(topicName(topic)), "plan-topic");
+      chip.title = topicName(topic);
+      chip.append(small(act("×", () => editStep(step.id, step => { step.topics = step.topics.filter(other => topicId(other) !== topicId(topic)); }), `Remove ${topicName(topic)}`)));
+      chips.append(chip);
+    }
+    const choose = act(picking === step.id ? "Done choosing" : step.topics.length ? "Change topics…" : "Choose topics…", () => { picking = picking === step.id ? null : step.id; }, "", `topics:${step.id}`);
+    choose.setAttribute("aria-expanded", String(picking === step.id));
+    chips.append(choose);
+    on.append(chips);
+    if (picking === step.id) on.append(drawPicker(plan, { id: step.id, topics: step.topics, save: topics => editStep(step.id, step => { step.topics = topics; }) }));
+    made.append(element("h2", "How is it made up?"), element("p", "Set the marks, the type of question and the time. Divide it into sections for parts of different kinds, each with topics of its own.", "muted"),
+      drawTakes(plan, set, paper, change => editSet(set.id, set => change(set.papers[0])), () => {}, step.topics), drawMix(plan, step, set, 0, paper));
+    const next = button(paper.refs.length ? `Open its ${plural(paper.refs.length, "question")} →` : "Next: choose questions →", () => void openPaper(examStore.schemes.plans.find(({ id }) => id === plan.id), paper.id));
+    next.classList.add("primary");
+    const foot = element("div", "", "guide-next");
+    foot.append(next);
+    if (!step.topics.length) foot.append(element("span", "Without topics Peep cannot suggest questions. You can still add them by hand.", "muted"));
+    return [strip, title, on, made, foot];
   }
 
   function create() { change(store => { const plan = makePlan(""); store.plans.push(plan); store.current = shown = plan.id; }); picking = null; }
@@ -628,9 +728,10 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
       } catch (error) { examStore.note = `Could not open ${file.name}. ${error instanceof SyntaxError ? "This is not a scheme of work saved by Peep." : error.message}`; render(); }
     };
     const pickFile = button("Open file…", () => picker.click());
-    const others = examStore.schemes.plans.length > 1 ? [select(examStore.schemes.plans.map(({ id, title }, index) => [id, title || `Untitled scheme ${index + 1}`]), plan.id, "Scheme shown",
+    const listed = examStore.schemes.plans.filter(each => !each.single || each.id === plan?.id);
+    const others = listed.length > 1 ? [select(listed.map(({ id, title, single }, index) => [id, single ? `One-off exam: ${title || "untitled"}` : title || `Untitled scheme ${index + 1}`]), plan.id, "Scheme shown",
       id => { change(store => { store.current = shown = id; }); picking = addingSeries = null; void open(); })] : [];
-    actions.replaceChildren(...others, act("New scheme", create), pickFile, picker, ...(plan ? [
+    actions.replaceChildren(modeSwitch(), ...others, act("New scheme", create), pickFile, picker, ...(plan ? [
       button("Save to file", () => {
         const copy = structuredClone(plan);
         for (const { paper } of papersOf(copy)) paper.refs = fileRefs(paper.refs.map(ref => ({ ...ref, question: questions.get(ref.key), source: questions.get(ref.key)?.name })));
@@ -640,14 +741,22 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
       act("Delete", () => {
         if (!confirm(`Delete ${plan.title || "this scheme"} and everything in it? Save it to a file first if you may want it again.`)) return;
         const wasOpen = examStore.schemes.open?.plan === plan.id;
-        change(store => { store.plans = store.plans.filter(({ id }) => id !== plan.id); store.current = store.plans[0]?.id ?? null; if (wasOpen) store.open = null; });
+        change(store => { store.plans = store.plans.filter(({ id }) => id !== plan.id); store.current = store.plans.find(each => !each.single)?.id ?? null; if (wasOpen) store.open = null; });
         shown = examStore.schemes.current;
         if (wasOpen) closed();
       }, "Delete this scheme"),
     ] : []));
+    // A one-off exam has no scheme to add to or copy.
+    if (plan?.single) {
+      for (const node of [...actions.children]) if (["New scheme", "Open file…", "Copy without questions"].includes(node.textContent)) node.remove();
+      const back = element("a", "← All exams");
+      back.href = "#assessments";
+      back.onclick = () => { if (openPlace()) leave(); };
+      actions.prepend(back);
+    }
   }
   // The open paper went with what was removed: Assessments shows its own draft again.
-  function closed() { annotate(); bind(); explorer.planChanged({}); drawBanner([]); }
+  function closed() { annotate(); bind(); explorer.planChanged({}); drawBanner([]); drawStart(); }
   const closeIfGone = () => { if (examStore.schemes.open && !openPlace()) { change(store => { store.open = null; }); closed(); } };
 
   function drawStep(plan, step, index, topics) {
@@ -1002,8 +1111,10 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
       tags = reading = editions = editionsOf = picking = pickEdition = addingSeries = bannerFor = shown = null;
       contents = new Map();
       read();
+      started = false;
       if (openPlace()) bind();
       drawBanner([]);
+      drawStart();
     },
     // The library's questions, on every load of the list and before it is shown.
     load(list) {
@@ -1017,6 +1128,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     },
     // Assessments is shown: the scheme may have changed since.
     enter() {
+      drawStart();
       if (!openPlace()) return;
       annotate();
       explorer.planChanged();
