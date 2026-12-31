@@ -4,6 +4,7 @@ import { activity } from "./activity.js";
 import { showTimings } from "./hosted-performance.js";
 
 const $ = (id) => document.getElementById(id);
+const logImportTimings = new URLSearchParams(location.search).get("importTimings") === "1";
 export function createImportViewer({ getBank, reload, readingSaved, show }) {
   let poll, generation = 0, revision, refreshing = false, lastRefresh = -Infinity, refreshCost = 0, readingsShown;
   async function remote(action, value) {
@@ -18,7 +19,7 @@ export function createImportViewer({ getBank, reload, readingSaved, show }) {
       const state = await (await request("jobs",bank.handle.path,options)).json();
       if (sequence !== generation) return;
       if (state.inactive) state.error = "Hosted is not watching this library. Pause any other library, then refresh the import folder.";
-      showTimings(state);
+      if (logImportTimings) showTimings(state);
       show(state);
       $("import-status").textContent = state.error || state.summary || "Connecting to the Ubuntu importer…";
       // Keep polling Activity, but coalesce library downloads while away.

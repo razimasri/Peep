@@ -733,6 +733,8 @@ questions, or switch workspace. Library opening separates database reads,
 authoring and the first question-list build. Paging separates the page request
 from rendering; workspace shell time does not include background loads. The
 messages contain timings and counts, not search text or library paths.
+Per-document import and re-extraction timings are hidden by default; add
+`importTimings=1` to Hosted's URL query to show them again.
 
 ### Backups (Hosted)
 
