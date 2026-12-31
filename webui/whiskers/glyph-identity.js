@@ -706,8 +706,9 @@ function pathOutline(path) {
   for (const [, ...values] of path.segments)
     values.forEach((value, i) => (i % 2 ? ys : xs).push(value));
   if (!xs.length) return null;
-  const x0 = Math.min(...xs), y0 = Math.min(...ys),
-    scale = 50 / (Math.max(...ys) - y0 || 1);
+  // (A drawing can have more points than a call takes arguments.)
+  const least = (values) => values.reduce((a, b) => Math.min(a, b)), x0 = least(xs), y0 = least(ys),
+    scale = 50 / (ys.reduce((a, b) => Math.max(a, b)) - y0 || 1);
   return path.segments.map(([op, ...values]) => [
     op,
     ...values.map((value, i) => Math.round((value - (i % 2 ? y0 : x0)) * scale)),
