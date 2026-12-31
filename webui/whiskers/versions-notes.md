@@ -1164,6 +1164,11 @@ The comments below were moved verbatim from [the component registry](versions.js
   // 105: use resolved line readings for semantic layout decisions.
   // 106 (choice-layout.js): starred numbers ("*1", "1*", "† 2"), capitals and the Spanish
   // "Alternativamente"/"o" beside Either/Or; numbers a copy lost are passed over and noted.
+  // written_layout 107: a page whose question says where the Qualitative Analysis
+  // notes are printed is no notes page (its question had gone to the one before);
+  // a wrapped line that begins with a label the text refers to ("(a) and (b).
+  // Give …"), further in than that label stands, opens no part; answer lines
+  // numbered 1 and 2 are not the next question's, so the mark below them counts.
 ```
 
 ## `mcq_notation`

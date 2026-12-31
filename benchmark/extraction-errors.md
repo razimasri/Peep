@@ -13312,3 +13312,19 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   out (0654 w05 P5, P6; s06 P5; w04 P3, P5); a part left out by Cambridge
   (0625 m18 P62 3(e), s23 P52 2(c), w23 P63 3(d)); "6.0 ÷ 0." (0625 s19 P33) is
   printed so.
+
+### Practical papers with questions run together; marks on the wrong part (written_layout 107)
+
+- **Date:** 2026-12-31. First failing stage: written layout (written-layout.js).
+- **Questions run together** (0654 practicals, 2017-2019, 13 papers): the page
+  opens "2  Notes for use in Qualitative Analysis for this question are printed on
+  page 12." and was taken for the notes page itself, so the question number went.
+- **Marks on the wrong part** (0654 s16 P52 3(c), P63 2(b); 0625 s18 P52 3(c), s20
+  P53 3(b), w20 P62 3(b)): a wrapped line opened "(a).", "(a)(i) to (a)(ii). Record",
+  "(a) and (b). Give" and reopened part (a).
+- **Mark lost** (0654 s14 P31 4(b), s19 P51 6(c)): "[2]" below the answer lines "1 …"
+  and "2 …", which were taken for the next question's number.
+- **Check:** 207 papers of 0654 and 0625 and 42 of 16 other subjects and IB, before
+  and after: outside these kinds nothing changed (0478 m24 P12 6(d) gains its [3]).
+- **Printed so by Cambridge:** marks of the paper and the scheme differ: 0654 s15 P33
+  5(c), s14 P31 2(f)(ii); 0625 s20 P52, w24 P62 and w19 P53 question 4, s19 P62 2(b)(iii).
