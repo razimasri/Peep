@@ -300,9 +300,8 @@ export function questionTags(db, question) {
 // What questions are about, for the balance of an exam: for each tag not rejected
 // { question, part, code, relation, confidence } with either { subject, topic },
 // the discipline (Biology) and the topic right below it, or { objective }.
-export function examTopics(db, questions) {
+export function examTopics(db, questions, known = new Map()) {
   if (!one(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'")) return [];
-  const known = new Map();
   const point = (id) => {
     if (!known.has(id)) known.set(id, one(db, "SELECT parent_id, kind, node_key, title FROM syllabus_node WHERE id=?", [id]));
     return known.get(id);
@@ -382,4 +381,15 @@ export function addTags(db, question, tags) {
     else db.run(`INSERT INTO part_syllabus_tag (question_id, part_path, node_id, relation, origin, review_state, reviewed_by)
       VALUES (?,?,?,?,'manual','approved','person')`, [question, part, node, relation]);
   }
+}
+
+// What an item is about: the values of `name` (subject, topic or objective) in the
+// tags of the parts taken, or in those of the whole question where they have none.
+// The tags that say what it is chiefly about count; without any, the surest one.
+export function aboutOf(item, tags, name) {
+  const given = tags.filter(tag => tag[name]), whole = given.filter(({ part }) => !part);
+  const own = item.paths.length ? given.filter(({ part }) => part && item.paths.some(path => part === path || part.startsWith(path + "/") || path.startsWith(part + "/"))) : given;
+  const from = own.length ? own : whole, chief = from.filter(({ relation }) => relation === "primary");
+  const chosen = chief.length ? chief : [...from].sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0)).slice(0, 1);
+  return [...new Set(chosen.map(tag => tag[name]))];
 }

@@ -1,6 +1,7 @@
 ﻿import { hostedViewTiming } from "./hosted-view-timing.js";
 import { createQuestionIndex, hasChildren, hierarchies, paperScope, scopeKey } from "./question-hierarchy.js";
 import { POINTS, createPointIndex, isPointScope, ticksOf } from "./question-points.js";
+import { showStatistics } from "./question-statistics-view.js";
 import { createFilterBar } from "./question-filter-bar.js";
 import { FILTERS, PLAN_FILTERS, canPageFilters, countOptions, filterById, filterDomains, isActive, matcher, validFilters } from "./question-filters.js";
 import { FLAGS } from "./browse-questions.js";
@@ -104,7 +105,7 @@ export function initialPage(id, queries) {
   return { aroundId: questionId(state.question), query: pageQuery(state) };
 }
 
-export function createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, showResults, fullIndex, fetchPage, pagedTree, pagedPoints, readOnly, treeChanged, strange, facts: loaders = {} }) {
+export function createQuestionExplorer({ pagedQueries, statistics, preview, previewScope, clearPreview, showResults, fullIndex, fetchPage, pagedTree, pagedPoints, readOnly, treeChanged, strange, facts: loaders = {} }) {
   const grouping = $("question-grouping");
   const tree = $("question-tree");
   const results = $("question-list");
@@ -281,6 +282,17 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   // Rows in the results list: questions, and a breaker before each printed section.
   let resultItems = [];
   let matches = [];
+  const stats = $("question-statistics");
+  stats.onclick = () => {
+    const paged = windowPage && !local();
+    const scope = state.entireBank || !state.scope.length ? "All questions" : state.scope.map(each => each.label).join(" › ");
+    const labels = [scope, state.search.trim() && `Search: “${state.search.trim()}”`,
+      ...Array.from($("question-filters").querySelectorAll(".filter-chip-value"), node => node.textContent)];
+    const request = paged ? { query: windowPage.query ?? { search: "", filters: {} } }
+      : { list: matches.map(row => [questionId(row.key), row.paper, row.flags & FLAGS.choices]) };
+    void showStatistics(labels.filter(Boolean).join(" · "), paged ? windowPage.total : matches.length,
+      progress => statistics(request, progress));
+  };
   let ordinals = new Map();
   let treeIndex = 0;
   let resultIndex = -1;
@@ -721,6 +733,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       const keys = orderKeys(state.sort);
       matched.sort((a, b) => keys[a] < keys[b] ? -1 : keys[a] > keys[b] ? 1 : 0);
     }
+    stats.disabled = Boolean(waiting) || !matched.length;
     matches = matched.map((ordinal) => questions[ordinal]);
     ordinals = new Map(matches.map((question, index) => [question, index]));
     // Printed-section breakers only make sense in paper order.
@@ -792,6 +805,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       return;
     }
     const sequence = ++querySequence;
+    stats.disabled = true;
     querying = true;
     $("previous-questions").disabled = $("next-questions").disabled = true;
     if (windowPage.domains) filterBar.render();
@@ -854,6 +868,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     $("question-filters").hidden = !windowPage.domains && !planned();
     $("paged-filter").textContent = (windowPage.domains ? !pagedTree : planned()) ? "More filters…" : "+ Filter";
     if (!$("question-filters").hidden) filterBar.render();
+    stats.disabled = querying || Boolean(partial) || !total;
     matches = rows;
     ordinals = new Map(rows.map((row, i) => [row, start + i]));
     resultItems = [];

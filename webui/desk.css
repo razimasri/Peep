@@ -1738,3 +1738,14 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 #asset-results th { overflow-wrap: anywhere; }
 #asset-results td:last-child { min-width: 9rem; }
 #sources .source-tools { margin-top: 1rem; }
+
+.question-statistics { width: min(64rem, 96vw); }
+.question-statistics .dialog-body { grid-template-columns: minmax(0, 1fr); }
+.distribution { overflow: auto; max-height: 45dvh; }
+.distribution table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .9rem; }
+.distribution :is(th, td) { padding: .4rem .55rem; border-bottom: 1px solid var(--line); }
+.distribution thead th { position: sticky; top: 0; background: var(--paper); }
+.distribution tbody th { font-weight: normal; }
+.distribution th:first-child { min-width: 11rem; text-align: left; }
+.distribution :is(th, td):not(:first-child) { text-align: right; white-space: nowrap; }
+.distribution td:nth-child(3) { min-width: 7rem; background: linear-gradient(to right, var(--accent-wash) var(--share), transparent var(--share)); }

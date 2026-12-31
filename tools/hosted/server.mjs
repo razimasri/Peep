@@ -6,7 +6,7 @@ import { backups } from './backup.mjs';
 import { listener } from './listener.mjs';
 import { checkSearch, searchWarmer } from './search-repair.mjs';
 import { checkedFiles } from './checked-files.mjs';
-import { CATALOGUE_REQUEST, validFacts, validMatches, validPlace, validScheme } from '../../webui/question-place.js';
+import { CATALOGUE_REQUEST, validFacts, validMatches, validPlace, validScheme, validStatistics } from '../../webui/question-place.js';
 import { setAside } from './set-aside.mjs';
 // Direct LAN UI: authenticated HTTPS and a confined filesystem adapter.
 import { createServer } from 'node:https';
@@ -249,7 +249,7 @@ async function longRead(res, rel, request) {
     const reading = (async () => {
       const file = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
       const keep = request.operation === 'overview' ? join(config, 'catalogue-' + createHash('sha256').update(root + '\n' + rel).digest('hex').slice(0, 16) + '.json.gz') : undefined;
-      const old = keep ? undefined : await backup.newest(rel).catch(() => undefined);
+      const old = keep || request.operation === 'statistics' ? undefined : await backup.newest(rel).catch(() => undefined);
       return new Promise((resolve, reject) => {
         const child = execFile(process.execPath, [fileURLToPath(new URL('catalogue-worker.mjs', import.meta.url))],
           { timeout:keep ? 180000 : 55000, killSignal:'SIGKILL', maxBuffer:128 * 1024 * 1024, encoding:'buffer' }, (error, stdout, stderr) => {
@@ -281,6 +281,10 @@ async function hostedCatalogue(req, res, rel) {
   const baseline = req.headers['x-peep-version'];
   const query = JSON.parse((await body(req, CATALOGUE_REQUEST)).toString());
   if (query?.operation === 'overview') return longRead(res, rel, { operation:'overview' });
+  if (query?.operation === 'statistics') {
+    if (!validStatistics(query)) throw fail(400, 'Invalid question statistics request.');
+    return longRead(res, rel, query);
+  }
   if (query?.operation === 'scheme' || query?.operation === 'facts') {
     if (!(query.operation === 'scheme' ? validScheme : validFacts)(query)) throw fail(400, 'Invalid request for a scheme of work.');
     return longRead(res, rel, query);

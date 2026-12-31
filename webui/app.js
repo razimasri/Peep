@@ -2363,7 +2363,8 @@ function previewScope(path, ordinals, list) {
 const pagedChoice = new URLSearchParams(location.search).get("paged");
 // Hosted can search a page at a time without opting out of syllabus selection.
 const pagedQueries = pagedChoice === "1" || (hostedViewer && pagedChoice == null);
-const explorer = createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, fullIndex, fetchPage, pagedTree: hostedViewer ? () => paperTreeOf(saved) : undefined,
+const explorer = createQuestionExplorer({ pagedQueries,
+  statistics: (request, progress) => bankWith("statistics").statistics(request, progress), preview, previewScope, clearPreview, fullIndex, fetchPage, pagedTree: hostedViewer ? () => paperTreeOf(saved) : undefined,
   pagedPoints: hostedViewer ? () => pointTreeOf(saved) : undefined, readOnly: sharedViewer,
   strange: { plan: row => planView.strange(row), types: () => planView.strangeTypes() },
   treeChanged: () => { if (!$("syllabus-view").hidden) syllabusView.questionsChanged(); }, showResults: () => dock.open("results"), facts: {

@@ -41,7 +41,7 @@ async function hostedHits(remote, term, edge, reverse, count) {
   }
 }
 
-export async function queryWindow(reader, { query, after, before, last, aroundId, move, limit = 50 }, report, cancelled, preview = false) {
+export async function queryWindow(reader, { query, after, before, last, aroundId, move, limit = 50 }, report, cancelled, preview = false, visit = null) {
   const { db, snapshot } = reader;
   const filters = validFilters(query.filters);
   if (!canPageFilters(query.filters) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
@@ -52,7 +52,7 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
   const facets = query.facets || Object.keys(filters).length > 0;
   const place = query.place;
   const signature = JSON.stringify([term, filters, facets, place]);
-  const cached = reader.results?.signature === signature ? reader.results : null;
+  const cached = !visit && reader.results?.signature === signature ? reader.results : null;
   const cursor = after ?? before;
   if (cursor && (cursor.snapshot !== snapshot || !Number.isSafeInteger(cursor.id) || !cached || cursor.query !== cached.token ||
       !Number.isSafeInteger(cursor.rank) || cursor.rank < 1 || cursor.rank >= cached.total))
@@ -65,11 +65,11 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
   const domains = (!place && reader.domains) || new Map(), counts = new Map();
   // The first facet request also needs options present only on nonmatches.
   // Reuse those small domains for subsequent queries on this snapshot.
-  const collect = facets && (place || !reader.domains);
+  const collect = !visit && facets && (place || !reader.domains);
   const canSearch = /^.{3}/us.test(term) && !term.includes("\0");
   // First/last windows and accepted cursors already have a known rank.
   // A reopen around an old ID must establish its rank on the new snapshot.
-  const hosted = !place && canSearch && !facets && aroundId == null && !move && reader.hostedSearch
+  const hosted = !visit && !place && canSearch && !facets && aroundId == null && !move && reader.hostedSearch
     ? await hostedHits(reader.hostedSearch, term, cursor?.id, reverse, !cached)
     : null;
   const projected = !hosted && term && !term.includes("\0") && !reader.searchDisabled && hasQuestionSearch(db);
@@ -86,12 +86,12 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
       let hits;
       try { hits = hosted ?? searchBatch(db, term, boundary?.id, reverse); }
       catch (error) {
-        if (error.name === "LibraryChanged") throw error;
+        if (visit || error.name === "LibraryChanged") throw error;
         reader.searchDisabled = true;
         return queryWindow(reader, { query, after, before, last, aroundId, move, limit }, report, cancelled, preview);
       }
       boundary = hits.next == null ? null : { snapshot, id: hits.next };
-      if (facets) {
+      if (facets || visit) {
         rows = readQuestionIds(db, hits.ids);
         enrichQuestionPage(db, { rows }, { scan: true });
       } else {
@@ -109,7 +109,7 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
       if (projected) {
         try { ids = matchingIds(db, term, rows.map(row => row.id)); }
         catch (error) {
-          if (error.name === "LibraryChanged") throw error;
+          if (visit || error.name === "LibraryChanged") throw error;
           reader.searchDisabled = true;
           return queryWindow(reader, { query, after, before, last, aroundId, move, limit }, report, cancelled, preview);
         }
@@ -129,7 +129,8 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
       const levels = difficultyKeys(searched, suggestionFacts(db, { revisions }));
       searched.forEach((row, i) => { row.facts = { difficulty: levels[i] }; });
     }
-    if (facets && !cached) {
+    if (visit) visit(searched.filter(matches));
+    if (facets && !cached && !visit) {
       if (collect) collectDomains(rows, PAGE_FILTERS, domains);
       for (const { id } of PAGE_FILTERS) {
         if (id === "difficulty" && !filters.difficulty) continue;
@@ -139,7 +140,7 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
       }
     }
     if (reverse) searched.reverse();
-    for (const row of searched) {
+    if (!visit) for (const row of searched) {
       if (!matches(row)) continue;
       // Retain only keys and shown revision facts. Enrich the final window
       // once, without transferring the search text to the viewer.
@@ -175,6 +176,7 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
     }
   } while (boundary);
 
+  if (visit) return;
   if (!selected.length && fallback.length) {
     selected.push(...fallback);
     skipped -= fallback.length;

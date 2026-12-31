@@ -131,7 +131,7 @@ export function readCataloguePage(db, { snapshot, limit, move, aroundId, after, 
 }
 
 // Reads that stand by themselves, whichever save they meet.
-const LONG_READS = ["scheme", "facts"];
+const LONG_READS = ["scheme", "facts", "statistics"];
 export async function hostedCatalogue(remote, operation) {
   if (!remote || !new URLSearchParams(globalThis.location?.search).has("hostedCatalogue")) return null;
   const suffix = /(?:^|\/)database\/bank\.sqlite$/;

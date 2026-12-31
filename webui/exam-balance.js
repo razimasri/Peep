@@ -2,8 +2,13 @@
 // the spread of correct answers, repeated questions, and what is unknown.
 // Facts come from the open library only; nothing is saved.
 import { LEVELS, demandsOf } from "./question-demands.js";
+import { FLAGS } from "./browse-questions.js";
+import { share } from "./question-statistics-view.js";
+import { aboutOf } from "./syllabus-tags.js";
 import { TAUGHT } from "./teaching-plan.js";
 import { element, syllabusLabel } from "./ui.js";
+
+export { aboutOf };
 
 // Difficulty is rated by question-difficulty.js when the library has it. The
 // balance works without it and says so, so each can ship alone.
@@ -69,17 +74,6 @@ export function examBalance(items, details, difficulty) {
   return { rows, repeats };
 }
 
-// What an item is about: the values of `name` (subject, topic or objective) in the
-// tags of the parts taken, or in those of the whole question where they have none.
-// The tags that say what it is chiefly about count; without any, the surest one.
-export function aboutOf(item, tags, name) {
-  const given = tags.filter(tag => tag[name]), whole = given.filter(({ part }) => !part);
-  const own = item.paths.length ? given.filter(({ part }) => part && item.paths.some(path => part === path || part.startsWith(path + "/") || path.startsWith(part + "/"))) : given;
-  const from = own.length ? own : whole, chief = from.filter(({ relation }) => relation === "primary");
-  const chosen = chief.length ? chief : [...from].sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0)).slice(0, 1);
-  return [...new Set(chosen.map(tag => tag[name]))];
-}
-
 function line(list, name, counts, note) {
   list.append(element("dt", name));
   const value = element("dd", counts.map(([key, count]) => `${key} ${count}`).join(" · "));
@@ -123,6 +117,9 @@ export function createBalance(host, { read, topics }) {
 
     const { rows, repeats } = examBalance(items, details, difficulty);
     const list = element("dl", "", "exam-balance-facts");
+    const prevalence = (counts, total = items.length) => counts.map(([name, count]) => [name, `${count} (${share(count, total)})`]);
+    line(list, "Question type", prevalence(tally(items.map(({ question }) =>
+      !question ? UNKNOWN : question.flags & FLAGS.choices ? "Multiple choice" : "Written"))));
     line(list, "Source syllabus", tally(rows.map(row => row.syllabus)));
     line(list, "Core or Extended", tally(rows.map(row => row.tier), ["Core", "Extended", UNKNOWN]));
     const letters = ["A", "B", "C", "D"];
@@ -133,7 +130,9 @@ export function createBalance(host, { read, topics }) {
     // Marks by command term and by level, which question-demands.js reads for written parts too.
     const asked = rows.flatMap(row => row.asks), sum = (of, order) => tally(asked.flatMap(each => Array(each.marks).fill(of(each))), order).filter(([, count]) => count);
     const word = text => text ? text[0].toUpperCase() + text.slice(1) : UNKNOWN;
-    line(list, "Command terms", sum(({ command }) => command ? word(command) : null, []).filter(([key]) => key !== null).sort((a, b) => b[1] - a[1]), "In marks. Multiple choice has none.");
+    const commandMarks = sum(({ command }) => command ? word(command) : null, []).filter(([key]) => key !== null).sort((a, b) => b[1] - a[1]);
+    line(list, "Command terms", prevalence(commandMarks, commandMarks.reduce((total, [, marks]) => total + marks, 0)),
+      "Share of marks with a recognised command term. Multiple choice has none.");
     line(list, "Difficulty", sum(({ level }) => word(level), [...LEVELS.map(word), UNKNOWN]), "In marks. From examiner reports where a question is tagged, otherwise an estimate from the wording and marks" + (difficulty ? `; not read: ${difficulty.NOT_ASSESSED.join(", ")}.` : "."));
     // Known for a paper of a scheme of work, which says what has been taught.
     const plans = items.map(item => item.question?.plan?.on(item.paths)).filter(Boolean);
@@ -144,7 +143,7 @@ export function createBalance(host, { read, topics }) {
       return [...counts.sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })), ...none ? [["Untagged", none]] : []]; };
     const subjects = told("subject"), objectives = told("objective"), tagged = "In questions, from syllabus tags, most not yet checked by a person.";
     if (subjects.some(each => each.length)) line(list, "Subjects", spread(subjects));
-    line(list, "Topics", topicsOf.some(each => each.length) ? spread(topicsOf) : [], topicsOf.some(each => each.length) ? tagged + " A question chiefly about two topics counts in both." : "None of these questions has syllabus tags yet.");
+    line(list, "Topics", topicsOf.some(each => each.length) ? prevalence(spread(topicsOf).sort((a, b) => b[1] - a[1])) : [], topicsOf.some(each => each.length) ? tagged + " A question chiefly about two topics counts in both." : "None of these questions has syllabus tags yet.");
     if (objectives.some(each => each.length)) line(list, "Assessment objectives", spread(objectives));
 
     const table = element("table", "", "exam-balance-table");

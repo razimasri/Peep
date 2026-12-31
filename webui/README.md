@@ -363,6 +363,16 @@ general document editing is provided.
 
 ## Question explorer
 
+**Statistics** in the Questions header counts all matches for the current scope,
+search and filters, not just the visible page. Compare the share of questions with
+the share of distinct papers containing at least one match. Each topic also shows
+its share within multiple-choice and within written questions. Type follows the
+Type filter. Topics use the same main proposed or approved tags as Balance,
+grouped by syllabus code. A question counts once per main topic, so topic shares
+can total more than 100%. Untagged questions stay in the totals. No statistics
+are saved. **Balance** shows type and topic percentages for the draft itself and
+the share of marks for each recognised command term.
+
 - **By exam paper** groups by exam board, syllabus, year, session, paper and variant.
 - **By year** puts year before exam board and syllabus.
 - Choosing a branch lists its questions and opens it; choosing it again closes it. Its arrow

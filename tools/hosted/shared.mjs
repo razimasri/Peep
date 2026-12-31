@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { execFile } from 'node:child_process';
 import { timingSafeEqual, createHash } from 'node:crypto';
-import { CATALOGUE_REQUEST, validMatches, validPlace } from '../../webui/question-place.js';
+import { CATALOGUE_REQUEST, validMatches, validPlace, validStatistics } from '../../webui/question-place.js';
 
 const config = process.env.PEEP_CONFIG;
 if (!config) throw new Error('Launch with tools/hosted/launch-shared.sh');
@@ -130,11 +130,12 @@ async function catalogue(req, res) {
       (move == null || ['last','query'].includes(move.direction) ||
         (['next','prev'].includes(move.direction) && Number.isSafeInteger(move.edge)))) ||
     (operation === 'matches' && validMatches(request)) ||
+    (operation === 'statistics' && validStatistics(request)) ||
     (operation === 'assets' && filters && text(filters.kind, 64) && text(filters.term, 256) &&
       (filters.before == null || Number.isSafeInteger(filters.before)) &&
       (filters.pairs == null || (Array.isArray(filters.pairs) && filters.pairs.every(pair))));
   if (!valid) throw fail(400, 'Invalid catalogue request.');
-  json(res, await read(req, 'catalogue-worker.mjs', { request }, operation === 'matches' ? 8000 : ['papers', 'points'].includes(operation) ? 15000 : 2500, 32 * 1024 * 1024));
+  json(res, await read(req, 'catalogue-worker.mjs', { request, plain:true }, operation === 'statistics' ? 55000 : operation === 'matches' ? 8000 : ['papers', 'points'].includes(operation) ? 15000 : 2500, 32 * 1024 * 1024));
 }
 
 async function readDatabase(req, res) {

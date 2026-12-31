@@ -6,7 +6,7 @@ import { readAssetPage, readCataloguePage, readFileSubjects, readMatches, readPa
 import { schemeQuestions, suggestionFacts } from '../../webui/scheme-questions.js';
 import { tagTree } from '../../webui/syllabus-tags.js';
 
-const { file, request, keep, backup } = JSON.parse(readFileSync(0, 'utf8'));
+const { file, request, keep, backup, plain } = JSON.parse(readFileSync(0, 'utf8'));
 const header = Buffer.alloc(4);
 const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
 try {
@@ -72,7 +72,16 @@ async function scheme(fromBackup, fromLibrary) {
   }
   return found ?? fromLibrary(adapter, request);
 }
-const LONG = { overview, scheme:async () => gzipSync(JSON.stringify({ scheme:await scheme('schemeQuestions', schemeQuestions) }), { level:3 }),
+async function statistics() {
+  const { questionStatistics } = await import('../../webui/question-statistics.js');
+  const { query, locale } = request;
+  // A search with different locale rules must run in the browser instead.
+  const result = query.search && locale !== Intl.DateTimeFormat().resolvedOptions().locale ? {} :
+    { statistics:await questionStatistics(adapter, { query }) };
+  const json = JSON.stringify(result);
+  return plain ? json : gzipSync(json, { level:3 });
+}
+const LONG = { overview, statistics, scheme:async () => gzipSync(JSON.stringify({ scheme:await scheme('schemeQuestions', schemeQuestions) }), { level:3 }),
   facts:async () => gzipSync(JSON.stringify({ facts:await scheme('suggestionFacts', suggestionFacts) }), { level:3 }) };
 function read() {
   if (request.operation === 'syllabuses') return { syllabuses:readSyllabusDirectory(adapter) };

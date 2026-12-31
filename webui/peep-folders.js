@@ -355,6 +355,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       reportPerformance: (document) => view("reportPerformance", { document }),
       prepareTagReview: (file, review) => library.ask("reviewSyllabusTags", { file, review }),
       questionTags: (question, board, code) => view("questionTags", { question, board, code }),
+      statistics: (request, progress) => background("statistics", request, progress),
       examTopics: (questions) => view("examTopics", { questions }),
       pointChoices: (board, code) => view("pointChoices", { board, code }),
       proposedBelow: (points, least) => view("proposedBelow", { points, least }),

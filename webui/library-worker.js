@@ -4,6 +4,7 @@ import { DRAWING_FORMATS } from "./native/formats.js";
 // The only holder of the open library database. Pages ask it questions; small
 // edits are prepared here and returned as changed pages for the host to save.
 import { fileSource, openSqlite } from "./sqlite.js";
+import { questionStatistics } from "./question-statistics.js";
 import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { readQuestion } from "./question-rows.js";
@@ -1185,6 +1186,14 @@ const operations = {
   // taggable: the library holds points of the question's syllabus to tag it with.
   questionTags: ({ question, board, code }) => ({ tags: questionTags(current.db, question), outside: outsideMarks(current.db, { question }),
     taggable: board != null && pointChoices(current.db, board, code).editions.length > 0 }),
+  async statistics({ query, list }, report) {
+    if (!list) {
+      const result = await hostedCatalogue(current.file.peepRemote, { operation: "statistics", query,
+        locale: Intl.DateTimeFormat().resolvedOptions().locale });
+      if (result?.statistics) return result.statistics;
+    }
+    return questionStatistics(current.db, { query, list }, report);
+  },
   examTopics: ({ questions }) => examTopics(current.db, questions),
   pointChoices: ({ board, code }) => pointChoices(current.db, board, code),
   proposedBelow: ({ points, least }) => proposedBelow(current.db, points, least),

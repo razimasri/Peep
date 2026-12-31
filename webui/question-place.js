@@ -10,6 +10,9 @@ export function validPlace(place) {
 }
 export const validMatches = ({ place, term, locale }) => Boolean(place) && validPlace(place) &&
   typeof term === "string" && term.length <= 256 && /^.{3}/us.test(term) && !term.includes("\0") && typeof locale === "string" && locale.length <= 64;
+export const validStatistics = ({ query, locale }) => query && (query.place == null || validPlace(query.place)) &&
+  typeof query.search === "string" && query.search.length <= 256 && typeof locale === "string" && locale.length <= 64 &&
+  query.filters && typeof query.filters === "object" && !Array.isArray(query.filters);
 // What a scheme of work asks for (scheme-questions.js).
 const validSyllabuses = (list) => Array.isArray(list) && list.length <= 100 && list.every((pair) =>
   Array.isArray(pair) && pair.length === 2 && pair.every((value) => typeof value === "string" && value.length <= 200));
