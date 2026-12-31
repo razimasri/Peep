@@ -162,8 +162,8 @@ export function trackSearch(db, state) {
 export function searchClause(term) {
   // A short substring has no trigram. Scan only the stored wording.
   if (!/^.{3}/us.test(term)) return { predicate: "instr(body, ?) > 0", args: [term] };
-  return { predicate: "question_search MATCH ? AND instr(body, ?) > 0",
-    args: ['"' + term.replaceAll('"', '""') + '"', term] };
+  // The trigrams in a row are the wording itself: no match needs reading again.
+  return { predicate: "question_search MATCH ?", args: ['"' + term.replaceAll('"', '""') + '"'] };
 }
 
 // While collecting every facet domain the caller already has a bounded
