@@ -49,7 +49,8 @@ export function fieldDiagram(block, page, owned, text, paths, excluded, images =
       else if (closed && !points.curved && corners.length === 3 && most <= 14) heads.push({ points: corners });
       else if (!closed && most <= 13 && barbs(points)) heads.push({ points: barbs(points), open: true });
       else if (closed && !points.curved && corners.length > 4) return null;
-      else lines.push({ order: path.seqno, points: points.curved ? points : shape, width, curved: Boolean(points.curved), dashed: Boolean(path.dash?.length) });
+      // (A speck whose points all stand within a hair of each other is no line.)
+      else if (shape.length > 1) lines.push({ order: path.seqno, points: points.curved ? points : shape, width, curved: Boolean(points.curved), dashed: Boolean(path.dash?.length) });
     }
   }
   if (lines.length > 90 || quads.length > 12) return null;

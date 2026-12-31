@@ -224,6 +224,7 @@ The comments below were moved verbatim from [the component registry](versions.js
   // 46: exact verified CFF weight per glyph in merged font programmes.
   // 47: verified upright/italic CFF faces and Times matrix weights;
   // recognise a merged face even on pages without a duplicate code.
+  // v48: drawings with tens of thousands of points no longer overflow the stack.
 ```
 
 ## `page_text`
@@ -2734,6 +2735,7 @@ The comments below were moved verbatim from [the component registry](versions.js
   // Magnetic and electric field diagrams (field), written and MCQ (fields.js):
   // magnets, plates, charges, wires end-on or through a card, field lines, compasses.
   // v2: what a body or a white stroke hides, names clear of lines, names printed beside the figure.
+  // v4: a speck is no line (one ended the reading of its whole paper).
 ```
 
 ## `wave_reading`

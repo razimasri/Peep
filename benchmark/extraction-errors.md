@@ -13382,3 +13382,18 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   the first part and its answer began "–(iv)". Every part in the range is named now.
 - **Check:** the 10 papers of 0625 found with such ranges, and 345 schemes across
   Cambridge and IB before and after: only the ranges and the label after one changed.
+- **Open, for the next scheme version:** the label "4 MP1" (0625 s17 P53 and P63) is not
+  read as question 4, whose scheme stays on the last part of question 3; 0654 s13 P63
+  prints "(b" and ")" as separate pieces, so 1(b) stays inside 1(a).
+
+### One drawing stopped the whole paper (glyphs 48, field_reading 4)
+
+- **Date:** 2026-12-31. First failing stages: drawn glyphs (glyph-identity.js), field
+  diagrams (fields.js).
+- **"Maximum call stack size exceeded"** (0654 and 0973 w23 P31, 0654 m22 P42, IB
+  Finnish B May 2024 SL listening): a drawing has more points than a browser worker
+  accepts as arguments of one call. Node's larger stack hides it; run with
+  `--stack-size=500` to see it.
+- **"Cannot read properties of undefined (reading '0')"** (0625 and 0972 s23 P32, 0445
+  s22 P41 and P43): a speck, all its points within 0.3 pt, was taken for a line.
+- **Scope:** only papers whose reading failed.

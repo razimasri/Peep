@@ -9,6 +9,10 @@ const question = ["question_paper"];
 const searchBudget = { affects: [{ role: question, figures: true }],
   why: "Each drawing reader stops after a set number of comparisons; only figures are given to them." };
 
+// The fault stopped the whole reading, so no paper that was read is affected (no
+// role is listed). One that failed is tried again whenever a version changes.
+const failedOnly = (what) => ({ affects: [{ role: [] }], why: `${what} ended the reading of the paper with an error; readings that succeeded did not meet it.` });
+
 export const SCOPES = Object.freeze({
   metadata: {
     13: { affects: "all", why: "A cover is routed by its corrected letters; which covers were corrected is not stored." },
@@ -23,6 +27,7 @@ export const SCOPES = Object.freeze({
     45: { affects: "all", why: "Unresolved glyphs are classified again; older runs do not hold what the classification needs." },
     46: { affects: "all", why: "Weight per glyph in merged fonts; older runs do not store their fonts." },
     47: { affects: "all", why: "Slant and weight per glyph from more fonts; older runs do not store their fonts." },
+    48: failedOnly("A drawing with tens of thousands of points"),
   },
   page_text: {
     48: { affects: "all", why: "Corrected characters reach drawn text, tables and formulas; follows glyphs 44." },
@@ -60,7 +65,7 @@ export const SCOPES = Object.freeze({
   pedigree_reading: { 4: searchBudget },
   optics_reading: { 10: searchBudget, 11: searchBudget },
   forces_reading: { 2: searchBudget },
-  field_reading: { 3: searchBudget },
+  field_reading: { 3: searchBudget, 4: failedOnly("A speck taken for a line") },
   wave_reading: { 5: searchBudget },
   pie_reading: { 4: searchBudget },
   chromatogram_reading: { 2: searchBudget },
