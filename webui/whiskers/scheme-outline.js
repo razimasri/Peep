@@ -12,13 +12,15 @@
 // not such an outline: a multiple-choice key, a scheme ruled as one grid, or
 // pages whose labels or marks are not found.
 import { union } from "./geometry.js";
-import { readingFrame, fragments, fragmentText, parseAllocation, regionsOf } from "./scheme-layout.js";
+import { readingFrame, fragments, fragmentText, parseAllocation, partRange, regionsOf, spreadRange } from "./scheme-layout.js";
 import { schemeCellRuns } from "./scheme-notation.js";
 
 const partToken = "\\((?:[a-z]|[ivx]{2,5})\\)";
-// "(b)(i)", and parts answered together: "(i)&(ii)", "(iii) and (iv)", "(i), (ii)".
-const labelSteps = `${partToken}(?:\\s*(?:&|,|and)?\\s*${partToken})*`;
+// "(b)(i)", and parts answered together: "(i)&(ii)", "(iii) and (iv)", "(i), (ii)",
+// "(ii)–(iv)", "(b) to (d)".
+const labelSteps = `${partToken}(?:\\s*(?:&|,|and|${partRange})?\\s*${partToken})*`;
 const labelRun = new RegExp(`^${labelSteps}$`);
+const rangeWord = new RegExp(`^${partRange}$`);
 const questionHeading = /^Question\s+(\d{1,2})$/;
 const code = "\\(?\\*?D?(?:SC|[MABCS])\\s?\\d(?:\\s?(?:ft|FT|f\\.t\\.|dep))?\\*?\\)?";
 const bracket = "\\[\\s*(?:max(?:imum)?\\.?\\s*|any\\s*)?\\d{1,2}\\s*(?:max(?:imum)?\\.?|marks?)?\\s*\\]|\\(\\s*(?:max\\.?\\s*)?\\d{1,2}\\s*(?:max\\.?)?\\s*\\)";
@@ -288,8 +290,16 @@ export function readSchemeOutline(source, layout) {
   const labelOf = (row, sheet, main) => {
     const taken = [], parts = [];
     let number = null;
-    for (const item of row.items) {
-      const text = item.text.trim(), x = item.box[0];
+    for (const [at, item] of row.items.entries()) {
+      if (taken.includes(item)) continue;
+      const text = item.text.trim(), x = item.box[0], after = row.items[at + 1];
+      // (A range's dash or "to" can be a piece of its own.)
+      if (parts.length && rangeWord.test(text) && after && labelRun.test(after.text.trim()) && after.box[0] - row.items[at - 1].box[2] < 2.5 * main) {
+        const steps = [...spreadRange(`(${parts.at(-1).token})${text}${after.text.trim()}`).matchAll(/\(([a-z]+)\)/g)];
+        parts.push(...steps.slice(1).map((match) => ({ token: match[1], x: after.box[0] })));
+        taken.push(item, after);
+        continue;
+      }
       const headed = !taken.length && row.items.length === 1 && text.match(questionHeading)?.[1];
       // (A number a little further out counts where it is the next one and "(a)" follows.)
       const outer = Number(text) === Number(root) + 1 && x < sheet.left && x > sheet.left - 1.6 * main && /^\((?:a|i)\)/.test(row.items[1]?.text.trim() ?? "");
@@ -297,7 +307,7 @@ export function readSchemeOutline(source, layout) {
         const value = Number.parseInt(headed || text, 10);
         if (value && value <= 40 && (root === null ? value <= 3 : value >= Number(root) && value <= Number(root) + 3)) { number = String(value); taken.push(item); continue; }
       }
-      if (labelRun.test(text) && x < sheet.left + (sheet.reach ?? 5.5 * main) && (!boldLabels || item.bold || expected(text, x - sheet.left, parts))) { parts.push(...[...text.matchAll(/\(([a-z]+)\)/g)].map((match) => ({ token: match[1], x }))); taken.push(item); continue; }
+      if (labelRun.test(text) && x < sheet.left + (sheet.reach ?? 5.5 * main) && (!boldLabels || item.bold || expected(text, x - sheet.left, parts))) { parts.push(...[...spreadRange(text).matchAll(/\(([a-z]+)\)/g)].map((match) => ({ token: match[1], x }))); taken.push(item); continue; }
       break;
     }
     if (!taken.length || (!number && root === null)) return null;

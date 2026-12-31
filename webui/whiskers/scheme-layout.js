@@ -30,12 +30,22 @@ const headerNames = [
 // alternatives.
 const labelPattern = /^\d{1,2}[A-Z]?(?:\s*\([a-z]{1,4}\))*$/;
 const numeral = /^(?:[a-z]|[ivx]{2,4})$/;
+// Parts answered together as a range, "(b)(ii)–(iv)" or "(b) to (d)", with every
+// part named: "(b)(ii),(iii),(iv)". A range that does not run upwards stays.
+const rangeSteps = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"], rangeLetters = [..."abcdefghijklmnopqrstuvwxyz"];
+export const partRange = "(?:[-\u2013\u2014\u2212]|to)";
+export function spreadRange(text) {
+  return text.replace(new RegExp(`\\(([a-z]+)\\)\\s*${partRange}\\s*\\(([a-z]+)\\)`, "g"), (whole, from, to) => {
+    const order = [rangeSteps, rangeLetters].find((steps) => steps.includes(from) && steps.indexOf(to) > steps.indexOf(from));
+    return order ? order.slice(order.indexOf(from), order.indexOf(to) + 1).map((step) => `(${step})`).join(",") : whole;
+  });
+}
 // What a Question cell names: its label, with the brackets as they should
 // stand ("7(b(iii)", "9b(i)", "7(a)((ii)"); the number of an item set under one
 // part ("5(b)(ii)1", "8(c)(iii) 2."); or several parts answered together
-// ("5(c)(i),(ii)", "1(b)(i)(b)(ii)"), whose label lists them. null: no label.
+// ("5(c)(i),(ii)", "1(b)(i)(b)(ii)", "2(a)–(c)"), whose label lists them. null: no label.
 export function readLabel(source) {
-  const text = source.replace(/\s+/g, "").replace(/^Q(?=\d)/, "");
+  const text = spreadRange(source.replace(/\s+/g, "").replace(/^Q(?=\d)/, ""));
   if (labelPattern.test(text)) {
     // Three steps or more can be parts together: two numerals after one letter, or
     // a letter and its numeral after another ("1(b)(i)(b)(ii)"). One letter under a

@@ -45,6 +45,7 @@ export const SCOPES = Object.freeze({
   scheme_layout: {
     13: { affects: "all", why: "Any scheme can hold the labels, totals, shading or turned pages read now; older runs do not store them. Only mark schemes have this component." },
     14: { affects: "all", why: "A part's row begins at the rule above its label, in any ruled scheme. Only mark schemes have this component." },
+    15: { affects: "all", why: "A range of parts can label any scheme's entry; older runs keep only its first part. Only mark schemes have this component." },
   },
   circuit_reading: { 5: searchBudget },
   logic_reading: { 2: searchBudget },
