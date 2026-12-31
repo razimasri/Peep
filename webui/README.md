@@ -952,7 +952,8 @@ per `metadata` version: it reads again the covers of question papers whose filen
 not call them one, and files teachers' notes, cards and inserts as material. That frees
 the paper's place for the real question paper and removes the false questions. A record
 with tags, flags, checks, corrections, approved, human or LLM work, or in the exam being
-made, is left as it is and named in the console.
+made, is left as it is and named in the console. While another program holds the
+library, both wait and try again until it is saved or the library is closed.
 
 ## Whiskers background maintenance
 

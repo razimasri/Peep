@@ -914,8 +914,23 @@ export async function refileOriginals(bank, batch = 50) {
 
 // One batch of refileOriginals under the library's locks. choose(baseline) →
 // the moves to make; refused collects the paths of those that could not be
-// made. Resolves to whether to look for more.
-function moveOriginals(bank, choose, refused, done) {
+// made. Resolves to whether to look for more. While another program holds the
+// library or a save of its own comes first, nothing was saved: it lets others
+// have the library and tries again, from the library as it then is, for as long
+// as it stays open.
+async function moveOriginals(bank, choose, refused, done) {
+  for (let attempt = 0; !bank.closed; attempt++) {
+    try { return await moveBatch(bank, choose, refused, done); }
+    catch (error) {
+      if (error?.name !== "LibraryBusy" && !changedUnderneath(error)) throw error;
+      const seconds = Math.min(10 * 2 ** attempt, 300);
+      console.warn(`Originals not refiled yet, trying again in ${seconds} s: ${error.message}`);
+      await new Promise(resolve => setTimeout(resolve, seconds * 1000));
+    }
+  }
+  return false;
+}
+function moveBatch(bank, choose, refused, done) {
   const { id, dbHandle, dbDirectory, handle } = bank;
   if (!id || !dbHandle || !handle) return Promise.resolve(false);
   return navigator.locks.request("peep-whiskers:" + id, () => navigator.locks.request("peep-library:" + id, async () => {
