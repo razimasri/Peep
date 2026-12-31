@@ -103,7 +103,11 @@ export function trackSearch(db, state) {
     const mark = side => `INSERT INTO search_dirty VALUES (${side}.${key}) ON CONFLICT DO NOTHING;`;
     watch(table, "INSERT", mark("NEW"));
     watch(table, "DELETE", mark("OLD"));
-    watch(table, "UPDATE", mark("OLD") + mark("NEW"));
+    // Accepting a proposed tag changes no words (syllabus-tags.js tagWords), and
+    // is done for thousands at once.
+    const same = table === "part_syllabus_tag" ? ` AND (OLD.question_id IS NOT NEW.question_id OR OLD.node_id IS NOT NEW.node_id
+      OR (OLD.review_state IN ('proposed','approved')) IS NOT (NEW.review_state IN ('proposed','approved')))` : "";
+    watch(table, "UPDATE", mark("OLD") + mark("NEW"), "WHEN (SELECT count(*) FROM search_dirty) <= 500" + same);
   }
   for (const table of ["paper_entry", "paper_document", "paper_resource"]) {
     const mark = side => `INSERT INTO search_dirty SELECT id FROM question WHERE paper_id=${side}.paper_id

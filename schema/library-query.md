@@ -394,7 +394,7 @@ not complete extraction or import timings. Keep search indexing separate
 from the opening optimisation.
 
 **Keeping the index.** A changed syllabus point refreshes the questions tagged
-with it or below it, and a renamed or refiled document those of its papers, in the same save. A change that reaches more than 500
+with it or below it, and a renamed or refiled document those of its papers, in the same save. Accepting proposed tags changes no words and so touches nothing. A change that reaches more than 500
 questions, or renames a syllabus, still drops the index mark. The
 background saves of papers then repair it: each checks up to 3,000 questions
 (about a second at most) and the last one sets the mark again. A person's own

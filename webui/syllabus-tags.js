@@ -341,8 +341,9 @@ export function reviewTags(db, question, verdicts) {
 // points below them whose confidence is at least `least` (a tag with no stated
 // confidence, such as a rule's, counts as certain). proposedBelow counts them
 // by who proposed them; acceptBelow accepts them and says how many.
-const BELOW = (points) => `WITH RECURSIVE below(id) AS (SELECT value FROM json_each('${JSON.stringify(points.map(Number).filter(Number.isInteger))}')
-  UNION SELECT n.id FROM syllabus_node n JOIN below b ON n.parent_id=b.id)`;
+const BELOW = (points) => `WITH RECURSIVE below(id, edition_id) AS (
+  SELECT id, edition_id FROM syllabus_node WHERE id IN (SELECT value FROM json_each('${JSON.stringify(points.map(Number).filter(Number.isInteger))}'))
+  UNION SELECT n.id, n.edition_id FROM below b JOIN syllabus_node n ON n.edition_id=b.edition_id AND n.parent_id=b.id)`;
 const WAITING = "review_state='proposed' AND coalesce(confidence, 1)>=? AND node_id IN (SELECT id FROM below)";
 export const proposedBelow = (db, points, least) => ({
   tags: rows(db, `${BELOW(points)} SELECT origin, count(*) FROM part_syllabus_tag WHERE ${WAITING} GROUP BY 1`, [least]),
