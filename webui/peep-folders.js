@@ -1,3 +1,4 @@
+import { hostedViewTiming } from "./hosted-view-timing.js";
 import { hostedViewer, workerFolder, serverFiles, encodeServerHandles, decodeServerHandles } from "./server-files.js";
 import { AUTHORING_FILE } from "./authoring-db.js";
 import { bankFiles } from "./bank-files.js";
@@ -72,7 +73,7 @@ function chooseDatabase(entries) {
 }
 
 // progress: told { label, value, max } while the library is read in full.
-async function prepareBank({ name, entries = [], handle, file = chooseDatabase(entries), progress, paging }) {
+async function prepareBank({ name, entries = [], handle, file = chooseDatabase(entries), progress, paging, timing }) {
   const path = entries.find((entry) => entry.file === file)?.path ?? "database/bank.sqlite";
   let dbDirectory = handle;
   let dbHandle;
@@ -184,13 +185,23 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       void settings(cacheKey, { choice: JSON.stringify(choice), mark,
         contents: { documents, questions, identities } }, true).catch(() => {});
     }
+    timing?.mark("setup_and_cache");
     const contents = await settled(async () => {
       first = dbHandle ? await dbHandle.getFile() : file;
-      const page = !only && initial && await library.ask("openPaged", { file: first, explorer: true, ...initial }, progress);
-      return page && !(page.window.total <= paging.above) ? page : held(first, () => library.ask("open", { file: first, only, cached }, progress));
+      timing?.mark("database_snapshot");
+      if (!only && initial) {
+        const page = await library.ask("openPaged", { file: first, explorer: true, ...initial }, progress);
+        timing?.mark("paged_read");
+        if (page && !(page.window.total <= paging.above)) return page;
+      }
+      const opened = await held(first, () => library.ask("open", { file: first, only, cached }, progress));
+      timing?.mark(only ? "selected_subject_read" : "full_read");
+      return opened;
     });
     await library.ask("accept", { snapshot: contents.window?.snapshot });
+    timing?.mark("accept_snapshot");
     await attach(first);
+    timing?.mark("attach_reader");
     rememberView(contents, only);
     if (handle && !paging) await identify();
     if (handle) removeStaleSwaps(dbDirectory, filename, id).catch(() => {});
@@ -634,7 +645,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     returnToBank();
   }
 
-  async function show(bank) {
+  async function show(bank, timing) {
     const previous = current;
     current = bank;
     if (bank.handle) {
@@ -648,25 +659,37 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
       ? publishListing(bank).catch((error) => console.warn("Peep library list not stored: " + error.message)) : Promise.resolve();
     if (!bank.window && !hostedViewer && bank.handle)
       void listed.then(() => refileOriginals(bank)).catch((error) => console.warn("Originals not refiled: " + error.message));
-    await changed(bank, false);
+    await changed(bank, false, timing);
     previous?.close();
     resume();
   }
 
   async function openHandle(handle) {
-    let file;
+    const timing = hostedViewTiming("open library");
     try {
-      const directory = await handle.getDirectoryHandle("database");
-      file = await (await directory.getFileHandle("bank.sqlite")).getFile();
+      let file;
+      try {
+        const directory = await handle.getDirectoryHandle("database");
+        file = await (await directory.getFileHandle("bank.sqlite")).getFile();
+      } catch (error) {
+        if (!["NotFoundError", "TypeMismatchError"].includes(error.name)) throw error;
+      }
+      const entries = [];
+      if (!file) {
+        for await (const entry of folderFiles(handle)) entries.push(entry);
+        file = chooseDatabase(entries);
+      }
+      timing?.mark("find_bank");
+      const bank = await prepareBank({ name: handle.name, handle, entries, file, progress: reading, paging, timing });
+      await show(bank, timing);
+      timing?.mark("show_workspace");
+      timing?.finish("ready", { mode: bank.window ? "paged" : bank.only ? "selected subjects" : "full",
+        rows: bank.window?.rows.length ?? bank.questions?.length, total: bank.window?.total });
     } catch (error) {
-      if (!["NotFoundError", "TypeMismatchError"].includes(error.name)) throw error;
+      timing?.mark("unfinished");
+      timing?.finish("failed");
+      throw error;
     }
-    const entries = [];
-    if (!file) {
-      for await (const entry of folderFiles(handle)) entries.push(entry);
-      file = chooseDatabase(entries);
-    }
-    await show(await prepareBank({ name: handle.name, handle, entries, file, progress: reading, paging }));
   }
 
   function showOpenOptions() {
