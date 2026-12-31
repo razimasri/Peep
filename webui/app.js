@@ -153,7 +153,9 @@ function showView(route, focus = false) {
   const coverage = route === "sources/coverage";
   const timing = hostedViewTiming("switch workspace");
   shownRoute = route;
-  if (saved?.window && ((!hostedViewer && coverage) || ["assessments", "plan"].includes(view))) {
+  // Peep Shared opens an exam beside a page of the library.
+  if (sharedViewer && saved?.window && view === "assessments") void examQuestions();
+  else if (saved?.window && ((!hostedViewer && coverage) || ["assessments", "plan"].includes(view))) {
     void fullIndex().then(ready => {
       timing?.mark("subject_selection_and_load");
       timing?.finish(ready && location.hash === "#" + route ? "ready to show" : "not shown", { workspace: view });
@@ -249,6 +251,15 @@ async function readTagWords() {
   explorer.setTags(tree);
 }
 
+// What lists show of a question beside its record.
+function describe(question, source) {
+  if (question.ownSearch !== undefined) return;
+  question.name = source?.name ?? "";
+  const text = question.text.replace(/\s+/g, " ").trim();
+  question.snippet = text.length > 165 ? text.slice(0, 165).trimEnd() + "…" : text;
+  question.ownSearch = questionSearchText(question, text);
+}
+
 let sourceRows, savedSources;
 function rebuildBank(tagged = false) {
   if (tagWordsOf !== saved) [tagWords, tagWordsOf, tagWordsSize] = [new Map(), saved, -1];
@@ -274,13 +285,7 @@ function rebuildBank(tagged = false) {
     // library gives a new record for every question of a paper that changed.
     // listVersions adds its translations' text to search, so that starts from
     // the question's own each time.
-    if (question.ownSearch === undefined) {
-      const source = savedSources.get(question.original);
-      question.name = source?.name ?? "";
-      const text = question.text.replace(/\s+/g, " ").trim();
-      question.snippet = text.length > 165 ? text.slice(0, 165).trimEnd() + "…" : text;
-      question.ownSearch = questionSearchText(question, text);
-    }
+    describe(question, savedSources.get(question.original));
     question.search = question.ownSearch + (tagWords.get(question.key) ?? "");
   }
   listed = saved.window ? questions : listVersions(questions);
@@ -375,6 +380,33 @@ async function fullIndex() {
   }
   await expanding.ready;
   return bank === saved && !bank.window;
+}
+// A guest's exam needs only its own papers' questions, not the whole library's,
+// which takes most of a minute to read here and longer over the internet.
+// refs: questions about to join the exam, beside those already in it.
+async function examQuestions(refs = []) {
+  const bank = saved;
+  if (!bank?.window) return Boolean(bank);
+  let kept = [];
+  try { kept = examStore.readDraft()?.refs ?? []; } catch { /* the planner says so */ }
+  const wanted = [...kept, ...refs];
+  try {
+    const { documents: sources, questions: found } = await bank.paperQuestions({
+      questions: wanted.map(({ key, id }) => Number(/^saved:(\d+)$/.exec(key ?? id)?.[1])).filter(Boolean),
+      originals: [...new Set(wanted.map(({ origin }) => origin?.original).filter(Boolean))] });
+    if (bank !== saved) return false;
+    if (!bank.window) return true;
+    const names = new Map(sources.map(source => [source.sha256, source]));
+    for (const question of found) describe(question, names.get(question.original));
+    linkStudyAids(found, sources);
+    // The papers' own files, which this page of the library may not hold.
+    bank.examSources = sources;
+    exam.load(found);
+    return true;
+  } catch (error) {
+    if (bank === saved) notify(`The exam's questions could not be read. ${error.message}`);
+    return false;
+  }
 }
 // Keep one directory per accepted file. A replacement may add new subjects.
 const directories = new WeakMap();
@@ -713,6 +745,7 @@ function debuggerOverlayControl(source, question, originalPage) {
   // by the engine (schemes are not yet published), at this question's group.
   const scheme = source.kind === "mark_scheme";
   if (!bank || !source.id || (!scheme && (source.kind !== "question_paper" || !question?.revision))) return;
+  if (sharedViewer) return;
   if (!developerMode) return button("Enable debugger", () => {
     if (intake.isBusy()) { notify("Finish the current import before enabling the debugger."); return; }
     const url = new URL(location.href); url.searchParams.set("developer", "1"); location.assign(url);
@@ -2258,7 +2291,7 @@ const examStore = createExamStore({ status(message) {
   if (message.startsWith("Not saved:")) notify(message);
 } });
 const exam = createExamMaker({
-  fullIndex, include: includeRefs,
+  ready: sharedViewer ? examQuestions : fullIndex, include: refs => sharedViewer && saved?.window ? true : includeRefs(refs),
   bank: () => saved,
   examStore,
   renderItem: renderExamItem,

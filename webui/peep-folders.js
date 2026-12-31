@@ -393,6 +393,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       fileSubjects: () => background("fileSubjects", {}),
       assetPage: filters => background("assetPage", filters),
       syllabusesOf: (request) => view("syllabusesOf", request),
+      paperQuestions: (request) => view("paperQuestions", request),
       paperNames: () => background("paperNames", {}),
       syllabusTagTree: questions => background("syllabusTagTree", { questions }),
       humanReadings: (revisions) => background("humanReadings", { revisions }),

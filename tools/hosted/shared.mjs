@@ -5,6 +5,8 @@
 // neither hold up the importer nor are interrupted by its saves, and any number
 // can browse at once. Originals come from the library's repository/.
 import { createServer } from 'node:https';
+import { createServer as createPlainServer } from 'node:http';
+import { createServer as createSocketServer, isIPv6 } from 'node:net';
 import { promises as fs, constants } from 'node:fs';
 import { join, resolve, sep, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -240,6 +242,28 @@ async function page(req, res, url) {
   res.end(req.method === 'HEAD' ? undefined : data);
 }
 
+// Ten different wrong passwords from one address lock it out for 15 minutes,
+// right password or not. A browser repeating one wrong password counts once.
+const LIMIT = 10, LOCKED = 15 * 60000, attempts = new Map();
+const caller = req => { const ip = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, ''); return isIPv6(ip) ? ip.split(':').slice(0, 4).join(':') : ip; };
+function allowed(req, auth) {
+  const now = Date.now(), who = caller(req);
+  let seen = attempts.get(who);
+  if (seen && seen.until < now) { attempts.delete(who); seen = undefined; }
+  if (seen?.wrong.size >= LIMIT) return 'locked';
+  if (auth.length === expected.length && timingSafeEqual(auth, expected)) return 'yes';
+  if (auth.length) {
+    if (!seen) {
+      if (attempts.size >= 10000) attempts.delete(attempts.keys().next().value);
+      attempts.set(who, seen = { wrong:new Set() });
+    }
+    seen.wrong.add(createHash('sha256').update(auth).digest('base64'));
+    seen.until = now + LOCKED;
+    if (seen.wrong.size === LIMIT) console.warn('Peep Shared: an address was locked out after repeated wrong passwords.');
+  }
+  return 'no';
+}
+
 async function serve(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -247,7 +271,12 @@ async function serve(req, res) {
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('X-Robots-Tag', 'noindex');
   const auth = Buffer.from(req.headers.authorization || '');
-  if (auth.length !== expected.length || !timingSafeEqual(auth, expected)) {
+  const login = allowed(req, auth);
+  if (login === 'locked') {
+    res.writeHead(429, { 'Content-Type':'text/plain; charset=utf-8', 'Retry-After':String(LOCKED / 1000) }).end('Too many wrong passwords. Try again in 15 minutes.');
+    return;
+  }
+  if (login !== 'yes') {
     res.writeHead(401, { 'WWW-Authenticate':'Basic realm="Peep Shared", charset="UTF-8"' }).end('Log in to Peep Shared.');
     return;
   }
@@ -262,5 +291,23 @@ async function serve(req, res) {
   }
 }
 await database();
-createServer({ key:await fs.readFile(join(config, 'tls.key')), cert:await fs.readFile(join(config, 'tls.crt')) }, serve)
-  .listen(Number(process.env.PEEP_SHARED_PORT || 9339), process.env.PEEP_SHARED_BIND || '0.0.0.0', () => console.log('Peep Shared ready.'));
+const secure = createServer({ key:await fs.readFile(join(config, 'tls.key')), cert:await fs.readFile(join(config, 'tls.crt')) }, serve);
+// Someone who types http:// is sent to https:// on the same port.
+const plain = createPlainServer((req, res) => {
+  const host = req.headers.host ?? '';
+  if (!/^[a-z0-9.:[\]-]+$/i.test(host)) { res.writeHead(400).end(); return; }
+  res.writeHead(307, { Location:`https://${host}/`, 'Cache-Control':'no-store', Connection:'close' }).end();
+});
+createSocketServer({ pauseOnConnect:true }, socket => {
+  socket.on('error', () => socket.destroy());
+  const slow = setTimeout(() => socket.destroy(), 10000);
+  socket.once('close', () => clearTimeout(slow));
+  socket.once('readable', () => {
+    clearTimeout(slow);
+    const first = socket.read();
+    if (!first) return socket.destroy();
+    socket.unshift(first);
+    // A TLS connection starts with a handshake record (22).
+    (first[0] === 22 ? secure : plain).emit('connection', socket);
+  });
+}).listen(Number(process.env.PEEP_SHARED_PORT || 9339), process.env.PEEP_SHARED_BIND || '0.0.0.0', () => console.log('Peep Shared ready.'));

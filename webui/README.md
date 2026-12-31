@@ -755,7 +755,11 @@ It is a separate process (`tools/hosted/shared.mjs`) with no operation that
 writes, and the service mounts the disks read only. Guests see `repository/` and
 the newest daily database backup, so it needs [backups](#backups-hosted) on; any
 number can browse at once without holding up imports. An open page stays on the
-copy it opened. Exams are kept in the guest's own browser.
+copy it opened. Exams are kept in the guest's own browser. Making one
+reads only its papers' questions (`examQuestions` in `app.js`), never the whole
+library. Ten different wrong passwords from one address lock it out for 15
+minutes; restarting Peep Shared clears that. `http://` on the port redirects to
+`https://`.
 
 A read operation added to `server.mjs` for the viewer must be added to
 `shared.mjs` too. In the interface, `sharedViewer` (`server-files.js`) hides what

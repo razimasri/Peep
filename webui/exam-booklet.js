@@ -43,7 +43,7 @@ export function editInserts(bank, exam, save) {
   const status = element("p", "", "muted");
   status.setAttribute("role", "status");
   const used = new Set(exam.items.map(item => item.question?.original));
-  const sources = bank.documents.filter(eligible);
+  const sources = [...new Map([...bank.examSources ?? [], ...bank.documents ?? []].map(doc => [doc.sha256, doc])).values()].filter(eligible);
   const find = element("input");
   find.type = "search";
   find.placeholder = "Filename or source hash";

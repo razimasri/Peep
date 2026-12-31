@@ -15,7 +15,8 @@ const $ = id => document.getElementById(id);
 const itemId = (key, paths) => JSON.stringify([key, ...paths]);
 
 // changed: told the items after each change, for a paper of a scheme of work.
-export function createExamMaker({ inspect, reading, selectedRevision, renderItem, bank, fullIndex, include, examStore, inUse }) {
+// ready(refs): the library's questions, or at least the exam's and these, are loaded.
+export function createExamMaker({ inspect, reading, selectedRevision, renderItem, bank, ready, include, examStore, inUse }) {
   const title = $("exam-title"), add = $("exam-add"), open = $("exam-open");
   const track = $("exam-track"), storage = $("exam-storage");
   const saveButton = $("exam-save"), loadButton = $("exam-load"), picker = $("exam-file");
@@ -24,7 +25,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   const audio = examAudio({ bank, title: () => title.value.trim() || "Exam", items: () => items, clips: () => readClips(settings.audioClips),
     save(clips) { settings = { ...settings, audioClips: clips }; update(); } });
   audioButton.onclick = async () => {
-    if (bank()?.window && !await fullIndex()) return;
+    if (bank()?.window && !await ready()) return;
     if (bank()) await audio.open();
   };
   const preview = createExamPreview({ changed: () => save(), bank,
@@ -241,7 +242,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   previewAdd.title = "Add the whole question or selected parts. In Assessments, drag to choose a position.";
   add.onclick = previewAdd.onclick = async () => {
     const key = selected, selection = choice;
-    if (bank()?.window && !await fullIndex()) return;
+    if (bank()?.window && !await ready([{ key }])) return;
     if (key === selected && selection) insert(key, items.length, selection);
   };
   saveButton.onclick = () => {
@@ -256,7 +257,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     if (!file) return;
     try {
       const exam = readExamFile(await file.text());
-      if (source?.window && !await fullIndex()) throw new Error("The library could not be read in full.");
+      if (source?.window && !await ready(exam.refs)) throw new Error("The library could not be read in full.");
       await include(exam.refs);
       if (library !== examStore.draftKey || !bank()) return;
       if (items.length && !confirm(`Replace the exam in the planner (${items.length} question${items.length === 1 ? "" : "s"}) with ${file.name}?\n\nSave the current one to a file first if you want to keep it.`)) return;

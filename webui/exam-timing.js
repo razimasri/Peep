@@ -26,7 +26,7 @@ function coverMarks(cover) {
 }
 
 async function originalCover(bank, question) {
-  const source = bank.documents.find(doc => doc.kind === "question_paper" && doc.sha256 === question.original);
+  const source = [...bank.documents ?? [], ...bank.examSources ?? []].find(doc => doc.kind === "question_paper" && doc.sha256 === question.original);
   if (!source) return "";
   try {
     const { readCover } = await import("./whiskers/pdfjs-source.js");

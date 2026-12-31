@@ -367,6 +367,15 @@ const operations = {
     ...rows(current.db, `SELECT DISTINCT f.sha256, s.awarding_body, s.code FROM local_file f JOIN document d ON d.file_id=f.id
       JOIN paper_document pd ON pd.document_id=d.id JOIN paper_entry pe ON pe.paper_id=pd.paper_id JOIN syllabus_edition e ON e.id=pe.edition_id
       JOIN syllabus s ON s.id=e.syllabus_id WHERE f.sha256 IN (SELECT value FROM json_each(?))`, [JSON.stringify(originals)])],
+  // Every question of the papers these questions belong to, by question ID or by
+  // their original's hash, as open gives them: an exam's own questions, while
+  // the page holds one page of the library.
+  paperQuestions({ questions = [], originals = [] }) {
+    const papers = rows(current.db, `SELECT paper_id FROM question WHERE id IN (SELECT value FROM json_each(?))
+      UNION SELECT pd.paper_id FROM local_file f JOIN document d ON d.file_id=f.id JOIN paper_document pd ON pd.document_id=d.id
+      WHERE f.sha256 IN (SELECT value FROM json_each(?))`, [JSON.stringify(questions), JSON.stringify(originals)]).map(([id]) => id);
+    return papers.length ? readBank(current.db, { documents: [], selectedPapers: papers }) : { documents: [], questions: [] };
+  },
   // The names saved syllabuses give their papers (question-hierarchy.js).
   paperNames: () => paperNames(current.db),
   syllabusTagTree: ({ questions }) => tagTree(current.db, questions),
