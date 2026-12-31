@@ -326,6 +326,8 @@ general document editing is provided.
 
 - **By exam paper** groups by exam board, syllabus, year, session, paper and variant.
 - **By year** puts year before exam board and syllabus.
+- Choosing a branch lists its questions and opens it; choosing it again closes it. Its arrow
+  opens or closes it without changing the list.
 - A paper is called by its number and, where a saved syllabus names it for that exam year, its
   name: "Paper 2 · Multiple Choice (Extended)" (`question-hierarchy.js` `paperTitle`; the names
   are read after the list, `syllabus-tags.js` `paperNames`). An IB paper code gives its level:

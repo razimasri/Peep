@@ -350,7 +350,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       } else if (event.target === arrow && arrow.hasAttribute("data-toggle")) {
         toggleBranch(node);
       } else {
-        selectScope(node.path);
+        chooseBranch(node);
       }
     };
     return row;
@@ -477,6 +477,15 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     const before = state.scope[0]?.dimension === "ticks" ? ticksOf(state.scope) : selected.filter((id) => id !== node.point);
     const ids = before.includes(node.point) ? before.filter((id) => id !== node.point) : [...before, node.point];
     selectScope(ids.length ? [{ dimension: "ticks", value: ids, label: points.tickLabel(ids) }] : []);
+  }
+
+  // Choosing a branch lists its questions and opens it; choosing it again
+  // closes it. "All questions" stays open, or one click would hide the tree.
+  function chooseBranch(node) {
+    const expanded = state.expanded[state.grouping];
+    if (opens(node) && expanded.has(node.key) && node.key === selectedNode && node.path.length) return toggleBranch(node);
+    if (opens(node)) expanded.add(node.key);
+    selectScope(node.path);
   }
 
   function toggleBranch(node) {
@@ -785,7 +794,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
         else if (parentKey) setTreeFocus(treeItems.findIndex(({ node: parent }) => parent.key === parentKey));
         break;
       case "Enter":
-      case " ": node.more ? toggleBranch(node) : event.key === " " && node.point != null ? toggleTick(node) : selectScope(node.path); break;
+      case " ": node.more ? toggleBranch(node) : event.key === " " && node.point != null ? toggleTick(node) : chooseBranch(node); break;
       default: return;
     }
     event.preventDefault();
