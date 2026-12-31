@@ -1,6 +1,7 @@
 // Bounded ZIP ingestion ported from importers/catalogue.py at 1ba451e.
 // fflate performs decompression; directory validation and limits are Peep's.
 import { Inflate } from "../vendor/fflate-0.8.4/browser.js";
+import { largestArchive } from "./archive-limits.js";
 import { checkBasename, digest, inspectDocument } from "./catalogue.js";
 
 const defaults = {
@@ -143,6 +144,43 @@ function base64(data) {
   }
   return btoa(text);
 }
+function inflateEntry(data, entry, limits) {
+  const compressed = data.subarray(
+    entry.payload,
+    entry.payload + entry.compressed,
+  );
+  let payload;
+  if (entry.method === 0) payload = compressed.slice();
+  else {
+    payload = new Uint8Array(entry.expanded);
+    let written = 0;
+    const inflater = new Inflate((chunk) => {
+      if (written + chunk.length > payload.length)
+        throw new Error("ZIP member exceeds its declared size.");
+      payload.set(chunk, written);
+      written += chunk.length;
+    });
+    // Bound transient output even for a false central-directory size.
+    for (let offset = 0; offset < compressed.length; offset += 1024) {
+      inflater.push(
+        compressed.subarray(offset, offset + 1024),
+        offset + 1024 >= compressed.length,
+      );
+    }
+    if (written !== payload.length)
+      throw new Error("ZIP member size disagrees with its directory.");
+  }
+  if (
+    payload.length !== entry.expanded ||
+    payload.length > limits.member_bytes ||
+    crc32(payload) !== entry.crc
+  ) {
+    throw new Error(
+      "ZIP member size or checksum disagrees with its directory.",
+    );
+  }
+  return payload;
+}
 export async function expandArchive(
   data,
   filename,
@@ -164,40 +202,7 @@ export async function expandArchive(
     members = [];
   for (const entry of entries) {
     if (entry.name.endsWith("/")) continue;
-    const compressed = data.subarray(
-      entry.payload,
-      entry.payload + entry.compressed,
-    );
-    let payload;
-    if (entry.method === 0) payload = compressed.slice();
-    else {
-      payload = new Uint8Array(entry.expanded);
-      let written = 0;
-      const inflater = new Inflate((chunk) => {
-        if (written + chunk.length > payload.length)
-          throw new Error("ZIP member exceeds its declared size.");
-        payload.set(chunk, written);
-        written += chunk.length;
-      });
-      // Bound transient output even for a false central-directory size.
-      for (let offset = 0; offset < compressed.length; offset += 1024) {
-        inflater.push(
-          compressed.subarray(offset, offset + 1024),
-          offset + 1024 >= compressed.length,
-        );
-      }
-      if (written !== payload.length)
-        throw new Error("ZIP member size disagrees with its directory.");
-    }
-    if (
-      payload.length !== entry.expanded ||
-      payload.length > limits.member_bytes ||
-      crc32(payload) !== entry.crc
-    ) {
-      throw new Error(
-        "ZIP member size or checksum disagrees with its directory.",
-      );
-    }
+    const payload = inflateEntry(data, entry, limits);
     const name = entry.path.split("/").at(-1);
     let classification;
     try {
@@ -228,4 +233,47 @@ export async function expandArchive(
     });
   }
   return { sha256: containerHash, members, nested_expansion: false };
+}
+
+// Peep's own reading of an archive in the import folder: larger than a supplied
+// one may be, since only its documents are expanded and kept.
+const importLimits = { ...defaults, compressed_bytes: largestArchive, members: 2048,
+  member_bytes: 512 * 1024 * 1024, expanded_bytes: 4096 * 1024 * 1024 };
+const largestDocument = 64 * 1024 * 1024, documentsTogether = 384 * 1024 * 1024;
+// What a computer adds beside the files, never content.
+const litter = /(?:^|\/)(?:__MACOSX\/.*|\._[^/]*|\.DS_Store|Thumbs\.db|desktop\.ini)$/i;
+const isPdfData = (data) => new TextDecoder().decode(data.subarray(0, 5)) === "%PDF-";
+
+// The documents inside an archive that the import could use as they are: PDFs
+// whose cover says what they are, and recordings named for their paper. One
+// archive inside it is opened too, no deeper. Nothing else is expanded or run.
+// Returns { documents: [{ path, sha256, classification, data }], left: [path] },
+// left being what stays only in the archive.
+export async function openArchive(data, filename, adapters, options = {}, nested = false) {
+  checkBasename(filename);
+  if (data.length > importLimits.compressed_bytes) throw new Error("ZIP exceeds the compressed size limit.");
+  const documents = [], left = [];
+  let expanded = 0;
+  for (const entry of directory(data, importLimits)) {
+    if (entry.name.endsWith("/") || litter.test(entry.path)) continue;
+    const name = entry.path.split("/").at(-1), zip = /\.zip$/i.test(name);
+    if (!/\.(?:pdf|mp3|zip)$/i.test(name) || entry.expanded > largestDocument) { left.push(entry.path); continue; }
+    expanded += entry.expanded;
+    if (expanded > documentsTogether) throw new Error("ZIP exceeds the expanded size limit.");
+    const payload = inflateEntry(data, entry, importLimits);
+    if (zip && !isPdfData(payload)) {
+      if (nested) { left.push(entry.path); continue; }
+      let inner;
+      try { inner = await openArchive(payload, name, adapters, options, true); }
+      catch { left.push(entry.path); continue; }
+      documents.push(...inner.documents.map((item) => ({ ...item, path: entry.path + "/" + item.path })));
+      left.push(...inner.left.map((path) => entry.path + "/" + path));
+      continue;
+    }
+    const c = await inspectDocument(payload, name, adapters, options).catch(() => null);
+    if (c && !c.notice_only && (c.validation?.state === "verified" || (c.evidence === "filename" && c.paper)))
+      documents.push({ path: entry.path, sha256: c.sha256, classification: c, data: payload.buffer });
+    else left.push(entry.path);
+  }
+  return { documents, left };
 }

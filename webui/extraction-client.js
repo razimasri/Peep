@@ -136,6 +136,7 @@ export class ExtractionClient {
   reconstruct(file, options = {}) {
     return this.sendFile("reconstruct", file, null, options);
   }
+  openArchive(file, options = {}) { return this.sendFile("open_archive", file, null, options); }
   expand(file, options = {}) { return this.sendFile("expand", file, null, options); }
   extract(file, scheme = null, options = {}) { return this.sendFile("extract", file, scheme, options); }
   async sendFile(type, file, scheme, options) {

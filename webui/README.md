@@ -914,9 +914,14 @@ graphics and records in SQLite. Only then are matching originals removed from
 What Peep can never use (`unusable-files.js`) moves to the same subfolder of
 `rejected/`: a PDF whose every page is a picture without text, an empty or damaged PDF
 older than a day, a one-page notice that the document is not available, and saved web sites with
-their parts. Archives, recordings, exam source files (web pages among them) and on-screen exams stay.
+their parts. Recordings, exam source files (web pages among them) and on-screen exams stay.
 Each has a line in `rejected/moved-<date>.tsv` (`set-aside.js`). A taken name
 keeps both files. Where the browser or server cannot move files, it stays and says why.
+
+Archives are opened (`open-archives.js`): PDFs whose cover says what they are, and recordings named
+for their paper, are copied into `<archive> contents` beside the archive and import from there. Nothing in
+an archive is run. One archive inside another is opened too. The archive moves to `rejected/` once nothing
+is left in it; with source files, unrecognised documents or a program inside, it stays whole.
 
 Peep organises identified documents, for example:
 
@@ -948,7 +953,8 @@ per `metadata` version: it reads again the covers of question papers whose filen
 not call them one, and files teachers' notes, cards and inserts as material. That frees
 the paper's place for the real question paper and removes the false questions. A record
 with tags, flags, checks, corrections, approved, human or LLM work, or in the exam being
-made, is left as it is and named in the console.
+made, is left as it is and named in the console. While another program holds the
+library, both wait and try again until it is saved or the library is closed.
 
 ## Whiskers background maintenance
 

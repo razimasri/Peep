@@ -200,11 +200,13 @@ export async function inspectDocument(
     capability: { state: "unsupported" },
     extraction: { state: "not_attempted" },
   };
-  if (/\.zip$/i.test(filename))
+  // A PDF saved under an archive's name is a PDF.
+  const isPdf = new TextDecoder().decode(data.subarray(0, 5)) === "%PDF-";
+  if (/\.zip$/i.test(filename) && !isPdf)
     return { ...result, kind: "archive", media_type: "application/zip" };
   if (
     !/\.pdf$/i.test(filename) &&
-    new TextDecoder().decode(data.subarray(0, 5)) !== "%PDF-"
+    !isPdf
   ) {
     const media = /\.mp3$/i.test(filename) ? probeMp3(data) : null;
     if (media) return identifyRecording(result, filename, media, syllabusIndex);

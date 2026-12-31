@@ -29,10 +29,19 @@ function unverified(c) {
   return { reason: issues.join(" ") || "Peep could not tell which paper this is.", help: "It waits until Peep can check its cover." };
 }
 
+// opened: what taking its documents out left (open-archives.js).
+function archiveReason(opened) {
+  if (!opened) return { reason: "An archive that Peep has not opened yet.", help: "Peep takes out the papers and recordings inside while it imports." };
+  if (opened.error) return { reason: `Peep could not open this archive: ${opened.error}`, help: "Unpack it in the import folder, then remove the archive." };
+  if (opened.left) return { reason: opened.taken ? "An archive whose recognised papers are taken out; other files in it have no place in the library yet."
+    : "An archive with no paper Peep recognises, such as a practical's source files or an on-screen test.", help: "It stays whole until Peep can use the rest." };
+  return { reason: "An archive whose documents are all taken out.", help: "You can remove it. Peep moves such archives to the rejected folder where it can." };
+}
+
 export function waitingReason(classification) {
   const c = classification;
   if (!c) return { reason: "Peep could not open this file.", help: "Replace it with an undamaged copy." };
-  if (c.kind === "archive") return { reason: "Peep does not look inside archives yet.", help: "Unpack it in the import folder, then remove the archive." };
+  if (c.kind === "archive") return archiveReason(c.opened);
   if (c.media_type?.startsWith("audio/")) return { reason: "The recording's name does not say which paper it belongs to.",
     help: "Rename it like 0510_s19_sf_42.mp3. Hosted also listens to its opening for the paper." };
   if (c.notice_only) return { reason: "Only a notice that the document is not available.", help: "The document itself would import. Peep moves such notices to the rejected folder where it can." };

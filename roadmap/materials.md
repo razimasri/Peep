@@ -100,6 +100,10 @@ scripts, or serve untrusted HTML as part of Peep's origin. Distinguish a
 supporting data file from install/runtime debris. See [archive reader](../webui/whiskers/archive.js)
 and [folder discovery](../webui/peep-folders.js).
 
+**Built since (31 December 2026):** the importer takes recognised PDFs and named
+recordings out of archives, and reads a PDF saved as `.zip`. Still held: practical
+source files (kept with their paper as a pack), on-screen tests, and archives over 128 MB.
+
 ## M4: Source texts and lines
 
 > Read AGENTS.md and M4 in roadmap/materials.md. Work through a passage

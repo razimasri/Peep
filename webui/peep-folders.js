@@ -670,7 +670,10 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     const listed = !bank.partial && !hostedViewer && (!bank.listing?.stored || bank.listing.deltas > 30 || !bank.listing.packed)
       ? publishListing(bank).catch((error) => console.warn("Peep library list not stored: " + error.message)) : Promise.resolve();
     if (!bank.window && !hostedViewer && bank.handle)
-      void listed.then(() => refileOriginals(bank)).then(() => refileMaterial(bank)).catch((error) => console.warn("Originals not refiled: " + error.message));
+      void listed.then(async () => {
+        for (const refile of [refileOriginals, refileMaterial])
+          await refile(bank).catch((error) => console.warn("Originals not refiled: " + error.message));
+      });
     await changed(bank, false, timing);
     previous?.close();
     resume();

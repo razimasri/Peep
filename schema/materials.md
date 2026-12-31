@@ -343,7 +343,8 @@ arrive before its paper and stay linked when a paper is re-extracted.
 8. **Teacher-only versus student-visible.** `audience` and `restricted` fail
    closed. Student views and exports include only `restricted = 0` unless a
    teacher opts in. The question materials panel labels staff material.
-9. **Archives and executables.** Archives stay held until M3's archive review
+9. **Archives and executables.** The importer takes recognised papers and
+   recordings out of an archive (`webui/open-archives.js`); the rest stays held until M3's archive review
    exists. Peep never runs binaries, macros or scripts. It never serves
    HTML, SVG or JS from a material on Peep's origin, and never renders office
    macros. Executables and runtime folders are listed as excluded, not copied.
