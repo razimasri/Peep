@@ -46,6 +46,8 @@ async function engine(root) {
       },
     });
     const { timings, record_times, assets, provenance, ...output } = snapshot;
+    // A table a newer schema adds is no output until something is in it.
+    for (const [name, list] of Object.entries(output.records ?? {})) if (!list.length) delete output.records[name];
     // What update scopes ask of a paper (whiskers/run-state.js), from this output.
     const run = output.records?.extraction_run?.[0], stored = JSON.parse(run?.configuration_json ?? "{}");
     const kinds = (output.records?.content_block ?? []).map(block => block.kind);
@@ -84,7 +86,7 @@ function fingerprints(output) {
     regions: [r.source_region, r.figure_component, r.native_object_source, r.block_source],
     pictures: output.pictures,
     reason: [output.status, output.errors],
-    diagnostics: output.diagnostics,
+    diagnostics: output.diagnostics ?? null,
   };
   for (const row of r.native_object ?? []) (parts["native:" + row.format] ??= []).push(row);
   return { whole: hash(output), ok: output.status === "succeeded", scope: output.scope ?? null,
