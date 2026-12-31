@@ -19,7 +19,7 @@ import { textWithSymbols } from "./unread-symbol.js";
 import { spatialQuestion } from "./question-layout.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, applyNativeVerdicts, mergeCorrections } from "./human-hints.js";
-﻿import { createQuestionExplorer, initialPage } from "./question-explorer.js";
+﻿import { createQuestionExplorer, initialBranch, initialPage } from "./question-explorer.js";
 import { linkStudyAids } from "./question-filters.js";
 import { chooseLanguage, chooseVariant, languageOf, listVersions, placementsOf, translationsOf, variantName, variantsOf } from "./paper-versions.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
@@ -30,7 +30,7 @@ import { currentRun, installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
 import { installSyllabusDialog } from "./syllabus-dialog.js";
 import { createSyllabusView } from "./syllabus-view.js";
-import { chooseSyllabuses, markOf, pairKey, readChoice, showWorkingSet, writeChoice } from "./syllabus-chooser.js";
+import { chooseSyllabuses, markOf, pairKey, readChoice, showWorkingSet, syllabusList, writeChoice } from "./syllabus-chooser.js";
 import { boardLabel, boardValue, paperScope } from "./question-hierarchy.js";
 import { pins } from "./syllabus-marks.js";
 import { createPlanView } from "./plan-view.js";
@@ -44,7 +44,7 @@ import { busy, tick } from "./busy.js";
 import { trayAdd, trayRemove } from "./tray.js";
 import { createReportView } from "./report-view.js";
 import { createThresholdView } from "./threshold-view.js";
-import { syllabusLabel, button, diagnosticDetails, digest, element, extractionRecordDetails, icon, languageName, paperKey, paperLabel } from "./ui.js";
+import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, languageName, paperKey, paperLabel } from "./ui.js";
 
 function reportPageFailure(event) {
   const cause = event.reason ?? event.error ?? event.message;
@@ -389,6 +389,27 @@ function directoryOf(bank) {
   }
   return directories.get(bank);
 }
+// The papers the Explorer's tree is drawn from while the library is paged, as
+// question-hierarchy.js reads questions: one entry for each paper, with its count.
+const paperTrees = new WeakMap();
+function paperTreeOf(bank) {
+  if (paperTrees.get(bank)?.file !== bank.loadedFile) {
+    const reading = bank.paperTree().then(({ syllabuses, papers, names }) => {
+      setPaperNames(names);
+      const found = new Map();
+      for (const [id, at, year, session, component, variant, count] of papers) {
+        const [board, code, title, qualification] = syllabuses[at];
+        if (!found.has(id)) found.set(id, { key: `paper:${id}`, count, entries: [] });
+        found.get(id).entries.push({ paper: [board, code, year, session, component, variant], title, qualification });
+      }
+      return [...found.values()];
+    });
+    reading.file = bank.loadedFile;
+    paperTrees.set(bank, reading);
+    reading.catch(() => { if (paperTrees.get(bank) === reading) paperTrees.delete(bank); });
+  }
+  return paperTrees.get(bank);
+}
 function askSyllabuses(bank) {
   return chooseSyllabuses(directoryOf(bank), bank.only ?? []);
 }
@@ -523,6 +544,7 @@ function indexSources({ documents, identities }) {
 
 
 async function showPaper(key) {
+  if (hostedViewer && saved?.window) await explorer.treeRead();
   if (saved?.partial && !explorer.hasPaper(key)) {
     try { if (!await includeSyllabuses([JSON.parse(key).slice(0, 2)])) return; } catch (error) { return notify(error.message); }
   }
@@ -1130,61 +1152,73 @@ async function updateExtraction(bank, source, undo, box = null) {
   }
 }
 
-let coverageSubject, coverageBank, coverageReading, coverageDirectory = [];
-function showCoverageDirectory(bank) {
+// Hosted coverage reads only the syllabuses chosen in its own list, whatever
+// the Questions workspace shows. The choice is kept in this browser.
+let coverageSubjects, coverageBank, coverageChoosing = false;
+const coverageKey = bank => bank?.id && "peep:coverage:" + bank.id;
+function keptCoverage(bank) {
+  try {
+    const kept = JSON.parse(localStorage.getItem(coverageKey(bank)));
+    return Array.isArray(kept) && kept.length && kept.every(pair => Array.isArray(pair) && pair.length === 2) ? kept : undefined;
+  } catch { return undefined; }
+}
+async function chooseCoverage() {
+  const bank = saved, status = $("coverage-directory-status");
   $("coverage-directory").hidden = false;
   $("coverage-details").hidden = true;
-  if (!bank || coverageReading) return;
-  const status = $("coverage-directory-status");
+  if (!bank || coverageChoosing) return;
+  coverageChoosing = true;
+  $("coverage-back").hidden = !coverageSubjects;
+  $("coverage-open").disabled = true;
+  $("coverage-directory-list").replaceChildren();
+  $("coverage-directory-search").value = "";
   status.textContent = "Reading syllabuses…";
-  const reading = coverageReading = directoryOf(bank);
-  reading.then(entries => {
-    if (coverageReading !== reading) return;
-    coverageDirectory = entries;
-    status.textContent = entries.length ? "" : "No syllabuses recorded.";
-    renderCoverageDirectory();
-  }, error => {
-    if (coverageReading !== reading) return;
-    coverageReading = undefined;
-    status.textContent = error.message;
-  });
+  const show = pairs => {
+    coverageSubjects = pairs;
+    try { if (coverageKey(bank)) localStorage.setItem(coverageKey(bank), JSON.stringify(pairs)); } catch { /* it lasts for this page */ }
+    coverageChoosing = false;
+    renderSources();
+  };
+  try {
+    const directory = await directoryOf(bank);
+    if (bank !== saved || !coverageChoosing) return;
+    status.textContent = directory.length ? "" : "No syllabuses recorded.";
+    const picked = new Set((coverageSubjects ?? []).map(pairKey));
+    const count = () => {
+      $("coverage-open").disabled = !picked.size;
+      $("coverage-open").textContent = picked.size > 1 ? `Show ${picked.size} syllabuses` : "Show coverage";
+    };
+    const list = syllabusList(directory, picked, count, pair => show([pair]));
+    $("coverage-directory-list").replaceChildren(...list.nodes);
+    $("coverage-directory-search").oninput = () => list.narrow($("coverage-directory-search").value);
+    list.narrow($("coverage-directory-search").value);
+    $("coverage-open").onclick = () => show([...picked].map(key => JSON.parse(key)));
+    count();
+  } catch (error) {
+    if (bank !== saved) return;
+    coverageChoosing = false;
+    status.textContent = `Could not read the syllabuses. ${error.message}`;
+  }
 }
-function renderCoverageDirectory() {
-  const term = $("coverage-directory-search").value.trim().toLocaleLowerCase();
-  $("coverage-directory-list").replaceChildren(...coverageDirectory.flatMap(({ board, code, title, papers }) => {
-    const label = syllabusLabel(board, code, title);
-    if (!label.toLocaleLowerCase().includes(term)) return [];
-    const item = element("li");
-    item.append(button(label, () => {
-      coverageSubject = [board, code];
-      renderSources(true);
-    }), element("span", ` · ${papers.toLocaleString()} papers`, "muted"));
-    return [item];
-  }));
-}
-$("coverage-directory-search").oninput = renderCoverageDirectory;
-$("coverage-all-syllabuses").onclick = () => {
-  coverageSubject = undefined;
-  renderSources();
-};
+$("coverage-back").onclick = () => { coverageChoosing = false; renderSources(); };
 
 function renderSources(refresh = false) {
   if (hostedViewer) {
     if (coverageBank !== saved) {
       coverageBank = saved;
-      coverageSubject = coverageReading = undefined;
-      coverageDirectory = [];
-      $("coverage-directory-search").value = "";
-      renderCoverageDirectory();
+      coverageSubjects = keptCoverage(saved);
+      coverageChoosing = false;
     }
-    if (!coverageSubject) return showCoverageDirectory(saved);
+    if (!coverageSubjects || coverageChoosing) return void chooseCoverage();
     $("coverage-directory").hidden = true;
     $("coverage-details").hidden = false;
-    $("coverage-all-syllabuses").hidden = false;
+    $("coverage-syllabuses-label").textContent = coverageSubjects.length === 1
+      ? coverageSubjects[0].join(" ") : `${coverageSubjects.length} syllabuses`;
+    $("coverage-syllabuses-label").title = coverageSubjects.map(pair => pair.join(" ")).join("\n");
   }
   catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, extractionControl,
-    loadSources: hostedViewer ? (bank, subject) => subject && bank.catalogueSources(subject) : undefined,
-    getSubject: hostedViewer ? () => coverageSubject : undefined,
+    loadSources: hostedViewer ? (bank, subjects) => subjects && bank.catalogueSources(subjects) : undefined,
+    getSubjects: hostedViewer ? () => coverageSubjects : undefined,
     discoveryControl: (placement, kind) => sourceDiscovery.control(placement, kind),
     showPaper, hasPaper: key => Boolean(hostedViewer && saved?.window) || explorer.hasPaper(key),
     getReferences: placements => databaseClient.catalogueReferences(placements),
@@ -2242,7 +2276,8 @@ function previewScope(path, ordinals, list) {
 const pagedChoice = new URLSearchParams(location.search).get("paged");
 // Hosted can search a page at a time without opting out of syllabus selection.
 const pagedQueries = pagedChoice === "1" || (hostedViewer && pagedChoice == null);
-const explorer = createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, fullIndex, fetchPage, pagedDirectory: hostedViewer ? () => directoryOf(saved) : undefined, showResults: () => dock.open("results"), facts: {
+const explorer = createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, fullIndex, fetchPage, pagedTree: hostedViewer ? () => paperTreeOf(saved) : undefined,
+  treeChanged: () => { if (!$("syllabus-view").hidden) syllabusView.questionsChanged(); }, showResults: () => dock.open("results"), facts: {
   async content(list) {
     const bits = new Map(await bankWith("contentFacts").contentFacts(revisionsOf(list)));
     return list.map(({ revision }) => bits.get(revision) ?? 0);
@@ -2266,8 +2301,7 @@ const explorer = createQuestionExplorer({ pagedQueries, preview, previewScope, c
     });
   },
 } });
-$("coverage-syllabuses-label").hidden = $("coverage-choose").hidden = hostedViewer;
-$("coverage-choose").onclick = changeSyllabuses;
+$("coverage-choose").onclick = hostedViewer ? () => void chooseCoverage() : changeSyllabuses;
 const assets = assetView({ bank: () => saved, sourceControl,
   recut: assetRecut({ bank: () => saved, original: findOriginal }) });
 const examStore = createExamStore({ status(message) {
@@ -2303,13 +2337,13 @@ const exam = createExamMaker({
 const syllabusView = createSyllabusView({ getBank: () => saved, explorer: { ...explorer, syllabuses: allSyllabuses,
   directory: directoryOf, include: ({ pair }) => {
     if (!hostedViewer || !saved?.window) return includeSyllabuses([pair]);
-    explorer.openPagedSubject(pair);
+    explorer.openScope(allSyllabuses().find(({ pair: other }) => other && pairKey(other) === pairKey(pair)).path);
     navigate("questions");
   },
   async openScope(path) {
+    if (hostedViewer && saved?.window) return explorer.openScope(path);
     const shut = allSyllabuses().find(({ questions, path: at }) => questions == null && at[0].value === path[0]?.value && at[1].value === path[1]?.value);
-    if (hostedViewer && saved?.window && shut && path.length === 2) explorer.openPagedSubject(shut.pair);
-    else if (!shut || await includeSyllabuses([shut.pair])) explorer.openScope(path);
+    if (!shut || await includeSyllabuses([shut.pair])) explorer.openScope(path);
   } }, openQuestions: () => navigate("questions") });
 const planView = createPlanView({ examStore, getBank: () => saved, exam, explorer, include: includeRefs, openAssessments: () => navigate("assessments") });
 examStore.onPaperChanged(planView.paperChanged);
@@ -2342,10 +2376,10 @@ manageSavedBank({
   // search, filter, tree or workspace needs it. ?paged=0 always loads everything.
   paging: !globalThis.PEEP_WORKER && pagedChoice !== "0"
     ? { start(id) {
-        // On Hosted, neither a remembered syllabus set nor a saved search
-        // may hold the workspace closed. The explorer reapplies search after
-        // the page opens. Hosted always browses across all syllabuses.
-        if (hostedViewer) return { page: { aroundId: initialPage(id, true)?.aroundId } };
+        // On Hosted a saved search may not hold the workspace closed: the
+        // explorer reapplies it after the page opens. The branch kept from
+        // the last visit costs no more than the first page of everything.
+        if (hostedViewer) return { page: initialBranch(id) };
         if (pagedChoice === "1") return { page: initialPage(id, true) ?? {} };
         const choice = id && readChoice(id);
         return choice?.all ? {} : choice ? { only: choice.only } : { page: initialPage(id, pagedQueries) ?? {} };

@@ -21,6 +21,39 @@ export function writeChoice(id, choice) {
 export const pairKey = ([board, code]) => JSON.stringify([board, code]);
 export const markOf = ({ board, code, qualification }) => syllabusMark(boardValue(board, qualification), code);
 
+// The syllabuses of a directory ([{ board, code, title, qualification, papers }])
+// with tick boxes, by board, those picked and starred first. picked: a set of
+// pairKey, kept up to date; changed: called after each tick; open: called with
+// the pair whose name is chosen, or none for names that only tick.
+// { nodes, narrow(text) }.
+export function syllabusList(directory, picked, changed, open) {
+  const rows = [], groups = new Map();
+  const group = (key, name) => {
+    if (!groups.has(key)) {
+      const node = element("fieldset");
+      node.append(element("legend", name));
+      groups.set(key, node);
+    }
+    return groups.get(key);
+  };
+  const own = new Set(directory.filter(each => pins.has(markOf(each)) || picked.has(pairKey([each.board, each.code]))));
+  const codes = new Intl.Collator(undefined, { numeric: true });
+  for (const each of [...directory].sort((a, b) => own.has(b) - own.has(a) || a.board.localeCompare(b.board) || codes.compare(a.code, b.code))) {
+    const pair = [each.board, each.code], key = pairKey(pair), name = syllabusLabel(each.board, each.code, each.title);
+    const row = element(open ? "div" : "label", "", "syllabus-choice"), box = Object.assign(element("input"), { type: "checkbox", checked: picked.has(key) });
+    box.onchange = () => { if (box.checked) picked.add(key); else picked.delete(key); changed(); };
+    if (open) box.setAttribute("aria-label", "Tick " + name);
+    row.append(box, " ", open ? button(name, () => open(pair)) : name, " ", element("span", `${each.papers.toLocaleString()} paper${each.papers === 1 ? "" : "s"}`, "muted"));
+    rows.push({ row, text: `${name} ${each.board}`.toLocaleLowerCase() });
+    (own.has(each) ? group("own", "Chosen and starred") : group(boardValue(each.board, each.qualification), boardLabel(each.board, each.qualification))).append(row);
+  }
+  return { nodes: [...groups.values()], narrow(text) {
+    const words = text.trim().toLocaleLowerCase().split(/\s+/);
+    for (const { row, text: own } of rows) row.hidden = !words.every(word => own.includes(word));
+    for (const node of groups.values()) node.hidden = ![...node.querySelectorAll(".syllabus-choice")].some(row => !row.hidden);
+  } };
+}
+
 // directory: [{ board, code, title, qualification, papers }]; chosen: pairs.
 // Resolves to a choice as readChoice gives it, or null when cancelled.
 export async function chooseSyllabuses(reading, chosen = []) {
@@ -38,38 +71,15 @@ export async function chooseSyllabuses(reading, chosen = []) {
   catch (error) { dialog.close(); throw error; }
   if (!directory || !dialog.open) return null;
   all.disabled = find.disabled = false;
-  const picked = new Set(chosen.map(pairKey)), rows = [];
+  const picked = new Set(chosen.map(pairKey));
   const count = () => {
     open.disabled = !picked.size;
     open.textContent = picked.size > 1 ? `Open ${picked.size} syllabuses` : "Open";
   };
-  const groups = new Map();
-  const group = (key, name) => {
-    if (!groups.has(key)) {
-      const node = element("fieldset");
-      node.append(element("legend", name));
-      groups.set(key, node);
-    }
-    return groups.get(key);
-  };
-  const own = each => pins.has(markOf(each)) || picked.has(pairKey([each.board, each.code]));
-  const codes = new Intl.Collator(undefined, { numeric: true });
-  for (const each of [...directory].sort((a, b) => own(b) - own(a) || a.board.localeCompare(b.board) || codes.compare(a.code, b.code))) {
-    const key = pairKey([each.board, each.code]), name = syllabusLabel(each.board, each.code, each.title);
-    const label = element("label"), box = Object.assign(element("input"), { type: "checkbox", checked: picked.has(key) });
-    box.onchange = () => { if (box.checked) picked.add(key); else picked.delete(key); count(); };
-    label.append(box, ` ${name} `, element("span", `${each.papers.toLocaleString()} paper${each.papers === 1 ? "" : "s"}`, "muted"));
-    rows.push({ label, text: `${name} ${each.board}`.toLocaleLowerCase() });
-    (own(each) ? group("own", "Chosen and starred") : group(boardValue(each.board, each.qualification), boardLabel(each.board, each.qualification))).append(label);
-  }
-  list.replaceChildren(...groups.values());
-  const narrow = () => {
-    const words = find.value.trim().toLocaleLowerCase().split(/\s+/);
-    for (const { label, text } of rows) label.hidden = !words.every(word => text.includes(word));
-    for (const node of groups.values()) node.hidden = ![...node.querySelectorAll("label")].some(label => !label.hidden);
-  };
+  const choices = syllabusList(directory, picked, count);
+  list.replaceChildren(...choices.nodes);
   find.value = "";
-  find.oninput = narrow;
+  find.oninput = () => choices.narrow(find.value);
   count();
   return new Promise(resolve => {
     let result = null;

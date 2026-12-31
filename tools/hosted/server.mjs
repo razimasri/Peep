@@ -237,13 +237,15 @@ let cataloguePending = false;
 async function hostedCatalogue(req, res, rel) {
   const baseline = req.headers['x-peep-version'];
   const query = JSON.parse((await body(req, 4096)).toString());
-  if (typeof baseline !== 'string' || !query || !['page', 'syllabuses', 'assets', 'fileSubjects'].includes(query.operation))
+  if (typeof baseline !== 'string' || !query || !['page', 'papers', 'syllabuses', 'assets', 'fileSubjects'].includes(query.operation))
     throw fail(400, 'Invalid catalogue request.');
   if (query.operation === 'page' && (
       typeof query.snapshot !== 'string' || query.snapshot.length > 100 || typeof query.count !== 'boolean' ||
       (query.limit != null && (!Number.isSafeInteger(query.limit) || query.limit < 1 || query.limit > 100)) ||
-      (query.subject != null && (!Array.isArray(query.subject) || query.subject.length !== 2 ||
-        query.subject.some(value => typeof value !== 'string' || value.length > 200))) ||
+      (query.place != null && (typeof query.place !== 'object' || Array.isArray(query.place) ||
+        Object.entries(query.place).some(([name, value]) =>
+          !['board', 'syllabus', 'year', 'session', 'component', 'variant'].includes(name) ||
+          (value !== null && !Number.isSafeInteger(value) && (typeof value !== 'string' || value.length > 200))))) ||
       (query.move != null && (!['next', 'prev', 'last', 'query'].includes(query.move.direction) ||
         (['next', 'prev'].includes(query.move.direction) && !Number.isSafeInteger(query.move.edge))))))
     throw fail(400, 'Invalid catalogue page.');
@@ -271,7 +273,7 @@ async function hostedCatalogue(req, res, rel) {
       }
       const result = await new Promise((resolve, reject) => {
         const child = execFile(process.execPath, [fileURLToPath(new URL('catalogue-worker.mjs', import.meta.url))],
-          { timeout:2500, killSignal:'SIGKILL', maxBuffer:4 * 1024 * 1024 }, (error, stdout) => {
+          { timeout:query.operation === 'papers' ? 15000 : 2500, killSignal:'SIGKILL', maxBuffer:4 * 1024 * 1024 }, (error, stdout) => {
           if (error) return reject(fail(503, 'Hosted catalogue unavailable.'));
           try { resolve(JSON.parse(stdout)); }
           catch { reject(fail(503, 'Hosted catalogue unavailable.')); }

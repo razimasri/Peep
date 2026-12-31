@@ -1,7 +1,7 @@
 // Read a bounded catalogue request in native SQLite, off the server thread.
 import { closeSync, constants, openSync, readFileSync, readSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { readAssetPage, readCataloguePage, readFileSubjects, readSyllabusDirectory } from '../../webui/question-catalogue.js';
+import { readAssetPage, readCataloguePage, readFileSubjects, readPaperTree, readSyllabusDirectory } from '../../webui/question-catalogue.js';
 
 const { file, request } = JSON.parse(readFileSync(0, 'utf8'));
 const header = Buffer.alloc(4);
@@ -24,6 +24,7 @@ const adapter = {
 };
 function read() {
   if (request.operation === 'syllabuses') return { syllabuses:readSyllabusDirectory(adapter) };
+  if (request.operation === 'papers') return { tree:readPaperTree(adapter) };
   if (request.operation === 'fileSubjects') return { subjects:readFileSubjects(adapter) };
   if (request.operation === 'assets') return { assets:readAssetPage(adapter, request.filters) };
   return { page:readCataloguePage(adapter, request) };

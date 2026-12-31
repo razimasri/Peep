@@ -3,6 +3,7 @@ import { shownRevision, SHOWN_REVISION } from "./shown-revision.js";
 import { assessmentType, paperKey, paperLabel, seriesKey } from "./ui.js";
 import { hasRightToLeft } from "./whiskers/bidi.js";
 import { rows } from "./question-rows.js";
+import { boardValue } from "./question-hierarchy.js";
 export { readQuestion, textRuns } from "./question-rows.js";
 
 const idList = ids => [...ids].filter(Number.isSafeInteger).join(",") || "NULL";
@@ -20,11 +21,25 @@ export const LIST_VERSION = 1;
 // Unfiltered paper order only. Seek before reading any text, placements or
 // paper-wide facts. Separate probes use (question_id, revision_number) in
 // reverse order and preserve readBank's approved-before-draft fallback.
-export const syllabusPapers = `SELECT pe.paper_id FROM syllabus s
-  CROSS JOIN syllabus_edition e ON e.syllabus_id=s.id
-  CROSS JOIN paper_entry pe ON pe.edition_id=e.id WHERE s.awarding_body=? AND s.code=?`;
+// The papers of one branch of the Explorer. place: { board, syllabus, year,
+// session, component, variant }, any of them, with the values the branches
+// have (question-hierarchy.js). { sql, params }, for paper_id IN (sql).
+const placeColumns = { year: "exam_year", session: "series_code", component: "component_code", variant: "variant_code" };
+export function placePapers(database, place) {
+  const where = [], params = [];
+  if ("board" in place || "syllabus" in place) {
+    const ids = rows(database, "SELECT id, awarding_body, code, qualification FROM syllabus")
+      .filter(([, body, code, qualification]) => (!("board" in place) || boardValue(body, qualification) === place.board) &&
+        (!("syllabus" in place) || code === place.syllabus)).map(([id]) => id);
+    where.push("pe.edition_id IN (SELECT id FROM syllabus_edition WHERE syllabus_id IN (SELECT value FROM json_each(?)))");
+    params.push(JSON.stringify(ids));
+  }
+  for (const [name, column] of Object.entries(placeColumns))
+    if (name in place) { where.push(`pe.${column} IS ?`); params.push(place[name]); }
+  return { sql: `SELECT pe.paper_id FROM paper_entry pe WHERE ${where.join(" AND ") || "1"}`, params };
+}
 
-export function readQuestionPage(database, snapshot, { after, before, last = false, aroundId, limit = 50, subject } = {}) {
+export function readQuestionPage(database, snapshot, { after, before, last = false, aroundId, limit = 50, place } = {}) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
     throw new RangeError("Question page size must be between 1 and 100.");
   if ([after, before, aroundId, last || null].filter(value => value != null).length > 1 ||
@@ -38,16 +53,17 @@ export function readQuestionPage(database, snapshot, { after, before, last = fal
   const comparison = reverse ? "<" : aroundId != null ? ">=" : ">";
 
   const where = [], params = [];
-  if (subject) { where.push(`q.paper_id IN (${syllabusPapers})`); params.push(...subject); }
+  const papers = place && placePapers(database, place);
+  if (papers) { where.push(`q.paper_id IN (${papers.sql})`); params.push(...papers.params); }
   if (boundary != null) { where.push(`q.id ${comparison} ?`); params.push(boundary); }
   const page = questionRows(database, where.length ? "WHERE " + where.join(" AND ") : "", params, reverse, limit + 1);
-  if (!page.length && aroundId != null) return readQuestionPage(database, snapshot, { last: true, limit, subject });
+  if (!page.length && aroundId != null) return readQuestionPage(database, snapshot, { last: true, limit, place });
   const more = page.length > limit;
   if (more) page.pop();
   if (reverse) page.reverse();
   const earlier = reverse ? more : after != null || (aroundId != null &&
-    rows(database, `SELECT 1 FROM question WHERE id < ?${subject ? ` AND paper_id IN (${syllabusPapers})` : ""} LIMIT 1`,
-      [aroundId, ...(subject ?? [])]).length > 0);
+    rows(database, `SELECT 1 FROM question WHERE id < ?${papers ? ` AND paper_id IN (${papers.sql})` : ""} LIMIT 1`,
+      [aroundId, ...(papers?.params ?? [])]).length > 0);
   return { snapshot, rows: page,
     prev: page.length && earlier ? { snapshot, id: page[0].id } : null,
     next: page.length && (reverse ? before != null : more) ? { snapshot, id: page.at(-1).id } : null };

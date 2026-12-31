@@ -1,11 +1,11 @@
-import { hostedCatalogue, readAssetPage, readCataloguePage, readFileSubjects, readSyllabusDirectory, subjectDocuments } from "./question-catalogue.js";
+import { hostedCatalogue, readAssetPage, readCataloguePage, readFileSubjects, readPaperTree, readSyllabusDirectory, subjectDocuments } from "./question-catalogue.js";
 import { shownRevision } from "./shown-revision.js";
 import { DRAWING_FORMATS } from "./native/formats.js";
 // The only holder of the open library database. Pages ask it questions; small
 // edits are prepared here and returned as changed pages for the host to save.
 import { fileSource, openSqlite } from "./sqlite.js";
 import { queryWindow } from "./question-window.js";
-import { enrichQuestionPage, syllabusPapers, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
+import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
 import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly } from "./library-listing.js";
@@ -26,8 +26,9 @@ import { HEADINGS, blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 
-function simpleSubject(query) {
-  return query?.subject && !query.search.trim() && !query.facets && !Object.keys(query.filters).length ? query.subject : null;
+// The branch a query asks for and nothing else, or null.
+function simplePlace(query) {
+  return query?.place && !query.search.trim() && !query.facets && !Object.keys(query.filters).length ? query.place : null;
 }
 
 let current, staged;
@@ -173,12 +174,15 @@ let listed;
 // sheets, reports]] }, by document ID. It holds across saves of this library.
 let seriesKnown;
 
+// The papers of [[board, code], …].
+const chosenPapers = `SELECT DISTINCT pe.paper_id FROM json_each(?) w
+    JOIN syllabus s ON s.awarding_body=json_extract(w.value,'$[0]') AND s.code=json_extract(w.value,'$[1]')
+    JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN paper_entry pe ON pe.edition_id=e.id`;
+
 function readSubjects(db, only, report) {
   const params = [JSON.stringify(only)];
   report?.({ label: "Reading selected papers" });
-  const papers = rows(db, `SELECT DISTINCT pe.paper_id FROM json_each(?) w
-    JOIN syllabus s ON s.awarding_body=json_extract(w.value,'$[0]') AND s.code=json_extract(w.value,'$[1]')
-    JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN paper_entry pe ON pe.edition_id=e.id`, params).flat();
+  const papers = rows(db, chosenPapers, params).flat();
   const documents = rows(db, subjectDocuments(db), params).flat().filter(Number.isSafeInteger);
   const contents = readBank(db, { documents, selectedPapers: papers });
   // This replaces the working set; it is not a delta for the previous set.
@@ -235,20 +239,20 @@ const operations = {
       next.snapshot = "paper-v1:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
       if (explorer) {
         next.explorer = true;
-        const subject = simpleSubject(query);
-        if ((!query || subject) && file.peepRemote) {
+        const place = simplePlace(query);
+        if ((!query || place) && file.peepRemote) {
           report?.({ label: "Getting the question page from Hosted" });
           const remote = await hostedCatalogue(file.peepRemote, { operation: "page", snapshot: next.snapshot,
-            limit, aroundId, move, count: true, subject });
+            limit, aroundId, move, count: true, place });
           if (remote) {
-            next.total = subject ? remote.page.bankTotal ?? questionTotal(next.db) : remote.page.total;
-            return { window: subject ? { ...remote.page, query, bankTotal:next.total } : remote.page };
+            next.total = place ? remote.page.bankTotal ?? questionTotal(next.db) : remote.page.total;
+            return { window: place ? { ...remote.page, query, bankTotal:next.total } : remote.page };
           }
         }
         report?.({ label: "Counting questions" });
         next.total = questionTotal(next.db);
-        if (subject) return { window: { ...readCataloguePage(next.db, { snapshot:next.snapshot,
-          limit, aroundId, move, subject }), query, bankTotal:next.total } };
+        if (place) return { window: { ...readCataloguePage(next.db, { snapshot:next.snapshot,
+          limit, aroundId, move, place }), query, bankTotal:next.total } };
         if (query) return { window: await queryWindow(next, { query, limit, aroundId, move }, report, () => false) };
       }
       const position = { limit, aroundId };
@@ -275,9 +279,9 @@ const operations = {
     if (!snapshot || snapshot !== current?.snapshot)
       throw Object.assign(new Error("Question snapshot is no longer current. Reopen the library."), { name: "LibraryChanged" });
     if (Object.keys(unsupported).length || (query && !current.explorer)) throw new Error("Only explorer queries in paper order are supported.");
-    const subject = simpleSubject(query);
-    if (subject && current.explorer) {
-      const request = { operation:"page", snapshot, after, before, last, limit, aroundId, subject, count:true };
+    const place = simplePlace(query);
+    if (place && current.explorer) {
+      const request = { operation:"page", snapshot, after, before, last, limit, aroundId, place, count:true };
       const remote = await hostedCatalogue(current.file.peepRemote, request);
       return { ...(remote?.page ?? readCataloguePage(current.db, request)), query, bankTotal:current.total };
     }
@@ -347,11 +351,15 @@ const operations = {
     const remote = await hostedCatalogue(current.file.peepRemote, { operation: "assets", filters });
     return remote?.assets ?? readAssetPage(current.db, filters);
   },
-  catalogueSources({ subject }) {
-    if (!Array.isArray(subject) || subject.length !== 2) throw new Error("Choose a syllabus for coverage.");
-    const db = current.db;
-    const selectedPapers = rows(db, syllabusPapers, subject).flat();
-    const documents = rows(db, subjectDocuments(db), [JSON.stringify([subject])]).flat();
+  async paperTree() {
+    const remote = await hostedCatalogue(current.file.peepRemote, { operation: "papers" });
+    return remote?.tree ?? readPaperTree(current.db);
+  },
+  // subjects: [[board, code], …].
+  catalogueSources({ subjects }) {
+    const db = current.db, params = [JSON.stringify(subjects)];
+    const selectedPapers = rows(db, chosenPapers, params).flat();
+    const documents = rows(db, subjectDocuments(db), params).flat().filter(Number.isSafeInteger);
     return readSources(db, { documents, selectedPapers }).contents;
   },
   async syllabusDirectory() {

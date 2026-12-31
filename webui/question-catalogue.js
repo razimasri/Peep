@@ -1,12 +1,28 @@
-import { enrichQuestionPage, readQuestionPage, syllabusPapers } from "./browse-questions.js";
+import { enrichQuestionPage, placePapers, readQuestionPage } from "./browse-questions.js";
 import { questionTotal } from "./library-listing.js";
 import { rows } from "./question-rows.js";
+import { paperNames } from "./syllabus-tags.js";
 
 export function readSyllabusDirectory(db) {
   return rows(db, `SELECT s.awarding_body, s.code, s.title, s.qualification, count(DISTINCT pe.paper_id)
     FROM syllabus s CROSS JOIN syllabus_edition e ON e.syllabus_id=s.id
     CROSS JOIN paper_entry pe ON pe.edition_id=e.id GROUP BY s.id ORDER BY 1, 2`)
     .map(([board, code, title, qualification, papers]) => ({ board, code, title, qualification, papers }));
+}
+
+// Every paper with questions, for the Explorer's tree over a paged library:
+// { syllabuses: [[board, code, title, qualification]], names: paperNames(),
+//   papers: [[paper ID, its place in syllabuses, year, session, component, variant, questions]] }.
+export function readPaperTree(db) {
+  const syllabuses = [], places = new Map();
+  for (const [id, ...syllabus] of rows(db, "SELECT id, awarding_body, code, title, qualification FROM syllabus"))
+    places.set(id, syllabuses.push(syllabus) - 1);
+  const counts = new Map(rows(db, "SELECT paper_id, count(*) FROM question WHERE paper_id IS NOT NULL GROUP BY paper_id"));
+  const papers = rows(db, `SELECT pe.paper_id, e.syllabus_id, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code
+    FROM paper_entry pe JOIN syllabus_edition e ON e.id=pe.edition_id ORDER BY pe.paper_id`)
+    .filter(([paper]) => counts.has(paper))
+    .map(([paper, syllabus, ...rest]) => [paper, places.get(syllabus), ...rest, counts.get(paper)]);
+  return { syllabuses, papers, names: paperNames(db) };
 }
 
 // All placement sources used by readSources, including legacy banks without
@@ -63,26 +79,27 @@ export function readAssetPage(db, { pairs, kind, before, term }) {
       ({ id, name, sha256, path, media_type, kind, alignment, spans, saved: true }));
 }
 
-// Exact subject counts and ranks come from that subject's papers, never from
+// Exact counts and ranks of a branch come from its papers, never from
 // a scan of question content across the bank.
-export function readCataloguePage(db, { snapshot, limit, move, aroundId, after, before, last, count, subject }) {
-  const position = { limit, aroundId, after, before, last, subject };
+export function readCataloguePage(db, { snapshot, limit, move, aroundId, after, before, last, count, place }) {
+  const position = { limit, aroundId, after, before, last, place };
   if (move?.direction === "last") position.last = true;
   if (move?.direction === "prev" || move?.direction === "next")
     position[move.direction === "prev" ? "before" : "after"] = { snapshot, id:move.edge };
   let page = readQuestionPage(db, snapshot, position);
-  if (count || subject) {
-    const scope = subject ? ` WHERE paper_id IN (${syllabusPapers})` : "";
-    const total = subject ? rows(db, `SELECT count(*) FROM question${scope}`, subject)[0][0] : questionTotal(db);
+  if (count || place) {
+    const papers = place && placePapers(db, place);
+    const scope = papers ? ` WHERE paper_id IN (${papers.sql})` : "";
+    const total = papers ? rows(db, `SELECT count(*) FROM question${scope}`, papers.params)[0][0] : questionTotal(db);
     if (move && total && !page.rows.length)
-      page = readQuestionPage(db, snapshot, { limit, last:move.direction === "next", subject });
+      page = readQuestionPage(db, snapshot, { limit, last:move.direction === "next", place });
     const start = !page.prev ? 0 : !page.next ? total - page.rows.length :
       rows(db, `SELECT count(*) FROM question${scope}${scope ? " AND" : " WHERE"} id < ?`,
-        [...(subject ?? []), page.rows[0].id])[0][0];
+        [...(papers?.params ?? []), page.rows[0].id])[0][0];
     if (!start) page.prev = null;
     if (start + page.rows.length === total) page.next = null;
     Object.assign(page, { total, start });
-    if (subject && move) page.bankTotal = questionTotal(db);
+    if (place && move) page.bankTotal = questionTotal(db);
   }
   return enrichQuestionPage(db, page);
 }
@@ -97,7 +114,7 @@ export async function hostedCatalogue(remote, operation) {
       headers: { "X-Peep-Client": remote.client, "X-Peep-Namespace": remote.namespace ?? "",
         "X-Peep-Version": remote.version, "Content-Type": "application/json" },
       body: JSON.stringify(operation),
-      signal: AbortSignal.timeout(4000)
+      signal: AbortSignal.timeout(operation.operation === "papers" ? 20000 : 4000)
     });
     if (response.status === 409) {
       const error = await response.json();

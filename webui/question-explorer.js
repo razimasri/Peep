@@ -5,7 +5,7 @@ import { createFilterBar } from "./question-filter-bar.js";
 import { FILTERS, PLAN_FILTERS, canPageFilters, countOptions, filterById, filterDomains, isActive, matcher, validFilters } from "./question-filters.js";
 import { placementsOf, translationsOf } from "./paper-versions.js";
 import { busy } from "./busy.js";
-import { boardBadge, button, element, paperLabel, syllabusLabel, typeSlot } from "./ui.js";
+import { boardBadge, button, element, paperLabel, typeSlot } from "./ui.js";
 import { virtualList } from "./virtual-list.js";
 import { boardMark, hidden, pins, syllabusMark, toggleHidden, togglePin } from "./syllabus-marks.js";
 
@@ -79,6 +79,21 @@ function pageQuery(state, facets = false) {
   return search.trim() || Object.keys(filters).length || facets ? { search, filters, facets } : null;
 }
 
+// The branch a scope names, as a page query asks for it (browse-questions.js
+// placePapers), or undefined for all questions and for syllabus points.
+function placeOf(scope) {
+  const fields = hierarchies.syllabus.order.map((name) => scope.find(({ dimension }) => dimension === name)).filter(Boolean);
+  return fields.length && fields.length === scope.length
+    ? Object.fromEntries(fields.map(({ dimension, value }) => [dimension, value ?? null])) : undefined;
+}
+// The page a library with a paged tree opens at: the branch and question kept
+// from the last visit. The explorer applies a kept search once it is open.
+export function initialBranch(id) {
+  const state = preferences(id && "peep:explorer:" + id);
+  const place = state.entireBank ? undefined : placeOf(state.scope);
+  return { aroundId: questionId(state.question), ...(place ? { query: { search: "", filters: {}, place } } : {}) };
+}
+
 // Never interpret a saved scope, unsupported filter or sort over one window.
 // queries: whether a saved search or filter may be read page by page.
 export function initialPage(id, queries) {
@@ -88,7 +103,7 @@ export function initialPage(id, queries) {
   return { aroundId: questionId(state.question), query: pageQuery(state) };
 }
 
-export function createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, showResults, fullIndex, fetchPage, pagedDirectory, facts: loaders = {} }) {
+export function createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, showResults, fullIndex, fetchPage, pagedTree, treeChanged, facts: loaders = {} }) {
   const grouping = $("question-grouping");
   const tree = $("question-tree");
   const results = $("question-list");
@@ -103,51 +118,37 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
 
   let storageKey;
   let state = preferences();
-  let subject, syllabusReading, syllabusEntries = [], syllabusButtons = [];
-  const syllabusSearch = $("paged-syllabus-search");
-  const sameSubject = (left, right) => left?.[0] === right?.[0] && left?.[1] === right?.[1];
-  function selectPagedSubject(pair) {
-    if (!windowPage || sameSubject(subject, pair)) return;
-    subject = pair;
-    currentQuestion = undefined;
-    state.question = null;
-    markPagedSubject();
-    requestWindow();
-  }
-  function markPagedSubject() {
-    $("paged-all-syllabuses").setAttribute("aria-pressed", String(!subject));
-    for (const [control, pair] of syllabusButtons)
-      control.setAttribute("aria-pressed", String(sameSubject(subject, pair)));
-  }
-  function renderPagedSyllabuses() {
-    const term = syllabusSearch.value.trim().toLocaleLowerCase();
-    syllabusButtons = [];
-    $("paged-syllabus-list").replaceChildren(...syllabusEntries.filter(({ label }) =>
-      label.toLocaleLowerCase().includes(term)).map(({ pair, label }) => {
-      const control = button(label, () => selectPagedSubject(pair));
-      syllabusButtons.push([control, pair]);
-      const item = element("li");
-      item.append(control);
-      return item;
-    }));
-    markPagedSubject();
-  }
-  function readPagedSyllabuses() {
-    if (!pagedDirectory || syllabusReading) return;
-    const status = $("paged-syllabus-status");
-    status.textContent = "Reading syllabuses…";
-    const reading = syllabusReading = pagedDirectory();
-    reading.then(syllabuses => {
-      if (syllabusReading !== reading) return;
-      syllabusEntries = syllabuses.map(({ board, code, title }) =>
-        ({ pair: [board, code], label: syllabusLabel(board, code, title) }));
-      status.textContent = syllabuses.length ? "" : "No syllabuses recorded.";
-      renderPagedSyllabuses();
-    }, () => {
-      if (syllabusReading !== reading) return;
-      syllabusReading = undefined;
-      status.textContent = "Could not read syllabuses. Return to Questions to retry.";
+  // Over one page of a large library the tree is drawn from a list of its
+  // papers (pagedTree), each standing for its questions; the server or worker
+  // finds the questions of the branch selected, a page at a time.
+  let treeReading, treeReady = false;
+  const samePlace = (left, right) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+  const place = () => state.entireBank ? undefined : placeOf(state.scope);
+  function readPagedTree() {
+    const reading = pagedTree();
+    if (reading === treeReading) return;
+    treeReading = reading;
+    const status = $("paged-tree-status");
+    status.textContent = treeReady ? "" : "Reading the papers…";
+    reading.then((papers) => {
+      if (treeReading !== reading || !windowPage) return;
+      const first = !treeReady;
+      treeReady = true;
+      status.textContent = "";
+      model = createQuestionIndex(papers);
+      renderBreadcrumbs();
+      renderTree(selectedPath(first), { reveal: first });
+      treeChanged?.();
+    }, (error) => {
+      if (treeReading !== reading) return;
+      treeReading = undefined;
+      status.textContent = `Could not read the papers. ${error.message}`;
     });
+  }
+  // A paper of the paged tree counts for its questions.
+  function countOf(node) {
+    if (!windowPage) return node.members.length;
+    return node.questionCount ??= node.members.reduce((sum, ordinal) => sum + model.questions[ordinal].count, 0);
   }
   let model = createQuestionIndex([]);
   // The By syllabus tree, from the tags the library holds (setTags).
@@ -160,13 +161,15 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   const shown = () => byPoints() ? points : model;
   const membersAt = (path) => isPointScope(path) ? points.members(path) : model.members(path, byPoints() ? "syllabus" : state.grouping);
   function indexPoints() {
-    points = createPointIndex(model.questions, tagData, state.confident, reviewing);
+    points = createPointIndex(windowPage ? [] : model.questions, tagData, state.confident, reviewing);
     $("no-tagged").hidden = !byPoints() || Boolean(windowPage) || !points.empty;
     $("no-tagged").textContent = reviewing ? "No weak tags are waiting for review." : "No questions are tagged with syllabus points yet.";
     confident.closest("label").hidden = !byPoints() || Boolean(windowPage) || (points.empty && !state.confident && !reviewing);
     weak.closest("label").hidden = confident.closest("label").hidden;
   }
   let windowPage;
+  // The scope the page on view was read for, to return to when a read fails.
+  let shownScope = [], shownEntire = false;
   // Until the first list of a library just opened is shown.
   let fresh = false;
   let queryTimer, querySequence = 0, querying = false;
@@ -330,7 +333,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       hide.setAttribute("aria-hidden", "true");
       row.append(hide);
     }
-    row.append(element("span", node.more ? `${node.more.length} hidden` : node.members.length.toLocaleString(), "tree-count"));
+    row.append(element("span", node.more ? `${node.more.length} hidden` : countOf(node).toLocaleString(), "tree-count"));
     row.onclick = (event) => {
       tree.focus({ preventScroll: true });
       treeIndex = index;
@@ -407,7 +410,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   function drawBreaker({ section, count, collapsed }) {
     const row = element("div", "", "section-breaker");
     row.setAttribute("role", "presentation");
-    const pagedHeading = windowPage && pagedDirectory;
+    const pagedHeading = windowPage && pagedTree;
     const toggle = pagedHeading ? element("span") : button("", () => toggleSection(section.key));
     toggle.className = "section-toggle";
     if (!pagedHeading) toggle.setAttribute("aria-expanded", String(!collapsed));
@@ -531,7 +534,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     } else if (displayedScope !== scoped) {
       displayedScope = scoped;
       clearPreview();
-      if (windowPage) $("scope-preview").replaceChildren(element("h2", "All questions"),
+      if (windowPage) $("scope-preview").replaceChildren(element("h2", (place() && state.scope.at(-1)?.label) || "All questions"),
         element("p", countLabel(windowPage.total), "muted"));
       else previewScope(state.scope, scoped, model.questions);
     }
@@ -607,9 +610,12 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     querySequence++;
     querying = false;
     windowPage = page;
-    $("question-pages").hidden = $("paged-explorer").hidden = !page;
-    tree.hidden = Boolean(page);
-    if (pagedDirectory) grouping.disabled = sort.disabled = Boolean(page);
+    $("question-pages").hidden = !page;
+    $("paged-explorer").hidden = !page || Boolean(pagedTree);
+    $("paged-tree-status").hidden = !page || !pagedTree;
+    tree.hidden = Boolean(page) && !pagedTree;
+    // Another order needs every question; a tree over papers does not.
+    if (pagedTree) sort.disabled = Boolean(page);
     $("question-filters").hidden = Boolean(page && !page.domains);
   }
 
@@ -630,9 +636,9 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     $("previous-questions").disabled = $("next-questions").disabled = true;
     if (windowPage.domains) filterBar.render();
     queryTimer = setTimeout(async () => {
-      const changedSubject = !sameSubject(subject, windowPage.query?.subject);
-      const base = pageQuery(state, openFilters || (!changedSubject && Boolean(windowPage.domains)));
-      const query = subject ? { search: state.search, filters: state.filters, ...base, subject } : base;
+      const branch = place(), moved = !samePlace(branch, windowPage.query?.place);
+      const base = pageQuery(state, openFilters || (!moved && Boolean(windowPage.domains)));
+      const query = branch ? { search: state.search, filters: state.filters, ...base, place: branch } : base;
       const page = await fetchPage("query", query, partial => {
         if (sequence === querySequence && windowPage) renderPage(partial);
       });
@@ -648,8 +654,12 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
         // The old window is still usable. Don't label it with a failed query.
         search.value = state.search = windowPage.query?.search ?? "";
         state.filters = windowPage.query?.filters ?? {};
-        subject = windowPage.query?.subject;
-        if (pagedDirectory) markPagedSubject();
+        if (!samePlace(place(), windowPage.query?.place)) {
+          state.scope = shownScope;
+          state.entireBank = entireBank.checked = shownEntire;
+          renderBreadcrumbs();
+          renderTree(selectedPath());
+        }
       } else {
         windowPage = page;
         if (state.question && !page.rows.some(row => row.key === state.question)) {
@@ -658,6 +668,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
         }
         displayedScope = null;
       }
+      [shownScope, shownEntire] = [state.scope, state.entireBank];
       renderPage();
       remember();
       if (page && openFilters) $("question-filters").querySelector(".filter-add")?.click();
@@ -668,7 +679,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     const { rows, total, start, prev, next } = partial ?? windowPage;
     domains = windowPage.domains ?? new Map();
     $("question-filters").hidden = !windowPage.domains;
-    $("paged-filter").textContent = windowPage.domains && !pagedDirectory ? "More filters…" : "+ Filter";
+    $("paged-filter").textContent = windowPage.domains && !pagedTree ? "More filters…" : "+ Filter";
     if (windowPage.domains) filterBar.render();
     matches = rows;
     ordinals = new Map(rows.map((row, i) => [row, start + i]));
@@ -713,14 +724,10 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   }
   $("previous-questions").onclick = () => move("prev");
   $("next-questions").onclick = () => move("next");
-  $("local-paged-explorer").hidden = Boolean(pagedDirectory);
-  $("hosted-syllabus-browser").hidden = !pagedDirectory;
-  $("paged-all-syllabuses").onclick = () => selectPagedSubject(undefined);
-  syllabusSearch.oninput = renderPagedSyllabuses;
   $("load-explorer").onclick = () => fullIndex();
   $("paged-filter").onclick = async () => {
     if (!windowPage.domains) return requestWindow({ openFilters: true });
-    if (pagedDirectory || await fullIndex()) $("question-filters").querySelector(".filter-add")?.click();
+    if (pagedTree || await fullIndex()) $("question-filters").querySelector(".filter-add")?.click();
   };
 
   function selectScope(path, reveal = false) {
@@ -732,7 +739,8 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     scoped = membersAt(state.scope);
     renderBreadcrumbs();
     renderTree(selectedPath(reveal), { reveal });
-    renderResults({ start: true });
+    if (windowPage) requestWindow();
+    else renderResults({ start: true });
     remember();
   }
 
@@ -809,7 +817,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   };
 
   grouping.onchange = async () => {
-    if (windowPage && !await fullIndex()) { grouping.value = state.grouping; return; }
+    if (windowPage && !(pagedTree && grouping.value !== POINTS) && !await fullIndex()) { grouping.value = state.grouping; return; }
     state.grouping = grouping.value;
     indexPoints();
     const projected = shown().findPath(state.scope, state.grouping).at(-1);
@@ -828,7 +836,8 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   };
   entireBank.onchange = () => {
     state.entireBank = entireBank.checked;
-    renderResults({ start: true });
+    if (windowPage) requestWindow();
+    else renderResults({ start: true });
     remember();
   };
   sort.onchange = async () => {
@@ -866,7 +875,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     // question.plan has changed. filters: { taught, reuse, outside, fits } to list by from now on, if given.
     planChanged(filters) {
       if (filters) { if (planning) setPlanFilters(filters); else planFilters = filters; }
-      domains = filterDomains(model.questions);
+      if (!windowPage) domains = filterDomains(model.questions);
       renderResults({ start: Boolean(filters), reveal: false });
       remember();
     },
@@ -893,12 +902,9 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       $("question-detail").hidden = false;
       changePreview(question);
     },
-    openPagedSubject: selectPagedSubject,
     openBank(id) {
-      subject = syllabusReading = undefined;
-      syllabusEntries = [];
-      syllabusSearch.value = "";
-      if (pagedDirectory) renderPagedSyllabuses();
+      treeReading = undefined;
+      treeReady = false;
       pageMode(null);
       fresh = true;
       factStatus.clear();
@@ -923,26 +929,35 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     },
     loadPage(page) {
       pageMode(page);
-      readPagedSyllabuses();
       // A search or place kept from before means nothing over one page.
       if (fresh && !pagedQueries && !this.savedSyllabus()) { state.scope = []; search.value = state.search = ""; state.filters = {}; }
       fresh = false;
-      model = createQuestionIndex([]);
+      // The syllabus points are drawn from every question, which one page does not hold.
+      if (pagedTree && byPoints()) grouping.value = state.grouping = "syllabus";
+      if (pagedTree && !placeOf(state.scope)) state.scope = [];
+      [shownScope, shownEntire] = [state.scope, state.entireBank];
+      // The tree already drawn stays until its papers have been read again.
+      if (!treeReady) {
+        model = createQuestionIndex([]);
+        treeItems = [];
+        treeWindow.set([], -1);
+        $("scope-carried").hidden = true;
+      }
       indexPoints();
       sortKeys = {};
       scoped = [];
       searched = [];
       domains = new Map();
-      treeItems = [];
-      treeWindow.set([], -1);
-      $("scope-carried").hidden = true;
+      if (pagedTree) readPagedTree();
       renderBreadcrumbs();
       renderPage();
-      if (pagedQueries && (!sameSubject(subject, page.query?.subject) || state.search.trim() !== (page.query?.search ?? "").trim()) ||
-          pagedQueries && JSON.stringify(state.filters) !== JSON.stringify(page.query?.filters ?? {})) requestWindow();
+      if (pagedQueries && (!samePlace(pagedTree && place(), page.query?.place) || state.search.trim() !== (page.query?.search ?? "").trim() ||
+          JSON.stringify(state.filters) !== JSON.stringify(page.query?.filters ?? {}))) requestWindow();
     },
     load(questions) {
       pageMode(null);
+      treeReading = undefined;
+      treeReady = false;
       fresh = false;
       // Without an open paper of a scheme of work its filters match nothing.
       if (questions.length && !questions[0].plan) { planFilters = {}; setPlanFilters({}); }
@@ -961,11 +976,11 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     syllabuses: () => model.children(model.root("syllabus"), "syllabus").flatMap((board) => model.children(board, "syllabus")
       .filter((node) => syllabusPin(node))
       .map((node) => ({ key: syllabusPin(node), board: board.path[0].value, boardLabel: board.label, code: node.path[1].value,
-        label: node.label, questions: node.members.length, path: node.path }))),
+        label: node.label, questions: countOf(node), path: node.path }))),
     // The branches below one, down to a paper: [{ label, value, path, questions, below }].
     papersOf(path) {
       const below = (node) => node.path.length >= hierarchies.syllabus.order.length ? [] : model.children(node, "syllabus").map((child) => ({
-        label: child.label, value: child.path.at(-1).value, path: child.path, questions: child.members.length, below: below(child) }));
+        label: child.label, value: child.path.at(-1).value, path: child.path, questions: countOf(child), below: below(child) }));
       const node = model.findPath(path, "syllabus").at(-1);
       return node ? below(node) : [];
     },
@@ -975,6 +990,8 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       return at("board") && at("syllabus") ? { board: at("board"), code: at("syllabus") } : null;
     },
     openScope: (path) => selectScope(path, true),
+    // Once the paged tree has been read, or has failed to be.
+    treeRead: async () => { try { await treeReading; } catch { /* the tree says so */ } },
     marksChanged: () => renderTree(),
     // Another version of the shown paper: follow it when the scope names one variant.
     openVersion(question) {
@@ -986,7 +1003,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     forget(name) {
       for (const question of model.questions) if (question.facts) delete question.facts[name];
       factStatus.delete(name);
-      domains = filterDomains(model.questions);
+      if (!windowPage) domains = filterDomains(model.questions);
       renderResults({ reveal: false });
     },
     // The tags the library holds (syllabus-tags.js tagTree), after each load of the list.

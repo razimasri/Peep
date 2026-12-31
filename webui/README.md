@@ -6,7 +6,7 @@ Open an existing Peep library or create one in an empty folder. Peep opens the
 Questions workspace for that folder. Browse questions in the Explorer, search within a
 branch or across the library, and select a result to see its preview, mark scheme
 and original PDF. Catalogue opens on Files & assets across the library. Coverage & processing
-shows the open syllabuses and a document list for inspection. Use Assessments to
+shows the syllabuses chosen for it and a document list for inspection. Use Assessments to
 assemble and preview an exam from library questions.
 
 ## Exam maker
@@ -381,15 +381,15 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
   uses are added, and so is one a link leads to. Duplicate checks, imports and updates ask
   the library itself (`bank.partial`). `?paged=0` always loads everything. The paged list
   does not join versions.
-- Hosted opens across all syllabuses, without a syllabus picker. The server reads
-  the unfiltered question pages and syllabus directory directly from the current
-  SQLite version and sends back just the results. The paged Explorer lets you
-  browse a syllabus or return to all syllabuses without loading the whole tree.
-  Catalogue Files uses the same server path for file pages and syllabus options.
-  Coverage opens on the syllabus directory and reads document metadata and
-  extraction status only for the syllabus you open. The browser reader remains
-  available if a native read cannot finish, and for filtered queries and features
-  that need the complete question index. The full Explorer loads on demand.
+- Hosted opens on the whole library with the Explorer's tree, and nothing to choose first.
+  The tree is drawn from a list of the papers with their question counts
+  (`question-catalogue.js` `readPaperTree`), and a branch at any level is read a page at a
+  time (`browse-questions.js` `placePapers`), both by the server from the current SQLite
+  version. **By exam paper** and **By year** work this way; **By syllabus** and other sort
+  orders need every question, so By syllabus loads the full index and Sort waits for it.
+  The branch, search and question last open are kept. Catalogue Files uses the same server path for file pages and
+  syllabus options. The browser reader remains available if a native read cannot finish,
+  and for filtered queries and features that need the complete question index.
   `?paged=1` forces a paged start. Exact counts without an index and the first
   collection of filter options can still visit every question. In All questions,
   paper order, search and **+ Filter** work across pages. Paper identity, language,
@@ -1105,7 +1105,10 @@ the question index. Search by filename, syllabus or type. Recordings show
 listening alignment and source PDFs offer **Recut pages**. The old Assets
 address also opens this view.
 
-**Coverage & processing** uses the open syllabuses and drills down by breadcrumb: exam series
+**Coverage & processing** uses the open syllabuses. On Hosted it has its own list: choose one
+syllabus by name, or tick several and show them together; **Choose syllabuses…** changes them,
+and the choice is kept in this browser. Only their documents and extraction status are read.
+It drills down by breadcrumb: exam series
 (awarding body and qualification from the syllabus reference, shown once the
 library has ten or more syllabuses), then syllabuses, then one syllabus. References come from the Cambridge syllabus
 index (including Cambridge Primary and Lower Secondary Checkpoint subjects,

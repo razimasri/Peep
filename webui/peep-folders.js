@@ -196,7 +196,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         let page;
         try { page = await library.ask("openPaged", { file: first, explorer: true, ...initial }, progress); }
         finally { timing?.mark("paged_read"); }
-        if (page && !(page.window.total <= paging.above)) return page;
+        if (page && !((page.window.bankTotal ?? page.window.total) <= paging.above)) return page;
       }
       try {
         return await held(first, () => library.ask("open", { file: first, only, cached }, progress));
@@ -283,8 +283,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         const request = ++pageRequest;
         const previous = this.window, version = generation;
         if (direction !== "query") query = previous.query;
-        const subjectChanged = JSON.stringify(query?.subject) !== JSON.stringify(previous.query?.subject);
-        const position = direction === "query" ? { aroundId: subjectChanged ? undefined : paging.anchor() } :
+        const placeChanged = JSON.stringify(query?.place) !== JSON.stringify(previous.query?.place);
+        const position = direction === "query" ? { aroundId: placeChanged ? undefined : paging.anchor() } :
           direction === "next" ? { after: previous.next } :
           direction === "prev" ? { before: previous.prev } : { last: direction === "last" };
         let page;
@@ -387,7 +387,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       contentFacts: (revisions) => background("contentFacts", { revisions }),
       syllabusTagWords: (questions) => background("syllabusTagWords", { questions }),
       syllabusDirectory: () => view("syllabusDirectory", {}),
-      catalogueSources: subject => background("catalogueSources", { subject }),
+      paperTree: () => background("paperTree", {}),
+      catalogueSources: subjects => background("catalogueSources", { subjects }),
       authoringOrigins: refs => view("authoringOrigins", { refs }),
       fileSubjects: () => background("fileSubjects", {}),
       assetPage: filters => background("assetPage", filters),
