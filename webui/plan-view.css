@@ -53,6 +53,72 @@
 .plan-mix-part td:not(:first-child) { width: 4.6rem; text-align: right; }
 .plan-mix-part p { margin: .2rem 0 0; }
 .plan-left { margin-top: .6rem; }
+/* The year view. */
+.plan-year { margin: .8rem 0; padding: .6rem .8rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); font-size: .88rem; }
+.plan-year-empty, .year-head, .year-line { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; }
+.year-head > button { margin-left: auto; }
+.year-scroll { overflow-x: auto; margin-top: .5rem; padding-bottom: .3rem; }
+.year-grid { display: grid; gap: .25rem 0; min-width: 100%; }
+.year-grid > * { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.year-period { padding: .2rem .4rem; background: var(--warm); border: 1px solid var(--line); border-radius: .3rem; font-weight: 700; text-align: center; }
+.year-period + .year-period { border-left-width: 2px; }
+.year-over { font-weight: 400; color: var(--muted); border-style: dashed; }
+.year-week { color: var(--muted); font-size: .68rem; text-align: center; border-left: 1px solid var(--line); }
+.year-grid .year-unit, .year-grid .year-test { min-height: 1.9rem; margin: 0 1px; padding: 0 .4rem; text-align: left; font-weight: 600; }
+.year-unit { background: var(--accent-wash); border-color: #f0c9a4; }
+.year-grid .year-test { overflow: visible; z-index: 1; width: max-content; max-width: 14rem; background: var(--paper); border: 2px solid var(--orange); color: var(--orange-dark); }
+.year-loose { border-style: dashed !important; opacity: .75; }
+.year-grid [aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.year-event { overflow: visible !important; z-index: 1; width: max-content; padding: .1rem .35rem; border-left: 2px solid var(--ink); background: var(--warm); font-size: .8rem; }
+.year-line { margin-top: .5rem; }
+.year-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: .4rem 1.5rem; margin-top: .7rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+.year-form h3 { margin: 0; font-size: .95rem; }
+.year-form p { margin: .1rem 0 .3rem; }
+.year-form > button { justify-self: start; }
+/* Guided: the open paper as cards with a check list. */
+@media (min-width: 47.01rem) {
+  .planning:has(.paper-cards) { display: block; height: auto; }
+  .main-shell:has(.paper-cards) { height: auto; min-height: 100dvh; }
+  .planning:has(.paper-cards) .question-workbench { height: 56dvh; }
+}
+.paper-cards #exam-track, .paper-cards .exam-balance, .paper-cards #planner-title, .paper-cards #exam-total { display: none; }
+#exam-plan.paper-view { display: block; padding: .7rem .8rem; background: var(--paper); font-size: .9rem; }
+.paper-head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; margin-bottom: .6rem; }
+.paper-head strong { font-variant-numeric: tabular-nums; }
+.paper-head .plan-said { flex-basis: 100%; }
+.paper-head .plan-said:empty { display: none; }
+.paper-cols { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(15rem, 1fr); gap: 1rem; align-items: start; }
+@media (max-width: 60rem) { .paper-cols { grid-template-columns: minmax(0, 1fr); } }
+.paper-section { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: .7rem 0 .4rem; }
+.paper-section:first-child { margin-top: 0; }
+.paper-meter { flex: 1 1 6rem; max-width: 16rem; height: .45rem; border-radius: 999px; background: var(--line); overflow: hidden; }
+.paper-meter i { display: block; height: 100%; background: #2f7d4f; }
+.paper-meter.off i { background: var(--orange); }
+.paper-card { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr) auto; gap: .2rem .6rem; align-items: start; margin-bottom: .4rem; padding: .5rem .6rem; background: var(--paper); border: 1px solid var(--line); border-radius: .5rem; }
+.paper-card.kept { border-color: var(--ink); }
+.paper-card-number { font-weight: 700; font-size: 1.05rem; }
+.paper-card-body { display: block; min-height: 0; padding: 0; border: 0; background: none; text-align: left; font-weight: 400; white-space: normal; }
+.paper-card-words { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.paper-card small, .paper-other small { display: block; color: var(--muted); }
+.paper-card-side { text-align: right; white-space: nowrap; }
+.paper-card-acts { display: flex; gap: .2rem; margin-top: .25rem; }
+.paper-card-acts [aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.paper-card-tags { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: .25rem; font-size: .8rem; }
+.paper-card-tags .plan-topic { padding: 0 .5rem; }
+.paper-swap { grid-column: 1 / -1; margin-top: .3rem; padding: .5rem .6rem; background: var(--warm); border-radius: .4rem; }
+.paper-swap p { margin: 0 0 .3rem; }
+.paper-other { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .1rem .6rem; padding: .4rem 0; border-top: 1px solid var(--line); }
+.paper-other > :not(button) { grid-column: 1; }
+.paper-other > button { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+.paper-gap { margin-bottom: .4rem; padding: .5rem; border: 2px dashed var(--line); border-radius: .5rem; color: var(--muted); text-align: center; }
+.paper-side h3 { margin: 0 0 .3rem; font-size: 1rem; }
+.paper-checks { margin: 0 0 .7rem; padding: 0; list-style: none; }
+.paper-checks li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .5rem; padding: .3rem 0; border-top: 1px solid var(--line); }
+.paper-checks li:first-child { border-top: 0; }
+.paper-checks li > span:nth-child(2) { flex: 1 1 10rem; }
+.paper-dot { flex: none; display: inline-grid; place-items: center; width: 1.2rem; height: 1.2rem; border-radius: 50%; color: #fff; font-size: .75rem; font-weight: 700; }
+.fine .paper-dot { background: #2f7d4f; }
+.mind .paper-dot { background: #b26a00; }
 /* Guided mode: the first page of Assessments, and the structure of a one-off exam. */
 #questions:not(.planning) #exam-mode, #questions:not(.planning.starting) > #exam-start { display: none; }
 .planning.starting { display: block; height: auto; }

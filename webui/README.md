@@ -163,6 +163,19 @@ leaves it out. Its page, **Exam structure**, asks what it is on and how it is ma
 questions are chosen. The exam planner without a structure stays behind a button on the first page,
 and Classic shows the pages as before.
 
+In Guided, an open paper is shown as **cards by section** (`drawPaper` in `plan-view.js`), each
+section with its marks and a gap to fill. A card has **Swap** (up to three other questions of the
+same or nearly the same marks, chosen like suggestions), **Keep** (the paper's `kept` keys, which
+**Rebuild** leaves alone), move and remove. Beside the cards a **Check** list says in sentences what
+is right and what is not, each fault with its fix where there is one. Classic keeps the one-line
+banner and the planner track.
+
+The **Year view** (`plan-year.js`) on a scheme lays units and tests over weeks. The scheme's
+`calendar` holds the user's own periods (terms, semesters, any names and lengths) and markers (data
+drops, reports); a unit keeps optional `start` and `weeks`, a test its `start`. Units need not fit
+the periods, and a test can stand outside every unit. A unit without a week is shown after the one
+before it, dashed.
+
 ## Authoring storage
 
 Opening a local library with direct folder access also opens **authoring.sqlite**

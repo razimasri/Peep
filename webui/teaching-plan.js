@@ -10,7 +10,8 @@
 //        point of the syllabus, holding all below it
 // set    { id, kind, title, scope, topics, papers }  kind: series, class or revision; topics: the
 //        points chosen, where scope is some
-// paper  { id, title, minutes, takes, mix, refs, settings }   refs as an exam draft keeps them; mix:
+// paper  { id, title, minutes, takes, mix, refs, kept, settings }   refs as an exam draft keeps them;
+//        kept: the keys of questions a rebuild leaves alone; mix:
 //        the make-up aimed for where the teacher changed it (exam-mix.js), or null
 // takes  the paper's sections in order, at least one { title, marks, like, topics }: so many marks
 //        (null: any) of one type of question, on these of the topics covered (null: all)
@@ -22,6 +23,7 @@
 
 import { FLAGS } from "./browse-questions.js";
 import { cleanMix } from "./exam-mix.js";
+import { cleanCalendar, cleanWeeks } from "./plan-year.js";
 
 export const KINDS = {
   class: { name: "Class material", scope: "step" },
@@ -40,7 +42,7 @@ const list = value => Array.isArray(value) ? value : [];
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
 export const makeTake = (like = null, marks = null, topics = null, title = "") => ({ title, marks: number(marks), like, topics: topics?.length ? topics : null });
-export const makePaper = (title, { minutes, takes = [makeTake()] } = {}) => ({ id: newId(), title, minutes: number(minutes), takes, mix: null, refs: [], settings: null });
+export const makePaper = (title, { minutes, takes = [makeTake()] } = {}) => ({ id: newId(), title, minutes: number(minutes), takes, mix: null, refs: [], kept: [], settings: null });
 export const makeSet = (kind, title, papers, scope = KINDS[kind].scope) => ({ id: newId(), kind, title, scope, topics: [], papers });
 export const marksOf = paper => paper.takes.reduce((sum, { marks }) => sum + (marks ?? 0), 0) || null;
 export const makeStep = title => ({ id: newId(), title, when: "", topics: [], sets: [] });
@@ -71,15 +73,16 @@ const validRef = ref => typeof ref?.key === "string" && (ref.paths == null || (A
 
 // A stored or opened plan with everything the page relies on present.
 export function cleanPlan(plan) {
-  return { id: text(plan?.id, 40) || newId(), title: text(plan?.title), ...(plan?.single === true ? { single: true } : {}), steps: list(plan?.steps).map(step => ({
-    id: text(step?.id, 40) || newId(), title: text(step?.title), when: text(step?.when),
+  return { id: text(plan?.id, 40) || newId(), title: text(plan?.title), ...(plan?.single === true ? { single: true } : {}),
+    ...(cleanCalendar(plan?.calendar) ? { calendar: cleanCalendar(plan.calendar) } : {}), steps: list(plan?.steps).map(step => ({
+    id: text(step?.id, 40) || newId(), title: text(step?.title), when: text(step?.when), ...cleanWeeks(step),
     ...(step?.kind === "test" ? { kind: "test", units: strings(step.units), without: strings(step.without) } : {}),
     topics: cleanTopics(step?.topics),
     sets: list(step?.sets).filter(set => Object.hasOwn(KINDS, set?.kind)).map(set => ({
       id: text(set.id, 40) || newId(), kind: set.kind, title: text(set.title), topics: cleanTopics(set.topics),
       scope: step.kind === "test" ? (set.scope === "some" ? "some" : "step") : Object.hasOwn(SCOPES, set.scope) ? set.scope : KINDS[set.kind].scope,
       papers: list(set.papers).map(paper => ({ id: text(paper?.id, 40) || newId(), title: text(paper?.title), minutes: number(paper?.minutes), takes: cleanTakes(paper), mix: cleanMix(paper?.mix),
-        refs: list(paper?.refs).filter(validRef), settings: paper?.settings && typeof paper.settings === "object" ? paper.settings : null })),
+        refs: list(paper?.refs).filter(validRef), kept: strings(paper?.kept), settings: paper?.settings && typeof paper.settings === "object" ? paper.settings : null })),
     })),
   })) };
 }
@@ -93,7 +96,7 @@ export function copyPlan(plan) {
   for (const step of copy.steps) {
     step.id = ids.get(step.id);
     if (isTest(step)) step.units = step.units.filter(id => ids.has(id)).map(id => ids.get(id));
-    for (const set of step.sets) { set.id = newId(); for (const paper of set.papers) { paper.id = newId(); paper.refs = []; } }
+    for (const set of step.sets) { set.id = newId(); for (const paper of set.papers) { paper.id = newId(); paper.refs = []; paper.kept = []; } }
   }
   return copy;
 }

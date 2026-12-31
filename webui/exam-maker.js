@@ -316,6 +316,12 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       items[index] = picked(key, revision, { paths, ...(paths.length ? { marks } : {}) });
       update(index);
     },
+    // Show a question of the exam in the preview, and take some out.
+    select(index) { if (items[index]?.question) inspect(items[index]); },
+    remove(indexes) {
+      items = items.filter((_, index) => !indexes.includes(index));
+      update();
+    },
     // The questions in another order, given as their positions now.
     reorder(order) {
       if (order.length !== items.length) return;
