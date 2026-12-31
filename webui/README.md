@@ -913,9 +913,14 @@ graphics and records in SQLite. Only then are matching originals removed from
 What Peep can never use (`unusable-files.js`) moves to the same subfolder of
 `rejected/`: a PDF whose every page is a picture without text, an empty or damaged PDF
 older than a day, a one-page notice that the document is not available, and saved web sites with
-their parts. Archives, recordings, exam source files (web pages among them) and on-screen exams stay.
+their parts. Recordings, exam source files (web pages among them) and on-screen exams stay.
 Each has a line in `rejected/moved-<date>.tsv` (`set-aside.js`). A taken name
 keeps both files. Where the browser or server cannot move files, it stays and says why.
+
+Archives are opened (`open-archives.js`): PDFs whose cover says what they are, and recordings named
+for their paper, are copied into `<archive> contents` beside the archive and import from there. Nothing in
+an archive is run. One archive inside another is opened too. The archive moves to `rejected/` once nothing
+is left in it; with source files, unrecognised documents or a program inside, it stays whole.
 
 Peep organises identified documents, for example:
 

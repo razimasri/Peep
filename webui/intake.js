@@ -17,8 +17,9 @@ import { createImportViewer } from "./intake-viewer.js";
 import { alreadyHasSource, catalogueRecord, category, confirmedRecording, prepareReview, recordingClaim,
   sharedOriginal, supportedMaterial, supportedPaper, supportedScheme, waitsFor } from "./intake-review.js";
 import { setAside as moveToRejected } from "./set-aside.js";
+import { isArchive, takeOut } from "./open-archives.js";
 import { unusable, webFolders } from "./unusable-files.js";
-import { groupWaiting } from "./waiting-reasons.js";
+import { groupWaiting, waitingText } from "./waiting-reasons.js";
 import { isReading, isTags, readingIntake } from "./syllabus-intake.js";
 import { recordingCheck } from "./recording-check.js";
 import { button, digest, element, paperKey } from "./ui.js";
@@ -359,6 +360,43 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
   }
 
+  // Archives checked for the first time under these rules (open-archives.js).
+  // What was found is kept with the file's check, so each is opened once.
+  async function openArchives(items, reader) {
+    const opened = [];
+    for (const item of items) {
+      if (interrupted) break;
+      if (!isArchive(item) || item.classification.opened || item.removed || item.duplicate || item.excluded ||
+          !item.path?.startsWith("import/")) continue;
+      let result;
+      try {
+        result = await takeOut(getBank(), item, { read: (file) => readImport(item, () => reader.openArchive(file, options)),
+          known: async (documents) => (await existing(documents)).hashes });
+      } catch (error) {
+        if (interrupted || phase === "reset") break;
+        if (error.name === "WorkerLoadError" || error.name === "LibraryBusy") { stopForHostFault(error); break; }
+        result = { error: error.message };
+      }
+      item.classification.opened = result;
+      if (item.record) item.record.classification = { ...item.record.classification, opened: result };
+      if (item.unsupported) item.message = waitingText(item.classification);
+      opened.push(item);
+      if (result.error || result.left) continue;
+      try {
+        const reason = "An archive whose documents are all taken out or already in the library";
+        const to = await moveToRejected(getBank().handle, { path: item.path, sha256: item.sha256 }, reason);
+        if (!to) continue;
+        item.removed = true;
+        inventory?.rows.delete(item.path);
+        activity.finish({ key: "import:" + item.path, name: item.path,
+          note: `${result.written} of its ${result.taken} documents taken out to import; the library has the rest. Moved to ${to}.` }, "archive opened");
+      } catch (error) {
+        if (error.name !== "NotFoundError") console.warn(`Kept ${item.path}: ${error.message}`);
+      }
+    }
+    await checkpoint(opened.filter((item) => !item.removed));
+  }
+
   async function removeCopy(item, original, savedOriginal, control) {
     const keptName = original?.path ?? `library original ${savedOriginal.name}`;
     if (!window.confirm(`Remove ${item.path}?\n\nKeep ${keptName}. Both files will be checked again before removal.`)) return;
@@ -613,6 +651,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
             // Earlier builds stored a worker that failed to load as this file's verdict.
             if (item.record.error?.startsWith(workerLoadMessage)) delete item.record.error;
           }
+          // An archive not opened yet is looked at again: it may be a PDF under that name.
+          if (item.record?.classification?.kind === "archive" && !item.record.classification.opened) delete item.record.classification;
           let cached = inspections.get(cacheKey) ?? (item.record?.classification ? item.record : null);
           if (cached?.classification) restored++;
           if (cached?.error || item.record?.error) throw new Error(cached?.error ?? item.record.error);
@@ -727,6 +767,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (approved) {
             await clearStoredCopies(ready);
             await setAsideUnusable(ready, eligible.map((item) => item.path));
+            await openArchives(ready, checkClients[0]);
             if (interrupted) break;
             review = review.filter(item => !item.removed);
           }

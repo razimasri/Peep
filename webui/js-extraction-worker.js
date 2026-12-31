@@ -1,6 +1,6 @@
 // JavaScript extraction transport: shared rules live under whiskers/.
 import { catalogueReference, inspectDocument } from "./whiskers/catalogue.js";
-import { expandArchive } from "./whiskers/archive.js";
+import { expandArchive, openArchive } from "./whiskers/archive.js";
 import { reconstructDocument } from "./whiskers/kernel.js";
 import { extractDocument } from "./whiskers/extract.js";
 import { versions } from "./whiskers/versions.js";
@@ -70,14 +70,14 @@ self.onmessage = ({ data: request }) => {
           references: request.placements.map(placement => catalogueReference(placement, index, boards)),
           timetables: Object.fromEntries([...codes].map(code => [code, index[code]?.timetable_observations ?? []])),
         };
-      } else if (type === "inspect" || type === "expand") {
+      } else if (type === "inspect" || type === "expand" || type === "open_archive") {
         postMessage({
           api_version: 1,
           id,
           type: "progress",
           phase: "classifying",
         });
-        result = await (type === "expand" ? expandArchive : inspectDocument)(
+        result = await ({ expand: expandArchive, open_archive: openArchive }[type] ?? inspectDocument)(
           new Uint8Array(request.data),
           request.filename,
           { readCover, readDecodedCover, picturePages, syllabusIndex: await references() },
