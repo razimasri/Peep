@@ -86,6 +86,8 @@ export function assess(db, { documents, previous, listed } = {}) {
   const whole = !documents || Boolean(listed), series = newestSeries(db, whole ? undefined : only), reviewed = reviewedRuns(db, whole);
   const identities = identityFacts(db, whole ? undefined : documents.map(Number)), scoped = [];
   const add = (doc, run) => {
+    // A scheme waiting for its paper (scheme-links.js joinWaitingSchemes) is read again once it has one.
+    if (doc.kind === "mark_scheme" && !series.has(doc.id)) return;
     const found = doc.kind === "mark_scheme" ? assessScheme(db, doc, run, assignments, reviewed) : assessPaper(doc, run, assignments);
     if (!found) return;
     const { steps, config, stored, ...rest } = found, identity = identities.get(doc.id);

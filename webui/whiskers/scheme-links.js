@@ -112,6 +112,18 @@ export function linkSchemeEntries(db, paperId, schemeId = null, placed = []) {
   return all.filter((entry) => !linked.has(entry.id)).map((entry) => entry.label);
 }
 
+// A paper just added takes the mark scheme kept without one under exactly its
+// identity (../misfiled.js separates a scheme from a paper that is not its own).
+export function joinWaitingSchemes(db, documentId, paperId) {
+  const waiting = values(db, `SELECT DISTINCT o.document_id FROM document_identity i JOIN document_identity o
+      USING (awarding_body, syllabus_code, exam_year, series_code, component, variant, language)
+      JOIN document d ON d.id=o.document_id
+    WHERE i.document_id=? AND d.kind='mark_scheme' AND NOT EXISTS (SELECT 1 FROM paper_document WHERE document_id=o.document_id)`, [documentId]);
+  if (waiting.length !== 1) return;
+  db.run("INSERT INTO paper_document (paper_id, document_id) VALUES (?, ?)", [paperId, waiting[0][0]]);
+  linkSchemeEntries(db, paperId);
+}
+
 // A levels-only scheme (no answer table, only level or band descriptors:
 // 8670 P4 "22+" … "0–5") applies to the questions its tables name, and when
 // they name none, to every question of its paper. Each gets an entry with the

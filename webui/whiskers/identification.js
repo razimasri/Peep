@@ -106,9 +106,10 @@ export function parseFileName(filename) {
   const [paper, timezone] = component(code?.[1]);
   const type = name.includes("confidential-instructions")
     ? "ci"
-    : /teachers?-notes|instructions-for-teachers/.test(name)
+    // "teacher-s-notes", "teacher-s-examiner-s-notes".
+    : /(?:teacher|examiner)(?:-?s)?-(?:(?:and-)?examiner(?:-?s)?-)?notes|instructions-for-teachers/.test(name)
       ? "tn"
-    : /candidate-cards?|role-play-cards?/.test(name)
+    : /candidate-cards?|role-?play(?!.*mark)/.test(name)
       ? "rp"
     : /pre[-_ ]?release/.test(name)
       ? "pm"

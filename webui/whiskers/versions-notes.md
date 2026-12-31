@@ -28,6 +28,8 @@ The comments below were moved verbatim from [the component registry](versions.js
   // metadata 12: a mark scheme printed with a placeholder in its code
   // ("0530/COMP", "CODE/21") takes the missing half from its filename.
   // 13: cover routing honours corrected spans even under printable codes.
+  // 14: specimen filenames "teacher-s-notes", "roleplay" and "role-play" name
+  // material of a paper, not the paper.
 ```
 
 ## `media_probe`

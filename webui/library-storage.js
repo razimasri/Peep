@@ -1,11 +1,13 @@
 import { detail, stage } from "./hosted-performance.js";
-import { cleanupSelectedIntake, inspectOriginal, publish, publishFigures, removeOriginal } from "./repository.js";
+import { cleanupSelectedIntake, inspectOriginal, publish, publishFigures, removeFigures, removeOriginal } from "./repository.js";
 import { digest, paperKey } from "./ui.js";
 import { readFileSnapshot } from "./file-snapshot.js";
 import { withHostedWriter } from "./server-files.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { labelPath, levelsOnly } from "./whiskers/scheme-links.js";
 import { cambridgeRecordingTypes, isPaperMaterial } from "./whiskers/identification.js";
+import { components } from "./whiskers/versions.js";
+import { examDocuments } from "./intake-order.js";
 
 // The browser stages writes to a teacher-selected file; close is the commit
 // point. SQLite's own recovery files mean another application is using it.
@@ -900,40 +902,87 @@ export function publishListing(bank) {
 // in one save, then the old files. A stop at any point leaves every path the
 // library holds with its file. Resolves to the number moved.
 export async function refileOriginals(bank, batch = 50) {
-  const { id, dbHandle, dbDirectory, handle } = bank;
-  if (!id || !dbHandle || !handle) return 0;
   const refused = new Set();
   let moved = 0;
   for (let more = true; more && !bank.closed;) {
-    more = await navigator.locks.request("peep-whiskers:" + id, () => navigator.locks.request("peep-library:" + id, async () => {
-      if (bank.closed) return false;
-      await checkSidecars(dbDirectory, dbHandle.name);
-      const baseline = await dbHandle.getFile();
-      const found = (await bank.misfiled(baseline, batch + refused.size)).filter(({ path }) => !refused.has(path));
-      if (!found.length) return false;
-      const repository = await handle.getDirectoryHandle("repository");
-      const moves = [];
-      for (const move of found) {
-        try {
-          await inspectOriginal(repository, move.path, move.sha256, true);
-          await publish(repository, move.to, await bank.files.repositoryFile(move.path), move.sha256);
-          moves.push(move);
-        } catch (error) {
-          refused.add(move.path);
-          console.warn(`${move.path} stays where it is: ${error.message}`);
-        }
-      }
-      if (!moves.length) return true;
-      const changes = await bank.prepareRefile(baseline, moves);
-      const published = await commitLibrary(bank, baseline, changes);
-      moved += moves.length;
-      for (const { path } of moves)
-        await removeOriginal(repository, path).catch((error) => console.warn(`${path} was copied, not removed: ${error.message}`));
-      if (!await bank.reload(undefined, published, { documents: changes.documents })) return false;
-      return true;
-    }));
+    more = await moveOriginals(bank, async (baseline) =>
+      (await bank.misfiled(baseline, batch + refused.size)).filter(({ path }) => !refused.has(path)), refused, (count) => { moved += count; });
   }
-  if (moved) console.log(`Peep moved ${moved} originals to their qualification folder`);
+  if (moved) console.log(`Peep moved ${moved} originals to where they belong`);
+  return moved;
+}
+
+// One batch of refileOriginals under the library's locks. choose(baseline) →
+// the moves to make; refused collects the paths of those that could not be
+// made. Resolves to whether to look for more.
+function moveOriginals(bank, choose, refused, done) {
+  const { id, dbHandle, dbDirectory, handle } = bank;
+  if (!id || !dbHandle || !handle) return Promise.resolve(false);
+  return navigator.locks.request("peep-whiskers:" + id, () => navigator.locks.request("peep-library:" + id, async () => {
+    if (bank.closed) return false;
+    await checkSidecars(dbDirectory, dbHandle.name);
+    const baseline = await dbHandle.getFile();
+    const found = await choose(baseline);
+    if (!found.length) return false;
+    const repository = await handle.getDirectoryHandle("repository");
+    const moves = [];
+    for (const move of found) {
+      try {
+        await inspectOriginal(repository, move.path, move.sha256, true);
+        await publish(repository, move.to, await bank.files.repositoryFile(move.path), move.sha256);
+        moves.push(move);
+      } catch (error) {
+        refused.add(move.path);
+        console.warn(`${move.path} stays where it is: ${error.message}`);
+      }
+    }
+    if (!moves.length) return true;
+    const changes = await bank.prepareRefile(baseline, moves);
+    const published = await commitLibrary(bank, baseline, changes);
+    done(moves.length);
+    for (const { path } of moves)
+      await removeOriginal(repository, path).catch((error) => console.warn(`${path} was copied, not removed: ${error.message}`));
+    await removeFigures(repository, changes.removedFigures).catch((error) => console.warn("Could not remove obsolete figures.", error));
+    return Boolean(await bank.reload(undefined, published, changes.scope));
+  }));
+}
+
+// Teachers' notes, cards and inserts stored as question papers by an earlier
+// identification: once for each of its versions, the covers of question papers
+// whose filenames do not call them one are read again, one at a time and
+// without holding the library, and those now known as material of their paper
+// are filed as that (misfiled.js materialMoves). A paper in the exam being made,
+// or with a person's work on it, stays and is named in the console.
+export async function refileMaterial(bank, batch = 50) {
+  const { id, dbHandle, handle } = bank;
+  if (!id || !dbHandle || !handle) return 0;
+  const key = "peep:covers-read:" + id, version = String(components.metadata.version);
+  try { if (localStorage.getItem(key) === version) return 0; } catch { /* Read again. */ }
+  const client = new ExtractionClient(), found = [], refused = new Set();
+  const stays = (path, reason) => console.warn(`${path} stays a question paper: ${reason}`);
+  let moved = 0, complete = true;
+  for (const { id: file, path, sha256, name } of await bank.namedOtherwise(await dbHandle.getFile())) {
+    if (bank.closed) return 0;
+    try {
+      const original = await bank.files.repositoryFile(path);
+      const { validation, kind, metadata, ...read } = await client.inspect(new File([await original.arrayBuffer()], name, { type: "application/pdf" }));
+      if (read.sha256 === sha256 && validation?.state === "verified" && isPaperMaterial(kind, metadata?.type)) found.push({ id: file, path, sha256, kind, metadata });
+    } catch (error) { complete = false; stays(path, error.message); }
+  }
+  for (let at = 0; at < found.length && !bank.closed; at += batch) {
+    await moveOriginals(bank, async (baseline) => {
+      const free = found.slice(at, at + batch).filter(({ path, sha256 }) => {
+        if (!examDocuments().includes(sha256)) return true;
+        complete = false;
+        stays(path, "It is in the exam being made.");
+      });
+      const { moves, held } = await bank.misfiled(baseline, batch, free);
+      for (const { path, reason } of held) stays(path, reason);
+      return moves;
+    }, refused, (count) => { moved += count; });
+  }
+  if (complete && !refused.size && !bank.closed) try { localStorage.setItem(key, version); } catch { /* Read again next time. */ }
+  if (moved) console.log(`Peep filed ${moved} documents as material of their papers, not question papers`);
   return moved;
 }
 

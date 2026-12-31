@@ -362,14 +362,36 @@ function replaceableQuestions(db, target, records) {
   const choice = marks[0] > 1 && marks.every(m => m === marks[0]) && sum > total && total % marks[0] === 0;
   if (!(total > 0) || !(sum === total || choice))
     hold(held + " The new questions' marks do not make the paper's total.");
-  const table = name => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length > 0;
-  if (questions.some(q => q.keepActive || q.reverted) || correctionBases(db, paperId).length || protectedRevisions(db, paperId).length ||
-      ["part_syllabus_tag", "question_flag", "question_check"].some(name => table(name) &&
-        rows(db, `SELECT 1 FROM ${name} WHERE question_id IN (SELECT id FROM question WHERE paper_id=?) LIMIT 1`, [paperId]).length) ||
-      hasCorrections(db) && rows(db, "SELECT 1 FROM human_correction WHERE document_id=? LIMIT 1", [documentId]).length ||
-      rows(db, `SELECT 1 FROM extraction_run WHERE document_id=? AND diagnostics_json LIKE '%"second_opinion"%'
-        AND diagnostics_json LIKE '%"choice":%' LIMIT 1`, [documentId]).length)
+  if (questions.some(q => q.keepActive || q.reverted) || personalWork(db, documentId, paperId))
     hold(held + " The saved questions are tagged, flagged, checked or edited.");
+}
+
+// Whether a paper's questions carry anything but Peep's own reading of this
+// document: tags, flags, checks, corrections, LLM, human or approved revisions,
+// or a choice between two readings.
+function personalWork(db, documentId, paperId) {
+  const table = name => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length > 0;
+  return correctionBases(db, paperId).length > 0 || protectedRevisions(db, paperId).length > 0 ||
+    ["part_syllabus_tag", "question_flag", "question_check"].some(name => table(name) &&
+      rows(db, `SELECT 1 FROM ${name} WHERE question_id IN (SELECT id FROM question WHERE paper_id=?) LIMIT 1`, [paperId]).length) ||
+    hasCorrections(db) && rows(db, "SELECT 1 FROM human_correction WHERE document_id=? LIMIT 1", [documentId]).length > 0 ||
+    rows(db, `SELECT 1 FROM extraction_run WHERE document_id=? AND diagnostics_json LIKE '%"second_opinion"%'
+      AND diagnostics_json LIKE '%"choice":%' LIMIT 1`, [documentId]).length > 0;
+}
+
+// The questions of a paper whose original is no question paper
+// (misfiled-documents.js), when they may go with it: its only question paper is
+// this document and nothing but Peep's reading would be lost. Else null.
+export function removableQuestions(db, documentId, paperId) {
+  if (rows(db, `SELECT 1 FROM paper_document pd CROSS JOIN document d ON d.id=pd.document_id
+      WHERE pd.paper_id=? AND d.id<>? AND d.kind<>'mark_scheme' LIMIT 1`, [paperId, documentId]).length) return null;
+  if (personalWork(db, documentId, paperId)) return null;
+  if (rows(db, `SELECT 1 FROM question q JOIN question_revision r ON r.question_id=q.id
+      LEFT JOIN question_part p ON p.revision_id=r.id WHERE q.paper_id=? AND (q.origin<>'paper' OR
+        EXISTS (SELECT 1 FROM mark_scheme WHERE ${authoredOnly(db)}authored_revision_id=r.id) OR
+        EXISTS (SELECT 1 FROM exemplar_target WHERE part_id=p.id) OR
+        EXISTS (SELECT 1 FROM part_mark_entry WHERE part_id=p.id AND review_state<>'proposed')) LIMIT 1`, [paperId]).length) return null;
+  return rows(db, "SELECT id FROM question WHERE paper_id=? ORDER BY id", [paperId]).map(({ id }) => id);
 }
 
 // Checks the stored replacement against the facts read before it was made.

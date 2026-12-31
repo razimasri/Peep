@@ -5,7 +5,7 @@ import { bankFiles } from "./bank-files.js";
 import { mergeBank } from "./browse-questions.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { LibraryClient } from "./library-client.js";
-import { checkSidecars, publishListing, refileOriginals, removeStaleSwaps } from "./library-storage.js";
+import { checkSidecars, publishListing, refileMaterial, refileOriginals, removeStaleSwaps } from "./library-storage.js";
 import { digest } from "./ui.js";
 import { examDate, newestFirst, readPriority, underPath } from "./intake-order.js";
 
@@ -335,7 +335,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
           return library.ask("plan", { file: planned, options });
         });
       },
-      misfiled: (file, limit) => library.ask("misfiled", { file, limit }),
+      misfiled: (file, limit, found) => library.ask("misfiled", { file, limit, found }),
+      namedOtherwise: (file) => library.ask("namedOtherwise", { file }),
       prepareRefile: (file, moves) => library.ask("refile", { file, moves }),
       prepareSyllabusPdfs: (file, pdfs) => library.ask("fileSyllabusPdfs", { file, pdfs }),
       prepareFailure: (file, candidate, message, schema) => library.ask("fail", { file, candidate, message, schema }),
@@ -668,7 +669,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     const listed = !bank.partial && !hostedViewer && (!bank.listing?.stored || bank.listing.deltas > 30 || !bank.listing.packed)
       ? publishListing(bank).catch((error) => console.warn("Peep library list not stored: " + error.message)) : Promise.resolve();
     if (!bank.window && !hostedViewer && bank.handle)
-      void listed.then(() => refileOriginals(bank)).catch((error) => console.warn("Originals not refiled: " + error.message));
+      void listed.then(() => refileOriginals(bank)).then(() => refileMaterial(bank)).catch((error) => console.warn("Originals not refiled: " + error.message));
     await changed(bank, false, timing);
     previous?.close();
     resume();
