@@ -3,6 +3,7 @@ import { closeSync, constants, openSync, readFileSync, readSync, renameSync, wri
 import { createGunzip, gunzipSync, gzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { readAssetPage, readCataloguePage, readFileSubjects, readMatches, readPaperTree, readSyllabusDirectory } from '../../webui/question-catalogue.js';
+import { schemeQuestions, suggestionFacts } from '../../webui/scheme-questions.js';
 import { tagTree } from '../../webui/syllabus-tags.js';
 
 const { file, request, keep } = JSON.parse(readFileSync(0, 'utf8'));
@@ -55,6 +56,8 @@ async function overview() {
   return gzipSync(JSON.stringify({ documents:found.documents, standings:found.standings,
     missing:papersWithoutOriginal(adapter, found.documents) }), { level:3 });
 }
+const LONG = { overview, scheme:() => gzipSync(JSON.stringify({ scheme:schemeQuestions(adapter, request) }), { level:3 }),
+  facts:() => gzipSync(JSON.stringify({ facts:suggestionFacts(adapter, request) }), { level:3 }) };
 function read() {
   if (request.operation === 'syllabuses') return { syllabuses:readSyllabusDirectory(adapter) };
   if (request.operation === 'papers') return { tree:readPaperTree(adapter) };
@@ -65,7 +68,12 @@ function read() {
   return { page:readCataloguePage(adapter, request) };
 }
 try {
-  db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA busy_timeout=' + (request.operation === 'overview' ? 5000 : 0) + '; BEGIN');
-  if (request.operation === 'overview') await new Promise((done, failed) => overview().then(data => process.stdout.write(data, done), failed));
+  db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA busy_timeout=' + (LONG[request.operation] ? 5000 : 0) + '; BEGIN');
+  if (LONG[request.operation]) {
+    // Only the answer goes to the server's reader; what is said meanwhile goes to its log.
+    console.log = console.error;
+    const data = await LONG[request.operation]();
+    await new Promise(done => process.stdout.write(data, done));
+  }
   else console.log(JSON.stringify(read()));
 } finally { db.close(); }

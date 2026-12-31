@@ -582,54 +582,11 @@ change, owner approval needed).
 - **Changes.** When a unit moves, show which exams it affects. Never change an exam that
   has been made or sat.
 
-### Opening a scheme's paper without loading the library
-
-Design, 31 December 2026; not built. On Hosted a scheme's paper still loads every question
-(`fullIndex`), which takes most of a minute. The list must keep offering every question.
-
-**Why it can be small.** What a scheme says of a question (`question.plan`) comes from tags in the
-scheme's syllabuses, from those syllabuses' papers, or from use in the scheme. For any other question
-the answer is always the same: topics not known, nothing outside the syllabus, not used. So Peep reads
-the scheme's own questions in full and leaves the rest in the paged list.
-
-**The scheme's own questions** are those tagged in the syllabuses of the scheme or of the types its
-papers take, those in these syllabuses' papers, and those its papers hold. On the backup of 31 December
-(warm disk, local reads):
-
-| Syllabus | Questions | Tags | Facts and wording | Sent, compressed |
-|---|---|---|---|---|
-| 0625 | 11,727 | 42,151 in 0.5 s | 2.0 s | 1.7 MB and the tags |
-| 0654 | 10,846 | 79,147 in 0.8 s | 2.0 s | 1.9 MB and the tags |
-
-That is about 5,000 disk reads, so on Hosted the server does them in one request, as it does for
-the syllabus points (`catalogue-worker.mjs`). Expect a few seconds, more on a cold disk; not measured there.
-
-1. **Read.** One operation, `scheme`, returns `topicTags` and these questions' facts and wording. It is read
-   when a paper or the scheme page opens and kept until the library's next save *and* the next opening:
-   imports save several times a minute and must not reload it.
-2. **Mark.** `plan-view.js` keeps its code. Its `questions` become this set. `likeness`, `usualMix`,
-   `usage` and `partsThatFit` then give the results they give now, as none looks beyond it, except the
-   general type "multiple choice or written" (step 3).
-3. **List.** The four scheme filters become a set of question IDs that the page's query takes. "Now",
-   "earlier", "later" or "parts" list only IDs in the set (`place.questions` does this already). "Not
-   known" and "not used yet" list everything except some IDs: a new `except`. Both must combine with a
-   branch, a search and the ordinary filters. A general paper type uses the list's own type filter.
-   Counts: the set is counted in the browser; "not known" is the page's total less the set's.
-4. **Suggest.** Candidates always have a known topic, so they come from the set, never from a page. The
-   ordinary filters run on it as they do in the full list; a search asks the index which of its IDs match.
-   Filters the paged list does not offer stay unavailable, as elsewhere on Hosted.
-5. **Exam.** Its questions are read by paper, as for an exam outside a scheme (`examQuestions`), and take
-   their marks from the set. `pagedExam` then holds for schemes too.
-
-**One difference.** A question from another syllabus with the same wording as one already used is hidden
-now by "Not used yet". It would be listed, and marked as used when its page is shown. Suggestions are
-not affected.
-
-**Order.** (a) the read, and the scheme page and an open paper's warnings on it; (b) list filters and
-counts; (c) suggestions and exchanges, then `fullIndex` goes from this path. Release them together: until
-(c), a paper needs the whole library. Local folders keep their working set. No schema change, no version bump.
-**Done when** a 0654 paper on the full backup gives the same filter counts, make-up and suggestions as the full
-load, apart from the difference above, and Hosted opens it in under 5 s with imports running.
+**Opening a paper on Hosted** (31 December 2026; [how](../webui/README.md)): a scheme reads only the
+questions it can say anything of, about 11,000 for 0654, not the whole library; every other question
+stays in the paged list. On a copy of that day's library, four 0654 papers of a trial scheme had the same
+lists, filter counts and suggestions as under a full load, apart from the count of untagged
+questions. The first paper opened in 5 s, where a full load took about 90 s.
 
 Depends on the topics, mapping and question tags of [T0](#t0-exam-builder-mvp) and on
 several exams kept together ([T6](#t6-exam-series)): T6 balances the papers of one

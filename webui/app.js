@@ -154,7 +154,8 @@ function showView(route, focus = false) {
   const timing = hostedViewTiming("switch workspace");
   shownRoute = route;
   // Hosted opens an exam beside a page of the library.
-  if (view === "assessments" && pagedExam()) void examQuestions();
+  if (view === "assessments" && pagedExam()) void examPart();
+  else if (view === "plan" && pagedScheme()) { /* the page reads its questions itself */ }
   else if (saved?.window && ((!hostedViewer && coverage) || ["assessments", "plan"].includes(view))) {
     void fullIndex().then(ready => {
       timing?.mark("subject_selection_and_load");
@@ -293,7 +294,8 @@ function rebuildBank(tagged = false) {
     linkStudyAids(questions, documents);
     planView.load(questions);
     exam.load(questions);
-  } else if (shownWorkspace === "assessments" && pagedExam() && !examPapers.has(saved)) void examQuestions();
+  } else if (shownWorkspace === "assessments" && pagedExam() && !(examStore.schemes.open && !sharedViewer ? schemeSets : examPapers).has(saved)) void examPart();
+  else if (shownWorkspace === "plan" && pagedScheme() && !schemeSets.has(saved)) void planView.open();
   $("bank-name").textContent = saved?.name ?? "";
   drawWorkingSet();
   if (saved?.only && !directories.has(saved)) void directoryOf(saved).catch(() => {});
@@ -382,9 +384,78 @@ async function fullIndex() {
   return bank === saved && !bank.window;
 }
 // An exam on Hosted needs only its own papers' questions, not the whole library's,
-// which takes most of a minute to read. A paper of a scheme of work chooses from
-// the library's topics and still needs it all; Peep Shared never reads it.
-const pagedExam = () => Boolean(hostedViewer && saved?.window && (sharedViewer || !examStore.schemes.open));
+// which takes most of a minute to read. A paper of a scheme of work needs those
+// the scheme can say anything of (schemeQuestions); Peep Shared keeps no schemes.
+const pagedExam = () => Boolean(hostedViewer && saved?.window);
+const pagedScheme = () => pagedExam() && !sharedViewer;
+const examPart = refs => pagedScheme() && examStore.schemes.open ? schemeQuestions({ refs }) : examQuestions(refs);
+// The questions of the schemes in use, by library, as a full load gives them:
+// { needs, file, at, asked, sources, questions, words, tags }. Imports save every
+// few seconds, so a set is kept a while after the library has changed, and
+// used until its successor has been read.
+const schemeSets = new WeakMap(), schemeReads = new WeakMap(), SCHEME_AGE = 5 * 60000;
+// Whether a set has the questions and tags these needs name.
+const schemeCovers = (has, needs) => { const named = list => list.map(pair => JSON.stringify(pair)), syllabuses = named(has.syllabuses), all = [...syllabuses, ...named(has.also)];
+  return named(needs.syllabuses).every(name => syllabuses.includes(name)) && named(needs.also).every(name => all.includes(name)); };
+const refIds = ({ key, id, origin }) => [origin?.original, Number(/^saved:(\d+)$/.exec(key ?? id)?.[1]) || null].filter(Boolean);
+function takeScheme(bank, set) {
+  const names = new Map(set.sources.map(source => [source.sha256, source]));
+  for (const question of set.questions) {
+    describe(question, names.get(question.original));
+    question.search = question.ownSearch + (set.words.get(question.key) ?? "");
+    for (const id of refIds({ key: question.key, origin: question })) set.asked.add(id);
+  }
+  schemeSets.set(bank, set);
+  const list = listVersions(set.questions);
+  linkStudyAids(set.questions, set.sources);
+  bank.examSources = [...new Map([...bank.examSources ?? [], ...set.sources].map(source => [source.sha256, source])).values()];
+  planView.load(set.questions);
+  exam.load(set.questions);
+  explorer.setOwn({ questions: set.questions, list });
+}
+// Reads them, unless they are held. refs: questions about to be used that may be
+// among no scheme's; plan: a scheme about to be opened.
+async function schemeQuestions({ refs = [], plan } = {}) {
+  const bank = saved;
+  if (!bank?.window) return Boolean(bank);
+  const wanted = [...examStore.refs(), ...refs], needs = planView.needs(plan);
+  const held = schemeSets.get(bank), same = Boolean(held && schemeCovers(held.needs, needs)), reading = schemeReads.get(bank);
+  if (!same && reading && schemeCovers(reading.needs, needs)) return await reading.work.catch(() => false) && bank === saved && schemeQuestions({ refs, plan });
+  const lacks = wanted.filter(ref => !same || !refIds(ref).some(id => held.asked.has(id)));
+  const request = list => ({ questions: list.flatMap(refIds).filter(Number.isSafeInteger), originals: [...new Set(list.map(({ origin }) => origin?.original).filter(Boolean))] });
+  const work = same ? null : busy($(shownWorkspace === "plan" ? "plan-body" : "question-results"), { label: "Reading the scheme’s questions…" });
+  try {
+    if (same) {
+      if (lacks.length) {
+        const found = await bank.paperQuestions(request(lacks));
+        if (bank !== saved || schemeSets.get(bank) !== held) return bank === saved && schemeQuestions({ refs, plan });
+        if (!bank.window) return true;
+        const papers = new Set(held.questions.map(({ paper }) => paper));
+        takeScheme(bank, { ...held, asked: new Set([...held.asked, ...lacks.flatMap(refIds)]),
+          sources: [...new Map([...held.sources, ...found.documents].map(source => [source.sha256, source])).values()],
+          questions: [...held.questions, ...found.questions.filter(({ paper }) => !papers.has(paper))] });
+      }
+      if (held.file === bank.loadedFile || Date.now() - held.at < SCHEME_AGE || schemeReads.has(bank)) return true;
+    }
+    const file = bank.loadedFile;
+    const entry = { needs, work: bank.schemeQuestions({ ...needs, ...request(wanted) }).then(({ tags, documents: sources, questions, words }) => {
+      if (bank !== saved) return false;
+      // Another plan's were asked for meanwhile, or the whole library was read.
+      if (schemeReads.get(bank) !== entry) return schemeReads.get(bank)?.work ?? true;
+      if (!bank.window) return true;
+      takeScheme(bank, { needs, file, at: Date.now(), asked: new Set(wanted.flatMap(refIds)), sources, questions, tags,
+        words: new Map(words.map(([id, each]) => [`saved:${id}`, each])) });
+      return true;
+    }).finally(() => { if (schemeReads.get(bank) === entry) schemeReads.delete(bank); }) };
+    schemeReads.set(bank, entry);
+    // A set held already serves until then.
+    if (same) { entry.work.catch(error => console.warn("The scheme's questions could not be read again.", error.message)); return true; }
+    return await entry.work;
+  } catch (error) {
+    if (bank === saved) notify(`The scheme's questions could not be read. ${error.message}`);
+    return false;
+  } finally { work?.done(); }
+}
 // The exam's papers read so far, by library: { file, sources, questions }.
 const examPapers = new WeakMap();
 // refs: questions about to join the exam, beside those already in it. Without
@@ -2281,6 +2352,7 @@ const pagedChoice = new URLSearchParams(location.search).get("paged");
 const pagedQueries = pagedChoice === "1" || (hostedViewer && pagedChoice == null);
 const explorer = createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, fullIndex, fetchPage, pagedTree: hostedViewer ? () => paperTreeOf(saved) : undefined,
   pagedPoints: hostedViewer ? () => pointTreeOf(saved) : undefined, readOnly: sharedViewer,
+  strange: { plan: row => planView.strange(row), types: () => planView.strangeTypes() },
   treeChanged: () => { if (!$("syllabus-view").hidden) syllabusView.questionsChanged(); }, showResults: () => dock.open("results"), facts: {
   async content(list) {
     const bits = new Map(await bankWith("contentFacts").contentFacts(revisionsOf(list)));
@@ -2316,7 +2388,7 @@ const examStore = createExamStore({ status(message) {
   if (message.startsWith("Not saved:")) notify(message);
 } });
 const exam = createExamMaker({
-  ready: refs => pagedExam() ? examQuestions(refs) : fullIndex(), include: refs => pagedExam() ? true : includeRefs(refs),
+  ready: refs => pagedExam() ? examPart(refs) : fullIndex(), include: refs => pagedExam() ? true : includeRefs(refs),
   bank: () => saved,
   examStore,
   renderItem: renderExamItem,
@@ -2350,7 +2422,20 @@ const syllabusView = createSyllabusView({ getBank: () => saved, explorer: { ...e
     const shut = allSyllabuses().find(({ questions, path: at }) => questions == null && at[0].value === path[0]?.value && at[1].value === path[1]?.value);
     if (!shut || await includeSyllabuses([shut.pair])) explorer.openScope(path);
   } }, openQuestions: () => navigate("questions") });
-const planView = createPlanView({ examStore, getBank: () => saved, exam, explorer, include: includeRefs, openAssessments: () => navigate("assessments") });
+const planView = createPlanView({ examStore, getBank: () => saved, exam, explorer, openAssessments: () => navigate("assessments"),
+  include: refs => pagedScheme() ? schemeQuestions({ refs }) : includeRefs(refs),
+  ready: plan => pagedScheme() ? schemeQuestions({ plan }) : true,
+  source: () => pagedScheme() ? schemeSets.get(saved)?.tags : saved.loadedFile,
+  // The page reads its questions with the tags, for these syllabuses.
+  tagsOf: async syllabuses => {
+    const bank = saved;
+    if (!pagedScheme()) return bank.topicTags(syllabuses);
+    if (!await schemeQuestions()) throw new Error("The scheme's questions could not be read.");
+    const { editions, points, tags, outside, objectives } = schemeSets.get(bank).tags, asked = new Set(syllabuses.map(pair => JSON.stringify(pair)));
+    const own = editions.filter(([, board, code]) => asked.has(JSON.stringify([board, code]))), ids = new Set(own.map(([id]) => id));
+    const kept = points.filter(([, edition]) => ids.has(edition)), known = new Set(kept.map(([id]) => id));
+    return { editions: own, points: kept, tags: tags.filter(([, point]) => known.has(point)), outside, objectives };
+  } });
 examStore.onPaperChanged(planView.paperChanged);
 window.addEventListener("hashchange", currentRoute);
 currentRoute();

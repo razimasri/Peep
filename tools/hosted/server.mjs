@@ -6,7 +6,7 @@ import { backups } from './backup.mjs';
 import { listener } from './listener.mjs';
 import { checkSearch, searchWarmer } from './search-repair.mjs';
 import { checkedFiles } from './checked-files.mjs';
-import { CATALOGUE_REQUEST, validMatches, validPlace } from '../../webui/question-place.js';
+import { CATALOGUE_REQUEST, validFacts, validMatches, validPlace, validScheme } from '../../webui/question-place.js';
 import { setAside } from './set-aside.mjs';
 // Direct LAN UI: authenticated HTTPS and a confined filesystem adapter.
 import { createServer } from 'node:https';
@@ -237,31 +237,33 @@ async function hostedSearch(req, res, rel) {
 // The browser asks for bounded catalogue rows, not raw SQLite pages. Keep
 // the native transaction short; a writer can proceed as soon as it closes.
 let cataloguePending = false;
-// Every document's place and state, for the Catalogue (catalogue-overview.js).
+// Every document's place and state, for the Catalogue (catalogue-overview.js),
+// and what a scheme of work reads (scheme-questions.js).
 // It stands by itself, so it needs no version and holds up no other request:
 // its reader takes SQLite's own shared lock, and a save it meets is sent again.
 // The last one is kept in the configuration folder, never in the library.
 const overviews = new Map();
-async function catalogueOverview(res, rel) {
-  if (!overviews.has(rel)) {
+async function longRead(res, rel, request) {
+  const key = JSON.stringify([rel, request]);
+  if (!overviews.has(key)) {
     const reading = (async () => {
       const file = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
-      const keep = join(config, 'catalogue-' + createHash('sha256').update(root + '\n' + rel).digest('hex').slice(0, 16) + '.json.gz');
+      const keep = request.operation === 'overview' ? join(config, 'catalogue-' + createHash('sha256').update(root + '\n' + rel).digest('hex').slice(0, 16) + '.json.gz') : undefined;
       return new Promise((resolve, reject) => {
         const child = execFile(process.execPath, [fileURLToPath(new URL('catalogue-worker.mjs', import.meta.url))],
-          { timeout:180000, killSignal:'SIGKILL', maxBuffer:128 * 1024 * 1024, encoding:'buffer' }, (error, stdout, stderr) => {
+          { timeout:keep ? 180000 : 55000, killSignal:'SIGKILL', maxBuffer:128 * 1024 * 1024, encoding:'buffer' }, (error, stdout, stderr) => {
           if (!error) return resolve(stdout);
-          console.error('Hosted catalogue overview: ' + (stderr.toString().trim().slice(-500) || error.message));
-          reject(fail(503, 'The server could not read the catalogue. Try Refresh catalogue in a minute.'));
+          console.error(`Hosted catalogue ${request.operation}: ` + (stderr.toString().trim().slice(-500) || error.message));
+          reject(fail(503, keep ? 'The server could not read the catalogue. Try Refresh catalogue in a minute.' : 'The server could not read these questions.'));
         });
         child.stdin.on('error', () => {});
-        child.stdin.end(JSON.stringify({ file, keep, request:{ operation:'overview' } }));
+        child.stdin.end(JSON.stringify({ file, keep, request }));
       });
     })();
-    overviews.set(rel, reading);
-    reading.catch(() => {}).finally(() => overviews.delete(rel));
+    overviews.set(key, reading);
+    reading.catch(() => {}).finally(() => overviews.delete(key));
   }
-  const data = await overviews.get(rel);
+  const data = await overviews.get(key);
   res.writeHead(200, { 'Content-Type':'application/json', 'Content-Encoding':'gzip', 'Content-Length':data.length });
   res.end(data);
 }
@@ -277,8 +279,12 @@ async function searchRepair(req, res, rel) {
 async function hostedCatalogue(req, res, rel) {
   const baseline = req.headers['x-peep-version'];
   const query = JSON.parse((await body(req, CATALOGUE_REQUEST)).toString());
-  if (query?.operation === 'overview') return catalogueOverview(res, rel);
-  if (typeof baseline !== 'string' || !query || !['page', 'papers', 'points', 'matches', 'syllabuses', 'assets', 'fileSubjects', 'overview'].includes(query.operation))
+  if (query?.operation === 'overview') return longRead(res, rel, { operation:'overview' });
+  if (query?.operation === 'scheme' || query?.operation === 'facts') {
+    if (!(query.operation === 'scheme' ? validScheme : validFacts)(query)) throw fail(400, 'Invalid request for a scheme of work.');
+    return longRead(res, rel, query);
+  }
+  if (typeof baseline !== 'string' || !query || !['page', 'papers', 'points', 'matches', 'syllabuses', 'assets', 'fileSubjects'].includes(query.operation))
     throw fail(400, 'Invalid catalogue request.');
   if (query.operation === 'page' && (
       typeof query.snapshot !== 'string' || query.snapshot.length > 100 || typeof query.count !== 'boolean' ||

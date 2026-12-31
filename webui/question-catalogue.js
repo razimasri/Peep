@@ -1,4 +1,4 @@
-import { enrichQuestionPage, placePapers, readQuestionPage } from "./browse-questions.js";
+import { enrichQuestionPage, placeWhere, readQuestionPage } from "./browse-questions.js";
 import { hasQuestionSearch, questionTotal } from "./library-listing.js";
 import { MOST_QUESTIONS } from "./question-place.js";
 import { searchClause } from "./question-search.js";
@@ -100,8 +100,8 @@ export function readMatches(db, { place, term, locale }) {
     }
     return ids.length > MOST_QUESTIONS ? null : ids;
   }
-  const { column, sql, params } = placePapers(db, place), { predicate, args } = searchClause(term);
-  const ids = rows(db, `SELECT rowid FROM question_search WHERE rowid IN (SELECT id FROM question WHERE ${column} IN (${sql}))
+  const { sql, params } = placeWhere(db, place), { predicate, args } = searchClause(term);
+  const ids = rows(db, `SELECT rowid FROM question_search WHERE rowid IN (SELECT id FROM question WHERE ${sql})
     AND ${predicate} ORDER BY rowid LIMIT ${MOST_QUESTIONS + 1}`, [...params, ...args]).flat();
   return ids.length > MOST_QUESTIONS ? null : ids;
 }
@@ -113,14 +113,14 @@ export function readCataloguePage(db, { snapshot, limit, move, aroundId, after, 
     position[move.direction === "prev" ? "before" : "after"] = { snapshot, id:move.edge };
   let page = readQuestionPage(db, snapshot, position);
   if (count || place) {
-    const papers = place && placePapers(db, place);
-    const scope = papers ? ` WHERE ${papers.column} IN (${papers.sql})` : "";
-    const total = papers ? rows(db, `SELECT count(*) FROM question${scope}`, papers.params)[0][0] : questionTotal(db);
+    const placed = place && placeWhere(db, place);
+    const scope = placed ? ` WHERE ${placed.sql}` : "";
+    const total = placed ? rows(db, `SELECT count(*) FROM question${scope}`, placed.params)[0][0] : questionTotal(db);
     if (move && total && !page.rows.length)
       page = readQuestionPage(db, snapshot, { limit, last:move.direction === "next", place });
     const start = !page.prev ? 0 : !page.next ? total - page.rows.length :
       rows(db, `SELECT count(*) FROM question${scope}${scope ? " AND" : " WHERE"} id < ?`,
-        [...(papers?.params ?? []), page.rows[0].id])[0][0];
+        [...(placed?.params ?? []), page.rows[0].id])[0][0];
     if (!start) page.prev = null;
     if (start + page.rows.length === total) page.next = null;
     Object.assign(page, { total, start });
@@ -129,6 +129,8 @@ export function readCataloguePage(db, { snapshot, limit, move, aroundId, after, 
   return enrichQuestionPage(db, page);
 }
 
+// Reads that stand by themselves, whichever save they meet.
+const LONG_READS = ["scheme", "facts"];
 export async function hostedCatalogue(remote, operation) {
   if (!remote || !new URLSearchParams(globalThis.location?.search).has("hostedCatalogue")) return null;
   const suffix = /(?:^|\/)database\/bank\.sqlite$/;
@@ -139,7 +141,7 @@ export async function hostedCatalogue(remote, operation) {
       headers: { "X-Peep-Client": remote.client, "X-Peep-Namespace": remote.namespace ?? "",
         "X-Peep-Version": remote.version, "Content-Type": "application/json" },
       body: JSON.stringify(operation),
-      signal: AbortSignal.timeout(operation.operation === "matches" ? 10000 : ["papers", "points"].includes(operation.operation) ? 20000 : 4000)
+      signal: AbortSignal.timeout(operation.operation === "matches" ? 10000 : ["papers", "points"].includes(operation.operation) ? 20000 : LONG_READS.includes(operation.operation) ? 60000 : 4000)
     });
     if (response.status === 409) {
       const error = await response.json();
@@ -151,7 +153,7 @@ export async function hostedCatalogue(remote, operation) {
       return null;
     }
     const result = await response.json();
-    return result?.version === remote.version ? result : null;
+    return result?.version === remote.version || LONG_READS.includes(operation.operation) ? result : null;
   } catch (error) {
     if (error.name === "LibraryChanged") throw error;
     return null;

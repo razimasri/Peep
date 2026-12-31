@@ -387,13 +387,20 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
 - Hosted opens on the whole library with the Explorer's tree, and nothing to choose first.
   The tree is drawn from a list of the papers with their question counts
   (`question-catalogue.js` `readPaperTree`), and a branch at any level is read a page at a
-  time (`browse-questions.js` `placePapers`), both by the server from the current SQLite
+  time (`browse-questions.js` `placeWhere`), both by the server from the current SQLite
   version. **By exam paper** and **By year** work this way. **By syllabus** reads every tag
   and point at once (`syllabus-tags.js` `tagTree`) and asks for a page by its questions' IDs.
   A search of three letters or more within a branch or points is done by the server (`readMatches`).
   Other sort orders need every question, so Sort waits for the full index.
   An exam reads only its own papers' questions (`examQuestions` in `app.js`): adding to it, opening
-  an exam file and the preview keep the paged list. A paper of a scheme of work needs the full index.
+  an exam file and the preview keep the paged list. A scheme of work reads the questions it can say
+  anything of (`schemeQuestions` in `app.js`, read by the server through `scheme-questions.js`): those of
+  its syllabuses' papers, those tagged in them, and those its papers hold. While the scheme's filters
+  rule out every other question, the list is drawn from these as from the full index. Otherwise
+  it is paged over the whole library, leaving out by ID (`except`) those of the scheme's own that do not
+  fit; there "Not used yet" still lists another syllabus's copy of a used question, and marks it as used.
+  A count with a plus sign leaves out questions the library was not asked about. The set is read again
+  when a scheme is opened more than five minutes after the last reading and the library has changed.
   The branch, search and question last open are kept. Catalogue Files uses the same server path for file pages and
   syllabus options. The browser reader remains available if a native read cannot finish,
   and for filtered queries and features that need the complete question index.

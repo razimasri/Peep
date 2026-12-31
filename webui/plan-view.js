@@ -14,6 +14,7 @@ import { KINDS, SCOPES, cleanPlan, copyPlan, coverOf, filled, findPaper, coverTo
 import { LEVEL_MIX, alternative, repeatedSkills, skillsOf, suggest } from "./question-choice.js";
 import { LEVELS, demandsOf, detailsOf } from "./question-demands.js";
 import { mathElement } from "./math.js";
+import { FLAGS } from "./browse-questions.js";
 import { button, element, icon, syllabusLabel } from "./ui.js";
 
 const $ = id => document.getElementById(id);
@@ -28,7 +29,9 @@ const short = given => { const words = given.replace(/\\\([\s\S]*?\\\)/g, "…")
 const timeText = minutes => `${minutes} minutes`; // as printed under Time allowed
 
 // exam: the exam maker's openPaper, items and append. explorer: planChanged and listed.
-export function createPlanView({ examStore, getBank, exam, explorer, include, openAssessments }) {
+// ready(): the questions a scheme can say anything of are loaded (load), or could
+// not be. source(): what they and the tags were read from. tagsOf(syllabuses): topicTags.
+export function createPlanView({ examStore, getBank, exam, explorer, include, openAssessments, ready, source, tagsOf }) {
   const view = $("plan-body"), actions = $("plan-actions"), banner = $("exam-plan");
   const { read, change } = examStore;
   let questions = new Map();
@@ -58,13 +61,14 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   // ---- What the library says ----
   // Tags are read once for a scheme's syllabuses, and again after a save when a
   // paper or the page is opened.
+  const syllabusesOf = plan => [...new Set(plan.steps.flatMap(step => [step, ...step.sets].flatMap(({ topics }) => topics.map(syllabusOf))))].sort();
   async function readTags(plan) {
-    const bank = getBank(), syllabuses = [...new Set(plan.steps.flatMap(step => [step, ...step.sets].flatMap(({ topics }) => topics.map(syllabusOf))))].sort();
+    const bank = getBank(), syllabuses = syllabusesOf(plan);
     if (!syllabuses.length || !bank?.topicTags) return tags = null;
-    const of = JSON.stringify(syllabuses), from = bank.loadedFile;
+    const of = JSON.stringify(syllabuses), from = source();
     if (tags?.bank === bank && tags.of === of && tags.from === from) return tags;
     if (reading?.bank === bank && reading.of === of && reading.from === from) return reading.work;
-    const work = bank.topicTags(syllabuses.map(name => JSON.parse(name))).then(found => {
+    const work = tagsOf(syllabuses.map(name => JSON.parse(name))).then(found => {
       if (getBank() === bank) tags = { bank, of, from, found };
       return tags;
     }, () => tags).finally(() => { if (reading?.work === work) reading = null; });
@@ -80,11 +84,28 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   // The numbers of what a paper takes that a question fits.
   const takesFor = (paper, question) => paper.takes.flatMap(({ like }, index) => (likenessOf(like)?.(question) ?? true) ? [index] : []);
   const idOf = key => Number(key.slice(6)); // "saved:<id>"
+  // How a question stands that is none of those loaded, given what the list
+  // shows of it: not tagged for the scheme, nor of its syllabuses' papers.
+  // Its wording is compared by its beginning, as far as the list has it.
+  let elsewhere = null;
+  function strange(row) {
+    const place = openPlace(), words = (row.snippet ?? "").toLocaleLowerCase().replace(/…$/, "").trim(), whole = standingAt(null, 0);
+    if (place && elsewhere?.of !== place.paper) elsewhere = { of: place.paper, used: [...papersOf(place.plan)].filter(({ paper }) => paper.id !== place.paper.id)
+      .flatMap(other => other.paper.refs.flatMap(({ key }) => questions.has(key) && wordingOf(questions.get(key)) ? [[wordingOf(questions.get(key)), paperName(other)]] : [])) };
+    const used = !place || words.length < 20 ? [] : elsewhere.used.filter(([wording]) => row.snippet.endsWith("…") ? wording.startsWith(words) : wording === words).map(([, name]) => name);
+    return { ...whole, tags: [], used: [...new Set(used)], outside: [], parts: [], partly: false, on: () => whole, ...(strangeTypes() ? { fits: strangeTypes().includes(row.flags & FLAGS.choices ? "choice" : "written") } : {}) };
+  }
+  // The types of such questions that the open paper takes, or null when it takes any.
+  function strangeTypes() {
+    const takes = openPlace()?.paper.takes ?? [];
+    return takes.every(({ like }) => like) ? [...new Set(takes.flatMap(({ like }) => like.type ?? []))] : null;
+  }
 
   // Mark every question for the open paper: how its topics stand by then, and
   // which other papers of the scheme have it.
   function annotate() {
     const place = openPlace();
+    elsewhere = null;
     if (!place) { for (const question of questions.values()) delete question.plan; return; }
     const { plan, step, set, paper, index } = place, cover = coverOf(plan, step, set), any = paper.takes.some(({ like }) => !like);
     const topics = topicsOf(plan, cover && { index, topics: cover }), uses = usage(place.plan, questions, place.paper.id), outside = outsideOf(plan, tags?.found?.outside);
@@ -116,6 +137,9 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     });
   }
   async function openPaper(plan, id) {
+    const from = getBank();
+    await ready(plan);
+    if (from !== getBank() || !examStore.schemes.plans.some(each => each.id === plan.id && findPaper(each, id))) return;
     message = "";
     change(store => { store.open = { plan: plan.id, paper: id }; });
     annotate();
@@ -145,8 +169,9 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   async function readFacts(list) {
     const bank = getBank(), missing = [...new Set(list.map(({ revision }) => revision))].filter(revision => revision != null && !facts.has(revision));
     const from = facts;
-    for (let at = 0; at < missing.length && bank?.suggestionFacts; at += 200)
-      for (const [revision, detail] of detailsOf(await bank.suggestionFacts(missing.slice(at, at + 200)))) from.set(revision, detail);
+    const step = bank?.window ? 2000 : 200; // Hosted reads them itself: fewer, longer requests
+    for (let at = 0; at < missing.length && bank?.suggestionFacts; at += step)
+      for (const [revision, detail] of detailsOf(await bank.suggestionFacts(missing.slice(at, at + step)))) from.set(revision, detail);
     return bank === getBank() && from === facts;
   }
   // The skills a question asks for, or those of the parts taken of it.
@@ -446,6 +471,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     shown = current()?.id ?? null;
     render();
     try {
+      await ready();
       await readEditions();
       const plan = current();
       if (plan) await Promise.all([readTags(plan), ...usedEditions(plan).map(contentOf)]);
@@ -840,7 +866,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
           inPlan.size && `${covered.size} of ${plural(inPlan.size, set.scope === "some" ? "point" : "topic")}`, unknown && `topics not known for ${unknown}`] : ["No questions yet", total && plural(total, "mark")]).filter(Boolean).join(" · "); };
       describe();
       top.append(facts);
-      const warn = [again && `${again} also used elsewhere`, early && `${early} with topics not taught by then`, left && `${left} on what this leaves out`, gone && `${gone} not wholly in the syllabus now`, paper.refs.length > found.length && `${paper.refs.length - found.length} not in this library`].filter(Boolean).join(" · ");
+      const warn = [again && `${again} also used elsewhere`, early && `${early} with topics not taught by then`, left && `${left} on what this leaves out`, gone && `${gone} not wholly in the syllabus now`, questions.size && paper.refs.length > found.length && `${paper.refs.length - found.length} not in this library`].filter(Boolean).join(" · ");
       if (warn) top.append(element("span", warn, "plan-warning"));
       top.append(button(paper.refs.length ? "Open" : "Choose questions", () => void openPaper(examStore.schemes.plans.find(({ id }) => id === plan.id), paper.id)));
       if (set.papers.length > 1) top.append(small(act("×", () => {
@@ -888,7 +914,15 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   }
 
   return {
-    open, paperChanged,
+    open, paperChanged, strange, strangeTypes,
+    // The syllabuses whose questions the scheme on the page, the one of the open
+    // paper and one about to be opened need: those of their topics, and others
+    // their papers take questions of.
+    needs(opening) {
+      const plans = [...new Set([opening, openPlace()?.plan, current()].filter(Boolean))], syllabuses = [...new Set(plans.flatMap(syllabusesOf))].sort();
+      const also = [...new Set(plans.flatMap(plan => [...papersOf(plan)].flatMap(({ paper }) => paper.takes.flatMap(({ like }) => like?.components ? [syllabusOf(like)] : []))))].filter(name => !syllabuses.includes(name)).sort();
+      return { syllabuses: syllabuses.map(name => JSON.parse(name)), also: also.map(name => JSON.parse(name)) };
+    },
     openBank() {
       questions = new Map();
       likes = new Map();

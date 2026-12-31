@@ -1,14 +1,20 @@
-// Whether a request's place is one placePapers reads: a branch, or a list of questions.
+// Whether a request's place is one placePapers reads: a branch, a list of questions, or all but some.
 export const MOST_QUESTIONS = 50000;
 const PLACES = ["board", "syllabus", "year", "session", "component", "variant"];
+const validIds = (list) => Array.isArray(list) && list.length <= MOST_QUESTIONS && list.every(Number.isSafeInteger);
 export function validPlace(place) {
   if (typeof place !== "object" || Array.isArray(place)) return false;
-  if ("questions" in place) return Object.keys(place).length === 1 && Array.isArray(place.questions) &&
-    place.questions.length <= MOST_QUESTIONS && place.questions.every(Number.isSafeInteger);
-  return Object.entries(place).every(([name, value]) => PLACES.includes(name) &&
+  if ("questions" in place) return Object.keys(place).length === 1 && validIds(place.questions);
+  return Object.entries(place).every(([name, value]) => name === "except" ? validIds(value) : PLACES.includes(name) &&
     (value === null || Number.isSafeInteger(value) || (typeof value === "string" && value.length <= 200)));
 }
 export const validMatches = ({ place, term, locale }) => Boolean(place) && validPlace(place) &&
   typeof term === "string" && term.length <= 256 && /^.{3}/us.test(term) && !term.includes("\0") && typeof locale === "string" && locale.length <= 64;
+// What a scheme of work asks for (scheme-questions.js).
+const validSyllabuses = (list) => Array.isArray(list) && list.length <= 100 && list.every((pair) =>
+  Array.isArray(pair) && pair.length === 2 && pair.every((value) => typeof value === "string" && value.length <= 200));
+export const validScheme = ({ syllabuses, also, questions, originals }) => validSyllabuses(syllabuses) && validSyllabuses(also) && validIds(questions) &&
+  Array.isArray(originals) && originals.length <= 5000 && originals.every((hash) => /^[0-9a-f]{64}$/.test(hash));
+export const validFacts = ({ revisions }) => validIds(revisions) && revisions.length <= 5000;
 // Room for the longest such list.
 export const CATALOGUE_REQUEST = 1024 * 1024;

@@ -21,9 +21,10 @@ import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
 import { isLater } from "./syllabus-identity.js";
 import { acceptBelow, addTags, examTopics, outsideMarks, paperNames, placeTags, pointChoices, proposedBelow, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
+import { schemeQuestions, suggestionFacts, topicTags } from "./scheme-questions.js";
 import { editionChanges as changesSince } from "./syllabus-changes.js";
 import { linkSummary, linksBetween, placeLinks, readPointFile, reviewLinks, saveLinks } from "./syllabus-links.js";
-import { HEADINGS, blockText, facetsOf, isAddress } from "./syllabus-points.js";
+import { blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 
@@ -480,39 +481,15 @@ const operations = {
       ({ id, board, code, qualification, title, first, last, version, topics: topics.get(id) ?? 0, follows: follows.get(id) ?? [],
         outstanding: (versions.get(id) ?? []).some((other) => isLater(other, version)) })) };
   },
-  // For a scheme of work: which points the library's questions are tagged with,
-  // in every edition of the given syllabuses, each [board, code]; and the
-  // content of those editions, with whether each point is a heading. Rejected
-  // tags are left out. outside: the parts on content a syllabus does not have
-  // (outsideMarks). objectives: the assessment objective each tagged part is
-  // chiefly about, as the topmost one its tag is under: [[question, part, address]].
-  topicTags({ syllabuses }) {
-    const db = current.db;
-    const editions = rows(db, `SELECT e.id, s.awarding_body, s.code, e.first_exam_year FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id
-      WHERE EXISTS (SELECT 1 FROM json_each(?) w WHERE json_extract(w.value, '$[0]')=s.awarding_body AND json_extract(w.value, '$[1]')=s.code)
-        AND EXISTS (SELECT 1 FROM syllabus_node n WHERE n.edition_id=e.id)`, [JSON.stringify(syllabuses)]);
-    const ids = JSON.stringify(editions.map(([id]) => id));
-    const nodes = rows(db, "SELECT id, edition_id, parent_id, node_key, kind, coalesce(title, outcome_text) FROM syllabus_node WHERE edition_id IN (SELECT value FROM json_each(?))", [ids])
-      .map(([id, edition, parent, key, kind, title]) => ({ id, edition, parent, key, kind, title }));
-    const facets = facetsOf(nodes), isContent = (id) => facets.get(id) === "content";
-    const byId = new Map(nodes.map((node) => [node.id, node]));
-    const objective = (id) => { let node = byId.get(id); while (facets.get(node.parent) === "objective") node = byId.get(node.parent); return node.key; };
-    const tagged = rows(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'").length ? rows(db, `SELECT DISTINCT question_id, node_id, relation, part_path
-      FROM part_syllabus_tag WHERE node_id IN (SELECT id FROM syllabus_node WHERE edition_id IN (SELECT value FROM json_each(?)))
-        AND review_state IN ('proposed', 'approved')`, [ids]) : [];
-    return { editions, points: nodes.filter(({ id }) => isContent(id)).map(({ id, edition, key, parent, kind, title }) => [id, edition, key, parent, title, HEADINGS.includes(kind)]),
-      tags: tagged.filter(([, node]) => isContent(node)), outside: outsideMarks(db, { syllabuses }),
-      objectives: [...new Set(tagged.filter(([, node, relation]) => facets.get(node) === "objective" && ["primary", "combination"].includes(relation))
-        .map(([question, node, , part]) => JSON.stringify([question, part, objective(node)])))].map((each) => JSON.parse(each)) };
+  // What a scheme of work reads (scheme-questions.js).
+  topicTags: (request) => topicTags(current.db, request),
+  async suggestionFacts(request) {
+    const remote = await hostedCatalogue(current.file.peepRemote, { operation: "facts", ...request });
+    return remote?.facts ?? suggestionFacts(current.db, request);
   },
-  // What question-demands.js detailsOf reads of the given revisions: { parts:
-  // [[id, revision, path, marks or null]], blocks: [[part, choice, its label, kind, text]] }.
-  suggestionFacts({ revisions }) {
-    const chosen = JSON.stringify(revisions), db = current.db, own = "SELECT id FROM question_part WHERE revision_id IN (SELECT value FROM json_each(?))";
-    return { performance: [...performanceOf(db, revisions)],
-      parts: rows(db, `SELECT id, revision_id, part_path, maximum_marks FROM question_part WHERE revision_id IN (SELECT value FROM json_each(?)) ORDER BY revision_id, part_path`, [chosen]),
-      blocks: [...rows(db, `SELECT part_id, NULL, NULL, kind, plain_text FROM content_block WHERE part_id IN (${own}) AND choice_id IS NULL AND kind<>'response_space' ORDER BY part_id, position`, [chosen]),
-        ...rows(db, `SELECT c.part_id, c.id, c.label, b.kind, b.plain_text FROM question_choice c JOIN content_block b ON b.choice_id=c.id WHERE c.part_id IN (${own}) ORDER BY c.part_id, c.position, b.position`, [chosen])] };
+  async schemeQuestions(request) {
+    const remote = await hostedCatalogue(current.file.peepRemote, { operation: "scheme", ...request });
+    return remote?.scheme ?? schemeQuestions(current.db, request);
   },
   // The content of one saved edition: its points (syllabus-points.js) in tree
   // order, each with its address, what a tag on it is about and whether the

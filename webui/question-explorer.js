@@ -3,6 +3,7 @@ import { createQuestionIndex, hasChildren, hierarchies, paperScope, scopeKey } f
 import { POINTS, createPointIndex, isPointScope, ticksOf } from "./question-points.js";
 import { createFilterBar } from "./question-filter-bar.js";
 import { FILTERS, PLAN_FILTERS, canPageFilters, countOptions, filterById, filterDomains, isActive, matcher, validFilters } from "./question-filters.js";
+import { FLAGS } from "./browse-questions.js";
 import { placementsOf, translationsOf } from "./paper-versions.js";
 import { busy } from "./busy.js";
 import { boardBadge, button, element, paperLabel, typeSlot } from "./ui.js";
@@ -80,7 +81,7 @@ function pageQuery(state, facets = false) {
 }
 
 // The branch a scope names, as a page query asks for it (browse-questions.js
-// placePapers), or undefined for all questions and for syllabus points.
+// placeWhere), or undefined for all questions and for syllabus points.
 function placeOf(scope) {
   const fields = hierarchies.syllabus.order.map((name) => scope.find(({ dimension }) => dimension === name)).filter(Boolean);
   return fields.length && fields.length === scope.length
@@ -103,7 +104,7 @@ export function initialPage(id, queries) {
   return { aroundId: questionId(state.question), query: pageQuery(state) };
 }
 
-export function createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, showResults, fullIndex, fetchPage, pagedTree, pagedPoints, readOnly, treeChanged, facts: loaders = {} }) {
+export function createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, showResults, fullIndex, fetchPage, pagedTree, pagedPoints, readOnly, treeChanged, strange, facts: loaders = {} }) {
   const grouping = $("question-grouping");
   const tree = $("question-tree");
   const results = $("question-list");
@@ -124,8 +125,80 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   let treeReading, treeReady = false;
   const samePlace = (left, right) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
   // A page of syllabus points is asked for by its questions, once their tags are read.
-  const place = () => state.entireBank ? undefined : placeOf(state.scope) ??
+  const branch = () => state.entireBank ? undefined : placeOf(state.scope) ??
     (isPointScope(state.scope) && tagged ? { questions: points.members(state.scope).map((ordinal) => tagged[ordinal].id) } : undefined);
+  // With a paper of a scheme open, over one page of the library: the questions a
+  // scheme can say anything of (setOwn), each with its plan. To every other question
+  // the scheme filters apply alike. Where they rule those out, the list is drawn
+  // from the scheme's own as from a full library (local). Otherwise it stays a
+  // page of the library, without the scheme's own that the filters rule out.
+  let own = null;
+  const planned = () => Boolean(windowPage && planning && own?.questions[0]?.plan);
+  const planOnly = (filters) => Object.fromEntries(PLAN_FILTERS.filter((id) => filters[id]).map((id) => [id, filters[id]]));
+  // What the scheme filters leave of the other questions: null for none, [] for
+  // all, or the one type of question.
+  function others() {
+    const { fits, ...rest } = planOnly(state.filters);
+    if (!matcher(rest)({ entries: [], plan: { taught: "unknown", used: [], outside: [] } })) return null;
+    if (!fits) return [];
+    const taken = strange.types();
+    const types = ["choice", "written"].filter((type) => taken && fits.includes(taken.includes(type) ? "yes" : "no"));
+    return types.length === 1 ? types : types.length ? [] : null;
+  }
+  const local = () => planned() && others() === null;
+  const typeOf = (question) => filterById.get("type").keys(question)[0];
+  // The filters asked of the library's pages: the scheme's are told by IDs and type.
+  function pageState() {
+    const filters = { ...state.filters };
+    for (const id of PLAN_FILTERS) delete filters[id];
+    const [type] = planned() ? others() ?? [] : [];
+    // The scheme's own of another type can fit too, by their paper: then the type cannot narrow.
+    if (type && !own.questions.some((question) => typeOf(question) !== type && matcher(planOnly(state.filters))(question)))
+      filters.type = !filters.type || filters.type.includes(type) ? [type] : ["none"];
+    return { search: state.search, filters };
+  }
+  const place = () => {
+    const at = branch();
+    if (!planned() || !Object.keys(planOnly(state.filters)).length) return at;
+    const fits = matcher(planOnly(state.filters)), except = own.questions.filter((question) => !fits(question)).map(({ key }) => questionId(key));
+    if (!except.length) return at;
+    const out = new Set(except);
+    return at?.questions ? { questions: at.questions.filter((id) => !out.has(id)) } : { ...at, except };
+  };
+  // Those of the scheme's own in the scope shown. list: "list" (translations joined) or "questions".
+  function ownScope(list) {
+    const index = own.indexes[list] ??= createQuestionIndex(own[list]);
+    if (state.entireBank || !state.scope.length) return index.questions;
+    if (isPointScope(state.scope)) {
+      const ids = new Set(branch()?.questions);
+      return index.questions.filter(({ key }) => ids.has(questionId(key)));
+    }
+    return index.members(state.scope, byPoints() ? "syllabus" : state.grouping).map((ordinal) => index.questions[ordinal]);
+  }
+  function ownSearched(list) {
+    const term = state.search.trim().toLocaleLowerCase();
+    return ownScope(list).filter((question) => !term || question.search.includes(term));
+  }
+  // The options and counts of the scheme's filters. Of the other questions only
+  // the page's total tells how many match.
+  function planCounts(id) {
+    const counts = countOptions(local() ? searched : ownSearched("questions"), state.filters, id), rest = others();
+    const left = planOnly(state.filters);
+    delete left[id];
+    // The others are written or multiple choice: which of them the rest of the
+    // scheme's filters leave, and the option they come under.
+    const kinds = [0, FLAGS.choices].map((flags) => ({ entries: [], flags })).map((row) => ({ ...row, plan: strange.plan(row) })).filter(matcher(left));
+    const keys = new Set(kinds.flatMap((row) => filterById.get(id).keys(row)));
+    if (!keys.size) return counts;
+    const plain = kinds.length === 2 && !state.search.trim() && !branch() && Object.keys(state.filters).every((name) => PLAN_FILTERS.includes(name));
+    const count = keys.size > 1 ? null
+      : rest && !querying && samePlace(place(), windowPage.query?.place) ? windowPage.total - ownSearched("questions").filter(matcher(state.filters)).length
+      : plain ? (windowPage.bankTotal ?? windowPage.total) - own.questions.length : null;
+    const found = new Map(counts);
+    // "12+" where the library was not asked how many of them match.
+    for (const key of keys) { const held = counts.get(key) ?? 0; found.set(key, count == null ? `${held.toLocaleString()}+` : held + count); }
+    return found;
+  }
   // Over one page of the library: the tagged questions, by ID, which the points are drawn from.
   let tagged = null, pointsReading;
   function readPagedPoints() {
@@ -144,7 +217,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       if (!byPoints() && !isPointScope(state.scope)) return;
       renderBreadcrumbs();
       renderTree(selectedPath(first), { reveal: first });
-      if (!samePlace(place(), windowPage.query?.place)) requestWindow();
+      relist();
     }, (error) => {
       if (pointsReading !== reading) return;
       pointsReading = undefined;
@@ -198,7 +271,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   }
   let windowPage;
   // The scope the page on view was read for, to return to when a read fails.
-  let shownScope = [], shownEntire = false;
+  let shownScope = [], shownEntire = false, shownFilters = {};
   // Until the first list of a library just opened is shown.
   let fresh = false;
   let queryTimer, querySequence = 0, querying = false;
@@ -235,15 +308,14 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     active: () => state.filters,
     change(filters) {
       state.filters = filters;
-      if (windowPage) requestWindow();
-      else renderResults({ start: true });
+      relist({ start: true });
       remember();
     },
     base: () => searched,
     domains: () => domains,
-    counts: id => windowPage ? windowPage.counts.get(id) ?? new Map() : countOptions(searched, state.filters, id),
+    counts: id => planned() && PLAN_FILTERS.includes(id) ? planCounts(id) : windowPage && !local() ? windowPage.counts.get(id) ?? new Map() : countOptions(searched, state.filters, id),
     // Opening a filter's panel again retries a read that failed.
-    pending: (id, opened) => windowPage ? (querying ? "Counting…" : "") : need(filterById.get(id)?.fact, opened),
+    pending: (id, opened) => windowPage && !local() ? (querying ? "Counting…" : "") : need(filterById.get(id)?.fact, opened),
   });
 
   // A fact read on first use: "" once every loaded question has it, else a note
@@ -260,7 +332,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       status = undefined;
     }
     if (status) return status.error ?? (status.done ? "" : "Counting…");
-    const missing = model.questions.filter((question) => question.facts?.[name] === undefined);
+    const missing = (windowPage ? own.list : model.questions).filter((question) => question.facts?.[name] === undefined);
     const entry = { done: !missing.length };
     factStatus.set(name, entry);
     if (entry.done) return "";
@@ -275,8 +347,9 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     }, (error) => { entry.error = `Could not count these questions. ${error.message}`; }).finally(() => {
       work.done();
       if (factStatus.get(name) !== entry) return;
-      domains = filterDomains(model.questions);
-      renderResults();
+      if (!windowPage) domains = filterDomains(model.questions);
+      else if (own) own.domains = null;
+      if (!windowPage || local()) renderResults();
     });
     return "Counting…";
   }
@@ -439,7 +512,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   function drawBreaker({ section, count, collapsed }) {
     const row = element("div", "", "section-breaker");
     row.setAttribute("role", "presentation");
-    const pagedHeading = windowPage && pagedTree;
+    const pagedHeading = windowPage && pagedTree && !local();
     const toggle = pagedHeading ? element("span") : button("", () => toggleSection(section.key));
     toggle.className = "section-toggle";
     if (!pagedHeading) toggle.setAttribute("aria-expanded", String(!collapsed));
@@ -452,7 +525,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   }
 
   async function toggleSection(key) {
-    if (windowPage && !await fullIndex()) return;
+    if (windowPage && !local() && !await fullIndex()) return;
     if (state.collapsedSections.has(key)) state.collapsedSections.delete(key);
     else state.collapsedSections.add(key);
     renderResults({ reveal: false });
@@ -557,6 +630,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   }
 
   function orderKeys(order) {
+    if (windowPage) return Float64Array.from(own.list, (question) => SORTS[order].key(question) ?? Infinity);
     sortKeys[order] ??= Float64Array.from(model.questions, (question) => SORTS[order].key(question) ?? Infinity);
     return sortKeys[order];
   }
@@ -569,26 +643,70 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     if (question) {
       displayedScope = null;
       preview(question);
-    } else if (displayedScope !== scoped) {
+    } else if (displayedScope !== scoped || windowPage) {
+      if (displayedScope !== scoped) clearPreview();
       displayedScope = scoped;
-      clearPreview();
-      if (windowPage) $("scope-preview").replaceChildren(element("h2", (place() && state.scope.at(-1)?.label) || "All questions"),
-        element("p", countLabel(windowPage.total), "muted"));
+      if (windowPage) $("scope-preview").replaceChildren(element("h2", (branch() && state.scope.at(-1)?.label) || "All questions"),
+        element("p", countLabel(local() ? matches.length : windowPage.total), "muted"));
       else previewScope(state.scope, scoped, model.questions);
     }
   }
 
+  // Show the list for what is chosen now: from the questions held, or from the
+  // library's pages, asked for again only where the page shown is another's.
+  function relist(options) {
+    if (!windowPage || local()) return renderResults(options);
+    // What the library's pages cannot do goes when the list returns to them.
+    const kept = Object.entries(state.filters).filter(([id]) => PLAN_FILTERS.includes(id) || canPageFilters({ [id]: true }));
+    if (kept.length < Object.keys(state.filters).length) state.filters = Object.fromEntries(kept);
+    if (state.sort !== "paper") sort.value = state.sort = "paper";
+    if (pageAsked()) renderPage();
+    else requestWindow();
+  }
+  // Whether the page shown is what is asked for now.
+  let interrupted = false;
+  function pageAsked() {
+    const { search, filters } = pageState(), { query } = windowPage;
+    return !interrupted && samePlace(pagedTree && place(), query?.place) && search.trim() === (query?.search ?? "").trim() &&
+      JSON.stringify(filters) === JSON.stringify(query?.filters ?? {});
+  }
+  // The controls of a list of pages, or of one held. Another order needs every
+  // question; a tree over papers does not.
+  function drawMode() {
+    const paged = Boolean(windowPage) && !local();
+    $("question-pages").hidden = !paged;
+    if (pagedTree) sort.disabled = paged;
+  }
+
   function renderResults({ start = false, reveal = true } = {}) {
-    if (windowPage) return renderPage();
+    if (windowPage && !local()) return renderPage();
+    const source = windowPage ? own.indexes.list ??= createQuestionIndex(own.list) : model;
+    if (windowPage) {
+      // A page still being read is not wanted now.
+      clearTimeout(queryTimer);
+      querySequence++;
+      interrupted ||= querying;
+      querying = false;
+      if (!own.domains) {
+        own.domains = filterDomains(own.list);
+        // Its states come with the Catalogue's documents, which are not held.
+        own.domains.delete("version");
+      }
+      domains = own.domains;
+      if (state.filters.version) { state.filters = { ...state.filters }; delete state.filters.version; }
+      $("question-filters").hidden = false;
+      drawMode();
+    }
+    const questions = source.questions, places = windowPage ? new Map(questions.map((question, ordinal) => [question, ordinal])) : null;
     const term = state.search.trim().toLocaleLowerCase();
-    const base = state.entireBank ? model.root(state.grouping).members : scoped;
+    const base = windowPage ? ownScope("list").map((question) => places.get(question)) : state.entireBank ? model.root(state.grouping).members : scoped;
     // An active filter over a fact still being read matches only questions that have it.
     const waiting = Object.keys(state.filters).map((id) => need(filterById.get(id)?.fact)).find(Boolean);
     const filtered = matcher(state.filters);
     searched = [];
     const matched = [];
     for (const ordinal of base) {
-      const question = model.questions[ordinal];
+      const question = questions[ordinal];
       if (term && !question.search.includes(term)) continue;
       searched.push(question);
       if (filtered(question)) matched.push(ordinal);
@@ -598,7 +716,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       const keys = orderKeys(state.sort);
       matched.sort((a, b) => keys[a] < keys[b] ? -1 : keys[a] > keys[b] ? 1 : 0);
     }
-    matches = matched.map((ordinal) => model.questions[ordinal]);
+    matches = matched.map((ordinal) => questions[ordinal]);
     ordinals = new Map(matches.map((question, index) => [question, index]));
     // Printed-section breakers only make sense in paper order.
     resultItems = paperOrder ? [] : matches;
@@ -646,14 +764,13 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   function pageMode(page) {
     clearTimeout(queryTimer);
     querySequence++;
-    querying = false;
+    querying = interrupted = false;
     windowPage = page;
-    $("question-pages").hidden = !page;
+    if (!page) own = null;
+    drawMode();
     $("paged-explorer").hidden = !page || Boolean(pagedTree);
     $("paged-tree-status").hidden = !page || !pagedTree;
     tree.hidden = Boolean(page) && !pagedTree;
-    // Another order needs every question; a tree over papers does not.
-    if (pagedTree) sort.disabled = Boolean(page);
     $("question-filters").hidden = Boolean(page && !page.domains);
   }
 
@@ -662,7 +779,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     // A search or filter over a page at a time reads every question from the
     // library, each time. The full list answers it, and those after it, at once.
     if (!pagedQueries) {
-      if (openFilters || pageQuery(state)) queryTimer = setTimeout(async () => {
+      if (openFilters || pageQuery(pageState())) queryTimer = setTimeout(async () => {
         $("question-count").textContent = "Loading all questions…";
         if (!await fullIndex()) { if (windowPage) $("question-count").textContent = countLabel(windowPage.total); }
         else if (openFilters) $("question-filters").querySelector(".filter-add")?.click();
@@ -674,9 +791,9 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     $("previous-questions").disabled = $("next-questions").disabled = true;
     if (windowPage.domains) filterBar.render();
     queryTimer = setTimeout(async () => {
-      const branch = place(), moved = !samePlace(branch, windowPage.query?.place);
-      const base = pageQuery(state, openFilters || (!moved && Boolean(windowPage.domains)));
-      const query = branch ? { search: state.search, filters: state.filters, ...base, place: branch } : base;
+      const at = place(), moved = !samePlace(at, windowPage.query?.place), asked = pageState();
+      const base = pageQuery(asked, openFilters || (!moved && Boolean(windowPage.domains)));
+      const query = at ? { ...asked, ...base, place: at } : base;
       const page = await fetchPage("query", query, partial => {
         if (sequence === querySequence && windowPage) renderPage(partial);
       });
@@ -691,7 +808,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       if (page === null) {
         // The old window is still usable. Don't label it with a failed query.
         search.value = state.search = windowPage.query?.search ?? "";
-        state.filters = windowPage.query?.filters ?? {};
+        state.filters = shownFilters;
         if (!samePlace(place(), windowPage.query?.place)) {
           state.scope = shownScope;
           state.entireBank = entireBank.checked = shownEntire;
@@ -700,13 +817,14 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
         }
       } else {
         windowPage = page;
+        interrupted = false;
         if (state.question && !page.rows.some(row => row.key === state.question)) {
           currentQuestion = undefined;
           state.question = null;
         }
         displayedScope = null;
       }
-      [shownScope, shownEntire] = [state.scope, state.entireBank];
+      [shownScope, shownEntire, shownFilters] = [state.scope, state.entireBank, state.filters];
       renderPage();
       remember();
       if (page && openFilters) $("question-filters").querySelector(".filter-add")?.click();
@@ -715,10 +833,16 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
 
   function renderPage(partial) {
     const { rows, total, start, prev, next } = partial ?? windowPage;
-    domains = windowPage.domains ?? new Map();
-    $("question-filters").hidden = !windowPage.domains;
-    $("paged-filter").textContent = windowPage.domains && !pagedTree ? "More filters…" : "+ Filter";
-    if (windowPage.domains) filterBar.render();
+    drawMode();
+    domains = new Map(windowPage.domains ?? []);
+    if (planned()) {
+      const any = [0, FLAGS.choices].map((flags) => ({ entries: [], flags })).map((row) => ({ ...row, plan: strange.plan(row) }));
+      for (const [id, options] of filterDomains([...own.questions, ...any], FILTERS.filter(({ id }) => PLAN_FILTERS.includes(id)))) domains.set(id, options);
+      for (const row of rows) row.plan = own.plans.get(row.key)?.plan ?? strange.plan(row);
+    } else for (const row of rows) delete row.plan;
+    $("question-filters").hidden = !windowPage.domains && !planned();
+    $("paged-filter").textContent = (windowPage.domains ? !pagedTree : planned()) ? "More filters…" : "+ Filter";
+    if (!$("question-filters").hidden) filterBar.render();
     matches = rows;
     ordinals = new Map(rows.map((row, i) => [row, start + i]));
     resultItems = [];
@@ -726,7 +850,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     for (const row of rows) {
       if (row.section && section !== row.section.key)
         resultItems.push({ breaker: true, section: row.section,
-          count: state.search.trim() || Object.keys(state.filters).length ? null : row.section.count, collapsed: false });
+          count: state.search.trim() || Object.keys(state.filters).length || planned() ? null : row.section.count, collapsed: false });
       section = row.section?.key;
       resultItems.push(row);
     }
@@ -744,7 +868,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   }
 
   async function move(direction, target) {
-    if (moving || querying || !windowPage) return;
+    if (moving || querying || !windowPage || local()) return;
     moving = true;
     const previous = windowPage;
     try {
@@ -777,8 +901,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     scoped = membersAt(state.scope);
     renderBreadcrumbs();
     renderTree(selectedPath(reveal), { reveal });
-    if (windowPage) requestWindow();
-    else renderResults({ start: true });
+    relist({ start: true });
     remember();
   }
 
@@ -837,7 +960,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       PageDown: [resultIndex + page, 1], PageUp: [resultIndex - page, -1],
     };
     if (!Object.hasOwn(targets, event.key)) return;
-    if (windowPage) {
+    if (windowPage && !local()) {
       const [index] = targets[event.key];
       let direction, target;
       if (event.key === "Home" && windowPage.prev) { direction = "first"; target = 0; }
@@ -869,18 +992,17 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   search.oninput = () => {
     if (state.search === search.value) return;
     state.search = search.value;
-    if (windowPage) requestWindow({ delay: 250 });
+    if (windowPage && !local()) requestWindow({ delay: 250 });
     else renderResults({ start: true });
     remember();
   };
   entireBank.onchange = () => {
     state.entireBank = entireBank.checked;
-    if (windowPage) requestWindow();
-    else renderResults({ start: true });
+    relist({ start: true });
     remember();
   };
   sort.onchange = async () => {
-    if (windowPage && !await fullIndex()) { sort.value = state.sort; return; }
+    if (windowPage && !local() && !await fullIndex()) { sort.value = state.sort; return; }
     state.sort = sort.value;
     renderResults();
     remember();
@@ -894,7 +1016,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     scoped = membersAt(state.scope);
     renderTree(selectedPath());
     if (!windowPage) renderResults();
-    else if (isPointScope(state.scope)) requestWindow();
+    else if (isPointScope(state.scope)) relist();
     remember();
   };
   density.onclick = () => {
@@ -909,18 +1031,28 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     setPlanning(active) {
       planning = active;
       if (!active) planFilters = ownPlanFilters();
-      if (setPlanFilters(active ? planFilters : {})) renderResults({ start: true });
+      if (setPlanFilters(active ? planFilters : {}) || own) relist({ start: true });
       resultWindow.set(resultItems, resultIndex);
     },
     // question.plan has changed. filters: { taught, reuse, outside, fits } to list by from now on, if given.
     planChanged(filters) {
       if (filters) { if (planning) setPlanFilters(filters); else planFilters = filters; }
       if (!windowPage) domains = filterDomains(model.questions);
-      renderResults({ start: Boolean(filters), reveal: false });
+      if (own) own.domains = null;
+      relist({ start: Boolean(filters), reveal: false });
       remember();
     },
-    // The questions the list shows now, in its order.
-    listed: () => matches,
+    // The questions a scheme can say anything of, while the page holds one page
+    // of the library: all of them, and list as listVersions joins them.
+    setOwn({ questions, list }) {
+      if (!windowPage) return;
+      own = { questions, list, indexes: {}, plans: new Map(questions.map((question) => [question.key, question])) };
+      factStatus.clear();
+      relist();
+    },
+    // The questions the list shows now, in its order. Over the library's pages,
+    // those of the scheme's own that it lists on any page.
+    listed: () => planned() && !local() ? ownSearched("list").filter(matcher(state.filters)) : matches,
     // What narrows it besides the filters of an open paper, in words.
     narrowing: () => [state.search.trim() && `the search “${state.search.trim()}”`, state.scope.length && !(state.search.trim() && state.entireBank) && "the choice in the Explorer",
       ...FILTERS.filter(filter => !PLAN_FILTERS.includes(filter.id) && isActive(filter, state.filters[filter.id])).map(({ name }) => `the filter ${name}`)].filter(Boolean),
@@ -975,7 +1107,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       fresh = false;
       if (!pagedPoints && pagedTree && byPoints()) grouping.value = state.grouping = "syllabus";
       if (pagedTree && !placeOf(state.scope) && !(pagedPoints && isPointScope(state.scope))) state.scope = [];
-      [shownScope, shownEntire] = [state.scope, state.entireBank];
+      [shownScope, shownEntire, shownFilters] = [state.scope, state.entireBank, windowPage.query?.filters ?? {}];
       // The tree already drawn stays until its papers have been read again.
       if (!treeReady) {
         model = createQuestionIndex([]);
@@ -991,9 +1123,9 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       if (pagedTree) readPagedTree();
       if (pagedPoints && (byPoints() || isPointScope(state.scope))) readPagedPoints();
       renderBreadcrumbs();
+      if (local()) return renderResults({ reveal: false });
       renderPage();
-      if (pagedQueries && (!samePlace(pagedTree && place(), page.query?.place) || state.search.trim() !== (page.query?.search ?? "").trim() ||
-          JSON.stringify(state.filters) !== JSON.stringify(page.query?.filters ?? {}))) requestWindow();
+      if (pagedQueries && !pageAsked()) requestWindow();
     },
     load(questions) {
       pageMode(null);
