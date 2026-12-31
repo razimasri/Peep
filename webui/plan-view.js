@@ -103,7 +103,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   // Syllabus editions, and the content of those looked at, for one saved reading of the library.
   let editions = null, contents = new Map(), editionsOf = null;
   // The step whose topics are being chosen, and the parts of that list left open.
-  let picking = null, pickEdition = null, addingSeries = null;
+  let picking = null, pickEdition = null, addingSeries = null, failedContent = null;
   const yearState = { selected: null, editing: false };
   const unfolded = new Set(), folds = new Map(); // folds: a heading being chosen from → whether open
   let likes = new Map(); // likeness, by type, for the questions loaded
@@ -708,16 +708,39 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     return asked.work;
   }
   async function readEditionList(bank) {
-    const found = await bank.syllabusEditions(editions?.bank === bank ? editions.reading : undefined);
+    const found = await patiently(() => bank.syllabusEditions(editions?.bank === bank ? editions.reading : undefined));
     if (getBank() !== bank || !found.editions) return;
-    if (editions?.reading !== found.reading || editions.bank !== bank) contents = new Map();
+    // After another reading is saved, what is held stays in use until read again:
+    // on a slow disk that takes long, and most of it has not changed.
+    if (editions?.bank !== bank) contents = new Map();
+    else if (editions.reading !== found.reading) for (const [id, { edition }] of contents) void readContent(edition).catch(() => {});
     editions = { bank, reading: found.reading, list: found.editions.filter(({ topics }) => topics) };
   }
   // An edition's content, in order: { key, label, title, point, above, below }.
   // point: a statement or an item of one, not a heading.
-  async function contentOf(edition) {
-    if (contents.has(edition.id)) return contents.get(edition.id);
-    const { nodes, makeup } = await getBank().syllabusEdition({ editions: [edition.id] });
+  // A save that lands during a read stops it (LibraryChanged): while papers are
+  // imported one lands every few seconds, so the read is asked again.
+  async function patiently(read, tries = 8) {
+    for (let turn = 1; ; turn++) {
+      try { return await read(); }
+      catch (cause) { if (turn >= tries || !["LibraryChanged", "AbortError"].includes(cause?.name)) throw cause; }
+    }
+  }
+  const contentReads = new Map();
+  function contentOf(edition) {
+    if (contents.has(edition.id)) return Promise.resolve(contents.get(edition.id));
+    return readContent(edition);
+  }
+  function readContent(edition) {
+    const bank = getBank(), held = contentReads.get(edition.id);
+    if (held?.bank === bank) return held.work;
+    const work = takeContent(bank, edition).finally(() => { if (contentReads.get(edition.id)?.work === work) contentReads.delete(edition.id); });
+    contentReads.set(edition.id, { bank, work });
+    return work;
+  }
+  async function takeContent(bank, edition) {
+    const { nodes, makeup } = await patiently(() => bank.syllabusEdition({ editions: [edition.id] }));
+    if (getBank() !== bank) throw new Error("Another library was opened.");
     const headings = new Map(nodes.filter(node => node.address && node.facet === "content" && !node.withdrawn)
       .map(({ id, parent, kind, address, label, title, text }) => { const point = !["discipline", "topic"].includes(kind);
         return [id, { key: address, label: point ? address : label ?? "", title: title ?? text ?? "", point, parent, below: [] }]; }));
@@ -1025,9 +1048,15 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     const chooser = element("label", "Syllabus ");
     chooser.append(select(list.map(edition => [String(edition.id), editionName(edition)]), String(edition.id), "Syllabus", id => { pickEdition = Number(id); }));
     box.append(chooser);
+    if (!content && failedContent?.id === edition.id) {
+      const again = element("p", `The topics could not be read: ${failedContent.words} `, "notice");
+      again.append(act("Try again", () => { failedContent = null; }));
+      box.append(again);
+      return box;
+    }
     if (!content) {
       box.append(element("p", "Reading its topics…", "muted"));
-      contentOf(edition).then(() => { if (picking === target.id && !$("plan-view").hidden && !typing()) render(); }, cause => { examStore.note = `The topics could not be read: ${cause.message}`; picking = null; render(); });
+      contentOf(edition).then(() => { if (picking === target.id && !$("plan-view").hidden && !typing()) render(); }, cause => { failedContent = { id: edition.id, words: cause.message }; if (picking === target.id && !$("plan-view").hidden) render(); });
       return box;
     }
     const asTopic = ({ key, label, title }) => ({ board: edition.board, code: edition.code, first: edition.first, key, label, title });
