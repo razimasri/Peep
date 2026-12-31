@@ -33,7 +33,9 @@ export function revisionTarget(db, hash, filename) {
     hold("Expected one previously extracted question paper with the same original.");
   const { id: documentId, paper_id: paperId } = matches[0];
   // A shared paper's other original (0581 beside 0580) is kept unextracted.
-  if (rows(db, `SELECT 1 FROM paper_document pd JOIN document d ON d.id=pd.document_id
+  // CROSS JOIN keeps SQLite on this paper's documents: otherwise it goes through
+  // every question paper of the library, some 1,700 reads each time.
+  if (rows(db, `SELECT 1 FROM paper_document pd CROSS JOIN document d ON d.id=pd.document_id
     WHERE pd.paper_id=? AND d.kind='question_paper' AND d.id<>? AND NOT (
       coalesce(json_array_length(d.metadata_json,'$.syllabus'),0)>1 AND
       NOT EXISTS (SELECT 1 FROM extraction_run er WHERE er.document_id=d.id)) LIMIT 1`, [paperId, documentId]).length)
