@@ -12,7 +12,7 @@ import { execFile, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
-const AGAIN = 10 * 60000, AHEAD = 60000, WAIT = 5000;
+const AGAIN = 3 * 60000, AHEAD = 60000, WAIT = 5000;
 // A check's bounds: time, and what the save then has to refresh.
 const CHECK = 1500, STALE = 300;
 const self = fileURLToPath(import.meta.url);

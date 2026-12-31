@@ -114,13 +114,19 @@ export function trackSearch(db, state) {
   }
   for (const [table, columns] of [
     ["syllabus", "title, awarding_body, code"], ["syllabus_edition", "syllabus_id"],
-    ["document", "original_filename, file_id, kind"],
   ]) {
     const invalidate = "INSERT INTO search_invalid VALUES ('shared metadata') ON CONFLICT DO NOTHING;";
     const changed = columns.split(", ").map(column => `OLD.${column} IS NOT NEW.${column}`).join(" OR ");
     watch(table, "UPDATE OF " + columns, invalidate, "WHEN " + changed);
     watch(table, "DELETE", invalidate, "");
   }
+  // A document's name and kind are found through its papers and extractions. One
+  // that is deleted leaves them first, which the triggers above record.
+  watch("document", "UPDATE OF original_filename, file_id, kind", `INSERT INTO search_dirty
+      SELECT q.id FROM paper_document pd JOIN question q ON q.paper_id=pd.paper_id WHERE pd.document_id=NEW.id
+      UNION SELECT r.question_id FROM extraction_run er JOIN question_revision r ON r.extraction_run_id=er.id WHERE er.document_id=NEW.id
+      LIMIT 501 ON CONFLICT DO NOTHING;`,
+    "WHEN OLD.original_filename IS NOT NEW.original_filename OR OLD.file_id IS NOT NEW.file_id OR OLD.kind IS NOT NEW.kind");
   // A point's words are found through the questions tagged with it or below it.
   watch("syllabus_node", "UPDATE OF node_key, parent_id, title, outcome_text", "INSERT INTO search_points VALUES (NEW.id) ON CONFLICT DO NOTHING;",
     "WHEN OLD.node_key IS NOT NEW.node_key OR OLD.parent_id IS NOT NEW.parent_id OR OLD.title IS NOT NEW.title OR OLD.outcome_text IS NOT NEW.outcome_text");
