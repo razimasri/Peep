@@ -308,23 +308,20 @@ the schedule.
 
 ## L7: Syllabus PDFs filed with their syllabus
 
-> Read AGENTS.md and L7 in roadmap/library.md. Propose the schema change that
-> records where a syllabus's PDF is kept, and the move of the PDFs already kept
-> to their proper place. Stop at the proposal: the schema change needs approval.
+> Read AGENTS.md and L7 in roadmap/library.md. Settle what remains below with
+> the owner before removing any file.
 
-Owner request, 27 December 2026. Since that day a saved reading's PDFs leave
-`import/` for `repository/syllabuses/<file name>` (`syllabus-intake.js`). That one
-flat folder is a stopgap: the library records only a PDF's name and digest
-(`document_import_source`), so a place by board and subject could not be found
-again without a search.
+**Built**, 31 December 2026, without a schema change: a saved reading's PDF becomes
+a document of kind `syllabus`, filed at
+`repository/<board>/<qualification>/<code>/Syllabus/<first examined>/<name>`
+(`syllabus-intake.js` `fileSources`). PDFs kept in the flat `repository/syllabuses/`
+since 27 December move there at the importer's next look at the folder, in one save,
+and the Syllabus page opens them.
 
-- **Record the place.** Store each syllabus PDF's path in the library, as papers
-  have theirs, so it can be filed beside its syllabus
-  (board, level or subject, syllabus, edition) like any other original.
-- **Move what is kept.** File the PDFs already in `repository/syllabuses/` under
-  the new paths, each checked by digest, and keep finding them from old readings.
-- **Open it from the Syllabus page.** A recorded path lets the page offer the PDF.
+What remains:
+
 - **Readings, tags and links.** These files still stay in `import/` after they are
-  saved. Decide whether they are kept elsewhere or removed.
+  saved. The library holds each reading's full text, but only the outcome of tag
+  and link files. Decide whether they are removed or kept elsewhere.
 - **A PDF picked by hand** in **Add a syllabus…** from outside the library is not
-  copied in today.
+  copied in. Such a PDF is filed once a copy is put in `import/`.

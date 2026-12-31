@@ -854,6 +854,12 @@ export async function publishSyllabusReading(bank, text, verified, identity, { r
   return changes.summary;
 }
 
+// Record syllabus PDFs that are in place in the repository (syllabus-intake.js).
+export const publishSyllabusPdfs = (bank, pdfs) => personalSave(bank, async (baseline) => {
+  await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
+  return bank.prepareSyllabusPdfs(baseline, pdfs);
+}, { attempts: 2 });
+
 // Save a file of syllabus tags from the import folder (syllabus-intake.js), by
 // the same route. Resolves to { added, present, unplaced, already }.
 export async function publishSyllabusTags(bank, text, { attempts = 2 } = {}) {

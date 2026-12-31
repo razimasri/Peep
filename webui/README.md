@@ -706,8 +706,11 @@ paper or series link.
 A file named `….peep-reading.json` anywhere under `import/` is a syllabus reading
 (see **Add a syllabus…** below) and is saved without the dialog
 (`syllabus-intake.js`). Put the PDFs it was made from in `import/` too: they are found
-by name and checked by SHA-256. Once the reading is saved its PDFs move to
-`repository/syllabuses/`, where a later reading of the same PDF finds them. It is saved under the suggested edition, and its record
+by name and checked by SHA-256. Once the reading is saved, the next look at
+the folder files its PDFs beside the syllabus's papers, as
+`repository/<board>/<qualification>/<code>/Syllabus/<first examined>/<name>`, records
+each as a document of kind `syllabus` and takes it out of `import/`. A later reading of
+the same PDF finds it there, and the Syllabus page opens it. It is saved under the suggested edition, and its record
 says that no person checked it. Papers come first: readings are saved one after another
 once the folder has no paper left, or one a minute during a long import. Update notices
 follow the syllabuses, and one whose syllabus is not saved yet waits without a failure.

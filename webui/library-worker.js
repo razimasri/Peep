@@ -14,7 +14,7 @@ import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables, migrateBankSchema, syncIndexes, upkeepSchema } from "./whiskers/private-append.js";
 import { cambridgeRecordingTypes, isPaperMaterial } from "./whiskers/identification.js";
-import { refiledPath } from "./whiskers/catalogue.js";
+import { refiledPath, syllabusFolder } from "./whiskers/catalogue.js";
 import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
@@ -412,6 +412,25 @@ const operations = {
     return [...tags, ...rows(current.db, "SELECT payload_sha256 FROM document_import_batch WHERE payload_sha256 IN (SELECT value FROM json_each(?))",
       [JSON.stringify(digests)]).map(([sha256]) => sha256)];
   },
+  // The PDFs saved readings were made from, each once: where it is filed, or null
+  // with the names it was read under and the edition of its first reading.
+  // digests: only these; otherwise all that are not filed yet.
+  syllabusPdfs({ digests } = {}) {
+    const db = current.db, found = new Map();
+    if (!rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='document_import_source'").length) return [];
+    for (const [sha256, filename, path, edition] of rows(db, `SELECT s.sha256, s.original_filename, f.relative_path, json_extract(r.configuration_json, '$.confirmed_edition')
+      FROM document_import_source s JOIN document_import_batch b ON b.id=s.batch_id JOIN derivation_run r ON r.id=b.derivation_run_id
+        LEFT JOIN document d ON d.id=s.document_id LEFT JOIN local_file f ON f.id=d.file_id
+      WHERE ${digests ? "s.sha256 IN (SELECT value FROM json_each(?))" : "s.document_id IS NULL"} ORDER BY s.batch_id`, digests ? [JSON.stringify(digests)] : [])) {
+      const pdf = found.get(sha256) ?? { sha256, path: null, edition: JSON.parse(edition ?? "null"), names: [] };
+      // As the library has the syllabus, so that its page finds the folder.
+      if (pdf.edition) pdf.edition.qualification = rows(db, "SELECT qualification FROM syllabus WHERE awarding_body=? AND code=?", [pdf.edition.board, pdf.edition.code])[0]?.[0] ?? pdf.edition.qualification;
+      pdf.path ??= path;
+      if (!pdf.names.includes(filename)) pdf.names.push(filename);
+      found.set(sha256, pdf);
+    }
+    return [...found.values()];
+  },
   // Saved syllabus editions, newest first, without their content: what each is,
   // the version held (editionChanges), how many topics it has, those since
   // withdrawn included, and whether a later version is known. There may be
@@ -540,7 +559,12 @@ const operations = {
         withdrawn: false, hours: [], ...details.get(id), sets: sets.get(id) ?? [], links: links.get(id) ?? [] }));
     const facets = facetsOf(nodes);
     for (const node of nodes) node.facet = facets.get(node.id);
-    return { id, nodes, changes: full ? editionChanges(db, id).changes : [], makeup: full ? makeup() : null,
+    // The PDFs its readings were made from, where the library has filed them.
+    const folder = full && syllabusFolder(rows(db, `SELECT s.awarding_body AS board, s.code, s.qualification, e.first_exam_year AS first
+      FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id WHERE e.id=?`, [id])[0]);
+    const pdfs = full ? rows(db, `SELECT d.original_filename, f.relative_path FROM local_file f JOIN document d ON d.file_id=f.id
+      WHERE f.relative_path>? AND f.relative_path<? AND d.kind='syllabus' ORDER BY d.id`, [folder + "/", folder + "0"]).map(([name, path]) => ({ name, path })) : [];
+    return { id, nodes, pdfs, changes: full ? editionChanges(db, id).changes : [], makeup: full ? makeup() : null,
       choices: full ? rows(db, `SELECT id, title, content_text, json_extract(data_json, '$.attributes."peep.availability.v1".entries') FROM syllabus_other
         WHERE edition_id=? AND category='choice_group' ORDER BY position, id`, [id])
         .map(([choice, title, text, availability]) => ({ title, text, availability: JSON.parse(availability), options: options.get(choice) ?? [] }))
@@ -855,6 +879,26 @@ const operations = {
         .map(([id, path, sha256]) => ({ id, path, sha256, to: refiledPath(path) }))
         .filter(({ to }) => to && !rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [to]).length).slice(0, limit);
     } finally { db.close(); }
+  },
+  // Record filed syllabus PDFs as documents of the library, once the files are in
+  // place: [{ sha256, filename, path, size }]. Readings of them link to the document.
+  fileSyllabusPdfs({ file, pdfs }) {
+    return edit(file, (db, listing) => {
+      const documents = [];
+      db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+      for (const { sha256, filename, path, size } of pdfs) {
+        let document = rows(db, "SELECT d.id FROM document d JOIN local_file f ON f.id=d.file_id WHERE f.sha256=?", [sha256])[0]?.[0];
+        if (document == null) {
+          db.run("INSERT INTO local_file (sha256, relative_path, media_type, byte_count) VALUES (?, ?, 'application/pdf', ?)", [sha256, path, size]);
+          db.run("INSERT INTO document (file_id, kind, original_filename) VALUES (last_insert_rowid(), 'syllabus', ?)", [filename]);
+          document = rows(db, "SELECT last_insert_rowid()")[0][0];
+          documents.push(document);
+        }
+        db.run("UPDATE document_import_source SET document_id=? WHERE sha256=? AND document_id IS NULL", [document, sha256]);
+      }
+      db.run("COMMIT");
+      if (documents.length) listing.append({ documents }); else listing.keep();
+    });
   },
   // Their new paths, once the files are in place (library-storage.js refileOriginals).
   refile({ file, moves }) {

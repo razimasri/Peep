@@ -61,6 +61,23 @@ export function sourcePath(metadata, qualification, extension = ".pdf") {
   return parts.join("/");
 }
 
+// Where a syllabus's PDF is filed: beside its papers, by the first year its
+// edition is examined, which stays the same when a last year becomes known. It
+// keeps its publisher's name; another PDF of that name there gets a folder named
+// by its digest. edition: { board, code, qualification, first }.
+const safePart = (part) => String(part).replace(/[/\\:\0]/g, "_");
+export function syllabusFolder({ board, code, qualification, first }) {
+  const subject = board === "Cambridge" ? [board, QUALIFICATION_FOLDERS[qualification] ?? codeFolder(code), code] : [board === "IB" ? "IBO" : board, code];
+  const folder = [...subject, "Syllabus", first].map(safePart);
+  if (folder.some((part) => !part || [".", ".."].includes(part))) throw new Error("Invalid syllabus repository identity.");
+  return folder.join("/");
+}
+export function syllabusPaths({ filename, sha256 }, edition) {
+  const folder = syllabusFolder(edition), name = safePart(filename);
+  checkBasename(name);
+  return [`${folder}/${name}`, `${folder}/${sha256.slice(0, 8)}/${name}`];
+}
+
 export async function digest(data) {
   return Array.from(
     new Uint8Array(await crypto.subtle.digest("SHA-256", data)),
