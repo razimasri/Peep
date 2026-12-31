@@ -69,6 +69,17 @@ export function examBalance(items, details, difficulty) {
   return { rows, repeats };
 }
 
+// What an item is about: the values of `name` (subject, topic or objective) in the
+// tags of the parts taken, or in those of the whole question where they have none.
+// The tags that say what it is chiefly about count; without any, the surest one.
+export function aboutOf(item, tags, name) {
+  const given = tags.filter(tag => tag[name]), whole = given.filter(({ part }) => !part);
+  const own = item.paths.length ? given.filter(({ part }) => part && item.paths.some(path => part === path || part.startsWith(path + "/") || path.startsWith(part + "/"))) : given;
+  const from = own.length ? own : whole, chief = from.filter(({ relation }) => relation === "primary");
+  const chosen = chief.length ? chief : [...from].sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0)).slice(0, 1);
+  return [...new Set(chosen.map(tag => tag[name]))];
+}
+
 function line(list, name, counts, note) {
   list.append(element("dt", name));
   const value = element("dd", counts.map(([key, count]) => `${key} ${count}`).join(" · "));
@@ -76,13 +87,14 @@ function line(list, name, counts, note) {
   list.append(value);
 }
 
-// host: an empty <details>. read(revision) resolves to a question's content.
-export function createBalance(host, { read }) {
+// host: an empty <details>. read(revision) resolves to a question's content, and
+// topics(ids) to what the syllabus tags of these questions say (examTopics).
+export function createBalance(host, { read, topics }) {
   const summary = element("summary", "Balance");
   const body = element("div", "", "exam-balance-body");
   host.classList.add("exam-balance");
   host.replaceChildren(summary, body);
-  const details = new Map(), failed = new Set();
+  const details = new Map(), failed = new Set(), about = new Map();
   let items = [], run = 0, shown = null;
 
   async function draw() {
@@ -99,6 +111,12 @@ export function createBalance(host, { read }) {
     if (missing.length) {
       body.replaceChildren(element("p", `Reading ${missing.length} question${missing.length === 1 ? "" : "s"}…`, "muted"));
       await Promise.all(missing.map(revision => read(revision).then(detail => details.set(revision, detail), () => failed.add(revision))));
+    }
+    const untold = [...new Set(items.filter(item => item.question && !about.has(item.key)).map(({ key }) => key))].filter(key => /^saved:\d+$/.test(key));
+    if (untold.length) {
+      const found = await Promise.resolve(topics(untold.map(key => Number(key.slice(6))))).catch(() => null);
+      if (current !== run) return;
+      if (found) for (const key of untold) about.set(key, found.filter(({ question }) => "saved:" + question === key));
     }
     if (current !== run) return;
     if (!items.length) return body.replaceChildren(element("p", "Add questions to see the balance.", "muted"));
@@ -119,16 +137,23 @@ export function createBalance(host, { read }) {
     line(list, "Difficulty", sum(({ level }) => word(level), [...LEVELS.map(word), UNKNOWN]), "In marks. From examiner reports where a question is tagged, otherwise an estimate from the wording and marks" + (difficulty ? `; not read: ${difficulty.NOT_ASSESSED.join(", ")}.` : "."));
     // Known for a paper of a scheme of work, which says what has been taught.
     const plans = items.map(item => item.question?.plan?.on(item.paths)).filter(Boolean);
-    if (plans.length) line(list, "Topics", tally(plans.map(plan => TAUGHT[plan.taught]), Object.values(TAUGHT)).filter(([, count]) => count), "From proposed syllabus tags.");
-    else line(list, "Topics", [], "Shown for an exam opened from a scheme of work.");
+    if (plans.length) line(list, "Taught by then", tally(plans.map(plan => TAUGHT[plan.taught]), Object.values(TAUGHT)).filter(([, count]) => count), "From proposed syllabus tags.");
+    // From the syllabus tags: each question under what it is chiefly about.
+    const told = name => items.map(item => aboutOf(item, about.get(item.key) ?? [], name)), topicsOf = told("topic");
+    const spread = values => { const counts = tally(values.flat()), none = values.filter(each => !each.length).length;
+      return [...counts.sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })), ...none ? [["Untagged", none]] : []]; };
+    const subjects = told("subject"), objectives = told("objective"), tagged = "In questions, from syllabus tags, most not yet checked by a person.";
+    if (subjects.some(each => each.length)) line(list, "Subjects", spread(subjects));
+    line(list, "Topics", topicsOf.some(each => each.length) ? spread(topicsOf) : [], topicsOf.some(each => each.length) ? tagged + " A question chiefly about two topics counts in both." : "None of these questions has syllabus tags yet.");
+    if (objectives.some(each => each.length)) line(list, "Assessment objectives", spread(objectives));
 
     const table = element("table", "", "exam-balance-table");
     const head = table.createTHead().insertRow();
-    for (const name of ["", "Source", "Syllabus", "Core or Extended", "Answer", "Difficulty"]) head.append(element("th", name));
+    for (const name of ["", "Source", "Syllabus", "Topic", "Core or Extended", "Answer", "Difficulty"]) head.append(element("th", name));
     const tbody = table.createTBody();
-    for (const row of rows) {
+    for (const [index, row] of rows.entries()) {
       const tr = tbody.insertRow();
-      for (const value of [`Q${row.number}`, row.source, row.syllabus, row.tier, row.answer, row.difficulty]) {
+      for (const value of [`Q${row.number}`, row.source, row.syllabus, topicsOf[index].join(" · ") || UNKNOWN, row.tier, row.answer, row.difficulty]) {
         const cell = tr.insertCell();
         cell.textContent = value;
         if (value === UNKNOWN) cell.className = "exam-balance-unknown";
@@ -142,7 +167,11 @@ export function createBalance(host, { read }) {
     body.replaceChildren(list, table);
   }
 
-  host.addEventListener("toggle", () => void draw());
+  host.addEventListener("toggle", () => {
+    // Tags may have been reviewed since.
+    about.clear();
+    void draw();
+  });
   return {
     update(list) {
       // Redrawn only for a changed exam, so reading the panel is not interrupted.
@@ -156,6 +185,7 @@ export function createBalance(host, { read }) {
     },
     clear() {
       details.clear();
+      about.clear();
       failed.clear();
       shown = null;
     },

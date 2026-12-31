@@ -20,7 +20,7 @@ import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
 import { editionChanges, editionPapers, projectSyllabus } from "./syllabus-projection.js";
 import { isLater } from "./syllabus-identity.js";
-import { acceptBelow, addTags, outsideMarks, paperNames, placeTags, pointChoices, proposedBelow, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
+import { acceptBelow, addTags, examTopics, outsideMarks, paperNames, placeTags, pointChoices, proposedBelow, questionTags, readTagFile, reviewTags, savedTagFiles, saveTags, tagTree, tagWords } from "./syllabus-tags.js";
 import { editionChanges as changesSince } from "./syllabus-changes.js";
 import { linkSummary, linksBetween, placeLinks, readPointFile, reviewLinks, saveLinks } from "./syllabus-links.js";
 import { HEADINGS, blockText, facetsOf, isAddress } from "./syllabus-points.js";
@@ -1193,6 +1193,7 @@ const operations = {
   // taggable: the library holds points of the question's syllabus to tag it with.
   questionTags: ({ question, board, code }) => ({ tags: questionTags(current.db, question), outside: outsideMarks(current.db, { question }),
     taggable: board != null && pointChoices(current.db, board, code).editions.length > 0 }),
+  examTopics: ({ questions }) => examTopics(current.db, questions),
   pointChoices: ({ board, code }) => pointChoices(current.db, board, code),
   proposedBelow: ({ points, least }) => proposedBelow(current.db, points, least),
   // A person accepts or rejects tags of one question, takes a verdict back, or

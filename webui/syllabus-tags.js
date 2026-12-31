@@ -297,6 +297,31 @@ export function questionTags(db, question) {
     });
 }
 
+// What questions are about, for the balance of an exam: for each tag not rejected
+// { question, part, code, relation, confidence } with either { subject, topic },
+// the discipline (Biology) and the topic right below it, or { objective }.
+export function examTopics(db, questions) {
+  if (!one(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'")) return [];
+  const known = new Map();
+  const point = (id) => {
+    if (!known.has(id)) known.set(id, one(db, "SELECT parent_id, kind, node_key, title FROM syllabus_node WHERE id=?", [id]));
+    return known.get(id);
+  };
+  const name = ([, , key, title]) => title.startsWith(key) ? title : `${key} ${title}`;
+  return rows(db, `SELECT t.question_id, t.part_path, t.relation, t.confidence, t.node_id, s.code FROM json_each(?) w
+      CROSS JOIN part_syllabus_tag t ON t.question_id=w.value CROSS JOIN syllabus_node n ON n.id=t.node_id
+      CROSS JOIN syllabus_edition e ON e.id=n.edition_id CROSS JOIN syllabus s ON s.id=e.syllabus_id
+      WHERE t.review_state<>'superseded' AND t.review_state<>'rejected'`, [JSON.stringify(questions)])
+    .flatMap(([question, part, relation, confidence, node, code]) => {
+      const line = [];
+      for (let up = point(node); up; up = up[0] && point(up[0])) line.unshift(up);
+      const tag = { question, part, code, relation, confidence }, [top, next] = line;
+      if (top[1] === "assessment_objective") return [{ ...tag, objective: name(top) }];
+      if (top[1] === "discipline") return [{ ...tag, subject: top[3], topic: name(next ?? top) }];
+      return top[1] === "topic" ? [{ ...tag, topic: name(top) }] : [];
+    });
+}
+
 // A person's verdict on tags of one question: [{ id, state }], state 'approved',
 // 'rejected' or 'proposed' (the verdict withdrawn). Returns how many changed.
 export function reviewTags(db, question, verdicts) {

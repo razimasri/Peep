@@ -45,7 +45,8 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   let planned = null, match = ref => ref;
   const balancePanel = document.createElement("details");
   track.before(balancePanel);
-  const balance = createBalance(balancePanel, { read: revision => bank().readQuestion(revision) });
+  const balance = createBalance(balancePanel, { read: revision => bank().readQuestion(revision),
+    topics: ids => bank().examTopics?.(ids) ?? [] });
 
   const timeline = createTimeline(track, {
     onInsert(id, slot) {

@@ -26,7 +26,8 @@ syllabus, Core or Extended, how often each letter is the correct answer and the 
 questions used twice or with the same wording, and each question's unknowns. Answers come from
 linked mark schemes and are not checked. Command terms are read by rule from the wording. Difficulty comes from
 examiner reports where a question is tagged (see Examiner reports), and is otherwise an estimate from the wording
-and marks of each part (`question-demands.js`, `question-difficulty.js`); topic waits for syllabus tags. Nothing is saved.
+and marks of each part (`question-demands.js`, `question-difficulty.js`); subjects, topics and
+assessment objectives come from syllabus tags, approved or proposed (`syllabus-tags.js` `examTopics`). Nothing is saved.
 
 **Preview exam** shows the paper or linked mark-scheme entries in timeline order.
 **Combined** is a teacher copy for printing or saving as PDF. Each question is followed

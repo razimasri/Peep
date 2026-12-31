@@ -159,7 +159,13 @@ function blocksOf(paper, pageHeight) {
   for (const child of paper.children) {
     if (child.matches(".exam-sheet") || !box(child).height) continue;
     item = child.matches(".exam-preview-question") ? child : null;
+    const from = blocks.length;
     if (item) walk(child, child); else atom(child, child);
+    // A question without parts stays on one page, above all one with options to
+    // compare, as in printed papers. Only one too long for a page is divided.
+    if (item && !item.querySelector(".labelled-part, .answer-space, .answer-entry") && blocks.length > from &&
+      blocks.at(-1).bottom - blocks[from].top <= pageHeight * (item.querySelector(".choice-list") ? 1 : .5))
+      for (const block of blocks.slice(from + 1)) block.cost += 300;
   }
   return blocks;
 }
