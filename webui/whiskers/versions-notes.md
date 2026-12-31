@@ -30,6 +30,9 @@ The comments below were moved verbatim from [the component registry](versions.js
   // 13: cover routing honours corrected spans even under printable codes.
   // 14: specimen filenames "teacher-s-notes", "roleplay" and "role-play" name
   // material of a paper, not the paper.
+  // metadata 15: a page for the exams officer about the pre-release material
+  // ("For the attention of the Exams Officer", "IMPORTANT NOTICE") is a notice,
+  // not the material it names in a heading.
 ```
 
 ## `media_probe`

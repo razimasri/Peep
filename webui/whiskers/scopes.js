@@ -14,6 +14,8 @@ export const SCOPES = Object.freeze({
     13: { affects: "all", why: "A cover is routed by its corrected letters; which covers were corrected is not stored." },
     14: { affects: [{ role: question, series: ["y"] }],
       why: "Specimen filenames alone: \"teacher-s-notes\" and \"roleplay\" no longer name a question paper." },
+    15: { affects: [{ role: ["pre_release_material"] }],
+      why: "Only a cover headed as pre-release material can now be a notice instead; no question paper or mark scheme is." },
   },
   glyphs: {
     43: { affects: "all", why: "Zapf ticks and crosses told from digits by their drawing; older runs do not store their fonts." },
