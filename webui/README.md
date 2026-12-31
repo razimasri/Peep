@@ -6,7 +6,7 @@ Open an existing Peep library or create one in an empty folder. Peep opens the
 Questions workspace for that folder. Browse questions in the Explorer, search within a
 branch or across the library, and select a result to see its preview, mark scheme
 and original PDF. Catalogue opens on Files & assets across the library. Coverage & processing
-shows the syllabuses chosen for it and a document list for inspection. Use Assessments to
+shows the whole library by exam series, syllabus and paper, with details for inspection. Use Assessments to
 assemble and preview an exam from library questions.
 
 ## Exam maker
@@ -1123,9 +1123,13 @@ the question index. Search by filename, syllabus or type. Recordings show
 listening alignment and source PDFs offer **Recut pages**. The old Assets
 address also opens this view.
 
-**Coverage & processing** uses the open syllabuses. On Hosted it has its own list: choose one
-syllabus by name, or tick several and show them together; **Choose syllabuses…** changes them,
-and the choice is kept in this browser. Only their documents and extraction status are read.
+**Coverage & processing** opens on the whole library on Hosted and Peep Shared, with nothing to
+choose first. The server sends one summary of every document and its extraction status
+(`catalogue-overview.js`), made from the stored library list. Hosted keeps the summary in its
+config folder and adds only later changes; an engine update makes it afresh, which takes longer.
+Returning to the page reads it again only if the library changed and five minutes have passed;
+**Refresh catalogue** reads it now. A document's full identity and origins are read when
+opened. In a library opened directly in the browser, the page uses the open syllabuses.
 It drills down by breadcrumb: exam series
 (awarding body and qualification from the syllabus reference, shown once the
 library has ten or more syllabuses), then syllabuses, then one syllabus. References come from the Cambridge syllabus

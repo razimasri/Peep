@@ -1,9 +1,10 @@
 // Read a bounded catalogue request in native SQLite, off the server thread.
-import { closeSync, constants, openSync, readFileSync, readSync } from 'node:fs';
+import { closeSync, constants, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs';
+import { createGunzip, gunzipSync, gzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { readAssetPage, readCataloguePage, readFileSubjects, readPaperTree, readSyllabusDirectory } from '../../webui/question-catalogue.js';
 
-const { file, request } = JSON.parse(readFileSync(0, 'utf8'));
+const { file, request, keep } = JSON.parse(readFileSync(0, 'utf8'));
 const header = Buffer.alloc(4);
 const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
 try {
@@ -17,11 +18,42 @@ function statement(sql) {
 }
 const adapter = {
   changeCounter: () => header.readUInt32BE(),
-  exec(sql, args = []) { return [{ values:statement(sql).all(...args) }]; },
+  exec(sql, args = []) {
+    const query = statement(sql), values = query.all(...args);
+    return [{ columns:query.columns().map(column => column.name), values }];
+  },
   execute({ sql, bind, callback }) {
     for (const row of statement(sql).iterate(...bind)) if (callback(row) === false) break;
   }
 };
+// The stored list's bytes through `end`'s first character.
+async function inflate(text, end) {
+  const gunzip = createGunzip({ chunkSize:1 << 20 }), parts = [];
+  let length = 0, tail = Buffer.alloc(0);
+  gunzip.end(Buffer.from(text, 'base64'));
+  for await (const chunk of gunzip) {
+    const seam = Buffer.concat([tail, chunk]), at = seam.indexOf(end);
+    parts.push(chunk);
+    if (at >= 0) return Buffer.concat(parts, length - tail.length + at + 1);
+    length += chunk.length;
+    tail = seam.subarray(-end.length + 1);
+  }
+  throw new Error('The stored list has no documents.');
+}
+// Every document's place and state. keep: the file the last one is kept in.
+async function overview() {
+  const { papersWithoutOriginal, readOverview } = await import('../../webui/catalogue-overview.js');
+  let kept;
+  if (keep) try { kept = JSON.parse(gunzipSync(readFileSync(keep))); } catch { /* none kept yet, or not readable: read anew */ }
+  const found = await readOverview(adapter, kept, inflate);
+  if (keep && !(kept?.key === found.key && kept.mark?.counter === found.mark?.counter)) {
+    const written = `${keep}.${process.pid}`;
+    writeFileSync(written, gzipSync(JSON.stringify(found), { level:3 }), { mode:0o600 });
+    renameSync(written, keep);
+  }
+  return gzipSync(JSON.stringify({ documents:found.documents, standings:found.standings,
+    missing:papersWithoutOriginal(adapter, found.documents) }), { level:3 });
+}
 function read() {
   if (request.operation === 'syllabuses') return { syllabuses:readSyllabusDirectory(adapter) };
   if (request.operation === 'papers') return { tree:readPaperTree(adapter) };
@@ -30,6 +62,7 @@ function read() {
   return { page:readCataloguePage(adapter, request) };
 }
 try {
-  db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA busy_timeout=0; BEGIN');
-  console.log(JSON.stringify(read()));
+  db.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA busy_timeout=' + (request.operation === 'overview' ? 5000 : 0) + '; BEGIN');
+  if (request.operation === 'overview') await new Promise((done, failed) => overview().then(data => process.stdout.write(data, done), failed));
+  else console.log(JSON.stringify(read()));
 } finally { db.close(); }

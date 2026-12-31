@@ -23,10 +23,9 @@ export const markOf = ({ board, code, qualification }) => syllabusMark(boardValu
 
 // The syllabuses of a directory ([{ board, code, title, qualification, papers }])
 // with tick boxes, by board, those picked and starred first. picked: a set of
-// pairKey, kept up to date; changed: called after each tick; open: called with
-// the pair whose name is chosen, or none for names that only tick.
+// pairKey, kept up to date; changed: called after each tick.
 // { nodes, narrow(text) }.
-export function syllabusList(directory, picked, changed, open) {
+export function syllabusList(directory, picked, changed) {
   const rows = [], groups = new Map();
   const group = (key, name) => {
     if (!groups.has(key)) {
@@ -39,11 +38,10 @@ export function syllabusList(directory, picked, changed, open) {
   const own = new Set(directory.filter(each => pins.has(markOf(each)) || picked.has(pairKey([each.board, each.code]))));
   const codes = new Intl.Collator(undefined, { numeric: true });
   for (const each of [...directory].sort((a, b) => own.has(b) - own.has(a) || a.board.localeCompare(b.board) || codes.compare(a.code, b.code))) {
-    const pair = [each.board, each.code], key = pairKey(pair), name = syllabusLabel(each.board, each.code, each.title);
-    const row = element(open ? "div" : "label", "", "syllabus-choice"), box = Object.assign(element("input"), { type: "checkbox", checked: picked.has(key) });
+    const key = pairKey([each.board, each.code]), name = syllabusLabel(each.board, each.code, each.title);
+    const row = element("label", "", "syllabus-choice"), box = Object.assign(element("input"), { type: "checkbox", checked: picked.has(key) });
     box.onchange = () => { if (box.checked) picked.add(key); else picked.delete(key); changed(); };
-    if (open) box.setAttribute("aria-label", "Tick " + name);
-    row.append(box, " ", open ? button(name, () => open(pair)) : name, " ", element("span", `${each.papers.toLocaleString()} paper${each.papers === 1 ? "" : "s"}`, "muted"));
+    row.append(box, ` ${name} `, element("span", `${each.papers.toLocaleString()} paper${each.papers === 1 ? "" : "s"}`, "muted"));
     rows.push({ row, text: `${name} ${each.board}`.toLocaleLowerCase() });
     (own.has(each) ? group("own", "Chosen and starred") : group(boardValue(each.board, each.qualification), boardLabel(each.board, each.qualification))).append(row);
   }

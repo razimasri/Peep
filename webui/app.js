@@ -12,7 +12,8 @@ import { partPathName } from "./exam-parts.js";
 import { renderScopePreview } from "./scope-preview.js";
 import { groupCodeParagraphs, markSecondReadings } from "./question-typography.js";
 import { laySecondReadings, mathsFlags, secondLatex } from "./second-reading.js";
-import { hostedViewer, sharedViewer, withHostedWriter, installHostedUpdate, serverFiles, serverMediaURL } from "./server-files.js";
+import { sourcesOf } from "./catalogue-overview.js";
+import { hostedViewer, request, sharedViewer, withHostedWriter, installHostedUpdate, serverFiles, serverMediaURL } from "./server-files.js";
 import { setPreviewFont } from "./preview-font.js";
 import { installMathCopy, mathElement, mathML, setMathFont } from "./math.js";
 import { textWithSymbols } from "./unread-symbol.js";
@@ -30,7 +31,7 @@ import { currentRun, installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
 import { installSyllabusDialog } from "./syllabus-dialog.js";
 import { createSyllabusView } from "./syllabus-view.js";
-import { chooseSyllabuses, markOf, pairKey, readChoice, showWorkingSet, syllabusList, writeChoice } from "./syllabus-chooser.js";
+import { chooseSyllabuses, markOf, pairKey, readChoice, showWorkingSet, writeChoice } from "./syllabus-chooser.js";
 import { boardLabel, boardValue, paperScope } from "./question-hierarchy.js";
 import { pins } from "./syllabus-marks.js";
 import { createPlanView } from "./plan-view.js";
@@ -1152,78 +1153,23 @@ async function updateExtraction(bank, source, undo, box = null) {
   }
 }
 
-// Hosted coverage reads only the syllabuses chosen in its own list, whatever
-// the Questions workspace shows. The choice is kept in this browser.
-let coverageSubjects, coverageBank, coverageChoosing = false;
-const coverageKey = bank => bank?.id && "peep:coverage:" + bank.id;
-function keptCoverage(bank) {
-  try {
-    const kept = JSON.parse(localStorage.getItem(coverageKey(bank)));
-    return Array.isArray(kept) && kept.length && kept.every(pair => Array.isArray(pair) && pair.length === 2) ? kept : undefined;
-  } catch { return undefined; }
+// Hosted's catalogue holds every document, whatever the Questions workspace
+// shows, in the small form the server keeps (catalogue-overview.js).
+async function readCatalogue(bank) {
+  const response = await request("question-catalogue", bank.handle.path, { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation: "overview" }) });
+  return sourcesOf(await response.json());
 }
-async function chooseCoverage() {
-  const bank = saved, status = $("coverage-directory-status");
-  $("coverage-directory").hidden = false;
-  $("coverage-details").hidden = true;
-  if (!bank || coverageChoosing) return;
-  coverageChoosing = true;
-  $("coverage-back").hidden = !coverageSubjects;
-  $("coverage-open").disabled = true;
-  $("coverage-directory-list").replaceChildren();
-  $("coverage-directory-search").value = "";
-  status.textContent = "Reading syllabuses…";
-  const show = pairs => {
-    coverageSubjects = pairs;
-    try { if (coverageKey(bank)) localStorage.setItem(coverageKey(bank), JSON.stringify(pairs)); } catch { /* it lasts for this page */ }
-    coverageChoosing = false;
-    renderSources();
-  };
-  try {
-    const directory = await directoryOf(bank);
-    if (bank !== saved || !coverageChoosing) return;
-    status.textContent = directory.length ? "" : "No syllabuses recorded.";
-    const picked = new Set((coverageSubjects ?? []).map(pairKey));
-    const count = () => {
-      $("coverage-open").disabled = !picked.size;
-      $("coverage-open").textContent = picked.size > 1 ? `Show ${picked.size} syllabuses` : "Show coverage";
-    };
-    const list = syllabusList(directory, picked, count, pair => show([pair]));
-    $("coverage-directory-list").replaceChildren(...list.nodes);
-    $("coverage-directory-search").oninput = () => list.narrow($("coverage-directory-search").value);
-    list.narrow($("coverage-directory-search").value);
-    $("coverage-open").onclick = () => show([...picked].map(key => JSON.parse(key)));
-    count();
-  } catch (error) {
-    if (bank !== saved) return;
-    coverageChoosing = false;
-    status.textContent = `Could not read the syllabuses. ${error.message}`;
-  }
-}
-$("coverage-back").onclick = () => { coverageChoosing = false; renderSources(); };
 
 function renderSources(refresh = false) {
-  if (hostedViewer) {
-    if (coverageBank !== saved) {
-      coverageBank = saved;
-      coverageSubjects = keptCoverage(saved);
-      coverageChoosing = false;
-    }
-    if (!coverageSubjects || coverageChoosing) return void chooseCoverage();
-    $("coverage-directory").hidden = true;
-    $("coverage-details").hidden = false;
-    $("coverage-syllabuses-label").textContent = coverageSubjects.length === 1
-      ? coverageSubjects[0].join(" ") : `${coverageSubjects.length} syllabuses`;
-    $("coverage-syllabuses-label").title = coverageSubjects.map(pair => pair.join(" ")).join("\n");
-  }
   catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, extractionControl,
-    loadSources: hostedViewer ? (bank, subjects) => subjects && bank.catalogueSources(subjects) : undefined,
-    getSubjects: hostedViewer ? () => coverageSubjects : undefined,
+    loadSources: hostedViewer ? readCatalogue : undefined,
     discoveryControl: (placement, kind) => sourceDiscovery.control(placement, kind),
     showPaper, hasPaper: key => Boolean(hostedViewer && saved?.window) || explorer.hasPaper(key),
     getReferences: placements => databaseClient.catalogueReferences(placements),
     getComponentVersions: ensureComponentVersions, removeDuplicates: null });
-  if (refresh) void catalogue.refresh();
+  // Hosted saves all the time: its catalogue keeps its own pace (catalogue.js open).
+  if (refresh && !hostedViewer) void catalogue.refresh();
   else catalogue.open();
 }
 
@@ -2301,7 +2247,8 @@ const explorer = createQuestionExplorer({ pagedQueries, preview, previewScope, c
     });
   },
 } });
-$("coverage-choose").onclick = hostedViewer ? () => void chooseCoverage() : changeSyllabuses;
+$("coverage-syllabuses-label").hidden = $("coverage-choose").hidden = hostedViewer;
+$("coverage-choose").onclick = changeSyllabuses;
 const assets = assetView({ bank: () => saved, sourceControl,
   recut: assetRecut({ bank: () => saved, original: findOriginal }) });
 const examStore = createExamStore({ status(message) {

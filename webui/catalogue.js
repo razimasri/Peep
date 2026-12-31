@@ -571,12 +571,12 @@ function yearBoxes({ rows, visible, roles, kinds, status, term, inspect, selecti
   return nodes;
 }
 
-export function createCatalogue({ getBank, getDocuments, loadSources, getSubjects, sourceControl, discoveryControl, showPaper, hasPaper, getReferences, extractionControl, getComponentVersions, removeDuplicates }) {
+export function createCatalogue({ getBank, getDocuments, loadSources, sourceControl, discoveryControl, showPaper, hasPaper, getReferences, extractionControl, getComponentVersions, removeDuplicates }) {
   let references = new Map();
   let timetables = {};
   let selection, returnFocus, assessments = new Map(), scanError = '';
   const rowsByYear = new Map(), rowsBySubject = new Map();
-  let snapshotBank, snapshotOnly, snapshotFile, snapshotSubjects, snapshotDocuments = [], identities, generation = 0;
+  let snapshotBank, snapshotOnly, snapshotFile, snapshotRead = 0, snapshotDocuments = [], identities, generation = 0;
   let inspectedKey, inspectionDocuments, inspectionAssessments;
   // Active filters ({ id: [keys] }), the rows and kinds of the last render and
   // the options present per filter.
@@ -772,8 +772,8 @@ export function createCatalogue({ getBank, getDocuments, loadSources, getSubject
         const link = element('a', 'Browse questions'); link.href = '#questions';
         link.onclick = event => { event.preventDefault(); showPaper(paper); }; article.append(link);
       }
-      const latest = source.runs?.at(-1);
-      article.append(element('p', latest ? `Extractor: ${latest.importer} ${latest.version}` : 'Extractor version: unknown; no extraction run recorded.'));
+      const latest = source.runs?.at(-1), extractor = source.extractor ?? (latest && `${latest.importer} ${latest.version}`);
+      article.append(element('p', extractor ? `Extractor: ${extractor}` : 'Extractor version: unknown; no extraction run recorded.'));
       const assessment = assessments.get(source.id);
       if (assessment) article.append(element('p', `${assessment.unknown ? 'Unknown provenance' : assessment.unaffected ? 'Older components, unaffected by later changes' : 'Outdated components'}: ${assessment.components.join(', ')}${assessment.failure ? ` · ${assessment.failure}` : ''}`));
       if (developerMode) {
@@ -782,9 +782,17 @@ export function createCatalogue({ getBank, getDocuments, loadSources, getSubject
         void appendRecords(records, source);
       }
       const provenance = element('details');
-      provenance.append(element('summary', 'Identity and source occurrences'), element('pre', JSON.stringify({
-        sha256: source.sha256, identification: source.identification, placements: source.placements, origins: source.origins,
-      }, null, 2)));
+      const identity = element('pre');
+      const show = ({ sha256, identification, placements, origins }) => { identity.textContent = JSON.stringify({ sha256, identification, placements, origins }, null, 2); };
+      provenance.append(element('summary', 'Identity and source occurrences'), identity);
+      // The overview of a whole library holds a document's place and state only.
+      if (!source.brief) show(source);
+      else provenance.ontoggle = async () => {
+        if (!provenance.open || identity.textContent) return;
+        identity.textContent = 'Reading…';
+        try { show(await getBank().source(source.id)); }
+        catch (error) { identity.textContent = `Could not be read. ${error.message}`; }
+      };
       article.append(provenance); panel.append(article);
     }
     if (sources.length > 1 && removeDuplicates && getBank()?.dbHandle) {
@@ -871,23 +879,25 @@ export function createCatalogue({ getBank, getDocuments, loadSources, getSubject
   async function refreshCatalogue() {
     const bank = getBank();
     const revision = ++generation;
-    const file = bank?.loadedFile, subjects = getSubjects?.();
+    const file = bank?.loadedFile;
     let sources;
-    try { sources = bank && await loadSources?.(bank, subjects); }
+    if (loadSources) $('refresh-catalogue').disabled = true;
+    try { sources = bank && await loadSources?.(bank); }
     catch (error) {
-      if (revision === generation && bank === getBank())
-        $('catalogue-version-status').textContent = `Could not read catalogue sources. ${error.message}`;
+      if (revision === generation && bank === getBank()) {
+        $('catalogue-version-status').textContent = `Could not read the catalogue. ${error.message}`;
+        $('refresh-catalogue').disabled = false;
+      }
       return;
     }
-    if (revision !== generation || bank !== getBank() || file !== bank?.loadedFile || subjects !== getSubjects?.()) return;
+    if (revision !== generation || bank !== getBank()) return;
     const documents = sources?.documents ?? getDocuments();
     const currentIdentities = sources?.identities ?? bank?.identities;
-    snapshotFile = file;
-    if (snapshotBank !== bank || snapshotOnly !== bank?.only || snapshotSubjects !== subjects) {
+    [snapshotFile, snapshotRead] = [file, Date.now()];
+    if (snapshotBank !== bank || snapshotOnly !== bank?.only) {
       snapshotOnly = bank?.only;
       snapshotBank = bank;
-      snapshotSubjects = subjects;
-      scope = subjects?.length === 1 ? { syllabus: subjects[0].join(" ") } : {};
+      scope = {};
       snapshotDocuments = documents;
       identities = currentIdentities;
       assessments = new Map();
@@ -906,18 +916,19 @@ export function createCatalogue({ getBank, getDocuments, loadSources, getSubject
     status.textContent = 'Refreshing catalogue…';
     let candidates = [], errorMessage = '';
     try {
-      if (bank?.assessVersions && documents.length) candidates = await bank.assessVersions(subjects ? documents.map(source => source.id) : undefined);
+      if (sources?.assessments) candidates = sources.assessments;
+      else if (bank?.assessVersions && documents.length) candidates = await bank.assessVersions();
     } catch (error) {
       errorMessage = error.message;
     }
-    if (revision !== generation || bank !== getBank() || subjects !== getSubjects?.()) return;
+    if (revision !== generation || bank !== getBank()) return;
     const scopes = documents === snapshotDocuments && currentIdentities === identities ? allRows : coverageRows(documents, currentIdentities);
     let evidence = {}, referenceError = '';
     if (scopes.length) {
       try { evidence = await getReferences(scopes.map(r => r.placement)); }
       catch (error) { referenceError = `Syllabus reference unavailable: ${error.message}`; }
     }
-    if (revision !== generation || bank !== getBank() || subjects !== getSubjects?.()) return;
+    if (revision !== generation || bank !== getBank()) return;
     references = new Map(scopes.map((r, i) => [r.key, evidence.references?.[i]]));
     timetables = evidence.timetables ?? {};
     snapshotDocuments = documents;
@@ -974,12 +985,6 @@ export function createCatalogue({ getBank, getDocuments, loadSources, getSubject
   function indexSnapshot() {
     const documents = snapshotDocuments;
     allRows = coverageRows(documents, identities, assessments);
-    // A shared document also names syllabuses nobody chose: their few rows
-    // would read as nearly empty syllabuses.
-    if (snapshotSubjects) {
-      const chosen = new Set(snapshotSubjects.map(pair => JSON.stringify(pair)));
-      allRows = allRows.filter(({ placement: [board, code] }) => !code || chosen.has(JSON.stringify([board, code])));
-    }
     const years = [...new Set(allRows.map(r => r.placement[2]).filter(Boolean))].sort((a, b) => b - a);
     // Keep the original placement order, including edition-wide resources
     // in each recorded year to which the edition applies.
@@ -1180,7 +1185,9 @@ export function createCatalogue({ getBank, getDocuments, loadSources, getSubject
   $('refresh-catalogue').onclick = refresh;
   $('reset-catalogue').onclick = resetOverview;
   return {
-    open() { if (snapshotBank !== getBank() || snapshotOnly !== getBank()?.only || (getSubjects && snapshotSubjects !== getSubjects()) || (loadSources && snapshotFile !== getBank()?.loadedFile)) void refresh(); },
+    open() { if (snapshotBank !== getBank() || snapshotOnly !== getBank()?.only ||
+      // The whole library read by a server that is importing: often enough, not at every save.
+      (loadSources && snapshotFile !== getBank()?.loadedFile && Date.now() - snapshotRead > 300000)) void refresh(); },
     refresh,
     // Clear the named filters, or all of them, without rendering the catalogue.
     clearFilters(...ids) {

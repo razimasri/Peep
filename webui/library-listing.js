@@ -319,6 +319,27 @@ export function readListing(db, report, only) {
   return { contents, deltas: deltas.length, packed: base !== PLAIN };
 }
 
+// The documents of the stored list as they are after every later save, without
+// its questions; null when no list describes the library as it is now.
+// inflate: (packed text, the bytes the documents end at) → the bytes from the
+// start through those (the host's own gunzip, which can stop there).
+export async function listedDocuments(db, inflate) {
+  if (!current(db)) return null;
+  const base = rows(db, "SELECT id FROM library_listing WHERE part='base'")[0]?.[0];
+  if (base == null || base === PLAIN) return null;
+  const bytes = await inflate(rows(db, "SELECT value FROM library_listing WHERE id=?", [base])[0][0], '],"questions":[');
+  const closed = new Uint8Array(bytes.length + 1);
+  closed.set(bytes);
+  closed[bytes.length] = 125;
+  const { documents } = parseLists(closed);
+  const none = { questions: [], identities: [] };
+  const later = rows(db, "SELECT value FROM library_listing WHERE part='delta' ORDER BY id DESC").map(([value]) => {
+    const { documents, scope } = JSON.parse(value);
+    return { documents, scope, ...none };
+  });
+  return mergeBanks(later, () => ({ documents, ...none })).documents;
+}
+
 // Count actual changes on the private writer connection, not the number of
 // questions in a delta (which also includes unchanged siblings). Temporary
 // triggers roll back with the edit and never enter the published schema.

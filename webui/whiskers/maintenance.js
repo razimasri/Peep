@@ -44,7 +44,7 @@ function stepsTo(snapshot, stored, text) {
   return known.get(text);
 }
 
-const hasTable = (db, name) =>
+export const hasTable = (db, name) =>
   rows(db, "SELECT 1 FROM sqlite_schema WHERE name=?", [name]).length > 0;
 
 // Confirmed human readings of glyphs (debugger glyph assigner), by key.

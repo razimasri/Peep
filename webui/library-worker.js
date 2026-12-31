@@ -355,13 +355,6 @@ const operations = {
     const remote = await hostedCatalogue(current.file.peepRemote, { operation: "papers" });
     return remote?.tree ?? readPaperTree(current.db);
   },
-  // subjects: [[board, code], …].
-  catalogueSources({ subjects }) {
-    const db = current.db, params = [JSON.stringify(subjects)];
-    const selectedPapers = rows(db, chosenPapers, params).flat();
-    const documents = rows(db, subjectDocuments(db), params).flat().filter(Number.isSafeInteger);
-    return readSources(db, { documents, selectedPapers }).contents;
-  },
   async syllabusDirectory() {
     const remote = await hostedCatalogue(current.file.peepRemote, { operation: "syllabuses" });
     return remote?.syllabuses ?? readSyllabusDirectory(current.db);

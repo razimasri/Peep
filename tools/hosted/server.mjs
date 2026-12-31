@@ -234,10 +234,39 @@ async function hostedSearch(req, res, rel) {
 // The browser asks for bounded catalogue rows, not raw SQLite pages. Keep
 // the native transaction short; a writer can proceed as soon as it closes.
 let cataloguePending = false;
+// Every document's place and state, for the Catalogue (catalogue-overview.js).
+// It stands by itself, so it needs no version and holds up no other request:
+// its reader takes SQLite's own shared lock, and a save it meets is sent again.
+// The last one is kept in the configuration folder, never in the library.
+const overviews = new Map();
+async function catalogueOverview(res, rel) {
+  if (!overviews.has(rel)) {
+    const reading = (async () => {
+      const file = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
+      const keep = join(config, 'catalogue-' + createHash('sha256').update(root + '\n' + rel).digest('hex').slice(0, 16) + '.json.gz');
+      return new Promise((resolve, reject) => {
+        const child = execFile(process.execPath, [fileURLToPath(new URL('catalogue-worker.mjs', import.meta.url))],
+          { timeout:180000, killSignal:'SIGKILL', maxBuffer:128 * 1024 * 1024, encoding:'buffer' }, (error, stdout, stderr) => {
+          if (!error) return resolve(stdout);
+          console.error('Hosted catalogue overview: ' + (stderr.toString().trim().slice(-500) || error.message));
+          reject(fail(503, 'The server could not read the catalogue. Try Refresh catalogue in a minute.'));
+        });
+        child.stdin.on('error', () => {});
+        child.stdin.end(JSON.stringify({ file, keep, request:{ operation:'overview' } }));
+      });
+    })();
+    overviews.set(rel, reading);
+    reading.catch(() => {}).finally(() => overviews.delete(rel));
+  }
+  const data = await overviews.get(rel);
+  res.writeHead(200, { 'Content-Type':'application/json', 'Content-Encoding':'gzip', 'Content-Length':data.length });
+  res.end(data);
+}
 async function hostedCatalogue(req, res, rel) {
   const baseline = req.headers['x-peep-version'];
   const query = JSON.parse((await body(req, 4096)).toString());
-  if (typeof baseline !== 'string' || !query || !['page', 'papers', 'syllabuses', 'assets', 'fileSubjects'].includes(query.operation))
+  if (query?.operation === 'overview') return catalogueOverview(res, rel);
+  if (typeof baseline !== 'string' || !query || !['page', 'papers', 'syllabuses', 'assets', 'fileSubjects', 'overview'].includes(query.operation))
     throw fail(400, 'Invalid catalogue request.');
   if (query.operation === 'page' && (
       typeof query.snapshot !== 'string' || query.snapshot.length > 100 || typeof query.count !== 'boolean' ||

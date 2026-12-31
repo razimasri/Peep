@@ -102,8 +102,27 @@ const pair = value => Array.isArray(value) && value.length === 2 && value.every(
 const branches = ['board', 'syllabus', 'year', 'session', 'component', 'variant'];
 const branch = value => typeof value === 'object' && !Array.isArray(value) && Object.entries(value).every(([key, part]) =>
   branches.includes(key) && (part === null || Number.isSafeInteger(part) || text(part, 200)));
+// Every document's place and state, read once for each copy of the library.
+let shown;
+async function overview(req, res) {
+  const copy = await database(req.headers['x-peep-version']);
+  if (shown?.version !== copy.version) {
+    const reading = new Promise((done, reject) => {
+      const child = execFile(process.execPath, [fileURLToPath(new URL('catalogue-worker.mjs', import.meta.url))],
+        { timeout:180000, killSignal:'SIGKILL', maxBuffer:128 * 1024 * 1024, encoding:'buffer' }, (error, stdout) =>
+          error ? reject(fail(503, 'Peep Shared could not read the catalogue. Try again in a minute.')) : done(stdout));
+      child.stdin.on('error', () => {});
+      child.stdin.end(JSON.stringify({ file:copy.path, request:{ operation:'overview' } }));
+    });
+    const mine = shown = { version:copy.version, reading };
+    reading.catch(() => { if (shown === mine) shown = undefined; });
+  }
+  const data = await shown.reading;
+  res.writeHead(200, { 'Content-Type':'application/json', 'Content-Encoding':'gzip', 'Content-Length':data.length }).end(data);
+}
 async function catalogue(req, res) {
   const request = await body(req);
+  if (request?.operation === 'overview') return overview(req, res);
   const { operation, snapshot, count, limit, place, move, filters } = request ?? {};
   const valid = operation === 'papers' || operation === 'syllabuses' || operation === 'fileSubjects' ||
     (operation === 'page' && text(snapshot, 100) && typeof count === 'boolean' &&
