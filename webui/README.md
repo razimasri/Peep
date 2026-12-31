@@ -387,8 +387,10 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
   The tree is drawn from a list of the papers with their question counts
   (`question-catalogue.js` `readPaperTree`), and a branch at any level is read a page at a
   time (`browse-questions.js` `placePapers`), both by the server from the current SQLite
-  version. **By exam paper** and **By year** work this way; **By syllabus** and other sort
-  orders need every question, so By syllabus loads the full index and Sort waits for it.
+  version. **By exam paper** and **By year** work this way. **By syllabus** reads every tag
+  and point at once (`syllabus-tags.js` `tagTree`) and asks for a page by its questions' IDs.
+  A search of three letters or more within a branch or points is done by the server (`readMatches`).
+  Other sort orders need every question, so Sort waits for the full index.
   The branch, search and question last open are kept. Catalogue Files uses the same server path for file pages and
   syllabus options. The browser reader remains available if a native read cannot finish,
   and for filtered queries and features that need the complete question index.

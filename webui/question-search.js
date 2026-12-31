@@ -48,6 +48,10 @@ export function buildSearchBatch(db, state) {
   return { version, complete: ids.length <= 100, after: ids.length > 100 ? ids[99] : undefined };
 }
 
+// Where a repair starts, for a library that has the index but lost its mark: a
+// broad change drops the mark, and background saves check the rows again.
+export const repairStart = (db) => installed(db) === SEARCH_SCHEMA ? { version, complete: false, after: 0 } : undefined;
+
 // Capture changes that a listing delta alone cannot identify: removed rows,
 // revisions, old paper placements and tag-only reviews. The temporary tables
 // and triggers exist only on the private writer. Broad changes to shared
@@ -58,7 +62,9 @@ export function trackSearch(db, state) {
   db.run(`CREATE TEMP TABLE IF NOT EXISTS search_dirty(id INTEGER PRIMARY KEY);
     DELETE FROM temp.search_dirty;
     CREATE TEMP TABLE IF NOT EXISTS search_invalid(reason TEXT PRIMARY KEY);
-    DELETE FROM temp.search_invalid;`);
+    DELETE FROM temp.search_invalid;
+    CREATE TEMP TABLE IF NOT EXISTS search_points(id INTEGER PRIMARY KEY);
+    DELETE FROM temp.search_points;`);
   // 501 is an overflow marker, not a partial update. Stop recording IDs
   // during large merges or mass tag reviews once invalidation is certain.
   function watch(table, action, statement, condition = "WHEN (SELECT count(*) FROM search_dirty) <= 500") {
@@ -82,7 +88,6 @@ export function trackSearch(db, state) {
   }
   for (const [table, columns] of [
     ["syllabus", "title, awarding_body, code"], ["syllabus_edition", "syllabus_id"],
-    ["syllabus_node", "node_key, parent_id, title, outcome_text"],
     ["document", "original_filename, file_id, kind"],
   ]) {
     const invalidate = "INSERT INTO search_invalid VALUES ('shared metadata') ON CONFLICT DO NOTHING;";
@@ -90,8 +95,19 @@ export function trackSearch(db, state) {
     watch(table, "UPDATE OF " + columns, invalidate, "WHEN " + changed);
     watch(table, "DELETE", invalidate, "");
   }
+  // A point's words are found through the questions tagged with it or below it.
+  watch("syllabus_node", "UPDATE OF node_key, parent_id, title, outcome_text", "INSERT INTO search_points VALUES (NEW.id) ON CONFLICT DO NOTHING;",
+    "WHEN OLD.node_key IS NOT NEW.node_key OR OLD.parent_id IS NOT NEW.parent_id OR OLD.title IS NOT NEW.title OR OLD.outcome_text IS NOT NEW.outcome_text");
+  watch("syllabus_node", "DELETE", "INSERT INTO search_invalid VALUES ('shared metadata') ON CONFLICT DO NOTHING;", "");
   return delta => {
     if (rows(db, "SELECT 1 FROM temp.search_invalid LIMIT 1").length) return;
+    if (rows(db, "SELECT 1 FROM temp.search_points LIMIT 1").length)
+      db.run(`INSERT OR IGNORE INTO temp.search_dirty
+        WITH RECURSIVE below(id, edition_id) AS (
+          SELECT id, edition_id FROM syllabus_node WHERE id IN (SELECT id FROM temp.search_points)
+          UNION SELECT n.id, n.edition_id FROM below
+            JOIN syllabus_node n ON n.edition_id=below.edition_id AND n.parent_id=below.id)
+        SELECT DISTINCT t.question_id FROM below JOIN part_syllabus_tag t ON t.node_id=below.id LIMIT 501`);
     // Includes sibling questions affected by a section or wording edit.
     if (delta?.questions.length > 500) return;
     for (const question of delta?.questions ?? [])
@@ -107,7 +123,7 @@ export function trackSearch(db, state) {
 
 // FTS is only a candidate generator. Quote the entire phrase (including any
 // embedded quotes) and recheck literal, already-normalised substring matches.
-function searchClause(term) {
+export function searchClause(term) {
   // A short substring has no trigram. Scan only the stored wording.
   if (!/^.{3}/us.test(term)) return { predicate: "instr(body, ?) > 0", args: [term] };
   return { predicate: "question_search MATCH ? AND instr(body, ?) > 0",

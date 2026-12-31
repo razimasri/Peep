@@ -23,9 +23,11 @@ export const LIST_VERSION = 1;
 // reverse order and preserve readBank's approved-before-draft fallback.
 // The papers of one branch of the Explorer. place: { board, syllabus, year,
 // session, component, variant }, any of them, with the values the branches
-// have (question-hierarchy.js). { sql, params }, for paper_id IN (sql).
+// have (question-hierarchy.js); or { questions: [ids] }, those of syllabus points
+// (question-points.js). { column, sql, params }, for column IN (sql).
 const placeColumns = { year: "exam_year", session: "series_code", component: "component_code", variant: "variant_code" };
 export function placePapers(database, place) {
+  if (place.questions) return { column: "id", sql: "SELECT value FROM json_each(?)", params: [JSON.stringify(place.questions)] };
   const where = [], params = [];
   if ("board" in place || "syllabus" in place) {
     const ids = rows(database, "SELECT id, awarding_body, code, qualification FROM syllabus")
@@ -36,7 +38,7 @@ export function placePapers(database, place) {
   }
   for (const [name, column] of Object.entries(placeColumns))
     if (name in place) { where.push(`pe.${column} IS ?`); params.push(place[name]); }
-  return { sql: `SELECT pe.paper_id FROM paper_entry pe WHERE ${where.join(" AND ") || "1"}`, params };
+  return { column: "paper_id", sql: `SELECT pe.paper_id FROM paper_entry pe WHERE ${where.join(" AND ") || "1"}`, params };
 }
 
 export function readQuestionPage(database, snapshot, { after, before, last = false, aroundId, limit = 50, place } = {}) {
@@ -54,7 +56,7 @@ export function readQuestionPage(database, snapshot, { after, before, last = fal
 
   const where = [], params = [];
   const papers = place && placePapers(database, place);
-  if (papers) { where.push(`q.paper_id IN (${papers.sql})`); params.push(...papers.params); }
+  if (papers) { where.push(`q.${papers.column} IN (${papers.sql})`); params.push(...papers.params); }
   if (boundary != null) { where.push(`q.id ${comparison} ?`); params.push(boundary); }
   const page = questionRows(database, where.length ? "WHERE " + where.join(" AND ") : "", params, reverse, limit + 1);
   if (!page.length && aroundId != null) return readQuestionPage(database, snapshot, { last: true, limit, place });
@@ -62,7 +64,7 @@ export function readQuestionPage(database, snapshot, { after, before, last = fal
   if (more) page.pop();
   if (reverse) page.reverse();
   const earlier = reverse ? more : after != null || (aroundId != null &&
-    rows(database, `SELECT 1 FROM question WHERE id < ?${papers ? ` AND paper_id IN (${papers.sql})` : ""} LIMIT 1`,
+    rows(database, `SELECT 1 FROM question WHERE id < ?${papers ? ` AND ${papers.column} IN (${papers.sql})` : ""} LIMIT 1`,
       [aroundId, ...(papers?.params ?? [])]).length > 0);
   return { snapshot, rows: page,
     prev: page.length && earlier ? { snapshot, id: page[0].id } : null,

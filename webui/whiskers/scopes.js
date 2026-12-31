@@ -35,9 +35,12 @@ export const SCOPES = Object.freeze({
       why: "Starred numbers and Either/Or (choice-layout.js) are read on this route alone. The new note on missing numbers needs a gap in them, which no stored IB paper has." },
     107: { affects: [{ role: question, route: ["cambridge/written", "ib/written"] }],
       why: "Notes pages, labels the text refers to and numbered answer lines are read by WrittenLayout, which mark schemes do not run. Which papers print them is not stored." },
+    108: { affects: [{ role: question, route: ["cambridge/written", "ib/written"] }],
+      why: "The page's own rule and white ground are left out of figures and tables in the written stages of kernel.js, which schemes and multiple choice do not run. A figure they hid may be found now, so papers without one are read too." },
   },
   mcq_layout: {
     52: { affects: "all", why: "Raised figures above a question and formulas opening with a choice letter: which papers print them is not stored. Only multiple choice has this component." },
+    53: { affects: "all", why: "Letters across stacked pictures, letters inside a drawing, upright arrows and white page backgrounds: which papers print them is not stored." },
   },
   scheme_layout: {
     13: { affects: "all", why: "Any scheme can hold the labels, totals, shading or turned pages read now; older runs do not store them. Only mark schemes have this component." },

@@ -5,6 +5,7 @@ import { snapshots } from './snapshot.mjs';
 import { backups } from './backup.mjs';
 import { listener } from './listener.mjs';
 import { checkedFiles } from './checked-files.mjs';
+import { CATALOGUE_REQUEST, validMatches, validPlace } from '../../webui/question-place.js';
 import { setAside } from './set-aside.mjs';
 // Direct LAN UI: authenticated HTTPS and a confined filesystem adapter.
 import { createServer } from 'node:https';
@@ -265,20 +266,18 @@ async function catalogueOverview(res, rel) {
 }
 async function hostedCatalogue(req, res, rel) {
   const baseline = req.headers['x-peep-version'];
-  const query = JSON.parse((await body(req, 4096)).toString());
+  const query = JSON.parse((await body(req, CATALOGUE_REQUEST)).toString());
   if (query?.operation === 'overview') return catalogueOverview(res, rel);
-  if (typeof baseline !== 'string' || !query || !['page', 'papers', 'syllabuses', 'assets', 'fileSubjects', 'overview'].includes(query.operation))
+  if (typeof baseline !== 'string' || !query || !['page', 'papers', 'points', 'matches', 'syllabuses', 'assets', 'fileSubjects', 'overview'].includes(query.operation))
     throw fail(400, 'Invalid catalogue request.');
   if (query.operation === 'page' && (
       typeof query.snapshot !== 'string' || query.snapshot.length > 100 || typeof query.count !== 'boolean' ||
       (query.limit != null && (!Number.isSafeInteger(query.limit) || query.limit < 1 || query.limit > 100)) ||
-      (query.place != null && (typeof query.place !== 'object' || Array.isArray(query.place) ||
-        Object.entries(query.place).some(([name, value]) =>
-          !['board', 'syllabus', 'year', 'session', 'component', 'variant'].includes(name) ||
-          (value !== null && !Number.isSafeInteger(value) && (typeof value !== 'string' || value.length > 200))))) ||
+      (query.place != null && !validPlace(query.place)) ||
       (query.move != null && (!['next', 'prev', 'last', 'query'].includes(query.move.direction) ||
         (['next', 'prev'].includes(query.move.direction) && !Number.isSafeInteger(query.move.edge))))))
     throw fail(400, 'Invalid catalogue page.');
+  if (query.operation === 'matches' && !validMatches(query)) throw fail(400, 'Invalid catalogue search.');
   if (query.operation === 'assets') {
     const filters = query.filters;
     if (!filters || typeof filters.kind !== 'string' || filters.kind.length > 64 ||
@@ -303,7 +302,7 @@ async function hostedCatalogue(req, res, rel) {
       }
       const result = await new Promise((resolve, reject) => {
         const child = execFile(process.execPath, [fileURLToPath(new URL('catalogue-worker.mjs', import.meta.url))],
-          { timeout:query.operation === 'papers' ? 15000 : 2500, killSignal:'SIGKILL', maxBuffer:4 * 1024 * 1024 }, (error, stdout) => {
+          { timeout:query.operation === 'matches' ? 8000 : ['papers', 'points'].includes(query.operation) ? 15000 : 2500, killSignal:'SIGKILL', maxBuffer:32 * 1024 * 1024 }, (error, stdout) => {
           if (error) return reject(fail(503, 'Hosted catalogue unavailable.'));
           try { resolve(JSON.parse(stdout)); }
           catch { reject(fail(503, 'Hosted catalogue unavailable.')); }

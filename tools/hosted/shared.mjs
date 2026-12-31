@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { execFile } from 'node:child_process';
 import { timingSafeEqual, createHash } from 'node:crypto';
+import { CATALOGUE_REQUEST, validMatches, validPlace } from '../../webui/question-place.js';
 
 const config = process.env.PEEP_CONFIG;
 if (!config) throw new Error('Launch with tools/hosted/launch-shared.sh');
@@ -101,9 +102,6 @@ async function search(req, res) {
 // The same requests Hosted's own catalogue operation accepts (server.mjs).
 const text = (value, limit) => typeof value === 'string' && value.length <= limit;
 const pair = value => Array.isArray(value) && value.length === 2 && value.every(part => text(part, 200));
-const branches = ['board', 'syllabus', 'year', 'session', 'component', 'variant'];
-const branch = value => typeof value === 'object' && !Array.isArray(value) && Object.entries(value).every(([key, part]) =>
-  branches.includes(key) && (part === null || Number.isSafeInteger(part) || text(part, 200)));
 // Every document's place and state, read once for each copy of the library.
 let shown;
 async function overview(req, res) {
@@ -123,19 +121,20 @@ async function overview(req, res) {
   res.writeHead(200, { 'Content-Type':'application/json', 'Content-Encoding':'gzip', 'Content-Length':data.length }).end(data);
 }
 async function catalogue(req, res) {
-  const request = await body(req);
+  const request = await body(req, CATALOGUE_REQUEST);
   if (request?.operation === 'overview') return overview(req, res);
   const { operation, snapshot, count, limit, place, move, filters } = request ?? {};
-  const valid = operation === 'papers' || operation === 'syllabuses' || operation === 'fileSubjects' ||
+  const valid = operation === 'papers' || operation === 'points' || operation === 'syllabuses' || operation === 'fileSubjects' ||
     (operation === 'page' && text(snapshot, 100) && typeof count === 'boolean' &&
-      (limit == null || (Number.isSafeInteger(limit) && limit > 0 && limit <= 100)) && (place == null || branch(place)) &&
+      (limit == null || (Number.isSafeInteger(limit) && limit > 0 && limit <= 100)) && (place == null || validPlace(place)) &&
       (move == null || ['last','query'].includes(move.direction) ||
         (['next','prev'].includes(move.direction) && Number.isSafeInteger(move.edge)))) ||
+    (operation === 'matches' && validMatches(request)) ||
     (operation === 'assets' && filters && text(filters.kind, 64) && text(filters.term, 256) &&
       (filters.before == null || Number.isSafeInteger(filters.before)) &&
       (filters.pairs == null || (Array.isArray(filters.pairs) && filters.pairs.every(pair))));
   if (!valid) throw fail(400, 'Invalid catalogue request.');
-  json(res, await read(req, 'catalogue-worker.mjs', { request }, operation === 'papers' ? 15000 : 2500, 4 * 1024 * 1024));
+  json(res, await read(req, 'catalogue-worker.mjs', { request }, operation === 'matches' ? 8000 : ['papers', 'points'].includes(operation) ? 15000 : 2500, 32 * 1024 * 1024));
 }
 
 async function readDatabase(req, res) {

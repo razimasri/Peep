@@ -32,6 +32,21 @@ function simplePlace(query) {
   return query?.place && !query.search.trim() && !query.facets && !Object.keys(query.filters).length ? query.place : null;
 }
 
+// A plain search within a branch or syllabus points, as the place of the questions
+// found: Hosted reads their words itself. null leaves it to queryWindow.
+async function searchedPlace(reader, query) {
+  const term = query?.search.trim().toLocaleLowerCase() ?? "";
+  if (!query?.place || !reader.file.peepRemote || query.facets || Object.keys(query.filters).length || !/^.{3}/us.test(term)) return null;
+  const key = JSON.stringify([term, query.place]);
+  if (reader.found?.key !== key) {
+    const answer = await hostedCatalogue(reader.file.peepRemote, { operation: "matches", place: query.place, term,
+      locale: Intl.DateTimeFormat().resolvedOptions().locale });
+    if (!answer?.ids) return null;
+    reader.found = { key, ids: answer.ids };
+  }
+  return { questions: reader.found.ids };
+}
+
 let current, staged;
 const sameFile = (a, b) => a.size === b.size && a.lastModified === b.lastModified;
 const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
@@ -240,7 +255,7 @@ const operations = {
       next.snapshot = "paper-v1:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
       if (explorer) {
         next.explorer = true;
-        const place = simplePlace(query);
+        const place = simplePlace(query) ?? await searchedPlace(next, query);
         if ((!query || place) && file.peepRemote) {
           report?.({ label: "Getting the question page from Hosted" });
           const remote = await hostedCatalogue(file.peepRemote, { operation: "page", snapshot: next.snapshot,
@@ -280,7 +295,8 @@ const operations = {
     if (!snapshot || snapshot !== current?.snapshot)
       throw Object.assign(new Error("Question snapshot is no longer current. Reopen the library."), { name: "LibraryChanged" });
     if (Object.keys(unsupported).length || (query && !current.explorer)) throw new Error("Only explorer queries in paper order are supported.");
-    const place = simplePlace(query);
+    const place = simplePlace(query) ?? (current.explorer ? await searchedPlace(current, query) : null);
+    if (cancelled()) throw new DOMException("Search superseded.", "AbortError");
     if (place && current.explorer) {
       const request = { operation:"page", snapshot, after, before, last, limit, aroundId, place, count:true };
       const remote = await hostedCatalogue(current.file.peepRemote, request);
@@ -379,7 +395,10 @@ const operations = {
   },
   // The names saved syllabuses give their papers (question-hierarchy.js).
   paperNames: () => paperNames(current.db),
-  syllabusTagTree: ({ questions }) => tagTree(current.db, questions),
+  async syllabusTagTree({ questions }) {
+    const remote = !questions && await hostedCatalogue(current.file.peepRemote, { operation: "points" });
+    return remote ? remote.points : tagTree(current.db, questions);
+  },
   // The given shown revisions whose question the Peep / LLM / Human switch
   // offers a Human reading: only revisions extracted from a corrected document
   // can, and humanEntry decides each of those exactly as interpretations does.

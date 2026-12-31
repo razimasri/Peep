@@ -443,6 +443,17 @@ function paperTreeOf(bank) {
   }
   return paperTrees.get(bank);
 }
+// The By syllabus tree's points and tags, read once for each state of the library.
+const pointTrees = new WeakMap();
+function pointTreeOf(bank) {
+  if (pointTrees.get(bank)?.file !== bank.loadedFile) {
+    const reading = bank.syllabusTagTree();
+    reading.file = bank.loadedFile;
+    pointTrees.set(bank, reading);
+    reading.catch(() => { if (pointTrees.get(bank) === reading) pointTrees.delete(bank); });
+  }
+  return pointTrees.get(bank);
+}
 function askSyllabuses(bank) {
   return chooseSyllabuses(directoryOf(bank), bank.only ?? []);
 }
@@ -2256,6 +2267,7 @@ const pagedChoice = new URLSearchParams(location.search).get("paged");
 // Hosted can search a page at a time without opting out of syllabus selection.
 const pagedQueries = pagedChoice === "1" || (hostedViewer && pagedChoice == null);
 const explorer = createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, fullIndex, fetchPage, pagedTree: hostedViewer ? () => paperTreeOf(saved) : undefined,
+  pagedPoints: hostedViewer ? () => pointTreeOf(saved) : undefined, readOnly: sharedViewer,
   treeChanged: () => { if (!$("syllabus-view").hidden) syllabusView.questionsChanged(); }, showResults: () => dock.open("results"), facts: {
   async content(list) {
     const bits = new Map(await bankWith("contentFacts").contentFacts(revisionsOf(list)));

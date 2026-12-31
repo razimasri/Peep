@@ -219,6 +219,16 @@ The library counts and deployment claims above remain dated handover evidence.
 - **Outstanding — steps 7–9:** gap-led intake, checking every chosen question and a
   real trial print remain acceptance activities, not completion claims from code.
 
+**Topic selection on Hosted, 31 December 2026** (checked in a browser on the backup of that
+day, through Peep Shared). By syllabus points opens over all 415,206 questions in about a
+second, a topic can be ticked and searched, and a question chosen there joins the exam.
+Found on the way:
+- 2 of 105,324 AI content tags are approved, so an approved-only selection would be empty.
+  All 9,884 links between syllabuses are proposals too.
+- Tagged multiple choice comes from 0654 (6,152 questions) and 0625 (5,118) only: none from
+  0653, 0970 or 0971, so Biology and Chemistry topics have no sister-syllabus questions yet.
+- Not tried: accepting tags on Hosted from this view, which writes to the library.
+
 **Smallest remaining slices, in dependency order (after the existing merge/review gate):**
 
 1. Exercise existing tag and crosswalk review with a small science selection; record

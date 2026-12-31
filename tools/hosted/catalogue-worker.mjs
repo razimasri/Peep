@@ -2,7 +2,8 @@
 import { closeSync, constants, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs';
 import { createGunzip, gunzipSync, gzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
-import { readAssetPage, readCataloguePage, readFileSubjects, readPaperTree, readSyllabusDirectory } from '../../webui/question-catalogue.js';
+import { readAssetPage, readCataloguePage, readFileSubjects, readMatches, readPaperTree, readSyllabusDirectory } from '../../webui/question-catalogue.js';
+import { tagTree } from '../../webui/syllabus-tags.js';
 
 const { file, request, keep } = JSON.parse(readFileSync(0, 'utf8'));
 const header = Buffer.alloc(4);
@@ -57,6 +58,8 @@ async function overview() {
 function read() {
   if (request.operation === 'syllabuses') return { syllabuses:readSyllabusDirectory(adapter) };
   if (request.operation === 'papers') return { tree:readPaperTree(adapter) };
+  if (request.operation === 'matches') return { ids:readMatches(adapter, request) };
+  if (request.operation === 'points') return { points:tagTree(adapter) };
   if (request.operation === 'fileSubjects') return { subjects:readFileSubjects(adapter) };
   if (request.operation === 'assets') return { assets:readAssetPage(adapter, request.filters) };
   return { page:readCataloguePage(adapter, request) };

@@ -1,7 +1,9 @@
 import { enrichQuestionPage, placePapers, readQuestionPage } from "./browse-questions.js";
-import { questionTotal } from "./library-listing.js";
+import { hasQuestionSearch, questionTotal } from "./library-listing.js";
+import { MOST_QUESTIONS } from "./question-place.js";
+import { searchClause } from "./question-search.js";
 import { rows } from "./question-rows.js";
-import { paperNames } from "./syllabus-tags.js";
+import { paperNames, tagWords } from "./syllabus-tags.js";
 
 export function readSyllabusDirectory(db) {
   return rows(db, `SELECT s.awarding_body, s.code, s.title, s.qualification, count(DISTINCT pe.paper_id)
@@ -81,6 +83,29 @@ export function readAssetPage(db, { pairs, kind, before, term }) {
 
 // Exact counts and ranks of a branch come from its papers, never from
 // a scan of question content across the bank.
+// The questions of a place whose words hold a term, by ID: from the word index,
+// or while that is not current from the wording, as queryWindow reads it. null
+// for another locale, too many, or after 4 seconds, which leaves it to queryWindow.
+export function readMatches(db, { place, term, locale }) {
+  if (locale !== Intl.DateTimeFormat().resolvedOptions().locale) return null;
+  if (!hasQuestionSearch(db)) {
+    const ids = [], until = performance.now() + 4000;
+    for (let after; after !== null;) {
+      if (performance.now() > until) return null;
+      const page = readQuestionPage(db, "matches", { limit: 100, after, place });
+      enrichQuestionPage(db, page, { scan: true, wording: true });
+      const words = new Map(tagWords(db, page.rows.map(({ id }) => id)));
+      for (const { id, search } of page.rows) if ((search + (words.get(id) ?? "")).includes(term)) ids.push(id);
+      after = page.next;
+    }
+    return ids.length > MOST_QUESTIONS ? null : ids;
+  }
+  const { column, sql, params } = placePapers(db, place), { predicate, args } = searchClause(term);
+  const ids = rows(db, `SELECT rowid FROM question_search WHERE rowid IN (SELECT id FROM question WHERE ${column} IN (${sql}))
+    AND ${predicate} ORDER BY rowid LIMIT ${MOST_QUESTIONS + 1}`, [...params, ...args]).flat();
+  return ids.length > MOST_QUESTIONS ? null : ids;
+}
+
 export function readCataloguePage(db, { snapshot, limit, move, aroundId, after, before, last, count, place }) {
   const position = { limit, aroundId, after, before, last, place };
   if (move?.direction === "last") position.last = true;
@@ -89,7 +114,7 @@ export function readCataloguePage(db, { snapshot, limit, move, aroundId, after, 
   let page = readQuestionPage(db, snapshot, position);
   if (count || place) {
     const papers = place && placePapers(db, place);
-    const scope = papers ? ` WHERE paper_id IN (${papers.sql})` : "";
+    const scope = papers ? ` WHERE ${papers.column} IN (${papers.sql})` : "";
     const total = papers ? rows(db, `SELECT count(*) FROM question${scope}`, papers.params)[0][0] : questionTotal(db);
     if (move && total && !page.rows.length)
       page = readQuestionPage(db, snapshot, { limit, last:move.direction === "next", place });
@@ -114,7 +139,7 @@ export async function hostedCatalogue(remote, operation) {
       headers: { "X-Peep-Client": remote.client, "X-Peep-Namespace": remote.namespace ?? "",
         "X-Peep-Version": remote.version, "Content-Type": "application/json" },
       body: JSON.stringify(operation),
-      signal: AbortSignal.timeout(operation.operation === "papers" ? 20000 : 4000)
+      signal: AbortSignal.timeout(operation.operation === "matches" ? 10000 : ["papers", "points"].includes(operation.operation) ? 20000 : 4000)
     });
     if (response.status === 409) {
       const error = await response.json();
