@@ -2,7 +2,7 @@
 // original papers, made by the server (tools/hosted/backup.mjs), and putting them back.
 import { button, element } from "./ui.js";
 import { count, size } from "./export-dialog.js";
-import { hostedViewer, request } from "./server-files.js";
+import { hostedViewer, sharedViewer, request } from "./server-files.js";
 
 const $ = (id) => document.getElementById(id);
 const when = (date) => new Date(date).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
@@ -87,8 +87,8 @@ export function installBackupDialog(currentBank, notify) {
   };
   // A failed backup is said once as the library opens, not only in the dialog.
   return async (opened) => {
-    $("backup-library").hidden = !hostedViewer || !opened.handle;
-    if (!hostedViewer || !opened.handle || following) return;
+    $("backup-library").hidden = !hostedViewer || sharedViewer || !opened.handle;
+    if (!hostedViewer || sharedViewer || !opened.handle || following) return;
     bank = opened;
     const state = await server().catch(() => null);
     const failed = state?.failed ?? state?.originalsFailed;

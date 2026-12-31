@@ -67,6 +67,23 @@
 .hosted .primary { color: var(--ink); border-color: #1aa396; }
 .hosted .primary:hover:not(:disabled) { background: #71ded0; border-color: var(--orange-dark); }
 .hosted .sidebar nav a[aria-current] { border-color: #8acec8; }
+/* Peep Shared: Hosted's guest entrance (tools/hosted/shared.mjs), in plum so the two are not mistaken. */
+:root.hosted.shared {
+  --canvas: #f6f0f6;
+  --paper: #fffcff;
+  --warm: #f3e9f3;
+  --sidebar: #ead9ea;
+  --ink: #33203a;
+  --muted: #6b5672;
+  --line: #d9c5da;
+  --orange: #d59be0;
+  --orange-dark: #6f2380;
+  --accent-wash: #f0d9f3;
+}
+.shared .primary { border-color: #a65fb5; }
+.shared .primary:hover:not(:disabled) { background: #e3b7eb; }
+.shared .sidebar nav a[aria-current] { border-color: #c795d2; }
+.shared :is(#load-bank, #new-bank, #choose-another-bank, #change-bank, #activity-toggle, #add-pdfs, .settings-row:has(#developer-mode)) { display: none; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 [hidden] { display: none !important; }

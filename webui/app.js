@@ -12,7 +12,7 @@ import { partPathName } from "./exam-parts.js";
 import { renderScopePreview } from "./scope-preview.js";
 import { groupCodeParagraphs, markSecondReadings } from "./question-typography.js";
 import { laySecondReadings, mathsFlags, secondLatex } from "./second-reading.js";
-import { hostedViewer, withHostedWriter, installHostedUpdate, serverFiles, serverMediaURL } from "./server-files.js";
+import { hostedViewer, sharedViewer, withHostedWriter, installHostedUpdate, serverFiles, serverMediaURL } from "./server-files.js";
 import { setPreviewFont } from "./preview-font.js";
 import { installMathCopy, mathElement, mathML, setMathFont } from "./math.js";
 import { textWithSymbols } from "./unread-symbol.js";
@@ -2407,14 +2407,14 @@ manageSavedBank({
       $("source-search").value = "";
       catalogue?.clearFilters("type");
       timing?.mark("reset_views");
-      await examStore.openBank(bank, Boolean(bank.handle && !globalThis.PEEP_WORKER));
+      await examStore.openBank(bank, Boolean(bank.handle && !globalThis.PEEP_WORKER && !sharedViewer));
       timing?.mark("open_authoring");
       exam.openBank();
       planView.openBank();
       explorer.openBank(bank.id);
       notify("");
       loaded = true;
-      $("save-status").textContent = bank.handle ? "Library open" : "Read-only copy";
+      $("save-status").textContent = bank.handle && !sharedViewer ? "Library open" : "Read-only copy";
       storageError = "";
     }
     // Unsaved debugger corrections belong to the library they were made in.
@@ -2422,9 +2422,9 @@ manageSavedBank({
     saved = bank;
     if (!keepSelection) whiskers.open(bank);
     if (!keepSelection) intake.watch();
-    document.querySelectorAll("[data-import]").forEach((control) => { control.hidden = !bank.id; });
-    $("add-syllabus").hidden = $("syllabus-add").hidden = !bank.handle;
-    $("export-library").hidden = !bank.handle;
+    document.querySelectorAll("[data-import]").forEach((control) => { control.hidden = !bank.id || sharedViewer; });
+    $("add-syllabus").hidden = $("syllabus-add").hidden = !bank.handle || sharedViewer;
+    $("export-library").hidden = !bank.handle || sharedViewer;
     $("merge-library").hidden = !bank.dbHandle;
     if (!keepSelection) void showBackups(bank);
     rebuildBank();

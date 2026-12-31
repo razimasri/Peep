@@ -1,5 +1,5 @@
 import { hostedViewTiming } from "./hosted-view-timing.js";
-import { hostedViewer, workerFolder, serverFiles, encodeServerHandles, decodeServerHandles } from "./server-files.js";
+import { hostedViewer, sharedViewer, sharedFolder, workerFolder, serverFiles, encodeServerHandles, decodeServerHandles } from "./server-files.js";
 import { AUTHORING_FILE } from "./authoring-db.js";
 import { bankFiles } from "./bank-files.js";
 import { mergeBank } from "./browse-questions.js";
@@ -82,7 +82,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   if (handle) {
     for (const part of parts) dbDirectory = await dbDirectory.getDirectoryHandle(part);
     await checkSidecars(dbDirectory, filename);
-    dbHandle = await dbDirectory.getFileHandle(filename);
+    // Without a database handle the library is read only everywhere.
+    if (!sharedViewer) dbHandle = await dbDirectory.getFileHandle(filename);
   } else if (entries.some((entry) => ["-wal", "-shm", "-journal"].some((suffix) => entry.path === path + suffix))) {
     throw new Error("Close the library in its original application before copying it.");
   }
@@ -208,7 +209,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     timing?.mark("attach_reader");
     rememberView(contents, only);
     if (handle && !paging) await identify();
-    if (handle) removeStaleSwaps(dbDirectory, filename, id).catch(() => {});
+    if (handle && !sharedViewer) removeStaleSwaps(dbDirectory, filename, id).catch(() => {});
     return {
       id, name, handle, dbDirectory, dbHandle, storageIssue, databaseClient, openAttempts,
       // The syllabuses held (syllabus-chooser.js), or null for the whole library.
@@ -804,6 +805,8 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
 
   if (globalThis.PEEP_WORKER) {
     void run("Opening server library…", () => openHandle(workerFolder()));
+  } else if (sharedViewer) {
+    void run("Opening the library…", () => openHandle(sharedFolder()));
   } else if (canPick) {
     void settings("last-bank").then(async (handle) => {
       if (!handle || interacted) return;

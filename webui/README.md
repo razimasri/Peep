@@ -744,6 +744,22 @@ messages contain timings and counts, not search text or library paths.
 Per-document import and re-extraction timings are hidden by default; add
 `importTimings=1` to Hosted's URL query to show them again.
 
+### Peep Shared (guests)
+
+`bash tools/hosted/launch-shared.sh [start|stop]` runs Peep Shared, a read-only
+entrance to the Hosted library on port 9339, in plum instead of Hosted's teal.
+The user is `guest`; the password is in `~/.config/peep-hosted/shared-password`.
+It is a separate process (`tools/hosted/shared.mjs`) with no operation that
+writes, and the service mounts the disks read only. Guests see `repository/` and
+the newest daily database backup, so it needs [backups](#backups-hosted) on; any
+number can browse at once without holding up imports. An open page stays on the
+copy it opened. Exams are kept in the guest's own browser.
+
+A read operation added to `server.mjs` for the viewer must be added to
+`shared.mjs` too. In the interface, `sharedViewer` (`server-files.js`) hides what
+guests cannot do. To publish it, put a reverse proxy with a trusted certificate
+in front of port 9339 only, passing the original `Host` header; never port 8000.
+
 ### Backups (Hosted)
 
 **Backups…** in the Catalogue copies the library's database, now or every 6

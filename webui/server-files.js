@@ -42,7 +42,7 @@ async function send(operation, path = '', options = {}) {
 }
 // Settings: update the server checkout and restart, then reload once the new server answers.
 export function installHostedUpdate() {
-  if (!hostedViewer) return;
+  if (!hostedViewer || sharedViewer) return;
   const $ = id => document.getElementById(id);
   const button = $("hosted-update-start"), status = $("hosted-update-status");
   $("hosted-update").hidden = false;
@@ -81,6 +81,9 @@ export function decodeServerHandles(value) {
   return JSON.parse(JSON.stringify(value), (_key,v) => v?.peepServerHandle ? new ServerHandle(v.path,v.kind,v.namespace,v.name) : v);
 }
 export const hostedViewer = serverFiles && !globalThis.PEEP_WORKER;
+// Peep Shared (tools/hosted/shared.mjs): one library, read only, for guests.
+export const sharedViewer = !!globalThis.PEEP_SHARED;
+export const sharedFolder = () => new ServerHandle('', 'directory', namespace, globalThis.PEEP_SHARED.name);
 // The Ubuntu importer has a separate Web Locks manager. Wait for its
 // acknowledged idle boundary before reading the baseline for a manual edit.
 const HOSTED_TURN_WAIT_MS = 10_000;
