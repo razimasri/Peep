@@ -409,7 +409,8 @@ function personalSave(bank, prepare, { attempts = 4, onRetry } = {}) {
         return await withHostedWriter(bank, () => { started = true; return save(); });
       } catch (error) {
         const busy = error?.name === "LibraryBusy";
-        // The importer gave no turn: go back to trying between its saves.
+        if (error?.name === "HostedTurnTimeout") throw error;
+        // Other coordination errors can still try between importer saves.
         if (aside && !started && !committed) { aside = false; attempt--; continue; }
         if (committed || !(busy || changedUnderneath(error))) throw error;
         if (attempt === attempts - 1) throw busy ? error : new Error("the library kept changing while saving (an import or update was saving at the same time)", { cause: error });

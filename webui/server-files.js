@@ -83,42 +83,76 @@ export function decodeServerHandles(value) {
 export const hostedViewer = serverFiles && !globalThis.PEEP_WORKER;
 // The Ubuntu importer has a separate Web Locks manager. Wait for its
 // acknowledged idle boundary before reading the baseline for a manual edit.
+const HOSTED_TURN_WAIT_MS = 10_000;
 export async function withHostedWriter(bank, operation) {
   if (!hostedViewer) return operation();
-  return navigator.locks.request("peep-hosted-writer", async () => {
+  const waiting = new AbortController();
+  const deadline = performance.now() + HOSTED_TURN_WAIT_MS;
+  const timeout = Object.assign(new Error(
+    "Hosted is still busy. Nothing has changed. Try again, or watch progress in Activity."
+  ), { name: "HostedTurnTimeout" });
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      waiting.abort(timeout);
+      reject(timeout);
+    }, HOSTED_TURN_WAIT_MS);
+  });
+  function checkTurn() {
+    if (waiting.signal.aborted || performance.now() >= deadline) throw timeout;
+    if (bank.closed) throw new Error("The library closed before the edit could start.");
+  }
+  function startEdit() {
+    checkTurn();
+    clearTimeout(timer);
+    return operation();
+  }
+  const turn = navigator.locks.request("peep-hosted-writer", { signal: waiting.signal }, async () => {
+    checkTurn();
     const path = bank.handle.path;
-    const jobs = async paused => (await request("jobs", path, paused === undefined ? {} : {
+    const jobs = async paused => (await request("jobs", path, paused === undefined ? { signal: waiting.signal } : {
       method:"POST", body:JSON.stringify({action:"pause", paused}), keepalive:true
     })).json();
     let state = await jobs();
-    if (state.inactive) return operation();
+    checkTurn();
+    if (state.inactive) return startEdit();
     if (state.error) throw new Error(state.error);
     const resume = !state.requestedPause;
-    let released = false;
+    let released = false, pauseRequest;
     async function release() {
       if (!resume || released) return;
       released = true;
+      await pauseRequest?.catch(() => {});
       try { await jobs(false); }
       catch { document.getElementById("import-status").textContent = "Could not resume Hosted imports. Check Activity and select Resume."; }
     }
     if (resume) window.addEventListener("pagehide", release, {capture:true, once:true});
     try {
-      if (resume) state = await jobs(true);
-      const deadline = Date.now() + 180000;
+      // Do not abort this POST: if the timeout wins, wait for the pause
+      // response before releasing it, so a late pause cannot follow a resume.
+      if (resume) {
+        pauseRequest = jobs(true);
+        state = await pauseRequest;
+      }
       while (!state.paused || state.busy || state.starting) {
-        if (state.error || state.inactive || !state.requestedPause || bank.closed || Date.now() > deadline)
-          throw new Error(state.error || "Could not get a safe turn from the Ubuntu importer. Check Activity.");
+        checkTurn();
+        if (state.error || state.inactive || !state.requestedPause || released)
+          throw new Error(state.error || "Hosted activity changed before the edit could start.");
         await new Promise(resolve => setTimeout(resolve, 1000));
         state = await jobs();
       }
-      if (state.error || !state.requestedPause || bank.closed || released)
+      if (state.error || state.inactive || !state.requestedPause || released)
         throw new Error(state.error || "Hosted activity changed before the edit could start.");
-      return await operation();
+      return await startEdit();
     } finally {
       window.removeEventListener("pagehide", release, true);
       await release();
     }
   });
+  // Report the cutoff even if a pause request is still in flight. The lock
+  // stays held until that request is unwound; a timed-out edit cannot run.
+  try { return await Promise.race([turn, limit]); }
+  finally { clearTimeout(timer); }
 }
 
 export function workerFolder() {

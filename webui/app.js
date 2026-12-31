@@ -1,3 +1,4 @@
+import { hostedViewTiming } from "./hosted-view-timing.js";
 import { assetRecut } from "./asset-recut.js";
 import { assetView } from "./asset-view.js";
 ﻿import { createCatalogue, documentStates } from "./catalogue.js";
@@ -149,9 +150,12 @@ let shownRoute;
 function showView(route, focus = false) {
   const view = route === "assets" ? "sources" : route.split("/")[0];
   const coverage = route === "sources/coverage";
+  const timing = hostedViewTiming("switch workspace");
   shownRoute = route;
   if (saved?.window && (coverage || ["assessments", "plan"].includes(view))) {
     void fullIndex().then(ready => {
+      timing?.mark("subject_selection_and_load");
+      timing?.finish(ready && location.hash === "#" + route ? "ready to show" : "not shown", { workspace: view });
       if (location.hash === "#" + route) {
         if (ready) showView(route, focus);
         else navigate(coverage ? "sources" : "questions");
@@ -192,6 +196,8 @@ function showView(route, focus = false) {
   if (name === "reports" || name === "thresholds") renderSeriesView(name);
   if (name === "review") void renderReview();
   if (focus) heading.focus({ preventScroll: true });
+  timing?.mark("show_shell");
+  timing?.finish("shell shown", { workspace: name });
 }
 
 function currentRoute(event) {
@@ -453,21 +459,36 @@ function allSyllabuses() {
 async function fetchPage(direction, query, preview) {
   const bank = saved;
   const work = busy($("question-results"), { label: "Loading questions…" });
+  const timing = hostedViewTiming("load question page");
+  let firstPreview = false, outcome = "discarded", rows;
   try {
     const page = await bank.page(direction, query, ({ preview: partial, ...progress }) => {
       if (bank !== saved) return;
       work.update(progress);
-      if (partial && partial.snapshot === bank.window?.snapshot) preview?.(partial);
+      if (partial && partial.snapshot === bank.window?.snapshot && preview) {
+        if (!firstPreview) timing?.mark("first_partial");
+        firstPreview = true;
+        preview(partial);
+      }
     });
-    if (page && bank === saved) return page;
+    if (page && bank === saved) {
+      outcome = "ready";
+      rows = page.rows.length;
+      return page;
+    }
   } catch (error) {
     if (bank !== saved || error.name === "AbortError") return;
+    outcome = "failed";
     if (error.name === "LibraryChanged" && bank.dbHandle) await refreshLibrary();
     else {
       notify("Could not load questions. " + error.message);
       return null;
     }
-  } finally { work.done(); }
+  } finally {
+    work.done();
+    timing?.mark(firstPreview ? "remaining_page_work" : "page_work");
+    timing?.finish(outcome, { direction, rows });
+  }
 }
 
 let indexedBank, indexedDocuments, sourceIndex;
@@ -2267,10 +2288,11 @@ manageSavedBank({
     await whiskers.prepareSwitch();
   },
   returnToBank: () => { whiskers.resumeAfterSwitch(); navigate("questions"); },
-  changed: async (bank, keepSelection) => {
+  changed: async (bank, keepSelection, timing) => {
     if (!keepSelection) {
       if (debugSession && debugSession.bank !== bank) void endDebugger();
       await intake.reset();
+      timing?.mark("reset_intake");
       activity.open(Boolean(bank.handle && bank.dbHandle));
       if (!$("activity").hidden) setActivity(false);
       selected = undefined;
@@ -2279,7 +2301,9 @@ manageSavedBank({
       indexedBank = indexedDocuments = sourceIndex = undefined;
       $("source-search").value = "";
       catalogue?.clearFilters("type");
+      timing?.mark("reset_views");
       await examStore.openBank(bank, Boolean(bank.handle && !globalThis.PEEP_WORKER));
+      timing?.mark("open_authoring");
       exam.openBank();
       planView.openBank();
       explorer.openBank(bank.id);
@@ -2299,6 +2323,7 @@ manageSavedBank({
     $("merge-library").hidden = !bank.dbHandle;
     if (!keepSelection) void showBackups(bank);
     rebuildBank();
+    timing?.mark("rebuild_questions");
     if (!keepSelection) void settleSyllabuses(bank);
     if (!keepSelection && examStore.problem) notify(examStore.problem);
     else if (bank.storageIssue) notify(bank.storageIssue);

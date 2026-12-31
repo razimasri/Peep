@@ -718,6 +718,18 @@ library** to reconnect. If direct access is blocked, a folder snapshot supports
 read-only browsing. Use **Locate PDF** or **Find missing originals** to match files
 by checksum. To import again, reopen the folder and grant write permission.
 
+On Hosted, a foreground question-bank edit that needs a turn from the importer
+waits up to ten seconds for it. If there is no safe turn, retry the original
+action or watch progress in Activity. No edit is queued, and an active save
+is not interrupted. Exam and scheme saves do not use this wait.
+
+To diagnose slow Hosted browsing, filter the browser console for
+`[Peep timing]`. Open the library, move to the next or previous page of
+questions, or switch workspace. Library opening separates database reads,
+authoring and the first question-list build. Paging separates the page request
+from rendering; workspace shell time does not include background loads. The
+messages contain timings and counts, not search text or library paths.
+
 ### Backups (Hosted)
 
 **Backups…** in the Catalogue copies the library's database, now or every 6

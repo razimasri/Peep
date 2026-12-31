@@ -1,4 +1,5 @@
-﻿import { createQuestionIndex, hasChildren, hierarchies, paperScope, scopeKey } from "./question-hierarchy.js";
+﻿import { hostedViewTiming } from "./hosted-view-timing.js";
+import { createQuestionIndex, hasChildren, hierarchies, paperScope, scopeKey } from "./question-hierarchy.js";
 import { POINTS, createPointIndex, isPointScope, ticksOf } from "./question-points.js";
 import { createFilterBar } from "./question-filter-bar.js";
 import { FILTERS, PLAN_FILTERS, canPageFilters, countOptions, filterById, filterDomains, isActive, matcher, validFilters } from "./question-filters.js";
@@ -647,8 +648,10 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     try {
       const page = await fetchPage(direction);
       if (!page || windowPage !== previous) return;
+      const timing = hostedViewTiming("render question page");
       windowPage = page;
       renderPage();
+      timing?.finish("rendered", { direction, rows: page.rows.length });
       if (target != null) {
         const index = target < 0 ? resultItems.length + target : target;
         selectResult(questionRow(index, target < 0 ? -1 : 1));
