@@ -391,6 +391,8 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
   and point at once (`syllabus-tags.js` `tagTree`) and asks for a page by its questions' IDs.
   A search of three letters or more within a branch or points is done by the server (`readMatches`).
   Other sort orders need every question, so Sort waits for the full index.
+  An exam reads only its own papers' questions (`examQuestions` in `app.js`): adding to it, opening
+  an exam file and the preview keep the paged list. A paper of a scheme of work needs the full index.
   The branch, search and question last open are kept. Catalogue Files uses the same server path for file pages and
   syllabus options. The browser reader remains available if a native read cannot finish,
   and for filtered queries and features that need the complete question index.
@@ -761,8 +763,7 @@ writes, and the service mounts the disks read only. Guests see `repository/` and
 the newest daily database backup, so it needs [backups](#backups-hosted) on; any
 number can browse at once without holding up imports. An open page stays on the
 copy it opened. Exams are kept in the guest's own browser. Making one
-reads only its papers' questions (`examQuestions` in `app.js`), never the whole
-library. Ten different wrong passwords from one address lock it out for 15
+never reads the whole library. Ten different wrong passwords from one address lock it out for 15
 minutes; restarting Peep Shared clears that. `http://` on the port redirects to
 `https://`.
 

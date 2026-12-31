@@ -153,8 +153,8 @@ function showView(route, focus = false) {
   const coverage = route === "sources/coverage";
   const timing = hostedViewTiming("switch workspace");
   shownRoute = route;
-  // Peep Shared opens an exam beside a page of the library.
-  if (sharedViewer && saved?.window && view === "assessments") void examQuestions();
+  // Hosted opens an exam beside a page of the library.
+  if (view === "assessments" && pagedExam()) void examQuestions();
   else if (saved?.window && ((!hostedViewer && coverage) || ["assessments", "plan"].includes(view))) {
     void fullIndex().then(ready => {
       timing?.mark("subject_selection_and_load");
@@ -293,7 +293,7 @@ function rebuildBank(tagged = false) {
     linkStudyAids(questions, documents);
     planView.load(questions);
     exam.load(questions);
-  }
+  } else if (shownWorkspace === "assessments" && pagedExam() && !examPapers.has(saved)) void examQuestions();
   $("bank-name").textContent = saved?.name ?? "";
   drawWorkingSet();
   if (saved?.only && !directories.has(saved)) void directoryOf(saved).catch(() => {});
@@ -381,15 +381,24 @@ async function fullIndex() {
   await expanding.ready;
   return bank === saved && !bank.window;
 }
-// A guest's exam needs only its own papers' questions, not the whole library's,
-// which takes most of a minute to read here and longer over the internet.
-// refs: questions about to join the exam, beside those already in it.
+// An exam on Hosted needs only its own papers' questions, not the whole library's,
+// which takes most of a minute to read. A paper of a scheme of work chooses from
+// the library's topics and still needs it all; Peep Shared never reads it.
+const pagedExam = () => Boolean(hostedViewer && saved?.window && (sharedViewer || !examStore.schemes.open));
+// The exam's papers read so far, by library: { file, sources, questions }.
+const examPapers = new WeakMap();
+// refs: questions about to join the exam, beside those already in it. Without
+// any, papers read before the library's last save are read again.
 async function examQuestions(refs = []) {
   const bank = saved;
   if (!bank?.window) return Boolean(bank);
+  const file = bank.loadedFile, before = examPapers.get(bank);
+  const held = before && (refs.length || before.file === file) ? before.questions : [];
+  const keys = new Set(held.map(({ key }) => key)), originals = new Set(held.map(({ original }) => original));
   let kept = [];
   try { kept = examStore.readDraft()?.refs ?? []; } catch { /* the planner says so */ }
-  const wanted = [...kept, ...refs];
+  const wanted = [...kept, ...refs].filter(({ key, id, origin }) => !keys.has(key ?? id) && !originals.has(origin?.original));
+  const work = !before && wanted.length ? busy($("exam-track"), { label: "Reading the exam’s questions…" }) : null;
   try {
     const { documents: sources, questions: found } = await bank.paperQuestions({
       questions: wanted.map(({ key, id }) => Number(/^saved:(\d+)$/.exec(key ?? id)?.[1])).filter(Boolean),
@@ -399,14 +408,18 @@ async function examQuestions(refs = []) {
     const names = new Map(sources.map(source => [source.sha256, source]));
     for (const question of found) describe(question, names.get(question.original));
     linkStudyAids(found, sources);
+    // Another question may have been added meanwhile: keep its paper too.
+    const others = examPapers.get(bank), papers = new Set(found.map(({ paper }) => paper)), read = new Set(found.map(({ original }) => original));
+    const all = [...(others?.questions ?? []).filter(({ paper, original }) => !papers.has(paper) && !read.has(original)), ...found];
     // The papers' own files, which this page of the library may not hold.
-    bank.examSources = sources;
-    exam.load(found);
+    bank.examSources = [...new Map([...others?.sources ?? [], ...sources].map(source => [source.sha256, source])).values()];
+    examPapers.set(bank, { file: held.length ? before.file : file, sources: bank.examSources, questions: all });
+    exam.load(all);
     return true;
   } catch (error) {
     if (bank === saved) notify(`The exam's questions could not be read. ${error.message}`);
     return false;
-  }
+  } finally { work?.done(); }
 }
 // Keep one directory per accepted file. A replacement may add new subjects.
 const directories = new WeakMap();
@@ -2303,7 +2316,7 @@ const examStore = createExamStore({ status(message) {
   if (message.startsWith("Not saved:")) notify(message);
 } });
 const exam = createExamMaker({
-  ready: sharedViewer ? examQuestions : fullIndex, include: refs => sharedViewer && saved?.window ? true : includeRefs(refs),
+  ready: refs => pagedExam() ? examQuestions(refs) : fullIndex(), include: refs => pagedExam() ? true : includeRefs(refs),
   bank: () => saved,
   examStore,
   renderItem: renderExamItem,

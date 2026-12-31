@@ -272,7 +272,10 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       storage.textContent = `Could not open ${file.name}. ${error.message}`;
     }
   };
-  open.onclick = () => preview.open(title.value.trim(), items, renderItem, settings);
+  open.onclick = async () => {
+    if (bank()?.window && !await ready()) return;
+    if (items.length) preview.open(title.value.trim(), items, renderItem, settings);
+  };
 
   return {
     render,
