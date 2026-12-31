@@ -14,7 +14,7 @@
 // is still read; a packed one never has, so readers from before packing find
 // no base and read the library.
 import { LIST_VERSION, mergeBank, mergeBanks, readBank } from "./browse-questions.js";
-import { buildSearchBatch, repairStart, searchCurrent, trackSearch } from "./question-search.js";
+import { buildSearchBatch, checkedStart, refreshSearch, repairStart, searchCurrent, trackSearch } from "./question-search.js";
 import { SEARCH_SCHEMA } from "./question-search-schema.js";
 import { gunzipSync, Gzip } from "./vendor/fflate-0.8.4/browser.js";
 
@@ -391,7 +391,8 @@ function trackQuestionTotal(db, total) {
 // next open reads the library instead. Neither can fail the save.
 // repair: also check a slice of a search index that lost its mark. Only for the
 // background saves of papers, so that no save a person waits for does it.
-export function trackListing(db, { repair = false } = {}) {
+// checked: a longer slice that Hosted's server has compared (checkedStart).
+export function trackListing(db, { repair = false, checked } = {}) {
   const tracked = current(db);
   // A following paper can start from an earlier paper's private pages.
   // Native publication gives both the SAME final counter. Retire the earlier
@@ -400,8 +401,11 @@ export function trackListing(db, { repair = false } = {}) {
   if (tracked && tracked.change_counter === db.nextChangeCounter())
     db.run("DELETE FROM library_listing WHERE id=?", [STATE]);
   const count = trackQuestionTotal(db, tracked?.questions);
-  let updateSearch;
-  try { updateSearch = trackSearch(db, tracked?.search); }
+  let updateSearch, start;
+  try {
+    start = tracked && checkedStart(db, tracked.search, checked);
+    updateSearch = trackSearch(db, start ?? tracked?.search);
+  }
   catch (error) {
     if (error.name === "LibraryChanged") throw error;
     console.warn("Peep search index not tracked: " + error.message);
@@ -418,7 +422,10 @@ export function trackListing(db, { repair = false } = {}) {
       // ID. Never carry the search stamp forward if count tracking failed.
       if (updateSearch && total != null) {
         db.run("SAVEPOINT search_update");
-        try { search = updateSearch(delta); }
+        try {
+          search = updateSearch(delta);
+          if (search && start) refreshSearch(db, checked.stale);
+        }
         catch (error) {
           if (error.name === "LibraryChanged") throw error;
           db.run("ROLLBACK TO search_update");
@@ -426,7 +433,7 @@ export function trackListing(db, { repair = false } = {}) {
         }
         db.run("RELEASE search_update");
       }
-      if (repair && total != null && !search?.complete) search = repairSearch(db, search);
+      if (repair && !(search && start) && total != null && !search?.complete) search = repairSearch(db, search);
       stamp(db, total, search, tracked.cacheTrail, Boolean(delta));
       db.run("COMMIT");
     } catch (error) {

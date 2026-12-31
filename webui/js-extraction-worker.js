@@ -17,6 +17,19 @@ async function picturePages(data) {
   finally { document.destroy(); }
 }
 
+// While Hosted repairs its search index: what its server found by comparing the
+// next questions of this file (tools/hosted/search-repair.mjs), or nothing.
+async function checkedSearch(remote) {
+  const folder = remote && /^(?:(.*)\/)?database\/bank\.sqlite$/.exec(remote.path);
+  if (!folder) return;
+  try {
+    const response = await fetch("/api/search-repair?path=" + encodeURIComponent(folder[1] ?? ""), { method: "POST",
+      headers: { "X-Peep-Client": remote.client, "X-Peep-Namespace": remote.namespace ?? "", "X-Peep-Version": remote.version }, signal: AbortSignal.timeout(6000) });
+    if (response.ok) return (await response.json()).checked ?? undefined;
+    await response.body?.cancel();
+  } catch { /* The save repairs a shorter slice itself. */ }
+}
+
 let index, boardIndex;
 let schema;
 // At most one unpublished paper per worker. Its records never leave this worker.
@@ -127,7 +140,8 @@ self.onmessage = ({ data: request }) => {
         if (type !== "extract") {
           // Saves keep the library's stored list current (library-listing.js).
           const { trackListing } = await import("./library-listing.js");
-          adapters.listing = (db) => trackListing(db, { repair: !request.reviewed });
+          let checked;
+          adapters.listing = (db) => trackListing(db, { checked, repair: !request.reviewed && !(request.overlay && request.library.peepRemote) });
           const { preExtractAppend, preparePrivateAppend, preparePrivateRevision, preparePrivateRevisionActivation } = await import("./whiskers/private-append.js");
           if (type === "pre_extract_append" || type === "pre_extract_revision") {
             const revision = type === "pre_extract_revision";
@@ -150,6 +164,7 @@ self.onmessage = ({ data: request }) => {
             // Earlier papers of the same save, prepared but not yet saved.
             const library = fileSource(request.library);
             if (request.overlay) library.overlay = request.overlay;
+            else if (!request.reviewed) checked = await checkedSearch(request.library.peepRemote);
             result = await prepare(library, new Uint8Array(request.data),
               request.filename, adapters, request.options, request.reviewed);
             if (request.timing) result.workerSteps = steps;

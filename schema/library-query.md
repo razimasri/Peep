@@ -402,8 +402,9 @@ save never does this work, and a library without the index does not get one.
 On the 31 December 2026 backup (415,206 questions) 1,000 questions took 0.2 to
 0.35 s and 600 to 720 reads in memory, and added nothing measurable to an unchanged paper's
 save. On Hosted's hard disk the same reads
-take most of a minute, nearly all seeking, so the server reads the next slices'
-pages ahead at the lowest priority (`tools/hosted/search-warmer.mjs`). Until the mark is back, search reads the questions as before.
+take most of a minute, nearly all seeking, so the server reads the next questions'
+pages ahead at the lowest priority, compares them itself just before a save and names
+the ones to refresh (`tools/hosted/search-repair.mjs`). Until the mark is back, search reads the questions as before.
 
 If repeated enrichment or global sorts still dominate, add a rebuildable
 in-bank question_summary keyed by question ID with shown revision, bounded

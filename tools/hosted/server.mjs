@@ -4,7 +4,7 @@ import { exporter } from './exporter.mjs';
 import { snapshots } from './snapshot.mjs';
 import { backups } from './backup.mjs';
 import { listener } from './listener.mjs';
-import { searchWarmer } from './search-warmer.mjs';
+import { checkSearch, searchWarmer } from './search-repair.mjs';
 import { checkedFiles } from './checked-files.mjs';
 import { CATALOGUE_REQUEST, validMatches, validPlace } from '../../webui/question-place.js';
 import { setAside } from './set-aside.mjs';
@@ -265,6 +265,15 @@ async function catalogueOverview(res, rel) {
   res.writeHead(200, { 'Content-Type':'application/json', 'Content-Encoding':'gzip', 'Content-Length':data.length });
   res.end(data);
 }
+// For the importer, before it prepares a save: the next questions of a search
+// index under repair, compared here. Read without locks or the publication gate,
+// so nobody waits for it; a file that changed meanwhile gives no answer.
+async function searchRepair(req, res, rel) {
+  const baseline = req.headers['x-peep-version'], file = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
+  const same = async () => await stamp(file) === baseline && !(await fs.lstat(file + '-journal').catch(() => null));
+  const checked = repairing.running() && await same() ? await checkSearch(file) : null;
+  return json(res, { checked:checked && await same() ? checked : null });
+}
 async function hostedCatalogue(req, res, rel) {
   const baseline = req.headers['x-peep-version'];
   const query = JSON.parse((await body(req, CATALOGUE_REQUEST)).toString());
@@ -488,6 +497,7 @@ async function api(req, res, url) {
   if (hostedSearchEnabled && !req.worker &&
       url.pathname === '/api/question-search' && req.method === 'POST')
     return hostedSearch(req, res, rel);
+  if (req.worker && url.pathname === '/api/search-repair' && req.method === 'POST') return searchRepair(req, res, rel);
   if (!req.worker && url.pathname === '/api/question-catalogue' && req.method === 'POST')
     return hostedCatalogue(req, res, rel);
   if (url.pathname === '/api/export' && !req.worker) {
@@ -731,7 +741,7 @@ async function serve(req, res) {
       const name = basename(url.searchParams.get('path') ?? '');
       const snapshot = writer && ((url.pathname === '/api/file' && name === 'bank.sqlite') ||
         (url.pathname === '/api/entries' && name === 'database'));
-      if ((req.method === 'GET' && !snapshot) || ['/api/heartbeat','/api/report','/api/export','/api/backups','/api/question-search','/api/question-catalogue','/api/authoring'].includes(url.pathname)) await api(req,res,url);
+      if ((req.method === 'GET' && !snapshot) || ['/api/heartbeat','/api/report','/api/export','/api/backups','/api/question-search','/api/question-catalogue','/api/search-repair','/api/authoring'].includes(url.pathname)) await api(req,res,url);
       else if (publishesBank(req, url)) await publication(req, res, url);
       else await serial(() => api(req,res,url));
       return;
@@ -759,7 +769,7 @@ const worker = importWorker(serve);
 // Recordings are heard for the library being imported, never while a person has it paused.
 const hearing = await listener({ config, folder:rel => pathFor(rel),
   active:() => worker.job && !worker.job.paused && !updater && !worker.state(worker.job.path).error ? worker.job.path : undefined });
-searchWarmer({ folder:rel => pathFor(rel), active:() => worker.job && !worker.job.paused && !updater ? worker.job.path : undefined });
+const repairing = searchWarmer({ folder:rel => pathFor(rel), active:() => worker.job && !worker.job.paused && !updater ? worker.job.path : undefined });
 const server = createServer({ key:await fs.readFile(join(config,'tls.key')), cert:await fs.readFile(join(config,'tls.crt')) }, serve);
 server.listen(Number(process.env.PEEP_PORT || 8000), process.env.PEEP_BIND || '0.0.0.0', () => console.log('Peep direct HTTPS UI ready.'));
 // An update restarts the importer itself once the server is back.

@@ -44,27 +44,39 @@ export function buildSearchBatch(db, state) {
   if (schema && schema !== SEARCH_SCHEMA) throw new Error("Unrecognised question search table.");
   const resume = schema && state?.version === version && state.complete === false && Number.isSafeInteger(state.after);
   if (!schema) db.run(SEARCH_SCHEMA);
-  // Merge two bounded seeks. Walk old postings too, so rebuilding removes
-  // deleted IDs without dropping a potentially multi-gigabyte table at once.
+  const { ids, more } = nextIds(db, resume ? state.after : undefined);
+  refreshIds(db, ids);
+  return { version, complete: !more, after: more ? ids.at(-1) : undefined };
+}
+
+// The next 100 questions after this one. Merge two bounded seeks. Walk old
+// postings too, so rebuilding removes deleted IDs without dropping a potentially
+// multi-gigabyte table at once.
+function nextIds(db, after) {
   const next = (table, key) => rows(db, `SELECT ${key} FROM ${table}
-    ${resume ? "WHERE " + key + " > ?" : ""} ORDER BY ${key} LIMIT 101`,
-    resume ? [state.after] : []).flat();
+    ${after == null ? "" : "WHERE " + key + " > ?"} ORDER BY ${key} LIMIT 101`,
+    after == null ? [] : [after]).flat();
   const ids = [...new Set([...next("question", "id"), ...next("question_search", "rowid")])].sort((a, b) => a - b);
-  refreshIds(db, ids.slice(0, 100));
-  return { version, complete: ids.length <= 100, after: ids.length > 100 ? ids[99] : undefined };
+  return { ids: ids.slice(0, 100), more: ids.length > 100 };
 }
 
 // Where a repair starts, for a library that has the index but lost its mark: a
 // broad change drops the mark, and background saves check the rows again.
 export const repairStart = (db) => installed(db) === SEARCH_SCHEMA ? { version, complete: false, after: 0 } : undefined;
 
-// Reads what a repair step reads for the 100 questions after this one, and
-// gives the last of them (tools/hosted/search-warmer.mjs).
-export function readRepairStep(db, after) {
-  const ids = rows(db, "SELECT id FROM question WHERE id>? ORDER BY id LIMIT 100", [after]).flat();
-  if (ids.length) compareIds(db, ids);
-  return ids.at(-1);
+// One repair step without writing: the state after the next 100 questions, and
+// which of them are out of date (tools/hosted/search-repair.mjs).
+export function checkSearchBatch(db, state) {
+  const { ids, more } = nextIds(db, state.after), { fresh, stored } = compareIds(db, ids);
+  return { state: { version, complete: !more, after: more ? ids.at(-1) : undefined }, stale: ids.filter(id => stored.get(id) !== fresh.get(id)) };
 }
+// Such steps, made elsewhere on this very file: { from, state, stale }. The state
+// a save may start from once the stale ones are refreshed, or undefined.
+export function checkedStart(db, state, checked) {
+  const from = state?.version === version && state.complete === false ? state.after : state?.complete && state.version === version ? null : 0;
+  return checked?.state.version === version && checked.from === from && installed(db) === SEARCH_SCHEMA ? checked.state : undefined;
+}
+export const refreshSearch = (db, ids) => { for (let at = 0; at < ids.length; at += 100) refreshIds(db, ids.slice(at, at + 100)); };
 
 // Capture changes that a listing delta alone cannot identify: removed rows,
 // revisions, old paper placements and tag-only reviews. The temporary tables
