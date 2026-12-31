@@ -386,7 +386,7 @@ function directoryOf(bank) {
   return directories.get(bank);
 }
 function askSyllabuses(bank) {
-  return chooseSyllabuses(directoryOf(bank), bank.only ?? []);
+  return chooseSyllabuses(directoryOf(bank), bank.only ?? (hostedViewer ? readChoice(bank.id)?.only : null) ?? []);
 }
 async function openSyllabuses(bank, choice) {
   if (!await refreshLibrary({ only: choice.only ?? null })) return false;
@@ -431,7 +431,7 @@ const includeRefs = refs => includeQuestions({ originals: [...new Set(refs.map((
 // After opening: the starred syllabuses and the kept place's when none were
 // chosen yet, and those the exams and schemes kept in this browser use.
 async function settleSyllabuses(bank) {
-  if (!bank.partial || pagedChoice != null || !bank.id) return;
+  if (hostedViewer || !bank.partial || pagedChoice != null || !bank.id) return;
   try {
     const directory = await directoryOf(bank);
     if (bank !== saved) return;
@@ -2275,6 +2275,10 @@ manageSavedBank({
   // search, filter, tree or workspace needs it. ?paged=0 always loads everything.
   paging: !globalThis.PEEP_WORKER && pagedChoice !== "0"
     ? { start(id) {
+        // On Hosted, neither a remembered syllabus set nor a saved search
+        // may hold the workspace closed. The explorer reapplies search after
+        // the page opens; syllabus choices remain available in the picker.
+        if (hostedViewer) return { page: { aroundId: initialPage(id, true)?.aroundId } };
         if (pagedChoice === "1") return { page: initialPage(id, true) ?? {} };
         const choice = id && readChoice(id);
         return choice?.all ? {} : choice ? { only: choice.only } : { page: initialPage(id, pagedQueries) ?? {} };
