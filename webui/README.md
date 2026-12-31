@@ -394,7 +394,8 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
   Other sort orders need every question, so Sort waits for the full index.
   An exam reads only its own papers' questions (`examQuestions` in `app.js`): adding to it, opening
   an exam file and the preview keep the paged list. A scheme of work reads the questions it can say
-  anything of (`schemeQuestions` in `app.js`, read by the server through `scheme-questions.js`): those of
+  anything of (`schemeQuestions` in `app.js`, read by the server through `scheme-questions.js`,
+  from the newest backup where the library has not changed since: `tools/hosted/scheme-from-backup.mjs`): those of
   its syllabuses' papers, those tagged in them, and those its papers hold. While the scheme's filters
   rule out every other question, the list is drawn from these as from the full index. Otherwise
   it is paged over the whole library, leaving out by ID (`except`) those of the scheme's own that do not

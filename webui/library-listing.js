@@ -283,7 +283,7 @@ export function removeQuestionSearch(db, Database) {
 
 // A save that renames a syllabus records only its own paper; the questions of
 // the syllabus's other papers take the present name from the library.
-function currentNames(db, { questions }) {
+export function currentNames(db, { questions }) {
   const names = new Map(rows(db, "SELECT awarding_body, code, title FROM syllabus")
     .map(([board, code, title]) => [`${board}\n${code}`, title]));
   for (const { entries } of questions)

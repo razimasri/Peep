@@ -249,6 +249,7 @@ async function longRead(res, rel, request) {
     const reading = (async () => {
       const file = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
       const keep = request.operation === 'overview' ? join(config, 'catalogue-' + createHash('sha256').update(root + '\n' + rel).digest('hex').slice(0, 16) + '.json.gz') : undefined;
+      const old = keep ? undefined : await backup.newest(rel).catch(() => undefined);
       return new Promise((resolve, reject) => {
         const child = execFile(process.execPath, [fileURLToPath(new URL('catalogue-worker.mjs', import.meta.url))],
           { timeout:keep ? 180000 : 55000, killSignal:'SIGKILL', maxBuffer:128 * 1024 * 1024, encoding:'buffer' }, (error, stdout, stderr) => {
@@ -257,7 +258,7 @@ async function longRead(res, rel, request) {
           reject(fail(503, keep ? 'The server could not read the catalogue. Try Refresh catalogue in a minute.' : 'The server could not read these questions.'));
         });
         child.stdin.on('error', () => {});
-        child.stdin.end(JSON.stringify({ file, keep, request }));
+        child.stdin.end(JSON.stringify({ file, keep, backup:old, request }));
       });
     })();
     overviews.set(key, reading);

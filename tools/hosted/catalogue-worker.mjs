@@ -6,28 +6,26 @@ import { readAssetPage, readCataloguePage, readFileSubjects, readMatches, readPa
 import { schemeQuestions, suggestionFacts } from '../../webui/scheme-questions.js';
 import { tagTree } from '../../webui/syllabus-tags.js';
 
-const { file, request, keep } = JSON.parse(readFileSync(0, 'utf8'));
+const { file, request, keep, backup } = JSON.parse(readFileSync(0, 'utf8'));
 const header = Buffer.alloc(4);
 const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
 try {
   if (readSync(fd, header, 0, header.length, 24) !== header.length) throw new Error('Incomplete SQLite header');
 } finally { closeSync(fd); }
 const db = new DatabaseSync(file, { readOnly:true });
-function statement(sql) {
-  const query = db.prepare(sql);
-  query.setReturnArrays(true);
-  return query;
+const adapter = { changeCounter:() => header.readUInt32BE(), ...reader(db) };
+function reader(db) {
+  const statement = sql => { const query = db.prepare(sql); query.setReturnArrays(true); return query; };
+  return {
+    exec(sql, args = []) {
+      const query = statement(sql), values = query.all(...args);
+      return [{ columns:query.columns().map(column => column.name), values }];
+    },
+    execute({ sql, bind, callback }) {
+      for (const row of statement(sql).iterate(...bind)) if (callback(row) === false) break;
+    }
+  };
 }
-const adapter = {
-  changeCounter: () => header.readUInt32BE(),
-  exec(sql, args = []) {
-    const query = statement(sql), values = query.all(...args);
-    return [{ columns:query.columns().map(column => column.name), values }];
-  },
-  execute({ sql, bind, callback }) {
-    for (const row of statement(sql).iterate(...bind)) if (callback(row) === false) break;
-  }
-};
 // The stored list's bytes through `end`'s first character.
 async function inflate(text, end) {
   const gunzip = createGunzip({ chunkSize:1 << 20 }), parts = [];
@@ -56,8 +54,26 @@ async function overview() {
   return gzipSync(JSON.stringify({ documents:found.documents, standings:found.standings,
     missing:papersWithoutOriginal(adapter, found.documents) }), { level:3 });
 }
-const LONG = { overview, scheme:() => gzipSync(JSON.stringify({ scheme:schemeQuestions(adapter, request) }), { level:3 }),
-  facts:() => gzipSync(JSON.stringify({ facts:suggestionFacts(adapter, request) }), { level:3 }) };
+// What a scheme of work asks, mostly from the newest backup where there is one
+// (scheme-from-backup.mjs), otherwise from the library alone.
+async function scheme(fromBackup, fromLibrary) {
+  let found;
+  if (backup) {
+    let old;
+    try {
+      const read = (await import('./scheme-from-backup.mjs'))[fromBackup];
+      old = new DatabaseSync(backup, { readOnly:true });
+      old.exec('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
+      found = read({ live:adapter, old:reader(old), release:() => db.exec('COMMIT') }, request);
+    } catch (error) {
+      console.error('The backup was not used: ' + error.message);
+      if (!db.isTransaction) db.exec('BEGIN');
+    } finally { old?.close(); }
+  }
+  return found ?? fromLibrary(adapter, request);
+}
+const LONG = { overview, scheme:async () => gzipSync(JSON.stringify({ scheme:await scheme('schemeQuestions', schemeQuestions) }), { level:3 }),
+  facts:async () => gzipSync(JSON.stringify({ facts:await scheme('suggestionFacts', suggestionFacts) }), { level:3 }) };
 function read() {
   if (request.operation === 'syllabuses') return { syllabuses:readSyllabusDirectory(adapter) };
   if (request.operation === 'papers') return { tree:readPaperTree(adapter) };
