@@ -35,7 +35,8 @@ export function waitingReason(classification) {
   if (c.kind === "archive") return { reason: "Peep does not look inside archives yet.", help: "Unpack it in the import folder, then remove the archive." };
   if (c.media_type?.startsWith("audio/")) return { reason: "The recording's name does not say which paper it belongs to.",
     help: "Rename it like 0510_s19_sf_42.mp3. Hosted also listens to its opening for the paper." };
-  if (c.media_type !== "application/pdf") return { reason: "Not an exam document: Peep imports PDFs and MP3 recordings.", help: "Nothing will import it. You can remove it." };
+  if (c.notice_only) return { reason: "Only a notice that the document is not available.", help: "The document itself would import. Peep moves such notices to the rejected folder where it can." };
+  if (c.media_type !== "application/pdf") return { reason: "Not an exam document: Peep imports PDFs and MP3 recordings.", help: "Nothing will import it. Peep moves parts of web pages and programs to the rejected folder where it can; you can remove others." };
   if (c.validation?.state !== "verified") return unverified(c);
   if (c.kind === "syllabus") return { reason: "A syllabus comes in with its reading, not by itself.", help: "It is used once a syllabus reading that names it is imported." };
   if (c.kind === "mark_scheme" && !c.paper && !c.capability?.reason) return { reason: "One mark scheme for several papers.", help: "Peep takes one paper's mark scheme in each file. The papers' own files would import." };

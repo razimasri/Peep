@@ -152,6 +152,7 @@ export function variantName([, syllabus, year, , , variant]) {
   if (!variant) return "No time zone";
   return variant.split(" ").map((code) => {
     if (syllabus === "HISTX" && code === "AF" && Number(year) >= 2017) return "Africa and the Middle East";
+    if (code === "RE") return "Reading";
     return variantNames[syllabus]?.[code] ?? code.replace(/^TZ(\d)$/, "Time zone $1");
   }).join(", ");
 }

@@ -31,7 +31,10 @@
 // one; translated markschemes, kept without reading their answers. The new stamp
 // also checks again the Cambridge files not recognised before: speaking notes
 // and cards, specimen inserts and transcripts, answer sheets (identification.js).
-export const IB_IDENTIFICATION_REVISION = 21;
+// 22: reading comprehension without a time zone is a paper of its own beside
+// listening comprehension (paperVariant "RE"); PDFs only the second reader
+// opens, and notices in place of a document (catalogue.js).
+export const IB_IDENTIFICATION_REVISION = 22;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -148,6 +151,8 @@ const optionOf = (syllabus, paper, year, text) => {
   // Asia and Oceania is AO to 2016 and OC since.
   return code === "AO" && year && Number(year) > 16 ? "OC" : code;
 };
+export const isReading = ({ paper, booklet, timezone, variant_option }) =>
+  /^[HSB]P2$/.test(paper ?? "") && !timezone && !variant_option && /^reading comprehension\b/.test(booklet ?? "");
 // The variant in a paper's key: its option, its time zone, or both, "EU TZ1".
 export const paperVariant = (metadata) => [metadata.variant_option, metadata.timezone].filter(Boolean).join(" ");
 // A printed subject name: letters, spaces and ":,'-&()", no digits (but the
@@ -740,6 +745,9 @@ export function identifyIbDocument(filename, text) {
   } else if (/_paper_/i.test(filename))
     issues.push("Unrecognised IB filename structure; review its claims.");
   if (printed.language && !claims) issues.push("A translated cover needs a filename naming its language.");
+  // Reading and listening comprehension of a language are both its Paper 2. A time
+  // zone, which only reading prints, tells them apart already.
+  if (["qp", "ms"].includes(printed.type) && isReading(printed)) printed.variant_option = "RE";
   // The markscheme readers know English table headings and notes only: a
   // translated markscheme is kept with its paper, its answers unread (catalogue.js).
   return {

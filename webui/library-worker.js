@@ -10,6 +10,7 @@ import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
 import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan, updateCounts } from "./whiskers/maintenance.js";
+import { isReading } from "./whiskers/ib-identification.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables, migrateBankSchema, syncIndexes, upkeepSchema } from "./whiskers/private-append.js";
@@ -178,6 +179,24 @@ let seriesKnown;
 const chosenPapers = `SELECT DISTINCT pe.paper_id FROM json_each(?) w
     JOIN syllabus s ON s.awarding_body=json_extract(w.value,'$[0]') AND s.code=json_extract(w.value,'$[1]')
     JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN paper_entry pe ON pe.edition_id=e.id`;
+
+// IB reading comprehension papers and their schemes kept under the plain Paper 2,
+// which is listening comprehension's: where each goes (ib-identification.js
+// paperVariant "RE"). A paper with a listening document, or whose place as a
+// reading paper is taken, stays.
+function readingPapers(db) {
+  const papers = new Map();
+  for (const [id, path, sha256, document, kind, metadata, paper] of rows(db, `SELECT l.id, l.relative_path, l.sha256, d.id, d.kind, d.metadata_json, pd.paper_id
+      FROM local_file l JOIN document d ON d.file_id=l.id JOIN paper_document pd ON pd.document_id=d.id
+      WHERE l.relative_path GLOB 'IBO/*_[qm][ps]_?P2*' AND l.relative_path NOT GLOB '*P2_TZ*' AND l.relative_path NOT GLOB '*P2_RE*'`)) {
+    if (!papers.has(paper)) papers.set(paper, []);
+    const reading = isReading({ ...JSON.parse(metadata || "{}"), variant_option: null });
+    papers.get(paper).push({ id, path, sha256, reading: reading && { document, paper }, to: path.replace(/_([HSB]P2)(?=[_.])/, "_$1_RE") });
+  }
+  return [...papers].filter(([paper, documents]) => documents.every(({ reading }) => reading) &&
+    !rows(db, `SELECT 1 FROM paper_entry a JOIN paper_entry b USING (edition_id, exam_year, series_code, component_code, language)
+      WHERE a.paper_id=? AND a.variant_code='' AND b.variant_code='RE'`, [paper]).length).flatMap(([, documents]) => documents);
+}
 
 function readSubjects(db, only, report) {
   const params = [JSON.stringify(only)];
@@ -870,14 +889,17 @@ const operations = {
       }, overlay).then((changes) => Object.assign(changes, { summary, documentId, foreignKeyMs }));
     } finally { reference.close(); }
   },
-  // Originals filed under the wrong qualification folder, whose place is free.
+  // Originals filed under the wrong qualification folder, whose place is free,
+  // and IB reading comprehension filed as listening comprehension's paper.
   async misfiled({ file, limit }) {
     const { db } = await openFile(file);
     try {
-      return ["8", "9"].flatMap((lead) => rows(db, `SELECT id, relative_path, sha256 FROM local_file WHERE relative_path GLOB ? ORDER BY relative_path`,
+      const free = ({ to }) => to && !rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [to]).length;
+      const qualification = ["8", "9"].flatMap((lead) => rows(db, `SELECT id, relative_path, sha256 FROM local_file WHERE relative_path GLOB ? ORDER BY relative_path`,
         [`Cambridge/IGCSE/${lead}*`]))
         .map(([id, path, sha256]) => ({ id, path, sha256, to: refiledPath(path) }))
-        .filter(({ to }) => to && !rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [to]).length).slice(0, limit);
+        .filter(free);
+      return [...qualification, ...readingPapers(db).filter(free)].slice(0, limit);
     } finally { db.close(); }
   },
   // Record filed syllabus PDFs as documents of the library, once the files are in
@@ -905,10 +927,14 @@ const operations = {
     let documents;
     return edit(file, (db, listing) => {
       db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
-      for (const { id, path, sha256, to } of moves) {
+      for (const { id, path, sha256, to, reading } of moves) {
         if (!rows(db, "SELECT 1 FROM local_file WHERE id=? AND relative_path=? AND sha256=?", [id, path, sha256]).length)
           throw new Error("The library changed while this was being prepared. Try again.");
         db.run("UPDATE local_file SET relative_path=? WHERE id=?", [to, id]);
+        if (!reading) continue;
+        db.run("UPDATE document_identity SET variant='RE' WHERE document_id=? AND awarding_body='IB' AND variant=''", [reading.document]);
+        db.run("UPDATE document SET metadata_json=json_set(metadata_json, '$.variant_option', 'RE') WHERE id=?", [reading.document]);
+        db.run("UPDATE paper_entry SET variant_code='RE' WHERE paper_id=? AND variant_code=''", [reading.paper]);
       }
       documents = rows(db, `SELECT id FROM document WHERE file_id IN (${moves.map(({ id }) => Number(id)).join(",")})`).map(([id]) => id);
       db.run("COMMIT");

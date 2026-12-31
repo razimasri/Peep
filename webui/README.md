@@ -907,8 +907,11 @@ run the workflow from `main` in **Actions**. The default standalone site is
 Successful imports verify hashes and store original PDFs in `repository/`, and extracted
 graphics and records in SQLite. Only then are matching originals removed from
 `import/`. Failed imports remain in `import/`. Files outside it are never deleted.
-A PDF whose every page is a picture without text moves to the same subfolder of
-`rejected/`, with a line in `rejected/moved-<date>.tsv` (`set-aside.js`). A taken name
+What Peep can never use (`unusable-files.js`) moves to the same subfolder of
+`rejected/`: a PDF whose every page is a picture without text, an empty or damaged PDF
+older than a day, a one-page notice that the document is not available, and parts of web
+pages and programs (images only inside one). Archives, recordings and exam source files stay.
+Each has a line in `rejected/moved-<date>.tsv` (`set-aside.js`). A taken name
 keeps both files. Where the browser or server cannot move files, it stays and says why.
 
 Peep organises identified documents, for example:

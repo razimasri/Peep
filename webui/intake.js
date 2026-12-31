@@ -17,6 +17,7 @@ import { createImportViewer } from "./intake-viewer.js";
 import { alreadyHasSource, catalogueRecord, category, confirmedRecording, prepareReview, recordingClaim,
   sharedOriginal, supportedMaterial, supportedPaper, supportedScheme, waitsFor } from "./intake-review.js";
 import { setAside as moveToRejected } from "./set-aside.js";
+import { unusable, webFolders } from "./unusable-files.js";
 import { groupWaiting } from "./waiting-reasons.js";
 import { isReading, isTags, readingIntake } from "./syllabus-intake.js";
 import { recordingCheck } from "./recording-check.js";
@@ -336,19 +337,22 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
   }
 
-  // A PDF that is only pictures of pages can never be read: it leaves the
-  // import folder for rejected/ (set-aside.js). Where this host cannot move
-  // files it stays, with that reason.
-  async function setAsidePictures(items) {
+  // What Peep can never use (unusable-files.js) leaves the import folder for
+  // rejected/ (set-aside.js). Where this host cannot move files it stays, with
+  // its reason. paths: the files found so far.
+  async function setAsideUnusable(items, paths) {
+    const folders = webFolders(paths);
     for (const item of items) {
       if (interrupted) return;
-      if (item.removed || item.excluded || item.duplicate || !item.classification?.picture_pages || !item.path?.startsWith("import/") || item.path.includes("!/")) continue;
-      const pages = item.classification.picture_pages;
+      if (item.removed || item.excluded || (item.duplicate && item.classification?.media_type === "application/pdf") || !item.path?.startsWith("import/") || item.path.includes("!/")) continue;
+      const reason = unusable({ ...item, error: item.classification ? null : item.record?.error }, folders);
+      if (!reason) continue;
       try {
-        const to = await moveToRejected(getBank().handle, item, `Only pictures of pages (${pages}), no text to read`);
+        const to = await moveToRejected(getBank().handle, { path: item.path, sha256: item.sha256 ?? await digest(item.file) }, reason);
         if (!to) return;
         item.removed = true;
-        activity.finish({ key: "import:" + item.path, name: item.path, note: `Every page is a picture, with no text to read. Moved to ${to}.` }, "moved to rejected");
+        inventory?.rows.delete(item.path);
+        activity.finish({ key: "import:" + item.path, name: item.path, note: `${reason}. Moved to ${to}.` }, "moved to rejected");
       } catch (error) {
         if (error.name !== "NotFoundError") console.warn(`Kept ${item.path}: ${error.message}`);
       }
@@ -722,7 +726,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (interrupted) break;
           if (approved) {
             await clearStoredCopies(ready);
-            await setAsidePictures(ready);
+            await setAsideUnusable(ready, eligible.map((item) => item.path));
             if (interrupted) break;
             review = review.filter(item => !item.removed);
           }
