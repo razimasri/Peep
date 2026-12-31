@@ -660,6 +660,11 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   }
   $("previous-questions").onclick = () => move("prev");
   $("next-questions").onclick = () => move("next");
+  if (globalThis.PEEP_SERVER && !globalThis.PEEP_WORKER) {
+    $("load-explorer").textContent = "Load full Explorer…";
+    $("paged-explorer").querySelector("p").textContent =
+      "Browse and search all syllabuses by page, or load the full Explorer for the question tree.";
+  }
   $("load-explorer").onclick = () => fullIndex();
   $("paged-filter").onclick = async () => {
     if (!windowPage.domains) return requestWindow({ openFilters: true });

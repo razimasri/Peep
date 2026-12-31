@@ -381,8 +381,11 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
   uses are added, and so is one a link leads to. Duplicate checks, imports and updates ask
   the library itself (`bank.partial`). `?paged=0` always loads everything. The paged list
   does not join versions.
-- Hosted opens and searches all syllabuses page by page, without a syllabus picker.
-  Views that need the complete question index load it on demand.
+- Hosted opens across all syllabuses, without a syllabus picker. The server reads
+  the unfiltered question pages and syllabus directory directly from the current
+  SQLite version and sends back just the results. The browser reader remains
+  available if a native read cannot finish, and for filtered queries and features
+  that need the complete question index. The full Explorer loads on demand.
   `?paged=1` forces a paged start. Exact counts without an index and the first
   collection of filter options can still visit every question. In All questions,
   paper order, search and **+ Filter** work across pages. Paper identity, language,

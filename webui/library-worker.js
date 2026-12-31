@@ -1,3 +1,4 @@
+import { hostedCatalogue, readSyllabusDirectory } from "./question-catalogue.js";
 import { shownRevision } from "./shown-revision.js";
 import { DRAWING_FORMATS } from "./native/formats.js";
 // The only holder of the open library database. Pages ask it questions; small
@@ -245,6 +246,15 @@ const operations = {
       next.snapshot = "paper-v1:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
       if (explorer) {
         next.explorer = true;
+        if (!query && file.peepRemote) {
+          report?.({ label: "Getting the question page from Hosted" });
+          const remote = await hostedCatalogue(file.peepRemote, { operation: "page", snapshot: next.snapshot,
+            limit, aroundId, move, count: true });
+          if (remote) {
+            next.total = remote.page.total;
+            return { window: remote.page };
+          }
+        }
         report?.({ label: "Counting questions" });
         next.total = questionTotal(next.db);
         if (query) return { window: await queryWindow(next, { query, limit, aroundId, move }, report, () => false) };
@@ -269,13 +279,18 @@ const operations = {
       return { window: { ...enrichQuestionPage(next.db, page), total, start } };
     });
   },
-  page({ snapshot, after, before, last, limit, query, aroundId, ...unsupported }, report, cancelled) {
+  async page({ snapshot, after, before, last, limit, query, aroundId, ...unsupported }, report, cancelled) {
     if (!snapshot || snapshot !== current?.snapshot)
       throw Object.assign(new Error("Question snapshot is no longer current. Reopen the library."), { name: "LibraryChanged" });
     if (Object.keys(unsupported).length || (query && !current.explorer)) throw new Error("Only explorer queries in paper order are supported.");
     if (query && current.explorer)
       return queryWindow(current, { query, after, before, last, limit, aroundId }, report, cancelled, true);
     if (after?.query || before?.query) throw new Error("A filtered cursor requires its query.");
+    if (current.explorer) {
+      const remote = await hostedCatalogue(current.file.peepRemote, { operation: "page", snapshot,
+        after, before, last, limit, aroundId, count: query === null && !after && !before });
+      if (remote) return remote.page;
+    }
     const page = readQuestionPage(current.db, snapshot, { after, before, last, limit, aroundId });
     // Previous/next ranks are already known to the host on this snapshot.
     if (current.explorer && query === null && !after && !before) {
@@ -365,10 +380,10 @@ const operations = {
       ORDER BY d.id DESC`, params).map(([id, name, sha256, path, media_type, kind, alignment, spans]) =>
         ({ id, name, sha256, path, media_type, kind, alignment, spans, saved: true }));
   },
-  // Every syllabus with papers, for choosing which to open.
-  syllabusDirectory: () => rows(current.db, `SELECT s.awarding_body, s.code, s.title, s.qualification, count(DISTINCT pe.paper_id)
-    FROM syllabus s CROSS JOIN syllabus_edition e ON e.syllabus_id=s.id CROSS JOIN paper_entry pe ON pe.edition_id=e.id GROUP BY s.id ORDER BY 1, 2`)
-    .map(([board, code, title, qualification, papers]) => ({ board, code, title, qualification, papers })),
+  async syllabusDirectory() {
+    const remote = await hostedCatalogue(current.file.peepRemote, { operation: "syllabuses" });
+    return remote?.syllabuses ?? readSyllabusDirectory(current.db);
+  },
   // The syllabuses of some questions, by question ID or by their original's
   // hash: [[ID or hash, board, code], …].
   syllabusesOf: ({ questions = [], originals = [] }) => [

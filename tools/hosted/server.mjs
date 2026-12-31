@@ -231,6 +231,49 @@ async function hostedSearch(req, res, rel) {
     console.log(`Hosted search: ${outcome}, total=${Math.round(performance.now() - started)}ms, gate wait=${queued ?? '-'}ms`);
   }
 }
+// The browser asks for bounded catalogue rows, not raw SQLite pages. Keep
+// the native transaction short; a writer can proceed as soon as it closes.
+let cataloguePending = false;
+async function hostedCatalogue(req, res, rel) {
+  const baseline = req.headers['x-peep-version'];
+  const query = JSON.parse((await body(req, 4096)).toString());
+  if (typeof baseline !== 'string' || !query || !['page', 'syllabuses'].includes(query.operation))
+    throw fail(400, 'Invalid catalogue request.');
+  if (query.operation === 'page' && (
+      typeof query.snapshot !== 'string' || query.snapshot.length > 100 || typeof query.count !== 'boolean' ||
+      (query.limit != null && (!Number.isSafeInteger(query.limit) || query.limit < 1 || query.limit > 100)) ||
+      (query.move != null && (!['next', 'prev', 'last', 'query'].includes(query.move.direction) ||
+        (['next', 'prev'].includes(query.move.direction) && !Number.isSafeInteger(query.move.edge))))))
+    throw fail(400, 'Invalid catalogue page.');
+  if (cataloguePending) throw fail(503, 'Hosted catalogue is busy.');
+  cataloguePending = true;
+  try {
+    await serial(async () => {
+      const file = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
+      if (await stamp(file) !== baseline)
+        throw fail(409, 'The library changed. Reopen it.', 'LibraryChanged');
+      for (const suffix of ['-wal', '-shm', '-journal']) {
+        if (await fs.lstat(file + suffix).catch(error => {
+          if (error.code !== 'ENOENT') throw error;
+        })) throw fail(503, 'Hosted catalogue cannot read this snapshot.');
+      }
+      const result = await new Promise((resolve, reject) => {
+        const child = execFile(process.execPath, [fileURLToPath(new URL('catalogue-worker.mjs', import.meta.url))],
+          { timeout:2500, killSignal:'SIGKILL', maxBuffer:4 * 1024 * 1024 }, (error, stdout) => {
+          if (error) return reject(fail(503, 'Hosted catalogue unavailable.'));
+          try { resolve(JSON.parse(stdout)); }
+          catch { reject(fail(503, 'Hosted catalogue unavailable.')); }
+        });
+        child.stdin.on('error', () => {});
+        child.stdin.end(JSON.stringify({ file, request:query }));
+      });
+      if (await stamp(file) !== baseline)
+        throw fail(409, 'The library changed. Reopen it.', 'LibraryChanged');
+      return json(res, { ...result, version:baseline });
+    });
+  } finally { cataloguePending = false; }
+}
+
 // A viewer reads the library database in pieces of one version, so the importer
 // must not publish under it. Each viewer range read extends a short lease;
 // importer publication waits for the lease to lapse (up to a bound, so a viewer
@@ -401,6 +444,8 @@ async function api(req, res, url) {
   if (hostedSearchEnabled && !req.worker &&
       url.pathname === '/api/question-search' && req.method === 'POST')
     return hostedSearch(req, res, rel);
+  if (!req.worker && url.pathname === '/api/question-catalogue' && req.method === 'POST')
+    return hostedCatalogue(req, res, rel);
   if (url.pathname === '/api/export' && !req.worker) {
     if (req.method === 'POST') await exports.start(rel, await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/')), await pathFor(rel), JSON.parse((await body(req, 1024 * 1024)).toString()));
     else if (req.method === 'DELETE') await exports.clear();
@@ -637,7 +682,7 @@ async function serve(req, res) {
       const name = basename(url.searchParams.get('path') ?? '');
       const snapshot = writer && ((url.pathname === '/api/file' && name === 'bank.sqlite') ||
         (url.pathname === '/api/entries' && name === 'database'));
-      if ((req.method === 'GET' && !snapshot) || ['/api/heartbeat','/api/report','/api/export','/api/backups','/api/question-search','/api/authoring'].includes(url.pathname)) await api(req,res,url);
+      if ((req.method === 'GET' && !snapshot) || ['/api/heartbeat','/api/report','/api/export','/api/backups','/api/question-search','/api/question-catalogue','/api/authoring'].includes(url.pathname)) await api(req,res,url);
       else if (publishesBank(req, url)) await publication(req, res, url);
       else await serial(() => api(req,res,url));
       return;
@@ -650,7 +695,8 @@ async function serve(req, res) {
     if (file === join(web,'index.html')) data = Buffer.from(data.toString().replace('<html lang="en">','<html lang="en" class="hosted">')
       .replace('<head>', '<head><script>globalThis.PEEP_SERVER = true;globalThis.PEEP_WORKER = ' +
         JSON.stringify(req.worker ?? null).replaceAll('<','\\u003c') + ';globalThis.PEEP_NATIVE_SQLITE = ' + Boolean(writer) +
-        ';globalThis.PEEP_HOSTED_SEARCH = ' + (hostedSearchEnabled && !req.worker) + ';</script>')
+        ';globalThis.PEEP_HOSTED_SEARCH = ' + (hostedSearchEnabled && !req.worker) +
+        ';globalThis.PEEP_HOSTED_CATALOGUE = ' + !req.worker + ';</script>')
       .replace(/<p class="hosted-guide">.*?<\/p>/g, '<p class="hosted-guide">Imports run on Ubuntu. Once files are copied, you can close this tab and return to Activity later.</p>'));
     res.writeHead(200, { 'Content-Type':types[extname(file)] || 'application/octet-stream' }); res.end(req.method === 'HEAD' ? undefined : data);
   } catch(e) {
