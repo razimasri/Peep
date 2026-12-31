@@ -16,14 +16,20 @@ export function searchCurrent(db, state) {
   return state?.version === version && state.complete === true && installed(db) === SEARCH_SCHEMA;
 }
 
-function refreshIds(db, ids) {
-  if (!ids.length) return;
+// Each question's stored body and the one it should have.
+function compareIds(db, ids) {
   const page = { rows: readQuestionIds(db, ids) };
   enrichQuestionPage(db, page, { scan: true, wording: true });
   const tags = new Map(tagWords(db, page.rows.map(row => row.id)));
   const fresh = new Map(page.rows.map(row => [row.id, row.search + (tags.get(row.id) ?? "")]));
   const stored = new Map(rows(db, "SELECT rowid, body FROM question_search WHERE rowid IN (SELECT value FROM json_each(?))",
     [JSON.stringify(ids)]));
+  return { fresh, stored };
+}
+
+function refreshIds(db, ids) {
+  if (!ids.length) return;
+  const { fresh, stored } = compareIds(db, ids);
   for (const id of ids) {
     if (stored.get(id) === fresh.get(id)) continue;
     if (stored.has(id)) db.run("DELETE FROM question_search WHERE rowid=?", [id]);
@@ -51,6 +57,14 @@ export function buildSearchBatch(db, state) {
 // Where a repair starts, for a library that has the index but lost its mark: a
 // broad change drops the mark, and background saves check the rows again.
 export const repairStart = (db) => installed(db) === SEARCH_SCHEMA ? { version, complete: false, after: 0 } : undefined;
+
+// Reads what a repair step reads for the 100 questions after this one, and
+// gives the last of them (tools/hosted/search-warmer.mjs).
+export function readRepairStep(db, after) {
+  const ids = rows(db, "SELECT id FROM question WHERE id>? ORDER BY id LIMIT 100", [after]).flat();
+  if (ids.length) compareIds(db, ids);
+  return ids.at(-1);
+}
 
 // Capture changes that a listing delta alone cannot identify: removed rows,
 // revisions, old paper placements and tag-only reviews. The temporary tables

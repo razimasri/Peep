@@ -205,13 +205,13 @@ function stamp(db, questions, search, previousTrail, delta = false) {
     [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, cacheTrail: trail })]);
 }
 
-// Up to 1,000 questions, or a second's work, inside the save that carries it.
+// Up to 3,000 questions, or a second's work, inside the save that carries it.
 function repairSearch(db, search) {
   const until = performance.now() + 1000;
   db.run("SAVEPOINT search_repair");
   try {
     let next = search ?? repairStart(db);
-    for (let i = 0; next && !next.complete && i < 10 && (!i || performance.now() < until); i++) next = buildSearchBatch(db, next);
+    for (let i = 0; next && !next.complete && i < 30 && (!i || performance.now() < until); i++) next = buildSearchBatch(db, next);
     return next;
   } catch (error) {
     if (error.name === "LibraryChanged") throw error;
