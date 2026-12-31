@@ -13283,3 +13283,32 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   for 9709 w22 P31 p10 is not on that page nor in the session's other
   papers; unconfirmed.
 
+### Mark schemes: answers under the wrong part, or none (scheme_layout 13)
+
+- **Date:** 2026-12-31. Found while tagging 0654 and 0625 (207 papers).
+- **Categories and first failing stage:** mark scheme layout (scheme-layout.js,
+  scheme-outline.js) and links to parts (scheme-links.js).
+- **Labels (scheme-layout.js `readLabel`):** a label the grid reader did not know
+  started no entry, so its rows went to the entry above: "7(b(iii)" (0654 w16
+  P33), "9b(i)", "3d(ii)", "5(b)(ii)1", "5(c)(i),(ii)". "3(a)(i)(b)" (0580 s22
+  P43) is a third level, not two parts.
+- **Question totals:** "Total: 13" in the last row was added to the last part's
+  marks (0654 w16 P51-P63).
+- **"max 2"** in the Marks column gave no mark (0654 s17-s20).
+- **Text in tiles** (0654 w15 P21): each printed line is cut and the letter at
+  the seam repeated. **Sideways pages** with no page rotation (0625 specimen
+  2023): both gave no table.
+- **Outlines (scheme-outline.js):** a "(i)" column far in, a question number
+  outside the header box, "Question 2" headings, "(i)&(ii)"; a box round
+  changed lines taken for a table, with its labels in it (0654 s15 P23 3(b));
+  specimen schemes with no header box (0625 specimen 2020).
+- **Misprinted labels (`alignEntries`):** a scheme that prints 9(b)(ii) twice, or
+  1(f)(ii) for 1(g)(ii). Left-over entries take the left-over parts at the same
+  place only where both are equally many and no marks disagree.
+- **Check:** the listed papers' 181 schemes before and after, each new link set
+  beside its question's wording; 58 schemes of 25 other subjects and IB: 5
+  changed, each read, all better.
+- **Still open:** practicals of 2004-2006 whose labels are printed apart or left
+  out (0654 w05 P5, P6; s06 P5; w04 P3, P5); a part left out by Cambridge
+  (0625 m18 P62 3(e), s23 P52 2(c), w23 P63 3(d)); "6.0 ÷ 0." (0625 s19 P33) is
+  printed so.

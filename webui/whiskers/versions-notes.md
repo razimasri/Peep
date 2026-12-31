@@ -2164,6 +2164,16 @@ The comments below were moved verbatim from [the component registry](versions.js
   // modern grid does, no longer one plain text per part: columns from the ruled
   // uprights and what stands in them, labels from their column or the head of
   // an answer's line, each mark with the lines it stands beside, printed totals.
+  // scheme_layout 13: labels with a misplaced bracket ("7(b(iii)", "9b(i)"), an
+  // item number ("5(b)(ii)1") or several parts ("5(c)(i),(ii)": "5(c)(i),5(c)(ii)")
+  // start entries; "Total: 5" under a question is its total, no mark of its last
+  // part; "max 2" is a mark; shading and sideways footers are no columns or
+  // labels; pages set in tiles that repeat a letter at each seam, and pages drawn
+  // sideways without saying so, are read. scheme-outline.js: "Question 2"
+  // headings, question numbers and "(i)" in columns further in or out, joint
+  // labels, boxes drawn round changed lines, specimen schemes with no header box.
+  // Saved entries whose labels fit no part are linked by their place
+  // (scheme-links.js alignEntries).
 ```
 
 ## `scheme_notation`
