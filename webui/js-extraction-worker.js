@@ -126,7 +126,8 @@ self.onmessage = ({ data: request }) => {
         };
         if (type !== "extract") {
           // Saves keep the library's stored list current (library-listing.js).
-          adapters.listing = (await import("./library-listing.js")).trackListing;
+          const { trackListing } = await import("./library-listing.js");
+          adapters.listing = (db) => trackListing(db, { repair: !request.reviewed });
           const { preExtractAppend, preparePrivateAppend, preparePrivateRevision, preparePrivateRevisionActivation } = await import("./whiskers/private-append.js");
           if (type === "pre_extract_append" || type === "pre_extract_revision") {
             const revision = type === "pre_extract_revision";

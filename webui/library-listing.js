@@ -14,7 +14,7 @@
 // is still read; a packed one never has, so readers from before packing find
 // no base and read the library.
 import { LIST_VERSION, mergeBank, mergeBanks, readBank } from "./browse-questions.js";
-import { buildSearchBatch, searchCurrent, trackSearch } from "./question-search.js";
+import { buildSearchBatch, repairStart, searchCurrent, trackSearch } from "./question-search.js";
 import { SEARCH_SCHEMA } from "./question-search-schema.js";
 import { gunzipSync, Gzip } from "./vendor/fflate-0.8.4/browser.js";
 
@@ -204,6 +204,22 @@ function stamp(db, questions, search, previousTrail, delta = false) {
     [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, cacheTrail: trail })]);
 }
 
+// Up to 1,000 questions, or a second's work, inside the save that carries it.
+function repairSearch(db, search) {
+  const until = performance.now() + 1000;
+  db.run("SAVEPOINT search_repair");
+  try {
+    let next = search ?? repairStart(db);
+    for (let i = 0; next && !next.complete && i < 10 && (!i || performance.now() < until); i++) next = buildSearchBatch(db, next);
+    return next;
+  } catch (error) {
+    if (error.name === "LibraryChanged") throw error;
+    db.run("ROLLBACK TO search_repair");
+    console.warn("Peep search index not repaired: " + error.message);
+    return search;
+  } finally { db.run("RELEASE search_repair"); }
+}
+
 export function hasQuestionSearch(db) {
   return searchCurrent(db, current(db)?.search);
 }
@@ -372,7 +388,9 @@ function trackQuestionTotal(db, total) {
 // what the save changed for those documents, and keep() that it changed nothing
 // the list shows. A save that calls neither leaves the list out of date, and the
 // next open reads the library instead. Neither can fail the save.
-export function trackListing(db) {
+// repair: also check a slice of a search index that lost its mark. Only for the
+// background saves of papers, so that no save a person waits for does it.
+export function trackListing(db, { repair = false } = {}) {
   const tracked = current(db);
   // A following paper can start from an earlier paper's private pages.
   // Native publication gives both the SAME final counter. Retire the earlier
@@ -407,6 +425,7 @@ export function trackListing(db) {
         }
         db.run("RELEASE search_update");
       }
+      if (repair && total != null && !search?.complete) search = repairSearch(db, search);
       stamp(db, total, search, tracked.cacheTrail, Boolean(delta));
       db.run("COMMIT");
     } catch (error) {
