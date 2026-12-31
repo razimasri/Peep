@@ -644,6 +644,7 @@ export function preparePrivateRevision(image, data, filename, adapters, options 
 // Internal PDF-in/image-out boundary only: no caller-supplied candidates,
 // browser dispatch, filesystem writes or publication permission.
 // reviewed: an explicit user request may also activate a needs_review result.
+// "approved": one of many held updates a person approved together.
 export function preparePrivateRevisionActivation(image, data, filename, adapters, options = {}, reviewed = false) {
   return prepareCandidate(image, data, filename, adapters, options, true, { reviewed });
 }
@@ -664,7 +665,7 @@ function activateRevision(db, proof, target, reviewed) {
   }
   if (reviewed)
     db.run("UPDATE extraction_run SET configuration_json=json_set(configuration_json,'$.manual_replacement',json(?)) WHERE id=?",
-      [JSON.stringify({ action: "replace_saved_extraction" }), proof.runId]);
+      [JSON.stringify({ action: reviewed === "approved" ? "approve_held_update" : "replace_saved_extraction" }), proof.runId]);
   const active = rows(db, "SELECT id,active_revision_id FROM question WHERE paper_id=?", [target.paperId]);
   const expected = new Map(proof.revisions.map(link =>
     [link.questionId, link.keepActive ? link.activeRevisionId : link.candidateRevisionId]));
@@ -730,7 +731,7 @@ async function prepareCandidate(
     const existingSource = rows(db, "SELECT relative_path FROM local_file WHERE sha256=?", [hash])[0];
     const target = revision ? revisionTarget(db, hash, filename) : null;
     // An explicit request may change the part hierarchy; Revert restores the previous one.
-    if (target) Object.assign(target, { reviewed: Boolean(activation?.reviewed), activating: Boolean(activation) });
+    if (target) Object.assign(target, { reviewed: Boolean(activation?.reviewed), approved: activation?.reviewed === "approved", activating: Boolean(activation) });
     if (!revision &&
       rows(
         db,

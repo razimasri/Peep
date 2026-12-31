@@ -9,7 +9,7 @@ import { developerMode } from "./development-engine.js";
 import { databaseWriting, publicationStage, prepareSchemeAhead, publishInitialJsAppend, publishMaterialIntake, publishSchemeIntake, publishSharedOriginal } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { buildImportTree, renderImportTree, renderWaiting } from "./import-tree.js";
-import { addPriority, examDocuments, newestFirst, priorityChanges, prioritisedOrder, readPriority, setExamDocuments, setPriority, setViewed, updateFolders, viewedDocuments } from "./intake-order.js";
+import { addPriority, approvedUpdates, examDocuments, newestFirst, priorityChanges, prioritisedOrder, readPriority, setApprovedUpdates, setExamDocuments, setPriority, setViewed, updateFolders, viewedDocuments } from "./intake-order.js";
 import { activity, openPdf, pdfNameLink } from "./activity.js";
 import { versions } from "./whiskers/versions.js";
 import { boardIdentificationStamp } from "./whiskers/board-identification.js";
@@ -1986,6 +1986,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (Array.isArray(command.priority) && JSON.stringify(command.priority) !== JSON.stringify(readPriority(id))) setPriority(id, command.priority);
           if (Array.isArray(command.viewed) && JSON.stringify(command.viewed) !== JSON.stringify(viewedDocuments())) setViewed(command.viewed);
           if (Array.isArray(command.exam) && JSON.stringify(command.exam) !== JSON.stringify(examDocuments())) setExamDocuments(command.exam);
+          if (JSON.stringify(command.approved ?? []) !== JSON.stringify(approvedUpdates())) setApprovedUpdates(command.approved ?? []);
           // A file taken back from aside is found by a new look at the folder.
           if (setAside(command.aside)) fingerprint = undefined;
           if (command.scan !== scan && !isBusy() && !paused) { scan = command.scan; scheduleCheck(0); }
@@ -2003,6 +2004,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   }
   return {
     isBusy,
+    // Hosted: held updates the person approved, for the importer (whiskers.js approve).
+    approveHeld: keys => remote("approve", keys),
     // Any import work, including background checks and ready papers waiting
     // between batches; maintenance yields to it.
     hasWork: () => isBusy() || (!paused && review.some(item => item.include)),

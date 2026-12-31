@@ -12,7 +12,7 @@ export function createImportViewer({ getBank, reload, readingSaved, show }) {
     if (!bank?.handle) return;
     try {
       const body = action === "priority" ? { action, priority:value } : action === "confirm" ? { action, recordings:value }
-        : action === "retry" ? { action, key:value } : { action, paused:value };
+        : action === "approve" ? { action, updates:value } : action === "retry" ? { action, key:value } : { action, paused:value };
       // A status poll left unanswered (a connection lost while the computer
       // slept) must fail, so the next one can succeed.
       const options = action ? { method:"POST", body:JSON.stringify(body) } : { signal:AbortSignal.timeout(20000) };

@@ -236,6 +236,9 @@ function render() {
   $("activity-more").hidden = hiddenRows <= 0;
   setText($("activity-more"), `${hiddenRows.toLocaleString()} more not shown. Resolve these first to see the rest.`);
 
+  // Hidden while nothing is held: approving is offered from the list itself.
+  $("activity-held").hidden = !activity.heldUpdates().length && !updates.approved;
+
   const waits = imports.waiting ?? [];
   $("activity-waiting").hidden = !waits.length;
   setText($("activity-waiting-title"), `Waiting in the import folder (${waits.reduce((sum, { count }) => sum + count, 0).toLocaleString()})`);
@@ -323,6 +326,9 @@ export const activity = {
     changed();
     if (source === "updates") activity.updatesReported?.();
   },
+  // Library updates held for a person's look: [{ file, key }] (whiskers.js).
+  heldUpdates: () => sources.updates.held ?? [],
+  approvedWaiting: () => sources.updates.approved ?? 0,
   updateProblems: () => (sources.updates.attention ?? []).map(({ name, note, detail }) => ({ name, note, message: detail })),
   finish(item, outcome) {
     totals[outcome] = (totals[outcome] ?? 0) + 1;

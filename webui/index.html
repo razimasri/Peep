@@ -418,7 +418,7 @@
     </div>
     <div id="activity-attention-pane">
     <p class="activity-section muted" id="issues-empty" hidden>No issues reported.</p>
-    <section id="activity-attention" class="activity-section" aria-labelledby="activity-attention-title" hidden><h3 id="activity-attention-title">Needs attention</h3><ul id="activity-attention-list" class="item-list"></ul><p id="activity-more" class="muted" hidden></p></section>
+    <section id="activity-attention" class="activity-section" aria-labelledby="activity-attention-title" hidden><h3 id="activity-attention-title">Needs attention</h3><p id="activity-held" hidden><button type="button" id="approve-held">Approve held updates…</button></p><ul id="activity-attention-list" class="item-list"></ul><p id="activity-more" class="muted" hidden></p></section>
     <section id="activity-waiting" class="activity-section" aria-labelledby="activity-waiting-title" hidden><h3 id="activity-waiting-title">Waiting in the import folder</h3><p class="muted">These files stay where they are until what they wait for changes.</p><ul id="activity-waiting-list" class="item-list"></ul></section>
     </div>
     <div id="activity-history-pane">
@@ -622,6 +622,16 @@
         <ul id="backup-originals-list" class="backup-list"></ul>
       </fieldset>
       <p id="backup-place" class="muted"></p>
+    </div>
+  </dialog>
+
+  <dialog id="held-dialog" aria-labelledby="held-title">
+    <header class="panel-header"><h2 id="held-title">Approve held updates</h2><div class="actions"><button type="button" class="primary" id="held-approve" disabled>Approve</button><button type="button" id="held-withdraw" hidden>Withdraw those waiting</button><button type="button" data-close-dialog>Close</button></div></header>
+    <div class="dialog-body export-form">
+      <p class="muted">Peep holds an update when it changes a paper’s questions or parts. Paste the file names of the updates you want. Each paper is read again and replaces what is saved.</p>
+      <p class="muted">Questions the new reading no longer has are removed for good, and there is no undo here. A paper stays as it is if someone tagged, flagged, checked or edited its questions, or if it is in the exam being made and its questions change.</p>
+      <label class="held-names">File names<textarea id="held-names" rows="10" spellcheck="false" placeholder="9231_s18_qp_12.pdf"></textarea></label>
+      <p id="held-status" role="status"></p>
     </div>
   </dialog>
 

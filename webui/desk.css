@@ -1755,3 +1755,5 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .statistics-panel details { padding: .4rem .6rem; border: 1px solid var(--line); border-radius: var(--radius); }
 .statistics-panel select { max-width: 100%; }
 .statistics-panel .blueprint-under { color: var(--orange-dark); }
+
+.held-names, .held-names textarea { display: block; width: 100%; box-sizing: border-box; }

@@ -146,10 +146,10 @@ export function importWorker(serve) {
   // page that needs its library reopened (a publication it could not reload)
   // is restarted after a minute, which reopens it, at most every ten minutes.
   function restart(message) {
-    const { path, priority, paused, viewed, exam, confirm } = job;
+    const { path, priority, paused, viewed, exam, approved, confirm } = job;
     console.error(message);
     lastRestart = Date.now();
-    start(path, true).then(() => { job.paused = paused; if (priority !== undefined) job.priority = priority; if (viewed) job.viewed = viewed; if (exam) job.exam = exam; if (confirm) job.confirm = confirm; },
+    start(path, true).then(() => { job.paused = paused; if (priority !== undefined) job.priority = priority; if (viewed) job.viewed = viewed; if (exam) job.exam = exam; if (approved) job.approved = approved; if (confirm) job.confirm = confirm; },
       () => failed('Hosted worker is not responding and could not be restarted.'));
   }
   setInterval(() => {

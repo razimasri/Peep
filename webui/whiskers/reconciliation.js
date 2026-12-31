@@ -360,7 +360,8 @@ function replaceableQuestions(db, target, records) {
     .reduce((sum, p) => p.maximum_marks == null ? NaN : sum + p.maximum_marks, 0));
   const sum = marks.reduce((a, b) => a + b, 0);
   const choice = marks[0] > 1 && marks.every(m => m === marks[0]) && sum > total && total % marks[0] === 0;
-  if (!(total > 0) || !(sum === total || choice))
+  // A person who approved this update has seen the marks (reviewed: "approved").
+  if (!target.approved && (!(total > 0) || !(sum === total || choice)))
     hold(held + " The new questions' marks do not make the paper's total.");
   if (questions.some(q => q.keepActive || q.reverted) || personalWork(db, documentId, paperId))
     hold(held + " The saved questions are tagged, flagged, checked or edited.");
@@ -368,12 +369,14 @@ function replaceableQuestions(db, target, records) {
 
 // Whether a paper's questions carry anything but Peep's own reading of this
 // document: tags, flags, checks, corrections, LLM, human or approved revisions,
-// or a choice between two readings.
-function personalWork(db, documentId, paperId) {
+// or a choice between two readings. peepTags: false leaves out tags Peep's
+// taggers proposed and nobody has reviewed.
+function personalWork(db, documentId, paperId, peepTags = true) {
   const table = name => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length > 0;
   return correctionBases(db, paperId).length > 0 || protectedRevisions(db, paperId).length > 0 ||
     ["part_syllabus_tag", "question_flag", "question_check"].some(name => table(name) &&
-      rows(db, `SELECT 1 FROM ${name} WHERE question_id IN (SELECT id FROM question WHERE paper_id=?) LIMIT 1`, [paperId]).length) ||
+      rows(db, `SELECT 1 FROM ${name} WHERE question_id IN (SELECT id FROM question WHERE paper_id=?)${
+        name === "part_syllabus_tag" && !peepTags ? " AND NOT (origin IN ('ai','rule') AND review_state IN ('proposed','superseded'))" : ""} LIMIT 1`, [paperId]).length) ||
     hasCorrections(db) && rows(db, "SELECT 1 FROM human_correction WHERE document_id=? LIMIT 1", [documentId]).length > 0 ||
     rows(db, `SELECT 1 FROM extraction_run WHERE document_id=? AND diagnostics_json LIKE '%"second_opinion"%'
       AND diagnostics_json LIKE '%"choice":%' LIMIT 1`, [documentId]).length > 0;
@@ -527,6 +530,9 @@ export function reconcile(db, target, records) {
   // Neither is held back by its parts or choices: the user asked, or the
   // question's extent itself is what changed.
   const replace = target.reviewed || changed;
+  // Approved among many: a paper with a person's own work waits for a look of its own.
+  if (target.approved && personalWork(db, documentId, paperId, false))
+    hold("Someone tagged, flagged, checked or edited this paper's questions.");
   const added = [];
   for (const q of records.question) {
     const prior = byKey.get(q.source_key);

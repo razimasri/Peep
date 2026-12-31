@@ -37,6 +37,7 @@ import { pins } from "./syllabus-marks.js";
 import { createPlanView } from "./plan-view.js";
 import { installExportDialog } from "./export-dialog.js";
 import { installMergeDialog } from "./merge-dialog.js";
+import { installHeldUpdates } from "./held-updates.js";
 import { installBackupDialog } from "./backup-dialog.js";
 import { createSuko } from "./suko-tutor.js";
 import { createDock, pruneLayout, sameShape } from "./dock.js";
@@ -2487,6 +2488,7 @@ const whiskers = installWhiskers({
     take: () => { maintenanceTurnAt = intake.documentsFinished(); } },
   visible: visibleQuestion,
 });
+installHeldUpdates(keys => hostedViewer ? intake.approveHeld(keys) : whiskers.approve(keys));
 manageSavedBank({
   notify,
   // A large library opens at a page of its questions; the rest is loaded when a

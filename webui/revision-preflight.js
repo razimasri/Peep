@@ -14,6 +14,12 @@ export function publishJsRevision(bank, source, options = {}, signal, visibleQue
   return prepareRevision(bank, source, options, signal, visibleQuestion, false, undefined, client, followers);
 }
 
+// A held update a person approved with others (whiskers.js). The caller holds
+// the document lock, as for automatic updates.
+export function approveJsRevision(bank, source, options = {}, signal, visibleQuestion) {
+  return prepareRevision(bank, source, options, signal, visibleQuestion, "approved");
+}
+
 // Explicit re-extraction: replace the saved result in one step. Shares the
 // document lock with imports and maintenance, so it waits for its turn.
 export function replaceJsRevision(bank, source, onPhase = () => {}) {
@@ -85,7 +91,7 @@ async function prepareRevision(bank, source, options, signal, visibleQuestion, r
       const candidate = await client.preparePrivateRevisionActivation(baseline, file, options, reviewed, changes);
       checkSelection();
       const proof = candidate.verification;
-      if (!reviewed && candidate.extractionStatus !== "succeeded") {
+      if (reviewed !== true && candidate.extractionStatus !== "succeeded") {
         const error = new Error("Replacement requires successful extraction; previous content kept.");
         error.name = "RevisionHeld";
         throw error;

@@ -1,11 +1,11 @@
 import { beginJob, detail, endJob, stage as timingStage } from "./hosted-performance.js";
 import { hostedViewer, sharedViewer, request as hostedRequest, withHostedWriter } from './server-files.js';
 import { publishMaintenanceFailure, publishSchemeExtraction, publishSecondOpinions } from './library-storage.js';
-import { publishJsRevision } from './revision-preflight.js';
+import { approveJsRevision, publishJsRevision } from './revision-preflight.js';
 import { activity as panel, openPdf } from './activity.js';
 import { verifiedPipeline, versions } from './whiskers/versions.js';
-import { documentsInUse, examDocuments, noteViewed, readPriority, setExamDocuments, setUpdateFolders } from './intake-order.js';
-import { opinionProvenance } from './whiskers/maintenance.js';
+import { approvedUpdates, documentsInUse, examDocuments, noteViewed, readPriority, setApprovedUpdates, setExamDocuments, setUpdateFolders } from './intake-order.js';
+import { APPROVED_KEPT, isHeld, mix, opinionProvenance } from './whiskers/maintenance.js';
 import { opinionDiagnostic } from './whiskers/second-opinion.js';
 import { createMathsChecker } from './maths-check.js';
 import { asideVersion, isAside, opinionKey, updateKey, whileReading } from './hosted-aside.js';
@@ -30,6 +30,10 @@ function unknownSave(error) {
   for (let at = error; at; at = at.cause) if (at.name === 'PublicationUnknown') return true;
   return false;
 }
+// What an approval names: a held update of these versions, or one held before
+// them, which is then read again at once.
+const awaitsPerson = c => c.kind === 'question_paper' && (c.failure ? isHeld(c.failure) : Boolean(c.heldBefore));
+const heldKey = c => `${c.document_id}:${c.run_id}:${mix(c.signature)}`;
 // Minutes before updates try again after an unexpected error; the last repeats.
 const RETRY_MINUTES = [1, 5, 15, 30];
 
@@ -98,7 +102,11 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     changeBank.dataset.maintenanceBusy = blocksSwitch ? 'true' : 'false';
     changeBank.disabled = blocksSwitch || changeBank.dataset.intakeBusy === 'true';
     const queued = queuedRequests();
-    const requested = new Set([activeId, ...queued.map(job => job.id)]);
+    const approved = candidates.filter(awaitsApproved);
+    const requested = new Set([activeId, ...queued.map(job => job.id), ...approved.map(c => c.document_id)]);
+    // File names in the library, as a list of held updates gives them.
+    const held = candidates.filter(c => !requested.has(c.document_id) && awaitsPerson(c))
+      .map(c => ({ file: c.path.split('/').at(-1), key: heldKey(c) }));
     const failures = new Map([...problems].filter(([id]) => !requested.has(id)));
     for (const c of candidates) {
       if (!c.manual && c.failure && !requested.has(c.document_id) && !failures.has(c.document_id))
@@ -107,6 +115,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     const attention = [...failures].map(([id, { name, message }]) => ({
       key: 'update:' + id, name,
       note: faults.get(id) >= 2 && skipped.has(id) ? 'Passed over until the library is reopened: updating it stopped library updates twice. Existing questions are kept.'
+        : message.startsWith(APPROVED_KEPT) ? 'Approved, but not replaced. Details say why. Existing questions are kept.'
         : /\breview\b/i.test(message) ? 'The new extraction needs review. Existing questions are kept.'
         : 'Could not update this paper. Existing questions are kept.',
       detail: message,
@@ -135,9 +144,10 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       ] })),
       remaining: reverted ? 0 : candidates.filter(c => !c.manual && !c.failure && !requested.has(c.document_id) &&
         !skipped.has(c.document_id)).length,
-      attention, attentionTotal: attention.length,
+      attention, attentionTotal: attention.length, approved: approved.length, held,
       checking: running && !planned, blocked: stalled || !!blockedBy,
       status: blockedBy || (stalled ? 'Library updates are waiting after a problem. See Needs attention.' : reverted ? `Automatic updates are off because ${reverted} was reverted.`
+        : approved.length ? `Approved updates waiting: ${approved.length.toLocaleString()}.`
         : withoutOriginal.size ? `Not updated, because the original isn’t included in this library: ${withoutOriginal.size} ${withoutOriginal.size === 1 ? 'document' : 'documents'}.`
         : countsNote() || opinionOff || (opinionsLeft() ? `Maths to read a second time: ${opinionsLeft()} ${opinionsLeft() === 1 ? 'paper' : 'papers'}.` : '')),
     });
@@ -151,6 +161,8 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       (counts.unaffected ? `Older but unaffected, so not read again: ${n(counts.unaffected)}. ` : '') +
       (counts.sample.waiting || counts.sample.done ? `Safety sample: ${counts.sample.done} of ${counts.sample.done + counts.sample.waiting} read.` : '');
   }
+  // A person's approval goes before automatic updates, like a request.
+  const awaitsApproved = c => c.approved && c.document_id !== activeId && !skipped.has(c.document_id);
   const held = () => paused || stalled || switchSuspended;
   panel.onPause(value => {
     paused = value;
@@ -252,19 +264,19 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       extracting = true;
       let saved;
       try {
-        saved = await publishJsRevision(bank, { ...source, kind: 'question_paper', path: candidate.path,
+        saved = await (candidate.approved ? approveJsRevision : publishJsRevision)(bank, { ...source, kind: 'question_paper', path: candidate.path,
           size: candidate.size }, candidate.options, controller.signal, visible, slot?.client, followers);
       } finally { extracting = false; controller = undefined; }
       skippable = false;
       interruption = '';
       problems.delete(candidate.document_id);
-      panel.finish({ key: 'update:' + candidate.document_id, name: candidate.name, note: 'Questions updated.' }, 'updated');
+      panel.finish({ key: 'update:' + candidate.document_id, name: candidate.name, note: candidate.approved ? 'Approved update saved.' : 'Questions updated.' }, 'updated');
       if (saved.warning) issue = saved.warning;
       try { timingStage("refresh"); await refresh(true); }
       catch (error) { issue = 'Saved. Reopen the library to refresh the view. ' + error.message; }
     } catch (error) {
       const name = error.name && error.name !== 'Error' ? `${error.name}: ` : '';
-      throw new Error(`${stage}: ${name}${error.message}`, { cause: error });
+      throw new Error(`${candidate.approved ? APPROVED_KEPT : stage}: ${name}${error.message}`, { cause: error });
     }
   }
   function fail(id, name, message) {
@@ -309,7 +321,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     // The second opinion is planned only once the last plan left no update to make.
     // Before the first plan nothing is known of the updates to make: that plan leaves it out.
     wantOpinions = planned && !opinionOff && !candidates.some(c => !c.manual && !c.failure && !skipped.has(c.document_id));
-    const signature = () => JSON.stringify([file.size, file.lastModified, ids, readPriority(bank.id), documentsInUse(), wantOpinions, asideVersion()]);
+    const signature = () => JSON.stringify([file.size, file.lastModified, ids, readPriority(bank.id), documentsInUse(), wantOpinions, asideVersion(), approvedUpdates()]);
     if (!ids.length && signature() === planKey && (plannedClock === clock || !candidates.some(c => !c.failure))) {
       return candidates;
     }
@@ -322,6 +334,11 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     plannedClock = observed;
     // Hosted: a document the server set aside is not read; the viewer lists it.
     const due = result.candidates.filter(c => c.manual || !isAside(updateKey(c.sha256)));
+    const approved = new Set(approvedUpdates());
+    if (approved.size) {
+      for (const c of due) if (awaitsPerson(c) && approved.has(heldKey(c))) Object.assign(c, { failure: '', approved: true });
+      due.sort((a, b) => Boolean(b.approved) - Boolean(a.approved));
+    }
     setUpdateFolders(due.filter(c => !c.failure).map(c => c.path));
     return due;
   }
@@ -422,7 +439,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       }
       // Join the same FIFO document lock as intake. An explicit request
       // gets the next safe boundary, even during a long streaming import.
-      const manual = queuedRequests().length > 0;
+      const manual = queuedRequests().length > 0 || candidates.some(awaitsApproved);
       // A due turn queues for the lock like a request: after the current
       // import document, before the next.
       const due = !manual && turn.due();
@@ -443,7 +460,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
           return;
         }
         if (held()) return;
-        if (busy(jobs.length > 0 || due)) return;
+        if (busy(manual || due)) return;
         if (due) turn.take();
         const byId = new Map(candidates.map(candidate => [candidate.document_id, candidate]));
         const pending = new Map();
@@ -477,7 +494,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
           return;
         }
         if (request) request.state = 'Running';
-        activeRequested = Boolean(request);
+        activeRequested = Boolean(request || candidate.approved);
         updating = candidate;
         const { id } = bank;
         beginJob(candidate.kind === "mark_scheme" ? "update scheme" : "update paper", candidate.name,
@@ -489,7 +506,8 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
           // decides the next activation; never reuse database changes.
           let slot, followers;
           const group = [], next = [];
-          if (pool) {
+          if (candidate.approved) pool?.releaseIdle();
+          else if (pool) {
             const limit = Math.min(pool.clients.length - 1, busy(false) ? 1 : Infinity);
             if (!reverted && limit) for (const item of candidates) {
               if (item === candidate || item.manual || item.failure || skipped.has(item.document_id)) continue;
@@ -530,6 +548,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
           try { await whileReading(updateKey(candidate.sha256), candidate.name, () => run(candidate, slot, followers)); }
           finally { await Promise.all(refills); }
           completed = true;
+          candidate.approved = false;
           disturbed = setbacks = 0;
           faults.delete(candidate.document_id);
           // Still due after three automatic readings: reading it again settles
@@ -650,6 +669,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
   return {
     open(next) {
       clearTimeout(timer);
+      if (!globalThis.PEEP_WORKER) setApprovedUpdates([]);
       controller?.abort();
       pool?.releaseIdle();
       bank = next; paused = stalled = planned = mustReopen = false; candidates = [];
@@ -668,6 +688,13 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       render(); schedule(0);
     },
     request,
+    // Held updates to save although held (held-updates.js); an empty list
+    // withdraws those still waiting.
+    approve(keys) {
+      setApprovedUpdates(keys.length ? [...new Set([...keys, ...approvedUpdates()])] : []);
+      planKey = undefined;
+      if (!running && !held()) schedule(0);
+    },
     observe(question, source) {
       source ??= bank?.documents?.find(d => d.sha256 === question.original);
       if (source) accessed[source.id] = ++clock;

@@ -87,6 +87,13 @@ export function setViewed(list) { viewedList = list.slice(0, 20); priorityVersio
 export const noteViewed = (sha256) => setViewed([sha256, ...viewedList.filter(other => other !== sha256)]);
 export function setExamDocuments(list) { examList = list.slice(0, 100); priorityVersion++; }
 
+// Held updates a person approved together (held-updates.js), each by heldKey: the
+// document, its saved run and the versions that read it. A later version
+// is a new reading, which the approval does not cover.
+let approvedList = [];
+export const approvedUpdates = () => approvedList;
+export function setApprovedUpdates(list) { approvedList = list; }
+
 export const underPath = (path, prefix) => path === prefix || path.startsWith(prefix + "/");
 
 // Prioritised entries first (latest choice first), then the default order.

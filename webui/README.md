@@ -1065,6 +1065,17 @@ one turn between import documents after every five imported documents.
 Replacements rejected by an older publisher can retry once after a publisher
 activation fix; other unchanged failures remain stopped.
 
+**Approve held updates…** in Activity (`held-updates.js`) takes a pasted list of file
+names and approves those updates together. It also lists papers
+held by an earlier version and not read again yet; approving one reads it at once. An
+approval covers the versions now installed, so a later version needs a new one. `whiskers.js` saves the approved papers one at a time,
+before automatic updates, and marks their runs `approve_held_update`. The marks need
+not make the printed total then, but a paper stays as it is, with the reason in
+Activity, if a person tagged, flagged, checked or edited its questions, if it is in the
+exam being made and its questions change, or if any other check fails. Tags that Peep's
+taggers proposed and nobody reviewed do not count, and stay on the question. Hosted's
+server passes approvals to the importer and keeps them across restarts.
+
 Browsing a question prioritises its outdated paper. Idle
 work progressively handles the rest of the library, including unknown component
 provenance. Old revisions remain readable until successful replacement is saved;

@@ -284,7 +284,7 @@ program touches the library meanwhile, the job is retried, not marked failed. A 
 Activation is withheld, and the job recorded as failed with the reason, when:
 
 - the set of questions changed (split/merge), except as below, or the paper has competing originals;
-- a question's parts or choices changed (an explicit **Re-extract** may replace these);
+- a question's parts or choices changed (an explicit **Re-extract** or an approved held update may replace these);
 - any revision is approved, manual, derived, pinned or not a draft;
 - questions carry annotations, exemplars or approved scheme mappings (syllabus tags
   are on the question itself, so they stay and hold nothing back);

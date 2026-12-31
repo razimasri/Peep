@@ -206,6 +206,11 @@ export function documentPaths(db, { documents, previous, listed } = {}) {
   return paths;
 }
 
+// A failure that is an update held for a person's look, who may approve it with
+// others (whiskers.js). One kept although approved is not held again.
+export const APPROVED_KEPT = "Approved, but not replaced";
+export const isHeld = failure => failure.includes("RevisionHeld: ") && !failure.startsWith(APPROVED_KEPT);
+
 // Sample and likely changes first, then the newest exam series, recent access
 // and document order.
 // requested: document IDs to include even when current (explicit re-extraction).
@@ -233,7 +238,9 @@ export function scan(db, { accessed = {}, requested = [], attempts = {}, priorit
         (begun?.signature === signature && begun.count >= 2))
       failure = "Interrupted twice; automatic retries stopped.";
     if (manual) failure = "";
-    candidates.push({ ...found, failure, manual, ...(sampled.has(id) && { sample: true }) });
+    // The last reading, by earlier versions, was held for a person's look.
+    const heldBefore = found.kind === "question_paper" && job?.state === "failed" && job.signature !== signature && isHeld(job.message ?? "");
+    candidates.push({ ...found, failure, manual, ...(heldBefore && { heldBefore }), ...(sampled.has(id) && { sample: true }) });
     tiers.set(id, sampled.has(id) ? -1 : changeTier(due ? changeRate(metrics, steps, group) : null));
   }
   const recency = c => accessed[String(c.document_id)] ?? 0;
@@ -317,7 +324,7 @@ function assessScheme(db, doc, latest, assignments, reviewed) {
 // SAMPLE_SIZE in all, in turn from each set of steps and by a hash of the
 // original and the versions, so every plan chooses the same. One read again is
 // current and noted (change.outside), so it counts and is not replaced.
-const mix = text => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return (h ^ h >>> 13) >>> 0; };
+export const mix = text => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return (h ^ h >>> 13) >>> 0; };
 export function outsideSample(assessments) {
   const versionsNow = JSON.stringify(versions().components), pools = new Map(), done = [];
   for (const item of assessments.values()) {
