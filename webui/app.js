@@ -355,16 +355,20 @@ async function reloadLibrary(progress, full) {
 // A partial page must never supply filter domains, placements or exam drafts.
 // Coalesce typing and navigation while switching to the complete reader.
 let expanding;
-// A large library is not loaded whole: this loads the syllabuses chosen for it,
-// and asks for them when none are.
+// Local folders can expand to a working set. Hosted expands to the whole
+// library only when a workspace or control needs the complete index.
 async function fullIndex() {
   const bank = saved;
   if (!bank?.window) return Boolean(bank);
   if (expanding?.bank !== bank) {
     expanding = { bank, ready: (async () => {
+      if (hostedViewer) {
+        await refreshLibrary({ only: null });
+        return;
+      }
       const choice = await askSyllabuses(bank);
       if (choice && bank === saved && await openSyllabuses(bank, choice) && bank.only) await includeRefs(examStore.refs());
-    })().catch(error => notify(`The syllabuses could not be opened. ${error.message}`)).finally(() => {
+    })().catch(error => notify(`The question index could not be opened. ${error.message}`)).finally(() => {
       if (expanding?.bank === bank) expanding = null;
     }) };
   }
@@ -386,7 +390,7 @@ function directoryOf(bank) {
   return directories.get(bank);
 }
 function askSyllabuses(bank) {
-  return chooseSyllabuses(directoryOf(bank), bank.only ?? (hostedViewer ? readChoice(bank.id)?.only : null) ?? []);
+  return chooseSyllabuses(directoryOf(bank), bank.only ?? []);
 }
 async function openSyllabuses(bank, choice) {
   if (!await refreshLibrary({ only: choice.only ?? null })) return false;
@@ -402,13 +406,15 @@ async function changeSyllabuses() {
   } catch (error) { notify(`The syllabuses could not be opened. ${error.message}`); }
 }
 function drawWorkingSet() {
-  showWorkingSet($("working-set"), saved?.only, saved?.id && !saved.window && readChoice(saved.id)?.all, directories.get(saved)?.found, () => void changeSyllabuses());
+  if (!hostedViewer)
+    showWorkingSet($("working-set"), saved?.only, saved?.id && !saved.window && readChoice(saved.id)?.all, directories.get(saved)?.found, () => void changeSyllabuses());
   $("entire-bank-label").textContent = saved?.only ? "Search all open syllabuses" : "Search entire library";
 }
 // Opens these syllabuses beside those held: [[board, code], …].
 async function includeSyllabuses(pairs) {
   const bank = saved;
   if (!bank?.partial) return true;
+  if (hostedViewer) return fullIndex();
   const held = bank.only ?? readChoice(bank.id)?.only ?? [], known = new Set(held.map(pairKey));
   const more = [...new Map(pairs.map(pair => [pairKey(pair), pair])).values()].filter(pair => !known.has(pairKey(pair)));
   if (!more.length && !bank.window) return true;
@@ -419,6 +425,7 @@ async function includeSyllabuses(pairs) {
 async function includeQuestions(request) {
   const bank = saved;
   if (!bank?.partial || !(request.questions?.length || request.originals?.length)) return true;
+  if (hostedViewer) return fullIndex();
   const found = new Map();
   for (const [each, board, code] of await bank.syllabusesOf(request)) found.set(each, [...(found.get(each) ?? []), [board, code]]);
   if (bank !== saved) return false;
@@ -2205,6 +2212,7 @@ const explorer = createQuestionExplorer({ pagedQueries, preview, previewScope, c
     });
   },
 } });
+$("coverage-syllabuses-label").hidden = $("coverage-choose").hidden = hostedViewer;
 $("coverage-choose").onclick = changeSyllabuses;
 const assets = assetView({ bank: () => saved, sourceControl,
   recut: assetRecut({ bank: () => saved, original: findOriginal }) });
@@ -2277,7 +2285,7 @@ manageSavedBank({
     ? { start(id) {
         // On Hosted, neither a remembered syllabus set nor a saved search
         // may hold the workspace closed. The explorer reapplies search after
-        // the page opens; syllabus choices remain available in the picker.
+        // the page opens. Hosted always browses across all syllabuses.
         if (hostedViewer) return { page: { aroundId: initialPage(id, true)?.aroundId } };
         if (pagedChoice === "1") return { page: initialPage(id, true) ?? {} };
         const choice = id && readChoice(id);

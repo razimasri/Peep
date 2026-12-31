@@ -370,7 +370,7 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
   chosen for a subject's paper comes first in the tree; before that, the History region of
   the system's time zone. IB time zones are not guessed.
 - A translation without linked answers shows the English mark scheme, and says so.
-- A library of more than 20,000 questions opens with the syllabuses chosen for it
+- A local library of more than 20,000 questions opens with the syllabuses chosen for it
   (`syllabus-chooser.js`; kept in this browser). The worker reuses the saved working set and
   later changes, or reads the selected papers and documents directly (`library-worker.js`
   `readSubjects`) without unpacking the full listing, so
@@ -381,7 +381,8 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
   uses are added, and so is one a link leads to. Duplicate checks, imports and updates ask
   the library itself (`bank.partial`). `?paged=0` always loads everything. The paged list
   does not join versions.
-- Hosted searches and filters page by page until a working set is opened.
+- Hosted opens and searches all syllabuses page by page, without a syllabus picker.
+  Views that need the complete question index load it on demand.
   `?paged=1` forces a paged start. Exact counts without an index and the first
   collection of filter options can still visit every question. In All questions,
   paper order, search and **+ Filter** work across pages. Paper identity, language,
