@@ -12,7 +12,7 @@ its way.
 Peep is at alpha 0.8 and new features have stopped. The
 [architecture review](architecture-review.md) found what to change. Your task is
 to carry out its **order of consolidation**, one step at a time, without
-changing what Peep does. Nothing has been started.
+changing what Peep does. See [Progress](#progress) for work since this handover.
 
 A consolidation step makes one thing out of several, or moves code to where it
 belongs. It adds no feature and changes no extraction output. The two fixes in
@@ -150,7 +150,12 @@ Ask; do not assume.
 | 5 | Implemented | bc11b9a through cf36b09 | One phase, awaited reset, separate review and Hosted viewer. Syntax, move and local serving checked; browser switch and live Hosted not exercised. E8 heavy-page work remains separate. |
 | Second pass (1c, 2, 5) | Implemented | b73c6e3, c677763, 52662c3 | Keep attention reports with their library; honour same-revision native verdicts in exams; use the displayed revision for marks and balance without overwriting the saved pin. Syntax, selected module imports and local serving checked. Browser connections refused; exam fallback, corrected tables and switching libraries not exercised end to end. |
 | 6 | Authoring v1 integrated locally | 2739acc | Separate authoring schema and browser transfer. Disposable Chromium draft and scheme saves/reloads passed in the authoring session. Live listening import and browser audio/PDF recuts were not verified. Question-bank versioning remains separate. |
-| 6 — question bank | Implemented locally | — | Owner approved canonical `whiskers_job` storage with schema v1. Legacy banks upgrade on schema-aware writes without replacing job rows. No live bank upgrade or deployment. |
+| 6 — question bank | On main | cdcd156 | Disposable SQLite checks: new and unversioned banks with and without `whiskers_job`, preserving job rows; rejected an incompatible table without altering the source image; exported and merged a disposable bank. No live bank upgrade. |
+| Hosted authoring | On main | 4822e34 | Uses the existing authoring v1 schema and a separate publication queue. Disposable Hosted checks: first save, conflicting saves, reopen and backup sidecar. No live deployment. |
+| Hosted watchdog | On main | 2fc4db6 | Restarts after an hour in the same active stage without progress; retains the in-flight record. Simulated clock and reports checked slow saves, progress resets, stalls and idle. No live recovery run. |
+| Browser follow-up | Checked; no changes | — | Disposable Chromium created a v1 bank and migrated and reopened a Hosted browser draft. The exam renderer showed the missing-revision notice and corrected table with supplied data. Local switching was disabled during a held document check and succeeded after it finished. No real long-running Hosted import or end-to-end correction authoring. |
+| Whiskers revision history | On main | 402d37e | Component comments moved verbatim to [one notes file](../webui/whiskers/versions-notes.md). Executable lines unchanged; no version bumps or extraction run. |
+| Branch and worktree audit | Checked | — | E8 recovery and glyph work are on main as adapted commits cd83e25 and 879d996, not the original branch commits. Grouped extraction badges, per-component details and their styling remain in the saved extraction-record index, not on main. Nothing deleted. |
 
 The first 4a comparison reported 189 changes but loaded two MuPDF builds
 in one process with shared global callbacks. Disregard that run and its v1

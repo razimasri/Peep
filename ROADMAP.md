@@ -20,17 +20,18 @@ work only if it blocks it. Other languages, other syllabuses and the new ideas
 figures, the maths and pagination are merged. Alpha 0.7 began with the Syllabuses pages
 (25 December). Peep becomes 1.0 once the exam builder is complete and tested.
 The [architecture review](roadmap/architecture-review.md) is written, and the
-[consolidation progress table](roadmap/consolidation.md#progress) records completed
-steps and separate authoring database v1 integrated locally.
+[consolidation progress table](roadmap/consolidation.md#progress) tracks the completed work. Question-bank schema v1, separate authoring storage
+for local and Hosted libraries, and a Hosted importer stall watchdog are on main.
+The two open owner decisions are still listed in the handover.
 
-**Question-bank schema v1** is implemented in this worktree alongside the
-owner-approved move of `whiskers_job` into the canonical schema. Exam
+**Question-bank schema v1** includes the owner-approved move of `whiskers_job`
+into the canonical schema. Exam
 component, route and objective-weight storage remains a separate decision.
 See [consolidation step 6](roadmap/consolidation.md#6-schema-version) and
 [T0](roadmap/teaching.md#t0-exam-builder-mvp).
 
 **[E8 importer reliability](roadmap/extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading)**
-has started. The initial fixed-order stage is complete. Full streaming waits
+has completed its initial fixed-order stage. Full streaming waits
 for a real paper to expose a remaining memory bottleneck; the ten-times-heavier
 acceptance case is still unverified.
 E8 also owns [when Whiskers identifies glyphs](roadmap/extraction.md#e8-glyph-identity-and-the-order-of-reading):
@@ -160,7 +161,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | [E5 · Formula fidelity](roadmap/extraction.md#e5-formula-fidelity) | Now · finish the maths; shared glyph recognition belongs to E8 | Claude high |
 | [E6 · Distributor watermarks](roadmap/extraction.md#e6-distributor-watermarks) | Now · cleaner, then intake, then maintenance | Claude high |
 | [E7 · Regression checking and maintainability](roadmap/extraction.md#e7-regression-checking-and-maintainability) | Next · after the maths, native figures and pagination (done) are merged; the runner first | Claude high |
-| [E8 · Every paper imports: heavy pages and the order of reading](roadmap/extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading) | Initial fixed-order stage complete; full streaming deferred until a real memory bottleneck is found. Ten-times-heavier case unverified. [Shared glyph reading](roadmap/extraction.md#e8-glyph-identity-and-the-order-of-reading) in worktree, broader comparison pending | Codex high / Claude high |
+| [E8 · Every paper imports: heavy pages and the order of reading](roadmap/extraction.md#e8-every-paper-imports-heavy-pages-and-the-order-of-reading) | Initial fixed-order stage complete; full streaming deferred until a real memory bottleneck is found. Ten-times-heavier case unverified. [Shared glyph reading](roadmap/extraction.md#e8-glyph-identity-and-the-order-of-reading) merged; broader comparison pending | Codex high / Claude high |
 
 ## 4. Native content and review
 
