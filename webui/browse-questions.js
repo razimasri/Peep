@@ -269,9 +269,10 @@ export function enrichQuestionPage(database, page, { scan = false, wording = fal
   const originals = new Map(), paperOriginals = new Map(), names = new Map();
   // Both a revision's original and the first question paper linked to its
   // paper are possible. Do not fetch metadata, origins or run JSON here.
+  // Start from the page's papers, not all documents of kind question_paper.
   if (!scan || wording) for (const [paper, id, hash, name] of rows(database, `
     SELECT pd.paper_id, d.id, f.sha256, d.original_filename FROM paper_document pd
-    JOIN document d ON d.id=pd.document_id JOIN local_file f ON f.id=d.file_id
+    CROSS JOIN document d ON d.id=pd.document_id JOIN local_file f ON f.id=d.file_id
     WHERE pd.paper_id IN (${papers}) AND d.kind='question_paper'
     UNION ALL
     SELECT NULL, d.id, f.sha256, d.original_filename FROM document d
