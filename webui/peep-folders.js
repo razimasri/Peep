@@ -666,6 +666,15 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
 
   async function openHandle(handle) {
     const timing = hostedViewTiming("open library");
+    let stage = "Finding the database";
+    const started = performance.now();
+    const waiting = timing && setInterval(() => {
+      console.info(`[Peep timing] open library · waiting | ms: total=${Math.round(performance.now() - started)} | stage=${stage}`);
+    }, 10_000);
+    const progress = timing ? update => {
+      stage = update.label;
+      reading(update);
+    } : reading;
     try {
       let file;
       try {
@@ -680,7 +689,9 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
         file = chooseDatabase(entries);
       }
       timing?.mark("find_bank");
-      const bank = await prepareBank({ name: handle.name, handle, entries, file, progress: reading, paging, timing });
+      stage = "Opening database readers";
+      const bank = await prepareBank({ name: handle.name, handle, entries, file, progress, paging, timing });
+      stage = "Opening authoring and building the workspace";
       await show(bank, timing);
       timing?.mark("show_workspace");
       timing?.finish("ready", { mode: bank.window ? "paged" : bank.only ? "selected subjects" : "full",
@@ -689,7 +700,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
       timing?.mark("unfinished");
       timing?.finish("failed");
       throw error;
-    }
+    } finally { clearInterval(waiting); }
   }
 
   function showOpenOptions() {

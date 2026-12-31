@@ -236,11 +236,13 @@ const operations = {
   // across worker restarts. Rebase and ordinary open never inherit it.
   openPaged({ file, limit, aroundId, explorer, move, query, ...unsupported }, report) {
     if (Object.keys(unsupported).length || (query && !explorer)) throw new Error("Only explorer queries in paper order are supported.");
+    report?.({ label: "Opening SQLite reader" });
     return stageReader(file, async next => {
       if (new URLSearchParams(self.location.search).has("hostedSearch")) next.hostedSearch = file.peepRemote;
       next.snapshot = "paper-v1:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
       if (explorer) {
         next.explorer = true;
+        report?.({ label: "Counting questions" });
         next.total = questionTotal(next.db);
         if (query) return { window: await queryWindow(next, { query, limit, aroundId, move }, report, () => false) };
       }
@@ -249,15 +251,18 @@ const operations = {
       if (move?.direction === "prev" || move?.direction === "next") {
         position[move.direction === "prev" ? "before" : "after"] = { snapshot: next.snapshot, id: move.edge };
       }
+      report?.({ label: "Reading the question page" });
       let page = readQuestionPage(next.db, next.snapshot, position);
       if (!explorer) return { ...page, capabilities: { sort: "paper", forward: true, backward: true, maxLimit: 100 } };
       const total = next.total;
       // The old boundary or everything beyond it may have disappeared.
       if (move && total && !page.rows.length)
         page = readQuestionPage(next.db, next.snapshot, { limit, last: move.direction === "next" });
+      if (page.prev && page.next) report?.({ label: "Finding the page position" });
       const start = page.prev && !page.next ? total - page.rows.length : page.prev ? rows(next.db, "SELECT count(*) FROM question WHERE id < ?", [page.rows[0].id])[0][0] : 0;
       if (!start) page.prev = null;
       if (start + page.rows.length === total) page.next = null;
+      report?.({ label: "Reading question details for the page" });
       return { window: { ...enrichQuestionPage(next.db, page), total, start } };
     });
   },
