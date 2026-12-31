@@ -212,6 +212,7 @@ function copyRows(out, source, schema, selection, reference, report) {
   if (broken.length) throw new Error(`The exported rows do not fit together (${broken[0][0]} → ${broken[0][2]}). Nothing was exported.`);
   report({ label: "Checking the new library", value: 2, max: 3 });
   if (value(out, "PRAGMA integrity_check") !== "ok") throw new Error("The exported database failed its integrity check. Nothing was exported.");
+  run(`PRAGMA main.user_version = ${value(reference, "PRAGMA user_version")}`);
   const originals = rows(out, `SELECT f.relative_path, f.byte_count, f.sha256 FROM main.document d JOIN main.local_file f ON f.id = d.file_id
     WHERE ${shareable} ORDER BY f.relative_path`);
   const count = name => value(out, `SELECT count(*) FROM main."${name}"`);

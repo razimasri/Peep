@@ -150,6 +150,7 @@ Ask; do not assume.
 | 5 | Implemented | bc11b9a through cf36b09 | One phase, awaited reset, separate review and Hosted viewer. Syntax, move and local serving checked; browser switch and live Hosted not exercised. E8 heavy-page work remains separate. |
 | Second pass (1c, 2, 5) | Implemented | b73c6e3, c677763, 52662c3 | Keep attention reports with their library; honour same-revision native verdicts in exams; use the displayed revision for marks and balance without overwriting the saved pin. Syntax, selected module imports and local serving checked. Browser connections refused; exam fallback, corrected tables and switching libraries not exercised end to end. |
 | 6 | Authoring v1 integrated locally | 2739acc | Separate authoring schema and browser transfer. Disposable Chromium draft and scheme saves/reloads passed in the authoring session. Live listening import and browser audio/PDF recuts were not verified. Question-bank versioning remains separate. |
+| 6 — question bank | Implemented locally | — | Owner approved canonical `whiskers_job` storage with schema v1. Legacy banks upgrade on schema-aware writes without replacing job rows. No live bank upgrade or deployment. |
 
 The first 4a comparison reported 189 changes but loaded two MuPDF builds
 in one process with shared global callbacks. Disregard that run and its v1

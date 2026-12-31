@@ -940,7 +940,7 @@ export async function publishSecondOpinions(bank, entries) {
 export async function publishMaintenanceFailure(bank, candidate, message) {
   return navigator.locks.request("peep-library:" + bank.id, async () => {
     const baseline = await bank.dbHandle.getFile();
-    const changes = await bank.prepareFailure(baseline, candidate, message);
+    const changes = await bank.prepareFailure(baseline, candidate, message, await librarySchema());
     await bank.rebase(await commitLibrary(bank, baseline, changes));
   });
 }

@@ -31,6 +31,14 @@ CREATE TABLE document (
     metadata_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(metadata_json))
 ) STRICT;
 
+CREATE TABLE whiskers_job (
+        document_id INTEGER PRIMARY KEY REFERENCES document(id),
+        signature TEXT NOT NULL,
+        state TEXT NOT NULL CHECK(state IN ('running','failed','succeeded')),
+        attempts INTEGER NOT NULL,
+        message TEXT NOT NULL DEFAULT ''
+    ) STRICT;
+
 -- Byte identity is unique in document; locations and container membership are
 -- repeatable evidence. Never overwrite the original name on a duplicate import.
 CREATE TABLE document_occurrence (
@@ -989,3 +997,6 @@ CREATE INDEX part_mark_entry_entry ON part_mark_entry(entry_id);
 -- The links a person has reviewed, which are few: maintenance asks for them on
 -- every first plan, and would otherwise read every link in the library.
 CREATE INDEX part_mark_entry_reviewed ON part_mark_entry(entry_id) WHERE review_state<>'proposed';
+
+-- Question-bank migration baseline: canonical maintenance job storage.
+PRAGMA user_version = 1;

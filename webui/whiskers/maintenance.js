@@ -17,15 +17,6 @@ export const ACTIVATION_REVISION = 2;
 // 2: revision 1 failed every mark scheme on an undeclared name.
 const SCHEME_ACTIVATION_REVISION = 2;
 
-// Text must match the stored DDL that bank validation compares exactly.
-export const JOB_SCHEMA = `CREATE TABLE IF NOT EXISTS whiskers_job (
-        document_id INTEGER PRIMARY KEY REFERENCES document(id),
-        signature TEXT NOT NULL,
-        state TEXT NOT NULL CHECK(state IN ('running','failed','succeeded')),
-        attempts INTEGER NOT NULL,
-        message TEXT NOT NULL DEFAULT ''
-    ) STRICT`;
-
 export const provider = () => "mupdf-" + versions().dependencies["MuPDF.js"];
 
 const hasTable = (db, name) =>
@@ -272,7 +263,6 @@ function assessScheme(db, doc, latest, assignments, reviewed) {
 // Records a failed job in an open, writable image, after checking that the
 // candidate still matches a fresh scan of the same image.
 export function recordFailure(db, candidate, message) {
-  db.run(JOB_SCHEMA);
   const current = scan(db, { requested: candidate.manual ? [candidate.document_id] : [] },
     assess(db, { documents: [candidate.document_id] }))
     .find(c => c.document_id === candidate.document_id);

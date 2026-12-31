@@ -320,7 +320,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       },
       misfiled: (file, limit) => library.ask("misfiled", { file, limit }),
       prepareRefile: (file, moves) => library.ask("refile", { file, moves }),
-      prepareFailure: (file, candidate, message) => library.ask("fail", { file, candidate, message }),
+      prepareFailure: (file, candidate, message, schema) => library.ask("fail", { file, candidate, message, schema }),
       opinionInput: (file, candidate) => library.ask("opinionInput", { file, candidate }),
       prepareOpinions: (file, entries) => library.ask("opinionSave", { file, entries }),
       prepareRevert: (file, proof) => library.ask("revert", { file, proof }),

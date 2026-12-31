@@ -1,6 +1,6 @@
 // Private, standalone question-paper subset of importers/library.py.
 // No filesystem handles or caller-supplied record sets enter this boundary.
-import { JOB_SCHEMA, glyphAssignments } from "./maintenance.js";
+import { glyphAssignments } from "./maintenance.js";
 import { rows, insert, nameSyllabus, repairBarcodeNames } from "./records.js";
 import { checkBasename, digest, isSourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
@@ -90,6 +90,7 @@ const ADDED_TABLES = ["human_correction", "glyph_assignment", "native_object", "
   "syllabus_node_detail", "syllabus_component", "syllabus_route", "syllabus_route_component", "syllabus_weighting",
   "syllabus_weighting_objective", "syllabus_other", "syllabus_relation", "syllabus_lineage"];
 export function addMissingTables(db, reference) {
+  migrateBankSchema(db, reference);
   for (const name of ADDED_TABLES) {
     if (rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length) continue;
     const sql = rows(reference, "SELECT sql FROM sqlite_schema WHERE type='table' AND name=?", [name])[0]?.sql;
@@ -104,6 +105,24 @@ export function addMissingTables(db, reference) {
 }
 const definition = (database, name) =>
   rows(database, "SELECT sql FROM sqlite_schema WHERE type='table' AND name=?", [name])[0]?.sql.replaceAll("\r\n", "\n");
+const bankVersion = (db) => rows(db, "PRAGMA user_version")[0].user_version;
+
+export function migrateBankSchema(db, reference) {
+  const version = bankVersion(db);
+  const target = bankVersion(reference);
+  if (version > target || target > 1) hold("Unsupported question-bank schema version. Update Peep first.");
+  if (version === target) return;
+
+  // Version 1 makes the former lazy maintenance table part of the bank.
+  // Existing job rows stay in place; never label an unexpected definition v1.
+  const current = definition(db, "whiskers_job");
+  const wanted = definition(reference, "whiskers_job");
+  if (!wanted || (current && current !== wanted))
+    hold("Unsupported maintenance job table. No schema migration was performed.");
+  if (!current) db.run(wanted);
+  db.run("PRAGMA user_version = 1");
+}
+
 // Appends before IB identification recorded every paper's document identity as
 // Cambridge, filing IB papers under a Cambridge key. Such a row is corrected when
 // its document belongs to an IB paper entered under the same syllabus code.
@@ -259,7 +278,7 @@ function upgradeSchema(db, reference) {
 // for as long as the same library (known by its first file) holds the same
 // definitions. A check that changed something runs again until its save lands.
 let passed;
-const checkedState = (db, schema) => JSON.stringify([schema, definitions(db),
+const checkedState = (db, schema) => JSON.stringify([schema, bankVersion(db), definitions(db),
   rows(db, "SELECT sha256 FROM local_file ORDER BY id LIMIT 1")[0]?.sha256 ?? null]);
 const totalChanges = (db) => rows(db, "SELECT total_changes() AS n")[0].n;
 
@@ -274,12 +293,6 @@ function requireSchema(db, SQL, schema) {
     // Do not install the optional search index on import. Compare its
     // actual definitions to the same SQLite build's own, not a name prefix.
     if (definition(db, "question_search")) reference.run(SEARCH_SCHEMA);
-    // Maintenance creates this auxiliary table on its first checkpoint.
-    if (
-      rows(db, "SELECT 1 FROM sqlite_schema WHERE name='whiskers_job'").length
-    ) {
-      reference.run(JOB_SCHEMA);
-    }
     if (
       JSON.stringify(definitions(reference)) !== JSON.stringify(definitions(db))
     ) {
@@ -296,7 +309,7 @@ function requireSchema(db, SQL, schema) {
 // nothing, not again while the library and both sets of definitions stay the same.
 let upkept;
 export function upkeepSchema(db, reference, indexes = false) {
-  const state = JSON.stringify([indexes, definitions(reference), definitions(db),
+  const state = JSON.stringify([indexes, bankVersion(reference), bankVersion(db), definitions(reference), definitions(db),
     rows(db, "SELECT sha256 FROM local_file ORDER BY id LIMIT 1")[0]?.sha256 ?? null]);
   if (state === upkept) return;
   const changes = totalChanges(db);

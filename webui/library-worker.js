@@ -11,7 +11,7 @@ import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readL
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
-import { addMissingTables, syncIndexes, upkeepSchema } from "./whiskers/private-append.js";
+import { addMissingTables, migrateBankSchema, syncIndexes, upkeepSchema } from "./whiskers/private-append.js";
 import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
 import { refiledPath } from "./whiskers/catalogue.js";
 import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
@@ -641,13 +641,20 @@ const operations = {
     listing.append({ documents: rows(db, "SELECT document_id FROM extraction_run WHERE id=?", [proof.runId]).map(([id]) => id) });
   }),
   // The failure is kept in whiskers_job, which the list does not show.
-  fail: ({ file, candidate, message }) => edit(file, (db, listing) => {
-    db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
-    // Enforcement is on, so a bad reference fails as it is written.
-    recordFailure(db, candidate, message);
-    db.run("COMMIT");
-    listing.keep();
-  }),
+  async fail({ file, candidate, message, schema }) {
+    const { Database } = await openSqlite();
+    const reference = new Database();
+    try {
+      reference.run(schema);
+      return await edit(file, (db, listing) => {
+        db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+        migrateBankSchema(db, reference);
+        recordFailure(db, candidate, message);
+        db.run("COMMIT");
+        listing.keep();
+      });
+    } finally { reference.close(); }
+  },
   // Explicit prototype operation only, never scheduled on open or by intake.
   async prepareSearchBatch({ file, batches }) {
     const { db } = await openFile(file);
