@@ -966,7 +966,8 @@ function moveBatch(bank, choose, refused, done) {
 // identification: once for each of its versions, the covers of question papers
 // whose filenames do not call them one are read again, one at a time and
 // without holding the library, and those now known as material of their paper
-// are filed as that (misfiled.js materialMoves). A paper in the exam being made,
+// are filed as that (misfiled.js materialMoves). So are notices kept as the
+// pre-release material they are about, which take its place. A paper in the exam being made,
 // or with a person's work on it, stays and is named in the console.
 export async function refileMaterial(bank, batch = 50) {
   const { id, dbHandle, handle } = bank;
@@ -974,7 +975,7 @@ export async function refileMaterial(bank, batch = 50) {
   const key = "peep:covers-read:" + id, version = String(components.metadata.version);
   try { if (localStorage.getItem(key) === version) return 0; } catch { /* Read again. */ }
   const client = new ExtractionClient(), found = [], refused = new Set();
-  const stays = (path, reason) => console.warn(`${path} stays a question paper: ${reason}`);
+  const stays = (path, reason) => console.warn(`${path} stays as it is: ${reason}`);
   let moved = 0, complete = true;
   for (const { id: file, path, sha256, name } of await bank.namedOtherwise(await dbHandle.getFile())) {
     if (bank.closed) return 0;

@@ -360,6 +360,16 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
   }
 
+  async function placeFree(path) {
+    try {
+      const parts = pathParts(path), name = parts.pop();
+      let folder = await getBank().handle.getDirectoryHandle("repository");
+      for (const part of parts) folder = await folder.getDirectoryHandle(part);
+      await folder.getFileHandle(name);
+      return false;
+    } catch (error) { return error.name === "NotFoundError"; }
+  }
+
   // Archives checked for the first time under these rules (open-archives.js).
   // What was found is kept with the file's check, so each is opened once.
   async function openArchives(items, reader) {
@@ -645,6 +655,12 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
               ? { ...old } : { key: cacheKey, path: item.path, runtime: inventory.sha256, boards: boardIdentificationStamp, state: "pending" };
             // A failure from another engine version is tried once more.
             if (item.record.failure && item.record.failureEngine !== engineStamp) {
+              delete item.record.failure;
+              delete item.record.failureEngine;
+            }
+            // Its place in the library was taken by a file since filed elsewhere (misfiled.js).
+            const place = /^Another original is already stored at (.+)\.$/.exec(item.record.failure ?? "")?.[1];
+            if (place && await placeFree(place)) {
               delete item.record.failure;
               delete item.record.failureEngine;
             }

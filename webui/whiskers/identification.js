@@ -155,6 +155,11 @@ export function parseFirstPage(text) {
       break;
     }
   }
+  // A page for the exams officer about the pre-release material names it in a
+  // heading too; the material itself never carries the notice's own words.
+  if (result.type === "pm" &&
+      (/^\W*(?:1 )?FOR THE ATTENTION OF THE EXAM(?:S|INATIONS)? OFFICER\b/.test(flat) || /^[ \t]*IMPORTANT NOTICE[ \t]*$/m.test(upper)))
+    result.type = "notice";
   if (!result.type) {
     if (
       /\bSYLLABUS\b/.test(flat) &&

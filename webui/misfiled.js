@@ -48,10 +48,11 @@ export function readingPapers(db) {
 }
 
 // Question papers whose filename does not call them one, so that what the cover
-// prints decides: read again when identification changes.
+// prints decides, and pre-release material, which a notice about it can pass
+// for: read again when identification changes.
 export function namedOtherwise(db) {
   return rows(db, `SELECT l.id, l.relative_path, l.sha256, d.original_filename FROM local_file l JOIN document d ON d.file_id=l.id
-      WHERE d.kind='question_paper' AND l.relative_path GLOB 'Cambridge/*' AND l.media_type='application/pdf' ORDER BY l.id`)
+      WHERE d.kind IN ('question_paper', 'pre_release_material') AND l.relative_path GLOB 'Cambridge/*' AND l.media_type='application/pdf' ORDER BY l.id`)
     .filter(([, , , name]) => parseFileName(name)?.type !== "qp")
     .map(([id, path, sha256, name]) => ({ id, path, sha256, name }));
 }
@@ -62,13 +63,20 @@ export function namedOtherwise(db) {
 export function materialMoves(db, found) {
   const moves = [], held = [];
   for (const { id, sha256, kind, metadata } of found) {
-    const [stored] = rows(db, `SELECT l.relative_path, d.id, d.metadata_json FROM local_file l JOIN document d ON d.file_id=l.id
-      WHERE l.id=? AND l.sha256=? AND d.kind='question_paper'`, [id, sha256]);
+    const [stored] = rows(db, `SELECT l.relative_path, d.id, d.metadata_json, d.kind FROM local_file l JOIN document d ON d.file_id=l.id
+      WHERE l.id=? AND l.sha256=? AND d.kind IN ('question_paper', 'pre_release_material')`, [id, sha256]);
     if (!stored || !isPaperMaterial(kind, metadata?.type)) continue;
-    const [path, document, text] = stored, before = JSON.parse(text);
+    const [path, document, text, was] = stored, before = JSON.parse(text);
     const papers = rows(db, "SELECT paper_id FROM paper_document WHERE document_id=?", [document]).flat();
     const hold = (reason) => held.push({ path, reason });
     const same = ["syllabus", "session", "year", "paper", "timezone"].every((name) => JSON.stringify(before[name] ?? null) === JSON.stringify(metadata[name] ?? null));
+    // A notice kept as the pre-release material it is about: it has no paper of its own.
+    if (was === "pre_release_material") {
+      if (kind !== "administrative_notice") continue;
+      if (!same || metadata.syllabus.length !== 1 || !path.includes("_pm_") || papers.length) { hold("It cannot be told apart from the pre-release material."); continue; }
+      moves.push({ id, path, sha256, to: path.replace("_pm_", "_notice_"), material: { document, paper: null, kind, type: metadata.type, questions: [] }, detach: [] });
+      continue;
+    }
     if (!same || metadata.syllabus.length !== 1 || !path.includes("_qp_")) { hold("Its cover names another paper than the one it is stored under."); continue; }
     if (papers.length !== 1) { hold("It is not linked to exactly one paper."); continue; }
     const [paper] = papers;

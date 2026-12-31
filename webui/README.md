@@ -982,7 +982,8 @@ Paper 2 joins one skill's question paper to the other's scheme, the scheme leave
 paper, with its answer links, and joins its own paper when that is imported
 (`joinWaitingSchemes`); until then maintenance leaves it alone. `refileMaterial` runs once
 per `metadata` version: it reads again the covers of question papers whose filenames do
-not call them one, and files teachers' notes, cards and inserts as material. That frees
+not call them one, and files teachers' notes, cards and inserts as material. Notices kept as the pre-release
+material they are about are filed as notices, and the material then imports. That frees
 the paper's place for the real question paper and removes the false questions. A record
 with tags, flags, checks, corrections, approved, human or LLM work, or in the exam being
 made, is left as it is and named in the console. While another program holds the

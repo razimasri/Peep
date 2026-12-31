@@ -30,6 +30,9 @@ The comments below were moved verbatim from [the component registry](versions.js
   // 13: cover routing honours corrected spans even under printable codes.
   // 14: specimen filenames "teacher-s-notes", "roleplay" and "role-play" name
   // material of a paper, not the paper.
+  // metadata 15: a page for the exams officer about the pre-release material
+  // ("For the attention of the Exams Officer", "IMPORTANT NOTICE") is a notice,
+  // not the material it names in a heading.
 ```
 
 ## `media_probe`
@@ -2193,6 +2196,7 @@ The comments below were moved verbatim from [the component registry](versions.js
   // (scheme-links.js alignEntries).
   // 14: a part's row begins at the full-width rule above its label, so words
   // printed higher than the label stay with it; the heading "Answe" (cut) counts.
+  // 15: a range of parts, "(b)(ii)–(iv)" or "(b) to (d)", names every part in it.
 ```
 
 ## `scheme_notation`

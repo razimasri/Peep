@@ -14,6 +14,8 @@ export const SCOPES = Object.freeze({
     13: { affects: "all", why: "A cover is routed by its corrected letters; which covers were corrected is not stored." },
     14: { affects: [{ role: question, series: ["y"] }],
       why: "Specimen filenames alone: \"teacher-s-notes\" and \"roleplay\" no longer name a question paper." },
+    15: { affects: [{ role: ["pre_release_material"] }],
+      why: "Only a cover headed as pre-release material can now be a notice instead; no question paper or mark scheme is." },
   },
   glyphs: {
     43: { affects: "all", why: "Zapf ticks and crosses told from digits by their drawing; older runs do not store their fonts." },
@@ -45,6 +47,7 @@ export const SCOPES = Object.freeze({
   scheme_layout: {
     13: { affects: "all", why: "Any scheme can hold the labels, totals, shading or turned pages read now; older runs do not store them. Only mark schemes have this component." },
     14: { affects: "all", why: "A part's row begins at the rule above its label, in any ruled scheme. Only mark schemes have this component." },
+    15: { affects: "all", why: "A range of parts can label any scheme's entry; older runs keep only its first part. Only mark schemes have this component." },
   },
   circuit_reading: { 5: searchBudget },
   logic_reading: { 2: searchBudget },

@@ -13373,3 +13373,12 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Open:** fractions at the end of a sentence whose bar stays a small figure (0625
   w19 P53 2(b)(iii), w21 P53 3(c), w21 P63 3(d)); the university's logo (0625 s05 P5
   4(m)); the answer booklet's cover (0625 w02 P5 4(l)).
+
+### A range of parts kept only its first part (scheme_layout 15)
+
+- **Date:** 2026-12-31. First failing stage: scheme labels (scheme-outline.js, scheme-layout.js).
+- **Range printed as one label** (0625 s15 P51 1(b)(ii)–(iv) and (v)–(vii), s15 P52
+  4(a)–(h), w15 P52 4(a)–(g), w10 P52 4(c)–(e), w12 P51 2(b) to (d)): the entry stood on
+  the first part and its answer began "–(iv)". Every part in the range is named now.
+- **Check:** the 10 papers of 0625 found with such ranges, and 345 schemes across
+  Cambridge and IB before and after: only the ranges and the label after one changed.

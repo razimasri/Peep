@@ -101,7 +101,8 @@ export function readMatches(db, { place, term, locale }) {
     return ids.length > MOST_QUESTIONS ? null : ids;
   }
   const { sql, params } = placeWhere(db, place), { predicate, args } = searchClause(term);
-  const ids = rows(db, `SELECT rowid FROM question_search WHERE rowid IN (SELECT id FROM question WHERE ${sql})
+  // +: the words are looked up first, not each question of the place among them.
+  const ids = rows(db, `SELECT rowid FROM question_search WHERE +rowid IN (SELECT id FROM question WHERE ${sql})
     AND ${predicate} ORDER BY rowid LIMIT ${MOST_QUESTIONS + 1}`, [...params, ...args]).flat();
   return ids.length > MOST_QUESTIONS ? null : ids;
 }
