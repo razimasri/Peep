@@ -243,7 +243,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
           opened = published ?? (dbHandle ? await dbHandle.getFile() : file);
           if (!paged) return held(opened, () => library.ask("open", { file: opened, scope, since: !scope && !full && !behind, only }, progress));
           if (move) return library.ask("openPaged", { file: opened, explorer: true,
-            query: move.query, move, aroundId: move.direction === "query" ? paging.anchor() : undefined }, progress);
+            query: move.query, move, aroundId: move.direction === "query" ? move.anchor : undefined }, progress);
           const anchor = paging.anchor();
           return library.ask("openPaged", { file: opened, explorer: true, query: previous.query,
             aroundId: previous.rows.some(row => row.id === anchor) ? anchor : previous.rows[0]?.id }, progress);
@@ -283,7 +283,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         const request = ++pageRequest;
         const previous = this.window, version = generation;
         if (direction !== "query") query = previous.query;
-        const position = direction === "query" ? { aroundId: paging.anchor() } :
+        const subjectChanged = JSON.stringify(query?.subject) !== JSON.stringify(previous.query?.subject);
+        const position = direction === "query" ? { aroundId: subjectChanged ? undefined : paging.anchor() } :
           direction === "next" ? { after: previous.next } :
           direction === "prev" ? { before: previous.prev } : { last: direction === "last" };
         let page;
@@ -297,7 +298,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
           if (!dbHandle || !["LibraryChanged", "AbortError"].includes(error.name)) throw error;
           // A save invalidates the cursor. Reopen at the requested edge by
           // stable ID instead of dropping the keystroke or reusing its rank.
-          const move = { direction, query, edge: (position.after ?? position.before)?.id };
+          const move = { direction, query, edge: (position.after ?? position.before)?.id, anchor: position.aroundId };
           if (await this.reload(undefined, undefined, undefined, progress, false, move)) return this.window;
           return;
         }
@@ -320,8 +321,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       // Each attempt reads the library as it is now: the file on view may have
       // been replaced since, and then never reads. Assessing takes long enough
       // that a library saved throughout is left for the next refresh.
-      async assessVersions() {
-        const documents = this.only ? this.documents.map(source => source.id) : undefined;
+      async assessVersions(documents = this.only ? this.documents.map(source => source.id) : undefined) {
         const { candidates, unaffected } = await settled(async () =>
           library.ask("plan", { file: dbHandle && await dbHandle.getFile(), documents }), 3);
         return [...candidates, ...unaffected];
@@ -387,7 +387,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       contentFacts: (revisions) => background("contentFacts", { revisions }),
       syllabusTagWords: (questions) => background("syllabusTagWords", { questions }),
       syllabusDirectory: () => view("syllabusDirectory", {}),
-      catalogueSources: () => background("catalogueSources", {}),
+      catalogueSources: subject => background("catalogueSources", { subject }),
       authoringOrigins: refs => view("authoringOrigins", { refs }),
       fileSubjects: () => background("fileSubjects", {}),
       assetPage: filters => background("assetPage", filters),

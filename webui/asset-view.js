@@ -90,6 +90,12 @@ export function assetView({ bank, sourceControl, recut }) {
     void show();
   };
   return {
+    async find(name) {
+      await this.open();
+      search.value = name;
+      syllabus.value = kind.value = "";
+      return show();
+    },
     async open() {
       const current = bank();
       if (!current || (current === opened && file === current.loadedFile)) return;

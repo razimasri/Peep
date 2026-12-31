@@ -49,7 +49,8 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
     throw new Error("Unsupported paged query.");
   const term = query.search.trim().toLocaleLowerCase();
   const facets = query.facets || Object.keys(filters).length > 0;
-  const signature = JSON.stringify([term, filters, facets]);
+  const subject = query.subject;
+  const signature = JSON.stringify([term, filters, facets, subject]);
   const cached = reader.results?.signature === signature ? reader.results : null;
   const cursor = after ?? before;
   if (cursor && (cursor.snapshot !== snapshot || !Number.isSafeInteger(cursor.id) || !cached || cursor.query !== cached.token ||
@@ -60,18 +61,18 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
   const edge = move?.edge ?? cursor?.id;
   const step = reverse ? "before" : "after";
   const matches = matcher(filters);
-  const domains = reader.domains ?? new Map(), counts = new Map();
+  const domains = (!subject && reader.domains) || new Map(), counts = new Map();
   // The first facet request also needs options present only on nonmatches.
   // Reuse those small domains for subsequent queries on this snapshot.
-  const collect = facets && !reader.domains;
+  const collect = facets && (subject || !reader.domains);
   const canSearch = /^.{3}/us.test(term) && !term.includes("\0");
   // First/last windows and accepted cursors already have a known rank.
   // A reopen around an old ID must establish its rank on the new snapshot.
-  const hosted = canSearch && !facets && aroundId == null && !move && reader.hostedSearch
+  const hosted = !subject && canSearch && !facets && aroundId == null && !move && reader.hostedSearch
     ? await hostedHits(reader.hostedSearch, term, cursor?.id, reverse, !cached)
     : null;
   const projected = !hosted && term && !term.includes("\0") && !reader.searchDisabled && hasQuestionSearch(db);
-  const indexed = hosted || (!collect && projected);
+  const indexed = hosted || (!subject && !collect && projected);
   const summaries = rows => indexed && !facets ? readQuestionIds(db, rows.map(row => row.id)) : rows;
   const selected = [], fallback = [];
   let boundary = cached && cursor ? { snapshot, id: cursor.id } : null;
@@ -100,7 +101,7 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
       }
       searched = rows;
     } else {
-      const batch = readQuestionPage(db, snapshot, { limit: 100, [step]: boundary, last: reverse && !boundary });
+      const batch = readQuestionPage(db, snapshot, { limit: 100, [step]: boundary, last: reverse && !boundary, subject });
       boundary = reverse ? batch.prev : batch.next;
       rows = batch.rows;
       let ids;
@@ -170,9 +171,10 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
     skipped -= fallback.length;
   }
   if (reverse) selected.reverse();
-  if (collect) reader.domains = filterDomains([], PAGE_FILTERS, domains);
+  const collected = collect ? filterDomains([], PAGE_FILTERS, domains) : reader.domains;
+  if (collect && !subject) reader.domains = collected;
   const result = cached ?? { signature, token: (reader.results?.token ?? 0) + 1, total: hosted?.total ?? total,
-    domains: facets ? reader.domains : null, counts };
+    domains: facets ? collected : null, counts };
   const offset = cursor?.rank ?? (reverse ? result.total - skipped : skipped);
   const start = reverse ? offset - selected.length : offset;
   const at = (row, rank) => ({ snapshot, query: result.token, id: row.id, rank });

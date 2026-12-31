@@ -261,6 +261,16 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .dock-menu-row > button:first-child { flex: 1; min-width: 0; }
 .dock-menu .dock-menu-remove { flex: none; width: auto; padding-inline: .4rem; }
 .question-explorer, .question-index { display: flex; flex-direction: column; background: var(--warm); }
+#paged-explorer { min-height: 0; overflow: auto; }
+#hosted-syllabus-browser { display: grid; gap: .35rem; }
+#hosted-syllabus-browser[hidden] { display: none; }
+#hosted-syllabus-browser input { min-width: 0; width: 100%; }
+#paged-syllabus-list { margin: 0; }
+#paged-syllabus-list button { width: 100%; text-align: start; }
+#hosted-syllabus-browser button[aria-pressed="true"] {
+  color: var(--orange-dark); border-color: var(--orange); background: var(--accent-wash);
+}
+
 .question-panel-header {
   position: relative;
   display: flex;

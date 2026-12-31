@@ -5,7 +5,7 @@ import { createFilterBar } from "./question-filter-bar.js";
 import { FILTERS, PLAN_FILTERS, canPageFilters, countOptions, filterById, filterDomains, isActive, matcher, validFilters } from "./question-filters.js";
 import { placementsOf, translationsOf } from "./paper-versions.js";
 import { busy } from "./busy.js";
-import { boardBadge, button, element, paperLabel, typeSlot } from "./ui.js";
+import { boardBadge, button, element, paperLabel, syllabusLabel, typeSlot } from "./ui.js";
 import { virtualList } from "./virtual-list.js";
 import { boardMark, hidden, pins, syllabusMark, toggleHidden, togglePin } from "./syllabus-marks.js";
 
@@ -88,7 +88,7 @@ export function initialPage(id, queries) {
   return { aroundId: questionId(state.question), query: pageQuery(state) };
 }
 
-export function createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, showResults, fullIndex, fetchPage, facts: loaders = {} }) {
+export function createQuestionExplorer({ pagedQueries, preview, previewScope, clearPreview, showResults, fullIndex, fetchPage, pagedDirectory, facts: loaders = {} }) {
   const grouping = $("question-grouping");
   const tree = $("question-tree");
   const results = $("question-list");
@@ -103,6 +103,52 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
 
   let storageKey;
   let state = preferences();
+  let subject, syllabusReading, syllabusEntries = [], syllabusButtons = [];
+  const syllabusSearch = $("paged-syllabus-search");
+  const sameSubject = (left, right) => left?.[0] === right?.[0] && left?.[1] === right?.[1];
+  function selectPagedSubject(pair) {
+    if (!windowPage || sameSubject(subject, pair)) return;
+    subject = pair;
+    currentQuestion = undefined;
+    state.question = null;
+    markPagedSubject();
+    requestWindow();
+  }
+  function markPagedSubject() {
+    $("paged-all-syllabuses").setAttribute("aria-pressed", String(!subject));
+    for (const [control, pair] of syllabusButtons)
+      control.setAttribute("aria-pressed", String(sameSubject(subject, pair)));
+  }
+  function renderPagedSyllabuses() {
+    const term = syllabusSearch.value.trim().toLocaleLowerCase();
+    syllabusButtons = [];
+    $("paged-syllabus-list").replaceChildren(...syllabusEntries.filter(({ label }) =>
+      label.toLocaleLowerCase().includes(term)).map(({ pair, label }) => {
+      const control = button(label, () => selectPagedSubject(pair));
+      syllabusButtons.push([control, pair]);
+      const item = element("li");
+      item.append(control);
+      return item;
+    }));
+    markPagedSubject();
+  }
+  function readPagedSyllabuses() {
+    if (!pagedDirectory || syllabusReading) return;
+    const status = $("paged-syllabus-status");
+    status.textContent = "Reading syllabuses…";
+    const reading = syllabusReading = pagedDirectory();
+    reading.then(syllabuses => {
+      if (syllabusReading !== reading) return;
+      syllabusEntries = syllabuses.map(({ board, code, title }) =>
+        ({ pair: [board, code], label: syllabusLabel(board, code, title) }));
+      status.textContent = syllabuses.length ? "" : "No syllabuses recorded.";
+      renderPagedSyllabuses();
+    }, () => {
+      if (syllabusReading !== reading) return;
+      syllabusReading = undefined;
+      status.textContent = "Could not read syllabuses. Return to Questions to retry.";
+    });
+  }
   let model = createQuestionIndex([]);
   // The By syllabus tree, from the tags the library holds (setTags).
   let tagData = null, tagKey = "";
@@ -361,11 +407,13 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   function drawBreaker({ section, count, collapsed }) {
     const row = element("div", "", "section-breaker");
     row.setAttribute("role", "presentation");
-    const toggle = button("", () => toggleSection(section.key));
+    const pagedHeading = windowPage && pagedDirectory;
+    const toggle = pagedHeading ? element("span") : button("", () => toggleSection(section.key));
     toggle.className = "section-toggle";
-    toggle.setAttribute("aria-expanded", String(!collapsed));
+    if (!pagedHeading) toggle.setAttribute("aria-expanded", String(!collapsed));
     toggle.title = [section.title, section.instruction].filter(Boolean).join(" — ");
-    toggle.append(element("span", collapsed ? "▸" : "▾", "tree-chevron"), element("span", section.title, "section-title"));
+    if (!pagedHeading) toggle.append(element("span", collapsed ? "▸" : "▾", "tree-chevron"));
+    toggle.append(element("span", section.title, "section-title"));
     if (count != null) toggle.append(element("span", count.toLocaleString(), "tree-count"));
     row.append(toggle);
     return row;
@@ -561,6 +609,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     windowPage = page;
     $("question-pages").hidden = $("paged-explorer").hidden = !page;
     tree.hidden = Boolean(page);
+    if (pagedDirectory) grouping.disabled = sort.disabled = Boolean(page);
     $("question-filters").hidden = Boolean(page && !page.domains);
   }
 
@@ -581,7 +630,9 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     $("previous-questions").disabled = $("next-questions").disabled = true;
     if (windowPage.domains) filterBar.render();
     queryTimer = setTimeout(async () => {
-      const query = pageQuery(state, openFilters || Boolean(windowPage.domains));
+      const changedSubject = !sameSubject(subject, windowPage.query?.subject);
+      const base = pageQuery(state, openFilters || (!changedSubject && Boolean(windowPage.domains)));
+      const query = subject ? { search: state.search, filters: state.filters, ...base, subject } : base;
       const page = await fetchPage("query", query, partial => {
         if (sequence === querySequence && windowPage) renderPage(partial);
       });
@@ -597,6 +648,8 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
         // The old window is still usable. Don't label it with a failed query.
         search.value = state.search = windowPage.query?.search ?? "";
         state.filters = windowPage.query?.filters ?? {};
+        subject = windowPage.query?.subject;
+        if (pagedDirectory) markPagedSubject();
       } else {
         windowPage = page;
         if (state.question && !page.rows.some(row => row.key === state.question)) {
@@ -615,7 +668,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     const { rows, total, start, prev, next } = partial ?? windowPage;
     domains = windowPage.domains ?? new Map();
     $("question-filters").hidden = !windowPage.domains;
-    $("paged-filter").textContent = windowPage.domains ? "More filters…" : "+ Filter";
+    $("paged-filter").textContent = windowPage.domains && !pagedDirectory ? "More filters…" : "+ Filter";
     if (windowPage.domains) filterBar.render();
     matches = rows;
     ordinals = new Map(rows.map((row, i) => [row, start + i]));
@@ -660,15 +713,14 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
   }
   $("previous-questions").onclick = () => move("prev");
   $("next-questions").onclick = () => move("next");
-  if (globalThis.PEEP_SERVER && !globalThis.PEEP_WORKER) {
-    $("load-explorer").textContent = "Load full Explorer…";
-    $("paged-explorer").querySelector("p").textContent =
-      "Browse and search all syllabuses by page, or load the full Explorer for the question tree.";
-  }
+  $("local-paged-explorer").hidden = Boolean(pagedDirectory);
+  $("hosted-syllabus-browser").hidden = !pagedDirectory;
+  $("paged-all-syllabuses").onclick = () => selectPagedSubject(undefined);
+  syllabusSearch.oninput = renderPagedSyllabuses;
   $("load-explorer").onclick = () => fullIndex();
   $("paged-filter").onclick = async () => {
     if (!windowPage.domains) return requestWindow({ openFilters: true });
-    if (await fullIndex()) $("question-filters").querySelector(".filter-add")?.click();
+    if (pagedDirectory || await fullIndex()) $("question-filters").querySelector(".filter-add")?.click();
   };
 
   function selectScope(path, reveal = false) {
@@ -841,7 +893,12 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       $("question-detail").hidden = false;
       changePreview(question);
     },
+    openPagedSubject: selectPagedSubject,
     openBank(id) {
+      subject = syllabusReading = undefined;
+      syllabusEntries = [];
+      syllabusSearch.value = "";
+      if (pagedDirectory) renderPagedSyllabuses();
       pageMode(null);
       fresh = true;
       factStatus.clear();
@@ -866,6 +923,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
     },
     loadPage(page) {
       pageMode(page);
+      readPagedSyllabuses();
       // A search or place kept from before means nothing over one page.
       if (fresh && !pagedQueries && !this.savedSyllabus()) { state.scope = []; search.value = state.search = ""; state.filters = {}; }
       fresh = false;
@@ -880,7 +938,7 @@ export function createQuestionExplorer({ pagedQueries, preview, previewScope, cl
       $("scope-carried").hidden = true;
       renderBreadcrumbs();
       renderPage();
-      if (pagedQueries && state.search.trim() !== (page.query?.search ?? "").trim() ||
+      if (pagedQueries && (!sameSubject(subject, page.query?.subject) || state.search.trim() !== (page.query?.search ?? "").trim()) ||
           pagedQueries && JSON.stringify(state.filters) !== JSON.stringify(page.query?.filters ?? {})) requestWindow();
     },
     load(questions) {

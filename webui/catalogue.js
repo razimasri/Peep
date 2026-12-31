@@ -571,12 +571,12 @@ function yearBoxes({ rows, visible, roles, kinds, status, term, inspect, selecti
   return nodes;
 }
 
-export function createCatalogue({ getBank, getDocuments, loadSources, sourceControl, discoveryControl, showPaper, hasPaper, getReferences, extractionControl, getComponentVersions, removeDuplicates }) {
+export function createCatalogue({ getBank, getDocuments, loadSources, getSubject, sourceControl, discoveryControl, showPaper, hasPaper, getReferences, extractionControl, getComponentVersions, removeDuplicates }) {
   let references = new Map();
   let timetables = {};
   let selection, returnFocus, assessments = new Map(), scanError = '';
   const rowsByYear = new Map(), rowsBySubject = new Map();
-  let snapshotBank, snapshotOnly, snapshotFile, snapshotDocuments = [], identities, generation = 0;
+  let snapshotBank, snapshotOnly, snapshotFile, snapshotSubject, snapshotDocuments = [], identities, generation = 0;
   let inspectedKey, inspectionDocuments, inspectionAssessments;
   // Active filters ({ id: [keys] }), the rows and kinds of the last render and
   // the options present per filter.
@@ -871,22 +871,23 @@ export function createCatalogue({ getBank, getDocuments, loadSources, sourceCont
   async function refreshCatalogue() {
     const bank = getBank();
     const revision = ++generation;
-    const file = bank?.loadedFile;
+    const file = bank?.loadedFile, subject = getSubject?.();
     let sources;
-    try { sources = bank && await loadSources?.(bank); }
+    try { sources = bank && await loadSources?.(bank, subject); }
     catch (error) {
       if (revision === generation && bank === getBank())
         $('catalogue-version-status').textContent = `Could not read catalogue sources. ${error.message}`;
       return;
     }
-    if (revision !== generation || bank !== getBank() || file !== bank?.loadedFile) return;
+    if (revision !== generation || bank !== getBank() || file !== bank?.loadedFile || subject !== getSubject?.()) return;
     const documents = sources?.documents ?? getDocuments();
     const currentIdentities = sources?.identities ?? bank?.identities;
     snapshotFile = file;
-    if (snapshotBank !== bank || snapshotOnly !== bank?.only) {
+    if (snapshotBank !== bank || snapshotOnly !== bank?.only || snapshotSubject !== subject) {
       snapshotOnly = bank?.only;
       snapshotBank = bank;
-      scope = {};
+      snapshotSubject = subject;
+      scope = subject ? { syllabus: subject.join(" ") } : {};
       snapshotDocuments = documents;
       identities = currentIdentities;
       assessments = new Map();
@@ -905,18 +906,18 @@ export function createCatalogue({ getBank, getDocuments, loadSources, sourceCont
     status.textContent = 'Refreshing catalogue…';
     let candidates = [], errorMessage = '';
     try {
-      if (bank?.assessVersions && documents.length) candidates = await bank.assessVersions();
+      if (bank?.assessVersions && documents.length) candidates = await bank.assessVersions(subject ? documents.map(source => source.id) : undefined);
     } catch (error) {
       errorMessage = error.message;
     }
-    if (revision !== generation || bank !== getBank()) return;
+    if (revision !== generation || bank !== getBank() || subject !== getSubject?.()) return;
     const scopes = documents === snapshotDocuments && currentIdentities === identities ? allRows : coverageRows(documents, currentIdentities);
     let evidence = {}, referenceError = '';
     if (scopes.length) {
       try { evidence = await getReferences(scopes.map(r => r.placement)); }
       catch (error) { referenceError = `Syllabus reference unavailable: ${error.message}`; }
     }
-    if (revision !== generation || bank !== getBank()) return;
+    if (revision !== generation || bank !== getBank() || subject !== getSubject?.()) return;
     references = new Map(scopes.map((r, i) => [r.key, evidence.references?.[i]]));
     timetables = evidence.timetables ?? {};
     snapshotDocuments = documents;

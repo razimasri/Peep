@@ -242,6 +242,8 @@ async function hostedCatalogue(req, res, rel) {
   if (query.operation === 'page' && (
       typeof query.snapshot !== 'string' || query.snapshot.length > 100 || typeof query.count !== 'boolean' ||
       (query.limit != null && (!Number.isSafeInteger(query.limit) || query.limit < 1 || query.limit > 100)) ||
+      (query.subject != null && (!Array.isArray(query.subject) || query.subject.length !== 2 ||
+        query.subject.some(value => typeof value !== 'string' || value.length > 200))) ||
       (query.move != null && (!['next', 'prev', 'last', 'query'].includes(query.move.direction) ||
         (['next', 'prev'].includes(query.move.direction) && !Number.isSafeInteger(query.move.edge))))))
     throw fail(400, 'Invalid catalogue page.');

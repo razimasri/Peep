@@ -1,3 +1,5 @@
+import { enrichQuestionPage, readQuestionPage, syllabusPapers } from "./browse-questions.js";
+import { questionTotal } from "./library-listing.js";
 import { rows } from "./question-rows.js";
 
 export function readSyllabusDirectory(db) {
@@ -59,6 +61,30 @@ export function readAssetPage(db, { pairs, kind, before, term }) {
     FROM page CROSS JOIN document d ON d.id=page.id JOIN local_file f ON f.id=d.file_id
     ORDER BY d.id DESC`, params).map(([id, name, sha256, path, media_type, kind, alignment, spans]) =>
       ({ id, name, sha256, path, media_type, kind, alignment, spans, saved: true }));
+}
+
+// Exact subject counts and ranks come from that subject's papers, never from
+// a scan of question content across the bank.
+export function readCataloguePage(db, { snapshot, limit, move, aroundId, after, before, last, count, subject }) {
+  const position = { limit, aroundId, after, before, last, subject };
+  if (move?.direction === "last") position.last = true;
+  if (move?.direction === "prev" || move?.direction === "next")
+    position[move.direction === "prev" ? "before" : "after"] = { snapshot, id:move.edge };
+  let page = readQuestionPage(db, snapshot, position);
+  if (count || subject) {
+    const scope = subject ? ` WHERE paper_id IN (${syllabusPapers})` : "";
+    const total = subject ? rows(db, `SELECT count(*) FROM question${scope}`, subject)[0][0] : questionTotal(db);
+    if (move && total && !page.rows.length)
+      page = readQuestionPage(db, snapshot, { limit, last:move.direction === "next", subject });
+    const start = !page.prev ? 0 : !page.next ? total - page.rows.length :
+      rows(db, `SELECT count(*) FROM question${scope}${scope ? " AND" : " WHERE"} id < ?`,
+        [...(subject ?? []), page.rows[0].id])[0][0];
+    if (!start) page.prev = null;
+    if (start + page.rows.length === total) page.next = null;
+    Object.assign(page, { total, start });
+    if (subject && move) page.bankTotal = questionTotal(db);
+  }
+  return enrichQuestionPage(db, page);
 }
 
 export async function hostedCatalogue(remote, operation) {

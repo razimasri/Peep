@@ -1,11 +1,11 @@
-import { hostedCatalogue, readAssetPage, readFileSubjects, readSyllabusDirectory, subjectDocuments } from "./question-catalogue.js";
+import { hostedCatalogue, readAssetPage, readCataloguePage, readFileSubjects, readSyllabusDirectory, subjectDocuments } from "./question-catalogue.js";
 import { shownRevision } from "./shown-revision.js";
 import { DRAWING_FORMATS } from "./native/formats.js";
 // The only holder of the open library database. Pages ask it questions; small
 // edits are prepared here and returned as changed pages for the host to save.
 import { fileSource, openSqlite } from "./sqlite.js";
 import { queryWindow } from "./question-window.js";
-import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
+import { enrichQuestionPage, syllabusPapers, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
 import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly } from "./library-listing.js";
@@ -25,6 +25,10 @@ import { linkSummary, linksBetween, placeLinks, readPointFile, reviewLinks, save
 import { HEADINGS, blockText, facetsOf, isAddress } from "./syllabus-points.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
+
+function simpleSubject(query) {
+  return query?.subject && !query.search.trim() && !query.facets && !Object.keys(query.filters).length ? query.subject : null;
+}
 
 let current, staged;
 const sameFile = (a, b) => a.size === b.size && a.lastModified === b.lastModified;
@@ -231,17 +235,20 @@ const operations = {
       next.snapshot = "paper-v1:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
       if (explorer) {
         next.explorer = true;
-        if (!query && file.peepRemote) {
+        const subject = simpleSubject(query);
+        if ((!query || subject) && file.peepRemote) {
           report?.({ label: "Getting the question page from Hosted" });
           const remote = await hostedCatalogue(file.peepRemote, { operation: "page", snapshot: next.snapshot,
-            limit, aroundId, move, count: true });
+            limit, aroundId, move, count: true, subject });
           if (remote) {
-            next.total = remote.page.total;
-            return { window: remote.page };
+            next.total = subject ? remote.page.bankTotal ?? questionTotal(next.db) : remote.page.total;
+            return { window: subject ? { ...remote.page, query, bankTotal:next.total } : remote.page };
           }
         }
         report?.({ label: "Counting questions" });
         next.total = questionTotal(next.db);
+        if (subject) return { window: { ...readCataloguePage(next.db, { snapshot:next.snapshot,
+          limit, aroundId, move, subject }), query, bankTotal:next.total } };
         if (query) return { window: await queryWindow(next, { query, limit, aroundId, move }, report, () => false) };
       }
       const position = { limit, aroundId };
@@ -268,6 +275,12 @@ const operations = {
     if (!snapshot || snapshot !== current?.snapshot)
       throw Object.assign(new Error("Question snapshot is no longer current. Reopen the library."), { name: "LibraryChanged" });
     if (Object.keys(unsupported).length || (query && !current.explorer)) throw new Error("Only explorer queries in paper order are supported.");
+    const subject = simpleSubject(query);
+    if (subject && current.explorer) {
+      const request = { operation:"page", snapshot, after, before, last, limit, aroundId, subject, count:true };
+      const remote = await hostedCatalogue(current.file.peepRemote, request);
+      return { ...(remote?.page ?? readCataloguePage(current.db, request)), query, bankTotal:current.total };
+    }
     if (query && current.explorer)
       return queryWindow(current, { query, after, before, last, limit, aroundId }, report, cancelled, true);
     if (after?.query || before?.query) throw new Error("A filtered cursor requires its query.");
@@ -334,7 +347,13 @@ const operations = {
     const remote = await hostedCatalogue(current.file.peepRemote, { operation: "assets", filters });
     return remote?.assets ?? readAssetPage(current.db, filters);
   },
-  catalogueSources: () => readSources(current.db).contents,
+  catalogueSources({ subject }) {
+    if (!Array.isArray(subject) || subject.length !== 2) throw new Error("Choose a syllabus for coverage.");
+    const db = current.db;
+    const selectedPapers = rows(db, syllabusPapers, subject).flat();
+    const documents = rows(db, subjectDocuments(db), [JSON.stringify([subject])]).flat();
+    return readSources(db, { documents, selectedPapers }).contents;
+  },
   async syllabusDirectory() {
     const remote = await hostedCatalogue(current.file.peepRemote, { operation: "syllabuses" });
     return remote?.syllabuses ?? readSyllabusDirectory(current.db);

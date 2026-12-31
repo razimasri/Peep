@@ -20,7 +20,11 @@ export const LIST_VERSION = 1;
 // Unfiltered paper order only. Seek before reading any text, placements or
 // paper-wide facts. Separate probes use (question_id, revision_number) in
 // reverse order and preserve readBank's approved-before-draft fallback.
-export function readQuestionPage(database, snapshot, { after, before, last = false, aroundId, limit = 50 } = {}) {
+export const syllabusPapers = `SELECT pe.paper_id FROM syllabus s
+  CROSS JOIN syllabus_edition e ON e.syllabus_id=s.id
+  CROSS JOIN paper_entry pe ON pe.edition_id=e.id WHERE s.awarding_body=? AND s.code=?`;
+
+export function readQuestionPage(database, snapshot, { after, before, last = false, aroundId, limit = 50, subject } = {}) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
     throw new RangeError("Question page size must be between 1 and 100.");
   if ([after, before, aroundId, last || null].filter(value => value != null).length > 1 ||
@@ -33,14 +37,17 @@ export function readQuestionPage(database, snapshot, { after, before, last = fal
   const boundary = cursor?.id ?? aroundId;
   const comparison = reverse ? "<" : aroundId != null ? ">=" : ">";
 
-  const page = questionRows(database, boundary == null ? "" : `WHERE q.id ${comparison} ?`,
-    boundary == null ? [] : [boundary], reverse, limit + 1);
-  if (!page.length && aroundId != null) return readQuestionPage(database, snapshot, { last: true, limit });
+  const where = [], params = [];
+  if (subject) { where.push(`q.paper_id IN (${syllabusPapers})`); params.push(...subject); }
+  if (boundary != null) { where.push(`q.id ${comparison} ?`); params.push(boundary); }
+  const page = questionRows(database, where.length ? "WHERE " + where.join(" AND ") : "", params, reverse, limit + 1);
+  if (!page.length && aroundId != null) return readQuestionPage(database, snapshot, { last: true, limit, subject });
   const more = page.length > limit;
   if (more) page.pop();
   if (reverse) page.reverse();
   const earlier = reverse ? more : after != null || (aroundId != null &&
-    rows(database, "SELECT 1 FROM question WHERE id < ? LIMIT 1", [aroundId]).length > 0);
+    rows(database, `SELECT 1 FROM question WHERE id < ?${subject ? ` AND paper_id IN (${syllabusPapers})` : ""} LIMIT 1`,
+      [aroundId, ...(subject ?? [])]).length > 0);
   return { snapshot, rows: page,
     prev: page.length && earlier ? { snapshot, id: page[0].id } : null,
     next: page.length && (reverse ? before != null : more) ? { snapshot, id: page.at(-1).id } : null };

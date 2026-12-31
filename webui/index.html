@@ -96,8 +96,17 @@
               </div>
               <p id="scope-carried" class="scope-notice muted" hidden>The selected scope spans branches in this grouping.</p>
               <div id="paged-explorer" class="scope-notice" hidden>
-                <button type="button" id="load-explorer">Choose syllabuses…</button>
-                <p class="muted">This library is large. Choose the syllabuses you use to search, filter and browse them.</p>
+                <div id="local-paged-explorer">
+                  <button type="button" id="load-explorer">Choose syllabuses…</button>
+                  <p class="muted">This library is large. Choose the syllabuses you use to search, filter and browse them.</p>
+                </div>
+                <div id="hosted-syllabus-browser" hidden>
+                  <button type="button" id="paged-all-syllabuses" aria-pressed="true">All syllabuses</button>
+                  <label class="visually-hidden" for="paged-syllabus-search">Find a syllabus</label>
+                  <input id="paged-syllabus-search" type="search" placeholder="Find a syllabus…">
+                  <p id="paged-syllabus-status" class="muted" role="status"></p>
+                  <ul id="paged-syllabus-list" class="item-list" aria-label="Syllabuses"></ul>
+                </div>
               </div>
               <label class="scope-notice tree-option" hidden><input type="checkbox" id="confident-tags"> Confident tags only</label>
               <label class="scope-notice tree-option" hidden title="Only questions with a proposed tag below 60% that nobody has accepted or rejected yet"><input type="checkbox" id="weak-tags"> Weak tags to review</label>
@@ -240,7 +249,13 @@
             <div class="table-scroll"><table aria-label="Library files"><thead><tr><th>Filename</th><th>Type</th><th>Original</th></tr></thead><tbody id="asset-results"></tbody></table></div>
           </div>
           <div id="catalogue-coverage" hidden>
-          <div class="actions"><strong id="coverage-syllabuses-label">Open syllabuses</strong><button type="button" id="coverage-choose">Choose syllabuses…</button><span id="catalogue-count" class="muted" role="status"></span><button type="button" id="reset-catalogue" hidden>Return to overview</button><button type="button" id="refresh-catalogue" disabled>Refresh catalogue</button></div>
+          <section id="coverage-directory" hidden>
+            <label class="search-field">Find a syllabus<input id="coverage-directory-search" type="search"></label>
+            <p id="coverage-directory-status" class="muted" role="status"></p>
+            <ul id="coverage-directory-list" class="item-list"></ul>
+          </section>
+          <div id="coverage-details">
+          <div class="actions"><button id="coverage-all-syllabuses" type="button" hidden>All syllabuses</button><strong id="coverage-syllabuses-label">Open syllabuses</strong><button type="button" id="coverage-choose">Choose syllabuses…</button><span id="catalogue-count" class="muted" role="status"></span><button type="button" id="reset-catalogue" hidden>Return to overview</button><button type="button" id="refresh-catalogue" disabled>Refresh catalogue</button></div>
           <div class="filters catalogue-filters">
             <label class="search-field">Search catalogue<input id="source-search" type="search" placeholder="Syllabus, session, component or filename"></label>
             <label>View<select id="catalogue-view"><option value="strips">Calendar strips</option><option value="progress">Progress</option><option value="table">Table</option><option value="list">Document list</option></select></label>
@@ -259,6 +274,7 @@
             <table aria-label="Source documents"><thead><tr><th scope="col">Document</th><th scope="col">Type</th><th scope="col">Content</th><th scope="col">Original PDF</th></tr></thead><tbody id="source-list"></tbody></table>
           </div>
           <aside id="catalogue-inspector" class="catalogue-inspector" aria-label="Document inspector" hidden></aside>
+          </div>
           </div>
           </div>
           <div id="source-tools" class="source-tools actions" hidden>
