@@ -2193,6 +2193,7 @@ The comments below were moved verbatim from [the component registry](versions.js
   // (scheme-links.js alignEntries).
   // 14: a part's row begins at the full-width rule above its label, so words
   // printed higher than the label stay with it; the heading "Answe" (cut) counts.
+  // 15: a range of parts, "(b)(ii)–(iv)" or "(b) to (d)", names every part in it.
 ```
 
 ## `scheme_notation`
