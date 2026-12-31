@@ -514,6 +514,9 @@ The comments below were moved verbatim from [the component registry](versions.js
   // swatchKeys allows, and count when their sample already joined them to the figure.
   // mcq_layout 51 (mcq-graphics.js, geometry.js): white boxes with nothing under them and a very
   // faint watermark's pieces are no drawing.
+  // 52: a raised figure printed above the question's first line (the 3 of ³₂He)
+  // no longer sets the question's left edge; letters standing alone in their span
+  // win over a formula that opens with one ("C₂H₃BrCl₂").
 ```
 
 ## `written_layout`
@@ -2179,6 +2182,8 @@ The comments below were moved verbatim from [the component registry](versions.js
   // labels, boxes drawn round changed lines, specimen schemes with no header box.
   // Saved entries whose labels fit no part are linked by their place
   // (scheme-links.js alignEntries).
+  // 14: a part's row begins at the full-width rule above its label, so words
+  // printed higher than the label stay with it; the heading "Answe" (cut) counts.
 ```
 
 ## `scheme_notation`

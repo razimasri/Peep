@@ -37,6 +37,14 @@ export function runningMarkers(lines, last) {
 }
 // labels: the letters a question's options carry (mcq-labelled.js reads sets of
 // three and shared lists; every other paper prints A–D).
+// The line a question opens with, whose left edge is the stem's. A raised figure
+// on its row ("… to the isotope ³₂He") can come before it.
+export function openingLine(lines) {
+  const all = Object.values(lines),
+    size = (line) => Math.max(0, ...line.spans.filter((span) => span.text.trim()).map((span) => span.size)),
+    main = Math.max(0, ...all.slice(0, 4).map(size));
+  return all.find((line) => size(line) >= 0.8 * main) ?? all[0];
+}
 export function regularChoices(markers, labels = "ABCD") {
   if (Object.keys(markers).sort().join("") !== labels) return false;
   const points = Array.from(labels, (label) => centre(markers[label][1])),
@@ -125,6 +133,11 @@ export function choiceMarkers(source, labels = "ABCD") {
       (candidate) => !Object.values(candidate).some(glued),
     );
     if (separate.length === 1) return separate[0];
+    // A formula can begin with a letter of its own ("C₂H₃BrCl₂"): the labels
+    // are the letters that stand alone.
+    const alone = separate.filter((candidate) =>
+      Object.entries(candidate).every(([label, [number]]) => lines[number].spans.map((span) => span.text).join("").trim() === label));
+    if (alone.length === 1) return alone[0];
   }
   return markers;
 }

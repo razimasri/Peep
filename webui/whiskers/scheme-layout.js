@@ -22,7 +22,7 @@ import { union } from "./geometry.js";
 
 const headerNames = [
   ["question", /^Questions?$/i],
-  ["answer", /^(Answers?|Indicative content|Mark scheme|Expected answers?)$/i],
+  ["answer", /^(Answe|Answers?|Indicative content|Mark scheme|Expected answers?)$/i],
   ["marks", /^Marks?$/i],
   ["guidance", /^(Guidance|Notes?|Partial Marks|Additional [Gg]uidance|Marking guidance|Comments?|Rationale)$/i],
 ];
@@ -633,8 +633,15 @@ function readTablePage(pageIndex, data, frame, items, edges, layout, limit = Inf
       starts.at(-1).text += row.text; starts.at(-1).items.push(...row.items);
     }
   }
+  // Ruled row boundaries, each with the columns it crosses.
+  const rules = edges.filter((b) => !b.vertical && b[1] > layout.top - 1 && b[1] <= bottom)
+    .map((b) => ({ y: (b[1] + b[3]) / 2, x0: b[0], x1: b[2], columns: layout.columns.filter((c) => b[0] <= c.left + 3 && b[2] >= c.right - 3).map((c) => c.name) }));
+  // A label can stand in the middle of its cell: the part starts at the rule
+  // across the whole table above it.
+  const cellTop = (start, before) => layout.ruled ? rules.filter(({ y, columns }) => y < start.top - 2 && y > (before?.top ?? layout.top) + 4 &&
+    ["question", "answer", "marks"].every((name) => columns.includes(name))).map(({ y }) => y).sort((a, b) => b - a)[0] : undefined;
   const groups = [];
-  const bands = [{ top: layout.top, label: null, items: [] }, ...starts.map((s) => ({ top: s.top - 2, ...readLabel(s.text), labelItems: s.items, items: [] }))];
+  const bands = [{ top: layout.top, label: null, items: [] }, ...starts.map((s, at) => ({ top: cellTop(s, starts[at - 1]) ?? s.top - 2, ...readLabel(s.text), labelItems: s.items, items: [] }))];
   for (const item of body) {
     const y = (item.box[1] + item.box[3]) / 2;
     let band = bands[0];
@@ -664,9 +671,6 @@ function readTablePage(pageIndex, data, frame, items, edges, layout, limit = Inf
     for (const item of content) (cells[item.column] ??= []).push(item);
     groups.push({ columns: layout.ruled ? layout.columns.map(({ name, left, right }) => ({ name, left, right })) : null, page_index: pageIndex, label: band.label, ...(band.item ? { item: band.item } : {}), continuation: !band.label, cells, labelItems: band.labelItems ?? [], items: band.items });
   }
-  // Ruled row boundaries, each with the columns it crosses.
-  const rules = edges.filter((b) => !b.vertical && b[1] > layout.top - 1 && b[1] <= bottom)
-    .map((b) => ({ y: (b[1] + b[3]) / 2, x0: b[0], x1: b[2], columns: layout.columns.filter((c) => b[0] <= c.left + 3 && b[2] >= c.right - 3).map((c) => c.name) }));
   for (const group of groups) group.rules = rules;
   return { groups, owned: body, bottom };
 }

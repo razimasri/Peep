@@ -13328,3 +13328,17 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   and after: outside these kinds nothing changed (0478 m24 P12 6(d) gains its [3]).
 - **Printed so by Cambridge:** marks of the paper and the scheme differ: 0654 s15 P33
   5(c), s14 P31 2(f)(ii); 0625 s20 P52, w24 P62 and w19 P53 question 4, s19 P62 2(b)(iii).
+
+### Choices mixed with the question; an answer's first line on the part before (mcq_layout 52, scheme_layout 14)
+
+- **Date:** 2026-12-31. First failing stages: MCQ boundaries (mcq-boundaries.js),
+  scheme layout (scheme-layout.js).
+- **Question text inside the choices** (0625 m18 P22 Q38): the raised 3 of ³₂He came
+  first and gave the question a wrong left edge.
+- **No choices** (0654 w15 P13 Q17): the choices are formulae opening "C", like the
+  letter C.
+- **First line on the part before** (0625 w19 P33 11(b), w21 P32 7(b)(ii)): the
+  answer is printed a little higher than its label.
+- **Check:** 47 multiple-choice papers of 11 subjects and IB, before and after: only
+  the two questions above changed. Schemes: 181 of 0625 and 0654 and 58 others.
+- **Printed so by Cambridge:** 0625 w21 P32 12(a) "gamma OR", m20 P42 7(b)(i).

@@ -1,6 +1,6 @@
 // Artwork slots and option geometry ported from mcq_layout.py at 1ba451e.
 import { centre, union, within } from "./geometry.js";
-import { choiceFor } from "./mcq-boundaries.js";
+import { choiceFor, openingLine } from "./mcq-boundaries.js";
 import { leaderOwner } from "./mcq-labels.js";
 import { equationRow } from "./molecule.js";
 const block = (box, choice = null, rasters = []) => ({
@@ -363,7 +363,7 @@ export function lettersBeneath(lines, paths, images, markers, regular) {
   const letters = Object.entries(markers);
   if (letters.some(([key, [number]]) => lines[number].text.trim() !== key)) return null;
   const numbers = new Set(letters.map(([, [number]]) => number));
-  const firstLine = Object.values(lines)[0],
+  const firstLine = openingLine(lines),
     stemLeft = (firstLine.content_box ?? firstLine.bbox)[0];
   // Rows of letters, top to bottom (centres within 4 pt, as artworkSlots).
   const rows = [];
