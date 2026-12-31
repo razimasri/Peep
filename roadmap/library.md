@@ -126,7 +126,8 @@ record, the comparison of each re-read and the sample of 30 are in
 ships, count what it would re-read on a backup:
 `node tools/update-preview.mjs BACKUP.sqlite --base origin/main`.
 
-On the backup of 30 December, 3,351 of 66,073 waiting documents left the queue.
+On the backup of 30 December, 3,351 of 66,073 waiting documents left the queue;
+the versions of 31 December (written_layout 107, scheme_layout 13 and 14) reach them again.
 The rest cross glyphs 43 to 47 and page text 48 to 50, which older runs cannot
 rule out: they store neither their fonts nor every glyph looked up. Runs made from
 now on store both, so a later font change can be narrower.
