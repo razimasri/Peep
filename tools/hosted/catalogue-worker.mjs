@@ -77,7 +77,7 @@ async function statistics() {
   const { query, locale } = request;
   // A search with different locale rules must run in the browser instead.
   const result = query.search && locale !== Intl.DateTimeFormat().resolvedOptions().locale ? {} :
-    { statistics:await questionStatistics(adapter, { query }) };
+    { statistics:await questionStatistics(adapter, { query, deep: request.deep === true }) };
   const json = JSON.stringify(result);
   return plain ? json : gzipSync(json, { level:3 });
 }

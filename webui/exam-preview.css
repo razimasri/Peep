@@ -305,3 +305,17 @@
 .exam-guide textarea { width: 100%; resize: vertical; }
 .exam-guide details { max-height: 35vh; overflow: auto; }
 .exam-guide summary { cursor: pointer; }
+
+.exam-review { width: min(70rem, 96vw); }
+.exam-review .dialog-body { grid-template-columns: minmax(0, 1fr); }
+.exam-review select { max-width: 100%; justify-self: start; }
+.review-panes { display: grid; gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.review-panes section { border: 1px solid var(--line); border-radius: var(--radius); padding: .7rem; }
+.review-panes h3 { font-size: .9rem; margin-bottom: .7rem; color: var(--muted); }
+.review-panes section > div { max-height: 48dvh; overflow: auto; }
+.review-panes canvas, .review-panes img { display: block; max-width: 100%; height: auto; margin: auto; }
+.review-panes .question-content { font-size: 1.25rem; }
+@media (max-width: 42rem) {
+  .review-panes { grid-template-columns: minmax(0, 1fr); }
+  .review-panes section > div { max-height: 28dvh; }
+}

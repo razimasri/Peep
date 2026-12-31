@@ -1,61 +1,104 @@
 import { busy } from "./busy.js";
 import { button, element } from "./ui.js";
+import { historyView } from "./statistics-history-view.js";
+import { demandView } from "./statistics-demand-view.js";
+import { blueprintView } from "./statistics-blueprint.js";
 
 const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 export const share = (count, total) => !total ? "—" : count && count / total < .0005 ? "<0.1%" : percent.format(count / total);
+const number = n => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+const note = text => element("p", text, "muted");
 
-function distribution(title, rows, total, papers, byType) {
-  const wrap = element("div", "", "distribution"), table = element("table");
-  const header = table.createTHead().insertRow();
-  for (const name of [title, "Questions", "Share", "Papers", ...(byType ? ["Within MCQ", "Within written"] : [])])
-    header.append(element("th", name));
-  const body = table.createTBody();
-  const count = (n, base) => base ? `${n.toLocaleString()} (${share(n, base)})` : "—";
-  for (const row of rows) {
-    const line = body.insertRow();
-    const name = element("th", row.name);
-    name.scope = "row";
-    line.append(name);
-    line.insertCell().textContent = row.count.toLocaleString();
-    const cell = line.insertCell();
-    cell.textContent = share(row.count, total);
-    cell.style.setProperty("--share", row.count / total * 100 + "%");
-    line.insertCell().textContent = count(row.papers, papers);
-    if (byType) {
-      line.insertCell().textContent = count(row.choices, byType.choices);
-      line.insertCell().textContent = count(row.count - row.choices, total - byType.choices);
-    }
+function table(headers, rows) {
+  const wrap = element("div", "", "distribution"), grid = element("table");
+  const header = grid.createTHead().insertRow(), body = grid.createTBody();
+  for (const name of headers) header.append(element("th", name));
+  for (const cells of rows) {
+    const row = body.insertRow();
+    cells.forEach((value, index) => {
+      const cell = element(index ? "td" : "th");
+      if (!index) cell.scope = "row";
+      cell.append(value ?? "—");
+      row.append(cell);
+    });
   }
-  wrap.append(table);
+  wrap.append(grid);
   return wrap;
 }
 
-export async function showStatistics(scope, expected, read) {
+function overview({ total, papers, types, topics, marks, unknown, inferred, tagged, approved }) {
+  const view = element("div"), choices = types.find(row => row.name === "Multiple choice")?.count ?? 0;
+  const count = (n, base) => base ? `${number(n)} (${share(n, base)})` : "—";
+  function distribution(title, rows, byType) {
+    const headers = [title, "Questions", "Share", "Marks", "Papers", ...(byType ? ["Within MCQ", "Within written"] : [])];
+    const grid = table(headers, rows.map(row => [row.name, number(row.count), share(row.count, total),
+      count(row.marks, marks), count(row.papers, papers),
+      ...(byType ? [count(row.choices, choices), count(row.count - row.choices, total - choices)] : [])]));
+    [...grid.querySelectorAll("tbody tr")].forEach((tr, i) => tr.cells[2].style.setProperty("--share", rows[i].count / total * 100 + "%"));
+    return grid;
+  }
+  const controls = element("label", "Rank topics by "), rank = element("select"), output = element("div");
+  for (const [key, label] of [["count", "Questions"], ["marks", "Marks"], ["papers", "Papers"]]) rank.add(new Option(label, key));
+  rank.onchange = () => output.replaceChildren(distribution("Syllabus · topic",
+    [...topics].sort((a, b) => b[rank.value] - a[rank.value]), true));
+  rank.onchange();
+  controls.append(rank);
+  view.append(distribution("Question type", types, false),
+    note(`${number(tagged)} of ${number(total)} questions have main topics (${share(tagged, total)}); ${number(approved)} have approved tags for all of them. ${number(unknown)} questions lack marks; ${number(inferred)} use the paper’s shared MCQ marks.`),
+    controls, output,
+    note("Share counts matching questions. Papers counts distinct papers with a match. The last columns compare topics within each type. A dash means there is no denominator."),
+    note("Proposed tags are included. Each main topic counts once per question. Marks use printed part totals where possible; marks shared by inseparable topics are divided equally. Unknown marks are excluded, but untagged questions remain in the totals."));
+  return view;
+}
+
+export async function showStatistics(scope, expected, { read, items, bank }) {
   const dialog = element("dialog", "", "question-statistics");
   dialog.setAttribute("aria-label", "Question statistics");
   const header = element("header", "", "panel-header"), body = element("div", "", "dialog-body");
   header.append(element("h2", "Question statistics"), button("Close", () => dialog.close()));
-  const status = element("p", "Counting all matching questions…");
+  const status = element("p", "Counting all matching questions…"), tabs = element("div", "", "actions"), panel = element("div", "", "statistics-panel");
   status.setAttribute("role", "status");
-  body.append(element("p", scope, "muted"), status);
+  body.append(note(scope), status, tabs, panel);
   dialog.append(header, body);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();
-  const work = busy(body, { label: status.textContent });
-  try {
-    const { total, papers, types, topics } = await read(progress => work.update(progress));
-    if (!dialog.open) return;
-    if (total !== expected) throw new Error("The results changed. Refresh the list and try again.");
-    if (!total) { status.textContent = "No questions match."; return; }
-    status.textContent = `${total.toLocaleString()} matching question${total === 1 ? "" : "s"} · ${papers.toLocaleString()} distinct paper${papers === 1 ? "" : "s"}`;
-    const choices = types.find(row => row.name === "Multiple choice")?.count ?? 0;
-    body.append(distribution("Question type", types, total, papers),
-      element("p", "Share is the percentage of all matching questions. Papers counts each known paper with at least one matching question in the row, once.", "muted"),
-      element("h3", "Topics by frequency"),
-      element("p", "The last two columns compare each topic within each question type. A dash means there are no questions of that type.", "muted"),
-      distribution("Syllabus · topic", topics, total, papers, { choices }),
-      element("p", "Includes proposed and approved tags. Each question counts once per main topic, so shares can exceed 100% in total. Untagged includes questions without a recognised topic; they stay in the denominator.", "muted"));
-  } catch (error) { status.textContent = "Could not calculate statistics. " + error.message; }
-  finally { work.done(); }
+  let stats, selected = "Overview", loading = false;
+  const helpers = { share, table }, input = {}, views = new Map();
+  function draw() {
+    for (const tab of tabs.children) tab.setAttribute("aria-pressed", String(tab.textContent === selected));
+    panel.replaceChildren();
+    if (!stats.demand && ["Styles & difficulty", "Blueprint"].includes(selected)) {
+      const deeper = button("Read styles and difficulty", () => load(true));
+      deeper.disabled = loading;
+      panel.append(note("Read the matching questions and report evidence for styles, difficulty and wrong answers. For a large library, narrow the results first."), deeper);
+      if (selected !== "Blueprint") return;
+    }
+    if (!views.has(selected)) views.set(selected, selected === "Overview" ? overview(stats) :
+      selected === "History & gaps" ? historyView(stats.history, helpers) :
+      selected === "Blueprint" ? blueprintView(stats, { ...helpers, items, bank, input }) : demandView(stats.demand, helpers));
+    panel.append(views.get(selected));
+  }
+  async function load(deep) {
+    loading = true;
+    if (deep) { status.textContent = "Reading questions and examiner reports…"; draw(); }
+    const work = busy(body, { label: status.textContent });
+    try {
+      const result = await read(deep, progress => work.update(progress));
+      if (!dialog.open) return;
+      if (result.total !== expected || bank.closed) throw new Error("The results changed. Refresh the list and try again.");
+      if (!result.total) { status.textContent = "No questions match."; return; }
+      stats = result;
+      views.clear();
+      status.textContent = `${number(stats.total)} matching questions · ${number(stats.papers)} distinct papers · ${number(stats.marks)} known marks`;
+      if (!tabs.childElementCount) for (const name of ["Overview", "History & gaps", "Styles & difficulty", "Blueprint"])
+        tabs.append(button(name, () => { selected = name; draw(); }));
+    } catch (error) { status.textContent = "Could not calculate statistics. " + error.message; }
+    finally {
+      work.done();
+      loading = false;
+      if (stats && dialog.open) draw();
+    }
+  }
+  await load(false);
 }

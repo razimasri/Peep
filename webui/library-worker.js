@@ -1186,13 +1186,13 @@ const operations = {
   // taggable: the library holds points of the question's syllabus to tag it with.
   questionTags: ({ question, board, code }) => ({ tags: questionTags(current.db, question), outside: outsideMarks(current.db, { question }),
     taggable: board != null && pointChoices(current.db, board, code).editions.length > 0 }),
-  async statistics({ query, list }, report) {
+  async statistics({ query, list, deep }, report) {
     if (!list) {
-      const result = await hostedCatalogue(current.file.peepRemote, { operation: "statistics", query,
+      const result = await hostedCatalogue(current.file.peepRemote, { operation: "statistics", query, deep,
         locale: Intl.DateTimeFormat().resolvedOptions().locale });
       if (result?.statistics) return result.statistics;
     }
-    return questionStatistics(current.db, { query, list }, report);
+    return questionStatistics(current.db, { query, list, deep }, report);
   },
   examTopics: ({ questions }) => examTopics(current.db, questions),
   pointChoices: ({ board, code }) => pointChoices(current.db, board, code),

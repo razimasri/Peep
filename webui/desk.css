@@ -1748,4 +1748,10 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .distribution tbody th { font-weight: normal; }
 .distribution th:first-child { min-width: 11rem; text-align: left; }
 .distribution :is(th, td):not(:first-child) { text-align: right; white-space: nowrap; }
-.distribution td:nth-child(3) { min-width: 7rem; background: linear-gradient(to right, var(--accent-wash) var(--share), transparent var(--share)); }
+.distribution td:nth-child(3)[style*="--share"] { min-width: 7rem; background: linear-gradient(to right, var(--accent-wash) var(--share), transparent var(--share)); }
+.question-statistics button[aria-pressed="true"] { background: var(--accent-wash); color: var(--orange-dark); border-color: var(--orange); }
+.statistics-panel :is(h3, h4, p, .distribution, details, .actions, label) { margin-block: .55rem; }
+.statistics-panel summary { cursor: pointer; font-weight: 600; }
+.statistics-panel details { padding: .4rem .6rem; border: 1px solid var(--line); border-radius: var(--radius); }
+.statistics-panel select { max-width: 100%; }
+.statistics-panel .blueprint-under { color: var(--orange-dark); }

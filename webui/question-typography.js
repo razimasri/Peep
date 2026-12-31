@@ -20,9 +20,17 @@ export function markSecondReadings(content, checked) {
 
 // Apply styles while the original block identity is still available.
 export function appendBlockRuns(parent, block, {runs = block.runs ?? [], inline = true, codeLines = true} = {}) {
+  if (block.kind === "equation" && block.id != null && !block.asset && runs.length && !runs.some(run => run.latex != null)) {
+    const equation = document.createElement("span");
+    equation.dataset.reviewEquation = "";
+    equation.dataset.sourceBlock = block.id;
+    parent.append(equation);
+    parent = equation;
+  }
   for (const run of runs) {
     if (run.latex != null) {
       const formula = mathElement(run.latex, {display: !inline && block.kind === 'equation', sourceSpans: block.source_spans, symbols: run.symbols});
+      if (block.id != null) formula.dataset.sourceBlock = block.id;
       parent.append(run.second ? secondReading(formula) : formula);
       continue;
     }

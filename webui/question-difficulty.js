@@ -53,6 +53,11 @@ export function difficultyEvidence(detail, tier) {
   };
 }
 
+// Numeric choices can also mean reading a value from a figure.
+export function numericTask({ stem, options }) {
+  return options.length >= 2 && options.every(option => NUMBER.test(option)) && /\d/.test(stem.join(" "));
+}
+
 // Returns { rating, reasons, demands }. reasons are sentences for a teacher;
 // demands counts the things the question asks beyond recalling one fact.
 export function rateDifficulty(evidence) {
@@ -64,8 +69,7 @@ export function rateDifficulty(evidence) {
   if (evidence.options.length < 2) return unknown("Fewer than two answer options are recorded.");
 
   const demands = [];
-  const numeric = evidence.options.filter(option => NUMBER.test(option)).length;
-  if (/\bcalculate\b/i.test(stem) || (numeric === evidence.options.length && /\d/.test(stem)))
+  if (/\bcalculate\b/i.test(stem) || numericTask(evidence))
     demands.push("Calculation or reading off a value: the question gives numbers and every option is a number.");
   if (evidence.graph) demands.push("A graph to read.");
   else if (evidence.figure) demands.push("A diagram to read.");

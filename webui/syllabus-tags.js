@@ -307,14 +307,14 @@ export function examTopics(db, questions, known = new Map()) {
     return known.get(id);
   };
   const name = ([, , key, title]) => title.startsWith(key) ? title : `${key} ${title}`;
-  return rows(db, `SELECT t.question_id, t.part_path, t.relation, t.confidence, t.node_id, s.code FROM json_each(?) w
+  return rows(db, `SELECT t.question_id, t.part_path, t.relation, t.confidence, t.node_id, s.code, e.id, t.review_state FROM json_each(?) w
       CROSS JOIN part_syllabus_tag t ON t.question_id=w.value CROSS JOIN syllabus_node n ON n.id=t.node_id
       CROSS JOIN syllabus_edition e ON e.id=n.edition_id CROSS JOIN syllabus s ON s.id=e.syllabus_id
       WHERE t.review_state<>'superseded' AND t.review_state<>'rejected'`, [JSON.stringify(questions)])
-    .flatMap(([question, part, relation, confidence, node, code]) => {
+    .flatMap(([question, part, relation, confidence, node, code, edition, state]) => {
       const line = [];
       for (let up = point(node); up; up = up[0] && point(up[0])) line.unshift(up);
-      const tag = { question, part, code, relation, confidence }, [top, next] = line;
+      const tag = { question, part, code, relation, confidence, edition, state }, [top, next] = line;
       if (top[1] === "assessment_objective") return [{ ...tag, objective: name(top) }];
       if (top[1] === "discipline") return [{ ...tag, subject: top[3], topic: name(next ?? top) }];
       return top[1] === "topic" ? [{ ...tag, topic: name(top) }] : [];

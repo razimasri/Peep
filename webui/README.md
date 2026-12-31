@@ -30,6 +30,11 @@ and marks of each part (`question-demands.js`, `question-difficulty.js`); subjec
 assessment objectives come from syllabus tags, approved or proposed (`syllabus-tags.js` `examTopics`). Nothing is saved.
 
 **Preview exam** shows the paper or linked mark-scheme entries in timeline order.
+When the paper contains equations or diagrams, **Check equations and diagrams**
+opens automatically. Compare each item with its original PDF region and choose
+**Looks right**, **Needs attention** or **Skip**. Reopen the checklist from the
+paper toolbar. The decisions last for this preview only, do not block printing
+and do not approve whole questions in the library.
 **Combined** is a teacher copy for printing or saving as PDF. Each question is followed
 by its linked answers, including multiple-choice answers, with missing links flagged.
 **Student guide** adds commentary after selected questions. Choose a question and
@@ -372,6 +377,13 @@ grouped by syllabus code. A question counts once per main topic, so topic shares
 can total more than 100%. Untagged questions stay in the totals. No statistics
 are saved. **Balance** shows type and topic percentages for the draft itself and
 the share of marks for each recognised command term.
+
+**Overview** ranks topics by questions, marks or papers. **History & gaps**
+shows trends, topic pairs, recurrence, syllabus coverage and variation between
+papers. **Read styles and difficulty** in **Styles & difficulty** or **Blueprint**
+reads question content on demand for style clues, topic difficulty and reported
+wrong options. **Blueprint** compares the current draft with the filtered sample
+and suggests counts for a chosen length. These targets are not syllabus rules.
 
 - **By exam paper** groups by exam board, syllabus, year, session, paper and variant.
 - **By year** puts year before exam board and syllabus.

@@ -289,9 +289,9 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
     const labels = [scope, state.search.trim() && `Search: “${state.search.trim()}”`,
       ...Array.from($("question-filters").querySelectorAll(".filter-chip-value"), node => node.textContent)];
     const request = paged ? { query: windowPage.query ?? { search: "", filters: {} } }
-      : { list: matches.map(row => [questionId(row.key), row.paper, row.flags & FLAGS.choices]) };
+      : { list: matches.map(row => [questionId(row.key), row.paper, row.flags & FLAGS.choices, row.revision]) };
     void showStatistics(labels.filter(Boolean).join(" · "), paged ? windowPage.total : matches.length,
-      progress => statistics(request, progress));
+      statistics(request));
   };
   let ordinals = new Map();
   let treeIndex = 0;

@@ -176,6 +176,7 @@ export function createQuestionRenderer(host) {
   const partialTable = block => (block.native ?? []).some(item => item.format === "table" && item.completeness === "partial");
   function appendTable(block, parent) {
     const wrap = element("div", "", "table-scroll question-table");
+    wrap.dataset.sourceBlock = block.id;
     wrap.append(nativeTable(block.table));
     let shown = wrap;
     if (nativeOn() && partialTable(block)) {
@@ -329,6 +330,7 @@ export function createQuestionRenderer(host) {
         appendNativeDrawing(block, parent, context, sequence))) continue;
       const pending = !context.exam && nativeOn() && !block.table && !rejected;
       if (!block.table && compositeFigure(block, parent, context.blocks, image, () => !stale(sequence))) {
+        if (context.exam) parent.lastElementChild.dataset.sourceBlock = block.id;
         if (pending) parent.append(notReadYet());
         continue;
       }
@@ -355,6 +357,7 @@ export function createQuestionRenderer(host) {
       }
       if (!block.table && block.asset && safeImages.has(block.asset.media_type)) {
         const figure = element("figure");
+        if (context.exam) figure.dataset.sourceBlock = block.id;
         const fallback = element("figcaption", "Loading figure…");
         figure.append(fallback);
         parent.append(figure);
@@ -622,7 +625,7 @@ export function createQuestionRenderer(host) {
       const checks = await bank.questionChecks(savedQuestionId(question)).catch(() => []);
       markSecondReadings(content, checks.some(check => check.revision === (chosen?.revision ?? question.revision)));
     }
-    return { question, detail, chosen, versions, wordTables: { models: context.wordTables, numbers } };
+    return { question, detail, chosen, versions, blocks: context.blocks, wordTables: { models: context.wordTables, numbers } };
   }
 
   function appendAnswers(detail, panel) {

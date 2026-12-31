@@ -1,6 +1,7 @@
 import { busy } from "./busy.js";
 import { boundaryTable, examBoundaries, thresholdReader } from "./exam-boundaries.js";
 import { editInserts, insertImages, printLayout } from "./exam-booklet.js";
+import { openReview, reviewItems } from "./exam-review.js";
 import { editGuide, guidanceFor } from "./exam-guide.js";
 import { renderTutorText } from "./suko-text.js";
 import { paginate } from "./exam-pages.js";
@@ -189,7 +190,17 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
   booklet.type = "checkbox";
   booklet.onchange = () => { exam.settings.booklet = booklet.checked; changed(); void arrange(); };
   folded.append(booklet, "Booklet");
-  let editor;
+  let editor, checks = [];
+  const review = button("Check equations and diagrams…", () => {
+    editor = openReview(bank(), checks, exam.decisions, updateReview);
+  });
+  function updateReview() {
+    review.hidden = !checks.length;
+    const confirmed = checks.filter(entry => exam.decisions.get(entry.key) === "Confirmed").length;
+    const flagged = checks.filter(entry => exam.decisions.get(entry.key) === "Needs attention").length;
+    review.textContent = `Check equations and diagrams · ${confirmed}/${checks.length} confirmed` +
+      (flagged ? ` · ${flagged} need attention` : "");
+  }
   const inserts = button("Covers & inserts…", () => {
     editor = editInserts(bank(), exam, entries => {
       exam.settings.inserts = entries;
@@ -217,7 +228,7 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
     edit.disabled = pick.selectedIndex < 0;
   }
   guideBar.append(pick, edit, element("span", "Only approved notes print. Notes last until preview closes.", "muted"));
-  layoutBar.append(each, thresholds, top, folded, inserts, guideBar, pageCount, suggestion);
+  layoutBar.append(each, thresholds, top, folded, inserts, review, guideBar, pageCount, suggestion);
 
   const status = element("p", "", "visually-hidden");
   status.setAttribute("role", "status");
@@ -254,6 +265,8 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
     if (!exam || (!redraw && view === next)) return;
     suggestion.hidden = true;
     view = next;
+    checks = [];
+    review.hidden = true;
     const showScheme = view === "scheme";
     clearLayout();
     images = new Map();
@@ -326,7 +339,10 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
           // outside the student paper and are never included by printing it.
           const answers = view === "guide" ? element("div") : answer;
           const shown = await renderItem(item, entry, showScheme, signal, index + 1, answers);
-          if (view === "paper") sections[index].wordTables = shown?.wordTables;
+          if (!signal.aborted && view === "paper") {
+            sections[index].wordTables = shown?.wordTables;
+            sections[index].evidence = shown;
+          }
           if (!signal.aborted && view === "guide") Object.assign(sections[index], { shown, answers });
         } catch {
           if (signal.aborted) return;
@@ -342,7 +358,15 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
       if (signal.aborted) return;
       drawn = sections.map(({ section, item, shown, answers, wordTables }) => ({ item, shown, answers, wordTables, section: section.cloneNode(true) }));
       if (view === "guide") updateGuide();
+      if (view === "paper") {
+        checks = reviewItems(sections);
+        updateReview();
+      }
       await arrange();
+      if (!signal.aborted && checks.length && !exam.prompted && !editor?.open && dialog.open) {
+        exam.prompted = true;
+        review.click();
+      }
     } finally {
       work.done();
       signal.removeEventListener("abort", work.done);
@@ -625,7 +649,7 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
   });
 
   function open(title, items, renderItem, settings, sections) {
-    exam = { notes: new Map(), title: title || "Untitled exam", items: [...items], renderItem, settings, sections };
+    exam = { decisions: new Map(), notes: new Map(), title: title || "Untitled exam", items: [...items], renderItem, settings, sections };
     try { settings.school ??= localStorage.getItem(SCHOOL) ?? ""; } catch { settings.school ??= ""; }
     for (const [name, control] of Object.entries(controls)) control.value = settings[name];
     for (const tick of ticks) tick.checked = settings.fields.includes(tick.value);
@@ -641,6 +665,7 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
   function close() {
     editor?.close();
     editor = undefined;
+    checks = [];
     arranging++;
     pageRule.textContent = "";
     clearLayout();

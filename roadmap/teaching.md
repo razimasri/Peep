@@ -142,6 +142,21 @@ Changing the import order was declined for now. Build only what the MVP uses.
    The draft lives only in one browser, so use **Save to file** and keep the PDFs too. If
    students need an answer sheet, make a simple one outside Peep.
 
+### Exam checks and a future question editor (31 December 2026)
+
+**Now — review in the exam maker.** Opening the paper preview prompts the
+teacher to check each rendered equation and diagram against its source PDF.
+Confirm, set aside for attention or skip. A missing original cannot count as
+confirmed. These are checks for this preview, not approval of a whole question
+revision. Recheck wording, options and answers separately as in step 8.
+
+**Later — direct question editor (deferred by the owner).** From the item
+marked for attention, open the question at that equation or diagram. Allow
+direct correction of notation, drawing and labels with the original beside it.
+Preview the change in the exam, preserve the original and previous reading, and
+save edits as reviewable human revisions. Recheck affected answers and invalidate
+stale item confirmations. No editor or new storage is part of the review prompt.
+
 ### Additional exam-builder outputs (owner request, 27 December 2026)
 
 Planned, not implemented or verified by this roadmap update. Keep the ordinary

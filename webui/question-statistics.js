@@ -1,60 +1,75 @@
-// Count a question once per main topic and a paper once per row. Keep IDs
-// only for the current batch and sets of distinct papers, not question text.
+// Statistics cover the same selection as Questions. Keep one batch of
+// question facts; no question text or per-question readings leave the worker.
 import { FLAGS, placeWhere } from "./browse-questions.js";
 import { queryWindow } from "./question-window.js";
 import { shownRevision } from "./shown-revision.js";
 import { aboutOf, examTopics } from "./syllabus-tags.js";
+import { createHistory } from "./statistics-history.js";
+import { markReader, allocateMarks } from "./statistics-marks.js";
 
-export async function questionStatistics(db, { query, list }, progress = () => {}) {
+export async function questionStatistics(db, { query, list, deep = false }, progress = () => {}) {
   const types = new Map(), topics = new Map(), papers = new Set(), nodes = new Map();
-  let total = 0, batch = [];
-  function count(groups, name, paper, choice) {
-    if (!groups.has(name)) groups.set(name, { name, count: 0, choices: 0, papers: new Set() });
+  const history = createHistory(db), readMarks = markReader(db);
+  const demand = deep ? (await import("./statistics-demand.js")).createDemand(db) : null;
+  let total = 0, batch = [], marks = 0, unknown = 0, inferred = 0, tagged = 0, approved = 0;
+  function count(groups, name, { paper, choice }) {
+    if (!groups.has(name)) groups.set(name, { name, count: 0, choices: 0, marks: 0, papers: new Set() });
     const row = groups.get(name);
     row.count++;
     if (choice) row.choices++;
     if (paper != null) row.papers.add(paper);
+    return row;
   }
   function flush() {
     if (!batch.length) return;
     const byId = new Map();
-    for (const tag of examTopics(db, batch.map(([id]) => id), nodes)) {
-      if (!tag.topic) continue;
+    for (const tag of examTopics(db, batch.map(row => row.id), nodes)) {
       if (!byId.has(tag.question)) byId.set(tag.question, []);
-      byId.get(tag.question).push({ ...tag, topic: tag.code + " · " + tag.topic });
+      byId.get(tag.question).push(tag.topic ? { ...tag, topic: tag.code + " · " + tag.topic } : tag);
     }
-    for (const [id, paper, choice] of batch) {
+    readMarks(batch);
+    for (const row of batch) {
       total++;
-      if (paper != null) papers.add(paper);
-      count(types, choice ? "Multiple choice" : "Written", paper, choice);
-      const names = aboutOf({ paths: [] }, byId.get(id) ?? [], "topic");
-      for (const name of names.length ? names : ["Untagged"]) count(topics, name, paper, choice);
+      if (row.paper != null) papers.add(row.paper);
+      if (row.marks == null) unknown++;
+      else marks += row.marks;
+      if (row.inferred) inferred++;
+      count(types, row.choice ? "Multiple choice" : "Written", row).marks += row.marks ?? 0;
+      row.tags = byId.get(row.id) ?? [];
+      row.names = aboutOf({ paths: [] }, row.tags, "topic");
+      if (row.names.length) {
+        tagged++;
+        if (row.names.every(name => row.tags.some(tag => tag.topic === name && tag.state === "approved"))) approved++;
+      }
+      for (const name of row.names.length ? row.names : ["Untagged"]) count(topics, name, row);
+      allocateMarks(row, (name, amount) => { topics.get(name).marks += amount; });
+      history.add(row);
     }
+    demand?.batch(batch);
     batch = [];
     progress({ label: "Counting questions", value: total });
   }
-  function add(row) {
-    batch.push(row);
-    if (batch.length >= 2000) flush();
+  function add([id, paper, choice, revision]) {
+    batch.push({ id, paper, choice: Boolean(choice), revision });
+    if (batch.length >= (deep ? 500 : 2000)) flush();
   }
   if (list) {
     // The full explorer has already applied its filters and joined translations.
     for (const row of list) add(row);
   } else if (query.search.trim() || Object.keys(query.filters).length) {
-    // Use the same matcher as the results, including difficulty and search scope.
     await queryWindow({ db, snapshot: "statistics" }, { query }, progress, () => false, false,
-      rows => { for (const row of rows) add([row.id, row.paper, row.flags & FLAGS.choices]); });
+      rows => { for (const row of rows) add([row.id, row.paper, row.flags & FLAGS.choices, row.revision]); });
   } else {
-    // No filter needs the text, section or marks. Read just the displayed
-    // revision's choice flag, using the same definition as the Type filter.
     const where = placeWhere(db, query.place ?? {}, "q.");
     db.execute({ sql: `SELECT q.id, q.paper_id, EXISTS (
       SELECT 1 FROM question_part p JOIN question_choice c ON c.part_id=p.id
-      WHERE p.revision_id=${shownRevision("", "q", true)}) FROM question q WHERE ${where.sql}`,
+      WHERE p.revision_id=r.id), r.id FROM question q
+      LEFT JOIN question_revision r ON r.id=${shownRevision("", "q", true)} WHERE ${where.sql}`,
       bind: where.params, rowMode: "array", callback: add });
   }
   flush();
   const ranked = groups => [...groups.values()].map(row => ({ ...row, papers: row.papers.size }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, undefined, { numeric: true }));
-  return { total, papers: papers.size, types: ranked(types), topics: ranked(topics) };
+  return { total, papers: papers.size, types: ranked(types), topics: ranked(topics), marks, unknown, inferred,
+    tagged, approved, history: history.finish(), demand: demand?.finish() };
 }
