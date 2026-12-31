@@ -289,7 +289,7 @@ const copies = snapshots({ serial, stamp });
 const exports = await exporter({ area:join(config, 'exports'), schema:await fs.readFile(schema, 'utf8'), snapshots:copies, fail });
 // Copies of a library's database (backup.mjs), made now or on a schedule. As
 // exports, never through the write gate.
-const backup = await backups({ config, root, snapshots:copies, serial, stamp, fail,
+const backup = await backups({ config, root, snapshots:copies, serial, stamp, version, fail,
   bank:rel => pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/')),
   recover:file => recoverIfNeeded(file), busy:async () => Boolean(updater) || await updating(),
   replaced(rel) { if (worker.job?.path === rel) worker.reopen('Hosted library restored from a backup; restarting the importer.'); } });
@@ -306,6 +306,51 @@ async function exportFile(req, res, url) {
     await pipeline(h.createReadStream({ autoClose:false }), res);
   } finally { await h.close(); }
 }
+// Authoring is a small, whole-file save, independent of the bank's gate and
+// the viewer lease. This queue covers only the final compare and rename.
+let authoringTail = Promise.resolve();
+async function authoring(req, res, rel) {
+  await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
+  const file = await pathFor([rel, 'authoring.sqlite'].filter(Boolean).join('/'), true);
+  if (req.method === 'GET') {
+    const handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW)
+      .catch(error => { if (error.code !== 'ENOENT') throw error; });
+    if (!handle) return res.writeHead(204).end();
+    try {
+      const data = await handle.readFile();
+      return res.writeHead(200, { 'Content-Type':'application/octet-stream',
+        'X-Peep-Version':version(await handle.stat({ bigint:true })) }).end(data);
+    } finally { await handle.close(); }
+  }
+  if (req.method !== 'PUT') throw fail(405, 'Method not allowed.');
+  const baseline = req.headers['x-peep-version'];
+  const data = await body(req, 64 * 1024 * 1024);
+  if (data.length < 100 || data.subarray(0, 16).toString() !== 'SQLite format 3\0' ||
+      data.readUInt32BE(60) !== 1 || data.readUInt32BE(68) !== 1346715989)
+    throw fail(400, 'Expected a Peep authoring v1 database.');
+  const tmp = join(dirname(file), '.peep-write-' + randomUUID());
+  try {
+    const handle = await fs.open(tmp, 'wx', 0o600);
+    try { await handle.writeFile(data); await handle.sync(); } finally { await handle.close(); }
+    const publish = authoringTail.then(async () => {
+      if (updater) throw fail(503, 'Hosted is updating. Retry after it reopens.');
+      const current = await stamp(file).catch(error => {
+        if (error.code === 'ENOENT') return 'missing';
+        throw error;
+      });
+      if (current !== baseline)
+        throw fail(409, 'The authoring file changed elsewhere. Export your unsaved work before reopening the library.', 'AuthoringChanged');
+      await fs.rename(tmp, file);
+      if (!(await fs.readFile(file)).equals(data)) throw fail(500, 'Could not verify saved authoring.');
+      const dir = await fs.open(dirname(file), 'r');
+      try { await dir.sync(); } finally { await dir.close(); }
+    });
+    authoringTail = publish.catch(() => {});
+    await publish;
+    return json(res, {});
+  } finally { await fs.rm(tmp, { force:true }); }
+}
+
 async function api(req, res, url) {
   if (url.pathname === '/api/config' && req.method === 'GET') return json(res, { namespace, name:basename(root) });
   if (!req.worker && url.pathname === '/api/media' && req.method === 'GET') return media(req, res, url);
@@ -348,6 +393,8 @@ async function api(req, res, url) {
     const log = await fs.readFile(updateLog, 'utf8').catch(() => '');
     return json(res, { active:Boolean(updater) || await updating(), started, log:log.slice(-4000) });
   }
+  if (!req.worker && url.pathname === '/api/authoring')
+    return authoring(req, res, relative(url.searchParams.get('path') ?? ''));
   claim(req);
   if (url.pathname === '/api/heartbeat' && req.method === 'POST') return json(res, {});
   const rel = relative(url.searchParams.get('path') ?? '');
@@ -590,7 +637,7 @@ async function serve(req, res) {
       const name = basename(url.searchParams.get('path') ?? '');
       const snapshot = writer && ((url.pathname === '/api/file' && name === 'bank.sqlite') ||
         (url.pathname === '/api/entries' && name === 'database'));
-      if ((req.method === 'GET' && !snapshot) || ['/api/heartbeat','/api/report','/api/export','/api/backups','/api/question-search'].includes(url.pathname)) await api(req,res,url);
+      if ((req.method === 'GET' && !snapshot) || ['/api/heartbeat','/api/report','/api/export','/api/backups','/api/question-search','/api/authoring'].includes(url.pathname)) await api(req,res,url);
       else if (publishesBank(req, url)) await publication(req, res, url);
       else await serial(() => api(req,res,url));
       return;

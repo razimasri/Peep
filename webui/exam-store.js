@@ -1,4 +1,4 @@
-// Browser keys are the legacy source. A local folder's authoring file takes
+// Browser keys are the legacy source. The library's authoring file takes
 // over only after opening or publishing it successfully.
 import { openAuthoring } from "./authoring-db.js";
 import { cleanPlan, papersOf } from "./teaching-plan.js";
@@ -44,14 +44,14 @@ export function createExamStore({ status = () => {} } = {}) {
   let draftKey, storageKey, store, draft, authoring, problem, note, unsaved, blocked;
   let paperChanged, schemesChanged, pending = Promise.resolve(), sequence = 0;
 
-  async function openBank(bank, local) {
+  async function openBank(bank, writable) {
     draftKey = bank?.id ? "peep:exam:" + bank.id : null;
     storageKey = bank?.id ? "peep:schemes:" + bank.id : null;
     store = empty();
     draft = authoring = null;
     problem = note = "";
     unsaved = blocked = false;
-    if (!local) return;
+    if (!writable) return;
     try {
       if (!navigator.locks) throw new Error("This browser cannot coordinate authoring file writes.");
       authoring = await openAuthoring(bank.handle, () => transfer(bank, draftKey, storageKey));

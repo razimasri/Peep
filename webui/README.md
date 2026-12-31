@@ -156,8 +156,10 @@ saved to a separate file and change neither the syllabus nor the questions.
 Opening a local library with direct folder access also opens **authoring.sqlite**
 at the root of that folder. Back up this file separately from the source bank:
 it holds the draft and schemes and is not included in source-bank exports.
-Hosted still uses the existing browser store; read-only folder copies are
-tab-only. No source-bank schema or publication is involved.
+Hosted keeps the same file at the library root. Database backups include a
+separate `.authoring.sqlite` sidecar when present; restoring a source bank
+does not overwrite current authoring. Read-only folder copies are tab-only.
+No source-bank schema or publication is involved.
 
 The [v1 schema](authoring.sql) has its own SQLite application ID and version.
 It stores a draft, ordered scheme records (including their papers), and

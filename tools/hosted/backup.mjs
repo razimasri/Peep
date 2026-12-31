@@ -19,7 +19,7 @@ const dated = () => new Date().toISOString().slice(0, 19).replace('T', ' ').repl
 
 // bank(rel): a library's database file. recover(file): finishes an interrupted
 // save. busy(): the server is updating. replaced(rel): a restore is in place.
-export async function backups({ config, root, snapshots, serial, stamp, fail, bank, recover, busy, replaced }) {
+export async function backups({ config, root, snapshots, serial, stamp, version: fileVersion, fail, bank, recover, busy, replaced }) {
   const settingsFile = join(config, 'backups.json');
   // Per library path: { every (hours, 0 = off), keep, checked, failed } for the
   // database; { originals (weekly or not), originalsChecked, originalsFailed }.
@@ -44,7 +44,9 @@ export async function backups({ config, root, snapshots, serial, stamp, fail, ba
       const id = name.slice(0, -5);
       try {
         const record = JSON.parse(await fs.readFile(join(folder, name), 'utf8'));
-        return (await fs.stat(join(folder, id + '.sqlite'))).size === record.size ? { id, ...record } : null;
+        if ((await fs.stat(join(folder, id + '.sqlite'))).size !== record.size) return null;
+        if (record.authoringSize != null && (await fs.stat(join(folder, id + '.authoring.sqlite'))).size !== record.authoringSize) return null;
+        return { id, ...record };
       } catch { return null; }
     }));
     return found.filter(Boolean);
@@ -70,6 +72,9 @@ export async function backups({ config, root, snapshots, serial, stamp, fail, ba
   }
   async function sync(path) { const h = await fs.open(path, 'r'); try { await h.sync(); } finally { await h.close(); } }
 
+  const authoringPath = bankFile => join(dirname(dirname(bankFile)), 'authoring.sqlite');
+  const missing = error => { if (error.code !== 'ENOENT') throw error; return null; };
+
   async function copy(current, live) {
     const { rel, file } = current, place = await area(rel);
     if (!place) throw new Error('No backup folder is set on the server.');
@@ -79,6 +84,7 @@ export async function backups({ config, root, snapshots, serial, stamp, fail, ba
     for (const name of await fs.readdir(place.folder)) if (name.startsWith('.unfinished-')) await fs.rm(join(place.folder, name), { recursive:true, force:true });
     await room(place.folder, (await fs.stat(file)).size);
     const partial = join(place.folder, '.unfinished-' + randomUUID());
+    const partialAuthoring = partial + '.authoring.sqlite';
     try {
       await serial(() => recover(file));
       const version = await snapshots.take(file, partial, { live, report:progress => { current.progress = progress; } });
@@ -92,13 +98,28 @@ export async function backups({ config, root, snapshots, serial, stamp, fail, ba
         throw new Error('The database did not pass its check and may be damaged. This copy was not kept; earlier backups are untouched and can be restored.');
       }
       const id = 'bank ' + dated(), size = (await fs.stat(partial)).size;
+      // Authoring is published by rename. Reading one open handle captures
+      // either whole revision without waiting for another library save.
+      const authoring = await fs.open(authoringPath(file), constants.O_RDONLY | constants.O_NOFOLLOW).catch(missing);
+      let authoringVersion = null, authoringSize;
+      if (authoring) {
+        try {
+          const bytes = await authoring.readFile();
+          authoringVersion = fileVersion(await authoring.stat({ bigint:true }));
+          authoringSize = bytes.length;
+          await fs.writeFile(partialAuthoring, bytes, { flag:'wx', mode:0o600 });
+          await sync(partialAuthoring);
+        } finally { await authoring.close(); }
+        await fs.rename(partialAuthoring, join(place.folder, id + '.authoring.sqlite'));
+      }
+      live();
       await fs.rename(partial, join(place.folder, id + '.sqlite'));
-      await fs.writeFile(join(place.folder, id + '.json'), JSON.stringify({ created, scheduled:Boolean(current.scheduled), size, version, ...held }), { mode:0o600 });
+      await fs.writeFile(join(place.folder, id + '.json'), JSON.stringify({ created, scheduled:Boolean(current.scheduled), size, version, authoringVersion, authoringSize, ...held }), { mode:0o600 });
       await sync(place.folder);
       await remember(rel, { checked:created, failed:undefined });
-      for (const old of (await list(place.folder)).slice(saved[rel].keep)) for (const end of ['.json', '.sqlite']) await fs.rm(join(place.folder, old.id + end), { force:true });
+      for (const old of (await list(place.folder)).slice(saved[rel].keep)) for (const end of ['.json', '.sqlite', '.authoring.sqlite']) await fs.rm(join(place.folder, old.id + end), { force:true });
       current.done = id;
-    } finally { await fs.rm(partial, { force:true }); }
+    } finally { await fs.rm(partial, { force:true }); await fs.rm(partialAuthoring, { force:true }); }
   }
 
   async function restore(current, live) {
@@ -212,7 +233,10 @@ export async function backups({ config, root, snapshots, serial, stamp, fail, ba
       const place = await area(rel), file = await bank(rel).catch(() => null);
       if (!place || !file) continue;
       // Nothing saved since the last one: it still stands.
-      if (!failed && (await list(place.folder))[0]?.version === await stamp(file)) await remember(rel, { checked:new Date().toISOString() });
+      const latest = (await list(place.folder))[0];
+      const authoringVersion = await stamp(authoringPath(file)).catch(missing);
+      if (!failed && latest && latest.version === await stamp(file) && (latest.authoringVersion ?? null) === authoringVersion)
+        await remember(rel, { checked:new Date().toISOString() });
       else await start(rel, copy, { scheduled:true });
     }
   }

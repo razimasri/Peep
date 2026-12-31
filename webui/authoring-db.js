@@ -1,4 +1,5 @@
-// The local folder owns authoring.sqlite. Never open a question bank for writing.
+// Authoring is independent of the question bank, locally and on Hosted.
+import { hostedViewer, request } from "./server-files.js";
 import { openSqlite } from "./sqlite.js";
 
 export const AUTHORING_FILE = "authoring.sqlite";
@@ -9,7 +10,16 @@ const lock = operation => navigator.locks.request("peep-authoring-file", operati
 export async function openAuthoring(folder, transfer) {
   const { Database } = await openSqlite();
 
-  async function file() {
+  async function snapshot() {
+    if (hostedViewer) {
+      const response = await request("authoring", folder.path);
+      const version = response.headers.get("X-Peep-Version");
+      return { file: version ? await response.blob() : null, version };
+    }
+    return { file: await localFile() };
+  }
+
+  async function localFile() {
     try { return await (await folder.getFileHandle(AUTHORING_FILE)).getFile(); }
     catch (error) { if (error.name !== "NotFoundError") throw error; }
   }
@@ -50,8 +60,16 @@ export async function openAuthoring(folder, transfer) {
       bytes = db.export();
     } finally { db.close(); }
 
-    if ((await read(await file()))?.publication !== expected)
-      throw new Error("The authoring file changed elsewhere. Export your unsaved work before reopening the library.");
+    const baseline = await snapshot();
+    if ((await read(baseline.file))?.publication !== expected)
+      throw Object.assign(new Error("The authoring file changed elsewhere. Export your unsaved work before reopening the library."), { name: "AuthoringChanged" });
+    if (hostedViewer) {
+      const response = await request("authoring", folder.path, {
+        method: "PUT", headers: { "X-Peep-Version": baseline.version ?? "missing" }, body: bytes,
+      });
+      await response.body?.cancel();
+      return publication;
+    }
     const target = await folder.getFileHandle(AUTHORING_FILE, { create: true });
     const writable = await target.createWritable({ mode: "exclusive" });
     try {
@@ -73,10 +91,19 @@ export async function openAuthoring(folder, transfer) {
   }
 
   const state = await lock(async () => {
-    const existing = await read(await file());
+    const existing = await read((await snapshot()).file);
     if (existing) return existing;
     const initial = await transfer();
-    return { ...initial, publication: await publish(initial) };
+    // Let the first browser with legacy work transfer it. Merely opening an
+    // empty Hosted authoring workspace must not claim the file.
+    if (hostedViewer && !initial.draft && !initial.schemes.plans.length) return initial;
+    try { return { ...initial, publication: await publish(initial) }; }
+    catch (error) {
+      if (!hostedViewer || error.name !== "AuthoringChanged") throw error;
+      const winner = await read((await snapshot()).file);
+      if (!winner) throw error;
+      return winner;
+    }
   });
   let publication = state.publication;
   return {

@@ -2279,7 +2279,7 @@ manageSavedBank({
       indexedBank = indexedDocuments = sourceIndex = undefined;
       $("source-search").value = "";
       catalogue?.clearFilters("type");
-      await examStore.openBank(bank, Boolean(bank.handle && !serverFiles && !globalThis.PEEP_WORKER));
+      await examStore.openBank(bank, Boolean(bank.handle && !globalThis.PEEP_WORKER));
       exam.openBank();
       planView.openBank();
       explorer.openBank(bank.id);
