@@ -749,7 +749,7 @@ Per-document import and re-extraction timings are hidden by default; add
 ### Peep Shared (guests)
 
 `bash tools/hosted/launch-shared.sh [start|stop]` runs Peep Shared, a read-only
-entrance to the Hosted library on port 9339, in plum instead of Hosted's teal.
+entrance to the Hosted library on port 9339, in yellow instead of Hosted's teal.
 The user is `guest`; the password is in `~/.config/peep-hosted/shared-password`.
 It is a separate process (`tools/hosted/shared.mjs`) with no operation that
 writes, and the service mounts the disks read only. Guests see `repository/` and
