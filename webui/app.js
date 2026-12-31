@@ -152,7 +152,7 @@ function showView(route, focus = false) {
   const coverage = route === "sources/coverage";
   const timing = hostedViewTiming("switch workspace");
   shownRoute = route;
-  if (saved?.window && (coverage || ["assessments", "plan"].includes(view))) {
+  if (saved?.window && ((!hostedViewer && coverage) || ["assessments", "plan"].includes(view))) {
     void fullIndex().then(ready => {
       timing?.mark("subject_selection_and_load");
       timing?.finish(ready && location.hash === "#" + route ? "ready to show" : "not shown", { workspace: view });
@@ -302,7 +302,7 @@ function rebuildBank(tagged = false) {
   else explorer.load(listed);
   if (!loaded && !total) $("question-count").textContent = "";
   if (!$("sources").hidden && !$("catalogue-coverage").hidden) {
-    if (saved.window) navigate("sources");
+    if (saved.window && !hostedViewer) navigate("sources");
     else renderSources();
   }
   if (!$("sources").hidden && !$("assets").hidden) void assets.open();
@@ -531,7 +531,7 @@ async function showPaper(key) {
 }
 
 async function showSources(name) {
-  if (saved?.window && !await fullIndex()) return;
+  if (!hostedViewer && saved?.window && !await fullIndex()) return;
   catalogue?.clearFilters();
   $("source-search").value = name;
   $("catalogue-view").value = "list";
@@ -1131,8 +1131,9 @@ async function updateExtraction(bank, source, undo, box = null) {
 
 function renderSources(refresh = false) {
   catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, extractionControl,
+    loadSources: hostedViewer ? bank => bank.window ? bank.catalogueSources() : null : undefined,
     discoveryControl: (placement, kind) => sourceDiscovery.control(placement, kind),
-    showPaper, hasPaper: key => explorer.hasPaper(key),
+    showPaper, hasPaper: key => Boolean(hostedViewer && saved?.window) || explorer.hasPaper(key),
     getReferences: placements => databaseClient.catalogueReferences(placements),
     getComponentVersions: ensureComponentVersions, removeDuplicates: null });
   if (refresh) void catalogue.refresh();

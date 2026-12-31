@@ -237,7 +237,7 @@ let cataloguePending = false;
 async function hostedCatalogue(req, res, rel) {
   const baseline = req.headers['x-peep-version'];
   const query = JSON.parse((await body(req, 4096)).toString());
-  if (typeof baseline !== 'string' || !query || !['page', 'syllabuses'].includes(query.operation))
+  if (typeof baseline !== 'string' || !query || !['page', 'syllabuses', 'assets', 'fileSubjects'].includes(query.operation))
     throw fail(400, 'Invalid catalogue request.');
   if (query.operation === 'page' && (
       typeof query.snapshot !== 'string' || query.snapshot.length > 100 || typeof query.count !== 'boolean' ||
@@ -245,6 +245,16 @@ async function hostedCatalogue(req, res, rel) {
       (query.move != null && (!['next', 'prev', 'last', 'query'].includes(query.move.direction) ||
         (['next', 'prev'].includes(query.move.direction) && !Number.isSafeInteger(query.move.edge))))))
     throw fail(400, 'Invalid catalogue page.');
+  if (query.operation === 'assets') {
+    const filters = query.filters;
+    if (!filters || typeof filters.kind !== 'string' || filters.kind.length > 64 ||
+        typeof filters.term !== 'string' || filters.term.length > 256 ||
+        (filters.before != null && !Number.isSafeInteger(filters.before)) ||
+        (filters.pairs != null && (!Array.isArray(filters.pairs) ||
+          filters.pairs.some(pair => !Array.isArray(pair) || pair.length !== 2 ||
+            pair.some(value => typeof value !== 'string' || value.length > 200)))))
+      throw fail(400, 'Invalid file catalogue filters.');
+  }
   if (cataloguePending) throw fail(503, 'Hosted catalogue is busy.');
   cataloguePending = true;
   try {

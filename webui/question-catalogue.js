@@ -7,6 +7,60 @@ export function readSyllabusDirectory(db) {
     .map(([board, code, title, qualification, papers]) => ({ board, code, title, qualification, papers }));
 }
 
+// All placement sources used by readSources, including legacy banks without
+// document_identity. Keep the matching paper IDs even for missing originals.
+export function subjectDocuments(db) {
+  const identities = rows(db, "SELECT 1 FROM sqlite_schema WHERE name='document_identity'").length;
+  return `WITH wanted(board, code) AS (
+          SELECT json_extract(value,'$[0]'), json_extract(value,'$[1]') FROM json_each(?))
+        ${identities ? `SELECT i.document_id FROM document_identity i JOIN wanted w ON w.board=i.awarding_body AND w.code=i.syllabus_code UNION` : ""}
+        SELECT pd.document_id FROM syllabus s JOIN wanted w ON w.board=s.awarding_body AND w.code=s.code
+          JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN paper_entry pe ON pe.edition_id=e.id
+          JOIN paper_document pd ON pd.paper_id=pe.paper_id
+        UNION SELECT sd.document_id FROM syllabus s JOIN wanted w ON w.board=s.awarding_body AND w.code=s.code
+          JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN series_document sd ON sd.edition_id=e.id
+        UNION SELECT e.document_id FROM syllabus s JOIN wanted w ON w.board=s.awarding_body AND w.code=s.code
+          JOIN syllabus_edition e ON e.syllabus_id=s.id`;
+}
+
+export function readFileSubjects(db) {
+  const extra = rows(db, "SELECT 1 FROM sqlite_schema WHERE name='document_identity'").length
+    ? `UNION ALL SELECT i.awarding_body, i.syllabus_code, '' FROM
+        (SELECT DISTINCT awarding_body, syllabus_code FROM document_identity) i
+        WHERE NOT EXISTS (SELECT 1 FROM syllabus s WHERE s.awarding_body=i.awarding_body AND s.code=i.syllabus_code)` : "";
+  return rows(db, `SELECT awarding_body, code, title FROM syllabus ${extra} ORDER BY 1, 2`)
+    .map(([board, code, title]) => ({ board, code, title }));
+}
+
+export function readAssetPage(db, { pairs, kind, before, term }) {
+  const where = [], params = [];
+  if (before) { where.push("d.id < ?"); params.push(before); }
+  if (term) { where.push("instr(lower(d.original_filename), lower(?)) > 0"); params.push(term); }
+  if (kind === "recording") where.push("f.media_type LIKE 'audio/%'");
+  else if (kind === "source_pdf") where.push("d.kind IN ('resource','pre_release_material') AND f.media_type='application/pdf'");
+  else if (kind) { where.push("d.kind=?"); params.push(kind); }
+  if (pairs) {
+    where.push(`d.id IN (${subjectDocuments(db)})`);
+    params.push(JSON.stringify(pairs));
+  }
+  // Literal substring search cannot seek by prefix. Scan the small covering
+  // index, not metadata, and fetch payloads only for the requested page.
+  const filenames = term && !kind && !pairs && rows(db,
+    "SELECT 1 FROM sqlite_schema WHERE type='index' AND name='document_filenames'").length;
+  const audio = kind === "recording";
+  return rows(db, `WITH page AS MATERIALIZED (
+    SELECT d.id FROM document d ${filenames ? "INDEXED BY document_filenames" : ""}
+    ${audio || kind === "source_pdf" ? "JOIN local_file f ON f.id=d.file_id" : ""}
+    ${where.length ? "WHERE " + where.join(" AND ") : ""}
+    ORDER BY d.id DESC LIMIT 51)
+    SELECT d.id, d.original_filename, f.sha256, f.relative_path, f.media_type, d.kind,
+      CASE WHEN f.media_type LIKE 'audio/%' THEN json_extract(d.metadata_json, '$.confirmation.heard.alignment.status') END,
+      CASE WHEN f.media_type LIKE 'audio/%' THEN json_array_length(d.metadata_json, '$.confirmation.heard.alignment.spans') END
+    FROM page CROSS JOIN document d ON d.id=page.id JOIN local_file f ON f.id=d.file_id
+    ORDER BY d.id DESC`, params).map(([id, name, sha256, path, media_type, kind, alignment, spans]) =>
+      ({ id, name, sha256, path, media_type, kind, alignment, spans, saved: true }));
+}
+
 export async function hostedCatalogue(remote, operation) {
   if (!remote || !new URLSearchParams(globalThis.location?.search).has("hostedCatalogue")) return null;
   const suffix = /(?:^|\/)database\/bank\.sqlite$/;

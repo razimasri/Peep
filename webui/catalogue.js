@@ -123,7 +123,7 @@ const agreed = values => new Set(values).size === 1 ? values[0] : null;
 const compactStates = [
   ['failed', '!'], ['missing', '−'], ['review', '!'], ['duplicated', '≡'],
   ['pending', '◷'], ['outdated', '↻'], ['provenance', '?'], ['extracted', '✓'],
-  ['available', '●'], ['unknown', '·'], ['not_applicable', '×'],
+  ['available', '●'], ['unknown', '·'], ['not_applicable', '×'], ['unaffected', '✓'],
 ];
 
 compactStates.push(['gap', '—']);
@@ -571,12 +571,12 @@ function yearBoxes({ rows, visible, roles, kinds, status, term, inspect, selecti
   return nodes;
 }
 
-export function createCatalogue({ getBank, getDocuments, sourceControl, discoveryControl, showPaper, hasPaper, getReferences, extractionControl, getComponentVersions, removeDuplicates }) {
+export function createCatalogue({ getBank, getDocuments, loadSources, sourceControl, discoveryControl, showPaper, hasPaper, getReferences, extractionControl, getComponentVersions, removeDuplicates }) {
   let references = new Map();
   let timetables = {};
   let selection, returnFocus, assessments = new Map(), scanError = '';
   const rowsByYear = new Map(), rowsBySubject = new Map();
-  let snapshotBank, snapshotOnly, snapshotDocuments = [], identities, generation = 0;
+  let snapshotBank, snapshotOnly, snapshotFile, snapshotDocuments = [], identities, generation = 0;
   let inspectedKey, inspectionDocuments, inspectionAssessments;
   // Active filters ({ id: [keys] }), the rows and kinds of the last render and
   // the options present per filter.
@@ -647,8 +647,6 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     return node;
   }
   const legend = $('catalogue-legend');
-  const coverageKey = element('p', 'Missing file: recorded paper without an original.  — Gap: no record at this grid position.  ? Unknown: resource expectations are unconfirmed.', 'scope-notice muted');
-  legend.parentElement.before(coverageKey);
   legend.replaceChildren();
   for (const state of Object.keys(statusLabels)) {
     const entry = element('div');
@@ -873,8 +871,18 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
   async function refreshCatalogue() {
     const bank = getBank();
     const revision = ++generation;
-    const documents = getDocuments();
-    const currentIdentities = bank?.identities;
+    const file = bank?.loadedFile;
+    let sources;
+    try { sources = bank && await loadSources?.(bank); }
+    catch (error) {
+      if (revision === generation && bank === getBank())
+        $('catalogue-version-status').textContent = `Could not read catalogue sources. ${error.message}`;
+      return;
+    }
+    if (revision !== generation || bank !== getBank() || file !== bank?.loadedFile) return;
+    const documents = sources?.documents ?? getDocuments();
+    const currentIdentities = sources?.identities ?? bank?.identities;
+    snapshotFile = file;
     if (snapshotBank !== bank || snapshotOnly !== bank?.only) {
       snapshotOnly = bank?.only;
       snapshotBank = bank;
@@ -1165,7 +1173,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
   $('refresh-catalogue').onclick = refresh;
   $('reset-catalogue').onclick = resetOverview;
   return {
-    open() { if (snapshotBank !== getBank() || snapshotOnly !== getBank()?.only) void refresh(); },
+    open() { if (snapshotBank !== getBank() || snapshotOnly !== getBank()?.only || (loadSources && snapshotFile !== getBank()?.loadedFile)) void refresh(); },
     refresh,
     // Clear the named filters, or all of them, without rendering the catalogue.
     clearFilters(...ids) {

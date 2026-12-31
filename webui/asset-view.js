@@ -1,3 +1,4 @@
+import { hostedViewTiming } from "./hosted-view-timing.js";
 import { button, documentTypes, element } from "./ui.js";
 
 export function assetView({ bank, sourceControl, recut }) {
@@ -29,14 +30,18 @@ export function assetView({ bank, sourceControl, recut }) {
     const request = ++generation, current = opened;
     first.disabled = previous.disabled = next.disabled = true;
     status.textContent = "Loading files…";
+    const timing = hostedViewTiming("load catalogue page");
+    let outcome = "discarded", count;
     try {
       const subject = normal(syllabus.value);
       const pairs = subject ? (await directory()).filter(entry => normal(entry.label).includes(subject)).map(entry => entry.pair) : null;
       if (request !== generation || current !== bank()) return;
+      timing?.mark("subject_filter");
       const found = pairs?.length === 0 ? [] : await current.assetPage({
         pairs, kind: kind.value, term: search.value.trim(), before: path.at(-1),
       });
       if (request !== generation || current !== bank()) return;
+      timing?.mark("file_page");
       const page = found.slice(0, 50);
       results.replaceChildren(...page.map(asset => {
         const row = element("tr"), name = element("th", asset.name), actions = element("td");
@@ -57,11 +62,17 @@ export function assetView({ bank, sourceControl, recut }) {
       next.disabled = found.length <= 50;
       first.disabled = previous.disabled = !path.length;
       results.closest(".table-scroll").scrollTop = 0;
+      timing?.mark("render");
+      outcome = "ready";
+      count = page.length;
     } catch (error) {
       if (request !== generation || current !== bank()) return;
       results.replaceChildren();
       file = null;
       status.textContent = error.message;
+      outcome = "failed";
+    } finally {
+      timing?.finish(outcome, { page: path.length + 1, rows: count });
     }
   }
   function schedule() {

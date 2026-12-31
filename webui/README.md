@@ -383,7 +383,9 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
   does not join versions.
 - Hosted opens across all syllabuses, without a syllabus picker. The server reads
   the unfiltered question pages and syllabus directory directly from the current
-  SQLite version and sends back just the results. The browser reader remains
+  SQLite version and sends back just the results. Catalogue Files uses the same
+  server path for file pages and syllabus options. Coverage loads document
+  metadata without building the question index. The browser reader remains
   available if a native read cannot finish, and for filtered queries and features
   that need the complete question index. The full Explorer loads on demand.
   `?paged=1` forces a paged start. Exact counts without an index and the first

@@ -3,7 +3,7 @@ import { closeSync, constants, openSync, readFileSync, readSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite';
 import { enrichQuestionPage, readQuestionPage } from '../../webui/browse-questions.js';
 import { questionTotal } from '../../webui/library-listing.js';
-import { readSyllabusDirectory } from '../../webui/question-catalogue.js';
+import { readAssetPage, readFileSubjects, readSyllabusDirectory } from '../../webui/question-catalogue.js';
 
 const { file, request } = JSON.parse(readFileSync(0, 'utf8'));
 const header = Buffer.alloc(4);
@@ -26,6 +26,8 @@ const adapter = {
 };
 function read() {
   if (request.operation === 'syllabuses') return { syllabuses:readSyllabusDirectory(adapter) };
+  if (request.operation === 'fileSubjects') return { subjects:readFileSubjects(adapter) };
+  if (request.operation === 'assets') return { assets:readAssetPage(adapter, request.filters) };
   const { snapshot, limit, move, aroundId, after, before, last, count } = request;
   const position = { limit, aroundId, after, before, last };
   if (move?.direction === 'last') position.last = true;
