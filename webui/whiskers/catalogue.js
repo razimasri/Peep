@@ -3,6 +3,7 @@ import { probeMp3 } from "./media.js";
 import { components } from "./versions.js";
 import { ibSourcePath, isIbLicencePage, mypSubjects, paperVariant, subjects as ibSubjects } from "./ib-identification.js";
 import { boardIdentification } from "./board-identification.js";
+import { hasText } from "./picture-only.js";
 
 export function checkBasename(filename) {
   if (
@@ -171,7 +172,7 @@ function identifyRecording(result, filename, media, syllabusIndex) {
 export async function inspectDocument(
   data,
   filename,
-  { readCover, readDecodedCover, syllabusIndex = {}, mediaType = () => null },
+  { readCover, readDecodedCover, picturePages, syllabusIndex = {}, mediaType = () => null },
   { router_path = "auto" } = {},
 ) {
   checkBasename(filename);
@@ -223,6 +224,12 @@ export async function inspectDocument(
   result.identification_components = { ...(boardIdentification[board] ?? { metadata: 1 }) };
   result.identification_engine = "whiskers-js";
   if (result.validation.state !== "verified") {
+    // No text on the cover: is there any inside, or is the file only pictures?
+    if (!hasText(cover)) {
+      result.cover_unread = true;
+      const pages = await picturePages?.(data);
+      if (pages) result.picture_pages = pages;
+    }
     result.issue =
       result.validation.issues.join(" ") +
       " You can keep the source in the catalogue for reference.";
@@ -257,10 +264,11 @@ export async function inspectDocument(
   } else if (board === "IB" && result.kind === "pre_release_material") {
     result.capability.reason = "Source material for its paper; it is kept, not extracted.";
   } else if (board === "Cambridge" && cambridgeMaterialTypes.includes(result.metadata?.type)) {
-    result.capability.reason = (result.metadata.type === "in" ? "Insert" : "Transcript") + " for its paper; it is kept, not extracted.";
+    result.capability.reason = ({ in: "Insert", qr: "Transcript", rp: "Candidate's card", ab: "Answer booklet" })[result.metadata.type] + " for its paper; it is kept, not extracted.";
   } else if (board === "IB" && !["question_paper", "mark_scheme"].includes(result.kind)) {
     result.capability.reason =
-      "IB documents are identified only; extraction is not available yet.";
+      result.kind === "resource" ? "Booklet for its paper; it is kept, not extracted."
+        : "IB documents are identified only; extraction is not available yet.";
   } else if (
     ["question_paper", "mark_scheme"].includes(result.kind) &&
     result.paper

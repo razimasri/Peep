@@ -8,17 +8,19 @@ import { ExtractionClient } from "./extraction-client.js";
 import { developerMode } from "./development-engine.js";
 import { databaseWriting, publicationStage, prepareSchemeAhead, publishInitialJsAppend, publishMaterialIntake, publishSchemeIntake, publishSharedOriginal } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
-import { buildImportTree, renderImportTree } from "./import-tree.js";
+import { buildImportTree, renderImportTree, renderWaiting } from "./import-tree.js";
 import { addPriority, examDocuments, newestFirst, priorityChanges, prioritisedOrder, readPriority, setExamDocuments, setPriority, setViewed, updateFolders, viewedDocuments } from "./intake-order.js";
 import { activity, openPdf, pdfNameLink } from "./activity.js";
 import { versions } from "./whiskers/versions.js";
 import { boardIdentificationStamp } from "./whiskers/board-identification.js";
 import { createImportViewer } from "./intake-viewer.js";
 import { alreadyHasSource, catalogueRecord, category, confirmedRecording, prepareReview, recordingClaim,
-  sharedOriginal, supportedMaterial, supportedPaper, supportedScheme } from "./intake-review.js";
+  sharedOriginal, supportedMaterial, supportedPaper, supportedScheme, waitsFor } from "./intake-review.js";
+import { setAside as moveToRejected } from "./set-aside.js";
+import { groupWaiting } from "./waiting-reasons.js";
 import { isReading, isTags, readingIntake } from "./syllabus-intake.js";
 import { recordingCheck } from "./recording-check.js";
-import { button, digest, documentTypes, element, paperKey } from "./ui.js";
+import { button, digest, element, paperKey } from "./ui.js";
 const $ = (id) => document.getElementById(id);
 const phases = {
   ready: "Extraction engine ready",
@@ -334,6 +336,25 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
   }
 
+  // A PDF that is only pictures of pages can never be read: it leaves the
+  // import folder for rejected/ (set-aside.js). Where this host cannot move
+  // files it stays, with that reason.
+  async function setAsidePictures(items) {
+    for (const item of items) {
+      if (interrupted) return;
+      if (item.removed || item.excluded || item.duplicate || !item.classification?.picture_pages || !item.path?.startsWith("import/") || item.path.includes("!/")) continue;
+      const pages = item.classification.picture_pages;
+      try {
+        const to = await moveToRejected(getBank().handle, item, `Only pictures of pages (${pages}), no text to read`);
+        if (!to) return;
+        item.removed = true;
+        activity.finish({ key: "import:" + item.path, name: item.path, note: `Every page is a picture, with no text to read. Moved to ${to}.` }, "moved to rejected");
+      } catch (error) {
+        if (error.name !== "NotFoundError") console.warn(`Kept ${item.path}: ${error.message}`);
+      }
+    }
+  }
+
   async function removeCopy(item, original, savedOriginal, control) {
     const keptName = original?.path ?? `library original ${savedOriginal.name}`;
     if (!window.confirm(`Remove ${item.path}?\n\nKeep ${keptName}. Both files will be checked again before removal.`)) return;
@@ -421,11 +442,33 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     $("import-coverage").hidden = !folders.size;
   }
 
+  // The files that stay without being a problem or a duplicate, by reason.
+  // Reported several times a second over thousands of files: worked out every two seconds at most.
+  let waitingNow = [], waitingAt = -Infinity, waitingReview;
+  function waitingGroups() {
+    if (waitingReview === review && performance.now() - waitingAt < 2000) return waitingNow;
+    waitingNow = groupWaiting(review.flatMap((item) => {
+      const why = item.path && !item.excluded && waitsFor(item);
+      return why ? [{ path: item.path, ...why }] : [];
+    }));
+    waitingAt = performance.now();
+    waitingReview = review;
+    return waitingNow;
+  }
+  // Every file of one reason. Hosted's viewer does not run the import: the
+  // importer keeps the list in the library (publishAttention).
+  activity.waitingFiles = async (reason) => {
+    let groups = waitingNow;
+    if (hostedViewer) {
+      const folder = await getBank().handle.getDirectoryHandle("database");
+      groups = JSON.parse(await (await (await folder.getFileHandle("attention.json")).getFile()).text()).waiting ?? [];
+    }
+    return groups.find((group) => group.reason === reason)?.files ?? [];
+  };
   const listLimit = 100;
   function renderSummary() {
     const counts = { ready: 0, confirm: 0, attention: 0, waiting: 0, duplicate: 0, unsupported: 0 };
     const lists = { confirm: [], attention: [], duplicate: [] };
-    const types = new Map();
     // Failures from this batch are listed until the next scan picks them up.
     const reviewed = new Set(review.map(item => item.path));
     for (const [path, job] of problems) {
@@ -437,10 +480,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       const kind = category(item);
       counts[kind]++;
       if (lists[kind] && lists[kind].length < listLimit) lists[kind].push(item);
-      if (kind === "unsupported") {
-        const type = documentTypes[item.classification.kind] ?? "Unidentified documents";
-        types.set(type, (types.get(type) ?? 0) + 1);
-      }
     }
     const importing = isPublishing() ? Math.max(0, batchSize - done) : 0;
     const summary = $("import-summary");
@@ -494,9 +533,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       return row;
     });
     renderCoverage();
-    $("import-unsupported-box").hidden = !counts.unsupported;
-    $("import-unsupported-title").textContent = `Not importable yet (${counts.unsupported.toLocaleString()})`;
-    $("import-unsupported").replaceChildren(...[...types].map(([type, count]) => element("li", `${type}: ${count.toLocaleString()}`)));
+    const staying = waitingGroups(), stay = staying.reduce((sum, { files }) => sum + files.length, 0);
+    $("import-unsupported-box").hidden = !stay;
+    $("import-unsupported-title").textContent = `Why files wait (${stay.toLocaleString()})`;
+    renderWaiting($("import-unsupported"), staying.map((group) => ({ ...group, count: group.files.length })), activity.waitingFiles);
     if (!isBusy() && (fingerprint || scanned)) {
       $("import-status").textContent = counts.ready && paused
         ? `${counts.ready.toLocaleString()} ${counts.ready === 1 ? "document is" : "documents are"} ready. Resume activity to import.`
@@ -682,6 +722,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (interrupted) break;
           if (approved) {
             await clearStoredCopies(ready);
+            await setAsidePictures(ready);
             if (interrupted) break;
             review = review.filter(item => !item.removed);
           }
@@ -888,7 +929,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     for (const job of upcoming.slice(batchAt + 1)) if (job.state === "queued") order.set(job.document.path, order.size + 1);
     const files = entries.filter(({ path }) => !path.includes("!/"))
       .map((entry) => ({ path: entry.path, entry, state: fileState(entry.path, reviewed, extracting), order: order.get(entry.path),
-        note: (entry.path === current ? active.message : undefined) ?? problems.get(entry.path)?.message ?? inventory?.rows.get(entry.path)?.failure }));
+        note: (entry.path === current ? active.message : undefined) ?? problems.get(entry.path)?.message ?? inventory?.rows.get(entry.path)?.failure ??
+          (waitsFor(reviewed.get(entry.path) ?? {}) ? reviewed.get(entry.path).message : undefined) }));
     renderImportTree($("activity-import-tree-list"), buildImportTree(files), {
       expanded: treeExpanded,
       prioritised: bank?.id ? readPriority(bank.id) : [],
@@ -962,6 +1004,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       busy: isBusy(), scanning, total: batchSize, done,
       eta: !isChecking() && done >= 3 && left ? Math.ceil(left * elapsed / done) : 0,
       remaining: left - Number(Boolean(active)) + review.filter(item => item.include).length + (isStreaming() ? readings.left() : 0),
+      waiting: waitingGroups().map(({ reason, help, files }) => ({ reason, help, count: files.length })),
       // The import folder tree lists documents only.
       attention, attentionTotal, treeShown: Boolean(entries.length) && !isReading(active?.document.path ?? ""),
       priority: priorityRows(), priorityTools: Boolean(getBank()?.handle),
@@ -998,7 +1041,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           identification: item.classification && { kind: item.classification.kind, route: item.classification.route, paper: item.classification.paper } });
       }
       const list = [...files.values()].sort((a, b) => a.path.localeCompare(b.path));
-      const body = JSON.stringify({ library: bank.name, files: list });
+      const waiting = waitingGroups();
+      const body = JSON.stringify({ library: bank.name, files: list, waiting });
       if (body === attentionSent) return;
       try {
         if (await bank.handle.queryPermission({ mode: "readwrite" }) !== "granted") return;
@@ -1008,7 +1052,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         const writer = await (await bank.dbDirectory.getFileHandle("attention.json", { create: true })).createWritable();
         await writer.write(JSON.stringify({ updated: new Date().toISOString(), library: bank.name,
           note: "Paths are relative to the library folder. Clicking Try again in Peep clears an entry.",
-          count: list.length, files: list }, null, 2));
+          count: list.length, files: list, waiting }, null, 2));
         await writer.close();
         if (sequence === generation && bank === getBank()) attentionSent = body;
       } catch { /* A sync client may hold the file; the next change tries again. */ }

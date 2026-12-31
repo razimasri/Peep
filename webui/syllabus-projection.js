@@ -706,8 +706,8 @@ export function projectSyllabus(db, { text, payloadSha256, verified, receivedAt,
       ["edition_id", "predicate", ...columns, "basis", "data_json", "batch_id"], [edition, predicate, ...cells, basis, json(data), batch]);
     links++;
   };
-  // A change is linked to the points and papers it names, by printed code or
-  // name. Restated with points it is linked afresh; without, it keeps its links.
+  // A change is linked to the points, papers and other parts (an analysis table)
+  // it names, by printed code or name. Restated with points it is linked afresh; without, it keeps its links.
   const changes = other.filter((item) => item.category === "change").map((item) => ({ id: otherIds.get(item.key), keeps: item.keeps, names: item.data.attributes?.["peep.change.v1"]?.points ?? [] }));
   const linksOf = (list) => `edition_id=? AND predicate='revises' AND from_other_id IN (${list.map(({ id }) => id).join(",")})`;
   db.run(`UPDATE syllabus_relation SET batch_id=? WHERE ${linksOf(changes.filter(({ keeps }) => keeps))}`, [batch, edition]);
@@ -715,9 +715,11 @@ export function projectSyllabus(db, { text, payloadSha256, verified, receivedAt,
   if (changes.some(({ names }) => names.length)) {
     const points = rows(db, "SELECT id, node_key, printed_label, title, kind FROM syllabus_node WHERE edition_id=?", [edition]).map(([id, key, label, title, kind]) => ({ id, key, label, title, kind }));
     const papers = rows(db, "SELECT id, printed_label, title, 'Paper ' || component_code, 'Component ' || component_code FROM syllabus_component WHERE edition_id=?", [edition]);
+    const parts = rows(db, "SELECT id, item_key, title FROM syllabus_other WHERE edition_id=? AND category NOT IN ('change', 'item')", [edition]);
     for (const { id, names } of changes) for (const name of names) {
       const point = pointNamed(points, name), called = point ? [] : papers.filter((paper) => paper.includes(name, 1));
-      link(["other", id], point ? ["node", point.id] : ["component", called.length === 1 ? called[0][0] : null], "revises", "explicit", {});
+      const titled = point || called.length ? [] : parts.filter((part) => part.slice(1).some((value) => value?.toLowerCase() === String(name).toLowerCase()));
+      link(["other", id], point ? ["node", point.id] : titled.length === 1 ? ["other", titled[0][0]] : ["component", called.length === 1 ? called[0][0] : null], "revises", "explicit", {});
     }
   }
   for (const { from, to, predicate, basis, data } of relations) link([from[0], rowOf(from)], [to[0], rowOf(to)], predicate, basis, data);

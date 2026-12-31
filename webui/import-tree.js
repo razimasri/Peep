@@ -33,6 +33,33 @@ export function buildImportTree(files) {
   return root;
 }
 
+// Why files wait: one row for each reason, opening onto its files.
+// groups: [{ reason, help, count }]; files(reason) resolves to their paths.
+export function renderWaiting(container, groups, files) {
+  const shown = JSON.stringify(groups.map(({ reason, count }) => [reason, count]));
+  if (container.dataset.shown === shown) return;
+  container.dataset.shown = shown;
+  const open = new Set([...container.querySelectorAll("details[open]")].map((details) => details.dataset.reason));
+  container.replaceChildren(...groups.map(({ reason, help, count }) => {
+    const row = element("li"), details = element("details"), list = element("ul", "", "waiting-files");
+    details.dataset.reason = reason;
+    details.append(element("summary", `${reason} (${count.toLocaleString()})`), element("p", help, "muted"), list);
+    async function fill() {
+      if (!details.open || list.children.length) return;
+      list.replaceChildren(element("li", "Loading…", "muted"));
+      try {
+        const paths = await files(reason);
+        list.replaceChildren(...(paths.length ? paths.map((path) => element("li", path.replace(/^import\//, "")))
+          : [element("li", "The list is not ready yet. Try again shortly.", "muted")]));
+      } catch (error) { list.replaceChildren(element("li", `Could not list the files. ${error.message}`, "muted")); }
+    }
+    details.addEventListener("toggle", fill);
+    details.open = open.has(reason);
+    row.append(details);
+    return row;
+  }));
+}
+
 const countText = (counts) => stateOrder.filter((state) => counts[state])
   .map((state) => `${counts[state].toLocaleString()} ${importStates[state]}`).join(" · ");
 

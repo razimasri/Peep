@@ -5,7 +5,7 @@ import { contentLines } from "./written-layout.js";
 import { answerTableRows } from "./scheme-structure.js";
 import { columnEntries, outlineEntries } from "./scheme-fallbacks.js";
 import { markingCodeLegend, semanticRules } from "./scheme-semantics.js";
-import { readSchemeLayout } from "./scheme-layout.js";
+import { readSchemeLayout, turnedPage, withoutSeams } from "./scheme-layout.js";
 import { schemeCellRuns } from "./scheme-notation.js";
 import { readSchemeOutline } from "./scheme-outline.js";
 import { readRuledScheme } from "./scheme-ruled.js";
@@ -394,7 +394,8 @@ function textBands(evidence) {
 // without a recognised grid fall back to the ported legacy capture above.
 // pages: [{ pageText, tables }]. Schema 2 adds marking points, printed totals,
 // alternatives, level descriptors and page kinds to the schema 1 group contract.
-export function readScheme(pages, questionStructure = []) {
+export function readScheme(source, questionStructure = []) {
+  const pages = source.map((page) => ({ ...page, pageText: withoutSeams(turnedPage(page.pageText)) }));
   const evidence = pages.map((page) => page.pageText);
   const grid = readSchemeLayout(pages, schemeCellRuns(pages));
   // No modern grid: the older ruled tables, where the pages read as one run of questions; then the older unruled

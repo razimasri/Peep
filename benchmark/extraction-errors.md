@@ -13283,3 +13283,62 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   for 9709 w22 P31 p10 is not on that page nor in the session's other
   papers; unconfirmed.
 
+### Mark schemes: answers under the wrong part, or none (scheme_layout 13)
+
+- **Date:** 2026-12-31. Found while tagging 0654 and 0625 (207 papers).
+- **Categories and first failing stage:** mark scheme layout (scheme-layout.js,
+  scheme-outline.js) and links to parts (scheme-links.js).
+- **Labels (scheme-layout.js `readLabel`):** a label the grid reader did not know
+  started no entry, so its rows went to the entry above: "7(b(iii)" (0654 w16
+  P33), "9b(i)", "3d(ii)", "5(b)(ii)1", "5(c)(i),(ii)". "3(a)(i)(b)" (0580 s22
+  P43) is a third level, not two parts.
+- **Question totals:** "Total: 13" in the last row was added to the last part's
+  marks (0654 w16 P51-P63).
+- **"max 2"** in the Marks column gave no mark (0654 s17-s20).
+- **Text in tiles** (0654 w15 P21): each printed line is cut and the letter at
+  the seam repeated. **Sideways pages** with no page rotation (0625 specimen
+  2023): both gave no table.
+- **Outlines (scheme-outline.js):** a "(i)" column far in, a question number
+  outside the header box, "Question 2" headings, "(i)&(ii)"; a box round
+  changed lines taken for a table, with its labels in it (0654 s15 P23 3(b));
+  specimen schemes with no header box (0625 specimen 2020).
+- **Misprinted labels (`alignEntries`):** a scheme that prints 9(b)(ii) twice, or
+  1(f)(ii) for 1(g)(ii). Left-over entries take the left-over parts at the same
+  place only where both are equally many and no marks disagree.
+- **Check:** the listed papers' 181 schemes before and after, each new link set
+  beside its question's wording; 58 schemes of 25 other subjects and IB: 5
+  changed, each read, all better.
+- **Still open:** practicals of 2004-2006 whose labels are printed apart or left
+  out (0654 w05 P5, P6; s06 P5; w04 P3, P5); a part left out by Cambridge
+  (0625 m18 P62 3(e), s23 P52 2(c), w23 P63 3(d)); "6.0 ÷ 0." (0625 s19 P33) is
+  printed so.
+
+### Practical papers with questions run together; marks on the wrong part (written_layout 107)
+
+- **Date:** 2026-12-31. First failing stage: written layout (written-layout.js).
+- **Questions run together** (0654 practicals, 2017-2019, 13 papers): the page
+  opens "2  Notes for use in Qualitative Analysis for this question are printed on
+  page 12." and was taken for the notes page itself, so the question number went.
+- **Marks on the wrong part** (0654 s16 P52 3(c), P63 2(b); 0625 s18 P52 3(c), s20
+  P53 3(b), w20 P62 3(b)): a wrapped line opened "(a).", "(a)(i) to (a)(ii). Record",
+  "(a) and (b). Give" and reopened part (a).
+- **Mark lost** (0654 s14 P31 4(b), s19 P51 6(c)): "[2]" below the answer lines "1 …"
+  and "2 …", which were taken for the next question's number.
+- **Check:** 207 papers of 0654 and 0625 and 42 of 16 other subjects and IB, before
+  and after: outside these kinds nothing changed (0478 m24 P12 6(d) gains its [3]).
+- **Printed so by Cambridge:** marks of the paper and the scheme differ: 0654 s15 P33
+  5(c), s14 P31 2(f)(ii); 0625 s20 P52, w24 P62 and w19 P53 question 4, s19 P62 2(b)(iii).
+
+### Choices mixed with the question; an answer's first line on the part before (mcq_layout 52, scheme_layout 14)
+
+- **Date:** 2026-12-31. First failing stages: MCQ boundaries (mcq-boundaries.js),
+  scheme layout (scheme-layout.js).
+- **Question text inside the choices** (0625 m18 P22 Q38): the raised 3 of ³₂He came
+  first and gave the question a wrong left edge.
+- **No choices** (0654 w15 P13 Q17): the choices are formulae opening "C", like the
+  letter C.
+- **First line on the part before** (0625 w19 P33 11(b), w21 P32 7(b)(ii)): the
+  answer is printed a little higher than its label.
+- **Check:** 47 multiple-choice papers of 11 subjects and IB, before and after: only
+  the two questions above changed. Schemes: 181 of 0625 and 0654 and 58 others.
+- **Printed so by Cambridge:** 0625 w21 P32 12(a) "gamma OR", m20 P42 7(b)(i).

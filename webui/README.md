@@ -666,9 +666,9 @@ has no classification evidence.
 4. The import dialog summarises the folder rather than listing it:
    **Imported**, **Importing**, **Needs attention** (failed or unreadable files,
    several copies of one paper), **Already in library** and **Not importable yet**
-   (counts by document type, for files such as ZIP archives that the current
-   engine cannot import; they stay in `import/` and are never counted as
-   remaining work). Each attention row has **Try again** or **Import this copy**.
+   (they stay in `import/` and are never counted as remaining work). **Why files
+   wait**, there and in Activity, groups every file left behind by its reason, with
+   what would let it import (`waiting-reasons.js`); a reason opens onto its files. Each attention row has **Try again** or **Import this copy**.
    When a cover names no component, **Assign component** asks for the printed
    name and tier, copies a correction for extraction review to the clipboard and
    imports the paper. The run stores the assignment as the reviewer's, and later
@@ -682,7 +682,11 @@ has no classification evidence.
 Exact source duplicates are recognised by SHA-256. A second original for an
 existing paper identity is held. Verified standalone papers and schemes can
 import; a scheme without its paper waits in `import/` without a failure.
-Verified IB case studies and pre-released statements can be kept as sources.
+Verified material of a paper is kept as a source, linked to that paper whether or not
+it is imported: inserts, booklets, transcripts, case studies, pre-release material,
+errata, candidates' cards, and staff material (confidential instructions, teachers'
+notes), which is never shown beside a question or exported. A translated IB mark
+scheme joins its translated paper with its answers unread.
 Recognising another kind does not automatically enable publication. See
 [supporting materials](../roadmap/materials.md) and
 [identification and ingestion](../schema/cambridge-identification.md).
@@ -729,6 +733,8 @@ questions, or switch workspace. Library opening separates database reads,
 authoring and the first question-list build. Paging separates the page request
 from rendering; workspace shell time does not include background loads. The
 messages contain timings and counts, not search text or library paths.
+Per-document import and re-extraction timings are hidden by default; add
+`importTimings=1` to Hosted's URL query to show them again.
 
 ### Backups (Hosted)
 
@@ -868,6 +874,9 @@ run the workflow from `main` in **Actions**. The default standalone site is
 Successful imports verify hashes and store original PDFs in `repository/`, and extracted
 graphics and records in SQLite. Only then are matching originals removed from
 `import/`. Failed imports remain in `import/`. Files outside it are never deleted.
+A PDF whose every page is a picture without text moves to the same subfolder of
+`rejected/`, with a line in `rejected/moved-<date>.tsv` (`set-aside.js`). A taken name
+keeps both files. Where the browser or server cannot move files, it stays and says why.
 
 Peep organises identified documents, for example:
 

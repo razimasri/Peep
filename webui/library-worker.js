@@ -12,7 +12,7 @@ import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, rec
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables, migrateBankSchema, syncIndexes, upkeepSchema } from "./whiskers/private-append.js";
-import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
+import { cambridgeRecordingTypes, isPaperMaterial } from "./whiskers/identification.js";
 import { refiledPath } from "./whiskers/catalogue.js";
 import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { exportChoices, exportSummary } from "./library-export.js";
@@ -239,11 +239,13 @@ const operations = {
   // across worker restarts. Rebase and ordinary open never inherit it.
   openPaged({ file, limit, aroundId, explorer, move, query, ...unsupported }, report) {
     if (Object.keys(unsupported).length || (query && !explorer)) throw new Error("Only explorer queries in paper order are supported.");
+    report?.({ label: "Opening SQLite reader" });
     return stageReader(file, async next => {
       if (new URLSearchParams(self.location.search).has("hostedSearch")) next.hostedSearch = file.peepRemote;
       next.snapshot = "paper-v1:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
       if (explorer) {
         next.explorer = true;
+        report?.({ label: "Counting questions" });
         next.total = questionTotal(next.db);
         if (query) return { window: await queryWindow(next, { query, limit, aroundId, move }, report, () => false) };
       }
@@ -252,15 +254,18 @@ const operations = {
       if (move?.direction === "prev" || move?.direction === "next") {
         position[move.direction === "prev" ? "before" : "after"] = { snapshot: next.snapshot, id: move.edge };
       }
+      report?.({ label: "Reading the question page" });
       let page = readQuestionPage(next.db, next.snapshot, position);
       if (!explorer) return { ...page, capabilities: { sort: "paper", forward: true, backward: true, maxLimit: 100 } };
       const total = next.total;
       // The old boundary or everything beyond it may have disappeared.
       if (move && total && !page.rows.length)
         page = readQuestionPage(next.db, next.snapshot, { limit, last: move.direction === "next" });
+      if (page.prev && page.next) report?.({ label: "Finding the page position" });
       const start = page.prev && !page.next ? total - page.rows.length : page.prev ? rows(next.db, "SELECT count(*) FROM question WHERE id < ?", [page.rows[0].id])[0][0] : 0;
       if (!start) page.prev = null;
       if (start + page.rows.length === total) page.next = null;
+      report?.({ label: "Reading question details for the page" });
       return { window: { ...enrichQuestionPage(next.db, page), total, start } };
     });
   },
@@ -774,11 +779,11 @@ const operations = {
     const recording = kind === "resource" && cambridgeRecordingTypes.includes(metadata?.type) && Boolean(metadata?.confirmation?.at);
     // Examiner reports and grade threshold sheets serve a series.
     const threshold = kind === "grade_threshold" || kind === "examiner_report";
-    const material = kind === "pre_release_material" || recording || threshold || (kind === "resource" && cambridgeMaterialTypes.includes(metadata?.type));
+    const material = recording || threshold || isPaperMaterial(kind, metadata?.type);
     const mediaType = recording ? "audio/mpeg" : "application/pdf";
     if ((source.mediaType ?? "application/pdf") !== mediaType) throw new Error("Unexpected media type for this source.");
     if (kind !== "mark_scheme" && !shared && !material) throw new Error("Only mark schemes, shared originals, inserts and source material can be kept as sources here.");
-    if (material && !(source.identities?.length && source.identities.every((identity) => Array.isArray(identity) && identity.length === 6)))
+    if (material && !(source.identities?.length && source.identities.every((identity) => Array.isArray(identity) && [6, 7].includes(identity.length))))
       throw new Error("Source material needs the identity of its paper.");
     if (!/^[0-9a-f]{64}$/.test(sha256 ?? "") || !Number.isSafeInteger(size) || size < 0) throw new Error("Invalid original.");
     const { Database } = await openSqlite();
@@ -802,6 +807,14 @@ const operations = {
           WHERE s.awarding_body=? AND s.code=? AND pe.exam_year=? AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=? AND pe.language=?`,
           [board, code, year, series, component, variant ?? "", language]);
         if (!material && papers.length !== 1) throw new Error(papers.length ? "More than one paper matches this mark scheme." : "Its question paper is not in the library.");
+        // Reading and listening comprehension of a language are both its Paper 2: a
+        // scheme joins only the paper on the same skill.
+        const skill = (record) => /^(reading|listening) comprehension/.exec(record?.booklet ?? "")?.[1];
+        if (kind === "mark_scheme" && skill(metadata)) {
+          const other = rows(db, `SELECT d.metadata_json FROM paper_document pd JOIN document d ON d.id=pd.document_id
+            WHERE pd.paper_id=? AND d.kind='question_paper'`, [papers[0][0]]).map(([text]) => skill(JSON.parse(text || "{}"))).find((name) => name && name !== skill(metadata));
+          if (other) throw new Error(`This is the mark scheme of the ${skill(metadata)} paper; the library's Paper 2 is the ${other} paper.`);
+        }
         // Only the same paper: entered under exactly the codes this cover prints.
         if (shared) {
           const codes = rows(db, `SELECT s.code FROM paper_entry pe JOIN syllabus_edition se ON se.id=pe.edition_id

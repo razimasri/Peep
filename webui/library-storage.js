@@ -5,7 +5,7 @@ import { readFileSnapshot } from "./file-snapshot.js";
 import { withHostedWriter } from "./server-files.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { labelPath, levelsOnly } from "./whiskers/scheme-links.js";
-import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
+import { cambridgeRecordingTypes, isPaperMaterial } from "./whiskers/identification.js";
 
 // The browser stages writes to a teacher-selected file; close is the commit
 // point. SQLite's own recovery files mean another application is using it.
@@ -512,6 +512,9 @@ async function readSchemeFile(file, pooled, glyphAssignments) {
     if (identified.validation?.state !== "verified" || !identified.paper)
       throw new Error(`${file.name} could not be verified against its cover. ${identified.issue ?? ""}`.trim());
     if (generation !== client.generation) throw new Error("Scheme reading cancelled.");
+    // The readers know English headings only: a translated scheme is kept for its
+    // paper without answers, and the English scheme's are shown (app.js).
+    if (identified.metadata?.language) return { identified, scheme: schemePayload(null) };
     const capture = (await client.reconstruct(file, { provider: "mupdf", glyphAssignments })).mark_scheme;
     return { identified, scheme: schemePayload(capture) };
   } finally { if (!pooled) client.cancel(); }
@@ -699,16 +702,16 @@ export async function publishMaterialIntake(bank, file, intakePath, identified, 
 
 // What the library records of verified source material.
 async function materialSource(file, intakePath, identified, slot) {
-  const m = identified.metadata, insert = identified.kind === "resource" && cambridgeMaterialTypes.includes(m?.type);
+  const m = identified.metadata, material = isPaperMaterial(identified.kind, m?.type);
   // A Cambridge examiner report or grade threshold sheet serves its whole series, under each printed syllabus.
   const threshold = ["examiner_report", "grade_threshold"].includes(identified.kind) && (identified.board ?? "Cambridge") === "Cambridge" && identified.series?.length === 4;
   // A recording prints no identity: its filename's claim is kept only once a person confirmed it.
   const recording = identified.kind === "resource" && cambridgeRecordingTypes.includes(m?.type) && identified.media_type === "audio/mpeg" &&
     identified.evidence === "filename" && Boolean(identified.confirmation?.at);
-  if ((identified.kind !== "pre_release_material" && !insert && !recording && !threshold) || (!recording && identified.validation?.state !== "verified") || !(identified.paper || threshold))
+  if ((!material && !recording && !threshold) || (!recording && identified.validation?.state !== "verified") || !(identified.paper || threshold))
     throw new Error("Only verified source material or a confirmed recording can be kept here.");
   const { sourcePath: repositoryPath } = await import("./whiskers/catalogue.js");
-  const [board, code, year, series, component, variant] = threshold ? [...identified.series, "", ""] : identified.paper;
+  const [board, code, year, series, component, variant, ...language] = threshold ? [...identified.series, "", ""] : identified.paper;
   // The sheet's printed tables are kept with it (schema/grade-thresholds.md).
   // A sheet that cannot be read is still kept; its workspace reads it again.
   let thresholds;
@@ -723,12 +726,12 @@ async function materialSource(file, intakePath, identified, slot) {
     kind: identified.kind, filename: file.name, sourcePath: intakePath, paper: threshold ? [board, code, year, series, "", ""] : identified.paper, identification: identified,
     metadata: recording ? { ...m, media: identified.media, confirmation: identified.confirmation } : thresholds ? { ...m, thresholds } : m,
     ...(recording && { mediaType: "audio/mpeg" }),
-    identities: insert || recording || threshold
-      // An insert or transcript serves exactly the paper its cover prints, under each
-      // printed syllabus; a recording, the paper its confirmed filename names;
-      // a threshold sheet, its series (component and variant blank).
-      ? [...new Set(m.syllabus)].map((each) => [board, each, year, series, component, variant ?? ""])
-      // One IB material serves every time zone, and a case study both sessions of its year.
+    identities: board !== "IB" || identified.kind !== "pre_release_material"
+      // Material serves exactly the paper its cover prints, under each printed
+      // syllabus and in its language; a recording, the paper its confirmed filename
+      // names; a threshold sheet, its series (component and variant blank).
+      ? [...new Set(m.syllabus)].map((each) => [board, each, year, series, component, variant ?? "", ...language])
+      // One IB case study serves every time zone and both sessions of its year.
       : (m.sessions ?? [m.session]).map((series) => [board, code, year, series, component, ""]) };
 }
 

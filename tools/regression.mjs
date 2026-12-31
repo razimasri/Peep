@@ -125,7 +125,9 @@ async function main() {
     [values.repeat ? head : values.base ? commit(values.base) : git("merge-base", "origin/main", head)];
   if (!values.repeat && bases.includes(head)) throw Error("No distinct base; specify --base COMMIT or --repeat");
   const papers = await select(resolve(positionals[0]));
-  const cache = join(homedir(), ".cache", "peep", "e7-v3", process.versions.node);
+  // Hashes made by another worker are not comparable: each worker has its own cache.
+  const worker = createHash("sha256").update(await readFile(new URL("./regression-worker.mjs", import.meta.url))).digest("hex");
+  const cache = join(homedir(), ".cache", "peep", "e7-v3", process.versions.node, "worker-" + worker.slice(0, 12));
   await mkdir(cache, { recursive: true, mode: 0o700 });
   const session = await mkdtemp(join(cache, "report-"));
   const report = join(session, "changes.jsonl");

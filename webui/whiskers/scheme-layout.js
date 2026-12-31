@@ -22,13 +22,43 @@ import { union } from "./geometry.js";
 
 const headerNames = [
   ["question", /^Questions?$/i],
-  ["answer", /^(Answers?|Indicative content|Mark scheme|Expected answers?)$/i],
+  ["answer", /^(Answe|Answers?|Indicative content|Mark scheme|Expected answers?)$/i],
   ["marks", /^Marks?$/i],
   ["guidance", /^(Guidance|Notes?|Partial Marks|Additional [Gg]uidance|Marking guidance|Comments?|Rationale)$/i],
 ];
 // A printed label: 3, 1(a), 2(b)(ii), and 11B(i) where a question has lettered
 // alternatives.
 const labelPattern = /^\d{1,2}[A-Z]?(?:\s*\([a-z]{1,4}\))*$/;
+const numeral = /^(?:[a-z]|[ivx]{2,4})$/;
+// What a Question cell names: its label, with the brackets as they should
+// stand ("7(b(iii)", "9b(i)", "7(a)((ii)"); the number of an item set under one
+// part ("5(b)(ii)1", "8(c)(iii) 2."); or several parts answered together
+// ("5(c)(i),(ii)", "1(b)(i)(b)(ii)"), whose label lists them. null: no label.
+export function readLabel(source) {
+  const text = source.replace(/\s+/g, "").replace(/^Q(?=\d)/, "");
+  if (labelPattern.test(text)) {
+    // Three steps or more can be parts together: two numerals after one letter, or
+    // a letter and its numeral after another ("1(b)(i)(b)(ii)"). One letter under a
+    // numeral, "3(a)(i)(b)", is a third level.
+    const steps = [...text.matchAll(/\(([a-z]+)\)/g)].map((m) => m[1]);
+    if (steps.length < 3 || (!/^[ivx]+$/.test(steps.at(-1)) && /^[ivx]+$/.test(steps.at(-2)))) return { label: text };
+  }
+  const item = /^(\d{1,2}(?:\([a-z]{1,4}\))+)(\d)\.?$/.exec(text);
+  if (item) return { label: item[1], item: Number(item[2]) };
+  const number = /^\d{1,2}(?=[^\d])/.exec(text)?.[0], rest = text.slice(number?.length ?? 0);
+  if (!number || !/[()]/.test(rest) || !/^[a-z(),&]+$/.test(rest)) return null;
+  const steps = rest.match(/[a-z]+/g) ?? [];
+  if (!steps.length || !steps.every((step) => numeral.test(step))) return null;
+  const roman = (step) => /^[ivx]+$/.test(step), paths = [];
+  let letter = null;
+  for (const step of steps) {
+    if (letter && roman(step)) {
+      if (paths.at(-1).length === 1) paths.at(-1).push(step); else paths.push([letter, step]);
+    } else { letter = step; paths.push([step]); }
+  }
+  const labels = [...new Set(paths.map((path) => number + path.map((step) => `(${step})`).join("")))];
+  return { label: labels.join(",") };
+}
 // One allocation token: M1, A1, B2, *M1, DM1, B1FT, A1ft, B1dep, B1*, SC1, C1,
 // 1, 2, [1], 1–3; a code in round brackets, (M1), is a mark of an alternative
 // route or one implied by later working, and codes can run on (M1A1).
@@ -54,6 +84,96 @@ export function readingFrame(data) {
   return { rotation, point, box, width: swap ? data.height : data.width, height: swap ? data.width : data.height };
 }
 
+// A page can be drawn sideways without the page saying so: nearly all its print
+// runs up (or down) the page. It is read as a page turned that way.
+export function turnedPage(data) {
+  if (data.rotation) return data;
+  const count = { across: 0, up: 0, down: 0 };
+  for (const line of Object.values(data.lines)) {
+    const [x, y] = line.direction ?? [1, 0], length = line.spans.reduce((n, span) => n + (span.text ?? "").trim().length, 0);
+    count[Math.abs(x) >= Math.abs(y) ? "across" : y < 0 ? "up" : "down"] += length;
+  }
+  const all = count.across + count.up + count.down;
+  return count.up > 0.9 * all ? { ...data, rotation: 90 } : count.down > 0.9 * all ? { ...data, rotation: 270 } : data;
+}
+
+// Some page text is set in tiles, which cut a printed line in pieces and repeat
+// the letter at each seam ("Cambridg" "ge"): the next piece's first glyph is
+// the last one's, at the same origin. On such a page the letter is read once and
+// the pieces that touch are one line again.
+export function withoutSeams(data) {
+  const raw = data.raw ?? {}, pieces = Object.entries(data.lines).filter(([id, line]) => {
+    const glyphs = raw[id];
+    return glyphs?.length && line.spans.length && line.spans.every((span) => span.decoded_text == null || span.decoded_text === span.text) &&
+      line.spans.map((span) => span.text ?? "").join("") === glyphs.map((glyph) => glyph.c).join("");
+  }).map(([id, line]) => {
+    const [ux, uy] = line.direction ?? [1, 0], glyphs = raw[id], along = ([x, y]) => x * ux + y * uy, across = ([x, y]) => y * ux - x * uy,
+      reach = (box) => Math.max(along([box[0], box[1]]), along([box[2], box[3]]));
+    return { id, line, glyphs, turn: ux + "," + uy, start: along(glyphs[0].origin), level: across(glyphs[0].origin), last: along(glyphs.at(-1).origin), end: reach(glyphs.at(-1).bbox) };
+  });
+  const rows = new Map();
+  for (const piece of pieces) for (const step of [0, 1]) {
+    const key = piece.turn + ":" + (Math.floor(piece.level) + step);
+    rows.set(key, [...(rows.get(key) ?? []), piece]);
+  }
+  // (Each tile can have its own subset of the font.)
+  const alike = (a, b) => Math.abs(a.size - b.size) < 0.2 && Boolean(a.bold) === Boolean(b.bold);
+  const joins = [];
+  for (const before of pieces) for (const after of rows.get(before.turn + ":" + Math.floor(before.level + 0.5)) ?? []) {
+    if (after === before || Math.abs(after.level - before.level) > 0.3 || after.start < before.start) continue;
+    const a = before.glyphs.at(-1), b = after.glyphs[0];
+    if (!alike(a, b)) continue;
+    if (a.c === b.c && Math.abs(after.start - before.last) < 0.3) joins.push({ before, after, twice: true });
+    else if (Math.abs(after.start - before.end) < 0.4) joins.push({ before, after, twice: false });
+  }
+  if (joins.filter((join) => join.twice && join.before.glyphs.at(-1).c.trim()).length < 3) return data;
+  // A tile that holds nothing but a letter printed in another piece too.
+  const inked = new Map();
+  for (const { id, glyphs } of pieces) for (const glyph of glyphs) if (glyph.c.trim())
+    for (const dx of [0, 1]) for (const dy of [0, 1]) {
+      const key = glyph.c + (Math.floor(glyph.origin[0]) + dx) + "," + (Math.floor(glyph.origin[1]) + dy);
+      if (!inked.has(key)) inked.set(key, []);
+      inked.get(key).push({ id, glyph });
+    }
+  const spare = new Set();
+  for (const { id, glyphs } of pieces) {
+    const [only, ...more] = glyphs.filter((glyph) => glyph.c.trim());
+    if (only && !more.length && (inked.get(only.c + Math.floor(only.origin[0] + 0.5) + "," + Math.floor(only.origin[1] + 0.5)) ?? []).some((other) => other.id !== id && !spare.has(other.id) &&
+        alike(other.glyph, only) && Math.hypot(other.glyph.origin[0] - only.origin[0], other.glyph.origin[1] - only.origin[1]) < 0.3)) spare.add(id);
+  }
+  const next = new Map(), taken = new Set();
+  for (const join of joins.sort((a, b) => b.twice - a.twice)) {
+    if (next.has(join.before.id) || taken.has(join.after.id) || spare.has(join.before.id) || spare.has(join.after.id)) continue;
+    next.set(join.before.id, join); taken.add(join.after.id);
+  }
+  const lines = { ...data.lines }, glyphs = { ...raw };
+  for (const id of spare) { delete lines[id]; delete glyphs[id]; }
+  for (const piece of pieces) {
+    if (taken.has(piece.id) || !next.has(piece.id) || spare.has(piece.id)) continue;
+    const spans = piece.line.spans.map((span) => ({ ...span })), own = [...piece.glyphs], seen = new Set([piece.id]);
+    for (let join = next.get(piece.id); join && !seen.has(join.after.id); join = next.get(join.after.id)) {
+      const more = join.after.line.spans.map((span) => ({ ...span })), added = join.after.glyphs.slice(join.twice ? 1 : 0);
+      seen.add(join.after.id);
+      delete lines[join.after.id]; delete glyphs[join.after.id];
+      if (join.twice) {
+        more[0].text = more[0].text.slice(join.after.glyphs[0].c.length);
+        if (more[0].decoded_text != null) more[0].decoded_text = more[0].text;
+      }
+      if (!more[0].text) more.shift();
+      const last = spans.at(-1);
+      if (more.length && last.flags === more[0].flags && Math.abs(last.size - more[0].size) < 0.2 && (join.twice || last.font === more[0].font)) {
+        last.text += more[0].text; last.bbox = union([last.bbox, more[0].bbox]);
+        if (last.decoded_text != null) last.decoded_text = last.text;
+        more.shift();
+      }
+      spans.push(...more); own.push(...added);
+    }
+    glyphs[piece.id] = own;
+    lines[piece.id] = { ...piece.line, spans, text: spans.map((span) => span.text).join("").trim(), bbox: union(spans.map((span) => span.bbox)) };
+  }
+  return { ...data, lines, raw: glyphs };
+}
+
 // Non-blank spans in reading coordinates, each remembering its source.
 export function fragments(data, frame) {
   const result = [];
@@ -62,6 +182,9 @@ export function fragments(data, frame) {
     // column rule ("B1" then " OE SOI"): `left` is where its print starts.
     const glyphs = data.raw?.[line] ?? [], counted = value.spans.reduce((n, span) => n + [...(span.text ?? "")].length, 0) === glyphs.length;
     let offset = 0;
+    // Print set across the page's reading direction (a footer up the margin).
+    const [zero, along] = [frame.point([0, 0]), frame.point(value.direction ?? [1, 0])];
+    const turned = value.direction && Math.abs(along[1] - zero[1]) > Math.abs(along[0] - zero[0]);
     value.spans.forEach((span, index) => {
       const text = (span.decoded_text ?? span.text ?? "").replace(/\s+/g, " ");
       const own = glyphs.slice(offset, offset + [...(span.text ?? "")].length);
@@ -79,7 +202,7 @@ export function fragments(data, frame) {
       }
       const first = counted && /^\s/.test(span.text ?? "") ? own.find((glyph) => glyph.c.trim()) : null;
       result.push({
-        line, span: index, text, raw: span.bbox, box: frame.box(span.bbox), ...(first ? { left: frame.box(first.bbox)[0] } : {}),
+        line, span: index, text, raw: span.bbox, box: frame.box(span.bbox), ...(turned ? { turned } : {}), ...(first ? { left: frame.box(first.bbox)[0] } : {}),
         size: span.size ?? 10, bold: /bold|black|heavy/i.test(span.font ?? ""),
         // (How far the box reaches below the baseline.)
         ...(span.origin ? { drop: frame.box(span.bbox)[3] - frame.point(span.origin)[1] } : {}),
@@ -120,7 +243,17 @@ export function fragmentText(items) {
 // Header sets on one baseline: Question … Answer … Marks [… Guidance].
 function headerSets(items) {
   const middle = ({ box }) => (box[1] + box[3]) / 2;
-  const named = items
+  // A heading set in pieces ("Que" "stion") is one heading.
+  const headings = [...items], isHeading = (text) => headerNames.some(([, re]) => re.test(text.trim()));
+  for (const row of fragmentRows(items))
+    for (let at = 0; at < row.length; at++) {
+      if (!/^\p{L}+$/u.test(row[at].text)) continue;
+      for (let end = at + 1; end < Math.min(row.length, at + 4) && row[end].box[0] - row[end - 1].box[2] < 0.1 * row[end].size; end++) {
+        const parts = row.slice(at, end + 1), text = parts.map((part) => part.text).join("");
+        if (isHeading(text)) { headings.push({ ...row[at], text, parts, box: union(parts.map((part) => part.box)) }); break; }
+      }
+    }
+  const named = headings
     .map((item) => ({ item, name: headerNames.find(([, re]) => re.test(item.text.trim()))?.[0] }))
     .filter((h) => h.name);
   // "Partial" over "Marks" is one heading on two lines, beside "Question" on their middle.
@@ -150,10 +283,16 @@ function columnsFor(set, edges, frame) {
   const top = Math.min(...set.map((h) => h.item.box[1])),
     bottom = Math.max(...set.map((h) => h.item.box[3])),
     mid = (top + bottom) / 2;
-  const xs = edges
+  const crossing = edges
     .filter((b) => b.vertical && b[1] <= mid + 2 && b[3] >= mid - 2)
     .map((b) => (b[0] + b[2]) / 2)
     .sort((a, b) => a - b);
+  // The shading of a heading row can be set in tiles, whose sides cross it too:
+  // a column's rule goes on below the heading.
+  const below = bottom + 1.5 * (set[0].item.size ?? 10);
+  const lasting = crossing.filter((x) => edges.some((b) => b.vertical && Math.abs((b[0] + b[2]) / 2 - x) < 1.5 && b[1] <= below && b[3] >= below));
+  const xs = set.every((h, i) => lasting.some((x) => x <= h.item.box[0] + 1 && x >= (set[i - 1]?.item.box[2] ?? -Infinity) - 1)) &&
+    lasting.some((x) => x >= set.at(-1).item.box[2] - 1) ? lasting : crossing;
   const ruled = xs.length >= set.length;
   return {
     ruled,
@@ -198,6 +337,9 @@ function columnOf(layout, item) {
 // to that code ("B1 FT", "(A1) dep").
 export function parseAllocation(text) {
   const words = text.trim().replace(/\b(D?(?:SC|[MABCSE]))\s+(?=\d)/g, "$1").replace(/\s*,\s*/g, ", ").split(/\s+/).filter(Boolean);
+  // "max 2": the most the answer beside it earns.
+  const most = /^max(?:imum)?\.?\s*(\d{1,2})$/i.exec(text.trim());
+  if (most) return [{ text: text.trim(), kind: "scalar", value: Number(most[1]) }];
   const parsed = [];
   let listed = false;
   for (const word of words) {
@@ -435,7 +577,9 @@ function sharedAnswers(points, out) {
 
 // Classify a group from its points. Never sums codes into a maximum.
 function interpret(group) {
-  const points = group.points;
+  // A row "Total: 8" closes the question: its figure is not a mark of the last part.
+  const questionTotal = group.points.find((p) => /^Total\s*(?:marks?)?\s*:?$/i.test(p.answer) && !p.guidance && p.allocation.length === 1 && p.allocation[0].kind === "scalar");
+  const points = group.points.filter((p) => p !== questionTotal);
   const tokens = points.flatMap((p) => p.allocation);
   const coded = tokens.some((t) => ["method", "accuracy", "independent", "communication", "explanation", "special_case"].includes(t.kind));
   let total = null, totalPoint = null;
@@ -453,14 +597,14 @@ function interpret(group) {
   const maximum = total ?? (scoring.length === 1 && scalars.length === 1 && scoring[0].allocation.length === 1 ? scalars[0].value : null);
   const scalarSum = !coded && scalars.length > 1 && scalars.length === scoring.flatMap((p) => p.allocation).length
     ? scalars.reduce((n, t) => n + t.value, 0) : null;
-  return { model, total, totalPoint, scoring, maximum, scalarSum, coded };
+  return { model, total, totalPoint, scoring, maximum, scalarSum, coded, questionTotal };
 }
 
 // Read one page's marking table rows. Returns label groups (possibly continuing
 // a group from the previous page) and the fragments it owns.
 function readTablePage(pageIndex, data, frame, items, edges, layout, limit = Infinity) {
   const bottom = Math.min(gridBottom(layout, edges, frame), limit);
-  const headerItems = new Set(layout.columns.flatMap((c) => [c.header, c.over]));
+  const headerItems = new Set(layout.columns.flatMap((c) => [c.header, ...(c.header.parts ?? []), c.over]));
   const body = [];
   for (const item of items) {
     if (headerItems.has(item)) continue;
@@ -479,18 +623,25 @@ function readTablePage(pageIndex, data, frame, items, edges, layout, limit = Inf
   }
   // Group starts: question-column rows whose text is a printed label.
   // (A label may carry the letter of the word: "Q6(i)" is question 6(i).)
-  const labelRows = rowsOf(body.filter((i) => i.column === "question"))
+  const labelRows = rowsOf(body.filter((i) => i.column === "question" && !i.turned))
     .map((row) => ({ ...row, text: fragmentText(row.items).replace(/\s+/g, "").replace(/^Q(?=\d)/, "") }));
   const starts = [];
   for (const row of labelRows) {
-    if (labelPattern.test(row.text)) starts.push(row);
-    else if (starts.length && Math.abs(row.top - starts.at(-1).top) < 30 && labelPattern.test(starts.at(-1).text + row.text)) {
+    if (readLabel(row.text)) starts.push(row);
+    else if (starts.length && Math.abs(row.top - starts.at(-1).top) < 30 && readLabel(starts.at(-1).text + row.text)) {
       // A long label wrapped onto a second line: 1(c) / (ii).
       starts.at(-1).text += row.text; starts.at(-1).items.push(...row.items);
     }
   }
+  // Ruled row boundaries, each with the columns it crosses.
+  const rules = edges.filter((b) => !b.vertical && b[1] > layout.top - 1 && b[1] <= bottom)
+    .map((b) => ({ y: (b[1] + b[3]) / 2, x0: b[0], x1: b[2], columns: layout.columns.filter((c) => b[0] <= c.left + 3 && b[2] >= c.right - 3).map((c) => c.name) }));
+  // A label can stand in the middle of its cell: the part starts at the rule
+  // across the whole table above it.
+  const cellTop = (start, before) => layout.ruled ? rules.filter(({ y, columns }) => y < start.top - 2 && y > (before?.top ?? layout.top) + 4 &&
+    ["question", "answer", "marks"].every((name) => columns.includes(name))).map(({ y }) => y).sort((a, b) => b - a)[0] : undefined;
   const groups = [];
-  const bands = [{ top: layout.top, label: null, items: [] }, ...starts.map((s) => ({ top: s.top - 2, label: s.text, labelItems: s.items, items: [] }))];
+  const bands = [{ top: layout.top, label: null, items: [] }, ...starts.map((s, at) => ({ top: cellTop(s, starts[at - 1]) ?? s.top - 2, ...readLabel(s.text), labelItems: s.items, items: [] }))];
   for (const item of body) {
     const y = (item.box[1] + item.box[3]) / 2;
     let band = bands[0];
@@ -518,11 +669,8 @@ function readTablePage(pageIndex, data, frame, items, edges, layout, limit = Inf
     if (!band.label && !content.some((i) => i.column !== "question")) continue;
     const cells = {};
     for (const item of content) (cells[item.column] ??= []).push(item);
-    groups.push({ columns: layout.ruled ? layout.columns.map(({ name, left, right }) => ({ name, left, right })) : null, page_index: pageIndex, label: band.label, continuation: !band.label, cells, labelItems: band.labelItems ?? [], items: band.items });
+    groups.push({ columns: layout.ruled ? layout.columns.map(({ name, left, right }) => ({ name, left, right })) : null, page_index: pageIndex, label: band.label, ...(band.item ? { item: band.item } : {}), continuation: !band.label, cells, labelItems: band.labelItems ?? [], items: band.items });
   }
-  // Ruled row boundaries, each with the columns it crosses.
-  const rules = edges.filter((b) => !b.vertical && b[1] > layout.top - 1 && b[1] <= bottom)
-    .map((b) => ({ y: (b[1] + b[3]) / 2, x0: b[0], x1: b[2], columns: layout.columns.filter((c) => b[0] <= c.left + 3 && b[2] >= c.right - 3).map((c) => c.name) }));
   for (const group of groups) group.rules = rules;
   return { groups, owned: body, bottom };
 }
@@ -655,6 +803,11 @@ export function readSchemeLayout(evidence, cellRuns = null) {
     }
     // Cambridge reprints the label on each page a long answer spans.
     const previous = merged.at(-1);
+    // (Items numbered under one part, 5(b)(ii)1 and 5(b)(ii)2, are one answer.)
+    if (previous && previous.label === group.label && group.item > previous.parts.at(-1).item) {
+      previous.parts.push(group);
+      continue;
+    }
     if (previous && previous.label === group.label && group.page_index > previous.parts.at(-1).page_index &&
         group.page_index - previous.parts.at(-1).page_index <= 1) {
       previous.parts.push(group);
@@ -705,7 +858,8 @@ export function readSchemeLayout(evidence, cellRuns = null) {
       maximum_marks: verdict.maximum,
       maximum_origin: origin,
       printed_total: verdict.total,
-      answer_text: points.filter((p) => p !== verdict.totalPoint).map((p) => p.answer).filter(Boolean).join("\n"),
+      ...(verdict.questionTotal ? { question_total_text: verdict.questionTotal.allocation_text } : {}),
+      answer_text: points.filter((p) => p !== verdict.totalPoint && p !== verdict.questionTotal).map((p) => p.answer).filter(Boolean).join("\n"),
       guidance_text: points.map((p) => p.guidance).filter(Boolean).join("\n") || null,
       points: sharedAnswers(verdict.scoring, verdict.scoring.map((p) => ({
         allocation_text: p.allocation_text, allocation: p.allocation, answer: p.answer, guidance: p.guidance || null,

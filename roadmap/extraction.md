@@ -372,7 +372,7 @@ to be established. Use the same list across comparisons.
   These are local checks, not a Hosted scheduler or evidence cache.
 - Temporary detached checkouts supply engine code. Each paper and revision
   runs in a fresh process to isolate MuPDF callbacks and font identifiers. Only hashes and status are
-  cached under `~/.cache/peep/e7-v3/` by Node version, commit, filename and
+  cached under `~/.cache/peep/e7-v3/` by Node version, regression worker, commit, filename and
   content hash, together with any performance measurements. The report
   directory includes `measurements.jsonl`: elapsed extraction time and
   process peak RSS per non-blind paper and revision. Cached runs are marked;

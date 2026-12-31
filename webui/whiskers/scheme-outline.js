@@ -16,7 +16,10 @@ import { readingFrame, fragments, fragmentText, parseAllocation, regionsOf } fro
 import { schemeCellRuns } from "./scheme-notation.js";
 
 const partToken = "\\((?:[a-z]|[ivx]{2,5})\\)";
-const labelRun = new RegExp(`^(?:${partToken}\\s*)+$`);
+// "(b)(i)", and parts answered together: "(i)&(ii)", "(iii) and (iv)", "(i), (ii)".
+const labelSteps = `${partToken}(?:\\s*(?:&|,|and)?\\s*${partToken})*`;
+const labelRun = new RegExp(`^${labelSteps}$`);
+const questionHeading = /^Question\s+(\d{1,2})$/;
 const code = "\\(?\\*?D?(?:SC|[MABCS])\\s?\\d(?:\\s?(?:ft|FT|f\\.t\\.|dep))?\\*?\\)?";
 const bracket = "\\[\\s*(?:max(?:imum)?\\.?\\s*|any\\s*)?\\d{1,2}\\s*(?:max(?:imum)?\\.?|marks?)?\\s*\\]|\\(\\s*(?:max\\.?\\s*)?\\d{1,2}\\s*(?:max\\.?)?\\s*\\)";
 const codes = `${code}(?:\\s*(?:[,;/&+]|or|and)?\\s*${code})*`;
@@ -34,7 +37,7 @@ function sheetOf({ pageText, tables }) {
   const frame = readingFrame(pageText), items = fragments(pageText, frame), height = frame.height,
     middle = (item) => (item.box[1] + item.box[3]) / 2,
     word = items.find((item) => /^\s*Syllabus\b/i.test(item.text) && item.box[1] < 0.14 * height);
-  if (!word) return null;
+  if (!word) return specimenSheet(frame, items, middle);
   const beside = items.filter((item) => Math.abs(middle(item) - middle(word)) < 5);
   if (!beside.some((item) => /mark\s*scheme/i.test(item.text))) return null;
   const edges = (tables?.edges ?? []).map((edge) => frame.box([edge.x0, edge.top, edge.x1, edge.bottom])),
@@ -45,12 +48,36 @@ function sheetOf({ pageText, tables }) {
     right = level.length ? Math.max(...level.map((box) => box[2])) : Math.max(...beside.map((item) => item.box[2])) + 14,
     heading = beside.find((item) => /^\s*Paper\b/i.test(item.text)),
     paper = heading ? fragmentText(second.filter((item) => item.box[2] > heading.box[0] - 12)) : "";
-  return { frame, top: top + 1, left, right, paper };
+  const sheet = { frame, top: top + 1, left, right, paper };
+  return { ...sheet, reach: labelReach(items.filter((item) => middle(item) > sheet.top), sheet) };
+}
+
+// Specimen schemes (2020) have no header box: the page number alone at the head
+// and the paper's own number at the foot ("0625/03/SM/20").
+const specimenFoot = /^\d{4}\/(\d{2})\/SM\/\d{2}$/;
+function specimenSheet(frame, items, middle) {
+  const foot = items.find((item) => specimenFoot.test(item.text.trim()) && item.box[1] > 0.88 * frame.height),
+    head = items.find((item) => /^\d{1,2}$/.test(item.text.trim()) && item.box[3] < 0.08 * frame.height && Math.abs((item.box[0] + item.box[2]) / 2 - frame.width / 2) < 12);
+  if (!foot || !head) return null;
+  const body = items.filter((item) => middle(item) > head.box[3] + 1 && item.box[3] < foot.box[1]);
+  if (!body.length) return null;
+  const sheet = { frame, top: head.box[3] + 1, left: Math.min(...items.map((item) => item.box[0])), right: frame.width - Math.min(...items.map((item) => item.box[0])), paper: foot.text.trim().match(specimenFoot)[1] };
+  return { ...sheet, reach: labelReach(body, sheet) };
+}
+
+// How far the label columns reach from the margin. "(i)" can stand in a column
+// of its own a good way in: at one place, on several rows, before the answer.
+function labelReach(items, sheet) {
+  const main = middleSize(items), usual = 5.5 * main;
+  const far = items.filter((item) => /^\(i{1,3}\)$/.test(item.text.trim().split(/\s/)[0]) && item.box[0] >= sheet.left + usual && item.box[0] < sheet.left + 9 * main &&
+    items.every((other) => other === item || other.box[0] >= item.box[0] || Math.abs(other.box[3] - item.box[3]) > 3 || /^\s*(?:\d{1,2}|\([a-z]\))\s*$/.test(other.text)));
+  const column = far.filter((item) => far.filter((other) => Math.abs(other.box[0] - item.box[0]) < 0.6 * main).length >= 3);
+  return column.length ? Math.max(...column.map((item) => item.box[0])) + 0.6 * main - sheet.left : usual;
 }
 
 const furniture = (item, frame) => {
   const text = item.text.trim();
-  return (item.box[1] > 0.88 * frame.height && /^\u00a9|UCLES|International Examinations|University of Cambridge/.test(text)) ||
+  return (item.box[1] > 0.88 * frame.height && /^\u00a9|UCLES|International Examinations|University of Cambridge|^\[Turn over/.test(text)) || specimenFoot.test(text) ||
     /\bwww\.\S|\bhttps?:|papers?\.(?:com|net|org)|\bxtremepap|papacambridge/i.test(text) || item.box[3] > 0.965 * frame.height;
 };
 
@@ -67,8 +94,8 @@ function cutPage(page, sheet) {
     if (chars.length !== glyphs.length || chars.length !== text.length || line.spans.some((span) => span.decoded_text != null && [...span.decoded_text].length !== [...(span.text ?? "")].length)) continue;
     const at = new Set(), first = glyphs.find((glyph) => glyph.c.trim());
     if (!first) continue;
-    const size = first.size || 11, lead = text.match(new RegExp(`^\\s*(?:\\d{1,2}(?=[\\s(]))?\\s*(?:${partToken}\\s*)*`))?.[0] ?? "";
-    if (lead.trim() && first.bbox[0] < sheet.left + 5.5 * size && (/^\s*\(/.test(lead) || Math.abs(first.bbox[0] - sheet.left) < 0.8 * size)) {
+    const size = first.size || 11, lead = text.match(new RegExp(`^\\s*(?:\\d{1,2}(?=[\\s(]))?\\s*(?:${labelSteps}\\s*)?`))?.[0] ?? "";
+    if (lead.trim() && first.bbox[0] < sheet.left + Math.max(sheet.reach, 5.5 * size) && (/^\s*\(/.test(lead) || Math.abs(first.bbox[0] - sheet.left) < 0.8 * size)) {
       at.add(lead.length);
       const number = lead.match(/^\s*\d{1,2}\s*/)?.[0].length;
       if (number) at.add(number);
@@ -137,6 +164,8 @@ function printedRows(items, main, bars = []) {
       over = free.filter((row) => bar.y - row.base > 0.12 * main && bar.y - row.base < main && inside(row)).at(-1),
       under = free.find((row) => row.base - bar.y > 0.55 * main && row.base - bar.y < 1.4 * main && inside(row));
     if (!over || !under || over === under) continue;
+    // (A line that opens a part is no half of a fraction: the bar is an underline.)
+    if ([over, under].some((row) => labelRun.test(row.items.find((item) => item.text.trim())?.text.trim() ?? ""))) continue;
     const axis = free.find((row) => row !== over && row !== under && row.base - bar.y > 0.08 * main && row.base - bar.y < 0.55 * main) ?? over;
     for (const row of [over, under]) if (row !== axis) { (axis.wings ??= []).push(...row.items, ...(row.wings ?? [])); parts.add(row); }
   }
@@ -183,7 +212,8 @@ function bodyTables(page, sheet, items) {
       if (row) row.push(cell); else rows.push([cell]);
     }
     return { ...table, items: inside, rows: rows.map((row) => row.sort((a, b) => a[0] - b[0])) };
-  }).filter((table) => table.items.length && table.cells.length >= 2);
+    // (Boxes one above another, drawn round changed lines, are no table.)
+  }).filter((table) => table.items.length && table.rows.some((row) => row.length > 1));
 }
 const within = (items, box) => items.filter((item) => { const x = (item.box[0] + Math.min(item.box[2], item.box[0] + 8)) / 2, y = (item.box[1] + item.box[3]) / 2; return x >= box[0] - 1 && x < box[2] && y >= box[1] && y < box[3]; });
 
@@ -195,8 +225,30 @@ function gridColumns(table) {
   return columns.every((column) => column.name) && ["part", "marks", "answer"].every((name) => columns.some((column) => column.name === name)) ? columns.map(({ name, box }) => ({ name, left: box[0], right: box[2] })) : null;
 }
 
+// The question numbers can stand in a column well left or right of the header
+// box: where most of the document's "1 (a)" do, its margin is there.
+function margins(source) {
+  const sheets = source.map(sheetOf), shifts = [];
+  for (const [index, sheet] of sheets.entries()) {
+    if (!sheet) continue;
+    const items = fragments(source[index].pageText, sheet.frame).filter((item) => item.box[1] > sheet.top && item.box[0] < sheet.left + 60);
+    for (const item of items) {
+      const beside = items.filter((other) => other !== item && Math.abs(other.box[3] - item.box[3]) < 3);
+      if (beside.some((other) => other.box[0] < item.box[0])) continue;
+      if (/^\d{1,2}\s*\((?:a|i)\)/.test(item.text.trim()) || (/^\d{1,2}$/.test(item.text.trim()) && beside.some((other) => /^\((?:a|i)\)/.test(other.text.trim())))) shifts.push(item.box[0] - sheet.left);
+    }
+  }
+  const middle = shifts.sort((a, b) => a - b)[shifts.length >> 1], size = 11;
+  if (shifts.length < 2 || Math.abs(middle) < 0.8 * size || shifts.filter((shift) => Math.abs(shift - middle) < 0.8 * size).length < 0.75 * shifts.length) return sheets;
+  return sheets.map((sheet, index) => {
+    if (!sheet) return sheet;
+    const moved = { ...sheet, left: sheet.left + middle };
+    return { ...moved, reach: labelReach(fragments(source[index].pageText, sheet.frame).filter((item) => (item.box[1] + item.box[3]) / 2 > sheet.top), moved) };
+  });
+}
+
 export function readSchemeOutline(source, layout) {
-  const sheets = source.map(sheetOf), bodies = sheets.filter(Boolean);
+  const sheets = margins(source), bodies = sheets.filter(Boolean);
   if (!bodies.length || bodies.some(({ frame }) => frame.width > frame.height)) return null;
   // One file with several papers' schemes is left to the scoped reader.
   if (new Set(bodies.map(({ paper }) => paper.match(/\d+/)?.[0] ?? "")).size > 1) return null;
@@ -204,6 +256,7 @@ export function readSchemeOutline(source, layout) {
   const entries = [], owned = new Set(), key = (item) => JSON.stringify([item.page, item.line, item.span]);
   const body = [];
   let labels = 0, bold = 0;
+  const columns = [];
   for (const [index, sheet] of sheets.entries()) {
     if (!sheet) continue;
     const { frame } = sheet, items = fragments(pages[index].pageText, frame).map((item) => ({ ...item, page: index, leader: /^\s*(?:[.\u2026]\s?){2,}\s*$/.test(item.text) }))
@@ -215,10 +268,20 @@ export function readSchemeOutline(source, layout) {
       .map((box) => ({ x0: box[0], x1: box[2], y: (box[1] + box[3]) / 2 }));
     const rows = printedRows(items.filter((item) => !held.has(item)), main, bars);
     for (const row of rows) for (const item of row.items)
-      if (labelRun.test(item.text.trim()) && item.box[0] < sheet.left + 5.5 * main && row.items[0].box[0] >= item.box[0] - 60) { labels += 1; if (item.bold) bold += 1; }
+      if (labelRun.test(item.text.trim()) && item.box[0] < sheet.left + sheet.reach && row.items[0].box[0] >= item.box[0] - 60) { labels += 1; if (item.bold) { bold += 1; columns.push(item.box[0] - sheet.left); } }
     body.push({ index, sheet, main, rows, tables });
   }
   const boldLabels = labels > 0 && bold >= 0.75 * labels;
+
+  // Among bold labels, one not in bold counts where it stands in their columns
+  // and is the next in order.
+  const numerals = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
+  const expected = (text, x, parts) => {
+    const token = text.match(/[a-z]+/)[0], after = parts.at(-1)?.token;
+    if (!columns.some((column) => Math.abs(column - x) < 3)) return false;
+    if (after) return token === "i";
+    return token === (letter ? String.fromCharCode(letter.charCodeAt(0) + 1) : "a") || (roman ? token === numerals[numerals.indexOf(roman) + 1] : token === "i" && letter !== null);
+  };
 
   // The label at a row's start: question number and parts, taken off the row.
   let root = null, letter = null, roman = null;
@@ -227,22 +290,32 @@ export function readSchemeOutline(source, layout) {
     let number = null;
     for (const item of row.items) {
       const text = item.text.trim(), x = item.box[0];
-      if (!taken.length && /^\d{1,2}\.?$/.test(text) && Math.abs(x - sheet.left) < 0.8 * main) {
-        const value = Number.parseInt(text, 10);
+      const headed = !taken.length && row.items.length === 1 && text.match(questionHeading)?.[1];
+      // (A number a little further out counts where it is the next one and "(a)" follows.)
+      const outer = Number(text) === Number(root) + 1 && x < sheet.left && x > sheet.left - 1.6 * main && /^\((?:a|i)\)/.test(row.items[1]?.text.trim() ?? "");
+      if (headed || (!taken.length && /^\d{1,2}\.?$/.test(text) && (Math.abs(x - sheet.left) < 0.8 * main || outer))) {
+        const value = Number.parseInt(headed || text, 10);
         if (value && value <= 40 && (root === null ? value <= 3 : value >= Number(root) && value <= Number(root) + 3)) { number = String(value); taken.push(item); continue; }
       }
-      if (labelRun.test(text) && x < sheet.left + 5.5 * main && (!boldLabels || item.bold)) { parts.push(...[...text.matchAll(/\(([a-z]+)\)/g)].map((match) => ({ token: match[1], x }))); taken.push(item); continue; }
+      if (labelRun.test(text) && x < sheet.left + (sheet.reach ?? 5.5 * main) && (!boldLabels || item.bold || expected(text, x - sheet.left, parts))) { parts.push(...[...text.matchAll(/\(([a-z]+)\)/g)].map((match) => ({ token: match[1], x }))); taken.push(item); continue; }
       break;
     }
     if (!taken.length || (!number && root === null)) return null;
     if (number && number !== root) { root = number; letter = roman = null; }
     else if (number && !parts.length) return { label: null, taken };
+    const together = [], letters = [];
     for (const { token, x } of parts) {
+      const before = roman;
       const numeral = /^[ivx]+$/.test(token), next = letter ? String.fromCharCode(letter.charCodeAt(0) + 1) : "a";
       // (i), (v) and (x) are letters only where the letters have come that far.
-      if (numeral && (token.length > 1 || token !== next || (roman !== null && x > sheet.left + 2.8 * main))) roman = token;
-      else { letter = token; roman = null; }
+      if (numeral && (token.length > 1 || token !== next || (roman !== null && x > sheet.left + 2.8 * main))) {
+        roman = token;
+        if (together.length && before !== null) together.push(token); else together.splice(0, together.length, token);
+      }
+      else { if (letters.length && roman === null) letters.push(token); else letters.splice(0, letters.length, token); letter = token; roman = null; together.length = 0; }
     }
+    if (letters.length > 1 && roman === null) return { label: letters.map((step) => root + "(" + step + ")").join(","), taken };
+    if (together.length > 1) return { label: together.map((numeral) => root + (letter ? "(" + letter + ")" : "") + "(" + numeral + ")").join(","), taken };
     return { label: root + (letter ? "(" + letter + ")" : "") + (roman ? "(" + roman + ")" : ""), taken };
   };
 
@@ -257,7 +330,7 @@ export function readSchemeOutline(source, layout) {
   };
   for (const { index, sheet, main, rows, tables } of body) {
     // (A table set beside its label starts a little above the label's line.)
-    const starts = (table) => rows.find((row) => row.base > table.box[1] && row.base < Math.min(table.box[3], table.box[1] + 3.5 * main) && row.items[0]?.box[0] < sheet.left + 5.5 * main && row.items[0].box[2] < table.box[0] + 2)?.base;
+    const starts = (table) => rows.find((row) => row.base > table.box[1] && row.base < Math.min(table.box[3], table.box[1] + 3.5 * main) && row.items[0]?.box[0] < sheet.left + sheet.reach && row.items[0].box[2] < table.box[0] + 2)?.base;
     const blocks = [...rows.map((row) => ({ row, y: row.base })), ...tables.map((table) => ({ table, y: (starts(table) ?? table.box[1] - 0.2) + 0.1 }))].sort((a, b) => a.y - b.y);
     for (const { row, table } of blocks) {
       if (table) {
@@ -319,7 +392,7 @@ export function readSchemeOutline(source, layout) {
       const part = cell("part"), text = fragmentText(part.items).replace(/\s+/g, " ").trim();
       if (cells[0][0] > columns[0].left + 8) continue;
       if (labelRun.test(text)) {
-        const found = labelOf({ items: part.items.map((item) => ({ ...item, bold: true })) }, { left: columns[0].left }, 40);
+        const found = labelOf({ items: part.items.map((item) => ({ ...item, bold: true })) }, { left: columns[0].left, reach: 220 }, 40);
         if (found?.label) open(found.label, index).labelItems.push(...part.items);
       }
       if (!current) continue;
@@ -441,6 +514,11 @@ export function readSchemeOutline(source, layout) {
       // A total over several parts, or over the whole question, stands beside its last mark.
       else if (printed.length === 1) { diagnostics.push({ kind: "group_total", value: printed[0].printed.value, text: printed[0].printed.text }); if (printed[0].printed.value === before + sum) entry.question_total ??= { value: printed[0].printed.value, text: printed[0].printed.text }; }
       else if (printed.length > 1) { maximum = printed.reduce((n, mark) => n + mark.printed.value, 0); origin = "sum_of_printed_totals"; }
+    // Points "(1)" and the part's own "[2]": the square one is the total.
+    } else if (printed.some((mark) => /^\(/.test(mark.printed.text)) && printed.some((mark) => /^\[/.test(mark.printed.text))) {
+      const totals = printed.filter((mark) => /^\[/.test(mark.printed.text));
+      maximum = totals.reduce((n, mark) => n + mark.printed.value, 0); origin = totals.length === 1 ? "printed_total" : "sum_of_printed_totals";
+      if (totals.length === 1) total = maximum;
     } else if (values.length === 1 && values[0].value != null) { maximum = values[0].value; origin = "single_allocation"; }
     else if (values.length > 1) { maximum = sum; origin = "sum_of_scalar_points"; diagnostics.push({ kind: "scalar_points_sum", value: sum }); }
     if (kept.filter((other) => other.label === entry.label).length > 1) diagnostics.push({ kind: "repeated_label" });

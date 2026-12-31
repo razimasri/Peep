@@ -186,17 +186,21 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         contents: { documents, questions, identities } }, true).catch(() => {});
     }
     timing?.mark("setup_and_cache");
+    let openAttempts = 0;
     const contents = await settled(async () => {
-      first = dbHandle ? await dbHandle.getFile() : file;
-      timing?.mark("database_snapshot");
+      if (openAttempts++ > 0) timing?.mark("retry_wait");
+      if (timing) progress?.({ label: "Getting the database snapshot" });
+      try { first = dbHandle ? await dbHandle.getFile() : file; }
+      finally { timing?.mark("database_snapshot"); }
       if (!only && initial) {
-        const page = await library.ask("openPaged", { file: first, explorer: true, ...initial }, progress);
-        timing?.mark("paged_read");
+        let page;
+        try { page = await library.ask("openPaged", { file: first, explorer: true, ...initial }, progress); }
+        finally { timing?.mark("paged_read"); }
         if (page && !(page.window.total <= paging.above)) return page;
       }
-      const opened = await held(first, () => library.ask("open", { file: first, only, cached }, progress));
-      timing?.mark(only ? "selected_subject_read" : "full_read");
-      return opened;
+      try {
+        return await held(first, () => library.ask("open", { file: first, only, cached }, progress));
+      } finally { timing?.mark(only ? "selected_subject_read" : "full_read"); }
     });
     await library.ask("accept", { snapshot: contents.window?.snapshot });
     timing?.mark("accept_snapshot");
@@ -206,7 +210,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     if (handle && !paging) await identify();
     if (handle) removeStaleSwaps(dbDirectory, filename, id).catch(() => {});
     return {
-      id, name, handle, dbDirectory, dbHandle, storageIssue, databaseClient,
+      id, name, handle, dbDirectory, dbHandle, storageIssue, databaseClient, openAttempts,
       // The syllabuses held (syllabus-chooser.js), or null for the whole library.
       only,
       // Whether the page holds less than the library: a page of it, or some syllabuses.
@@ -667,6 +671,15 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
 
   async function openHandle(handle) {
     const timing = hostedViewTiming("open library");
+    let stage = "Finding the database";
+    const started = performance.now();
+    const waiting = timing && setInterval(() => {
+      console.info(`[Peep timing] open library · waiting | ms: total=${Math.round(performance.now() - started)} | stage=${stage}`);
+    }, 10_000);
+    const progress = timing ? update => {
+      stage = update.label;
+      reading(update);
+    } : reading;
     try {
       let file;
       try {
@@ -681,16 +694,18 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
         file = chooseDatabase(entries);
       }
       timing?.mark("find_bank");
-      const bank = await prepareBank({ name: handle.name, handle, entries, file, progress: reading, paging, timing });
+      stage = "Opening database readers";
+      const bank = await prepareBank({ name: handle.name, handle, entries, file, progress, paging, timing });
+      stage = "Opening authoring and building the workspace";
       await show(bank, timing);
       timing?.mark("show_workspace");
       timing?.finish("ready", { mode: bank.window ? "paged" : bank.only ? "selected subjects" : "full",
-        rows: bank.window?.rows.length ?? bank.questions?.length, total: bank.window?.total });
+        rows: bank.window?.rows.length ?? bank.questions?.length, total: bank.window?.total, attempts: bank.openAttempts });
     } catch (error) {
       timing?.mark("unfinished");
       timing?.finish("failed");
       throw error;
-    }
+    } finally { clearInterval(waiting); }
   }
 
   function showOpenOptions() {

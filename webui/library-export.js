@@ -10,8 +10,8 @@ import { ZipWriter, crc32 } from "./zip-writer.js";
 // (confidential instructions, notices, archives, unidentified files) stays out:
 // roadmap/materials.md keeps restricted material out of exports by default.
 const SHARED = ["question_paper", "mark_scheme", "examiner_report", "grade_threshold", "erratum", "syllabus", "pre_release_material"];
-// Resources: inserts, transcripts and confirmed recordings only.
-const RESOURCES = ["in", "qr", "sf", "su"];
+// Resources: inserts, IB booklets, transcripts and confirmed recordings only.
+const RESOURCES = ["in", "resource", "qr", "sf", "su"];
 
 const quote = value => "'" + String(value).replaceAll("'", "''") + "'";
 

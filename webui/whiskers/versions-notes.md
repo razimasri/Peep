@@ -514,6 +514,9 @@ The comments below were moved verbatim from [the component registry](versions.js
   // swatchKeys allows, and count when their sample already joined them to the figure.
   // mcq_layout 51 (mcq-graphics.js, geometry.js): white boxes with nothing under them and a very
   // faint watermark's pieces are no drawing.
+  // 52: a raised figure printed above the question's first line (the 3 of ³₂He)
+  // no longer sets the question's left edge; letters standing alone in their span
+  // win over a formula that opens with one ("C₂H₃BrCl₂").
 ```
 
 ## `written_layout`
@@ -1164,6 +1167,11 @@ The comments below were moved verbatim from [the component registry](versions.js
   // 105: use resolved line readings for semantic layout decisions.
   // 106 (choice-layout.js): starred numbers ("*1", "1*", "† 2"), capitals and the Spanish
   // "Alternativamente"/"o" beside Either/Or; numbers a copy lost are passed over and noted.
+  // written_layout 107: a page whose question says where the Qualitative Analysis
+  // notes are printed is no notes page (its question had gone to the one before);
+  // a wrapped line that begins with a label the text refers to ("(a) and (b).
+  // Give …"), further in than that label stands, opens no part; answer lines
+  // numbered 1 and 2 are not the next question's, so the mark below them counts.
 ```
 
 ## `mcq_notation`
@@ -2164,6 +2172,18 @@ The comments below were moved verbatim from [the component registry](versions.js
   // modern grid does, no longer one plain text per part: columns from the ruled
   // uprights and what stands in them, labels from their column or the head of
   // an answer's line, each mark with the lines it stands beside, printed totals.
+  // scheme_layout 13: labels with a misplaced bracket ("7(b(iii)", "9b(i)"), an
+  // item number ("5(b)(ii)1") or several parts ("5(c)(i),(ii)": "5(c)(i),5(c)(ii)")
+  // start entries; "Total: 5" under a question is its total, no mark of its last
+  // part; "max 2" is a mark; shading and sideways footers are no columns or
+  // labels; pages set in tiles that repeat a letter at each seam, and pages drawn
+  // sideways without saying so, are read. scheme-outline.js: "Question 2"
+  // headings, question numbers and "(i)" in columns further in or out, joint
+  // labels, boxes drawn round changed lines, specimen schemes with no header box.
+  // Saved entries whose labels fit no part are linked by their place
+  // (scheme-links.js alignEntries).
+  // 14: a part's row begins at the full-width rule above its label, so words
+  // printed higher than the label stay with it; the heading "Answe" (cut) counts.
 ```
 
 ## `scheme_notation`

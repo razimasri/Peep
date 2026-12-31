@@ -412,6 +412,7 @@
     <div id="activity-attention-pane">
     <p class="activity-section muted" id="issues-empty" hidden>No issues reported.</p>
     <section id="activity-attention" class="activity-section" aria-labelledby="activity-attention-title" hidden><h3 id="activity-attention-title">Needs attention</h3><ul id="activity-attention-list" class="item-list"></ul><p id="activity-more" class="muted" hidden></p></section>
+    <section id="activity-waiting" class="activity-section" aria-labelledby="activity-waiting-title" hidden><h3 id="activity-waiting-title">Waiting in the import folder</h3><p class="muted">These files stay where they are until what they wait for changes.</p><ul id="activity-waiting-list" class="item-list"></ul></section>
     </div>
     <div id="activity-history-pane">
     <p class="activity-section muted" id="history-empty" hidden>No finished jobs yet.</p>
@@ -459,7 +460,7 @@
       <table id="import-coverage" class="import-coverage" hidden><caption>Question papers in the library, by import folder</caption><thead><tr><th scope="col">Folder</th><th scope="col">Syllabuses</th><th scope="col">Question papers</th><th scope="col">Remaining</th></tr></thead><tbody></tbody></table>
       <details id="import-confirm-box" class="import-group" open hidden><summary id="import-confirm-title">Recordings to confirm</summary><p class="muted">A recording prints no identity: only its filename names its paper. Confirmed recordings are kept for that paper.</p><button id="import-confirm-check" type="button">Check recordings one by one…</button> <button id="import-confirm-all" type="button" hidden></button><ul id="import-confirm" class="item-list"></ul></details>
       <details id="import-attention-box" class="import-group" open hidden><summary id="import-attention-title">Needs attention</summary><ul id="import-attention" class="item-list"></ul></details>
-      <details id="import-unsupported-box" class="import-group" hidden><summary id="import-unsupported-title">Not importable yet</summary><p class="muted">These files stay in the import folder. Peep will offer them again when it can import their document type.</p><ul id="import-unsupported" class="item-list"></ul></details>
+      <details id="import-unsupported-box" class="import-group" hidden><summary id="import-unsupported-title">Why files wait</summary><p class="muted">These files stay in the import folder until what they wait for changes.</p><ul id="import-unsupported" class="item-list"></ul></details>
       <details id="import-duplicate-box" class="import-group" hidden><summary id="import-duplicate-title">Already in library</summary><p class="muted">These copies are already imported. You can remove them from the import folder.</p><ul id="import-duplicate" class="item-list"></ul></details>
       <div class="actions">
         <button type="button" id="refresh-import">Scan folder now</button>

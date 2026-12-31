@@ -2,6 +2,7 @@
 import { centre, gridRuleTest, union, within, linkScaleNotes } from "./geometry.js";
 import {
   choiceMarkers,
+  openingLine,
   regularChoices,
   choiceFor,
   textChoiceFor,
@@ -306,7 +307,7 @@ export function questionLayout(
     ...figures.map((figure) => figure.box[3]),
     ...[...markerLines.keys()].map((number) => lines[number].bbox[3]),
   );
-  const firstLine = Object.values(lines)[0],
+  const firstLine = openingLine(lines),
     stemLeft = firstLine ? (firstLine.content_box ?? firstLine.bbox)[0] : null;
   const charges = ionCharges(lines, assigned);
   const markerSize = Math.max(

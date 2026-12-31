@@ -1,8 +1,8 @@
 // Machine-read mark-scheme entries in the library and their proposed links to
-// question parts. Links are by printed label only ("1(b)(i)" → question 1, part
+// question parts. Links are by printed label ("1(b)(i)" → question 1, part
 // b/i; "12" → question 12's root part; "A2(b)" → an IB question lettered by
 // section, A2, part b; "B1 Part 2(a)" → B1, part
-// part-2/a) and always 'proposed': they are this importer's own, so
+// part-2/a), or by place where a label fits no part (alignEntries), and always 'proposed': they are this importer's own, so
 // re-extraction may withdraw and recreate them. Approved or rejected links are
 // a person's decisions and are never touched here.
 // db: an open SQLite database (sqlite.js); the caller owns the transaction.
@@ -11,32 +11,105 @@ import { recordSchemeChange, schemeChange } from "./change-metrics.js";
 export const SCHEME_IMPORTER = "whiskers-js-scheme";
 const values = (db, sql, params = []) => db.exec(sql, params)[0]?.values ?? [];
 
-export function labelPath(label) {
-  const match = /^([A-K]?\d+)(?:Part(\d|[A-D]))?((?:\([a-z]+\))*)$/i.exec(String(label ?? "").replace(/\s+/g, ""));
-  if (!match) return null;
-  return { question: match[1], path: [...(match[2] ? ["part-" + match[2].toLowerCase()] : []), ...[...match[3].matchAll(/\(([a-z]+)\)/gi)].map((m) => m[1].toLowerCase())].join("/") };
+// A label of parts answered together ("5(c)(i),5(c)(ii)") names them all.
+export function labelPaths(label) {
+  const paths = String(label ?? "").split(",").map((part) => {
+    const match = /^([A-K]?\d+)(?:Part(\d|[A-D]))?((?:\([a-z]+\))*)$/i.exec(part.replace(/\s+/g, ""));
+    return match && { question: match[1], path: [...(match[2] ? ["part-" + match[2].toLowerCase()] : []), ...[...match[3].matchAll(/\(([a-z]+)\)/gi)].map((m) => m[1].toLowerCase())].join("/") };
+  });
+  return paths.every(Boolean) ? paths : [];
+}
+export const labelPath = (label) => labelPaths(label)[0] ?? null;
+
+// The parts one question's entries belong to, as lists of paths in the order
+// of the entries. entries: [{ paths, marks }] as printed; parts: [{ path, marks }]
+// in the paper's order. A label is taken as printed where it names a part. A
+// scheme can misprint one (1(f)(ii) for 1(g)(ii), 9(b)(ii) twice) or print a
+// finer or coarser one than the paper: such entries take the parts left without
+// an answer at their place in the order, only where both are equally many and no
+// marks disagree; else the unlettered part they stand under ("2(a)(i)" where the
+// paper has 2(a)). placed: the entries not linked as printed.
+export function alignEntries(entries, parts) {
+  const known = new Map(parts.map((part, index) => [part.path, index]));
+  const leaf = (index) => !parts.some((other) => other.path.startsWith(parts[index].path ? parts[index].path + "/" : "") && other !== parts[index]);
+  const result = entries.map((entry) => entry.paths.filter((path) => known.has(path)));
+  const placed = new Set(), answered = new Set(), sound = [];
+  entries.forEach((entry, at) => {
+    const own = result[at];
+    sound[at] = own.length > 0 && own.every((path) => leaf(known.get(path)) && !answered.has(path));
+    for (const path of own) if (leaf(known.get(path))) answered.add(path);
+  });
+  const open = () => parts.map((part, index) => index).filter((index) => leaf(index) && !answered.has(parts[index].path));
+  const agree = (at, index) => entries[at].marks == null || parts[index].marks == null || entries[at].marks === parts[index].marks;
+  const place = (at, index) => {
+    result[at] = [parts[index].path]; answered.add(parts[index].path); sound[at] = true; placed.add(at);
+  };
+  for (let at = 0; at < entries.length; at++) {
+    if (sound[at]) continue;
+    let end = at;
+    while (end + 1 < entries.length && !sound[end + 1]) end++;
+    const from = at ? Math.max(...result[at - 1].map((path) => known.get(path))) : -1,
+      to = end + 1 < entries.length ? Math.min(...result[end + 1].map((path) => known.get(path))) : parts.length;
+    const free = open().filter((index) => index > from && index < to);
+    if (free.length === end - at + 1 && free.every((index, offset) => agree(at + offset, index)))
+      free.forEach((index, offset) => place(at + offset, index));
+    at = end;
+  }
+  // One label repeated moves those after it: 3(d), 3(d), 3(e) for 3(d), 3(e), 3(f).
+  const leaves = parts.map((part, index) => index).filter(leaf);
+  if (sound.includes(false) && open().length && entries.length === leaves.length && entries.every((entry, at) => entry.paths.length === 1 && agree(at, leaves[at])) &&
+      entries.every((entry) => entry.marks != null) && leaves.every((index) => parts[index].marks != null) &&
+      entries.filter((entry, at) => entry.paths[0] === parts[leaves[at]].path).length * 2 >= entries.length)
+    leaves.forEach((index, at) => { if (entries[at].paths[0] !== parts[index].path) placed.add(at); result[at] = [parts[index].path]; });
+  entries.forEach((entry, at) => {
+    if (result[at].length) return;
+    for (const path of entry.paths) {
+      let above = path;
+      while (above && !known.has(above)) above = above.split("/").slice(0, -1).join("/");
+      if (known.has(above) && leaf(known.get(above))) { result[at] = [...new Set([...result[at], above])]; placed.add(at); }
+    }
+  });
+  return { paths: result, placed };
 }
 
 // Link every entry of this importer's schemes for a paper to the parts of the
 // question readings that can be shown (draft or approved). Returns the labels
-// that matched no part.
-export function linkSchemeEntries(db, paperId, schemeId = null) {
-  const unlinked = [];
-  for (const [entryId, label] of values(db, `SELECT m.id, m.printed_label FROM mark_entry m
+// that matched no part; `placed`, when given, receives the labels linked to
+// another part than they print.
+export function linkSchemeEntries(db, paperId, schemeId = null, placed = []) {
+  const questions = new Map();
+  for (const [entryId, label, scheme, marks] of values(db, `SELECT m.id, m.printed_label, m.scheme_id, m.maximum_marks FROM mark_entry m
       JOIN mark_scheme ms ON ms.id=m.scheme_id JOIN extraction_run er ON er.id=ms.extraction_run_id
       JOIN paper_document pd ON pd.document_id=er.document_id
       WHERE pd.paper_id=? AND er.importer_name=? AND (? IS NULL OR m.scheme_id=?) ORDER BY m.scheme_id, m.position`,
       [paperId, SCHEME_IMPORTER, schemeId, schemeId])) {
-    const target = labelPath(label);
-    const parts = target ? values(db, `SELECT p.id FROM question q JOIN question_revision r ON r.question_id=q.id
-        JOIN question_part p ON p.revision_id=r.id AND p.part_path=?
-        WHERE q.paper_id=? AND q.printed_label=? AND r.review_state IN ('draft','approved')`,
-      [target.path, paperId, target.question]) : [];
-    if (!parts.length) unlinked.push(label);
-    for (const [part] of parts)
-      db.run("INSERT OR IGNORE INTO part_mark_entry (part_id, entry_id, review_state) VALUES (?, ?, 'proposed')", [part, entryId]);
+    const targets = labelPaths(label), key = scheme + ":" + (targets[0]?.question ?? "");
+    if (!questions.has(key)) questions.set(key, { question: targets[0]?.question, entries: [] });
+    questions.get(key).entries.push({ id: entryId, label, marks, paths: targets.map((target) => target.path) });
   }
-  return unlinked;
+  const linked = new Set(), all = [];
+  for (const { question, entries } of questions.values()) {
+    all.push(...entries);
+    const revisions = new Map();
+    for (const [revision, part, path, marks] of question == null ? [] : values(db, `SELECT r.id, p.id, p.part_path, p.maximum_marks FROM question q
+        JOIN question_revision r ON r.question_id=q.id JOIN question_part p ON p.revision_id=r.id
+        WHERE q.paper_id=? AND q.printed_label=? AND r.review_state IN ('draft','approved') ORDER BY r.id, p.id`, [paperId, question])) {
+      if (!revisions.has(revision)) revisions.set(revision, []);
+      revisions.get(revision).push({ id: part, path, marks });
+    }
+    for (const parts of revisions.values()) {
+      const aligned = alignEntries(entries, parts), ids = new Map(parts.map((part) => [part.path, part.id]));
+      entries.forEach((entry, at) => {
+        for (const path of aligned.paths[at]) {
+          linked.add(entry.id);
+          db.run("INSERT OR IGNORE INTO part_mark_entry (part_id, entry_id, review_state) VALUES (?, ?, 'proposed')", [ids.get(path), entry.id]);
+        }
+        const note = aligned.placed.has(at) && `${entry.label} → ${question}${aligned.paths[at][0].split("/").filter(Boolean).map((step) => `(${step})`).join("")}`;
+        if (note && !placed.includes(note)) placed.push(note);
+      });
+    }
+  }
+  return all.filter((entry) => !linked.has(entry.id)).map((entry) => entry.label);
 }
 
 // A levels-only scheme (no answer table, only level or band descriptors:
@@ -119,9 +192,10 @@ export function saveSchemeEntries(db, documentId, paperId, scheme, startedAt, ou
       JSON.stringify(entry.rules ?? {})]);
   });
   if (change) recordSchemeChange(db, runId, change);
-  const unlinked = linkSchemeEntries(db, paperId, schemeId);
+  const placed = [], unlinked = linkSchemeEntries(db, paperId, schemeId, placed);
   const choicesOnly = scheme.entries.every((entry) => entry.rules?.kind === "choice");
   const diagnostics = unlinked.length ? [{ code: "unlinked_scheme_entries", message: "No question part for " + unlinked.join(", ") }] : [];
+  if (placed.length) diagnostics.push({ code: "scheme_entries_linked_by_place", message: "Linked by their place, not the printed label: " + placed.join(", ") });
   diagnostics.push(...glyphReviewDiagnostics(scheme.glyphs));
   if (!choicesOnly) diagnostics.push({ code: "marking_logic_not_interpreted", message: "Written marking groups are captured; scoring logic needs review." });
   db.run("UPDATE extraction_run SET state=?, diagnostics_json=? WHERE id=?",

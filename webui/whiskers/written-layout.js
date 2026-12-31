@@ -317,7 +317,8 @@ export function referencePage(data) {
       lines.length > 100
     )
       return ["periodic_table", title];
-    if (/^notes for use in qualitative analysis\b/i.test(title))
+    // (Not a question that says where they are: "… for this question are printed on page 16.")
+    if (/^notes for use in qualitative analysis\b(?!.*\b(?:are|is|on page)\b)/i.test(title))
       return ["qualitative_analysis", title];
   }
   return null;
@@ -685,6 +686,8 @@ export class WrittenLayout {
     this.heading = null;
     // An EITHER was seen, so a margin OR joins optional questions too.
     this.optional = false;
+    // Where the first printing of each part's label stands.
+    this.labelEdges = new Map();
     // Lines after EITHER/OR introduce the next question, if one follows.
     this.preface = false;
     // A page a board gives to the next page's question (line.holdsPage).
@@ -763,6 +766,14 @@ export class WrittenLayout {
     return this.parts.get(key);
   }
   // The path of a label within the printed part, if any: "part-2/a/i".
+  // A label the open question has printed already, now further in than there:
+  // the text refers to it.
+  refersBack(label, left) {
+    if (this.romanParts) return false;
+    const parent = this.path.split("/")[0];
+    const edge = this.labelEdges.get(JSON.stringify([this.question, this.within(roman.has(label) && parent ? parent + "/" + label : label)]));
+    return edge !== undefined && left > edge + 10;
+  }
   within(path) {
     return [this.division?.path, path].filter(Boolean).join("/");
   }
@@ -890,9 +901,10 @@ export class WrittenLayout {
       const below = entries.filter(([, other]) => other.bbox[1] >= y1 - 2 && normalize(other));
       const nextRow = Math.min(...below.map(([, other]) => other.bbox[1]));
       const next = below.filter(([, other]) => other.bbox[1] < nextRow + 4).sort(([, a], [, b]) => a.bbox[0] - b.bbox[0])[0]?.[1];
-      // For a board that asks, a number already passed is a table's ("Año" over
-      // 1, 2, 3: Business management P1 N19), not the next question's.
-      const passed = this.keepsSources && next && Number(normalize(next).match(questionPattern)?.[1]) <= this.lastQuestion;
+      // A number already passed is a table's ("Año" over 1, 2, 3: Business
+      // management P1 N19) or an answer line's ("State two harmful effects." over
+      // "1 ….", "2 …."), not the next question's.
+      const passed = next && Number(normalize(next).match(questionPattern)?.[1]) <= this.lastQuestion;
       if (next && !passed && questionPattern.test(normalize(next)) && next.bbox[0] <= x0 + 3 && (cjk || next.bbox[0] >= x0 - 3))
         for (const [key] of row) {
           titles.add(key);
@@ -1238,7 +1250,11 @@ export class WrittenLayout {
       }
       if (left < this.partMargin) {
         let marker, follows = false;
-        while ((marker = text.match(partPattern)) && !(this.joinedReferences && joinedReference.test(text))) {
+        // A wrapped line can begin with a label the text refers to ("… of the
+        // liquid from / (a).", "… the procedure in / (a)(i) to (a)(ii).").
+        const first = text.match(partPattern);
+        const reference = first && this.refersBack(first[1], left);
+        while (!reference && (marker = text.match(partPattern)) && !(this.joinedReferences && joinedReference.test(text))) {
           const label = marker[1],
             parent = this.path.split("/")[0];
           // "(i)" is the letter only when it follows "(h)" at the part margin.
@@ -1268,10 +1284,9 @@ export class WrittenLayout {
             this.path = label;
             this.romanParts = false;
           }
-          this.part(this.within(this.path)).printed_at.push([
-            number,
-            glyphFragment(line, characters, "(" + label + ")"),
-          ]);
+          const at = glyphFragment(line, characters, "(" + label + ")"), edge = JSON.stringify([this.question, this.within(this.path)]);
+          this.part(this.within(this.path)).printed_at.push([number, at]);
+          if (at && !mirror && !this.labelEdges.has(edge)) this.labelEdges.set(edge, at[0] - (box[0] - left));
           boundaries.push([top, this.current()]);
           text = text.slice(marker[0].length).trimStart();
         }
