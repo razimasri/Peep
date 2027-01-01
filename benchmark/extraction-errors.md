@@ -13382,9 +13382,29 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   the first part and its answer began "–(iv)". Every part in the range is named now.
 - **Check:** the 10 papers of 0625 found with such ranges, and 345 schemes across
   Cambridge and IB before and after: only the ranges and the label after one changed.
-- **Open, for the next scheme version:** the label "4 MP1" (0625 s17 P53 and P63) is not
-  read as question 4, whose scheme stays on the last part of question 3; 0654 s13 P63
-  prints "(b" and ")" as separate pieces, so 1(b) stays inside 1(a).
+- **Then open, mended in scheme_layout 16:** "4 MP1" and "(b" with its bracket apart.
+
+### Labels, parts lettered otherwise, and a margin line (scheme_layout 16, written_layout 109)
+
+- **Date:** 2027-01-01. First failing stages: scheme layout (scheme-layout.js), links
+  (`alignEntries` in scheme-links.js), reference pages (written-layout.js).
+- **"4 MP1" as one string** (0625 s17 P53 and P63): question 4 had no scheme and its 15
+  marks stood on question 3. The number and the first point are two items now, and
+  "MP2" under the question numbers belongs to the answer (it was lost).
+- **"(b" and ") correct plots" as two strings** (0654 s13 P63): 1(b) stood inside 1(a).
+- **A scheme that letters its parts otherwise** (same paper, 6(a)-(e) for 6(a),
+  6(b)(i)-(iii), 6(c)): placed by order, only when as many entries as parts carry the
+  same marks in the same order.
+- **"Page 2 of 3" in the last answer of a page** (0970 s26 P11, P12, P21, P22): a hosting
+  site's line in the page's margin was taken for the table's last rule.
+- **"Chemistry practical notes"** (0652, 0653, 0654 Paper 5, 2002-2013): the page of notes
+  stood at the end of the last part. It is a reference page now, as the later heading.
+- **Check:** 250 schemes before and after, 18 of the 86 papers with the notes: only the
+  cases above changed.
+- **Open:** schemes printed as one table on a whole question (0654 s13 P62 Q3, w13 P52 and
+  P53 Q3) stay on the question; 0625 w17 P33 Q9 letters its parts otherwise but its marks
+  are codes; an introduction printed after a part's answer lines stays on that part when
+  the next part is a new letter (0654 w13 P61 5(d), P62 6(a)(iii)).
 
 ### One drawing stopped the whole paper (glyphs 48, field_reading 4)
 

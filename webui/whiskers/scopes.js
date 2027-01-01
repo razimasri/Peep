@@ -44,6 +44,8 @@ export const SCOPES = Object.freeze({
       why: "Notes pages, labels the text refers to and numbered answer lines are read by WrittenLayout, which mark schemes do not run. Which papers print them is not stored." },
     108: { affects: [{ role: question, route: ["cambridge/written", "ib/written"] }],
       why: "The page's own rule and white ground are left out of figures and tables in the written stages of kernel.js, which schemes and multiple choice do not run. A figure they hid may be found now, so papers without one are read too." },
+    109: { affects: [{ role: question, route: ["cambridge/written"], syllabus: ["0652", "0653", "0654"], component: ["5"] }],
+      why: "A page headed exactly \"Chemistry practical notes\" is left out. The whole library's word index holds that heading in 86 papers, all Paper 5 of these three syllabuses, 2002 to 2013." },
   },
   mcq_layout: {
     52: { affects: "all", why: "Raised figures above a question and formulas opening with a choice letter: which papers print them is not stored. Only multiple choice has this component." },
@@ -55,6 +57,7 @@ export const SCOPES = Object.freeze({
     13: { affects: "all", why: "Any scheme can hold the labels, totals, shading or turned pages read now; older runs do not store them. Only mark schemes have this component." },
     14: { affects: "all", why: "A part's row begins at the rule above its label, in any ruled scheme. Only mark schemes have this component." },
     15: { affects: "all", why: "A range of parts can label any scheme's entry; older runs keep only its first part. Only mark schemes have this component." },
+    16: { affects: "all", why: "A label in two pieces, parts lettered otherwise than the paper's, or a line in the page's margin can stand in any scheme; older runs do not store them. Only mark schemes have this component." },
   },
   circuit_reading: { 5: searchBudget },
   logic_reading: { 2: searchBudget },

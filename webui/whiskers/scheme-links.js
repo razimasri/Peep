@@ -61,6 +61,11 @@ export function alignEntries(entries, parts) {
       entries.every((entry) => entry.marks != null) && leaves.every((index) => parts[index].marks != null) &&
       entries.filter((entry, at) => entry.paths[0] === parts[leaves[at]].path).length * 2 >= entries.length)
     leaves.forEach((index, at) => { if (entries[at].paths[0] !== parts[index].path) placed.add(at); result[at] = [parts[index].path]; });
+  // A scheme that letters its parts otherwise, 6(a) to 6(e) for 6(a), 6(b)(i) to
+  // (iii) and 6(c), has labels the paper lacks; its marks, in order, are the paper's.
+  else if (entries.length === leaves.length && result.some((own) => !own.length) &&
+      entries.every((entry, at) => entry.paths.length === 1 && entry.marks != null && entry.marks === parts[leaves[at]].marks))
+    leaves.forEach((index, at) => { if (entries[at].paths[0] !== parts[index].path) placed.add(at); result[at] = [parts[index].path]; });
   entries.forEach((entry, at) => {
     if (result[at].length) return;
     for (const path of entry.paths) {

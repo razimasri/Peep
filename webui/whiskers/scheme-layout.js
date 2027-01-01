@@ -201,13 +201,26 @@ export function fragments(data, frame) {
       offset += [...(span.text ?? "")].length;
       if (!text.trim()) return;
       // A left-aligned heading can run on from the one before it ("Question Answer" as one string): two headings.
-      const two = counted && /^(Questions?)\s+(Answers?)$/i.exec(text.trim());
+      // So can a question's number and its first marking point ("4 MP1").
+      const two = counted && (/^(Questions?)\s+(Answers?)$/i.exec(text.trim()) ?? /^(\d{1,2})\s+(MP\s?1)$/.exec(text.trim()));
       if (two) {
         const ink = own.filter((glyph) => glyph.c.trim()), cut = two[1].length;
         for (const [word, part] of [[two[1], ink.slice(0, cut)], [two[2], ink.slice(cut)]]) {
           const raw = union(part.map((glyph) => glyph.bbox));
           result.push({ line, span: index, text: word, raw, box: frame.box(raw), size: span.size ?? 10, bold: /bold|black|heavy/i.test(span.font ?? "") });
         }
+        return;
+      }
+      // A label in two pieces, "(b" and ") correct plots": its bracket belongs to it.
+      const before = result.at(-1);
+      if (counted && text[0] === ")" && before?.line === line && before.span === index - 1 && /^\((?:[a-z]|[ivx]+)$/.test(before.text.trim())) {
+        const ink = own.filter((glyph) => glyph.c.trim()), rest = ink.slice(1);
+        before.text = before.text.trim() + ")";
+        before.raw = union([before.raw, ink[0].bbox]);
+        before.box = frame.box(before.raw);
+        if (!rest.length) return;
+        const raw = union(rest.map((glyph) => glyph.bbox));
+        result.push({ line, span: index, text: text.slice(1), raw, box: frame.box(raw), size: span.size ?? 10, bold: /bold|black|heavy/i.test(span.font ?? "") });
         return;
       }
       const first = counted && /^\s/.test(span.text ?? "") ? own.find((glyph) => glyph.c.trim()) : null;
@@ -320,13 +333,14 @@ function columnsFor(set, edges, frame) {
 }
 
 // Bottom of the grid that starts at the header: the lowest horizontal rule
-// spanning the columns, else the page's content bottom.
+// spanning the columns, else the page's content bottom. (Not one in the page's
+// margin: a hosting site rules off its own notice there.)
 function gridBottom(layout, edges, frame) {
   const left = layout.columns[0].left, right = layout.columns.at(-1).right;
   const width = Number.isFinite(right - left) ? right - left : 0;
   const ys = edges
     .filter((b) => !b.vertical)
-    .filter((b) => b[1] > layout.top && (!width || b[2] - b[0] > 0.6 * width))
+    .filter((b) => b[1] > layout.top && b[1] < 0.965 * frame.height && (!width || b[2] - b[0] > 0.6 * width))
     .map((b) => b[3]);
   return ys.length ? Math.max(...ys) + 1 : frame.height * 0.93;
 }
@@ -335,6 +349,8 @@ function columnOf(layout, item) {
   const left = Math.max(item.box[0], item.left ?? item.box[0]);
   const x = left + Math.min(4, (item.box[2] - left) / 2);
   const inside = layout.columns.find((c) => x >= c.left - 1 && x < c.right);
+  // "MP2" under the question's number names a point of the answer, not a part.
+  if (inside === layout.columns[0] && /^MP\s?\d{1,2}$/.test(item.text.trim()) && layout.columns.some((c) => c.name === "answer")) return "answer";
   if (inside) return inside.name;
   return layout.columns.reduce((best, c) =>
     Math.min(Math.abs(c.left - x), Math.abs(c.right - x)) < Math.min(Math.abs(best.left - x), Math.abs(best.right - x)) ? c : best,

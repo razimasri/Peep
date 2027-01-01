@@ -320,6 +320,8 @@ export function referencePage(data) {
     // (Not a question that says where they are: "… for this question are printed on page 16.")
     if (/^notes for use in qualitative analysis\b(?!.*\b(?:are|is|on page)\b)/i.test(title))
       return ["qualitative_analysis", title];
+    // The same notes under their older heading; covers only mention them in a sentence.
+    if (/^chemistry practical notes$/i.test(title)) return ["qualitative_analysis", title];
   }
   return null;
 }
