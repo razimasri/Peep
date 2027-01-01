@@ -49,20 +49,15 @@ function slotItems(db, kind, slot) {
   return { ids, items };
 }
 
-// The next pieces to make, read from the file as it is, for a save on that very
-// file to store: { build, from, pieces: [[kind, slot, packed]], next }. Null when none are left.
+// The next piece to make, read from the file as it is, for a save on that very
+// file to store: { build, from, pieces: [[kind, slot, packed]], next }, or null when
+// none is left. Those that follow one another are joined (tools/hosted/search-repair.mjs).
 export const nextList = (state) => known(state) ? state.next : null;
-export function prepareList(db, state, { from = nextList(state), until = Infinity, most = 1, bytes = Infinity } = {}) {
+export function prepareList(db, state, { from = nextList(state) } = {}) {
   if (from === null) return null;
-  const pieces = [];
-  let next = from, size = 0;
-  do {
-    const [kind, slot] = next, value = pack(slotItems(db, kind, slot)), following = ORDER[ORDER.indexOf(kind) + 1];
-    pieces.push([kind, slot, value]);
-    size += value.length;
-    next = slot < lastSlot(db, kind) ? [kind, slot + 1] : following ? [following, 0] : null;
-  } while (next && pieces.length < most && size < bytes && performance.now() < until);
-  return { build: state.build, from, pieces, next };
+  const [kind, slot] = from, following = ORDER[ORDER.indexOf(kind) + 1];
+  return { build: state.build, from, pieces: [[kind, slot, pack(slotItems(db, kind, slot))]],
+    next: slot < lastSlot(db, kind) ? [kind, slot + 1] : following ? [following, 0] : null };
 }
 
 function store(db, kind, slot, whole, value) {

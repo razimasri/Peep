@@ -20,11 +20,19 @@ const AGAIN = 3 * 60000, AHEAD = 60000, WAIT = 5000;
 const CHECK = 1500, STALE = 300, PIECES = 8, BYTES = 4e6;
 const self = fileURLToPath(import.meta.url);
 
-// { checked: { from, state, stale } }, { facts } or { list }, or null: nothing to do, or no answer in time.
+// { checked: { from, state, stale } }, { facts } or { list }, or null: nothing to do, or nothing ready in time.
+// A read from the disk cannot be cut short, only the process making it. So it gives each
+// step on a line of its own, and those finished by then are kept.
 export const readyParts = file => new Promise(done => execFile(process.execPath, [self, 'check', file],
-  { timeout:CHECK * 3, killSignal:'SIGKILL', maxBuffer:16 << 20 }, (error, stdout) => {
-    try { done(error ? null : JSON.parse(stdout)); } catch { done(null); }
+  { timeout:CHECK * 3, killSignal:'SIGKILL', maxBuffer:16 << 20 }, (_error, stdout) => {
+    try { done(joined(stdout.split('\n').slice(0, -1).map(line => JSON.parse(line)))); } catch { done(null); }
   }));
+// Steps that follow one another, all of one part, as one.
+function joined(steps) {
+  if (!steps.length) return null;
+  const [part] = Object.keys(steps[0]), own = part === 'checked' ? 'stale' : 'pieces', each = steps.map(step => step[part]);
+  return { [part]:{ ...each.at(-1), from:each[0].from, [own]:each.flatMap(step => step[own]) } };
+}
 
 export function searchWarmer({ folder, active }) {
   let child, ended = 0, checking = false;
@@ -112,25 +120,33 @@ async function warm(file, checkSearchBatch) {
     finally { db?.close(); }
   }
 }
-function check(file, checkSearchBatch, prepares) {
-  const opened = open(file), { adapter, search } = opened;
-  for (const [part, { prepare }] of Object.entries(prepares)) {
-    const made = prepare(adapter, opened[part], { until:performance.now() + CHECK, most:PIECES, bytes:BYTES });
-    if (made) return { [part]:{ ...made, pieces:made.pieces.map(piece => [...piece.slice(0, -1), Buffer.from(piece.at(-1)).toString('base64')]) } };
+function check(file, checkSearchBatch, prepares, answer) {
+  const opened = open(file), { adapter, search } = opened, until = Date.now() + CHECK;
+  for (const [part, { next, prepare }] of Object.entries(prepares)) {
+    let from = next(opened[part]), count = 0, size = 0;
+    if (from === null) continue;
+    do {
+      const made = prepare(adapter, opened[part], { from });
+      const pieces = made.pieces.map(piece => [...piece.slice(0, -1), Buffer.from(piece.at(-1)).toString('base64')]);
+      answer({ [part]:{ ...made, pieces } });
+      from = made.next;
+      count++;
+      size += made.pieces[0].at(-1).length;
+    } while (from !== null && count < PIECES && size < BYTES && Date.now() < until);
+    return;
   }
-  if (search?.complete) return null;
-  const from = search?.after ?? 0, stale = [], until = Date.now() + CHECK;
-  let state = { after:from };
+  if (search?.complete) return;
+  let state = { after:search?.after ?? 0 }, count = 0;
   do {
-    const step = checkSearchBatch(adapter, state);
+    const from = state.after, step = checkSearchBatch(adapter, state);
+    answer({ checked:{ from, ...step } });
     state = step.state;
-    stale.push(...step.stale);
-  } while (!state.complete && stale.length < STALE && Date.now() < until);
-  return { checked:{ from, state, stale } };
+    count += step.stale.length;
+  } while (!state.complete && count < STALE && Date.now() < until);
 }
 if (process.argv[1] === self) {
-  // Only the answer goes to the server.
-  const answer = console.log;
+  // Only the answers go to the server.
+  const print = console.log, answer = value => print(JSON.stringify(value));
   console.log = () => {};
   const { nextFacts, prepareFacts } = await import('../../webui/question-facts.js');
   const { nextList, prepareList } = await import('../../webui/listing-pieces.js');
@@ -139,5 +155,5 @@ if (process.argv[1] === self) {
   if (mode === 'warm') {
     for (const [part, each] of Object.entries(prepares)) await warmPieces(file, part, each);
     await warm(file, checkSearchBatch);
-  } else answer(JSON.stringify(check(file, checkSearchBatch, prepares)));
+  } else check(file, checkSearchBatch, prepares, answer);
 }

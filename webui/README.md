@@ -937,8 +937,9 @@ importer must therefore not expect `bank.questions` or `bank.documents`.
   the rest with `bank.source(id)`. The identities are read from `paper_entry`.
 - A library held whole stores all pieces when it opens without them (`saveListing`).
   Hosted's importer never holds the list: it only begins one (`beginListing`), and its server makes the
-  next pieces for each of its saves (`tools/hosted/search-repair.mjs`), some 60 saves
-  for 400,000 questions. Until then the list cannot be read, and Catalogue coverage says so.
+  next pieces for each of its saves (`tools/hosted/search-repair.mjs`), over some hundreds of saves
+  for 400,000 questions. It has 4.5 seconds for that, and what is finished by then is kept.
+  Until the last piece the list cannot be read, and Catalogue coverage says so.
 - Before the pieces the list was one packed row with a tail of additions. Such a list is read
   and added to until its pieces are made; the last one's save removes the row, and later ones
   the tail. An older Peep then finds no list and reads the tables.

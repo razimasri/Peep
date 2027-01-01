@@ -74,17 +74,15 @@ function merged(pieces) {
   return { papers, tags };
 }
 
-// The next pieces to make, read from the file as it is, for a save on that very
+// The next piece to make, read from the file as it is, for a save on that very
 // file to store: { version, from, pieces: [[slot, packed]], next: null at the end }.
+// Those that follow one another are joined (tools/hosted/search-repair.mjs).
 // state: what the library's list says of its facts, if anything.
 export const nextFacts = (state) => state?.version === FACTS_VERSION ? state.next : 0;
-export function prepareFacts(db, state, { from = nextFacts(state), until = Infinity, most = 1 } = {}) {
+export function prepareFacts(db, state, { from = nextFacts(state) } = {}) {
   if (from === null) return null;
-  const last = slotOf(rows(db, "SELECT max(id) FROM paper")[0][0] ?? 0), pieces = [];
-  let slot = from;
-  do { pieces.push([slot, pack(slotFacts(db, slot))]); slot++; }
-  while (slot <= last && pieces.length < most && performance.now() < until);
-  return { version: FACTS_VERSION, from, pieces, next: slot > last ? null : slot };
+  const last = slotOf(rows(db, "SELECT max(id) FROM paper")[0][0] ?? 0);
+  return { version: FACTS_VERSION, from, pieces: [[from, pack(slotFacts(db, from))]], next: from < last ? from + 1 : null };
 }
 
 // Which tables' changes alter a question's facts, and how each leads to its paper.
