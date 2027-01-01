@@ -3,6 +3,7 @@ import { isAnswerKey } from "./boards/ib/scheme.js";
 import { isWrittenMarkscheme } from "./boards/ib/markscheme.js";
 import { isMathsMarkscheme, isTextMarkscheme } from "./boards/ib/maths-markscheme.js";
 import { hasIbEvidence, identifyIbDocument } from "./ib-identification.js";
+import { correctFlaw } from "./known-flaws.js";
 const kinds = {
   qp: "question_paper",
   ms: "mark_scheme",
@@ -346,6 +347,7 @@ export function identifyDocument(filename, text) {
   }
   if (["qp", "pm", "ci", "notice", "in", "qr", "tn", "rp", "ab"].includes(printed.type) && !printed.paper)
     issues.push("Missing or ambiguous printed component.");
+  const flaw = correctFlaw(printed, text);
   // A cover shared by two syllabi ("0580/04 0581/04") names the filename's
   // code among its own; that code is the paper's primary syllabus.
   const shared =
@@ -384,7 +386,7 @@ export function identifyDocument(filename, text) {
     metadata: printed,
     filename_metadata: claims,
     // misprint: the code as printed, where the filename completed it.
-    validation: { state: issues.length ? "unverified" : "verified", issues, ...(overruled.length ? { overruled } : {}), ...(misprint ? { misprint } : {}) },
+    validation: { state: issues.length ? "unverified" : "verified", issues, ...(overruled.length ? { overruled } : {}), ...(misprint ? { misprint } : {}), ...(flaw ? { flaw: flaw.why } : {}) },
     specimen: printed.session === "y",
   };
 }

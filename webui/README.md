@@ -1062,7 +1062,9 @@ has it (`joinStoredSchemes`, which also takes schemes left waiting before), else
 imported (`joinWaitingSchemes`); until then maintenance leaves it alone. `refileMaterial`
 reads again, once per `metadata` version, the covers of question papers whose filenames do
 not call them one (those read are noted in browser storage, or on Hosted's server for its importer), and files teachers' notes, cards and inserts as material. It also reads again IB papers kept under a language
-without its course ("Russian") and moves each to the course its cover prints (Russian A1), never by filename. Notices kept as the pre-release
+without its course ("Russian") and moves each to the course its cover prints (Russian A1), never by filename.
+A few covers misprint which paper they are. `whiskers/known-flaws.js` lists them by what they print, with the evidence;
+a listed document is filed where it belongs, and a threshold sheet stored before that is moved. Notices kept as the pre-release
 material they are about are filed as notices, and the material then imports. That frees
 the paper's place for the real question paper and removes the false questions. A record
 with tags, flags, checks, corrections, approved, human or LLM work, or in the exam being

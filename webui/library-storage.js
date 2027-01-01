@@ -983,13 +983,13 @@ export async function refileMaterial(bank, batch = 50) {
   const client = new ExtractionClient(), found = [], refused = new Set();
   const stays = (path, reason) => console.warn(`${path} stays as it is: ${reason}`);
   let moved = 0;
-  for (const { id: file, path, sha256, name, course } of await bank.namedOtherwise(await dbHandle.getFile())) {
+  for (const { id: file, path, sha256, name, course, flaw } of await bank.namedOtherwise(await dbHandle.getFile())) {
     if (bank.closed) return 0;
     if (read.has(sha256)) continue;
     try {
       const original = await bank.files.repositoryFile(path);
       const { validation, kind, metadata, sha256: bytes } = await client.inspect(new File([await original.arrayBuffer()], name, { type: "application/pdf" }));
-      if (bytes === sha256 && validation?.state === "verified" && (course || isPaperMaterial(kind, metadata?.type))) found.push({ id: file, path, sha256, kind, metadata, course });
+      if (bytes === sha256 && validation?.state === "verified" && (course || flaw || isPaperMaterial(kind, metadata?.type))) found.push({ id: file, path, sha256, kind, metadata, course, flaw });
       read.add(sha256);
     } catch (error) { stays(path, error.message); }
   }

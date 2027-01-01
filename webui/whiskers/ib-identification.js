@@ -34,7 +34,11 @@
 // 22: reading comprehension without a time zone is a paper of its own beside
 // listening comprehension (paperVariant "RE"); PDFs only the second reader
 // opens, and notices in place of a document (catalogue.js).
-export const IB_IDENTIFICATION_REVISION = 22;
+// 23: the cover overrules the filename; a language without its course is the
+// course of its reference (A1, A2, B); a markscheme printing no time zone keeps
+// its filename's; covers known to misprint their paper (known-flaws.js).
+import { correctFlaw } from "./known-flaws.js";
+export const IB_IDENTIFICATION_REVISION = 23;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -635,6 +639,7 @@ export function parseIbCover(text) {
 export function identifyIbDocument(filename, text) {
   const printed = parseIbCover(text),
     claims = parseIbFileName(filename),
+    flaw = correctFlaw(printed, text),
     // The cover overrules the filename (identification.js).
     issues = [], overruled = [];
   for (const field of ["syllabus", "session", "year", "type", "paper"]) {
@@ -747,7 +752,9 @@ export function identifyIbDocument(filename, text) {
     // A translation printing TZ0 is one zone's paper: the French and Spanish
     // Psychology P1 SL of May 2010 print TZ0 and set the questions of the English
     // TZ2 paper (its markscheme's, not TZ1's). The filename's zone is the claim.
-    if (printed.reference && printed.language && !printed.timezone && claims.timezone) {
+    // So do markschemes of two zones' papers: Spanish B, Spanish ab initio and
+    // Chinese B P1 of May 2023 each answer the paper of their filename's zone.
+    if (printed.reference && (printed.language || printed.type === "ms") && !printed.timezone && claims.timezone) {
       printed.timezone = claims.timezone;
       variantEvidence = "filename";
     } else if (printed.reference && claims.timezone !== printed.timezone)
@@ -769,7 +776,7 @@ export function identifyIbDocument(filename, text) {
     kind: { qp: "question_paper", ms: "mark_scheme", resource: "resource", pm: "pre_release_material" }[printed.type] ?? "other",
     metadata: { ...printed, variant_evidence: variantEvidence },
     filename_metadata: claims,
-    validation: { state: issues.length ? "unverified" : "verified", issues: [...new Set(issues)], ...(overruled.length ? { overruled: [...new Set(overruled)] } : {}) },
+    validation: { state: issues.length ? "unverified" : "verified", issues: [...new Set(issues)], ...(overruled.length ? { overruled: [...new Set(overruled)] } : {}), ...(flaw ? { flaw: flaw.why } : {}) },
     specimen: false,
   };
 }

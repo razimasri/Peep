@@ -5,6 +5,7 @@
 import { paperKey } from "./ui.js";
 import { isPaperMaterial, parseFileName } from "./whiskers/identification.js";
 import { isReading } from "./whiskers/ib-identification.js";
+import { maybeFlawed } from "./whiskers/known-flaws.js";
 import { joinStoredSchemes } from "./whiskers/scheme-links.js";
 import { pruneRevisions, removableQuestions } from "./whiskers/reconciliation.js";
 
@@ -67,10 +68,14 @@ export function languageCourses(db) {
 
 // Question papers whose filename does not call them one, so that what the cover
 // prints decides, and pre-release material, which a notice about it can pass
-// for: read again when identification changes. So are languageCourses (course).
+// for: read again when identification changes. So are languageCourses
+// (course) and threshold sheets under an identity some cover misprints (flaw).
 export function namedOtherwise(db) {
   const courses = new Map(languageCourses(db).map(({ name, move: { id, path, sha256 } }) => [id, { id, path, sha256, name, course: true }]));
-  return [...courses.values(), ...rows(db, `SELECT l.id, l.relative_path, l.sha256, d.original_filename FROM local_file l JOIN document d ON d.file_id=l.id
+  const flawed = rows(db, `SELECT l.id, l.relative_path, l.sha256, d.original_filename, d.metadata_json FROM document d JOIN local_file l ON l.id=d.file_id
+      WHERE d.kind='grade_threshold' AND d.metadata_json IS NOT NULL`)
+    .filter(([, , , , text]) => maybeFlawed(JSON.parse(text))).map(([id, path, sha256, name]) => ({ id, path, sha256, name, flaw: true }));
+  return [...courses.values(), ...flawed, ...rows(db, `SELECT l.id, l.relative_path, l.sha256, d.original_filename FROM local_file l JOIN document d ON d.file_id=l.id
       WHERE d.kind IN ('question_paper', 'pre_release_material') AND l.relative_path GLOB 'Cambridge/*' AND l.media_type='application/pdf' ORDER BY l.id`)
     .filter(([, , , name]) => parseFileName(name)?.type !== "qp")
     .map(([id, path, sha256, name]) => ({ id, path, sha256, name }))];
@@ -86,7 +91,18 @@ export function materialMoves(db, found) {
     rows(db, `SELECT 1 FROM paper_entry WHERE paper_id=? AND exam_year=? AND series_code=? AND component_code=?`,
       [move.course.paper, 2000 + Number(metadata.year), metadata.session, metadata.paper]).length);
   const confirmed = new Map(found.filter((each) => each.course).map((each) => [each.id, course(each)]));
-  for (const { id, sha256, kind, metadata, course: language } of found) {
+  for (const { id, sha256, kind, metadata, course: language, flaw } of found) {
+    if (flaw) {
+      // A threshold sheet belongs to its series alone: only year and session change.
+      const [stored] = rows(db, `SELECT l.relative_path, d.id, d.metadata_json FROM local_file l JOIN document d ON d.file_id=l.id
+        WHERE l.id=? AND l.sha256=? AND d.kind='grade_threshold'`, [id, sha256]);
+      if (!stored || kind !== "grade_threshold") continue;
+      const [path, document, text] = stored, before = JSON.parse(text), { session, year } = metadata;
+      if (JSON.stringify(before.syllabus) !== JSON.stringify(metadata.syllabus) || (before.session === session && before.year === year)) continue;
+      const to = path.replace(`/${2000 + Number(before.year)}/`, `/${2000 + Number(year)}/`).replace(`_${before.session}${before.year}_`, `_${session}${year}_`);
+      if (to !== path) moves.push({ id, path, sha256, to, series: { document, from: [before.session, before.year], session, year } });
+      continue;
+    }
     if (language) {
       const move = confirmed.get(id);
       // Its paper moves whole, or not at all.
@@ -132,20 +148,22 @@ const keysOf = (db, papers) => rows(db, `SELECT s.awarding_body, s.code, pe.exam
 // files nothing refers to any more.
 export function saveMoves(db, moves) {
   const changed = () => { throw new Error("The library changed while this was being prepared. Try again."); };
-  const materials = moves.filter(({ material }) => material);
+  const materials = moves.filter(({ material }) => material), series = moves.filter((move) => move.series);
   // Weighed again on this file: work a person has done since keeps the record.
   const now = materialMoves(db, materials.map(({ id, sha256, material }) => ({ id, sha256, kind: material.kind,
     metadata: { ...JSON.parse(rows(db, "SELECT metadata_json FROM document WHERE id=?", [material.document])[0]?.[0] ?? "{}"), type: material.type } })));
   if (JSON.stringify(now.moves) !== JSON.stringify(materials)) changed();
   const courses = moves.some(({ course }) => course) ? languageCourses(db).map(({ move }) => JSON.stringify(move)) : [];
   if (!moves.every((move) => !move.course || courses.includes(JSON.stringify(move)))) changed();
+  if (series.length && JSON.stringify(materialMoves(db, series.map(({ id, sha256, series: { document, session, year } }) => ({ id, sha256, kind: "grade_threshold", flaw: true,
+    metadata: { ...JSON.parse(rows(db, "SELECT metadata_json FROM document WHERE id=?", [document])[0]?.[0] ?? "{}"), session, year } }))).moves) !== JSON.stringify(series)) changed();
   const papers = [...new Set(moves.flatMap(({ material, reading, course, detach }) => [material?.paper, reading?.paper, course?.paper,
     ...rows(db, "SELECT paper_id FROM paper_document WHERE document_id IN (SELECT value FROM json_each(?))", [JSON.stringify(detach ?? [])]).flat()]).filter((id) => id != null))];
   const keys = keysOf(db, papers);
   const questions = materials.flatMap(({ material }) => material.questions);
   const removedFigures = questions.length ? pruneRevisions(db, { revisions: [], removedQuestions: questions }) : [];
   db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
-  for (const { id, path, sha256, to, reading, course, material, detach } of moves) {
+  for (const { id, path, sha256, to, reading, course, series: dated, material, detach } of moves) {
     if (!to) continue; // A waiting scheme, joined below.
     if (!rows(db, "SELECT 1 FROM local_file WHERE id=? AND relative_path=? AND sha256=?", [id, path, sha256]).length) changed();
     db.run("UPDATE local_file SET relative_path=? WHERE id=?", [to, id]);
@@ -165,6 +183,11 @@ export function saveMoves(db, moves) {
       db.run("UPDATE document SET metadata_json=json_set(metadata_json, '$.syllabus', json_array(?), '$.subject_name', ?) WHERE id=?", [course.code, course.title, course.document]);
       db.run(`UPDATE paper_entry SET edition_id=? WHERE paper_id=? AND edition_id IN (SELECT e.id FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id
         WHERE s.awarding_body='IB' AND s.code=?)`, [course.edition, course.paper, course.from]);
+    }
+    if (dated) {
+      db.run("UPDATE document_identity SET exam_year=?, series_code=? WHERE document_id=? AND exam_year=? AND series_code=?",
+        [2000 + Number(dated.year), dated.session, dated.document, 2000 + Number(dated.from[1]), dated.from[0]]);
+      db.run("UPDATE document SET metadata_json=json_set(metadata_json, '$.session', ?, '$.year', ?) WHERE id=?", [dated.session, dated.year, dated.document]);
     }
     if (material) {
       const { document, paper, kind, type } = material;

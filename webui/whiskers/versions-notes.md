@@ -40,6 +40,9 @@ The comments below were moved verbatim from [the component registry](versions.js
   // heading, a list's "pre-release material" is no heading, and "InglésB" run
   // together is English B by its reference.
   // metadata 17: "RUSSIAN" above "RUSSE A1" is Russian A1 by its reference (A1RUS).
+  // metadata 18: covers known to misprint their paper are put right from a list
+  // (known-flaws.js, validation.flaw); an IB markscheme printing no time zone
+  // (TZ0) keeps its filename's.
 ```
 
 ## `media_probe`
