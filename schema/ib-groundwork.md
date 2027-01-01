@@ -78,7 +78,7 @@ only the subject name, level, paper, date and a document number (`2225 – 6720`
   `/` alternatives, OWTTE, ECF and `[Max n]` notes, in a Question/Answers/Notes/Total grid
   in recent years.
 - Shared resources, such as science data booklets and the maths formula booklet. These map onto `paper_resource`.
-- Subject reports, which correspond to examiner reports and grade boundaries. Catalogue only.
+- Subject reports, which correspond to examiner reports and grade boundaries: see [examiner reports](examiner-reports.md).
 - Specimen papers for new guides.
 
 ## Porting expectations by component (verify per stage)

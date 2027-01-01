@@ -4,7 +4,7 @@ import { paperKey, seriesKey } from "./ui.js";
 import { hasPapers, levelPapers } from "./whiskers/served-papers.js";
 import { failureReason, openingReason, waitingReason, waitingText } from "./waiting-reasons.js";
 
-// Cambridge documents that serve a whole series, kept by intake without being read.
+// Documents that serve a whole series. An IB subject report is both.
 const seriesKinds = ["examiner_report", "grade_threshold"];
 
 const originKey = (origin) => JSON.stringify([origin.source_path, origin.container_sha256 ?? null, origin.member_path ?? "", origin.original_filename]);
@@ -51,11 +51,11 @@ function supportedScheme(item) {
 // Verified source material (case studies, pre-release material, inserts, resource
 // booklets, transcripts, confidential instructions) is kept unextracted, linked by
 // identity to its paper whether or not that is imported. A Cambridge examiner report or grade
-// threshold sheet serves its series: it is kept, not read yet (schema/grade-thresholds.md).
+// threshold sheet, and an IB subject report, serves its series (schema/grade-thresholds.md).
 function supportedMaterial(item) {
   const c = item.classification;
   const cambridge = (c?.board ?? "Cambridge") === "Cambridge";
-  const threshold = cambridge && seriesKinds.includes(c?.kind) && c.series?.length === 4;
+  const threshold = (cambridge ? seriesKinds.includes(c?.kind) : c?.kind === "examiner_report") && c.series?.length === 4;
   const material = isPaperMaterial(c?.kind, c?.metadata?.type);
   return c?.identification_engine === "whiskers-js" && ((material && c.validation?.state === "verified" && c.paper) ||
     (threshold && c.validation?.state === "verified") || confirmedRecording(item)) &&

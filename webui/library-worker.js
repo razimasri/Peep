@@ -632,12 +632,15 @@ const operations = {
     while (seriesKnown.through < last) {
       const through = Math.min(last, seriesKnown.through + 4000);
       report?.({ value: seriesKnown.through, max: last });
-      for (const [board, code, kind, id] of rows(db, `SELECT DISTINCT i.awarding_body, i.syllabus_code, d.kind, d.id
+      // An IB subject report holds its own grade tables, and counts in both lists.
+      for (const [board, code, kind, id, both] of rows(db, `SELECT DISTINCT i.awarding_body, i.syllabus_code, d.kind, d.id,
+          i.awarding_body='IB' AND coalesce(json_array_length(d.metadata_json,'$.thresholds.tables'),0) > 0
           FROM document d CROSS JOIN document_identity i ON i.document_id=d.id
           WHERE d.id > ? AND d.id <= ? AND d.kind IN ('grade_threshold','examiner_report')`, [seriesKnown.through, through])) {
         const key = JSON.stringify([board, code]);
         if (!found.has(key)) found.set(key, [board, code, [], []]);
-        found.get(key)[kind === "grade_threshold" ? 2 : 3].push(id);
+        if (both || kind === "grade_threshold") found.get(key)[2].push(id);
+        if (kind !== "grade_threshold") found.get(key)[3].push(id);
       }
       seriesKnown = { through, found: [...found.values()] };
     }
@@ -655,12 +658,13 @@ const operations = {
   seriesDocuments({ board, code }) {
     const known = seriesKnown?.found.find(each => each[0] === board && each[1] === code);
     return rows(current.db, `SELECT DISTINCT d.id, d.kind, d.original_filename, f.sha256, f.byte_count,
-      f.relative_path, f.media_type, i.exam_year, i.series_code, json_extract(d.metadata_json,'$.thresholds')
+      f.relative_path, f.media_type, i.exam_year, i.series_code, json_extract(d.metadata_json,'$.thresholds'),
+      i.component, i.variant, i.language, json_extract(d.metadata_json,'$.part_name')
     FROM ${known ? "json_each(?3) k CROSS JOIN document_identity i ON i.document_id=k.value" : "document_identity i"} CROSS JOIN document d ON d.id=i.document_id JOIN local_file f ON f.id=d.file_id
     WHERE i.awarding_body=?1 AND i.syllabus_code=?2 AND d.kind IN ('grade_threshold','examiner_report')`,
       [board, code, ...(known ? [JSON.stringify([...known[2], ...known[3]])] : [])])
-    .map(([id, kind, name, sha256, size, path, media_type, year, series, thresholds]) => ({ id, kind, name, sha256, size, path, media_type,
-      year, series, thresholds: thresholds && JSON.parse(thresholds), saved: true, papers: [], origins: [] }));
+    .map(([id, kind, name, sha256, size, path, media_type, year, series, thresholds, part, zone, language, partName]) => ({ id, kind, board, name, sha256, size, path, media_type,
+      year, series, part, zone, language, partName, thresholds: thresholds && JSON.parse(thresholds), saved: true, papers: [], origins: [] }));
   },
   // Export part of this library (export-dialog.js): what can be chosen, and what a choice holds.
   exportChoices: () => exportChoices(current.db),
@@ -874,8 +878,9 @@ const operations = {
           throw new Error("Another original is already stored at " + path + ".");
         const [board, code, year, series, component, variant, language = ""] = paper;
         // A reissue with different bytes is held for review, not kept beside the first.
-        if (threshold && source.identities.some(([b, c, y, s]) => rows(db, `SELECT 1 FROM document_identity i JOIN document d ON d.id=i.document_id
-            WHERE d.kind=? AND i.awarding_body=? AND i.syllabus_code=? AND i.exam_year=? AND i.series_code=?`, [kind, b, c, y, s]).length))
+        if (threshold && source.identities.some(([b, c, y, s, part, variant, language = ""]) => rows(db, `SELECT 1 FROM document_identity i JOIN document d ON d.id=i.document_id
+            WHERE d.kind=? AND i.awarding_body=? AND i.syllabus_code=? AND i.exam_year=? AND i.series_code=?
+            ${b === "IB" ? "AND i.component=? AND i.variant=? AND i.language=?" : ""}`, [kind, b, c, y, s, ...(b === "IB" ? [part, variant, language] : [])]).length))
           throw new Error(`The library already holds a different ${kind === "grade_threshold" ? "grade threshold sheet" : "examiner report"} for this series. Compare the two before keeping this one.`);
         const stored = ([board, code, year, series, component, variant, language = ""]) => rows(db, `SELECT DISTINCT pe.paper_id FROM paper_entry pe
           JOIN syllabus_edition se ON se.id=pe.edition_id JOIN syllabus s ON s.id=se.syllabus_id

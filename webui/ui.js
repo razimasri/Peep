@@ -37,7 +37,7 @@ export function syllabusLabel(board, code, title) {
   return title || ibNames[code] || code;
 }
 
-const languageNames = { "": "English", de: "German", es: "Spanish", fr: "French" };
+const languageNames = { "": "English", de: "German", es: "Spanish", fr: "French", tr: "Turkish", zh: "Chinese (simplified)", "zh-Hant": "Chinese (traditional)" };
 export const languageName = (code) => languageNames[code] ?? code;
 export function paperLabel(identity, title) {
   if (!identity) return "";
@@ -101,7 +101,7 @@ function copyIcon() {
 
 // Presentation groups only: unlisted or legacy components remain visible under Other.
 const extractionGroups = {
-  "Source documents": ["metadata", "classification", "media_probe", "report_layout", "examiner_report_layout", "threshold_layout"],
+  "Source documents": ["metadata", "classification", "media_probe", "report_layout", "ib_report_layout", "examiner_report_layout", "threshold_layout"],
   "Text and notation": [
     "glyphs", "page_text", "mcq_notation", "written_notation",
     "mcq_typography", "written_typography", "maths_second_opinion",

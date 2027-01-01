@@ -67,6 +67,13 @@ The comments below were moved verbatim from [the component registry](versions.js
   // option is out of (Core or Extended, A2 papers only, a second route).
 ```
 
+## `ib_report_layout`
+
+```text
+  // IB subject reports (whiskers/boards/ib/subject-report.js): grade boundaries,
+  // saved with the report, and comments, read when shown; not in a pipeline.
+```
+
 ## `report_layout`
 
 ```text

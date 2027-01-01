@@ -706,8 +706,9 @@ export async function publishMaterialIntake(bank, file, intakePath, identified, 
 // What the library records of verified source material.
 async function materialSource(file, intakePath, identified, slot) {
   const m = identified.metadata, material = isPaperMaterial(identified.kind, m?.type);
-  // A Cambridge examiner report or grade threshold sheet serves its whole series, under each printed syllabus.
-  const threshold = ["examiner_report", "grade_threshold"].includes(identified.kind) && (identified.board ?? "Cambridge") === "Cambridge" && identified.series?.length === 4;
+  // A Cambridge examiner report or grade threshold sheet, or an IB subject report, serves its whole series, under each printed syllabus.
+  const ibReport = identified.kind === "examiner_report" && identified.board === "IB";
+  const threshold = (ibReport || (["examiner_report", "grade_threshold"].includes(identified.kind) && (identified.board ?? "Cambridge") === "Cambridge")) && identified.series?.length === 4;
   // A recording prints no identity: its filename's claim is kept only once a person confirmed it.
   const recording = identified.kind === "resource" && cambridgeRecordingTypes.includes(m?.type) && identified.media_type === "audio/mpeg" &&
     identified.evidence === "filename" && Boolean(identified.confirmation?.at);
@@ -718,9 +719,9 @@ async function materialSource(file, intakePath, identified, slot) {
   // The sheet's printed tables are kept with it (schema/grade-thresholds.md).
   // A sheet that cannot be read is still kept; its workspace reads it again.
   let thresholds;
-  if (identified.kind === "grade_threshold") {
+  if (identified.kind === "grade_threshold" || ibReport) {
     const client = slot?.client ?? new ExtractionClient();
-    try { thresholds = await client.readSeries(file, identified.kind); }
+    try { thresholds = await client.readSeries(file, ibReport ? "ib_boundaries" : identified.kind); }
     catch (error) { console.warn(`${file.name}: thresholds not read. ${error.message}`); }
     finally { if (!slot?.client) client.cancel(); }
   }
@@ -729,7 +730,10 @@ async function materialSource(file, intakePath, identified, slot) {
     kind: identified.kind, filename: file.name, sourcePath: intakePath, paper: threshold ? [board, code, year, series, "", ""] : identified.paper, identification: identified,
     metadata: recording ? { ...m, media: identified.media, confirmation: identified.confirmation } : thresholds ? { ...m, thresholds } : m,
     ...(recording && { mediaType: "audio/mpeg" }),
-    identities: board !== "IB" || identified.kind !== "pre_release_material"
+    // Reports of one subject and session differ by level, time zone and language; a
+    // report may be on two sessions.
+    identities: ibReport ? (m.report_sessions ?? [[year, series]]).map((each) => [board, code, ...each, m.part ?? "", m.timezone ?? "", m.language ?? ""])
+      : board !== "IB" || identified.kind !== "pre_release_material"
       // Material serves exactly the paper its cover prints, under each printed
       // syllabus and in its language; a recording, the paper its confirmed filename
       // names; a threshold sheet, its series (component and variant blank).

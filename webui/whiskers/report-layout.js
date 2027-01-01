@@ -15,14 +15,14 @@ const itemStart = /^(?:[•●▪◦]|\([a-z]\)|\([ivx]+\))(?:\s|$)/;
 
 // The font most of the text is set in. Subset fonts often hide their weight, so
 // a heading is a line set wholly in bold or wholly in another font.
-function bodyFont(pages) {
+export function bodyFont(pages) {
   const counts = new Map();
   for (const { lines } of pages) for (const { font, text } of lines) if (font) counts.set(font, (counts.get(font) ?? 0) + text.length);
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
 // Pieces of one printed line in order.
-function printedLines({ lines }, body) {
+export function printedLines({ lines }, body) {
   const rows = [];
   for (const line of [...lines].sort((a, b) => a.bbox[3] - b.bbox[3] || a.bbox[0] - b.bbox[0])) {
     const row = rows.at(-1);
@@ -33,7 +33,7 @@ function printedLines({ lines }, body) {
     pieces.sort((a, b) => a.bbox[0] - b.bbox[0]);
     // A glyph that cannot be read, alone before its text, is a drawn bullet.
     if (pieces.length > 1 && pieces[0].text.trim() === "\ufffd") pieces[0] = { ...pieces[0], text: "•" };
-    return { text: pieces.map(piece => piece.text.trim()).join(" ").replace(/\s+/g, " ").trim(), bold: pieces.every(piece => piece.bold || (piece.font && piece.font !== body)),
+    return { pieces, text: pieces.map(piece => piece.text.trim()).join(" ").replace(/\s+/g, " ").trim(), bold: pieces.every(piece => piece.bold || (piece.font && piece.font !== body)),
       top: Math.min(...pieces.map(piece => piece.bbox[1])), bottom: Math.max(...pieces.map(piece => piece.bbox[3])) };
   }).filter(row => row.text);
 }

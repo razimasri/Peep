@@ -202,7 +202,9 @@ self.onmessage = ({ data: request }) => {
         // A threshold sheet's tables or an examiner report's text; nothing is saved here.
         const { readTextLines } = await import("./whiskers/mupdf-lines.js");
         const pages = readTextLines(new Uint8Array(request.data));
-        result = request.kind === "grade_threshold"
+        result = request.kind === "ib_boundaries" ? (await import("./whiskers/boards/ib/subject-report.js")).readBoundaries(pages)
+          : request.kind === "ib_report" ? (await import("./whiskers/boards/ib/subject-report.js")).readSubjectReport(pages)
+          : request.kind === "grade_threshold"
           ? (await import("./whiskers/threshold-layout.js")).readThresholds(pages)
           : (await import("./whiskers/report-layout.js")).readReport(pages);
       } else if (type === "reconstruct") {

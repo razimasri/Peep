@@ -4,6 +4,12 @@ Current assignment: [M5 · Examiner reports](../roadmap/materials.md#m5-examiner
 
 ## Status
 
+**IB subject reports (2 January 2027).** Identified from the printed heading, subject and
+session (`whiskers/boards/ib/report-cover.js`), never from the filename, which gives only
+the time zone where the report says it has several. One document per subject, session, level
+or essay subject (`document_identity.component`), time zone (`variant`) and language. Their
+comments are read when opened (`boards/ib/subject-report.js`), by paper and question.
+
 **Reading only (20 December 2026, branch `examiner-reports`).** Cambridge Principal
 Examiner Reports for Teachers (`_er`) are identified as `examiner_report`, one per
 syllabus and series. They are read through the `cambridge/report` route

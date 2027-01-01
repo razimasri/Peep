@@ -193,7 +193,7 @@ export function readSources(database, scope, starting = () => {}) {
   const identities = paperEntries(database, labelled);
   const documents = new Map(rows(database, `
     SELECT d.id, d.kind, d.original_filename, f.sha256, f.byte_count, f.relative_path, f.media_type,
-      CASE d.kind WHEN 'grade_threshold' THEN json_remove(d.metadata_json, '$.thresholds') ELSE d.metadata_json END
+      CASE WHEN d.kind IN ('grade_threshold','examiner_report') THEN json_remove(d.metadata_json, '$.thresholds') ELSE d.metadata_json END
     FROM document d JOIN local_file f ON f.id = d.file_id${within("d.id")}
   `).map(([id, kind, name, sha256, size, path, media_type, metadata]) => [id, {
     id, kind, name, sha256, size, path, media_type, identification: JSON.parse(metadata),

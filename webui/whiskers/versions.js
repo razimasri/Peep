@@ -7,6 +7,7 @@ export const components = Object.freeze({
   media_probe: { version: 1, dependencies: [] },
   threshold_layout: { version: 2, dependencies: [] },
   report_layout: { version: 3, dependencies: [] },
+  ib_report_layout: { version: 1, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
   glyphs: { version: 48, dependencies: [] },
   page_text: { version: 50, dependencies: ["glyphs"] },

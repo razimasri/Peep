@@ -6,7 +6,7 @@ import { busy } from "./busy.js";
 import { chat } from "./llm-client.js";
 import { defaultEndpoint, isLocalUrl, isOllama, thinkingFor } from "./llm-endpoints.js";
 import { EASY_FROM, HARD_BELOW, PHRASES, sentenceWith, statedDifficulty } from "./report-difficulty.js";
-import { seriesName } from "./series-workspace.js";
+import { documentName } from "./series-workspace.js";
 import { element } from "./ui.js";
 
 // One request's text. Ollama silently drops what its context cannot hold.
@@ -29,6 +29,8 @@ Reply with JSON only: {"ratings":[{"comment":1,"rating":"hard","quote":"..."}]}`
 const SCHEMA = { type: "object", additionalProperties: false, required: ["ratings"], properties: { ratings: { type: "array", items: { type: "object", additionalProperties: false,
   required: ["comment", "rating", "quote"], properties: { comment: { type: "integer" }, rating: { type: "string", enum: ["easy", "medium", "hard"] }, quote: { type: "string" } } } } } };
 const sha256 = async (text) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))].map(byte => byte.toString(16).padStart(2, "0")).join("");
+// "Paper 42"; an IB label ("HP3 AM") is a name of its own.
+const paperName = (label) => /^\d/.test(label) ? "Paper " + label : label;
 const count = (number, word) => `${number.toLocaleString()} ${word}${number === 1 ? "" : "s"}`;
 
 function packed(comments, size) {
@@ -79,12 +81,12 @@ export function createReportTagging(panel, { getBank, scope, read, papers, ratin
       if (!found.length) continue;
       const ratings = found.filter(({ measure }) => measure === "rating"), node = element("details");
       const levels = ["hard", "medium", "easy"].map(level => `${ratings.filter(({ rating }) => rating === level).length} ${level}`).join(", ");
-      node.append(element("summary", `${seriesName(document)}: ${levels}`));
+      node.append(element("summary", `${documentName(document)}: ${levels}`));
       const list = element("ul");
       for (const each of ratings) {
         const percent = found.find(other => other.measure === "correct" && other.id === each.id && other.path === each.path);
         const item = element("li");
-        item.append(element("strong", `Paper ${each.label} Q${each.question}${each.path.split("/").filter(Boolean).map(part => `(${part})`).join("")} ${each.rating}`),
+        item.append(element("strong", `${paperName(each.label)} Q${each.question}${each.path.split("/").filter(Boolean).map(part => `(${part})`).join("")} ${each.rating}`),
           `${percent ? ` · ${percent.percent}% right` : ""} · “${each.quote}”`, element("span", each.by === "ai" ? ` Judged by ${each.model}` : each.by === "human" ? " Set by a person" : "", "muted"));
         list.append(item);
       }
@@ -137,7 +139,7 @@ export function createReportTagging(panel, { getBank, scope, read, papers, ratin
     try {
       const prompt = endpoint && await sha256(RULES);
       for (const [index, report] of reports.entries()) {
-        const name = seriesName(report.document), told = (text) => { status.textContent = `${name} (${index + 1} of ${reports.length}): ${text}`; };
+        const name = documentName(report.document), told = (text) => { status.textContent = `${name} (${index + 1} of ${reports.length}): ${text}`; };
         stopped();
         work.update({ value: index, max: reports.length });
         told("reading the comments…");
@@ -159,7 +161,7 @@ export function createReportTagging(panel, { getBank, scope, read, papers, ratin
           const todo = left.filter(({ label, question, path }) => !done.has([label, question, path].join("|")));
           for (const [label, comments] of Map.groupBy(todo, ({ label }) => label)) {
             stopped();
-            const judged = await judge(endpoint, comments, signal, (at, of) => told(`asking ${endpoint.model} about Paper ${label}${of > 1 ? `, part ${at + 1} of ${of}` : ""}…`),
+            const judged = await judge(endpoint, comments, signal, (at, of) => told(`asking ${endpoint.model} about ${paperName(label)}${of > 1 ? `, part ${at + 1} of ${of}` : ""}…`),
               found => save(report.document.id, [label], found, { kind: "ai", producer: new URL(endpoint.baseUrl).host, model: endpoint.model, prompt }));
             unread += judged.unread; open += comments.length - judged.rated;
           }

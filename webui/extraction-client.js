@@ -124,7 +124,8 @@ export class ExtractionClient {
     if (generation !== this.generation) throw new Error("Operation cancelled.");
     return this.request(type, { library, data, filename: file.name, options, reviewed, overlay, timing: !!globalThis.PEEP_WORKER }, [data]);
   }
-  // kind: "grade_threshold" or "examiner_report".
+  // kind: "grade_threshold" or "examiner_report"; "ib_boundaries" or "ib_report" for
+  // the grade tables and the comments of an IB subject report.
   async readSeries(file, kind) {
     const data = await file.arrayBuffer();
     return this.request("read_series", { data, kind }, [data]);

@@ -3,11 +3,12 @@
 import { busy } from "./busy.js";
 import { thresholdChart } from "./threshold-chart.js";
 import { formatStart, gradesOf, inScope, suggest, summarise, thresholdGroups, thresholdPoints } from "./threshold-stats.js";
-import { readDocument, remember, remembered, seriesName, syllabusChooser } from "./series-workspace.js";
-import { element } from "./ui.js";
+import { thresholdSources } from "./series-papers.js";
+import { documentName, readDocument, remember, remembered, seriesName, subjectName, syllabusChooser } from "./series-workspace.js";
+import { element, sessionLabel } from "./ui.js";
 
 const list = (numbers) => numbers.length < 2 ? numbers.join("") : `${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
-const groupName = ({ kind, papers, carried, max }) => kind === "option" ? `Overall: Paper${papers.length > 1 ? "s" : ""} ${list(papers)}${carried ? " with a carried-forward result" : ""}, out of ${max}` : `Paper ${papers[0]}`;
+const groupName = ({ kind, name, papers, carried, max }) => name ? name : kind === "option" ? `Overall: Paper${papers.length > 1 ? "s" : ""} ${list(papers)}${carried ? " with a carried-forward result" : ""}, out of ${max}` : "";
 const one = (value) => value == null ? "–" : value.toFixed(1);
 const row = (cells, tag = "td") => {
   const tr = element("tr");
@@ -62,18 +63,18 @@ export function createThresholdView({ getBank, client, sourceControl }) {
     $("empty").hidden = Boolean(subject);
     $("empty").textContent = $("empty").dataset.none;
     if (!subject) { $("body").hidden = true; $("count").textContent = ""; return; }
-    const work = busy($("content"), { label: `Reading ${subject.code}…`, dim: true });
+    const work = busy($("content"), { label: `Reading ${subjectName(subject)}…`, dim: true });
     try {
       const found = await bank.seriesDocuments(subject);
       if (run !== sequence) return;
       documents = found.map(document => ({ ...document, board: subject.board }));
-      const sheets = documents.filter(document => document.kind === "grade_threshold");
+      const sheets = thresholdSources(documents), word = subject.board === "IB" ? "report" : "sheet";
       const unread = [];
       let done = 0;
       for (const sheet of sheets) {
-        if (sheet.thresholds) work.update({ label: `Reading ${subject.code}…` });
-        else work.update({ label: `Reading sheet ${done + 1} of ${sheets.length}…`, value: done, max: sheets.length });
-        try { sheet.thresholds = await readDocument(client, bank, sheet); }
+        if (sheet.thresholds) work.update({ label: `Reading ${subjectName(subject)}…` });
+        else work.update({ label: `Reading ${word} ${done + 1} of ${sheets.length}…`, value: done, max: sheets.length });
+        try { sheet.thresholds = await readDocument(client, bank, sheet, "thresholds"); }
         catch { if (!sheet.thresholds) unread.push(sheet); }
         done++;
         if (run !== sequence) return;
@@ -84,15 +85,16 @@ export function createThresholdView({ getBank, client, sourceControl }) {
       if (shownFor !== key || !groups.some(each => each.key === group)) group = groups[0]?.key;
       shownFor = key;
       const years = sheets.map(sheet => sheet.year);
-      $("count").textContent = `${sheets.length} sheet${sheets.length === 1 ? "" : "s"}, ${Math.min(...years)}–${Math.max(...years)}`;
+      $("count").textContent = `${sheets.length} ${word}${sheets.length === 1 ? "" : "s"}, ${[...new Set([Math.min(...years), Math.max(...years)])].join("–")}`;
       const partial = sheets.filter(sheet => sheet.thresholds?.issues?.length);
       $("unread").hidden = !unread.length && !partial.length;
       $("unread").textContent = [unread.length && `Not read: ${unread.map(sheet => sheet.name).join(", ")}.`,
-        partial.length && `Some rows were left out because they could not be read safely: ${partial.map(sheet => sheet.name).join(", ")}.`].filter(Boolean).join(" ");
+        partial.length && `Some rows were left out because they could not be read safely: ${partial.map(subject.board === "IB" ? documentName : sheet => sheet.name).join(", ")}.`].filter(Boolean).join(" ");
       $("body").hidden = !points.length;
       $("empty").hidden = Boolean(points.length);
-      if (!points.length) { $("empty").textContent = "No thresholds could be read from this syllabus's sheets."; return; }
+      if (!points.length) { $("empty").textContent = `No thresholds could be read from this syllabus's ${word}s.`; return; }
       fillGroups();
+      fillSeries(subject.board);
       drawInputs();
       draw();
     } catch (error) { if (run === sequence) fail(error); }
@@ -111,6 +113,13 @@ export function createThresholdView({ getBank, client, sourceControl }) {
     $("group").value = group;
   }
 
+  // The series this syllabus's thresholds are from, in the order of the year.
+  function fillSeries(board) {
+    const value = $("series").value, found = new Map(points.map(point => [point.series, point.time % 1]));
+    $("series").replaceChildren(new Option("All series", ""), ...[...found].sort((a, b) => a[1] - b[1]).map(([series]) => new Option(sessionLabel(board, series), series)));
+    $("series").value = found.has(value) ? value : "";
+  }
+
   const scope = () => ({ years: $("years").value, series: $("series").value });
   const inGroup = (key) => points.filter(point => point.group === key);
   const selected = () => inScope(inGroup(group), scope());
@@ -120,7 +129,7 @@ export function createThresholdView({ getBank, client, sourceControl }) {
     const max = all[0].max, start = formatStart(all), mixed = shown.some(point => point.max !== max);
     const first = all.filter(point => point.time === start)[0];
     $("format").textContent = `${groupName(groups.find(each => each.key === group))}${all[0].kind === "option" ? "" : ` is out of ${max}`}`
-      + (start > all.at(-1).time ? ` since ${seriesName(first)}; before that it was out of ${all.find(point => point.time < start).max}.` : ".")
+      + (start > all.at(-1).time ? ` since ${seriesName({ ...first, board: first.document.board })}; before that it was out of ${all.find(point => point.time < start).max}.` : ".")
       + (mixed ? ` Earlier marks are scaled to ${percent ? "percentages" : `a total of ${max}`} in the chart and averages.` : "");
     $("results").hidden = !shown.length;
     $("none").hidden = Boolean(shown.length);
@@ -151,21 +160,26 @@ export function createThresholdView({ getBank, client, sourceControl }) {
     })));
   }
 
+  function original(source, name) {
+    const item = element("span", name, "threshold-original");
+    item.append(sourceControl(source));
+    return item;
+  }
+
   function drawHistory(shown, percent) {
     const grades = gradesOf(shown), seen = new Set();
-    const option = shown[0].kind === "option";
+    const option = shown[0].kind === "option", ib = shown[0].document.board === "IB";
     const rows = shown.slice(0, 600).map(point => {
       const originals = element("div", "", "threshold-originals");
-      if (!seen.has(point.time)) {
+      if (ib) {
+        if (!seen.has(point.document)) originals.append(original(point.document, "Report"));
+        seen.add(point.document);
+      } else if (!seen.has(point.time)) {
         seen.add(point.time);
         for (const [kind, name] of [["grade_threshold", "Sheet"], ["examiner_report", "Report"]])
-          for (const source of documents.filter(each => each.kind === kind && each.year === point.year && each.series === point.series)) {
-            const item = element("span", name, "threshold-original");
-            item.append(sourceControl(source));
-            originals.append(item);
-          }
+          for (const source of documents.filter(each => each.kind === kind && each.year === point.year && each.series === point.series)) originals.append(original(source, name));
       }
-      const cells = row([seriesName({ ...point, board: point.document.board }), option ? `${point.label} (${(point.components ?? []).join(", ")})` : point.label, point.max,
+      const cells = row([ib ? documentName({ ...point.document, language: "" }) : seriesName({ ...point, board: point.document.board }), option && point.components ? `${point.label} (${point.components.join(", ")})` : point.label, point.max,
         ...grades.map(grade => point.marks[grade] == null ? "–" : percent ? one(point.marks[grade] / point.max * 100) + "%" : point.marks[grade]), originals]);
       return cells;
     });
