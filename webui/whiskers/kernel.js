@@ -33,7 +33,7 @@ import {
   referencePage,
   responseKind,
 } from "./written-layout.js";
-import { choiceMarkers, joinNumbers, questionMarkers, runningMarkers } from "./mcq-boundaries.js";
+import { choiceMarkers, joinNumbers, questionMarkers, runningMarkers, separateLetters } from "./mcq-boundaries.js";
 import * as ibMcq from "./boards/ib/mcq.js";
 import * as ibWritten from "./boards/ib/written.js";
 
@@ -833,6 +833,7 @@ function layoutChoiceRegion({ data }, plan, index) {
     paths = drawings.paths.filter((path) => contains(box, path.bbox)),
     images = drawings.images.filter((image) => contains(box, image.bbox)),
     printedMarks = null, labels = "ABCD", pictures = [];
+  if (!board && !headed) selected = separateLetters(selected, data.raw);
   if (stem?.role === "picture") {
     pictures = [{ kind: "figure", box: stem.box, choice: null, lines: [], owner: null,
       rasters: images.filter((image) => contains(stem.box, image.bbox)) }];

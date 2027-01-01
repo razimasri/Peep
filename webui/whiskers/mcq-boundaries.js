@@ -35,6 +35,33 @@ export function runningMarkers(lines, last) {
   for (const span of leads) if (Number(span.text) === last + found.length + 1) found.push(span);
   return found;
 }
+// Letters that label one drawing can be set as one string, "B C D": a line of
+// its own for each, when they are letters no other line of the question gives
+// (one printed again over the string is the same letter).
+export function separateLetters(lines, raw) {
+  const ink = (key) => (raw[key] ?? []).filter((glyph) => glyph.c.trim());
+  const rows = Object.entries(lines).filter(([key, line]) => /^[A-D](?:\s+[A-D])+$/.test(line.text.trim()) &&
+    ink(key).map((glyph) => glyph.c).join("") === line.text.replace(/\s/g, ""));
+  const again = Object.entries(lines).filter(([key, line]) => /^[A-D]$/.test(line.text.trim()) && rows.some(([row]) => row !== key &&
+    ink(row).some((glyph) => glyph.c === line.text.trim() && Math.hypot(...[0, 1].map((at) => centre(glyph.bbox)[at] - centre(line.bbox)[at])) < 1.5))).map(([key]) => key);
+  const given = new Set(Object.entries(lines).filter(([key, line]) => !again.includes(key) && !rows.some(([, row]) => row === line))
+    .map(([, line]) => line.spans.find((span) => span.text.trim())?.text.trim()));
+  const letters = rows.flatMap(([key]) => ink(key).map((glyph) => glyph.c));
+  if (!rows.length || new Set(letters).size < letters.length || letters.some((letter) => given.has(letter)) ||
+    [..."ABCD"].some((letter) => !given.has(letter) && !letters.includes(letter))) return lines;
+  const result = { ...lines };
+  for (const key of again) delete result[key];
+  let next = Math.max(...Object.keys(raw).map(Number), ...Object.keys(lines).map(Number));
+  for (const [key, line] of rows) {
+    const boxes = ink(key).map((glyph) => glyph.bbox), close = boxes.slice(1).every((box, at) => box[0] - boxes[at][2] < 2 * (box[3] - box[1]));
+    ink(key).forEach((glyph, at) => {
+      const id = at ? ++next : key, span = line.spans.find((one) => one.bbox[0] <= centre(glyph.bbox)[0] && one.bbox[2] >= centre(glyph.bbox)[0]) ?? line.spans[0];
+      raw[id] = [glyph];
+      result[id] = { ...line, together: close, text: glyph.c, bbox: glyph.bbox, spans: [{ ...span, text: glyph.c, bbox: glyph.bbox, origin: glyph.origin }] };
+    });
+  }
+  return result;
+}
 // labels: the letters a question's options carry (mcq-labelled.js reads sets of
 // three and shared lists; every other paper prints A–D).
 // The line a question opens with, whose left edge is the stem's. A raised figure

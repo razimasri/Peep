@@ -110,7 +110,8 @@ export function questionLayout(
 ) {
   const lines = uniqueChoiceLines(source, labels),
     printed = choiceMarkers(lines, labels),
-    regular = regularChoices(printed, labels);
+    // Letters set close together in one string label one drawing, not a picture each.
+    regular = regularChoices(printed, labels) && !Object.values(printed).some(([number]) => lines[number].together);
   // A line with a filled shape over its glyphs (an operator drawn, not
   // typed) keeps its span box: its glyphs do not cover all its ink.
   const rawOf = new Map(Object.entries(lines).map(([number, line]) => [line, raw[number]])),

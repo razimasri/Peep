@@ -13384,6 +13384,22 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   Cambridge and IB before and after: only the ranges and the label after one changed.
 - **Then open, mended in scheme_layout 16:** "4 MP1" and "(b" with its bracket apart.
 
+### Choice letters of a drawing set as one string (mcq_layout 55)
+
+- **Date:** 2027-01-01. First failing stage: choice letters (mcq-boundaries.js).
+- **Symptom:** a question about points on one drawing had one or two choices (0625 m16 P12
+  Q12: A only); "B C D" stayed in the stem. 14 questions in the library: 9708 Paper 3
+  (w18 to s25), 0654 m23 P12 and w19 P11 Q9, 0610 m25 P22 Q31.
+- **Rule** (`separateLetters`): a line of nothing but choice letters is a line for each,
+  when they are exactly the letters no other line of the question gives. One printed
+  again over the string (9708 w18 P32 Q10) is the same letter. Letters close together in
+  one string label one drawing, which stays whole in the stem.
+- **Check:** 12 of the 14 questions have four choices and a whole figure (the other two
+  are reprints of them); 20 other papers of multiple choice are unchanged.
+- **Open:** ten questions lose a letter that stands 3 pt after the choice before it, read
+  as one line with it (0652 w19 P11, P12, P21, P22 Q18 and P21, P22 Q4; 0625 s03 P1
+  Q25, Q35, Q40; 5962 2023 specimen Q12 not looked at).
+
 ### An introduction between two parts stayed on the part before (written_layout 110)
 
 - **Date:** 2027-01-01. First failing stage: segmentation (written-layout.js).
