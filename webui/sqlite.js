@@ -8,6 +8,8 @@ const BLOCK = 65536;
 const AHEAD = 64;
 // A shorter stretch, for reads that land near one another (PagedFile.block).
 const NEAR = 16;
+// The page at 1 GiB, which SQLite never uses.
+const LOCK_PAGE = 0x40000000;
 
 class PagedFile {
   // overlay: the changes() of an earlier database opened on the same source,
@@ -120,6 +122,11 @@ class PagedFile {
   }
   // Changed ranges in file order, with neighbouring pages joined.
   changes() {
+    // A page added at the end and freed again in the same save is never written
+    // by SQLite, but the file does grow by it. Hosted's writer wants every added
+    // page, except the one SQLite reserves for its lock: send these empty.
+    if (this.nativeCommit) for (let at = this.sourceSize; at < this.size; at += this.pageSize)
+      if (at !== LOCK_PAGE && !this.pages.has(at)) this.pages.set(at, new Uint8Array(this.pageSize));
     const offsets = [...this.pages.keys()].sort((a, b) => a - b);
     const ranges = [];
     for (let i = 0; i < offsets.length;) {
