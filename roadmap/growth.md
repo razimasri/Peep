@@ -8,7 +8,7 @@ the code at 105da35. Change a finding's **Status** when it is fixed.
 
 ## The plan: cost follows the work, by design
 
-**Status: approved on 2 January 2027, with its four decisions. Step 1 is built (see [Part F](#part-f-keeping-it-so)); steps 2 to 6 are not. It replaces fixing the findings one by one.**
+**Status: approved on 2 January 2027, with its four decisions. Steps 1 and 2 are built, and wait for an update of Hosted (see [Part F](#part-f-keeping-it-so) and [Part A](#part-a-a-work-table-instead-of-planning)); steps 3 to 6 are not. It replaces fixing the findings one by one.**
 
 ### Why the findings keep coming
 
@@ -38,7 +38,31 @@ So there are three kinds of cost, and no fourth:
 
 ### Part A. A work table instead of planning
 
-One row for each document, kept by the save that changes it:
+**Built on 2 January 2027** in [work.js](../webui/whiskers/work.js). Compared with the planner before it on the backup of 1 January: all
+68,079 documents judged the same, the queue, its details, the totals, failures and held updates the same, also with folders and papers in
+use put first. Measured there, on the SSD:
+
+| | Before | Now |
+| --- | --- | --- |
+| First plan after a start | 20 s and 1,046 reads, after 6,827 reads or the server's list | 0.2 s, 864 reads |
+| Plan after a save | 0.4 s, 111 reads | 0.02 s, none beyond the save's own |
+| Keeping the rows, at each save | – | 0.01 s |
+| A new version | part of every first plan | 27 s of work and 3,900 reads in all, once, in about 7 saves |
+| Making the table, once | – | 57 s of work and 9,500 reads, in about 15 saves |
+| The four indexes of 16, once | – | 10,900 reads (730 MB), 6 MB written, in the first import or update |
+
+Of the first plan's 864 reads, 427 are the failed and held updates, which are shown to a person. They grow with their number, not the library's.
+What is built differs from the sketch below in five ways:
+
+- One walk through the table in order of ID, not group by group: the rows lie together, so a slice costs a few reads, and the walk ends before updates go on.
+- `reading_group` has no `checked_for`: how far the walk is stands once, in the list's state.
+- The safety sample has a column of its own, and failed or held updates another.
+- The rows name documents and runs without a foreign key, so that deleting one never waits for a derived table.
+- Of `library_count` the part for waiting documents came with this step: their totals, by folder, and the rates of change.
+
+**Not yet seen:** the loop in a browser or on Hosted, and its times on Hosted's disk.
+
+The sketch it was built from, one row for each document, kept by the save that changes it:
 
 ```sql
 -- What is known of each document's newest reading and what waits to be done to
@@ -164,8 +188,8 @@ Each step works alone, is measured on two sizes, and removes the old way before 
 
 | Step | What | Ends |
 | --- | --- | --- |
-| 1 | Budgets and counting of reads (F), so that every later step is measured the same way | 22 |
-| 2 | Work table (A), with the four indexes of 16 | 1, 4, 10, 15, 16, 21 |
+| 1 | Budgets and counting of reads (F), so that every later step is measured the same way. Built 2 January | 22 |
+| 2 | Work table (A), with the four indexes of 16. Built 2 January | 1, 4, 10, 15, 16, 21 |
 | 3 | Turns for second readings (E) | – |
 | 4 | Counts, and coverage from them (B) | 14, most of 18 |
 | 5 | Backup of changes, merge from a backup (D) | 11, 13 |
@@ -220,7 +244,7 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
 | [15](#15-the-second-reading-of-maths-searches-every-diagnosis) | **Second reading of maths searches every diagnosis, for every 12 papers** | none; disk time | fixed, on Hosted |
 | [19](#19-opening-a-library-without-a-stored-list-grows-with-its-square) | Opening a library without a stored list grows with its square | time | fixed on main |
 | [20](#20-a-large-syllabus-walks-every-sections-table) | A large syllabus walks the whole table of sections | none; disk time | fixed, on Hosted |
-| [21](#21-the-importers-planning-list-is-one-text) | The importer's planning list is one text | 537 million characters, 4 GB | about 4×, was 8× |
+| [21](#21-the-importers-planning-list-is-one-text) | The importer's planning list is one text | 537 million characters, 4 GB | fixed on main |
 | [22](#22-save-timings-are-not-kept) | Save timings are not kept | none | fixed, on Hosted |
 | [11](#11-the-daily-backup-copies-and-checks-everything) to [18](#18-smaller-and-later) | Backup, merge and smaller ones | see each | 3× and later |
 
@@ -574,7 +598,7 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
 - **Cost now.** One search of each table per deletion; not timed. **At 10×:** ten times.
 - **You would notice.** A second save of a correction that takes very long.
 - **Smallest proper fix.** Partial indexes (`WHERE … IS NOT NULL`) on these four columns.
-- **Depends on.** A schema change, and one long save to build them. **Status.** Open; confirmed on the backup of 1 January, the largest table now 700,890 rows. Step 2 of the plan.
+- **Depends on.** A schema change, and one long save to build them. **Status.** Open; the four indexes are in the schema since 2 January (step 2 of the plan) and are built by the first import or update after it.
 
 ## 17. Web copies the whole file at each save
 
@@ -635,8 +659,10 @@ Each grows with the library but is cheap today or rarely run.
 
 ## 21. The importer's planning list is one text
 
+**Fixed on main, 2 January:** the list and its file are gone ([Part A](#part-a-a-work-table-instead-of-planning)). What follows describes how it was.
+
 - **What it does.** At its start the importer gets one text with every question paper and mark scheme, and unpacks it at once.
-- **Where.** `planFrom` at [library-worker.js:264](../webui/library-worker.js#L264); made by [planning-list.js](../webui/planning-list.js).
+- **Where.** `planFrom` at [library-worker.js:264](../webui/library-worker.js#L264); made by `planning-list.js`.
   The server makes it again each hour and at each importer start.
 - **Cost now.** 62 MB of text for 69,432 documents (finding 1 recorded 39 MB) and 484 MB of memory until the first
   plan, then 121 MB for as long as the importer runs (measured). **At 10×:** 620 MB and about 5 GB.

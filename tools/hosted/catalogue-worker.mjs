@@ -62,19 +62,6 @@ async function overview() {
   return gzipSync(JSON.stringify({ documents:found.documents, standings:found.standings,
     missing:papersWithoutOriginal(adapter, found.documents) }), { level:3 });
 }
-// What the importer plans re-reading from (webui/planning-list.js), kept as the overview is.
-async function planning() {
-  const { readPlanning } = await import('../../webui/planning-list.js');
-  let kept;
-  try { kept = JSON.parse(gunzipSync(readFileSync(keep))); } catch { /* none kept yet, or not readable: read anew */ }
-  const found = await readPlanning(adapter, kept, inflate), data = gzipSync(JSON.stringify(found), { level:3 });
-  if (found && kept?.mark?.counter !== found.mark.counter) {
-    const written = `${keep}.${process.pid}`;
-    writeFileSync(written, data, { mode:0o600 });
-    renameSync(written, keep);
-  }
-  return data;
-}
 // What a scheme of work asks, mostly from the newest backup where there is one
 // (scheme-from-backup.mjs), otherwise from the library alone.
 async function scheme(fromBackup, fromLibrary) {
@@ -102,7 +89,7 @@ async function statistics() {
   const json = JSON.stringify(result);
   return plain ? json : gzipSync(json, { level:3 });
 }
-const LONG = { overview, planning, statistics, scheme:async () => gzipSync(JSON.stringify({ scheme:await scheme('schemeQuestions', schemeQuestions) }), { level:3 }),
+const LONG = { overview, statistics, scheme:async () => gzipSync(JSON.stringify({ scheme:await scheme('schemeQuestions', schemeQuestions) }), { level:3 }),
   facts:async () => gzipSync(JSON.stringify({ facts:await scheme('suggestionFacts', suggestionFacts) }), { level:3 }) };
 function read() {
   if (request.operation === 'syllabuses') return { syllabuses:readSyllabusDirectory(adapter) };

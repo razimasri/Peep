@@ -1,6 +1,6 @@
 import { beginJob, detail, endJob, stage as timingStage } from "./hosted-performance.js";
 import { hostedViewer, sharedViewer, request as hostedRequest, withHostedWriter } from './server-files.js';
-import { publishMaintenanceFailure, publishSchemeExtraction, publishSecondOpinions } from './library-storage.js';
+import { publishMaintenanceFailure, publishSchemeExtraction, publishSecondOpinions, publishWork } from './library-storage.js';
 import { approveJsRevision, publishJsRevision } from './revision-preflight.js';
 import { activity as panel, openPdf } from './activity.js';
 import { verifiedPipeline, versions } from './whiskers/versions.js';
@@ -60,14 +60,14 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
   let mustReopen = false;
   // Name of a reverted paper; automatic updates wait while it is set.
   let reverted = '';
-  // Counts of the last plan (maintenance.js updateCounts).
+  // Counts of the last plan (work.js planWork).
   let counts;
   // Of the documents to read again, those requested or approved and the first of
   // the others (automatic); waiting counts all of those, failures and heldUpdates
-  // are what a person is shown (maintenance.js planUpdates).
-  let candidates = [], waiting = 0, failures = [], heldUpdates = [], planned = false, blockedBy = '', clock = 0, activeName = '', activeRequested = false;
+  // are what a person is shown (work.js planWork).
+  let candidates = [], waiting = 0, failures = [], heldUpdates = [], planned = false, blockedBy = '', activeName = '', activeRequested = false;
   let issue = '';
-  let planKey, plannedClock;
+  let planKey;
   // Attempts in a row that another program's changes to the library interrupted.
   let disturbed = 0;
   // Another program holds the library's lock (Hosted). Nothing was saved and
@@ -84,10 +84,12 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
   const rereads = new Map();
   const withoutOriginal = new Set();
   const problems = new Map();
-  const accessed = {};
   let controller;
   // The maths second opinion (whiskers/second-opinion.js): read when updates
   // have nothing to do, one paper at a time, and saved several papers together.
+  // checking: new versions have not been held against every document yet. unchecked:
+  // which papers were read a second time is not known for all of them.
+  let checking = false, unchecked = false, begun = false, unbegun = 0;
   let opinions = { candidates: [], remaining: 0 }, wantOpinions = true, opinionActive = false, moreOpinions = false;
   // Set when the check cannot run here (no reader model) or its save failed.
   let opinionOff = '';
@@ -144,7 +146,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       remaining: reverted ? 0 : automaticLeft() - candidates.filter(c => c.automatic && requested.has(c.document_id) &&
         !skipped.has(c.document_id)).length,
       attention, attentionTotal: attention.length, approved: approved.length, held,
-      checking: running && !planned, blocked: stalled || !!blockedBy,
+      checking: running && !planned || checking, blocked: stalled || !!blockedBy,
       status: blockedBy || (stalled ? 'Library updates are waiting after a problem. See Needs attention.' : reverted ? `Automatic updates are off because ${reverted} was reverted.`
         : approved.length ? `Approved updates waiting: ${approved.length.toLocaleString()}.`
         : withoutOriginal.size ? `Not updated, because the original isn’t included in this library: ${withoutOriginal.size} ${withoutOriginal.size === 1 ? 'document' : 'documents'}.`
@@ -314,29 +316,24 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     render();
   }
   // How many automatic updates a plan names. More while none of those named has its original.
-  const AHEAD = 200;
+  const AHEAD = 60;
   let ahead = AHEAD;
   async function plan(jobs = []) {
     const file = await bank.dbHandle.getFile();
     const ids = jobs.map(job => job.id);
-    // Access order only matters while there is work to prioritise.
     // The second opinion is planned only once the last plan left no update to make.
     // Before the first plan nothing is known of the updates to make: that plan leaves it out.
     wantOpinions = planned && !opinionOff && !updatesLeft();
     const signature = () => JSON.stringify([file.size, file.lastModified, ids, readPriority(bank.id), documentsInUse(), wantOpinions, asideVersion(), approvedUpdates()]);
-    if (!ids.length && signature() === planKey && (plannedClock === clock || !candidates.length)) {
-      return candidates;
-    }
-    const observed = clock;
-    const result = await bank.plan(file, { accessed, requested: ids, attempts: readAttempts(bank.id), priority: readPriority(bank.id), viewed: documentsInUse(), opinions: wantOpinions,
+    if (!ids.length && signature() === planKey) return candidates;
+    const result = await bank.plan(file, { requested: ids, attempts: readAttempts(bank.id), priority: readPriority(bank.id), viewed: documentsInUse(), opinions: wantOpinions,
       approved: approvedUpdates(), skipped: [...skipped], aside: asideUpdates(), limit: ahead });
     reverted = result.reverted;
     counts = result.counts;
     opinions = result.opinions ?? { candidates: [], remaining: 0 };
     planKey = ids.length ? undefined : signature();
-    plannedClock = observed;
-    ({ waiting, failures, held: heldUpdates } = result);
-    setUpdateFolders(result.folders);
+    ({ waiting, failures, held: heldUpdates, checking, unchecked, begun } = result);
+    if (result.folders) setUpdateFolders(result.folders);
     return result.candidates;
   }
   // Anything a person asked for, an import with work, or a pause ends the
@@ -353,6 +350,17 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     unsavedOpinions.splice(0, entries.length);
     planKey = undefined;
     return true;
+  }
+  // A save that only judges further what waits.
+  async function advance(planMs, lock) {
+    // Begun twice and still not there: wait, as after any other error.
+    if (begun) unbegun = 0;
+    else if (unbegun++ >= 2) { unbegun = 0; throw new Error('The list of documents to update could not be made.'); }
+    beginJob('find updates', bank.name ?? '', { lock }, planMs);
+    planKey = undefined;
+    let saved = false;
+    try { await publishWork(bank); saved = true; }
+    finally { endJob(saved ? 'saved' : 'not saved'); }
   }
   // One paper's maths read a second time, or the save of those read so far.
   async function opinionTurn() {
@@ -459,6 +467,15 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
         if (held()) return;
         if (busy(manual || due)) return;
         if (due) turn.take();
+        // New versions are held against the whole library first, so that what is read
+        // is what matters most. What a person asked for does not wait for that.
+        if (checking && !jobs.length && !candidates.some(awaitsApproved) && !held()) {
+          phaseLabel = 'Finding documents to update';
+          render();
+          await advance(planMs, planning - started);
+          replan = true;
+          return;
+        }
         const byId = new Map(candidates.map(candidate => [candidate.document_id, candidate]));
         const pending = new Map();
         for (const job of jobs) {
@@ -495,6 +512,10 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
         if (!candidate) {
           pool?.releaseIdle();
           if (!jobs.length) await opinionTurn();
+          if (unchecked && !moreOpinions && !opinionOff && !jobs.length && !held()) {
+            await advance(planMs, planning - started);
+            replan = true;
+          }
           return;
         }
         if (request) request.state = 'Running';
@@ -688,7 +709,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       issue = ''; blockedBy = '';
       opinions = { candidates: [], remaining: 0 }; opinionOff = ''; wantOpinions = true;
       unsavedOpinions.length = 0; opinionsDone.clear(); opinionsSkipped.clear();
-      for (const key of Object.keys(accessed)) delete accessed[key];
+      checking = unchecked = false;
       render(); schedule(0);
     },
     request,
@@ -701,7 +722,6 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     },
     observe(question, source) {
       source ??= bank?.documents?.find(d => d.sha256 === question.original);
-      if (source) accessed[source.id] = ++clock;
       const sha256 = source?.sha256 ?? question?.original;
       if (!sha256) return;
       noteViewed(sha256);

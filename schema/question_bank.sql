@@ -986,6 +986,44 @@ CREATE TABLE listing_save (
     changed_json TEXT NOT NULL CHECK (json_valid(changed_json))
 ) STRICT;
 
+-- What waits to be read again, a row for each question paper and mark scheme
+-- (webui/whiskers/work.js). Derived from the tables above and never authoritative:
+-- a save rewrites the rows of its own documents, a new version goes through them in
+-- slices, and library_listing's state says how far they can be trusted. They point
+-- at documents and runs without a reference, so that deleting one never waits for them.
+-- reading_group: what the runs of one set of versions have in common.
+CREATE TABLE reading_group (
+    id INTEGER PRIMARY KEY,
+    key_json TEXT NOT NULL UNIQUE
+) STRICT;
+CREATE TABLE document_work (
+    document_id INTEGER PRIMARY KEY,
+    run_id INTEGER,
+    group_id INTEGER NOT NULL,
+    exam INTEGER NOT NULL,
+    -- Its place among those to read again; NULL when it is not to be.
+    rank INTEGER,
+    -- Its place among those whose maths is to be read a second time.
+    second INTEGER,
+    -- Older but unaffected: where the safety sample draws it. -1: it was in the sample.
+    sample INTEGER,
+    -- 1: the last attempt failed. 2: held before these versions, and waits again.
+    held INTEGER,
+    facts_json TEXT NOT NULL
+) STRICT;
+CREATE INDEX document_work_next ON document_work(rank, document_id) WHERE rank IS NOT NULL;
+CREATE INDEX document_work_second ON document_work(second, document_id) WHERE second IS NOT NULL;
+CREATE INDEX document_work_held ON document_work(document_id) WHERE held IS NOT NULL;
+CREATE INDEX document_work_group ON document_work(group_id, sample);
+
+-- Totals over the library, changed by the save that changes them.
+CREATE TABLE library_count (
+    kind TEXT NOT NULL,
+    place TEXT NOT NULL,
+    value INTEGER NOT NULL,
+    PRIMARY KEY (kind, place)
+) STRICT;
+
 -- Reference columns used for lookups. Without these, finding the rows that
 -- point at a part, region, file or revision reads the whole table, which in a
 -- large library costs seconds per query. block_part also covers the search
@@ -1023,6 +1061,11 @@ CREATE INDEX part_mark_entry_entry ON part_mark_entry(entry_id);
 -- The links a person has reviewed, which are few: maintenance asks for them on
 -- every first plan, and would otherwise read every link in the library.
 CREATE INDEX part_mark_entry_reviewed ON part_mark_entry(entry_id) WHERE review_state<>'proposed';
+-- Deleting a row pointed at looks for what points at it.
+CREATE INDEX question_revision_derivation ON question_revision(derivation_run_id) WHERE derivation_run_id IS NOT NULL;
+CREATE INDEX part_syllabus_tag_derivation ON part_syllabus_tag(derivation_run_id) WHERE derivation_run_id IS NOT NULL;
+CREATE INDEX part_resource_resource ON part_resource(resource_id);
+CREATE INDEX mark_scheme_authored ON mark_scheme(authored_revision_id) WHERE authored_revision_id IS NOT NULL;
 
 -- Question-bank migration baseline: canonical maintenance job storage.
 PRAGMA user_version = 1;

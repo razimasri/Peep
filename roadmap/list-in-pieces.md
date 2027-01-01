@@ -231,8 +231,8 @@ No tests would be added to the repository unless you ask.
   [library-listing.js](../webui/library-listing.js). `listing_save` replaces `cacheTrail` and the
   state's `trees`; callers keep `listingMark`, `changedDocuments` and `readSince`.
 - `listedDocuments` reads the `documents` kind, so its `inflate` argument goes.
-  [planning-list.js](../webui/planning-list.js) and [scheme-from-backup.mjs](../tools/hosted/scheme-from-backup.mjs)
-  read `library_listing` directly and must change too.
+  [scheme-from-backup.mjs](../tools/hosted/scheme-from-backup.mjs)
+  reads `library_listing` directly and must change too.
 - Facts keep each tag's part, relation, confidence and state, which `aboutOf`, `allocateMarks` and
   `createHistory` need, and a version number that changes with the difficulty rules. The size
   sample left out relation and confidence, so measure again before building.

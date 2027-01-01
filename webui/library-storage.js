@@ -1065,6 +1065,17 @@ export async function publishSecondOpinions(bank, entries) {
   });
 }
 
+// Judge further which documents wait to be read again (whiskers/work.js), as far
+// as a few seconds reach. The caller holds the document lock.
+export async function publishWork(bank) {
+  return navigator.locks.request("peep-library:" + bank.id, async () => {
+    const baseline = await bank.dbHandle.getFile();
+    // A browser copies the whole library at each save, so there one save does more.
+    const changes = await bank.prepareWork(baseline, await librarySchema(), globalThis.PEEP_WORKER ? 4 : 30);
+    await bank.rebase(await commitLibrary(bank, baseline, changes));
+  });
+}
+
 // A failed extraction is recorded without replacing any content.
 export async function publishMaintenanceFailure(bank, candidate, message) {
   return navigator.locks.request("peep-library:" + bank.id, async () => {

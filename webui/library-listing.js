@@ -11,6 +11,7 @@
 //   questions, search, facts: the count, the search index, question-facts.js
 //   save: the last row of listing_save
 //   list: the pieces, and which is to be made next
+//   work: how far the table of what waits to be read again is judged (whiskers/work.js)
 //
 // Before the pieces, the whole list was one 'base' row of library_listing (gzip, as
 // base64 text; plain JSON under the id PLAIN) and each later save a 'delta', a scoped
@@ -23,6 +24,7 @@ import { noPieces, piecesComplete, readChanges, readPieces, storePieces, updateP
 import { buildSearchBatch, checkedStart, refreshSearch, repairStart, searchCurrent, trackSearch } from "./question-search.js";
 import { SEARCH_SCHEMA } from "./question-search-schema.js";
 import { FACTS_VERSION, trackFacts } from "./question-facts.js";
+import { updateWork } from "./whiskers/work.js";
 import { paperKey } from "./ui.js";
 import { gunzipSync } from "./vendor/fflate-0.8.4/browser.js";
 
@@ -172,12 +174,14 @@ export function changedDocuments(db, mark) {
   return saves && all(saves, "documents");
 }
 
-// The same with the documents that were given a maths second reading, which
-// changes nothing of the list.
-export function changedOpinions(db, mark) {
+// The same with the documents given a maths second reading or whose update
+// failed, which changes nothing of the list but what waits for them.
+export function changedWork(db, mark) {
   const saves = savesSince(db, mark);
-  return saves && [...new Set([...all(saves, "documents"), ...all(saves, "opinions")])];
+  return saves && [...new Set([...all(saves, "documents"), ...all(saves, "opinions"), ...all(saves, "work")])];
 }
+// How far what waits to be read again is known (whiskers/work.js), or undefined.
+export const workState = (db) => current(db)?.work;
 
 // What the saves since a mark changed, as one scoped read for mergeBank, from
 // the list and not from the library's tables, which lie scattered. null as for
@@ -223,8 +227,8 @@ export function currentFacts(db) {
 // of the list. fresh: the saves before it are not accounted for. A library that
 // has no listing_save yet keeps the old form of the state.
 const hasTable = (db, name) => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length > 0;
-function stamp(db, { questions, search, facts, list, save }, changed = {}, fresh = false) {
-  const state = { reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, facts };
+function stamp(db, { questions, search, facts, list, save, work }, changed = {}, fresh = false) {
+  const state = { reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, facts, work };
   if (hasTable(db, "listing_save") && hasTable(db, "listing_piece")) {
     if (fresh || save == null) db.run("DELETE FROM listing_save");
     db.run("INSERT INTO listing_save (token, changed_json) VALUES (?, ?)", [crypto.randomUUID(), JSON.stringify({ documents: [], papers: [], ...changed })]);
@@ -507,7 +511,8 @@ function trackTrees(db) {
 // background saves of papers, so that no save a person waits for does it.
 // checked: a longer slice that Hosted's server has compared (checkedStart).
 // facts, list: the next pieces of each, which it has made (prepareFacts, prepareList).
-export function trackListing(db, { repair = false, checked, facts, list } = {}) {
+// seconds: how long what waits to be read again may be judged further (whiskers/work.js).
+export function trackListing(db, { repair = false, checked, facts, list, seconds = repair ? 0.2 : 0 } = {}) {
   const tracked = current(db);
   // A following paper can start from an earlier paper's private pages.
   // Native publication gives both the SAME final counter. Retire the earlier
@@ -588,8 +593,17 @@ export function trackListing(db, { repair = false, checked, facts, list } = {}) 
         }
         db.run("RELEASE facts_update");
       }
+      let work;
+      db.run("SAVEPOINT work_update");
+      try { work = updateWork(db, tracked.work, { documents: [...delta?.scope.documents ?? [], ...noted?.opinions ?? [], ...noted?.work ?? []], pieces, seconds }); }
+      catch (error) {
+        if (error.name === "LibraryChanged") throw error;
+        db.run("ROLLBACK TO work_update");
+        console.warn("Peep updates are looked for again from the start: " + error.message);
+      }
+      db.run("RELEASE work_update");
       const trees = treesAfter(delta?.scope.papers ?? []);
-      stamp(db, { questions: total, search, facts: held, list: pieces, save: tracked.save }, { ...changed, ...noted, ...(trees.length && { trees }), ...(tracked.save == null && { from: unrecorded(tracked) }) });
+      stamp(db, { questions: total, search, facts: held, list: pieces, save: tracked.save, work }, { ...changed, ...noted, ...(trees.length && { trees }), ...(tracked.save == null && { from: unrecorded(tracked) }) });
       db.run("COMMIT");
     } catch (error) {
       try { db.run("ROLLBACK"); } catch { /* No transaction was open. */ }
@@ -598,7 +612,7 @@ export function trackListing(db, { repair = false, checked, facts, list } = {}) 
   };
   return {
     append: scope => finish(scope),
-    // noted: what else to record of the save ({ opinions }, for changedOpinions).
+    // noted: what else to record of the save ({ opinions } or { work }, for changedWork).
     keep: noted => finish(undefined, noted),
   };
 }

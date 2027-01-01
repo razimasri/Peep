@@ -17,7 +17,8 @@ const until = step => ({ until: step });
 // Operations of library-worker.js, and of js-extraction-worker.js that prepare a save.
 const LIBRARY = {
   question: { reads: 400, mb: 40, entries: 5000 },
-  plan: until(2), planFrom: until(2),
+  // A few seconds of what follows a new version, in slices.
+  advanceWork: CHOSEN,
   paperTree: until(4), syllabusTagTree: until(4), statistics: until(4), paperNames: until(4), exportChoices: until(4),
   open: until(6), saveListing: until(6), syllabusTagWords: until(6),
   // Asked for by a person, and the whole library is the point.
@@ -30,7 +31,7 @@ const LIBRARY = {
 // reads there, a page of 8 KB at a time, so the same work is more and smaller reads.
 const SERVER_ACTION = { reads: 2000, mb: 20 };
 const SERVER = {
-  overview: until(4), papers: until(4), points: until(4), statistics: until(4), planning: until(2),
+  overview: until(4), papers: until(4), points: until(4), statistics: until(4),
   matches: { reads: 60000, mb: 500 }, scheme: { reads: 120000, mb: 1000 }, facts: { reads: 120000, mb: 1000 },
 };
 

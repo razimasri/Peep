@@ -74,7 +74,7 @@ function chooseDatabase(entries) {
 
 // progress: told { label, value, max } while the library is read in full.
 // lookup: hold none of the library and look up what is asked for (Hosted's
-// importer); { planning } gives the server's planning list as a Blob.
+// importer).
 async function prepareBank({ name, entries = [], handle, file = chooseDatabase(entries), progress, paging, timing, lookup }) {
   const path = entries.find((entry) => entry.file === file)?.path ?? "database/bank.sqlite";
   let dbDirectory = handle;
@@ -107,7 +107,6 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   // The worker accepted a view this page has not finished taking.
   let behind = false;
   // The first plan of a looked-up library has its sources.
-  let planFrom = false;
   // A sync client, or a Hosted server's own importer publishing every few
   // seconds, can change the file between reads. Look again before failing:
   // soon, since a change has just landed and the next is likeliest later.
@@ -337,11 +336,6 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       plan(file, options) {
         let latest = file;
         return settled(async () => {
-          if (lookup && !planFrom) {
-            const kept = await lookup.planning().catch(error => console.warn("Peep planning list not read: " + error.message));
-            await library.ask("planFrom", { kept });
-            planFrom = true;
-          }
           const planned = latest ?? await dbHandle.getFile();
           latest = undefined;
           return library.ask("plan", { file: planned, options });
@@ -354,6 +348,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       prepareSyllabusPdfs: (file, pdfs) => library.ask("fileSyllabusPdfs", { file, pdfs }),
       prepareFailure: (file, candidate, message, schema) => library.ask("fail", { file, candidate, message, schema }),
       opinionInput: (file, candidate) => library.ask("opinionInput", { file, candidate }),
+      prepareWork: (file, schema, seconds) => library.ask("advanceWork", { file, schema, seconds }),
       prepareOpinions: (file, entries) => library.ask("opinionSave", { file, entries }),
       prepareRevert: (file, proof) => library.ask("revert", { file, proof }),
       prepareCorrection: (file, schema, record) => library.ask("correct", { file, schema, record }),
