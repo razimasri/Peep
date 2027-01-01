@@ -4,7 +4,7 @@ import { exporter } from './exporter.mjs';
 import { snapshots } from './snapshot.mjs';
 import { backups } from './backup.mjs';
 import { listener } from './listener.mjs';
-import { checkSearch, searchWarmer } from './search-repair.mjs';
+import { readyParts, searchWarmer } from './search-repair.mjs';
 import { checkedFiles } from './checked-files.mjs';
 import { CATALOGUE_REQUEST, validFacts, validMatches, validPlace, validScheme, validStatistics } from '../../webui/question-place.js';
 import { setAside } from './set-aside.mjs';
@@ -278,14 +278,14 @@ async function longRead(res, rel, request) {
   res.writeHead(200, { 'Content-Type':'application/json', 'Content-Encoding':'gzip', 'Content-Length':data.length });
   res.end(data);
 }
-// For the importer, before it prepares a save: the next questions of a search
-// index under repair, compared here. Read without locks or the publication gate,
+// For the importer, before it prepares a save: the next pieces of the question
+// facts, or the next questions of a search index under repair, made ready here. Read without locks or the publication gate,
 // so nobody waits for it; a file that changed meanwhile gives no answer.
 async function searchRepair(req, res, rel) {
   const baseline = req.headers['x-peep-version'], file = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
   const same = async () => await stamp(file) === baseline && !(await fs.lstat(file + '-journal').catch(() => null));
-  const checked = repairing.running() && await same() ? await checkSearch(file) : null;
-  return json(res, { checked:checked && await same() ? checked : null });
+  const ready = repairing.running() && await same() ? await readyParts(file) : null;
+  return json(res, ready && await same() ? ready : {});
 }
 async function hostedCatalogue(req, res, rel) {
   const baseline = req.headers['x-peep-version'];

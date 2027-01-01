@@ -953,6 +953,24 @@ importer must therefore not expect `bank.questions` or `bank.documents`.
   straight after opening. It leaves out the maths second opinion, which reads
   every latest run's diagnostics: that is planned once a plan found no update.
 
+### Question facts
+
+On Hosted, the filters and Statistics count from `question-facts.js`: one short row
+for each question (type, marks, parts, section, extraction state, difficulty, tags),
+in `listing_piece`, a piece for each 250 papers. They are derived, and used only while
+the stored list's state says that they are complete and hold every save (`currentFacts`).
+Otherwise both read the library's tables, as they also do for a search of one or two
+letters and for *Styles & difficulty*.
+
+- Bump `FACTS_VERSION` when a change gives the same library other marks, sections, parts or
+  difficulty levels. Every piece is then made again.
+- Each save adds what it changed for its papers and tags (`trackFacts`), and works 25
+  additions into their piece. A table or column that facts come from belongs in `WATCHED`.
+- A save that cannot account for its changes (by more than 1,000 papers or 20,000 questions' tags, or
+  by a program that does not keep the list) drops them. Hosted's server makes them again, up
+  to eight pieces for each save of the importer (`tools/hosted/search-repair.mjs`). Nothing
+  makes them for a library on your own computer, which holds its questions in the page.
+
 ## AI endpoints
 
 **Settings → AI endpoints** stores connections to an OpenAI-compatible server, such
@@ -1039,10 +1057,11 @@ After a writable library opens, `library-storage.js` files such originals where 
 belong, with `misfiled.js` deciding what may change. `refileOriginals` handles the wrong
 qualification folder and IB reading comprehension kept as the listening paper. Where a
 Paper 2 joins one skill's question paper to the other's scheme, the scheme leaves the
-paper, with its answer links, and joins its own paper when that is imported
-(`joinWaitingSchemes`); until then maintenance leaves it alone. `refileMaterial` runs once
-per `metadata` version: it reads again the covers of question papers whose filenames do
-not call them one, and files teachers' notes, cards and inserts as material. Notices kept as the pre-release
+paper, with its answer links, and joins its own paper: in the same save where the library
+has it (`joinStoredSchemes`, which also takes schemes left waiting before), else when it is
+imported (`joinWaitingSchemes`); until then maintenance leaves it alone. `refileMaterial`
+reads again, once per `metadata` version, the covers of question papers whose filenames do
+not call them one (those read are noted in browser storage, or on Hosted's server for its importer), and files teachers' notes, cards and inserts as material. Notices kept as the pre-release
 material they are about are filed as notices, and the material then imports. That frees
 the paper's place for the real question paper and removes the false questions. A record
 with tags, flags, checks, corrections, approved, human or LLM work, or in the exam being

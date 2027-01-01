@@ -125,8 +125,30 @@ export function joinWaitingSchemes(db, documentId, paperId) {
       JOIN document d ON d.id=o.document_id
     WHERE i.document_id=? AND d.kind='mark_scheme' AND NOT EXISTS (SELECT 1 FROM paper_document WHERE document_id=o.document_id)`, [documentId]);
   if (waiting.length !== 1) return;
-  db.run("INSERT INTO paper_document (paper_id, document_id) VALUES (?, ?)", [paperId, waiting[0][0]]);
+  attachScheme(db, waiting[0][0], paperId);
+}
+function attachScheme(db, documentId, paperId) {
+  db.run("INSERT INTO paper_document (paper_id, document_id) VALUES (?, ?)", [paperId, documentId]);
   linkSchemeEntries(db, paperId);
+}
+
+// Schemes without a paper whose own paper is already in the library and has
+// none: one scheme, one paper, exactly one identity. → [{ document, paper, path }]
+export function waitingSchemes(db) {
+  const pairs = values(db, `WITH waiting AS MATERIALIZED (SELECT d.id, l.relative_path FROM document d JOIN local_file l ON l.id=d.file_id
+      WHERE d.kind='mark_scheme' AND NOT EXISTS (SELECT 1 FROM paper_document WHERE document_id=d.id))
+    SELECT DISTINCT w.id, pd.paper_id, w.relative_path FROM waiting w CROSS JOIN document_identity i ON i.document_id=w.id
+      JOIN document_identity o USING (awarding_body, syllabus_code, exam_year, series_code, component, variant, language)
+      JOIN document q ON q.id=o.document_id AND q.kind='question_paper' JOIN paper_document pd ON pd.document_id=q.id
+    WHERE NOT EXISTS (SELECT 1 FROM paper_document s JOIN document m ON m.id=s.document_id WHERE s.paper_id=pd.paper_id AND m.kind='mark_scheme')
+    ORDER BY w.id`);
+  const once = (at, value) => pairs.filter((pair) => pair[at] === value).length === 1;
+  return pairs.filter(([document, paper]) => once(0, document) && once(1, paper)).map(([document, paper, path]) => ({ document, paper, path }));
+}
+export function joinStoredSchemes(db) {
+  const joined = waitingSchemes(db);
+  for (const { document, paper } of joined) attachScheme(db, document, paper);
+  return joined;
 }
 
 // A levels-only scheme (no answer table, only level or band descriptors:

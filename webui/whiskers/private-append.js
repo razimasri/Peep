@@ -86,7 +86,7 @@ function definitions(db) {
 
 // Only tables that hold none of an older bank's data: they are created empty.
 const ADDED_TABLES = ["human_correction", "glyph_assignment", "native_object", "native_object_source", "native_link", "content_intent",
-  "document_import_batch", "document_import_source", "syllabus_node_projection", "library_listing", "question_flag", "question_check", "question_performance",
+  "document_import_batch", "document_import_source", "syllabus_node_projection", "library_listing", "listing_piece", "question_flag", "question_check", "question_performance",
   "syllabus_edition_span", "syllabus_content_set", "syllabus_track", "syllabus_track_content_set", "syllabus_node_content_set",
   "syllabus_node_detail", "syllabus_component", "syllabus_route", "syllabus_route_component", "syllabus_weighting",
   "syllabus_weighting_objective", "syllabus_other", "syllabus_relation", "syllabus_lineage"];

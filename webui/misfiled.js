@@ -5,6 +5,7 @@
 import { paperKey } from "./ui.js";
 import { isPaperMaterial, parseFileName } from "./whiskers/identification.js";
 import { isReading } from "./whiskers/ib-identification.js";
+import { joinStoredSchemes } from "./whiskers/scheme-links.js";
 import { pruneRevisions, removableQuestions } from "./whiskers/reconciliation.js";
 
 const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
@@ -113,6 +114,7 @@ export function saveMoves(db, moves) {
   const removedFigures = questions.length ? pruneRevisions(db, { revisions: [], removedQuestions: questions }) : [];
   db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
   for (const { id, path, sha256, to, reading, material, detach } of moves) {
+    if (!to) continue; // A waiting scheme, joined below.
     if (!rows(db, "SELECT 1 FROM local_file WHERE id=? AND relative_path=? AND sha256=?", [id, path, sha256]).length) changed();
     db.run("UPDATE local_file SET relative_path=? WHERE id=?", [to, id]);
     for (const scheme of detach ?? []) {
@@ -136,9 +138,11 @@ export function saveMoves(db, moves) {
         db.run("DELETE FROM whiskers_job WHERE document_id=?", [document]);
     }
   }
+  // A scheme just separated, or waiting since before, whose own paper is here.
+  const joined = joinStoredSchemes(db);
   db.run("COMMIT");
   const kept = new Set(keysOf(db, papers));
-  const documents = [...new Set([...rows(db, "SELECT id FROM document WHERE file_id IN (SELECT value FROM json_each(?))", [JSON.stringify(moves.map(({ id }) => id))]).flat(),
-    ...moves.flatMap(({ detach }) => detach ?? [])])];
-  return { scope: { documents, papers, vacated: keys.filter((key) => !kept.has(key)) }, removedFigures };
+  const documents = [...new Set([...rows(db, "SELECT id FROM document WHERE file_id IN (SELECT value FROM json_each(?))", [JSON.stringify(moves.filter(({ to }) => to).map(({ id }) => id))]).flat(),
+    ...moves.flatMap(({ detach }) => detach ?? []), ...joined.map(({ document }) => document)])];
+  return { scope: { documents, papers: [...new Set([...papers, ...joined.map(({ paper }) => paper)])], vacated: keys.filter((key) => !kept.has(key)) }, removedFigures };
 }

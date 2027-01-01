@@ -306,23 +306,43 @@ export function questionTags(db, question) {
 // the discipline (Biology) and the topic right below it, or { objective }.
 export function examTopics(db, questions, known = new Map()) {
   if (!one(db, "SELECT 1 FROM pragma_table_info('part_syllabus_tag') WHERE name='question_id'")) return [];
+  return topicsOf(db, rows(db, `SELECT t.question_id, t.part_path, t.relation, t.confidence, t.node_id, s.code, e.id, t.review_state FROM json_each(?) w
+      CROSS JOIN part_syllabus_tag t ON t.question_id=w.value CROSS JOIN syllabus_node n ON n.id=t.node_id
+      CROSS JOIN syllabus_edition e ON e.id=n.edition_id CROSS JOIN syllabus s ON s.id=e.syllabus_id
+      WHERE t.review_state<>'superseded' AND t.review_state<>'rejected'`, [JSON.stringify(questions)]), known);
+}
+function topicsOf(db, tags, known) {
   const point = (id) => {
     if (!known.has(id)) known.set(id, one(db, "SELECT parent_id, kind, node_key, title FROM syllabus_node WHERE id=?", [id]));
     return known.get(id);
   };
   const name = ([, , key, title]) => title.startsWith(key) ? title : `${key} ${title}`;
-  return rows(db, `SELECT t.question_id, t.part_path, t.relation, t.confidence, t.node_id, s.code, e.id, t.review_state FROM json_each(?) w
-      CROSS JOIN part_syllabus_tag t ON t.question_id=w.value CROSS JOIN syllabus_node n ON n.id=t.node_id
-      CROSS JOIN syllabus_edition e ON e.id=n.edition_id CROSS JOIN syllabus s ON s.id=e.syllabus_id
-      WHERE t.review_state<>'superseded' AND t.review_state<>'rejected'`, [JSON.stringify(questions)])
-    .flatMap(([question, part, relation, confidence, node, code, edition, state]) => {
-      const line = [];
-      for (let up = point(node); up; up = up[0] && point(up[0])) line.unshift(up);
-      const tag = { question, part, code, relation, confidence, edition, state }, [top, next] = line;
-      if (top[1] === "assessment_objective") return [{ ...tag, objective: name(top) }];
-      if (top[1] === "discipline") return [{ ...tag, subject: top[3], topic: name(next ?? top) }];
-      return top[1] === "topic" ? [{ ...tag, topic: name(top) }] : [];
-    });
+  return tags.flatMap(([question, part, relation, confidence, node, code, edition, state]) => {
+    const line = [];
+    for (let up = point(node); up; up = up[0] && point(up[0])) line.unshift(up);
+    const tag = { question, part, code, relation, confidence, edition, state }, [top, next] = line;
+    if (top[1] === "assessment_objective") return [{ ...tag, objective: name(top) }];
+    if (top[1] === "discipline") return [{ ...tag, subject: top[3], topic: name(next ?? top) }];
+    return top[1] === "topic" ? [{ ...tag, topic: name(top) }] : [];
+  });
+}
+// examTopics for questions of question-facts.js, whose tags name their points
+// by ID alone: [{ id, tags: [[point, part, relation, state, confidence]] }].
+// known, places: Maps that one caller keeps between calls.
+export function factTopics(db, questions, known, places) {
+  const wanted = new Set(questions.flatMap(({ tags }) => tags.map(([node]) => node)).filter((node) => !places.has(node)));
+  if (wanted.size) {
+    // The points and all above them at once, not a lookup for each.
+    for (const [id, parent, kind, key, title, code, edition] of rows(db, `WITH RECURSIVE line(id) AS (
+        SELECT value FROM json_each(?) UNION SELECT n.parent_id FROM line JOIN syllabus_node n ON n.id=line.id WHERE n.parent_id IS NOT NULL)
+        SELECT n.id, n.parent_id, n.kind, n.node_key, n.title, s.code, e.id FROM line JOIN syllabus_node n ON n.id=line.id
+        JOIN syllabus_edition e ON e.id=n.edition_id JOIN syllabus s ON s.id=e.syllabus_id`, [JSON.stringify([...wanted])])) {
+      known.set(id, [parent, kind, key, title]);
+      places.set(id, [code, edition]);
+    }
+  }
+  return topicsOf(db, questions.flatMap(({ id, tags }) => tags.filter(([node]) => places.has(node))
+    .map(([node, part, relation, state, confidence]) => [id, part, relation, confidence, node, ...places.get(node), state])), known);
 }
 
 // A person's verdict on tags of one question: [{ id, state }], state 'approved',
