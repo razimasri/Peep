@@ -5,7 +5,8 @@ import { reconstructDocument } from "./whiskers/kernel.js";
 import { extractDocument } from "./whiskers/extract.js";
 import { openPages } from "./pdf-pages.js";
 import { versions } from "./whiskers/versions.js";
-import { fileSource, openSqlite } from "./sqlite.js";
+import { fileReads, fileSource, openSqlite } from "./sqlite.js";
+import { libraryBudget } from "./budgets.js";
 const readCover = async (data, page) =>
   (await import("./whiskers/pdfjs-source.js")).readCover(data, page);
 const readDecodedCover = async (data, page) =>
@@ -175,12 +176,15 @@ self.onmessage = ({ data: request }) => {
               if (name === "pre-extracted" || name === "extraction") steps.mode = name === "pre-extracted" ? "reused" : "inline";
             };
             // Earlier papers of the same save, prepared but not yet saved.
-            const library = fileSource(request.library);
+            const library = fileSource(request.library), before = { ...fileReads };
             if (request.overlay) library.overlay = request.overlay;
             else if (!request.reviewed) ready = await readyParts(request.library.peepRemote);
             result = await prepare(library, new Uint8Array(request.data),
               request.filename, adapters, request.options, request.reviewed);
-            if (request.timing) result.workerSteps = steps;
+            const used = { reads: fileReads.reads - before.reads, bytes: fileReads.bytes - before.bytes };
+            const over = libraryBudget(type, used);
+            if (over) postMessage({ over });
+            if (request.timing) result.workerSteps = Object.assign(steps, { reads: used.reads, readKiB: Math.round(used.bytes / 1024) });
           }
         } else result = await extractDocument(
           new Uint8Array(request.data),
@@ -206,7 +210,9 @@ self.onmessage = ({ data: request }) => {
         // A threshold sheet's tables or an examiner report's text; nothing is saved here.
         const { readTextLines } = await import("./whiskers/mupdf-lines.js");
         const pages = readTextLines(new Uint8Array(request.data));
-        result = request.kind === "grade_threshold"
+        result = request.kind === "ib_boundaries" ? (await import("./whiskers/boards/ib/subject-report.js")).readBoundaries(pages)
+          : request.kind === "ib_report" ? (await import("./whiskers/boards/ib/subject-report.js")).readSubjectReport(pages)
+          : request.kind === "grade_threshold"
           ? (await import("./whiskers/threshold-layout.js")).readThresholds(pages)
           : (await import("./whiskers/report-layout.js")).readReport(pages);
       } else if (type === "reconstruct") {

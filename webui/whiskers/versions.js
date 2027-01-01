@@ -3,10 +3,11 @@
 // never claim that an unported Python component ran or that outputs have parity.
 // Component change history: versions-notes.md.
 export const components = Object.freeze({
-  metadata: { version: 20, dependencies: [] },
+  metadata: { version: 21, dependencies: [] },
   media_probe: { version: 1, dependencies: [] },
   threshold_layout: { version: 2, dependencies: [] },
   report_layout: { version: 3, dependencies: [] },
+  ib_report_layout: { version: 1, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
   glyphs: { version: 48, dependencies: [] },
   page_text: { version: 50, dependencies: ["glyphs"] },
@@ -16,7 +17,7 @@ export const components = Object.freeze({
   written_notation: { version: 87, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 2, dependencies: ["mcq_notation"] },
   written_typography: { version: 2, dependencies: ["written_notation"] },
-  figure_capture: { version: 5, dependencies: [] },
+  figure_capture: { version: 6, dependencies: [] },
   mcq_artwork: { version: 4, dependencies: ["mcq_layout", "figure_capture"] },
   ib_mcq_layout: { version: 6, dependencies: ["page_text", "mcq_layout"] },
   ib_scheme_layout: { version: 2, dependencies: ["page_text"] },

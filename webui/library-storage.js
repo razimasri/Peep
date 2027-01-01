@@ -706,8 +706,9 @@ export async function publishMaterialIntake(bank, file, intakePath, identified, 
 // What the library records of verified source material.
 async function materialSource(file, intakePath, identified, slot) {
   const m = identified.metadata, material = isPaperMaterial(identified.kind, m?.type);
-  // A Cambridge examiner report or grade threshold sheet serves its whole series, under each printed syllabus.
-  const threshold = ["examiner_report", "grade_threshold"].includes(identified.kind) && (identified.board ?? "Cambridge") === "Cambridge" && identified.series?.length === 4;
+  // A Cambridge examiner report or grade threshold sheet, or an IB subject report, serves its whole series, under each printed syllabus.
+  const ibReport = identified.kind === "examiner_report" && identified.board === "IB";
+  const threshold = (ibReport || (["examiner_report", "grade_threshold"].includes(identified.kind) && (identified.board ?? "Cambridge") === "Cambridge")) && identified.series?.length === 4;
   // A recording prints no identity: its filename's claim is kept only once a person confirmed it.
   const recording = identified.kind === "resource" && cambridgeRecordingTypes.includes(m?.type) && identified.media_type === "audio/mpeg" &&
     identified.evidence === "filename" && Boolean(identified.confirmation?.at);
@@ -718,9 +719,9 @@ async function materialSource(file, intakePath, identified, slot) {
   // The sheet's printed tables are kept with it (schema/grade-thresholds.md).
   // A sheet that cannot be read is still kept; its workspace reads it again.
   let thresholds;
-  if (identified.kind === "grade_threshold") {
+  if (identified.kind === "grade_threshold" || ibReport) {
     const client = slot?.client ?? new ExtractionClient();
-    try { thresholds = await client.readSeries(file, identified.kind); }
+    try { thresholds = await client.readSeries(file, ibReport ? "ib_boundaries" : identified.kind); }
     catch (error) { console.warn(`${file.name}: thresholds not read. ${error.message}`); }
     finally { if (!slot?.client) client.cancel(); }
   }
@@ -729,7 +730,10 @@ async function materialSource(file, intakePath, identified, slot) {
     kind: identified.kind, filename: file.name, sourcePath: intakePath, paper: threshold ? [board, code, year, series, "", ""] : identified.paper, identification: identified,
     metadata: recording ? { ...m, media: identified.media, confirmation: identified.confirmation } : thresholds ? { ...m, thresholds } : m,
     ...(recording && { mediaType: "audio/mpeg" }),
-    identities: board !== "IB" || identified.kind !== "pre_release_material"
+    // Reports of one subject and session differ by level, time zone and language; a
+    // report may be on two sessions.
+    identities: ibReport ? (m.report_sessions ?? [[year, series]]).map((each) => [board, code, ...each, m.part ?? "", m.timezone ?? "", m.language ?? ""])
+      : board !== "IB" || identified.kind !== "pre_release_material"
       // Material serves exactly the paper its cover prints, under each printed
       // syllabus and in its language; a recording, the paper its confirmed filename
       // names; a threshold sheet, its series (component and variant blank).
@@ -945,9 +949,15 @@ function moveBatch(bank, choose, refused, done) {
     const repository = await handle.getDirectoryHandle("repository");
     const moves = [];
     for (const move of found) {
-      if (!move.to) { moves.push(move); continue; } // Only its record changes.
+      if (!move.to && !move.released) { moves.push(move); continue; } // Only its record changes.
       try {
         await inspectOriginal(repository, move.path, move.sha256, true);
+        if (move.released) {
+          // Back to import/ first, so that the file is never in neither place.
+          await publish(await handle.getDirectoryHandle("import", { create: true }), "Several schemes in one file/" + move.released.name, await bank.files.repositoryFile(move.path), move.sha256);
+          moves.push(move);
+          continue;
+        }
         await publish(repository, move.to, await bank.files.repositoryFile(move.path), move.sha256);
         moves.push(move);
       } catch (error) {
@@ -958,7 +968,7 @@ function moveBatch(bank, choose, refused, done) {
     if (!moves.length) return true;
     const changes = await bank.prepareRefile(baseline, moves);
     const published = await commitLibrary(bank, baseline, changes);
-    const placed = moves.filter(({ to }) => to);
+    const placed = moves.filter(({ to, released }) => to || released);
     done(placed.length);
     if (placed.length < moves.length) console.log(`Peep joined ${moves.length - placed.length} waiting mark schemes to their papers`);
     for (const { path } of placed)
@@ -994,7 +1004,8 @@ async function coversRead(id) {
 // without holding the library, and those now known as material of their paper
 // are filed as that (misfiled.js materialMoves). So are notices kept as the
 // pre-release material they are about, which take its place, and IB papers kept
-// under a language alone, which go to the course their cover prints. A paper in the exam being made,
+// under a language alone, which go to the course their cover prints. A file of
+// several mark schemes kept as one of them goes back to import/, to be opened. A paper in the exam being made,
 // or with a person's work on it, stays and is named in the console.
 export async function refileMaterial(bank, batch = 50) {
   const { id, dbHandle, handle } = bank;
@@ -1013,12 +1024,13 @@ export async function refileMaterial(bank, batch = 50) {
     const reading = others.slice(next, next + batch), found = [];
     for (const each of [...(next ? [] : courses), ...reading]) {
       if (bank.closed) return moved;
-      const { id, path, sha256, name, course, flaw } = each;
+      const { id, path, sha256, name, course, flaw, bundle } = each;
       if (files.has(sha256)) continue;
       try {
         const original = await bank.files.repositoryFile(path);
-        const { validation, kind, metadata, sha256: bytes } = await client.inspect(new File([await original.arrayBuffer()], name, { type: "application/pdf" }));
-        if (bytes === sha256 && validation?.state === "verified" && (course || flaw || isPaperMaterial(kind, metadata?.type))) found.push({ id, path, sha256, kind, metadata, course, flaw });
+        const { validation, kind, metadata, sha256: bytes, bundle: several } = await client.inspect(new File([await original.arrayBuffer()], name, { type: "application/pdf" }));
+        if (bundle) { if (bytes === sha256 && several) found.push({ id, path, sha256, bundle }); }
+        else if (bytes === sha256 && validation?.state === "verified" && (course || flaw || isPaperMaterial(kind, metadata?.type))) found.push({ id, path, sha256, kind, metadata, course, flaw });
         if (course) files.add(sha256); else again.delete(id);
       } catch (error) { retry(each); stays(path, error.message); }
     }
@@ -1049,6 +1061,17 @@ export async function publishSecondOpinions(bank, entries) {
   return navigator.locks.request("peep-library:" + bank.id, async () => {
     const baseline = await bank.dbHandle.getFile();
     const changes = await bank.prepareOpinions(baseline, entries);
+    await bank.rebase(await commitLibrary(bank, baseline, changes));
+  });
+}
+
+// Judge further which documents wait to be read again (whiskers/work.js), as far
+// as a few seconds reach. The caller holds the document lock.
+export async function publishWork(bank) {
+  return navigator.locks.request("peep-library:" + bank.id, async () => {
+    const baseline = await bank.dbHandle.getFile();
+    // A browser copies the whole library at each save, so there one save does more.
+    const changes = await bank.prepareWork(baseline, await librarySchema(), globalThis.PEEP_WORKER ? 4 : 30);
     await bank.rebase(await commitLibrary(bank, baseline, changes));
   });
 }

@@ -1,6 +1,6 @@
 import { createFilterBar } from './question-filter-bar.js';
 import { busy } from './busy.js';
-import { assessmentType, button, diagnosticDetails, documentTypes, element, extractionRecordDetails, recordedAssessments, sessionLabel, typeSlot } from './ui.js';
+import { assessmentType, button, diagnosticDetails, documentTypes, element, extractionRecordDetails, recordedAssessments, searchDelay, sessionLabel, typeSlot } from './ui.js';
 import { developerMode } from './development-engine.js';
 import { icon, icons } from './icons.js';
 import { mathElement } from './math.js';
@@ -1180,7 +1180,7 @@ export function createCatalogue({ getBank, getDocuments, loadSources, sourceCont
   let searchTimer;
   $('source-search').oninput = () => {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(render, 180);
+    searchTimer = setTimeout(render, searchDelay($('source-search').value));
   };
   $('refresh-catalogue').onclick = refresh;
   $('reset-catalogue').onclick = resetOverview;

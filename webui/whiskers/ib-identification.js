@@ -42,8 +42,9 @@
 // reference where the filename names the same paper; the reference's last letter
 // tells a markscheme; recordings known by their reference. The new stamp also
 // checks again the Cambridge files not recognised before (identification.js).
+// 26: subject reports (boards/ib/report-cover.js).
 import { correctFlaw } from "./known-flaws.js";
-export const IB_IDENTIFICATION_REVISION = 25;
+export const IB_IDENTIFICATION_REVISION = 26;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -858,7 +859,7 @@ export function identifyIbDocument(filename, text) {
 
 // A translation is stored beside its original: BIOLO_may25_qp_HP2_TZ2_de.pdf.
 export function ibSourcePath(m, extension = ".pdf") {
-  const name = [m.syllabus[0], m.session + m.year, m.type, m.paper, m.variant_option, m.timezone, m.language]
+  const name = [m.syllabus[0], m.session + m.year, m.type, m.paper ?? m.part, m.variant_option, m.timezone, m.language]
     .filter(Boolean)
     .join("_") + extension;
   return ["IBO", m.syllabus[0], String(2000 + Number(m.year)), name].join("/");

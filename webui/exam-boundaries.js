@@ -2,13 +2,18 @@
 // its mark scheme: what the Grade thresholds workspace works out for a test of
 // so many marks from each paper, from the marks its questions take from theirs.
 import { formatStart, inScope, suggest, thresholdPoints } from "./threshold-stats.js";
+import { thresholdSources } from "./series-papers.js";
 import { remembered } from "./series-workspace.js";
-import { element } from "./ui.js";
+import { element, syllabusLabel } from "./ui.js";
 
-// Each question's paper, as { board, code, paper }. One set in several
+// An IB paper's booklet: the option or region in its variant ("DM", "AM TZ1"). Asia
+// and Oceania is AO to 2016 and OC since.
+const bookletOf = (variant) => /^(?!TZ|RE)[A-Z]{1,2}\d?\b/.exec(variant ?? "")?.[0].replace("OC", "AO") ?? "";
+// Each question's paper, as { board, code, paper, booklet }. One set in several
 // syllabuses counts for the one most of the exam is from.
 function papersOf(items) {
-  const placed = items.map(({ question }) => (question?.entries ?? []).map(({ paper: [board, code, , , component] }) => ({ board, code, paper: component?.[0] })).filter(({ board, code, paper }) => board && code && paper));
+  const placed = items.map(({ question }) => (question?.entries ?? []).map(({ paper: [board, code, , , component, variant] }) => board === "IB"
+    ? { board, code, paper: component, booklet: bookletOf(variant) } : { board, code, paper: component?.[0] }).filter(({ board, code, paper }) => board && code && paper));
   const uses = new Map(), name = ({ board, code }) => `${board} ${code}`;
   for (const places of placed) for (const each of new Set(places.map(name))) uses.set(each, (uses.get(each) ?? 0) + 1);
   return placed.map(places => [...places].sort((a, b) => uses.get(name(b)) - uses.get(name(a)))[0]);
@@ -17,6 +22,17 @@ function papersOf(items) {
 // read: async ({ board, code }) → the thresholds of its saved sheets, as
 // threshold-stats.js thresholdPoints gives them. Resolves to { total, rows:
 // [{ grade, mark, percent }], from }, or { reason } when there are none.
+// The thresholds of one paper. A paper set for both IB levels at once (BP1) has its
+// boundaries under either; a booklet has its own where reports print them apart.
+function pointsOf(found, { board, paper, booklet }) {
+  if (board !== "IB") return found.filter(({ group }) => group === "paper:" + paper);
+  for (const key of paper[0] === "B" ? ["H" + paper.slice(1), "S" + paper.slice(1), paper.slice(1)] : [paper, paper.slice(1)]) {
+    const own = found.filter(({ group }) => group === "paper:" + key), apart = booklet ? own.filter(({ variant }) => bookletOf(variant) === booklet) : [];
+    if (own.length) return apart.length ? apart : own;
+  }
+  return [];
+}
+
 export async function examBoundaries(items, read) {
   const unknown = items.flatMap(({ marks }, index) => Number.isInteger(marks) && marks > 0 ? [] : [index + 1]);
   if (!items.length || unknown.length) return { unmarked: true, reason: `marks not known for question ${unknown.slice(0, 5).join(", ")}${unknown.length > 5 ? "…" : ""}` };
@@ -29,13 +45,15 @@ export async function examBoundaries(items, read) {
   }
   const from = [];
   for (const part of parts.values()) {
-    const own = (await read(part)).filter(({ group }) => group === "paper:" + part.paper);
-    if (!own.length) return { reason: `no thresholds saved for ${part.code} Paper ${part.paper}` };
+    const own = pointsOf(await read(part), part), syllabus = part.board === "IB" ? syllabusLabel(part.board, part.code) : part.code;
+    const paper = part.board !== "IB" ? "Paper " + part.paper : !own.length ? [part.paper, part.booklet].filter(Boolean).join(" ")
+      : part.booklet && own.every(({ variant }) => bookletOf(variant) === part.booklet) ? own[0].label : own[0].name;
+    if (!own.length) return { reason: `no thresholds saved for ${syllabus} ${paper}` };
     part.points = inScope(own, { years: "format", series: "" });
     // The margin the teacher chose for this syllabus in Grade thresholds.
     part.deviations = Number(remembered(`peep:threshold-test:${part.board} ${part.code}`, {}).deviations ?? 1.5) || 0;
     const first = Math.floor(formatStart(own)), last = own[0].year;
-    from.push(`${part.board} ${part.code} Paper ${part.paper} (${first === last ? last : `${first}–${last}`}${part.deviations ? `, average plus ${part.deviations} standard deviations` : ", average"})`);
+    from.push(`${part.board} ${syllabus} ${paper} (${first === last ? last : `${first}–${last}`}${part.deviations ? `, average plus ${part.deviations} standard deviations` : ", average"})`);
   }
   const list = [...parts.values()], total = list.reduce((sum, part) => sum + part.total, 0);
   // The grades the newest sheets print: older ones may name them differently.
@@ -54,7 +72,7 @@ export function thresholdReader(bank) {
   return ({ board, code }) => {
     const key = JSON.stringify([board, code]);
     if (!read.has(key)) read.set(key, (bank?.seriesDocuments ? bank.seriesDocuments({ board, code }) : Promise.resolve([]))
-      .then(found => thresholdPoints(found.filter(({ kind, thresholds }) => kind === "grade_threshold" && thresholds))));
+      .then(found => thresholdPoints(thresholdSources(found.map(document => ({ ...document, board }))).filter(({ thresholds }) => thresholds))));
     return read.get(key);
   };
 }

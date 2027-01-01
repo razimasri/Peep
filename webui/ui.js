@@ -37,7 +37,7 @@ export function syllabusLabel(board, code, title) {
   return title || ibNames[code] || code;
 }
 
-const languageNames = { "": "English", de: "German", es: "Spanish", fr: "French" };
+const languageNames = { "": "English", de: "German", es: "Spanish", fr: "French", tr: "Turkish", zh: "Chinese (simplified)", "zh-Hant": "Chinese (traditional)" };
 export const languageName = (code) => languageNames[code] ?? code;
 export function paperLabel(identity, title) {
   if (!identity) return "";
@@ -101,7 +101,7 @@ function copyIcon() {
 
 // Presentation groups only: unlisted or legacy components remain visible under Other.
 const extractionGroups = {
-  "Source documents": ["metadata", "classification", "media_probe", "report_layout", "examiner_report_layout", "threshold_layout"],
+  "Source documents": ["metadata", "classification", "media_probe", "report_layout", "ib_report_layout", "examiner_report_layout", "threshold_layout"],
   "Text and notation": [
     "glyphs", "page_text", "mcq_notation", "written_notation",
     "mcq_typography", "written_typography", "maths_second_opinion",
@@ -220,4 +220,13 @@ export async function digest(file) {
   const hash = await crypto.subtle.digest("SHA-256", file instanceof ArrayBuffer || ArrayBuffer.isView(file)
     ? file : await file.arrayBuffer());
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// How long a search waits after the last letter typed. One or two letters match
+// almost everything, and more usually follow: those wait longest. In scripts
+// where one or two characters are a word they are a search like any other.
+const SHORT_WORDS = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u;
+export function searchDelay(text) {
+  const term = text.trim();
+  return term && !/^.{3}/us.test(term) && !SHORT_WORDS.test(term) ? 1200 : 350;
 }

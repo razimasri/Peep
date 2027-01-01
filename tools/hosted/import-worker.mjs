@@ -182,7 +182,7 @@ export function importWorker(serve) {
     report(value) {
       noteReading(value);
       noteStage(value);
-      showTimings(value); // Each finished save once, in the server's log.
+      showTimings(value); // Each finished save, and each budget exceeded, once in the server's log.
       status = value; lastReport = Date.now();
       keepProgress(progress, { ...value, requestedPause:job.paused });
       // Logged once per stall: why the page stopped (intake.js stopForReopen).

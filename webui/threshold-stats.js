@@ -1,8 +1,11 @@
 // Averages and suggested boundaries from the thresholds read from Cambridge
-// sheets (whiskers/threshold-layout.js). Only printed values are used: a grade
+// sheets (whiskers/threshold-layout.js) and IB subject reports
+// (whiskers/boards/ib/subject-report.js). Only printed values are used: a grade
 // a paper does not set has no value here.
 
-const order = { m: 0.2, s: 0.45, w: 0.85 };
+import { placesOf } from "./series-papers.js";
+
+const order = { m: 0.2, s: 0.45, may: 0.45, w: 0.85, nov: 0.85 };
 export const seriesTime = (year, series) => Number(year) + (order[series] ?? 0.99);
 
 // One point per printed row: a component ("42" is Paper 4, variant 2) or an
@@ -12,18 +15,26 @@ export function thresholdPoints(documents) {
   for (const document of documents) {
     const tables = document.thresholds?.tables ?? [];
     const set = new Set(tables.filter(table => table.kind === "component").flatMap(table => table.rows.map(row => row.label[0])));
-    for (const { kind, grades, rows } of tables) for (const { label, max, values, components } of rows) {
+    for (const { kind, grades, rows } of tables) for (const row of rows) {
+      const { label, max, values, components } = row;
       if (!max) continue;
       const marks = {};
       grades.forEach((grade, index) => { if (values[index] != null) marks[grade] = values[index]; });
+      const point = { document, kind, year: document.year, series: document.series, time: seriesTime(document.year, document.series), label, components, max, marks, grades };
+      // An IB row names its paper, or the level whose overall grade it sets.
+      if (row.paper != null) {
+        for (const { key, name } of placesOf(row, document)) points.push({ ...point, group: (kind === "option" ? "overall:" : "paper:") + key, name, papers: [], carried: false,
+          label: [name, row.detail].filter(Boolean).join(" · "), variant: row.variant ?? "" });
+        continue;
+      }
       const papers = kind === "option" ? [...new Set((components ?? []).map(each => each[0]))].sort() : [label[0]];
       // An option may combine codes with no component of their own on the sheet:
       // results carried forward from an earlier series.
       const carried = kind === "option" && set.size > 0 && papers.some(paper => !set.has(paper));
       if (carried) papers.splice(0, papers.length, ...papers.filter(paper => set.has(paper)));
       if (kind === "option" && !papers.length) continue;
-      points.push({ document, kind, year: document.year, series: document.series, time: seriesTime(document.year, document.series),
-        group: kind === "option" ? `overall:${papers.join("")}${carried ? "+" : ""}:${max}` : "paper:" + label[0], papers, carried, label, components, max, marks, grades });
+      points.push({ ...point,
+        group: kind === "option" ? `overall:${papers.join("")}${carried ? "+" : ""}:${max}` : "paper:" + label[0], name: kind === "option" ? null : placesOf(row)[0].name, papers, carried });
     }
   }
   return points.sort((a, b) => b.time - a.time || a.label.localeCompare(b.label));
@@ -33,7 +44,7 @@ export function thresholdPoints(documents) {
 export function thresholdGroups(points) {
   const groups = new Map();
   for (const point of points) {
-    if (!groups.has(point.group)) groups.set(point.group, { key: point.group, kind: point.kind, papers: point.papers, carried: point.carried, latest: point.time, max: point.max, grades: point.grades, series: new Set() });
+    if (!groups.has(point.group)) groups.set(point.group, { key: point.group, kind: point.kind, name: point.name, papers: point.papers, carried: point.carried, latest: point.time, max: point.max, grades: point.grades, series: new Set() });
     groups.get(point.group).series.add(point.time);
   }
   return [...groups.values()].sort((a, b) => (a.kind === "option") - (b.kind === "option") ||
@@ -49,7 +60,7 @@ export function formatStart(points) {
   return start;
 }
 
-// scope: { years: "format" | "all" | a number of years, series: "" | "m" | "s" | "w" }
+// scope: { years: "format" | "all" | a number of years, series: "" or a series code }
 export function inScope(points, { years, series }) {
   const start = years === "format" ? formatStart(points) : years === "all" ? -Infinity : Math.floor(points[0]?.time ?? 0) - Number(years) + 1;
   return points.filter(point => point.time >= start && (!series || point.series === series));

@@ -15,6 +15,13 @@ without a reading, or read by an older version, are read from their original whe
 viewed, and that reading is not written back. Library listings leave `thresholds` out.
 A later move to tables can be filled from these readings.
 
+**IB subject reports.** IB prints its boundaries in each subject's report, so they are
+kept with that `examiner_report`, under the same key (component `ib_report_layout`).
+Rows also carry `paper` (`HP1`, `BIA`, `overallS`; B is both levels), `name`, `detail` and
+`variant` (`AM TZ1`, as papers are kept). Of a session's translations one is used,
+English first (`webui/series-papers.js`). Two different tables printed under one name, and
+ranges that do not follow on, are left out and named in `issues`.
+
 Thresholds describe one examination series: the raw mark needed for each grade
 on each component, and the weighted total needed for each grade on each option
 (combination of components). They are not a predicted grade for an assembled

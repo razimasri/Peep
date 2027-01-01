@@ -1,7 +1,7 @@
 // Physical pages are separate from the numbered question flow. Never infer
 // which appendix a class needs from a syllabus code or a filename.
 import { recutPages } from "./asset-recut.js";
-import { button, digest, element } from "./ui.js";
+import { button, digest, element, searchDelay } from "./ui.js";
 
 const positions = { front: "Front cover", end: "Reference pages", back: "Back cover" };
 const eligible = source => source.media_type === "application/pdf" &&
@@ -74,7 +74,11 @@ export function editInserts(bank, exam, save) {
     if (shown.some(doc => doc.sha256 === previous)) source.value = previous;
     more.hidden = matches.length <= limit;
   }
-  find.oninput = () => { limit = 50; listSources(); };
+  let finding;
+  find.oninput = () => {
+    clearTimeout(finding);
+    finding = setTimeout(() => { limit = 50; listSources(); }, searchDelay(find.value));
+  };
   listSources();
   const entries = [...(exam.settings.inserts ?? [])];
   const suggestions = element("div", "", "exam-references"), checks = element("div"), progress = element("p", "", "muted");

@@ -50,6 +50,8 @@ The comments below were moved verbatim from [the component registry](versions.js
   // 9700/01" on a mark scheme to 2004 is Cambridge's. A cover printing no code,
   // or drawn in outlines, is read with its paper's running footer (coverWithFooter);
   // rules for many more kinds of cover refused until now (identification.js).
+  // metadata 21: nothing read differently; stored files of several mark schemes are
+  // looked at again and go back to import/ (misfiled.js).
 ```
 
 ## `media_probe`
@@ -65,6 +67,13 @@ The comments below were moved verbatim from [the component registry](versions.js
   // v2: marks shared by several rows, rows headed only "Component", rows
   // printed without marks, sheets with one overall result, and the total each
   // option is out of (Core or Extended, A2 papers only, a second route).
+```
+
+## `ib_report_layout`
+
+```text
+  // IB subject reports (whiskers/boards/ib/subject-report.js): grade boundaries,
+  // saved with the report, and comments, read when shown; not in a pipeline.
 ```
 
 ## `report_layout`

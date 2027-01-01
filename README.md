@@ -87,6 +87,7 @@ The [Web UI guide](webui/README.md) describes every workspace in detail.
 | --- | --- | --- |
 | Runs on | The GitHub Pages site, or a local server | Your own Ubuntu server, opened from a browser on your network |
 | Library is kept | In a folder on your device | In a folder on the server |
+| Library size | Up to about 5 GB: the browser copies the whole database at each save | No such limit |
 | Importing | While the page is open | Continues after you close the browser |
 | Also has | | Scheduled backups; matching of listening recordings to their papers |
 

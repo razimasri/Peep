@@ -4,8 +4,17 @@ import { createGunzip, gunzipSync, gzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { readAssetPage, readCataloguePage, readFileSubjects, readMatches, readPaperTree, readPointTree, readSyllabusDirectory } from '../../webui/question-catalogue.js';
 import { schemeQuestions, suggestionFacts } from '../../webui/scheme-questions.js';
+import { serverBudget } from '../../webui/budgets.js';
 
 const { file, request, keep, backup, plain } = JSON.parse(readFileSync(0, 'utf8'));
+// The reads of this process so far, by the system's own count; none where it keeps none.
+function reads() {
+  try {
+    const count = name => Number(new RegExp(`^${name}: (\\d+)`, 'm').exec(readFileSync('/proc/self/io', 'utf8'))[1]);
+    return { reads:count('syscr'), bytes:count('rchar') };
+  } catch { return { reads:0, bytes:0 }; }
+}
+const before = reads();
 const header = Buffer.alloc(4);
 const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
 try {
@@ -53,19 +62,6 @@ async function overview() {
   return gzipSync(JSON.stringify({ documents:found.documents, standings:found.standings,
     missing:papersWithoutOriginal(adapter, found.documents) }), { level:3 });
 }
-// What the importer plans re-reading from (webui/planning-list.js), kept as the overview is.
-async function planning() {
-  const { readPlanning } = await import('../../webui/planning-list.js');
-  let kept;
-  try { kept = JSON.parse(gunzipSync(readFileSync(keep))); } catch { /* none kept yet, or not readable: read anew */ }
-  const found = await readPlanning(adapter, kept, inflate), data = gzipSync(JSON.stringify(found), { level:3 });
-  if (found && kept?.mark?.counter !== found.mark.counter) {
-    const written = `${keep}.${process.pid}`;
-    writeFileSync(written, data, { mode:0o600 });
-    renameSync(written, keep);
-  }
-  return data;
-}
 // What a scheme of work asks, mostly from the newest backup where there is one
 // (scheme-from-backup.mjs), otherwise from the library alone.
 async function scheme(fromBackup, fromLibrary) {
@@ -93,7 +89,7 @@ async function statistics() {
   const json = JSON.stringify(result);
   return plain ? json : gzipSync(json, { level:3 });
 }
-const LONG = { overview, planning, statistics, scheme:async () => gzipSync(JSON.stringify({ scheme:await scheme('schemeQuestions', schemeQuestions) }), { level:3 }),
+const LONG = { overview, statistics, scheme:async () => gzipSync(JSON.stringify({ scheme:await scheme('schemeQuestions', schemeQuestions) }), { level:3 }),
   facts:async () => gzipSync(JSON.stringify({ facts:await scheme('suggestionFacts', suggestionFacts) }), { level:3 }) };
 function read() {
   if (request.operation === 'syllabuses') return { syllabuses:readSyllabusDirectory(adapter) };
@@ -113,4 +109,6 @@ try {
     await new Promise(done => process.stdout.write(data, done));
   }
   else console.log(JSON.stringify(read()));
+  const after = reads(), over = serverBudget(request.operation, { reads:after.reads - before.reads, bytes:after.bytes - before.bytes });
+  if (over) console.error(over);
 } finally { db.close(); }

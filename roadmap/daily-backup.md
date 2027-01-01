@@ -1,7 +1,8 @@
 # The daily backup, when the library is large
 
 A plan for finding 11 of the [growth register](growth.md#11-the-daily-backup-copies-and-checks-everything).
-Written 1 January 2027. Nothing here is built. It proposes to wait.
+Written 1 January 2027. Nothing here is built. It proposed to wait; since 2 January it is
+step 5 of [the plan](growth.md#order-of-work), to be built without waiting for 100 GB.
 
 ## Today
 

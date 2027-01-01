@@ -257,8 +257,8 @@ maintenance.
   the changed keys join the job signature. A new reviewed outline entry
   therefore needs no `glyphs` bump.
 - Order: papers in use, prioritised folders, the sample outside the scope, papers
-  whose group usually changed in this same update, then newer exam years, recently
-  viewed papers and document order. Groups that rarely changed come last.
+  whose group usually changed in this same update, then newer exam years and
+  document order. The queue is kept in the library (`document_work`, [Web UI guide](../webui/README.md#what-waits-to-be-read-again)). Groups that rarely changed come last.
 - Each candidate has a signature over the activation revision, source hash,
   latest run, engine identity, component versions, evidence provider and
   routing options.

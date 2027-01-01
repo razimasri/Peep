@@ -3,6 +3,7 @@ import { isAnswerKey } from "./boards/ib/scheme.js";
 import { isWrittenMarkscheme } from "./boards/ib/markscheme.js";
 import { isMathsMarkscheme, isTextMarkscheme } from "./boards/ib/maths-markscheme.js";
 import { hasIbEvidence, identifyIbDocument } from "./ib-identification.js";
+import { identifySubjectReport } from "./boards/ib/report-cover.js";
 import { correctFlaw } from "./known-flaws.js";
 import { hasText } from "./picture-only.js";
 const kinds = {
@@ -397,8 +398,11 @@ export async function completeCover(cover, readPage) {
 // differ, the cover's reading is the identity and the difference is recorded in
 // validation.overruled. What the cover does not print is no such difference.
 export function identifyDocument(filename, text) {
-  if (!cambridgeEvidence(text) && hasIbEvidence(text))
-    return identifyIbDocument(filename, text);
+  if (!cambridgeEvidence(text)) {
+    const report = identifySubjectReport(filename, text);
+    if (report) return report;
+    if (hasIbEvidence(text)) return identifyIbDocument(filename, text);
+  }
   const printed = parseFirstPage(text),
     claims = parseFileName(filename),
     issues = [], overruled = [],

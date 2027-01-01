@@ -3,31 +3,33 @@
 // tags (report-tagging.js) are saved.
 import { busy } from "./busy.js";
 import { createReportTagging } from "./report-tagging.js";
-import { createReportTrends, sectionName, sourceName } from "./report-trends.js";
-import { readDocument, seriesName, syllabusChooser } from "./series-workspace.js";
+import { createReportTrends, reportSource, sectionName, sourceName } from "./report-trends.js";
+import { oneLanguage, placesOf } from "./series-papers.js";
+import { documentName, readDocument, seriesName, syllabusChooser } from "./series-workspace.js";
 import { seriesTime } from "./threshold-stats.js";
-import { element } from "./ui.js";
+import { element, languageName } from "./ui.js";
 
 const openFirst = 1;
 
 export function createReportView({ getBank, client, sourceControl, ratingsChanged }) {
   const $ = (id) => document.getElementById("reports-" + id);
   const chooser = syllabusChooser($("subject"), "reports", () => void open());
-  let reports = [], papers = new Set(), sequence = 0, shownFor;
-  // One report may cover several papers: "1+4".
-  const numbers = (label) => label.split("+").map(part => part[0]);
-  const chosen = (report) => report.reading.papers.filter(({ label }) => !$("paper").value || numbers(label).includes($("paper").value))
+  let reports = [], papers = new Map(), sequence = 0, shownFor;
+  // One report may cover several papers ("1+4"), or a paper of both levels.
+  const onPaper = (report) => report.reading.papers.filter(paper => !$("paper").value || placesOf(paper, report.document).some(({ key }) => key === $("paper").value));
+  const chosen = (report) => onPaper(report)
     .flatMap(({ label, sections }) => sections.filter(inPart).map(section => ({ label, section })));
   const trends = createReportTrends($("trends"), {
     scope: (years) => ({
-      key: [shownFor, $("paper").value, $("part").value, years].join("|"), narrowed: Boolean($("paper").value),
+      key: [shownFor, $("language").value, $("paper").value, $("part").value, years].join("|"), narrowed: Boolean($("paper").value),
       reports: reports.filter(({ document }) => document.year > reports[0].document.year - years),
     }),
     read, sections: chosen, show,
   });
   const tagging = createReportTagging($("tagging"), { getBank, read, ratingsChanged,
     scope: (years) => reports.filter(({ document }) => document.year > reports[0].document.year - years),
-    papers: (report) => report.reading.papers.filter(({ label }) => !$("paper").value || numbers(label).includes($("paper").value)) });
+    papers: onPaper });
+  $("language").onchange = () => void open();
   $("paper").onchange = $("part").onchange = () => { $("found").textContent = ""; redraw(); trends.refresh(); void tagging.refresh(); };
   $("expand").onclick = () => {
     const sections = [...$("list").querySelectorAll(".report-series[open] details")], open = sections.some(node => !node.open);
@@ -67,39 +69,50 @@ export function createReportView({ getBank, client, sourceControl, ratingsChange
     if (run !== sequence) return;
     if (!found.some(document => document.kind === "examiner_report")) { $("empty").hidden = false; $("body").hidden = true; $("count").textContent = ""; shownFor = undefined; return; }
     // A library save re-renders this view: leave an unchanged list as it is being read.
-    const next = found.filter(document => document.kind === "examiner_report").sort((a, b) => seriesTime(b.year, b.series) - seriesTime(a.year, a.series));
+    const own = found.filter(document => document.kind === "examiner_report");
+    fillLanguages(own, shownFor === key ? $("language").value : "");
+    const next = oneLanguage(own, $("language").value).sort((a, b) => seriesTime(b.year, b.series) - seriesTime(a.year, a.series) || documentName(a).localeCompare(documentName(b)));
     if (shownFor === key && next.length === reports.length && next.every((each, index) => each.sha256 === reports[index].document.sha256)) return;
     const opened = shownFor === key ? new Set(reports.filter(report => report.node.open).map(report => report.document.sha256)) : null;
-    if (!opened) { $("find").value = ""; papers = new Set(); }
+    if (!opened) { $("find").value = ""; papers = new Map(); $("language").value = ""; }
     shownFor = key;
     // The papers of the saved thresholds, until the reports themselves are read.
-    for (const { thresholds } of found) for (const table of thresholds?.tables ?? []) if (table.kind === "component") for (const { label } of table.rows) papers.add(label[0]);
+    for (const document of found) for (const table of document.thresholds?.tables ?? []) if (table.kind === "component") for (const row of table.rows) addPapers(row, document);
     fillPapers();
     reports = next.map(document => {
-      const node = element("details", "", "report-series"), body = element("div", "", "report-body"), summary = element("summary", seriesName({ ...document, board: subject.board }));
+      const node = element("details", "", "report-series"), body = element("div", "", "report-body"), summary = element("summary", documentName(document));
       const report = { document, node, body };
       node.append(summary, body);
       node.ontoggle = () => { if (node.open && !report.drawn) void load(report); };
       return report;
     });
     $("list").replaceChildren(...reports.map(report => report.node));
-    $("count").textContent = `${reports.length} report${reports.length === 1 ? "" : "s"}, ${reports.at(-1).document.year}–${reports[0].document.year}`;
+    $("count").textContent = `${reports.length} report${reports.length === 1 ? "" : "s"}, ${[...new Set([reports.at(-1).document.year, reports[0].document.year])].join("–")}`;
     reports.forEach((report, index) => { report.node.open = opened ? opened.has(report.document.sha256) : index < openFirst; });
     trends.refresh();
     void tagging.refresh();
   }
 
+  const addPapers = (row, document) => { for (const { key, name } of placesOf(row, document)) papers.set(key, name); };
+  // Shown where a syllabus has reports in more than one language.
+  function fillLanguages(documents, value) {
+    const languages = [...new Set(documents.map(document => document.language ?? ""))].sort();
+    $("language").replaceChildren(...[...new Set(["", ...languages])].map(language => new Option(languageName(language), language)));
+    $("language").value = languages.includes(value) ? value : "";
+    $("language").parentElement.hidden = languages.length < 2;
+  }
+
   function fillPapers() {
     const value = $("paper").value;
-    $("paper").replaceChildren(new Option("All papers", ""), ...[...papers].sort().map(paper => new Option("Paper " + paper, paper)));
+    $("paper").replaceChildren(new Option("All papers", ""), ...[...papers].sort(([a], [b]) => a.startsWith("-") - b.startsWith("-") || a.localeCompare(b)).map(([key, name]) => new Option(name, key)));
     $("paper").value = papers.has(value) ? value : "";
   }
 
   async function read(report) {
     if (report.reading) return;
-    report.reading = await readDocument(client, getBank(), report.document);
+    report.reading = await readDocument(client, getBank(), report.document, "comments");
     const before = papers.size;
-    for (const { label } of report.reading.papers) for (const number of numbers(label)) papers.add(number);
+    for (const paper of report.reading.papers) addPapers(paper, report.document);
     if (papers.size !== before) fillPapers();
   }
 
@@ -177,7 +190,7 @@ export function createReportView({ getBank, client, sourceControl, ratingsChange
         return [node];
       });
       if (!nodes.some(node => node.localName === "details")) return [];
-      const block = collapsible("report-paper", [`Paper ${paper.label.replaceAll("+", " and ")}`, paper.title.replace(/^Paper \d+\s*/, "").replace(/^\((.*)\)$/, "$1")].filter(Boolean).join(" · "), Boolean(wanted.length || $("paper").value), ...nodes);
+      const block = collapsible("report-paper", (paper.name ? [paper.name, paper.detail] : [`Paper ${paper.label.replaceAll("+", " and ")}`, paper.title.replace(/^Paper \d+\s*/, "").replace(/^\((.*)\)$/, "$1")]).filter(Boolean).join(" · "), Boolean(wanted.length || $("paper").value), ...nodes);
       block.firstChild.append(element("span", seriesName(report.document), "muted"));
       report.places.set(sourceName(report.document, paper.label), block);
       return [block];
@@ -190,7 +203,7 @@ export function createReportView({ getBank, client, sourceControl, ratingsChange
 
   // Opens the passage a trend cites.
   async function show(paper, section) {
-    const report = reports.find(({ document }) => paper.startsWith(sourceName(document, "")));
+    const report = reports.find(({ document }) => paper.startsWith(reportSource(document)));
     if (!report) return;
     if ($("find").value) { $("find").value = $("found").textContent = ""; redraw(); }
     if (!report.drawn) await load(report);

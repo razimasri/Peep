@@ -3,15 +3,16 @@ import { shownRevision } from "./shown-revision.js";
 import { reviewQueue } from "./review-queue.js";
 // The only holder of the open library database. Pages ask it questions; small
 // edits are prepared here and returned as changed pages for the host to save.
-import { fileSource, openSqlite } from "./sqlite.js";
+import { fileReads, fileSource, openSqlite } from "./sqlite.js";
+import { entriesOf, libraryBudget } from "./budgets.js";
 import { questionStatistics } from "./question-statistics.js";
 import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
-import { beginListing, changedDocuments, changedOpinions, hasListing, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, storedDocuments, trackListing, withOnly } from "./library-listing.js";
-import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, planUpdates, recordFailure, recordOpinions, revertedUpdate, scan, storedOpinions, updateCounts } from "./whiskers/maintenance.js";
-import { plannedSources } from "./planning-list.js";
+import { beginListing, changedDocuments, changedWork, hasListing, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly, workState } from "./library-listing.js";
+import { assess, opinionInput, recordFailure, recordOpinions, scan } from "./whiskers/maintenance.js";
+import { planWork } from "./whiskers/work.js";
 import { materialMoves, namedOtherwise, readingPapers, saveMoves } from "./misfiled.js";
 import { waitingSchemes } from "./whiskers/scheme-links.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
@@ -185,21 +186,11 @@ async function stageReader(file, read) {
 // A reload reads the list's record of the saves since its view up to this
 // many; beyond it the stored list, read whole, is quicker.
 const SINCE_LIMIT = 60;
-// The last plan's assessments and the place in the library's saves they are from.
-let assessed;
-// The stored list's sources, kept from opening until the first plan, which then
-// need not read every document's run from the library.
+// What the planner keeps between plans, and the place in the library's saves it is from.
+let planned = { kept: {} };
+// The stored list's sources, kept from opening for the Catalogue's first look at
+// every document's versions.
 let listed;
-// The second readings the library holds (storedOpinions), and the place in its
-// saves they are from. Only plans that ask for them move it on.
-let opinionsKept;
-function planOpinions(db, assessments) {
-  const changed = opinionsKept ? changedOpinions(db, opinionsKept.mark) : null;
-  const stored = storedOpinions(db, changed ? { documents: changed, previous: opinionsKept.stored } : {});
-  const mark = listingMark(db);
-  opinionsKept = mark && { mark, stored };
-  return opinionScan(assessments, stored);
-}
 
 // What seriesSubjects has read: { through: the last document, found: [[board, code,
 // sheets, reports]] }, by document ID. It holds across saves of this library.
@@ -267,22 +258,6 @@ const operations = {
       next.mark = listingMark(next.db);
       return { documents: [], questions: [], identities: new Set(), listing: { stored: hasListing(next.db), packed: true } };
     });
-  },
-  // What the first plan is made from, where the page holds no sources. kept: a
-  // Blob of the server's planning list; without one for this library, the
-  // stored list is read here, and of it only the sources are held.
-  async planFrom({ kept }) {
-    const { db } = current;
-    if (kept) try {
-      const list = JSON.parse(await kept.text());
-      if (list && changedDocuments(db, list.mark)) { listed = { mark: list.mark, sources: plannedSources(list) }; return true; }
-    } catch (error) {
-      if (error.name === "LibraryChanged") throw error;
-      console.warn("Peep planning list not used: " + error.message);
-    }
-    const mark = listingMark(db), sources = mark && (storedDocuments(db) ?? readListing(db)?.contents.documents);
-    listed = sources ? { mark, sources } : undefined;
-    return false;
   },
   // Each token belongs to exactly one opened File/RemoteFile, including
   // across worker restarts. Rebase and ordinary open never inherit it.
@@ -632,12 +607,15 @@ const operations = {
     while (seriesKnown.through < last) {
       const through = Math.min(last, seriesKnown.through + 4000);
       report?.({ value: seriesKnown.through, max: last });
-      for (const [board, code, kind, id] of rows(db, `SELECT DISTINCT i.awarding_body, i.syllabus_code, d.kind, d.id
+      // An IB subject report holds its own grade tables, and counts in both lists.
+      for (const [board, code, kind, id, both] of rows(db, `SELECT DISTINCT i.awarding_body, i.syllabus_code, d.kind, d.id,
+          i.awarding_body='IB' AND coalesce(json_array_length(d.metadata_json,'$.thresholds.tables'),0) > 0
           FROM document d CROSS JOIN document_identity i ON i.document_id=d.id
           WHERE d.id > ? AND d.id <= ? AND d.kind IN ('grade_threshold','examiner_report')`, [seriesKnown.through, through])) {
         const key = JSON.stringify([board, code]);
         if (!found.has(key)) found.set(key, [board, code, [], []]);
-        found.get(key)[kind === "grade_threshold" ? 2 : 3].push(id);
+        if (both || kind === "grade_threshold") found.get(key)[2].push(id);
+        if (kind !== "grade_threshold") found.get(key)[3].push(id);
       }
       seriesKnown = { through, found: [...found.values()] };
     }
@@ -655,12 +633,13 @@ const operations = {
   seriesDocuments({ board, code }) {
     const known = seriesKnown?.found.find(each => each[0] === board && each[1] === code);
     return rows(current.db, `SELECT DISTINCT d.id, d.kind, d.original_filename, f.sha256, f.byte_count,
-      f.relative_path, f.media_type, i.exam_year, i.series_code, json_extract(d.metadata_json,'$.thresholds')
+      f.relative_path, f.media_type, i.exam_year, i.series_code, json_extract(d.metadata_json,'$.thresholds'),
+      i.component, i.variant, i.language, json_extract(d.metadata_json,'$.part_name')
     FROM ${known ? "json_each(?3) k CROSS JOIN document_identity i ON i.document_id=k.value" : "document_identity i"} CROSS JOIN document d ON d.id=i.document_id JOIN local_file f ON f.id=d.file_id
     WHERE i.awarding_body=?1 AND i.syllabus_code=?2 AND d.kind IN ('grade_threshold','examiner_report')`,
       [board, code, ...(known ? [JSON.stringify([...known[2], ...known[3]])] : [])])
-    .map(([id, kind, name, sha256, size, path, media_type, year, series, thresholds]) => ({ id, kind, name, sha256, size, path, media_type,
-      year, series, thresholds: thresholds && JSON.parse(thresholds), saved: true, papers: [], origins: [] }));
+    .map(([id, kind, name, sha256, size, path, media_type, year, series, thresholds, part, zone, language, partName]) => ({ id, kind, board, name, sha256, size, path, media_type,
+      year, series, part, zone, language, partName, thresholds: thresholds && JSON.parse(thresholds), saved: true, papers: [], origins: [] }));
   },
   // Export part of this library (export-dialog.js): what can be chosen, and what a choice holds.
   exportChoices: () => exportChoices(current.db),
@@ -675,31 +654,15 @@ const operations = {
     const opened = file && !sameFile(file, current.file) ? await openReader(file) : current;
     try {
       const { db } = opened;
-      // A working-set check must neither scan unrelated runs nor replace
-      // the complete maintenance plan's incremental cache.
-      if (documents) {
-        const assessments = assess(db, { documents });
-        return { candidates: scan(db, { ...options, sampling: false }, assessments), unaffected: unaffectedOf(assessments) };
+      // Without options the versions are only looked at (assessVersions).
+      if (!options) {
+        const since = !documents && listed ? changedDocuments(db, listed.mark) : null;
+        const assessments = assess(db, documents ? { documents } : since ? { documents: since, listed: listed.sources } : {});
+        return { candidates: scan(db, { sampling: false }, assessments), unaffected: unaffectedOf(assessments) };
       }
-      // Only documents saved since the last plan are assessed again.
-      const glyphs = JSON.stringify(glyphAssignments(db));
-      const changed = assessed?.glyphs === glyphs ? changedDocuments(db, assessed.mark) : null;
-      const since = !changed && listed ? changedDocuments(db, listed.mark) : null;
-      const mark = listingMark(db);
-      const assessments = changed?.length === 0 ? assessed.assessments : assess(db, changed ? { documents: changed, previous: assessed.assessments }
-        : since ? { documents: since, listed: listed.sources } : {});
-      // Paths are read only while a priority asks for them, then kept the same way.
-      const paths = changed?.length === 0 && assessed.paths ? assessed.paths : options?.priority?.length
-        ? documentPaths(db, changed && assessed.paths ? { documents: changed, previous: assessed.paths }
-          : since ? { documents: since, listed: listed.sources } : {}) : undefined;
-      listed = undefined;
-      assessed = mark && { mark, glyphs, assessments, paths };
-      return { reverted: revertedUpdate(assessments), counts: updateCounts(assessments),
-        // Without options the plan is only looked at (assessVersions).
-        ...(options ? planUpdates(db, { ...options, aside: sha256 => options.aside?.includes(sha256) }, assessments, paths)
-          : { candidates: scan(db, { sampling: false }, assessments), unaffected: unaffectedOf(assessments) }),
-        // The maths second opinion is planned only when asked: its first plan reads every latest run's diagnostics.
-        ...(options?.opinions && { opinions: planOpinions(db, assessments) }) };
+      const changed = planned.mark ? changedWork(db, planned.mark) : null;
+      planned.mark = listingMark(db);
+      return planWork(db, workState(db), planned.kept, { ...options, changed });
     }
     finally { if (opened !== current) opened.db.close(); }
   },
@@ -738,7 +701,7 @@ const operations = {
         migrateBankSchema(db, reference);
         recordFailure(db, candidate, message);
         db.run("COMMIT");
-        listing.keep();
+        listing.keep({ work: [candidate.document_id] });
       });
     } finally { reference.close(); }
   },
@@ -756,6 +719,22 @@ const operations = {
     try {
       return removeQuestionSearch(db, Database) ? db.changes() : null;
     } finally { db.close(); }
+  },
+  // Judge further what waits to be read again, for a library that needs no other
+  // save. Returns the pages to save.
+  async advanceWork({ file, schema, seconds }) {
+    const { Database } = await openSqlite();
+    const reference = new Database();
+    const { db } = await openFile(file);
+    try {
+      reference.run(schema);
+      const listing = hasListing(db) ? trackListing(db, { seconds }) : null;
+      db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+      addMissingTables(db, reference);
+      db.run("COMMIT");
+      if (listing) listing.keep(); else beginListing(db);
+      return db.changes();
+    } finally { db.close(); reference.close(); }
   },
   // Store the list this library opens with: the first time, after a save that
   // did not keep it current, or to store it in pieces. Returns the pages to
@@ -874,8 +853,9 @@ const operations = {
           throw new Error("Another original is already stored at " + path + ".");
         const [board, code, year, series, component, variant, language = ""] = paper;
         // A reissue with different bytes is held for review, not kept beside the first.
-        if (threshold && source.identities.some(([b, c, y, s]) => rows(db, `SELECT 1 FROM document_identity i JOIN document d ON d.id=i.document_id
-            WHERE d.kind=? AND i.awarding_body=? AND i.syllabus_code=? AND i.exam_year=? AND i.series_code=?`, [kind, b, c, y, s]).length))
+        if (threshold && source.identities.some(([b, c, y, s, part, variant, language = ""]) => rows(db, `SELECT 1 FROM document_identity i JOIN document d ON d.id=i.document_id
+            WHERE d.kind=? AND i.awarding_body=? AND i.syllabus_code=? AND i.exam_year=? AND i.series_code=?
+            ${b === "IB" ? "AND i.component=? AND i.variant=? AND i.language=?" : ""}`, [kind, b, c, y, s, ...(b === "IB" ? [part, variant, language] : [])]).length))
           throw new Error(`The library already holds a different ${kind === "grade_threshold" ? "grade threshold sheet" : "examiner report"} for this series. Compare the two before keeping this one.`);
         const stored = ([board, code, year, series, component, variant, language = ""]) => rows(db, `SELECT DISTINCT pe.paper_id FROM paper_entry pe
           JOIN syllabus_edition se ON se.id=pe.edition_id JOIN syllabus s ON s.id=se.syllabus_id
@@ -942,7 +922,7 @@ const operations = {
   async misfiled({ file, limit, found, through }) {
     const { db } = await openFile(file);
     try {
-      const free = ({ to }) => to && !rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [to]).length;
+      const free = ({ to, released }) => released || to && !rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [to]).length;
       if (found) {
         const { moves, held } = materialMoves(db, found);
         return { moves: moves.filter(free), held: [...held, ...moves.filter((move) => !free(move)).map(({ path, to }) => ({ path, reason: `Another original is stored at ${to}.` }))] };
@@ -1263,7 +1243,13 @@ self.onmessage = ({ data: { id, type, ...request } }) => {
   if (["page", "openPaged", "open", "rebase"].includes(type)) latestPage = id;
   queue = queue.then(async () => {
     // Progress reaches the page while the operation is still running.
-    try { reply(id, await operations[type](request, progress => postMessage({ id, progress }), () => latestPage !== id)); }
-    catch (error) { postMessage({ id, error: { name: error.name, message: error.message } }); }
+    const before = { ...fileReads };
+    let result;
+    try {
+      result = await operations[type](request, progress => postMessage({ id, progress }), () => latestPage !== id);
+      reply(id, result);
+    } catch (error) { postMessage({ id, error: { name: error.name, message: error.message } }); }
+    const over = libraryBudget(type, { reads: fileReads.reads - before.reads, bytes: fileReads.bytes - before.bytes, entries: entriesOf(result) });
+    if (over) postMessage({ over });
   });
 };

@@ -104,10 +104,10 @@ See [SQLite's concurrency guidance](https://www.sqlite.org/whentouse.html).
 > without changing eligibility or order. Report query count and evidence of
 > equivalent selection; say what couldn't be measured.
 
-Start at [the planner](../webui/whiskers/maintenance.js) and
+Start at [the queue](../webui/whiskers/work.js), [what judges it](../webui/whiskers/maintenance.js) and
 [scheduler](../webui/whiskers.js). The run-by-document index already exists.
 Keep manual priority, recently viewed papers (relayed from the Hosted viewer),
-then priority folders (from `import/` or the repository), then newer-year/access
+then priority folders (from `import/` or the repository), then newer-year
 ordering, question-before-scheme
 dependencies, version and glyph inputs, reverts, failed signatures and
 protected revisions. Revalidate the selected job against the live bank before
@@ -117,11 +117,12 @@ if changing the worker query API.
 **Hosted's importer holds none of the library (1 January 2027).** It loaded every
 question at each start and threw them away, until the list outgrew one browser
 message and it could not start. It now opens a reader only and looks up each batch of
-files. What it plans re-reading from is kept by the server (`webui/planning-list.js`,
+files. Until 2 January 2027, what it planned re-reading from was kept by the server (`webui/planning-list.js`,
 `planning-*.json.gz` in the configuration folder), brought up to date at each start
 and every hour. On the 31 December backup (419,178 questions, SSD): open 53 s to 0.4 s,
 open and first plan 64 s to 26 s, with the same queue. That list still grows with the
-number of papers (39 MB for 68,965), and storing the library's list again still reads
+number of papers (39 MB for 68,965). Since then the queue is a table in the library
+([growth.md, Part A](growth.md#part-a-a-work-table-instead-of-planning)). Storing the library's list again still reads
 and writes all of it: at a start, after 5,000 saves.
 
 The first plan after opening takes the latest runs from the stored list (24

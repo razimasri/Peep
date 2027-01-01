@@ -31,6 +31,9 @@ const scoped = (scope) => Array.isArray(scope?.affects) && scope.affects.length 
 // Whether every step has a scope that could rule a paper out.
 export const allScoped = (steps) => crossed(steps).every(([name, version]) => scoped(scopeOf(name, version)));
 
+// Whether one of them asks which symbols a paper looked up.
+export const asksGlyphs = (steps) => crossed(steps).some(([name, version]) => scopeOf(name, version)?.affects?.some?.((alternative) => "glyph" in alternative));
+
 const some = (known, listed) => known?.length ? known.some((value) => listed.includes(value)) : undefined;
 // Each condition as true, false or undefined (not known). A condition missing
 // here is not known, so it never rules a paper out.
@@ -88,7 +91,8 @@ export function runFacts(role, config, stored = {}) {
   const { figures, tables, formats, tried, fonts } = config.facts ?? {};
   return { role, route: config.resolved_path, figures, tables, formats, tried, fonts,
     // Lookups are complete only from glyphs 44.
-    ...(stored.glyphs?.version >= 44 && { glyphs: Object.keys(config.glyph_inputs ?? {}) }) };
+    // null: they are there, and only the run itself has them (work.js).
+    ...(stored.glyphs?.version >= 44 && config.glyph_inputs !== null && { glyphs: Object.keys(config.glyph_inputs ?? {}) }) };
 }
 
 // Facts older runs did not record, from the questions they stored, by run ID.

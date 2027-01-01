@@ -27,6 +27,24 @@ export function reportPerformance(db, document) {
     .map(([label, question, path, measure, rating, option, percent, bound, quote, by, model, id]) => ({ label, question, path, measure, rating, option, percent, bound, quote, by, model, id }));
 }
 
+// The papers an IB report calls "HP1", "BP2 TZ1" or "HP3 AM", or "P1" in a report on
+// one level or time zone. Papers set for both levels at once are BP1. A label with
+// anything else in it ("P1 self-taught") names a part of a paper, and none here.
+function ibPaper(papers, label, part, zone) {
+  const [, printed, number, option = "", ownZone] = /^([BHS]?)(P\d[AB]?)(?: ([A-Z]{2}|S\d))?(?: (TZ\d))?$/.exec(label) ?? [];
+  if (!number) return new Set();
+  const level = printed || (/^[HS]$/.test(part) ? part : ""), wanted = ownZone ?? zone ?? "";
+  const variantOf = (variant) => ({ zone: /TZ\d/.exec(variant)?.[0] ?? "", option: variant.replace(/ ?TZ\d/, "").replace("OC", "AO") });
+  for (const levels of level === "B" || !level ? ["B", "HS"] : [level, "B"]) {
+    const own = papers.map(([paper, component, variant]) => ({ paper, component, ...variantOf(variant) }))
+      .filter((each) => levels.includes(each.component[0]) && each.component.slice(1) === number && each.option === option);
+    const zoned = own.filter((each) => each.zone === wanted);
+    const found = zoned.length ? zoned : own.filter((each) => !each.zone || !wanted);
+    if (found.length) return new Set(found.map(({ paper }) => paper));
+  }
+  return new Set();
+}
+
 // The saved questions of the paper a report calls "42", for every syllabus the
 // report is for. A label without a variant names a paper only where the series
 // has one: which of several it speaks of cannot be known.
@@ -35,9 +53,14 @@ function questionsOf(db, document) {
     JOIN syllabus s ON s.awarding_body=i.awarding_body AND s.code=i.syllabus_code JOIN syllabus_edition e ON e.syllabus_id=s.id
     JOIN paper_entry pe ON pe.edition_id=e.id AND pe.exam_year=i.exam_year AND pe.series_code=i.series_code
     WHERE i.document_id=? AND pe.language IN ('','en')`, [document]);
-  return (label) => {
+  const [board, part, zone] = rows(db, "SELECT awarding_body, component, variant FROM document_identity WHERE document_id=? LIMIT 1", [document])[0] ?? [];
+  const named = board === "IB" ? (label) => ibPaper(papers, label, part, zone) : (label) => {
     const exact = papers.filter(([, component, variant]) => component + variant === label);
     const chosen = new Set((exact.length ? exact : papers.filter(([, component]) => component === label)).map(([paper]) => paper));
+    return chosen;
+  };
+  return (label) => {
+    const chosen = named(label);
     if (chosen.size !== 1) return new Map();
     return new Map(rows(db, "SELECT source_key, id FROM question WHERE paper_id=? AND origin='paper'", [...chosen]));
   };

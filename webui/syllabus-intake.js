@@ -128,7 +128,7 @@ const contended = (error) => error.name === "PublicationUnknown" ? error.cause?.
   : ["LibraryBusy", "NotFoundError"].includes(error.name) || changedUnderneath(error.cause ?? error);
 
 // The code that decides what can be saved: the projection with all it imports,
-// this module and the schema.
+// this module, the schema and the SQLite layer a save goes through.
 let rules;
 async function currentRules() {
   if (rules) return rules;
@@ -139,7 +139,7 @@ async function currentRules() {
       const imported = new URL(path, url).href;
       if (!urls.includes(imported)) urls.push(imported);
     }
-  for (const name of ["./syllabus-intake.js", "./syllabus-tags.js", "./syllabus-links.js", "./question_bank.sql"]) await read(new URL(name, import.meta.url));
+  for (const name of ["./syllabus-intake.js", "./syllabus-tags.js", "./syllabus-links.js", "./sqlite.js", "./question_bank.sql"]) await read(new URL(name, import.meta.url));
   return rules = await digest(new TextEncoder().encode(texts.join("\n")));
 }
 

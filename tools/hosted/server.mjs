@@ -4,6 +4,7 @@ import { exporter } from './exporter.mjs';
 import { snapshots } from './snapshot.mjs';
 import { backups } from './backup.mjs';
 import { listener } from './listener.mjs';
+import { newlyOver } from '../../webui/budgets.js';
 import { readyParts, searchWarmer } from './search-repair.mjs';
 import { checkedFiles } from './checked-files.mjs';
 import { CATALOGUE_REQUEST, validFacts, validMatches, validPlace, validScheme, validStatistics } from '../../webui/question-place.js';
@@ -243,10 +244,13 @@ let cataloguePending = false;
 // its reader takes SQLite's own shared lock, and a save it meets is sent again.
 // The last one is kept in the configuration folder, never in the library.
 const overviews = new Map();
+// What a reader says of the budget it went over (webui/budgets.js).
+function noteBudget(stderr) {
+  for (const line of stderr.toString().split('\n')) if (line.startsWith('[Peep budget]') && newlyOver(line)) console.warn(line);
+}
 // A reader stopped at its time limit, not for an answer too long or a fault.
 const late = error => error.killed && error.code == null;
-// Nor is the list the importer plans from (webui/planning-list.js).
-const KEPT = { overview:'catalogue-', planning:'planning-' };
+const KEPT = { overview:'catalogue-' };
 function longData(rel, request) {
   const key = JSON.stringify([rel, request]);
   if (!overviews.has(key)) {
@@ -256,7 +260,8 @@ function longData(rel, request) {
       const old = keep || request.operation === 'statistics' ? undefined : await backup.newest(rel).catch(() => undefined);
       return new Promise((resolve, reject) => {
         const child = execFile(process.execPath, [fileURLToPath(new URL('catalogue-worker.mjs', import.meta.url))],
-          { timeout:request.operation === 'planning' ? 600000 : keep ? 180000 : 55000, killSignal:'SIGKILL', maxBuffer:128 * 1024 * 1024, encoding:'buffer' }, (error, stdout, stderr) => {
+          { timeout:keep ? 180000 : 55000, killSignal:'SIGKILL', maxBuffer:128 * 1024 * 1024, encoding:'buffer' }, (error, stdout, stderr) => {
+          noteBudget(stderr);
           if (!error) return resolve(stdout);
           console.error(`Hosted catalogue ${request.operation}: ` + (stderr.toString().trim().slice(-500) || error.message));
           if (!keep && late(error)) return reject(fail(504, 'The server could not read these questions in time.'));
@@ -271,8 +276,6 @@ function longData(rel, request) {
   }
   return overviews.get(key);
 }
-// Kept up to date while the importer works, so that its next start has few saves to add.
-setInterval(() => { if (worker.job && !worker.job.paused && !updater) longData(worker.job.path, { operation:'planning' }).catch(() => {}); }, 3600000).unref();
 async function longRead(res, rel, request) {
   const data = await longData(rel, request);
   res.writeHead(200, { 'Content-Type':'application/json', 'Content-Encoding':'gzip', 'Content-Length':data.length });
@@ -333,7 +336,8 @@ async function hostedCatalogue(req, res, rel) {
       }
       const result = await new Promise((resolve, reject) => {
         const child = execFile(process.execPath, [fileURLToPath(new URL('catalogue-worker.mjs', import.meta.url))],
-          { timeout:query.operation === 'matches' ? 8000 : ['papers', 'points'].includes(query.operation) ? 15000 : 2500, killSignal:'SIGKILL', maxBuffer:32 * 1024 * 1024 }, (error, stdout) => {
+          { timeout:query.operation === 'matches' ? 8000 : ['papers', 'points'].includes(query.operation) ? 15000 : 2500, killSignal:'SIGKILL', maxBuffer:32 * 1024 * 1024 }, (error, stdout, stderr) => {
+          noteBudget(stderr);
           if (error) return reject(late(error) ? fail(504, 'The server could not read this in time.') : fail(503, 'Hosted catalogue unavailable.'));
           try { resolve(JSON.parse(stdout)); }
           catch { reject(fail(503, 'Hosted catalogue unavailable.')); }
@@ -491,7 +495,6 @@ async function api(req, res, url) {
     worker.report(value);
     return json(res, { ...worker.job, confirm:hearing.confirmations(worker.job.path, worker.job.confirm) });
   }
-  if (req.worker && url.pathname === '/api/planning' && req.method === 'GET') return longRead(res, worker.job.path, { operation:'planning' });
   // The importer's browser is new at every start: the files it has checked are
   // kept here, or each start would read them all again.
   if (req.worker && url.pathname === '/api/checked') {

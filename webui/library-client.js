@@ -1,4 +1,6 @@
 // Page side of the library worker.
+import { noteBudget } from "./hosted-performance.js";
+
 export class LibraryClient {
   constructor() {
     this.sequence = 0;
@@ -9,6 +11,7 @@ export class LibraryClient {
     if (globalThis.PEEP_HOSTED_SEARCH) url.searchParams.set("hostedSearch", "1");
     this.worker = new Worker(url, { type: "module" });
     this.worker.onmessage = ({ data }) => {
+      if (data.over) { noteBudget(data.over); return; }
       const pending = this.pending.get(data.id);
       if (data.progress) { pending?.progress?.(data.progress); return; }
       // A long list arrives in parts before the result it belongs to.

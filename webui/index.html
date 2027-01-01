@@ -292,6 +292,7 @@
               <form id="reports-find-form" class="filters">
                 <label>Paper<select id="reports-paper"><option value="">All papers</option></select></label>
                 <label>Show<select id="reports-part"><option value="">Everything</option><option value="summary">Key messages and general comments</option><option value="questions">Comments on questions</option></select></label>
+                <label hidden>Language<select id="reports-language"></select></label>
                 <label class="search-field">Find in every report<input id="reports-find" type="search" placeholder="Words in one paragraph, such as vectors"></label>
                 <button type="submit">Find</button>
                 <button id="reports-expand" type="button">Open all sections</button>
@@ -335,12 +336,12 @@
           <header class="view-heading"><h1 id="thresholds-title" tabindex="-1">Grade thresholds</h1><div class="actions"><span id="thresholds-count" class="muted" role="status"></span></div></header>
           <div id="thresholds-content">
             <div id="thresholds-subject" class="filters" hidden></div>
-            <p class="empty-state" id="thresholds-empty" data-none="Grade threshold sheets kept in this library appear here. Add them to the import folder." hidden></p>
+            <p class="empty-state" id="thresholds-empty" data-none="Grade threshold sheets and IB subject reports kept in this library appear here. Add them to the import folder." hidden></p>
             <div id="thresholds-body" hidden>
               <div class="filters">
                 <label>Years<select id="thresholds-years"><option value="all">All years</option><option value="5">Last 5 years</option><option value="3">Last 3 years</option><option value="format">Since the total last changed</option></select></label>
                 <label>Paper or overall grade<select id="thresholds-group"></select></label>
-                <label>Series<select id="thresholds-series"><option value="">All series</option><option value="m">February/March</option><option value="s">May/June</option><option value="w">October/November</option></select></label>
+                <label>Series<select id="thresholds-series"><option value="">All series</option></select></label>
                 <label>Show<select id="thresholds-unit"><option value="percent">Percentages</option><option value="marks">Marks</option></select></label>
               </div>
               <p id="thresholds-format"></p>
@@ -354,7 +355,7 @@
               </div>
               <section class="threshold-test" aria-labelledby="thresholds-test-title">
                 <h2 id="thresholds-test-title">Boundaries for your test</h2>
-                <p>Enter how many marks your test takes from each paper. Peep starts from the average threshold in the years and series chosen above and adds a margin for safety, but never goes above the highest on record. These are Peep’s estimates to inform your judgement, not Cambridge boundaries.</p>
+                <p>Enter how many marks your test takes from each paper. Peep starts from the average threshold in the years and series chosen above and adds a margin for safety, but never goes above the highest on record. These are Peep’s estimates to inform your judgement, not the exam board’s boundaries.</p>
                 <div class="filters"><div id="thresholds-test-papers" class="threshold-inputs"></div><label>Margin (× spread)<input id="thresholds-deviations" type="number" min="-3" max="3" step="0.25"></label><button type="button" id="thresholds-copy" hidden>Copy table</button></div>
                 <p id="thresholds-test-empty" class="muted">No marks entered yet.</p>
                 <p id="thresholds-test-note" class="muted" role="status"></p>

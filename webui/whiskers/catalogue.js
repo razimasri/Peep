@@ -2,6 +2,7 @@ import { cambridgeMaterialTypes, cambridgeRecordingTypes, completeCover, identif
 import { probeMp3 } from "./media.js";
 import { components } from "./versions.js";
 import { ibSourcePath, isIbLicencePage, mypSubjects, paperVariant, parseIbRecordingName, subjects as ibSubjects } from "./ib-identification.js";
+import { isReportTitlePage, parseReportCover } from "./boards/ib/report-cover.js";
 import { bundledPapers } from "./bundled-papers.js";
 import { boardIdentification } from "./board-identification.js";
 import { hasText } from "./picture-only.js";
@@ -229,6 +230,11 @@ export async function inspectDocument(
     const variants = !isIbLicencePage(cover) && isVariantNotice(cover) && parseFileName(filename)?.type !== "er";
     if (variants) cover = await read(data, 2);
     else if (!isIbLicencePage(cover)) ({ cover } = await completeCover(cover, (number) => read(data, number)));
+    // A subject report's title page: its heading runs above the page behind it.
+    if (isReportTitlePage(cover)) {
+      const both = cover + "\n" + (await read(data, 2).catch(() => ""));
+      if (parseReportCover(both)) cover = both;
+    }
     return { cover, variants, identity: identifyDocument(filename, cover) };
   };
   // A damaged file that extraction's own reader still opens is no loss.
@@ -298,6 +304,8 @@ export async function inspectDocument(
       syllabusIndex,
     );
     if (Object.keys(reference).length) result.syllabus_reference = reference;
+    // Theory of knowledge, the arts: subjects the library may know from reports alone.
+    else if (board === "IB" && result.kind === "examiner_report") result.syllabus_reference = { subject: m.subject_name, qualification: "IBDP" };
   }
   if (result.bundle) delete result.paper;
   if (variants) {
@@ -305,6 +313,8 @@ export async function inspectDocument(
     delete result.paper;
     result.capability.reason =
       "This file holds both variants of the paper, and its covers do not say which is which; it is kept, not extracted.";
+  } else if (board === "IB" && result.kind === "examiner_report") {
+    result.capability.reason = "Subject report for its session: its grade boundaries and comments are read.";
   } else if (board === "IB" && result.kind === "pre_release_material") {
     result.capability.reason = "Source material for its paper; it is kept, not extracted.";
   } else if (board === "Cambridge" && cambridgeMaterialTypes.includes(result.metadata?.type)) {
