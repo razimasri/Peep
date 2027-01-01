@@ -3,6 +3,7 @@ import { writtenGridRuleTest } from "./fractions.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock, chartRegions, chartRows, onRows } from "./chart-axes.js";
 import { longTitle, withRight, withTitles, chartAmong, chartSeries, CURVE_EQUATION } from "./chart-series.js";
+import { drawnPaths } from "./printed-ink.js";
 import { readDrawing } from "./drawing-readers.js";
 import { placeGlyphReviews } from "./glyph-review.js";
 import { geometryFigure } from "./geometry-figure.js";
@@ -365,7 +366,7 @@ async function reconstruct(
 // The page context lives only until release. Record even skipped pages; no
 // layout owns their ink. Removing watermarks precedes every use of paths.
 function recordPageEvidence({ number, page, data, missing }, pages, glyphs) {
-  page.evidence.paths = withoutWatermark(page.evidence.paths, data.width, data.height);
+  Object.assign(page.evidence, withoutWatermark(page.evidence, drawnPaths(page.evidence), data.width, data.height));
   pages.push({
     page_index: number - 1,
     width: data.width,

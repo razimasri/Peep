@@ -13472,6 +13472,19 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   remain (waves over 140 lines, geometry and forces over 60, fields over 90, particles
   over 150 circles). They are part of recognising a figure and were not changed.
 
+### Pieces of a watermark taken for figures (figure_capture 6)
+
+- **Date:** 2027-01-01. Stage: page evidence. Caused by figure_capture 5 (next entry).
+- **Cause:** a watermark drawn as outlines is told by faint ink that runs across nearly the
+  whole page. The copies cut off at the page's edge were set aside before it was looked
+  for, so the rest no longer reached far enough and its letters became figures and tables.
+- **Change:** `withoutWatermark` (geometry.js) judges all that was drawn (`drawnPaths`) and
+  takes the watermark from both lists.
+- **Checked:** 38 watermarked question papers, all of June 2026 and all misread by version
+  5, against the reading before it: 34 identical, 3 differ in notes only, 1 in hidden ink
+  left out of its pictures. 40 watermarked mark schemes identical. Found by the safety
+  sample of the importer (0452_s26_qp_12); the 85 papers checked for version 5 held none.
+
 ### Hidden ink and dotted graph paper read piece by piece (figure_capture 5, written_chart 51, mcq_chart 73)
 
 - **Date:** 2027-01-01. Stage: page evidence, before any reader.

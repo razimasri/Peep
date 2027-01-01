@@ -16,7 +16,7 @@ export const components = Object.freeze({
   written_notation: { version: 87, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 2, dependencies: ["mcq_notation"] },
   written_typography: { version: 2, dependencies: ["written_notation"] },
-  figure_capture: { version: 5, dependencies: [] },
+  figure_capture: { version: 6, dependencies: [] },
   mcq_artwork: { version: 4, dependencies: ["mcq_layout", "figure_capture"] },
   ib_mcq_layout: { version: 6, dependencies: ["page_text", "mcq_layout"] },
   ib_scheme_layout: { version: 2, dependencies: ["page_text"] },
