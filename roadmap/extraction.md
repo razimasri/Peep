@@ -136,7 +136,7 @@ on Hosted since 27 December. Not yet counted: how many other schemes of those ye
 `webui/vendor/models/pix2text-mfr-1.5/` of the Hosted checkout (git-ignored; delete the folder
 to turn the reader off). The reader was tried from the terminal only: it has never been seen
 giving a second reading inside Hosted, and the Hosted log of 27 December has no line from it.
-It starts only when nothing waits to be extracted. Check, once Hosted is idle: that it loads
+Since 2 January 2027 it reads beside updates and imports. Check, once that is on Hosted: that it loads
 the model, that a question paper gets a second reading, and that a failure to load is
 reported and not silent. Until then the copied files prove nothing.
 

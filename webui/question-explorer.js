@@ -7,7 +7,7 @@ import { FILTERS, PLAN_FILTERS, canPageFilters, countOptions, filterById, filter
 import { FLAGS } from "./browse-questions.js";
 import { placementsOf, translationsOf } from "./paper-versions.js";
 import { busy } from "./busy.js";
-import { boardBadge, button, element, paperLabel, typeSlot } from "./ui.js";
+import { boardBadge, button, element, paperLabel, searchDelay, typeSlot } from "./ui.js";
 import { virtualList } from "./virtual-list.js";
 import { boardMark, hidden, pins, syllabusMark, toggleHidden, togglePin } from "./syllabus-marks.js";
 
@@ -20,7 +20,7 @@ const marksLabel = (marks) => marks === 1 ? " mark" : " marks";
 const rowHeights = { comfortable: 78, compact: 30 };
 // The Questions box line while a deferred fact is read (question-filters.js fact).
 const factLabels = { content: "Counting tables and answer spaces…", human: "Finding Human readings…",
-  difficulty: "Reading question difficulty…", version: "Checking extraction versions…" };
+  task: "Reading task instructions…", difficulty: "Reading question difficulty…", version: "Checking extraction versions…" };
 
 // List orders. key gives a number per question, smaller first, or null for
 // unknown (always last). Equal keys keep paper order: the sort is stable.
@@ -860,10 +860,10 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
     drawMode();
     domains = new Map(windowPage.domains ?? []);
     // Scheme suggestions also match against their own held questions.
-    if (planned() && state.filters.difficulty) need("difficulty");
-    if (windowPage.domains) {
-      const difficulty = filterById.get("difficulty");
-      domains.set(difficulty.id, new Map(difficulty.order.map(key => [key, difficulty.option(key)])));
+    for (const id of ["difficulty", "task"]) {
+      if (planned() && state.filters[id]) need(id);
+      const filter = filterById.get(id);
+      if (windowPage.domains) domains.set(id, new Map(filter.order.map(key => [key, filter.option(key)])));
     }
     if (planned()) {
       const any = [0, FLAGS.choices].map((flags) => ({ entries: [], flags })).map((row) => ({ ...row, plan: strange.plan(row) }));
@@ -1020,11 +1020,14 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
     renderTree(branch ?? rootKey, { start: !branch, reveal: true });
     remember();
   };
+  let searchTimer;
   search.oninput = () => {
     if (state.search === search.value) return;
+    clearTimeout(searchTimer);
     state.search = search.value;
-    if (windowPage && !local()) requestWindow({ delay: 250 });
-    else renderResults({ start: true });
+    const delay = searchDelay(search.value);
+    if (windowPage && !local()) requestWindow({ delay });
+    else searchTimer = setTimeout(() => renderResults({ start: true }), delay);
     remember();
   };
   entireBank.onchange = () => {

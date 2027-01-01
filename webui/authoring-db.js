@@ -34,8 +34,11 @@ export async function openAuthoring(folder, transfer) {
         throw new Error("This version of Peep cannot open that authoring file.");
       const [publication, current, open] = rows(db, "SELECT publication, current_scheme, open_paper FROM authoring_state")[0] ?? [];
       if (!publication) throw new Error("The authoring file has no saved state.");
+      const [collections, verifications] = rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='authoring_library'").length
+        ? rows(db, "SELECT collections, verifications FROM authoring_library")[0] ?? [] : [];
       return { publication, draft: JSON.parse(rows(db, "SELECT content FROM exam_draft")[0]?.[0] ?? "null"),
-        schemes: { current, open: JSON.parse(open), plans: rows(db, "SELECT content FROM teaching_scheme ORDER BY position").map(([content]) => JSON.parse(content)) } };
+        schemes: { current, open: JSON.parse(open), collections: JSON.parse(collections ?? "[]"), verifications: JSON.parse(verifications ?? "{}"),
+          plans: rows(db, "SELECT content FROM teaching_scheme ORDER BY position").map(([content]) => JSON.parse(content)) } };
     } finally { db.close(); }
   }
 
@@ -54,6 +57,7 @@ export async function openAuthoring(folder, transfer) {
       db.run("INSERT INTO authoring_state VALUES (1, ?, ?, ?)",
         [publication, schemes.current, schemes.open == null ? null : JSON.stringify(schemes.open)]);
       if (draft) db.run("INSERT INTO exam_draft VALUES (1, ?)", [JSON.stringify(draft)]);
+      db.run("INSERT INTO authoring_library VALUES (1, ?, ?)", [JSON.stringify(schemes.collections), JSON.stringify(schemes.verifications)]);
       schemes.plans.forEach((plan, position) => db.run("INSERT INTO teaching_scheme VALUES (?, ?)", [position, JSON.stringify(plan)]));
       db.run("COMMIT");
       if (rows(db, "PRAGMA quick_check")[0]?.[0] !== "ok") throw new Error("The new authoring file failed its integrity check.");
@@ -96,7 +100,7 @@ export async function openAuthoring(folder, transfer) {
     const initial = await transfer();
     // Let the first browser with legacy work transfer it. Merely opening an
     // empty Hosted authoring workspace must not claim the file.
-    if (hostedViewer && !initial.draft && !initial.schemes.plans.length) return initial;
+    if (hostedViewer && !initial.draft && !initial.schemes.plans.length && !initial.schemes.collections.length && !Object.keys(initial.schemes.verifications).length) return initial;
     try { return { ...initial, publication: await publish(initial) }; }
     catch (error) {
       if (!hostedViewer || error.name !== "AuthoringChanged") throw error;

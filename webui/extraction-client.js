@@ -1,6 +1,8 @@
 // Transport only. Rules belong to the shared Whiskers engine in whiskers/.
 // Intake and maintenance own separate warm workers, but share one Hosted
 // execution budget when a folder scan overlaps an update.
+import { noteBudget } from "./hosted-performance.js";
+
 let available = globalThis.PEEP_WORKER?.workers;
 const waiting = [];
 async function withPermit(client, send) {
@@ -38,6 +40,7 @@ export class ExtractionClient {
     this.worker.onmessage = ({ data }) => {
       this.quiet = 0;
       if (data.type === "progress") { this.onProgress(data); return; }
+      if (data.over) { noteBudget(data.over); return; }
       const pending = this.pending.get(data.id);
       if (!pending) return;
       if (this.pending.size === 1) this.onIdle?.();
@@ -123,6 +126,13 @@ export class ExtractionClient {
     const data = await file.arrayBuffer();
     if (generation !== this.generation) throw new Error("Operation cancelled.");
     return this.request(type, { library, data, filename: file.name, options, reviewed, overlay, timing: !!globalThis.PEEP_WORKER }, [data]);
+  }
+  // A held update beside what is saved; library: the saved database File.
+  async compareHeld(library, file, options = {}) {
+    const generation = this.generation;
+    const data = await file.arrayBuffer();
+    if (generation !== this.generation) throw new Error("Operation cancelled.");
+    return this.request("compare_held", { library, data, filename: file.name, options }, [data]);
   }
   // kind: "grade_threshold" or "examiner_report"; "ib_boundaries" or "ib_report" for
   // the grade tables and the comments of an IB subject report.

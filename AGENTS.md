@@ -58,6 +58,17 @@ A partially completed, recoverable implementation is preferable to exhausting th
 - Repository policy is available to Codex through this AGENTS.md and to GitHub Copilot through `.github/copilot-instructions.md`.
 - Nested or future AI instruction files must preserve this policy; they must not override it with broader testing or scope requirements.
 
+# Scaling
+
+- Cost follows the work, not the library ([the plan](roadmap/growth.md#the-plan-cost-follows-the-work-by-design)). Opening, saving, planning,
+  counting and refreshing read, send, keep and write only what the action concerns.
+- Answers about the whole library are stored and changed by the save that changes them. Waiting work is an indexed queue
+  in the library. What must visit everything goes in slices of a fixed size that survive a restart.
+- No message, stored value or memory holds an entry for every document or question. No exception for the importer, a viewer
+  or a fallback: not knowing what changed starts slices, never a read of everything.
+- Design for ten times the present library. Before merging a change to such a path, run it on the newest backup and on a small library: the
+  reads must be the same. State its budget in `webui/budgets.js`.
+
 # Web application conventions
 
 Read [the Peep Web UI guide](webui/README.md) before changing the browser interface.

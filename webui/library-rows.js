@@ -23,6 +23,7 @@ export const LEFT_OUT = {
   library_listing: "", // Derived; Peep builds it again.
   listing_piece: "",
   listing_save: "",
+  reading_group: "", document_work: "", library_count: "",
   // Never copy searchable wording (including excluded questions) or FTS pages.
   question_search: "", question_search_data: "", question_search_idx: "",
   question_search_content: "", question_search_docsize: "", question_search_config: "",

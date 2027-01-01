@@ -88,16 +88,20 @@ const LEVELS = [["role", "route", "board", "syllabus", "component", "band"], ["r
   ["role", "route", "board", "syllabus"], ["role", "route"]];
 const groupKey = (steps, level, group) => steps + "|" + level.map((name) => name + "=" + (group[name] ?? "")).join("|");
 
+// What one re-read counts under, or none. Counts are kept per update (the same
+// version steps), so a rate from one change says nothing about another.
+export function changeKeys({ group, change, components }) {
+  if (!change?.from || !Object.keys(change.from).length) return [];
+  const steps = stepsKey(Object.keys(components).filter((name) => name in change.from).map((name) => [name, change.from[name], components[name].version]));
+  return LEVELS.map((level) => groupKey(steps, level, group));
+}
 // done: [{ group, change, components }], the last re-read of each paper.
-// Counts are kept per update (the same version steps), so a rate from one
-// change says nothing about another.
 export function changeMetrics(done) {
   const counts = new Map();
-  for (const { group, change, components } of done) {
-    if (!change?.from || !Object.keys(change.from).length) continue;
-    const steps = stepsKey(Object.keys(components).filter((name) => name in change.from).map((name) => [name, change.from[name], components[name].version]));
-    for (const level of LEVELS) {
-      const key = groupKey(steps, level, group), entry = counts.get(key) ?? counts.set(key, { papers: 0, changed: 0, parts: {} }).get(key);
+  for (const item of done) {
+    const { change } = item;
+    for (const key of changeKeys(item)) {
+      const entry = counts.get(key) ?? counts.set(key, { papers: 0, changed: 0, parts: {} }).get(key);
       entry.papers++;
       if (change.parts.length) entry.changed++;
       for (const part of change.parts) entry.parts[part] = (entry.parts[part] ?? 0) + 1;
@@ -106,6 +110,7 @@ export function changeMetrics(done) {
   return counts;
 }
 // The narrowest group with enough papers behind it, or null: unknown.
+// metrics: changeMetrics, or anything whose get(key) gives { papers, changed }.
 export function changeRate(metrics, steps, group) {
   if (steps) for (const level of LEVELS) {
     const entry = metrics.get(groupKey(steps, level, group));

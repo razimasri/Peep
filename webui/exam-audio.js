@@ -12,6 +12,15 @@ export function readClips(value) {
   }));
 }
 
+export async function decodeRecording(original, library, audio, cancelled) {
+  if (!original) throw new Error("The original recording is not in the open library.");
+  const file = await library.files.repositoryFile(original.path);
+  const bytes = await file?.arrayBuffer();
+  if (!bytes || await digest(bytes) !== original.sha256) throw new Error("The original recording is missing or has changed.");
+  if (cancelled()) throw new DOMException("Audio operation cancelled.", "AbortError");
+  return audio.decodeAudioData(bytes);
+}
+
 export function examAudio({ bank, title, items, clips, save }) {
   const dialog = document.getElementById("exam-audio-dialog");
   const source = document.getElementById("exam-audio-source");
@@ -34,15 +43,8 @@ export function examAudio({ bank, title, items, clips, save }) {
     stopButton.disabled = true;
   }
 
-  async function decode(source, library, audio, run) {
-    const original = recordings.get(source);
-    if (!original) throw new Error("The original recording is not in the open library.");
-    const file = await library.files.repositoryFile(original.path);
-    const bytes = await file?.arrayBuffer();
-    if (!bytes || await digest(bytes) !== source) throw new Error("The original recording is missing or has changed.");
-    if (run !== playback || library !== bank()) throw new DOMException("Audio operation cancelled.", "AbortError");
-    return audio.decodeAudioData(bytes);
-  }
+  const decode = (source, library, audio, run) =>
+    decodeRecording(recordings.get(source), library, audio, () => run !== playback || library !== bank());
 
   async function play(sequence) {
     stop();

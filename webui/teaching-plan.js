@@ -22,6 +22,7 @@
 // Nothing here is a rule: a repeat or an untaught topic is shown, not refused.
 
 import { FLAGS } from "./browse-questions.js";
+import { TASKS } from "./question-tasks.js";
 import { cleanMix } from "./exam-mix.js";
 import { cleanCalendar, cleanWeeks } from "./plan-year.js";
 import { wordingOf } from "./question-duplicates.js";
@@ -68,7 +69,10 @@ const cleanTopics = topics => list(topics).filter(topic => ["board", "code", "ke
   .map(({ board, code, first, key, label, title }) => ({ board, code, first, key, label: text(label), title }));
 // A paper kept before it could mix types had one type and its marks.
 function cleanTakes(paper) {
-  const takes = list(paper?.takes).map(take => makeTake(cleanLike(take?.like), take?.marks, cleanTopics(take?.topics), text(take?.title, 80)));
+  const takes = list(paper?.takes).map(take => ({
+    ...makeTake(cleanLike(take?.like), take?.marks, cleanTopics(take?.topics), text(take?.title, 80)),
+    ...(Object.hasOwn(TASKS, take?.task) ? { task: take.task, taskMarks: number(take.taskMarks) } : {}),
+  }));
   return takes.length ? takes : [makeTake(cleanLike(paper?.like), paper?.marks)];
 }
 const validRef = ref => typeof ref?.key === "string" && (ref.paths == null || (Array.isArray(ref.paths) && ref.paths.every(path => typeof path === "string")));
@@ -85,6 +89,7 @@ export function cleanPlan(plan) {
       id: text(set.id, 40) || newId(), kind: set.kind, title: text(set.title), topics: cleanTopics(set.topics),
       scope: step.kind === "test" ? (set.scope === "some" ? "some" : "step") : Object.hasOwn(SCOPES, set.scope) ? set.scope : KINDS[set.kind].scope,
       papers: list(set.papers).map(paper => ({ id: text(paper?.id, 40) || newId(), title: text(paper?.title), minutes: number(paper?.minutes), takes: cleanTakes(paper), mix: cleanMix(paper?.mix),
+        ...(text(paper?.versionGroup, 40) ? { versionGroup: text(paper.versionGroup, 40) } : {}),
         ...(paper?.excludeHistory === false ? { excludeHistory: false } : {}),
         refs: list(paper?.refs).filter(validRef), kept: strings(paper?.kept), settings: paper?.settings && typeof paper.settings === "object" ? paper.settings : null })),
     })),
@@ -100,7 +105,7 @@ export function copyPlan(plan) {
   for (const step of copy.steps) {
     step.id = ids.get(step.id);
     if (isTest(step)) step.units = step.units.filter(id => ids.has(id)).map(id => ids.get(id));
-    for (const set of step.sets) { set.id = newId(); for (const paper of set.papers) { paper.id = newId(); paper.refs = []; paper.kept = []; } }
+    for (const set of step.sets) { set.id = newId(); for (const paper of set.papers) { paper.id = newId(); delete paper.versionGroup; paper.refs = []; paper.kept = []; } }
   }
   return copy;
 }

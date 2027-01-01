@@ -56,8 +56,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   const isPublishing = () => phase === "import" || phase === "stream-import";
   const isStreaming = () => phase === "stream" || phase === "background-stream" || phase === "stream-import";
   const isChecking = () => phase === "review" || phase === "background-review" || isStreaming();
-  const isForegroundBusy = () => (isStreaming() && batchSize > done) ||
-    (isBusy() && !["scan", "background-review", "background-stream"].includes(phase));
   let discoveryWalks = false;
   // Recordings Hosted heard and matched, by path: they need not wait for the
   // walk to reach their folder (tools/hosted/listener.mjs).
@@ -2011,7 +2009,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     hasWork: () => isBusy() || (!paused && review.some(item => item.include)),
     maintenancePool: maintenance,
     documentsFinished: () => finished,
-    isForegroundBusy,
     watch() {
       if (sharedViewer) return; // Nothing is imported here.
       if (hostedViewer) return viewer.watch();

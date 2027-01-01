@@ -114,6 +114,7 @@
                 <h2 id="results-title">Questions</h2>
                 <span id="questions-in-scope" class="muted"></span>
                 <button type="button" id="question-statistics" class="filter-add" disabled>Statistics</button>
+                <button type="button" id="question-collections" class="filter-add">Collections…</button>
                 <button type="button" id="question-density" class="dock-control" aria-pressed="false" aria-label="Compact rows" title="Compact rows"><svg class="icon" data-icon="density" aria-hidden="true"></svg></button>
               </div>
               <div class="question-search-tools">
@@ -147,9 +148,11 @@
                     <nav id="question-parts" aria-label="Question parts"></nav>
                   </div>
                   <p id="question-meta" class="muted"></p>
+                  <div id="question-inspection" hidden></div>
                   <div class="question-tools">
                     <button type="button" id="exam-pick" aria-pressed="false" hidden>Multi-select parts</button>
                     <button type="button" id="exam-preview-add" draggable="true" disabled>Add to exam</button>
+                    <button type="button" id="collect-question">Save to collection…</button>
                     <span id="exam-selection" class="muted" role="status"></span>
                     <div id="question-versions" role="group" aria-label="Whose reading" hidden></div>
                     <div id="question-view" role="group" aria-label="View" hidden></div>
@@ -202,6 +205,8 @@
               <input id="exam-title" aria-label="Exam title" placeholder="Untitled exam" maxlength="160">
               <span id="exam-total" role="status"></span>
               <span id="exam-storage" class="muted"></span>
+              <button type="button" id="exam-undo" disabled>Undo</button>
+              <button type="button" id="exam-redo" disabled>Redo</button>
               <button type="button" id="exam-load" title="Open an exam saved from Peep">Open file…</button>
               <button type="button" id="exam-save" title="Keep this exam outside the browser, or move it to another" disabled>Save to file</button>
               <input id="exam-file" type="file" accept=".json,application/json" hidden>
@@ -635,6 +640,16 @@
       <p class="muted">Questions the new reading no longer has are removed for good, and there is no undo here. A paper stays as it is if someone tagged, flagged, checked or edited its questions, or if it is in the exam being made and its questions change.</p>
       <label class="held-names">File names<textarea id="held-names" rows="10" spellcheck="false" placeholder="9231_s18_qp_12.pdf"></textarea></label>
       <p id="held-status" role="status"></p>
+    </div>
+  </dialog>
+
+  <dialog id="compare-dialog" aria-labelledby="compare-title">
+    <header class="panel-header"><h2 id="compare-title">Compare</h2><div class="actions"><button type="button" class="primary" id="compare-approve" disabled>Approve update</button><button type="button" data-close-dialog>Close</button></div></header>
+    <div class="dialog-body">
+      <p id="compare-status" role="status"></p>
+      <p id="compare-summary" class="muted"></p>
+      <label class="compare-unchanged"><input type="checkbox" id="compare-unchanged"> Show unchanged questions</label>
+      <div id="compare-list"></div>
     </div>
   </dialog>
 

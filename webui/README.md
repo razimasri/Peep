@@ -845,6 +845,9 @@ library** to reconnect. If direct access is blocked, a folder snapshot supports
 read-only browsing. Use **Locate PDF** or **Find missing originals** to match files
 by checksum. To import again, reopen the folder and grant write permission.
 
+Web is for libraries up to about 5 GB. The browser copies the whole database file
+at each save, so a larger library takes too long to save; keep it on Hosted.
+
 On Hosted, a foreground question-bank edit that needs a turn from the importer
 waits up to ten seconds for it. If there is no safe turn, retry the original
 action or watch progress in Activity. No edit is queued, and an active save
@@ -933,6 +936,13 @@ pause meanwhile. By default a copy of the database is kept beside it first
 back as `bank.sqlite`. The rules are in the
 [merge contract](../schema/library.md#merging-libraries).
 
+### Budgets
+
+`budgets.js` states what each library operation may read and hand over. One that
+goes over writes a `[Peep budget]` line: in the browser's console, and for Hosted's
+importer and server in the server's log. Give a new operation that costs more than
+an ordinary action its own entry, with the reason it holds for a larger library.
+
 ### The stored list
 
 The list a library opens with (`readBank` in `browse-questions.js`) is stored in
@@ -945,8 +955,7 @@ on every committed change, whoever makes it). Otherwise the library is read in
 full, with progress, and the list is stored again in the background.
 
 Hosted's importer does not read it: its page holds no questions or sources
-(`lookup` in `peep-folders.js`), asks the library about each batch of files, and
-plans from `planning-list.js`, which the server keeps. Code that runs in the
+(`lookup` in `peep-folders.js`) and asks the library about each batch of files. Code that runs in the
 importer must therefore not expect `bank.questions` or `bank.documents`.
 
 - A save path ends by telling the list what it changed: `append({ documents })`,
@@ -982,10 +991,26 @@ importer must therefore not expect `bank.questions` or `bank.documents`.
   is noted with the save by temporary triggers (`trackTrees`), and the tree
   is then read whole. A new table or column shown in a tree belongs in `TREES`,
   `TREE_COLUMNS` or a `touch` there.
-- The first plan after opening takes each document's latest run and paths from
-  the list, and keeps its place (`listingMark`) when the list is stored again
-  straight after opening. It leaves out the maths second opinion, which reads
-  every latest run's diagnostics: that is planned once a plan found no update.
+
+### What waits to be read again
+
+`document_work` has a row for each question paper and mark scheme, kept by
+`whiskers/work.js`: whether it is to be read again, its place in the queue, and what
+deciding that took. A plan (`planWork`) reads the first rows, never the library.
+
+- The save that changes a document rewrites its row (`trackListing` calls `updateWork`). A save
+  that changes what waits without changing the document names it: `keep({ work: [id] })`.
+- `assess` in `whiskers/maintenance.js` stays the only judge. A row holds what it asks of a run, in
+  `facts_json`, and what runs of one set of versions share lies in `reading_group`.
+- New versions, scopes or glyph readings change the key in the list's state. Every row is then judged
+  again in slices of 500, in saves of their own (`publishWork`, 4 seconds each on Hosted) before automatic
+  updates go on. Requests and approved updates do not wait for that.
+- When a rate of change moves, the queue is put in order again, one slice with each background save.
+  Which papers were read a second time is looked up the same way, 25 at a time.
+- `library_count` has the totals: waiting, due, expected to change, by folder, and what earlier
+  re-reads changed. They always follow the rows, in the same transaction.
+- Bump `WORK_VERSION` when the same versions would give a row another content. If the state is lost (a
+  save that did not keep the list), the rows are made again from the runs, also in slices.
 
 ### Question facts
 
@@ -1180,11 +1205,17 @@ See [the Whiskers maintenance contract](../schema/extraction-versioning.md).
 
 ### Maths read a second time
 
-When nothing is waiting to be extracted or updated, the same scheduler reads
-the risky maths of question papers again from the page picture
-(`second-opinion-worker.js`, started through `maths-check.js`) and stores where
-that reading differs from Peep's; see
+While updates and imports go on, the risky maths of question papers is read again
+from the page picture, one paper at a time in a worker of its own
+(`readMaths` in `whiskers.js`; `second-opinion-worker.js`, started through
+`maths-check.js`), and where that reading differs from Peep's is stored; see
 [Maths second opinion](../schema/extraction-versioning.md#maths-second-opinion).
+It uses one processor thread and holds no document lock, so nothing waits for it. A
+paper waiting for an update is left until it has been updated. Results are saved
+together, 12 papers or ten minutes' worth, between two updates or as an update's
+turn between imports. Activity shows the paper under **Now**, with **Skip**. Pausing
+or changing library ends the paper being read; it is read again later. A lock of its
+own (`peep-maths:`) keeps two tabs from reading the same papers.
 A question with differences shows a quiet "Maths to check" marker; its list puts
 the printed crop, Peep's reading and the second reading side by side. The stored
 extraction is never replaced. Where Peep left a formula in pieces, the question

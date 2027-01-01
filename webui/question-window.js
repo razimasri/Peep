@@ -4,7 +4,7 @@ import { enrichQuestionPage, readQuestionIds, readQuestionPage } from "./browse-
 import { currentFacts, hasQuestionSearch } from "./library-listing.js";
 import { factQuestions } from "./question-facts.js";
 import { matchingIds, searchBatch } from "./question-search.js";
-import { canPageFilters, collectDomains, countOptions, difficultyKeys, filterDomains, matcher, PAGE_FILTERS, validFilters } from "./question-filters.js";
+import { canPageFilters, collectDomains, countOptions, difficultyKeys, taskKeys, filterDomains, matcher, PAGE_FILTERS, validFilters } from "./question-filters.js";
 import { suggestionFacts } from "./scheme-questions.js";
 import { tagWords } from "./syllabus-tags.js";
 
@@ -175,16 +175,17 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
     examined += rows.length;
     // Do not fetch question bodies just to offer the filter. Once selected,
     // only the current batch of search hits needs parts and report evidence.
-    if (filters.difficulty && searched.length) {
+    if ((filters.difficulty || filters.task) && searched.length) {
       const revisions = searched.map(row => row.revision).filter(Number.isSafeInteger);
-      const levels = difficultyKeys(searched, suggestionFacts(db, { revisions }));
-      searched.forEach((row, i) => { row.facts = { difficulty: levels[i] }; });
+      const evidence = suggestionFacts(db, { revisions });
+      const levels = filters.difficulty && difficultyKeys(searched, evidence), tasks = filters.task && taskKeys(searched, evidence);
+      searched.forEach((row, i) => { row.facts = { difficulty: levels?.[i], task: tasks?.[i] }; });
     }
     if (visit) visit(searched.filter(matches));
     if (facets && !cached && !visit) {
       if (collect) collectDomains(rows, PAGE_FILTERS, domains);
       for (const { id } of PAGE_FILTERS) {
-        if (id === "difficulty" && !filters.difficulty) continue;
+        if ((id === "difficulty" || id === "task") && !filters[id]) continue;
         const tally = counts.get(id) ?? new Map();
         for (const [key, n] of countOptions(searched, filters, id)) tally.set(key, (tally.get(key) ?? 0) + n);
         counts.set(id, tally);

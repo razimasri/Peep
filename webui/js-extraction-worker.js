@@ -5,7 +5,8 @@ import { reconstructDocument } from "./whiskers/kernel.js";
 import { extractDocument } from "./whiskers/extract.js";
 import { openPages } from "./pdf-pages.js";
 import { versions } from "./whiskers/versions.js";
-import { fileSource, openSqlite } from "./sqlite.js";
+import { fileReads, fileSource, openSqlite } from "./sqlite.js";
+import { libraryBudget } from "./budgets.js";
 const readCover = async (data, page) =>
   (await import("./whiskers/pdfjs-source.js")).readCover(data, page);
 const readDecodedCover = async (data, page) =>
@@ -105,7 +106,7 @@ self.onmessage = ({ data: request }) => {
           { readCover, readDecodedCover, picturePages, openPages, syllabusIndex: await references() },
           request.options,
         );
-      } else if (type === "extract" || type === "pre_extract_append" || type === "pre_extract_revision" || type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation") {
+      } else if (type === "extract" || type === "pre_extract_append" || type === "pre_extract_revision" || type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation" || type === "compare_held") {
         if (request.schemeData)
           throw new Error(
             "Combined scheme publication is deferred; submit the question paper alone.",
@@ -146,7 +147,11 @@ self.onmessage = ({ data: request }) => {
           SQL, createDocument: openMupdfEvidence, createDatabase: () => new SQL.Database(),
           schema: await schema, syllabusIndex, provider: "mupdf-1.28.6",
         };
-        if (type !== "extract") {
+        if (type === "compare_held") {
+          // Reads the library, saves nothing (whiskers/held-compare.js).
+          const { compareHeld } = await import("./whiskers/held-compare.js");
+          result = await compareHeld(fileSource(request.library), new Uint8Array(request.data), request.filename, adapters, request.options);
+        } else if (type !== "extract") {
           // Saves keep the library's stored list current (library-listing.js).
           const { trackListing } = await import("./library-listing.js");
           let ready = {};
@@ -171,12 +176,15 @@ self.onmessage = ({ data: request }) => {
               if (name === "pre-extracted" || name === "extraction") steps.mode = name === "pre-extracted" ? "reused" : "inline";
             };
             // Earlier papers of the same save, prepared but not yet saved.
-            const library = fileSource(request.library);
+            const library = fileSource(request.library), before = { ...fileReads };
             if (request.overlay) library.overlay = request.overlay;
             else if (!request.reviewed) ready = await readyParts(request.library.peepRemote);
             result = await prepare(library, new Uint8Array(request.data),
               request.filename, adapters, request.options, request.reviewed);
-            if (request.timing) result.workerSteps = steps;
+            const used = { reads: fileReads.reads - before.reads, bytes: fileReads.bytes - before.bytes };
+            const over = libraryBudget(type, used);
+            if (over) postMessage({ over });
+            if (request.timing) result.workerSteps = Object.assign(steps, { reads: used.reads, readKiB: Math.round(used.bytes / 1024) });
           }
         } else result = await extractDocument(
           new Uint8Array(request.data),

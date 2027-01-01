@@ -18,3 +18,11 @@ CREATE TABLE teaching_scheme (
     position INTEGER PRIMARY KEY CHECK (position >= 0),
     content TEXT NOT NULL CHECK (json_valid(content) AND json_type(content) = 'object')
 ) STRICT;
+
+-- Library-wide teacher choices, independent of any saved exam or scheme.
+-- Older v1 files do not have this table.
+CREATE TABLE authoring_library (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    collections TEXT NOT NULL CHECK (json_valid(collections) AND json_type(collections) = 'array'),
+    verifications TEXT NOT NULL CHECK (json_valid(verifications) AND json_type(verifications) = 'object')
+) STRICT;

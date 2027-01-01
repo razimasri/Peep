@@ -6,11 +6,11 @@
 //
 // A piece, and each later addition to it, is packed JSON:
 // { papers: [[paper, [[question, revision, document, run state, choices, marks,
-//     how the marks are known, parts answered, section, difficulty levels, parts]]]],
+//     how the marks are known, parts answered, section, difficulty levels, parts, task types]]]],
 //   tags: [[question, [[point, part, relation, state, confidence]]]] }
 // A later entry for a paper, or for a question's tags, takes the earlier one's place.
 import { enrichQuestionPage, FLAGS, paperEntries, placeWhere, readQuestionIds } from "./browse-questions.js";
-import { difficultyKeys } from "./question-filters.js";
+import { difficultyKeys, taskKeys } from "./question-filters.js";
 import { rows } from "./question-rows.js";
 import { searchIds } from "./question-search.js";
 import { suggestionFacts } from "./scheme-questions.js";
@@ -19,7 +19,7 @@ import { gunzipSync, gzipSync, strFromU8, strToU8 } from "./vendor/fflate-0.8.4/
 
 // Bump for any change to these rows or to the rules they are worked out by:
 // marks, sections, parts and difficulty. Every piece is then made again.
-export const FACTS_VERSION = "facts-v1";
+export const FACTS_VERSION = "facts-v2";
 const SLOT = 250, ADDITIONS = 25;
 // Papers, and questions with changed tags, that one save brings up to date itself.
 const MOST_PAPERS = 1000, MOST_TAGGED = 20000, MOST_RECORDED = 300;
@@ -40,13 +40,14 @@ function paperFacts(db, papers) {
   for (let at = 0; at < ids.length; at += 100) {
     const page = { rows: readQuestionIds(db, ids.slice(at, at + 100)) };
     enrichQuestionPage(db, page, { scan: true });
-    const levels = difficultyKeys(page.rows, suggestionFacts(db, { revisions: page.rows.map((row) => row.revision).filter(Number.isSafeInteger) }));
+    const evidence = suggestionFacts(db, { revisions: page.rows.map((row) => row.revision).filter(Number.isSafeInteger) });
+    const levels = difficultyKeys(page.rows, evidence), tasks = taskKeys(page.rows, evidence);
     const counted = page.rows.map(({ id, paper, revision, flags }) => ({ id, paper, revision, choice: Boolean(flags & FLAGS.choices) }));
     marks(counted);
     for (const [i, row] of page.rows.entries()) {
       const same = counted[i].marks === row.marks || counted[i].marks == null && row.marks == null;
       found.get(row.paper).push([row.id, row.revision, row.document, row.runState, counted[i].choice ? 1 : 0, row.marks ?? null,
-        !same ? LISTED : counted[i].inferred ? SHARED : PRINTED, row.partCount, row.section?.title ?? null, levels[i], counted[i].parts.map(part)]);
+        !same ? LISTED : counted[i].inferred ? SHARED : PRINTED, row.partCount, row.section?.title ?? null, levels[i], counted[i].parts.map(part), tasks[i]]);
     }
   }
   return [...found];
@@ -204,10 +205,10 @@ export function* factQuestions(db, facts, { place, term } = {}) {
     for (const [paper, held] of piece.papers) {
       if (papers && !papers.has(paper)) continue;
       const entries = identities.get(paper) ?? [];
-      for (const [id, revision, document, runState, choice, marks, known, partCount, title, difficulty, parts] of held) {
+      for (const [id, revision, document, runState, choice, marks, known, partCount, title, difficulty, parts, task] of held) {
         if (left.has(id) || chosen && !chosen.has(id)) continue;
         questions.push({ id, paper, revision, document, runState, choice: Boolean(choice), flags: choice ? FLAGS.choices : 0, marks, partCount,
-          section: title == null ? null : section(title), entries, facts: { difficulty }, found: !found || found.has(id),
+          section: title == null ? null : section(title), entries, facts: { difficulty, task }, found: !found || found.has(id),
           // As Statistics counts marks.
           counted: known === LISTED ? null : marks, inferred: known === SHARED, parts, tags: piece.tags.get(id) ?? [] });
       }

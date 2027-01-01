@@ -320,7 +320,7 @@ function topicsOf(db, tags, known) {
   return tags.flatMap(([question, part, relation, confidence, node, code, edition, state]) => {
     const line = [];
     for (let up = point(node); up; up = up[0] && point(up[0])) line.unshift(up);
-    const tag = { question, part, code, relation, confidence, edition, state }, [top, next] = line;
+    const tag = { question, part, code, relation, confidence, edition, state, point: name(line.at(-1)) }, [top, next] = line;
     if (top[1] === "assessment_objective") return [{ ...tag, objective: name(top) }];
     if (top[1] === "discipline") return [{ ...tag, subject: top[3], topic: name(next ?? top) }];
     return top[1] === "topic" ? [{ ...tag, topic: name(top) }] : [];

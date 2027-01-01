@@ -4,7 +4,7 @@ import { SHOWN_REVISION } from "../shown-revision.js";
 // Read-only; scheduling and publication belong to the browser host.
 import { rows } from "./records.js";
 import { checks, componentSnapshot, runPipeline, versions } from "./versions.js";
-import { allScoped, identityFacts, runFacts, stepsKey, unaffectedRuns, versionSteps } from "./run-state.js";
+import { allScoped, asksGlyphs, identityFacts, runFacts, stepsKey, unaffectedRuns, versionSteps } from "./run-state.js";
 import { changeGroup, changeMetrics, changeRate, changeTier } from "./change-metrics.js";
 import { SECOND_OPINION_MODEL } from "./second-opinion.js";
 import { readQuestion } from "../question-rows.js";
@@ -17,7 +17,7 @@ import { seriesRank } from "../series-rank.js";
 // permits one new attempt for replacements rejected by an older activator.
 export const ACTIVATION_REVISION = 2;
 // 2: revision 1 failed every mark scheme on an undeclared name.
-const SCHEME_ACTIVATION_REVISION = 2;
+export const SCHEME_ACTIVATION_REVISION = 2;
 // Unaffected documents read again after an update, to test the scopes.
 export const SAMPLE_SIZE = 30;
 
@@ -34,13 +34,15 @@ function snapshotOf(pipeline) {
   return snapshots.get(pipeline);
 }
 // Few sets of versions are ever stored, so each is compared once:
-// { list, key, scoped }, or null when they cannot be.
+// { list, key, scoped, asks }, or null when they cannot be. asks: some scope asks
+// which symbols a paper looked up.
 const compared = new Map();
 function stepsTo(snapshot, stored, text) {
   const known = compared.get(snapshot) ?? compared.set(snapshot, new Map()).get(snapshot);
   if (!known.has(text)) {
     const list = versionSteps(stored, snapshot);
-    known.set(text, list && { list, key: stepsKey(list), scoped: list.length > 0 && allScoped(list) });
+    const scoped = list?.length > 0 && allScoped(list);
+    known.set(text, list && { list, key: stepsKey(list), scoped, asks: scoped && asksGlyphs(list) });
   }
   return known.get(text);
 }
@@ -65,14 +67,6 @@ export function changedGlyphInputs(config, assignments) {
     .filter(([key, text]) => !drawnShapeKey(key) && effectiveReading(key, assignments) !== text).map(([key]) => key);
 }
 
-// A reverted update means the current engine got something wrong, so automatic
-// updates stop for the whole library. They resume when that paper's pipeline
-// changes version or the paper is explicitly re-extracted.
-export function revertedUpdate(assessments) {
-  for (const { reverted, name } of assessments.values()) if (reverted) return name;
-  return "";
-}
-
 // Every question paper and mark scheme maintenance could read again, by
 // document ID, compared with the current engine. It depends only on the
 // library's documents, runs and glyph assignments, so a host may keep it
@@ -80,12 +74,14 @@ export function revertedUpdate(assessments) {
 // listed: the sources of the library's stored list (browse-questions.js), which
 // already hold each document's latest run; the runs themselves lie scattered
 // through the file. With listed, documents are those the list is too old for.
-export function assess(db, { documents, previous, listed } = {}) {
+// part: listed is not the whole library, and only its documents are assessed.
+export function assess(db, { documents, previous, listed, part = false } = {}) {
   const assignments = glyphAssignments(db), assessments = new Map(previous);
   const only = documents?.map(Number).join(",");
   for (const id of documents ?? []) assessments.delete(id);
-  const whole = !documents || Boolean(listed), series = newestSeries(db, whole ? undefined : only), reviewed = reviewedRuns(db, whole);
-  const identities = identityFacts(db, whole ? undefined : documents.map(Number)), scoped = [];
+  const within = part ? listed.map(({ id }) => id) : listed ? undefined : documents?.map(Number);
+  const series = newestSeries(db, within?.join(",")), reviewed = reviewedRuns(db, !within);
+  const identities = identityFacts(db, within), scoped = [];
   const add = (doc, run) => {
     // A scheme waiting for its paper (scheme-links.js joinWaitingSchemes) is read again once it has one.
     if (doc.kind === "mark_scheme" && !series.has(doc.id)) return;
@@ -94,7 +90,7 @@ export function assess(db, { documents, previous, listed } = {}) {
     const { steps, config, stored, ...rest } = found, identity = identities.get(doc.id);
     const item = { document_id: doc.id, run_id: run?.id ?? null, kind: doc.kind, name: doc.name,
       sha256: doc.sha256, path: doc.path, size: doc.size, exam_year: 0, exam_series: 0, ...series.get(doc.id), ...rest,
-      unaffected: false, steps: steps?.key ?? "", group: oneOf(changeGroup({ role: doc.kind, route: config.resolved_path, ...identity })),
+      unaffected: false, steps: steps?.key ?? "", asks: Boolean(steps?.asks), group: oneOf(changeGroup({ role: doc.kind, route: config.resolved_path, ...identity })),
       // What its last re-read changed; the versions it reached are its run's.
       ...(config.change && { change: config.change, reached: Object.fromEntries(Object.keys(config.change.from ?? {}).map(name => [name, stored[name]])) }) };
     assessments.set(doc.id, item);
@@ -157,7 +153,7 @@ function reviewedRuns(db, whole) {
 // due: automatic updates read it again; otherwise only an explicit request does.
 // inputs: what its signature is made of (signatureOf). Every paper shares the
 // table of versions, so the text, over a kilobyte each, is made only when used.
-const signatureOf = ({ inputs }) => JSON.stringify(inputs);
+export const signatureOf = ({ inputs }) => JSON.stringify(inputs);
 function assessPaper(doc, run, assignments) {
   const engine = engineNow, evidence = providerNow;
   const config = run ? JSON.parse(run.configuration_json || "{}") : {};
@@ -190,139 +186,49 @@ function assessPaper(doc, run, assignments) {
     unknown, components, distance, engine: config.engine ?? "python", options, inputs, steps, config, stored };
 }
 
-// Every path a document is known by: its library path and those it was
-// imported from, by document ID. Like assess, a host may keep it between
-// plans: previous with documents reads only those again.
-// listed: as for assess; the list's sources hold these paths already.
-export function documentPaths(db, { documents, previous, listed } = {}) {
-  if (listed) {
-    const stale = new Set(documents);
-    previous = listed.filter(({ id }) => !stale.has(id))
-      .map(({ id, path, origins }) => [id, [...new Set([path, ...origins.map(origin => origin.source_path)])]]);
-    if (!stale.size) return new Map(previous);
-  }
-  const paths = new Map(previous), only = documents?.map(Number).join(",");
-  for (const id of documents ?? []) paths.delete(id);
-  for (const { id, path } of rows(db, `SELECT d.id, f.relative_path AS path FROM document d
-      JOIN local_file f ON f.id=d.file_id${documents ? ` WHERE d.id IN (${only})` : ""}
-      UNION SELECT document_id, source_path FROM document_occurrence${documents ? ` WHERE document_id IN (${only})` : ""}`))
-    paths.set(id, [...paths.get(id) ?? [], path]);
-  return paths;
-}
-
 // A failure that is an update held for a person's look, who may approve it with
 // others (whiskers.js). One kept although approved is not held again.
 export const APPROVED_KEPT = "Approved, but not replaced";
 export const isHeld = failure => failure.includes("RevisionHeld: ") && !failure.startsWith(APPROVED_KEPT);
 
-// Sample and likely changes first, then the newest exam series, recent access
-// and document order.
+// Sample and likely changes first, then the newest exam series and document
+// order; mark schemes follow every question paper: a scheme links to its paper's
+// current parts, so it is read again after them. What waits in the whole library
+// is planned from document_work in the same order (work.js).
 // requested: document IDs to include even when current (explicit re-extraction).
-// attempts: the host's unfinished attempts, by document ID. Older libraries may
-// also hold them as 'running' rows.
 // sampling: false when assessments do not cover the whole library.
-// paths: documentPaths kept by the host; read here when priorities need it.
-export function scan(db, options, assessments = assess(db), paths) {
-  return ranked(db, options, assessments, paths).map(candidateOf);
+export function scan(db, { requested = [], sampling = true } = {}, assessments = assess(db)) {
+  const requestedIds = new Set(requested), sampled = sampling ? outsideSample(assessments).chosen : new Set(), metrics = metricsOf(assessments);
+  const pending = [...assessments.values()].filter((item) => item.due || requestedIds.has(item.document_id) || sampled.has(item.document_id));
+  const jobs = jobsOf(db, pending.map((item) => item.document_id)), tiers = new Map();
+  const candidates = pending.map((item) => {
+    const id = item.document_id, manual = requestedIds.has(id), { failure, heldBefore } = attemptOf(item, jobs.get(id));
+    tiers.set(id, sampled.has(id) ? -1 : changeTier(item.due ? rateOf(metrics, item) : null));
+    return candidateOf(item, { failure: manual ? "" : failure, manual, ...(heldBefore && { heldBefore }), ...(sampled.has(id) && { sample: true }) });
+  });
+  const scheme = ({ kind }) => kind === "mark_scheme" ? 1 : 0;
+  return candidates.sort((a, b) => scheme(a) - scheme(b) || tiers.get(a.document_id) - tiers.get(b.document_id) ||
+    b.exam_year - a.exam_year || b.exam_series - a.exam_series || a.document_id - b.document_id);
 }
-const candidateOf = ({ found: { due, reverted, unaffected, steps, group, change, reached, inputs, ...found }, ...state }) =>
+export const candidateOf = ({ due, reverted, unaffected, steps, asks, group, change, reached, inputs, ...found }, state) =>
   ({ ...found, signature: signatureOf({ inputs }), ...state });
-// An update held for a person's look, or held before these versions, which are
-// then read again at once; and what an approval of it names.
-const awaitsPerson = ({ found, failure, heldBefore }) => found.kind === "question_paper" && (failure ? isHeld(failure) : Boolean(heldBefore));
-const heldKey = ({ found }) => `${found.document_id}:${found.run_id}:${mix(signatureOf(found))}`;
-// scan as a host needs it after every save, so that the answer does not grow
-// with what waits: { candidates, waiting, failures, held, folders }.
-// candidates: those requested, those approved (approved, first), then the first
-// `limit` automatic ones (automatic) in scan's order; waiting counts all of these.
-// approved: heldKeys. skipped: document IDs, and aside(sha256): originals, that
-// automatic updates pass over. failures and held: what a person is shown.
-// folders: how many documents still to read lie in each folder and its parents.
-export function planUpdates(db, { approved = [], skipped = [], aside = () => false, limit = 200, ...options } = {}, assessments = assess(db), paths) {
-  const keys = new Set(approved), passed = new Set(skipped), folders = new Map();
-  const first = [], requested = [], automatic = [], failures = [], held = [];
-  let waiting = 0;
-  for (const entry of ranked(db, options, assessments, paths)) {
-    const { found, manual } = entry;
-    if (!manual && aside(found.sha256)) continue;
-    const key = awaitsPerson(entry) ? heldKey(entry) : undefined;
-    if (key !== undefined && keys.has(key)) first.push({ ...candidateOf(entry), failure: "", approved: true });
-    else {
-      if (key !== undefined) held.push({ document_id: found.document_id, file: found.path.split("/").at(-1), key });
-      if (entry.failure) {
-        failures.push({ document_id: found.document_id, name: found.name, message: entry.failure });
-        continue;
-      }
-      if (manual) requested.push(candidateOf(entry));
-      else if (!passed.has(found.document_id) && ++waiting <= limit) automatic.push({ ...candidateOf(entry), automatic: true });
-    }
-    const folder = (found.path ?? "").split("/").slice(0, -1).join("/");
-    folders.set(folder, (folders.get(folder) ?? 0) + 1);
-  }
-  const counts = new Map();
-  for (const [folder, count] of folders) for (let at = folder.length; at > 0; at = folder.lastIndexOf("/", at - 1))
-    counts.set(folder.slice(0, at), (counts.get(folder.slice(0, at)) ?? 0) + count);
-  return { candidates: [...first, ...requested, ...automatic], waiting, failures, held, folders: [...counts] };
+// What the last attempts came to, by document ID.
+export function jobsOf(db, ids) {
+  const few = ids.length <= 500;
+  return new Map(ids.length && hasTable(db, "whiskers_job") ? rows(db, `SELECT document_id, signature, state, attempts, message FROM whiskers_job
+    WHERE state IN ('failed','running')${few ? " AND document_id IN (SELECT value FROM json_each(?))" : ""}`, few ? [JSON.stringify(ids)] : []).map((job) => [job.document_id, job]) : []);
 }
-function ranked(db, { accessed = {}, requested = [], attempts = {}, priority = [], viewed = [], sampling = true } = {}, assessments, paths) {
-  const requestedIds = new Set(requested);
-  const pending = [];
-  const metrics = metricsOf(assessments), sampled = sampling ? outsideSample(assessments).chosen : new Set();
-  for (const [id, item] of assessments) if (item.due || requestedIds.has(id) || sampled.has(id)) pending.push(id);
-  // Few documents have such a row; with many pending, all are read.
-  const few = pending.length <= 500;
-  const jobs = new Map(pending.length && hasTable(db, "whiskers_job")
-    ? rows(db, `SELECT document_id, signature, state, attempts, message FROM whiskers_job
-        WHERE state IN ('failed','running')${few ? " AND document_id IN (SELECT value FROM json_each(?))" : ""}`,
-        few ? [JSON.stringify(pending)] : []).map(j => [j.document_id, j]) : []);
-  const candidates = [], tiers = new Map();
-  for (const id of pending) {
-    const found = assessments.get(id);
-    const manual = requestedIds.has(id);
-    const job = jobs.get(found.document_id), begun = attempts[found.document_id], signature = job || begun ? signatureOf(found) : undefined;
-    let failure = "";
-    if (job && job.signature === signature && job.state === "failed") failure = job.message || "Failed.";
-    if ((job && job.signature === signature && job.state === "running" && job.attempts >= 2) ||
-        (begun && begun.signature === signature && begun.count >= 2))
-      failure = "Interrupted twice; automatic retries stopped.";
-    if (manual) failure = "";
-    // The last reading, by earlier versions, was held for a person's look.
-    const heldBefore = found.kind === "question_paper" && job?.state === "failed" && job.signature !== signature && isHeld(job.message ?? "");
-    candidates.push({ found, failure, manual, ...(heldBefore && { heldBefore }), ...(sampled.has(id) && { sample: true }) });
-    tiers.set(id, sampled.has(id) ? -1 : changeTier(found.due ? rateOf(metrics, found) : null));
-  }
-  const recency = c => accessed[String(c.found.document_id)] ?? 0;
-  // Prioritised folders (Activity's import priority, latest choice first) match
-  // a document's library path or any path it was imported from.
-  const ranks = new Map();
-  if (priority.length) for (const [id, known] of paths ?? documentPaths(db)) for (const path of known) {
-    const index = priority.findIndex(prefix => path === prefix || path?.startsWith(prefix + "/"));
-    if (index >= 0 && index < (ranks.get(id) ?? Infinity)) ranks.set(id, index);
-  }
-  // Papers in use (viewed, or in the exam being made) and their mark schemes
-  // come before prioritised folders.
-  const inUse = new Map();
-  if (viewed.length) for (const { sha256, id } of rows(db, `SELECT f.sha256, d.id FROM local_file f JOIN document d ON d.file_id=f.id
-        WHERE f.sha256 IN (${viewed.map(() => "?").join(",")})
-      UNION SELECT f.sha256, other.document_id FROM local_file f JOIN document d ON d.file_id=f.id
-        JOIN paper_document pd ON pd.document_id=d.id JOIN paper_document other ON other.paper_id=pd.paper_id
-        JOIN document scheme ON scheme.id=other.document_id AND scheme.kind='mark_scheme'
-        WHERE f.sha256 IN (${viewed.map(() => "?").join(",")})`, [...viewed, ...viewed])) {
-    const place = viewed.indexOf(sha256) - viewed.length;
-    if (place < (inUse.get(id) ?? 0)) inUse.set(id, place);
-  }
-  const rank = ({ found: { document_id: id } }) => inUse.get(id) ?? ranks.get(id) ?? priority.length;
-  // Then the sample, and papers whose group usually changed in this update.
-  const order = (a, b) => rank(a) - rank(b) || tiers.get(a.found.document_id) - tiers.get(b.found.document_id) || b.found.exam_year - a.found.exam_year ||
-    b.found.exam_series - a.found.exam_series || recency(b) - recency(a) || a.found.document_id - b.found.document_id;
-  // Mark schemes follow every question paper: a scheme links to its paper's
-  // current parts, so it is read again after them. Those of papers in use
-  // follow only the papers in use.
-  const papers = candidates.filter(c => c.found.kind !== "mark_scheme"), schemes = candidates.filter(c => c.found.kind === "mark_scheme");
-  const used = c => inUse.has(c.found.document_id), rest = c => !used(c);
-  papers.sort(order); schemes.sort(order);
-  return [...papers.filter(used), ...schemes.filter(used), ...papers.filter(rest), ...schemes.filter(rest)];
+export const TWICE = "Interrupted twice; automatic retries stopped.";
+// failure: why automatic updates leave it. heldBefore: its last reading, by
+// earlier versions, was held for a person's look, and it is read again at once.
+export function attemptOf(found, job) {
+  if (!job) return { failure: "" };
+  const same = job.signature === signatureOf(found);
+  return { failure: !same ? "" : job.state === "failed" ? job.message || "Failed." : job.attempts >= 2 ? TWICE : "",
+    heldBefore: found.kind === "question_paper" && job.state === "failed" && !same && isHeld(job.message ?? "") };
 }
+// What an approval of a held update names.
+export const heldKey = (found) => `${found.document_id}:${found.run_id}:${mix(signatureOf(found))}`;
 
 // An IB scheme is read by one of several readers (answer key, tables,
 // Mathematics, text), each its own pipeline; a run is matched to its reader by
@@ -371,25 +277,32 @@ function assessScheme(db, doc, latest, assignments, reviewed) {
 
 // The sample: unaffected documents to read again after an update, up to
 // SAMPLE_SIZE in all, in turn from each set of steps and by a hash of the
-// original and the versions, so every plan chooses the same. One read again is
+// original, drawn from a place the versions give, so every plan chooses the same. One read again is
 // current and noted (change.outside), so it counts and is not replaced.
 export const mix = text => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return (h ^ h >>> 13) >>> 0; };
+export const sampleStart = () => mix(JSON.stringify(engineNow.components));
+// The first of each list, then the second of each, until the sample is full.
+export function inTurn(lists, done) {
+  const chosen = [];
+  for (let round = 0; done + chosen.length < SAMPLE_SIZE && lists.some(list => list.length > round); round++)
+    for (const list of lists) if (list.length > round && done + chosen.length < SAMPLE_SIZE) chosen.push(list[round]);
+  return chosen;
+}
 const samples = new WeakMap();
 export function outsideSample(assessments) {
   if (!samples.has(assessments)) samples.set(assessments, sampleOf(assessments));
   return samples.get(assessments);
 }
 function sampleOf(assessments) {
-  const versionsNow = JSON.stringify(versions().components), pools = new Map(), done = [];
+  const from = sampleStart(), pools = new Map(), done = [];
   for (const item of assessments.values()) {
     if (item.unaffected) {
       if (!pools.has(item.steps)) pools.set(item.steps, []);
-      pools.get(item.steps).push([mix(item.sha256 + versionsNow), item]);
+      pools.get(item.steps).push([(mix(item.sha256) - from) >>> 0, item]);
     } else if (item.change?.outside && !item.due) done.push(item);
   }
-  const lists = [...pools.values()].map(list => list.sort((a, b) => a[0] - b[0] || a[1].document_id - b[1].document_id)), chosen = [];
-  for (let round = 0; done.length + chosen.length < SAMPLE_SIZE && lists.some(list => list.length > round); round++)
-    for (const list of lists) if (list.length > round && done.length + chosen.length < SAMPLE_SIZE) chosen.push(list[round][1].document_id);
+  const lists = [...pools.values()].map(list => list.sort((a, b) => a[0] - b[0] || a[1].document_id - b[1].document_id).map(([, item]) => item.document_id));
+  const chosen = inTurn(lists, done.length);
   return { chosen: new Set(chosen), done: done.length,
     wrong: done.filter(item => item.change.parts.length).map(({ document_id, name, change }) => ({ document_id, name, from: change.from, parts: change.parts })) };
 }
@@ -447,7 +360,7 @@ export function recordFailure(db, candidate, message) {
 }
 
 // --- Maths second opinion (second-opinion.js) ---
-// A check of finished extractions, planned after everything else: question
+// A check of finished extractions, read beside updates and imports: question
 // papers whose latest run is current and has no second opinion for this check
 // version, reader model and source. The result (or failure) is one entry of
 // that run's diagnostics, so a signature is never repeated automatically, and
@@ -455,39 +368,12 @@ export function recordFailure(db, candidate, message) {
 export const SECOND_OPINION = "maths_second_opinion";
 export const opinionProvenance = (signature) => ({ component: SECOND_OPINION, version: checks[SECOND_OPINION].version,
   model: SECOND_OPINION_MODEL, components: componentSnapshot("second_opinion"), signature });
-const opinionSignature = (sha256, run) => JSON.stringify([SECOND_OPINION, checks[SECOND_OPINION].version, SECOND_OPINION_MODEL, sha256, run]);
+export const opinionSignature = (sha256, run) => JSON.stringify([SECOND_OPINION, checks[SECOND_OPINION].version, SECOND_OPINION_MODEL, sha256, run]);
 
-// Each document's latest successful run and the signature of its stored check:
-// Map of document ID to { run_id, signature }. This searches every latest run's
-// diagnostics, so the host keeps it: documents, when given, are those saved
-// since `previous`, and only they are read again.
-export function storedOpinions(db, { documents, previous } = {}) {
-  const found = new Map(previous);
-  for (const id of documents ?? []) found.delete(id);
-  const latest = documents ? "SELECT (SELECT max(id) FROM extraction_run WHERE document_id=w.value) FROM json_each(?) w"
-    : "SELECT max(id) FROM extraction_run GROUP BY document_id";
-  for (const { id, run_id, noted } of documents?.length === 0 ? [] : rows(db, `SELECT document_id AS id, id AS run_id,
-      CASE WHEN diagnostics_json LIKE '%"second_opinion"%' THEN diagnostics_json END AS noted
-    FROM extraction_run WHERE id IN (${latest}) AND state='succeeded'`, documents ? [JSON.stringify(documents)] : []))
-    found.set(id, { run_id, signature: noted ? storedOpinion(noted)?.signature : undefined });
-  return found;
-}
-
-// Newest exam series first. { candidates: the first `limit`, remaining: all still to check }.
-// stored: storedOpinions.
-export function opinionScan(assessments, stored, limit = 12) {
-  const waiting = [];
-  for (const found of assessments.values()) {
-    const run = stored.get(found.document_id);
-    if (found.kind !== "question_paper" || found.due || found.unknown || !run || run.run_id !== found.run_id) continue;
-    const signature = opinionSignature(found.sha256, found.run_id);
-    if (run.signature === signature) continue;
-    waiting.push({ document_id: found.document_id, run_id: found.run_id, name: found.name, path: found.path, sha256: found.sha256,
-      exam_year: found.exam_year, exam_series: found.exam_series, signature });
-  }
-  waiting.sort((a, b) => b.exam_year - a.exam_year || b.exam_series - a.exam_series || a.document_id - b.document_id);
-  return { candidates: waiting.slice(0, limit), remaining: waiting.length };
-}
+// The signature of the check stored with each of these runs, by run ID; null for
+// none. It reads their whole diagnostics, so ask for few at a time.
+export const storedOpinions = (db, runs) => new Map(rows(db, `SELECT id, CASE WHEN diagnostics_json LIKE '%"second_opinion"%' THEN diagnostics_json END AS noted
+  FROM extraction_run WHERE id IN (SELECT value FROM json_each(?))`, [JSON.stringify(runs)]).map(({ id, noted }) => [id, (noted && storedOpinion(noted)?.signature) ?? null]));
 
 // What the check reads of one run: each question's shown revision, when this
 // run made it, and the formula spans with their source regions.

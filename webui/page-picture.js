@@ -26,6 +26,21 @@ async function openPage(key, read, page) {
   catch (error) { if (open === current) open = undefined; throw error; }
 }
 
+// Locate horizontal text runs in the same unrotated coordinates as the
+// printed regions. A text layer is evidence for comparison, not OCR.
+export async function pageWords(key, read, page) {
+  const source = await openPage(key, read, page);
+  const viewport = source.getViewport({ scale: 1, rotation: 0 });
+  const { items } = await source.getTextContent();
+  const words = [];
+  for (const item of items) {
+    if (!item.str?.trim() || item.transform[1] || item.transform[2] || item.transform[0] <= 0) continue;
+    const [x, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+    words.push({ x: x + item.width / 2, y: y - item.height * .35, text: item.str });
+  }
+  return words;
+}
+
 async function draw(key, read, page, box, scale) {
   const source = await openPage(key, read, page);
   const [x0, y0, x1, y1] = box;

@@ -1757,3 +1757,13 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .statistics-panel .blueprint-under { color: var(--orange-dark); }
 
 .held-names, .held-names textarea { display: block; width: 100%; box-sizing: border-box; }
+#compare-dialog { width: min(calc(100vw - 1.6rem), 72rem); }
+.compare-unchanged { display: flex; gap: .4rem; align-items: center; }
+.compare-question { border-top: 1px solid var(--line); padding-block: .4rem; }
+.compare-question > summary { display: flex; flex-wrap: wrap; gap: .2rem .7rem; cursor: pointer; }
+.compare-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: .4rem; }
+.compare-side h4 { margin: 0 0 .2rem; }
+.compare-side p { margin: 0 0 .3rem; }
+.compare-text { margin: 0; padding-left: 1.4rem; overflow-wrap: anywhere; white-space: pre-line; }
+.compare-text .compare-only { background: var(--accent-wash); }
+@media (max-width: 40rem) { .compare-sides { grid-template-columns: minmax(0, 1fr); } }

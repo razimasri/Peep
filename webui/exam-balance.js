@@ -7,7 +7,7 @@ import { examDuplicates } from "./question-duplicates.js";
 import { share } from "./question-statistics-view.js";
 import { aboutOf } from "./syllabus-tags.js";
 import { TAUGHT } from "./teaching-plan.js";
-import { element, syllabusLabel } from "./ui.js";
+import { button, element, syllabusLabel } from "./ui.js";
 
 export { aboutOf };
 
@@ -73,7 +73,7 @@ function line(list, name, counts, note) {
 
 // host: an empty <details>. read(revision) resolves to a question's content, and
 // topics(ids) to what the syllabus tags of these questions say (examTopics).
-export function createBalance(host, { read, topics }) {
+export function createBalance(host, { read, topics, coverage }) {
   const summary = element("summary", "Balance");
   const body = element("div", "", "exam-balance-body");
   host.classList.add("exam-balance");
@@ -153,7 +153,7 @@ export function createBalance(host, { read, topics }) {
       (difficulty && row.difficulty === UNKNOWN)).length;
     summary.textContent = `Balance · ${rows.length} question${rows.length === 1 ? "" : "s"}` +
       (repeats.length ? ` · ${repeats.length} repeated` : "") + (unknown ? ` · ${unknown} with unknowns` : "");
-    body.replaceChildren(list, table);
+    body.replaceChildren(...(coverage ? [button("Learning objective coverage…", () => coverage(items))] : []), list, table);
   }
 
   host.addEventListener("toggle", () => {

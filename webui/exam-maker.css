@@ -24,6 +24,12 @@
 #exam-preview-add:not(:disabled), .planning #question-parts button { cursor: grab; }
 #exam-preview-add { color: var(--orange-dark); font-weight: 700; }
 #exam-selection { font-size: .85rem; }
+.question-collections { width: min(42rem, 94vw); }
+.question-collections select { max-width: 100%; }
+.question-collections ol { padding-left: 1.6rem; }
+.question-collections li { overflow-wrap: anywhere; padding-block: .5rem; border-bottom: 1px solid var(--line); }
+.question-collections .actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.question-collections li .actions { margin-top: .35rem; }
 .question-part[data-context-only] > .part-marks,
 .question-part[data-context-only] > .question-answer-marks > .part-marks { display: none; }
 #exam-storage { margin-right: auto; font-size: .8rem; }
@@ -54,3 +60,12 @@
 @media (min-width: 41.01rem) and (max-width: 47rem), (min-width: 41.01rem) and (max-height: 34rem) {
   .planning .question-workbench { height: 62dvh; }
 }
+
+.exam-coverage { width: min(96vw, 76rem); }
+.exam-coverage .dialog-body { grid-template-columns: minmax(0, 1fr); }
+.exam-coverage .distribution :is(th, td) { max-width: 24rem; white-space: normal; text-align: left; }
+.exam-coverage .distribution th:first-child { min-width: 16rem; position: sticky; left: 0; background: var(--paper); }
+.exam-coverage .distribution thead th:first-child { z-index: 2; }
+.exam-coverage .distribution td span { display: block; min-width: 5rem; }
+.question-tasks { margin: .55rem 0; font-size: .9rem; }
+.question-tasks summary { color: var(--orange-dark); cursor: pointer; }
