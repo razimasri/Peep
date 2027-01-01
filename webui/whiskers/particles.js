@@ -6,7 +6,8 @@
 // question speaks of neither (unless they make a lattice) or the figure holds
 // anything but circles, the straight bonds between them and what contains them.
 // What substance is shown is never said, only what is drawn.
-import { paintColour, subpaths, white, boxBox, boxOf, centre, corners, dist, plain, point, r1, segDist, straight } from "./drawing-geometry.js";
+import { nearby, placesOf } from "./near.js";
+import { paintColour, subpaths, white, boxBox, boxOf, centre, corners, dist, mid, plain, point, r1, segDist, straight } from "./drawing-geometry.js";
 
 const LOOSE = /\b(?:bags?|balls?|beads?|counters?|marbles?)\b/i;
 const ABOUT = /\b(?:particles?|atoms?|molecules?|elements?|compounds?|mixtures?|alloys?|ions?|ionic|lattices?|giant|bags?|balls?|beads?|counters?|marbles?)\b/i;
@@ -19,7 +20,8 @@ export function particles(block, page, owned, text, paths, excluded, images = []
 
   // 1. Ink: circles in the order they are painted, a fill and its outline as
   // one; closed or open outlines that hold them; and straight bonds.
-  const circles = [], holders = [], bonds = [], rings = [], cleared = [];
+  const circles = [], circleAt = placesOf(0.6), holders = [], rings = [], cleared = [];
+  let bonds = [];
   for (const path of paths) {
     if (excluded.has(path.seqno) || path.paint === "endPath" || !path.bbox || boxBox(path.bbox, frame) !== 0) continue;
     const fill = /fill/i.test(path.paint), ink = /stroke/i.test(path.paint) && !white(path), colour = fill ? (white(path) ? "#ffffff" : paintColour(path)) : null, width = path.lineWidth ?? 0;
@@ -30,8 +32,8 @@ export function particles(block, page, owned, text, paths, excluded, images = []
       if (boxBox(box, frame) !== 0) continue;
       const closed = dist(points[0], points.at(-1)) <= 0.5 + 0.05 * r;
       if (points.curved && closed && r >= 1.5 && r <= 22 && Math.abs(w - h) <= 0.04 * w + 0.3 && points.every((p) => Math.abs(dist(p, at) - r) <= 0.04 * r + 0.2)) {
-        const same = circles.findLast((c) => dist(c.at, at) <= 0.6 && Math.abs(c.r - r) <= 0.6);
-        if (same) { if (fill) same.colour = colour; if (ink) same.width = width; } else circles.push({ at, r, colour, width: ink ? width : 0 });
+        const same = circleAt.near(at).findLast((c) => dist(c.at, at) <= 0.6 && Math.abs(c.r - r) <= 0.6);
+        if (same) { if (fill) same.colour = colour; if (ink) same.width = width; } else { circles.push({ at, r, colour, width: ink ? width : 0 }); circleAt.add(at, circles.at(-1)); }
       } else if (fill && !ink) { if (!white(path) && Math.min(w, h) > 0.1 && points.length > 2) return null; }
       else if (!points.curved && closed && corners(points).length === 4) holders.push({ kind: "box", points: corners(points), box, width });
       else if (!points.curved && !closed) for (let i = 1; i < points.length; i++) bonds.push({ line: [points[i - 1], points[i]], width });
@@ -40,6 +42,7 @@ export function particles(block, page, owned, text, paths, excluded, images = []
       else return null;
     }
   }
+  if (circles.length < 3 || circles.length > 150 || circles.some((c) => !c.width && (c.colour ?? "#ffffff") === "#ffffff")) return null;
   // A square between four circles, corner in circle, is a ring of bonds.
   const held = (p) => circles.some((c) => dist(p, c.at) <= c.r);
   for (const h of [...holders]) if (h.kind === "box" && h.points.every(held)) {
@@ -55,11 +58,16 @@ export function particles(block, page, owned, text, paths, excluded, images = []
     const { line: [p, q], width } = bonds[i], on = circles.find((c) => segDist(c.at, p, q) <= 0.4 * c.r && dist(c.at, p) > 1.5 * c.r && dist(c.at, q) > 1.5 * c.r);
     if (on) bonds.splice(i--, 1, { line: [p, on.at], width }, { line: [on.at, q], width });
   }
-  for (const b of bonds) b.front = cleared.some(([q, r]) => b.line.every((p) => segDist(p, q, r) <= 0.8));
+  const clearedNear = nearby(cleared, boxOf), bondAt = placesOf(1.5);
+  for (const b of bonds) b.front = clearedNear(boxOf(b.line), 1).some(([q, r]) => b.line.every((p) => segDist(p, q, r) <= 0.8));
   bonds.sort((a, b) => a.front - b.front);
   // The same bond drawn twice is one.
-  for (let i = bonds.length - 1; i > 0; i--) if (bonds.slice(0, i).some((o) => [o.line, [...o.line].reverse()].some((l) => l.every((p, k) => dist(p, bonds[i].line[k]) <= 1.5)))) bonds.splice(i, 1);
-  if (circles.length < 3 || circles.length > 150 || circles.some((c) => !c.width && (c.colour ?? "#ffffff") === "#ffffff") || holders.length > 8) return null;
+  bonds = bonds.filter((b) => {
+    const at = mid(...b.line), known = bondAt.near(at).some((o) => [o.line, [...o.line].reverse()].some((l) => l.every((p, k) => dist(p, b.line[k]) <= 1.5)));
+    bondAt.add(at, b);
+    return !known;
+  });
+  if (holders.length > 8) return null;
   // The same box drawn twice is one.
   for (let i = holders.length - 1; i > 0; i--) if (holders.slice(0, i).some((o) => o.box.every((v, k) => Math.abs(v - holders[i].box[k]) <= 1.5))) holders.splice(i, 1);
   const holds = (h, c) => c.at[0] > h.box[0] && c.at[0] < h.box[2] && c.at[1] > h.box[1] && c.at[1] < h.box[3];

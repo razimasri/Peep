@@ -4,13 +4,13 @@
 // bar's box. A pattern is known by what repeats, not by how it was printed, so
 // that the bars of one series and their swatch agree.
 import { drawnPaths } from "./printed-ink.js";
+import { placesOf, rowsOf } from "./near.js";
 import { penInPoints, subpaths, white, boxOf, centre, dist } from "./drawing-geometry.js";
 
 // A page may hold more ink than a call takes arguments.
 const addAll = (list, more) => { for (const one of more) list.push(one); };
 const r2 = (v) => Math.round(v * 100) / 100;
 const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
-const MOST = 1500; // lines and specks in one bar's pattern; a clip with more holds a drawing
 const MARK = 3; // the largest dot or speck, in points
 
 // The lines of one direction, evenly spaced: how they turn (degrees, 0 to 180,
@@ -40,7 +40,6 @@ function patternOf(paths, cell) {
   for (const path of paths.map(penInPoints)) {
     if (path.paint === "endPath" || !path.bbox || white(path)) continue;
     for (const points of subpaths(path)) {
-      if (lines.length + specks.length >= MOST) return null;
       const box = boxOf(points), size = Math.max(box[2] - box[0], box[3] - box[1]);
       if (size <= MARK) specks.push({ at: centre(box), box, ...(path.paint === "stroke" && points.length <= 3 && points.length > 1 ? { lean: Math.sign((points[1][0] - points[0][0]) * (points[1][1] - points[0][1])), width: path.lineWidth ?? 0 } : {}), size: Math.max(size, path.paint === "stroke" ? path.lineWidth ?? 0 : 0) });
       else if (path.paint === "stroke" && points.length === 2) { lines.push(points); if (path.dash?.length === 2) dashes.set(points, path.dash); width = Math.max(width, path.lineWidth ?? 0); } else return null;
@@ -49,26 +48,39 @@ function patternOf(paths, cell) {
   if (lines.length && specks.length) return null;
   if (lines.length) {
     const flat = (l) => ((Math.atan2(l[1][1] - l[0][1], l[1][0] - l[0][0]) * 180) / Math.PI + 360) % 180, first = flat(lines[0]);
-    const same = lines.filter((l) => Math.abs(((flat(l) - first + 270) % 180) - 90) <= 2), rest = lines.filter((l) => !same.includes(l));
+    const along = (l) => Math.abs(((flat(l) - first + 270) % 180) - 90) <= 2, same = lines.filter(along), rest = lines.filter((l) => !along(l));
     const found = [same, rest].filter((list) => list.length).map((list) => family(list, dashes));
     return found.every(Boolean) ? { lines: found.sort((a, b) => a.turn - b.turn), width: r2(width) } : null;
   }
   // Specks that touch are one mark (a small star drawn stroke by stroke).
-  const marks = [];
+  const marks = [], markAt = placesOf(1);
   for (const speck of specks) {
-    const mark = marks.find((one) => dist(one.at, speck.at) <= 1);
+    const mark = markAt.near(speck.at).find((one) => dist(one.at, speck.at) <= 1);
     if (mark) { mark.leans = [...(mark.leans ?? [mark.lean]), speck.lean]; mark.box = boxOf([mark.box.slice(0, 2), mark.box.slice(2), speck.box.slice(0, 2), speck.box.slice(2)]); mark.at = centre(mark.box); } else marks.push(speck);
+    markAt.add((mark ?? speck).at, mark ?? speck);
   }
   if (marks.length < 2) return null;
   // Marks laid without a cell repeat along their rows and columns.
   let period = cell;
   if (!period) {
-    const apart = (k) => marks.flatMap((m) => marks.filter((o) => Math.abs(o.at[1 - k] - m.at[1 - k]) <= 0.4 && o.at[k] - m.at[k] > 1).map((o) => o.at[k] - m.at[k]));
-    const [across, down] = [apart(0), apart(1)];
-    if (!across.length || !down.length) return null;
     // The common one of the shortest: a mark cut or doubled at an edge stands off its row.
-    const least = (list) => { const low = list.reduce((a, b) => Math.min(a, b)); return median(list.filter((v) => v <= 1.25 * low)); };
-    period = [least(across), least(down)];
+    const least = (k) => {
+      const sorted = [...marks].sort((p, q) => p.at[k] - q.at[k]), row = rowsOf();
+      // From the far end back: the nearest further on in the row, and any about as near.
+      let low = Infinity, near = [];
+      for (const m of sorted.reverse()) {
+        const ahead = row.all(m.at[1 - k]);
+        for (let i = ahead.length - 1; i >= 0; i--) {
+          const gap = ahead[i].at[k] - m.at[k];
+          if (gap > 1.25 * low) break;
+          if (gap > 1 && Math.abs(ahead[i].at[1 - k] - m.at[1 - k]) <= 0.4) { near.push(gap); low = Math.min(low, gap); }
+        }
+        row.add(m.at[1 - k], m);
+      }
+      return near.length ? median(near.filter((v) => v <= 1.25 * low)) : null;
+    };
+    period = [least(0), least(1)];
+    if (period.includes(null)) return null;
   }
   const [x, y] = marks[0].at, dots = [];
   for (const { at } of marks) {
@@ -101,7 +113,7 @@ export function barPatterns({ operations = [], paths: printed = [], unseen = [],
   const close = (clip) => {
     if (!clip?.box && !(clip?.outline && !clip.ink.length && striped(clip.pictures))) return;
     const box = clip.box ?? clip.outline.bbox;
-    let pattern = clip.tile ? clip.tile : clip.ink.length >= 2 && clip.ink.length <= MOST ? patternOf(clip.ink) : null;
+    let pattern = clip.tile ? clip.tile : clip.ink.length >= 2 ? patternOf(clip.ink) : null;
     // A picture of stripes tells its own hatching.
     const hatch = !pattern && !clip.ink.length && clip.pictures.find((picture) => picture.hatch)?.hatch;
     if (hatch) pattern = { lines: [{ turn: Math.round(hatch.turn), step: r2(hatch.step), at: box.slice(0, 2).map(r2) }], width: r2(hatch.width) };
@@ -152,7 +164,7 @@ export const patternIn = (patterns, box) => patterns?.found.findLast((one) => on
 export function markedIn(patterns, [x0, y0, x1, y1], paths) {
   if (!patterns) return null;
   const small = paths.filter(({ bbox, paint }) => bbox && paint !== "endPath" && x0 - 1.5 <= bbox[0] && y0 - 1.5 <= bbox[1] && bbox[2] <= x1 + 1.5 && bbox[3] <= y1 + 1.5 && Math.max(bbox[2] - bbox[0], bbox[3] - bbox[1]) <= MARK);
-  const pattern = small.length >= 4 && small.length <= MOST ? patternOf(small) : null;
+  const pattern = small.length >= 4 ? patternOf(small) : null;
   if (!pattern?.dots) return null;
   let kind = patterns.kinds.findIndex((one) => alike(one, pattern) || (one.dots && Math.abs(one.size - pattern.size) <= 0.2 && one.cell.every((v, k) => Math.abs(v - pattern.cell[k]) <= 0.1 * v)));
   if (kind < 0) kind = patterns.kinds.push(pattern) - 1;

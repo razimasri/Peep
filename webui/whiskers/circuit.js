@@ -7,6 +7,7 @@
 // is not a circuit. Ink, wires and labels that cannot be explained are listed
 // under `unrepresented`, never guessed. White paint matters: symbols are drawn
 // over a whole wire loop, and a white stroke or fill hides the wire under them.
+import { nearby, placesOf } from "./near.js";
 import { axisOf, boxBox, boxOf, centre, corners, dist, mid, plain, point, pointBox, r1, segDist, subpaths, white } from "./drawing-geometry.js";
 
 const TOUCH = 1.6; // points between ends that meet
@@ -88,7 +89,8 @@ function primitives(paths, excluded, around) {
       } else got.strokes.push({ seq, width, points: plain(points) });
     }
   }
-  got.terminals = got.terminals.filter((t) => !got.dots.some((d) => dist(d.c, t.c) <= 1.5));
+  const dotsNear = nearby(got.dots, ({ c }) => [...c, ...c]);
+  got.terminals = got.terminals.filter((t) => !dotsNear([...t.c, ...t.c], 1.6).some((d) => dist(d.c, t.c) <= 1.5));
   // An open arrowhead: two equal short strokes meeting at its tip.
   got.strokes = got.strokes.filter(({ points }) => {
     if (points.length !== 3) return points.length > 1;
@@ -254,11 +256,15 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
   const lit = (c) => rays.filter(({ s, head }) => !used.has(s) && dist(head.tip, c) <= 40)
     .map((ray) => ({ ...ray, toward: (c[0] - ray.head.tip[0]) * ray.head.way[0] + (c[1] - ray.head.tip[1]) * ray.head.way[1] > 0 }));
   // Four or so equal boxes side by side are a heater.
-  const units = [...got.units].sort((a, b) => a.box[0] - b.box[0] || a.box[1] - b.box[1]);
-  while (units.length) {
-    const run = [units.shift()];
-    for (let next; (next = units.findIndex((u) => [0, 1].some((k) => Math.abs(u.box[k] - run.at(-1).box[k + 2]) <= 0.6 && Math.abs(u.box[1 - k] - run[0].box[1 - k]) <= 0.6))) >= 0;)
-      run.push(...units.splice(next, 1));
+  const units = [...got.units].sort((a, b) => a.box[0] - b.box[0] || a.box[1] - b.box[1]), unitAt = placesOf(0.6), taken = new Set(), turnOf = new Map(units.map((u, i) => [u, i]));
+  for (const u of units) unitAt.add(u.box, u);
+  for (const first of units) {
+    if (taken.has(first)) continue;
+    taken.add(first);
+    const run = [first];
+    for (let next; (next = [0, 1].flatMap((k) => unitAt.near(k ? [first.box[0], run.at(-1).box[3]] : [run.at(-1).box[2], first.box[1]])
+      .filter((u) => !taken.has(u) && Math.abs(u.box[k] - run.at(-1).box[k + 2]) <= 0.6 && Math.abs(u.box[1 - k] - first.box[1 - k]) <= 0.6))
+      .sort((p, q) => turnOf.get(p) - turnOf.get(q))[0]);) { taken.add(next); run.push(next); }
     const box = boxOf(run.flatMap(({ box: b }) => [[b[0], b[1]], [b[2], b[3]]]));
     if (run.length < 3) odd.push(box);
     else got.boxes.push({ seq: run[0].seq, box, axis: box[2] - box[0] > box[3] - box[1] ? 0 : 1, heater: true });
@@ -366,7 +372,7 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
   }
 
   // 4. Wires: the straight strokes left, less what symbols and white paint hide.
-  const runs = [], arms = [];
+  const runs = [], arms = [], coversNear = nearby(got.covers, ({ box }) => box);
   for (const { seq, points } of got.strokes.filter((s) => !used.has(s))) {
     // The stub of an arrow's line under its head.
     if (points.length === 2 && dist(...points) <= 2 && got.heads.some((h) => used.has(h) && pointBox(mid(...points), boxOf(h.points)) <= 1.5)) continue;
@@ -377,7 +383,7 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
       const a = points[i - 1], b = points[i], axis = axisOf(a, b);
       if (axis === null) { arms.push({ a, b, length: dist(a, b) }); continue; }
       const [lo, hi] = [a[axis], b[axis]].sort((p, q) => p - q), at = (a[1 - axis] + b[1 - axis]) / 2;
-      const hidden = [...got.covers.filter((c) => c.seq > seq).map((c) => c.box), ...parts.flatMap((p) => p.bodies ?? [p.body])]
+      const hidden = [...coversNear(boxOf([a, b]), 1).filter((c) => c.seq > seq).map((c) => c.box), ...parts.flatMap((p) => p.bodies ?? [p.body])]
         .filter((box) => at >= box[1 - axis] - 0.8 && at <= box[3 - axis] + 0.8 && box[2 + axis] - box[axis] > 2)
         .map((box) => [box[axis], box[2 + axis]]).sort((p, q) => p[0] - q[0]);
       let from = lo;
@@ -411,17 +417,18 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
   const join = (i, j) => { parent[find(i)] = find(j); };
   runs.forEach(add);
   const reach = (p, run) => segDist(p, ...run.ends);
-  for (const a of runs) for (const b of runs) if (a.id < b.id &&
+  const runsNear = nearby(runs, ({ ends }) => boxOf(ends)), runsAt = (p, by = TOUCH) => runsNear([...p, ...p], by + 0.01);
+  for (const a of runs) for (const b of runsNear(boxOf(a.ends), TOUCH + 0.01)) if (a.id < b.id &&
     (a.ends.some((p) => reach(p, b) <= TOUCH) || b.ends.some((p) => reach(p, a) <= TOUCH))) join(a.id, b.id);
   for (const dot of got.dots) {
-    const at = runs.filter((run) => reach(dot.c, run) <= TOUCH || run.ends.some((p) => dist(p, dot.c) <= dot.r + 0.5));
+    const at = runsAt(dot.c, Math.max(TOUCH, dot.r + 0.5)).filter((run) => reach(dot.c, run) <= TOUCH || run.ends.some((p) => dist(p, dot.c) <= dot.r + 0.5));
     dot.run = at[0];
     if (!at.length) odd.push(dot.box);
     at.slice(1).forEach((run) => join(at[0].id, run.id));
   }
   const pins = []; // { part, name, p, node }
   const pin = (part, name, p, near = TOUCH) => {
-    const node = add(), at = runs.filter((run) => reach(p, run) <= near), other = pins.filter((q) => q.part !== part && dist(q.p, p) <= near);
+    const node = add(), at = runsAt(p, near).filter((run) => reach(p, run) <= near), other = pins.filter((q) => q.part !== part && dist(q.p, p) <= near);
     at.forEach((run) => join(run.id, node));
     other.forEach((q) => join(q.node, node));
     pins.push({ part, name, p, node, near, met: at.length + other.length > 0 });
@@ -450,7 +457,7 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
   const all = [...labels, ...loose], sign = { "+": "+", "–": "-", "−": "-", "-": "-" };
   const terminals = [...got.terminals,
     // A dot where one wire stops marks a point to connect to.
-    ...got.dots.filter((d) => d.run && runs.filter((run) => reach(d.c, run) <= d.r + 0.5).length === 1 && d.run.ends.some((p) => dist(p, d.c) <= d.r + 0.5) &&
+    ...got.dots.filter((d) => d.run && runsAt(d.c, d.r + 0.5).filter((run) => reach(d.c, run) <= d.r + 0.5).length === 1 && d.run.ends.some((p) => dist(p, d.c) <= d.r + 0.5) &&
       !pins.some((q) => dist(q.p, d.c) <= d.r + q.near))].map((t) => ({ ...t }));
   for (const t of terminals) {
     if (t.paired) continue;
@@ -484,7 +491,7 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
 
   // 6. Switches: an arm leaving one wire's end towards, but not reaching, the
   // end of the next wire in line.
-  const met = (p, except = () => false) => runs.some((run) => !except(run) && reach(p, run) <= TOUCH) || pins.some((q) => dist(q.p, p) <= q.near) || got.dots.some((d) => d.run && dist(p, d.c) <= d.r + 0.5);
+  const met = (p, except = () => false) => runsAt(p).some((run) => !except(run) && reach(p, run) <= TOUCH) || pins.some((q) => dist(q.p, p) <= q.near) || got.dots.some((d) => d.run && dist(p, d.c) <= d.r + 0.5);
   for (const arm of arms) {
     let found = null;
     if (arm.length >= 12 && arm.length <= 36) for (const [p, q] of [[arm.a, arm.b], [arm.b, arm.a]]) {
@@ -505,7 +512,7 @@ export function circuit(block, page, owned, text, paths, excluded, images = [], 
   const arrows = [];
   for (const head of got.heads) {
     if (used.has(head)) continue;
-    if (runs.some((run) => reach(mid(head.tip, head.base), run) <= TOUCH && Math.abs(head.way[run.axis]) > 0.95))
+    if (runsAt(mid(head.tip, head.base)).some((run) => reach(mid(head.tip, head.base), run) <= TOUCH && Math.abs(head.way[run.axis]) > 0.95))
       used.add(head), arrows.push({ type: "arrow", box: boxOf(head.points), at: head.tip, way: head.way });
     else odd.push(boxOf(head.points));
   }

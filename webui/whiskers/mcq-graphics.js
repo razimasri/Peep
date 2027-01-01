@@ -3,6 +3,7 @@ import { centre, union, within } from "./geometry.js";
 import { choiceFor, openingLine } from "./mcq-boundaries.js";
 import { leaderOwner } from "./mcq-labels.js";
 import { equationRow } from "./molecule.js";
+import { nearby } from "./near.js";
 const block = (box, choice = null, rasters = []) => ({
   kind: "figure",
   box,
@@ -44,17 +45,13 @@ function nearbyGroups(boxes, gap) {
     while (parent[index] !== top) [parent[index], index] = [top, parent[index]];
     return top;
   };
-  const order = boxes.map((_, index) => index).sort((i, j) => boxes[i][0] - boxes[j][0]);
-  for (let i = 0; i < order.length; i++) {
-    const a = boxes[order[i]];
-    for (let j = i + 1; j < order.length; j++) {
-      const b = boxes[order[j]];
-      // Sorted by left edge: no later piece starts within reach of this one.
-      if (b[0] - gap > a[2]) break;
-      if (a[0] - gap <= b[2] && a[1] - gap <= b[3] && b[1] - gap <= a[3])
-        parent[root(order[i])] = root(order[j]);
+  const near = nearby(parent.map((_, index) => index), (index) => boxes[index]);
+  boxes.forEach((a, i) => {
+    for (const j of near(a, gap + 0.01)) {
+      const b = boxes[j];
+      if (j > i && b[0] - gap <= a[2] && a[0] - gap <= b[2] && a[1] - gap <= b[3] && b[1] - gap <= a[3]) parent[root(i)] = root(j);
     }
-  }
+  });
   // Groups in the order of their first piece, pieces in their own order.
   const groups = new Map();
   boxes.forEach((box, index) => {

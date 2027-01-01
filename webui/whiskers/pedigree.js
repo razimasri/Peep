@@ -7,6 +7,7 @@
 // male, nor a shaded one affected, unless the key does.
 // Pure: geometry in, a "pedigree" value out, or null when the figure is not
 // one. What cannot be explained is listed under `unrepresented`, never guessed.
+import { nearby, placesOf } from "./near.js";
 import { subpaths, white, boxBox, boxOf, centre, dist, mid, pointBox, r1, segDist } from "./drawing-geometry.js";
 
 const box4 = (b) => b.map(r1);
@@ -35,7 +36,7 @@ export function pedigree(block, page, owned, text, paths, excluded, images = [],
   const reasons = new Set(), printed = (b) => String(text.get(b) ?? "").replace(/\s+/g, " ").trim();
 
   // 1. Symbols, with the last paint each was given, and lines.
-  const symbols = [], lines = [], slants = [], halves = [], tiles = [], rects = [];
+  const symbols = [], symbolAt = placesOf(1.2), lines = [], slants = [], halves = [], tiles = [], rects = [];
   for (const path of paths) {
     if (excluded.has(path.seqno) || path.paint === "endPath" || !path.bbox || boxBox(path.bbox, beside) !== 0) continue;
     const fill = path.paint !== "stroke", pale = white(path), found = [];
@@ -59,13 +60,15 @@ export function pedigree(block, page, owned, text, paths, excluded, images = [],
         if (dist(a, p) >= 1) (Math.min(Math.abs(a[0] - p[0]), Math.abs(a[1] - p[1])) <= 1 ? lines : slants).push([a, p]);
       });
     }
+    const foundAt = placesOf(0.8);
+    for (const one of found) foundAt.add(centre(one.box), one);
     for (const one of found) {
       // An outline painted as a ring: the same symbol twice in one path.
-      const twin = found.find((other) => other !== one && other.shape === one.shape && dist(centre(other.box), centre(one.box)) <= 0.8 && Math.abs(other.box[2] - other.box[0] - one.box[2] + one.box[0]) <= 5);
+      const twin = foundAt.near(centre(one.box)).find((other) => other !== one && other.shape === one.shape && dist(centre(other.box), centre(one.box)) <= 0.8 && Math.abs(other.box[2] - other.box[0] - one.box[2] + one.box[0]) <= 5);
       if (twin && twin.box[2] - twin.box[0] > one.box[2] - one.box[0]) continue;
-      const known = symbols.find((other) => other.shape === one.shape && dist(centre(other.box), centre(one.box)) <= 1.2 && Math.abs(other.box[2] - other.box[0] - one.box[2] + one.box[0]) <= 2.5);
+      const known = symbolAt.near(centre(one.box)).find((other) => other.shape === one.shape && dist(centre(other.box), centre(one.box)) <= 1.2 && Math.abs(other.box[2] - other.box[0] - one.box[2] + one.box[0]) <= 2.5);
       const symbol = known ?? { ...one, box: twin?.box ?? one.box, shade: null };
-      if (!known) symbols.push(symbol);
+      if (!known) { symbols.push(symbol); symbolAt.add(centre(symbol.box), symbol); }
       if (fill && !twin) symbol.shade = pale ? null : (path.color ?? []).map((v) => Math.round(v * 20)).join("/");
     }
   }
@@ -89,10 +92,10 @@ export function pedigree(block, page, owned, text, paths, excluded, images = [],
   }
   // Hatching, or one stroke across it, shades an open symbol; a symbol both
   // painted and struck (half shaded) and other slanting lines are not read.
-  const hatched = new Map();
+  const hatched = new Map(), symbolsNear = nearby(symbols, ({ box }) => box), peopleNear = nearby(people, ({ box }) => box);
   let stray = 0;
   for (const line of slants) {
-    const on = symbols.find(({ box }) => holds(box, mid(...line)));
+    const at = mid(...line), on = symbolsNear([...at, ...at], 2).find(({ box }) => holds(box, at));
     if (on) (on.strokes ??= []).push(line);
     if (on) hatched.set(on, (hatched.get(on) ?? 0) + (dist(...line) >= 0.6 * (on.box[2] - on.box[0]) ? 2 : 1));
     else if (dist(...line) > 3) { reasons.add("unread_line"); stray += 1; }
@@ -103,7 +106,7 @@ export function pedigree(block, page, owned, text, paths, excluded, images = [],
   const wires = lines.flatMap(([a, b]) => {
     const k = Math.abs(a[0] - b[0]) > Math.abs(a[1] - b[1]) ? 0 : 1, [from, to] = a[k] < b[k] ? [a, b] : [b, a];
     let parts = [[from[k], to[k]]];
-    for (const { box } of symbols) if (from[1 - k] > box[1 - k] + 1 && from[1 - k] < box[3 - k] - 1)
+    for (const { box } of symbolsNear(boxOf([a, b]), 1)) if (from[1 - k] > box[1 - k] + 1 && from[1 - k] < box[3 - k] - 1)
       parts = parts.flatMap(([s, e]) => (e <= box[k] || s >= box[k + 2] ? [[s, e]] : [[s, box[k]], [box[k + 2], e]])).filter(([s, e]) => e - s > 0.8);
     return parts.map(([s, e]) => (k ? [[from[0], s], [from[0], e]] : [[s, from[1]], [e, from[1]]]));
   });
@@ -115,19 +118,20 @@ export function pedigree(block, page, owned, text, paths, excluded, images = [],
     const k = Math.abs(a[0] - b[0]) > Math.abs(a[1] - b[1]) ? 0 : 1;
     return reaches(k ? [a, b] : [c, d]) && Math.abs(c[k] - d[k]) < Math.abs(c[1 - k] - d[1 - k]) && c[k] > Math.min(a[k], b[k]) && c[k] < Math.max(a[k], b[k]) && a[1 - k] > Math.min(c[1 - k], d[1 - k]) && a[1 - k] < Math.max(c[1 - k], d[1 - k]);
   };
-  wires.forEach((one, i) => wires.forEach((other, j) => { if (j > i && (one.some((p) => meets(p, other)) || other.some((p) => meets(p, one)) || crosses(one, other))) root[top(i)] = top(j); }));
+  const wiresNear = nearby(wires.map((wire, i) => ({ wire, i })), ({ wire }) => boxOf(wire));
+  wires.forEach((one, i) => wiresNear(boxOf(one), 1.6).forEach(({ wire: other, i: j }) => { if (j > i && (one.some((p) => meets(p, other)) || other.some((p) => meets(p, one)) || crosses(one, other))) root[top(i)] = top(j); }));
   const nets = new Map();
   wires.forEach((wire, i) => {
     const net = nets.get(top(i)) ?? { wires: [], above: new Set(), below: new Set() };
     nets.set(top(i), net);
     net.wires.push(wire);
     wire.forEach((p) => {
-      const at = people.find(({ box }) => pointBox(p, box) <= 2.5);
+      const at = peopleNear([...p, ...p], 2.6).find(({ box }) => pointBox(p, box) <= 2.5);
       if (at) {
         const [x, y] = centre(at.box), r = (at.box[2] - at.box[0]) / 2;
         net[y - p[1] > 0.6 * r && Math.abs(x - p[0]) < 0.7 * r ? "above" : "below"].add(at);
         at.joined = true;
-      } else if (!wires.some((other, j) => j !== i && meets(p, other))) net.loose = true;
+      } else if (!wiresNear([...p, ...p], 1.6).some(({ wire: other, i: j }) => j !== i && meets(p, other))) net.loose = true;
     });
   });
   const joined = people.filter((symbol) => symbol.joined), size = Math.max(...joined.map(({ box }) => box[2] - box[0]), 0);

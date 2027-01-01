@@ -9,7 +9,8 @@
 // structure that breaks the usual valencies is kept as it is printed.
 // Structures either side of an arrow are a chemical equation, a "reaction"
 // value: the same atoms and bonds, with the species of each side.
-import { subpaths, white, boxBox, boxOf, centre, dist, plain, point, pointBox, r1 } from "./drawing-geometry.js";
+import { placesOf } from "./near.js";
+import { subpaths, white, boxBox, boxOf, centre, dist, mid, plain, point, pointBox, r1 } from "./drawing-geometry.js";
 
 // Groups printed as one label: their SMILES when bonded once (or as said) and
 // their usual bonds; and their SMILES where the string starts with them.
@@ -166,6 +167,13 @@ function smiles(atoms, bonds) {
 // block: a figure that is neither a chart nor a flow graph; owned: the labels
 // it owns; text: their printed text; paths: the page's vector paths; images:
 // its raster images; others: the page's text blocks the figure does not own.
+// The points of an outline without those drawn again, or null for more than `most`.
+function distinct(points, most) {
+  const out = [];
+  for (const [i, p] of points.entries()) if (points.findIndex((q) => dist(p, q) < 0.3) === i && out.push(p) > most) return null;
+  return out;
+}
+
 export function molecule(block, page, owned, text, paths, excluded, images = [], others = []) {
   const [bx0, by0, bx1, by1] = block.box, around = [bx0 - 12, by0 - 14, bx1 + 14, by1 + 14];
   const within = (b, [x0, y0, x1, y1] = around) => b && b[0] >= x0 && b[1] >= y0 && b[2] <= x1 && b[3] <= y1;
@@ -178,8 +186,8 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
   // 1. Atoms: labels made of element symbols and groups, with typed bonds.
   const labels = [...owned, ...others.filter((b) => !b.owner && within(b.box))].filter((b) => b.box && printed(b)), atoms = [], typed = [], notes = [];
   // An equation's arrow, typed or drawn: a level line into a solid head.
-  const heads = ink.filter((path) => path.paint === "fill").flatMap((path) => subpaths(path).map((points) => ({ path, points: plain(points).filter((p, i, all) => all.findIndex((q) => dist(p, q) < 0.3) === i) })))
-    .filter(({ points }) => points.length === 3 && Math.max(...points.map(([x]) => x)) - Math.min(...points.map(([x]) => x)) <= 14);
+  const heads = ink.filter((path) => path.paint === "fill").flatMap((path) => subpaths(path).map((points) => ({ path, points: distinct(plain(points), 3) })))
+    .filter(({ points }) => points?.length === 3 && Math.max(...points.map(([x]) => x)) - Math.min(...points.map(([x]) => x)) <= 14);
   const shaft = ink.filter((path) => path.paint === "stroke" && !path.dash?.length).flatMap((path) => subpaths(path)).map(plain).filter((points) => points.length === 2 && Math.abs(points[0][1] - points[1][1]) <= 0.6)
     .map((points) => [...points].sort((p, q) => p[0] - q[0]))
     .flatMap((line) => heads.filter(({ points }) => { const tip = [...points].sort((p, q) => q[0] - p[0])[0]; return Math.abs(tip[1] - line[1][1]) <= 1 && line[0][0] < Math.min(...points.map(([x]) => x)) && pointBox(line[1], boxOf(points)) <= 1.5; }).map((head) => ({ line, head })));
@@ -206,7 +214,7 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
     const [a, b] = atoms.map((atom) => ({ atom, d: pointBox(p, atom.box) })).filter(({ d }) => d <= 5).sort((s, t) => s.d - t.d || dist(p, centre(s.atom.box)) - dist(p, centre(t.atom.box)));
     return a && !(b && b.d - a.d < 0.3 && Math.abs(dist(p, centre(a.atom.box)) - dist(p, centre(b.atom.box))) < 1) ? a.atom : null;
   };
-  const strokes = [], brackets = [], rules = [];
+  const strokes = [], strokeAt = placesOf(0.4), brackets = [], rules = [];
   let marks = 0;
   for (const path of ink) {
     if (path === drawnArrow?.head.path) continue;
@@ -221,7 +229,10 @@ export function molecule(block, page, owned, text, paths, excluded, images = [],
       if (points.length !== 2) { marks += 1; continue; }
       const [a, b] = points;
       if (drawnArrow && drawnArrow.line.every((p) => points.some((q) => dist(p, q) < 0.4))) continue;
-      if (!strokes.some((s) => Math.min(Math.max(dist(s.a, a), dist(s.b, b)), Math.max(dist(s.a, b), dist(s.b, a))) < 0.4)) strokes.push({ a, b, ends: [nearest(a), nearest(b)] });
+      const at = mid(a, b);
+      if (strokeAt.near(at).some((s) => Math.min(Math.max(dist(s.a, a), dist(s.b, b)), Math.max(dist(s.a, b), dist(s.b, a))) < 0.4)) continue;
+      strokes.push({ a, b, ends: [nearest(a), nearest(b)] });
+      strokeAt.add(at, strokes.at(-1));
     }
   }
   const bonds = [], open = [];

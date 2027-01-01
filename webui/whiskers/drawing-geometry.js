@@ -1,36 +1,15 @@
 // Shared drawing geometry and paint in page points. No reader dependencies.
 import { transformPoint } from "./geometry.js";
 
-// Readers are synchronous. Only comparisons inside the current reader spend
-// its allowance; layout, capture and other figures never inherit that cost.
-let budget;
-export function withComparisonBudget(limit, read) {
-  const previous = budget;
-  const stop = { reason: "comparison_limit", limit };
-  budget = { remaining: limit, stop };
-  try {
-    return read();
-  } catch (error) {
-    if (error !== stop) throw error;
-    return { skipped: stop };
-  } finally {
-    budget = previous;
-  }
-}
-
-export function spendComparisons(count, operation) {
-  if (!budget) return;
-  budget.remaining -= count;
-  if (budget.remaining < 0) {
-    budget.stop.operation = operation;
-    throw budget.stop;
-  }
-}
+// How many comparisons the drawing readers have made: a measure, never a limit.
+let spent = 0;
+export const comparisonsSpent = () => spent;
+export function spendComparisons(count) { spent += count; }
 
 export const r1 = (value) => Math.round(value * 10) / 10;
 export const point = (p) => [r1(p[0]), r1(p[1])];
 export function dist(a, b) {
-  spendComparisons(1, "point_distance");
+  spendComparisons(1);
   return Math.hypot(a[0] - b[0], a[1] - b[1]);
 }
 export const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -45,7 +24,7 @@ export function boxOf(points) {
   return [x0, y0, x1, y1];
 }
 export function pointBox(p, b) {
-  spendComparisons(1, "point_to_box");
+  spendComparisons(1);
   return Math.hypot(Math.max(b[0] - p[0], 0, p[0] - b[2]), Math.max(b[1] - p[1], 0, p[1] - b[3]));
 }
 export const boxBox = (a, b) => Math.hypot(Math.max(a[0] - b[2], 0, b[0] - a[2]), Math.max(a[1] - b[3], 0, b[1] - a[3]));
@@ -76,7 +55,7 @@ export const cross = (a, b) => a[0] * b[1] - a[1] * b[0];
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
 export const unit = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l]; };
 export function inside(p, corners) {
-  spendComparisons(corners.length, "polygon_edges");
+  spendComparisons(corners.length);
   return corners.reduce((odd, [ax, ay], i) => {
     const [bx, by] = corners[(i + 1) % corners.length];
     return (ay > p[1]) !== (by > p[1]) && p[0] < (bx - ax) * (p[1] - ay) / (by - ay) + ax ? !odd : odd;

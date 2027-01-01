@@ -622,10 +622,13 @@ matches first; prevalence is not evidence that a reading is correct.
    *Direction changed by the owner, 1 January 2027:* no native drawing may be
    given up for a limit. In order: faster searches with the same result
    (`webui/whiskers/near.js`, geometry_reading 11, done); reading only what a
-   page prints (`printed-ink.js`, figure_capture 5, done); then removing the
-   limits of step 4. New readers ask `near.js`
+   page prints (`printed-ink.js`, figure_capture 5, done); removing the
+   limits of step 4 (done: optics_reading 12 and the other drawing readers).
+   Still to do: a report of comparisons per shape in the regression runner
+   (`comparisonsSpent`). New readers ask `near.js`
    what stands near a place and do not compare every shape with every other.
-4. **Build the limits one reader at a time.** First stage in worktree:
+4. **Build the limits one reader at a time.** *Replaced on 1 January 2027 (see
+   step 3): no reader has a limit. Kept as a record.* First stage in worktree:
    optics checks existing text exclusions first, traces one subpath at a
    time and budgets repeated searches per figure (one million candidate
    comparisons, provisional; some scans reserve their full length). The

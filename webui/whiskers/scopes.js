@@ -9,6 +9,11 @@ const question = ["question_paper"];
 const searchBudget = { affects: [{ role: question, figures: true }],
   why: "Each drawing reader stops after a set number of comparisons; only figures are given to them." };
 
+// The limits are gone: a figure whose reader was stopped is read to the end.
+// Which were stopped is stored only for recent runs.
+const noLimit = { affects: [{ role: question, figures: true }],
+  why: "A reader once stopped by a limit on comparisons, pieces or marks now finishes; older runs do not store which were stopped." };
+
 // What a page really prints (printed-ink.js) reaches a reading through its figures.
 const printedInk = { affects: [{ role: question, figures: true }],
   why: "Ink cut away by a clip is left out and dotted graph paper is read as lines; which figures hold either is not stored. Pictures look the same, so schemes keep theirs." };
@@ -74,25 +79,25 @@ export const SCOPES = Object.freeze({
     16: { affects: "all", why: "A label in two pieces, parts lettered otherwise than the paper's, or a line in the page's margin can stand in any scheme; older runs do not store them. Only mark schemes have this component." },
   },
   figure_capture: { 5: printedInk },
-  mcq_chart: { 73: printedInk },
-  written_chart: { 51: printedInk },
-  circuit_reading: { 5: searchBudget },
-  logic_reading: { 2: searchBudget },
-  venn_reading: { 4: searchBudget },
-  tree_reading: { 2: searchBudget },
-  molecule_reading: { 5: searchBudget },
-  electron_reading: { 4: searchBudget },
-  pedigree_reading: { 4: searchBudget },
-  optics_reading: { 10: searchBudget, 11: searchBudget },
-  forces_reading: { 2: searchBudget },
+  mcq_chart: { 73: printedInk, 74: noLimit },
+  written_chart: { 51: printedInk, 52: noLimit },
+  circuit_reading: { 5: searchBudget, 6: noLimit },
+  logic_reading: { 2: searchBudget, 3: noLimit },
+  venn_reading: { 4: searchBudget, 5: noLimit },
+  tree_reading: { 2: searchBudget, 3: noLimit },
+  molecule_reading: { 5: searchBudget, 6: noLimit },
+  electron_reading: { 4: searchBudget, 5: noLimit },
+  pedigree_reading: { 4: searchBudget, 5: noLimit },
+  optics_reading: { 10: searchBudget, 11: searchBudget, 12: noLimit },
+  forces_reading: { 2: searchBudget, 3: noLimit },
   geometry_reading: {
     11: { affects: [{ role: [] }], why: "Faster searches with the same result in every reader (near.js). Only a paper too slow to finish reads differently, and a failed one is tried again." },
   },
-  field_reading: { 3: searchBudget, 4: failedOnly("A speck taken for a line") },
-  wave_reading: { 5: searchBudget },
-  pie_reading: { 4: searchBudget },
-  chromatogram_reading: { 2: searchBudget },
-  panel_reading: { 2: searchBudget },
-  particles_reading: { 3: searchBudget },
-  stem_leaf_reading: { 2: searchBudget },
+  field_reading: { 3: searchBudget, 4: failedOnly("A speck taken for a line"), 5: noLimit },
+  wave_reading: { 5: searchBudget, 6: noLimit },
+  pie_reading: { 4: searchBudget, 5: noLimit },
+  chromatogram_reading: { 2: searchBudget, 3: noLimit },
+  panel_reading: { 2: searchBudget, 3: noLimit },
+  particles_reading: { 3: searchBudget, 4: noLimit },
+  stem_leaf_reading: { 2: searchBudget, 3: noLimit },
 });

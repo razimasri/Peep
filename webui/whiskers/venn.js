@@ -12,7 +12,7 @@ const UNIVERSAL = /^(?:[ℰξεE𝓔𝜉]|U|universal set)$/u;
 function filled([x, y], lines, evenOdd) {
   let turns = 0, crossed = 0;
   for (const points of lines) for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
-    spendComparisons(1, "fill_crossings");
+    spendComparisons(1);
     const [ax, ay] = points[j], [bx, by] = points[i];
     if ((ay > y) === (by > y) || x >= ax + (bx - ax) * (y - ay) / (by - ay)) continue;
     crossed++;
@@ -40,7 +40,7 @@ export function venn(block, page, owned, text, paths, excluded, images = [], oth
       // A clip hides part of a fill and its shape is not known.
       const cut = path.clip && !(path.clip[0] <= path.bbox[0] + 1 && path.clip[1] <= path.bbox[1] + 1 && path.clip[2] >= path.bbox[2] - 1 && path.clip[3] >= path.bbox[3] - 1);
       if (cut && !blank) reasons.add("unclear_shading");
-      fills.push({ lines, evenOdd: /^eo/i.test(path.paint), blank });
+      fills.push({ lines, evenOdd: /^eo/i.test(path.paint), blank, box: boxOf(lines.flat()) });
     }
     if (!/stroke/i.test(path.paint)) {
       if (!large && !blank) odd.push({ box: path.bbox, mark: true });
@@ -80,7 +80,7 @@ export function venn(block, page, owned, text, paths, excluded, images = [], oth
     if (sets.some((set) => Math.abs(beyond([x, y], set)) <= 1.5)) continue;
     const region = seen.get(at([x, y])) ?? { points: 0, shaded: 0 };
     region.points++;
-    const top = fills.filter(({ lines, evenOdd }) => filled([x, y], lines, evenOdd)).at(-1);
+    const top = fills.filter(({ lines, evenOdd, box: [x0, y0, x1, y1] }) => x >= x0 && x <= x1 && y >= y0 && y <= y1 && filled([x, y], lines, evenOdd)).at(-1);
     if (top && !top.blank) region.shaded++;
     seen.set(at([x, y]), region);
   }

@@ -13,7 +13,11 @@ import { paintColour, subpaths, white, boxBox, boxOf, centre, dist, plain, point
 function slice(points) {
   if (dist(points[0], points.at(-1)) > 0.8) return null;
   for (const c of plain(points)) {
-    const away = points.map((p) => dist(p, c)), r = Math.max(...away), on = points.filter((_, i) => r - away[i] <= 0.02 * r + 0.3);
+    // Most corners are ruled out by their first few points: every point lies at
+    // the slice's own or on the rim, so none can be much nearer than the furthest.
+    let far = 0, near = Infinity;
+    if (points.some((p) => { const d = dist(p, c); far = Math.max(far, d); if (d > 1) near = Math.min(near, d); return 0.98 * far > near + 0.301; })) continue;
+    const away = points.map((p) => dist(p, c)), r = far, on = points.filter((_, i) => r - away[i] <= 0.02 * r + 0.3);
     if (r < 15 || on.length < 3 || points.some((p, i) => away[i] > 1 && r - away[i] > 0.02 * r + 0.3)) continue;
     // The outline leaves its point for one end of the arc and comes back from the other.
     const from = away.findIndex((d) => d <= 1), round = [...points.slice(from), ...points.slice(0, from)].filter((p) => on.includes(p));

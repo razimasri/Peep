@@ -6,6 +6,7 @@
 // Pure: geometry in, a "netlist.logic" value out, or null when the figure has
 // no gate. Ink, wires and labels that cannot be explained are listed under
 // `unrepresented`, never guessed.
+import { nearby } from "./near.js";
 import { subpaths, white, axisOf, boxBox, boxOf, centre, corners, dist, plain, point, pointBox, r1, segDist } from "./drawing-geometry.js";
 
 const TOUCH = 1.6; // points between ends that meet
@@ -190,9 +191,10 @@ export function logic(block, page, owned, text, paths, excluded, images = [], ot
   runs.forEach((run, i) => { run.id = i; });
   const join = (a, b) => { root[find(a.id)] = find(b.id); };
   const touches = (p, run, reach = TOUCH) => segDist(p, ...run.ends) <= reach;
-  for (const run of runs) for (const other of runs) if (run !== other && run.ends.some((p) => touches(p, other))) join(run, other);
+  const runsNear = nearby(runs, ({ ends }) => boxOf(ends)), runsAt = (p, by = TOUCH) => runsNear([...p, ...p], by + 0.01);
+  for (const run of runs) for (const other of runsNear(boxOf(run.ends), TOUCH + 0.01)) if (run !== other && run.ends.some((p) => touches(p, other))) join(run, other);
   for (const dot of got.dots) {
-    const at = runs.filter((run) => touches(dot.c, run, dot.r + 1));
+    const at = runsAt(dot.c, dot.r + 1).filter((run) => touches(dot.c, run, dot.r + 1));
     if (!at.length) { odd.push(dot.box); continue; }
     at.forEach((run) => join(run, at[0]));
   }
@@ -229,7 +231,7 @@ export function logic(block, page, owned, text, paths, excluded, images = [], ot
   if ([...driven.values()].some((n) => n > 1)) reasons.add("joined_outputs");
   // Ends that meet nothing are where a net enters or leaves the circuit.
   const free = runs.flatMap((run) => run.ends.map((p, k) => ({ run, p, k }))).filter(({ run, p, k }) => !met.has(run.id + ":" + k) &&
-    !runs.some((other) => other !== run && touches(p, other)) && !got.dots.some((d) => dist(d.c, p) <= d.r + 1));
+    !runsAt(p).some((other) => other !== run && touches(p, other)) && !got.dots.some((d) => dist(d.c, p) <= d.r + 1));
   const open = new Set(free.map(({ run }) => net(run))), nets = [...names.values()];
   if (nets.some((name) => !driven.has(name) && !fed.has(name))) reasons.add("loose_wire");
   if (nets.some((name) => !open.has(name) && (!driven.has(name) || !fed.has(name)) && (driven.has(name) || fed.has(name)))) reasons.add("loose_wire");

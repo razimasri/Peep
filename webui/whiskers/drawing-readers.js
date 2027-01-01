@@ -1,5 +1,5 @@
 import { FORMATS } from "../native/formats.js";
-import { withComparisonBudget, withDrawingTraceCache } from "./drawing-geometry.js";
+import { withDrawingTraceCache } from "./drawing-geometry.js";
 import { circuit } from "./circuit.js";
 import { electronDiagram } from "./electrons.js";
 import { logic } from "./logic.js";
@@ -20,8 +20,8 @@ import { venn } from "./venn.js";
 // Written and multiple choice both try these after charts and flow graphs.
 // First match wins. Geometry remains a separate fallback: the written path
 // can still recognise a sketch or a pair of graphs before trying geometry.
-// Start with the same provisional search allowance per reader. A reader
-// may override it here without changing precedence or limiting raw lines.
+// None has a limit: what a page can hold many of, a reader looks up by place
+// (near.js) and does not compare each with every other.
 const READERS = [
   ["pie", pieChart],
   ["chromatogram", chromatogram],
@@ -39,21 +39,17 @@ const READERS = [
   ["forces", forceDiagram],
   ["particles", particles],
   ["panel", panels],
-].map(([format, read, comparisons = 1_000_000]) => ({ format, slot: FORMATS[format].drawing.slot, read, comparisons }));
+].map(([format, read]) => ({ format, slot: FORMATS[format].drawing.slot, read }));
 
 export function readDrawing(block, ...page) {
   return withDrawingTraceCache(() => readInOrder(block, page));
 }
 
 function readInOrder(block, page) {
-  for (const { format, slot, read, comparisons } of READERS) {
+  for (const { format, slot, read } of READERS) {
     (block.tried_readers ??= []).push(format);
-    const found = withComparisonBudget(comparisons, () => read(block, ...page));
+    const found = read(block, ...page);
     if (!found) continue;
-    if (found.skipped) {
-      (block.skipped_readers ??= []).push({ reader: format, ...found.skipped });
-      continue;
-    }
     for (const label of found.claims ?? []) label.owner ??= block;
     if (found.box) block.box = found.box;
     block[slot] = found;

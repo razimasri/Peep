@@ -11,8 +11,9 @@ const meets = (p, q) => p[0] <= q[2] && q[0] <= p[2] && p[1] <= q[3] && q[1] <= 
 
 // nearby(items, boxOf)(box, pad): the items whose box comes within pad of box.
 // An item without a box is near nothing.
-export function nearby(items, boxOf = (item) => item.bbox) {
-  const boxes = items.map(boxOf), cells = new Map(), wide = [], asked = new Uint32Array(items.length);
+export function nearby(list, boxOf = (item) => item.bbox) {
+  // (A copy: the reader may take from its own list as it goes.)
+  const items = [...list], boxes = items.map(boxOf), cells = new Map(), wide = [], asked = new Uint32Array(items.length);
   const key = (x, y) => (x + EDGE) * (2 * EDGE + 1) + y + EDGE;
   let turn = 0;
   boxes.forEach((box, index) => {
@@ -62,5 +63,28 @@ export function rowsOf(items = [], place) {
       return best?.item;
     },
     all: (at) => around(at).flat().sort((a, b) => a.order - b.order).map(({ item }) => item),
+  };
+}
+
+// Places kept as a reader goes, to tell whether a new one is there already.
+// add(at, item): keeps an item at a place, or moves one kept before, which
+// stays in its turn; near(at): every item that may lie within `reach`, in the
+// order first added, for the reader's own test.
+export function placesOf(reach) {
+  const cells = new Map(), kept = new Map(), cell = (v) => Math.floor(v / reach);
+  return {
+    add(at, item) {
+      const key = cell(at[0]) + "," + cell(at[1]), entry = kept.get(item) ?? { item, order: kept.size };
+      if (entry.key === key) return;
+      if (entry.key) cells.set(entry.key, cells.get(entry.key).filter((one) => one !== entry));
+      entry.key = key;
+      kept.set(item, entry);
+      if (cells.has(key)) cells.get(key).push(entry); else cells.set(key, [entry]);
+    },
+    near([x, y]) {
+      const found = [], [cx, cy] = [cell(x), cell(y)];
+      for (let i = cx - 1; i <= cx + 1; i++) for (let j = cy - 1; j <= cy + 1; j++) for (const entry of cells.get(i + "," + j) ?? []) found.push(entry);
+      return found.sort((p, q) => p.order - q.order).map(({ item }) => item);
+    },
   };
 }

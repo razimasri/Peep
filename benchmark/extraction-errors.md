@@ -13455,6 +13455,23 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Open:** ray diagrams still compare every pair of lines, up to the reader limit;
   hidden ink and dotted lines are still read piece by piece; the limits remain.
 
+### Limits that silently stopped a reader (drawing readers, written_chart 52, mcq_chart 74)
+
+- **Date:** 2027-01-01. Stage: drawing readers, joined dashes, bar patterns.
+- **Cause:** a reader stopped after 1,000,000 comparisons, dashes were not joined beyond
+  1,500 pieces, and a bar's pattern was not read beyond 1,500 marks. The limits covered
+  searches that compared every shape with every other.
+- **Change:** the three limits are gone. The searches ask by place (`near.js`, now with
+  `placesOf` for lists that grow): ray diagrams, circuits, logic gates, pedigrees,
+  molecules, particles, pies, dashes, bar patterns, and the grouping of artwork in
+  multiple choice (`nearbyGroups`). `payload_json.skipped_readers` is no longer written.
+- **Checked:** 69 question papers against the same engine with its limits taken off, and
+  24 mark schemes: output identical. In the 14 heaviest papers every reader was also run
+  with its key words supplied, so that none declined early: the slowest took 1.2 s.
+- **Open:** rules by which a reader says "this is not my kind of figure" by a count
+  remain (waves over 140 lines, geometry and forces over 60, fields over 90, particles
+  over 150 circles). They are part of recognising a figure and were not changed.
+
 ### Hidden ink and dotted graph paper read piece by piece (figure_capture 5, written_chart 51, mcq_chart 73)
 
 - **Date:** 2027-01-01. Stage: page evidence, before any reader.
@@ -13475,7 +13492,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   p6, p10. None is worse: the
   five of nov17 p18 were not read as graphs before, the Spanish p6 had wrong axes, its p10
   and p36 had no grid, and may19 p4 and p7 had their dotted grids drawn solid.
-- **Open:** the limits remain (next step); error-bar caps and some tick numbers of these
+- **Open:** error-bar caps and some tick numbers of these
   graphs are missing as before.
 
 ### One drawing stopped the whole paper (glyphs 48, field_reading 4)

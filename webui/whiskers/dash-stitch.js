@@ -53,7 +53,8 @@ export function stitched(paths, box, keep = new Set()) {
     sources.set(path, own);
     items.push(...own);
   }
-  if (items.length < 2 || items.length > 1500) return null;
+  if (items.length < 2) return null;
+  const turnOf = new Map(items.map((item, i) => [item, i]));
   const scaleOf = ({ matrix, pen }) => { const [a, b, c, d] = matrix ?? [1, 0, 0, 1]; return pen ? 1 : Math.sqrt(Math.abs(a * d - b * c)) || 1; };
   const penOf = ({ path }) => (path.lineWidth ?? 0) * scaleOf(path), inkOf = ({ path }) => String(path.color ?? "");
   const ends = items.flatMap((item) => [false, true].map((last) => ({ item, last, ...endOf(item.segments, last) })));
@@ -63,7 +64,7 @@ export function stitched(paths, box, keep = new Set()) {
   for (const end of ends) {
     const [cx, cy] = cell(end.at);
     for (let i = cx - 1; i <= cx + 1; i++) for (let j = cy - 1; j <= cy + 1; j++) for (const other of grid.get(i + "," + j) ?? []) {
-      if (other.item === end.item || items.indexOf(other.item) < items.indexOf(end.item) || Math.abs(penOf(other.item) - penOf(end.item)) > 0.03 || inkOf(other.item) !== inkOf(end.item)) continue;
+      if (other.item === end.item || turnOf.get(other.item) < turnOf.get(end.item) || Math.abs(penOf(other.item) - penOf(end.item)) > 0.03 || inkOf(other.item) !== inkOf(end.item)) continue;
       const gap = distance(end.at, other.at);
       if (gap > GAP) continue;
       const u = gap > 1 ? [(other.at[0] - end.at[0]) / gap, (other.at[1] - end.at[1]) / gap] : null;
