@@ -4,7 +4,7 @@
 // Pure: page paths and blocks in, a "stem_leaf" value out, or null when the
 // figure is not level rules crossed by one upright line in a question that
 // speaks of such a diagram. Nothing is judged: leaves out of order stay so.
-import { spendComparisons, subpaths, white, axisOf, boxBox, centre, plain, r1 } from "./drawing-geometry.js";
+import { subpaths, white, axisOf, boxBox, centre, plain, r1 } from "./drawing-geometry.js";
 
 const ABOUT = /\bstem[\s-]?(?:and|&)[\s-]?leaf\b/i, KEY = /^key\b/i, BAR = /[|∣│]/;
 
@@ -24,7 +24,6 @@ export function stemLeaf(block, page, owned, text, paths, excluded, images = [],
       const [a, b] = [shape[i - 1], shape[i]], axis = points.curved ? null : axisOf(a, b);
       if (axis === null) return null;
       const list = axis ? upright : level, at = axis ? a[0] : a[1], k = axis ? 1 : 0, [lo, hi] = [a[k], b[k]].sort((p, q) => p - q);
-      spendComparisons(list.length);
       const line = list.find((one) => Math.abs(one.at - at) <= 1);
       if (line) { line.lo = Math.min(line.lo, lo); line.hi = Math.max(line.hi, hi); } else list.push({ at, lo, hi });
       width = Math.max(width, path.lineWidth ?? 0);

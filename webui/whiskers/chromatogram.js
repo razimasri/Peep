@@ -4,7 +4,7 @@
 // 2025 (D12).
 // Pure: page paths and blocks in, a "chromatogram" value out, or null when the
 // question speaks of none or no paper with spots is drawn.
-import { spendComparisons, paintColour, subpaths, white, boxBox, boxOf, centre, dist, pointBox, r1 } from "./drawing-geometry.js";
+import { paintColour, subpaths, white, boxBox, boxOf, centre, dist, pointBox, r1 } from "./drawing-geometry.js";
 
 const SPOKEN = /chromatogra/i, END = 1.5;
 
@@ -40,7 +40,6 @@ export function chromatogram(block, page, owned, text, paths, excluded, images =
   const starts = blobs.filter((one) => onBase(centre(one.box)[1])).map((one) => ({ x: centre(one.box)[0], mark: "dot", size: (one.box[2] - one.box[0]) / 2, width: one.width }));
   const slants = strokes.filter((s) => !taken.has(s) && !level(s) && s.line.every(within) && dist(...s.line) <= 12 && onBase((s.line[0][1] + s.line[1][1]) / 2));
   for (const s of slants) {
-    spendComparisons(slants.length);
     const x = (s.line[0][0] + s.line[1][0]) / 2, other = slants.find((o) => o !== s && !taken.has(o) && !taken.has(s) && Math.abs((o.line[0][0] + o.line[1][0]) / 2 - x) <= 0.6);
     if (other) starts.push({ x, mark: "cross", size: Math.abs(s.line[0][0] - s.line[1][0]) / 2, width: s.width }), take(s), take(other);
   }
