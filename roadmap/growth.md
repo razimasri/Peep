@@ -20,11 +20,11 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 
 | | Finding | Hard limit | Reached at |
 | --- | --- | --- | --- |
-| [1](#1-the-importer-loads-the-whole-list-at-every-start) | Importer loads the whole list at every start | 4 GB of page memory | now: failed on 1 January |
+| [1](#1-the-importer-loads-the-whole-list-at-every-start) | Importer loads the whole list at every start | 4 GB of page memory | reached on 1 January; fix on a branch |
 | [2](#2-hosted-export-copies-the-whole-database) | Hosted export copies the whole database | free space on the system SSD | 47 GiB (51 GB) |
 | [3](#3-the-stored-list-is-one-value) | The stored list is one value | 537 million characters | about 1.1 million questions |
 | [4](#4-every-save-plans-and-sends-the-whole-waiting-list) | Every save sends the whole waiting list | one message of about 1 GB | 10× |
-| [5](#5-the-importer-collects-questions-again-after-dropping-them) | Importer collects questions again after dropping them | 4 GB of page memory | depends on time between restarts |
+| [5](#5-the-importer-collects-questions-again-after-dropping-them) | Importer collects questions again after dropping them | 4 GB of page memory | hidden by restarts; fix on a branch |
 | [6](#6-an-open-tab-rereads-both-trees-after-saves) | An open tab rereads both trees after saves | 15 s, 32 MB | points: perhaps now, when nothing is in memory |
 | [7](#7-filters-statistics-and-the-review-queue-read-every-question) | Filters, Statistics and the review queue read every question | 55 s on the server, 120 s read lease | probably now, on Hosted |
 | [8](#8-three-clicks-still-load-the-whole-library-into-a-tab) | Three clicks load the whole library into a tab | 4 GB of page memory | close to now |
@@ -52,7 +52,12 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   (is this original held, which paper is this, what is due) in the indexed tables. Most of
   those lookups exist for one saved paper, at about 100 reads.
 - **Depends on.** What else in intake and maintenance walks `bank.documents`. Do 4 and 5 with it.
-- **Status.** Open. Another session owns it. On origin/main at the time of writing: 105da35 only.
+- **Status.** Fixed by another session in 68c3467, which was on its branch (`scheme-placement`) and not yet on
+  main or Hosted when this was written; the text above describes 105da35. I read that change but did not
+  measure it. Its own figures: opening 53 s to 0.4 s, opening and first plan 64 s to 26 s. What remains:
+  - its planning list still holds every paper: 39 MB for 68,965, so about 390 MB at 10×;
+  - when the library has no current stored list, the importer reads the whole library to make one
+    (`anew` in `saveListing`), and tidying still reads the whole list, now after 5,000 saves. Both belong to 3.
 
 ## 2. Hosted export copies the whole database
 
@@ -122,7 +127,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   component table once per answer, not once per document.
 - **Depends on.** `setUpdateFolders`, approved updates and the set-aside list read the whole
   list in the page today; they must be applied in the worker or asked for separately.
-- **Status.** Open. Belongs with 1, in the same session's area.
+- **Status.** Open, and not changed by 68c3467. In that session's area.
 
 ## 5. The importer collects questions again after dropping them
 
@@ -137,7 +142,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 - **You would notice.** An importer that slows down over days and then stops.
 - **Smallest proper fix.** Do not merge questions in the importer: keep documents and
   identities only.
-- **Depends on.** Nothing; it disappears if 1 removes the list. **Status.** Open.
+- **Depends on.** Nothing. **Status.** Fixed by 68c3467, not yet on main or Hosted when this was written.
 
 ## 6. An open tab rereads both trees after saves
 
@@ -246,7 +251,8 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 - **You would notice.** A busy disk and slow imports after each update.
 - **Smallest proper fix.** Keep "covers read at version N" in the library or the server's settings,
   by document, and look only at documents added since.
-- **Depends on.** Nothing. **Status.** Open.
+- **Depends on.** Nothing. **Status.** Open. 68c3467 has the server keep what the first plan needs, which
+  mostly removes the second point; the covers and the lost notes remain.
 
 ## 11. The daily backup copies and checks everything
 
@@ -387,7 +393,7 @@ Each grows with the library but is cheap today or rarely run.
 ## Order I would fix them in
 
 1. **12, 8 and 2.** Small, independent; 2 has a date.
-2. **1, 4 and 5** together, with the session that has the importer.
+2. **1 and 5** are written: get them onto main and Hosted. Then **4**, with the same session.
 3. **6**, then the last two parts of **7**.
 4. **3 and 9** in one schema change, well before one million questions.
 5. **10**, then the summary table of 7.
