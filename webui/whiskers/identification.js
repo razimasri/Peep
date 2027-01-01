@@ -4,6 +4,7 @@ import { isWrittenMarkscheme } from "./boards/ib/markscheme.js";
 import { isMathsMarkscheme, isTextMarkscheme } from "./boards/ib/maths-markscheme.js";
 import { hasIbEvidence, identifyIbDocument } from "./ib-identification.js";
 import { correctFlaw } from "./known-flaws.js";
+import { hasText } from "./picture-only.js";
 const kinds = {
   qp: "question_paper",
   ms: "mark_scheme",
@@ -140,7 +141,7 @@ export function parseFirstPage(text) {
   const headings = [
     ["notice", /^(?:IMPORTANT|ADMINISTRATIVE)\s+NOTICE\b/],
     ["eq", /^ERRAT(?:UM|A)\b/],
-    ["pm", /^(?:SPECIMEN\s+|INSTRUCTIONS\s*\()?PRE[- ]?RELEASE MATERIAL\b/],
+    ["pm", /^(?:SPECIMEN\s+|COPY OF\s+|INSTRUCTIONS\s*\()?PRE[- ]?RELEASE MATERIAL\b|^SET TEXT FOR THE 20\d{2} EXAMINATION\b/],
     ["ci", /^(?:SPECIMEN\s+)?(?:SPECIAL\s+)?CONFIDENTIAL INSTRUCTIONS\b/],
     ["gt", /^GRADE THRESHOLDS?\b/],
     ["er", /^(?:PRINCIPAL )?EXAMINER(?:S|’S|'S)? REPORT\b/],
@@ -171,8 +172,12 @@ export function parseFirstPage(text) {
     )
       result.type = "sy";
     // A listening transcript repeats its paper's cover under its own heading, in
-    // capitals at the start of a line (pdf.js may join the duration onto it).
-    else if (/^[ \t]*TRANSCRIPT\b/m.test(text)) result.type = "qr";
+    // capitals at the start of a line (pdf.js may join the duration onto it). One without a cover opens with the
+    // recording's announcement, "This is the University of Cambridge …".
+    else if (/^[ \t]*(?:SPECIMEN )?(?:TRANSCRIPT|TAPE ?SCRIPT)\b/m.test(text)) result.type = "qr";
+    // Music's list of the recorded tracks: "Track list – November 2023".
+    else if (/\bThis is the University of Cambridge\b/i.test(text)) result.type = "qr";
+    else if (/^[ \t]*Track list\s*[–—-]/m.test(text)) result.type = "in";
     // An insert or resource booklet repeats its paper's cover, instructions
     // included. Its own heading is in capitals ("INSERT", "READING BOOKLET
     // INSERT", "INSTRUCTIONS (Resource Booklet)"); a question paper lists
@@ -180,7 +185,7 @@ export function parseFirstPage(text) {
     // is the paper's own (0538/01), with no insert marker. pdf.js may join the
     // printed duration before it ("1 hour 30 minutes INSERT").
     else if (
-      /^[ \t]*(?:(?:\d+ hours?[ \t]+)?(?:\d+ minutes[ \t]+)?(?:READING BOOKLET )?INSERT\b|RESOURCE BOOKLET\b|INSTRUCTIONS \(Resource Booklet\))/m.test(
+      /^[ \t]*(?:(?:\d+ hours?[ \t]+)?(?:\d+ minutes[ \t]+)?(?:READING BOOKLET )?INSERT\b|SPECIMEN READING BOOKLET\b|RESOURCE BOOKLET\b|INSTRUCTIONS \(Resource Booklet\))/m.test(
         text,
       )
     )
@@ -199,16 +204,18 @@ export function parseFirstPage(text) {
     if (!matches.length) matches = [...flat.matchAll(/\((\d{4})\)/g)];
     result.syllabus = [...new Set(matches.map((m) => m[1]))];
   }
-  if (/\bSPECIMEN\b/.test(flat)) {
-    result.session = "y";
-    const year = flat.match(
-      /\bFOR EXAMINATION(?:S)?\s+(?:FROM\s+|IN\s+)?(2 ?0 ?\d ?\d)\b/,
-    );
-    if (year) result.year = year[1].replaceAll(" ", "").slice(-2);
-  } else {
-    const date = flat.match(
+  const date = flat.match(
       /\b(FEBRUARY(?:\s*\/\s*MARCH)?|MARCH|MAY(?:\s*\/\s*JUNE)?|JUNE|OCTOBER(?:\s*\/\s*NOVEMBER)?|NOVEMBER)\s+(?:SESSION\s+)?(20\d{2})\b/,
-    );
+    ),
+    // Specimens of later years may print only "For examination from 2019"; an
+    // added task is no paper ("EXAMPLE OF ALTERNATIVE WRITING TASK").
+    from = flat.match(/\b(?:FOR EXAMINATION(?:S)?\s+(?:FROM\s+|IN\s+)?|SPECIMEN FOR )(2 ?0 ?\d ?\d)\b/);
+  // Reports and instructions of a dated series mention specimens in passing.
+  if ((/\bSPECIMEN\b/.test(flat) && !(date && ["er", "ci"].includes(result.type))) ||
+      (from && !date && /FOR EXAMINATION FROM /.test(from[0]) && result.type !== "sy" && !/\bEXAMPLE OF\b/.test(flat))) {
+    result.session = "y";
+    if (from) result.year = from[1].replaceAll(" ", "").slice(-2);
+  } else {
     if (date) {
       result.session =
         date[1].startsWith("F") || date[1] === "MARCH"
@@ -220,12 +227,18 @@ export function parseFirstPage(text) {
     } else {
       // Speaking and practical tests of the June series are held over a window:
       // "1 March – 30 April 2004".
-      const window = flat.match(/\b(?:0?1 MARCH\s*[–—−-]\s*30 APRIL|MARCH\s*\/\s*APRIL) (20\d{2})\b/);
+      const window = flat.match(/\b(?:0?1 M ?ARCH\s*[–—−-]\s*30 APRIL|MARCH\s*\/\s*APRIL) (20\d{2})\b/);
       if (window) Object.assign(result, { session: "s", year: window[1].slice(-2) });
       // Design papers head each sheet "0445/53 Oct/Nov 2022 1 hour".
       const short = window ? null : flat.match(/\b(OCT\/NOV|FEB\/MAR) (20\d{2})\b/);
       if (short) Object.assign(result, { session: short[1] === "OCT/NOV" ? "w" : "m", year: short[2].slice(-2) });
     }
+  }
+  // A track list names its paper in words, "Music 0410 – Paper 12".
+  const named = result.type === "in" && !codes.length ? [...flat.matchAll(/\b(\d{4}) [–—-] PAPER (\d{2})\b/g)] : [];
+  if (named.length) {
+    codes = named;
+    result.syllabus = [...new Set(named.map((m) => m[1]))];
   }
   if (codes.length && !["er", "gt", "sy"].includes(result.type)) {
     const components = new Map(
@@ -239,6 +252,18 @@ export function parseFirstPage(text) {
   }
   return result;
 }
+// The component a cover prints for its filename's syllabus, where it prints
+// several: two syllabuses number a joint paper differently ("0680/04",
+// "5014/02"); instructions serve two papers of one ("9336/02", "9336/03"), the
+// filename's being one of them. Returns [paper, variant], or null.
+function ownComponent(text, printed, claims) {
+  if (printed.paper || !claims?.paper || claims.syllabus.length !== 1 || ["er", "gt", "sy"].includes(printed.type)) return null;
+  const own = [...text.matchAll(/\b(\d{4})\s*\/\s*(\d{1,2})\b/g)].filter((m) => m[1] === claims.syllabus[0]),
+    parts = [...new Set(own.map((m) => JSON.stringify(component(m[2]))))];
+  const claimed = JSON.stringify([claims.paper, claims.timezone]);
+  if (parts.length === 1 ? printed.syllabus.length < 2 : !(materialTypes.includes(printed.type) && parts.includes(claimed))) return null;
+  return JSON.parse(parts.length === 1 ? parts[0] : claimed);
+}
 // Cambridge papers of 2008–09 with two variants open with a "Location Entry
 // Codes" notice explaining them (0580_w08_qp_02); the printed cover follows.
 export const isVariantNotice = (text) =>
@@ -246,7 +271,8 @@ export const isVariantNotice = (text) =>
 const cambridgeEvidence = (text) =>
   /\bCAMBRIDGE\b|\bUCLES\b|\bCIE\b|INTERNATIONAL GCSE/.test(text.toUpperCase()) ||
   // Nor do mark schemes to 2004 on each paper's own cover, "SYLLABUS/COMPONENT: 9700/01".
-  /\bMARK(?:ING)? SCHEME\s+MAXIMUM MARK: \d+\s+SYLLABUS\/COMPONENT: \d{4}\/\d/.test(text.toUpperCase().replace(/\s+/g, " ")) ||
+  /\bMARK(?:ING)? SCHEME\s+MAXIMUM MARK ?: \d+\s+SYLLABUS\/COMPONENT ?: \d{4}\/\d/.test(text.toUpperCase().replace(/\s+/g, " ")) ||
+  /\bPrincipal Examiner Report for Teachers\b/i.test(text.replace(/\s+/g, " ")) ||
   // Threshold sheets to June 2008 name no publisher; their sentence is Cambridge's own.
   /\bGrade thresholds taken for Syllabus \d{4}\b/i.test(text.replace(/\s+/g, " "));
 // Examiner reports to 2009 have no cover and print no "Examiner Report": they
@@ -258,10 +284,10 @@ const reportHeader = /^[ \t]*(\d{4}(?:(?:,| and| &) \d{4})*) [^\n]{3,80}? (June|
 function coverlessReport(text, printed, claims) {
   // The "Location Entry Codes" notice names mark schemes too.
   // A comment on "the question paper" is not a paper's own heading.
-  if ((printed.type && printed.type !== "qp" && !isVariantNotice(text)) || claims?.type !== "er" || !claims.syllabus.length) return null;
+  if ((printed.type && printed.type !== "qp" && !(printed.type === "er" && !printed.session) && !isVariantNotice(text)) || claims?.type !== "er" || !claims.syllabus.length) return null;
   const header = reportHeader.exec(text), [code] = claims.syllabus;
   const opening = /\bPapers? \d{4}\s*\/\s*\d/i.test(text) &&
-    (/^[ \t]*(?:General comments|Contents|Foreword)\b/im.test(text) || /\.{12}/.test(text) || /Question\s+Number\s+Key\b/i.test(text));
+    (/^[ \t]*(?:General comments|Comentarios generales|Contents|Foreword)\b/im.test(text) || /\.{12}/.test(text) || /Question\s+Number\s+Key\b|Question\s+Question\s+Key\s+Key\b/i.test(text));
   if (!header && !opening) return null;
   if (!printed.syllabus.includes(code) && !header?.[1].includes(code)) return null;
   return { syllabus: [code], type: "er", paper: null, timezone: null,
@@ -276,7 +302,11 @@ function misprintedCode(text, printed, claims) {
   if (printed.type !== "ms" || printed.syllabus.length || claims?.type !== "ms" ||
     claims.syllabus.length !== 1 || !claims.paper) return null;
   const upper = text.toUpperCase(),
-    codes = new Set([...upper.matchAll(/\b(?:\d{4}\/COMP|CODE\/\d{1,2})\b/g)].map((m) => m[0])),
+    codes = new Set([...upper.matchAll(/\b(?:\d{4}\/COMP|CODE\/\d{1,2})\b/g)].map((m) => m[0]));
+  // Schemes of 2005–06 print "0520 Paper 1 (Listening)", without the paper's code.
+  const bare = new Set([...upper.matchAll(/^[ \t]*(\d{4})\s+PAPER (\d{1,2})\b/gm)].map((m) => m[1] + " Paper " + Number(m[2])));
+  if (!codes.size && bare.size === 1 && !claims.timezone && bare.has(claims.syllabus[0] + " Paper " + claims.paper)) return [...bare][0];
+  const
     papers = new Set([...upper.matchAll(/^[ \t]*PAPER (\d{1,2})\b/gm)].map((m) => String(Number(m[1]))));
   if (codes.size !== 1 || papers.size !== 1 || !papers.has(claims.paper)) return null;
   const [code] = codes, [first, second] = code.split("/");
@@ -294,7 +324,7 @@ function misprintedCode(text, printed, claims) {
 const headedRoles = [
   ["tn", /\b(?:TEACHER|EXAMINER)S?\s+NOTES\b|\bINSTRUCTIONS FOR (?:TEACHERS|EXAMINERS)\b/],
   ["ci", /^[ \t]*INSTRUCTIONS\b(?=[^]*(?:To be given to the Exam|any confidential information given\s+does not reach))/m],
-  ["rp", /\bCANDIDATE CARDS?\b|\bRole[- ]Play Card\b(?!s)|\bROLE PLAY CARD\b|\bAssessment [A-Z]\b(?!\s*[–—-])/],
+  ["rp", /\bCANDIDATE CARDS?\b|\bRole[- ]Play Card\b(?!s)|\bROLE PLAY CARD\b|\bRole[- ]Play [A-Z]\b(?!\s*[–—-])|\bAssessment [A-Z]\b(?!\s*[–—-])/],
   ["in", /^[ \t]*SPECIMEN (?:READING BOOKLET )?INSERT\b|^[ \t]*(?:Specimen )?(?:Answer )?[Ss]heet \d+ of \d+\b/m],
   ["qr", /^[ \t]*(?:SPECIMEN (?:TRANSCRIPT|TAPESCRIPT)|TAPESCRIPT)\b|\bLISTENING COMPREHENSION SCRIPT\b/m],
   ["ab", /^[ \t]*ANSWER BOOKLET\b/m],
@@ -303,14 +333,66 @@ const headedRoles = [
 ];
 const materialTypes = ["in", "qr", "rp", "ab", "tn", "ci", "pm", "eq", "notice"];
 // Read only for a file not named as a question paper or mark scheme.
-function headedRole(text, claims) {
-  if (["qp", "ms"].includes(claims?.type)) return null;
+// Or where the cover says nothing else of what it is.
+function headedRole(text, claims, printed) {
+  if (printed.type && ["qp", "ms"].includes(claims?.type)) return null;
   const plain = text.replace(/[’'‘]/g, "");
   return headedRoles.find(([, heading]) => heading.test(plain))?.[0] ?? null;
 }
+// A cover with its code, series and length but no heading or instructions that
+// say which document it is: the filename's question paper. Older ones print
+// "INSTRUCTIONS TO CANDIDATES"; design papers of 2007–17 have no cover at all,
+// their first sheet being questions.
+const bareExam = (text, printed, claims) =>
+  !printed.type && claims?.type === "qp" && Boolean(printed.paper && printed.session && printed.year) && printsExam(text) &&
+  /\bINSTRUCTIONS TO CANDIDATES\b|\[\d{1,2}\]/.test(text) &&
+  printed.syllabus.includes(claims.syllabus[0]) && printed.paper === claims.paper && printed.timezone === claims.timezone;
+const questionSheet = (cover) => !parseFirstPage(cover).type && !/\bINSTRUCTIONS TO CANDIDATES\b/.test(cover);
 // A question paper's cover has no heading of its own, only common instructions,
 // which an unheaded insert may repeat. Its length or total mark is its own.
 const printsExam = (text) => /\b\d+ HOURS?\b|\b\d+ MINUTES\b|\bTHE TOTAL MARK FOR THIS PAPER IS \d/.test(text.toUpperCase().replace(/\s+/g, " "));
+// What is read as a document's cover. One without text (drawn in outlines, as
+// some papers of 2025 are) or without its code is completed from the line at the
+// foot of the pages after it, "© UCLES 2025 0680/11/O/N/25"; a report that opens
+// with a page on how to use reports (from 2026) has its heading on the next.
+// A page on the re-sit of June 2013 stands before its paper's own cover, and names
+// the paper where that cover is another syllabus's.
+// readPage(number): that page's text. Returns { cover, pages }, pages being how
+// many pages come before the document itself. A multiple-choice paper without cover text
+// stays unread: its cover is what says so.
+const footer = /(\d{4})\/(\d{1,2})\/?(INSERT\/)?(M\/?J|O\/?N|F\/?M|N|J)\/?(\d\d)/g;
+const series = { M: "May/June", J: "May/June", O: "October/November", N: "October/November", F: "February/March" };
+export async function completeCover(cover, readPage) {
+  const flat = cover.replace(/\s+/g, " ");
+  if (/^\s*Principal examiner reports for teachers\b/i.test(flat) && !/Principal Examiner Report for Teachers/i.test(flat))
+    return { cover: (await readPage(2).catch(() => "")) + "\n" + cover, pages: 2 };
+  if (/\bDue to a security breach\b/.test(flat)) {
+    const own = await readPage(2).catch(() => ""), [notice] = parseFirstPage(cover).syllabus,
+      [code] = cover.match(/\b\d{4}\/\d{2}\b/) ?? [], [, date] = flat.match(/\bre-sit examination in (June 20\d{2})\b/) ?? [];
+    const { syllabus, type } = parseFirstPage(own);
+    if (!type) return { cover, pages: 1 };
+    const other = code && date && ["qp", "in"].includes(type) && !syllabus.includes(notice);
+    return { pages: 2, cover: other
+      ? code + "\nMay/" + date + "\n" + own.replace(/\b\d{4}\/\d{2}\b/g, "").replace(/\b(?:May\/June|October\/November) 20\d{2}\b/g, "")
+      : own };
+  }
+  const blank = !hasText(cover);
+  if (!blank && !(cambridgeEvidence(cover) && parseFirstPage(cover).type === "qp" && !/\d{4}\s*\/\s*\d/.test(cover))) return { cover, pages: 1 };
+  const found = new Map(), pages = [];
+  for (const number of [2, 3, 4]) {
+    const text = await readPage(number).catch(() => null);
+    if (text === null) break;
+    pages.push(text);
+    for (const [, code, paper, insert, month, year] of text.replace(/\s+/g, "").matchAll(footer))
+      found.set([code, paper, insert ?? "", month[0], year].join(), { code, paper, insert, month: series[month[0]], year: "20" + year });
+  }
+  if (found.size !== 1) return { cover, pages: 1 };
+  const [{ code, paper, insert, month, year }] = found.values();
+  if (!blank) return { cover: cover + "\n" + code + "/" + paper, pages: 1 };
+  const options = pages.join("\n").match(/^[ \t]*[A-D](?:[ \t]+\S|[ \t]*$)/gm)?.length ?? 0;
+  if (!insert && options >= 8) return { cover, pages: 1 };
+  return { cover: [cover, "© UCLES " + year, code + "/" + paper, month + " " + year, insert ? "INSERT" : "QUESTION PAPER"].join("\n").trim(), pages: 1 };
+}
 // The cover overrules the filename: where both say which document this is and
 // differ, the cover's reading is the identity and the difference is recorded in
 // validation.overruled. What the cover does not print is no such difference.
@@ -323,7 +405,20 @@ export function identifyDocument(filename, text) {
     misprint = misprintedCode(text, printed, claims);
   if (misprint)
     Object.assign(printed, { syllabus: [...claims.syllabus], paper: claims.paper, timezone: claims.timezone });
-  if (!printed.type || printed.type === "qp") printed.type = headedRole(text, claims) ?? printed.type;
+  // A numbered sheet that prints questions is the design paper, not its insert.
+  if (/^[ \t]*Sheet \d+ of \d+\b/m.test(text) && bareExam(text, printed, claims)) printed.type = "qp";
+  if (!printed.type || printed.type === "qp") printed.type = headedRole(text, claims, printed) ?? printed.type;
+  if (bareExam(text, printed, claims)) printed.type = "qp";
+  const own = ownComponent(text, printed, claims);
+  if (own) {
+    [printed.paper, printed.timezone] = own;
+    // The other syllabus's number is another: the paper is filed under this one alone.
+    if (printed.syllabus.length > 1) printed.syllabus = [...claims.syllabus];
+  }
+  // A specimen that prints no year takes its filename's, naming the same paper.
+  if (printed.session === "y" && !printed.year && printed.paper && claims?.session === "y" && claims.year &&
+      printed.paper === claims.paper && printed.type === claims.type && printed.syllabus.includes(claims.syllabus[0]))
+    Object.assign(printed, { year: claims.year, series_evidence: "filename" });
   const report = coverlessReport(text, printed, claims);
   if (report) Object.assign(printed, report);
   // One threshold sheet for two syllabi, "Syllabus 0580/0581": the filename's is its own.
@@ -332,9 +427,12 @@ export function identifyDocument(filename, text) {
     printed.syllabus = [...claims.syllabus];
   // A report names its syllabus in its heading, "0983 Information and
   // Communication Technology June 2024", and may print a sister syllabus's papers.
-  if (printed.type === "er" && printed.syllabus.length > 1) {
-    const [, heading] = /^[ \t]*(\d{4}) \D.* 20\d{2}[ \t]*$/m.exec(text) ?? [];
-    if (heading) printed.syllabus = [heading];
+  if (printed.type === "er" && !report) {
+    const [, heading, year] = /^[ \t]*(\d{4}) \D.* (20\d{2})[ \t]*$/m.exec(text) ?? [];
+    if (heading && printed.syllabus.length !== 1) printed.syllabus = [heading];
+    // "8779 First Language Afrikaans 2012": the series is the filename's, of that year.
+    if (heading && !printed.session && claims?.type === "er" && claims.syllabus[0] === heading && claims.year === year.slice(-2))
+      Object.assign(printed, { session: claims.session, year: claims.year, series_evidence: "filename" });
   }
   if (!report && !cambridgeEvidence(text))
     issues.push(
@@ -365,6 +463,8 @@ export function identifyDocument(filename, text) {
   if (claims) {
     for (const [field, value] of Object.entries(claims)) {
       if (field === "syllabus" && shared) continue;
+      // "0460_w09_qp_20": variant 0 is a paper without variants.
+      if (field === "timezone" && value === "0" && !printed.timezone) continue;
       // Filenames call the materials of a paper by each other's names (teachers'
       // notes "in" or "ir"): between those the printed heading decides.
       if (field === "type" && materialTypes.includes(value) && materialTypes.includes(printed.type)) continue;
@@ -436,6 +536,8 @@ export function resolveRoute(
   // Specimens import like any paper, filed under their first examination year.
   if (m.session === "y" && !m.year)
     throw new Error("The specimen cover gives no examination year.");
+  if (m.type === "qp" && questionSheet(cover))
+    throw new Error("This paper has no cover: its first sheet is already questions, which Peep cannot read yet.");
   let profile = null;
   if (
     /\bCambridge\s+IGCSE\b/i.test(cover) &&

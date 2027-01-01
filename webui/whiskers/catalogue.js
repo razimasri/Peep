@@ -1,4 +1,4 @@
-import { cambridgeMaterialTypes, cambridgeRecordingTypes, identifyDocument, isVariantNotice, parseFileName, resolveRoute } from "./identification.js";
+import { cambridgeMaterialTypes, cambridgeRecordingTypes, completeCover, identifyDocument, isVariantNotice, parseFileName, resolveRoute } from "./identification.js";
 import { probeMp3 } from "./media.js";
 import { components } from "./versions.js";
 import { ibSourcePath, isIbLicencePage, mypSubjects, paperVariant, parseIbRecordingName, subjects as ibSubjects } from "./ib-identification.js";
@@ -189,6 +189,7 @@ function identifyRecording(result, filename, media, syllabusIndex) {
   return recording;
 }
 
+const noticeWords = /for copyright reasons[^.]{0,120}\bnot\s+(?:been\s+)?(?:available|included|reproduced)|\bDue to a security breach\b|\bmark scheme was unavailable at the time\b|\bSpecimen material notice\b[^]*\bavailable shortly\b|\bspecimen paper has not been produced\b|\bThis report is not currently available\b/i;
 export async function inspectDocument(
   data,
   filename,
@@ -227,6 +228,7 @@ export async function inspectDocument(
     // examiner report opening with it (0450_s07_er) is one report on both.
     const variants = !isIbLicencePage(cover) && isVariantNotice(cover) && parseFileName(filename)?.type !== "er";
     if (variants) cover = await read(data, 2);
+    else if (!isIbLicencePage(cover)) ({ cover } = await completeCover(cover, (number) => read(data, number)));
     return { cover, variants, identity: identifyDocument(filename, cover) };
   };
   // A damaged file that extraction's own reader still opens is no loss.
@@ -248,7 +250,9 @@ export async function inspectDocument(
   // "For copyright reasons the survey map accompanying this question paper is
   // not available": one short page in place of the document. A second page, which
   // may be the map as a picture, opens; a missing one does not.
-  if (cover.length < 800 && /for copyright reasons[^.]{0,120}\bnot\s+(?:been\s+)?(?:available|included|reproduced)/i.test(cover.replace(/\s+/g, " ")) &&
+  // So are a paper withheld for a security breach, a mark scheme missing from its
+  // CD-ROM, and a specimen or report "not currently available".
+  if (cover.length < 800 && noticeWords.test(cover.replace(/\s+/g, " ")) &&
       await readDecodedCover?.(data, 2).then(() => false, () => true)) result.notice_only = true;
   const board = result.board ?? "Cambridge";
   // These revisions identify the port itself, never pretend Python parity.

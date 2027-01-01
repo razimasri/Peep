@@ -25,7 +25,7 @@ import {
   meanBars,
   vectorArrows,
 } from "./written-math.js";
-import { identifyDocument, resolveRoute } from "./identification.js";
+import { completeCover, identifyDocument, resolveRoute } from "./identification.js";
 import {
   WrittenLayout,
   contentLines,
@@ -150,6 +150,12 @@ async function reconstruct(
   // A cover whose stored order hides its identity is read in printed order.
   if (identifyDocument(filename, cover).validation.state !== "verified" &&
       identifyDocument(filename, printedCover).validation.state === "verified") cover = printedCover;
+  const completed = await completeCover(cover, async (number) => {
+    if (number > document.pageCount) throw new Error("No such page.");
+    const page = await document.page(number);
+    try { return coverText(page.evidence.pageText); } finally { document.release(number); }
+  });
+  cover = completed.cover;
   const coverLines = Object.values(first.evidence.pageText.lines);
   const codes = new Set(
     coverLines.flatMap((line) =>
@@ -245,7 +251,7 @@ async function reconstruct(
   // These survive page release, but are fresh on each whole-paper retry.
   const scan = {
     route, options, writtenBoard, written, languagePaper, markStatements, references, bodies: [],
-    versionPages: 0, repeated: false,
+    coverPages: completed.pages, versionPages: 0, repeated: false,
     // IB unnumbered fallback: one task, no withheld source or choice, enough body text.
     taskMark: null, removedContent: false, bodyLetters: 0, choice: false,
   };
@@ -394,9 +400,9 @@ function recordGlyphs(glyphs, page) {
 // Keep the board probes in order; some update the state of later pages.
 function scanQuestionPage({ number, page, data }, scan) {
   const { route, options, writtenBoard, written, languagePaper, markStatements, references, bodies } = scan;
-  // The cover (Cambridge page 1; IB licence and cover pages). A multiple-choice
+  // The cover (Cambridge page 1, or 2 behind a notice; IB licence and cover pages). A multiple-choice
   // cover's imprint ("11_0985_12_2025_FP") is no question 1.
-  if (["cambridge/written", "cambridge/mcq"].includes(route.path) && number === 1) return false;
+  if (["cambridge/written", "cambridge/mcq"].includes(route.path) && number <= scan.coverPages) return false;
   if (route.path === "cambridge/written" && (answerGrid(data) || contentsPage(data.lines, data.width))) return false;
   if (route.path === "cambridge/written") {
     const foot = Math.min(...Object.values(data.lines).filter((line) => /^Permission to reproduce\b/.test(readingText(line).trim())).map((line) => line.bbox[1]));

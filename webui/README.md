@@ -1071,6 +1071,11 @@ A PDF holding several papers, each behind its own cover, is opened the same way
 Its covers must name two or more different papers of one syllabus, session and kind; where two
 covers print one code (the variants of 2007), the file stays whole. The whole file moves to `rejected/`.
 
+A cover that leaves something out is completed from the document itself (`completeCover`, used by the
+import and by extraction alike): one drawn in outlines, or without its code, takes the code and series at the
+foot of its next pages; a notice or an introduction in front of a document gives way to the cover behind it.
+A multiple-choice paper without cover text waits, as does a design paper whose first sheet is already questions.
+
 Peep organises identified documents, for example:
 
 ```text
