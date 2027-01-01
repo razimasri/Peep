@@ -13384,6 +13384,24 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   Cambridge and IB before and after: only the ranges and the label after one changed.
 - **Then open, mended in scheme_layout 16:** "4 MP1" and "(b" with its bracket apart.
 
+### An introduction between two parts stayed on the part before (written_layout 110)
+
+- **Date:** 2027-01-01. First failing stage: segmentation (written-layout.js).
+- **Symptom** (0654 w13 P61 5(d), P62 6(a)(iii); 0452 and 9706, where most questions give
+  figures between parts): what introduces a part, with its figures and tables, ended the
+  part before it, after that part's mark.
+- **General rule:** after a part's mark, a line of four words or more that opens with a
+  capital and stands no further in than the part's own label opens an introduction (a
+  part's own text is indented past its label). It is held (`lead`, `introduce`), with
+  whatever is printed below it, also over a page, and goes to the part that opens next. A
+  second mark, a total or a new question leaves it where it was.
+- **Must not change:** the table or graph an answer goes in, printed under its mark (0460
+  w12 P42 2(b)(ii), w19 P43 2(d)(i)): a line inside a table opens none. IB, whose marks
+  stand above the answer lines, is left as it was.
+- **Check:** 311 Cambridge papers before and after: 44 changed, no mark, part or block lost.
+- **Open:** a centred title over the introduction ("Additional Information", 0452) stays
+  on the part before.
+
 ### Labels, parts lettered otherwise, and a margin line (scheme_layout 16, written_layout 109)
 
 - **Date:** 2027-01-01. First failing stages: scheme layout (scheme-layout.js), links
@@ -13403,8 +13421,7 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   cases above changed.
 - **Open:** schemes printed as one table on a whole question (0654 s13 P62 Q3, w13 P52 and
   P53 Q3) stay on the question; 0625 w17 P33 Q9 letters its parts otherwise but its marks
-  are codes; an introduction printed after a part's answer lines stays on that part when
-  the next part is a new letter (0654 w13 P61 5(d), P62 6(a)(iii)).
+   are codes.
 
 ### One drawing stopped the whole paper (glyphs 48, field_reading 4)
 
