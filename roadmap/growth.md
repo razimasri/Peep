@@ -8,7 +8,7 @@ the code at 105da35. Change a finding's **Status** when it is fixed.
 
 ## The plan: cost follows the work, by design
 
-**Status: approved on 2 January 2027, with its four decisions. Steps 1 and 2 are built, and wait for an update of Hosted (see [Part F](#part-f-keeping-it-so) and [Part A](#part-a-a-work-table-instead-of-planning)); steps 3 to 6 are not. It replaces fixing the findings one by one.**
+**Status: approved on 2 January 2027, with its four decisions. Steps 1 to 3 are built and on Hosted (see [Part F](#part-f-keeping-it-so), [Part A](#part-a-a-work-table-instead-of-planning) and [Part E](#part-e-reading-again-has-a-fixed-speed)); steps 4 to 6 are not. It replaces fixing the findings one by one.**
 
 ### Why the findings keep coming
 
@@ -112,6 +112,18 @@ CREATE TABLE library_count (
 - **Filters over the whole library** use the stored facts: 347 reads now, about 3,500 at 10×. This is the one cost left that
   grows, by design and very slowly. The facts are then stored by column, so that a filter reads only its own.
 - Searches of one or two letters, and styles and difficulty with nothing chosen, ask for a choice first. Ends 7 and most of 18.
+
+**Measured on 2 January for step 4, and proposed, not yet approved.** Totals alone cannot be kept right: a save has to know what
+its document counted as before. So B needs one more table, `document_place`: a row for each document at each place it belongs to
+(board, syllabus, year, session, component, variant, kind), with its name and state, sorted by place, and an index by document.
+
+| | Now | With the table |
+| --- | --- | --- |
+| Opening coverage | 87,805 documents, 5.7 MB packed | 29,060 totals, about 100 KB packed |
+| Opening one syllabus (9709, the largest: 1,743 rows) | all of the above | about 27 pages in one stretch, 16 KB packed |
+| In the library | – | 88,890 rows, 14.5 MB with its index, of 42 GB |
+
+It also answers **Files** by kind (now 3,293 reads) and takes the place of the stored list's documents in step 6.
 
 ### Part C. The whole list is no longer kept
 
@@ -628,6 +640,7 @@ Each grows with the library but is cheap today or rarely run.
 | "Outside the syllabus" marks: every tag file is searched at each opened question | `outsideMarks`, [syllabus-tags.js:159](../webui/syllabus-tags.js#L159) | 123 reads the first time, then none (measured); grows with tag files | index, or marks stored by question |
 | Export dialog counts all questions | [library-export.js:55](../webui/library-export.js#L55) | 767 reads (measured) → 7,700 | use the tree's counts |
 | `tools/whiskers.mjs coverage` holds every figure question's run in memory | [whiskers.mjs](../tools/whiskers.mjs) | by hand only; not timed | handle one document at a time |
+| Papers filed in the wrong place are looked for at each start, and moved | `misfiled`, `namedOtherwise`, `refile`, [misfiled.js](../webui/misfiled.js) | seen on Hosted 2 January by their budget lines: 4,525 and 13,066 reads for the search; one move of 170 files read 139,389 times (9.2 GB) and held the importer for 8 minutes, so that an update of Hosted was refused | search only what was added since; find what makes the move read so much |
 | Hosted restarts an importer silent for 5 minutes, whatever it is doing | [import-worker.mjs:166](../tools/hosted/import-worker.mjs#L166) | a slow start (1, 10) could be stopped and repeated for ever | report progress while opening |
 
 ## 19. Opening a library without a stored list grows with its square
