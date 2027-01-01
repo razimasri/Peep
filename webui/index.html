@@ -642,6 +642,16 @@
     </div>
   </dialog>
 
+  <dialog id="compare-dialog" aria-labelledby="compare-title">
+    <header class="panel-header"><h2 id="compare-title">Compare</h2><div class="actions"><button type="button" class="primary" id="compare-approve" disabled>Approve update</button><button type="button" data-close-dialog>Close</button></div></header>
+    <div class="dialog-body">
+      <p id="compare-status" role="status"></p>
+      <p id="compare-summary" class="muted"></p>
+      <label class="compare-unchanged"><input type="checkbox" id="compare-unchanged"> Show unchanged questions</label>
+      <div id="compare-list"></div>
+    </div>
+  </dialog>
+
   <dialog id="merge-dialog" aria-labelledby="merge-title">
     <header class="panel-header"><h2 id="merge-title">Merge another library into this one</h2><div class="actions"><button type="button" class="primary" id="merge-start" disabled>Merge</button><button type="button" id="merge-cancel" hidden>Cancel</button><button type="button" data-close-dialog>Close</button></div></header>
     <div class="dialog-body export-form">

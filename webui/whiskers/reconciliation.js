@@ -364,7 +364,13 @@ function replaceableQuestions(db, target, records) {
   // A person who approved this update has seen the marks (reviewed: "approved").
   if (!target.approved && (!(total > 0) || !(sum === total || choice)))
     hold(held + " The new questions' marks do not make the paper's total.");
-  if (questions.some(q => q.keepActive || q.reverted) || personalWork(db, documentId, paperId))
+  // Approved, Peep's own unreviewed tags stay with their questions, as in the
+  // unchanged case; a question that would go may carry none.
+  const stay = new Set(records.question.map(q => q.source_key));
+  const going = questions.filter(q => !stay.has(q.source_key)).map(q => q.id);
+  if (questions.some(q => q.keepActive || q.reverted) || personalWork(db, documentId, paperId, !target.approved) ||
+      going.length && rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='part_syllabus_tag'").length &&
+      rows(db, `SELECT 1 FROM part_syllabus_tag WHERE question_id IN (${going.map(() => "?").join(",")}) LIMIT 1`, going).length)
     hold(held + " The saved questions are tagged, flagged, checked or edited.");
 }
 

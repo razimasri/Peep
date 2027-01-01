@@ -617,7 +617,7 @@ export function preparePrivateAppend(image, data, filename, adapters, options = 
   return prepareCandidate(image, data, filename, adapters, options, false);
 }
 
-function extractWithGlyphs(data, filename, adapters, options, glyphs) {
+export function extractWithGlyphs(data, filename, adapters, options, glyphs) {
   return extractDocument(data, filename, {
     ...adapters,
     createDocument: (pdf) => adapters.createDocument(pdf, { glyphAssignments: glyphs }),
