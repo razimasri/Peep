@@ -11,7 +11,7 @@
 // What cannot be explained is listed under `unrepresented`.
 import { nearby, placesOf } from "./near.js";
 import { drawnPaths } from "./printed-ink.js";
-import { paintColour, paleInk, spendComparisons as spend, subpaths, traceSubpaths, white, boxBox, boxOf, centre, dist, mid, plain, point, pointBox as boxPoint, r1, segDist } from "./drawing-geometry.js";
+import { paintColour, paleInk, subpaths, traceSubpaths, white, boxBox, boxOf, centre, dist, mid, plain, point, pointBox as boxPoint, r1, segDist } from "./drawing-geometry.js";
 
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const unit = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l]; };
@@ -50,7 +50,6 @@ function straightLines(strokes) {
     if (one.dashed || alone.has(one)) continue;
     const long = dist(one.a, one.b), d = way([one.a, one.b]), like = inRun(one, long, d);
     if (long < 9 || long > 30 || !near(boxOf([one.a, one.b]), long + 1.5).some((s) => s !== one && !taken.has(s) && like(s))) { alone.add(one); continue; }
-    spend(left.length);
     const along = (p) => dot(minus(p, one.a), d), run = left.filter(like)
       .map((s) => ({ s, from: Math.min(along(s.a), along(s.b)), to: Math.max(along(s.a), along(s.b)) })).sort((p, q) => p.from - q.from);
     const gaps = run.slice(1).map((s, k) => s.from - run[k].to);
@@ -74,7 +73,6 @@ function straightLines(strokes) {
       grown = false;
       for (let list = after(-1), k = 0; k < list.length; k++) {
         const i = list[k], next = left[i];
-        spend(1);
         // The solid stub ending a dashed line can be of another width; dashes
         // that run on from a heavier line are not part of it.
         if (Math.abs(next.width - line.width) > 0.15 && (dist(next.a, next.b) > 3 || (!line.dashed && dist(line.a, line.b) > 9))) continue;
@@ -140,7 +138,6 @@ function squares(strokes) {
   const lines = new Set(sets.flat());
   // Graph paper rules its fives and tens heavier: those lines, by weight.
   const weights = at.map((list, k) => list.map((v) => {
-    spend(sets[k].length);
     let weight = -Infinity;
     for (const s of sets[k]) if (Math.abs(s.a[1 - k] - v) <= 0.5) weight = Math.max(weight, s.width);
     return weight;
@@ -327,7 +324,6 @@ export function optics(block, page, owned, text, paths, excluded, images = [], o
   // away from each other with a length printed between them.
   const lengths = [...owned, ...others].filter((b) => b.box && LENGTH.test(printed(b)));
   if (lengths.length) for (let i = 0; i < solids.length; i++) for (let j = i + 1; j < solids.length; j++) {
-    spend(1);
     const ends = [solids[i], solids[j]].map((shape) => ({ shape, tip: tipOf(shape) })), [a, b] = ends.map(({ tip }) => tip);
     if (dist(a, b) < 14 || !ends.every(({ shape, tip }, k) => dot(unit(minus(tip, mid(...shape.filter((p) => p !== tip)))), unit(minus(tip, k ? a : b))) >= 0.98)) continue;
     if (!lengths.some((one) => segDist(centre(one.box), a, b) <= 16 && Math.min(dist(centre(one.box), a), dist(centre(one.box), b)) > 6)) continue;

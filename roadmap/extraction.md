@@ -365,6 +365,15 @@ to be established. Use the same list across comparisons.
   --base COMMIT --list OUT.jsonl --originals DIR` writes a list marked inside or
   outside; half of the sample is then taken from outside. Component versions and
   run facts are not output, so a bump alone changes no hash.
+- Looks: `--looks` reports how often each function looks at something for each
+  point and character a paper prints, at base and HEAD. Run it for a new or
+  changed reader, on a list with heavy drawings in it. V8 does the counting, so
+  a reader needs no counter of its own. Over 10 million looks on one paper, with
+  200 or more for each printed piece or twice the base, is marked `STANDS OUT`:
+  usually a search that compares everything with everything (ask `near.js`). A
+  reading still going after 45 seconds (90 with `--full`) is counted up to there
+  and listed as stopped. It is a report: a mark changes no exit code and nothing
+  in the reading. Blind papers are left out.
 - Owner: `--full` processes the supplied list without smoke sampling, size or
   batch-time caps (up to eight workers). `--merge` compares HEAD with both
   parents. `--diff PATH` reruns one non-blind entry and prints up to 30 differences.
@@ -624,8 +633,8 @@ matches first; prevalence is not evidence that a reading is correct.
    (`webui/whiskers/near.js`, geometry_reading 11, done); reading only what a
    page prints (`printed-ink.js`, figure_capture 5, done); removing the
    limits of step 4 (done: optics_reading 12 and the other drawing readers).
-   Still to do: a report of comparisons per shape in the regression runner
-   (`comparisonsSpent`). New readers ask `near.js`
+   A report of looks for each printed piece is in the regression runner
+   (`--looks`, done; see E7). New readers ask `near.js`
    what stands near a place and do not compare every shape with every other.
 4. **Build the limits one reader at a time.** *Replaced on 1 January 2027 (see
    step 3): no reader has a limit. Kept as a record.* First stage in worktree:

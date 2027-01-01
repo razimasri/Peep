@@ -3,7 +3,7 @@
 import { execFileSync, fork } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { appendFile, mkdir, mkdtemp, readFile, realpath, rmdir, stat } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   base: { type: "string" }, full: { type: "boolean" }, repeat: { type: "boolean" },
-  merge: { type: "boolean" }, scope: { type: "boolean" }, diff: { type: "string" }, workers: { type: "string" }, help: { type: "boolean" },
+  merge: { type: "boolean" }, scope: { type: "boolean" }, looks: { type: "boolean" }, diff: { type: "string" }, workers: { type: "string" }, help: { type: "boolean" },
 } });
 const smoke = !values.full;
 const rank = name => createHash("sha256").update(name).digest("hex");
@@ -109,16 +109,66 @@ function check(job, timeout) {
   });
 }
 
+// --looks: how often each function looks at something for each piece a paper
+// prints (regression-looks.mjs). A search that compares everything with
+// everything grows with the page and stands out. A report: it stops nothing.
+const MANY = 10e6, OFTEN = 200;
+async function reportLooks(papers, [base, head], workers, session) {
+  const limit = smoke ? 45000 : 90000, deadline = smoke ? Date.now() + 600000 : Infinity;
+  const functions = new Map(), stopped = [], report = join(session, "looks.jsonl");
+  let index = 0, counted = 0, uncounted = 0;
+  async function lane() {
+    while (index < papers.length && Date.now() + 2 * limit < deadline) {
+      const number = index++, paper = papers[number], runs = [];
+      for (const version of [base, head]) {
+        const target = join(session, `looks-${number}.json`), file = await realpath(paper.file).catch(() => null);
+        if (!file || file.split(sep).includes("import")) { runs.push({ error: "ineligible" }); continue; }
+        const { error } = await check({ file, version, looks: { target, limit } }, limit + 30000);
+        // A reading stopped at the limit has written its counts and no answer.
+        const run = await readFile(target, "utf8").then(JSON.parse, () => ({ error: error ?? "worker" }));
+        await rm(target, { force: true });
+        runs.push(run);
+      }
+      await appendFile(report, JSON.stringify({ path: paper.path, base: runs[0], head: runs[1] }) + "\n", { mode: 0o600 });
+      const [before, after] = runs;
+      if (after.stopped) stopped.push(paper.path);
+      if (after.error || !after.pieces) { uncounted++; continue; }
+      counted++;
+      for (const [name, [count, line]] of Object.entries(after.looks)) {
+        if (!functions.has(name)) functions.set(name, []);
+        functions.get(name).push({ count, line, each: count / after.pieces, path: paper.path,
+          was: before.pieces && !before.stopped ? (before.looks[name]?.[0] ?? 0) / before.pieces : null });
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(workers, papers.length) }, lane));
+  const rows = [...functions].map(([name, list]) => {
+    list.sort((a, b) => b.each - a.each);
+    const marked = list.find(({ count, each, was }) => count >= MANY && (each >= OFTEN || (was !== null && each >= 2 * was)));
+    return { name, usual: list[list.length >> 1].each, marked: !!marked, ...(marked ?? list[0]) };
+  }).sort((a, b) => b.marked - a.marked || b.each - a.each);
+  const marked = rows.filter((row) => row.marked), cell = (value, width) => (value === null ? "-" : value.toFixed(1)).padStart(width);
+  console.log("Looks for each printed piece, on the paper where it is highest. Base '-': not counted to the end.\n      head     base    usual  million looks");
+  for (const row of rows.slice(0, Math.max(12, marked.length))) {
+    console.log(cell(row.each, 10) + cell(row.was, 9) + cell(row.usual, 9) + cell(row.count / 1e6, 9) +
+      `  ${row.marked ? "STANDS OUT " : ""}${row.name}:${row.line}  ${row.path}`);
+  }
+  console.log(JSON.stringify({ counted, uncounted: uncounted + papers.length - index, standsOut: marked.length, stopped,
+    base: base.commit, head: head.commit, report }));
+  if (!counted) process.exitCode = 2;
+}
+
 async function main() {
   if (values.help || positionals.length !== 1) {
-    console.log("node tools/regression.mjs LIST.jsonl [--base COMMIT | --merge | --repeat] [--scope] [--diff PATH] [--full] [--workers N]");
+    console.log("node tools/regression.mjs LIST.jsonl [--base COMMIT | --merge | --repeat] [--scope | --looks] [--diff PATH] [--full] [--workers N]");
     if (!values.help) process.exitCode = 2;
     return;
   }
   const workers = Number(values.workers ?? 2);
   if (!Number.isInteger(workers) || workers < 1 || workers > (smoke ? 2 : 8)) throw Error("Invalid worker count");
   if ([values.base, values.merge, values.repeat].filter(Boolean).length > 1 ||
-      (values.diff && (values.merge || values.repeat)) || (values.repeat && !smoke) || (values.scope && (values.repeat || values.merge))) throw Error("Incompatible options");
+      (values.diff && (values.merge || values.repeat)) || (values.repeat && !smoke) || (values.scope && (values.repeat || values.merge)) ||
+      (values.looks && (values.scope || values.repeat || values.merge || values.diff))) throw Error("Incompatible options");
   const head = git("rev-parse", "HEAD");
   const commit = ref => git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}");
   const bases = values.merge ? [commit("HEAD^1"), commit("HEAD^2")] :
@@ -146,6 +196,7 @@ async function main() {
       trees.set(id, path);
     }
     const versions = [...bases, head].map(commit => ({ commit, root: trees.get(commit) }));
+    if (values.looks) return await reportLooks(papers.filter(paper => !paper.blind), versions, workers, session);
     if (scope) {
       const load = (id, name) => import(pathToFileURL(join(trees.get(id), "webui/whiskers", name)).href);
       const [before, after, state] = await Promise.all([load(bases[0], "versions.js"), load(head, "versions.js"), load(head, "run-state.js")]);

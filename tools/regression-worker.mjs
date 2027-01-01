@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { join, basename } from "node:path";
 import { pathToFileURL } from "node:url";
+import { countLooks } from "./regression-looks.mjs";
 
 const digest = data => createHash("sha256").update(data).digest("hex");
 const coordinate = /^(?:[xy][0-9]?|left|right|top|bottom|width|height|bbox|box|boxes|cell_boxes|bounds|points|vertices|rect|origin|plot)$/;
@@ -24,7 +25,7 @@ function canonical(value, geometry = false) {
 }
 const hash = value => digest(JSON.stringify(canonical(value)));
 
-async function engine(root) {
+async function engine(root, seen) {
   const load = path => import(pathToFileURL(join(root, path)));
   const { extractDocument } = await load("webui/whiskers/extract.js");
   const { openMupdfEvidence } = await load("webui/whiskers/mupdf-evidence.js");
@@ -40,6 +41,7 @@ async function engine(root) {
         const document = openMupdfEvidence(bytes);
         return { ...document, async page(number) {
           const page = await document.page(number);
+          seen?.(page.evidence);
           pages[number] ??= hash(page.evidence.pageText);
           return page;
         } };
@@ -111,9 +113,13 @@ function differences(before, after) {
   return lines;
 }
 
-async function run({ file, version: { root, commit }, cache, repeat, diff, before }) {
+async function run({ file, version: { root, commit }, cache, repeat, diff, before, looks }) {
   const bytes = await readFile(file), filename = basename(file);
   const key = digest(JSON.stringify([filename, digest(bytes)]));
+  if (looks) {
+    await countLooks(root, looks.target, looks.limit, async (seen) => (await engine(root, seen))(bytes, filename));
+    return { key };
+  }
   const dir = join(cache, commit, key.slice(0, 2)), target = join(dir, key);
   if (!repeat && !diff) {
     try {

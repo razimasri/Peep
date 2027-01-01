@@ -36,7 +36,9 @@ export const SCOPES = Object.freeze({
     18: { affects: [{ role: [] }],
       why: "Listed covers that misprint their paper (known-flaws.js), which were refused or are refiled (misfiled.js); IB schemes refused for a time zone only their filename gives." },
     19: { affects: [{ role: [] }],
-      why: "Files of several papers (bundled-papers.js) and mark schemes to 2004 whose cover names no publisher, all refused until now." },
+      why: "The text booklet of IB reading comprehension, which has no reading of its own; stored ones are refiled (misfiled.js readingPapers)." },
+    20: { affects: [{ role: [] }],
+      why: "Files refused until now: several papers in one file (bundled-papers.js), covers read with their running footer, and covers whose printed reference, heading or filename settles what they leave out." },
   },
   glyphs: {
     43: { affects: "all", why: "Zapf ticks and crosses told from digits by their drawing; older runs do not store their fonts." },

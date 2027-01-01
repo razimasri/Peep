@@ -37,8 +37,13 @@
 // 23: the cover overrules the filename; a language without its course is the
 // course of its reference (A1, A2, B); a markscheme printing no time zone keeps
 // its filename's; covers known to misprint their paper (known-flaws.js).
+// 24: the text booklet of reading comprehension takes that paper's variant too.
+// 25: what a cover leaves out or PDF reading broke is completed from its own
+// reference where the filename names the same paper; the reference's last letter
+// tells a markscheme; recordings known by their reference. The new stamp also
+// checks again the Cambridge files not recognised before (identification.js).
 import { correctFlaw } from "./known-flaws.js";
-export const IB_IDENTIFICATION_REVISION = 24;
+export const IB_IDENTIFICATION_REVISION = 25;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -838,7 +843,7 @@ export function identifyIbDocument(filename, text) {
   if (printed.language && !claims) issues.push("A translated cover needs a filename naming its language.");
   // Reading and listening comprehension of a language are both its Paper 2. A time
   // zone, which only reading prints, tells them apart already.
-  if (["qp", "ms"].includes(printed.type) && isReading(printed)) printed.variant_option = "RE";
+  if (["qp", "ms", "resource"].includes(printed.type) && isReading(printed)) printed.variant_option = "RE";
   // The markscheme readers know English table headings and notes only: a
   // translated markscheme is kept with its paper, its answers unread (catalogue.js).
   return {
