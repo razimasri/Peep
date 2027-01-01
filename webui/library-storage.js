@@ -949,9 +949,15 @@ function moveBatch(bank, choose, refused, done) {
     const repository = await handle.getDirectoryHandle("repository");
     const moves = [];
     for (const move of found) {
-      if (!move.to) { moves.push(move); continue; } // Only its record changes.
+      if (!move.to && !move.released) { moves.push(move); continue; } // Only its record changes.
       try {
         await inspectOriginal(repository, move.path, move.sha256, true);
+        if (move.released) {
+          // Back to import/ first, so that the file is never in neither place.
+          await publish(await handle.getDirectoryHandle("import", { create: true }), "Several schemes in one file/" + move.released.name, await bank.files.repositoryFile(move.path), move.sha256);
+          moves.push(move);
+          continue;
+        }
         await publish(repository, move.to, await bank.files.repositoryFile(move.path), move.sha256);
         moves.push(move);
       } catch (error) {
@@ -962,7 +968,7 @@ function moveBatch(bank, choose, refused, done) {
     if (!moves.length) return true;
     const changes = await bank.prepareRefile(baseline, moves);
     const published = await commitLibrary(bank, baseline, changes);
-    const placed = moves.filter(({ to }) => to);
+    const placed = moves.filter(({ to, released }) => to || released);
     done(placed.length);
     if (placed.length < moves.length) console.log(`Peep joined ${moves.length - placed.length} waiting mark schemes to their papers`);
     for (const { path } of placed)
@@ -998,7 +1004,8 @@ async function coversRead(id) {
 // without holding the library, and those now known as material of their paper
 // are filed as that (misfiled.js materialMoves). So are notices kept as the
 // pre-release material they are about, which take its place, and IB papers kept
-// under a language alone, which go to the course their cover prints. A paper in the exam being made,
+// under a language alone, which go to the course their cover prints. A file of
+// several mark schemes kept as one of them goes back to import/, to be opened. A paper in the exam being made,
 // or with a person's work on it, stays and is named in the console.
 export async function refileMaterial(bank, batch = 50) {
   const { id, dbHandle, handle } = bank;
@@ -1017,12 +1024,13 @@ export async function refileMaterial(bank, batch = 50) {
     const reading = others.slice(next, next + batch), found = [];
     for (const each of [...(next ? [] : courses), ...reading]) {
       if (bank.closed) return moved;
-      const { id, path, sha256, name, course, flaw } = each;
+      const { id, path, sha256, name, course, flaw, bundle } = each;
       if (files.has(sha256)) continue;
       try {
         const original = await bank.files.repositoryFile(path);
-        const { validation, kind, metadata, sha256: bytes } = await client.inspect(new File([await original.arrayBuffer()], name, { type: "application/pdf" }));
-        if (bytes === sha256 && validation?.state === "verified" && (course || flaw || isPaperMaterial(kind, metadata?.type))) found.push({ id, path, sha256, kind, metadata, course, flaw });
+        const { validation, kind, metadata, sha256: bytes, bundle: several } = await client.inspect(new File([await original.arrayBuffer()], name, { type: "application/pdf" }));
+        if (bundle) { if (bytes === sha256 && several) found.push({ id, path, sha256, bundle }); }
+        else if (bytes === sha256 && validation?.state === "verified" && (course || flaw || isPaperMaterial(kind, metadata?.type))) found.push({ id, path, sha256, kind, metadata, course, flaw });
         if (course) files.add(sha256); else again.delete(id);
       } catch (error) { retry(each); stays(path, error.message); }
     }

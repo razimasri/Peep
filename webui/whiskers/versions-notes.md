@@ -50,6 +50,8 @@ The comments below were moved verbatim from [the component registry](versions.js
   // 9700/01" on a mark scheme to 2004 is Cambridge's. A cover printing no code,
   // or drawn in outlines, is read with its paper's running footer (coverWithFooter);
   // rules for many more kinds of cover refused until now (identification.js).
+  // metadata 21: nothing read differently; stored files of several mark schemes are
+  // looked at again and go back to import/ (misfiled.js).
 ```
 
 ## `media_probe`

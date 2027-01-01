@@ -39,6 +39,8 @@ export const SCOPES = Object.freeze({
       why: "The text booklet of IB reading comprehension, which has no reading of its own; stored ones are refiled (misfiled.js readingPapers)." },
     20: { affects: [{ role: [] }],
       why: "Files refused until now: several papers in one file (bundled-papers.js), covers read with their running footer, and covers whose printed reference, heading or filename settles what they leave out." },
+    21: { affects: [{ role: [] }],
+      why: "A session's mark schemes kept as one scheme go back to import/ and are filed one by one (misfiled.js release); nothing else is read differently." },
   },
   glyphs: {
     43: { affects: "all", why: "Zapf ticks and crosses told from digits by their drawing; older runs do not store their fonts." },

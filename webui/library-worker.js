@@ -947,7 +947,7 @@ const operations = {
   async misfiled({ file, limit, found, through }) {
     const { db } = await openFile(file);
     try {
-      const free = ({ to }) => to && !rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [to]).length;
+      const free = ({ to, released }) => released || to && !rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [to]).length;
       if (found) {
         const { moves, held } = materialMoves(db, found);
         return { moves: moves.filter(free), held: [...held, ...moves.filter((move) => !free(move)).map(({ path, to }) => ({ path, reason: `Another original is stored at ${to}.` }))] };

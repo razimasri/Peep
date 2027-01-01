@@ -76,6 +76,30 @@ export function languageCourses(db) {
     .filter(({ move }) => move.to !== move.path);
 }
 
+// Cambridge mark schemes whose filename names no one paper ("0625_s03_ms_1+2+3"):
+// an earlier identification filed a session's schemes, printed in one file, under
+// the first of its papers. Whether a file is such a one its covers say
+// (whiskers/bundled-papers.js).
+const severalNamed = (db, from, params) => rows(db, `SELECT l.id, l.relative_path, l.sha256, d.original_filename FROM ${from}
+    WHERE d.kind='mark_scheme' AND l.relative_path GLOB 'Cambridge/*_ms_*' AND d.original_filename GLOB '*_ms*'`, params)
+  .filter(([, , , name]) => !parseFileName(name)?.paper)
+  .map(([id, path, sha256, name]) => ({ id, path, sha256, name, bundle: true }));
+
+// Takes a file of several schemes out of the library: it goes back to import/,
+// where it is opened and each scheme filed under its own paper.
+function release(db, document) {
+  const runs = "(SELECT id FROM extraction_run WHERE document_id=?)", schemes = `(SELECT id FROM mark_scheme WHERE extraction_run_id IN ${runs})`;
+  const entries = `(SELECT id FROM mark_entry WHERE scheme_id IN ${schemes})`, file = rows(db, "SELECT file_id FROM document WHERE id=?", [document])[0][0];
+  for (const table of ["part_mark_entry", "mark_entry_source"]) db.run(`DELETE FROM ${table} WHERE entry_id IN ${entries}`, [document]);
+  db.run(`DELETE FROM mark_entry WHERE scheme_id IN ${schemes}`, [document]);
+  db.run(`DELETE FROM mark_scheme WHERE extraction_run_id IN ${runs}`, [document]);
+  const tables = new Set(rows(db, "SELECT name FROM sqlite_schema WHERE type='table'").flat());
+  for (const table of ["extraction_run", "whiskers_job", "paper_document", "series_document", "document_cover_code", "source_region", "document_page", "document_identity", "document_occurrence"])
+    if (tables.has(table)) db.run(`DELETE FROM ${table} WHERE document_id=?`, [document]);
+  db.run("DELETE FROM document WHERE id=?", [document]);
+  db.run("DELETE FROM local_file WHERE id=?", [file]);
+}
+
 // Question papers whose filename does not call them one, so that what the cover
 // prints decides, and pre-release material, which a notice about it can pass
 // for: read again when identification changes. So are languageCourses
@@ -89,7 +113,7 @@ export function namedOtherwise(db, { through = 0, again = [] } = {}) {
   const flawed = rows(db, `SELECT l.id, l.relative_path, l.sha256, d.original_filename, d.metadata_json FROM ${from}
       WHERE d.kind='grade_threshold' AND d.metadata_json IS NOT NULL`, params)
     .filter(([, , , , text]) => maybeFlawed(JSON.parse(text))).map(([id, path, sha256, name]) => ({ id, path, sha256, name, flaw: true }));
-  return [...courses.values(), ...[...flawed, ...rows(db, `SELECT l.id, l.relative_path, l.sha256, d.original_filename FROM ${from}
+  return [...courses.values(), ...[...flawed, ...severalNamed(db, from, params), ...rows(db, `SELECT l.id, l.relative_path, l.sha256, d.original_filename FROM ${from}
       WHERE d.kind IN ('question_paper', 'pre_release_material') AND l.relative_path GLOB 'Cambridge/*' AND l.media_type='application/pdf'`, params)
     .filter(([, , , name]) => parseFileName(name)?.type !== "qp")
     .map(([id, path, sha256, name]) => ({ id, path, sha256, name }))].sort((a, b) => a.id - b.id)];
@@ -105,7 +129,16 @@ export function materialMoves(db, found) {
     rows(db, `SELECT 1 FROM paper_entry WHERE paper_id=? AND exam_year=? AND series_code=? AND component_code=?`,
       [move.course.paper, 2000 + Number(metadata.year), metadata.session, metadata.paper]).length);
   const confirmed = new Map(found.filter((each) => each.course).map((each) => [each.id, course(each)]));
-  for (const { id, sha256, kind, metadata, course: language, flaw } of found) {
+  for (const { id, sha256, kind, metadata, course: language, flaw, bundle } of found) {
+    if (bundle) {
+      const [stored] = rows(db, `SELECT l.relative_path, d.id, d.original_filename FROM local_file l JOIN document d ON d.file_id=l.id
+        WHERE l.id=? AND l.sha256=? AND d.kind='mark_scheme'`, [id, sha256]);
+      if (!stored) continue;
+      const [path, document, name] = stored;
+      if (!separable(db, document) || rows(db, "SELECT 1 FROM human_correction WHERE document_id=?", [document]).length) { held.push({ path, reason: "Its answers carry a person's or an LLM's work." }); continue; }
+      moves.push({ id, path, sha256, released: { document, name, papers: rows(db, "SELECT paper_id FROM paper_document WHERE document_id=?", [document]).flat() } });
+      continue;
+    }
     if (flaw) {
       // A threshold sheet belongs to its series alone: only year and session change.
       const [stored] = rows(db, `SELECT l.relative_path, d.id, d.metadata_json FROM local_file l JOIN document d ON d.file_id=l.id
@@ -167,16 +200,19 @@ export function saveMoves(db, moves) {
   const now = materialMoves(db, materials.map(({ id, sha256, material }) => ({ id, sha256, kind: material.kind,
     metadata: { ...JSON.parse(rows(db, "SELECT metadata_json FROM document WHERE id=?", [material.document])[0]?.[0] ?? "{}"), type: material.type } })));
   if (JSON.stringify(now.moves) !== JSON.stringify(materials)) changed();
+  const released = moves.filter((move) => move.released);
+  if (released.length && JSON.stringify(materialMoves(db, released.map(({ id, sha256 }) => ({ id, sha256, bundle: true }))).moves) !== JSON.stringify(released)) changed();
   const courses = moves.some(({ course }) => course) ? languageCourses(db).map(({ move }) => JSON.stringify(move)) : [];
   if (!moves.every((move) => !move.course || courses.includes(JSON.stringify(move)))) changed();
   if (series.length && JSON.stringify(materialMoves(db, series.map(({ id, sha256, series: { document, session, year } }) => ({ id, sha256, kind: "grade_threshold", flaw: true,
     metadata: { ...JSON.parse(rows(db, "SELECT metadata_json FROM document WHERE id=?", [document])[0]?.[0] ?? "{}"), session, year } }))).moves) !== JSON.stringify(series)) changed();
-  const papers = [...new Set(moves.flatMap(({ material, reading, course, detach }) => [material?.paper, reading?.paper, course?.paper,
+  const papers = [...new Set(moves.flatMap(({ material, reading, course, detach, released }) => [material?.paper, reading?.paper, course?.paper, ...(released?.papers ?? []),
     ...rows(db, "SELECT paper_id FROM paper_document WHERE document_id IN (SELECT value FROM json_each(?))", [JSON.stringify(detach ?? [])]).flat()]).filter((id) => id != null))];
   const keys = keysOf(db, papers);
   const questions = materials.flatMap(({ material }) => material.questions);
   const removedFigures = questions.length ? pruneRevisions(db, { revisions: [], removedQuestions: questions }) : [];
   db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+  for (const { released } of moves) if (released) release(db, released.document);
   for (const { id, path, sha256, to, reading, course, series: dated, material, detach } of moves) {
     if (!to) continue; // A waiting scheme, joined below.
     if (!rows(db, "SELECT 1 FROM local_file WHERE id=? AND relative_path=? AND sha256=?", [id, path, sha256]).length) changed();
@@ -218,6 +254,6 @@ export function saveMoves(db, moves) {
   db.run("COMMIT");
   const kept = new Set(keysOf(db, papers));
   const documents = [...new Set([...rows(db, "SELECT id FROM document WHERE file_id IN (SELECT value FROM json_each(?))", [JSON.stringify(moves.filter(({ to }) => to).map(({ id }) => id))]).flat(),
-    ...moves.flatMap(({ detach }) => detach ?? []), ...joined.map(({ document }) => document)])];
+    ...moves.flatMap(({ detach, released: gone }) => [...(detach ?? []), ...(gone ? [gone.document] : [])]), ...joined.map(({ document }) => document)])];
   return { scope: { documents, papers: [...new Set([...papers, ...joined.map(({ paper }) => paper)])], vacated: keys.filter((key) => !kept.has(key)) }, removedFigures };
 }
