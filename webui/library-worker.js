@@ -10,7 +10,7 @@ import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQues
 import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
 import { PLAIN, changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly } from "./library-listing.js";
-import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan, updateCounts } from "./whiskers/maintenance.js";
+import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, planUpdates, recordFailure, recordOpinions, revertedUpdate, scan, updateCounts } from "./whiskers/maintenance.js";
 import { plannedSources } from "./planning-list.js";
 import { materialMoves, namedOtherwise, readingPapers, saveMoves } from "./misfiled.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
@@ -686,7 +686,7 @@ const operations = {
       assessed = mark && { mark, glyphs, assessments, paths };
       return { reverted: revertedUpdate(assessments), counts: updateCounts(assessments),
         // Without options the plan is only looked at (assessVersions).
-        ...(options ? { candidates: scan(db, options, assessments, paths) }
+        ...(options ? planUpdates(db, { ...options, aside: sha256 => options.aside?.includes(sha256) }, assessments, paths)
           : { candidates: scan(db, { sampling: false }, assessments), unaffected: unaffectedOf(assessments) }),
         // The maths second opinion is planned only when asked: it reads every latest run's diagnostics.
         ...(options?.opinions && { opinions: opinionScan(db, assessments) }) };

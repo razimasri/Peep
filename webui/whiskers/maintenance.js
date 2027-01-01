@@ -24,6 +24,7 @@ export const SAMPLE_SIZE = 30;
 export const provider = () => "mupdf-" + versions().dependencies["MuPDF.js"];
 
 // The registry never changes while Peep runs, and a plan asks for every paper.
+const engineNow = versions(), providerNow = provider();
 const snapshots = new Map();
 function snapshotOf(pipeline) {
   if (!snapshots.has(pipeline)) {
@@ -93,7 +94,7 @@ export function assess(db, { documents, previous, listed } = {}) {
     const { steps, config, stored, ...rest } = found, identity = identities.get(doc.id);
     const item = { document_id: doc.id, run_id: run?.id ?? null, kind: doc.kind, name: doc.name,
       sha256: doc.sha256, path: doc.path, size: doc.size, exam_year: 0, exam_series: 0, ...series.get(doc.id), ...rest,
-      unaffected: false, steps: steps?.key ?? "", group: changeGroup({ role: doc.kind, route: config.resolved_path, ...identity }),
+      unaffected: false, steps: steps?.key ?? "", group: oneOf(changeGroup({ role: doc.kind, route: config.resolved_path, ...identity })),
       // What its last re-read changed; the versions it reached are its run's.
       ...(config.change && { change: config.change, reached: Object.fromEntries(Object.keys(config.change.from ?? {}).map(name => [name, stored[name]])) }) };
     assessments.set(doc.id, item);
@@ -154,17 +155,20 @@ function reviewedRuns(db, whole) {
 }
 
 // due: automatic updates read it again; otherwise only an explicit request does.
+// inputs: what its signature is made of (signatureOf). Every paper shares the
+// table of versions, so the text, over a kilobyte each, is made only when used.
+const signatureOf = ({ inputs }) => JSON.stringify(inputs);
 function assessPaper(doc, run, assignments) {
-  const engine = versions(), evidence = provider();
+  const engine = engineNow, evidence = providerNow;
   const config = run ? JSON.parse(run.configuration_json || "{}") : {};
   const glyphChanges = changedGlyphInputs(config, assignments);
   const pipeline = run && runPipeline(run, evidence);
   const verified = Boolean(pipeline && run.components_json === snapshotOf(pipeline).text);
   const current = run?.state === "succeeded" && verified && !glyphChanges.length;
   const options = Object.fromEntries(["router_path", "edition", "component"].filter(k => k in config).map(k => [k, config[k]]));
-  const signature = JSON.stringify([ACTIVATION_REVISION, doc.sha256, run?.id ?? null,
+  const inputs = [ACTIVATION_REVISION, doc.sha256, run?.id ?? null,
     engine.engine, engine.engine_revision, engine.components, evidence, options,
-    ...(glyphChanges.length ? [glyphChanges.map(key => [key, effectiveReading(key, assignments)])] : [])]);
+    ...(glyphChanges.length ? [glyphChanges.map(key => [key, effectiveReading(key, assignments)])] : [])];
   // Only JS runs have comparable component revisions; others are unknown.
   const unknown = config.engine !== engine.engine;
   const stored = unknown ? {} : JSON.parse(run.components_json || "{}");
@@ -183,7 +187,7 @@ function assessPaper(doc, run, assignments) {
   const steps = pipeline && !verified && run.state === "succeeded" && !glyphChanges.length && config.manual_revert == null
     ? stepsTo(snapshotOf(pipeline).value, stored, run.components_json) : null;
   return { due: Boolean(run) && !current && !newer, reverted: verified && config.manual_revert != null,
-    unknown, components, distance, engine: config.engine ?? "python", options, signature, steps, config, stored };
+    unknown, components, distance, engine: config.engine ?? "python", options, inputs, steps, config, stored };
 }
 
 // Every path a document is known by: its library path and those it was
@@ -218,32 +222,76 @@ export const isHeld = failure => failure.includes("RevisionHeld: ") && !failure.
 // also hold them as 'running' rows.
 // sampling: false when assessments do not cover the whole library.
 // paths: documentPaths kept by the host; read here when priorities need it.
-export function scan(db, { accessed = {}, requested = [], attempts = {}, priority = [], viewed = [], sampling = true } = {}, assessments = assess(db), paths) {
+export function scan(db, options, assessments = assess(db), paths) {
+  return ranked(db, options, assessments, paths).map(candidateOf);
+}
+const candidateOf = ({ found: { due, reverted, unaffected, steps, group, change, reached, inputs, ...found }, ...state }) =>
+  ({ ...found, signature: signatureOf({ inputs }), ...state });
+// An update held for a person's look, or held before these versions, which are
+// then read again at once; and what an approval of it names.
+const awaitsPerson = ({ found, failure, heldBefore }) => found.kind === "question_paper" && (failure ? isHeld(failure) : Boolean(heldBefore));
+const heldKey = ({ found }) => `${found.document_id}:${found.run_id}:${mix(signatureOf(found))}`;
+// scan as a host needs it after every save, so that the answer does not grow
+// with what waits: { candidates, waiting, failures, held, folders }.
+// candidates: those requested, those approved (approved, first), then the first
+// `limit` automatic ones (automatic) in scan's order; waiting counts all of these.
+// approved: heldKeys. skipped: document IDs, and aside(sha256): originals, that
+// automatic updates pass over. failures and held: what a person is shown.
+// folders: how many documents still to read lie in each folder and its parents.
+export function planUpdates(db, { approved = [], skipped = [], aside = () => false, limit = 200, ...options } = {}, assessments = assess(db), paths) {
+  const keys = new Set(approved), passed = new Set(skipped), folders = new Map();
+  const first = [], requested = [], automatic = [], failures = [], held = [];
+  let waiting = 0;
+  for (const entry of ranked(db, options, assessments, paths)) {
+    const { found, manual } = entry;
+    if (!manual && aside(found.sha256)) continue;
+    const key = awaitsPerson(entry) ? heldKey(entry) : undefined;
+    if (key !== undefined && keys.has(key)) first.push({ ...candidateOf(entry), failure: "", approved: true });
+    else {
+      if (key !== undefined) held.push({ document_id: found.document_id, file: found.path.split("/").at(-1), key });
+      if (entry.failure) {
+        failures.push({ document_id: found.document_id, name: found.name, message: entry.failure });
+        continue;
+      }
+      if (manual) requested.push(candidateOf(entry));
+      else if (!passed.has(found.document_id) && ++waiting <= limit) automatic.push({ ...candidateOf(entry), automatic: true });
+    }
+    const folder = (found.path ?? "").split("/").slice(0, -1).join("/");
+    folders.set(folder, (folders.get(folder) ?? 0) + 1);
+  }
+  const counts = new Map();
+  for (const [folder, count] of folders) for (let at = folder.length; at > 0; at = folder.lastIndexOf("/", at - 1))
+    counts.set(folder.slice(0, at), (counts.get(folder.slice(0, at)) ?? 0) + count);
+  return { candidates: [...first, ...requested, ...automatic], waiting, failures, held, folders: [...counts] };
+}
+function ranked(db, { accessed = {}, requested = [], attempts = {}, priority = [], viewed = [], sampling = true } = {}, assessments, paths) {
   const requestedIds = new Set(requested);
   const pending = [];
   const metrics = metricsOf(assessments), sampled = sampling ? outsideSample(assessments).chosen : new Set();
   for (const [id, item] of assessments) if (item.due || requestedIds.has(id) || sampled.has(id)) pending.push(id);
+  // Few documents have such a row; with many pending, all are read.
+  const few = pending.length <= 500;
   const jobs = new Map(pending.length && hasTable(db, "whiskers_job")
     ? rows(db, `SELECT document_id, signature, state, attempts, message FROM whiskers_job
-        WHERE document_id IN (SELECT value FROM json_each(?)) AND state IN ('failed','running')`,
-        [JSON.stringify(pending)]).map(j => [j.document_id, j]) : []);
+        WHERE state IN ('failed','running')${few ? " AND document_id IN (SELECT value FROM json_each(?))" : ""}`,
+        few ? [JSON.stringify(pending)] : []).map(j => [j.document_id, j]) : []);
   const candidates = [], tiers = new Map();
   for (const id of pending) {
-    const { due, reverted, unaffected, steps, group, change, reached, ...found } = assessments.get(id);
+    const found = assessments.get(id);
     const manual = requestedIds.has(id);
-    const { signature } = found, job = jobs.get(found.document_id), begun = attempts[found.document_id];
+    const job = jobs.get(found.document_id), begun = attempts[found.document_id], signature = job || begun ? signatureOf(found) : undefined;
     let failure = "";
-    if (job?.signature === signature && job.state === "failed") failure = job.message || "Failed.";
-    if ((job?.signature === signature && job.state === "running" && job.attempts >= 2) ||
-        (begun?.signature === signature && begun.count >= 2))
+    if (job && job.signature === signature && job.state === "failed") failure = job.message || "Failed.";
+    if ((job && job.signature === signature && job.state === "running" && job.attempts >= 2) ||
+        (begun && begun.signature === signature && begun.count >= 2))
       failure = "Interrupted twice; automatic retries stopped.";
     if (manual) failure = "";
     // The last reading, by earlier versions, was held for a person's look.
     const heldBefore = found.kind === "question_paper" && job?.state === "failed" && job.signature !== signature && isHeld(job.message ?? "");
-    candidates.push({ ...found, failure, manual, ...(heldBefore && { heldBefore }), ...(sampled.has(id) && { sample: true }) });
-    tiers.set(id, sampled.has(id) ? -1 : changeTier(due ? changeRate(metrics, steps, group) : null));
+    candidates.push({ found, failure, manual, ...(heldBefore && { heldBefore }), ...(sampled.has(id) && { sample: true }) });
+    tiers.set(id, sampled.has(id) ? -1 : changeTier(found.due ? rateOf(metrics, found) : null));
   }
-  const recency = c => accessed[String(c.document_id)] ?? 0;
+  const recency = c => accessed[String(c.found.document_id)] ?? 0;
   // Prioritised folders (Activity's import priority, latest choice first) match
   // a document's library path or any path it was imported from.
   const ranks = new Map();
@@ -263,14 +311,15 @@ export function scan(db, { accessed = {}, requested = [], attempts = {}, priorit
     const place = viewed.indexOf(sha256) - viewed.length;
     if (place < (inUse.get(id) ?? 0)) inUse.set(id, place);
   }
-  const rank = c => inUse.get(c.document_id) ?? ranks.get(c.document_id) ?? priority.length;
+  const rank = ({ found: { document_id: id } }) => inUse.get(id) ?? ranks.get(id) ?? priority.length;
   // Then the sample, and papers whose group usually changed in this update.
-  const order = (a, b) => rank(a) - rank(b) || tiers.get(a.document_id) - tiers.get(b.document_id) || b.exam_year - a.exam_year || b.exam_series - a.exam_series || recency(b) - recency(a) || a.document_id - b.document_id;
+  const order = (a, b) => rank(a) - rank(b) || tiers.get(a.found.document_id) - tiers.get(b.found.document_id) || b.found.exam_year - a.found.exam_year ||
+    b.found.exam_series - a.found.exam_series || recency(b) - recency(a) || a.found.document_id - b.found.document_id;
   // Mark schemes follow every question paper: a scheme links to its paper's
   // current parts, so it is read again after them. Those of papers in use
   // follow only the papers in use.
-  const papers = candidates.filter(c => c.kind !== "mark_scheme"), schemes = candidates.filter(c => c.kind === "mark_scheme");
-  const used = c => inUse.has(c.document_id), rest = c => !used(c);
+  const papers = candidates.filter(c => c.found.kind !== "mark_scheme"), schemes = candidates.filter(c => c.found.kind === "mark_scheme");
+  const used = c => inUse.has(c.found.document_id), rest = c => !used(c);
   papers.sort(order); schemes.sort(order);
   return [...papers.filter(used), ...schemes.filter(used), ...papers.filter(rest), ...schemes.filter(rest)];
 }
@@ -290,7 +339,7 @@ function ibSchemeSnapshot(stored) {
 // readings are renewed, and never once a person has reviewed one of its links
 // or aligned it (saveSchemeEntries would refuse).
 function assessScheme(db, doc, latest, assignments, reviewed) {
-  const engine = versions(), evidence = provider();
+  const engine = engineNow, evidence = providerNow;
   // A Cambridge scheme saved as a source with nothing read (levels-only
   // schemes before levels were linked: 8670 P4) is read once like a stale one.
   const sourceOnly = !latest && rows(db, "SELECT 1 FROM document_identity WHERE document_id=? AND awarding_body='Cambridge'", [doc.id]).length > 0;
@@ -307,15 +356,15 @@ function assessScheme(db, doc, latest, assignments, reviewed) {
   // Newer engine code than this planner (see assessPaper) is not out of date.
   const newer = Object.entries(stored).some(([name, value]) => value?.version > (engine.components[name] ?? 0));
   if (run.id != null && reviewed(run.id)) return null;
-  const signature = JSON.stringify([SCHEME_ACTIVATION_REVISION, doc.sha256, run.id, engine.engine,
+  const inputs = [SCHEME_ACTIVATION_REVISION, doc.sha256, run.id, engine.engine,
     reader ?? Object.keys(stored), evidence,
-    ...(glyphChanges.length ? [glyphChanges.map(key => [key, assignments[key] ?? null])] : [])]);
+    ...(glyphChanges.length ? [glyphChanges.map(key => [key, assignments[key] ?? null])] : [])];
   const components = Object.keys(reader ?? stored)
     .filter(name => stored[name]?.version !== engine.components[name]);
   if (glyphChanges.length && !components.includes("glyphs")) components.push("glyphs");
   return { due: !current && !newer, unknown: false, components,
     distance: Math.max(0, ...components.map(n => engine.components[n] - (stored[n]?.version ?? engine.components[n]))),
-    engine: config.engine, options: {}, signature, config, stored,
+    engine: config.engine, options: {}, inputs, config, stored,
     steps: !current && reader && run.id != null && config.engine === engine.engine && config.evidence_provider === evidence && !glyphChanges.length
       ? stepsTo(reader, stored, run.components_json) : null };
 }
@@ -325,7 +374,12 @@ function assessScheme(db, doc, latest, assignments, reviewed) {
 // original and the versions, so every plan chooses the same. One read again is
 // current and noted (change.outside), so it counts and is not replaced.
 export const mix = text => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); return (h ^ h >>> 13) >>> 0; };
+const samples = new WeakMap();
 export function outsideSample(assessments) {
+  if (!samples.has(assessments)) samples.set(assessments, sampleOf(assessments));
+  return samples.get(assessments);
+}
+function sampleOf(assessments) {
   const versionsNow = JSON.stringify(versions().components), pools = new Map(), done = [];
   for (const item of assessments.values()) {
     if (item.unaffected) {
@@ -338,6 +392,20 @@ export function outsideSample(assessments) {
     for (const list of lists) if (list.length > round && done.length + chosen.length < SAMPLE_SIZE) chosen.push(list[round][1].document_id);
   return { chosen: new Set(chosen), done: done.length,
     wrong: done.filter(item => item.change.parts.length).map(({ document_id, name, change }) => ({ document_id, name, from: change.from, parts: change.parts })) };
+}
+
+// Papers of one group share its object, so that a plan works out the rate of
+// each set of steps and group once (rateOf), not once for every paper waiting.
+const groups = new Map(), rates = new WeakMap();
+function oneOf(group) {
+  const key = JSON.stringify(group);
+  return groups.get(key) ?? groups.set(key, group).get(key);
+}
+function rateOf(metrics, { steps, group }) {
+  const known = rates.get(metrics) ?? rates.set(metrics, new Map()).get(metrics);
+  const found = known.get(steps) ?? known.set(steps, new Map()).get(steps);
+  if (!found.has(group)) found.set(group, changeRate(metrics, steps, group));
+  return found.get(group);
 }
 
 // What re-reads changed so far, kept with the assessments they come from.
@@ -357,7 +425,7 @@ export function updateCounts(assessments) {
     if (item.unaffected) counts.unaffected++;
     if (!item.due) continue;
     counts.due++;
-    const found = changeRate(metrics, item.steps, item.group);
+    const found = rateOf(metrics, item);
     if (found) counts.known++, counts.expected += found.rate;
     else counts.unknown++;
   }

@@ -14,6 +14,8 @@ export const importKey = (path, stamp) => "import:" + JSON.stringify([path, stam
 export const updateKey = sha256 => "update:" + sha256;
 export const opinionKey = signature => "opinion:" + signature;
 export const isAside = key => aside.has(key);
+// The originals (sha256) whose updates are set aside.
+export const asideUpdates = () => [...aside].filter(key => key.startsWith("update:")).map(key => key.slice("update:".length));
 // Changes with the list, for plans made from it.
 export const asideVersion = () => version;
 // The server's current list; true when it differs from the one held.

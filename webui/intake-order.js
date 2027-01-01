@@ -60,19 +60,12 @@ export const clearPriority = (id) => writePriority(id, []);
 export const setPriority = (id, list) => writePriority(id, list);
 
 // Library folders (and their parents) holding papers that automatic updates
-// still have to process, with counts; set by the update planner.
+// still have to process, with counts: [[folder, count], …], set by the update
+// planner (whiskers/maintenance.js planUpdates).
 let updateFolderList = [];
 export const updateFolders = () => updateFolderList;
-export function setUpdateFolders(paths) {
-  const counts = new Map();
-  for (const path of paths) {
-    const parts = (path ?? "").split("/").slice(0, -1);
-    for (let i = 1; i <= parts.length; i++) {
-      const folder = parts.slice(0, i).join("/");
-      counts.set(folder, (counts.get(folder) ?? 0) + 1);
-    }
-  }
-  updateFolderList = [...counts];
+export function setUpdateFolders(counts) {
+  updateFolderList = counts;
   priorityVersion++;
 }
 

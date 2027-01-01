@@ -5,10 +5,10 @@ import { approveJsRevision, publishJsRevision } from './revision-preflight.js';
 import { activity as panel, openPdf } from './activity.js';
 import { verifiedPipeline, versions } from './whiskers/versions.js';
 import { approvedUpdates, documentsInUse, examDocuments, noteViewed, readPriority, setApprovedUpdates, setExamDocuments, setUpdateFolders } from './intake-order.js';
-import { APPROVED_KEPT, isHeld, mix, opinionProvenance } from './whiskers/maintenance.js';
+import { APPROVED_KEPT, opinionProvenance } from './whiskers/maintenance.js';
 import { opinionDiagnostic } from './whiskers/second-opinion.js';
 import { createMathsChecker } from './maths-check.js';
-import { asideVersion, isAside, opinionKey, updateKey, whileReading } from './hosted-aside.js';
+import { asideUpdates, asideVersion, isAside, opinionKey, updateKey, whileReading } from './hosted-aside.js';
 
 // Attempts in progress, per library. A transient note is not worth a library
 // save each time. An entry left behind means the tab stopped mid-update.
@@ -30,10 +30,6 @@ function unknownSave(error) {
   for (let at = error; at; at = at.cause) if (at.name === 'PublicationUnknown') return true;
   return false;
 }
-// What an approval names: a held update of these versions, or one held before
-// them, which is then read again at once.
-const awaitsPerson = c => c.kind === 'question_paper' && (c.failure ? isHeld(c.failure) : Boolean(c.heldBefore));
-const heldKey = c => `${c.document_id}:${c.run_id}:${mix(c.signature)}`;
 // Minutes before updates try again after an unexpected error; the last repeats.
 const RETRY_MINUTES = [1, 5, 15, 30];
 
@@ -66,7 +62,10 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
   let reverted = '';
   // Counts of the last plan (maintenance.js updateCounts).
   let counts;
-  let candidates = [], planned = false, blockedBy = '', clock = 0, activeName = '', activeRequested = false;
+  // Of the documents to read again, those requested or approved and the first of
+  // the others (automatic); waiting counts all of those, failures and heldUpdates
+  // are what a person is shown (maintenance.js planUpdates).
+  let candidates = [], waiting = 0, failures = [], heldUpdates = [], planned = false, blockedBy = '', clock = 0, activeName = '', activeRequested = false;
   let issue = '';
   let planKey, plannedClock;
   // Attempts in a row that another program's changes to the library interrupted.
@@ -96,6 +95,9 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
   const checker = createMathsChecker();
   const opinionsLeft = () => Math.max(0, opinions.remaining - [...opinionsDone, ...opinionsSkipped].filter(id =>
     opinions.candidates.some(c => c.document_id === id)).length);
+  // Automatic updates still to make, as far as this page knows since the plan.
+  const automaticLeft = () => Math.max(0, waiting - candidates.filter(c => c.automatic && skipped.has(c.document_id)).length);
+  const updatesLeft = () => automaticLeft() > 0 || candidates.some(c => c.approved && !skipped.has(c.document_id));
   function render() {
     const changeBank = document.getElementById('change-bank');
     const blocksSwitch = running && (!skippable || !!interruption);
@@ -105,14 +107,11 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     const approved = candidates.filter(awaitsApproved);
     const requested = new Set([activeId, ...queued.map(job => job.id), ...approved.map(c => c.document_id)]);
     // File names in the library, as a list of held updates gives them.
-    const held = candidates.filter(c => !requested.has(c.document_id) && awaitsPerson(c))
-      .map(c => ({ file: c.path.split('/').at(-1), key: heldKey(c) }));
-    const failures = new Map([...problems].filter(([id]) => !requested.has(id)));
-    for (const c of candidates) {
-      if (!c.manual && c.failure && !requested.has(c.document_id) && !failures.has(c.document_id))
-        failures.set(c.document_id, { name: c.name, message: c.failure });
-    }
-    const attention = [...failures].map(([id, { name, message }]) => ({
+    const held = heldUpdates.filter(c => !requested.has(c.document_id)).map(({ file, key }) => ({ file, key }));
+    const failed = new Map([...problems].filter(([id]) => !requested.has(id)));
+    for (const { document_id: id, name, message } of failures)
+      if (!requested.has(id) && !failed.has(id)) failed.set(id, { name, message });
+    const attention = [...failed].map(([id, { name, message }]) => ({
       key: 'update:' + id, name,
       note: faults.get(id) >= 2 && skipped.has(id) ? 'Passed over until the library is reopened: updating it stopped library updates twice. Existing questions are kept.'
         : message.startsWith(APPROVED_KEPT) ? 'Approved, but not replaced. Details say why. Existing questions are kept.'
@@ -142,7 +141,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
         { label: '↓', title: `Move ${job.name} down`, disabled: index === queued.length - 1, run: () => move(job, 1) },
         { label: '×', title: `Remove ${job.name} from the queue`, run: () => remove(job) },
       ] })),
-      remaining: reverted ? 0 : candidates.filter(c => !c.manual && !c.failure && !requested.has(c.document_id) &&
+      remaining: reverted ? 0 : automaticLeft() - candidates.filter(c => c.automatic && requested.has(c.document_id) &&
         !skipped.has(c.document_id)).length,
       attention, attentionTotal: attention.length, approved: approved.length, held,
       checking: running && !planned, blocked: stalled || !!blockedBy,
@@ -314,33 +313,31 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     if (extracting) controller?.abort();
     render();
   }
+  // How many automatic updates a plan names. More while none of those named has its original.
+  const AHEAD = 200;
+  let ahead = AHEAD;
   async function plan(jobs = []) {
     const file = await bank.dbHandle.getFile();
     const ids = jobs.map(job => job.id);
     // Access order only matters while there is work to prioritise.
     // The second opinion is planned only once the last plan left no update to make.
     // Before the first plan nothing is known of the updates to make: that plan leaves it out.
-    wantOpinions = planned && !opinionOff && !candidates.some(c => !c.manual && !c.failure && !skipped.has(c.document_id));
+    wantOpinions = planned && !opinionOff && !updatesLeft();
     const signature = () => JSON.stringify([file.size, file.lastModified, ids, readPriority(bank.id), documentsInUse(), wantOpinions, asideVersion(), approvedUpdates()]);
-    if (!ids.length && signature() === planKey && (plannedClock === clock || !candidates.some(c => !c.failure))) {
+    if (!ids.length && signature() === planKey && (plannedClock === clock || !candidates.length)) {
       return candidates;
     }
     const observed = clock;
-    const result = await bank.plan(file, { accessed, requested: ids, attempts: readAttempts(bank.id), priority: readPriority(bank.id), viewed: documentsInUse(), opinions: wantOpinions });
+    const result = await bank.plan(file, { accessed, requested: ids, attempts: readAttempts(bank.id), priority: readPriority(bank.id), viewed: documentsInUse(), opinions: wantOpinions,
+      approved: approvedUpdates(), skipped: [...skipped], aside: asideUpdates(), limit: ahead });
     reverted = result.reverted;
     counts = result.counts;
     opinions = result.opinions ?? { candidates: [], remaining: 0 };
     planKey = ids.length ? undefined : signature();
     plannedClock = observed;
-    // Hosted: a document the server set aside is not read; the viewer lists it.
-    const due = result.candidates.filter(c => c.manual || !isAside(updateKey(c.sha256)));
-    const approved = new Set(approvedUpdates());
-    if (approved.size) {
-      for (const c of due) if (awaitsPerson(c) && approved.has(heldKey(c))) Object.assign(c, { failure: '', approved: true });
-      due.sort((a, b) => Boolean(b.approved) - Boolean(a.approved));
-    }
-    setUpdateFolders(due.filter(c => !c.failure).map(c => c.path));
-    return due;
+    ({ waiting, failures, held: heldUpdates } = result);
+    setUpdateFolders(result.folders);
+    return result.candidates;
   }
   // Anything a person asked for, an import with work, or a pause ends the
   // second reading within a moment; the paper stays waiting.
@@ -467,8 +464,8 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
         for (const job of jobs) {
           if (requests.get(job.id) !== job || job.state !== 'Queued') continue;
           const target = byId.get(job.id);
-          if (target?.sha256 !== job.sha256 || target.failure) {
-            fail(job.id, job.name, target?.failure || 'Document changed or is unavailable.');
+          if (target?.sha256 !== job.sha256) {
+            fail(job.id, job.name, 'Document changed or is unavailable.');
             continue;
           }
           if (target.run_id !== job.runId) {
@@ -482,12 +479,19 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
         if (request) candidate = byId.get(request.id);
         // A paper whose original is not in the folder (an exported library may
         // leave originals out) cannot be read again: passed over, not failed.
-        if (!reverted && !candidate) for (const c of candidates) {
-          if (c.manual || skipped.has(c.document_id) || c.failure) continue;
-          if (await bank.files.hasOriginal(c.path)) { candidate = c; break; }
-          skipped.add(c.document_id);
-          withoutOriginal.add(c.document_id);
+        while (!reverted && !candidate) {
+          for (const c of candidates) {
+            if (c.manual || skipped.has(c.document_id)) continue;
+            if (await bank.files.hasOriginal(c.path)) { candidate = c; break; }
+            skipped.add(c.document_id);
+            withoutOriginal.add(c.document_id);
+          }
+          if (candidate || !automaticLeft() || held()) break;
+          ahead = Math.min(ahead * 4, 3200);
+          planKey = undefined;
+          candidates = await plan();
         }
+        ahead = AHEAD;
         if (!candidate) {
           pool?.releaseIdle();
           if (!jobs.length) await opinionTurn();
@@ -510,7 +514,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
           else if (pool) {
             const limit = Math.min(pool.clients.length - 1, busy(false) ? 1 : Infinity);
             if (!reverted && limit) for (const item of candidates) {
-              if (item === candidate || item.manual || item.failure || skipped.has(item.document_id)) continue;
+              if (item === candidate || item.manual || skipped.has(item.document_id)) continue;
               if (!await bank.files.hasOriginal(item.path)) continue;
               next.push(item);
               if (next.length === limit) break;
@@ -520,15 +524,15 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
             // Documents read meanwhile join this save, as long as nobody waits
             // for the library. Each frees its worker for the next in the plan.
             const library = bank, planned = new Set([candidate, ...next]);
-            const waiting = reverted || busy(false) ? [] : candidates.filter(c => !planned.has(c) && !c.manual && !c.failure && !skipped.has(c.document_id));
+            const further = reverted || busy(false) ? [] : candidates.filter(c => !planned.has(c) && !c.manual && !skipped.has(c.document_id));
             if (!request && !reverted) followers = async () => {
               if (held() || interruption || queuedRequests().length || bank !== library) return;
               const joined = pool.join(candidate.kind);
               if (!joined) return;
               const { document_id, sha256, path, size, options } = joined.candidate;
               const joining = async () => {
-                while (waiting.length && !held() && !interruption) {
-                  const c = waiting.shift();
+                while (further.length && !held() && !interruption) {
+                  const c = further.shift();
                   if (await library.files.hasOriginal(c.path)) return void pool.readAhead(library, c);
                 }
               };
@@ -637,7 +641,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       phaseLabel = '';
       render();
       for (const resolve of stopped.splice(0)) resolve();
-      const pending = queuedRequests().length || !reverted && candidates.some(c => !c.manual && !skipped.has(c.document_id) && !c.failure);
+      const pending = queuedRequests().length || !reverted && updatesLeft();
       if (held()) pool?.releaseIdle();
       else {
         // A completed Hosted update can advance immediately. Keep the normal
@@ -672,7 +676,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       if (!globalThis.PEEP_WORKER) setApprovedUpdates([]);
       controller?.abort();
       pool?.releaseIdle();
-      bank = next; paused = stalled = planned = mustReopen = false; candidates = [];
+      bank = next; paused = stalled = planned = mustReopen = false; candidates = []; waiting = 0; failures = []; heldUpdates = [];
       clearTimeout(retryTimer);
       setbacks = 0; lastSetback = ''; faults.clear();
       switchSuspended = false;

@@ -21,13 +21,13 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 | | Finding | Hard limit | Reached at |
 | --- | --- | --- | --- |
 | [1](#1-the-importer-loads-the-whole-list-at-every-start) | Importer loads the whole list at every start | 4 GB of page memory | reached on 1 January; fixed, on Hosted |
-| [2](#2-hosted-export-copies-the-whole-database) | Hosted export copies the whole database | free space on the system SSD | fixed on main |
+| [2](#2-hosted-export-copies-the-whole-database) | Hosted export copies the whole database | free space on the system SSD | fixed, on Hosted |
 | [3](#3-the-stored-list-is-one-value) | The stored list is one value | 537 million characters | about 1.1 million questions |
-| [4](#4-every-save-plans-and-sends-the-whole-waiting-list) | Every save sends the whole waiting list | one message of about 1 GB | 10× |
+| [4](#4-every-save-plans-and-sends-the-whole-waiting-list) | Every save sends the whole waiting list | one message of about 1 GB | fixed on main |
 | [5](#5-the-importer-collects-questions-again-after-dropping-them) | Importer collects questions again after dropping them | 4 GB of page memory | fixed, on Hosted |
 | [6](#6-an-open-tab-rereads-both-trees-after-saves) | An open tab rereads both trees after saves | 15 s, 32 MB | points: perhaps now, when nothing is in memory |
 | [7](#7-filters-statistics-and-the-review-queue-read-every-question) | Filters, Statistics and the review queue read every question | 55 s on the server, 120 s read lease | probably now, on Hosted |
-| [8](#8-three-clicks-still-load-the-whole-library-into-a-tab) | Three clicks load the whole library into a tab | 4 GB of page memory | fixed on main |
+| [8](#8-three-clicks-still-load-the-whole-library-into-a-tab) | Three clicks load the whole library into a tab | 4 GB of page memory | fixed, on Hosted |
 | [9](#9-old-runs-are-never-trimmed-and-the-list-carries-them) | Old runs are never trimmed | none of its own; feeds 1 and 3 | – |
 | [10](#10-work-repeated-at-every-importer-start) | Work repeated at every importer start | none; time | – |
 | [11](#11-the-daily-backup-copies-and-checks-everything) to [18](#18-smaller-and-later) | Backup, merge and smaller ones | see each | 3× and later |
@@ -77,7 +77,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   complete unchanging copy, and ask for space by the size of the selection. Say which day the export is of,
   and keep the full copy only for someone who needs today's changes.
 - **Depends on.** A backup exists; Peep Shared and the scheme of work already read from it.
-- **Status.** Fixed on main, 1 January 2027; needs a Hosted update. Export reads the newest backup and asks for
+- **Status.** Fixed, on Hosted since 1 January 2027, 10:56; not yet tried there. Export reads the newest backup and asks for
   space by what was chosen: one small syllabus (0448, 178 questions) took 3 seconds (measured). A box in the dialog includes what was saved since; that,
   or a library without a backup, still copies everything and needs the library's size plus 1 GiB.
 
@@ -130,7 +130,10 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   component table once per answer, not once per document.
 - **Depends on.** `setUpdateFolders`, approved updates and the set-aside list read the whole
   list in the page today; they must be applied in the worker or asked for separately.
-- **Status.** Open, and not changed by 9b37fc7. Nobody has started it.
+- **Status.** Fixed on main, 1 January 2027; needs a Hosted update. The worker sends the next 200 documents, the counts,
+  and what Activity shows (`planUpdates`): 0.6 MB instead of 97 MB. Planning after a save takes 0.4 s instead of about 1.3 s
+  (measured), with the same order, counts, held updates and failures as before on the backup. What remains: the 0.4 s still goes
+  through every waiting document, so about 4 s at 10×; the folder list for priorities (0.2 MB) is sent each time.
 
 ## 5. The importer collects questions again after dropping them
 
@@ -216,7 +219,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   end in "This paper has no questions".
 - **Smallest proper fix.** On Hosted, open the paper's branch or the one question by its ID, as
   exams do. Hide the link on Shared. Then `fullIndex` has no caller on Hosted but `?paged=0`.
-- **Status.** Fixed on main, 1 January 2027; needs an update of Hosted and of Peep Shared. 1 rereads only the page and the tree, when the library
+- **Status.** Fixed, on Hosted and Peep Shared since 1 January 2027, 10:58; not yet tried there. 1 rereads only the page and the tree, when the library
   has changed; 2 reads that question's paper; 3 reads like Hosted, and was kept because one-off exams use
   the same page. In a browser on the backup the tab stayed at 50 to 75 MB (measured).
 
@@ -283,7 +286,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   (estimated). **At 10×:** hours.
 - **You would notice.** The filter never seems to answer, and imports stall behind it.
 - **Smallest proper fix.** Ask in batches of 500 with the quick form that is already there. A few lines.
-- **Status.** Fixed on main, 1 January 2027; needs a Hosted update. Always in batches of 500, in order: 600 questions
+- **Status.** Fixed, on Hosted since 1 January 2027, 10:56. Always in batches of 500, in order: 600 questions
   0.06 s and 43 reads, 20,000 questions 0.8 s and 1,926 reads (measured).
 
 ## 13. Merging and its safety copy
@@ -399,7 +402,7 @@ Each grows with the library but is cheap today or rarely run.
 ## Order I would fix them in
 
 1. **12, 8 and 2**: done on 1 January.
-2. **1 and 5**: on Hosted since 1 January. Then **4**.
+2. **1, 5 and 4**: done on 1 January.
 3. **6**, then the last two parts of **7**.
 4. **3 and 9** in one schema change, well before one million questions.
 5. **10**, then the summary table of 7.
