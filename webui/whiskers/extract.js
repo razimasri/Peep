@@ -158,7 +158,7 @@ export async function extractDocument(
         database,
         "SELECT * FROM " +
           table +
-          (name === "paper_entry" ? "" : " ORDER BY rowid"),
+          (["paper_entry", "document_place"].includes(name) ? "" : " ORDER BY rowid"),
       ).map((row) =>
         Object.fromEntries(
           Object.entries(row).filter(

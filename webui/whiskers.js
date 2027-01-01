@@ -87,7 +87,9 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
   let controller;
   // checking: new versions have not been held against every document yet. unchecked:
   // which papers were read a second time is not known for all of them.
-  let checking = false, unchecked = false, begun = false, unbegun = 0;
+  // uncounted: how far the documents' places are filled (document-places.js), null when
+  // they all are; a save that got no further is not repeated.
+  let checking = false, unchecked = false, begun = false, unbegun = 0, uncounted = null, countedFrom;
   // The maths second opinion (whiskers/second-opinion.js): one paper at a time, in
   // a worker of its own beside updates and imports (readMaths), and saved several
   // papers together between their saves. reading: the paper being read, for Activity.
@@ -338,7 +340,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     counts = result.counts;
     opinions = result.opinions ?? { candidates: [], remaining: 0 };
     planKey = ids.length ? undefined : signature();
-    ({ waiting, failures, held: heldUpdates, checking, unchecked, begun } = result);
+    ({ waiting, failures, held: heldUpdates, checking, unchecked, begun, uncounted } = result);
     if (result.folders) setUpdateFolders(result.folders);
     return result.candidates;
   }
@@ -559,7 +561,9 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         ahead = AHEAD;
         if (!candidate) {
           pool?.releaseIdle();
-          if (unchecked && !opinionOff && !jobs.length && !held()) {
+          const counting = uncounted !== null && uncounted !== countedFrom;
+          if ((unchecked && !opinionOff || counting) && !jobs.length && !held()) {
+            countedFrom = uncounted;
             await advance(planMs, planning - started);
             replan = true;
           }
@@ -758,6 +762,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       opinions = { candidates: [], remaining: 0 }; opinionOff = ''; reading = undefined;
       unsavedOpinions.length = 0; opinionsDone.clear(); opinionsSkipped.clear(); opinionTries.clear();
       checking = unchecked = false;
+      uncounted = null;
+      countedFrom = undefined;
       render(); schedule(0);
     },
     request,

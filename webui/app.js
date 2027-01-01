@@ -1345,15 +1345,23 @@ async function updateExtraction(bank, source, undo, box = null) {
 
 // Hosted's catalogue holds every document, whatever the Questions workspace
 // shows, in the small form the server keeps (catalogue-overview.js).
+// Once the library keeps its totals (document-places.js) those come first, and a
+// syllabus's documents when it is opened.
+const askCatalogue = async (bank, question) => (await request("question-catalogue", bank.handle.path, { method: "POST",
+  headers: { "Content-Type": "application/json" }, body: JSON.stringify(question) })).json();
 async function readCatalogue(bank) {
-  const response = await request("question-catalogue", bank.handle.path, { method: "POST",
-    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operation: "overview" }) });
-  return sourcesOf(await response.json());
+  const { coverage } = await askCatalogue(bank, { operation: "coverage" });
+  return coverage ? { coverage } : sourcesOf(await askCatalogue(bank, { operation: "overview" }));
+}
+async function readCataloguePlaces(bank, wanted) {
+  const found = await askCatalogue(bank, { operation: "coverage", ...wanted });
+  if (!found.documents) throw new Error("The library is counting its documents again. Choose Refresh catalogue.");
+  return found;
 }
 
 function renderSources(refresh = false) {
   catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, extractionControl,
-    loadSources: hostedViewer ? readCatalogue : undefined,
+    loadSources: hostedViewer ? readCatalogue : undefined, loadPlaces: readCataloguePlaces,
     discoveryControl: (placement, kind) => sourceDiscovery.control(placement, kind),
     showPaper, hasPaper: key => Boolean(hostedViewer && saved?.window) || explorer.hasPaper(key),
     getReferences: placements => databaseClient.catalogueReferences(placements),

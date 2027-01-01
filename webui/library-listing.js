@@ -24,7 +24,8 @@ import { noPieces, piecesComplete, readChanges, readPieces, storePieces, updateP
 import { buildSearchBatch, checkedStart, refreshSearch, repairStart, searchCurrent, trackSearch } from "./question-search.js";
 import { SEARCH_SCHEMA } from "./question-search-schema.js";
 import { FACTS_VERSION, trackFacts } from "./question-facts.js";
-import { updateWork } from "./whiskers/work.js";
+import { updatePlaces } from "./document-places.js";
+import { judgedAll, standingsOf, updateWork } from "./whiskers/work.js";
 import { paperKey } from "./ui.js";
 import { gunzipSync } from "./vendor/fflate-0.8.4/browser.js";
 
@@ -182,6 +183,8 @@ export function changedWork(db, mark) {
 }
 // How far what waits to be read again is known (whiskers/work.js), or undefined.
 export const workState = (db) => current(db)?.work;
+// How far the documents' places are filled (document-places.js).
+export const placesState = (db) => current(db)?.places;
 
 // What the saves since a mark changed, as one scoped read for mergeBank, from
 // the list and not from the library's tables, which lie scattered. null as for
@@ -227,8 +230,8 @@ export function currentFacts(db) {
 // of the list. fresh: the saves before it are not accounted for. A library that
 // has no listing_save yet keeps the old form of the state.
 const hasTable = (db, name) => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length > 0;
-function stamp(db, { questions, search, facts, list, save, work }, changed = {}, fresh = false) {
-  const state = { reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, facts, work };
+function stamp(db, { questions, search, facts, list, save, work, places }, changed = {}, fresh = false) {
+  const state = { reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, facts, work, places };
   if (hasTable(db, "listing_save") && hasTable(db, "listing_piece")) {
     if (fresh || save == null) db.run("DELETE FROM listing_save");
     db.run("INSERT INTO listing_save (token, changed_json) VALUES (?, ?)", [crypto.randomUUID(), JSON.stringify({ documents: [], papers: [], ...changed })]);
@@ -593,17 +596,29 @@ export function trackListing(db, { repair = false, checked, facts, list, seconds
         }
         db.run("RELEASE facts_update");
       }
-      let work;
+      let work, places;
+      const standings = new Map();
       db.run("SAVEPOINT work_update");
-      try { work = updateWork(db, tracked.work, { documents: [...delta?.scope.documents ?? [], ...noted?.opinions ?? [], ...noted?.work ?? []], pieces, seconds }); }
+      try { work = updateWork(db, tracked.work, { documents: [...delta?.scope.documents ?? [], ...noted?.opinions ?? [], ...noted?.work ?? []], pieces, seconds, standings }); }
       catch (error) {
         if (error.name === "LibraryChanged") throw error;
         db.run("ROLLBACK TO work_update");
+        standings.clear();
         console.warn("Peep updates are looked for again from the start: " + error.message);
       }
       db.run("RELEASE work_update");
+      db.run("SAVEPOINT places_update");
+      try {
+        places = updatePlaces(db, tracked.places, { documents: delta?.scope.documents, papers: delta?.scope.papers, sources: delta?.documents, standings, pieces, seconds,
+          ...(work && judgedAll(db, work) && { judge: ids => standingsOf(db, ids) }) });
+      } catch (error) {
+        if (error.name === "LibraryChanged") throw error;
+        db.run("ROLLBACK TO places_update");
+        console.warn("Peep coverage is counted again from the start: " + error.message);
+      }
+      db.run("RELEASE places_update");
       const trees = treesAfter(delta?.scope.papers ?? []);
-      stamp(db, { questions: total, search, facts: held, list: pieces, save: tracked.save, work }, { ...changed, ...noted, ...(trees.length && { trees }), ...(tracked.save == null && { from: unrecorded(tracked) }) });
+      stamp(db, { questions: total, search, facts: held, list: pieces, save: tracked.save, work, places }, { ...changed, ...noted, ...(trees.length && { trees }), ...(tracked.save == null && { from: unrecorded(tracked) }) });
       db.run("COMMIT");
     } catch (error) {
       try { db.run("ROLLBACK"); } catch { /* No transaction was open. */ }

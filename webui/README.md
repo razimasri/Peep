@@ -1363,9 +1363,12 @@ listening alignment and source PDFs offer **Recut pages**. The old Assets
 address also opens this view.
 
 **Coverage & processing** opens on the whole library on Hosted and Peep Shared, with nothing to
-choose first. The server sends one summary of every document and its extraction status
-(`catalogue-overview.js`), made from the stored library list. Hosted keeps the summary in its
-config folder and adds only later changes; an engine update makes it afresh, which takes longer.
+choose first. The server sends totals: for each syllabus and year, how many papers look alike, with the same
+kinds of document in the same states (`library_count`, kind `coverage`). The documents of a syllabus, a page of the
+list or a search come when they are shown (operation `coverage`). Both are kept by every save
+(`document-places.js`): `document_place` has a row for each document at each place it belongs to. A library without
+the table gets it from its own background saves; until it is full, the server sends one summary of every
+document instead (`catalogue-overview.js`), made from the stored library list and kept in Hosted's config folder.
 Returning to the page reads it again only if the library changed and five minutes have passed;
 **Refresh catalogue** reads it now. A document's full identity and origins are read when
 opened. In a library opened directly in the browser, the page uses the open syllabuses.

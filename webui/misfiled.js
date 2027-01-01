@@ -39,7 +39,7 @@ export function readingPapers(db, through = 0) {
     papers.get(paper).push({ id, path, sha256, document, paper, kind, skill: isReading(metadata) ? "reading" : skill(metadata) === "listening" ? "listening" : null,
       to: place(path) });
   }
-  const booklets = rows(db, `SELECT l.id, l.relative_path, l.sha256, d.id, d.metadata_json FROM local_file l JOIN document d ON d.file_id=l.id
+  const booklets = rows(db, `SELECT l.id, l.relative_path, l.sha256, d.id, d.metadata_json FROM local_file l ${through ? "CROSS" : ""} JOIN document d ON d.file_id=l.id
       WHERE l.id>? AND d.kind='resource' AND l.relative_path GLOB 'IBO/*_resource_?P2*' AND l.relative_path NOT GLOB '*P2_TZ*' AND l.relative_path NOT GLOB '*P2_RE*'
       AND NOT EXISTS (SELECT 1 FROM paper_document WHERE document_id=d.id)`, [through])
     .filter(([, , , , text]) => isReading(JSON.parse(text || "{}")))

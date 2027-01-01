@@ -1024,6 +1024,37 @@ CREATE TABLE library_count (
     PRIMARY KEY (kind, place)
 ) STRICT;
 
+-- Where each document belongs and how it stands, a row for each of its places
+-- (webui/document-places.js). Derived from the tables above and never authoritative:
+-- the save that changes a document rewrites its rows, and library_listing's state
+-- says whether all have theirs. Sorted by place, so that a syllabus lies together.
+-- Empty text or 0: not recorded at this place.
+CREATE TABLE document_place (
+    board TEXT NOT NULL,
+    code TEXT NOT NULL,
+    year INTEGER NOT NULL,
+    series TEXT NOT NULL,
+    component TEXT NOT NULL,
+    variant TEXT NOT NULL,
+    edition TEXT NOT NULL,
+    first_year INTEGER NOT NULL,
+    last_year INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    document_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    run_state TEXT NOT NULL,
+    standing TEXT NOT NULL,
+    -- 1: the document has an earlier row, so that it is counted once.
+    repeated INTEGER NOT NULL,
+    -- How Files lists it where its kind alone does not say; on its first row.
+    listed TEXT,
+    facts_json TEXT NOT NULL,
+    PRIMARY KEY (board, code, year, series, component, variant, edition, kind, document_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX document_place_document ON document_place(document_id);
+CREATE INDEX document_place_listed ON document_place(listed, document_id) WHERE listed IS NOT NULL;
+
 -- Reference columns used for lookups. Without these, finding the rows that
 -- point at a part, region, file or revision reads the whole table, which in a
 -- large library costs seconds per query. block_part also covers the search
@@ -1065,6 +1096,7 @@ CREATE INDEX part_mark_entry_reviewed ON part_mark_entry(entry_id) WHERE review_
 CREATE INDEX question_revision_derivation ON question_revision(derivation_run_id) WHERE derivation_run_id IS NOT NULL;
 CREATE INDEX part_syllabus_tag_derivation ON part_syllabus_tag(derivation_run_id) WHERE derivation_run_id IS NOT NULL;
 CREATE INDEX part_resource_resource ON part_resource(resource_id);
+CREATE INDEX document_occurrence_container ON document_occurrence(container_document_id) WHERE container_document_id IS NOT NULL;
 CREATE INDEX mark_scheme_authored ON mark_scheme(authored_revision_id) WHERE authored_revision_id IS NOT NULL;
 
 -- Question-bank migration baseline: canonical maintenance job storage.

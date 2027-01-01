@@ -21,3 +21,9 @@ export const validScheme = ({ syllabuses, also, questions, originals }) => valid
 export const validFacts = ({ revisions }) => validIds(revisions) && revisions.length <= 5000;
 // Room for the longest such list.
 export const CATALOGUE_REQUEST = 1024 * 1024;
+
+// What a request for coverage may ask (document-places.js).
+const name = value => typeof value === "string" && value.length <= 200;
+export const validCoverage = ({ syllabus, groups, term }) => [syllabus, groups, term].filter(part => part != null).length <= 1 &&
+  (syllabus == null || Array.isArray(syllabus) && syllabus.length === 2 && syllabus.every(name)) && (term == null || name(term) && term.length > 0) &&
+  (groups == null || Array.isArray(groups) && groups.length <= 200 && groups.every(group => Array.isArray(group) && group.length === 3 && name(group[0]) && name(group[1]) && Number.isSafeInteger(group[2])));

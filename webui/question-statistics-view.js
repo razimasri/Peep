@@ -5,6 +5,8 @@ import { demandView } from "./statistics-demand-view.js";
 import { blueprintView } from "./statistics-blueprint.js";
 
 const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
+// Styles and difficulty read each question: a large syllabus, never the library.
+const MOST_READ = 20000;
 export const share = (count, total) => !total ? "—" : count && count / total < .0005 ? "<0.1%" : percent.format(count / total);
 const number = n => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 const note = text => element("p", text, "muted");
@@ -70,8 +72,10 @@ export async function showStatistics(scope, expected, { read, items, bank }) {
     panel.replaceChildren();
     if (!stats.demand && ["Styles & difficulty", "Blueprint"].includes(selected)) {
       const deeper = button("Read styles and difficulty", () => load(true));
-      deeper.disabled = loading;
-      panel.append(note("Read the matching questions and report evidence for styles, difficulty and wrong answers. For a large library, narrow the results first."), deeper);
+      const many = stats.total > MOST_READ;
+      deeper.disabled = loading || many;
+      panel.append(note(many ? `Styles and difficulty are read from the questions themselves, for at most ${number(MOST_READ)} at a time. Choose a syllabus or narrow the results first.`
+        : "Read the matching questions and report evidence for styles, difficulty and wrong answers."), deeper);
       if (selected !== "Blueprint") return;
     }
     if (!views.has(selected)) views.set(selected, selected === "Overview" ? overview(stats) :

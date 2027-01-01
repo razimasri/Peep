@@ -90,7 +90,7 @@ const ADDED_TABLES = ["human_correction", "glyph_assignment", "native_object", "
   "syllabus_edition_span", "syllabus_content_set", "syllabus_track", "syllabus_track_content_set", "syllabus_node_content_set",
   "syllabus_node_detail", "syllabus_component", "syllabus_route", "syllabus_route_component", "syllabus_weighting",
   "syllabus_weighting_objective", "syllabus_other", "syllabus_relation", "syllabus_lineage",
-  "reading_group", "document_work", "library_count"];
+  "reading_group", "document_work", "library_count", "document_place"];
 export function addMissingTables(db, reference) {
   migrateBankSchema(db, reference);
   for (const name of ADDED_TABLES) {

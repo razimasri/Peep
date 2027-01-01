@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { execFile } from 'node:child_process';
 import { timingSafeEqual, createHash } from 'node:crypto';
-import { CATALOGUE_REQUEST, validFacts, validMatches, validPlace, validScheme, validStatistics } from '../../webui/question-place.js';
+import { CATALOGUE_REQUEST, validCoverage, validFacts, validMatches, validPlace, validScheme, validStatistics } from '../../webui/question-place.js';
 
 const config = process.env.PEEP_CONFIG;
 if (!config) throw new Error('Launch with tools/hosted/launch-shared.sh');
@@ -123,8 +123,8 @@ async function overview(req, res) {
   res.writeHead(200, { 'Content-Type':'application/json', 'Content-Encoding':'gzip', 'Content-Length':data.length }).end(data);
 }
 // What a scheme of work, or a one-off exam, reads (webui/scheme-questions.js); packed.
-async function scheme(req, res, request) {
-  const copy = await database(req.headers['x-peep-version'] || 'none');
+async function scheme(req, res, request, version = req.headers['x-peep-version'] || 'none') {
+  const copy = await database(version);
   if (reading >= 4) throw fail(503, 'Peep Shared is busy. Try again.');
   reading++;
   try {
@@ -141,6 +141,10 @@ async function scheme(req, res, request) {
 async function catalogue(req, res) {
   const request = await body(req, CATALOGUE_REQUEST);
   if (request?.operation === 'overview') return overview(req, res);
+  if (request?.operation === 'coverage') {
+    if (!validCoverage(request)) throw fail(400, 'Invalid request for the catalogue.');
+    return scheme(req, res, { operation:'coverage', syllabus:request.syllabus, groups:request.groups, term:request.term }, req.headers['x-peep-version'] ?? null);
+  }
   if (request?.operation === 'scheme' || request?.operation === 'facts') {
     if (!(request.operation === 'scheme' ? validScheme : validFacts)(request)) throw fail(400, 'Invalid request for a scheme of work.');
     return scheme(req, res, request);

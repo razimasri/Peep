@@ -80,6 +80,16 @@ async function scheme(fromBackup, fromLibrary) {
   }
   return found ?? fromLibrary(adapter, request);
 }
+// Coverage as its totals, or the documents of a syllabus, of syllabus years or under a
+// name (webui/document-places.js). null while the library's table is being filled.
+async function coverage() {
+  const { findPlaces, placesReady, readCoverage, readPlaces } = await import('../../webui/document-places.js');
+  const { placesState } = await import('../../webui/library-listing.js');
+  const state = placesState(adapter), { syllabus, groups, term } = request;
+  const found = !syllabus && !groups && term == null ? { coverage:readCoverage(adapter, state) } : !placesReady(state) ? { coverage:null } :
+    term == null ? readPlaces(adapter, { syllabus, groups }) : findPlaces(adapter, term);
+  return gzipSync(JSON.stringify(found), { level:3 });
+}
 async function statistics() {
   const { questionStatistics } = await import('../../webui/question-statistics.js');
   const { query, locale } = request;
@@ -89,7 +99,7 @@ async function statistics() {
   const json = JSON.stringify(result);
   return plain ? json : gzipSync(json, { level:3 });
 }
-const LONG = { overview, statistics, scheme:async () => gzipSync(JSON.stringify({ scheme:await scheme('schemeQuestions', schemeQuestions) }), { level:3 }),
+const LONG = { overview, coverage, statistics, scheme:async () => gzipSync(JSON.stringify({ scheme:await scheme('schemeQuestions', schemeQuestions) }), { level:3 }),
   facts:async () => gzipSync(JSON.stringify({ facts:await scheme('suggestionFacts', suggestionFacts) }), { level:3 }) };
 function read() {
   if (request.operation === 'syllabuses') return { syllabuses:readSyllabusDirectory(adapter) };

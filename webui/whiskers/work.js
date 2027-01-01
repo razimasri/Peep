@@ -19,6 +19,7 @@ import { rows } from "./records.js";
 import { SCOPES } from "./scopes.js";
 import { SECOND_OPINION_MODEL } from "./second-opinion.js";
 import { checks, versions } from "./versions.js";
+import { standingOf } from "../document-places.js";
 import { piecesComplete, readChanges } from "../listing-pieces.js";
 
 // Increment when a row would be judged or kept differently by the same versions.
@@ -38,7 +39,7 @@ const DUE = 1, AGAIN = 2;
 
 export const hasWork = (db) => hasTable(db, "document_work");
 // Whether every row is judged by these versions.
-const judgedAll = (db, state) => sameKey(state.key, keyNow(db)) && state.next === null;
+export const judgedAll = (db, state) => sameKey(state.key, keyNow(db)) && state.next === null;
 
 // --- Rows ---
 // What the runs of one set of versions have in common, and what a row keeps of
@@ -126,7 +127,7 @@ const rankOf = (kind, tier, exam) => ((kind === "mark_scheme" ? 4 : 0) + tier) *
 // maintenance's loses its row. found: the sources, from the runs or from the
 // rows. opinions: the second readings stored with their runs, by run ID, where known.
 // Returns { crossed: whether a rate now orders papers differently, held: whether
-// what a person is shown changed }.
+// what a person is shown changed, standings: how each document stands (document-places.js) }.
 function write(db, ids, found, opinions) {
   const before = rowsOf(db, ids), jobs = jobsOf(db, ids), assignments = glyphAssignments(db);
   const sources = new Map(found.filter(planned).map((source) => [source.id, source])), judged = assess(db, { listed: [...sources.values()], part: true });
@@ -138,7 +139,7 @@ function write(db, ids, found, opinions) {
     for (const source of read) sources.set(source.id, source);
     for (const [id, item] of assess(db, { listed: read, part: true })) judged.set(id, item);
   }
-  const groups = new Map(), entries = [];
+  const groups = new Map(), entries = [], standings = new Map(ids.map((id) => [id, ""]));
   for (const source of sources.values()) {
     const { id, kind, path } = source, run = source.runs?.at(-1), config = run?.configuration ?? {}, item = judged.get(id), key = groupOf(source);
     const old = before.get(id), had = old ? JSON.parse(old.facts_json) : {}, { run: _, ...change } = config.change ?? {};
@@ -155,6 +156,7 @@ function write(db, ids, found, opinions) {
     else if (had.opinion !== undefined && old.run_id === run?.id) facts.opinion = had.opinion;
     const { failure, heldBefore } = item?.due ? attemptOf(item, jobs.get(id)) : { failure: "" };
     const held = failure ? DUE : heldBefore ? AGAIN : null;
+    if (item) standings.set(id, standingOf(item, failure));
     if (held && kind === "question_paper" && (heldBefore || isHeld(failure))) facts.key = heldKey(item);
     entries.push({ id, kind, key, item, facts, held, run_id: run?.id ?? null, exam: item ? examOf(item) : 0,
       sample: item?.unaffected ? path === undefined && old?.sample >= 0 && old.sample != null ? old.sample : source.sha256 ?? null
@@ -193,7 +195,7 @@ function write(db, ids, found, opinions) {
   if (gone.length) db.run("DELETE FROM document_work WHERE document_id IN (SELECT value FROM json_each(?))", [list(gone)]);
   const touched = [...changed.map(({ document_id }) => document_id), ...gone];
   addTotals(db, touched.flatMap((id) => totalsOf(before.get(id))), touched.flatMap((id) => totalsOf(after.get(id))));
-  return { crossed, held: touched.some((id) => before.get(id)?.held || after.get(id)?.held) };
+  return { crossed, held: touched.some((id) => before.get(id)?.held || after.get(id)?.held), standings };
 }
 
 // --- Slices ---
@@ -247,10 +249,14 @@ function checkSlice(db, after) {
   return slice.length === CHECKED ? slice.at(-1).document_id : seen.length === SLICE ? seen.at(-1).document_id : null;
 }
 
+// How these documents stand, from what their rows hold.
+export const standingsOf = (db, ids) => write(db, ids, [...rowsOf(db, ids).values()].map((row) => sourceOf(row, JSON.parse(row.facts_json)))).standings;
+
 // Inside the transaction that ends a save (library-listing.js). documents: those it
 // changed. pieces: the stored list's state. seconds: how long a background save may go on
-// with the slices; 0 for one a person waits for. Returns the new state.
-export function updateWork(db, state, { documents = [], pieces, seconds = 0 } = {}) {
+// with the slices; 0 for one a person waits for. standings: filled with how each
+// document looked at stands. Returns the new state.
+export function updateWork(db, state, { documents = [], pieces, seconds = 0, standings = new Map() } = {}) {
   if (!hasWork(db) || (!state && !seconds)) return undefined;
   const key = keyNow(db), until = performance.now() + seconds * 1000;
   let at = state, ids = [...new Set([...(state?.stale ?? []), ...documents])], turn = state?.turn ?? 0;
@@ -261,7 +267,12 @@ export function updateWork(db, state, { documents = [], pieces, seconds = 0 } = 
   }
   const { stale, ...rest } = at;
   at = rest;
-  const note = ({ crossed, held, next }) => { if (crossed) at.crossed = true; if (held) turn++; return next; };
+  const note = ({ crossed, held, standings: found, next }) => {
+    if (crossed) at.crossed = true;
+    if (held) turn++;
+    for (const [id, standing] of found ?? []) standings.set(id, standing);
+    return next;
+  };
   if (ids.length) {
     const sources = readRuns(db, ids), papers = sources.filter(({ kind, runs }) => kind === "question_paper" && runs).map(({ runs }) => runs[0].id);
     note(write(db, ids, sources, storedOpinions(db, papers)));

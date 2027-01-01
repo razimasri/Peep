@@ -1,5 +1,6 @@
 import { enrichQuestionPage, placeWhere, readQuestionPage } from "./browse-questions.js";
-import { hasQuestionSearch, listingMark, questionTotal, treeChanges } from "./library-listing.js";
+import { placesReady } from "./document-places.js";
+import { hasQuestionSearch, listingMark, placesState, questionTotal, treeChanges } from "./library-listing.js";
 import { MOST_QUESTIONS } from "./question-place.js";
 import { searchClause } from "./question-search.js";
 import { rows } from "./question-rows.js";
@@ -70,10 +71,13 @@ export function readFileSubjects(db) {
 }
 
 export function readAssetPage(db, { pairs, kind, before, term }) {
+  // Files listed by more than their kind have a short index of their own, once it is full.
+  const listed = ["recording", "source_pdf"].includes(kind) && placesReady(placesState(db));
   const where = [], params = [];
   if (before) { where.push("d.id < ?"); params.push(before); }
   if (term) { where.push("instr(lower(d.original_filename), lower(?)) > 0"); params.push(term); }
-  if (kind === "recording") where.push("f.media_type LIKE 'audio/%'");
+  if (listed) { where.push("d.id IN (SELECT document_id FROM document_place WHERE listed=?)"); params.push(kind); }
+  else if (kind === "recording") where.push("f.media_type LIKE 'audio/%'");
   else if (kind === "source_pdf") where.push("d.kind IN ('resource','pre_release_material') AND f.media_type='application/pdf'");
   else if (kind) { where.push("d.kind=?"); params.push(kind); }
   if (pairs) {
@@ -87,7 +91,7 @@ export function readAssetPage(db, { pairs, kind, before, term }) {
   const audio = kind === "recording";
   return rows(db, `WITH page AS MATERIALIZED (
     SELECT d.id FROM document d ${filenames ? "INDEXED BY document_filenames" : ""}
-    ${audio || kind === "source_pdf" ? "JOIN local_file f ON f.id=d.file_id" : ""}
+    ${!listed && (audio || kind === "source_pdf") ? "JOIN local_file f ON f.id=d.file_id" : ""}
     ${where.length ? "WHERE " + where.join(" AND ") : ""}
     ORDER BY d.id DESC LIMIT 51)
     SELECT d.id, d.original_filename, f.sha256, f.relative_path, f.media_type, d.kind,

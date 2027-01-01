@@ -8,7 +8,7 @@ the code at 105da35. Change a finding's **Status** when it is fixed.
 
 ## The plan: cost follows the work, by design
 
-**Status: approved on 2 January 2027, with its four decisions. Steps 1 to 3 are built and on Hosted (see [Part F](#part-f-keeping-it-so), [Part A](#part-a-a-work-table-instead-of-planning) and [Part E](#part-e-reading-again-has-a-fixed-speed)); steps 4 to 6 are not. It replaces fixing the findings one by one.**
+**Status: approved on 2 January 2027, with its four decisions. Steps 1 to 3 are built and on Hosted (see [Part F](#part-f-keeping-it-so), [Part A](#part-a-a-work-table-instead-of-planning) and [Part E](#part-e-reading-again-has-a-fixed-speed)). Of step 4 the coverage is built ([Part B](#part-b-counts-that-are-kept)) and waits for an update of Hosted; the Explorer's trees (4b) and steps 5 and 6 are not. It replaces fixing the findings one by one.**
 
 ### Why the findings keep coming
 
@@ -113,15 +113,25 @@ CREATE TABLE library_count (
   grows, by design and very slowly. The facts are then stored by column, so that a filter reads only its own.
 - Searches of one or two letters, and styles and difficulty with nothing chosen, ask for a choice first. Ends 7 and most of 18.
 
-**Measured on 2 January for step 4, and proposed, not yet approved.** Totals alone cannot be kept right: a save has to know what
-its document counted as before. So B needs one more table, `document_place`: a row for each document at each place it belongs to
-(board, syllabus, year, session, component, variant, kind), with its name and state, sorted by place, and an index by document.
+**Coverage built on 2 January 2027** in [document-places.js](../webui/document-places.js). Totals alone cannot be kept right: a save has to
+know what its document counted as before. So B has one more table, `document_place` (approved 2 January): a row for each document at each place
+it belongs to (board, syllabus, year, session, component, variant, kind), with its name and state, sorted by place. Compared with the
+old overview on the backup of 1 January, all 18,316 kinds of total are the same. Real saves on a small copy left the rows and
+totals exactly as making them from nothing does, and the Catalogue showed the same text in a browser through the old and the new way.
 
-| | Now | With the table |
+| | Before | Now |
 | --- | --- | --- |
-| Opening coverage | 87,805 documents, 5.7 MB packed | 29,060 totals, about 100 KB packed |
-| Opening one syllabus (9709, the largest: 1,743 rows) | all of the above | about 27 pages in one stretch, 16 KB packed |
-| In the library | – | 88,890 rows, 14.5 MB with its index, of 42 GB |
+| Opening coverage | 87,805 documents, 5.7 MB packed | 18,598 totals, 71 KB packed, 3 reads |
+| Opening one syllabus (9709, the largest: 1,741 documents) | all of the above | 8 reads, 98 KB packed |
+| Keeping the rows, for a save of 60 documents | – | 3 reads, under 0.01 s |
+| Filling the table, once | – | 35 s of work and 11,110 reads, in about 30 saves |
+| In the library | – | 87,363 rows, about 27 MB (calculated) of 42 GB |
+
+Until the table is full the old overview answers. It goes, with `catalogue-overview.js`, once Hosted has filled its table.
+
+**Left of B.** The Explorer's two trees still read every paper (984 reads) and every tag, and the export dialog counts all papers (694).
+They need a tree that reads a syllabus when it is opened, so they are step 4b. Statistics over everything needs the facts by column (step 6);
+styles and difficulty now ask for a choice above 20,000 questions.
 
 It also answers **Files** by kind (now 3,293 reads) and takes the place of the stored list's documents in step 6.
 
@@ -206,7 +216,8 @@ Each step works alone, is measured on two sizes, and removes the old way before 
 | 1 | Budgets and counting of reads (F), so that every later step is measured the same way. Built 2 January | 22 |
 | 2 | Work table (A), with the four indexes of 16. Built 2 January | 1, 4, 10, 15, 16, 21 |
 | 3 | A worker of their own for second readings (E). Built 2 January | – |
-| 4 | Counts, and coverage from them (B) | 14, most of 18 |
+| 4 | Coverage from counts (B). Built 2 January | 14, most of 18 |
+| 4b | The Explorer's trees and the export dialog read a syllabus when it is opened (B) | rest of 18 |
 | 5 | Backup of changes, merge from a backup (D) | 11, 13 |
 | 6 | The whole list goes (C); facts by column | 3, 7, 8, 19 |
 | – | Shortening old runs (D) | 9, when you say so |
@@ -576,7 +587,7 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
 - **You would notice.** Coverage opens slowly; on Shared, mostly the first time each day.
 - **Smallest proper fix.** Send counts per syllabus and year, and a syllabus's documents when it is opened.
 - **Depends on.** You want coverage to show everything: totals for all, details on opening, hides nothing.
-  **Status.** Open. Step 4 of the plan.
+  **Status.** Built 2 January 2027 (step 4 of the plan), used once the library's own saves have filled the table.
 
 ## 15. The second reading of maths searches every diagnosis
 
@@ -613,7 +624,7 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
 - **Cost now.** One search of each table per deletion; not timed. **At 10×:** ten times.
 - **You would notice.** A second save of a correction that takes very long.
 - **Smallest proper fix.** Partial indexes (`WHERE … IS NOT NULL`) on these four columns.
-- **Depends on.** A schema change, and one long save to build them. **Status.** Open; the four indexes are in the schema since 2 January (step 2 of the plan) and are built by the first import or update after it.
+- **Depends on.** A schema change, and one long save to build them. **Status.** Fixed; the four indexes are in the schema since 2 January (step 2 of the plan) and are built by the first import or update after it. A fifth, on `document_occurrence`, came with step 4.
 
 ## 17. Web copies the whole file at each save
 
@@ -631,16 +642,16 @@ Each grows with the library but is cheap today or rarely run.
 
 | What | Where | Now → 10× | Smallest fix |
 | --- | --- | --- | --- |
-| Files list: **Recording** and **Source PDF** walk documents until they find a page | [question-catalogue.js:59](../webui/question-catalogue.js#L59) | 3,255 and 1,734 reads (measured), against a 2.5 s limit: may already time out on Hosted | index on the kind of file |
+| Files list: **Recording** and **Source PDF** walk documents until they find a page | [question-catalogue.js:59](../webui/question-catalogue.js#L59) | 3,255 and 1,734 reads (measured), against a 2.5 s limit: may already time out on Hosted | done with 14: an index of their own in `document_place` |
 | Weekly backup of originals looks at every file, and starts over if stopped | [originals-worker.mjs:50](../tools/hosted/originals-worker.mjs#L50) | 52 minutes for 71,005 new files (recorded) → about 9 hours | continue from the last file |
 | Scheme of work reads every addition since the last backup | [scheme-from-backup.mjs](../tools/hosted/scheme-from-backup.mjs) | now only the IDs each save changed, at most 10,000 saves | done with 3 |
 | Statistics for a search of one or two letters | `searchClause`, [question-search.js:162](../webui/question-search.js#L162) | "ab": 44 s, 73,726 reads, 5.2 GB (measured); stopped after 55 s on Hosted | a search now waits 1.2 s after one or two letters, so typing on no longer starts it; one left standing still costs this |
-| **Read styles and difficulty** in Statistics, with nothing chosen | [question-statistics.js](../webui/question-statistics.js) | not finished after 75 s on the SSD (measured); cannot finish on Hosted | offer it only for one syllabus |
+| **Read styles and difficulty** in Statistics, with nothing chosen | [question-statistics.js](../webui/question-statistics.js) | not finished after 75 s on the SSD (measured); cannot finish on Hosted | done 2 January: at most 20,000 questions at a time |
 | Recordings waiting in `import/` are read whole when heard, and again when imported | [listen-worker.mjs](../tools/hosted/listen-worker.mjs) | 668 files, 17 GB waiting; 640 of 763 MB read from the library's disk in one minute (measured). Ends with the backlog | – |
 | "Outside the syllabus" marks: every tag file is searched at each opened question | `outsideMarks`, [syllabus-tags.js:159](../webui/syllabus-tags.js#L159) | 123 reads the first time, then none (measured); grows with tag files | index, or marks stored by question |
 | Export dialog counts all questions | [library-export.js:55](../webui/library-export.js#L55) | 767 reads (measured) → 7,700 | use the tree's counts |
 | `tools/whiskers.mjs coverage` holds every figure question's run in memory | [whiskers.mjs](../tools/whiskers.mjs) | by hand only; not timed | handle one document at a time |
-| Papers filed in the wrong place are looked for at each start, and moved | `misfiled`, `namedOtherwise`, `refile`, [misfiled.js](../webui/misfiled.js) | seen on Hosted 2 January by their budget lines: 4,525 and 13,066 reads for the search; one move of 170 files read 139,389 times (9.2 GB) and held the importer for 8 minutes, so that an update of Hosted was refused | search only what was added since; find what makes the move read so much |
+| Papers filed in the wrong place are looked for at each start, and moved | `misfiled`, `namedOtherwise`, `refile`, [misfiled.js](../webui/misfiled.js) | seen on Hosted 2 January by their budget lines: 4,525 and 13,066 reads for the search; one move read 139,389 times (9.2 GB) and held the importer for 8 minutes, so that an update of Hosted was refused | done 2 January. Each document taken out read all of `document_occurrence` (7,866 reads), which had no index on `container_document_id`: added. The search at a start reads 179 times instead of 1,728; only a new version of identification looks at all covers again (12,900 reads) |
 | Hosted restarts an importer silent for 5 minutes, whatever it is doing | [import-worker.mjs:166](../tools/hosted/import-worker.mjs#L166) | a slow start (1, 10) could be stopped and repeated for ever | report progress while opening |
 
 ## 19. Opening a library without a stored list grows with its square

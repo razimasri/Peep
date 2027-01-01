@@ -10,9 +10,10 @@ import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
-import { beginListing, changedDocuments, changedWork, hasListing, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly, workState } from "./library-listing.js";
+import { beginListing, changedDocuments, changedWork, hasListing, indexQuestionBatch, listingMark, placesState, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly, workState } from "./library-listing.js";
 import { assess, opinionInput, recordFailure, recordOpinions, scan } from "./whiskers/maintenance.js";
 import { planWork } from "./whiskers/work.js";
+import { placesLeft } from "./document-places.js";
 import { materialMoves, namedOtherwise, readingPapers, saveMoves } from "./misfiled.js";
 import { mapDisagrees } from "./whiskers/survey-map.js";
 import { waitingSchemes } from "./whiskers/scheme-links.js";
@@ -663,7 +664,7 @@ const operations = {
       }
       const changed = planned.mark ? changedWork(db, planned.mark) : null;
       planned.mark = listingMark(db);
-      return planWork(db, workState(db), planned.kept, { ...options, changed });
+      return { ...planWork(db, workState(db), planned.kept, { ...options, changed }), uncounted: placesLeft(placesState(db)) };
     }
     finally { if (opened !== current) opened.db.close(); }
   },
