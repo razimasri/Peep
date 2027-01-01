@@ -245,6 +245,8 @@ export const isVariantNotice = (text) =>
   /Location Entry Codes/.test(text) && /variant Question Paper/.test(text.replace(/\s+/g, " "));
 const cambridgeEvidence = (text) =>
   /\bCAMBRIDGE\b|\bUCLES\b|\bCIE\b|INTERNATIONAL GCSE/.test(text.toUpperCase()) ||
+  // Nor do mark schemes to 2004 on each paper's own cover, "SYLLABUS/COMPONENT: 9700/01".
+  /\bMARK(?:ING)? SCHEME\s+MAXIMUM MARK: \d+\s+SYLLABUS\/COMPONENT: \d{4}\/\d/.test(text.toUpperCase().replace(/\s+/g, " ")) ||
   // Threshold sheets to June 2008 name no publisher; their sentence is Cambridge's own.
   /\bGrade thresholds taken for Syllabus \d{4}\b/i.test(text.replace(/\s+/g, " "));
 // Examiner reports to 2009 have no cover and print no "Examiner Report": they

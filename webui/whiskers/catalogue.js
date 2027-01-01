@@ -1,7 +1,8 @@
 import { cambridgeMaterialTypes, cambridgeRecordingTypes, identifyDocument, isVariantNotice, parseFileName, resolveRoute } from "./identification.js";
 import { probeMp3 } from "./media.js";
 import { components } from "./versions.js";
-import { ibSourcePath, isIbLicencePage, mypSubjects, paperVariant, subjects as ibSubjects } from "./ib-identification.js";
+import { ibSourcePath, isIbLicencePage, mypSubjects, paperVariant, parseIbRecordingName, subjects as ibSubjects } from "./ib-identification.js";
+import { bundledPapers } from "./bundled-papers.js";
 import { boardIdentification } from "./board-identification.js";
 import { hasText } from "./picture-only.js";
 
@@ -32,7 +33,7 @@ export function refiledPath(path) {
 }
 export function sourcePath(metadata, qualification, extension = ".pdf") {
   // IB sessions are "may" and "nov"; Cambridge's are single letters.
-  if (["may", "nov"].includes(metadata.session)) return ibSourcePath(metadata);
+  if (["may", "nov"].includes(metadata.session)) return ibSourcePath(metadata, extension);
   const codes = [...new Set(metadata.syllabus)].sort();
   // Each original of a paper shared by two syllabi keeps its own name (its
   // filename's syllabus leads the list) in their shared folder.
@@ -159,25 +160,27 @@ export function syllabusReference(placement, index) {
   return info;
 }
 
-// A recording prints nothing: a strict Cambridge filename (0510_m24_sf_22)
-// names the paper it claims, and stays unverified until a person confirms it.
+// A recording prints nothing: a strict Cambridge filename (0510_m24_sf_22), or the
+// reference IB names its own by, names the paper it claims, and stays unverified
+// until it is confirmed.
 function identifyRecording(result, filename, media, syllabusIndex) {
-  const claims = parseFileName(filename);
+  const ib = parseIbRecordingName(filename), board = ib ? "IB" : "Cambridge";
+  const claims = ib ?? parseFileName(filename);
   const named = claims && cambridgeRecordingTypes.includes(claims.type) && claims.syllabus.length === 1 &&
     claims.year && claims.paper;
   const issue = named
     ? "A recording prints no identity; only its filename names the paper. Confirm it before keeping it."
     : "The filename does not name the paper this recording belongs to.";
   const recording = {
-    ...result, kind: "resource", media_type: "audio/mpeg",
+    ...result, kind: "resource", media_type: "audio/mpeg", ...(ib && { board }),
     media: { ...media, prober: "whiskers-js/media", prober_version: components.media_probe.version },
-    identification_components: { ...boardIdentification.Cambridge ?? { metadata: 1 } },
+    identification_components: { ...boardIdentification[board] ?? { metadata: 1 } },
     identification_engine: "whiskers-js",
     metadata: claims, filename_metadata: claims, evidence: named ? "filename" : null,
     validation: { state: "unverified", issues: [issue] }, issue,
   };
   if (named) {
-    recording.series = ["Cambridge", claims.syllabus[0], 2000 + Number(claims.year), claims.session];
+    recording.series = [board, claims.syllabus[0], 2000 + Number(claims.year), claims.session];
     recording.paper = [...recording.series, claims.paper, claims.timezone ?? ""];
     const reference = syllabusReference(recording.paper, syllabusIndex);
     if (Object.keys(reference).length) recording.syllabus_reference = reference;
@@ -189,7 +192,7 @@ function identifyRecording(result, filename, media, syllabusIndex) {
 export async function inspectDocument(
   data,
   filename,
-  { readCover, readDecodedCover, picturePages, syllabusIndex = {}, mediaType = () => null },
+  { readCover, readDecodedCover, picturePages, openPages, syllabusIndex = {}, mediaType = () => null },
   { router_path = "auto" } = {},
 ) {
   checkBasename(filename);
@@ -251,6 +254,14 @@ export async function inspectDocument(
   // These revisions identify the port itself, never pretend Python parity.
   result.identification_components = { ...(boardIdentification[board] ?? { metadata: 1 }) };
   result.identification_engine = "whiskers-js";
+  // Several papers in one file, each behind its own cover: known by a notice or a
+  // cover for them all, or, where the first paper's cover opens a session's
+  // schemes to 2004, only by the covers after it.
+  if (openPages && (variants || (board === "Cambridge" && result.kind === "mark_scheme" &&
+      (!result.metadata.paper || result.validation.state !== "verified" || /SYLLABUS\/COMPONENT:/.test(cover))))) {
+    const pages = await openPages(data);
+    try { if (bundledPapers(pages.texts)) result.bundle = true; } finally { pages.close(); }
+  }
   if (result.validation.state !== "verified") {
     // No text on the cover: is there any inside, or is the file only pictures?
     if (!hasText(cover)) {
@@ -284,11 +295,12 @@ export async function inspectDocument(
     );
     if (Object.keys(reference).length) result.syllabus_reference = reference;
   }
+  if (result.bundle) delete result.paper;
   if (variants) {
     // Its cover names the first variant only; the file is not that paper alone.
     delete result.paper;
     result.capability.reason =
-      "This file holds both variants of the paper, each with its own cover; it is kept, not extracted, until variants can be split.";
+      "This file holds both variants of the paper, and its covers do not say which is which; it is kept, not extracted.";
   } else if (board === "IB" && result.kind === "pre_release_material") {
     result.capability.reason = "Source material for its paper; it is kept, not extracted.";
   } else if (board === "Cambridge" && cambridgeMaterialTypes.includes(result.metadata?.type)) {

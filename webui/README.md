@@ -1066,6 +1066,11 @@ for their paper, are copied into `<archive> contents` beside the archive and imp
 an archive is run. One archive inside another is opened too. The archive moves to `rejected/` once nothing
 is left in it; with source files, unrecognised documents or a program inside, it stays whole.
 
+A PDF holding several papers, each behind its own cover, is opened the same way
+(`whiskers/bundled-papers.js`): both variants of a 2008–09 paper, or a session's mark schemes to 2004.
+Its covers must name two or more different papers of one syllabus, session and kind; where two
+covers print one code (the variants of 2007), the file stays whole. The whole file moves to `rejected/`.
+
 Peep organises identified documents, for example:
 
 ```text

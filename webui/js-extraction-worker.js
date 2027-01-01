@@ -3,6 +3,7 @@ import { catalogueReference, inspectDocument } from "./whiskers/catalogue.js";
 import { expandArchive, openArchive } from "./whiskers/archive.js";
 import { reconstructDocument } from "./whiskers/kernel.js";
 import { extractDocument } from "./whiskers/extract.js";
+import { openPages } from "./pdf-pages.js";
 import { versions } from "./whiskers/versions.js";
 import { fileSource, openSqlite } from "./sqlite.js";
 const readCover = async (data, page) =>
@@ -101,7 +102,7 @@ self.onmessage = ({ data: request }) => {
         result = await ({ expand: expandArchive, open_archive: openArchive }[type] ?? inspectDocument)(
           new Uint8Array(request.data),
           request.filename,
-          { readCover, readDecodedCover, picturePages, syllabusIndex: await references() },
+          { readCover, readDecodedCover, picturePages, openPages, syllabusIndex: await references() },
           request.options,
         );
       } else if (type === "extract" || type === "pre_extract_append" || type === "pre_extract_revision" || type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation") {

@@ -43,6 +43,9 @@ The comments below were moved verbatim from [the component registry](versions.js
   // metadata 18: covers known to misprint their paper are put right from a list
   // (known-flaws.js, validation.flaw); an IB markscheme printing no time zone
   // (TZ0) keeps its filename's.
+  // metadata 19: a PDF of several papers, each behind its own cover, is known as
+  // one (bundled-papers.js) and taken apart by the import; "SYLLABUS/COMPONENT:
+  // 9700/01" on a mark scheme to 2004 is Cambridge's.
 ```
 
 ## `media_probe`

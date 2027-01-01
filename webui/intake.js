@@ -394,13 +394,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       opened.push(item);
       if (result.error || result.left) continue;
       try {
-        const reason = "An archive whose documents are all taken out or already in the library";
+        const reason = `${item.classification.bundle ? "A file of several papers" : "An archive"} whose documents are all taken out or already in the library`;
         const to = await moveToRejected(getBank().handle, { path: item.path, sha256: item.sha256 }, reason);
         if (!to) continue;
         item.removed = true;
         inventory?.rows.delete(item.path);
         activity.finish({ key: "import:" + item.path, name: item.path,
-          note: `${result.written} of its ${result.taken} documents taken out to import; the library has the rest. Moved to ${to}.` }, "archive opened");
+          note: `${result.written} of its ${result.taken} documents taken out to import; the library has the rest. Moved to ${to}.` }, item.classification.bundle ? "papers separated" : "archive opened");
       } catch (error) {
         if (error.name !== "NotFoundError") console.warn(`Kept ${item.path}: ${error.message}`);
       }

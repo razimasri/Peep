@@ -1,6 +1,7 @@
 // Bounded ZIP ingestion ported from importers/catalogue.py at 1ba451e.
 // fflate performs decompression; directory validation and limits are Peep's.
 import { Inflate } from "../vendor/fflate-0.8.4/browser.js";
+import { openBundle } from "./bundled-papers.js";
 import { largestArchive } from "./archive-limits.js";
 import { checkBasename, digest, inspectDocument } from "./catalogue.js";
 
@@ -251,6 +252,8 @@ const isPdfData = (data) => new TextDecoder().decode(data.subarray(0, 5)) === "%
 // left being what stays only in the archive.
 export async function openArchive(data, filename, adapters, options = {}, nested = false) {
   checkBasename(filename);
+  // A PDF of several papers is opened the same way (bundled-papers.js).
+  if (isPdfData(data)) return openBundle(data, filename, { openPages: adapters.openPages, digest, inspect: (part, name) => inspectDocument(part, name, adapters, options) });
   if (data.length > importLimits.compressed_bytes) throw new Error("ZIP exceeds the compressed size limit.");
   const documents = [], left = [];
   let expanded = 0;

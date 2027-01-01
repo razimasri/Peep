@@ -42,6 +42,8 @@ export function waitingReason(classification) {
   const c = classification;
   if (!c) return { reason: "Peep could not open this file.", help: "Replace it with an undamaged copy." };
   if (c.kind === "archive") return archiveReason(c.opened);
+  if (c.bundle) return c.opened?.error || c.opened?.left ? { reason: `Several papers in one file that Peep could not take apart${c.opened.error ? ": " + c.opened.error : "."}`, help: "Save each paper as a file of its own, then remove this one." }
+    : { reason: "Several papers in one file.", help: "Peep separates them while it imports." };
   if (c.media_type?.startsWith("audio/")) return { reason: "The recording's name does not say which paper it belongs to.",
     help: "Rename it like 0510_s19_sf_42.mp3. Hosted also listens to its opening for the paper." };
   if (c.notice_only) return { reason: "Only a notice that the document is not available.", help: "The document itself would import. Peep moves such notices to the rejected folder where it can." };

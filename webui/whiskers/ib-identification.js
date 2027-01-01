@@ -38,7 +38,7 @@
 // course of its reference (A1, A2, B); a markscheme printing no time zone keeps
 // its filename's; covers known to misprint their paper (known-flaws.js).
 import { correctFlaw } from "./known-flaws.js";
-export const IB_IDENTIFICATION_REVISION = 23;
+export const IB_IDENTIFICATION_REVISION = 24;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -390,6 +390,29 @@ export function parseIbFileName(filename) {
     subject_name: subject.replace(/_+/g, " "),
     ...(option && { option }),
   });
+}
+
+// IB names a listening paper's recording by the reference the paper prints, in
+// small letters without its slashes: M24/2/ABSWA/HLI/SWA/TZ0/XX/L is
+// "m242abswahliswatz0xxl.mp3" (AB: language B; AN: ab initio). Chinese says by the
+// subject's code (CMA, CCA), its language (MAN) or the place after the zone (MA, CA)
+// which is spoken.
+const recordingLanguages = {
+  ara: "Arabic", dan: "Danish", dut: "Dutch", eng: "English", fin: "Finnish", fre: "French", ger: "German", heb: "Hebrew",
+  hin: "Hindi", ind: "Indonesian", ita: "Italian", jpn: "Japanese", kor: "Korean", mal: "Malay", man: "Mandarin", nor: "Norwegian",
+  por: "Portuguese", rus: "Russian", spa: "Spanish", swa: "Swahili", swe: "Swedish", tam: "Tamil", cma: "Mandarin", cca: "Cantonese",
+};
+export function parseIbRecordingName(filename) {
+  const m = /^([mn])(\d{2})2(ab|an)([a-z]{3})([hs])li([a-z]{3})tz(\d)(xx|ma|ca)l(?:\s*\(\d+\))?\.mp3$/i.exec(filename.split(/[\\/]/).at(-1))?.map((part) => part.toLowerCase());
+  if (!m) return null;
+  const [, month, year, course, code, level, language, tz, option] = m;
+  const spoken = code === "chi" ? { ma: "Mandarin", ca: "Cantonese" }[option === "xx" ? language.slice(0, 2) : option] : recordingLanguages[code];
+  if (!spoken) return null;
+  // As its papers' covers name the subject: Kiswahili since 2023.
+  const name = course === "ab" && ["Mandarin", "Cantonese"].includes(spoken) ? `Chinese B ${spoken}`
+    : `${spoken === "Swahili" && Number(year) > 22 ? "Kiswahili" : spoken} ${course === "ab" ? "B" : "ab initio"}`;
+  return metadata({ syllabus: [subjectCode(name)], subject_name: name, session: month === "m" ? "may" : "nov", year, type: "sf",
+    paper: component(level.toUpperCase(), "2"), timezone: zone("TZ" + tz), booklet: "listening comprehension", spoken });
 }
 
 // Language subjects print their covers in English, French and Spanish. The
@@ -782,9 +805,9 @@ export function identifyIbDocument(filename, text) {
 }
 
 // A translation is stored beside its original: BIOLO_may25_qp_HP2_TZ2_de.pdf.
-export function ibSourcePath(m) {
+export function ibSourcePath(m, extension = ".pdf") {
   const name = [m.syllabus[0], m.session + m.year, m.type, m.paper, m.variant_option, m.timezone, m.language]
     .filter(Boolean)
-    .join("_") + ".pdf";
+    .join("_") + extension;
   return ["IBO", m.syllabus[0], String(2000 + Number(m.year)), name].join("/");
 }

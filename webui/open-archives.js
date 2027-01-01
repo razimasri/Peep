@@ -1,11 +1,12 @@
-// Archives in the import folder: the papers and recordings in one are copied into
+// Archives in the import folder, and PDFs holding several papers: the papers and recordings in one are copied into
 // a folder beside it, "<archive> contents", and import from there like any other
 // file. The archive leaves for rejected/ once nothing in it is left behind.
 import { copyToImport } from "./peep-folders.js";
 import { largestArchive } from "./whiskers/archive-limits.js";
 import { digest } from "./ui.js";
 
-export const isArchive = (item) => item.classification?.kind === "archive";
+// Also a PDF of several papers, each behind its own cover (whiskers/bundled-papers.js).
+export const isArchive = (item) => item.classification?.kind === "archive" || item.classification?.bundle === true;
 
 // read: opens the file in a worker (openArchive). known: the hashes among these
 // documents that the library holds. Returns { taken, left, kinds }: the documents
