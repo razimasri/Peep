@@ -9,8 +9,8 @@ export function structureOf(paper, topics, title) {
   const copy = makeSingle(), step = copy.steps[0], set = step.sets[0], target = set.papers[0];
   copy.title = set.title = target.title = title;
   step.topics = structuredClone([...new Map(topics.map(topic => [topicId(topic), topic])).values()]);
-  const { minutes, takes, mix, settings } = paper;
-  Object.assign(target, structuredClone({ minutes, takes, mix, settings }));
+  const { minutes, takes, mix, settings, excludeHistory } = paper;
+  Object.assign(target, structuredClone({ minutes, takes, mix, settings, excludeHistory }));
   if (target.settings) {
     delete target.settings.audioClips;
     delete target.settings.inserts;
@@ -57,8 +57,10 @@ export function parallelPapers({ items, sections, pools, asks, count }) {
   const overlap = (a, b) => [...a].reduce((sum, [key, share]) => sum + Math.min(share, b.get(key) ?? 0), 0);
   const slots = items.map(({ question, paths, marks }, index) => {
     const target = profile({ ...question, paths, marks }), choice = question.flags & FLAGS.choices;
+    // offersFor already removed matches to the original. Check the growing
+    // set again only when selecting, not for every candidate in every slot.
     const ranked = pools[sections[index]].filter(other => other.marks === marks &&
-      (other.flags & FLAGS.choices) === choice && !other.plan.outside?.length && !used.has(other)).map(other => {
+      (other.flags & FLAGS.choices) === choice && !other.plan.outside?.length).map(other => {
         const mix = profile(other);
         const [topic, level, command] = target.map((shares, i) => overlap(shares, mix[i]));
         return { question: other, topic, level, score: 4 * topic + 3 * level + command };

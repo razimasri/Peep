@@ -536,9 +536,13 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   // many, for a section without marks; avoid: keys of questions not to bring back.
   async function fillPaper(place, wanted = 10, avoid = new Set()) {
     const { plan, step, set, paper, index: at } = place;
-    const held = exam.items().filter(item => item.question), chosen = held.map(asTaken);
+    const start = [...exam.items()], held = start.filter(item => item.question), chosen = held.map(asTaken);
     const offers = await offersFor(set, paper, held), current = openPlace()?.paper ?? paper, follow = offers && await aimsFor(plan, step, set, at, current).catch(() => null);
     if (!offers || examStore.schemes.open?.paper !== paper.id) return;
+    if (start.length !== exam.items().length || start.some((item, i) => exam.items()[i] !== item)) {
+      message = "The exam changed during selection. No suggestions added. Try again.";
+      return drawBanner(exam.items());
+    }
     const wants = { asks: question => asks(question, undefined, follow?.groupOf), whole: marksOf(paper),
       pace: pacePreference(contents, current.minutes, marksOf(current)), ...(follow ? { aims: follow.aims } : {}) };
     const before = filled(paper, held.map(({ question, paths, marks }) => ({ marks, takes: takesFor(paper, question, paths) }))), picked = [], misses = [];
@@ -1043,6 +1047,9 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
           change(store => store.plans.push(...copies));
           await examStore.flush();
           if (!dialog.open || bank !== getBank()) return;
+          annotate();
+          explorer.planChanged();
+          drawBanner(exam.items());
           status.textContent = examStore.note || "Added to Assessments. The original exam has not changed.";
           result.replaceChildren(...copies.map(copy => button("Open " + copy.title, () => {
             dialog.close();

@@ -35,6 +35,10 @@ opens automatically. Compare each item with its original PDF region and choose
 **Looks right**, **Needs attention** or **Skip**. Reopen the checklist from the
 paper toolbar. The decisions last for this preview only, do not block printing
 and do not approve whole questions in the library.
+**Quality** shows the number of applicable checks without warnings. The print
+button opens the same checklist for numbering, page breaks, assets, marks,
+linked answers, repeats, balance and outstanding reviews. Warnings are not a
+ban on printing or a guarantee of correctness.
 **Combined** is a teacher copy for printing or saving as PDF. Each question is followed
 by its linked answers, including multiple-choice answers, with missing links flagged.
 **Student guide** adds commentary after selected questions. Choose a question and
@@ -179,6 +183,23 @@ paper, so it has topics, sections, a make-up and suggestions like any other pape
 leaves it out. Its page, **Exam structure**, asks what it is on and how it is made up before its
 questions are chosen. The exam planner without a structure stays behind a button on the first page,
 and Classic shows the pages as before.
+
+**Generate exam** on a new one-off structure opens the paper and selects
+questions from the filtered list for the marks in each section. Known component
+timings favour a pace close to the requested minutes per mark; timing is an
+estimate, not a limit. In **Make-up**, moving a topic slider redistributes the
+remaining marks proportionally. **Save template** keeps the topics, sections,
+time, weights and layout without questions, inserts or recordings. Use or edit
+the template from the first page of Guided Assessments.
+
+**Avoid other saved exams** checks other series, one-off exams and the planner
+draft in this library, not whether a class actually sat them. Swap ranks options
+by marks, shared content and difficulty. Peep also checks whole questions for
+similar wording using overlapping word pairs, not semantic equivalence.
+**Versions** proposes B or B and C alongside the current paper, matching marks,
+type and section and favouring similar topics and difficulty. Review the matches
+before adding them as separate one-off exams. No version is added if a slot
+cannot be filled. Reattach any audio and inserts each new exam needs.
 
 In Guided, an open paper is shown as **cards by section** (`drawPaper` in `plan-view.js`), each
 section with its marks and a gap to fill. A card has **Swap** (up to three other questions of the
