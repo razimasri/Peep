@@ -54,7 +54,8 @@ The comments below were moved verbatim from [the component registry](versions.js
   // looked at again and go back to import/ (misfiled.js).
   // metadata 22: a survey map, which prints no paper, takes its filename's and is
   // confirmed by the grid references in that paper's questions (survey-map.js);
-  // "_i2_" in a name is a paper's second insert, stored under that name.
+  // "_i2_" in a name is a paper's second insert, stored under that name. An IB
+  // markscheme whose cover prints "Paper 1" is 1A or 1B as its heading says.
 ```
 
 ## `media_probe`
@@ -1218,6 +1219,10 @@ The comments below were moved verbatim from [the component registry](versions.js
   // 108: the rule of the "For Examiner's Use" column and a white ground behind
   // the page (geometry.js pageGrounds) join no figure and make no table; words
   // that such a page-wide table had swallowed are read again.
+  // written_layout 111 (otherNumbers, cardCover in choice-layout.js; the second
+  // reading only): "問1", "Bölüm 1", "ИЛИ 1 (b)", "Question 1 Words", numbers in a
+  // margin of their own, speaking cards A to J, and a copy that starts at its
+  // second question. Each opens only as the next number expected.
 ```
 
 ## `mcq_notation`

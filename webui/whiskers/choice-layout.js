@@ -148,7 +148,134 @@ function singleStrike(lines, raw) {
   }
   return Object.fromEntries(Object.entries(lines).flatMap(([key, line]) => result[key] === null ? [] : [[key, result[key] ?? line]]));
 }
+// Forms of a question's number the second reading also knows. state.next is the
+// number expected; each opens only in turn, so numbers in a passage open nothing.
+// Returns marks by line key.
+const japanese = /^問\s*([1-9]\d?)(?!\s*[~～〜\d])/;
+const headingNumber = /^(?!(?:Section|Question|Pregunta|Task|Page|Paper|Part|Source|Table|Figure|Text)\b)\p{L}[\p{L}\p{M}]*\s*([1-9])$/iu;
+const offered = /^(?:(\p{L}{2,12})\s+)?([1-9])\s*(?=\([a-z]\)\s)/u;
+// The cover each speaking card after the first has of its own, "Paper 5 Oral
+// Assessment B": its letter, or null. Nothing on it is a card's.
+export function cardCover(lines) {
+  const found = Object.values(lines).map((line) => line.text.trim().match(/^(?:Paper \d\s+)?Oral Assessment(?:\s+([A-J])(?=\s|$))?/)).find(Boolean);
+  return found ? found[1] ?? "" : Object.values(lines).some((line) => line.text.trim() === "READ THESE INSTRUCTIONS FIRST") ? "" : null;
+}
+function otherNumbers(entries, width, state) {
+  // "Pregunta 1", "Task 1" at the margin: WrittenLayout reads the paper by itself.
+  state.worded ||= entries.some(([, line]) => line.bbox[0] >= 47 && line.bbox[0] <= 53 && /^(?:Question|Pregunta|Task)\s*1(?:\s*\([a-z]\))?$/.test(line.text.trim()));
+  if (state.worded) return new Map();
+  const marks = new Map(), rows = [];
+  const isBold = (line) => line.spans.some((span) => /\p{L}|\d/u.test(span.text) && (span.flags & 16 || /bold/i.test(span.font ?? "")));
+  for (const [key, line] of entries.filter(([, each]) => each.text.trim()).sort(([, a], [, b]) => a.bbox[1] - b.bbox[1])) {
+    const middle = centre(line.bbox)[1], row = rows.at(-1);
+    if (row && Math.abs(row.middle - middle) < 4) row.items.push({ key, line, text: line.text.trim() });
+    else rows.push({ middle, items: [{ key, line, text: line.text.trim() }] });
+  }
+  for (const row of rows) row.items.sort((a, b) => a.line.bbox[0] - b.line.bbox[0]);
+  const open = (item, number, extra = {}) => {
+    marks.set(item.key, { choice: { word: null, number: String(number), part: null, label: String(number), ...extra } });
+    state.next = number + 1;
+  };
+  // A speaking test's cards, each a title with its letter ("A  Competition") on
+  // the page behind a cover of its own.
+  if (state.cards) {
+    const letter = state.letter ??= "A";
+    const row = rows.find(({ items }) => items[0].line.bbox[1] > 48), item = row?.items[0];
+    if (item && (item.text === letter || item.text.startsWith(letter + " ")) && row.items.map(({ text }) => text).join(" ").length < 80)
+    {
+      marks.set(item.key, { textNumber: state.next++, textLabel: letter, edge: 50 });
+      state.letter = String.fromCharCode(letter.charCodeAt(0) + 1);
+    }
+    return marks;
+  }
+  const count = () => state.next;
+  let before = count();
+  for (const [at, { items }] of rows.entries()) {
+    // A centred line straight above a question is the set text it is on
+    // ("LES MURRAY: from Selected Poems"), not the end of the question before.
+    if (at > 1 && count() > before) {
+      const title = rows[at - 2].items, box = union(title.map(({ line }) => line.bbox)), text = title.map((each) => each.text).join(" ");
+      if (Math.abs(centre(box)[0] - width / 2) < width * 0.05 && box[0] > 80 && box[1] >= 48 && rows[at - 1].middle - centre(box)[1] < 50 &&
+          text.length > 3 && !/[.?!)\]]$|^section\b|^\d/i.test(text) && title.every(({ key }) => !marks.has(key)))
+        for (const { key } of title) marks.set(key, { textGroup: state.title = state.title?.text === text ? state.title : { text, last: Infinity } });
+    }
+    before = count();
+    const [item] = items, { line, text } = item, left = line.bbox[0];
+    if (left > 130) continue;
+    // "問1", and "問 | 次の 3~7 の…" over the questions it introduces.
+    const asked = text.match(japanese);
+    if (asked && left < 56) {
+      if (Number(asked[1]) === state.next) open(item, state.next, { prefix: asked[0] });
+      continue;
+    }
+    if (text === "問" && left < 56 && items[1]) {
+      const range = items[1].text.match(/([1-9]\d?)\s*[~～〜-]\s*([1-9]\d?)/);
+      if (Number(range?.[1]) === state.next) {
+        marks.set(item.key, { choice: { drop: true } });
+        marks.set(items[1].key, { textGroup: { text: items[1].text, first: state.next, last: Number(range[2]) } });
+      }
+      continue;
+    }
+    // "Bölüm 1", "Část 1": a section that is one question of lettered choices.
+    const heading = left < 56 && items.length === 1 && isBold(line) && text.match(headingNumber);
+    if (heading && Number(heading[1]) === state.next) {
+      marks.set(item.key, { textNumber: state.next });
+      state.headings = true;
+      state.next++;
+      continue;
+    }
+    // "ИЛИ 1 (b) …", or its pieces "NEBO | 1 | (b) …"; "Ya | (a) …".
+    const joined = items.map((each) => each.text).join(" "), offer = joined.match(offered);
+    if (offer && (Number(offer[2]) === state.next || Number(offer[2]) === state.next - 1)) {
+      const number = items.find((each) => each.text.match(/^(?:\p{L}{2,12}\s+)?[1-9](?=\s|\(|$)/u));
+      if (number) {
+        const label = items.find((each) => each !== number && /^\([a-z]\)/.test(each.text));
+        for (const each of items) if (each !== number && each !== label && each.line.bbox[0] < number.line.bbox[0]) marks.set(each.key, { choice: { drop: true } });
+        if (label) marks.set(label.key, { edge: 60 });
+        const [prefix] = number.text.match(/^(?:\p{L}{2,12}\s+)?[1-9]\s*/u);
+        if (Number(offer[2]) === state.next) open(number, state.next, { prefix });
+        else marks.set(number.key, label ? { choice: { drop: true } } : { choice: { word: null, number: offer[2], part: null, label: offer[2], strip: prefix.length } });
+        marks.get(number.key).edge = 50;
+      }
+      continue;
+    }
+    if ((state.headings || /^(?:Either|Or)$/i.test(text)) && items.length === 2 && /^\p{L}{2,12}$/u.test(text) && /^\([a-z]\)\s/.test(items[1].text)) {
+      marks.set(item.key, { choice: { drop: true } });
+      marks.set(items[1].key, { edge: 60 });
+      continue;
+    }
+    // "Question 1" set further in, or with its first words behind it.
+    const named = text.match(/^Question\s*([1-9]\d?)(?:\s*:\s*|(?=$|\s+\p{Lu}))/u);
+    if (named && left < 75 && isBold(line) && Number(named[1]) === state.next) {
+      open(item, state.next, { prefix: named[0] });
+      marks.get(item.key).edge = 50;
+      continue;
+    }
+    // A number in a margin left of the standard one, which then is this paper's.
+    const bare = text.match(/^([1-9]\d?)(?=\s|$)/);
+    if (bare && left >= 34 && left < 62 && (left < 47 || left > 53) && Number(bare[1]) === state.next && (state.next === 1 || Math.abs(left - state.edge) < 2) && (items[1] || bare[0].length < text.length || isBold(line))) {
+      state.edge = left;
+      open(item, state.next);
+      marks.get(item.key).edge = 50;
+      continue;
+    }
+    if (bare && left >= 47 && left <= 53) {
+      const offers = /^(?:Either|Or)$/i.test(items[1]?.text ?? "");
+      if (Number(bare[1]) === state.next) state.next++;
+      // The copy lost the first question's pages.
+      else if (state.next === 1 && /^[23]$/.test(text) && isBold(line) && items[1]) open(item, Number(text));
+      else continue;
+      // "2 | Either | (a) …".
+      if (offers && /^\([a-z]\)\s/.test(items[2]?.text ?? "")) {
+        marks.set(items[1].key, { choice: { drop: true } });
+        marks.set(items[2].key, { edge: 60 });
+      }
+    }
+  }
+  return marks;
+}
 export function namedLines(source, width, state, raw) {
+  state.next ??= 1;
   // A page number that stands low enough to be read as the page's text.
   const pageNumber = (line) => /^\d{1,2}$/.test(line.text.trim()) && line.bbox[3] < 62 && Math.abs(centre(line.bbox)[0] - width / 2) < 12;
   const entries = Object.entries(singleStrike(source, raw)).filter(([, line]) => !pageNumber(line)), marks = new Map();
@@ -170,6 +297,7 @@ export function namedLines(source, width, state, raw) {
       if (title && /^\p{Script=Han}{2,4}$/u.test(title[1].text.trim()) && !marks.has(title[0])) marks.set(title[0], { introduces: true });
     }
   }
+  if (!state.active) for (const [key, mark] of otherNumbers(entries, width, state)) if (!marks.has(key)) marks.set(key, mark);
   return Object.fromEntries(entries.map(([key, line]) =>
     [key, { ...line, ...(marks.get(key) ?? (state.active ? { bare: true } : {})) }]));
 }

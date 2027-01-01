@@ -83,7 +83,7 @@ import { greekLatex } from "./greek.js";
 import { barPatterns } from "./bar-patterns.js";
 import { coverMarks } from "./cover-marks.js";
 import { coverLineText, coverText, printedCoverText, readingText } from "./cover-text.js";
-import { answerPage, choiceLines, contentsPage, namedLines, oneTask, scriptHeading, unreadableReason } from "./choice-layout.js";
+import { answerPage, cardCover, choiceLines, contentsPage, namedLines, oneTask, scriptHeading, unreadableReason } from "./choice-layout.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
@@ -257,7 +257,7 @@ async function reconstruct(
     taskMark: null, removedContent: false, bodyLetters: 0, choice: false,
   };
   // Whether a Cambridge paper prints "Either" and "Or" beside its numbers.
-  const choices = { active: false };
+  const choices = scan.choices = { active: false, cards: /\bOral Assessment A\b/.test(cover) };
   const writing = {
     written, writtenBoard, languagePaper, genres, rightward, numbered, options, choices,
     maxima, excludedPaints, tablePlacements,
@@ -324,6 +324,12 @@ async function reconstruct(
   if (!options.resumed && (written.unclaimed.size || written.unnumberedHeads.size))
     return reconstruct(document, filename, onProgress, { ...options, resumed: [...written.unclaimed], headless: [...written.unnumberedHeads] });
   applyWrittenMarks(parts, { options, taskMark, written, missing, maxima, writtenBoard, markStatements, route, cover });
+  // "[5]" after the last of five questions one heading introduces is a mark each.
+  if (options.named) for (const { group, questions } of written.sections) {
+    const own = questions.map((label) => parts.find((part) => part.question === label && !part.path)), last = own.at(-1);
+    if (group?.first && own.length > 1 && own.length === group.last - group.first + 1 && own.every(Boolean) && last.marks === own.length && own.slice(0, -1).every((part) => part.marks == null))
+      for (const part of own) part.marks = 1;
+  }
   assignResponseKinds(parts, writing);
   return {
     status: "partial",
@@ -410,6 +416,11 @@ function scanQuestionPage({ number, page, data }, scan) {
     const body = Object.values(data.lines).filter((line) => bodyLine(line) && line.bbox[1] < foot);
     bodies.push({ letters: body.reduce((total, line) => total + (readingText(line).match(/\p{L}/gu)?.length ?? 0), 0), images: page.evidence.images.length });
     if (options.named && answerPage(data.lines, data.height)) return false;
+    if (options.named && scan.choices.cards) {
+      const letter = cardCover(data.lines);
+      if (letter) scan.choices.letter = letter;
+      if (letter !== null) return false;
+    }
     if (options.named && scriptHeading(data.lines) && scan.versionPages++) scan.repeated = true;
   }
   // A booklet in two scripts (IB Chinese B) repeats the paper after its

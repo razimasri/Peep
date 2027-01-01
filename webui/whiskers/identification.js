@@ -383,6 +383,15 @@ export async function completeCover(cover, readPage) {
       ? code + "\nMay/" + date + "\n" + own.replace(/\b\d{4}\/\d{2}\b/g, "").replace(/\b(?:May\/June|October\/November) 20\d{2}\b/g, "")
       : own };
   }
+  // From 2025 IB sciences set a Paper 1A (multiple choice) and a Paper 1B (written).
+  // Some 1B markschemes print "Paper 1" on the cover and the letter in the heading
+  // over their instructions: "Subject Details: Physics HL Paper 1B Markscheme".
+  if (/\bMarkscheme\b/.test(flat) && /\bPaper 1(?![\dABab])/.test(flat) && !cambridgeEvidence(cover)) {
+    for (const number of [2, 3]) {
+      const [, letter] = (await readPage(number).catch(() => "")).replace(/\s+/g, " ").match(/\bSubject Details: .{3,60}? Paper 1([AB])\b/) ?? [];
+      if (letter) return { cover: cover.replace(/\bPaper 1(?![\dABab])/g, "Paper 1" + letter), pages: 1 };
+    }
+  }
   const blank = !hasText(cover);
   if (!blank && !(cambridgeEvidence(cover) && parseFirstPage(cover).type === "qp" && !/\d{4}\s*\/\s*\d/.test(cover))) return { cover, pages: 1 };
   const found = new Map(), pages = [];

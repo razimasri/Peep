@@ -42,7 +42,7 @@ export const SCOPES = Object.freeze({
     21: { affects: [{ role: [] }],
       why: "A session's mark schemes kept as one scheme go back to import/ and are filed one by one (misfiled.js release); nothing else is read differently." },
     22: { affects: [{ role: [] }],
-      why: "Survey maps, refused until now because they print no paper (survey-map.js), and names of a paper's second insert." },
+      why: "Survey maps, refused until now because they print no paper (survey-map.js), names of a paper's second insert, and IB 1B markschemes whose re-reading failed because their cover leaves the letter out." },
   },
   glyphs: {
     43: { affects: "all", why: "Zapf ticks and crosses told from digits by their drawing; older runs do not store their fonts." },
@@ -71,6 +71,8 @@ export const SCOPES = Object.freeze({
       why: "A page headed exactly \"Chemistry practical notes\" is left out. The whole library's word index holds that heading in 86 papers, all Paper 5 of these three syllabuses, 2002 to 2013." },
     110: { affects: [{ role: question, route: ["cambridge/written"] }],
       why: "An introduction printed between two parts goes to the next one; only the Cambridge written reading does this. Which papers print one is not stored." },
+    111: { affects: [{ role: [] }],
+      why: "More ways of numbering, known only to the second reading of a Cambridge paper in which no question opened. Those papers failed until now; the 29 stored ones that needed the second reading read the same." },
   },
   mcq_layout: {
     52: { affects: "all", why: "Raised figures above a question and formulas opening with a choice letter: which papers print them is not stored. Only multiple choice has this component." },

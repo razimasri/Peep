@@ -981,7 +981,7 @@ export class WrittenLayout {
       const rawText = readingText(line),
         box = line.bbox,
         // Horizontal rules below are for a text block at the standard edge.
-        left = mirror ? inset(line, mirror) : box[0] - indent,
+        left = mirror ? inset(line, mirror) : line.edge ?? box[0] - indent,
         top = box[1];
       let text = normalize(line)
         .replace(unreadableLeader, " .......... ")
@@ -1073,8 +1073,8 @@ export class WrittenLayout {
         if (line.choice.drop) continue;
         const { word, number: numbered, part, label } = line.choice;
         // The words are read as the choice they offer, not as content.
-        if (this.section?.group) this.section.instruction.push(word + " " + label);
-        text = choiceText(text);
+        if (this.section?.group && word) this.section.instruction.push(word + " " + label);
+        text = line.choice.strip ? text.slice(line.choice.strip) : choiceText(text);
         if (numbered === this.question) text = text.replace(/^\s*[1-9]\d?\s*(?=\()/, "");
         if (part) {
           if (!this.alternatives.has(numbered)) this.alternatives.set(numbered, new Set());
@@ -1097,6 +1097,8 @@ export class WrittenLayout {
       // "Question 1(b)" goes on with the open question at its part.
       const numbered = this.named && left <= 53 && text.match(namedQuestionPattern);
       if (numbered && numbered[1] === this.question && numbered[0].length < text.length) text = text.slice(numbered[0].length).trimStart();
+      // "Part (a): This question tests your knowledge."
+      if (this.named) text = text.replace(/^Part\s+(\([a-z]\))\s*:\s*/, "$1 ");
       const connector = left <= 60 ? text.match(connectorPattern) ?? (this.named ? text.match(/^(Ó)$/) : null) : null;
       if (connector && (["EITHER", "Ó"].includes(connector[1]) || this.optional)) {
         this.optional = true;
@@ -1115,13 +1117,13 @@ export class WrittenLayout {
       };
       const root =
         (48 <= left && left <= 53) || connector || line.choice
-          ? line.bare || wrappedRange.test(text.trim()) || onScale(line) ? null : text.match(questionPattern) ?? text.trim().match(this.named ? namedQuestionPattern : labelledQuestionPattern)
+          ? line.choice?.prefix ? [line.choice.prefix, line.choice.number] : line.bare || wrappedRange.test(text.trim()) || onScale(line) ? null : text.match(questionPattern) ?? text.trim().match(this.named ? namedQuestionPattern : labelledQuestionPattern)
           : null;
       const characters = source.raw?.[key];
       // A board may number a question by its heading (IB Language A: "Teks 1"
       // over the text, no "1."). It opens the next question when every
       // question before it opened so; the heading stays the question's text.
-      const headed = line.textNumber === this.lastQuestion + 1 && (!this.lastQuestion || this.headed) ? String(line.textNumber)
+      const headed = line.textNumber === this.lastQuestion + 1 && (!this.lastQuestion || this.headed) ? line.textLabel ?? String(line.textNumber)
         : headless ? String(group.first) : null;
       const lettered = !headed && !root && this.letteredQuestions && this.section && 48 <= left && left <= 53
         ? text.trim().match(letteredQuestionPattern) : null;

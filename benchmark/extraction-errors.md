@@ -13439,6 +13439,22 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   P53 Q3) stay on the question; 0625 w17 P33 Q9 letters its parts otherwise but its marks
    are codes.
 
+### Cambridge papers with text but no question found (written_layout 111)
+
+- **Date:** 2027-01-02. First failing stage: written layout, "No written questions found."
+- **Cause:** the number is not a figure at the standard margin. It is a word and a
+  figure in the paper's language ("問1", "Bölüm 1", "ИЛИ 1 (b)"), stands in a margin
+  further left or right, or is a speaking card's letter behind a cover of its own.
+- **Change:** the second reading, which runs only when no question opened, knows these
+  forms (`otherNumbers`, `cardCover` in `choice-layout.js`). A number opens a question
+  only when it is the next one expected.
+- **Checked:** 53 of 59 such papers now read; their questions were compared with the
+  print. The 29 stored papers that need the second reading are unchanged.
+- **Open:** three design answer sheets; multiple choice papers printed at 1.41 times the
+  size (0625 s17 P23, 9701 w15 P12, 9706 w16 P11 and P12, 9708 w15 P11, 9708 s17 P32);
+  0518 Thai (font without readable codes); 39 IB papers in 14 languages. Another 147
+  have readable text only on the cover, and 19 a broken font: they need text recognition.
+
 ### Heavy drawings took minutes a page (geometry_reading 11)
 
 - **Date:** 2027-01-01. No single stage: many searches compared every shape of a page
