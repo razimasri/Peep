@@ -46,8 +46,8 @@ export function currentRun(source) {
 // activation. A separate named lock prevents two tabs maintaining a library.
 // busy(manual): maintenance yields (imports have work). turn: during imports,
 // due() says one maintenance job may run between import documents; take()
-// spends it. importing(): documents are being imported, not only looked for.
-export function installWhiskers({ busy, importing, refresh, pool, visible = () => null, turn = { due: () => false, take() {} } }) {
+// spends it.
+export function installWhiskers({ busy, refresh, pool, visible = () => null, turn = { due: () => false, take() {} } }) {
   let bank, timer, running = false, paused = false;
   // Set after an unexpected error, until updates try again (retryAt) or
   // someone chooses to continue.
@@ -85,18 +85,24 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
   const withoutOriginal = new Set();
   const problems = new Map();
   let controller;
-  // The maths second opinion (whiskers/second-opinion.js): read when updates
-  // have nothing to do, one paper at a time, and saved several papers together.
   // checking: new versions have not been held against every document yet. unchecked:
   // which papers were read a second time is not known for all of them.
   let checking = false, unchecked = false, begun = false, unbegun = 0;
-  let opinions = { candidates: [], remaining: 0 }, wantOpinions = true, opinionActive = false, moreOpinions = false;
+  // The maths second opinion (whiskers/second-opinion.js): one paper at a time, in
+  // a worker of its own beside updates and imports (readMaths), and saved several
+  // papers together between their saves. reading: the paper being read, for Activity.
+  let opinions = { candidates: [], remaining: 0 }, reading, readingMaths = false;
   // Set when the check cannot run here (no reader model) or its save failed.
   let opinionOff = '';
-  const unsavedOpinions = [], opinionsDone = new Set(), opinionsSkipped = new Set();
+  const unsavedOpinions = [], opinionsDone = new Set(), opinionsSkipped = new Set(), opinionTries = new Map();
   const checker = createMathsChecker();
-  const opinionsLeft = () => Math.max(0, opinions.remaining - [...opinionsDone, ...opinionsSkipped].filter(id =>
-    opinions.candidates.some(c => c.document_id === id)).length);
+  // By run: a paper updated since is read again.
+  const opinionSettled = c => opinionsDone.has(c.run_id) || opinionsSkipped.has(c.run_id);
+  const opinionsLeft = () => Math.max(0, opinions.remaining - opinions.candidates.filter(opinionSettled).length);
+  const nextOpinion = () => opinions.candidates.find(c => !opinionSettled(c) && !isAside(opinionKey(c.signature)));
+  // Saved when this plan's papers are read, or every ten minutes.
+  const opinionsReady = () => !opinionOff && unsavedOpinions.length > 0 &&
+    (!reading && !nextOpinion() || unsavedOpinions[0].at < Date.now() - 600000);
   // Automatic updates still to make, as far as this page knows since the plan.
   const automaticLeft = () => Math.max(0, waiting - candidates.filter(c => c.automatic && skipped.has(c.document_id)).length);
   const updatesLeft = () => automaticLeft() > 0 || candidates.some(c => c.approved && !skipped.has(c.document_id));
@@ -138,6 +144,8 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     panel.report('updates', {
       now: activeName ? { key: 'update:' + activeId, name: activeName, note: phaseLabel, requested: activeRequested,
         actions: [{ label: 'Skip', disabled: !skippable || !!interruption, run: skipActive }] } : undefined,
+      beside: reading && { key: 'maths:' + reading.id, name: reading.name, note: reading.note,
+        actions: [{ label: 'Skip', disabled: reading.skipped, run: reading.skip }] },
       requests: queued.map((job, index) => ({ key: 'update:' + job.id, name: job.name, note: job.note, actions: [
         { label: '↑', title: `Move ${job.name} up`, disabled: !index, run: () => move(job, -1) },
         { label: '↓', title: `Move ${job.name} down`, disabled: index === queued.length - 1, run: () => move(job, 1) },
@@ -308,8 +316,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
   }
   function skipActive() {
     if (!skippable || interruption) return;
-    if (opinionActive) opinionsSkipped.add(activeId);
-    else skipped.add(activeId);
+    skipped.add(activeId);
     interruption = 'skip';
     phaseLabel = 'Skipping document';
     if (extracting) controller?.abort();
@@ -321,9 +328,8 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
   async function plan(jobs = []) {
     const file = await bank.dbHandle.getFile();
     const ids = jobs.map(job => job.id);
-    // The second opinion is planned only once the last plan left no update to make.
-    // Before the first plan nothing is known of the updates to make: that plan leaves it out.
-    wantOpinions = planned && !opinionOff && !updatesLeft();
+    // How many papers to name for a second reading: those passed over do not take the place of others.
+    const wantOpinions = opinionOff ? 0 : 12 + opinionsSkipped.size;
     const signature = () => JSON.stringify([file.size, file.lastModified, ids, readPriority(bank.id), documentsInUse(), wantOpinions, asideVersion(), approvedUpdates()]);
     if (!ids.length && signature() === planKey) return candidates;
     const result = await bank.plan(file, { requested: ids, attempts: readAttempts(bank.id), priority: readPriority(bank.id), viewed: documentsInUse(), opinions: wantOpinions,
@@ -336,19 +342,27 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     if (result.folders) setUpdateFolders(result.folders);
     return result.candidates;
   }
-  // Anything a person asked for, an import with work, or a pause ends the
-  // second reading within a moment; the paper stays waiting.
-  // The import folder's regular check, every ten seconds, does not: a paper
-  // read for minutes would begin again each time.
-  const opinionYields = () => held() || !!interruption || queuedRequests().length > 0 || importing();
-  async function saveOpinions() {
-    if (!unsavedOpinions.length) return false;
+  // The second readings made so far, in one save. False when another program
+  // holds or changed the library: they are kept for the next try.
+  async function saveOpinions(planMs, lock) {
     const entries = unsavedOpinions.slice();
     phaseLabel = 'Saving the second readings';
     render();
-    await publishSecondOpinions(bank, entries);
-    unsavedOpinions.splice(0, entries.length);
-    planKey = undefined;
+    beginJob('second readings', `${entries.length} ${entries.length === 1 ? 'paper' : 'papers'}`, { lock }, planMs);
+    let saved = false;
+    try {
+      await publishSecondOpinions(bank, entries);
+      saved = true;
+      unsavedOpinions.splice(0, entries.length);
+    } catch (error) {
+      if (unknownSave(error)) throw error;
+      if (libraryBusy(error) || error.cause?.name === 'LibraryChanged') return false;
+      // The check is an extra: its failure never stops updates.
+      opinionOff = 'Maths second reading stopped: ' + error.message;
+    } finally {
+      planKey = undefined;
+      endJob(saved ? 'saved' : 'not saved');
+    }
     return true;
   }
   // A save that only judges further what waits.
@@ -362,72 +376,100 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     try { await publishWork(bank); saved = true; }
     finally { endJob(saved ? 'saved' : 'not saved'); }
   }
-  // One paper's maths read a second time, or the save of those read so far.
-  async function opinionTurn() {
-    moreOpinions = false;
-    if (opinionOff || reverted || opinionYields()) return;
+  // Papers' maths read a second time, one after another, while updates and imports
+  // go on: it holds neither their lock nor their workers, and its save is made by
+  // tick. A pause or another library ends the paper being read; it stays waiting.
+  async function readMaths() {
+    // On Hosted only the importer reads, as it alone updates.
+    if (readingMaths || globalThis.PEEP_SERVER && !globalThis.PEEP_WORKER) return;
     const library = bank;
+    const goesOn = () => bank === library && planned && !held() && !reverted && !opinionOff;
+    if (!goesOn() || !nextOpinion() && !unsavedOpinions.length) return;
+    readingMaths = true;
     try {
-      const candidate = opinions.candidates.find(c => !opinionsDone.has(c.document_id) &&
-        !opinionsSkipped.has(c.document_id) && !isAside(opinionKey(c.signature)));
-      // Saved when this plan's papers are read, or every ten minutes.
-      if (!candidate || unsavedOpinions[0]?.at < Date.now() - 600000) {
-        // Only a save changes the plan: with nothing saved there is nothing new to plan.
-        const saved = await saveOpinions();
-        moreOpinions = Boolean(candidate) || (saved && opinions.remaining > opinions.candidates.length);
-        if (!candidate) checker.release();
-        return;
-      }
-      moreOpinions = true;
-      if (!await bank.files.hasOriginal(candidate.path)) { opinionsSkipped.add(candidate.document_id); return; }
-      activeId = candidate.document_id;
-      activeName = candidate.name;
-      opinionActive = skippable = true;
-      phaseLabel = 'Reading the maths a second time';
+      // One tab at a time, until what it read is saved: another would read the same papers.
+      await navigator.locks.request('peep-maths:' + library.id, { ifAvailable: true }, async lock => {
+        if (!lock) return;
+        while (goesOn()) {
+          const candidate = nextOpinion();
+          let wait = 0;
+          if (candidate) {
+            wait = await readOpinion(library, candidate);
+            if (bank === library && opinionsReady() && !held()) schedule(0);
+          // What was read waits for its save, then the next papers for the plan after it.
+          } else if (unsavedOpinions.length || planKey === undefined) wait = 2000;
+          else break;
+          if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+        }
+      });
+    } catch (error) {
+      if (bank === library) opinionOff = 'Maths second reading stopped: ' + error.message;
+    } finally {
+      readingMaths = false;
+      checker.release();
       render();
-      const file = await bank.files.repositoryFile(candidate.path);
-      const input = await bank.opinionInput(await bank.dbHandle.getFile(), candidate);
+      // The library opened meanwhile found this one still ending.
+      if (bank !== library) void readMaths();
+    }
+  }
+  // Returns how long to wait before the next paper.
+  async function readOpinion(library, candidate) {
+    const job = reading = { id: candidate.document_id, name: candidate.name, note: 'Reading the maths a second time', skipped: false,
+      skip() { job.skipped = true; opinionsSkipped.add(candidate.run_id); render(); } };
+    const ended = () => bank !== library || paused || switchSuspended || mustReopen || job.skipped;
+    let watch;
+    render();
+    try {
+      if (!await library.files.hasOriginal(candidate.path)) { opinionsSkipped.add(candidate.run_id); return 0; }
+      const file = await library.files.repositoryFile(candidate.path);
+      const data = new Uint8Array(await file.arrayBuffer());
+      const input = await library.opinionInput(await library.dbHandle.getFile(), candidate);
+      if (ended()) return 0;
+      // Watched by the clock, not by the formula: one can take many seconds.
+      watch = setInterval(() => { if (ended()) checker.stop(); }, 250);
       let result;
-      // Watched by the clock, not by the formula: one can take many seconds. A job
-      // that waits for this library's lock (a merge, another tab) goes ahead as well.
-      const watch = setInterval(async () => {
-        const { pending } = await navigator.locks.query();
-        if (opinionYields() || pending.some(lock => lock.name === 'peep-whiskers:' + library.id)) checker.stop();
-      }, 250);
       try {
-        result = await whileReading(opinionKey(candidate.signature), candidate.name, async () =>
-          checker.check({ data: new Uint8Array(await file.arrayBuffer()), questions: input.questions, spans: input.spans },
-          (done, total) => {
-            phaseLabel = `Reading the maths a second time (${done + 1} of ${total})`;
+        result = await whileReading(opinionKey(candidate.signature), candidate.name, () =>
+          checker.check({ data, questions: input.questions, spans: input.spans }, (done, total) => {
+            job.note = `Reading the maths a second time (${done + 1} of ${total})`;
             render();
           }));
       } catch (error) {
         if (error.host) throw error;
         result = { error: error.message };
-      } finally { clearInterval(watch); }
+      }
+      if (ended()) return 0;
       if (result === null) {
         opinionOff = 'Maths is not read a second time here: no reader model is installed.';
-        checker.release();
-        return;
+        return 0;
       }
-      // Another library opened meanwhile: this reading is not its paper's.
-      if (result.stopped || bank !== library) return;
+      if (result.stopped) return 0;
       const revisions = new Map(input.questions.map(question => [question.id, question.revision]));
       unsavedOpinions.push({ run_id: candidate.run_id, at: Date.now(), diagnostic: opinionDiagnostic(result.error ? result
         : { ...result, questions: result.questions.map(question => ({ ...question, revision: revisions.get(question.question) })) },
       opinionProvenance(candidate.signature)) });
-      opinionsDone.add(candidate.document_id);
+      opinionsDone.add(candidate.run_id);
       const marked = (result.questions ?? []).filter(question => question.flags.some(flag => flag.status !== 'slight')).length;
       panel.finish({ key: 'maths:' + candidate.document_id, name: candidate.name, note: result.error ? 'The maths could not be read a second time.'
         : marked ? `Maths to check in ${marked} ${marked === 1 ? 'question' : 'questions'}.` : 'Maths read the same a second time.' }, 'maths read again');
+      return 0;
     } catch (error) {
-      if (libraryBusy(error)) return;
-      if (unknownSave(error)) throw error;
-      // The check is an extra: its failure never stops updates.
-      opinionOff = 'Maths second reading stopped: ' + error.message;
+      if (bank !== library) return 0;
+      if (libraryBusy(error)) return busyDelay;
+      if (error.host) { opinionOff = 'Maths second reading stopped: ' + error.message; return 0; }
+      // The paper or the library could not be read just now, for example while it
+      // was saved. Three times is enough until the library is opened again.
+      const tries = (opinionTries.get(candidate.run_id) ?? 0) + 1;
+      opinionTries.set(candidate.run_id, tries);
+      if (tries >= 3) {
+        opinionsSkipped.add(candidate.run_id);
+        console.warn(`${candidate.name}: its maths was not read a second time. ${error.message}`);
+      }
+      return 2000;
     } finally {
-      if (opinionActive) interruption = '';
-      opinionActive = skippable = false;
+      clearInterval(watch);
+      if (reading === job) reading = undefined;
+      render();
     }
   }
   async function tick() {
@@ -476,6 +518,12 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
           replan = true;
           return;
         }
+        // Between two updates, and as a due turn between imports.
+        if (opinionsReady() && !jobs.length && !candidates.some(awaitsApproved)) {
+          if (await saveOpinions(planMs, planning - started)) replan = true;
+          else locked = true;
+          return;
+        }
         const byId = new Map(candidates.map(candidate => [candidate.document_id, candidate]));
         const pending = new Map();
         for (const job of jobs) {
@@ -511,8 +559,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
         ahead = AHEAD;
         if (!candidate) {
           pool?.releaseIdle();
-          if (!jobs.length) await opinionTurn();
-          if (unchecked && !moreOpinions && !opinionOff && !jobs.length && !held()) {
+          if (unchecked && !opinionOff && !jobs.length && !held()) {
             await advance(planMs, planning - started);
             replan = true;
           }
@@ -668,7 +715,8 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
         // A completed Hosted update can advance immediately. Keep the normal
         // backoff for contention, failures, idle checks and competing intake.
         const advance = pool && completed && pending && !busy(false);
-        schedule(locked ? busyDelay : advance || (replan && queuedRequests().length) ? 0 : replan || pending ? 1500 : moreOpinions ? 200 : 15000);
+        schedule(locked ? busyDelay : advance || (replan && queuedRequests().length) ? 0 : replan || pending ? 1500 : 15000);
+        void readMaths();
       }
     }
   }
@@ -707,8 +755,8 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
       requests.clear(); problems.clear();
       skipped.clear(); rereads.clear(); withoutOriginal.clear(); interruption = '';
       issue = ''; blockedBy = '';
-      opinions = { candidates: [], remaining: 0 }; opinionOff = ''; wantOpinions = true;
-      unsavedOpinions.length = 0; opinionsDone.clear(); opinionsSkipped.clear();
+      opinions = { candidates: [], remaining: 0 }; opinionOff = ''; reading = undefined;
+      unsavedOpinions.length = 0; opinionsDone.clear(); opinionsSkipped.clear(); opinionTries.clear();
       checking = unchecked = false;
       render(); schedule(0);
     },

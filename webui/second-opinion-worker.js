@@ -21,8 +21,8 @@ async function loadReader(base) {
     files[name] = new Uint8Array(await response.arrayBuffer());
   }
   ort.env.wasm.wasmPaths = new URL("./vendor/onnxruntime-web-1.31.1/", import.meta.url).href;
-  // Threads need a cross-origin isolated page; without one the runtime uses one.
-  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency ?? 2) - 1)) : 1;
+  // One thread: it reads beside updates and imports, which need the others.
+  ort.env.wasm.numThreads = 1;
   return (reader = await createFormulaReader(ort, files));
 }
 // A fault of this worker or its reader, not of the paper: never stored as the paper's result.

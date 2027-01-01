@@ -139,8 +139,11 @@ on 1 January. A version that affects every question paper takes about 1½ days n
 
 - Papers already wait for the newest version only, so several versions cost one reading. That stays.
 - What grows is how long an unused paper waits, not the load. Papers in use still come first, and re-reading is never paused.
-- **Second readings get turns of their own**, for example one in ten. They now wait for an empty queue, which at 10×
-  would never come.
+- **Second readings have a worker of their own** beside updates and imports (built 2 January). They waited for an empty
+  queue, which at 10× would never come. One processor thread, no lock, and one save for every 12 papers or ten minutes.
+  Papers waiting for an update are left until updated. Measured on the Hosted machine with the importer running: six
+  extractions at once took 2% longer with a reader beside them (11.2 s against 11.0 s, twice each). One formula takes
+  about 2 s of processor time, so reading every paper is the work of weeks; its save shows in the log as `second readings`.
 - Versions that affect everything are collected and released together where possible. Narrow scopes matter more with every paper added.
 
 ### Part F. Keeping it so
@@ -190,7 +193,7 @@ Each step works alone, is measured on two sizes, and removes the old way before 
 | --- | --- | --- |
 | 1 | Budgets and counting of reads (F), so that every later step is measured the same way. Built 2 January | 22 |
 | 2 | Work table (A), with the four indexes of 16. Built 2 January | 1, 4, 10, 15, 16, 21 |
-| 3 | Turns for second readings (E) | – |
+| 3 | A worker of their own for second readings (E). Built 2 January | – |
 | 4 | Counts, and coverage from them (B) | 14, most of 18 |
 | 5 | Backup of changes, merge from a backup (D) | 11, 13 |
 | 6 | The whole list goes (C); facts by column | 3, 7, 8, 19 |
@@ -205,7 +208,7 @@ stays in use. The last slice switches over. Going back loses nothing: all of it 
 | --- | --- | --- |
 | **1** | Three new tables and four indexes in the library | Yes. They hold only what Peep can work out again |
 | **2** | The rule in AGENTS.md, so that every session keeps to it | Yes |
-| **3** | Second readings get one turn in ten, instead of waiting for an empty queue | Yes |
+| **3** | Second readings run in a worker of their own beside updates, instead of waiting for an empty queue (first decided as one turn in ten) | Yes |
 | **4** | Web (17): the browser copies the whole file at each save, and no design of ours can change that. Say openly that Web is for libraries up to about 5 GB, and larger ones need Hosted | Yes |
 
 ## The register

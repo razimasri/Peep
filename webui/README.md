@@ -1205,11 +1205,17 @@ See [the Whiskers maintenance contract](../schema/extraction-versioning.md).
 
 ### Maths read a second time
 
-When nothing is waiting to be extracted or updated, the same scheduler reads
-the risky maths of question papers again from the page picture
-(`second-opinion-worker.js`, started through `maths-check.js`) and stores where
-that reading differs from Peep's; see
+While updates and imports go on, the risky maths of question papers is read again
+from the page picture, one paper at a time in a worker of its own
+(`readMaths` in `whiskers.js`; `second-opinion-worker.js`, started through
+`maths-check.js`), and where that reading differs from Peep's is stored; see
 [Maths second opinion](../schema/extraction-versioning.md#maths-second-opinion).
+It uses one processor thread and holds no document lock, so nothing waits for it. A
+paper waiting for an update is left until it has been updated. Results are saved
+together, 12 papers or ten minutes' worth, between two updates or as an update's
+turn between imports. Activity shows the paper under **Now**, with **Skip**. Pausing
+or changing library ends the paper being read; it is read again later. A lock of its
+own (`peep-maths:`) keeps two tabs from reading the same papers.
 A question with differences shows a quiet "Maths to check" marker; its list puts
 the printed crop, Peep's reading and the second reading side by side. The stored
 extraction is never replaced. Where Peep left a formula in pieces, the question
