@@ -28,30 +28,19 @@ function packer(texts = []) {
 }
 const planned = ({ kind, media_type }) => ["question_paper", "mark_scheme"].includes(kind) && media_type === "application/pdf";
 
-// The last save a mark knows, to tell this library from a copy put in its
-// place, which can use the same counters and rows again. Null without one.
-async function lastSave(db, mark) {
-  if (!mark || !(mark.top > mark.base)) return null;
-  const value = rows(db, "SELECT value FROM library_listing WHERE id=? AND part='delta'", [mark.top])[0]?.[0];
-  if (value == null) return null;
-  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))].map(byte => byte.toString(16).padStart(2, "0")).join("");
-}
-
 // kept: what this gave before, or nothing. inflate: as for listedDocuments.
 // Null when no stored list describes the library as it is now.
 export async function readPlanning(db, kept, inflate) {
   const mark = listingMark(db);
   if (!mark) return null;
-  const last = await lastSave(db, mark);
-  const known = kept?.version === PLANNING_VERSION && kept.last && kept.last === await lastSave(db, kept.mark);
-  const changed = known ? changedDocuments(db, kept.mark) : null;
+  const changed = kept?.version === PLANNING_VERSION ? changedDocuments(db, kept.mark) : null;
   const { pack, texts } = packer(changed ? kept.texts : undefined);
   const documents = new Map(changed ? kept.documents.map(each => [each[0], each]) : []);
   if (changed) for (const id of changed) documents.delete(id);
   const read = !changed ? await listedDocuments(db, inflate) : changed.length ? readSince(db, kept.mark).documents : [];
   if (!read) return null;
   for (const source of read) if (planned(source)) documents.set(source.id, pack(source));
-  return { version: PLANNING_VERSION, mark, last, texts: texts(), documents: [...documents.values()] };
+  return { version: PLANNING_VERSION, mark, texts: texts(), documents: [...documents.values()] };
 }
 
 // As the library's stored list gives its sources to assess and documentPaths (whiskers/maintenance.js).

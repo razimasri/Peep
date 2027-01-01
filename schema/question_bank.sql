@@ -953,22 +953,22 @@ CREATE TABLE exemplar_target (
     PRIMARY KEY (part_id, concept_id)
 ) STRICT;
 
--- The list a library opens with (webui/library-listing.js): derived from the
--- tables above and never authoritative. 'state' records the reader version and
--- the file change counter it is valid for; 'base' is the whole list; each
--- 'delta', in id order, is what one later save changed.
+-- The state of the list a library opens with (webui/library-listing.js), derived
+-- from the tables above and never authoritative: 'state' records the reader
+-- version and the file change counter it is valid for. 'base' and 'delta' are the
+-- list's old form, one value and what later saves changed; the list now lies in
+-- listing_piece, and the old rows go once all its pieces are made.
 CREATE TABLE library_listing (
     id INTEGER PRIMARY KEY,
     part TEXT NOT NULL CHECK (part IN ('state', 'base', 'delta')),
     value TEXT NOT NULL
 ) STRICT;
 
--- What the library's filters and Statistics count by, in pieces
--- (webui/question-facts.js): derived from the tables above and never
--- authoritative. library_listing's state says whether it is current. A slot is a
--- range of IDs; its row with whole = 1 is the piece, and later rows are what
--- saves changed since. Kinds other than 'facts' are not written yet
--- (roadmap/list-in-pieces.md).
+-- The list a library opens with (webui/listing-pieces.js) and what its filters and
+-- Statistics count by (webui/question-facts.js), in pieces: derived from the
+-- tables above and never authoritative. library_listing's state says whether they
+-- are current. A slot is a range of document or paper IDs; its row with whole = 1
+-- is the piece, and later rows are what saves changed since.
 CREATE TABLE listing_piece (
     id INTEGER PRIMARY KEY,
     kind TEXT NOT NULL CHECK (kind IN ('documents', 'questions', 'facts')),
@@ -977,6 +977,14 @@ CREATE TABLE listing_piece (
     value BLOB NOT NULL
 ) STRICT;
 CREATE INDEX listing_piece_slot ON listing_piece(kind, slot, id);
+
+-- What each recent save changed: the IDs only. The token tells this library
+-- from a copy put in its place.
+CREATE TABLE listing_save (
+    id INTEGER PRIMARY KEY,
+    token TEXT NOT NULL UNIQUE,
+    changed_json TEXT NOT NULL CHECK (json_valid(changed_json))
+) STRICT;
 
 -- Reference columns used for lookups. Without these, finding the rows that
 -- point at a part, region, file or revision reads the whole table, which in a

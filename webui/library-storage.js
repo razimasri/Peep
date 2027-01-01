@@ -876,7 +876,7 @@ export async function publishSyllabusTags(bank, text, { attempts = 2 } = {}) {
 }
 
 // Store the list the library opens with (library-listing.js) when it holds none
-// that is current, or to fold a long tail of additions into it. Nothing on view
+// that is current, or holds one not yet in pieces. Nothing on view
 // changes. Takes the document lock as imports and maintenance do, so none of
 // them prepares a save against the file this one replaces.
 export function publishListing(bank) {
@@ -891,7 +891,7 @@ export function publishListing(bank) {
     const changes = await bank.prepareListing(baseline, schema);
     if (!changes || bank.closed) return false;
     await bank.rebase(await commitLibrary(bank, baseline, changes));
-    bank.listing = { stored: true, deltas: 0, packed: true };
+    bank.listing = { stored: true, packed: true };
     console.log(`Peep library list stored in ${((performance.now() - started) / 1000).toFixed(1)} s`);
     return true;
   }));

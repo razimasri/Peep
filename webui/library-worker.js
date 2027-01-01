@@ -9,7 +9,7 @@ import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
-import { PLAIN, changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly } from "./library-listing.js";
+import { beginListing, changedDocuments, hasListing, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, storedDocuments, trackListing, withOnly } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, planUpdates, recordFailure, recordOpinions, revertedUpdate, scan, updateCounts } from "./whiskers/maintenance.js";
 import { plannedSources } from "./planning-list.js";
 import { materialMoves, namedOtherwise, readingPapers, saveMoves } from "./misfiled.js";
@@ -244,7 +244,7 @@ const operations = {
       console.log(`Peep library opened${stored ? " from its stored list" : ""} in ${((performance.now() - started) / 1000).toFixed(1)} s (${contents.questions.length} questions)`);
       // listing: what the page needs to decide whether to store the list again.
       // A list read in full is held for that save, until another file is accepted.
-      if (!scope) contents.listing = { stored: Boolean(stored), deltas: stored?.deltas ?? 0, packed: stored?.packed };
+      if (!scope) contents.listing = { stored: Boolean(stored), packed: stored?.packed };
       if (!scope && !stored) next.held = contents;
       if (!scope && !only) listed = stored && { mark: listingMark(next.db), sources: contents.documents };
       return { ...withOnly(contents, only), cacheMark };
@@ -254,9 +254,8 @@ const operations = {
   // its cost does not grow with the library (peep-folders.js lookup).
   openLookup({ file }) {
     return stageReader(file, next => {
-      const mark = next.mark = listingMark(next.db);
-      return { documents: [], questions: [], identities: new Set(),
-        listing: { stored: Boolean(mark), deltas: mark ? mark.top - mark.base : 0, packed: !mark || mark.base !== PLAIN } };
+      next.mark = listingMark(next.db);
+      return { documents: [], questions: [], identities: new Set(), listing: { stored: hasListing(next.db), packed: true } };
     });
   },
   // What the first plan is made from, where the page holds no sources. kept: a
@@ -271,7 +270,7 @@ const operations = {
       if (error.name === "LibraryChanged") throw error;
       console.warn("Peep planning list not used: " + error.message);
     }
-    const mark = listingMark(db), sources = mark && readListing(db)?.contents.documents;
+    const mark = listingMark(db), sources = mark && (storedDocuments(db) ?? readListing(db)?.contents.documents);
     listed = sources ? { mark, sources } : undefined;
     return false;
   },
@@ -749,10 +748,10 @@ const operations = {
     } finally { db.close(); }
   },
   // Store the list this library opens with: the first time, after a save that
-  // did not keep it current, or to fold a long tail of additions into it.
-  // Returns the pages to save, or null when there is no list to store for this file.
-  // anew: read the library itself when it has no current list.
-  async saveListing({ file, schema, anew }) {
+  // did not keep it current, or to store it in pieces. Returns the pages to
+  // save, or null when there is no list to store for this file.
+  // lookup: nothing of the library is held, so its list is only begun (beginListing).
+  async saveListing({ file, schema, lookup }) {
     const held = current && sameFile(file, current.file) ? current.held : undefined;
     const { Database } = await openSqlite();
     const reference = new Database();
@@ -761,11 +760,12 @@ const operations = {
       reference.run(schema);
       const changes = await edit(file, db => {
         // Read before the table is added: a schema change also advances the counter.
-        const contents = held ?? readListing(db)?.contents ?? (anew ? readBank(db) : null);
-        if (!contents) return;
+        const contents = lookup ? null : held ?? readListing(db)?.contents;
+        if (!contents && !lookup) return;
         addMissingTables(db, reference);
         // A schema served without the table (a stale copy) stores nothing.
-        if (!rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='library_listing'").length) return;
+        if (!rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='listing_save'").length) return;
+        if (lookup) { saved = beginListing(db); return; }
         saveListing(db, contents);
         saved = true;
       });

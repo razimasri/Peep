@@ -139,6 +139,7 @@ export const mergeBank = (view, scoped) => mergeBanks([scoped], () => view);
 // result into its full view after a publish that changed only these.
 // papers: more papers to read, which a save took their documents from; vacated:
 // the paper identities it left free, which earlier views still list.
+// unplaced: also read the questions that have no paper.
 // report: told { label, value, max } as each step of a full read starts.
 export function readBank(database, scope, report) {
   const timings = [];
@@ -285,7 +286,7 @@ export function readSources(database, scope, starting = () => {}) {
     identities: new Set([...identities.values()].flat().map(({ paper }) => paperKey(paper))),
     ...(scope && { scope: { documents: ids(docs), papers: ids(papers), ...(scope.vacated?.length && { vacated: scope.vacated }) } }),
   };
-  return { contents, identities, paperOriginals, tables, papers,
+  return { contents, identities, paperOriginals, tables, papers, unplaced: scope?.unplaced,
     originals: new Map(contents.documents.filter(d => d.kind === "question_paper").map(d => [d.id, d.sha256])) };
 }
 
@@ -406,8 +407,8 @@ function readSnippet(database, revision) {
   return text.length > 165 ? text.slice(0, 165).trimEnd() + "…" : text;
 }
 
-function readQuestions(database, { identities, originals, paperOriginals, tables, papers }, starting, mark, page) {
-  let where = papers ? `WHERE q.paper_id IN (${papers})` : "";
+function readQuestions(database, { identities, originals, paperOriginals, tables, papers, unplaced }, starting, mark, page) {
+  let where = papers ? `WHERE (q.paper_id IN (${papers})${unplaced ? " OR q.paper_id IS NULL" : ""})` : "";
   if (page) {
     const paperIds = new Set(page.map(row => row.paper).filter(id => id != null));
     const authored = page.filter(row => row.paper == null).map(row => row.id);

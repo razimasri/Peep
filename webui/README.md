@@ -909,10 +909,10 @@ back as `bank.sqlite`. The rules are in the
 ### The stored list
 
 The list a library opens with (`readBank` in `browse-questions.js`) is stored in
-the library, in `library_listing`, by `library-listing.js`. The tables it is
-derived from lie scattered through the whole file, so reading them costs
-thousands of small file reads; the stored list is one record. It is derived
-data: it is used only while its recorded reader version equals `LIST_VERSION`
+the library in pieces, in `listing_piece` (`listing-pieces.js`): documents by 500
+IDs, questions by the IDs of 250 papers. The tables they are derived from lie scattered
+through the whole file, so reading those costs thousands of small file reads. It is
+derived data, and `library-listing.js` says whether it is current: it is used only while its recorded reader version equals `LIST_VERSION`
 and its recorded change counter equals the file's (SQLite advances that counter
 on every committed change, whoever makes it). Otherwise the library is read in
 full, with progress, and the list is stored again in the background.
@@ -927,25 +927,31 @@ importer must therefore not expect `bank.questions` or `bank.documents`.
   that does neither is safe; it only makes the next open a full read.
 - Increment `LIST_VERSION` when `readBank` returns something different for the
   same library. Every library then rebuilds its list once, on its next open.
-- Each save adds one small row; a long tail of them is folded into the list at
-  the next open. Reading lays them over the list in one pass (`mergeBanks`).
-- The list has no run diagnostics, which outweigh the rest of a large library's
-  list. A document's details read them with `bank.source(id)`.
-- The list is stored packed (gzip as base64 text), and written before the one it
-  replaces is removed, so that it lies in one run of pages where the file has
-  few free ones. Do not read it with `Database.scan`: where its pages do lie
-  scattered, that fetches many times the list (5.4 GB for a 211 MB list, a
-  160 s open on Hosted). A list stored as plain JSON is still read, then packed.
+- Each save adds one small row for each piece it touches, and works at most one piece's
+  additions into it, past 25 of them (100 in a save a person waits for). No save
+  reads or writes the whole list, so none may: a new kind of row goes the same way.
+- `listing_save` keeps what each of the last 10,000 saves changed, IDs only, under a
+  token that a copy of the library put in its place cannot know. A place in it
+  (`listingMark`) is how a tab, a plan or a kept answer asks what changed since.
+- A document in the list has only its latest run, without diagnostics. Its details read
+  the rest with `bank.source(id)`. The identities are read from `paper_entry`.
+- A library held whole stores all pieces when it opens without them (`saveListing`).
+  Hosted's importer never holds the list: it only begins one (`beginListing`), and its server makes the
+  next pieces for each of its saves (`tools/hosted/search-repair.mjs`), some 60 saves
+  for 400,000 questions. Until then the list cannot be read, and Catalogue coverage says so.
+- Before the pieces the list was one packed row with a tail of additions. Such a list is read
+  and added to until its pieces are made; the last one's save removes the row, and later ones
+  the tail. An older Peep then finds no list and reads the tables.
 - Opening reports its steps (`readListing`'s `report`), and logs their times.
 - A reload without a scope (a Hosted viewer catching up with the importer)
-  takes the list's own record of the saves since the view on show
+  takes what the saves since the view on show changed
   (`readSince`) and merges it, reading none of the library's tables; it reads
   the list whole when that cannot be known or more than 60 saves were made.
   The page still rebuilds its indexes in full.
 - The Explorer's two trees follow the same record (`treeChanges`): an open tab
   asks for the papers saved since its `mark`. What a save changes in a tree
   beyond its own papers (a syllabus, a point, a tag on another paper's question)
-  is noted in the list's state by temporary triggers (`trackTrees`), and the tree
+  is noted with the save by temporary triggers (`trackTrees`), and the tree
   is then read whole. A new table or column shown in a tree belongs in `TREES`,
   `TREE_COLUMNS` or a `touch` there.
 - The first plan after opening takes each document's latest run and paths from
@@ -957,7 +963,7 @@ importer must therefore not expect `bank.questions` or `bank.documents`.
 
 On Hosted, the filters and Statistics count from `question-facts.js`: one short row
 for each question (type, marks, parts, section, extraction state, difficulty, tags),
-in `listing_piece`, a piece for each 250 papers. They are derived, and used only while
+also in `listing_piece`, a piece for each 250 papers. They are derived, and used only while
 the stored list's state says that they are complete and hold every save (`currentFacts`).
 Otherwise both read the library's tables, as they also do for a search of one or two
 letters and for *Styles & difficulty*.

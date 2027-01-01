@@ -41,6 +41,8 @@ the deployed revision. No live timing, heap, page-locality or lock data.
    32 MiB block budget per open reader. Staged and previous readers can
    overlap. SQLite caches, in-memory temp sorts, dirty pages, JS and cloned
    results are additional; the block budget is not a process limit.
+   Since January 2027 the listing lies in [pieces](../webui/listing-pieces.js);
+   points 2 and 3 describe the single-row form these measurements are of.
 2. On a [listing](../webui/library-listing.js) reader-version/header-counter
    hit, scan mode fetches aligned chunks for one overflow-heavy base, clears
    the block cache, then reads all deltas. SQLite text, JS strings and parsed
