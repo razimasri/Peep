@@ -40,6 +40,8 @@ export function demandsOf(detail, tier, paths = []) {
     return [{ path: "", marks: null, command: null, level: LEVELS.includes(rating) ? rating : null }];
   }
   const marked = parts.filter(({ marks }) => marks != null);
+  const own = detail?.performance?.find(row => row.teacher);
+  if (!marked.length && own) return [{ path: "", marks: null, command: null, level: own.rating }];
   return marked.filter(({ path }) => !marked.some(other => other.path !== path && (!path || other.path.startsWith(path + "/"))) &&
     (!paths.length || paths.some(each => path === each || path.startsWith(each + "/")))).map(({ path, marks }) => {
     // With the parts below it that have no marks of their own.

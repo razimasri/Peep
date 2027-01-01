@@ -25,6 +25,23 @@ export function partSelection(parts, paths) {
   return { paths, marks: questionMarks(selected) };
 }
 
+// A link may cover a whole branch. Otherwise check marked children too:
+// an answer to (a) must not hide a missing answer to (b).
+export function missingAnswers(parts, paths, links) {
+  if (!links.length && !paths.length) return [""];
+  const missing = [];
+  function visit({ path, marks, parts }) {
+    if (links.some(link => link.part === path)) return;
+    if (path && (marks > 0 || paths.includes(path)) && !links.some(link => link.part?.startsWith(path + "/"))) {
+      missing.push(path);
+      return;
+    }
+    parts.forEach(visit);
+  }
+  parts.forEach(visit);
+  return missing;
+}
+
 // "part-2/a/i" is (a)(i) of a question's printed Part 2.
 export const partPathName = path => path.replace(/^part-(\d+|[a-z])(?:\/|$)/, (_, part) => `Part ${part.toUpperCase()} `).trim();
 

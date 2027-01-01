@@ -11,7 +11,7 @@ export const LEFT_OUT = {
   human_correction: "Debugger corrections and page captures",
   question_flag: "Flags and their notes",
   question_check: "“Looks right” checks",
-  question_performance: "Difficulty from examiner reports, which can be read again",
+  question_performance: "Teacher difficulty ratings and examiner report statistics",
   document_import_batch: "Syllabus reading files, with their reviewer and AI endpoint",
   document_import_source: "", syllabus_node_projection: "",
   // Saved from syllabus readings; they travel when export and merge learn them.

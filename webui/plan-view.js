@@ -2,7 +2,8 @@
 // A scheme says what is taught with what, in order, and holds the exams, class
 // material and revision set along the way (teaching-plan.js). It is kept in this
 // browser for each library, as the exam draft is, and can be saved to a file.
-import { DIMENSIONS, FOLLOW, aimsOf, blend, cleanMix, groupFinder, sharesOf } from "./exam-mix.js";
+import { parallelPapers, pacePreference, structureOf } from "./exam-generation.js";
+import { DIMENSIONS, FOLLOW, aimsOf, blend, cleanMix, groupFinder, redistribute, sharesOf } from "./exam-mix.js";
 import { fileRefs, matchRefs, readRefs, readSettings } from "./exam-save.js";
 import { saveFile } from "./exam-files.js";
 import { partNames } from "./exam-parts.js";
@@ -12,7 +13,8 @@ import { boardValue } from "./question-hierarchy.js";
 import { KINDS, SCOPES, cleanPlan, copyPlan, coverOf, filled, findPaper, coverTopics, inScope, isTest, likeness, makePaper, makePlan, makeSet, makeSingle, makeStep, makeTake, makeTest, marksAt, marksOf, newId, paperName, papersOf, sectionName, sectionsOf,
   onParts, outsideIn, outsideOf, partsThatFit, placeTopics, standingAt, stepName, syllabusOf, topicId, topicsAt, unitTopics, usage, wordingOf } from "./teaching-plan.js";
 import { drawYear } from "./plan-year.js";
-import { LEVEL_MIX, alternative, repeatedSkills, skillsOf, suggest } from "./question-choice.js";
+import { LEVEL_MIX, alternative, repeatedSkills, skillsOf, suggest, swapChoices } from "./question-choice.js";
+import { duplicateIndex } from "./question-duplicates.js";
 import { LEVELS, demandsOf, detailsOf } from "./question-demands.js";
 import { mathElement } from "./math.js";
 import { FLAGS } from "./browse-questions.js";
@@ -64,7 +66,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     read();
     const row = (name, facts, ...actions) => { const item = element("li"), words = element("span", name); words.append(element("small", facts)); item.append(words, ...actions); return item; };
     const factsOf = paper => [paper.refs.length ? plural(paper.refs.length, "question") : "no questions yet", marksOf(paper) && plural(marksOf(paper), "mark")].filter(Boolean).join(" · ");
-    const schemes = examStore.schemes.plans.filter(plan => !plan.single), singles = examStore.schemes.plans.filter(plan => plan.single);
+    const schemes = examStore.schemes.plans.filter(plan => !plan.single), singles = examStore.schemes.plans.filter(plan => plan.single && !plan.template);
     const fromScheme = element("section", "", "start-card"), oneOff = element("section", "", "start-card"), cards = element("div", "", "start-cards");
     fromScheme.append(element("h3", "A test from your scheme of work"),
       element("p", "For tests, class material and revision that follow what you teach. Peep knows what has been taught by then and keeps a question from being used twice in the year.", "muted"));
@@ -80,15 +82,31 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
       fromScheme.append(list);
     }
     oneOff.append(element("h3", "A one-off exam"),
-      element("p", "For an exam that stands alone. You say what it is on and how it is made up, then choose its questions. It is not checked against a year's plan.", "muted"));
+      element("p", "For an exam that stands alone. Choose its topics and structure, then pick questions. You can avoid questions from other saved exams.", "muted"));
     const begin = button("Start a one-off exam", () => { const plan = makeSingle(); change(store => { store.plans.push(plan); }); picking = plan.steps[0].id; showPlan(plan.id); });
     if (!schemes.length && singles.length) begin.classList.add("primary");
     oneOff.append(begin);
+    const templates = examStore.schemes.plans.filter(plan => plan.template);
+    if (templates.length) {
+      const library = element("details"), list = element("ul");
+      library.append(element("summary", `Exam templates (${templates.length})`), list);
+      for (const template of templates) {
+        const paper = template.steps[0]?.sets[0]?.papers[0];
+        if (paper) list.append(row(examName(template), [plural(template.steps[0].topics.length, "topic"), plural(marksOf(paper) ?? 0, "mark")].join(" · "),
+          small(button("Use template", () => useTemplate(template.id))), small(button("Edit", () => showPlan(template.id)))));
+      }
+      oneOff.append(library);
+    }
     if (singles.length) {
       const list = element("ul");
-      for (const plan of singles.slice().reverse().slice(0, 8)) { const paper = plan.steps[0]?.sets[0]?.papers[0];
+      for (const plan of singles.slice().reverse()) { const paper = plan.steps[0]?.sets[0]?.papers[0];
         if (paper) list.append(row(examName(plan), factsOf(paper), small(button("Structure", () => showPlan(plan.id))), small(button(paper.refs.length ? "Open" : "Choose questions", () => void openPaper(plan, paper.id))))); }
       oneOff.append(list);
+      if (list.children.length > 8) {
+        const more = small(button("Show all exams", () => { for (const item of list.children) item.hidden = false; more.remove(); }));
+        for (const item of [...list.children].slice(8)) item.hidden = true;
+        oneOff.append(more);
+      }
     }
     cards.append(fromScheme, oneOff);
     let kept = 0;
@@ -163,13 +181,46 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   const usable = ({ like, topics }, question, gone) => { const found = topics && tagsFor(topics).get(idOf(question.key));
     return (likenessOf(like)?.(question) ?? true) && (!topics || wholly(found) || Boolean(found) && partsThatFit(found, gone, wholly).length > 0); };
   const idOf = key => Number(key.slice(6)); // "saved:<id>"
+  // History is what the teacher still has in this library, not a claim that
+  // an exam was sat. The present scheme's own material is checked separately.
+  let history = [];
+  function otherExams(place) {
+    const saved = [];
+    for (const plan of examStore.schemes.plans) {
+      if (plan.id === place.plan.id || plan.template) continue;
+      for (const other of papersOf(plan)) if (other.set.kind === "series" && other.paper.refs.length)
+        saved.push({ ...other, historyName: plan.single ? examName(plan) : `${plan.title || "Scheme of work"} · ${paperName(other)}` });
+    }
+    let draft;
+    try { draft = examStore.readDraft(); } catch { /* The planner reports an unreadable draft. */ }
+    if (draft?.refs?.length) saved.push({ paper: draft, historyName: draft.title || "Exam planner draft" });
+    return saved;
+  }
+  function historyControl({ paper, plan }) {
+    const label = element("label"), input = element("input");
+    input.type = "checkbox";
+    input.checked = paper.excludeHistory !== false;
+    input.onchange = () => {
+      change(({ plans }) => {
+        const active = plans.find(other => other.id === plan.id);
+        const found = active && findPaper(active, paper.id);
+        if (found) found.paper.excludeHistory = input.checked;
+      });
+      annotate();
+      explorer.planChanged();
+      drawBanner(exam.items());
+    };
+    label.append(input, ` Avoid other saved exams (${history.length})`);
+    label.title = "Exclude questions and matching wording from other schemes’ exams, one-off exams and the planner draft in this library. Material in this scheme is always checked. Manually chosen repeats are flagged, not removed.";
+    return label;
+  }
   // How a question stands that is none of those loaded, given what the list
   // shows of it: not tagged for the scheme, nor of its syllabuses' papers.
   // Its wording is compared by its beginning, as far as the list has it.
   let elsewhere = null;
   function strange(row) {
     const place = openPlace(), words = (row.snippet ?? "").toLocaleLowerCase().replace(/…$/, "").trim(), whole = standingAt(null, 0);
-    if (place && elsewhere?.of !== place.paper) elsewhere = { of: place.paper, used: [...papersOf(place.plan)].filter(({ paper }) => paper.id !== place.paper.id)
+    if (place && elsewhere?.of !== place.paper) elsewhere = { of: place.paper, used: [...papersOf(place.plan), ...place.paper.excludeHistory === false ? [] : history].filter(({ paper }) => paper.id !== place.paper.id)
       .flatMap(other => other.paper.refs.flatMap(({ key }) => questions.has(key) && wordingOf(questions.get(key)) ? [[wordingOf(questions.get(key)), paperName(other)]] : [])) };
     const used = !place || words.length < 20 ? [] : elsewhere.used.filter(([wording]) => row.snippet.endsWith("…") ? wording.startsWith(words) : wording === words).map(([, name]) => name);
     return { ...whole, tags: [], used: [...new Set(used)], outside: [], parts: [], partly: false, on: () => whole, ...(strangeTypes() ? { fits: strangeTypes().includes(row.flags & FLAGS.choices ? "choice" : "written") } : {}) };
@@ -185,9 +236,10 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   function annotate() {
     const place = openPlace();
     elsewhere = null;
+    history = place ? otherExams(place) : [];
     if (!place) { for (const question of questions.values()) delete question.plan; return; }
     const { plan, step, set, paper, index } = place, cover = coverOf(plan, step, set), any = paper.takes.some(({ like, topics }) => !like && !topics);
-    const topics = topicsOf(plan, cover && { index, topics: cover }), uses = usage(place.plan, questions, place.paper.id), outside = outsideOf(plan, tags?.found?.outside);
+    const topics = topicsOf(plan, cover && { index, topics: cover }), uses = usage(plan, questions, paper.id, paper.excludeHistory === false ? [] : history), outside = outsideOf(plan, tags?.found?.outside);
     const stands = found => standingAt(found, index, Boolean(cover)), fits = found => inScope(stands(found).taught, set.scope);
     for (const question of questions.values()) {
       const found = topics.get(idOf(question.key)), gone = outside.get(idOf(question.key)) ?? [], whole = stands(found);
@@ -206,6 +258,11 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     if (!place) return exam.openPaper(null);
     const { plan, paper } = place;
     exam.openPaper({
+      targets() {
+        const current = openPlace()?.paper;
+        if (!current || current.id !== paper.id || !current.takes.every(take => take.marks)) return null;
+        return { marks: marksOf(current), sections: current.takes.length > 1 ? current.takes.map(take => take.marks) : null };
+      },
       sections: items => {
         const paper = openPlace()?.paper;
         if (!paper || paper.takes.length < 2) return null;
@@ -359,7 +416,16 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     const fold = element("details", "", "plan-mix"), summary = element("summary"), body = element("div", "", "plan-mix-body"), id = `mix:${where}:${paper.id}`;
     const paperNow = () => findPaper(examStore.schemes.plans.find(({ id }) => id === plan.id) ?? plan, paper.id)?.paper ?? paper;
     const title = () => { summary.textContent = `Make-up${paperNow().mix ? " · changed from the usual" : ""}`; };
-    const save = edit => { editSet(set.id, set => { const at = set.papers.find(({ id }) => id === paper.id); if (!at) return; const mix = structuredClone(at.mix ?? {}); edit(mix); at.mix = cleanMix(mix); }); title(); };
+    const save = edit => {
+      change(({ plans }) => {
+        const owner = plans.find(each => each.id === plan.id), at = owner && findPaper(owner, paper.id)?.paper;
+        if (!at) return;
+        const mix = structuredClone(at.mix ?? {});
+        edit(mix);
+        at.mix = cleanMix(mix);
+      });
+      title();
+    };
     async function fill() {
       if (!made.has(id)) body.replaceChildren(element("p", "Reading the syllabus and recent papers…", "muted"));
       try {
@@ -379,7 +445,10 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
           // Rare terms are one line, unless set or in the paper.
           const shown = order.filter(key => name !== "command" || base.get(key) >= .03 || Object.hasOwn(own(), key) || now.has(key)), rows = [];
           const box = element("section", "", "plan-mix-part"), head = element("div", "", "plan-mix-head"), table = element("table");
-          const refresh = () => { const aims = aimsOf(base, own()); for (const [key, input] of rows) input.placeholder = String(Math.round((aims.get(key) ?? 0) * 100)); reset.hidden = !Object.keys(own()).length;
+          const refresh = () => { const aims = aimsOf(base, own()); for (const [key, input, slider] of rows) {
+              input.placeholder = String(Math.round((aims.get(key) ?? 0) * 100));
+              if (slider) slider.value = input.placeholder;
+            } reset.hidden = !Object.keys(own()).length;
             total.textContent = (sum => sum > 100 ? `These add up to ${sum}%, so each is scaled down.` : "")(Object.values(own()).reduce((all, value) => all + value, 0)); };
           const reset = button("Usual values", () => { save(mix => { if (mix[name]) mix[name].aims = {}; }); for (const [, input] of rows) input.value = ""; refresh(); }), total = element("p", "", "plan-warning");
           const follow = element("select");
@@ -395,9 +464,29 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
             input.setAttribute("aria-label", `${heading}: ${word(key)}, percent of the marks`);
             input.oninput = () => { const value = input.value === "" ? null : Math.min(100, Math.max(0, Number(input.value) || 0));
               save(mix => { mix[name] = { follow: 1, ...mix[name], aims: { ...mix[name]?.aims } }; if (value == null) delete mix[name].aims[key]; else mix[name].aims[key] = value; }); refresh(); };
-            rows.push([key, input]);
+            const slider = name === "topic" && order.length <= 200 ? element("input") : null;
+            if (slider) {
+              slider.type = "range"; slider.min = 0; slider.max = 100;
+              slider.setAttribute("aria-label", `Redistribute topic marks: ${word(key)}`);
+              let initial;
+              slider.oninput = () => {
+                initial ??= aimsOf(base, own());
+                const aims = redistribute(initial, base, key, Number(slider.value));
+                for (const [other, amount, bar] of rows) amount.value = bar.value = aims[other];
+              };
+              // Only one authoring save for a drag, not one per pointer movement.
+              slider.onchange = () => {
+                const aims = redistribute(initial ?? aimsOf(base, own()), base, key, Number(slider.value));
+                initial = null;
+                save(mix => { mix.topic = { follow: 1, ...mix.topic, aims }; });
+                refresh();
+              };
+            }
+            rows.push([key, input, slider]);
             row.hidden = !shown.includes(key);
-            row.insertCell().append(...typeset(word(key))); row.insertCell().append(input); row.insertCell().textContent = skills.length ? Math.round((now.get(key) ?? 0) * 100) : "–";
+            row.insertCell().append(...typeset(word(key)));
+            if (slider) row.cells[0].append(slider);
+            row.insertCell().append(input); row.insertCell().textContent = skills.length ? Math.round((now.get(key) ?? 0) * 100) : "–";
           }
           const rare = order.length - shown.length, more = small(button(`Show ${plural(rare, "rarer term")}`, () => { for (const row of table.rows) row.hidden = false; more.remove(); }));
           box.append(head, table, ...(rare ? [more] : []), total, element("p", `Usual values: ${usual[name].from}.`, "muted"));
@@ -425,8 +514,9 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   // What the list offers a paper, whose items are given: take → whole questions,
   // or the parts of them that fit. null when the paper or the library has changed.
   async function offersFor(set, paper, items) {
-    const have = new Set(items.map(({ key }) => key)), candidates = explorer.listed().filter(question => question.plan && !have.has(question.key) && !question.plan.used.length &&
-      question.revision != null && (inScope(question.plan.taught, set.scope) || question.plan.partly));
+    const have = duplicateIndex(items.map(item => item.question ?? { key: item.key }));
+    const candidates = explorer.listed().filter(question => question.plan && !question.plan.used.length &&
+      question.revision != null && (inScope(question.plan.taught, set.scope) || question.plan.partly) && !have.has(question));
     if (!await readFacts([...candidates, ...items.flatMap(({ question }) => question ?? [])]).catch(() => true) || examStore.schemes.open?.paper !== paper.id) return null;
     return take => candidates.filter(question => usable(take, question, question.plan.outside)).flatMap(question => {
       // Where only parts fit, those parts stand for the question.
@@ -446,10 +536,11 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   // many, for a section without marks; avoid: keys of questions not to bring back.
   async function fillPaper(place, wanted = 10, avoid = new Set()) {
     const { plan, step, set, paper, index: at } = place;
-      const held = exam.items().filter(item => item.question), chosen = held.map(asTaken);
+    const held = exam.items().filter(item => item.question), chosen = held.map(asTaken);
     const offers = await offersFor(set, paper, held), current = openPlace()?.paper ?? paper, follow = offers && await aimsFor(plan, step, set, at, current).catch(() => null);
     if (!offers || examStore.schemes.open?.paper !== paper.id) return;
-    const wants = { asks: question => asks(question, undefined, follow?.groupOf), whole: marksOf(paper), ...(follow ? { aims: follow.aims } : {}) };
+    const wants = { asks: question => asks(question, undefined, follow?.groupOf), whole: marksOf(paper),
+      pace: pacePreference(contents, current.minutes, marksOf(current)), ...(follow ? { aims: follow.aims } : {}) };
     const before = filled(paper, held.map(({ question, paths, marks }) => ({ marks, takes: takesFor(paper, question, paths) }))), picked = [], misses = [];
     paper.takes.forEach((take, index) => {
       const { marks } = take;
@@ -489,7 +580,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
       ...aims(paper, items.filter(({ question }) => question).map(({ question, paths, marks }) => ({ marks, takes: takesFor(paper, question, paths) }))), paper.minutes && `${paper.minutes} min`].filter(Boolean).join(" · "), "muted");
     const count = element("input"), label = element("label", "Questions "), open = paper.takes.some(({ marks }) => !marks);
     const add = button("Suggest questions", async () => { add.disabled = true; await fillPaper(place, count.value); add.disabled = false; });
-    count.type = "number"; count.min = 1; count.max = 100; count.value = banner.querySelector("input")?.value ?? 10;
+    count.type = "number"; count.min = 1; count.max = 100; count.value = banner.querySelector("input[type=number]")?.value ?? 10;
     label.append(count);
     add.title = "Adds unused questions from the list above, up to the marks set for each type: spread over topics and syllabus points, with a mix of command terms and difficulty, and without asking for the same skill twice where it can. Where whole questions do not do, it takes the parts that fit.";
     const said = element("span", message, "plan-said");
@@ -515,6 +606,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     if (early) warnings.append(element("p", `Not taught by then: ${early}`));
     banner.replaceChildren(icon("plan"), where, summary, ...(open ? [label] : []), add, close, said, warnings, drawMix(plan, step, set, at, { ...paper, refs: items.map(({ key, paths, marks }) => ({ key, paths, marks })) }, "paper"));
     void drawRepeats(items, place, warnings);
+    add.before(historyControl(place));
   }
   // ---- Guided: the open paper as cards by section, with a check list ----
   let swapping = null; // the item whose alternatives are shown
@@ -532,16 +624,10 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     const { plan, step, set, paper, index: at } = place, item = items[index];
     const offers = await offersFor(set, paper, items), follow = offers && await aimsFor(plan, step, set, at, paper).catch(() => null);
     if (!offers) return null;
-    const fits = takesFor(paper, item.question, item.paths), takes = fits.length ? fits : [sectioned(paper, items).at[index]];
-    const pool = [...new Map(takes.flatMap(take => offers(paper.takes[take])).map(question => [question.key, question])).values()].filter(question => Number.isInteger(question.marks));
-    const rest = items.filter((other, at) => at !== index && other.question).map(asTaken), found = [];
+    const section = sectioned(paper, items).at[index], pool = offers(paper.takes[section]);
+    const rest = items.filter((other, at) => at !== index && other.question).map(asTaken);
     const options = { kind: set.kind, asks: question => asks(question, undefined, follow?.groupOf), whole: marksOf(paper), ...(follow ? { aims: follow.aims } : {}) };
-    for (const far of [0, 1, 2]) for (const marks of far ? [item.marks - far, item.marks + far] : [item.marks]) while (found.length < 3) {
-      const next = suggest(pool.filter(question => question.marks === marks && !found.includes(question)), { ...options, count: 1, marks, chosen: [...rest, ...found] })[0];
-      if (!next) break;
-      found.push(next);
-    }
-    return found;
+    return swapChoices(pool, asTaken(item), rest, options);
   }
   function drawPaper(items, place) {
     const { plan, step, set, paper, index: at } = place, sections = sectioned(paper, items), several = paper.takes.length > 1 && sections.ordered;
@@ -567,7 +653,8 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     again.title = "Takes out every question not kept and chooses others";
     const close = button("Leave this paper", leave), said = element("span", message, "plan-said");
     said.setAttribute("role", "status");
-    head.append(icon("plan"), where, sums, ...(lacking ? [build] : []), ...(items.length ? [again] : []), close, said);
+    head.append(icon("plan"), where, sums, ...(lacking ? [build] : []), ...(items.length ? [again, button("Versions…", versionsDialog)] : []),
+      button("Save template…", () => saveTemplate(openPlace())), close, said);
 
     // The questions, by section.
     const list = element("div", "", "paper-list"), fresh = [];
@@ -604,9 +691,9 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
         void alternativesFor(place, items, index).then(found => {
           if (!others.isConnected) return;
           if (!found?.length) return others.replaceChildren(element("p", "No unused question in the list could take its place. Widen the list above, or choose more topics.", "muted"));
-          others.replaceChildren(element("p", `In place of question ${index + 1}:`, "muted"), ...found.map(question => {
+          others.replaceChildren(element("p", `Alternatives for question ${index + 1}, ranked by marks, topic and difficulty:`, "muted"), ...found.map(({ question, reasons }) => {
             const other = element("div", "", "paper-other"), use = button("Use this", () => { swapping = null; message = `Question ${index + 1} swapped.`; exam.replace(index, question); }), about = element("div", "", "paper-card-tags");
-            for (const words of [...topicsOn(question, question.paths).slice(0, 2), ...demandOf(question)]) about.append(chip(words));
+            for (const words of [...reasons, ...topicsOn(question, question.paths).slice(0, 2), ...demandOf(question)]) about.append(chip(words));
             const words = element("span", question.paths?.length ? `${partNames(question.paths)} of: ${question.snippet ?? ""}` : question.snippet ?? "", "paper-card-words");
             other.append(words, element("small", `Q${question.label} · ${question.name ?? ""} · ${plural(question.marks, "mark")}${question.marks === item.marks ? "" : ` (now ${item.marks})`}`), about, small(use));
             return other;
@@ -645,7 +732,9 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     const each = (test, words, limit = 3) => { const found = standing.flatMap((plan, index) => plan && test(plan) ? [index] : []); for (const index of found.slice(0, limit)) say(false, words(standing[index], index)); if (found.length > limit) say(false, `And ${found.length - limit} more like it.`); return found.length; };
     const lost = items.filter(({ question }) => !question).length, unknown = standing.filter(plan => plan?.taught === "unknown").length;
     if (lost) say(false, `${plural(lost, "question")} of this paper ${lost === 1 ? "is" : "are"} not in this library.`);
-    if (items.length && !plan.single && !each(plan => plan.used.length, (plan, index) => `${number(index)} is also in ${plan.used.join(" and ")}.`)) say(true, "No question is used in another paper of the scheme.");
+    if (items.length && (!plan.single || paper.excludeHistory !== false && history.length) &&
+      !each(plan => plan.used.length, (plan, index) => `${number(index)} is also in ${plan.used.join(" and ")}.`))
+      say(true, "No reuse found in the material checked.");
     const early = each(plan => plan.taught === "later", (plan, index) => `${number(index)} includes topics not taught by then: ${plan.missing.join(", ")}.`);
     const left = coverOf(plan, step, set) ? each(plan => plan.taught === "earlier" || plan.taught === "outside", (plan, index) => `${number(index)} is partly or wholly on topics ${single ? "this exam is not on" : "this leaves out"}.`) : 0;
     if (unknown) say(false, `The topics of ${plural(unknown, "question")} are not known, so they cannot be checked.`);
@@ -656,6 +745,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     const cols = element("div", "", "paper-cols");
     cols.append(list, side);
     banner.replaceChildren(head, cols);
+    head.append(historyControl(place));
 
     // What needs the questions' parts read: their demands, and skills asked twice.
     const known = items.flatMap((item, index) => item.question?.plan ? [{ item, index }] : []);
@@ -840,7 +930,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
       status.setAttribute("role", "status");
       notices.push(status);
     }
-    $("plan-page-title").textContent = plan?.single ? "Exam structure" : "Scheme of work";
+    $("plan-page-title").textContent = plan?.template ? "Exam template" : plan?.single ? "Exam structure" : "Scheme of work";
     const settle = () => {
       for (const [name, top] of lists) { const node = view.querySelector(`[data-scroll="${CSS.escape(name)}"]`); if (node) node.scrollTop = top; }
       if (inside && focus) (view.querySelector(`[data-focus="${CSS.escape(focus)}"]`) ?? actions.querySelector(`[data-focus="${CSS.escape(focus)}"]`))?.focus({ preventScroll: true });
@@ -873,6 +963,107 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   }
 
   // A one-off exam: what it is on and how it is made up, before its questions.
+  // A template or a parallel version is its own one-off structure. Never
+  // overwrite a source exam, and never inherit its question or audio links.
+  function useTemplate(id) {
+    const source = examStore.schemes.plans.find(plan => plan.id === id && plan.template);
+    if (!source) return;
+    const step = source.steps[0], copy = structureOf(step.sets[0].papers[0], step.topics, examName(source) + " (copy)");
+    change(store => store.plans.push(copy));
+    picking = null;
+    showPlan(copy.id);
+  }
+
+  function saveTemplate(place) {
+    const { plan, step, set, index, paper } = place;
+    const name = prompt("Name this reusable exam structure. Questions, covers, inserts and recordings are not copied.",
+      paper.title || plan.title || "Exam template")?.trim();
+    if (!name) return;
+    const template = structureOf(paper, coveredBy(plan, step, set, index), name.slice(0, 160));
+    template.template = true;
+    change(store => store.plans.push(template));
+    if ($("plan-view").hidden) {
+      message = examStore.note || "Template added to Assessments → Exam templates.";
+      drawBanner(exam.items());
+    } else showPlan(template.id);
+  }
+
+  function versionsDialog() {
+    const place = openPlace(), bank = getBank(), items = [...exam.items()];
+    if (!place || !items.length) return;
+    const { plan, step, set, index, paper } = place;
+    const dialog = element("dialog"), body = element("div", "", "dialog-body"), header = element("header", "", "panel-header");
+    dialog.setAttribute("aria-label", "Parallel exam versions");
+    const title = paper.title || plan.title || "Exam";
+    header.append(element("h2", "Parallel exam versions"), button("Close", () => dialog.close()));
+    const count = element("select"), label = element("label", "Make ");
+    count.add(new Option("Version B", 1));
+    count.add(new Option("Versions B and C", 2));
+    label.append(count);
+    const status = element("p", "", "muted"), result = element("div"), actions = element("div", "", "actions");
+    status.setAttribute("role", "status");
+    const same = () => dialog.open && bank === getBank() && openPlace()?.paper.id === paper.id &&
+      exam.items().length === items.length && items.every((item, i) => exam.items()[i] === item);
+    const build = button("Find replacements", async () => {
+      result.replaceChildren();
+      if (!same()) { status.textContent = "The exam changed. Open Versions again."; return; }
+      if (items.some(item => !item.question || !item.marks || item.checkingMarks || item.displayRevision !== item.question.revision)) {
+        status.textContent = "Check that every question is available, current and has known marks first.";
+        return;
+      }
+      count.disabled = build.disabled = true;
+      status.textContent = "Comparing replacements from the filtered question list…";
+      try {
+        const offers = await offersFor(set, paper, items);
+        if (!offers || !same()) throw new Error("The exam or library changed. Open Versions again.");
+        const groups = groupFinder(mixTopics(plan, step, set, index));
+        const { at, ordered } = sectioned(paper, items);
+        if (!ordered) throw new Error("Put the sections in order before generating versions.");
+        const { versions, missing } = parallelPapers({ items, sections: at, pools: paper.takes.map(take => offers(take)),
+          asks: question => asks(question, undefined, groups), count: Number(count.value) });
+        if (!versions) throw new Error(`Could not fill Question ${missing} without reuse. Widen the filters or try fewer versions. Nothing was added.`);
+        const copies = versions.map((version, i) => {
+          const copy = structureOf(paper, coveredBy(plan, step, set, index), title.slice(0, 145) + " · Version " + "BC"[i]);
+          copy.steps[0].sets[0].papers[0].refs = version.map(({ question }) => exam.referenceFor(question));
+          return copy;
+        });
+        status.textContent = "Same marks and question type in each slot. Check the proposed matches; difficulty may be estimated or unknown.";
+        versions.forEach((version, i) => {
+          const details = element("details"), list = element("ol");
+          const similar = version.filter(match => match.level >= .999).length;
+          details.append(element("summary", `${copies[i].title} · ${similar}/${items.length} with matching difficulty`), list);
+          for (const { question, topic, level } of version) list.append(element("li",
+            [question.name, `Q${question.label}`, question.paths?.length && partNames(question.paths), plural(question.marks, "mark"),
+              topic < .999 && (topic ? "partial topic match" : "topic unverified"), level < .999 && "difficulty differs or unknown"].filter(Boolean).join(" · ")));
+          result.append(details);
+        });
+        const accept = button("Add to one-off exams", async () => {
+          if (!same()) { status.textContent = "The exam changed. Open Versions again."; return; }
+          accept.disabled = build.disabled = count.disabled = true;
+          change(store => store.plans.push(...copies));
+          await examStore.flush();
+          if (!dialog.open || bank !== getBank()) return;
+          status.textContent = examStore.note || "Added to Assessments. The original exam has not changed.";
+          result.replaceChildren(...copies.map(copy => button("Open " + copy.title, () => {
+            dialog.close();
+            void openPaper(copy, copy.steps[0].sets[0].papers[0].id);
+          })));
+        });
+        accept.className = "primary";
+        result.append(accept);
+      } catch (error) { status.textContent = error.message; }
+      finally { count.disabled = build.disabled = false; }
+    });
+    count.onchange = () => { result.replaceChildren(); status.textContent = ""; };
+    actions.append(label, build);
+    body.append(element("p", `Use “${title}” as version A. Replace every question, including kept ones, with different questions on similar topics. Reattach any needed inserts and audio separately.`),
+      actions, status, result);
+    dialog.append(header, body);
+    dialog.onclose = () => dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
   function drawSingle(plan) {
     const step = plan.steps[0], set = step?.sets[0], paper = set?.papers[0];
     if (!paper) return [element("p", "This exam has lost its paper. Delete it and start another.", "notice")];
@@ -897,6 +1088,45 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     const next = button(paper.refs.length ? `Open its ${plural(paper.refs.length, "question")} →` : "Next: choose questions →", () => void openPaper(examStore.schemes.plans.find(({ id }) => id === plan.id), paper.id));
     next.classList.add("primary");
     const foot = element("div", "", "guide-next");
+    const latest = () => examStore.schemes.plans.find(each => each.id === plan.id);
+    if (plan.template) {
+      next.textContent = "Use template →";
+      next.onclick = () => useTemplate(plan.id);
+    } else {
+      if (!paper.refs.length && step.topics.length) {
+        const generate = button("Generate exam", async () => {
+          const current = latest(), source = current?.steps[0].sets[0].papers[0];
+          if (!source || source.refs.length) return;
+          if (source.takes.some(take => !Number.isInteger(take.marks) || take.marks < 1 || take.marks > 999)) {
+            messageBox.textContent = "Set the marks for each section (1–999) before generating.";
+            return;
+          }
+          generate.disabled = true;
+          messageBox.textContent = "Reading the selected topics…";
+          try {
+            await openPaper(current, source.id);
+            const place = openPlace();
+            if (place?.paper.id !== source.id || exam.items().length) return;
+            message = "Generating the exam from the filtered list…";
+            drawBanner([]);
+            await fillPaper(place);
+          } catch (error) {
+            messageBox.textContent = message = "Could not generate the exam. " + error.message;
+            if (openPlace()?.paper.id === source.id) drawBanner(exam.items());
+          } finally { generate.disabled = false; }
+        });
+        const messageBox = element("span", "", "muted");
+        messageBox.setAttribute("role", "status");
+        generate.className = "primary";
+        next.classList.remove("primary");
+        next.textContent = "Choose manually →";
+        foot.append(generate, messageBox);
+      }
+      foot.append(button("Save template…", () => {
+        const source = latest();
+        if (source) saveTemplate({ plan: source, ...findPaper(source, paper.id) });
+      }));
+    }
     foot.append(next);
     if (!step.topics.length) foot.append(element("span", "Without topics Peep cannot suggest questions. You can still add them by hand.", "muted"));
     return [strip, title, on, made, foot];
@@ -1299,6 +1529,11 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
 
   return {
     open, paperChanged, strange, strangeTypes,
+    ratingsChanged() {
+      facts = new Map();
+      usualBy.clear();
+      if (openPlace()) drawBanner(exam.items());
+    },
     // The syllabuses whose questions the scheme on the page, the one of the open
     // paper and one about to be opened need: those of their topics, and others
     // their papers take questions of.

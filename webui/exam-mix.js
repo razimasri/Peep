@@ -62,3 +62,21 @@ export function groupFinder(groups) {
   return address => { const at = address.indexOf(" "), code = address.slice(0, at), point = address.slice(at + 1);
     return longest.find(group => group.code === code && holds(group.key, point))?.id ?? null; };
 }
+
+// Move one topic slider. Keep the ratios of the others, using their usual
+// shares when moving back from 100%. Largest remainders keep integer aims exact.
+export function redistribute(shares, usual, key, value) {
+  const others = [...usual.keys()].filter(other => other !== key);
+  const total = map => others.reduce((sum, other) => sum + (map.get(other) ?? 0), 0);
+  const from = total(shares) ? shares : usual, weight = total(from);
+  const aims = { [key]: value };
+  let left = 100 - value;
+  const ranked = others.map(other => {
+    const exact = (100 - value) * (weight ? (from.get(other) ?? 0) / weight : 1 / others.length);
+    aims[other] = Math.floor(exact);
+    left -= aims[other];
+    return [other, exact % 1];
+  });
+  for (const [other] of ranked.sort((a, b) => b[1] - a[1]).slice(0, left)) aims[other]++;
+  return aims;
+}

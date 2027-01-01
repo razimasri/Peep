@@ -1133,6 +1133,13 @@ const operations = {
   reviewQueue: ({ after }) => reviewQueue(current.db, after),
   // Standing checks that a question looks right in Native, newest first; none
   // in an older bank. kept: the checked revision is still in the library.
+  checkedRevisions: ({ revisions }) =>
+    rows(current.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='question_check'").length
+      ? rows(current.db, `SELECT DISTINCT r.id FROM json_each(?) w
+          CROSS JOIN question_revision r ON r.id=w.value
+          CROSS JOIN question_check k ON k.question_id=r.question_id AND k.revision_id=r.id
+          WHERE k.withdrawn_at IS NULL`, [JSON.stringify(revisions)]).map(([id]) => id)
+      : [],
   questionChecks: ({ question }) =>
     rows(current.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='question_check'").length
       ? rows(current.db, `SELECT id, revision_id, created_at, revision_id IN (SELECT id FROM question_revision)

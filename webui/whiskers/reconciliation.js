@@ -183,7 +183,8 @@ export function pruneRevisions(db, proof) {
           throw new Error(`Removing old revisions would leave ${name}.${from} pointing at deleted rows.`);
     for (const id of removed) {
       // Read from examiner reports, and read again from them.
-      if (tables.includes("question_performance")) db.run("DELETE FROM question_performance WHERE question_id=?", [id]);
+      if (tables.includes("question_performance")) db.run(`DELETE FROM question_performance WHERE question_id=?
+        AND NOT EXISTS (SELECT 1 FROM derivation_run d WHERE d.id=question_performance.derivation_run_id AND d.producer_kind='human')`, [id]);
       for (const [name, from] of references("question"))
         if (rows(db, `SELECT 1 FROM main."${name}" WHERE "${from}"=? LIMIT 1`, [id]).length)
           throw new Error(`Removing a question would leave ${name}.${from} pointing at it.`);
@@ -374,6 +375,8 @@ function replaceableQuestions(db, target, records) {
 function personalWork(db, documentId, paperId, peepTags = true) {
   const table = name => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length > 0;
   return correctionBases(db, paperId).length > 0 || protectedRevisions(db, paperId).length > 0 ||
+    table("question_performance") && rows(db, `SELECT 1 FROM question q JOIN question_performance p ON p.question_id=q.id
+      JOIN derivation_run d ON d.id=p.derivation_run_id WHERE q.paper_id=? AND d.producer_kind='human' LIMIT 1`, [paperId]).length > 0 ||
     ["part_syllabus_tag", "question_flag", "question_check"].some(name => table(name) &&
       rows(db, `SELECT 1 FROM ${name} WHERE question_id IN (SELECT id FROM question WHERE paper_id=?)${
         name === "part_syllabus_tag" && !peepTags ? " AND NOT (origin IN ('ai','rule') AND review_state IN ('proposed','superseded'))" : ""} LIMIT 1`, [paperId]).length) ||

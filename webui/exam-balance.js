@@ -3,6 +3,7 @@
 // Facts come from the open library only; nothing is saved.
 import { LEVELS, demandsOf } from "./question-demands.js";
 import { FLAGS } from "./browse-questions.js";
+import { examDuplicates } from "./question-duplicates.js";
 import { share } from "./question-statistics-view.js";
 import { aboutOf } from "./syllabus-tags.js";
 import { TAUGHT } from "./teaching-plan.js";
@@ -59,18 +60,7 @@ export function examBalance(items, details, difficulty) {
       key: item.key, text: item.paths.length ? "" : wording(question?.text),
     };
   });
-  // The same question twice, or the same wording from two papers (a question
-  // set in both the Core and the Extended paper, or a twin syllabus).
-  const repeats = [];
-  const seen = new Map();
-  for (const row of rows) {
-    for (const mark of [row.key, row.text.length >= 20 ? "text:" + row.text : null]) {
-      if (!mark) continue;
-      const first = seen.get(mark);
-      if (!first) seen.set(mark, row);
-      else if (!repeats.some(([a, b]) => a === first && b === row)) repeats.push([first, row]);
-    }
-  }
+  const repeats = examDuplicates(items).map(({ a, b, kind }) => [rows[a], rows[b], kind]);
   return { rows, repeats };
 }
 
@@ -125,15 +115,15 @@ export function createBalance(host, { read, topics }) {
     const letters = ["A", "B", "C", "D"];
     line(list, "Correct answers", tally(rows.map(row => row.answer), [...letters, UNKNOWN]),
       `In order: ${rows.map(row => row.answer === UNKNOWN ? "?" : row.answer).join(" ")}. From linked mark schemes; check each against its original.`);
-    line(list, "Repeated questions", [], repeats.map(([a, b]) =>
-      `Q${a.number} and Q${b.number}${a.key === b.key ? " (same question)" : " (same wording)"}`).join(" · ") || "None found.");
+    line(list, "Possible repeats", [], repeats.map(([a, b, kind]) =>
+      `Q${a.number} and Q${b.number} (${kind})`).join(" · ") || "None found.");
     // Marks by command term and by level, which question-demands.js reads for written parts too.
     const asked = rows.flatMap(row => row.asks), sum = (of, order) => tally(asked.flatMap(each => Array(each.marks).fill(of(each))), order).filter(([, count]) => count);
     const word = text => text ? text[0].toUpperCase() + text.slice(1) : UNKNOWN;
     const commandMarks = sum(({ command }) => command ? word(command) : null, []).filter(([key]) => key !== null).sort((a, b) => b[1] - a[1]);
     line(list, "Command terms", prevalence(commandMarks, commandMarks.reduce((total, [, marks]) => total + marks, 0)),
       "Share of marks with a recognised command term. Multiple choice has none.");
-    line(list, "Difficulty", sum(({ level }) => word(level), [...LEVELS.map(word), UNKNOWN]), "In marks. From examiner reports where a question is tagged, otherwise an estimate from the wording and marks" + (difficulty ? `; not read: ${difficulty.NOT_ASSESSED.join(", ")}.` : "."));
+    line(list, "Difficulty", sum(({ level }) => word(level), [...LEVELS.map(word), UNKNOWN]), "In marks. Teacher ratings first, then examiner reports, otherwise an estimate from the wording and marks" + (difficulty ? `; not read: ${difficulty.NOT_ASSESSED.join(", ")}.` : "."));
     // Known for a paper of a scheme of work, which says what has been taught.
     const plans = items.map(item => item.question?.plan?.on(item.paths)).filter(Boolean);
     if (plans.length) line(list, "Taught by then", tally(plans.map(plan => TAUGHT[plan.taught]), Object.values(TAUGHT)).filter(([, count]) => count), "From proposed syllabus tags.");

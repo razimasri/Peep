@@ -23,6 +23,7 @@ import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, applyNativeVerdicts, mergeCorrections } from "./human-hints.js";
 ﻿import { createQuestionExplorer, initialBranch, initialPage } from "./question-explorer.js";
 import { difficultyKeys, linkStudyAids } from "./question-filters.js";
+import { demandsOf, LEVELS } from "./question-demands.js";
 import { chooseLanguage, chooseVariant, languageOf, listVersions, placementsOf, translationsOf, variantName, variantsOf } from "./paper-versions.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal, importEntries } from "./peep-folders.js";
@@ -85,7 +86,7 @@ const changes = typeof BroadcastChannel === "function" ? new BroadcastChannel("p
 const seriesViews = {};
 function renderSeriesView(name) {
   seriesViews[name] ??= (name === "reports" ? createReportView : createThresholdView)({ getBank: () => saved, client: databaseClient, sourceControl,
-    ratingsChanged: () => explorer.forget("difficulty") });
+    ratingsChanged });
   void seriesViews[name].render();
 }
 
@@ -1472,15 +1473,96 @@ function showFlags(flags) {
   mark.title = summary;
   meta.append(mark);
 }
-// What examiner reports say of how candidates found the question, by part.
+function ratingsChanged() {
+  explorer.forget("difficulty");
+  planView.ratingsChanged();
+  exam.ratingsChanged();
+}
+
+// A teacher rates the whole question. Reset removes only that judgement,
+// so newer examiner evidence is used even if it arrived after the rating.
+$("question-difficulty").onclick = () => {
+  const bank = saved, shown = questionDetail;
+  if (!bank?.dbHandle || !shown || shown.question.key !== selected) return;
+  const { question, detail, chosen } = shown, performance = detail.performance ?? [];
+  const expected = performance.find(row => row.teacher), tiers = new Set(question.entries.map(entry => entry.tier));
+  const automatic = demandsOf({ ...detail, performance: performance.filter(row => !row.teacher) },
+    tiers.size === 1 ? [...tiers][0] : null);
+  const levels = [...new Set(automatic.map(({ level }) => level ?? "unknown"))].join(", ") || "unknown";
+  const dialog = element("dialog"), header = element("header", "", "panel-header"), body = element("div", "", "dialog-body");
+  dialog.setAttribute("aria-label", "Rate difficulty");
+  const cancel = button("Cancel", () => dialog.close());
+  header.append(element("h2", "Rate difficulty · Question " + question.label), cancel);
+  const label = element("label", "Difficulty "), select = element("select");
+  select.add(new Option("Automatic · " + levels, ""));
+  for (const level of LEVELS) select.add(new Option(level[0].toUpperCase() + level.slice(1), level));
+  select.value = expected?.rating ?? "";
+  label.append(select);
+  const reason = element("label", "Reason (optional) "), note = element("textarea");
+  note.maxLength = 600;
+  note.value = expected && expected.quote !== "Teacher judgement" ? expected.quote : "";
+  reason.append(note);
+  const status = element("p", "", "muted");
+  status.setAttribute("role", "status");
+  const save = button("Save rating", async () => {
+    if (saved !== bank) return dialog.close();
+    save.disabled = cancel.disabled = select.disabled = note.disabled = true;
+    status.textContent = "Saving…";
+    let published;
+    try {
+      const { publishQuestionPerformance } = await import("./library-storage.js");
+      published = await publishQuestionPerformance(bank, { teacher: {
+        question: savedQuestionId(question), revision: chosen?.revision ?? question.revision, original: question.original,
+        rating: select.value || null, note: note.value, expected,
+      } });
+    } catch (error) {
+      status.textContent = "Could not save the rating. " + error.message;
+      cancel.disabled = select.disabled = false;
+      update();
+      return;
+    }
+    dialog.close();
+    if (saved !== bank) return;
+    if (questionDetail === shown) {
+      detail.performance = published.summary.performance;
+      showPerformance(detail.performance);
+    }
+    ratingsChanged();
+  });
+  save.className = "primary";
+  function update() {
+    reason.hidden = note.disabled = !select.value;
+    save.disabled = !select.value && !expected;
+    save.textContent = !select.value && expected ? "Clear teacher rating" : "Save rating";
+  }
+  select.onchange = update;
+  update();
+  body.append(element("p", "Your rating applies to the whole question and its parts in this library. Automatic restores the examiner ratings and estimates.", "muted"),
+    label, reason, status, save);
+  dialog.append(header, body);
+  dialog.oncancel = event => { if (cancel.disabled) event.preventDefault(); };
+  dialog.onclose = () => dialog.remove();
+  $("question-more-menu").hidePopover();
+  document.body.append(dialog);
+  dialog.showModal();
+};
+
+// Keep teacher judgements separate from the examiner's words and figures.
 function showPerformance(performance = []) {
   const meta = $("question-meta");
+  for (const mark of meta.querySelectorAll(".question-performance")) mark.remove();
   const named = path => path.split("/").filter(Boolean).map(part => `(${part})`).join("");
   const percentage = ({ percent, bound }) =>
     `${{ about: "about ", at_least: "at least ", at_most: "at most " }[bound] ?? ""}${percent}%`;
   // Each report may describe a different cohort. Never combine their option shares.
   const groups = new Map();
   for (const finding of performance) {
+    if (finding.teacher) {
+      const mark = element("span", `${meta.textContent ? " · " : ""}Teacher: ${finding.rating}`, "question-performance");
+      mark.title = finding.quote;
+      meta.append(mark);
+      continue;
+    }
     const key = `${finding.document}:${finding.path}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(finding);
@@ -2049,6 +2131,7 @@ async function renderPreview(question) {
   showFlags([]);
   if (flaggable) void refreshFlags(saved, question, sequence);
   $("question-check").hidden = true;
+  $("question-difficulty").hidden = true;
   showChecks([], null);
   $("question-tags").hidden = true;
   if (saved?.questionTags && Number.isInteger(savedQuestionId(question))) void refreshTags(saved, question, sequence);
@@ -2080,6 +2163,8 @@ async function renderPreview(question) {
     renderViewSwitch(detail);
     showPerformance(detail.performance);
     const shown = chosen?.revision ?? question.revision;
+    $("question-difficulty").hidden = !(bank.dbHandle && !sharedViewer && question.original &&
+      Number.isInteger(savedQuestionId(question)) && Number.isInteger(shown));
     $("question-check").hidden = !(bank.dbHandle && Number.isInteger(savedQuestionId(question)) &&
       Number.isInteger(shown) && !$("question-view").hidden);
     if (!$("question-check").hidden || mathsToCheck(shown).length) void refreshChecks(bank, question, shown, sequence);

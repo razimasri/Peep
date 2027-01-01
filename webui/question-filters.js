@@ -64,7 +64,7 @@ export const FILTERS = [
     option: (key) => key === "choice" ? "Multiple choice" : "Written" },
   { id: "difficulty", name: "Difficulty", group: "Question", kind: "set", fact: "difficulty", order: RATINGS,
     keys: (question) => question.facts?.difficulty ?? [], option: (key) => key.charAt(0).toUpperCase() + key.slice(1),
-    countNote: "Examiner ratings where available, otherwise estimates. A written question matches any of its marked parts." },
+    countNote: "Teacher ratings first, then examiner ratings, then estimates. A written question matches any of its marked parts." },
   { id: "marks", name: "Marks", group: "Question", kind: "range", unknown: "Unknown marks", value: (question) => question.marks ?? null },
   { id: "parts", name: "Parts", group: "Question", kind: "set", order: ["1", "2-3", "4+"],
     keys: (question) => !question.partCount ? [] : [question.partCount === 1 ? "1" : question.partCount <= 3 ? "2-3" : "4+"],

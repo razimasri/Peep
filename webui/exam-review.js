@@ -4,6 +4,35 @@ import { originalSnapshot } from "./bank-files.js";
 import { samePage, singleRegion } from "./spatial.js";
 import { button, element } from "./ui.js";
 
+export function openPrintChecks(report, documentName, print, review) {
+  const dialog = element("dialog", "", "exam-review exam-preflight");
+  dialog.setAttribute("aria-label", "Exam quality and print checks");
+  const head = element("header", "", "panel-header"), body = element("div", "", "dialog-body");
+  const back = button("Back to preview", () => dialog.close());
+  head.append(element("h2", "Exam quality · " + report.score), back);
+  const list = element("ul");
+  for (const { title, issues } of report.results) {
+    const row = element("li");
+    row.append(element("strong", (issues.length ? "Review · " : "Passed · ") + title, issues.length ? "needs-attention" : ""));
+    for (const message of issues) row.append(element("p", message));
+    list.append(row);
+  }
+  const actions = element("div", "", "actions");
+  if (review) actions.append(button("Check equations and diagrams…", () => { dialog.close(); review(); }));
+  if (print) {
+    const proceed = button("Print or save as PDF", () => { dialog.close(); print(); });
+    proceed.className = "primary";
+    actions.append(proceed);
+  }
+  body.append(element("p", documentName + ". One point per applicable check without a warning. This is a readiness checklist, not a grade. Compare answers with the original mark schemes before use.", "muted"),
+    list, actions);
+  dialog.append(head, body);
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
 function crops(block) {
   const regions = [];
   for (const region of [...block?.regions ?? [], ...(block?.components ?? []).filter(c => c.kind === "label").map(c => c.region)]) {

@@ -3,7 +3,7 @@
 // command terms and the difficulty of its marks, and above all whether two
 // questions ask for the same skill. Pure: no DOM, no database.
 import { DIMENSIONS, keysOf } from "./exam-mix.js";
-import { wordingOf } from "./teaching-plan.js";
+import { duplicateIndex } from "./question-duplicates.js";
 
 // The share of marks aimed for at each level where nothing else is known.
 export const LEVEL_MIX = { easy: .25, medium: .5, hard: .25 };
@@ -107,14 +107,17 @@ function totals(marks, most) {
 // only where nothing else reaches. aims: the make-up to follow (ledger), of a
 // paper of `whole` marks. Exams take the newest papers first, class
 // and revision material the oldest, which leaves recent papers for the exams.
-export function suggest(candidates, { count = Infinity, marks = null, kind, chosen = [], asks, whole = null, aims = { level: { shares: new Map(Object.entries(LEVEL_MIX)), follow: 1 } } }) {
+export function suggest(candidates, { count = Infinity, marks = null, kind, chosen = [], asks, whole = null, pace, aims = { level: { shares: new Map(Object.entries(LEVEL_MIX)), follow: 1 } } }) {
   const year = question => Math.max(0, ...question.entries.map(({ paper }) => Number(paper[2]) || 0));
-  const alike = question => wordingOf(question) ?? question.key, newest = kind === "series" ? -1 : 1;
-  const taken = new Set(chosen.flatMap(question => [question.key, alike(question)])), seen = new Set();
-  const list = candidates.filter(question => !taken.has(question.key) && !taken.has(alike(question)) && (marks == null || Number.isInteger(question.marks) && question.marks > 0))
-    .sort((a, b) => newest * (year(a) - year(b))).filter(question => !seen.has(alike(question)) && seen.add(alike(question)));
+  const newest = kind === "series" ? -1 : 1, distinct = duplicateIndex(chosen);
+  const list = candidates.filter(question => marks == null || Number.isInteger(question.marks) && question.marks > 0)
+    .sort((a, b) => newest * (year(a) - year(b))).filter(question => {
+      if (distinct.has(question)) return false;
+      distinct.add(question);
+      return true;
+    });
   if (!list.length) return [];
-  const first = year(list[0]), item = question => ({ question, marks: question.marks ?? 1, asks: asks(question), age: .01 * (question.marks ?? 1) * Math.abs(year(question) - first),
+  const first = year(list[0]), item = question => ({ question, marks: question.marks ?? 1, asks: asks(question), age: (question.marks ?? 1) * (.01 * Math.abs(year(question) - first) + (pace?.(question) ?? 0)),
     rank: question.plan.outside?.length ? 2 : question.paths?.length ? 1 : 0 });
   const before = chosen.map(item), pool = list.map(item);
   let wanted = null;
@@ -178,11 +181,45 @@ export function suggest(candidates, { count = Infinity, marks = null, kind, chos
   return best.picked.map(({ question }) => question);
 }
 
-// One question to take the place of another: of the same marks, asking less for
-// skills the rest of the paper already asks for. null when none does.
+// A swap should preserve what the original question assessed. Compare each
+// option with the same remaining paper, not with the other possible swaps.
+export function swapChoices(candidates, old, rest, { asks, whole, aims = {} }, reduceRepeats = false) {
+  const original = asks(old), distinct = duplicateIndex([...rest, old]);
+  const book = ledger(whole || rest.reduce((sum, q) => sum + (q.marks ?? 1), old.marks ?? 1), aims);
+  for (const question of rest) book.add({ question, asks: asks(question) });
+  const repeated = book.repeated({ asks: original });
+  const topics = skills => new Set(skills.flatMap(skill => skill.groups.length ? skill.groups : skill.topics));
+  const points = new Set(original.flatMap(skill => skill.main)), areas = topics(original);
+  const levels = skills => {
+    const counts = new Map();
+    for (const { level, marks } of skills) if (level) counts.set(level, (counts.get(level) ?? 0) + marks);
+    return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  };
+  const level = levels(original), ranked = [];
+  for (const question of candidates) {
+    const marks = question.marks, gap = old.marks == null ? 0 : Math.abs(marks - old.marks);
+    if (!Number.isInteger(marks) || marks < 1 || gap > (reduceRepeats ? 0 : 2)) continue;
+    const skills = asks(question), item = { question, marks, asks: skills, age: 0, rank: question.paths?.length };
+    if (reduceRepeats && book.repeated(item) >= repeated) continue;
+    const point = skills.some(skill => skill.main.some(key => points.has(key)));
+    const topic = point || [...topics(skills)].some(key => areas.has(key));
+    const sameLevel = level && levels(skills) === level;
+    const reasons = [point ? "Same point" : topic ? "Shared topic" : "", sameLevel ? "Same difficulty" : "", marks === old.marks ? "Same marks" : ""].filter(Boolean);
+    ranked.push({ question, reasons, gap, outside: Boolean(question.plan.outside?.length),
+      fit: 2 * Number(topic) + Number(point) + Number(Boolean(sameLevel)), cost: book.cost(item) / marks });
+  }
+  ranked.sort((a, b) => a.outside - b.outside || a.gap - b.gap || b.fit - a.fit || a.cost - b.cost);
+  const chosen = [];
+  for (const row of ranked) {
+    if (distinct.has(row.question)) continue;
+    distinct.add(row.question);
+    chosen.push(row);
+    if (chosen.length === 3) break;
+  }
+  return chosen;
+}
+
+// The classic Exchange action only replaces like marks for fewer repeats.
 export function alternative(candidates, old, rest, options) {
-  const { asks } = options, found = suggest(candidates.filter(({ marks }) => marks === old.marks), { ...options, count: 1, marks: old.marks, chosen: rest })[0];
-  if (!found) return null;
-  const repeats = question => repeatedSkills([...rest.map(asks), asks(question)]).filter(({ b }) => b === rest.length).reduce((sum, { skills }) => sum + skills[1].marks, 0);
-  return repeats(found) < repeats(old) ? found : null;
+  return swapChoices(candidates, old, rest, options, true)[0]?.question ?? null;
 }

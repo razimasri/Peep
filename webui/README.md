@@ -527,7 +527,12 @@ syllabus, year range, session, paper, variant) must all hold for one placement.
 Arabic, Hebrew, Syriac or Thaana letters (the test Whiskers uses in `bidi.js`).
 Question filters are type (multiple choice when lettered options are recorded), marks
 range or unknown, number of parts without subparts, printed section and **Difficulty**.
-Difficulty uses the same examiner ratings and fallback estimates as exam suggestions.
+**More question tools → Rate difficulty** saves a teacher's easy, medium or hard
+rating for the whole question, with an optional reason, in a writable library.
+Choose **Automatic** and clear the rating to return to examiner evidence and
+estimates. Teacher ratings apply to every part and take priority in the filter,
+Balance, suggestions and statistics. The examiner-only heatmap still uses the
+original reports. Like report statistics, ratings stay out of subset exports.
 A written question matches each level found among its marked parts; **Unknown**
 includes unrated parts and questions without enough evidence. On a paged list,
 difficulty counts appear only after selecting a level, to avoid reading question

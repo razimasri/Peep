@@ -148,5 +148,9 @@
 .plan-left summary { cursor: pointer; }
 #exam-plan { margin-bottom: .5rem; padding: .35rem .6rem; background: var(--warm); border: 1px solid var(--line); border-radius: var(--radius); font-size: .85rem; }
 #exam-plan[hidden] { display: none; }
-#exam-plan input { width: 4rem; }
+#exam-plan input:not([type=checkbox]) { width: 4rem; }
 .result-used { flex: none; padding: 0 .4rem; border-radius: 999px; background: var(--accent-wash); color: var(--orange-dark); font-size: .72rem; font-weight: 700; }
+
+.plan-mix-part input[type="range"] { display: block; width: 100%; min-height: 1.25rem; padding: 0; accent-color: var(--orange-dark); }
+.start-card details { margin-block: .75rem; }
+.start-card summary { cursor: pointer; font-weight: 600; }

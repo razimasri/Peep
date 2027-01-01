@@ -133,10 +133,13 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     return item;
   }
 
-  function picked(key, revision, selection) {
+  function reference(key, revision, selection) {
     const question = questions.get(key);
     const origin = question.original || examStore.local ? { original: question.original, label: String(question.label), source: question.name } : undefined;
-    return resolve({ key, revision, reading: reading(key), ...selection, origin, pin: { bank: bank()?.id, key } });
+    return { key, revision, reading: reading(key), ...selection, origin, pin: { bank: bank()?.id, key } };
+  }
+  function picked(key, revision, selection) {
+    return resolve(reference(key, revision, selection));
   }
 
   function save() {
@@ -275,12 +278,16 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   };
   open.onclick = async () => {
     if (bank()?.window && !await ready()) return;
-    if (items.length) preview.open(title.value.trim(), items, renderItem, settings, planned?.sections);
+    if (items.length) preview.open(title.value.trim(), items, renderItem, settings, planned?.sections, planned?.targets?.());
   };
 
   return {
     render,
     drag,
+    ratingsChanged() {
+      balance.clear();
+      balance.update(items);
+    },
     choose(selection) {
       choice = selection;
       render();
@@ -310,6 +317,8 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       render();
     },
     items: () => items,
+    // Pin the exact reading whose marks and demands the version builder used.
+    referenceFor: ({ key, revision, paths = [], marks }) => reference(key, revision, { paths, marks }),
     // Put one question in the place of another: { key, paths, marks } as append takes.
     replace(index, { key, paths = [], marks }) {
       const revision = selectedRevision(key) ?? questions.get(key)?.revision;

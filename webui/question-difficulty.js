@@ -21,6 +21,9 @@ const COMBINED = /^(?:\d(?:\s*,\s*\d)*\s*(?:and|or)\s*\d|\d only|[A-Z] and [A-Z]
 // What examiner reports say of a part, from question_performance rows: its own,
 // else that of the part it is in. null: nothing is said.
 export function measuredDifficulty(performance, path = "") {
+  // The teacher's whole-question override also applies to its marked parts.
+  const own = performance?.find(row => row.teacher);
+  if (own) return own;
   for (let at = path; ; at = at.slice(0, Math.max(0, at.lastIndexOf("/")))) {
     const said = (performance ?? []).filter(each => each.path === at), rating = said.find(({ measure }) => measure === "rating");
     // A verdict on a whole question does not say which of its parts it is about.
@@ -61,6 +64,8 @@ export function numericTask({ stem, options }) {
 // Returns { rating, reasons, demands }. reasons are sentences for a teacher;
 // demands counts the things the question asks beyond recalling one fact.
 export function rateDifficulty(evidence) {
+  if (evidence?.measured?.teacher) return { rating: evidence.measured.rating, demands: null,
+    reasons: [`Teacher: ${evidence.measured.quote}`] };
   if (evidence?.singleChoice && evidence.measured) return { rating: evidence.measured.rating, demands: null,
     reasons: [`Examiner report: “${evidence.measured.quote}”`] };
   if (!evidence?.singleChoice) return unknown("Not read as one multiple-choice question.");

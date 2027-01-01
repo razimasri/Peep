@@ -47,7 +47,8 @@ export function questionDemand(detail, tier, paths = []) {
   const value = found.size > 1 ? "mixed" : asks[0]?.level ?? "unknown";
   const sources = new Set(asks.filter(a => a.level).map(a =>
     measuredDifficulty(detail.performance, a.path) ? "reported" : "estimated"));
-  const source = sources.size > 1 || (found.size > 1 && found.has("unknown")) ? "mixed" : [...sources][0] ?? "unrated";
+  const source = detail?.performance?.some(p => p.teacher) ? "teacher"
+    : sources.size > 1 || (found.size > 1 && found.has("unknown")) ? "mixed" : [...sources][0] ?? "unrated";
   return { difficulty: value[0].toUpperCase() + value.slice(1), source, styles: stylesOf(detail, paths, asks) };
 }
 
@@ -65,7 +66,7 @@ function linkedKeys(db, revisions) {
 
 export function createDemand(db) {
   const topics = new Map(), difficulty = empty(levels), styles = empty(forms);
-  const sources = empty(["reported", "estimated", "mixed", "unrated"]);
+  const sources = empty(["teacher", "reported", "estimated", "mixed", "unrated"]);
   const choices = { total: 0, reported: 0, matched: 0, wrong: 0, excluded: 0, letters: {}, top: [] };
   const tiered = rows(db, "PRAGMA table_info(paper_entry)").some(row => row[1] === "tier");
   let total = 0;
@@ -85,6 +86,8 @@ export function createDemand(db) {
     const keys = linkedKeys(db, [...options.keys()]);
     for (const { id, revision, paper, choice, names } of questions) {
       const detail = details.get(revision), graded = questionDemand(detail, tiers.get(paper));
+      const examiner = graded.source === "teacher"
+        ? questionDemand({ ...detail, performance: detail.performance.filter(p => !p.teacher) }, tiers.get(paper)) : graded;
       total++;
       difficulty[graded.difficulty]++;
       sources[graded.source]++;
@@ -94,7 +97,7 @@ export function createDemand(db) {
         const topic = topics.get(name);
         topic.count++;
         topic.levels[graded.difficulty]++;
-        if (graded.source === "reported") topic.reported[graded.difficulty]++;
+        if (examiner.source === "reported") topic.reported[examiner.difficulty]++;
       }
       if (!choice) continue;
       choices.total++;

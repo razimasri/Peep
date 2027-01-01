@@ -11,7 +11,7 @@ export function demandView(demand, { share, table }) {
   view.append(element("h3", "Question styles"), summary("Style", styles),
     note("English instructions and recorded figures or graphs give clues to style, not proof of the skill tested. Styles can overlap. Shares are of all matching questions."),
     element("h3", "Difficulty by topic"), summary("Difficulty", difficulty),
-    note(`Examiner ratings: ${number(sources.reported)} · Estimates: ${number(sources.estimated)} · Mixed or partial evidence: ${number(sources.mixed)} · Unrated: ${number(sources.unrated)}. Estimates use wording, marks and paper tier. Mixed difficulty means parts have different levels, including unknowns.`));
+    note(`Teacher ratings: ${number(sources.teacher ?? 0)} · Examiner ratings: ${number(sources.reported)} · Estimates: ${number(sources.estimated)} · Mixed or partial evidence: ${number(sources.mixed)} · Unrated: ${number(sources.unrated)}. Estimates use wording, marks and paper tier. Mixed difficulty means parts have different levels, including unknowns.`));
 
   const control = element("label", "Heatmap: "), select = element("select"), heatmap = element("div");
   select.add(new Option("All matching questions", "levels"));

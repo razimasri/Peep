@@ -24,6 +24,8 @@
 import { FLAGS } from "./browse-questions.js";
 import { cleanMix } from "./exam-mix.js";
 import { cleanCalendar, cleanWeeks } from "./plan-year.js";
+import { wordingOf } from "./question-duplicates.js";
+export { wordingOf };
 
 export const KINDS = {
   class: { name: "Class material", scope: "step" },
@@ -74,6 +76,7 @@ const validRef = ref => typeof ref?.key === "string" && (ref.paths == null || (A
 // A stored or opened plan with everything the page relies on present.
 export function cleanPlan(plan) {
   return { id: text(plan?.id, 40) || newId(), title: text(plan?.title), ...(plan?.single === true ? { single: true } : {}),
+    ...(plan?.single && plan.template === true ? { template: true } : {}),
     ...(cleanCalendar(plan?.calendar) ? { calendar: cleanCalendar(plan.calendar) } : {}), steps: list(plan?.steps).map(step => ({
     id: text(step?.id, 40) || newId(), title: text(step?.title), when: text(step?.when), ...cleanWeeks(step),
     ...(step?.kind === "test" ? { kind: "test", units: strings(step.units), without: strings(step.without) } : {}),
@@ -82,6 +85,7 @@ export function cleanPlan(plan) {
       id: text(set.id, 40) || newId(), kind: set.kind, title: text(set.title), topics: cleanTopics(set.topics),
       scope: step.kind === "test" ? (set.scope === "some" ? "some" : "step") : Object.hasOwn(SCOPES, set.scope) ? set.scope : KINDS[set.kind].scope,
       papers: list(set.papers).map(paper => ({ id: text(paper?.id, 40) || newId(), title: text(paper?.title), minutes: number(paper?.minutes), takes: cleanTakes(paper), mix: cleanMix(paper?.mix),
+        ...(paper?.excludeHistory === false ? { excludeHistory: false } : {}),
         refs: list(paper?.refs).filter(validRef), kept: strings(paper?.kept), settings: paper?.settings && typeof paper.settings === "object" ? paper.settings : null })),
     })),
   })) };
@@ -107,7 +111,8 @@ export function* papersOf(plan) {
   for (const [index, step] of plan.steps.entries()) for (const set of step.sets) for (const paper of set.papers) yield { index, step, set, paper };
 }
 export const findPaper = (plan, id) => [...papersOf(plan)].find(({ paper }) => paper.id === id) ?? null;
-export function paperName({ step, set, paper }) {
+export function paperName({ step, set, paper, historyName }) {
+  if (historyName) return historyName;
   const own = set.papers.length > 1 || paper.title && paper.title !== set.title ? paper.title : "";
   return [step.title, set.title || KINDS[set.kind].name, own].filter(Boolean).join(" · ");
 }
@@ -310,23 +315,12 @@ export function sectionsOf(paper, chosen) {
   return { at, ordered };
 }
 
-const wordings = new WeakMap();
-// The same words from another paper (a question set at both tiers, or in a twin
-// syllabus) count as the same question. Too short to compare: null.
-export function wordingOf(question) {
-  if (!wordings.has(question)) {
-    const words = (question.text ?? "").toLocaleLowerCase().replace(/\s+/g, " ").trim();
-    wordings.set(question, words.length >= 20 ? words : null);
-  }
-  return wordings.get(question);
-}
-
 // Where a plan's questions are used: a lookup from a question to the papers
-// that have it or its wording, leaving out the paper with the id `except`.
-export function usage(plan, questions, except) {
+// that have it or its wording, optionally including other saved exams.
+export function usage(plan, questions, except, history = []) {
   const uses = new Map();
   const add = (mark, place) => { if (mark) uses.set(mark, [...(uses.get(mark) ?? []), place]); };
-  for (const place of papersOf(plan)) if (place.paper.id !== except) {
+  for (const place of [...papersOf(plan), ...history]) if (place.historyName || place.paper.id !== except) {
     const marks = new Set(place.paper.refs.flatMap(({ key }) => [key, questions.has(key) && wordingOf(questions.get(key)) && "text:" + wordingOf(questions.get(key))]));
     for (const mark of marks) add(mark, place);
   }

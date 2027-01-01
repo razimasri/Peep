@@ -1,5 +1,5 @@
 import { figureNumbers, renumberFigures } from "./exam-figures.js";
-import { examParts, partPathName, partSelection } from "./exam-parts.js";
+import { examParts, missingAnswers, partPathName, partSelection } from "./exam-parts.js";
 import { measureSpace } from "./exam-space.js";
 import { appendTextFlow } from "./text-flow.js?v=choice-columns";
 import { appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
@@ -372,7 +372,7 @@ export function createQuestionRenderer(host) {
         }).catch(() => { fallback.textContent = "Figure unavailable. See the original PDF."; });
         if (pending) parent.append(notReadYet());
       } else if (!block.runs.length && !block.table && ["figure", "graph", "table", "matching", "equation"].includes(block.kind)) {
-        parent.append(element("p", "See the original PDF for this item.", "muted"));
+        parent.append(element("p", "See the original PDF for this item.", "muted missing-asset"));
       }
     }
   }
@@ -577,24 +577,14 @@ export function createQuestionRenderer(host) {
         if (!links.length && (scheme || !item.paths.length)) {
           answer.append(element("p", "No extracted answer is linked to this question.", "muted"));
         } else if (combinedAnswer) {
-          // A link can cover a whole branch. Otherwise check its marked children
-          // too: an answer to (a) must not hide a missing answer to (b).
-          function checkLinks({ path, marks, parts }) {
-            if (links.some(link => link.part === path)) return;
-            if (path && (marks > 0 || item.paths.includes(path)) &&
-                !links.some(link => link.part?.startsWith(path + "/"))) {
-              answer.append(element("p", `No extracted answer is linked to part ${partPathName(path)}.`, "muted"));
-              return;
-            }
-            parts.forEach(checkLinks);
-          }
-          detail.parts.forEach(checkLinks);
+          for (const path of missingAnswers(detail.parts, item.paths, links))
+            answer.append(element("p", `No extracted answer is linked to part ${partPathName(path)}.`, "muted"));
         }
       } catch (error) {
         if (scheme) throw error;
-        answer.replaceChildren(element("p", "Could not load this mark scheme.", "muted"));
+        answer.replaceChildren(element("p", "Could not load this mark scheme.", "muted missing-asset"));
       }
-      if (scheme) return;
+      if (scheme) return { question, detail, chosen };
     }
     if (!detail.parts.length) throw new Error("No question content is recorded for this revision.");
     if (question.section?.instruction) {

@@ -1,5 +1,4 @@
-// How candidates did on questions, as examiner reports say it: the rows of
-// question_performance. Used by the library worker only.
+// Examiner evidence and teacher judgements in question_performance.
 const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
 const TABLE = "question_performance";
 const saved = (db) => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [TABLE]).length > 0;
@@ -9,12 +8,12 @@ const saved = (db) => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' A
 export function performanceOf(db, revisions) {
   const found = new Map();
   if (!saved(db)) return found;
-  for (const [revision, document, path, measure, rating, option, percent, bound, quote, by] of rows(db, `SELECT r.id, p.document_id, p.part_path, p.measure, p.rating,
-      p.option_label, p.percent, p.bound, p.quote, d.producer_kind FROM question_revision r JOIN ${TABLE} p ON p.question_id=r.question_id
+  for (const [revision, document, path, measure, rating, option, percent, bound, quote, by, teacher] of rows(db, `SELECT r.id, p.document_id, p.part_path, p.measure, p.rating,
+      p.option_label, p.percent, p.bound, p.quote, d.producer_kind, d.purpose='teacher-difficulty' FROM question_revision r JOIN ${TABLE} p ON p.question_id=r.question_id
       JOIN derivation_run d ON d.id=p.derivation_run_id WHERE r.id IN (SELECT value FROM json_each(?))
       ORDER BY d.producer_kind='human' DESC, d.producer_kind='rule' DESC, p.id`, [JSON.stringify(revisions)])) {
     if (!found.has(revision)) found.set(revision, []);
-    found.get(revision).push({ document, path, measure, rating, option, percent, bound, quote, by });
+    found.get(revision).push({ document, path, measure, rating, option, percent, bound, quote, by, ...(teacher && { teacher: true }) });
   }
   return found;
 }
@@ -44,10 +43,35 @@ function questionsOf(db, document) {
   };
 }
 
+// A teacher rates a stable question, not a report. Its source paper anchors
+// the judgement so the report's figures and ratings keep their own keys.
+function saveTeacherRating(db, { question, revision, original, rating, note, expected }, at) {
+  if (![null, "easy", "medium", "hard"].includes(rating) || typeof note !== "string" || note.length > 600)
+    throw new Error("Choose a difficulty and keep the reason under 600 characters.");
+  const [source] = rows(db, `SELECT d.id FROM question q JOIN question_revision r ON r.question_id=q.id
+    JOIN paper_document pd ON pd.paper_id=q.paper_id JOIN document d ON d.id=pd.document_id
+    JOIN local_file f ON f.id=d.file_id WHERE q.id=? AND r.id=? AND d.kind='question_paper' AND f.sha256=?`,
+    [question, revision, original]);
+  if (!source) throw new Error("The source question changed. Reopen it before rating.");
+  const [current] = rows(db, `SELECT p.id, p.rating, p.quote FROM ${TABLE} p JOIN derivation_run d ON d.id=p.derivation_run_id
+    WHERE p.question_id=? AND d.purpose='teacher-difficulty' AND d.producer_kind='human'`, [question]);
+  if ((current?.[1] ?? null) !== (expected?.rating ?? null) || current?.[2] !== expected?.quote)
+    throw new Error("The teacher rating changed. Reopen the question before saving.");
+  if (current) db.run(`DELETE FROM ${TABLE} WHERE id=?`, [current[0]]);
+  if (rating) {
+    db.run(`INSERT INTO derivation_run (purpose, producer_kind, producer_ref, created_at)
+      VALUES ('teacher-difficulty','human','Teacher',?)`, [at]);
+    db.run(`INSERT INTO ${TABLE} (question_id, document_id, report_label, measure, rating, quote, derivation_run_id)
+      VALUES (?,?,'','rating',?,?,last_insert_rowid())`, [question, source[0], rating, note.trim() || "Teacher judgement"]);
+  }
+  return { performance: performanceOf(db, [revision]).get(revision) ?? [] };
+}
+
 // findings: report-difficulty.js statedDifficulty's, each with the label of its
 // paper. A rule's findings replace what it saved before for those papers; an
 // AI's fill in what no rule or person has said. A person's always stand.
-export function savePerformance(db, { document, labels, findings, run }) {
+export function savePerformance(db, { document, labels, findings, run, teacher }) {
+  if (teacher) return saveTeacherRating(db, teacher, run.at);
   const find = questionsOf(db, document), papers = new Map(labels.map(label => [label, find(label)]));
   if (run.kind === "rule")
     for (const label of labels) db.run(`DELETE FROM ${TABLE} WHERE document_id=? AND report_label=?

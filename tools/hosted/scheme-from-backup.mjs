@@ -9,6 +9,7 @@
 import { readBank } from '../../webui/browse-questions.js';
 import { currentNames } from '../../webui/library-listing.js';
 import { rows } from '../../webui/question-rows.js';
+import { performanceOf } from '../../webui/question-performance.js';
 import { schemePapers, suggestionFacts as readFacts, topicTags } from '../../webui/scheme-questions.js';
 import { outsideMarks, tagWords } from '../../webui/syllabus-tags.js';
 
@@ -85,7 +86,10 @@ export function schemeQuestions({ live, old, release }, request) {
 export function suggestionFacts({ live, old, release }, { revisions }) {
   if (!isPast(live, old)) return null;
   const top = last(old, 'question_revision'), later = readFacts(live, { revisions:revisions.filter(id => id > top) });
+  // Ratings belong to the question and can change without a new revision.
+  const prior = revisions.filter(id => id <= top), ratings = [...performanceOf(live, prior)];
   release();
-  const earlier = readFacts(old, { revisions:revisions.filter(id => id <= top) });
+  const earlier = readFacts(old, { revisions:prior });
+  earlier.performance = ratings;
   return Object.fromEntries(Object.keys(later).map(name => [name, [...earlier[name], ...later[name]]]));
 }
