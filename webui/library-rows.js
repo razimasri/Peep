@@ -22,6 +22,7 @@ export const LEFT_OUT = {
   whiskers_job: "Update failure messages",
   library_listing: "", // Derived; Peep builds it again.
   listing_piece: "",
+  listing_save: "",
   // Never copy searchable wording (including excluded questions) or FTS pages.
   question_search: "", question_search_data: "", question_search_idx: "",
   question_search_content: "", question_search_docsize: "", question_search_config: "",

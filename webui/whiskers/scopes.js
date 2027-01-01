@@ -52,6 +52,8 @@ export const SCOPES = Object.freeze({
       why: "The page's own rule and white ground are left out of figures and tables in the written stages of kernel.js, which schemes and multiple choice do not run. A figure they hid may be found now, so papers without one are read too." },
     109: { affects: [{ role: question, route: ["cambridge/written"], syllabus: ["0652", "0653", "0654"], component: ["5"] }],
       why: "A page headed exactly \"Chemistry practical notes\" is left out. The whole library's word index holds that heading in 86 papers, all Paper 5 of these three syllabuses, 2002 to 2013." },
+    110: { affects: [{ role: question, route: ["cambridge/written"] }],
+      why: "An introduction printed between two parts goes to the next one; only the Cambridge written reading does this. Which papers print one is not stored." },
   },
   mcq_layout: {
     52: { affects: "all", why: "Raised figures above a question and formulas opening with a choice letter: which papers print them is not stored. Only multiple choice has this component." },

@@ -31,8 +31,21 @@ function states(db, papers) {
   return new Map([...found].map(([id, state]) => [id, JSON.stringify(state)]));
 }
 
+// The papers of the library's saves since the backup, by the list's record of
+// them; null when that does not reach back to it.
+function savedSince(live, old) {
+  const has = db => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='listing_save'").length;
+  const [id, token] = has(old) && rows(old, 'SELECT id, token FROM listing_save ORDER BY id DESC LIMIT 1')[0] || [];
+  if (token && has(live) && rows(live, 'SELECT token FROM listing_save WHERE id=?', [id])[0]?.[0] === token)
+    return rows(live, "SELECT json_extract(changed_json, '$.papers') FROM listing_save WHERE id>?", [id]).flatMap(([ids]) => JSON.parse(ids));
+  // A backup from before that record: each save then added to an old base.
+  if (token || !rows(live, "SELECT 1 FROM library_listing WHERE part='base'").length) return null;
+  return rows(live, "SELECT json_extract(value, '$.scope.papers') FROM library_listing WHERE part='delta' AND id>?", [last(old, 'library_listing')]).flatMap(([ids]) => JSON.parse(ids ?? '[]'));
+}
+
 export function schemeQuestions({ live, old, release }, request) {
-  if (!isPast(live, old)) return null;
+  const saved = isPast(live, old) && savedSince(live, old);
+  if (!saved) return null;
   let retagged = [];
   const tags = topicTags(live, request, {
     // The index names every tag without its row, which only a new one needs.
@@ -51,8 +64,7 @@ export function schemeQuestions({ live, old, release }, request) {
   const touch = ids => { for (const id of ids) if (now.has(id)) changed.add(id); };
   // Versions not in use yet, and what the list has recorded of its saves.
   touch(rows(live, 'SELECT DISTINCT q.paper_id FROM question_revision r JOIN question q ON q.id=r.question_id WHERE r.id>?', [last(old, 'question_revision')]).map(([id]) => id));
-  const top = rows(old, 'SELECT max(id) FROM library_listing')[0][0] ?? 0;
-  touch(rows(live, "SELECT json_extract(value, '$.scope.papers') FROM library_listing WHERE part='delta' AND id>?", [top]).flatMap(([ids]) => JSON.parse(ids ?? '[]')));
+  touch(saved);
   const read = (db, ids) => ids.length ? readBank(db, { documents:[], selectedPapers:ids }) : { documents:[], questions:[] };
   const numbers = ({ questions }) => questions.map(({ key }) => Number(key.slice(6)));
   const later = read(live, [...changed]), moved = new Set(rows(live, 'SELECT question_id FROM part_syllabus_tag WHERE id IN (SELECT value FROM json_each(?))', [list(retagged)]).map(([id]) => id));

@@ -77,8 +77,8 @@ function merged(pieces) {
 // The next pieces to make, read from the file as it is, for a save on that very
 // file to store: { version, from, pieces: [[slot, packed]], next: null at the end }.
 // state: what the library's list says of its facts, if anything.
-export function prepareFacts(db, state, { until = Infinity, most = 1 } = {}) {
-  const from = state?.version === FACTS_VERSION ? state.next : 0;
+export const nextFacts = (state) => state?.version === FACTS_VERSION ? state.next : 0;
+export function prepareFacts(db, state, { from = nextFacts(state), until = Infinity, most = 1 } = {}) {
   if (from === null) return null;
   const last = slotOf(rows(db, "SELECT max(id) FROM paper")[0][0] ?? 0), pieces = [];
   let slot = from;
@@ -171,9 +171,9 @@ function fold(db, slot, store) {
 
 // The packed rows read last, so that after a save only its additions are read.
 // Kept only while the list's own record leads from that state to this one.
-let kept = { build: undefined, token: undefined, values: new Map() };
-function storedValues(db, { build, trail }, slots) {
-  const held = build === kept.build && trail.includes(kept.token) ? kept.values : new Map();
+let kept = { build: undefined, mark: undefined, values: new Map() };
+function storedValues(db, { build, mark, holds }, slots) {
+  const held = build === kept.build && holds(kept.mark) ? kept.values : new Map();
   const found = new Map(), missing = [], all = new Set();
   for (const [slot, id] of rows(db, "SELECT slot, id FROM listing_piece WHERE kind='facts' ORDER BY slot, id")) {
     all.add(id);
@@ -184,7 +184,7 @@ function storedValues(db, { build, trail }, slots) {
   for (let at = 0; at < missing.length; at += 50)
     for (const [id, value] of rows(db, "SELECT id, value FROM listing_piece WHERE id IN (SELECT value FROM json_each(?))", [list(missing.slice(at, at + 50))])) held.set(id, value);
   for (const id of held.keys()) if (!all.has(id)) held.delete(id);
-  kept = { build, token: trail.at(-1), values: held };
+  kept = { build, mark, values: held };
   return [...found].map(([, ids]) => ids.map((id) => held.get(id)));
 }
 

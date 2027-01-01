@@ -2,8 +2,8 @@
 
 [What grows with the library](growth.md) · findings 3, 7 and 9 · [Schema](../schema/question_bank.sql)
 
-**Status: A approved on 1 January 2027. Step 1, filters and Statistics, is built and on
-main, not yet on Hosted. Steps 2 and 3 are not built. B is not decided.**
+**Status: A approved on 1 January 2027. Steps 1 (filters and Statistics) and 2 (the list) are
+built and on main, not yet on Hosted. B, which is step 3, is not decided.**
 
 What step 1 does differently from the text below:
 
@@ -15,6 +15,21 @@ What step 1 does differently from the text below:
 - A mass tag change is worked in up to 20,000 questions, not 500. Beyond that all facts are made again.
 - With tags, all facts take 5.5 MB, not 4. Over the whole library the filter panel takes
   347 reads and 4.4 s on the SSD, and Statistics 3.3 s, as measured.
+
+What step 2 does differently:
+
+- The pieces are made from the library itself too, by the same way as the facts: 326 pieces,
+  137 MB, in 27 s with six processes on the SSD. In the library they come after the
+  facts: about 20 saves for those, then 40 to 60 for the list.
+- The old list is added to until its pieces are complete. The save that stores the last piece
+  removes the 201 MB row; the additions go 100 a save.
+- After a write by a program that keeps no list, nothing is checked piece by piece: the list
+  is begun again and all pieces are made anew. Until the documents are there, Catalogue coverage
+  cannot be refreshed, and the importer's first plan reads the tables.
+- The reader number did not change, so that the present list stays in use meanwhile.
+- A piece is packed again at 25 additions in the importer's saves, at 100 in a person's.
+- The list no longer names 63 papers that were removed from the library: their
+  identities had stayed in the old one.
 
 ## To decide
 

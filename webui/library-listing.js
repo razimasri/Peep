@@ -3,43 +3,42 @@
 // through the whole file. Derived data, never the source: it is used only while
 // the file is exactly as the last writer of the list left it.
 //
-// library_listing rows: 'state' { reader, change_counter, questions?, search? }, 'base' (the whole
-// list) and, in id order, one 'delta' per later save (a scoped read). Rows per
-// paper would lie as scattered as the tables; a long tail of deltas is folded
-// into the base by saveListing.
+// The list itself lies in listing_piece (listing-pieces.js), and listing_save has
+// a row for each recent save: { documents, papers, vacated, trees, pieces }, the IDs
+// it changed (the first may say what state it came `from`). Its token names one place in this library's history, which a copy put
+// in the library's place cannot know. library_listing's 'state' row is JSON:
+//   reader, change_counter: the version and the file the list is valid for
+//   questions, search, facts: the count, the search index, question-facts.js
+//   save: the last row of listing_save
+//   list: the pieces, and which is to be made next
 //
-// The base is stored packed (gzip, as base64 text): a large library's list is
-// hundreds of megabytes of JSON, and every page of it is a read when they lie
-// scattered through the file. A base stored as plain JSON has the id PLAIN and
-// is still read; a packed one never has, so readers from before packing find
-// no base and read the library.
-import { LIST_VERSION, mergeBank, mergeBanks, readBank } from "./browse-questions.js";
+// Before the pieces, the whole list was one 'base' row of library_listing (gzip, as
+// base64 text; plain JSON under the id PLAIN) and each later save a 'delta', a scoped
+// read. While a library's pieces are still being made the base is read, and deltas
+// are added to it; the save that stores the last piece removes it, and later ones its
+// deltas. A base is therefore there only while it holds: a writer or reader from that
+// time, whose state has no `save`, would trust it.
+import { LIST_VERSION, mergeBank, mergeBanks, paperEntries, readBank } from "./browse-questions.js";
+import { noPieces, piecesComplete, readChanges, readPieces, storePieces, updatePieces } from "./listing-pieces.js";
 import { buildSearchBatch, checkedStart, refreshSearch, repairStart, searchCurrent, trackSearch } from "./question-search.js";
 import { SEARCH_SCHEMA } from "./question-search-schema.js";
 import { FACTS_VERSION, trackFacts } from "./question-facts.js";
-import { gunzipSync, Gzip } from "./vendor/fflate-0.8.4/browser.js";
+import { paperKey } from "./ui.js";
+import { gunzipSync } from "./vendor/fflate-0.8.4/browser.js";
 
 const STATE = 1;
-export const PLAIN = 2;
+const PLAIN = 2;
 const PIECE = 0x2000;
-// A browser holds at most 2^29 characters in one string, which the list of some
-// 300,000 questions reaches. It is written and read a part at a time; the bytes
-// stored are those of the one JSON text.
-const PART = 1 << 25, ELEMENTS = 2000;
-function* jsonParts({ documents, questions, identities }) {
-  const encoder = new TextEncoder();
-  let before = "{";
-  for (const [key, list] of Object.entries({ documents, questions, identities: [...identities] })) {
-    before += JSON.stringify(key) + ":[";
-    for (let at = 0; at < list.length; at += ELEMENTS) {
-      yield encoder.encode(before + JSON.stringify(list.slice(at, at + ELEMENTS)).slice(1, -1));
-      before = ",";
-    }
-    if (list.length) before = "";
-    before += "],";
-  }
-  yield encoder.encode(before.slice(0, -1) + "}");
-}
+// A browser holds at most 2^29 characters in one string, which an old base
+// reaches at some 300,000 questions. It is read a part at a time.
+const PART = 1 << 25;
+// Saves a page or a kept answer can have missed and still catch up on.
+const SAVES = 10000;
+// Papers past which an Explorer tree is as well read whole.
+const MOST_CHANGED = 2000;
+// Additions to a piece before they are worked into it: with a background save,
+// and with one a person waits for.
+const ADDITIONS = 25, MOST_ADDITIONS = 100;
 // What of a list belongs to the chosen syllabuses: only is [[board, code], …].
 // Catalogue coverage follows the working set. Duplicate checks query the library.
 export function keepOnly(only) {
@@ -89,19 +88,6 @@ function parseLists(bytes, keep) {
     expect(44);
   }
 }
-function pack(contents) {
-  const packed = [], gzip = new Gzip({ level: 4 }, chunk => packed.push(chunk));
-  for (const part of jsonParts(contents)) gzip.push(part);
-  gzip.push(new Uint8Array(), true);
-  const bytes = new Uint8Array(packed.reduce((sum, chunk) => sum + chunk.length, 0));
-  let length = 0;
-  for (const chunk of packed) { bytes.set(chunk, length); length += chunk.length; }
-  const parts = [];
-  // A multiple of three bytes at a time, so the pieces of base64 join up.
-  for (let at = 0; at < bytes.length; at += PIECE * 3)
-    parts.push(btoa(String.fromCharCode.apply(null, bytes.subarray(at, at + PIECE * 3))));
-  return parts.join("");
-}
 function unpack(value, keep) {
   const bytes = new Uint8Array(Math.floor(value.length / 4) * 3);
   let length = 0;
@@ -137,98 +123,114 @@ export function questionTotal(db) {
   return rows(db, "SELECT count(*) FROM question")[0][0];
 }
 
-// The base's id and the last id of the list's rows. A packed base is stored
-// under an id above every row before it, so neither is ever used twice.
-const extent = db => rows(db, `SELECT (SELECT id FROM library_listing WHERE part='base'),
-  (SELECT max(id) FROM library_listing WHERE part IN ('base', 'delta'))`)[0];
+// The id of an old base, or null.
+const oldBase = db => rows(db, "SELECT id FROM library_listing WHERE part='base'")[0]?.[0] ?? null;
 
-// A persisted browser view needs stronger evidence than a live reader: a
-// replacement bank can reuse counters and list row IDs. Trust only a token
-// the current uninterrupted listing history still carries.
+// Whether a list describes this file: whole, or as far as it is made.
+export const hasListing = db => Boolean(current(db));
+const keysOf = entries => new Set([...entries.values()].flat().map(({ paper }) => paperKey(paper)));
+
+// A view a browser kept needs no more than a live one: the mark's token is in
+// the record of saves only while that leads from the view to this file.
 export function readSinceCache(db, cached, only, limit) {
-  const { mark } = cached;
-  const trail = current(db)?.cacheTrail;
-  if (typeof mark?.cacheToken !== "string" || !Array.isArray(trail) || !trail.includes(mark.cacheToken)) return null;
-  const changes = readSince(db, mark, limit);
+  const changes = readSince(db, cached.mark, limit);
   if (!changes) return null;
   const contents = mergeBank(withOnly(cached.contents, only), withOnly(changes, only));
   currentNames(db, contents);
   return contents;
 }
 
-// A place in the list's record of saves, for changedDocuments; null when the
-// list does not account for every save.
+// A place in the record of saves, for changedDocuments; null when the list
+// does not account for every save. Without `save` in a library that has no record
+// yet: such a mark holds until its first save, and through that.
+const unrecorded = ({ change_counter, cacheTrail }) => ({ counter: change_counter, cacheToken: cacheTrail?.at(-1) });
 export function listingMark(db) {
   const state = current(db);
   if (!state) return null;
-  const [base, top] = extent(db);
-  return { counter: db.changeCounter(), base, top, cacheToken: state.cacheTrail?.at(-1) };
+  if (state.save == null) return unrecorded(state);
+  return { counter: db.changeCounter(), save: state.save, cacheToken: rows(db, "SELECT token FROM listing_save WHERE id=?", [state.save])[0][0] };
 }
 
-// The documents saved since a mark, or null when that cannot be known: a
-// writer that did not keep the list, a plain base (its ids are used again), or
-// a list stored again with additions later than the mark folded into it. A
-// list stored again straight after the mark changed no document: the mark holds.
-function canReadSince(db, mark) {
-  if (!mark || !current(db)) return null;
-  if (db.changeCounter() === mark.counter) return true;
-  const [base] = extent(db);
-  if (base == null || base === PLAIN || mark.base == null || mark.base === PLAIN || mark.top == null) return null;
-  return base === mark.base || base === mark.top + 1;
+// What each save since a mark changed, oldest first, or null when that cannot
+// be known: a writer that did not keep the list, another library, or a mark
+// from before the record starts.
+const isSave = (db, { save, cacheToken } = {}) => Number.isSafeInteger(save) && typeof cacheToken === "string" &&
+  rows(db, "SELECT token FROM listing_save WHERE id=?", [save])[0]?.[0] === cacheToken;
+function savesSince(db, mark) {
+  const state = mark && current(db);
+  if (!state) return null;
+  const after = id => rows(db, "SELECT changed_json FROM listing_save WHERE id>? ORDER BY id", [id]).map(([value]) => JSON.parse(value));
+  if (mark.save != null) return state.save != null && isSave(db, mark) ? after(mark.save) : null;
+  const same = from => typeof from?.cacheToken === "string" && from.counter === mark.counter && from.cacheToken === mark.cacheToken;
+  if (state.save == null) return same(unrecorded(state)) ? [] : null;
+  return same(JSON.parse(rows(db, "SELECT changed_json FROM listing_save ORDER BY id LIMIT 1")[0][0]).from) ? after(0) : null;
 }
+const all = (saves, name) => [...new Set(saves.flatMap(save => save[name] ?? []))];
 
 export function changedDocuments(db, mark) {
-  if (!canReadSince(db, mark)) return null;
-  if (db.changeCounter() === mark.counter) return [];
-  return [...new Set(rows(db, "SELECT value FROM library_listing WHERE part='delta' AND id>? ORDER BY id", [mark.top])
-    .flatMap(([value]) => JSON.parse(value).scope.documents))];
+  const saves = savesSince(db, mark);
+  return saves && all(saves, "documents");
 }
 
-// What the saves since a mark changed, as one scoped read for mergeBank: the
-// list's own record of each save, with nothing read from the library's tables,
-// which lie scattered. null as for changedDocuments, or past `limit` saves,
-// when the list read whole costs less.
+// What the saves since a mark changed, as one scoped read for mergeBank, from
+// the list and not from the library's tables, which lie scattered. null as for
+// changedDocuments, or past `limit` saves, when the list read whole costs less.
 export function readSince(db, mark, limit = Infinity) {
-  if (!canReadSince(db, mark)) return null;
-  const ids = rows(db, "SELECT id FROM library_listing WHERE part='delta' AND id>? ORDER BY id DESC", [mark.top]);
-  if (ids.length > limit) return null;
-  const pieces = ids.map(([id]) => JSON.parse(rows(db, "SELECT value FROM library_listing WHERE id=?", [id])[0][0]));
-  const scope = name => [...new Set(pieces.flatMap(piece => piece.scope[name] ?? []))];
-  const merged = mergeBanks(pieces, () => ({ documents: [], questions: [], identities: [] }));
-  return { ...merged, scope: { documents: scope("documents"), papers: scope("papers"),
-    vacated: scope("vacated").filter(key => !merged.identities.has(key)) } };
+  const saves = savesSince(db, mark)?.filter(({ documents, papers, vacated }) => documents.length || papers.length || vacated?.length);
+  if (!saves || saves.length > limit) return null;
+  const documents = all(saves, "documents"), papers = all(saves, "papers"), state = current(db);
+  let found;
+  if (piecesComplete(state.list)) {
+    const recorded = saves.every(({ pieces }) => pieces) ? saves.flatMap(({ pieces }) => pieces) : undefined;
+    found = { documents: readChanges(db, "documents", documents, recorded), questions: readChanges(db, "questions", papers, recorded) };
+  } else if (oldBase(db) != null && saves.every(({ delta }) => delta)) {
+    const deltas = saves.map(({ delta }) => JSON.parse(rows(db, "SELECT value FROM library_listing WHERE id=?", [delta])[0][0]));
+    found = mergeBanks(deltas.reverse(), () => ({ documents: [], questions: [], identities: [] }));
+  } else found = readBank(db, { documents, selectedPapers: papers });
+  const identities = keysOf(paperEntries(db, papers.join() || "NULL"));
+  return { documents: found.documents, questions: found.questions, identities,
+    scope: { documents, papers, vacated: all(saves, "vacated").filter(key => !identities.has(key)) } };
 }
 
 // The papers saved since a mark, when they account for all that changed in one
-// of the Explorer's trees ("papers" or "points"); otherwise null. The token
-// ties the mark to this library and to saves that all kept the list.
+// of the Explorer's trees ("papers" or "points"); otherwise null.
 export function treeChanges(db, mark, tree) {
-  const state = mark && current(db);
-  if (!state || ![mark.counter, mark.base, mark.top].every(Number.isSafeInteger)) return null;
-  if (typeof mark.cacheToken !== "string" || !state.cacheTrail?.includes(mark.cacheToken)) return null;
-  if (!(state.trees?.[tree] <= mark.counter) || !canReadSince(db, mark)) return null;
-  return [...new Set(rows(db, "SELECT value FROM library_listing WHERE part='delta' AND id>?", [mark.top])
-    .flatMap(([value]) => JSON.parse(value).scope.papers))];
+  const saves = savesSince(db, mark);
+  if (!saves || saves.some(({ trees }) => trees?.includes(tree))) return null;
+  const papers = all(saves, "papers");
+  return papers.length > MOST_CHANGED ? null : papers;
 }
 
-// { build, trail: the list's record of its saves } when the library's facts are all
-// there and hold every save (question-facts.js); otherwise null. They leave out a
-// question without a paper, so a library with one is read from its tables.
+// { build, mark, holds: whether an earlier mark leads to this file } when the
+// library's facts are all there and hold every save (question-facts.js); otherwise
+// null. They leave out a question without a paper, so a library with one is read
+// from its tables.
 export function currentFacts(db) {
-  const state = current(db);
-  return state?.facts?.version === FACTS_VERSION && state.facts.next === null && state.cacheTrail?.length &&
-    !rows(db, "SELECT 1 FROM question WHERE paper_id IS NULL LIMIT 1").length ? { build: state.facts.build, trail: state.cacheTrail } : null;
+  const facts = current(db)?.facts, mark = facts?.version === FACTS_VERSION && facts.next === null ? listingMark(db) : null;
+  return mark && !rows(db, "SELECT 1 FROM question WHERE paper_id IS NULL LIMIT 1").length
+    ? { build: facts.build, mark, holds: earlier => isSave(db, earlier) } : null;
 }
 
 // Inside the transaction that ends a save: its commit advances the counter once.
-// trees: for each of the Explorer's trees, the counter of the last save that
-// changed more of it than its own papers (trackTrees). Without a trail no mark
-// from before is trusted, so none is needed.
-function stamp(db, questions, search, previousTrail, delta = false, trees = { papers: 0, points: 0 }, facts) {
-  const trail = Array.isArray(previousTrail) ? previousTrail.slice(-60) : [];
-  if (delta || !trail.length) trail.push(crypto.randomUUID());
-  db.run("INSERT OR REPLACE INTO library_listing (id, part, value) VALUES (?, 'state', ?)",
-    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, cacheTrail: trail, trees, facts })]);
+// changed: what listing_save keeps of it, nothing for a save that changed nothing
+// of the list. fresh: the saves before it are not accounted for. A library that
+// has no listing_save yet keeps the old form of the state.
+const hasTable = (db, name) => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length > 0;
+function stamp(db, { questions, search, facts, list, save }, changed = {}, fresh = false) {
+  const state = { reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, facts };
+  if (hasTable(db, "listing_save") && hasTable(db, "listing_piece")) {
+    if (fresh || save == null) db.run("DELETE FROM listing_save");
+    db.run("INSERT INTO listing_save (token, changed_json) VALUES (?, ?)", [crypto.randomUUID(), JSON.stringify({ documents: [], papers: [], ...changed })]);
+    const [[id]] = rows(db, "SELECT last_insert_rowid()");
+    db.run("DELETE FROM listing_save WHERE id<=?", [id - SAVES]);
+    Object.assign(state, { save: id, list: list ?? noPieces() });
+  } else state.cacheTrail = [crypto.randomUUID()];
+  db.run("INSERT OR REPLACE INTO library_listing (id, part, value) VALUES (?, 'state', ?)", [STATE, JSON.stringify(state)]);
+}
+const removeBase = db => { if (oldBase(db) != null) db.near(() => db.run("DELETE FROM library_listing WHERE part='base'")); };
+function removeDeltas(db) {
+  const deltas = rows(db, "SELECT id FROM library_listing WHERE part='delta' ORDER BY id LIMIT 100").map(([id]) => id);
+  if (deltas.length) db.run("DELETE FROM library_listing WHERE id IN (SELECT value FROM json_each(?))", [JSON.stringify(deltas)]);
 }
 
 // Up to 3,000 questions, or a second's work, inside the save that carries it.
@@ -268,7 +270,7 @@ export function indexQuestionBatch(db, batches = 1) {
       search = buildSearchBatch(db, search);
       if (search.complete) break;
     }
-    stamp(db, state.questions ?? questionTotal(db), search, undefined, false, undefined, state.facts);
+    stamp(db, { ...state, questions: state.questions ?? questionTotal(db), search });
     db.run("COMMIT");
     return search;
   } catch (error) {
@@ -298,7 +300,7 @@ export function removeQuestionSearch(db, Database) {
   try {
     db.run("DROP TABLE main.question_search");
     if (definitions(db).length) throw new Error("Incomplete search index removal.");
-    if (state) stamp(db, state.questions, undefined, undefined, false, undefined, state.facts);
+    if (state) stamp(db, { ...state, search: undefined });
     db.run("COMMIT");
     return true;
   } catch (error) {
@@ -316,13 +318,27 @@ export function currentNames(db, { questions }) {
     for (const entry of entries) entry.title = names.get(`${entry.paper[0]}\n${entry.paper[1]}`) ?? entry.title;
 }
 
-// { contents, deltas, packed } when the library holds a current list, otherwise
-// null. packed: false for a base stored as plain JSON, which saveListing packs.
+// { contents, packed } when the library holds a current list, otherwise null.
+// packed: false for one in the old form, which saveListing stores in pieces.
 // report: told { label, value, max } as each step starts. only: the chosen
 // syllabuses, for a page that holds just those (keepOnly).
 export function readListing(db, report, only) {
-  if (!current(db)) return null;
-  const base = rows(db, "SELECT id FROM library_listing WHERE part='base'")[0]?.[0];
+  const state = current(db);
+  if (!state) return null;
+  if (piecesComplete(state.list)) {
+    const started = performance.now(), keep = only && keepOnly(only);
+    const read = (kind, label, value) => {
+      report?.({ label, value, max: 3 });
+      return db.near ? db.near(() => readPieces(db, state.list, kind, keep?.[kind])) : readPieces(db, state.list, kind, keep?.[kind]);
+    };
+    const documents = read("documents", "its documents", 0), questions = read("questions", "its questions", 1);
+    report?.({ label: "showing the questions", value: 2, max: 3 });
+    const contents = withOnly({ documents, questions, identities: keysOf(paperEntries(db)) }, only);
+    currentNames(db, contents);
+    console.log(`Peep library list read in ${((performance.now() - started) / 1000).toFixed(1)} s`);
+    return { contents, packed: true };
+  }
+  const base = oldBase(db);
   if (base == null) return null;
   const timings = [];
   let last = performance.now(), step = 0;
@@ -359,16 +375,24 @@ export function readListing(db, report, only) {
   currentNames(db, contents);
   starting("showing the questions", "later saves merged");
   console.log(`Peep library list read: ${timings.join(", ")}`);
-  return { contents, deltas: deltas.length, packed: base !== PLAIN };
+  return { contents, packed: false };
+}
+
+// The documents of the list's pieces; null while those are still being made.
+export function storedDocuments(db) {
+  const state = current(db);
+  return state && readPieces(db, state.list, "documents");
 }
 
 // The documents of the stored list as they are after every later save, without
 // its questions; null when no list describes the library as it is now.
+// Read from the pieces, or from an old base.
 // inflate: (packed text, the bytes the documents end at) → the bytes from the
 // start through those (the host's own gunzip, which can stop there).
 export async function listedDocuments(db, inflate) {
-  if (!current(db)) return null;
-  const base = rows(db, "SELECT id FROM library_listing WHERE part='base'")[0]?.[0];
+  const stored = storedDocuments(db);
+  if (stored) return stored;
+  const state = current(db), base = state && oldBase(db);
   if (base == null || base === PLAIN) return null;
   const bytes = await inflate(rows(db, "SELECT value FROM library_listing WHERE id=?", [base])[0][0], '],"questions":[');
   const closed = new Uint8Array(bytes.length + 1);
@@ -413,8 +437,8 @@ function trackQuestionTotal(db, total) {
 
 // What a save changes in the Explorer's trees beyond the papers it records: a
 // syllabus or its points, or the tags or place of a question of another paper.
-// Returns (papers recorded) → the state's `trees`. A save that could not be
-// followed counts as changing both.
+// Returns (papers recorded) → the trees it changed more of. A save that could not
+// be followed counts as changing both.
 const TREES = {
   papers: ["syllabus", "syllabus_edition", "syllabus_component", "syllabus_edition_span"],
   points: ["syllabus", "syllabus_edition", "syllabus_node", "syllabus_crosswalk"],
@@ -422,7 +446,7 @@ const TREES = {
 const TREE_COLUMNS = { syllabus: ["awarding_body", "code", "title", "qualification"],
   syllabus_edition: ["syllabus_id", "first_exam_year", "last_exam_year"] };
 const MOST_TOUCHED = 500;
-function trackTrees(db, before) {
+function trackTrees(db) {
   let triggers = 0;
   const watch = (table, action, statement, condition = "") => {
     db.run(`CREATE TEMP TRIGGER IF NOT EXISTS peep_tree_${triggers++} AFTER ${action} ON main.${table} ${condition} BEGIN ${statement} END`);
@@ -455,17 +479,16 @@ function trackTrees(db, before) {
     triggers = null;
   }
   return papers => {
-    const now = db.nextChangeCounter();
     // A table made again during the save took its triggers with it.
     const whole = triggers != null && rows(db, "SELECT count(*) FROM sqlite_temp_schema WHERE type='trigger' AND name GLOB 'peep_tree_*'")[0][0] === triggers;
-    if (!whole) return { papers: now, points: now };
+    if (!whole) return Object.keys(TREES);
     const changed = new Set(rows(db, "SELECT name FROM temp.peep_tree").map(([name]) => name));
     const count = table => rows(db, `SELECT count(*) FROM temp.${table}`)[0][0], recorded = JSON.stringify(papers);
     if (count("peep_placed") > MOST_TOUCHED || rows(db, `SELECT 1 FROM temp.peep_placed
       WHERE id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`, [recorded]).length) changed.add("papers");
     if (count("peep_tagged") > MOST_TOUCHED || rows(db, `SELECT 1 FROM temp.peep_tagged t LEFT JOIN main.question q ON q.id=t.id
       WHERE q.paper_id IS NULL OR q.paper_id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`, [recorded]).length) changed.add("points");
-    return Object.fromEntries(Object.keys(TREES).map(tree => [tree, changed.has(tree) ? now : before?.[tree] ?? now]));
+    return [...changed];
   };
 }
 
@@ -476,8 +499,8 @@ function trackTrees(db, before) {
 // repair: also check a slice of a search index that lost its mark. Only for the
 // background saves of papers, so that no save a person waits for does it.
 // checked: a longer slice that Hosted's server has compared (checkedStart).
-// facts: the next pieces of the facts, which it has made (prepareFacts).
-export function trackListing(db, { repair = false, checked, facts } = {}) {
+// facts, list: the next pieces of each, which it has made (prepareFacts, prepareList).
+export function trackListing(db, { repair = false, checked, facts, list } = {}) {
   const tracked = current(db);
   // A following paper can start from an earlier paper's private pages.
   // Native publication gives both the SAME final counter. Retire the earlier
@@ -486,7 +509,7 @@ export function trackListing(db, { repair = false, checked, facts } = {}) {
   if (tracked && tracked.change_counter === db.nextChangeCounter())
     db.run("DELETE FROM library_listing WHERE id=?", [STATE]);
   const count = trackQuestionTotal(db, tracked?.questions);
-  const treesAfter = tracked && trackTrees(db, tracked.trees);
+  const treesAfter = tracked && trackTrees(db);
   let factsAfter;
   try { factsAfter = tracked && trackFacts(db, tracked.facts, facts); }
   catch (error) {
@@ -507,7 +530,27 @@ export function trackListing(db, { repair = false, checked, facts } = {}) {
     try {
       db.run("BEGIN IMMEDIATE");
       const delta = scope && readBank(db, scope);
-      if (delta) db.run("INSERT INTO library_listing (part, value) VALUES ('delta', ?)", [serialise(delta)]);
+      const changed = delta && { ...delta.scope };
+      let pieces = tracked.save == null ? undefined : tracked.list;
+      if (pieces) {
+        db.run("SAVEPOINT list_update");
+        try {
+          const whole = piecesComplete(pieces), updated = updatePieces(db, pieces, { offered: list, delta, most: repair ? ADDITIONS : MOST_ADDITIONS });
+          pieces = updated.list;
+          if (delta && whole) changed.pieces = updated.pieces;
+        } catch (error) {
+          if (error.name === "LibraryChanged") throw error;
+          db.run("ROLLBACK TO list_update");
+          pieces = undefined;
+          console.warn("Peep library list begun again: " + error.message);
+        }
+        db.run("RELEASE list_update");
+      }
+      if (piecesComplete(pieces)) { removeBase(db); if (repair) removeDeltas(db); }
+      else if (delta && oldBase(db) != null) {
+        db.run("INSERT INTO library_listing (part, value) VALUES ('delta', ?)", [serialise(delta)]);
+        changed.delta = rows(db, "SELECT last_insert_rowid()")[0][0];
+      }
       const total = count?.();
       let search;
       // An ambiguous replacement may also have silently removed an indexed
@@ -538,7 +581,8 @@ export function trackListing(db, { repair = false, checked, facts } = {}) {
         }
         db.run("RELEASE facts_update");
       }
-      stamp(db, total, search, tracked.cacheTrail, Boolean(delta), treesAfter(delta?.scope.papers ?? []), held);
+      const trees = treesAfter(delta?.scope.papers ?? []);
+      stamp(db, { questions: total, search, facts: held, list: pieces, save: tracked.save }, { ...changed, ...(trees.length && { trees }), ...(tracked.save == null && { from: unrecorded(tracked) }) });
       db.run("COMMIT");
     } catch (error) {
       try { db.run("ROLLBACK"); } catch { /* No transaction was open. */ }
@@ -551,17 +595,24 @@ export function trackListing(db, { repair = false, checked, facts } = {}) {
   };
 }
 
+const countQuestions = db => rows(db, "SELECT count(*) FROM question")[0][0];
 // Store contents (a full readBank result) as the library's list.
 export function saveListing(db, contents) {
-  const { search, facts } = current(db) ?? {};
-  const value = pack(contents);
+  const state = current(db);
   db.run("BEGIN IMMEDIATE");
-  // Written before the list it replaces is removed, so that it does not take
-  // that one's scattered pages: with few pages free, it lies in one run at the
-  // end of the file. Its id is above PLAIN and every row it replaces.
-  const [[id]] = rows(db, "SELECT max(coalesce(max(id), 0) + 1, ?) FROM library_listing", [PLAIN + 1]);
-  db.run("INSERT INTO library_listing (id, part, value) VALUES (?, 'base', ?)", [id, value]);
-  db.run("DELETE FROM library_listing WHERE id<>?", [id]);
-  stamp(db, rows(db, "SELECT count(*) FROM question")[0][0], search, undefined, false, undefined, facts);
+  const list = storePieces(db, contents);
+  db.run("DELETE FROM library_listing WHERE part<>'state'");
+  stamp(db, { ...state, questions: countQuestions(db), list }, {}, !state);
   db.run("COMMIT");
+}
+
+// A list for a library that has none that is current, its pieces to be made by
+// later saves: for Hosted's importer, which never holds the whole list.
+export function beginListing(db) {
+  if (current(db) || !hasTable(db, "listing_save")) return false;
+  db.run("BEGIN IMMEDIATE");
+  removeBase(db);
+  stamp(db, { questions: countQuestions(db) }, {}, true);
+  db.run("COMMIT");
+  return true;
 }

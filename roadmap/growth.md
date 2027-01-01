@@ -22,7 +22,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 | --- | --- | --- | --- |
 | [1](#1-the-importer-loads-the-whole-list-at-every-start) | Importer loads the whole list at every start | 4 GB of page memory | reached on 1 January; fixed, on Hosted |
 | [2](#2-hosted-export-copies-the-whole-database) | Hosted export copies the whole database | free space on the system SSD | fixed, on Hosted |
-| [3](#3-the-stored-list-is-one-value) | The stored list is one value | 537 million characters | about 1.1 million questions |
+| [3](#3-the-stored-list-is-one-value) | The stored list is one value | 537 million characters | fixed on main |
 | [4](#4-every-save-plans-and-sends-the-whole-waiting-list) | Every save sends the whole waiting list | one message of about 1 GB | fixed on main |
 | [5](#5-the-importer-collects-questions-again-after-dropping-them) | Importer collects questions again after dropping them | 4 GB of page memory | fixed, on Hosted |
 | [6](#6-an-open-tab-rereads-both-trees-after-saves) | An open tab rereads both trees after saves | 15 s, 32 MB | fixed on main; a first read stays whole |
@@ -109,7 +109,10 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   fixed cost and no row grows without end.
 - **Depends on.** 1 decides who still needs a whole list. A schema change: needs your approval, and older
   lists must stay readable.
-- **Status.** Open; [design](list-in-pieces.md) approved on 1 January 2027, step 2 of it. L1 already names it ("bound the single-row listing cache").
+- **Status.** Fixed on main on 1 January 2027, not yet on Hosted ([design](list-in-pieces.md), step 2). The list
+  lies in 326 pieces of 2.3 MB at most. A save writes only to the pieces it touches, and nothing
+  tidies the whole. On the backup, a full open took 22 s instead of 36. Hosted changes over during its first
+  100 or so saves. What still grows: the full read itself (L1), now piece by piece.
 
 ## 4. Every save plans and sends the whole waiting list
 
@@ -373,7 +376,7 @@ Each grows with the library but is cheap today or rarely run.
 | --- | --- | --- | --- |
 | Files list: **Recording** and **Source PDF** walk documents until they find a page | [question-catalogue.js:59](../webui/question-catalogue.js#L59) | 3,255 and 1,734 reads (measured), against a 2.5 s limit: may already time out on Hosted | index on the kind of file |
 | Weekly backup of originals looks at every file, and starts over if stopped | [originals-worker.mjs:50](../tools/hosted/originals-worker.mjs#L50) | 52 minutes for 71,005 new files (recorded) → about 9 hours | continue from the last file |
-| Scheme of work reads every addition since the last backup | [scheme-from-backup.mjs:55](../tools/hosted/scheme-from-backup.mjs#L55) | about 43 KB a save; grows only if backups stop | bound it, and say the backup is old |
+| Scheme of work reads every addition since the last backup | [scheme-from-backup.mjs](../tools/hosted/scheme-from-backup.mjs) | now only the IDs each save changed, at most 10,000 saves | done with 3 |
 | Searches of one or two letters read all stored wording | `searchClause`, [question-search.js:162](../webui/question-search.js#L162) | not timed | ask for three letters |
 | "Outside the syllabus" marks: every tag file is searched at each opened question | `outsideMarks`, [syllabus-tags.js:159](../webui/syllabus-tags.js#L159) | 123 reads the first time, then none (measured); grows with tag files | index, or marks stored by question |
 | Export dialog counts all questions | [library-export.js:55](../webui/library-export.js#L55) | 767 reads (measured) → 7,700 | use the tree's counts |
@@ -416,7 +419,7 @@ Each grows with the library but is cheap today or rarely run.
 1. **12, 8 and 2**: done on 1 January.
 2. **1, 5 and 4**: done on 1 January.
 3. **6**, and the review queue and slow reads of **7**: done on 1 January.
-4. **3**, then **9**, by one [design](list-in-pieces.md): 3 is approved, 9 is not decided; well before one million questions.
+4. **3**: done on 1 January. **9** is not decided ([design](list-in-pieces.md), part B).
 5. **10**.
 6. **11 and 13** before the library reaches 100 GB. The rest when touched.
 

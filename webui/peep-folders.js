@@ -324,7 +324,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       // A save that changed nothing on view.
       rebase: async file => { await library.ask("rebase", { file }); await follow(file); },
       // The pages that store this library's list (library-listing.js), or null.
-      prepareListing: (file, schema) => library.ask("saveListing", { file, schema, anew: Boolean(lookup) }),
+      prepareListing: (file, schema) => library.ask("saveListing", { file, schema, lookup: Boolean(lookup) }),
       ...contents, files: bankFiles(handle, entries, path => closed ? null : view("asset", { path })),
       // Each attempt reads the library as it is now: the file on view may have
       // been replaced since, and then never reads. Assessing takes long enough
@@ -679,11 +679,11 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
       recent = bank.handle;
       void settings("last-bank", recent).catch(() => {});
     }
-    // A library opened without a current stored list, with a long tail of
-    // additions to it, or with one not yet packed, has the list stored now: requested before maintenance and
-    // imports queue for the library, so that they build on the file this saves.
-    // Storing it reads and writes all of it, which a looked-up library need not do often.
-    const listed = (!bank.partial || bank.lookup) && !hostedViewer && (!bank.listing?.stored || bank.listing.deltas > (bank.lookup ? 5000 : 30) || !bank.listing.packed)
+    // A library opened without a current stored list, or with one not yet in
+    // pieces, has the list stored now: requested before maintenance and imports
+    // queue for the library, so that they build on the file this saves. A
+    // looked-up library's list is only begun: its imports store the pieces.
+    const listed = (!bank.partial || bank.lookup) && !hostedViewer && (!bank.listing?.stored || !bank.listing.packed)
       ? publishListing(bank).catch((error) => console.warn("Peep library list not stored: " + error.message)) : Promise.resolve();
     if (!bank.window && !hostedViewer && bank.handle)
       void listed.then(async () => {

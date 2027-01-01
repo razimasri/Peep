@@ -19,7 +19,8 @@ async function picturePages(data) {
 
 // What Hosted's server has made ready on this file for the save to store
 // (tools/hosted/search-repair.mjs): { checked: the next questions compared for a
-// search index under repair, facts: the next pieces of the question facts }.
+// search index under repair, facts, list: the next pieces of the question facts
+// and of the stored list }.
 async function readyParts(remote) {
   const folder = remote && /^(?:(.*)\/)?database\/bank\.sqlite$/.exec(remote.path);
   if (!folder) return {};
@@ -27,9 +28,10 @@ async function readyParts(remote) {
     const response = await fetch("/api/search-repair?path=" + encodeURIComponent(folder[1] ?? ""), { method: "POST",
       headers: { "X-Peep-Client": remote.client, "X-Peep-Namespace": remote.namespace ?? "", "X-Peep-Version": remote.version }, signal: AbortSignal.timeout(6000) });
     if (response.ok) {
-      const { checked, facts } = await response.json();
-      if (facts) facts.pieces = facts.pieces.map(([slot, value]) => [slot, Uint8Array.from(atob(value), (each) => each.charCodeAt(0))]);
-      return { checked: checked ?? undefined, facts: facts ?? undefined };
+      const { checked, facts, list } = await response.json();
+      for (const made of [facts, list]) for (const piece of made?.pieces ?? [])
+        piece.push(Uint8Array.from(atob(piece.pop()), (each) => each.charCodeAt(0)));
+      return { checked: checked ?? undefined, facts: facts ?? undefined, list: list ?? undefined };
     }
     await response.body?.cancel();
   } catch { /* The save repairs a shorter slice itself; facts wait for a later one. */ }

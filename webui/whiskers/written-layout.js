@@ -701,6 +701,10 @@ export class WrittenLayout {
     // Parts opened by a printed "Either" or "Or" (choice-layout.js), each an
     // answer of its own: "Either 1(a)", "Or 1(b)".
     this.alternatives = new Map();
+    // Text printed after a part's mark, outside its indent: it introduces the
+    // next part. Kept as a part of its own until a label claims it (see `introduce`).
+    this.lead = null;
+    this.boundaries = [];
   }
   // Among lettered choices (choiceSections), what lies across two or more of
   // their labels on a page is the page's (a white frame behind the text, a
@@ -780,11 +784,24 @@ export class WrittenLayout {
     return [this.division?.path, path].filter(Boolean).join("/");
   }
   current() {
-    return this.parts.get(JSON.stringify([this.question, this.within(this.path)]));
+    const part = this.parts.get(JSON.stringify([this.question, this.within(this.path)]));
+    if (this.lead && this.lead.from !== part) this.introduce(this.lead.from);
+    return this.lead?.part ?? part;
+  }
+  // The held introduction goes to the part that opens next, before its own text;
+  // without one (another mark, a total, a new question) it stays where it was.
+  introduce(part) {
+    const { lead } = this;
+    if (!lead) return;
+    this.lead = null;
+    for (const [number, blocks] of lead.part.blocks) part.blocks.set(number, [...(part.blocks.get(number) ?? []), ...blocks]);
+    for (const [block, text] of lead.part.text_overrides) part.text_overrides.set(block, text);
+    for (const [block, formulas] of lead.part.formulas) part.formulas.set(block, formulas);
+    for (const boundary of this.boundaries) if (boundary[1] === lead.part) boundary[1] = part;
   }
   page(number, source, margin = null) {
     const data = { ...source, lines: contentLines(source.lines) };
-    const boundaries = [[48, this.current() ?? null]];
+    const boundaries = this.boundaries = [[48, this.current() ?? null]];
     // The "© UCLES" imprint stands on the text block's left edge, as do the
     // question numbers: 49.6 pt on most papers, 58 or 64 pt on some (8685 2020,
     // 9274 2011). Margins are measured from it; a page without one keeps the last.
@@ -1287,7 +1304,9 @@ export class WrittenLayout {
             this.romanParts = false;
           }
           const at = glyphFragment(line, characters, "(" + label + ")"), edge = JSON.stringify([this.question, this.within(this.path)]);
-          this.part(this.within(this.path)).printed_at.push([number, at]);
+          const opened = this.part(this.within(this.path));
+          opened.printed_at.push([number, at]);
+          this.introduce(opened);
           if (at && !mirror && !this.labelEdges.has(edge)) this.labelEdges.set(edge, at[0] - (box[0] - left));
           boundaries.push([top, this.current()]);
           text = text.slice(marker[0].length).trimStart();
@@ -1305,6 +1324,7 @@ export class WrittenLayout {
       const answered = mark && !mirror && box[2] >= data.width * 0.8 &&
         (/[.\u2026]\s*$/.test(before) || (!before.trim() && indent !== this.indent));
       if (mark && (mirror ? box[0] <= data.width * 0.14 : answered || box[2] >= (this.markEdge ?? data.width * 0.86))) {
+        this.introduce(this.lead?.from);
         if (mark[1]) {
           // A total after several marked questions that is exactly their sum
           // is the exercise's (0262 P1 "[Jumla: 8]" after questions 1–6; 0409
@@ -1345,6 +1365,14 @@ export class WrittenLayout {
           ? text.slice(mark.index + mark[0].length).trimStart()
           : text.slice(0, mark.index).trimEnd();
       }
+      const from = this.groups && !mark && !mirror && !this.lead && this.path && this.current();
+      if (from && from.marks !== null && /^\p{Lu}\S*(?:\s+\S+){3}/u.test(text) &&
+          left <= this.labelEdges.get(JSON.stringify([this.question, from.path])) + 6 &&
+          // (Not a cell of the table the part's answer goes in, printed under its mark.)
+          !source.tables?.some((table) => within(table.bbox, box))) {
+        this.lead = { from, part: { question: from.question, path: from.path, marks: null, printed_at: [], blocks: new Map(), text_overrides: new Map(), formulas: new Map(), choices: [] } };
+        boundaries.push([top, this.lead.part]);
+      }
       if (line.display)
         for (const path of line.display.formulas.flatMap((formula) => formula.source_paths)) displayPaints.add(path.seqno);
       if (imageBars.has(line.bar)) displayPaints.add(imageBars.get(line.bar));
@@ -1365,6 +1393,7 @@ export class WrittenLayout {
     if (this.keepsSources && !this.lastQuestion && !this.section)
       this.sources.push(...[...orphans, ...pending].sort((a, b) => a.top - b.top)
         .map(({ text: [, line, value] }) => ({ text: value, page: number, box: line.bbox })));
+    this.current(); // An introduction no part claimed before its question closed goes back.
     for (const part of this.parts.values())
       if (part.blocks.has(number)) filledAnswers(part.blocks.get(number), part.text_overrides);
     return { boundaries, lines, displayPaints };
@@ -1443,6 +1472,7 @@ export class WrittenLayout {
     this.sections.push(this.section);
   }
   snapshot() {
+    this.introduce(this.lead?.from);
     return [...this.parts.values()].map((part) => {
       const copies = new Map(
         [...part.blocks.values()].flat().map((block) => [
