@@ -689,6 +689,14 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const heaviest = axisWidth;
   const heavy = long.filter((s) => Math.abs(s.width - axisWidth) <= 0.05);
   let vertical = merge(heavy.filter((s) => s.vertical)), horizontal = merge(heavy.filter((s) => !s.vertical));
+  // On graph paper ruled in grey as heavily as the axes, the one upright and the
+  // one level line in black are the axes.
+  let greyGrid = null;
+  const grey = heavy.filter((s) => segments[s.index].pale);
+  if (grey.length >= 6) {
+    const [[v, ...uprights], [h, ...levels]] = [true, false].map((upright) => merge(heavy.filter((s) => s.vertical === upright && !segments[s.index].pale)));
+    if (v && h && !uprights.length && !levels.length) { [vertical, horizontal] = [[v], [h]]; greyGrid = new Set(grey.map((s) => s.index)); }
+  }
   // A short last piece of the axis' own path carries it on.
   const ownEnds = [false, true].map((upright) => rowsOf(strokes.filter((s) => s.vertical === upright && s.hi - s.lo < 30 && !s.dashed && single(s)), (s) => s.at));
   for (const line of [...vertical, ...horizontal]) for (const s of ownEnds[Number(line.vertical)].all(line.at)) {
@@ -759,7 +767,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     (vertical.some((s) => Math.abs(s.at - pair[1].hi) <= 2 && across(s)) ||
       vertical.filter((s) => s !== pair[0] && across(s)).length >= 3);
   const mid = (vertical.length > 1 || horizontal.length > 1) && (!pairs().length || framed) ? midHeight() : null;
-  let heavyGrid = new Set();
+  let heavyGrid = greyGrid ?? new Set();
   if (mid && (!framed || (under(mid.h) && !under(pair[1])))) {
     heavyGrid = new Set(mid.rest.flatMap((s) => s.indices));
     [vertical, horizontal] = [[mid.v], [mid.h]];
@@ -1979,13 +1987,18 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const short = extent.some((v, i) => Math.abs(v - plot[i]) > 1);
   // Gridlines printed dashed, by class: the heaviest are major and the rest
   // minor (with one weight every line is both). A class is dashed only when
-  // all its lines are.
+  // all its lines are. (One under the axis itself is not seen, and has no say.)
   const dashed = {}, dash = {};
   if (grid) {
-    const all = ["x", "y"].flatMap((n) => gridLines[n]), weighted = grid.widest - grid.narrowest >= 0.05;
+    const all = ["x", "y"].flatMap((n) => gridLines[n].filter((l) => Math.abs(l.at - (n === "x" ? vy.at : hx.at)) > 0.3)), weighted = grid.widest - grid.narrowest >= 0.05;
     const classes = { minor: weighted ? all.filter((l) => l.width < grid.widest - 0.05) : all,
       major: weighted ? all.filter((l) => l.width >= grid.widest - 0.05) : all,
       ...(middle.length ? { medium: all.filter((l) => l.width >= grid.narrowest + 0.05 && l.width <= grid.widest - 0.05) } : {}) };
+    // (A line printed dash by dash, printed-ink.js, is solid until here.)
+    for (const line of all) {
+      const printed = !line.dashed && line.indices?.map((i) => segments[i]?.printed_dash).find(Boolean);
+      if (printed) Object.assign(line, { dashed: true, dash: printed });
+    }
     for (const [kind, list] of Object.entries(classes)) if (list.length && list.every((l) => l.dashed)) {
       dashed[kind] = true;
       // The printed pattern, where its lines share one.
@@ -2372,7 +2385,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
       if (!dashes && pieces.length >= 20 && Math.min(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) > 10 &&
         pieces.every(([p, q], i) => Math.hypot(q[0] - p[0], q[1] - p[1]) <= 8 && (!i || Math.hypot(p[0] - pieces[i - 1][1][0], p[1] - pieces[i - 1][1][1]) <= 5))) continue;
       for (const [from, to] of dashes ? [...pieces, dashes] : pieces)
-        segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, dashed: path.dash?.length > 0, ...(paleInk(path) ? { pale: true } : {}), ...(path.dash?.length === 2 ? { dash: path.dash.map((d) => d * scale) } : {}), ...(bar ? { bar: true } : {}) });
+        segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, dashed: path.dash?.length > 0, ...(path.printed_dash ? { printed_dash: path.printed_dash } : {}), ...(paleInk(path) ? { pale: true } : {}), ...(path.dash?.length === 2 ? { dash: path.dash.map((d) => d * scale) } : {}), ...(bar ? { bar: true } : {}) });
       // Pieces that touch are a solid line drawn in parts, not printed dashes.
       if (dashes) Object.assign(segments.at(-1), { dashed: true, whole: true, ...(dashes.gapped || path.dash?.length ? {} : { joined: true }) });
     }

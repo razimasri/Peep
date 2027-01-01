@@ -3,6 +3,7 @@
 // one is enough, or as small pictures; each is cut to the bar by a clip of the
 // bar's box. A pattern is known by what repeats, not by how it was printed, so
 // that the bars of one series and their swatch agree.
+import { drawnPaths } from "./printed-ink.js";
 import { penInPoints, subpaths, white, boxOf, centre, dist } from "./drawing-geometry.js";
 
 // A page may hold more ink than a call takes arguments.
@@ -89,7 +90,8 @@ function alike(a, b) {
 
 // The patterns of a page: where each is laid (its clip's box), which of the
 // page's patterns it is, and the ink it accounts for.
-export function barPatterns({ operations = [], paths = [], images = [] } = {}) {
+export function barPatterns({ operations = [], paths: printed = [], unseen = [], images = [] } = {}) {
+  const paths = drawnPaths({ paths: printed, unseen });
   const at = new Map(), kinds = [], found = [], areas = [], open = [];
   for (const path of paths) { if (!at.has(path.seqno)) at.set(path.seqno, []); at.get(path.seqno).push(path); }
   const pictures = new Map(images.map((image) => [image.seqno, image]));

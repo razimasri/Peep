@@ -9,6 +9,7 @@
 // Pure: geometry in, an "optics" value out, or null when the figure is not a
 // ray diagram. The dispatcher can stop expensive searches through spend().
 // What cannot be explained is listed under `unrepresented`.
+import { drawnPaths } from "./printed-ink.js";
 import { paintColour, paleInk, spendComparisons as spend, subpaths, traceSubpaths, white, boxBox, boxOf, centre, dist, mid, plain, point, pointBox as boxPoint, r1, segDist } from "./drawing-geometry.js";
 
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];
@@ -124,15 +125,16 @@ const parallelTo = (p, q) => Math.abs(cross(way([p.a, p.b]), way([q.a, q.b]))) <
 export function hatchedSide(line, evidence) {
   const [a, b] = [line[0], line.at(-1)], k = Math.abs(a[1] - b[1]) <= 1 ? 1 : Math.abs(a[0] - b[0]) <= 1 ? 0 : -1;
   if (k < 0) return null;
+  const paths = drawnPaths(evidence ?? undefined);
   for (const { op, seqno } of evidence?.operations ?? []) {
     if (op !== "beginTile") continue;
-    const box = evidence.paths.find((path) => path.seqno === seqno - 1 && path.clip)?.bbox;
+    const box = paths.find((path) => path.seqno === seqno - 1 && path.clip)?.bbox;
     if (!box || box[k + 2] - box[k] > 10 || box[3 - k] - box[1 - k] < 0.8 * dist(a, b)) continue;
     if (Math.min(box[3 - k], Math.max(a[1 - k], b[1 - k])) - Math.max(box[1 - k], Math.min(a[1 - k], b[1 - k])) < 0.8 * dist(a, b)) continue;
     const near = Math.min(Math.abs(box[k] - a[k]), Math.abs(box[k + 2] - a[k])), side = Math.sign((box[k] + box[k + 2]) / 2 - a[k]);
-    if (near > 1.5 || !side || !evidence.paths.some((path) => path.paint === "stroke" && path.seqno > seqno && path.seqno <= seqno + 5)) continue;
+    if (near > 1.5 || !side || !paths.some((path) => path.paint === "stroke" && path.seqno > seqno && path.seqno <= seqno + 5)) continue;
     // How the pattern's strokes run: how far apart along the line, and how far along for each point away from it.
-    const drawn = evidence.paths.find((path) => path.paint === "stroke" && path.seqno > seqno && path.seqno <= seqno + 5), [p, q] = subpaths(drawn);
+    const drawn = paths.find((path) => path.paint === "stroke" && path.seqno > seqno && path.seqno <= seqno + 5), [p, q] = subpaths(drawn);
     const run = [p.at(-1)[0] - p[0][0], p.at(-1)[1] - p[0][1]], lean = Math.abs(run[k]) > 0.1 ? run[1 - k] / run[k] : 0;
     const step = q ? Math.abs(q[0][1 - k] - p[0][1 - k] - (q[0][k] - p[0][k]) * lean) : 0;
     return { side: k ? [0, side] : [side, 0], hatching: { depth: r1(side > 0 ? box[k + 2] - a[k] : a[k] - box[k]), step: r1(step >= 1 ? step : 5), lean: Math.round(lean * side * 100) / 100, width: r1(drawn.lineWidth || 0.3) } };

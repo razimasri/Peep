@@ -13455,6 +13455,29 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Open:** ray diagrams still compare every pair of lines, up to the reader limit;
   hidden ink and dotted lines are still read piece by piece; the limits remain.
 
+### Hidden ink and dotted graph paper read piece by piece (figure_capture 5, written_chart 51, mcq_chart 73)
+
+- **Date:** 2027-01-01. Stage: page evidence, before any reader.
+- **Cause:** patterns painted far beyond the clip that cuts them off, and dotted grids
+  drawn as solid lines under white marks or as hundreds of short strokes. Readers met
+  tens of thousands of shapes that print as a few hundred lines, or as nothing.
+- **Change:** `printed-ink.js` works out once per page what prints. Clipped-away ink is
+  set aside and left out of saved pictures; a dotted line of graph paper is one line with
+  its pieces listed (`pieces`) and its dashes noted (`printed_dash`). Hatchings still ask
+  for every stroke (`drawnPaths`). Lone dashed lines stay in pieces: hidden edges and
+  rays are told by them.
+- **Axes on graph paper:** six or more grey lines as heavy as the single black upright and
+  the single black level line are grid; the black ones are the axes (`chart-axes.js`). A
+  grid line under an axis is not seen and no longer decides whether the grid is dashed.
+- **Checked:** 85 papers before and after; 77 identical, 4 differ only in notes of readers
+  stopped by the limit. Changed figures drawn beside the print: IB Physics nov17 HP1 p5,
+  p18, may19 SP3 TZ2 p4, p7, p13, HL P3 in Spanish p6, p10, p36, Economics nov14 HP3 p4,
+  p6, p10. None is worse: the
+  five of nov17 p18 were not read as graphs before, the Spanish p6 had wrong axes, its p10
+  and p36 had no grid, and may19 p4 and p7 had their dotted grids drawn solid.
+- **Open:** the limits remain (next step); error-bar caps and some tick numbers of these
+  graphs are missing as before.
+
 ### One drawing stopped the whole paper (glyphs 48, field_reading 4)
 
 - **Date:** 2026-12-31. First failing stages: drawn glyphs (glyph-identity.js), field

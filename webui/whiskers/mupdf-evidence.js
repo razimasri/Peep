@@ -16,6 +16,7 @@ import { alsoDrawnAs, checkedCode, codedMathsFont, glyphShape, holdsMaths, match
   unlikeEvery } from "./unread-symbols.js";
 import { readUnderlines } from "./underlines.js";
 import { readRadicals } from "./radicals.js";
+import { readPrintedInk } from "./printed-ink.js";
 import { greekWordGaps, joinInterleavedLines, partedScripts, marksOverGlyphs, singleSpaces, stackedBrackets } from "./page-text.js";
 
 // Devanagari dependent vowel signs and nasal marks.
@@ -1255,6 +1256,8 @@ function clipped(box, clip) {
   ];
   return out[0] <= out[2] && out[1] <= out[3] ? out : null;
 }
+// Whether a painted box lies wholly outside the current clip.
+const outsideClip = (box, clip) => Boolean(clip) && (box[2] < clip[0] - 0.01 || box[0] > clip[2] + 0.01 || box[3] < clip[1] - 0.01 || box[1] > clip[3] + 0.01);
 // Paper white in the colour spaces a page fills text with.
 function paperWhite(space, color) {
   const name = space?.getName();
@@ -1345,6 +1348,7 @@ function observe(list, evidence, fontNames = new Map()) {
               visibleBox: painted
                 ? clipped(path.getBounds(null, matrix), clip())
                 : null,
+              hidden: painted && outsideClip(path.getBounds(stroke ? rule : null, matrix), clip()),
               stroke: stroke ? value : null,
               fill: !stroke ? value : null,
               strokeAlpha: stroke ? (alpha ?? 1) : 1,
@@ -1597,6 +1601,11 @@ export function openMupdfEvidence(data, { glyphAssignments = {}, fontReport = nu
         };
         const fontNames = new Map();
         observe(list, evidence, fontNames);
+        readPrintedInk(evidence);
+        Object.assign(pages.get(number), {
+          hidden: evidence.unseen.filter((path) => path.hidden).map((path) => path.seqno),
+          pieces: new Map(evidence.paths.filter((path) => path.pieces).map((path) => [path.seqno, path.pieces.map((piece) => piece.seqno)])),
+        });
         pages.get(number).tiled = evidence.operations.some(
           (operation) => operation.op === "beginTile",
         );
@@ -1637,7 +1646,7 @@ export function openMupdfEvidence(data, { glyphAssignments = {}, fontReport = nu
       box,
       { excludedPaints = [], excludedGlyphs = [] } = {},
     ) {
-      const { list, tiled } = pages.get(number),
+      const { list, tiled, hidden, pieces } = pages.get(number),
         output = new mupdf.Buffer(),
         width = box[2] - box[0],
         height = box[3] - box[1];
@@ -1645,7 +1654,9 @@ export function openMupdfEvidence(data, { glyphAssignments = {}, fontReport = nu
       let target, proxy;
       try {
         target = writer.beginPage([0, 0, width, height]);
-        const excluded = new Set(excludedPaints);
+        // A line left out takes along every stroke and mark it was printed in.
+        const excluded = new Set(excludedPaints.flatMap((id) => pieces.get(id) ?? [id])),
+          unseen = new Set(hidden);
         // Replay only what can touch the crop; a figure is not a copy of its page.
         // Unfiltered tiled pages replay whole; otherwise cells pass through.
         // Glyphs extracted as text, by origin: each glyph is shown either as
@@ -1692,7 +1703,7 @@ export function openMupdfEvidence(data, { glyphAssignments = {}, fontReport = nu
                   if (name === "endTile") tileDepth--;
                   if (tileDepth > 0 || name === "endTile")
                     return target[name](...args);
-                  if (paints.has(name) && excluded.has(current)) return;
+                  if (paints.has(name) && (excluded.has(current) || unseen.has(current))) return;
                   if (name === "fillPath" || name === "strokePath") {
                     const stroke = name === "strokePath" ? args[1] : null;
                     if (outsideCrop(args[0].getBounds(stroke, args[2]), width, height)) return;

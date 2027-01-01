@@ -9,6 +9,10 @@ const question = ["question_paper"];
 const searchBudget = { affects: [{ role: question, figures: true }],
   why: "Each drawing reader stops after a set number of comparisons; only figures are given to them." };
 
+// What a page really prints (printed-ink.js) reaches a reading through its figures.
+const printedInk = { affects: [{ role: question, figures: true }],
+  why: "Ink cut away by a clip is left out and dotted graph paper is read as lines; which figures hold either is not stored. Pictures look the same, so schemes keep theirs." };
+
 // The fault stopped the whole reading, so no paper that was read is affected (no
 // role is listed). One that failed is tried again whenever a version changes.
 const failedOnly = (what) => ({ affects: [{ role: [] }], why: `${what} ended the reading of the paper with an error; readings that succeeded did not meet it.` });
@@ -69,6 +73,9 @@ export const SCOPES = Object.freeze({
     15: { affects: "all", why: "A range of parts can label any scheme's entry; older runs keep only its first part. Only mark schemes have this component." },
     16: { affects: "all", why: "A label in two pieces, parts lettered otherwise than the paper's, or a line in the page's margin can stand in any scheme; older runs do not store them. Only mark schemes have this component." },
   },
+  figure_capture: { 5: printedInk },
+  mcq_chart: { 73: printedInk },
+  written_chart: { 51: printedInk },
   circuit_reading: { 5: searchBudget },
   logic_reading: { 2: searchBudget },
   venn_reading: { 4: searchBudget },
