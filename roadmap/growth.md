@@ -35,11 +35,11 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
 | [8](#8-three-clicks-still-load-the-whole-library-into-a-tab) | Three clicks load the whole library into a tab | 4 GB of page memory | fixed, on Hosted |
 | [9](#9-old-runs-are-never-trimmed-and-the-list-carries-them) | Old runs are never trimmed | none of its own; feeds 1 and 3 | – |
 | [10](#10-work-repeated-at-every-importer-start) | Work repeated at every importer start | none; time | fixed, on Hosted |
-| [15](#15-the-second-reading-of-maths-searches-every-diagnosis) | **Second reading of maths searches every diagnosis, for every 12 papers** | none; disk time | **when the re-reading queue is empty** |
-| [19](#19-opening-a-library-without-a-stored-list-grows-with-its-square) | Opening a library without a stored list grows with its square | time | now, outside Hosted |
-| [20](#20-a-large-syllabus-walks-every-sections-table) | A large syllabus walks the whole table of sections | none; disk time | now |
+| [15](#15-the-second-reading-of-maths-searches-every-diagnosis) | **Second reading of maths searches every diagnosis, for every 12 papers** | none; disk time | fixed on main, not on Hosted yet |
+| [19](#19-opening-a-library-without-a-stored-list-grows-with-its-square) | Opening a library without a stored list grows with its square | time | fixed on main |
+| [20](#20-a-large-syllabus-walks-every-sections-table) | A large syllabus walks the whole table of sections | none; disk time | fixed on main, not on Hosted yet |
 | [21](#21-the-importers-planning-list-is-one-text) | The importer's planning list is one text | 537 million characters, 4 GB | about 8× |
-| [22](#22-save-timings-are-not-kept) | Save timings are not kept | none | – |
+| [22](#22-save-timings-are-not-kept) | Save timings are not kept | none | fixed on main, not on Hosted yet |
 | [11](#11-the-daily-backup-copies-and-checks-everything) to [18](#18-smaller-and-later) | Backup, merge and smaller ones | see each | 3× and later |
 
 ## 1. The importer loads the whole list at every start
@@ -367,7 +367,12 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
 - **Smallest proper fix.** Keep the list of papers still to read between plans and update it with the papers
   saved since, as `assess` already does. Then one search per importer start remains. To remove that too,
   record at saving whether a run has its second reading.
-- **Depends on.** Nothing for the first; a mark on each run for the second. **Status.** Open. Best done before the queue is empty.
+- **Depends on.** Nothing for the first; a mark on each run for the second.
+- **Status.** Fixed on main, 1 January 2027, not yet on Hosted. The worker keeps which papers have had their second
+  reading, and looks again only at those saved since. A save of second readings now names its papers in the
+  record of saves; without that, the same 12 would be offered again. Measured on the backup of 1 January with the real
+  worker: the first search stays at about 52,600 reads and 4.3 GB; each later plan went from 52,717 reads to 111, and right after a
+  save of 12 second readings (made in memory) to 142, with the same papers chosen. One whole search for each importer start remains.
 
 ## 16. Deleting a parent row searches whole tables
 
@@ -422,7 +427,9 @@ Each grows with the library but is cheap today or rarely run.
 - **You would notice.** "Reading the library: extraction records" that does not move.
 - **Smallest proper fix.** Ask for each document's latest run through the index that exists. One line: 3.2 s for the whole library, and
   the same rows for the first 10,000 documents (measured).
-- **Depends on.** Nothing. **Status.** Open.
+- **Depends on.** Nothing. **Status.** Fixed on main, 1 January 2027. The latest run is looked up by its index: for
+  the first 10,000 documents 0.5 s instead of 4.0 s with the same rows, for all 118,389 runs 3.7 s, and the same runs marked as latest as
+  by a separate count. Documents and questions of 0580, 9709, 0610 and 0450, and 60 documents read by themselves, are identical.
 
 ## 20. A large syllabus walks every section's table
 
@@ -434,7 +441,9 @@ Each grows with the library but is cheap today or rarely run.
 - **Cost now.** 13,639 reads and 0.9 GB for 0580, and the same for 9709; 0610 does not do it (measured). That is two thirds of all reads for
   such a syllabus. About 2 minutes where the library's own disk is read (estimated). **At 10×:** ten times.
 - **Smallest proper fix.** Start from the papers asked for: 449 reads, same result (measured).
-- **Depends on.** Nothing. **Status.** Open.
+- **Depends on.** Nothing. **Status.** Fixed on main, 1 January 2027, not yet on Hosted. Reading 0580 whole went from
+  20,091 reads (1.4 GB) to 6,766 (0.5 GB), 9709 from 21,239 to 7,860; 0610 and 0450 stay as they were. Same questions
+  and sections in all four. The whole library is still read in the order the database picks.
 
 ## 21. The importer's planning list is one text
 
@@ -454,7 +463,8 @@ Each grows with the library but is cheap today or rarely run.
   to be open. Nothing reaches the server's log, so every Hosted time in this register is an estimate.
 - **Where.** `endJob` in [hosted-performance.js](../webui/hosted-performance.js).
 - **Smallest proper fix.** Have the server write each finished line to its log (one short line a save).
-- **Why here.** It costs nothing by itself. Without it, slow growth shows only once something stops. **Status.** Open.
+- **Why here.** It costs nothing by itself. Without it, slow growth shows only once something stops. **Status.** Fixed on main, 1 January 2027, not yet on Hosted. The server
+  writes each finished line once, as `[Peep timing]`; it reads nothing from the library. Only the last 12 are in a report, so more than 12 between two reports would lose the oldest.
 
 ## What I checked and found sound
 
@@ -497,7 +507,7 @@ Each grows with the library but is cheap today or rarely run.
 3. **6**, and the review queue and slow reads of **7**: done on 1 January.
 4. **3**: done on 1 January. **9** is approved and waits ([design](list-in-pieces.md), part B).
 5. **10**: done on 1 January.
-6. **15** before the re-reading queue is empty. With it **19** and **20**, a few lines each, and **22**.
+6. **15**, **19**, **20** and **22**: done on 1 January, on main.
 7. **11 and 13** before the library reaches 100 GB. The rest when touched.
 
 ## Proposed rule for AGENTS.md (not added)

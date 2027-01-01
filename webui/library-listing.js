@@ -172,6 +172,13 @@ export function changedDocuments(db, mark) {
   return saves && all(saves, "documents");
 }
 
+// The same with the documents that were given a maths second reading, which
+// changes nothing of the list.
+export function changedOpinions(db, mark) {
+  const saves = savesSince(db, mark);
+  return saves && [...new Set([...all(saves, "documents"), ...all(saves, "opinions")])];
+}
+
 // What the saves since a mark changed, as one scoped read for mergeBank, from
 // the list and not from the library's tables, which lie scattered. null as for
 // changedDocuments, or past `limit` saves, when the list read whole costs less.
@@ -525,7 +532,7 @@ export function trackListing(db, { repair = false, checked, facts, list } = {}) 
     if (error.name === "LibraryChanged") throw error;
     console.warn("Peep search index not tracked: " + error.message);
   }
-  const finish = scope => {
+  const finish = (scope, noted) => {
     if (!tracked) return;
     try {
       db.run("BEGIN IMMEDIATE");
@@ -582,7 +589,7 @@ export function trackListing(db, { repair = false, checked, facts, list } = {}) 
         db.run("RELEASE facts_update");
       }
       const trees = treesAfter(delta?.scope.papers ?? []);
-      stamp(db, { questions: total, search, facts: held, list: pieces, save: tracked.save }, { ...changed, ...(trees.length && { trees }), ...(tracked.save == null && { from: unrecorded(tracked) }) });
+      stamp(db, { questions: total, search, facts: held, list: pieces, save: tracked.save }, { ...changed, ...noted, ...(trees.length && { trees }), ...(tracked.save == null && { from: unrecorded(tracked) }) });
       db.run("COMMIT");
     } catch (error) {
       try { db.run("ROLLBACK"); } catch { /* No transaction was open. */ }
@@ -590,8 +597,9 @@ export function trackListing(db, { repair = false, checked, facts, list } = {}) 
     }
   };
   return {
-    append: finish,
-    keep: () => finish(),
+    append: scope => finish(scope),
+    // noted: what else to record of the save ({ opinions }, for changedOpinions).
+    keep: noted => finish(undefined, noted),
   };
 }
 

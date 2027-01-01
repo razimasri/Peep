@@ -457,16 +457,31 @@ export const opinionProvenance = (signature) => ({ component: SECOND_OPINION, ve
   model: SECOND_OPINION_MODEL, components: componentSnapshot("second_opinion"), signature });
 const opinionSignature = (sha256, run) => JSON.stringify([SECOND_OPINION, checks[SECOND_OPINION].version, SECOND_OPINION_MODEL, sha256, run]);
 
+// Each document's latest successful run and the signature of its stored check:
+// Map of document ID to { run_id, signature }. This searches every latest run's
+// diagnostics, so the host keeps it: documents, when given, are those saved
+// since `previous`, and only they are read again.
+export function storedOpinions(db, { documents, previous } = {}) {
+  const found = new Map(previous);
+  for (const id of documents ?? []) found.delete(id);
+  const latest = documents ? "SELECT (SELECT max(id) FROM extraction_run WHERE document_id=w.value) FROM json_each(?) w"
+    : "SELECT max(id) FROM extraction_run GROUP BY document_id";
+  for (const { id, run_id, noted } of documents?.length === 0 ? [] : rows(db, `SELECT document_id AS id, id AS run_id,
+      CASE WHEN diagnostics_json LIKE '%"second_opinion"%' THEN diagnostics_json END AS noted
+    FROM extraction_run WHERE id IN (${latest}) AND state='succeeded'`, documents ? [JSON.stringify(documents)] : []))
+    found.set(id, { run_id, signature: noted ? storedOpinion(noted)?.signature : undefined });
+  return found;
+}
+
 // Newest exam series first. { candidates: the first `limit`, remaining: all still to check }.
-export function opinionScan(db, assessments = assess(db), limit = 12) {
-  const latest = new Map(rows(db, `SELECT id, CASE WHEN diagnostics_json LIKE '%"second_opinion"%' THEN diagnostics_json END AS noted
-    FROM extraction_run WHERE id IN (SELECT max(id) FROM extraction_run GROUP BY document_id) AND state='succeeded'`).map((run) => [run.id, run]));
+// stored: storedOpinions.
+export function opinionScan(assessments, stored, limit = 12) {
   const waiting = [];
   for (const found of assessments.values()) {
-    const run = latest.get(found.run_id);
-    if (found.kind !== "question_paper" || found.due || found.unknown || !run) continue;
+    const run = stored.get(found.document_id);
+    if (found.kind !== "question_paper" || found.due || found.unknown || !run || run.run_id !== found.run_id) continue;
     const signature = opinionSignature(found.sha256, found.run_id);
-    if (run.noted && storedOpinion(run.noted)?.signature === signature) continue;
+    if (run.signature === signature) continue;
     waiting.push({ document_id: found.document_id, run_id: found.run_id, name: found.name, path: found.path, sha256: found.sha256,
       exam_year: found.exam_year, exam_series: found.exam_series, signature });
   }
@@ -498,10 +513,11 @@ export function opinionInput(db, candidate) {
 // Stores second opinions in an open, writable image: entries [{ run_id, signature, diagnostic }].
 // A run that has gone, or is no longer its document's latest, is passed over.
 // What a person decided about the earlier check of the run is kept (keepDecisions).
+// Returns the IDs of the documents whose check was stored.
 export function recordOpinions(db, entries) {
-  let stored = 0;
+  const stored = [];
   for (const { run_id, diagnostic } of entries) {
-    const [run] = rows(db, `SELECT r.diagnostics_json, f.sha256 FROM extraction_run r JOIN document d ON d.id=r.document_id
+    const [run] = rows(db, `SELECT r.document_id, r.diagnostics_json, f.sha256 FROM extraction_run r JOIN document d ON d.id=r.document_id
       JOIN local_file f ON f.id=d.file_id WHERE r.id=? AND r.id=(SELECT max(id) FROM extraction_run
       WHERE document_id=(SELECT document_id FROM extraction_run WHERE id=?))`, [run_id, run_id]);
     // The entry names the paper it read: never stored against another paper's run.
@@ -509,7 +525,7 @@ export function recordOpinions(db, entries) {
     const diagnostics = JSON.parse(run.diagnostics_json || "[]").filter((entry) => !entry?.second_opinion);
     const kept = keepDecisions(db, diagnostic, storedOpinion(run.diagnostics_json));
     db.run("UPDATE extraction_run SET diagnostics_json=? WHERE id=?", [JSON.stringify([...diagnostics, kept]), run_id]);
-    stored++;
+    stored.push(run.document_id);
   }
   return stored;
 }

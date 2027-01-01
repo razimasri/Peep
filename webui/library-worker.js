@@ -9,8 +9,8 @@ import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
-import { beginListing, changedDocuments, hasListing, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, storedDocuments, trackListing, withOnly } from "./library-listing.js";
-import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, planUpdates, recordFailure, recordOpinions, revertedUpdate, scan, updateCounts } from "./whiskers/maintenance.js";
+import { beginListing, changedDocuments, changedOpinions, hasListing, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, storedDocuments, trackListing, withOnly } from "./library-listing.js";
+import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, planUpdates, recordFailure, recordOpinions, revertedUpdate, scan, storedOpinions, updateCounts } from "./whiskers/maintenance.js";
 import { plannedSources } from "./planning-list.js";
 import { materialMoves, namedOtherwise, readingPapers, saveMoves } from "./misfiled.js";
 import { waitingSchemes } from "./whiskers/scheme-links.js";
@@ -190,6 +190,16 @@ let assessed;
 // The stored list's sources, kept from opening until the first plan, which then
 // need not read every document's run from the library.
 let listed;
+// The second readings the library holds (storedOpinions), and the place in its
+// saves they are from. Only plans that ask for them move it on.
+let opinionsKept;
+function planOpinions(db, assessments) {
+  const changed = opinionsKept ? changedOpinions(db, opinionsKept.mark) : null;
+  const stored = storedOpinions(db, changed ? { documents: changed, previous: opinionsKept.stored } : {});
+  const mark = listingMark(db);
+  opinionsKept = mark && { mark, stored };
+  return opinionScan(assessments, stored);
+}
 
 // What seriesSubjects has read: { through: the last document, found: [[board, code,
 // sheets, reports]] }, by document ID. It holds across saves of this library.
@@ -688,8 +698,8 @@ const operations = {
         // Without options the plan is only looked at (assessVersions).
         ...(options ? planUpdates(db, { ...options, aside: sha256 => options.aside?.includes(sha256) }, assessments, paths)
           : { candidates: scan(db, { sampling: false }, assessments), unaffected: unaffectedOf(assessments) }),
-        // The maths second opinion is planned only when asked: it reads every latest run's diagnostics.
-        ...(options?.opinions && { opinions: opinionScan(db, assessments) }) };
+        // The maths second opinion is planned only when asked: its first plan reads every latest run's diagnostics.
+        ...(options?.opinions && { opinions: planOpinions(db, assessments) }) };
     }
     finally { if (opened !== current) opened.db.close(); }
   },
@@ -702,9 +712,9 @@ const operations = {
   // Second opinions go into their runs' diagnostics, which the list does not show.
   opinionSave: ({ file, entries }) => edit(file, (db, listing) => {
     db.run("BEGIN IMMEDIATE");
-    recordOpinions(db, entries);
+    const opinions = recordOpinions(db, entries);
     db.run("COMMIT");
-    listing.keep();
+    listing.keep({ opinions });
   }),
   // A person's choice between Peep's pieces and the second reading of a formula.
   chooseReading: ({ file, choice }) => edit(file, (db, listing) => {

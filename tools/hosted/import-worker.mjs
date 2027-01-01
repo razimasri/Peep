@@ -7,6 +7,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { keepProgress, progressFile } from './progress-file.mjs';
+import { showTimings } from '../../webui/hosted-performance.js';
 
 // Hard-disk publication and read-back can legitimately take minutes with
 // no visible progress. Give all active stages a full hour before restarting.
@@ -181,6 +182,7 @@ export function importWorker(serve) {
     report(value) {
       noteReading(value);
       noteStage(value);
+      showTimings(value); // Each finished save once, in the server's log.
       status = value; lastReport = Date.now();
       keepProgress(progress, { ...value, requestedPause:job.paused });
       // Logged once per stall: why the page stopped (intake.js stopForReopen).

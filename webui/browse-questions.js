@@ -260,13 +260,15 @@ export function readSources(database, scope, starting = () => {}) {
   // Diagnostics are most of a large library's list and only a document's own
   // details show them, so they are read just for documents asked for by
   // themselves (exact), and of those only the latest run's.
+  // Each document's latest run is looked up by the index: joined as a list of
+  // them all, every run was compared with every document.
+  const older = "er.id <> (SELECT max(id) FROM extraction_run WHERE document_id = er.document_id)";
   for (const [id, runId, state, components, diagnostics, configuration, importer, version, profile, profileVersion] of rows(database, `
     SELECT er.document_id, er.id, er.state, ${runColumns.has('components_json') ? 'er.components_json' : "'{}'"},
-      ${scope?.exact ? "CASE WHEN latest.id IS NULL THEN '[]' ELSE er.diagnostics_json END" : "NULL"},
-      CASE WHEN latest.id IS NULL THEN '{}' ELSE er.configuration_json END,
+      ${scope?.exact ? `CASE WHEN ${older} THEN '[]' ELSE er.diagnostics_json END` : "NULL"},
+      CASE WHEN ${older} THEN '{}' ELSE er.configuration_json END,
       er.importer_name, er.importer_version, er.profile_key, er.profile_version
     FROM extraction_run er
-    LEFT JOIN (SELECT max(id) AS id FROM extraction_run${within("document_id")} GROUP BY document_id) latest ON latest.id = er.id
     ${within("er.document_id")}
     ORDER BY er.id
   `)) {
@@ -461,11 +463,15 @@ function readQuestions(database, { identities, originals, paperOriginals, tables
     }
   }
   // A printed section: a paper resource linked from the question's root part.
+  // CROSS JOIN starts from the papers asked for, which for a large syllabus
+  // SQLite would not; the whole library is left to SQLite.
+  const join = where ? "CROSS JOIN" : "JOIN";
   const sectionByRevision = new Map(!tables.has("part_resource") ? [] : rows(database, `
-    SELECT p.revision_id, q.paper_id, r.id, r.title, r.plain_text FROM part_resource x
-    JOIN paper_resource r ON r.id = x.resource_id AND r.kind = 'section'
-    JOIN question_part p ON p.id = x.part_id AND p.parent_id IS NULL
-    JOIN question_revision qr ON qr.id = p.revision_id JOIN question q ON q.id = qr.question_id
+    SELECT p.revision_id, q.paper_id, r.id, r.title, r.plain_text FROM question q
+    ${join} question_revision qr ON qr.question_id = q.id
+    ${join} question_part p ON p.revision_id = qr.id AND p.parent_id IS NULL
+    ${join} part_resource x ON x.part_id = p.id
+    ${join} paper_resource r ON r.id = x.resource_id AND r.kind = 'section'
     ${where}
   `).filter(([revision]) => activeRevisions.has(revision)).map(([revision, paper, id, title, instruction]) =>
     [revision, { key: `${paper}:${title}`, id, title, instruction }]));
