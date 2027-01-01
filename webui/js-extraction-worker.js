@@ -105,7 +105,7 @@ self.onmessage = ({ data: request }) => {
           { readCover, readDecodedCover, picturePages, openPages, syllabusIndex: await references() },
           request.options,
         );
-      } else if (type === "extract" || type === "pre_extract_append" || type === "pre_extract_revision" || type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation") {
+      } else if (type === "extract" || type === "pre_extract_append" || type === "pre_extract_revision" || type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation" || type === "compare_held") {
         if (request.schemeData)
           throw new Error(
             "Combined scheme publication is deferred; submit the question paper alone.",
@@ -146,7 +146,11 @@ self.onmessage = ({ data: request }) => {
           SQL, createDocument: openMupdfEvidence, createDatabase: () => new SQL.Database(),
           schema: await schema, syllabusIndex, provider: "mupdf-1.28.6",
         };
-        if (type !== "extract") {
+        if (type === "compare_held") {
+          // Reads the library, saves nothing (whiskers/held-compare.js).
+          const { compareHeld } = await import("./whiskers/held-compare.js");
+          result = await compareHeld(fileSource(request.library), new Uint8Array(request.data), request.filename, adapters, request.options);
+        } else if (type !== "extract") {
           // Saves keep the library's stored list current (library-listing.js).
           const { trackListing } = await import("./library-listing.js");
           let ready = {};

@@ -39,7 +39,7 @@ import { pins } from "./syllabus-marks.js";
 import { createPlanView } from "./plan-view.js";
 import { installExportDialog } from "./export-dialog.js";
 import { installMergeDialog } from "./merge-dialog.js";
-import { installHeldUpdates } from "./held-updates.js";
+import { installHeldCompare, installHeldUpdates } from "./held-updates.js";
 import { installBackupDialog } from "./backup-dialog.js";
 import { createSuko } from "./suko-tutor.js";
 import { createDock, pruneLayout, sameShape } from "./dock.js";
@@ -2630,7 +2630,16 @@ const whiskers = installWhiskers({
     take: () => { maintenanceTurnAt = intake.documentsFinished(); } },
   visible: visibleQuestion,
 });
-installHeldUpdates(keys => hostedViewer ? intake.approveHeld(keys) : whiskers.approve(keys));
+const approveHeld = keys => hostedViewer ? intake.approveHeld(keys) : whiskers.approve(keys);
+installHeldUpdates(approveHeld);
+// Reads the library and the paper's original; saves nothing.
+installHeldCompare(approveHeld, async (update, name) => {
+  const bank = saved;
+  if (!bank?.dbHandle || !bank.files) throw new Error("Open the library first.");
+  const [library, original] = await Promise.all([bank.dbHandle.getFile(), bank.files.repositoryFile(update.path)]);
+  if (!original) throw new Error("The original isn’t included in this library.");
+  return new ExtractionClient().compareHeld(library, new File([original], name), update.options ?? {});
+});
 manageSavedBank({
   notify,
   // A large library opens at a page of its questions; the rest is loaded when a

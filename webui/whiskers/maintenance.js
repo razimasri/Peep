@@ -248,7 +248,9 @@ export function planUpdates(db, { approved = [], skipped = [], aside = () => fal
     const key = awaitsPerson(entry) ? heldKey(entry) : undefined;
     if (key !== undefined && keys.has(key)) first.push({ ...candidateOf(entry), failure: "", approved: true });
     else {
-      if (key !== undefined) held.push({ document_id: found.document_id, file: found.path.split("/").at(-1), key });
+      // path and options let a person compare the update first (held-compare.js).
+      if (key !== undefined) held.push({ document_id: found.document_id, file: found.path.split("/").at(-1), key,
+        path: found.path, options: found.options });
       if (entry.failure) {
         failures.push({ document_id: found.document_id, name: found.name, message: entry.failure });
         continue;

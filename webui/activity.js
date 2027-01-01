@@ -180,7 +180,11 @@ function render() {
   const requested = updates.requests ?? [];
   const importsLeft = imports.remaining ?? 0;
   const updatesLeft = updates.remaining ?? 0;
-  const attention = [...pageFailures.values(), ...updates.attention ?? [], ...imports.attention ?? []];
+  // A held update may be compared with what is saved before it is approved (held-updates.js).
+  const held = new Map(activity.heldUpdates().map(update => ["update:" + update.document_id, update]));
+  const attention = [...pageFailures.values(), ...updates.attention ?? [], ...imports.attention ?? []].map(item =>
+    activity.compareHeld && held.has(item.key) ? { ...item, actions: [{ label: "Compare…", title: `Compare the held update with what is saved: ${item.name}`,
+      run: () => activity.compareHeld(held.get(item.key), item.name) }, ...item.actions ?? []] } : item);
   const attentionTotal = pageFailures.size + (updates.attentionTotal ?? 0) + (imports.attentionTotal ?? 0);
 
   let headline, note = "";
@@ -326,7 +330,7 @@ export const activity = {
     changed();
     if (source === "updates") activity.updatesReported?.();
   },
-  // Library updates held for a person's look: [{ file, key }] (whiskers.js).
+  // Library updates held for a person's look: [{ document_id, file, key, path, options }] (whiskers.js).
   heldUpdates: () => sources.updates.held ?? [],
   approvedWaiting: () => sources.updates.approved ?? 0,
   updateProblems: () => (sources.updates.attention ?? []).map(({ name, note, detail }) => ({ name, note, message: detail })),

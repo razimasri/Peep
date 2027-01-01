@@ -107,7 +107,7 @@ export function installWhiskers({ busy, importing, refresh, pool, visible = () =
     const approved = candidates.filter(awaitsApproved);
     const requested = new Set([activeId, ...queued.map(job => job.id), ...approved.map(c => c.document_id)]);
     // File names in the library, as a list of held updates gives them.
-    const held = heldUpdates.filter(c => !requested.has(c.document_id)).map(({ file, key }) => ({ file, key }));
+    const held = heldUpdates.filter(c => !requested.has(c.document_id)).map(({ document_id, file, key, path, options }) => ({ document_id, file, key, path, options }));
     const failed = new Map([...problems].filter(([id]) => !requested.has(id)));
     for (const { document_id: id, name, message } of failures)
       if (!requested.has(id) && !failed.has(id)) failed.set(id, { name, message });

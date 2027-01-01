@@ -124,6 +124,13 @@ export class ExtractionClient {
     if (generation !== this.generation) throw new Error("Operation cancelled.");
     return this.request(type, { library, data, filename: file.name, options, reviewed, overlay, timing: !!globalThis.PEEP_WORKER }, [data]);
   }
+  // A held update beside what is saved; library: the saved database File.
+  async compareHeld(library, file, options = {}) {
+    const generation = this.generation;
+    const data = await file.arrayBuffer();
+    if (generation !== this.generation) throw new Error("Operation cancelled.");
+    return this.request("compare_held", { library, data, filename: file.name, options }, [data]);
+  }
   // kind: "grade_threshold" or "examiner_report".
   async readSeries(file, kind) {
     const data = await file.arrayBuffer();
