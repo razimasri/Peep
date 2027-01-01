@@ -33,6 +33,11 @@ The comments below were moved verbatim from [the component registry](versions.js
   // metadata 15: a page for the exams officer about the pre-release material
   // ("For the attention of the Exams Officer", "IMPORTANT NOTICE") is a notice,
   // not the material it names in a heading.
+  // metadata 16: the cover overrules the filename (validation.overruled); a
+  // question paper's cover does so only with its length or total mark, as it has
+  // no heading. Read better: "Mark scheme" in two words (IB), "prueba 1 de Nivel
+  // Superior y Nivel Medio", "CASE STUDY" as an insert, the syllabus in a report's
+  // heading, and a list's "pre-release material" is no heading.
 ```
 
 ## `media_probe`

@@ -145,9 +145,11 @@ export function parseFirstPage(text) {
     ["er", /^(?:PRINCIPAL )?EXAMINER(?:S|’S|'S)? REPORT\b/],
     ["ms", /^(?:SPECIMEN\s+)?MARK(?:ING)?\s*SCHEME\b/],
   ];
-  for (const line of upper.split(/\r?\n/)) {
+  for (const line of text.replaceAll("\x08", "").split(/\r?\n/)) {
     const found = headings
-      .filter(([, pattern]) => pattern.test(line.replace(/^[ \t]*/, "")))
+      .filter(([type, pattern]) => pattern.test(line.replace(/^[ \t]*/, "").toUpperCase()) &&
+        // A sentence or list of materials broken before it: "pre-release material is provided with this Question Paper".
+        !(type === "pm" && /^\s*[a-z]/.test(line)))
       .map(([type]) => type)
       .sort();
     if (found.length) {
@@ -293,6 +295,8 @@ const headedRoles = [
   ["in", /^[ \t]*SPECIMEN (?:READING BOOKLET )?INSERT\b|^[ \t]*(?:Specimen )?(?:Answer )?[Ss]heet \d+ of \d+\b/m],
   ["qr", /^[ \t]*(?:SPECIMEN (?:TRANSCRIPT|TAPESCRIPT)|TAPESCRIPT)\b|\bLISTENING COMPREHENSION SCRIPT\b/m],
   ["ab", /^[ \t]*ANSWER BOOKLET\b/m],
+  // Enterprise's case study, whose cover is otherwise its paper's (0454_w19_in_11).
+  ["in", /^[ \t]*CASE STUDY[ \t]*$/m],
 ];
 const materialTypes = ["in", "qr", "rp", "ab", "tn", "ci", "pm", "eq", "notice"];
 // Read only for a file not named as a question paper or mark scheme.
@@ -301,12 +305,18 @@ function headedRole(text, claims) {
   const plain = text.replace(/[’'‘]/g, "");
   return headedRoles.find(([, heading]) => heading.test(plain))?.[0] ?? null;
 }
+// A question paper's cover has no heading of its own, only common instructions,
+// which an unheaded insert may repeat. Its length or total mark is its own.
+const printsExam = (text) => /\b\d+ HOURS?\b|\b\d+ MINUTES\b|\bTHE TOTAL MARK FOR THIS PAPER IS \d/.test(text.toUpperCase().replace(/\s+/g, " "));
+// The cover overrules the filename: where both say which document this is and
+// differ, the cover's reading is the identity and the difference is recorded in
+// validation.overruled. What the cover does not print is no such difference.
 export function identifyDocument(filename, text) {
   if (!cambridgeEvidence(text) && hasIbEvidence(text))
     return identifyIbDocument(filename, text);
   const printed = parseFirstPage(text),
     claims = parseFileName(filename),
-    issues = [],
+    issues = [], overruled = [],
     misprint = misprintedCode(text, printed, claims);
   if (misprint)
     Object.assign(printed, { syllabus: [...claims.syllabus], paper: claims.paper, timezone: claims.timezone });
@@ -317,6 +327,12 @@ export function identifyDocument(filename, text) {
   if (printed.type === "gt" && claims?.syllabus.length === 1 &&
       new RegExp("\\bSYLLABUS \\d{4}/" + claims.syllabus[0] + "\\b").test(text.toUpperCase().replace(/\s+/g, " ")))
     printed.syllabus = [...claims.syllabus];
+  // A report names its syllabus in its heading, "0983 Information and
+  // Communication Technology June 2024", and may print a sister syllabus's papers.
+  if (printed.type === "er" && printed.syllabus.length > 1) {
+    const [, heading] = /^[ \t]*(\d{4}) \D.* 20\d{2}[ \t]*$/m.exec(text) ?? [];
+    if (heading) printed.syllabus = [heading];
+  }
   if (!report && !cambridgeEvidence(text))
     issues.push(
       "No Cambridge publisher or qualification evidence on the cover.",
@@ -352,11 +368,15 @@ export function identifyDocument(filename, text) {
         value !== null &&
         JSON.stringify(value) !== "[]" &&
         JSON.stringify(value) !== JSON.stringify(printed[field])
-      )
-        issues.push("Filename " + field + " disagrees with the printed cover.");
+      ) {
+        // A report or threshold sheet serves its whole series, whatever paper the name adds.
+        const series = ["er", "gt"].includes(printed.type) && ["paper", "timezone"].includes(field);
+        const clear = series || (field === "type" && printed.type === "qp" ? printsExam(text) : printed[field]?.length);
+        (clear ? overruled : issues).push("Filename " + field + " disagrees with the printed cover.");
+      }
     }
   } else if (/^\d{4}_[smwy]\d{2}_/i.test(stem(filename)))
-    issues.push(
+    (printed.type === "qp" && !printsExam(text) ? issues : overruled).push(
       "Unrecognised Cambridge filename structure; review its claims.",
     );
   return {
@@ -364,7 +384,7 @@ export function identifyDocument(filename, text) {
     metadata: printed,
     filename_metadata: claims,
     // misprint: the code as printed, where the filename completed it.
-    validation: { state: issues.length ? "unverified" : "verified", issues, ...(misprint ? { misprint } : {}) },
+    validation: { state: issues.length ? "unverified" : "verified", issues, ...(overruled.length ? { overruled } : {}), ...(misprint ? { misprint } : {}) },
     specimen: printed.session === "y",
   };
 }

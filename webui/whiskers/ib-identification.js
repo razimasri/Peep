@@ -46,6 +46,7 @@ export const subjects = {
   "design technology": "DESTE",
   "environmental systems and societies": "ENVSO",
   "sports, exercise and health science": "SPEXS",
+  "sports, exercise health science": "SPEXS", // May 2018 markschemes.
   "mathematics: analysis and approaches": "MATHX",
   "mathematics: applications and interpretation": "MATHY",
   // Individuals and societies (codes from 2021–2022 markscheme references;
@@ -159,7 +160,7 @@ export const paperVariant = (metadata) => [metadata.variant_option, metadata.tim
 // "A1" and "A2" of language subjects to 2012) or box labels.
 const subjectName = (line) =>
   line && line.length <= 60 && /^\p{Lu}[\p{L} :,'’&()-]*(?: A[12])?$/u.test(line) &&
-  !/^(?:Markscheme|Marking notes|Candidate|Instructions)\b/i.test(line) &&
+  !/^(?:Mark ?scheme|Marking notes|Candidate|Instructions)\b/i.test(line) &&
   !/^(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/.test(line);
 const fileSubjects = Object.fromEntries(
   Object.entries({ ...subjects, ...formerSubjects, ...Object.fromEntries(Object.keys(namedSubjects).map((name) => [name, subjectCode(name)])),
@@ -210,7 +211,7 @@ const translations = {
     paper: /^Prueba (\d[AB]?)()(?:\s*[–-]\s*(.+))?$/i,
     listening: /^prueba de comprensión auditiva$/i, score: /^cuadernillo de partituras?$/i,
     material: /^(?:(estudio de caso)|enunciado previamente publicado) ?: (\S.*)$/i,
-    use: /\bpara us(?:o|ar) en ((?:mayo|noviembre)(?: y (?:mayo|noviembre))?) de (20\d{2})\b/i, served: /\bprueba (?:(\d[AB]?) de nivel (superior|medio)|de nivel (superior|medio) (\d[AB]?))/gi,
+    use: /\bpara us(?:o|ar) en ((?:mayo|noviembre)(?: y (?:mayo|noviembre))?) de (20\d{2})\b/i, served: /\bprueba (?:(\d[AB]?) de nivel (superior|medio)(?: y (?:de )?nivel (superior|medio))?|de nivel (superior|medio) (\d[AB]?))/gi,
     resource: /^cuadernillo de consulta$/, source: /^cuadernillo de fuentes$/, region: /^(?:aspectos de la )?historia /,
     months: { abril: "may", mayo: "may", octubre: "nov", noviembre: "nov" },
     subjects: { "biología": "biology", "química": "chemistry", "física": "physics", "informática": "computer science",
@@ -298,8 +299,9 @@ function parseTranslatedMaterial(lines, flat, result) {
     const at = lines.findIndex((line) => words.material?.test(line));
     if (at < 1) continue;
     const use = words.use.exec(flat), name = words.subjects[lines[at - 1].toLowerCase()];
-    const served = [...flat.matchAll(words.served)].map((m) => ({
-      paper: m.slice(1).find((part) => /^\d/.test(part ?? "")), level: m.slice(1).find((part) => /^\p{L}/u.test(part ?? ""))?.toLowerCase() })).filter((one) => one.level);
+    // One number may serve two levels: "la prueba 1 de Nivel Superior y Nivel Medio".
+    const served = [...flat.matchAll(words.served)].flatMap((m) => m.slice(1).filter((part) => /^\p{L}/u.test(part ?? "")).map((level) => ({
+      paper: m.slice(1).find((part) => /^\d/.test(part ?? "")), level: level.toLowerCase() })));
     const papers = new Set(served.map((one) => one.paper)), both = new Set(served.map((one) => one.level)).size === 2;
     if (!name || !use || papers.size !== 1) return;
     const known = knownSubject(name), [, study, title] = words.material.exec(lines[at]);
@@ -319,7 +321,7 @@ export function isIbLicencePage(text) {
   return (
     ((/© International Baccalaureate Organization \d{4}/.test(flat) && /All rights reserved/.test(flat)) ||
       /No part of this product may be reproduced\b.*\bwithout written permission from the IB\b/.test(flat)) &&
-    !/^\s*Markscheme\s*$/im.test(text) &&
+    !/^\s*Mark ?scheme\s*$/im.test(text) &&
     !/^\s*(?:Higher|Standard) level\b/m.test(text)
   );
 }
@@ -340,7 +342,7 @@ export function hasIbEvidence(text) {
   return (
     /INTERNATIONAL BACCALAUREATE|BACCALAURÉAT INTERNATIONAL/i.test(flat) ||
     printedReference.test(flat) ||
-    (/^\s*(?:Markscheme|Marking\s+notes(?: Zone \d)?|Esquema\s+de\s+calificación)\s*$/im.test(text) &&
+    (/^\s*(?:Mark ?scheme|Marking\s+notes(?: Zone \d)?|Esquema\s+de\s+calificación)\s*$/im.test(text) &&
       new RegExp("\\b[28]\\d{3}" + numberDash + "\\d ?\\d ?\\d ?\\d(?: ?M)?\\b").test(flat))
   );
 }
@@ -500,7 +502,7 @@ export function parseIbCover(text) {
     }
   }
   // French B M25: "Marking notes Zone 1".
-  const markscheme = lines.some((line) => /^(?:Markscheme|Marking notes(?: Zone \d)?)$/i.test(line) || translated?.markscheme?.test(line));
+  const markscheme = lines.some((line) => /^(?:Mark ?scheme|Marking notes(?: Zone \d)?)$/i.test(line) || translated?.markscheme?.test(line));
   // Language B and ab initio "Paper 2 – Reading comprehension" prints the same
   // heading on both booklets; the instructions name them: "Question and answer
   // booklet – Instructions to candidates" or "Text booklet – …" (English B M25).
@@ -633,7 +635,8 @@ export function parseIbCover(text) {
 export function identifyIbDocument(filename, text) {
   const printed = parseIbCover(text),
     claims = parseIbFileName(filename),
-    issues = [];
+    // The cover overrules the filename (identification.js).
+    issues = [], overruled = [];
   for (const field of ["syllabus", "session", "year", "type", "paper"]) {
     if (!printed[field] || (Array.isArray(printed[field]) && !printed[field].length))
       issues.push("Missing printed " + field + ".");
@@ -695,10 +698,10 @@ export function identifyIbDocument(filename, text) {
     issues.push("Missing printed option or region.");
   if (printed.option_disagrees) issues.push("Printed reference option disagrees with the cover.");
   delete printed.option_disagrees;
-  // A markscheme joins its question paper by the subject's name, so a misprinted
-  // one ("PORTUGESE / PORTUGAIS / PORTUGUÉS B", M13) must not pass.
+  // A misprinted subject of a question paper ("PORTUGESE / PORTUGAIS / PORTUGUÉS B", M13) would open a new
+  // subject. A markscheme joins only a paper the library holds under that name.
   if ((former || (ownLanguage && printed.type === "ms")) && claims?.subject_name && subjectCode(claims.subject_name) !== printed.syllabus[0])
-    issues.push("Filename subject disagrees with the printed cover.");
+    (printed.type === "ms" ? overruled : issues).push("Filename subject disagrees with the printed cover.");
   // Question papers never print the time zone; the filename is the only claim.
   let variantEvidence = printed.timezone ? "printed" : null;
   if (claims) {
@@ -706,7 +709,7 @@ export function identifyIbDocument(filename, text) {
     // A translation's cover is printed in the filename's language.
     const translation = translationFiles[claims.language];
     if (printed.language && printed.language !== translation)
-      issues.push("Filename language disagrees with the printed cover.");
+      overruled.push("Filename language disagrees with the printed cover.");
     else if (claims.language !== "English" && !translation && !printed.subject_name?.startsWith(claims.language + " "))
       issues.push("Only English IB documents are supported yet.");
     else if (translation && !printed.language && !printed.subject_name?.startsWith(claims.language + " "))
@@ -724,12 +727,14 @@ export function identifyIbDocument(filename, text) {
       if (field === "paper" && printed.paper?.[0] === "B" && value?.slice(1) === printed.paper.slice(1)) continue;
       if (value !== null && JSON.stringify(value) !== "[]" &&
           JSON.stringify(value) !== JSON.stringify(printed[field]))
-        issues.push("Filename " + field + " disagrees with the printed cover.");
+        // A question paper's cover has no heading that says so: a name for another document still counts.
+        (printed[field]?.length && !(field === "type" && printed.type === "qp") ? overruled : issues)
+          .push("Filename " + field + " disagrees with the printed cover.");
     }
     // Filenames shorten and vary the names: AO and OC, EM and EU are one region.
     const region = (code) => ({ OC: "AO", EM: "EU" })[code] ?? code;
     if (claims.option && printed.variant_option && region(claims.option) !== region(printed.variant_option))
-      issues.push("Filename option disagrees with the printed cover.");
+      overruled.push("Filename option disagrees with the printed cover.");
     // A translation printing TZ0 is one zone's paper: the French and Spanish
     // Psychology P1 SL of May 2010 print TZ0 and set the questions of the English
     // TZ2 paper (its markscheme's, not TZ1's). The filename's zone is the claim.
@@ -737,13 +742,13 @@ export function identifyIbDocument(filename, text) {
       printed.timezone = claims.timezone;
       variantEvidence = "filename";
     } else if (printed.reference && claims.timezone !== printed.timezone)
-      issues.push("Filename timezone disagrees with the printed cover.");
+      overruled.push("Filename timezone disagrees with the printed cover.");
     else if (!printed.reference && claims.timezone) {
       printed.timezone = claims.timezone;
       variantEvidence = "filename";
     }
   } else if (/_paper_/i.test(filename))
-    issues.push("Unrecognised IB filename structure; review its claims.");
+    (printed.type === "qp" ? issues : overruled).push("Unrecognised IB filename structure; review its claims.");
   if (printed.language && !claims) issues.push("A translated cover needs a filename naming its language.");
   // Reading and listening comprehension of a language are both its Paper 2. A time
   // zone, which only reading prints, tells them apart already.
@@ -755,7 +760,7 @@ export function identifyIbDocument(filename, text) {
     kind: { qp: "question_paper", ms: "mark_scheme", resource: "resource", pm: "pre_release_material" }[printed.type] ?? "other",
     metadata: { ...printed, variant_evidence: variantEvidence },
     filename_metadata: claims,
-    validation: { state: issues.length ? "unverified" : "verified", issues: [...new Set(issues)] },
+    validation: { state: issues.length ? "unverified" : "verified", issues: [...new Set(issues)], ...(overruled.length ? { overruled: [...new Set(overruled)] } : {}) },
     specimen: false,
   };
 }
