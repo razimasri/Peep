@@ -20,6 +20,19 @@ const union = (lists) => lists.length === 1 ? lists[0] : [...new Set(lists.flat(
 export const ticksOf = (path) => path[0]?.dimension === "ticks" ? path[0].value : [];
 export const isPointScope = (path) => ["ticks", "edition", "stretch"].includes(path[0]?.dimension);
 
+// The points and tags after later saves, which gave the tags of the questions
+// they changed: { changed: [question ID], tags }. The same data when nothing did;
+// null when a tag is for an edition that had none, whose points and links it lacks.
+export function withTags(data, { changed, tags }) {
+  if (!changed.length) return data;
+  const again = new Set(changed), before = data.tags.filter(([question]) => again.has(question));
+  if (JSON.stringify(before) === JSON.stringify(tags)) return data;
+  const editionOf = new Map(data.points.map(([id, edition]) => [id, edition]));
+  const tagged = new Set(data.tags.map(([, point]) => editionOf.get(point)));
+  if (tags.some(([, point]) => !editionOf.has(point) || !tagged.has(editionOf.get(point)))) return null;
+  return { ...data, tags: [...data.tags.filter(([question]) => !again.has(question)), ...tags].sort(([a, p], [b, q]) => a - b || p - q) };
+}
+
 // data: what the library worker's syllabusTagTree gives. questions: the list's
 // questions, whose place in it is their ordinal.
 // confident: leave out proposals below 0.6. weak: only those, while they wait

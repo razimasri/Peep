@@ -942,6 +942,12 @@ importer must therefore not expect `bank.questions` or `bank.documents`.
   (`readSince`) and merges it, reading none of the library's tables; it reads
   the list whole when that cannot be known or more than 60 saves were made.
   The page still rebuilds its indexes in full.
+- The Explorer's two trees follow the same record (`treeChanges`): an open tab
+  asks for the papers saved since its `mark`. What a save changes in a tree
+  beyond its own papers (a syllabus, a point, a tag on another paper's question)
+  is noted in the list's state by temporary triggers (`trackTrees`), and the tree
+  is then read whole. A new table or column shown in a tree belongs in `TREES`,
+  `TREE_COLUMNS` or a `touch` there.
 - The first plan after opening takes each document's latest run and paths from
   the list, and keeps its place (`listingMark`) when the list is stored again
   straight after opening. It leaves out the maths second opinion, which reads

@@ -1,9 +1,9 @@
 import { enrichQuestionPage, placeWhere, readQuestionPage } from "./browse-questions.js";
-import { hasQuestionSearch, questionTotal } from "./library-listing.js";
+import { hasQuestionSearch, listingMark, questionTotal, treeChanges } from "./library-listing.js";
 import { MOST_QUESTIONS } from "./question-place.js";
 import { searchClause } from "./question-search.js";
 import { rows } from "./question-rows.js";
-import { paperNames, tagWords } from "./syllabus-tags.js";
+import { liveTags, paperNames, tagTree, tagWords } from "./syllabus-tags.js";
 
 export function readSyllabusDirectory(db) {
   return rows(db, `SELECT s.awarding_body, s.code, s.title, s.qualification, count(DISTINCT pe.paper_id)
@@ -14,17 +14,34 @@ export function readSyllabusDirectory(db) {
 
 // Every paper with questions, for the Explorer's tree over a paged library:
 // { syllabuses: [[board, code, title, qualification]], names: paperNames(),
-//   papers: [[paper ID, its place in syllabuses, year, session, component, variant, questions]] }.
-export function readPaperTree(db) {
+//   papers: [[paper ID, its place in syllabuses, year, session, component, variant, questions]],
+//   mark: the state of the library it was read from }.
+// since: the mark of an earlier answer. Where the saves since account for all
+// that changed, only those papers are given, with changed: [paper ID], those
+// no longer there among them, and no names, which are as they were.
+export function readPaperTree(db, since) {
+  const changed = treeChanges(db, since, "papers"), mark = listingMark(db), only = JSON.stringify(changed);
+  if (changed && !changed.length) return { changed, syllabuses: [], papers: [], mark };
+  const within = (column, word) => changed ? `${word} ${column} IN (SELECT value FROM json_each(?))` : "", args = changed ? [only] : [];
   const syllabuses = [], places = new Map();
-  for (const [id, ...syllabus] of rows(db, "SELECT id, awarding_body, code, title, qualification FROM syllabus"))
+  for (const [id, ...syllabus] of rows(db, `SELECT id, awarding_body, code, title, qualification FROM syllabus ${changed ? `WHERE id IN (SELECT e.syllabus_id
+      FROM paper_entry pe JOIN syllabus_edition e ON e.id=pe.edition_id ${within("pe.paper_id", "WHERE")})` : ""}`, args))
     places.set(id, syllabuses.push(syllabus) - 1);
-  const counts = new Map(rows(db, "SELECT paper_id, count(*) FROM question WHERE paper_id IS NOT NULL GROUP BY paper_id"));
+  const counts = new Map(rows(db, `SELECT paper_id, count(*) FROM question WHERE paper_id IS NOT NULL ${within("paper_id", "AND")} GROUP BY paper_id`, args));
   const papers = rows(db, `SELECT pe.paper_id, e.syllabus_id, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code
-    FROM paper_entry pe JOIN syllabus_edition e ON e.id=pe.edition_id ORDER BY pe.paper_id`)
+    FROM paper_entry pe JOIN syllabus_edition e ON e.id=pe.edition_id ${within("pe.paper_id", "WHERE")} ORDER BY pe.paper_id`, args)
     .filter(([paper]) => counts.has(paper))
     .map(([paper, syllabus, ...rest]) => [paper, places.get(syllabus), ...rest, counts.get(paper)]);
-  return { syllabuses, papers, names: paperNames(db) };
+  return { syllabuses, papers, mark, ...(changed ? { changed } : { names: paperNames(db) }) };
+}
+
+// tagTree with its mark. since: as above; then only the tags of the questions in
+// the papers saved since, with changed: [question ID].
+export function readPointTree(db, since) {
+  const papers = treeChanges(db, since, "points"), mark = listingMark(db);
+  if (!papers) return { ...tagTree(db), mark };
+  const changed = papers.length ? rows(db, "SELECT id FROM question WHERE paper_id IN (SELECT value FROM json_each(?))", [JSON.stringify(papers)]).map(([id]) => id) : [];
+  return { changed, tags: changed.length ? liveTags(db, changed) : [], mark };
 }
 
 // All placement sources used by readSources, including legacy banks without

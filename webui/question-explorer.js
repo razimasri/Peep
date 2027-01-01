@@ -123,7 +123,7 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
   // Over one page of a large library the tree is drawn from a list of its
   // papers (pagedTree), each standing for its questions; the server or worker
   // finds the questions of the branch selected, a page at a time.
-  let treeReading, treeReady = false;
+  let treeReading, treeReady = false, treePapers;
   const samePlace = (left, right) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
   // A page of syllabus points is asked for by its questions, once their tags are read.
   const branch = () => state.entireBank ? undefined : placeOf(state.scope) ??
@@ -212,6 +212,8 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
       if (pointsReading !== reading || !windowPage) return;
       const first = !tagged;
       status.textContent = "";
+      // The same object: the saves since changed none of it, and it is drawn.
+      if (!first && data === tagData) return;
       [tagData, tagKey] = [data, ""];
       tagged = [...new Set((data?.tags ?? []).map(([id]) => id))].sort((a, b) => a - b).map((id) => ({ id, key: `saved:${id}` }));
       indexPoints();
@@ -234,8 +236,9 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
     reading.then((papers) => {
       if (treeReading !== reading || !windowPage) return;
       const first = !treeReady;
-      treeReady = true;
       status.textContent = "";
+      if (!first && papers === treePapers) return;
+      [treeReady, treePapers] = [true, papers];
       model = createQuestionIndex(papers);
       renderBreadcrumbs();
       renderTree(selectedPath(first), { reveal: first });

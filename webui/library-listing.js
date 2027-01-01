@@ -198,12 +198,27 @@ export function readSince(db, mark, limit = Infinity) {
     vacated: scope("vacated").filter(key => !merged.identities.has(key)) } };
 }
 
+// The papers saved since a mark, when they account for all that changed in one
+// of the Explorer's trees ("papers" or "points"); otherwise null. The token
+// ties the mark to this library and to saves that all kept the list.
+export function treeChanges(db, mark, tree) {
+  const state = mark && current(db);
+  if (!state || ![mark.counter, mark.base, mark.top].every(Number.isSafeInteger)) return null;
+  if (typeof mark.cacheToken !== "string" || !state.cacheTrail?.includes(mark.cacheToken)) return null;
+  if (!(state.trees?.[tree] <= mark.counter) || !canReadSince(db, mark)) return null;
+  return [...new Set(rows(db, "SELECT value FROM library_listing WHERE part='delta' AND id>?", [mark.top])
+    .flatMap(([value]) => JSON.parse(value).scope.papers))];
+}
+
 // Inside the transaction that ends a save: its commit advances the counter once.
-function stamp(db, questions, search, previousTrail, delta = false) {
+// trees: for each of the Explorer's trees, the counter of the last save that
+// changed more of it than its own papers (trackTrees). Without a trail no mark
+// from before is trusted, so none is needed.
+function stamp(db, questions, search, previousTrail, delta = false, trees = { papers: 0, points: 0 }) {
   const trail = Array.isArray(previousTrail) ? previousTrail.slice(-60) : [];
   if (delta || !trail.length) trail.push(crypto.randomUUID());
   db.run("INSERT OR REPLACE INTO library_listing (id, part, value) VALUES (?, 'state', ?)",
-    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, cacheTrail: trail })]);
+    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, cacheTrail: trail, trees })]);
 }
 
 // Up to 3,000 questions, or a second's work, inside the save that carries it.
@@ -386,6 +401,64 @@ function trackQuestionTotal(db, total) {
   }
 }
 
+// What a save changes in the Explorer's trees beyond the papers it records: a
+// syllabus or its points, or the tags or place of a question of another paper.
+// Returns (papers recorded) → the state's `trees`. A save that could not be
+// followed counts as changing both.
+const TREES = {
+  papers: ["syllabus", "syllabus_edition", "syllabus_component", "syllabus_edition_span"],
+  points: ["syllabus", "syllabus_edition", "syllabus_node", "syllabus_crosswalk"],
+};
+const TREE_COLUMNS = { syllabus: ["awarding_body", "code", "title", "qualification"],
+  syllabus_edition: ["syllabus_id", "first_exam_year", "last_exam_year"] };
+const MOST_TOUCHED = 500;
+function trackTrees(db, before) {
+  let triggers = 0;
+  const watch = (table, action, statement, condition = "") => {
+    db.run(`CREATE TEMP TRIGGER IF NOT EXISTS peep_tree_${triggers++} AFTER ${action} ON main.${table} ${condition} BEGIN ${statement} END`);
+  };
+  try {
+    db.run(`CREATE TEMP TABLE IF NOT EXISTS peep_tree(name TEXT PRIMARY KEY);
+      CREATE TEMP TABLE IF NOT EXISTS peep_tagged(id INTEGER PRIMARY KEY);
+      CREATE TEMP TABLE IF NOT EXISTS peep_placed(id INTEGER PRIMARY KEY);
+      DELETE FROM temp.peep_tree; DELETE FROM temp.peep_tagged; DELETE FROM temp.peep_placed;`);
+    for (const [tree, tables] of Object.entries(TREES)) for (const table of tables) {
+      const columns = TREE_COLUMNS[table], changed = `INSERT INTO peep_tree VALUES ('${tree}') ON CONFLICT DO NOTHING;`;
+      // A syllabus or edition just added shows nothing until a paper or tag uses it.
+      if (!columns) watch(table, "INSERT", changed);
+      watch(table, "DELETE", changed);
+      watch(table, "UPDATE", changed, columns && "WHEN " + columns.map(name => `OLD.${name} IS NOT NEW.${name}`).join(" OR "));
+    }
+    // One past the most is a sign that there were more, as in trackSearch.
+    const touch = (into, table, column, columns) => {
+      const room = `(SELECT count(*) FROM ${into}) <= ${MOST_TOUCHED}`;
+      const add = side => `INSERT INTO ${into} SELECT ${side}.${column} WHERE ${side}.${column} IS NOT NULL ON CONFLICT DO NOTHING;`;
+      watch(table, "INSERT", add("NEW"), "WHEN " + room);
+      watch(table, "DELETE", add("OLD"), "WHEN " + room);
+      watch(table, "UPDATE", add("OLD") + add("NEW"), `WHEN ${room} AND (${columns.map(name => `OLD.${name} IS NOT NEW.${name}`).join(" OR ")})`);
+    };
+    touch("peep_tagged", "part_syllabus_tag", "question_id", ["question_id", "node_id", "review_state", "confidence"]);
+    touch("peep_placed", "question", "paper_id", ["paper_id"]);
+    touch("peep_placed", "paper_entry", "paper_id", ["paper_id", "edition_id", "exam_year", "series_code", "component_code", "variant_code"]);
+  } catch (error) {
+    console.warn("Peep tree changes not tracked: " + error.message);
+    triggers = null;
+  }
+  return papers => {
+    const now = db.nextChangeCounter();
+    // A table made again during the save took its triggers with it.
+    const whole = triggers != null && rows(db, "SELECT count(*) FROM sqlite_temp_schema WHERE type='trigger' AND name GLOB 'peep_tree_*'")[0][0] === triggers;
+    if (!whole) return { papers: now, points: now };
+    const changed = new Set(rows(db, "SELECT name FROM temp.peep_tree").map(([name]) => name));
+    const count = table => rows(db, `SELECT count(*) FROM temp.${table}`)[0][0], recorded = JSON.stringify(papers);
+    if (count("peep_placed") > MOST_TOUCHED || rows(db, `SELECT 1 FROM temp.peep_placed
+      WHERE id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`, [recorded]).length) changed.add("papers");
+    if (count("peep_tagged") > MOST_TOUCHED || rows(db, `SELECT 1 FROM temp.peep_tagged t LEFT JOIN main.question q ON q.id=t.id
+      WHERE q.paper_id IS NULL OR q.paper_id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`, [recorded]).length) changed.add("points");
+    return Object.fromEntries(Object.keys(TREES).map(tree => [tree, changed.has(tree) ? now : before?.[tree] ?? now]));
+  };
+}
+
 // Call before a save's first write. Afterwards append({ documents }) records
 // what the save changed for those documents, and keep() that it changed nothing
 // the list shows. A save that calls neither leaves the list out of date, and the
@@ -402,6 +475,7 @@ export function trackListing(db, { repair = false, checked } = {}) {
   if (tracked && tracked.change_counter === db.nextChangeCounter())
     db.run("DELETE FROM library_listing WHERE id=?", [STATE]);
   const count = trackQuestionTotal(db, tracked?.questions);
+  const treesAfter = tracked && trackTrees(db, tracked.trees);
   let updateSearch, start;
   try {
     start = tracked && checkedStart(db, tracked.search, checked);
@@ -435,7 +509,7 @@ export function trackListing(db, { repair = false, checked } = {}) {
         db.run("RELEASE search_update");
       }
       if (repair && !(search && start) && total != null && !search?.complete) search = repairSearch(db, search);
-      stamp(db, total, search, tracked.cacheTrail, Boolean(delta));
+      stamp(db, total, search, tracked.cacheTrail, Boolean(delta), treesAfter(delta?.scope.papers ?? []));
       db.run("COMMIT");
     } catch (error) {
       try { db.run("ROLLBACK"); } catch { /* No transaction was open. */ }

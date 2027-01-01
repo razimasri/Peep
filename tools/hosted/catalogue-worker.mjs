@@ -2,9 +2,8 @@
 import { closeSync, constants, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs';
 import { createGunzip, gunzipSync, gzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
-import { readAssetPage, readCataloguePage, readFileSubjects, readMatches, readPaperTree, readSyllabusDirectory } from '../../webui/question-catalogue.js';
+import { readAssetPage, readCataloguePage, readFileSubjects, readMatches, readPaperTree, readPointTree, readSyllabusDirectory } from '../../webui/question-catalogue.js';
 import { schemeQuestions, suggestionFacts } from '../../webui/scheme-questions.js';
-import { tagTree } from '../../webui/syllabus-tags.js';
 
 const { file, request, keep, backup, plain } = JSON.parse(readFileSync(0, 'utf8'));
 const header = Buffer.alloc(4);
@@ -98,9 +97,9 @@ const LONG = { overview, planning, statistics, scheme:async () => gzipSync(JSON.
   facts:async () => gzipSync(JSON.stringify({ facts:await scheme('suggestionFacts', suggestionFacts) }), { level:3 }) };
 function read() {
   if (request.operation === 'syllabuses') return { syllabuses:readSyllabusDirectory(adapter) };
-  if (request.operation === 'papers') return { tree:readPaperTree(adapter) };
+  if (request.operation === 'papers') return { tree:readPaperTree(adapter, request.since) };
   if (request.operation === 'matches') return { ids:readMatches(adapter, request) };
-  if (request.operation === 'points') return { points:tagTree(adapter) };
+  if (request.operation === 'points') return { points:readPointTree(adapter, request.since) };
   if (request.operation === 'fileSubjects') return { subjects:readFileSubjects(adapter) };
   if (request.operation === 'assets') return { assets:readAssetPage(adapter, request.filters) };
   return { page:readCataloguePage(adapter, request) };

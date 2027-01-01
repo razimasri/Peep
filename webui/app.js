@@ -3,6 +3,7 @@ import { assetRecut } from "./asset-recut.js";
 import { assetView } from "./asset-view.js";
 ﻿import { createCatalogue, documentStates } from "./catalogue.js";
 import { setPaperNames } from "./question-hierarchy.js";
+import { withTags } from "./question-points.js";
 import { questionSearchText } from "./browse-questions.js";
 import { createExamStore } from "./exam-store.js";
 import { createExamMaker } from "./exam-maker.js";
@@ -523,34 +524,44 @@ function directoryOf(bank) {
 // The papers the Explorer's tree is drawn from while the library is paged, as
 // question-hierarchy.js reads questions: one entry for each paper, with its count.
 const paperTrees = new WeakMap();
-function paperTreeOf(bank) {
-  if (paperTrees.get(bank)?.file !== bank.loadedFile) {
-    const reading = bank.paperTree().then(({ syllabuses, papers, names }) => {
-      setPaperNames(names);
-      const found = new Map();
-      for (const [id, at, year, session, component, variant, count] of papers) {
-        const [board, code, title, qualification] = syllabuses[at];
-        if (!found.has(id)) found.set(id, { key: `paper:${id}`, count, entries: [] });
-        found.get(id).entries.push({ paper: [board, code, year, session, component, variant], title, qualification });
-      }
-      return [...found.values()];
-    });
-    reading.file = bank.loadedFile;
-    paperTrees.set(bank, reading);
-    reading.catch(() => { if (paperTrees.get(bank) === reading) paperTrees.delete(bank); });
+const paperTreeOf = (bank) => treeOf(paperTrees, bank, async (held) => {
+  const { syllabuses, papers, names, changed, mark } = await bank.paperTree(held?.mark);
+  if (names) setPaperNames(names);
+  const found = new Map(changed && held.found), shown = () => JSON.stringify(changed?.map((id) => found.get(id) ?? null));
+  const before = shown();
+  for (const id of changed ?? []) found.delete(id);
+  for (const [id, at, year, session, component, variant, count] of papers) {
+    const [board, code, title, qualification] = syllabuses[at];
+    if (!found.has(id)) found.set(id, { key: `paper:${id}`, count, entries: [] });
+    found.get(id).entries.push({ paper: [board, code, year, session, component, variant], title, qualification });
   }
-  return paperTrees.get(bank);
-}
-// The By syllabus tree's points and tags, read once for each state of the library.
+  if (changed && shown() === before) return { ...held, mark };
+  return { mark, found, value: [...found].sort(([a], [b]) => a - b).map(([, paper]) => paper) };
+});
+// The By syllabus tree's points and tags.
 const pointTrees = new WeakMap();
-function pointTreeOf(bank) {
-  if (pointTrees.get(bank)?.file !== bank.loadedFile) {
-    const reading = bank.syllabusTagTree();
-    reading.file = bank.loadedFile;
-    pointTrees.set(bank, reading);
-    reading.catch(() => { if (pointTrees.get(bank) === reading) pointTrees.delete(bank); });
+const pointTreeOf = (bank) => treeOf(pointTrees, bank, async (held) => {
+  const later = held?.mark && await bank.syllabusTagTree(undefined, held.mark);
+  const value = later?.changed ? withTags(held.value, later) : later;
+  if (value) return { mark: later.mark, value };
+  const whole = await bank.syllabusTagTree();
+  return { mark: whole.mark, value: whole };
+});
+// A tree is read once for each state of the library: whole at first, then what
+// the saves since changed, and it is the same object when they changed nothing.
+// read(held): the last { mark, value } → the next.
+function treeOf(trees, bank, read) {
+  if (!trees.has(bank)) trees.set(bank, {});
+  const tree = trees.get(bank);
+  if (!tree.reading || tree.file !== bank.loadedFile) {
+    const reading = read(tree.held).then((held) => {
+      if (tree.reading === reading) tree.held = held;
+      return held.value;
+    });
+    [tree.reading, tree.file] = [reading, bank.loadedFile];
+    reading.catch(() => { if (tree.reading === reading) tree.reading = undefined; });
   }
-  return pointTrees.get(bank);
+  return tree.reading;
 }
 function askSyllabuses(bank) {
   return chooseSyllabuses(directoryOf(bank), bank.only ?? []);

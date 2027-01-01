@@ -1,4 +1,4 @@
-import { hostedCatalogue, readAssetPage, readCataloguePage, readFileSubjects, readPaperTree, readSyllabusDirectory, subjectDocuments } from "./question-catalogue.js";
+import { hostedCatalogue, readAssetPage, readCataloguePage, readFileSubjects, readPaperTree, readPointTree, readSyllabusDirectory, subjectDocuments } from "./question-catalogue.js";
 import { shownRevision } from "./shown-revision.js";
 import { DRAWING_FORMATS } from "./native/formats.js";
 // The only holder of the open library database. Pages ask it questions; small
@@ -412,9 +412,9 @@ const operations = {
     const remote = await hostedCatalogue(current.file.peepRemote, { operation: "assets", filters });
     return remote?.assets ?? readAssetPage(current.db, filters);
   },
-  async paperTree() {
-    const remote = await hostedCatalogue(current.file.peepRemote, { operation: "papers" });
-    return remote?.tree ?? readPaperTree(current.db);
+  async paperTree({ since }) {
+    const remote = await hostedCatalogue(current.file.peepRemote, { operation: "papers", since });
+    return remote?.tree ?? readPaperTree(current.db, since);
   },
   async syllabusDirectory() {
     const remote = await hostedCatalogue(current.file.peepRemote, { operation: "syllabuses" });
@@ -439,9 +439,9 @@ const operations = {
   },
   // The names saved syllabuses give their papers (question-hierarchy.js).
   paperNames: () => paperNames(current.db),
-  async syllabusTagTree({ questions }) {
-    const remote = !questions && await hostedCatalogue(current.file.peepRemote, { operation: "points" });
-    return remote ? remote.points : tagTree(current.db, questions);
+  async syllabusTagTree({ questions, since }) {
+    const remote = !questions && await hostedCatalogue(current.file.peepRemote, { operation: "points", since });
+    return remote ? remote.points : questions ? tagTree(current.db, questions) : readPointTree(current.db, since);
   },
   // The given shown revisions whose question the Peep / LLM / Human switch
   // offers a Human reading: only revisions extracted from a corrected document

@@ -242,6 +242,11 @@ export function paperNames(db) {
     WHERE c.parent_component_id IS NULL AND coalesce(c.title, '')<>'' ORDER BY 1, 2, 3, 5`);
 }
 
+// The live tags of every question, or of these, as tagTree gives them.
+export const liveTags = (db, questionIds) => rows(db, `SELECT question_id, node_id, max(confidence), min(CASE WHEN review_state='proposed' THEN confidence END) FROM part_syllabus_tag t
+  WHERE review_state IN ('proposed', 'approved') ${questionIds ? "AND t.question_id IN (SELECT value FROM json_each(?))" : ""} GROUP BY 1, 2`,
+  questionIds ? [JSON.stringify(questionIds)] : []);
+
 // For the Explorer's By syllabus view: every edition with tagged questions or
 // linked to one that has (syllabus-links.js), its points in printed order, the
 // live tags and the live links that carry a question from one point to another.
@@ -273,8 +278,7 @@ export function tagTree(db, questionIds) {
       JOIN syllabus s ON s.id=e.syllabus_id WHERE e.id IN (${tagged}) ORDER BY 2, 3, 5`),
     points: rows(db, `SELECT id, edition_id, parent_id, kind, printed_label, title FROM syllabus_node
       WHERE edition_id IN (${tagged}) ORDER BY edition_id, position, id`),
-    tags: rows(db, `SELECT question_id, node_id, max(confidence), min(CASE WHEN review_state='proposed' THEN confidence END) FROM part_syllabus_tag t
-      WHERE review_state IN ('proposed', 'approved') ${scope} GROUP BY 1, 2`, args),
+    tags: liveTags(db, questionIds),
   };
 }
 

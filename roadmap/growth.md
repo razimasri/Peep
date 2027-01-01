@@ -25,7 +25,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 | [3](#3-the-stored-list-is-one-value) | The stored list is one value | 537 million characters | about 1.1 million questions |
 | [4](#4-every-save-plans-and-sends-the-whole-waiting-list) | Every save sends the whole waiting list | one message of about 1 GB | fixed on main |
 | [5](#5-the-importer-collects-questions-again-after-dropping-them) | Importer collects questions again after dropping them | 4 GB of page memory | fixed, on Hosted |
-| [6](#6-an-open-tab-rereads-both-trees-after-saves) | An open tab rereads both trees after saves | 15 s, 32 MB | points: perhaps now, when nothing is in memory |
+| [6](#6-an-open-tab-rereads-both-trees-after-saves) | An open tab rereads both trees after saves | 15 s, 32 MB | fixed on main; a first read stays whole |
 | [7](#7-filters-statistics-and-the-review-queue-read-every-question) | Filters, Statistics and the review queue read every question | 55 s on the server, 120 s read lease | probably now, on Hosted |
 | [8](#8-three-clicks-still-load-the-whole-library-into-a-tab) | Three clicks load the whole library into a tab | 4 GB of page memory | fixed, on Hosted |
 | [9](#9-old-runs-are-never-trimmed-and-the-list-carries-them) | Old runs are never trimmed | none of its own; feeds 1 and 3 | – |
@@ -154,7 +154,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 
 - **What it does.** When the library changes, each visible tab reads the whole tree of papers again,
   and the whole tree of syllabus points when By syllabus is on, even if one paper changed.
-- **Where.** `paperTreeOf` and `pointTreeOf` at [app.js:513](../webui/app.js#L513), kept
+- **Where.** `paperTreeOf` and `pointTreeOf` in [app.js](../webui/app.js), kept
   only for one exact file; `readPagedTree` at
   [question-explorer.js:1151](../webui/question-explorer.js#L1151); `readPaperTree` in
   [question-catalogue.js](../webui/question-catalogue.js) and `tagTree` at
@@ -171,7 +171,13 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   at a time, so a tree read holds back the importer's save and your own.
 - **Smallest proper fix.** Keep the tree and fetch only the papers changed since, using the
   save marks the stored list already has. Points: send counts per point, and a point's questions when it opens.
-- **Depends on.** Nothing. **Status.** Open. L1 notes the tag tree only.
+- **Depends on.** Nothing. **Status.** Fixed on main, 1 January 2027; not yet on Hosted. An open tab
+  now asks only for the papers saved since (`treeChanges` in [library-listing.js](../webui/library-listing.js)) and
+  redraws only if they changed something shown. After a save of one paper: 2 reads, 0.1 s and a few
+  KB for both trees (measured in the browser's reader, with the saved pages still in memory).
+- **Still whole.** The first read in each tab; after a syllabus is renamed or added, or tags change outside the paper saved,
+  such as a review or a tagging run (points only); after 60 saves unseen, or when the list is packed again.
+  The points' size limit of about 1.1 million tags therefore remains, for a first read.
 
 ## 7. Filters, Statistics and the review queue read every question
 
@@ -403,7 +409,7 @@ Each grows with the library but is cheap today or rarely run.
 
 1. **12, 8 and 2**: done on 1 January.
 2. **1, 5 and 4**: done on 1 January.
-3. **6**, then the last two parts of **7**.
+3. **6**: done on 1 January. Next, the last two parts of **7**.
 4. **3 and 9** in one schema change, well before one million questions.
 5. **10**, then the summary table of 7.
 6. **11 and 13** before the library reaches 100 GB. The rest when touched.
