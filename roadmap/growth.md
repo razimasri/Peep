@@ -8,7 +8,7 @@ the code at 105da35. Change a finding's **Status** when it is fixed.
 
 ## The plan: cost follows the work, by design
 
-**Status: proposed on 2 January 2027. Nothing in this section is built. It replaces fixing the findings one by one.**
+**Status: approved on 2 January 2027, with its four decisions. Step 1 is built (see [Part F](#part-f-keeping-it-so)); steps 2 to 6 are not. It replaces fixing the findings one by one.**
 
 ### Why the findings keep coming
 
@@ -121,13 +121,29 @@ on 1 January. A version that affects every question paper takes about 1½ days n
 
 ### Part F. Keeping it so
 
-- **Budgets in one file** (`webui/budgets.js`): for each operation the most reads, bytes and message size. The SQLite reader already
-  passes every read, so it counts them and writes `[Peep budget]` to the log when one is exceeded.
+- **Budgets in one file** (`webui/budgets.js`, built): for each operation the most reads, megabytes and rows in the answer. The SQLite
+  reader counts its reads and a `[Peep budget]` line is written when one is exceeded: in the browser's console, and for the
+  importer and the server in the server's log. What still covers the whole library is named there with the step that ends it, and says nothing until then.
 - **The same work on two sizes.** Before a change to opening, saving, planning or counting is merged, it is run on the newest backup
   and on a small library exported from it. The reads must be the same. This shows growth directly, where one size cannot.
 - **Reading everything has one door**: functions for slices, used by rebuild, check, export and backup. Anything else that
   reads a whole table is a fault, not a finding.
-- **The rule for AGENTS.md** is at the end of this file.
+- **The rule** is in AGENTS.md, under Scaling.
+
+**Measured at step 1**, in reads, on a library of 0.3 GB (2,587 questions) and on the backup of 1 January (41.6 GB, 420,547 questions):
+
+| Same on both, or nearly | Small | Large | Still grows | Small | Large | Ends with step |
+| --- | --- | --- | --- | --- | --- | --- |
+| Importer opens | 8 | 10 | First plan | 4 | 1,046 | 2 |
+| Reader after a save | 7 | 7 | Plan after a save | 2 | 111 | 2 |
+| Open at the first page | 53 | 69 | Plan from the stored list (Web) | 12 | 6,827 | 2 |
+| Next page | 7 | 27 | Paper tree | 1 | 984 | 4 |
+| One question | 15 | 33 | Names and export choices | 2 | 694 | 4 |
+| Files, first page | 5 | 11 | Files, only recordings | 8 | 3,293 | 4; goes over its budget now |
+| Reading points | 17 | 82 | Review queue | 41 | 567 | 4 |
+
+Preparing the save of one paper read again: 195 and 757 reads, because its rows lie further apart. A word search: 97 and 885, but the small
+library's word index was not complete. A plan's answer also holds 5,859 entries, most of them failed updates.
 
 ### What you would notice
 
@@ -159,9 +175,9 @@ Each step works alone, is measured on two sizes, and removes the old way before 
 **Filling the new tables** is the first use of rule 5: the importer's own saves do it, some hundred documents at a time, while the present way
 stays in use. The last slice switches over. Going back loses nothing: all of it can be worked out again.
 
-### For you to decide
+### Decided on 2 January 2027
 
-| | Decision | Recommended |
+| | Decision | Answer |
 | --- | --- | --- |
 | **1** | Three new tables and four indexes in the library | Yes. They hold only what Peep can work out again |
 | **2** | The rule in AGENTS.md, so that every session keeps to it | Yes |
@@ -568,7 +584,7 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
   would take minutes per save. **At 10×:** unusable.
 - **You would notice.** Only if a library this size is opened in Web.
 - **Smallest proper fix.** Group saves, as [L4](library.md#l4-web-publication) plans.
-- **Depends on.** The browser's file access. **Status.** Open: decision 4 of the plan.
+- **Depends on.** The browser's file access. **Status.** Decided: Web is for libraries up to about 5 GB, and larger ones need Hosted. README.md and the Web UI guide say so.
 
 ## 18. Smaller and later
 
@@ -579,7 +595,7 @@ Each grows with the library but is cheap today or rarely run.
 | Files list: **Recording** and **Source PDF** walk documents until they find a page | [question-catalogue.js:59](../webui/question-catalogue.js#L59) | 3,255 and 1,734 reads (measured), against a 2.5 s limit: may already time out on Hosted | index on the kind of file |
 | Weekly backup of originals looks at every file, and starts over if stopped | [originals-worker.mjs:50](../tools/hosted/originals-worker.mjs#L50) | 52 minutes for 71,005 new files (recorded) → about 9 hours | continue from the last file |
 | Scheme of work reads every addition since the last backup | [scheme-from-backup.mjs](../tools/hosted/scheme-from-backup.mjs) | now only the IDs each save changed, at most 10,000 saves | done with 3 |
-| Statistics for a search of one or two letters | `searchClause`, [question-search.js:162](../webui/question-search.js#L162) | "ab": 44 s, 73,726 reads, 5.2 GB (measured); stopped after 55 s on Hosted | ask for three letters |
+| Statistics for a search of one or two letters | `searchClause`, [question-search.js:162](../webui/question-search.js#L162) | "ab": 44 s, 73,726 reads, 5.2 GB (measured); stopped after 55 s on Hosted | a search now waits 1.2 s after one or two letters, so typing on no longer starts it; one left standing still costs this |
 | **Read styles and difficulty** in Statistics, with nothing chosen | [question-statistics.js](../webui/question-statistics.js) | not finished after 75 s on the SSD (measured); cannot finish on Hosted | offer it only for one syllabus |
 | Recordings waiting in `import/` are read whole when heard, and again when imported | [listen-worker.mjs](../tools/hosted/listen-worker.mjs) | 668 files, 17 GB waiting; 640 of 763 MB read from the library's disk in one minute (measured). Ends with the backlog | – |
 | "Outside the syllabus" marks: every tag file is searched at each opened question | `outsideMarks`, [syllabus-tags.js:159](../webui/syllabus-tags.js#L159) | 123 reads the first time, then none (measured); grows with tag files | index, or marks stored by question |
@@ -679,14 +695,3 @@ Each grows with the library but is cheap today or rarely run.
 
 The single fixes of 1 January are done: 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 19, 20 and 22. What remains is not fixed one by one:
 see [Order of work](#order-of-work) in the plan. **9** is approved and written, and waits for the owner's word.
-
-## Proposed rule for AGENTS.md (not added)
-
-> - Cost follows the work, not the library ([the plan](roadmap/growth.md#the-plan-cost-follows-the-work-by-design)). Opening, saving, planning,
->   counting and refreshing read, send, keep and write only what the action concerns.
-> - Answers about the whole library are stored and changed by the save that changes them. Waiting work is an indexed queue
->   in the library. What must visit everything goes in slices of a fixed size that survive a restart.
-> - No message, stored value or memory holds an entry for every document or question. No exception for the importer, a viewer
->   or a fallback: not knowing what changed starts slices, never a read of everything.
-> - Design for ten times the present library. Before merging a change to such a path, run it on the newest backup and on a small library: the
->   reads must be the same. State its budget.

@@ -11,6 +11,9 @@ const NEAR = 16;
 // The page at 1 GiB, which SQLite never uses.
 const LOCK_PAGE = 0x40000000;
 
+// Every read of a library file by this worker so far, for budgets.js.
+export const fileReads = { reads: 0, bytes: 0 };
+
 class PagedFile {
   // overlay: the changes() of an earlier database opened on the same source,
   // not yet saved. This one starts from the source with those pages, and its
@@ -69,6 +72,8 @@ class PagedFile {
     const start = index * BLOCK;
     const length = Math.min(this.ahead * BLOCK, this.sourceSize - start);
     const bytes = this.readSource(start, length);
+    fileReads.reads++;
+    fileReads.bytes += bytes.length;
     if (bytes.length !== length) throw new Error("The library file could not be read completely.");
     for (let i = 0; i * BLOCK < length; i++)
       if (!this.blocks.has(index + i)) this.blocks.set(index + i,

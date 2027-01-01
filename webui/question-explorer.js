@@ -7,7 +7,7 @@ import { FILTERS, PLAN_FILTERS, canPageFilters, countOptions, filterById, filter
 import { FLAGS } from "./browse-questions.js";
 import { placementsOf, translationsOf } from "./paper-versions.js";
 import { busy } from "./busy.js";
-import { boardBadge, button, element, paperLabel, typeSlot } from "./ui.js";
+import { boardBadge, button, element, paperLabel, searchDelay, typeSlot } from "./ui.js";
 import { virtualList } from "./virtual-list.js";
 import { boardMark, hidden, pins, syllabusMark, toggleHidden, togglePin } from "./syllabus-marks.js";
 
@@ -1020,11 +1020,14 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
     renderTree(branch ?? rootKey, { start: !branch, reveal: true });
     remember();
   };
+  let searchTimer;
   search.oninput = () => {
     if (state.search === search.value) return;
+    clearTimeout(searchTimer);
     state.search = search.value;
-    if (windowPage && !local()) requestWindow({ delay: 250 });
-    else renderResults({ start: true });
+    const delay = searchDelay(search.value);
+    if (windowPage && !local()) requestWindow({ delay });
+    else searchTimer = setTimeout(() => renderResults({ start: true }), delay);
     remember();
   };
   entireBank.onchange = () => {

@@ -1,5 +1,7 @@
 // Only the headless importer records these. The document lock gives one
 // serial timeline; concurrent PDF work and nested timings are separate.
+import { newlyOver } from "./budgets.js";
+
 let job;
 let sequence = 0;
 export const timingReports = [];
@@ -40,8 +42,19 @@ export function endJob(outcome) {
   const ms = values => Object.entries(values).map(([key, value]) =>
     key + "=" + (typeof value === "number" ? Math.round(value) : value)).join(" ");
   const line = `[Peep timing] ${operation} ${name} · ${outcome} | ms: total=${Math.round(since - start)} ${ms(times)} | detail: ${ms(detail)}`;
+  report(line);
+}
+function report(line) {
   timingReports.push({ id: ++sequence, line });
   if (timingReports.length > 12) timingReports.shift();
+}
+
+// An operation that read or handed over more than budgets.js allows it. The
+// importer's reach the server's log as its timings do.
+export function noteBudget(line) {
+  if (!newlyOver(line)) return;
+  console.warn(line);
+  if (globalThis.PEEP_WORKER) report(line);
 }
 
 // Polls can overlap and repeat. Preserve a short tail so a viewer that

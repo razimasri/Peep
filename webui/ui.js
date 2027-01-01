@@ -221,3 +221,12 @@ export async function digest(file) {
     ? file : await file.arrayBuffer());
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
+
+// How long a search waits after the last letter typed. One or two letters match
+// almost everything, and more usually follow: those wait longest. In scripts
+// where one or two characters are a word they are a search like any other.
+const SHORT_WORDS = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u;
+export function searchDelay(text) {
+  const term = text.trim();
+  return term && !/^.{3}/us.test(term) && !SHORT_WORDS.test(term) ? 1200 : 350;
+}

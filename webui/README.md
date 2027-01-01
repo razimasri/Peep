@@ -845,6 +845,9 @@ library** to reconnect. If direct access is blocked, a folder snapshot supports
 read-only browsing. Use **Locate PDF** or **Find missing originals** to match files
 by checksum. To import again, reopen the folder and grant write permission.
 
+Web is for libraries up to about 5 GB. The browser copies the whole database file
+at each save, so a larger library takes too long to save; keep it on Hosted.
+
 On Hosted, a foreground question-bank edit that needs a turn from the importer
 waits up to ten seconds for it. If there is no safe turn, retry the original
 action or watch progress in Activity. No edit is queued, and an active save
@@ -932,6 +935,13 @@ pause meanwhile. By default a copy of the database is kept beside it first
 (`bank before merge ….sqlite`): to undo a merge, close Peep and put that copy
 back as `bank.sqlite`. The rules are in the
 [merge contract](../schema/library.md#merging-libraries).
+
+### Budgets
+
+`budgets.js` states what each library operation may read and hand over. One that
+goes over writes a `[Peep budget]` line: in the browser's console, and for Hosted's
+importer and server in the server's log. Give a new operation that costs more than
+an ordinary action its own entry, with the reason it holds for a larger library.
 
 ### The stored list
 

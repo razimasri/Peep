@@ -3,7 +3,8 @@ import { shownRevision } from "./shown-revision.js";
 import { reviewQueue } from "./review-queue.js";
 // The only holder of the open library database. Pages ask it questions; small
 // edits are prepared here and returned as changed pages for the host to save.
-import { fileSource, openSqlite } from "./sqlite.js";
+import { fileReads, fileSource, openSqlite } from "./sqlite.js";
+import { entriesOf, libraryBudget } from "./budgets.js";
 import { questionStatistics } from "./question-statistics.js";
 import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
@@ -1268,7 +1269,13 @@ self.onmessage = ({ data: { id, type, ...request } }) => {
   if (["page", "openPaged", "open", "rebase"].includes(type)) latestPage = id;
   queue = queue.then(async () => {
     // Progress reaches the page while the operation is still running.
-    try { reply(id, await operations[type](request, progress => postMessage({ id, progress }), () => latestPage !== id)); }
-    catch (error) { postMessage({ id, error: { name: error.name, message: error.message } }); }
+    const before = { ...fileReads };
+    let result;
+    try {
+      result = await operations[type](request, progress => postMessage({ id, progress }), () => latestPage !== id);
+      reply(id, result);
+    } catch (error) { postMessage({ id, error: { name: error.name, message: error.message } }); }
+    const over = libraryBudget(type, { reads: fileReads.reads - before.reads, bytes: fileReads.bytes - before.bytes, entries: entriesOf(result) });
+    if (over) postMessage({ over });
   });
 };

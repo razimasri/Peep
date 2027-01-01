@@ -1,5 +1,5 @@
 import { hostedViewTiming } from "./hosted-view-timing.js";
-import { button, documentTypes, element } from "./ui.js";
+import { button, documentTypes, element, searchDelay } from "./ui.js";
 
 export function assetView({ bank, sourceControl, recut }) {
   const get = id => document.getElementById(id);
@@ -79,7 +79,7 @@ export function assetView({ bank, sourceControl, recut }) {
     generation++;
     clearTimeout(timer);
     first.disabled = previous.disabled = next.disabled = true;
-    timer = setTimeout(() => void show(), 250);
+    timer = setTimeout(() => void show(), searchDelay(search.value));
   }
   search.oninput = syllabus.oninput = schedule;
   kind.onchange = first.onclick = () => void show();

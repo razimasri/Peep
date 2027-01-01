@@ -4,8 +4,17 @@ import { createGunzip, gunzipSync, gzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { readAssetPage, readCataloguePage, readFileSubjects, readMatches, readPaperTree, readPointTree, readSyllabusDirectory } from '../../webui/question-catalogue.js';
 import { schemeQuestions, suggestionFacts } from '../../webui/scheme-questions.js';
+import { serverBudget } from '../../webui/budgets.js';
 
 const { file, request, keep, backup, plain } = JSON.parse(readFileSync(0, 'utf8'));
+// The reads of this process so far, by the system's own count; none where it keeps none.
+function reads() {
+  try {
+    const count = name => Number(new RegExp(`^${name}: (\\d+)`, 'm').exec(readFileSync('/proc/self/io', 'utf8'))[1]);
+    return { reads:count('syscr'), bytes:count('rchar') };
+  } catch { return { reads:0, bytes:0 }; }
+}
+const before = reads();
 const header = Buffer.alloc(4);
 const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW);
 try {
@@ -113,4 +122,6 @@ try {
     await new Promise(done => process.stdout.write(data, done));
   }
   else console.log(JSON.stringify(read()));
+  const after = reads(), over = serverBudget(request.operation, { reads:after.reads - before.reads, bytes:after.bytes - before.bytes });
+  if (over) console.error(over);
 } finally { db.close(); }
