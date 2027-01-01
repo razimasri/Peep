@@ -21,6 +21,14 @@ export function serverMediaURL(library, relativePath) {
   const path = (library.path ? library.path + "/" : "") + "repository/" + relativePath;
   return `/api/media?${new URLSearchParams({ path, client, namespace })}`;
 }
+// The covers already read again (library-storage.js refileMaterial), for Hosted's
+// importer, whose browser is new at every start: kept with the files it has
+// checked (tools/hosted/checked-files.mjs), as the one row without a path,
+// which openIntake passes over.
+export const keptCovers = globalThis.PEEP_WORKER && {
+  read: async () => (await (await request("checked")).text()).split("\n").filter(Boolean).map(line => JSON.parse(line)).find(row => row.path === "")?.covers,
+  write: covers => send("checked", "", { method:"POST", body:JSON.stringify({ rows:[{ path:"", covers }], removed:[] }) }),
+};
 // The finished export's download, for a link (server.mjs exportFile).
 export const serverExportURL = id => `/api/export/file?${new URLSearchParams({ id, client, namespace })}`;
 export async function request(operation, path = '', options = {}) {

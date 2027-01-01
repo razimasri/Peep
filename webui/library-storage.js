@@ -2,7 +2,7 @@ import { detail, stage } from "./hosted-performance.js";
 import { cleanupSelectedIntake, inspectOriginal, publish, publishFigures, removeFigures, removeOriginal } from "./repository.js";
 import { digest, paperKey } from "./ui.js";
 import { readFileSnapshot } from "./file-snapshot.js";
-import { withHostedWriter } from "./server-files.js";
+import { keptCovers, withHostedWriter } from "./server-files.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { labelPath, levelsOnly } from "./whiskers/scheme-links.js";
 import { cambridgeRecordingTypes, isPaperMaterial } from "./whiskers/identification.js";
@@ -942,6 +942,7 @@ function moveBatch(bank, choose, refused, done) {
     const repository = await handle.getDirectoryHandle("repository");
     const moves = [];
     for (const move of found) {
+      if (!move.to) { moves.push(move); continue; } // Only its record changes.
       try {
         await inspectOriginal(repository, move.path, move.sha256, true);
         await publish(repository, move.to, await bank.files.repositoryFile(move.path), move.sha256);
@@ -954,8 +955,10 @@ function moveBatch(bank, choose, refused, done) {
     if (!moves.length) return true;
     const changes = await bank.prepareRefile(baseline, moves);
     const published = await commitLibrary(bank, baseline, changes);
-    done(moves.length);
-    for (const { path } of moves)
+    const placed = moves.filter(({ to }) => to);
+    done(placed.length);
+    if (placed.length < moves.length) console.log(`Peep joined ${moves.length - placed.length} waiting mark schemes to their papers`);
+    for (const { path } of placed)
       await removeOriginal(repository, path).catch((error) => console.warn(`${path} was copied, not removed: ${error.message}`));
     await removeFigures(repository, changes.removedFigures).catch((error) => console.warn("Could not remove obsolete figures.", error));
     return Boolean(await bank.reload(undefined, published, changes.scope));
@@ -972,24 +975,28 @@ function moveBatch(bank, choose, refused, done) {
 export async function refileMaterial(bank, batch = 50) {
   const { id, dbHandle, handle } = bank;
   if (!id || !dbHandle || !handle) return 0;
-  const key = "peep:covers-read:" + id, version = String(components.metadata.version);
-  try { if (localStorage.getItem(key) === version) return 0; } catch { /* Read again. */ }
+  const key = "peep:covers-read:" + id, version = components.metadata.version;
+  let note; // { version, files }: the hashes of those read, kept outside the library.
+  try { note = keptCovers ? await keptCovers.read() : JSON.parse(localStorage.getItem(key)); } catch { /* Read again. */ }
+  const read = new Set(note?.version === version ? note.files : []), known = read.size;
   const client = new ExtractionClient(), found = [], refused = new Set();
   const stays = (path, reason) => console.warn(`${path} stays as it is: ${reason}`);
-  let moved = 0, complete = true;
+  let moved = 0;
   for (const { id: file, path, sha256, name } of await bank.namedOtherwise(await dbHandle.getFile())) {
     if (bank.closed) return 0;
+    if (read.has(sha256)) continue;
     try {
       const original = await bank.files.repositoryFile(path);
-      const { validation, kind, metadata, ...read } = await client.inspect(new File([await original.arrayBuffer()], name, { type: "application/pdf" }));
-      if (read.sha256 === sha256 && validation?.state === "verified" && isPaperMaterial(kind, metadata?.type)) found.push({ id: file, path, sha256, kind, metadata });
-    } catch (error) { complete = false; stays(path, error.message); }
+      const { validation, kind, metadata, sha256: bytes } = await client.inspect(new File([await original.arrayBuffer()], name, { type: "application/pdf" }));
+      if (bytes === sha256 && validation?.state === "verified" && isPaperMaterial(kind, metadata?.type)) found.push({ id: file, path, sha256, kind, metadata });
+      read.add(sha256);
+    } catch (error) { stays(path, error.message); }
   }
   for (let at = 0; at < found.length && !bank.closed; at += batch) {
     await moveOriginals(bank, async (baseline) => {
       const free = found.slice(at, at + batch).filter(({ path, sha256 }) => {
         if (!examDocuments().includes(sha256)) return true;
-        complete = false;
+        read.delete(sha256);
         stays(path, "It is in the exam being made.");
       });
       const { moves, held } = await bank.misfiled(baseline, batch, free);
@@ -997,7 +1004,11 @@ export async function refileMaterial(bank, batch = 50) {
       return moves;
     }, refused, (count) => { moved += count; });
   }
-  if (complete && !refused.size && !bank.closed) try { localStorage.setItem(key, version); } catch { /* Read again next time. */ }
+  for (const { path, sha256 } of found) if (refused.has(path)) read.delete(sha256);
+  if (read.size > known && !bank.closed) try {
+    const next = { version, files: [...read] };
+    if (keptCovers) await keptCovers.write(next); else localStorage.setItem(key, JSON.stringify(next));
+  } catch { /* Read again next time. */ }
   if (moved) console.log(`Peep filed ${moved} documents as material of their papers, not question papers`);
   return moved;
 }

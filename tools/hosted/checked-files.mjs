@@ -3,6 +3,7 @@
 // line names the library, then one line per changed row; the last line of a path
 // holds, and { path, gone } ends it. Reading writes the file anew without the
 // lines that no longer hold. Losing it costs only another check of the folder.
+// The row with an empty path is the covers read again (webui/server-files.js keptCovers).
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 
