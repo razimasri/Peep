@@ -360,7 +360,7 @@ export function recordFailure(db, candidate, message) {
 }
 
 // --- Maths second opinion (second-opinion.js) ---
-// A check of finished extractions, planned after everything else: question
+// A check of finished extractions, read beside updates and imports: question
 // papers whose latest run is current and has no second opinion for this check
 // version, reader model and source. The result (or failure) is one entry of
 // that run's diagnostics, so a signature is never repeated automatically, and

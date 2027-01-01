@@ -139,7 +139,7 @@ function renderHosted(now, importing, queued, issues) {
   }
   setText($("queue-count"), queued.toLocaleString());
   setText($("issue-count"), issues.toLocaleString());
-  $("activity-now").hidden = Boolean(workers || unavailable || !now);
+  $("activity-now").hidden = Boolean(unavailable || !(sources.updates.beside || !workers && now));
   $("activity-workers").hidden = !workers || Boolean(unavailable);
   if (workers && !unavailable) {
     const { checking, extracting, total, stage, writing, prepared, peak, seconds } = workers;
@@ -177,6 +177,8 @@ function render() {
   // Work shares one document lock. A waiting import is not the current document.
   const importing = imports.now && !(imports.now.waiting && updates.now);
   const now = importing ? imports.now : updates.now;
+  // Maths read a second time goes on beside either.
+  const { beside } = updates;
   const requested = updates.requests ?? [];
   const importsLeft = imports.remaining ?? 0;
   const updatesLeft = updates.remaining ?? 0;
@@ -189,7 +191,7 @@ function render() {
 
   let headline, note = "";
   if (paused) {
-    headline = now || imports.busy ? "Pausing after the current step…" : "Paused";
+    headline = now || beside || imports.busy ? "Pausing after the current step…" : "Paused";
     note = "Imports, scans and library updates wait until you resume.";
   } else if (now && importing) {
     headline = `Importing ${Math.min((imports.done ?? 0) + 1, imports.total)} of ${(imports.total ?? 1).toLocaleString()}`
@@ -203,7 +205,7 @@ function render() {
     note = "This library is read-only. Imports and updates are off.";
   } else if (requested.length || importsLeft || updatesLeft) headline = "Starting the next document…";
   else {
-    headline = updates.checking ? "Checking the library…" : attentionTotal ? "Nothing running" : "Up to date";
+    headline = updates.checking ? "Checking the library…" : beside ? "Reading maths a second time" : attentionTotal ? "Nothing running" : "Up to date";
     note = "Watching the import folder for new PDFs.";
   }
   note = [note, !paused && imports.scanning && now ? "Scanning the import folder." : "", updates.status, imports.warning]
@@ -219,9 +221,10 @@ function render() {
     bar.value = imports.done ?? 0;
   } else bar.removeAttribute("value");
 
-  // An import's current document is shown in the Import folder tree instead.
-  $("activity-now").hidden = !now || Boolean(importing && imports.treeShown);
-  renderList("activity-now-list", now ? [now] : []);
+  // An import's current document is shown in the Import folder tree instead, the importer's below.
+  const shown = [remoteState?.workers || importing && imports.treeShown ? undefined : now, beside].filter(Boolean);
+  $("activity-now").hidden = !shown.length;
+  renderList("activity-now-list", shown);
   const next = [requested.length ? plural(requested.length, "request") : "",
     importsLeft ? plural(importsLeft, "import") : "",
     updatesLeft ? plural(updatesLeft, "automatic update") : ""].filter(Boolean).join(" · ");

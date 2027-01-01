@@ -432,7 +432,7 @@ export function planWork(db, state, kept, { requested = [], attempts = {}, prior
     failures: others.filter(({ held }) => held === DUE).map(({ document_id, name, message }) => ({ document_id, name, message })),
     // path and options let a person compare the update first (held-compare.js).
     held: others.filter(({ key }) => key).map(({ document_id, file, key, path, options }) => ({ document_id, file, key, path, options })),
-    folders, checking, unchecked: !checking && state.check !== null, begun: true, ...(opinions && { opinions: secondReadings(db) }) };
+    folders, checking, unchecked: !checking && state.check !== null, begun: true, ...(opinions && { opinions: secondReadings(db, opinions) }) };
 }
 function itemsOf(db, kept, ids) {
   const found = new Map(ids.filter((id) => kept.has(id)).map((id) => [id, kept.get(id)])), missing = ids.filter((id) => !kept.has(id));
@@ -441,7 +441,7 @@ function itemsOf(db, kept, ids) {
 }
 // Papers whose maths has not been read a second time, newest exam first:
 // { candidates: the first, remaining: how many }.
-function secondReadings(db, limit = 12) {
+function secondReadings(db, limit) {
   const candidates = rows(db, `SELECT w.document_id,w.run_id,w.exam,d.original_filename AS name,f.relative_path AS path,f.sha256
     FROM (SELECT document_id,run_id,exam,second FROM document_work WHERE second IS NOT NULL ORDER BY second,document_id LIMIT ?) w
     JOIN document d ON d.id=w.document_id JOIN local_file f ON f.id=d.file_id ORDER BY w.second,w.document_id`, [limit])
