@@ -24,6 +24,8 @@ export function recordingCheck({ audio, original, confirm }) {
     if (urls.has(node)) URL.revokeObjectURL(urls.get(node));
     urls.delete(node);
     node.removeAttribute("src");
+    // Removing src alone leaves a playing recording playing; load() empties the element.
+    if (node instanceof HTMLMediaElement) node.load();
   }
   function place(node, file, type) {
     release(node);
