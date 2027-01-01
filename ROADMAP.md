@@ -130,6 +130,7 @@ The [error register](benchmark/extraction-errors.md) on each branch holds its ca
 | Thread | Start | Suggested model |
 | --- | --- | --- |
 | [L1 · Library size and opening](roadmap/library.md#l1-library-size-and-opening) | Now · bound the single-row listing cache | GPT high |
+| [Growth · What grows with the library](roadmap/growth.md) | Now · register of every cost that grows with the whole library, most urgent first; choose what to fix | Claude high |
 | [L2 · Maintenance planning](roadmap/library.md#l2-maintenance-planning) | Now · after an update, check the sample outside the declared scopes | Claude high |
 | [L3 · Unattended Hosted imports](roadmap/library.md#l3-unattended-hosted-imports) | Now · distinguish a silent worker from stalled work. Check on Hosted · a file that stops the importer twice is set aside (built 27 December, four open limits). After pagination · the “database is locked” messages | GPT high |
 | [L4 · Web publication](roadmap/library.md#l4-web-publication) | Next · evaluate fewer folder rewrites | Claude high |
