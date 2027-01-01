@@ -2,7 +2,7 @@
 // a question_check, which would approve the entire revision across the bank.
 import { originalSnapshot } from "./bank-files.js";
 import { samePage, singleRegion } from "./spatial.js";
-import { button, element } from "./ui.js";
+import { button, digest, element } from "./ui.js";
 
 export function openPrintChecks(report, documentName, print, review) {
   const dialog = element("dialog", "", "exam-review exam-preflight");
@@ -46,22 +46,41 @@ function crops(block) {
 
 // Use the actual exam rendering, including selected parts and figure labels.
 // Table cell formulas share the surrounding table's original region.
-export function reviewItems(sections) {
-  return sections.flatMap(({ entry, item, evidence }, index) => {
+export async function reviewItems(sections) {
+  return Promise.all(sections.flatMap(({ entry, item, evidence }, index) => {
     if (!evidence) return [];
     const { blocks, question, chosen } = evidence;
-    return [...entry.querySelectorAll(".math[data-latex], figure[data-source-block], [data-review-equation]")].map((node, ordinal) => {
+    const seen = new Map();
+    return [...entry.querySelectorAll(".math[data-latex], figure[data-source-block], [data-review-equation]")].map(async node => {
       const id = node.closest("[data-source-block]")?.dataset.sourceBlock;
       const block = blocks.get(Number(id)) ?? blocks.get(id);
       const kind = node.matches("figure") && block?.kind !== "equation" ? "Diagram" : "Equation";
-      const key = JSON.stringify([item.id, chosen?.revision ?? question.revision, chosen?.kind, id, ordinal, node.dataset.latex]);
-      return { key, kind, number: index + 1, original: question.original, source: item.source,
-        content: node.cloneNode(true), regions: crops(block) };
+      const ordinal = seen.get(id) ?? 0;
+      seen.set(id, ordinal + 1);
+      const regions = crops(block), revision = chosen?.revision ?? question.revision;
+      // Do not key by exam position, transient blob URLs or MathJax's SVG IDs.
+      // Changed readings, human corrections, artwork or labels need a new check.
+      let key = Symbol();
+      if (block && regions.length && revision != null && question.original &&
+          !node.querySelector("figcaption, .math-unavailable") && !node.matches(".math-unavailable")) {
+        try {
+          const images = [];
+          for (const image of node.querySelectorAll("img, image")) {
+            const url = image.getAttribute("src") ?? image.getAttribute("href");
+            if (!url?.startsWith("blob:") && !url?.startsWith("data:")) throw new Error("Missing artwork.");
+            images.push(await digest(await (await fetch(url)).arrayBuffer()));
+          }
+          const identity = ["exam-review-1", question.original, revision, chosen?.kind, chosen?.ids, block,
+            block.components?.map(c => blocks.get(c.block_id)), kind, ordinal, node.dataset.latex, node.textContent, images];
+          key = await digest(new TextEncoder().encode(JSON.stringify(identity)));
+        } catch { /* This item can be checked for this preview only. */ }
+      }
+      return { key, kind, number: index + 1, original: question.original, source: item.source, content: node.cloneNode(true), regions };
     });
-  });
+  }));
 }
 
-export function openReview(bank, entries, decisions, changed) {
+export function openReview(bank, entries, decisions, changed, store) {
   const dialog = element("dialog", "", "exam-review"), head = element("header", "", "panel-header");
   dialog.setAttribute("aria-label", "Check equations and diagrams");
   head.append(element("h2", "Check equations and diagrams"), button("Close", () => dialog.close()));
@@ -74,27 +93,40 @@ export function openReview(bank, entries, decisions, changed) {
     column.append(element("h3", label), pane);
     comparison.append(column);
   }
-  let index = Math.max(0, entries.findIndex(entry => !decisions.has(entry.key))), sequence = 0;
+  let index = Math.max(0, entries.findIndex(entry => decisions.get(entry.key) !== "Confirmed")), sequence = 0;
   const actions = element("div", "", "actions");
   const back = button("Previous", () => show(index - 1)), skip = button("Skip", () => advance());
   const yes = button("Looks right", () => decide("Confirmed")), no = button("Needs attention", () => decide("Needs attention"));
   yes.className = "primary";
   actions.append(back, skip, no, yes);
   const caption = element("p", "", "muted");
-  body.append(position, caption, comparison, status, actions,
-    element("p", "Check notation, signs, labels and scale. These checks last until you close exam preview. They do not approve or edit the source question.", "muted"));
+  const saved = element("p", "", "muted");
+  saved.setAttribute("role", "status");
+  body.append(position, caption, comparison, status, actions, saved,
+    element("p", "Check notation, signs, labels and scale. Checks apply only to unchanged items. They do not approve or edit the source question.", "muted"));
   dialog.append(head, body);
   const label = (entry, i) => `${i + 1} of ${entries.length} · Question ${entry.number} · ${entry.kind} · ${decisions.get(entry.key) ?? "Unchecked"}`;
   entries.forEach((entry, i) => position.add(new Option(label(entry, i), i)));
   position.onchange = () => show(position.selectedIndex);
-  function decide(value) {
-    decisions.set(entries[index].key, value);
-    position.options[index].text = label(entries[index], index);
+  let saving = 0;
+  async function decide(value) {
+    const key = entries[index].key, edit = ++saving;
+    decisions.set(key, value);
+    entries.forEach((entry, i) => { if (entry.key === key) position.options[i].text = label(entry, i); });
     changed();
     advance();
+    if (!store?.authoringReady || typeof key !== "string") {
+      saved.textContent = "This check lasts only for this preview.";
+      return;
+    }
+    saved.textContent = "Saving check…";
+    store.change(state => { state.verifications[key] = value; });
+    await store.flush();
+    if (edit === saving) saved.textContent = store.failed ? store.note || "Check not saved." : "Check saved in this library.";
   }
   function advance() {
-    if (index + 1 < entries.length) return show(index + 1);
+    const next = entries.findIndex((entry, i) => i > index && decisions.get(entry.key) !== "Confirmed");
+    if (next >= 0) return show(next);
     sequence++;
     comparison.hidden = actions.hidden = true;
     position.selectedIndex = -1;

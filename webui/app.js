@@ -9,6 +9,7 @@ import { createExamStore } from "./exam-store.js";
 import { createExamMaker } from "./exam-maker.js";
 import { createSourceDiscovery } from "./source-discovery.js";
 import { createQuestionRenderer } from "./question-renderer.js";
+import { inspectReading } from "./question-comparison.js";
 import { partPathName } from "./exam-parts.js";
 import { renderScopePreview } from "./scope-preview.js";
 import { groupCodeParagraphs, markSecondReadings } from "./question-typography.js";
@@ -22,7 +23,8 @@ import { spatialQuestion } from "./question-layout.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, applyNativeVerdicts, mergeCorrections } from "./human-hints.js";
 ﻿import { createQuestionExplorer, initialBranch, initialPage } from "./question-explorer.js";
-import { difficultyKeys, linkStudyAids } from "./question-filters.js";
+import { tasksOf, taskLabel } from "./question-tasks.js";
+import { difficultyKeys, taskKeys, linkStudyAids } from "./question-filters.js";
 import { demandsOf, LEVELS } from "./question-demands.js";
 import { chooseLanguage, chooseVariant, languageOf, listVersions, placementsOf, translationsOf, variantName, variantsOf } from "./paper-versions.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
@@ -2007,6 +2009,7 @@ $("question-font").addEventListener("change", event => {
 });
 let scopeWork;
 function clearPreview() {
+  clearInspection?.();
   scopeWork?.abort();
   $("scope-preview").replaceChildren();
   selected = undefined;
@@ -2081,7 +2084,9 @@ function renderPaperVersions(question) {
     });
 }
 
+let clearInspection;
 async function renderPreview(question) {
+  clearInspection?.();
   scopeWork?.abort();
   $("scope-preview").replaceChildren();
   renderer.showExamParts = null;
@@ -2095,6 +2100,7 @@ async function renderPreview(question) {
   $("question-title").textContent = `Question ${question.label}`;
   $("question-paper").textContent = question.entries.map(({ paper, title }) => paperLabel(paper, title)).join(" / ") || question.name;
   renderPaperVersions(question);
+  $("question-preview").querySelector(".question-tasks")?.remove();
   $("question-meta").textContent = [
     question.entries[0]?.title, question.reviewState === "draft" ? "Draft" : question.reviewState === "approved" ? "Approved" : "",
     question.runState === "needs_review" ? "Extraction needs review" : "",
@@ -2162,6 +2168,13 @@ async function renderPreview(question) {
     questionDetail = { question, detail, chosen, versions, hints, borrowed };
     renderViewSwitch(detail);
     showPerformance(detail.performance);
+    const tasks = tasksOf(detail);
+    if (tasks.length) {
+      const info = element("details", "", "question-tasks");
+      info.append(element("summary", "Task types · " + [...new Set(tasks.map(task => taskLabel({ type: task.type })))].join(", ")));
+      for (const task of tasks) info.append(element("p", taskLabel(task) + " — “" + task.evidence + "”"));
+      content.before(info);
+    }
     const shown = chosen?.revision ?? question.revision;
     $("question-difficulty").hidden = !(bank.dbHandle && !sharedViewer && question.original &&
       Number.isInteger(savedQuestionId(question)) && Number.isInteger(shown));
@@ -2180,6 +2193,7 @@ async function renderPreview(question) {
       groupCodeParagraphs(content);
       applyPreviewFont();
       renderPartControls(detail.parts);
+      clearInspection = inspectReading($("question-inspection"), { question, detail, content, bank, original });
     } else {
       const status = question.runState === "failed" ? "Question extraction failed."
         : question.revision == null ? "No question revision is available." : "No question content is recorded for this revision.";
@@ -2506,6 +2520,15 @@ function previewScope(path, ordinals, list) {
 const pagedChoice = new URLSearchParams(location.search).get("paged");
 // Hosted can search a page at a time without opting out of syllabus selection.
 const pagedQueries = pagedChoice === "1" || (hostedViewer && pagedChoice == null);
+async function instructionFacts(list, keys) {
+    const bank = bankWith("suggestionFacts"), step = bank.window ? 2000 : 200, levels = [];
+    for (let at = 0; at < list.length; at += step) {
+      if (saved !== bank) throw new Error("The library changed.");
+      const batch = list.slice(at, at + step);
+      levels.push(...keys(batch, await bank.suggestionFacts(revisionsOf(batch))));
+    }
+    return levels;
+}
 const explorer = createQuestionExplorer({ pagedQueries,
   statistics(request) {
     const bank = saved;
@@ -2519,15 +2542,8 @@ const explorer = createQuestionExplorer({ pagedQueries,
     const bits = new Map(await bankWith("contentFacts").contentFacts(revisionsOf(list)));
     return list.map(({ revision }) => bits.get(revision) ?? 0);
   },
-  async difficulty(list) {
-    const bank = bankWith("suggestionFacts"), step = bank.window ? 2000 : 200, levels = [];
-    for (let at = 0; at < list.length; at += step) {
-      if (saved !== bank) throw new Error("The library changed.");
-      const batch = list.slice(at, at + step);
-      levels.push(...difficultyKeys(batch, await bank.suggestionFacts(revisionsOf(batch))));
-    }
-    return levels;
-  },
+  task: list => instructionFacts(list, taskKeys),
+  difficulty: list => instructionFacts(list, difficultyKeys),
   async human(list) {
     const found = new Set(await bankWith("humanReadings").humanReadings(revisionsOf(list)));
     return list.map(({ revision }) => found.has(revision));

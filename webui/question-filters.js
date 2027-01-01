@@ -4,6 +4,7 @@
 // combine with AND; the options selected in one filter combine with OR.
 import { CONTENT, FLAGS } from "./browse-questions.js";
 import { demandsOf, detailsOf } from "./question-demands.js";
+import { TASKS, tasksOf } from "./question-tasks.js";
 import { RATINGS } from "./question-difficulty.js";
 import { TAUGHT } from "./teaching-plan.js";
 import { languageOf, placementsOf, translationsOf, variantName } from "./paper-versions.js";
@@ -40,6 +41,14 @@ export function difficultyKeys(questions, facts) {
   });
 }
 
+export function taskKeys(questions, facts) {
+  const details = detailsOf(facts);
+  return questions.map(({ revision }) => {
+    const keys = new Set(tasksOf(details.get(revision)).map(task => task.type));
+    return keys.size ? [...keys] : ["unknown"];
+  });
+}
+
 // Set filters give option keys (strings) for a question or, for identity
 // filters, for one placement. Range filters read a number or null and keep
 // { min, max, unknown }; unknown names the option for a missing value.
@@ -62,6 +71,9 @@ export const FILTERS = [
   { id: "type", name: "Type", group: "Question", kind: "set", order: ["choice", "written"],
     keys: (question) => [question.flags & FLAGS.choices ? "choice" : "written"],
     option: (key) => key === "choice" ? "Multiple choice" : "Written" },
+  { id: "task", name: "Task type", group: "Question", kind: "set", fact: "task", order: [...Object.keys(TASKS), "unknown"],
+    keys: question => question.facts?.task ?? [], option: key => TASKS[key] ?? "Not identified",
+    countNote: "From English instructions in any part. A diagram on the page does not imply a drawing task." },
   { id: "difficulty", name: "Difficulty", group: "Question", kind: "set", fact: "difficulty", order: RATINGS,
     keys: (question) => question.facts?.difficulty ?? [], option: (key) => key.charAt(0).toUpperCase() + key.slice(1),
     countNote: "Teacher ratings first, then examiner ratings, then estimates. A written question matches any of its marked parts." },
@@ -107,7 +119,7 @@ export const filterById = new Map(FILTERS.map((filter) => [filter.id, filter]));
 // Facts available from a bounded paper-order read, without a plan, listing
 // or the deferred content/version checks. The full explorer offers the rest.
 export const PAGE_FILTERS = FILTERS.filter(filter => filter.identity != null ||
-  ["language", "type", "difficulty", "marks", "parts", "section", "status"].includes(filter.id));
+  ["language", "type", "task", "difficulty", "marks", "parts", "section", "status"].includes(filter.id));
 export const canPageFilters = active => Object.keys(active).every(id => PAGE_FILTERS.some(filter => filter.id === id));
 
 const keysOf = (filter, subject) => filter.kind === "range" ? [JSON.stringify(filter.value(subject))] : filter.keys(subject);

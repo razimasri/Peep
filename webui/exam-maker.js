@@ -1,6 +1,8 @@
 import { examAudio, readClips } from "./exam-audio.js";
+import { coverageMatrix } from "./exam-coverage.js";
 import { createBalance } from "./exam-balance.js";
 import { createTimeline } from "./exam-timeline.js";
+import { openCollections } from "./question-collections.js";
 import { createExamPreview, examTotals } from "./exam-preview.js";
 import { defaults } from "./exam-style.js";
 import { saveFile } from "./exam-files.js";
@@ -28,7 +30,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     if (bank()?.window && !await ready()) return;
     if (bank()) await audio.open();
   };
-  const preview = createExamPreview({ changed: () => save(), bank,
+  const preview = createExamPreview({ changed: () => save(), bank, examStore, getVersions: () => planned?.getVersions?.(),
     moveQuestion(order, from, slot) {
       // A background reload can replace the items while the preview is open.
       if (items.length !== order.length || items.some((item, i) => item !== order[i])) return false;
@@ -38,6 +40,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   });
   const previewAdd = $("exam-preview-add");
   const paces = new Map();
+  const checking = new WeakMap();
   let choice, dragging;
   let selected, items = [], questions = new Map();
   // The open paper of a scheme of work (plan-view.js), which keeps its own
@@ -46,6 +49,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   const balancePanel = document.createElement("details");
   track.before(balancePanel);
   const balance = createBalance(balancePanel, { read: revision => bank().readQuestion(revision),
+    coverage: items => coverageMatrix(bank(), items),
     topics: ids => bank().examTopics?.(ids) ?? [] });
 
   const timeline = createTimeline(track, {
@@ -105,18 +109,17 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       item.savedMarks = savedMarks ?? null;
       item.checkingMarks = true;
       item.marks = null;
-      checkMarks(bank(), item).catch(error => {
+      checking.set(item, checkMarks(bank(), item).catch(error => {
         if (items.includes(item)) console.warn("Could not check exam marks.", error.message);
         return null;
       }).then(value => {
-        if (!items.includes(item)) return;
         item.checkingMarks = false;
         item.marks = value;
         if (item.displayRevision != null && (item.pinUnavailable || item.displayRevision !== item.revision))
           item.excerpt = "Saved revision unavailable · Current version";
         fillPaperShare(item);
-        render();
-      });
+        if (items.includes(item)) render();
+      }));
     } else {
       item.displayRevision = question.revision;
       const known = revision == null ? null : savedMarks;
@@ -142,15 +145,58 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     return resolve(reference(key, revision, selection));
   }
 
-  function save() {
-    const refs = items.map(({ key, reading, paths, marks, savedMarks = marks, revision, pin, layout, origin }) =>
+  // History is transient and belongs only to the open paper. Clone references
+  // and layout choices, never the loaded question data or the source library.
+  const undo = $("exam-undo"), redo = $("exam-redo");
+  let past = [], future = [], current, transaction, typing = false;
+  function snapshot() {
+    const refs = items.map(({ id, key = id, reading, paths, marks, savedMarks = marks, revision, pin, layout, origin }) =>
       ({ key, reading, paths, marks: savedMarks, revision, pin, layout, origin }));
+    return structuredClone({ title: title.value, refs, settings });
+  }
+  function historyButtons() {
+    undo.disabled = !past.length || Boolean(transaction);
+    redo.disabled = !future.length || Boolean(transaction);
+  }
+  function resetHistory() {
+    past = []; future = [];
+    current = snapshot();
+    transaction = null;
+    typing = false;
+    historyButtons();
+  }
+  function save(mergeTitle = false) {
+    if (transaction) return;
+    const next = snapshot();
+    if (current && JSON.stringify(current) !== JSON.stringify(next)) {
+      if (!mergeTitle || !typing) past.push(current);
+      if (past.length > 50) past.shift();
+      future = [];
+    }
+    typing = mergeTitle;
+    current = next;
+    historyButtons();
+    publish(next);
+  }
+  function publish(draft) {
     if (planned) {
-      storage.textContent = planned.save({ title: title.value, refs, settings });
+      storage.textContent = planned.save(draft);
       return;
     }
-    if (examStore.draftKey) storage.textContent = examStore.saveDraft({ title: title.value, refs, settings });
+    if (examStore.draftKey) storage.textContent = examStore.saveDraft(draft);
   }
+  function restore(from, to) {
+    if (!from.length || transaction) return;
+    to.push(current);
+    current = from.pop();
+    typing = false;
+    show(structuredClone(current));
+    publish(current);
+    historyButtons();
+    render();
+  }
+  undo.onclick = () => restore(past, future);
+  redo.onclick = () => restore(future, past);
 
   function renderTotals() {
     const count = items.length;
@@ -234,7 +280,8 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     event.dataTransfer.effectAllowed = "copy";
     event.dataTransfer.setData("application/x-peep-question", row.dataset.questionKey);
   });
-  title.oninput = save;
+  title.oninput = () => save(true);
+  title.onblur = () => { typing = false; };
   function drag(event, selection) {
     if (!selection || $("exam-planner").hidden) return event.preventDefault();
     dragging = { key: selected, selection, id: itemId(selected, selection.paths) };
@@ -248,6 +295,33 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
     const key = selected, selection = choice;
     if (bank()?.window && !await ready([{ key }])) return;
     if (key === selected && selection) insert(key, items.length, selection);
+  };
+  async function loadRefs(refs) {
+    const source = bank(), paper = planned;
+    if (source?.window && !await ready(refs)) throw new Error("Could not load these questions.");
+    await include(refs);
+    if (bank() !== source || paper !== planned) throw new Error("The library or exam changed.");
+  }
+  let collections;
+  $("question-collections").onclick = $("collect-question").onclick = () => {
+    collections = openCollections({ store: examStore, selected,
+      async lookup(refs) {
+        await loadRefs(refs);
+        return refs.map(ref => questions.get(ref.origin ? match(ref).key : ref.key));
+      },
+      inspect(question) { inspect({ question, paths: [], key: question.key, revision: question.revision }); },
+      append(questions) {
+        const before = items.length, have = new Set(items.map(item => item.id));
+        for (const { key, revision } of questions) {
+          const id = itemId(key, []);
+          if (have.has(id)) continue;
+          have.add(id);
+          items.push(resolve({ ...reference(key, revision, { paths: [] }), reading: undefined }));
+        }
+        if (items.length > before) update(before);
+        return items.length - before;
+      },
+    });
   };
   saveButton.onclick = () => {
     const name = title.value.trim();
@@ -284,6 +358,26 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
   return {
     render,
     drag,
+    async transaction(run) {
+      if (transaction) return;
+      const active = transaction = {};
+      historyButtons();
+      try { return await run(); }
+      finally {
+        if (transaction === active) {
+          transaction = null;
+          save();
+        }
+      }
+    },
+    async resolveRefs(refs) {
+      const source = bank();
+      await loadRefs(refs);
+      const resolved = refs.map(resolve);
+      await Promise.all(resolved.flatMap(item => [checking.get(item), item.question && paces.get(item.question.original ?? item.question.paper ?? item.key)]));
+      if (bank() !== source) throw new Error("The library changed.");
+      return resolved;
+    },
     ratingsChanged() {
       balance.clear();
       balance.update(items);
@@ -293,6 +387,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       render();
     },
     openBank() {
+      collections?.close();
       audio.close();
       preview.close();
       questions.clear();
@@ -301,12 +396,14 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
       balance.clear();
       planned = selected = null;
       showDraft();
+      resetHistory();
     },
     // Show a paper of a scheme of work, { draft, save(draft) → a note, sections(items)
     // → { at: section index per item, headings: titles by section or null }
     // or null for a single section }, or
     // with null the browser's own draft again.
     openPaper(paper) {
+      collections?.close();
       audio.close();
       preview.close();
       planned = paper;
@@ -314,6 +411,7 @@ export function createExamMaker({ inspect, reading, selectedRevision, renderItem
         show(paper.draft);
         storage.textContent = examStore.local ? examStore.note || examStore.location : "Saved in the scheme of work";
       } else showDraft();
+      resetHistory();
       render();
     },
     items: () => items,

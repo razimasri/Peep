@@ -4,9 +4,14 @@ import { openAuthoring } from "./authoring-db.js";
 import { cleanPlan, papersOf } from "./teaching-plan.js";
 import { referenceMatcher } from "./exam-save.js";
 
-const empty = () => ({ current: null, open: null, plans: [] });
+const empty = () => ({ current: null, open: null, plans: [], collections: [], verifications: {} });
 const readBrowser = key => key ? JSON.parse(localStorage.getItem(key)) : null;
 const cleanSchemes = saved => ({ current: saved?.current ?? null, open: saved?.open ?? null,
+  collections: (Array.isArray(saved?.collections) ? saved.collections : []).filter(group =>
+    typeof group?.id === "string" && typeof group.name === "string" && Array.isArray(group.refs))
+    .map(({ id, name, refs }) => ({ id, name, refs: refs.filter(ref => typeof ref?.origin?.original === "string" && typeof ref.origin.label === "string") })),
+  verifications: Object.fromEntries(Object.entries(saved?.verifications ?? {}).filter(([key, value]) =>
+    /^[a-f0-9]{64}$/.test(key) && ["Confirmed", "Needs attention"].includes(value))),
   plans: (Array.isArray(saved?.plans) ? saved.plans : []).map(cleanPlan) });
 const planRefs = schemes => schemes.plans.flatMap(plan => [...papersOf(plan)].flatMap(({ paper }) => paper.refs));
 

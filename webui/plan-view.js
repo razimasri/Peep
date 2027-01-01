@@ -2,6 +2,8 @@
 // A scheme says what is taught with what, in order, and holds the exams, class
 // material and revision set along the way (teaching-plan.js). It is kept in this
 // browser for each library, as the exam draft is, and can be saved to a file.
+import { TASKS, tasksOf, taskLabel } from "./question-tasks.js";
+import { compareExams, coverageMatrix } from "./exam-coverage.js";
 import { parallelPapers, pacePreference, structureOf } from "./exam-generation.js";
 import { DIMENSIONS, FOLLOW, aimsOf, blend, cleanMix, groupFinder, redistribute, sharesOf } from "./exam-mix.js";
 import { fileRefs, matchRefs, readRefs, readSettings } from "./exam-save.js";
@@ -21,11 +23,11 @@ import { FLAGS } from "./browse-questions.js";
 import { button, element, icon, syllabusLabel } from "./ui.js";
 
 const $ = id => document.getElementById(id);
-const FILE = "peep-scheme", VERSION = 6; // 6: the year view, and questions kept. 5: the sections of a paper, each with its own topics. 4: the make-up of a paper. 2: tests across units. 3: chosen points, and papers of several types of question
+const FILE = "peep-scheme", VERSION = 7; // 7: task constraints and parallel versions. 6: the year view, and questions kept. 5: the sections of a paper, each with its own topics. 4: the make-up of a paper. 2: tests across units. 3: chosen points, and papers of several types of question
 const plural = (count, one, many = one + "s") => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 const choiceName = { choice: "Multiple choice", written: "Written" };
 const likeName = like => !like ? "any type" : like.type ? choiceName[like.type].toLowerCase() : `${like.code} Paper ${like.components.join(" or ")}`;
-const takeName = ({ like, topics }) => likeName(like) + (topics ? ` on ${short(topicName(topics[0]))}${topics.length > 1 ? ` and ${topics.length - 1} more` : ""}` : "");
+const takeName = ({ like, topics, task, taskMarks }) => likeName(like) + (task ? " · " + taskLabel({ type: task, marks: taskMarks }) : "") + (topics ? ` on ${short(topicName(topics[0]))}${topics.length > 1 ? ` and ${topics.length - 1} more` : ""}` : "");
 const topicName = ({ label, title }) => label && !title.startsWith(label) ? `${label} ${title}` : title;
 // A point's words keep LaTeX inside \(…\), which is typeset; elsewhere it is left out.
 const typeset = words => words.split(/\\\(([\s\S]*?)\\\)/).map((part, index) => index % 2 ? mathElement(part) : part);
@@ -174,8 +176,13 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     return narrowed.get(name);
   }
   const wholly = found => standingAt(found, 0, true).taught === "now";
-  const takesFor = (paper, question, paths = question.paths) => paper.takes.flatMap(({ like, topics }, index) => (likenessOf(like)?.(question) ?? true) &&
-    (!topics || wholly(onParts(tagsFor(topics).get(idOf(question.key)), paths))) ? [index] : []);
+  const matchesTask = (take, question, paths) => !take.task || tasksOf(facts.get(question.revision), paths).some(task =>
+    task.type === take.task && (!take.taskMarks || task.marks === take.taskMarks));
+  const takesFor = (paper, question, paths = question.paths) => paper.takes.flatMap((take, index) => {
+    const { like, topics } = take;
+    return (likenessOf(like)?.(question) ?? true) && matchesTask(take, question, paths) &&
+          (!topics || wholly(onParts(tagsFor(topics).get(idOf(question.key)), paths))) ? [index] : [];
+  });
   const sectioned = (paper, items) => sectionsOf(paper, items.map(({ question, paths, marks }) => ({ marks, takes: question ? takesFor(paper, question, paths) : [] })));
   // Whether a take could use a question, whole or some parts of it.
   const usable = ({ like, topics }, question, gone) => { const found = topics && tagsFor(topics).get(idOf(question.key));
@@ -253,6 +260,44 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   }
 
   // ---- The open paper, in Assessments ----
+  function headingsFor(paper, items) {
+    if (!paper || paper.takes.length < 2) return null;
+    const { at, ordered } = sectioned(paper, items);
+    const sums = paper.takes.map(() => 0);
+    items.forEach((item, i) => { sums[at[i]] += item.marks ?? 0; });
+    const headings = ordered ? sums.map((sum, index) =>
+      `${sectionName(paper, index)}${sum ? ` [${plural(sum, "mark")}]` : ""}`) : null;
+    return { at, headings };
+  }
+
+  // Versions are linked when the teacher accepts them, never by a similar
+  // filename or title. Deleting one removes it from the next comparison.
+  function siblings(paper) {
+    if (!paper?.versionGroup) return [];
+    return examStore.schemes.plans.flatMap(plan => [...papersOf(plan)].map(place => place.paper))
+      .filter(other => other.id !== paper.id && other.versionGroup === paper.versionGroup);
+  }
+  function versionSettings(paper) {
+    const settings = readSettings(paper.settings);
+    if (!settings.time && paper.minutes) settings.time = timeText(paper.minutes);
+    return settings;
+  }
+  async function linkedVersions(paper) {
+    const linked = siblings(paper);
+    if (!linked.length) return [];
+    const items = await exam.resolveRefs(linked.flatMap(other => other.refs));
+    if (openPlace()?.paper.id !== paper.id) throw new Error("The open paper changed.");
+    if (linked.some(other => other.takes.some(take => take.task)))
+      await readFacts(items.flatMap(item => item.question ? [item.question] : []));
+    let at = 0;
+    return linked.map(other => {
+      const start = at;
+      at += other.refs.length;
+      return { title: other.title || "Untitled exam", items: items.slice(start, at), settings: versionSettings(other),
+        sections: list => headingsFor(other, list) };
+    });
+  }
+
   function bind() {
     const place = openPlace();
     if (!place) return exam.openPaper(null);
@@ -263,16 +308,8 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
         if (!current || current.id !== paper.id || !current.takes.every(take => take.marks)) return null;
         return { marks: marksOf(current), sections: current.takes.length > 1 ? current.takes.map(take => take.marks) : null };
       },
-      sections: items => {
-        const paper = openPlace()?.paper;
-        if (!paper || paper.takes.length < 2) return null;
-        const { at, ordered } = sectioned(paper, items);
-        const sums = paper.takes.map(() => 0);
-        items.forEach((item, i) => { sums[at[i]] += item.marks ?? 0; });
-        const headings = ordered ? sums.map((sum, index) =>
-          `${sectionName(paper, index)}${sum ? ` [${plural(sum, "mark")}]` : ""}`) : null;
-        return { at, headings };
-      },
+      sections: items => headingsFor(openPlace()?.paper, items),
+      getVersions: () => linkedVersions(openPlace()?.paper),
       draft: { ...paper, settings: { ...paper.settings, time: paper.settings?.time || (paper.minutes ? timeText(paper.minutes) : "") } },
       save: draft => change(({ plans }) => {
         const at = plans.find(({ id }) => id === plan.id), found = at && findPaper(at, paper.id);
@@ -525,13 +562,13 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
       const marks = parts.every(path => known.has(path)) ? marksAt(known, parts) : null;
       if (parts.length && marks) return [{ ...question, paths: parts, marks, plan: { ...question.plan, ...question.plan.on(parts), outside: [] } }];
       return partly ? [] : [question];
-    });
+    }).filter(question => matchesTask(take, question, question.paths));
   }
 
   // "13 of 20 marks 0654 Paper 4" for each part of a paper with marks set.
   const aims = (paper, chosen) => { const held = filled(paper, chosen);
-    return paper.takes.flatMap((take, index) => { const { marks, like, topics } = take; const name = paper.takes.length > 1 ? sectionName(paper, index) + ": " : "";
-      return marks ? [`${name}${held[index]} of ${plural(marks, "mark")}${like || topics ? ` from ${takeName(take)}` : ""}`] : like || topics ? [`${name}takes ${takeName(take)}`] : []; }); };
+    return paper.takes.flatMap((take, index) => { const { marks, like, topics, task } = take; const name = paper.takes.length > 1 ? sectionName(paper, index) + ": " : "";
+      return marks ? [`${name}${held[index]} of ${plural(marks, "mark")}${like || topics || task ? ` from ${takeName(take)}` : ""}`] : like || topics || task ? [`${name}takes ${takeName(take)}`] : []; }); };
   // Add questions to the open paper up to what each section takes. wanted: how
   // many, for a section without marks; avoid: keys of questions not to bring back.
   async function fillPaper(place, wanted = 10, avoid = new Set()) {
@@ -651,8 +688,10 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     const again = button("Rebuild", () => working(again, async () => {
       const now = exam.items(), out = now.flatMap((item, index) => kept.has(item.key) ? [] : [index]);
       if (!out.length || !confirm(`Replace the ${plural(out.length, "question")} not kept with others?`)) return;
-      exam.remove(out);
-      await fillPaper(openPlace() ?? place, 10, new Set(out.map(index => now[index].key)));
+      await exam.transaction(async () => {
+        exam.remove(out);
+        await fillPaper(openPlace() ?? place, 10, new Set(out.map(index => now[index].key)));
+      });
     }));
     again.title = "Takes out every question not kept and chooses others";
     const close = button("Leave this paper", leave), said = element("span", message, "plan-said");
@@ -669,7 +708,14 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
       body.append(element("span", item.question?.snippet && item.paths?.length ? `${partNames(item.paths)} of: ${item.question.snippet}` : item.excerpt ?? "", "paper-card-words"), element("small", item.source ?? ""));
       if (item.question) {
         for (const title of topicsOn(item.question, item.paths).slice(0, 2)) tags.append(chip(title));
-        fresh.push(() => { for (const words of demandOf(asTaken(item))) tags.append(chip(words)); });
+        fresh.push(() => {
+          for (const words of demandOf(asTaken(item))) tags.append(chip(words));
+          for (const task of tasksOf(facts.get(item.displayRevision ?? item.question.revision), item.paths)) {
+            const named = chip(taskLabel(task));
+            named.title = task.evidence;
+            tags.append(named);
+          }
+        });
         const swap = button("Swap", () => { swapping = swapping === item.id ? null : item.id; redraw(); }), keep = button(kept.has(item.key) ? "Kept" : "Keep", () => {
           change(({ plans }) => { const found = findPaper(plans.find(({ id }) => id === plan.id), paper.id)?.paper; if (found) found.kept = kept.has(item.key) ? found.kept.filter(key => key !== item.key) : [...found.kept, item.key]; });
           redraw();
@@ -750,11 +796,22 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     cols.append(list, side);
     banner.replaceChildren(head, cols);
     head.append(historyControl(place));
+    if (items.length) head.append(button("Coverage…", () => coverageMatrix(getBank(), [...exam.items()])));
+    if (siblings(paper).length) head.append(button("Compare versions…", () => compareExams(getBank(),
+      { title: paper.title || examName(plan), items: [...exam.items()], settings: versionSettings(paper) }, () => linkedVersions(paper))));
 
     // What needs the questions' parts read: their demands, and skills asked twice.
     const known = items.flatMap((item, index) => item.question?.plan ? [{ item, index }] : []);
+    const taskCheck = paper.takes.some(take => take.task);
+    const missingFacts = taskCheck && known.some(({ item }) => !facts.has(item.question.revision));
     void readFacts(known.map(({ item }) => item.question)).catch(() => false).then(read => {
-      if (!read || !cols.isConnected) return;
+      if (!cols.isConnected) return;
+      if (!read) { if (taskCheck) say(false, "Task instructions could not be checked."); return; }
+      if (missingFacts && known.every(({ item }) => facts.has(item.question.revision))) return redraw();
+      if (taskCheck) for (const { item, index } of known) {
+        const take = paper.takes[sections.at[index]];
+        if (take.task && !matchesTask(take, item.question, item.paths)) say(false, `Question ${index + 1}: no matching ${taskLabel({ type: take.task, marks: take.taskMarks })} identified.`);
+      }
       for (const add of fresh) add();
       const pairs = known.length > 1 ? repeatedSkills(known.map(({ item }) => asks(asTaken(item)))) : [];
       const titles = new Map((tags?.found?.points ?? []).map(([, , key, , title]) => [key, title]));
@@ -1044,7 +1101,13 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
         const accept = button("Add to one-off exams", async () => {
           if (!same()) { status.textContent = "The exam changed. Open Versions again."; return; }
           accept.disabled = build.disabled = count.disabled = true;
-          change(store => store.plans.push(...copies));
+          change(store => {
+            const owner = store.plans.find(p => p.id === plan.id), source = owner && findPaper(owner, paper.id)?.paper;
+            if (!source) throw new Error("The original exam is no longer available.");
+            source.versionGroup ??= newId();
+            for (const copy of copies) copy.steps[0].sets[0].papers[0].versionGroup = source.versionGroup;
+            store.plans.push(...copies);
+          });
           await examStore.flush();
           if (!dialog.open || bank !== getBank()) return;
           annotate();
@@ -1155,7 +1218,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
         plan.id = newId();
         await include([...papersOf(plan)].flatMap(({ paper }) => readRefs(paper.refs)));
         if (key !== examStore.schemesKey || bank !== getBank()) return;
-        for (const { paper } of papersOf(plan)) { paper.refs = matchRefs(readRefs(paper.refs), questions); paper.settings &&= readSettings(paper.settings); }
+        for (const { paper } of papersOf(plan)) { delete paper.versionGroup; paper.refs = matchRefs(readRefs(paper.refs), questions); paper.settings &&= readSettings(paper.settings); }
         const missing = [...papersOf(plan)].flatMap(({ paper }) => paper.refs).filter(ref => !questions.has(ref.key)).length;
         change(store => { store.plans.push(plan); store.current = shown = plan.id; });
         if (missing) examStore.note = `${plural(missing, "question")} of ${file.name} ${missing === 1 ? "is" : "are"} not in this library.`;
@@ -1414,12 +1477,22 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     time.placeholder = usual(paper.takes);
     let picker = null;
     if (paper.takes.length > 1) box.classList.add("plan-sections");
-    paper.takes.forEach(({ title, marks, like, topics }, index) => {
+    paper.takes.forEach(({ title, marks, like, topics, task, taskMarks }, index) => {
       const line = element("div", "", "plan-take"), own = like ? JSON.stringify(like) : "", choices = new Map(options);
       if (!choices.has(own)) choices.set(own, likeName(like));
       if (paper.takes.length > 1) line.append(field(title, sectionName({ takes: paper.takes.map(take => ({ ...take, title: "" })) }, index), value => { edit(paper => { paper.takes[index].title = value; }); }, "plan-section"));
       line.append(amount(marks, `Marks from ${likeName(like)}`, value => { const now = edit(paper => { paper.takes[index].marks = value; return paper; }); if (now) time.placeholder = usual(now.takes); changed(); }, `marks:${paper.id}:${index}`), "marks from",
         select([...choices], own, `Type of question for ${paper.title || "this paper"}`, value => edit(paper => { paper.takes[index].like = value ? JSON.parse(value) : null; })));
+      const taskChoice = element("label", "Task ");
+      taskChoice.append(select([["", "Any task"], ...Object.entries(TASKS)], task ?? "", "Required task in section " + (index + 1),
+        value => edit(paper => { const section = paper.takes[index]; section.task = value; section.taskMarks = null; })));
+      line.append(taskChoice);
+      if (task) {
+        const exact = amount(taskMarks, "Marks on the task itself, not the whole question",
+          value => edit(paper => { paper.takes[index].taskMarks = value; }), `task-marks:${paper.id}:${index}`);
+        exact.placeholder = "Any";
+        line.append(exact, "marks on task");
+      }
       if (topics || paper.takes.length > 1 && covered.length) {
         const id = `take:${paper.id}:${index}`, choosing = picking === id;
         const choose = small(act(choosing ? "Done choosing" : topics ? `${short(topicName(topics[0]))}${topics.length > 1 ? ` and ${topics.length - 1} more` : ""}` : "all topics", () => { picking = choosing ? null : id; }, `Choose the topics of the marks from ${likeName(like)}`, id));
@@ -1435,6 +1508,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     const allowed = element("label", "Time ");
     allowed.append(time, " min");
     box.append(small(act(paper.takes.length > 1 ? "Add a section" : "Divide into sections", () => edit(paper => { paper.takes.push(makeTake()); }), "", `take:${paper.id}`)), allowed, ...(picker ? [picker] : []));
+    if (paper.takes.some(take => take.task)) box.append(element("p", "Task type is inferred from the instructions. Task marks apply to that part; the section total includes the rest of each selected question.", "muted"));
     return box;
   }
 

@@ -6,7 +6,7 @@ import { inspectExam, inspectPages, qualityChecks } from "./exam-preflight.js";
 import { editGuide, guidanceFor } from "./exam-guide.js";
 import { renderTutorText } from "./suko-text.js";
 import { paginate } from "./exam-pages.js";
-import { downloadExam, examFormats } from "./exam-files.js";
+import { editableFile, examFormats, saveFile } from "./exam-files.js";
 import { prepareWordTables } from "./exam-document.js";
 import { defaults, fields, papers, styleOf, styleQuestion, styles } from "./exam-style.js";
 import { mathSettled } from "./math.js";
@@ -76,7 +76,7 @@ function answerKey(answers) {
 
 // changed(): a layout choice was made, so the draft should be saved.
 // bank(): the open library, for its grade thresholds.
-export function createExamPreview({ changed = () => {}, bank = () => null, moveQuestion } = {}) {
+export function createExamPreview({ changed = () => {}, bank = () => null, moveQuestion, getVersions, examStore } = {}) {
   const dialog = element("dialog", "", "exam-preview");
   const header = element("header", "", "panel-header exam-preview-toolbar");
   const heading = element("h2", "Exam preview");
@@ -117,12 +117,16 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
     const { right, bottom } = download.getBoundingClientRect();
     Object.assign(formats.style, { left: Math.max(8, right - formats.offsetWidth) + "px", top: bottom + 4 + "px" });
   });
-  download.title = "An editable file of the document shown";
+  download.title = "Editable files and the complete exam package";
   for (const [format, { label, title }] of Object.entries(examFormats)) {
     const choose = button(label, () => { formats.hidePopover(); void save(format); });
     choose.title = title;
     formats.append(choose);
   }
+  const editable = [...formats.children];
+  const bundle = button("Exam package (.zip)", () => { formats.hidePopover(); void savePackage(); });
+  bundle.title = "Student papers, linked versions, mark schemes, approved guidance and statistics";
+  formats.append(bundle);
   actions.append(print, download, formats, expand, dismiss);
   header.append(heading, views, actions);
 
@@ -203,7 +207,7 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
       print.disabled ? null : () => window.print(), checks.length ? () => review.click() : null);
   }
   const review = button("Check equations and diagrams…", () => {
-    editor = openReview(bank(), checks, exam.decisions, updateReview);
+    editor = openReview(bank(), checks, exam.decisions, updateReview, examStore);
   });
   function updateReview() {
     updateQuality();
@@ -273,6 +277,27 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
     expand.title = expanded ? "Restore preview window" : "Expand preview to fill the window";
   }
 
+  function previewSection(item, index, view) {
+    const section = element("section", "", "exam-preview-question");
+    const number = element("h4", "", "exam-preview-number");
+    number.append(element("span", "Question ", "visually-hidden"), String(index + 1));
+    const details = element("div", "", "exam-preview-details");
+    const entry = element("div", "", "exam-preview-entry");
+    if (view === "scheme" && item.source) details.append(element("p", `Source: ${item.source}`, "exam-preview-source muted"));
+    const placeholder = element("p", "Loading…", "muted exam-preview-loading");
+    details.append(entry);
+    const answer = view === "combined" ? element("div", "", "exam-preview-entry") : null;
+    if (answer) {
+      const heading = element("h4", `Mark scheme · Question ${index + 1}`, "exam-answer-heading");
+      if (item.source) heading.append(element("span", `Source: ${item.source}`, "muted"));
+      details.append(heading, answer);
+    }
+    details.append(placeholder);
+    const marks = element("p", hasMarks(item.marks) ? markCount(item.marks) : "Marks unknown", "exam-preview-marks");
+    section.append(number, marks, details);
+    return { section, item, entry, answer, placeholder };
+  }
+
   async function selectView(next, redraw = false) {
     if (!exam || (!redraw && view === next)) return;
     suggestion.hidden = true;
@@ -285,7 +310,6 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
     clearLayout();
     images = new Map();
     inserts.hidden = showScheme;
-    download.hidden = view === "combined" || view === "guide";
     guideBar.hidden = view !== "guide";
     guide.setAttribute("aria-pressed", String(view === "guide"));
     pick.replaceChildren();
@@ -309,7 +333,7 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
     paper.removeAttribute("style");
 
     const cover = element("header", "", "exam-preview-cover");
-    drawCover(cover);
+    drawCover(cover, exam, view);
     paper.replaceChildren(cover);
     scroll.scrollTop = 0;
     if (!items.length) {
@@ -317,27 +341,8 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
       return;
     }
 
-    const sections = items.map((item, index) => {
-      const section = element("section", "", "exam-preview-question");
-      const number = element("h4", "", "exam-preview-number");
-      number.append(element("span", "Question ", "visually-hidden"), String(index + 1));
-      const details = element("div", "", "exam-preview-details");
-      const entry = element("div", "", "exam-preview-entry");
-      if (showScheme && item.source) details.append(element("p", `Source: ${item.source}`, "exam-preview-source muted"));
-      const placeholder = element("p", "Loading…", "muted exam-preview-loading");
-      details.append(entry);
-      const answer = view === "combined" ? element("div", "", "exam-preview-entry") : null;
-      if (answer) {
-        const heading = element("h4", `Mark scheme · Question ${index + 1}`, "exam-answer-heading");
-        if (item.source) heading.append(element("span", `Source: ${item.source}`, "muted"));
-        details.append(heading, answer);
-      }
-      details.append(placeholder);
-      const marks = element("p", hasMarks(item.marks) ? markCount(item.marks) : "Marks unknown", "exam-preview-marks");
-      section.append(number, marks, details);
-      paper.append(section);
-      return { section, item, entry, answer, placeholder };
-    });
+    const sections = items.map((item, index) => previewSection(item, index, view));
+    paper.append(...sections.map(row => row.section));
 
     const loading = `Loading ${label.toLowerCase()}…`;
     status.textContent = loading;
@@ -369,17 +374,22 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
       }
       await settled(paper, signal);
       if (signal.aborted) return;
-      const inspected = await inspectExam(bank(), sections);
+      const [inspected, entries] = await Promise.all([inspectExam(bank(), sections), showScheme ? [] : reviewItems(sections)]);
       if (signal.aborted) return;
       evidence = inspected;
       drawn = sections.map(({ section, item, shown, answers, wordTables }) => ({ item, shown, answers, wordTables, section: section.cloneNode(true) }));
       if (view === "guide") updateGuide();
       if (!showScheme) {
-        checks = reviewItems(sections);
+        checks = entries;
+        for (const { key } of checks) {
+          const previous = examStore?.schemes.verifications?.[key];
+          if (previous && !exam.decisions.has(key)) exam.decisions.set(key, previous);
+        }
         updateReview();
       }
       await arrange();
-      if (!signal.aborted && view === "paper" && checks.length && !exam.prompted && !editor?.open && dialog.open) {
+      if (!signal.aborted && view === "paper" && checks.some(entry => exam.decisions.get(entry.key) !== "Confirmed") &&
+          !exam.prompted && !editor?.open && dialog.open) {
         exam.prompted = true;
         review.click();
       }
@@ -393,11 +403,11 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
   // The paper size and margins for print: the sheets carry their own margins.
   const pageRule = document.head.appendChild(element("style"));
 
-  const totals = () => exam.settings.time ? `${totalMarks(exam.items)} · Time: ${exam.settings.time}` : examTotals(exam.items);
-  function drawCover(cover) {
+  const totals = (exam) => exam.settings.time ? `${totalMarks(exam.items)} · Time: ${exam.settings.time}` : examTotals(exam.items);
+  function drawCover(cover, exam, view) {
     const { title, settings } = exam, nodes = [];
     if (settings.school) nodes.push(element("p", settings.school, "exam-preview-school"));
-    nodes.push(element("p", labels[view], "exam-preview-document"), element("h3", title), element("p", totals(), "exam-preview-total"));
+    nodes.push(element("p", labels[view], "exam-preview-document"), element("h3", title), element("p", totals(exam), "exam-preview-total"));
     if (view === "paper" && settings.fields.length) {
       const lines = element("div", "", "exam-preview-student");
       for (const name of Object.keys(fields)) if (settings.fields.includes(name)) {
@@ -429,13 +439,14 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
 
   // Sets the drawn questions in the chosen style on a paper, before its pages.
   // Returns each question's section with its item.
-  async function compose(paper, cover, format) {
+  async function compose(paper, cover, format, context = { exam, view, drawn, boundaries }) {
+    const { exam, view, drawn, boundaries } = context;
     const { settings } = exam;
     paper.classList.add("exam-paged");
     paper.removeAttribute("style");
     paper.style.fontSize = settings.text + "pt";
     paper.dataset.reading = settings.reading;
-    drawCover(cover);
+    drawCover(cover, exam, view);
     const sections = new Map(drawn.map(({ item, section }) => [section.cloneNode(true), item]));
     if (view === "guide") for (const [index, section] of [...sections.keys()].entries()) {
       const { item, shown } = drawn[index], note = guidanceFor(exam.notes, item, shown);
@@ -488,16 +499,31 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
     try {
       copy.append(cover);
       const sections = await compose(copy, cover, format);
-      copy.style.setProperty("--sheet-width", papers[settings.paper][0] + "mm");
-      copy.style.setProperty("--sheet-margin", settings.margin + "mm");
-      const first = sections.keys().next().value;
-      await downloadExam(format, name, cover, new Map([...sections].map(([section, item]) =>
-        [section, section !== first && Boolean(settings.newPage || item.layout?.page)])), settings, signal);
-      if (!signal.aborted) pageCount.textContent = `Downloaded. ${examFormats[format].note}`;
+      const file = await editableFile(format, copy, cover, sections, settings, signal);
+      if (signal.aborted) return;
+      saveFile(file, name, format);
+      pageCount.textContent = `Downloaded. ${examFormats[format].note}`;
     } catch (error) {
       if (!signal.aborted) pageCount.textContent = `Could not make the file. ${error.message}`;
     } finally {
       copy.remove();
+      if (!signal.aborted) download.disabled = false;
+    }
+  }
+
+  // Render the package separately. The preview, its review decisions and its
+  // approved notes stay in place while each version is being prepared.
+  async function savePackage() {
+    if (!drawn.length || download.disabled) return;
+    const { signal } = controller, current = exam;
+    download.disabled = true;
+    try {
+      const { exportPackage } = await import("./exam-package.js");
+      signal.throwIfAborted();
+      await exportPackage({ current, getVersions, bank: bank(), main, signal, previewSection, settled, compose, totals });
+    } catch (error) {
+      if (!signal.aborted) pageCount.textContent = "Could not make the package. " + error.message;
+    } finally {
       if (!signal.aborted) download.disabled = false;
     }
   }
@@ -521,7 +547,7 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
     const size = papers[settings.paper];
     const attachments = view === "scheme" ? [] : settings.inserts ?? [];
     inserts.textContent = attachments.length ? `Covers & inserts (${attachments.length})…` : "Covers & inserts…";
-    download.hidden = view === "combined" || view === "guide" || Boolean(attachments.length) || booklet.checked;
+    for (const choice of editable) choice.hidden = view === "combined" || view === "guide" || Boolean(attachments.length) || booklet.checked;
     const first = sections.keys().next().value;
     const result = paginate(paper, { size, margin: settings.margin,
       forced: section => section !== first && (settings.newPage || sections.get(section).layout?.page) });
@@ -558,7 +584,7 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
     print.disabled = false;
     layout = findings;
     updateQuality();
-    download.disabled = download.hidden;
+    download.disabled = false;
     const number = section => items.indexOf(sections.get(section)) + 1;
     pageCount.textContent = [`${result.pages} exam page${result.pages === 1 ? "" : "s"}`, ...(note ? [note] : []),
       ...result.gaps.slice(0, 2).map(({ page, share, item }) => `page ${page} is ${Math.round(share * 100)}% empty${item ? ` before Question ${number(item)}` : ""}`),
@@ -719,7 +745,7 @@ export function createExamPreview({ changed = () => {}, bank = () => null, moveQ
     if (exam && layout) updateQuality();
     const total = paper.querySelector(".exam-preview-total");
     if (exam && total) {
-      total.textContent = totals();
+      total.textContent = totals(exam);
       const copy = imposed?.querySelector(".exam-preview-total");
       if (copy) copy.textContent = total.textContent;
     }
