@@ -297,6 +297,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 - **Smallest proper fix.** Keep two or three full copies and fewer older ones. Later, store only
   the pages that changed since the last copy.
 - **Depends on.** Your choice of how far back you want to go. **Status.** Open; sound for now.
+  [Plan](daily-backup.md): keep three copies now, and store only what changed from 100 GB on.
 
 ## 12. Tables and answer spaces read every block
 
