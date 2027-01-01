@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { execFile } from 'node:child_process';
 import { timingSafeEqual, createHash } from 'node:crypto';
-import { CATALOGUE_REQUEST, validMatches, validPlace, validStatistics } from '../../webui/question-place.js';
+import { CATALOGUE_REQUEST, validFacts, validMatches, validPlace, validScheme, validStatistics } from '../../webui/question-place.js';
 
 const config = process.env.PEEP_CONFIG;
 if (!config) throw new Error('Launch with tools/hosted/launch-shared.sh');
@@ -120,9 +120,29 @@ async function overview(req, res) {
   const data = await shown.reading;
   res.writeHead(200, { 'Content-Type':'application/json', 'Content-Encoding':'gzip', 'Content-Length':data.length }).end(data);
 }
+// What a scheme of work, or a one-off exam, reads (webui/scheme-questions.js); packed.
+async function scheme(req, res, request) {
+  const copy = await database(req.headers['x-peep-version'] || 'none');
+  if (reading >= 4) throw fail(503, 'Peep Shared is busy. Try again.');
+  reading++;
+  try {
+    const data = await new Promise((done, reject) => {
+      const child = execFile(process.execPath, [fileURLToPath(new URL('catalogue-worker.mjs', import.meta.url))],
+        { timeout:55000, killSignal:'SIGKILL', maxBuffer:128 * 1024 * 1024, encoding:'buffer' }, (error, stdout) =>
+          error ? reject(fail(503, 'Peep Shared could not read these questions.')) : done(stdout));
+      child.stdin.on('error', () => {});
+      child.stdin.end(JSON.stringify({ file:copy.path, request }));
+    });
+    res.writeHead(200, { 'Content-Type':'application/json', 'Content-Encoding':'gzip', 'Content-Length':data.length }).end(data);
+  } finally { reading--; }
+}
 async function catalogue(req, res) {
   const request = await body(req, CATALOGUE_REQUEST);
   if (request?.operation === 'overview') return overview(req, res);
+  if (request?.operation === 'scheme' || request?.operation === 'facts') {
+    if (!(request.operation === 'scheme' ? validScheme : validFacts)(request)) throw fail(400, 'Invalid request for a scheme of work.');
+    return scheme(req, res, request);
+  }
   const { operation, snapshot, count, limit, place, move, filters } = request ?? {};
   const valid = operation === 'papers' || operation === 'points' || operation === 'syllabuses' || operation === 'fileSubjects' ||
     (operation === 'page' && text(snapshot, 100) && typeof count === 'boolean' &&

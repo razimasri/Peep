@@ -257,11 +257,12 @@ export async function backups({ config, root, snapshots, serial, stamp, version:
         await remember(rel, { every, keep, originals });
       } else throw fail(400, 'Unknown backup operation.');
     },
-    // The newest finished backup's database, or nothing.
-    async newest(rel) {
+    // The newest finished backup's database, or nothing; latest: and when it was made.
+    async latest(rel) {
       const folder = (await area(rel))?.folder, last = folder && (await list(folder))[0];
-      return last && join(folder, last.id + '.sqlite');
+      return last && { file:join(folder, last.id + '.sqlite'), created:last.created };
     },
+    async newest(rel) { return (await this.latest(rel))?.file; },
     async state(rel) {
       const place = await area(rel), { every = 0, keep = 7, checked, failed, originals = false, originalsFailed } = saved[rel] ?? {};
       const mine = job?.rel === rel ? job : undefined;

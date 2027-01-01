@@ -13,6 +13,7 @@ const QUALIFICATIONS = { PRIMARY: "Primary", LOWER_SECONDARY: "Lower Secondary",
 const NO_PAPERS = "No papers yet", stages = [...new Set(Object.values(QUALIFICATIONS))];
 const qualificationOf = ({ qualification, papers }) => QUALIFICATIONS[qualification] ?? (qualification || (papers ? "Other" : NO_PAPERS));
 const stage = (name) => name === NO_PAPERS ? 99 : stages.includes(name) ? stages.indexOf(name) : 50;
+const when = (date) => new Date(date).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 const number = (value) => value.toLocaleString();
 export const count = (value, one, many = one + "s") => `${number(value)} ${value === 1 ? one : many}`;
 export function size(bytes) {
@@ -157,8 +158,9 @@ export function installExportDialog(currentBank) {
     }, 250);
   }
 
-  function finished(result, link) {
+  function finished(result, link, from) {
     const items = [
+      ...(from ? [`The library as backed up on ${when(from)}.`] : []),
       `${count(result.papers, "paper")}, ${count(result.questions, "question")}, ${count(result.figures, "figure")}, ${count(result.schemes, "mark scheme reading")}.`,
       `ZIP: ${size(result.zipBytes)}. Database inside it: ${size(result.databaseBytes)}.`,
       result.originals ? `${count(result.originals, "original file")} included (${size(result.originalBytes)}).` : "Original files are not included.",
@@ -239,7 +241,7 @@ export function installExportDialog(currentBank) {
     };
     row.className = "actions";
     row.append(link, remove);
-    finished(state.result, row);
+    finished(state.result, row, state.from);
     say("Ready to download. The server keeps this file for 12 hours, or until the next export.");
   }
   // Hosted: follow the server's export until it ends. It continues when this
@@ -278,6 +280,10 @@ export function installExportDialog(currentBank) {
     catch (error) { $("export-syllabuses").replaceChildren(element("p", "Could not read the syllabuses. " + error.message, "muted")); }
     if (!hostedViewer || active) return;
     const state = await server().catch(() => null);
+    // Hosted exports from its newest backup; saves since then need a copy of the whole library.
+    $("export-fresh-choice").hidden = !state?.backup;
+    $("export-fresh").checked = false;
+    if (state?.backup) $("export-fresh-label").textContent = `Include what was saved after the last backup (${when(state.backup)}). This copies the whole library first and takes much longer.`;
     if (state?.result) offer(state);
     else if (state?.progress && !state.error && !active) void attempt(() => follow(state));
   };
@@ -289,7 +295,7 @@ export function installExportDialog(currentBank) {
     const wanted = selection(), name = exportName(wanted);
     $("export-result").replaceChildren();
     void attempt(async () => hostedViewer
-      ? follow(server({ method: "POST", body: JSON.stringify(wanted) }))
+      ? follow(server({ method: "POST", body: JSON.stringify({ ...wanted, fresh: $("export-fresh").checked }) }))
       : exportHere(wanted, name));
   };
 }

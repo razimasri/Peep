@@ -400,7 +400,8 @@ async function media(req, res, url) {
 const copies = snapshots({ serial, stamp });
 // Exporting part of a library (exporter.mjs). Never through the write gate:
 // the export itself takes turns in it.
-const exports = await exporter({ area:join(config, 'exports'), schema:await fs.readFile(schema, 'utf8'), snapshots:copies, fail });
+const exports = await exporter({ area:join(config, 'exports'), schema:await fs.readFile(schema, 'utf8'), snapshots:copies, fail,
+  latest:rel => backup.latest(rel) });
 // Copies of a library's database (backup.mjs), made now or on a schedule. As
 // exports, never through the write gate.
 const backup = await backups({ config, root, snapshots:copies, serial, stamp, version, fail,
@@ -522,7 +523,7 @@ async function api(req, res, url) {
   if (url.pathname === '/api/export' && !req.worker) {
     if (req.method === 'POST') await exports.start(rel, await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/')), await pathFor(rel), JSON.parse((await body(req, 1024 * 1024)).toString()));
     else if (req.method === 'DELETE') await exports.clear();
-    return json(res, exports.state(rel));
+    return json(res, await exports.state(rel));
   }
   if (url.pathname === '/api/backups' && !req.worker) {
     if (req.method === 'POST') await backup.act(rel, JSON.parse((await body(req, 4096)).toString()));

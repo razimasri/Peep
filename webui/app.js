@@ -134,13 +134,26 @@ async function renderReview() {
 async function openReview(id, control) {
   control.disabled = true;
   try {
-    if (!questions.some(item => item.key === `saved:${id}`)) await includeQuestions({ questions: [id] });
-    const question = questions.find(item => item.key === `saved:${id}`);
+    const listed = () => questions.find(item => item.key === `saved:${id}`);
+    let question = listed();
+    if (!question && hostedViewer && saved?.window) question = await pagedQuestion(id);
+    else if (!question) { await includeQuestions({ questions: [id] }); question = listed(); }
     if (!question) { notify("This question is not in the current library list."); return; }
     navigate("questions");
     dock.open("preview");
     explorer.inspect(question);
+  } catch (error) { notify(`The question could not be read. ${error.message}`);
   } finally { control.disabled = false; }
+}
+// One question of a Hosted library that is not on the page shown, with its paper's files.
+async function pagedQuestion(id) {
+  const bank = saved, { documents: sources, questions: found } = await bank.paperQuestions({ questions: [id] });
+  if (bank !== saved) return undefined;
+  const names = new Map(sources.map(source => [source.sha256, source]));
+  for (const question of found) describe(question, names.get(question.original));
+  linkStudyAids(found, sources);
+  bank.examSources = [...new Map([...bank.examSources ?? [], ...sources].map(source => [source.sha256, source])).values()];
+  return found.find(({ key }) => key === `saved:${id}`);
 }
 
 function navigate(view) {
@@ -157,7 +170,7 @@ function showView(route, focus = false) {
   shownRoute = route;
   // Hosted opens an exam beside a page of the library.
   if (view === "assessments" && pagedExam()) void examPart();
-  else if (view === "plan" && pagedScheme()) { /* the page reads its questions itself */ }
+  else if (view === "plan" && pagedExam()) { /* the page reads its questions itself */ }
   else if (saved?.window && ((!hostedViewer && coverage) || ["assessments", "plan"].includes(view))) {
     void fullIndex().then(ready => {
       timing?.mark("subject_selection_and_load");
@@ -296,8 +309,8 @@ function rebuildBank(tagged = false) {
     linkStudyAids(questions, documents);
     planView.load(questions);
     exam.load(questions);
-  } else if (shownWorkspace === "assessments" && pagedExam() && !(examStore.schemes.open && !sharedViewer ? schemeSets : examPapers).has(saved)) void examPart();
-  else if (shownWorkspace === "plan" && pagedScheme() && !schemeSets.has(saved)) void planView.open(true);
+  } else if (shownWorkspace === "assessments" && pagedExam() && !(examStore.schemes.open ? schemeSets : examPapers).has(saved)) void examPart();
+  else if (shownWorkspace === "plan" && pagedExam() && !schemeSets.has(saved)) void planView.open(true);
   $("bank-name").textContent = saved?.name ?? "";
   drawWorkingSet();
   if (saved?.only && !directories.has(saved)) void directoryOf(saved).catch(() => {});
@@ -387,10 +400,9 @@ async function fullIndex() {
 }
 // An exam on Hosted needs only its own papers' questions, not the whole library's,
 // which takes most of a minute to read. A paper of a scheme of work needs those
-// the scheme can say anything of (schemeQuestions); Peep Shared keeps no schemes.
+// the scheme can say anything of (schemeQuestions).
 const pagedExam = () => Boolean(hostedViewer && saved?.window);
-const pagedScheme = () => pagedExam() && !sharedViewer;
-const examPart = refs => pagedScheme() && examStore.schemes.open ? schemeQuestions({ refs }) : examQuestions(refs);
+const examPart = refs => pagedExam() && examStore.schemes.open ? schemeQuestions({ refs }) : examQuestions(refs);
 // The questions of the schemes in use, by library, as a full load gives them:
 // { needs, file, at, asked, sources, questions, words, tags }. Imports save every
 // few seconds, so a set is kept a while after the library has changed, and
@@ -674,8 +686,19 @@ function indexSources({ documents, identities }) {
 
 
 async function showPaper(key) {
-  if (hostedViewer && saved?.window) await explorer.treeRead();
-  if (saved?.partial && !explorer.hasPaper(key)) {
+  if (hostedViewer && saved?.window) {
+    try {
+      // A paper the tree lacks may have been saved since the tree was read.
+      let read = await explorer.treeRead();
+      const bank = saved, changed = async () => Boolean(bank.dbHandle) &&
+        (await bank.dbHandle.getFile()).peepRemote?.version !== bank.loadedFile.peepRemote?.version;
+      if (!read || (!explorer.hasPaper(key) && await changed())) {
+        if (!await refreshLibrary() || bank !== saved) return;
+        read = await explorer.treeRead();
+      }
+      if (!read) return notify("The library's papers could not be read. Try again in a minute.");
+    } catch (error) { return notify(error.message); }
+  } else if (saved?.partial && !explorer.hasPaper(key)) {
     try { if (!await includeSyllabuses([JSON.parse(key).slice(0, 2)])) return; } catch (error) { return notify(error.message); }
   }
   navigate("questions");
@@ -2451,13 +2474,13 @@ const syllabusView = createSyllabusView({ getBank: () => saved, explorer: { ...e
     if (!shut || await includeSyllabuses([shut.pair])) explorer.openScope(path);
   } }, openQuestions: () => navigate("questions") });
 const planView = createPlanView({ examStore, getBank: () => saved, exam, explorer, openAssessments: () => navigate("assessments"),
-  include: refs => pagedScheme() ? schemeQuestions({ refs }) : includeRefs(refs),
-  ready: plan => pagedScheme() ? schemeQuestions({ plan }) : true,
-  source: () => pagedScheme() ? schemeSets.get(saved)?.tags : saved.loadedFile,
+  include: refs => pagedExam() ? schemeQuestions({ refs }) : includeRefs(refs),
+  ready: plan => pagedExam() ? schemeQuestions({ plan }) : true,
+  source: () => pagedExam() ? schemeSets.get(saved)?.tags : saved.loadedFile,
   // The page reads its questions with the tags, for these syllabuses.
   tagsOf: async syllabuses => {
     const bank = saved;
-    if (!pagedScheme()) return bank.topicTags(syllabuses);
+    if (!pagedExam()) return bank.topicTags(syllabuses);
     if (!await schemeQuestions()) throw new Error("The scheme's questions could not be read.");
     const { editions, points, tags, outside, objectives } = schemeSets.get(bank).tags, asked = new Set(syllabuses.map(pair => JSON.stringify(pair)));
     const own = editions.filter(([, board, code]) => asked.has(JSON.stringify([board, code]))), ids = new Set(own.map(([id]) => id));

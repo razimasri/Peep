@@ -551,17 +551,15 @@ export function readContentFacts(database, revisions) {
   // As readQuestion: a table block draws as a table only when its cells are rows.
   const drawn = `(b.kind = 'response_space' OR (b.kind = 'table' AND json_type(b.payload_json, '$.cells') = 'array'
     AND NOT EXISTS (SELECT 1 FROM json_each(b.payload_json, '$.cells') WHERE type <> 'array')))`;
-  const few = revisions.length <= 500;
-  const found = few
-    ? rows(database, `SELECT DISTINCT p.revision_id, b.kind FROM json_each(?) a
+  // In order, a batch at a time: revisions saved together lie together in the
+  // file. Reading every block instead costs the whole library, however few are asked for.
+  const wanted = [...new Set(revisions)].sort((a, b) => a - b), facts = new Map();
+  for (let at = 0; at < wanted.length; at += 500) {
+    for (const [revision, kind] of rows(database, `SELECT DISTINCT p.revision_id, b.kind FROM json_each(?) a
         CROSS JOIN question_part p ON p.revision_id = a.value CROSS JOIN content_block b ON b.part_id = p.id
-        WHERE ${drawn}`, [JSON.stringify(revisions)])
-    : rows(database, `SELECT DISTINCT p.revision_id, b.kind FROM content_block b
-        CROSS JOIN question_part p ON p.id = b.part_id WHERE ${drawn}`);
-  const wanted = new Set(revisions), facts = new Map();
-  for (const [revision, kind] of found) {
-    if (wanted.has(revision)) facts.set(revision, (facts.get(revision) ?? 0) | (kind === "table" ? CONTENT.table : CONTENT.response));
+        WHERE ${drawn}`, [JSON.stringify(wanted.slice(at, at + 500))]))
+      facts.set(revision, (facts.get(revision) ?? 0) | (kind === "table" ? CONTENT.table : CONTENT.response));
   }
-  console.log(`Peep tables and answer spaces read (${few ? `${revisions.length} revisions` : "all blocks"}): ${((performance.now() - started) / 1000).toFixed(1)} s`);
+  console.log(`Peep tables and answer spaces read (${wanted.length} revisions): ${((performance.now() - started) / 1000).toFixed(1)} s`);
   return [...facts];
 }

@@ -888,8 +888,10 @@ optionally a range of exam years, as a ZIP of an ordinary library folder, with
 or without the originals. `export-dialog.js` owns the dialog, `library-export.js`
 copies the rows chosen by `library-rows.js`, and `zip-writer.js` streams the ZIP. In Web,
 `library-export-worker.js` works in browser-private storage and needs Chrome or
-Edge. In Hosted, `tools/hosted/exporter.mjs` copies the database between saves (`snapshot.mjs`)
-and offers a download. What is copied and left out is in the
+Edge. In Hosted, `tools/hosted/exporter.mjs` reads the newest [backup](#backups-hosted),
+says when that was made, and offers a download. Where there is no backup, or the box for
+what was saved since is ticked, it copies the whole database first (`snapshot.mjs`). Space on
+the server is checked against what was chosen. What is copied and left out is in the
 [export contract](../schema/library.md#partial-exports).
 
 ### Merge another library

@@ -1192,8 +1192,8 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
       return at("board") && at("syllabus") ? { board: at("board"), code: at("syllabus") } : null;
     },
     openScope: (path) => selectScope(path, true),
-    // Once the paged tree has been read, or has failed to be.
-    treeRead: async () => { try { await treeReading; } catch { /* the tree says so */ } },
+    // Whether the paged tree could be read, once it has been or has failed to be.
+    treeRead: async () => { try { await treeReading; return Boolean(treeReading); } catch { return false; /* the tree says so */ } },
     marksChanged: () => renderTree(),
     // Another version of the shown paper: follow it when the scope names one variant.
     openVersion(question) {
