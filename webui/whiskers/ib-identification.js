@@ -82,6 +82,7 @@ const levels = {
   "higher level and standard level": "B",
   // Individuals and societies covers (History P1 M24, Business management P1 M25).
   "higher and standard level": "B",
+  "higher & standard level": "B",
   "higher / standard level": "B",
   "standard / higher level": "B",
   "standard and higher level": "B",
@@ -211,8 +212,8 @@ const translations = {
   },
   es: {
     file: "Spanish", reference: "SPA", markscheme: /^Esquema de calificación$/i,
-    levels: { "nivel superior": "H", "nivel medio": "S", "nivel superior y nivel medio": "B" },
-    paper: /^Prueba (\d[AB]?)()(?:\s*[–-]\s*(.+))?$/i,
+    levels: { "nivel superior": "H", "nivel medio": "S", "nivel superior y nivel medio": "B", "nivel medio y nivel superior": "B", "nivel medio / superior": "B" },
+    paper: /^Prueba ?(\d[AB]?)()(?:\s*[–-]\s*(.+))?$/i,
     listening: /^prueba de comprensión auditiva$/i, score: /^cuadernillo de partituras?$/i,
     material: /^(?:(estudio de caso)|enunciado previamente publicado) ?: (\S.*)$/i,
     use: /\bpara us(?:o|ar) en ((?:mayo|noviembre)(?: y (?:mayo|noviembre))?) de (20\d{2})\b/i, served: /\bprueba (?:(\d[AB]?) de nivel (superior|medio)(?: y (?:de )?nivel (superior|medio))?|de nivel (superior|medio) (\d[AB]?))/gi,
@@ -235,9 +236,9 @@ const translations = {
     file: "French", reference: "FRE",
     levels: { "niveau supérieur": "H", "niveau moyen": "S", "niveau supérieur et niveau moyen": "B", "niveau moyen et niveau supérieur": "B" },
     paper: /^Épreuve (\d[AB]?)()(?:\s*[–-]\s*(.+))?$/i,
-    listening: /^épreuve de perception musicale$|^épreuve d[’']écoute$/i, score: /^livret de partitions$/i,
+    listening: /^épreuve de (?:perception musicale|compréhension auditive)$|^épreuve d[’']écoute$/i, score: /^livret de partitions$/i,
     material: /^(?:(étude de cas)|énoncé publié à l[’']avance) ?: (\S.*)$/i,
-    use: /\bà utiliser en ((?:mai|novembre)(?: et (?:mai|novembre))?) (20\d{2})\b/i, served: /(?:\bniveau (supérieur|moyen) )?épreuve (\d[AB]?)(?: (?:du |de )?niveau (supérieur|moyen))?/gi,
+    use: /(?<!\p{L})[àa] utiliser en ((?:mai|novembre)(?: et (?:mai|novembre))?) (20\d{2})\b(?!(?:,| et) )/iu, served: /(?:\bniveau (supérieur|moyen) )?épreuve (\d[AB]?)(?: (?:du |de )?niveau (supérieur|moyen))?/gi,
     resource: /^livret de documentation$/, source: /^recueil de sources$/, region: /^(?:aspects de l[’'])?histoire /,
     months: { avril: "may", mai: "may", octobre: "nov", novembre: "nov" },
     subjects: { "biologie": "biology", "chimie": "chemistry", "physique": "physics", "informatique": "computer science",
@@ -338,16 +339,22 @@ const numberDash = " ?(?:[–-]|[^\\dA-Za-z\\s]{1,3}) ?";
 // "M10/5/MATHL/HP3/ENG/TZ0/DM/M", "N13/3/HISTX/HP3/SPA/TZ0/AM/M", or a booklet "S1" (History route 2 P1).
 // Reading and listening comprehension, both Paper 2 of a language: "M21/2/ABJPN/SRE/JPN/TZ0/XX/M", "SLI".
 const printedReference =
-  /\b([MN])(\d{2})\/\d\/([A-Z][A-Z\d][A-Z]{3})\/([HSB])(?:P([0-9M][AB]?)|RE|LI)\/([A-Z]{3})\/(TZ\d)\/([A-Z][A-Z\d])(?:\/M)?\b/;
+  /\b([MN])(\d{2})\/\d\/([A-Z][A-Z\d][A-Z]{3})\/([HSB])(?:P([0-9M][AB]?)|RE|LI)\/([A-Z]{3})\/(TZ\d)\/([A-Z][A-Z\d])(?:\/(M|Q|T|SC|CS|RE))?\b/;
+// "M 16 /3/GEOGR/BP2/ FRE/TZ0/XX/RE", "m15/6/MUSIC/BP1/eng/TZ0/XX/SC".
+const referenceIn = (flat) => printedReference.exec(flat) ??
+  printedReference.exec(flat.toUpperCase().replace(/\b([MN]) (?=\d{2} ?\/)/g, "$1").replace(/ ?\/ ?/g, "/"));
 // Markscheme covers name no publisher; their IB reference or document number does.
 // Some May 2025 Biology markschemes print the number without M ("2225 – 6014").
 export function hasIbEvidence(text) {
   const flat = text.replace(/\s+/g, " ");
   return (
     /INTERNATIONAL BACCALAUREATE|BACCALAURÉAT INTERNATIONAL/i.test(flat) ||
-    printedReference.test(flat) ||
+    Boolean(referenceIn(flat)) ||
     (/^\s*(?:Mark ?scheme|Marking\s+notes(?: Zone \d)?|Esquema\s+de\s+calificación)\s*$/im.test(text) &&
-      new RegExp("\\b[28]\\d{3}" + numberDash + "\\d ?\\d ?\\d ?\\d(?: ?M)?\\b").test(flat))
+      (new RegExp("\\b[28]\\d{3}" + numberDash + "\\d ?\\d ?\\d ?\\d(?: ?M)?\\b").test(flat) ||
+        // No other board's scheme names one of these levels and a paper; the
+        // reference may be misprinted ("M21/2/ABENGHP1/ENG") or left out.
+        (/^\s*(?:(?:Higher|Standard) ?level|Nivel (?:superior|medio))\b/im.test(text) && /\b(?:Paper|Prueba) ?\d/i.test(flat))))
   );
 }
 
@@ -357,7 +364,8 @@ export function parseIbFileName(filename) {
   const stem = filename
     .split(/[\\/]/)
     .at(-1)
-    .replace(/\.[^.]*$/, "");
+    .replace(/\.[^.]*$/, "")
+    .replace(/_(Spanish|French|German)_(markscheme)$/, "_$2_$1");
   // Music's one written paper has no number: "Music_listening_paper_SL",
   // "Music_HLSL_markscheme", "Music___score_booklet_HLSL_French".
   const unnumbered = stem.match(/^(Music)_+(?:(listening_paper|scores?_booklet)_+)?(HL|SL|HLSL)(?:_(markscheme))?(?:_([A-Za-z]+))?(?:\s*\(\d+\))?$/);
@@ -429,9 +437,9 @@ const levelWords = "(?:Standard (?:/|and) Higher level|(?:Higher|Standard)(?: le
 const trilingualName = /^([^\/]+?) \/ [^\/]+ \/ [^\/]+? (A1|A2|A|B|ab initio)(?:: ([^\/]+?) \/ .+)?$/i;
 const levelAndPaper = new RegExp("^(" + levelWords + ")(?: – (Paper \\d[AB]?(?: – .+)?))?$", "i");
 function trilingualHeading(lines) {
-  const one = new RegExp("^(.+?) – (" + levelWords + ") – (Paper \\d[AB]?(?: – .+)?)$", "i");
+  const one = new RegExp("^(.+?) ?– (" + levelWords + ") – (Paper \\d[AB]?(?: – .+)?)$", "i");
   const heading = lines.map((line) => one.exec(line)).find(Boolean);
-  if (heading) return heading.slice(1, 4);
+  if (heading) return [heading[1].replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()), ...heading.slice(2, 4)];
   // "Danish / Danois/ Danés B"; "Japanese B / Japonais B / Japonés B" repeats the letter.
   lines = lines.map((line) => !/\p{L} ?\/ ?\p{L}/u.test(line) ? line
     : line.replace(/ ?\/ ?/g, " / ").replace(/^([^/]+?) (A1|A2|B|ab initio) \/ ([^/]+?) \2 \/ ([^/]+?) \2$/i, "$1 / $3 / $4 $2"));
@@ -469,9 +477,10 @@ export function parseIbCover(text) {
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter(Boolean);
   const flat = all.join(" ");
-  const lines = all.filter((line) => !boxFurniture.test(line));
+  const lines = all.filter((line) => !boxFurniture.test(line))
+    .map((line) => line.replace(/^(Higher|Standard)level\b/i, "$1 level").replace(/^(A|B) ?:(?=\p{L})/u, "$1: "));
   // "November / Novembre / Noviembre de" prints its year on the next line.
-  const split = lines.findIndex((line, index) => /^(?:April|May|October|November) ?\/ .+ de$/i.test(line) && /^20 ?\d ?\d$/.test(lines[index + 1] ?? ""));
+  const split = lines.findIndex((line, index) => /^(?:April|May|October|November) ?\/ .*[\p{L}/]$/iu.test(line) && /^(?:\p{L}+ )?(?:de )?20 ?\d ?\d$/u.test(lines[index + 1] ?? ""));
   if (split >= 0) lines.splice(split, 2, lines[split] + " " + lines[split + 1]);
   const result = metadata({});
   const heading = trilingualHeading(lines);
@@ -503,7 +512,7 @@ export function parseIbCover(text) {
     // PDF.js may join the name to the box label before it: "Candidate session
     // number 24EP01 Environmental systems and societies".
     const joined = at > 0 && Object.keys(subjects).find((name) =>
-      lines[at - 1].toLowerCase().replace(/\s+([:,])/g, "$1").endsWith(" " + name));
+      /\bnumber\b|\d/i.test(lines[at - 1]) && lines[at - 1].toLowerCase().replace(/\s+([:,])/g, "$1").endsWith(" " + name));
     if (!result.syllabus.length && joined) result.syllabus = [subjects[joined]];
     // An unlisted name is one line; a markscheme cover prints it between the date
     // and the level, over two lines when long: "May 2012 / INFORMATION TECHNOLOGY
@@ -514,7 +523,7 @@ export function parseIbCover(text) {
       result.syllabus = [subjectCode(name)];
       result.subject_name = printedName(name);
     }
-    const paper = lines[at + 1]?.match(/^Paper\s*(\d[AB]?)(?:\s*[–-]\s*(.+))?$/i);
+    const paper = lines[at + 1]?.replace(/ TZ\d$/, "").match(/^Paper\s*(\d[AB]?)(?:\s*[–-]\s*(.+))?$/i);
     // Music sets one written paper, unnumbered, and a booklet of its scores; their
     // reference numbers them 1: "N19/6/MUSIC/BP1/ENG/TZ0/XX/SC".
     const unnumbered = lines[at + 1]?.match(/^(?:Listening paper|(Scores? booklet))(?: \d+ pages\b.*)?$/i);
@@ -529,7 +538,7 @@ export function parseIbCover(text) {
     }
   }
   // French B M25: "Marking notes Zone 1".
-  const markscheme = lines.some((line) => /^(?:Mark ?scheme|Marking notes(?: Zone \d)?)$/i.test(line) || translated?.markscheme?.test(line));
+  const markscheme = lines.some((line) => /^(?:Mark ?scheme|Marking notes(?: Zone \d)?)$/i.test(line) || translated?.markscheme?.test(line)) || referenceIn(flat)?.[9] === "M";
   // Language B and ab initio "Paper 2 – Reading comprehension" prints the same
   // heading on both booklets; the instructions name them: "Question and answer
   // booklet – Instructions to candidates" or "Text booklet – …" (English B M25).
@@ -597,7 +606,8 @@ export function parseIbCover(text) {
       result.year = use[2].slice(-2);
     }
   }
-  if (at < 0) parseTranslatedMaterial(lines, digits, result);
+  // A list's bullets may fall inside its sentence: "niveau • supérieur épreuve 1".
+  if (at < 0) parseTranslatedMaterial(lines, digits.replace(/ y?•(?= )/g, ""), result);
   // "For use in May and November 2019", under a level and paper line.
   const forUse = study && (translated?.use ?? /\bFor use in ((?:May|November)(?: and (?:May|November))?) (20\d{2})\b/i).exec(digits);
   if (forUse) setSessions(result, forUse, translated?.months ?? months);
@@ -610,16 +620,20 @@ export function parseIbCover(text) {
   }
   // Markschemes to May 2023: M21/4/PHYSI/HPM/ENG/TZ1/XX/M.
   // One case study serves both sessions: "M&N10/3/BUSMT/BP1/ENG/TZ0/XX/CS".
-  const reference = flat.match(printedReference);
+  const reference = referenceIn(flat);
   if (reference) {
     result.reference = reference[0];
     result.reference_claims = {
-      session: flat[reference.index - 1] === "&" ? null : reference[1] === "M" ? "may" : "nov",
+      session: reference.input[reference.index - 1] === "&" ? null : reference[1] === "M" ? "may" : "nov",
       year: reference[2],
       syllabus: [reference[3]],
       paper: component(reference[4], !reference[5] ? "2" : reference[5] === "M" ? "1" : reference[5]),
       language: reference[6],
+      // What the reference says the document is; a question paper's ends after
+      // the option, or in Q where a text booklet goes with it.
+      document: reference[9] ?? null,
     };
+    if (reference.input[reference.index - 1] === "&") result.reference_claims.sessions = ["may", "nov"];
     result.timezone = zone(reference[7]);
     // "MA" on a "Chinese B (Mandarin)" cover repeats the variety of its name.
     const variety = / \((\p{L}{2})\p{L}*\)$/u.exec(result.subject_name ?? "")?.[1].toUpperCase();
@@ -659,12 +673,39 @@ export function parseIbCover(text) {
   return result;
 }
 
+// What a cover's heading leaves unread, its printed reference says: Music's score
+// booklets put the date between level and booklet, a case study may not name
+// its paper, and a booklet may have lost its cover. The filename must name the
+// same subject, paper, language and kind of document.
+const referenceTypes = { M: "ms", Q: "qp", T: "resource", SC: "resource", RE: "resource", CS: "pm" };
+function completeFromReference(printed, claims) {
+  const own = printed.reference_claims, code = claims?.syllabus[0] ?? (claims?.subject_name && subjectCode(claims.subject_name));
+  if (!own || !code || (printed.syllabus.length && printed.syllabus[0] !== code)) return;
+  const type = own.document ? referenceTypes[own.document] : "qp";
+  const codes = referenceCodes[code] ? Object.values(referenceCodes[code]) : [code];
+  const language = own.language === "ENG" ? null : Object.keys(translations).find((each) => translations[each].reference === own.language);
+  if (!codes.includes(own.syllabus[0]) || claims.paper?.slice(1) !== own.paper?.slice(1) || type !== claims.type ||
+    (translations[language]?.file ?? "English") !== claims.language || (own.language !== "ENG" && !language)) return;
+  const missing = ["syllabus", "session", "year", "type", "paper"].filter((field) => !printed[field]?.length);
+  // A question paper prints its date; "Practice examination 2022" is no session's.
+  if (!missing.length || (type === "qp" && missing.includes("session"))) return;
+  const values = { ...own, syllabus: [code], type, session: own.session ?? own.sessions?.[0] };
+  for (const field of missing) printed[field] = values[field];
+  if (missing.includes("syllabus")) printed.subject_name ??= claims.subject_name;
+  if (missing.includes("session") && own.sessions) printed.sessions = own.sessions;
+  if (language) printed.language ??= language;
+  if (own.document === "SC") printed.booklet = "score booklet";
+  if (type === "pm") printed.material ??= "case_study";
+  printed.reference_evidence = missing;
+}
+
 export function identifyIbDocument(filename, text) {
   const printed = parseIbCover(text),
     claims = parseIbFileName(filename),
     flaw = correctFlaw(printed, text),
     // The cover overrules the filename (identification.js).
     issues = [], overruled = [];
+  completeFromReference(printed, claims);
   for (const field of ["syllabus", "session", "year", "type", "paper"]) {
     if (!printed[field] || (Array.isArray(printed[field]) && !printed[field].length))
       issues.push("Missing printed " + field + ".");
@@ -710,13 +751,18 @@ export function identifyIbDocument(filename, text) {
       const value = field === "syllabus" ? printed.syllabus.map((code) => referenceCodes[code] ? referenceCodes[code][printed.paper?.[0]] ?? null : code) : printed[field];
       if (values?.[field] && value?.length &&
           JSON.stringify(values[field]) !== JSON.stringify(value))
-        issues.push("Printed " + source + " " + field + " disagrees with the cover.");
+        // A heading that the filename repeats in full outweighs a slip in the
+        // reference ("PHISI"); neither names the session, which stays open.
+        (["syllabus", "paper"].includes(field) && source === "reference" && claims?.paper === printed.paper && claims.type === printed.type &&
+          printed.syllabus.length && (claims.syllabus[0] ?? subjectCode(claims.subject_name)) === printed.syllabus[0] && !/^A[A-Z\d]PAN|^A.PUN/.test(own.syllabus[0]) ? overruled : issues).push("Printed " + source + " " + field + " disagrees with the cover.");
     }
   }
   // Only the M is a claim: some markschemes print the number without it.
   if (printed.number_claims?.markscheme && printed.type !== "ms")
     issues.push("Printed document number disagrees with the document type.");
-  if (printed.reference_claims && !ownLanguage && printed.reference_claims.language !== (translations[printed.language]?.reference ?? "ENG"))
+  if (printed.reference_claims && !ownLanguage && printed.reference_claims.language !== (translations[printed.language]?.reference ?? "ENG") &&
+      // Spanish markschemes printed from the English file keep its ENG.
+      !(printed.type === "ms" && printed.reference_claims.language === "ENG" && printed.language && translationFiles[claims?.language] === printed.language))
     issues.push(printed.language ? "Printed reference language disagrees with the cover." : "Only English IB documents are supported yet.");
   // A cover may shorten the language, "Eng A: language and literature" (English
   // A P1 TZ2 M25 markscheme); the filename spells it out.
@@ -764,8 +810,9 @@ export function identifyIbDocument(filename, text) {
       if (field === "paper" && printed.paper?.[0] === "B" && value?.slice(1) === printed.paper.slice(1)) continue;
       if (value !== null && JSON.stringify(value) !== "[]" &&
           JSON.stringify(value) !== JSON.stringify(printed[field]))
-        // A question paper's cover has no heading that says so: a name for another document still counts.
-        (printed[field]?.length && !(field === "type" && printed.type === "qp") ? overruled : issues)
+        // A question paper's cover has no heading that says so: a name for another
+        // document still counts, unless the reference, which a markscheme ends in M, says so too.
+        (printed[field]?.length && !(field === "type" && printed.type === "qp" && !(own && (referenceTypes[own.document] ?? "qp") === "qp")) ? overruled : issues)
           .push("Filename " + field + " disagrees with the printed cover.");
     }
     // Filenames shorten and vary the names: AO and OC, EM and EU are one region.
