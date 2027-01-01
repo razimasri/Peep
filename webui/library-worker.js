@@ -1234,13 +1234,26 @@ const operations = {
   },
 };
 
+// Chromium refuses one message of much over 1 GB, which a large library's list
+// reaches. Long lists go ahead of the result in parts (library-client.js).
+const PART = 10000;
+function reply(id, result) {
+  for (const key of ["documents", "questions"]) {
+    const list = result?.[key];
+    if (!Array.isArray(list) || list.length <= PART) continue;
+    for (let at = 0; at < list.length; at += PART) postMessage({ id, part: { key, list: list.slice(at, at + PART) } });
+    result = { ...result, [key]: [] };
+  }
+  postMessage({ id, result });
+}
+
 let queue = Promise.resolve();
 let latestPage;
 self.onmessage = ({ data: { id, type, ...request } }) => {
   if (["page", "openPaged", "open", "rebase"].includes(type)) latestPage = id;
   queue = queue.then(async () => {
     // Progress reaches the page while the operation is still running.
-    try { postMessage({ id, result: await operations[type](request, progress => postMessage({ id, progress }), () => latestPage !== id) }); }
+    try { reply(id, await operations[type](request, progress => postMessage({ id, progress }), () => latestPage !== id)); }
     catch (error) { postMessage({ id, error: { name: error.name, message: error.message } }); }
   });
 };

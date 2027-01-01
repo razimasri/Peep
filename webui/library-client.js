@@ -11,7 +11,13 @@ export class LibraryClient {
     this.worker.onmessage = ({ data }) => {
       const pending = this.pending.get(data.id);
       if (data.progress) { pending?.progress?.(data.progress); return; }
+      // A long list arrives in parts before the result it belongs to.
+      if (data.part) {
+        if (pending) for (const item of data.part.list) ((pending.parts ??= {})[data.part.key] ??= []).push(item);
+        return;
+      }
       this.pending.delete(data.id);
+      if (pending?.parts && data.result) Object.assign(data.result, pending.parts);
       if (data.error) pending?.reject(Object.assign(new Error(data.error.message), { name: data.error.name }));
       else pending?.resolve(data.result);
     };
