@@ -1507,7 +1507,11 @@ name, unless the announcement names another, which also counts against the filen
 recogniser mostly writes it in Urdu letters. An IB recording has no printed transcript but says which paper it is for: it matches when
 its announcement gives the same course, level, paper, language and session as its name. A Cambridge
 recording without a transcript matches when it says the exam's language and session (or that it is a
-specimen) and nothing against its name; the variant then rests on the filename. One recording can serve
+specimen) and nothing against its name; the variant then rests on the filename. A Cambridge
+recording that is still unclear is compared with its question paper and mark scheme: four stretches from
+the rest of it are heard, and the words in them must fit its own paper clearly better than any other of the
+syllabus. Core and extended papers that share most of a recording are told apart by the words only one has;
+where there are too few of those, the filename decides. One recording can serve
 several papers: it is kept once and linked to each paper that a file of it names. A clear match is
 imported as if a person had pressed **Confirm**, with what was heard saved as its evidence. It joins an
 import already under way within a few batches, ahead of papers still queued, as does a person's **Confirm**

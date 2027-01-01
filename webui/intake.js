@@ -1350,7 +1350,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const confirmed = document.confirmed ?? document.record?.confirmed;
     return recordingClaim(document) && confirmed
       ? { ...document.classification, confirmation: confirmed.heard
-          ? { evidence: confirmed.heard.transcript ? "opening matched to transcript" : "announcement names the paper", by: "Peep", at: confirmed.at, heard: confirmed.heard }
+          ? { evidence: confirmed.heard.papers?.fits ? "recording matched to question paper and mark scheme" : confirmed.heard.transcript ? "opening matched to transcript" : "announcement names the paper", by: "Peep", at: confirmed.at, heard: confirmed.heard }
           : { evidence: "filename", by: "library user", at: confirmed.at } } : document.classification;
   }
 

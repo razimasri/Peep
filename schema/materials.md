@@ -550,7 +550,10 @@ The set is `0510_m24_qp_22.pdf` (verified question paper),
    clearly matches its paper's printed transcript is confirmed without a person:
    `confirmation` then has `evidence: "opening matched to transcript"`, `by: "Peep"`, `at`
    and `heard` (engine, model, rules version, transcript hash, score, best other transcript and
-   its score, papers with the same words, and the words heard). See
+   its score, papers with the same words, and the words heard). A recording its transcript
+   does not settle can match by its question paper and mark scheme instead: `evidence` is
+   `"recording matched to question paper and mark scheme"` and `heard.papers` has the score, the next
+   best paper, and the name and hash of each file compared. See
    [M7](../roadmap/materials.md#confirm-a-recording-by-its-opening).
 
 **Scratch-library test (22 December 2026).** This was headless Chromium

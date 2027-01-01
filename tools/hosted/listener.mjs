@@ -1,6 +1,6 @@
 // Recordings waiting for confirmation are heard on this server, at the lowest
 // priority and one at a time, and compared with their paper's printed transcript
-// (listen-worker.mjs). A clear match is confirmed to the importer as a person's
+// (listen-worker.mjs), or its question paper and mark scheme. A clear match is confirmed to the importer as a person's
 // Confirm is; anything else still waits, with what was heard beside it.
 import { promises as fs } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
@@ -80,8 +80,8 @@ export async function listener({ config, folder, active }) {
       const ready = matches(rel).filter(([at]) => passed.has(rel + '\n' + at) && !chosen.some(item => item.path === at));
       if (!ready.length) return chosen;
       const from = turn++ * GROUP % (Math.ceil(ready.length / GROUP) * GROUP);
-      return [...chosen, ...ready.slice(from, from + GROUP).map(([path, { sha256, heard_at, rules, transcript, score, next, next_score, same, announcement, opening, alignment }]) =>
-        ({ path, sha256, at:heard_at, heard:{ engine:'whisper.cpp 1.9.6', model:'whisper-base', rules, transcript, score, next, next_score, same, announcement, opening, alignment } }))];
+      return [...chosen, ...ready.slice(from, from + GROUP).map(([path, { sha256, heard_at, rules, transcript, score, next, next_score, same, announcement, opening, alignment, papers }]) =>
+        ({ path, sha256, at:heard_at, heard:{ engine:'whisper.cpp 1.9.6', model:'whisper-base', rules, transcript, score, next, next_score, same, announcement, opening, alignment, papers } }))];
     },
     // For the viewer: what was heard, beside each recording still waiting.
     describe(rel, recordings) {
@@ -92,10 +92,11 @@ export async function listener({ config, folder, active }) {
         const { announcement, opening, score, next, next_score } = found;
         item = { ...item, heard:{ announcement, opening, score, next, next_score } };
         const quote = found.announcement || found.opening, heard = quote ? ` Peep heard: “${quote.slice(0, 160)}…”` : '';
-        if (found.result === 'match') return { ...item, message:`${item.message} ${found.transcript ? 'Its opening matches the printed transcript' : 'Its announcement names the same paper'}, so Peep imports it by itself.` };
+        if (found.result === 'match') return { ...item, message:`${item.message} ${found.papers?.fits ? 'What is heard fits its question paper and mark scheme' : found.transcript ? 'Its opening matches the printed transcript' : 'Its announcement names the same paper'}, so Peep imports it by itself.` };
         if (found.result === 'contradicts') return { ...item, doubt:true, message:`${item.message} The recording says “${found.against}”, which does not fit its name.${heard}` };
-        if (found.result === 'unclear') return { ...item, doubt:found.next_score > found.score,
-          message:`${item.message} ${found.next_score > found.score ? `Its opening is closer to the transcript of ${found.next}.`
+        if (found.result === 'unclear') return { ...item, doubt:found.next_score > found.score || Boolean(found.papers?.closer),
+          message:`${item.message} ${found.next_score > found.score && !found.papers?.closer ? `Its opening is closer to the transcript of ${found.next}.`
+            : found.papers?.closer ? `What is heard fits the question paper of ${found.papers.closer} better.`
             : found.score == null ? 'Its announcement does not say clearly which paper it is for.' : 'Its opening did not clearly match the printed transcript.'}${heard}` };
         return item;
       });

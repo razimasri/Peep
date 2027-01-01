@@ -14,10 +14,10 @@ import { listeningSpans } from './listening-spans.mjs';
 import { probeMp3 } from '../../webui/whiskers/media.js';
 
 // Raise when the rules below change, so unsettled recordings are heard again.
-export const RULES = 4;
+export const RULES = 5;
 // A clear match: most of what was heard is in the transcript, and far less of it
 // is in any transcript with other words (roadmap/materials.md, M7).
-const SCORE = .7, LEAD = 1.5;
+const SCORE = .7, LEAD = 1.5, ENOUGH = 150;
 const recordingTypes = ['sf', 'su'];
 
 export function claimOf(name) {
@@ -37,7 +37,7 @@ function ibClaimOf(name) {
 }
 // Each part said must fit the name, and all must be said: one left out or
 // misheard leaves the recording to a person.
-const misheard = { finish:'finnish', kazak:'kazakh' };
+const misheard = { finish:'finnish', kazak:'kazakh', easyzulu:'isizulu', isisulu:'isizulu', izulu:'isizulu', zulu:'isizulu' };
 export function announcedIbPaper(announcement, claim) {
   const text = announcement.toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').replace(/\b(higher|standard) level\b/g, '$1level');
   const course = /\bab ?init\w*/.test(text) ? 'ab initio' : /\blanguage b\b/.test(text) ? 'B' : null;
@@ -105,7 +105,48 @@ export function compare(heard, own, { size, papers, count, plain }) {
     else if (shared(mine, found) > .9 * Math.min(mine.size, found.size)) same.push(key);
     else if (value > next.score) next = { key, score:value };
   }
-  return { runs:said.length, score, next, same, clear:said.length >= 150 && score >= SCORE && score >= LEAD * next.score };
+  return { runs:said.length, score, next, same, clear:said.length >= ENOUGH && score >= SCORE && score >= LEAD * next.score };
+}
+
+// Against the question papers and mark schemes, for a recording neither its transcript nor
+// its announcement settles. What is heard holds the answers and many of a paper's own words;
+// words most papers of the syllabus have count for little. printed: their text by paper key.
+const PAPER_SCORE = .2, PAPER_LEAD = 2, TELLING = 25, UNHEARD = .1;
+// Chinese, Japanese and Korean by pairs of signs: nothing printed parts their words.
+const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]{2,}/gu;
+const wordsOf = text => {
+  const plain = text.normalize('NFKC').toLowerCase(), found = new Set(plain.replace(unspaced, ' ').match(/[\p{L}\p{M}]{4,}|\d{2,}/gu) ?? []);
+  for (const [run] of plain.matchAll(unspaced)) for (let i = 0; i + 2 <= run.length; i++) found.add(run.slice(i, i + 2));
+  return found;
+};
+export function paperWords(printed) {
+  const papers = new Map([...printed].map(([key, text]) => [key, wordsOf(text)]).filter(([, found]) => found.size > 100)), count = new Map();
+  for (const found of papers.values()) for (const word of found) count.set(word, (count.get(word) ?? 0) + 1);
+  return { papers, count };
+}
+export function comparePapers(heard, own, { papers, count }) {
+  const mine = papers.get(own), said = wordsOf(heard);
+  if (!mine) return null;
+  const weight = word => Math.log(papers.size / count.get(word));
+  const telling = (found, without) => new Set([...found].filter(word => weight(word) >= 1 && !without?.has(word)));
+  const share = list => { let all = 0, got = 0; for (const word of list) { const value = weight(word); all += value; if (said.has(word)) got += value; } return all ? got / all : 0; };
+  const ownWords = telling(mine), score = share(ownWords);
+  let next = { key:null, score:0 }, closer = null;
+  const same = [];
+  for (const [key, found] of papers) {
+    if (key === own) continue;
+    const words = telling(found);
+    // A specimen can reuse part of an exam: what it has besides counts.
+    if (shared(ownWords, words) <= .75 * Math.min(ownWords.size, words.size)) { const value = share(telling(found, mine)); if (value > next.score) next = { key, score:value }; continue; }
+    // Core and extended papers share most of a recording, and the extended one goes on: only
+    // the words one has and the other lacks tell them apart. With few of those, the filename does.
+    const theirs = telling(found, mine), ours = telling(mine, found);
+    // A paper of which nothing is heard has unreadable text, or the next test finds the right one.
+    if (score >= UNHEARD && ours.size >= TELLING && share(ours) < UNHEARD) closer = key;
+    else if (theirs.size >= TELLING && theirs.size > ours.size && share(theirs) >= PAPER_SCORE) closer = key;
+    else same.push(key);
+  }
+  return { score, next, same, closer, clear:!closer && papers.size >= 4 && ownWords.size >= 4 * TELLING && said.size >= 150 && score >= PAPER_SCORE && score >= PAPER_LEAD * next.score };
 }
 
 // What the announcement says against the filename. Silence is not a contradiction.
@@ -201,9 +242,11 @@ export async function listen(bytes, claim, transcripts) {
   }
   const against = contradiction(announcement, claim);
   const { runs:amount, score, next, same, clear } = match;
-  // Closer to another transcript than to its own: the announcement does not settle that.
-  const settled = clear || (score >= next.score && announcesPaper(announcement, claim));
-  return { result:against ? 'contradicts' : settled ? 'match' : 'unclear', announcement:announcement.slice(0, 300), against, opening:text.slice(0, 300),
+  // Another transcript clearly closer: the announcement does not settle that, unless too little
+  // could be compared. A specimen must be closest to its own, or say its year: a syllabus can have several.
+  const dated = claim.session !== 'y' || new RegExp(`\\bfrom 20${claim.year}\\b`).test(announcement.toLowerCase());
+  const settled = clear || ((score >= next.score || (dated && (amount < ENOUGH || next.score < LEAD * score))) && announcesPaper(announcement, claim));
+  return { result:against ? 'contradicts' : settled ? 'match' : 'unclear', by:clear ? 'transcript' : 'announcement', announcement:announcement.slice(0, 300), against, opening:text.slice(0, 300),
     score:Number(score.toFixed(2)), next:next.key, next_score:Number(next.score.toFixed(2)), same, runs:amount };
 }
 
@@ -233,16 +276,48 @@ async function main(root) {
   const known = JSON.parse(await new Response(process.stdin).text() || '{}');
   const say = value => process.stdout.write(JSON.stringify(value) + '\n');
   // A verified transcript is kept under its paper's own name (sourcePath in whiskers/catalogue.js).
-  const printed = new Map();
+  const printed = new Map(), exams = new Map();
   async function readFolders(code) {
-    const cambridge = join(root, 'repository', 'Cambridge'), found = new Map();
+    const cambridge = join(root, 'repository', 'Cambridge'), found = new Map(), sheets = new Map();
     for (const level of await fs.readdir(cambridge).catch(() => []))
       for (const folder of await fs.readdir(join(cambridge, level)).catch(() => []))
         if (folder.split('+').includes(code)) for await (const path of files(join(cambridge, level, folder))) {
           const name = path.split('/').pop(), claim = /_qr_\d+\.pdf$/.test(name) && claimOf(name);
           if (claim) found.set(claim.key, path);
+          const sheet = /_(?:qp|ms)_\d+\.pdf$/.test(name) && claimOf(name);
+          if (sheet) sheets.set(sheet.key, { paper:sheet.paper, files:[...sheets.get(sheet.key)?.files ?? [], path] });
         }
     printed.set(code, found);
+    exams.set(code, sheets);
+  }
+  // The question papers and mark schemes of the components a syllabus's recordings are for, read once.
+  let examWords = {};
+  async function wordsFor(code, components) {
+    const wanted = code + components;
+    if (examWords.wanted === wanted) return examWords.words;
+    const texts = new Map();
+    for (const [key, { paper, files }] of exams.get(code)) if (components.includes(paper)) {
+      const parts = [];
+      for (const path of files) parts.push(await readTranscript(path).catch(() => ''));
+      texts.set(key, parts.join('\n'));
+    }
+    examWords = { wanted, words:paperWords(texts) };
+    return examWords.words;
+  }
+  const components = new Map();
+  async function settleByPapers(found, bytes, claim) {
+    if (claim.board || found.result === 'contradicts' || found.by === 'transcript' || !exams.get(claim.code)?.has(claim.key)) return;
+    const words = await wordsFor(claim.code, [...components.get(claim.code)].sort().join('')), cut = cutter(bytes), probe = probeMp3(bytes);
+    const seconds = probe.duration_ms ? probe.duration_ms / 1000 : bytes.length / 16000, language = languageOf(announced(found.announcement.toLowerCase())) ?? claim.language ?? 'auto';
+    const parts = [];
+    for (const from of [.22, .45, .68, .84]) parts.push(await hear(cut(from * seconds, (from + .09) * seconds), language));
+    const match = comparePapers(parts.join(' '), claim.key, words);
+    if (!match) return;
+    found.papers = { fits:match.clear, score:Number(match.score.toFixed(2)), next:match.next.key, next_score:Number(match.next.score.toFixed(2)), same:match.same, closer:match.closer,
+      compared:await Promise.all(exams.get(claim.code).get(claim.key).files.map(async path => ({ name:path.split('/').pop(), sha256:createHash('sha256').update(await fs.readFile(path)).digest('hex') }))) };
+    // A name its announcement fits, variant aside, still waits where the words heard are another paper's.
+    if (match.clear) found.result = 'match';
+    else if (match.closer || (match.next.score >= PAPER_SCORE && match.next.score >= PAPER_LEAD * match.score)) found.result = 'unclear';
   }
   const syllabuses = JSON.parse(await fs.readFile(new URL('../../webui/whiskers/cambridge_syllabi.json', import.meta.url), 'utf8'));
   const waiting = [], announcing = [], seen = [];
@@ -259,13 +334,14 @@ async function main(root) {
     if (old && old.size === size && old.modified === modified && (old.rules === RULES || old.result === 'match')) continue;
     if (ib) { announcing.push({ path, at, claim, size, modified }); continue; }
     if (!printed.has(claim.code)) await readFolders(claim.code);
+    components.set(claim.code, (components.get(claim.code) ?? new Set()).add(claim.paper));
     if (printed.get(claim.code).has(claim.key)) waiting.push({ path, at, claim, size, modified });
-    else if (claim.language || moreLanguages.includes(claim.subject?.toLowerCase().split(' ')[0])) announcing.push({ path, at, claim, size, modified });
+    else if (claim.language || moreLanguages.includes(claim.subject?.toLowerCase().split(' ')[0]) || exams.get(claim.code).has(claim.key)) announcing.push({ path, at, claim, size, modified });
   }
   say({ seen, waiting:waiting.length + announcing.length });
-  // Newest first, one syllabus at a time so its transcripts are read once.
+  // One syllabus at a time, so its papers and transcripts are read once; newest first.
   const newest = claim => claim.year + { m:1, s:2, w:3, may:2, nov:3 }[claim.session];
-  for (const { path, at, claim, size, modified } of announcing.sort((a, b) => newest(b.claim).localeCompare(newest(a.claim)))) {
+  for (const { path, at, claim, size, modified } of announcing.sort((a, b) => a.claim.code.localeCompare(b.claim.code) || newest(b.claim).localeCompare(newest(a.claim)))) {
     const found = { at, size, modified, rules:RULES, paper:claim.key };
     try {
       const bytes = await fs.readFile(path);
@@ -274,6 +350,7 @@ async function main(root) {
       const against = claim.board ? null : contradiction(announcement, claim);
       Object.assign(found, claim.board ? announcedIbPaper(announcement, claim)
         : { result:against ? 'contradicts' : announcesPaper(announcement, claim) ? 'match' : 'unclear', against }, { announcement:announcement.slice(0, 300) });
+      await settleByPapers(found, bytes, claim);
     } catch (error) { Object.assign(found, { result:'failed', message:error.message.slice(0, 200) }); }
     say(found);
   }
@@ -286,11 +363,16 @@ async function main(root) {
     for (const { path, at, claim, size, modified } of items.sort((a, b) => newest(b.claim).localeCompare(newest(a.claim)))) {
       const found = { at, size, modified, rules:RULES, paper:claim.key };
       try {
-        if (!transcripts.papers.has(claim.key)) throw new Error('Its transcript has too little readable text.');
         const bytes = await fs.readFile(path);
         found.sha256 = createHash('sha256').update(bytes).digest('hex');
-        Object.assign(found, await listen(bytes, claim, transcripts));
-        if (found.result === 'match') {
+        const readable = transcripts.papers.has(claim.key);
+        if (readable) Object.assign(found, await listen(bytes, claim, transcripts));
+        else {
+          const announcement = (await hear(cutter(bytes)(0, 30), 'en')).slice(0, 300), against = contradiction(announcement, claim);
+          Object.assign(found, { result:against ? 'contradicts' : announcesPaper(announcement, claim) ? 'match' : 'unclear', announcement, against });
+        }
+        await settleByPapers(found, bytes, claim);
+        if (found.result === 'match' && readable) {
           found.transcript = createHash('sha256').update(await fs.readFile(printed.get(code).get(claim.key))).digest('hex');
           try {
             const spans = await timedSpans(bytes, languageOf(announced(found.announcement.toLowerCase())) ?? claim.language ?? 'auto', texts.get(claim.key));
