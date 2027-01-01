@@ -26,7 +26,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 | [4](#4-every-save-plans-and-sends-the-whole-waiting-list) | Every save sends the whole waiting list | one message of about 1 GB | fixed on main |
 | [5](#5-the-importer-collects-questions-again-after-dropping-them) | Importer collects questions again after dropping them | 4 GB of page memory | fixed, on Hosted |
 | [6](#6-an-open-tab-rereads-both-trees-after-saves) | An open tab rereads both trees after saves | 15 s, 32 MB | fixed on main; a first read stays whole |
-| [7](#7-filters-statistics-and-the-review-queue-read-every-question) | Filters, Statistics and the review queue read every question | 55 s on the server, 120 s read lease | probably now, on Hosted; review queue and slow reads fixed on main |
+| [7](#7-filters-statistics-and-the-review-queue-read-every-question) | Filters, Statistics and the review queue read every question | 55 s on the server, 120 s read lease | probably now, on Hosted; fixed on main |
 | [8](#8-three-clicks-still-load-the-whole-library-into-a-tab) | Three clicks load the whole library into a tab | 4 GB of page memory | fixed, on Hosted |
 | [9](#9-old-runs-are-never-trimmed-and-the-list-carries-them) | Old runs are never trimmed | none of its own; feeds 1 and 3 | – |
 | [10](#10-work-repeated-at-every-importer-start) | Work repeated at every importer start | none; time | – |
@@ -109,7 +109,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   fixed cost and no row grows without end.
 - **Depends on.** 1 decides who still needs a whole list. A schema change: needs your approval, and older
   lists must stay readable.
-- **Status.** Open; [design](list-in-pieces.md) proposed, awaiting your approval. L1 already names it ("bound the single-row listing cache").
+- **Status.** Open; [design](list-in-pieces.md) approved on 1 January 2027, step 2 of it. L1 already names it ("bound the single-row listing cache").
 
 ## 4. Every save plans and sends the whole waiting list
 
@@ -207,11 +207,12 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   up. Page the review queue, 50 at a time. When a server read times out, say so and offer a narrower
   choice instead of repeating a whole-library read in the browser.
 - **Depends on.** Quick facts for each question: a schema change to approve. The last two need none.
-- **Status.** Two of three parts fixed on main, 1 January 2027; not yet on Hosted. The review queue comes some 50
+- **Status.** Fixed on main, 1 January 2027; not yet on Hosted. The review queue comes some 50
   questions at a time, in order of paper; all pages together give the same 27,338 questions as the old list. A server
   read that runs out of time (Statistics, schemes of work, both trees) now says so and offers **Try again**, where the
-  browser used to start it over; the trees are first tried twice. **Still open:** the filter panel, and Statistics over everything,
-  which still visit every question and wait for the [facts in this design](list-in-pieces.md#quick-filters-and-statistics). L1 records the filter (27,559 reads at 267,397 questions).
+  browser used to start it over; the trees are first tried twice. **Third part** fixed on main the same day: the filter panel
+  and Statistics count from [stored facts](list-in-pieces.md): 347 reads and 4.4 s for the panel over the whole library (measured, SSD).
+  *Styles & difficulty* and searches of one or two letters still visit every question. L1 records the filter (27,559 reads at 267,397 questions).
 
 ## 8. Three clicks still load the whole library into a tab
 
@@ -415,7 +416,7 @@ Each grows with the library but is cheap today or rarely run.
 1. **12, 8 and 2**: done on 1 January.
 2. **1, 5 and 4**: done on 1 January.
 3. **6**, and the review queue and slow reads of **7**: done on 1 January.
-4. **3, 9 and the rest of 7** in one [design](list-in-pieces.md), awaiting approval; well before one million questions.
+4. **3**, then **9**, by one [design](list-in-pieces.md): 3 is approved, 9 is not decided; well before one million questions.
 5. **10**.
 6. **11 and 13** before the library reaches 100 GB. The rest when touched.
 

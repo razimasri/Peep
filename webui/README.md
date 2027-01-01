@@ -953,6 +953,24 @@ importer must therefore not expect `bank.questions` or `bank.documents`.
   straight after opening. It leaves out the maths second opinion, which reads
   every latest run's diagnostics: that is planned once a plan found no update.
 
+### Question facts
+
+On Hosted, the filters and Statistics count from `question-facts.js`: one short row
+for each question (type, marks, parts, section, extraction state, difficulty, tags),
+in `listing_piece`, a piece for each 250 papers. They are derived, and used only while
+the stored list's state says that they are complete and hold every save (`currentFacts`).
+Otherwise both read the library's tables, as they also do for a search of one or two
+letters and for *Styles & difficulty*.
+
+- Bump `FACTS_VERSION` when a change gives the same library other marks, sections, parts or
+  difficulty levels. Every piece is then made again.
+- Each save adds what it changed for its papers and tags (`trackFacts`), and works 25
+  additions into their piece. A table or column that facts come from belongs in `WATCHED`.
+- A save that cannot account for its changes (by more than 1,000 papers or 20,000 questions' tags, or
+  by a program that does not keep the list) drops them. Hosted's server makes them again, up
+  to eight pieces for each save of the importer (`tools/hosted/search-repair.mjs`). Nothing
+  makes them for a library on your own computer, which holds its questions in the page.
+
 ## AI endpoints
 
 **Settings → AI endpoints** stores connections to an OpenAI-compatible server, such

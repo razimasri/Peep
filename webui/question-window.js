@@ -1,7 +1,8 @@
 // The opt-in list shows stored questions in ID order (translations separate).
 // Keep a batch, a window and one query's counts, never all matching IDs/text.
 import { enrichQuestionPage, readQuestionIds, readQuestionPage } from "./browse-questions.js";
-import { hasQuestionSearch } from "./library-listing.js";
+import { currentFacts, hasQuestionSearch } from "./library-listing.js";
+import { factQuestions } from "./question-facts.js";
 import { matchingIds, searchBatch } from "./question-search.js";
 import { canPageFilters, collectDomains, countOptions, difficultyKeys, filterDomains, matcher, PAGE_FILTERS, validFilters } from "./question-filters.js";
 import { suggestionFacts } from "./scheme-questions.js";
@@ -41,6 +42,54 @@ async function hostedHits(remote, term, edge, reverse, count) {
   }
 }
 
+// Whether the stored facts can answer a search: none, or one the index covers.
+export const factsAnswer = (db, term) => !term || /^.{3}/us.test(term) && !term.includes("\0") && hasQuestionSearch(db);
+
+// queryWindow over the stored facts: every match is known at once, so its
+// choices, counts and later pages need no further reading.
+async function factsWindow(reader, facts, { query, term, filters, signature, cached, edge, reverse, aroundId, limit }, report, cancelled) {
+  const { db, snapshot } = reader, { place } = query;
+  let result = cached;
+  if (!result) {
+    const matches = matcher(filters), counts = new Map(PAGE_FILTERS.map(({ id }) => [id, new Map()])), ids = [];
+    const collect = place || !reader.domains, domains = new Map();
+    let examined = 0, yielded = performance.now();
+    for (const questions of factQuestions(db, facts, { place, term })) {
+      if (cancelled()) throw new DOMException("Search superseded.", "AbortError");
+      if (collect) collectDomains(questions, PAGE_FILTERS, domains);
+      const searched = term ? questions.filter(({ found }) => found) : questions;
+      for (const [id, tally] of counts) for (const [key, n] of countOptions(searched, filters, id)) tally.set(key, (tally.get(key) ?? 0) + n);
+      for (const question of searched) if (matches(question)) ids.push(question.id);
+      examined += questions.length;
+      if (performance.now() - yielded < 75) continue;
+      report({ label: "Counting matches", value: examined, max: reader.total });
+      await new Promise(resolve => setTimeout(resolve, 0));
+      yielded = performance.now();
+    }
+    const collected = collect ? filterDomains([], PAGE_FILTERS, domains) : reader.domains;
+    if (collect && !place) reader.domains = collected;
+    result = { signature, token: (reader.results?.token ?? 0) + 1, total: ids.length, domains: collected, counts, ids: ids.sort((a, b) => a - b) };
+  }
+  const { ids, total, token } = result;
+  // How many matches come before this ID, or up to and including it.
+  const before = (id, including = false) => {
+    let low = 0, high = total;
+    while (low < high) { const middle = low + high >> 1; if (ids[middle] < id || including && ids[middle] === id) low = middle + 1; else high = middle; }
+    return low;
+  };
+  let start = 0;
+  if (reverse) start = Math.max(0, (edge == null ? total : before(edge)) - limit);
+  else if (aroundId != null || edge != null) start = aroundId != null ? before(aroundId) : before(edge, true);
+  // What was beyond the old boundary may have gone: the last matches, then.
+  if (start >= total) start = Math.max(0, total - limit);
+  const end = reverse && edge != null && before(edge) > 0 ? before(edge) : Math.min(total, start + limit);
+  const at = (id, rank) => ({ snapshot, query: token, id, rank }), shown = ids.slice(start, end);
+  const page = enrichQuestionPage(db, { snapshot, rows: readQuestionIds(db, shown) });
+  reader.results = result;
+  return { ...page, start, total, bankTotal: reader.total, query, domains: result.domains, counts: result.counts,
+    prev: start > 0 ? at(shown[0], start) : null, next: end < total ? at(shown.at(-1), end) : null };
+}
+
 export async function queryWindow(reader, { query, after, before, last, aroundId, move, limit = 50 }, report, cancelled, preview = false, visit = null) {
   const { db, snapshot } = reader;
   const filters = validFilters(query.filters);
@@ -61,6 +110,8 @@ export async function queryWindow(reader, { query, after, before, last, aroundId
   const reverse = Boolean(before || last || move?.direction === "prev" || move?.direction === "last");
   const edge = move?.edge ?? cursor?.id;
   const step = reverse ? "before" : "after";
+  const stored = !visit && facets && (!cached || cached.ids) && factsAnswer(db, term) ? currentFacts(db) : null;
+  if (stored) return factsWindow(reader, stored, { query, term, filters, signature, cached, edge, reverse, aroundId, limit }, report, cancelled);
   const matches = matcher(filters);
   const domains = (!place && reader.domains) || new Map(), counts = new Map();
   // The first facet request also needs options present only on nonmatches.

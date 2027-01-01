@@ -17,17 +17,23 @@ async function picturePages(data) {
   finally { document.destroy(); }
 }
 
-// While Hosted repairs its search index: what its server found by comparing the
-// next questions of this file (tools/hosted/search-repair.mjs), or nothing.
-async function checkedSearch(remote) {
+// What Hosted's server has made ready on this file for the save to store
+// (tools/hosted/search-repair.mjs): { checked: the next questions compared for a
+// search index under repair, facts: the next pieces of the question facts }.
+async function readyParts(remote) {
   const folder = remote && /^(?:(.*)\/)?database\/bank\.sqlite$/.exec(remote.path);
-  if (!folder) return;
+  if (!folder) return {};
   try {
     const response = await fetch("/api/search-repair?path=" + encodeURIComponent(folder[1] ?? ""), { method: "POST",
       headers: { "X-Peep-Client": remote.client, "X-Peep-Namespace": remote.namespace ?? "", "X-Peep-Version": remote.version }, signal: AbortSignal.timeout(6000) });
-    if (response.ok) return (await response.json()).checked ?? undefined;
+    if (response.ok) {
+      const { checked, facts } = await response.json();
+      if (facts) facts.pieces = facts.pieces.map(([slot, value]) => [slot, Uint8Array.from(atob(value), (each) => each.charCodeAt(0))]);
+      return { checked: checked ?? undefined, facts: facts ?? undefined };
+    }
     await response.body?.cancel();
-  } catch { /* The save repairs a shorter slice itself. */ }
+  } catch { /* The save repairs a shorter slice itself; facts wait for a later one. */ }
+  return {};
 }
 
 let index, boardIndex;
@@ -140,8 +146,8 @@ self.onmessage = ({ data: request }) => {
         if (type !== "extract") {
           // Saves keep the library's stored list current (library-listing.js).
           const { trackListing } = await import("./library-listing.js");
-          let checked;
-          adapters.listing = (db) => trackListing(db, { checked, repair: !request.reviewed && !(request.overlay && request.library.peepRemote) });
+          let ready = {};
+          adapters.listing = (db) => trackListing(db, { ...ready, repair: !request.reviewed && !(request.overlay && request.library.peepRemote) });
           const { preExtractAppend, preparePrivateAppend, preparePrivateRevision, preparePrivateRevisionActivation } = await import("./whiskers/private-append.js");
           if (type === "pre_extract_append" || type === "pre_extract_revision") {
             const revision = type === "pre_extract_revision";
@@ -164,7 +170,7 @@ self.onmessage = ({ data: request }) => {
             // Earlier papers of the same save, prepared but not yet saved.
             const library = fileSource(request.library);
             if (request.overlay) library.overlay = request.overlay;
-            else if (!request.reviewed) checked = await checkedSearch(request.library.peepRemote);
+            else if (!request.reviewed) ready = await readyParts(request.library.peepRemote);
             result = await prepare(library, new Uint8Array(request.data),
               request.filename, adapters, request.options, request.reviewed);
             if (request.timing) result.workerSteps = steps;

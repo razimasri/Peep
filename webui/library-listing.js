@@ -16,6 +16,7 @@
 import { LIST_VERSION, mergeBank, mergeBanks, readBank } from "./browse-questions.js";
 import { buildSearchBatch, checkedStart, refreshSearch, repairStart, searchCurrent, trackSearch } from "./question-search.js";
 import { SEARCH_SCHEMA } from "./question-search-schema.js";
+import { FACTS_VERSION, trackFacts } from "./question-facts.js";
 import { gunzipSync, Gzip } from "./vendor/fflate-0.8.4/browser.js";
 
 const STATE = 1;
@@ -210,15 +211,24 @@ export function treeChanges(db, mark, tree) {
     .flatMap(([value]) => JSON.parse(value).scope.papers))];
 }
 
+// { build, trail: the list's record of its saves } when the library's facts are all
+// there and hold every save (question-facts.js); otherwise null. They leave out a
+// question without a paper, so a library with one is read from its tables.
+export function currentFacts(db) {
+  const state = current(db);
+  return state?.facts?.version === FACTS_VERSION && state.facts.next === null && state.cacheTrail?.length &&
+    !rows(db, "SELECT 1 FROM question WHERE paper_id IS NULL LIMIT 1").length ? { build: state.facts.build, trail: state.cacheTrail } : null;
+}
+
 // Inside the transaction that ends a save: its commit advances the counter once.
 // trees: for each of the Explorer's trees, the counter of the last save that
 // changed more of it than its own papers (trackTrees). Without a trail no mark
 // from before is trusted, so none is needed.
-function stamp(db, questions, search, previousTrail, delta = false, trees = { papers: 0, points: 0 }) {
+function stamp(db, questions, search, previousTrail, delta = false, trees = { papers: 0, points: 0 }, facts) {
   const trail = Array.isArray(previousTrail) ? previousTrail.slice(-60) : [];
   if (delta || !trail.length) trail.push(crypto.randomUUID());
   db.run("INSERT OR REPLACE INTO library_listing (id, part, value) VALUES (?, 'state', ?)",
-    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, cacheTrail: trail, trees })]);
+    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, cacheTrail: trail, trees, facts })]);
 }
 
 // Up to 3,000 questions, or a second's work, inside the save that carries it.
@@ -258,7 +268,7 @@ export function indexQuestionBatch(db, batches = 1) {
       search = buildSearchBatch(db, search);
       if (search.complete) break;
     }
-    stamp(db, state.questions ?? questionTotal(db), search);
+    stamp(db, state.questions ?? questionTotal(db), search, undefined, false, undefined, state.facts);
     db.run("COMMIT");
     return search;
   } catch (error) {
@@ -288,7 +298,7 @@ export function removeQuestionSearch(db, Database) {
   try {
     db.run("DROP TABLE main.question_search");
     if (definitions(db).length) throw new Error("Incomplete search index removal.");
-    if (state) stamp(db, state.questions);
+    if (state) stamp(db, state.questions, undefined, undefined, false, undefined, state.facts);
     db.run("COMMIT");
     return true;
   } catch (error) {
@@ -466,7 +476,8 @@ function trackTrees(db, before) {
 // repair: also check a slice of a search index that lost its mark. Only for the
 // background saves of papers, so that no save a person waits for does it.
 // checked: a longer slice that Hosted's server has compared (checkedStart).
-export function trackListing(db, { repair = false, checked } = {}) {
+// facts: the next pieces of the facts, which it has made (prepareFacts).
+export function trackListing(db, { repair = false, checked, facts } = {}) {
   const tracked = current(db);
   // A following paper can start from an earlier paper's private pages.
   // Native publication gives both the SAME final counter. Retire the earlier
@@ -476,6 +487,12 @@ export function trackListing(db, { repair = false, checked } = {}) {
     db.run("DELETE FROM library_listing WHERE id=?", [STATE]);
   const count = trackQuestionTotal(db, tracked?.questions);
   const treesAfter = tracked && trackTrees(db, tracked.trees);
+  let factsAfter;
+  try { factsAfter = tracked && trackFacts(db, tracked.facts, facts); }
+  catch (error) {
+    if (error.name === "LibraryChanged") throw error;
+    console.warn("Peep question facts not tracked: " + error.message);
+  }
   let updateSearch, start;
   try {
     start = tracked && checkedStart(db, tracked.search, checked);
@@ -509,7 +526,19 @@ export function trackListing(db, { repair = false, checked } = {}) {
         db.run("RELEASE search_update");
       }
       if (repair && !(search && start) && total != null && !search?.complete) search = repairSearch(db, search);
-      stamp(db, total, search, tracked.cacheTrail, Boolean(delta), treesAfter(delta?.scope.papers ?? []));
+      let held;
+      if (factsAfter) {
+        db.run("SAVEPOINT facts_update");
+        try { held = factsAfter(delta?.scope.papers ?? []); }
+        catch (error) {
+          if (error.name === "LibraryChanged") throw error;
+          db.run("ROLLBACK TO facts_update");
+          held = undefined;
+          console.warn("Peep question facts not updated: " + error.message);
+        }
+        db.run("RELEASE facts_update");
+      }
+      stamp(db, total, search, tracked.cacheTrail, Boolean(delta), treesAfter(delta?.scope.papers ?? []), held);
       db.run("COMMIT");
     } catch (error) {
       try { db.run("ROLLBACK"); } catch { /* No transaction was open. */ }
@@ -524,7 +553,7 @@ export function trackListing(db, { repair = false, checked } = {}) {
 
 // Store contents (a full readBank result) as the library's list.
 export function saveListing(db, contents) {
-  const search = current(db)?.search;
+  const { search, facts } = current(db) ?? {};
   const value = pack(contents);
   db.run("BEGIN IMMEDIATE");
   // Written before the list it replaces is removed, so that it does not take
@@ -533,6 +562,6 @@ export function saveListing(db, contents) {
   const [[id]] = rows(db, "SELECT max(coalesce(max(id), 0) + 1, ?) FROM library_listing", [PLAIN + 1]);
   db.run("INSERT INTO library_listing (id, part, value) VALUES (?, 'base', ?)", [id, value]);
   db.run("DELETE FROM library_listing WHERE id<>?", [id]);
-  stamp(db, rows(db, "SELECT count(*) FROM question")[0][0], search);
+  stamp(db, rows(db, "SELECT count(*) FROM question")[0][0], search, undefined, false, undefined, facts);
   db.run("COMMIT");
 }

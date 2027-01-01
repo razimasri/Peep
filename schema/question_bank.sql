@@ -963,6 +963,21 @@ CREATE TABLE library_listing (
     value TEXT NOT NULL
 ) STRICT;
 
+-- What the library's filters and Statistics count by, in pieces
+-- (webui/question-facts.js): derived from the tables above and never
+-- authoritative. library_listing's state says whether it is current. A slot is a
+-- range of IDs; its row with whole = 1 is the piece, and later rows are what
+-- saves changed since. Kinds other than 'facts' are not written yet
+-- (roadmap/list-in-pieces.md).
+CREATE TABLE listing_piece (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('documents', 'questions', 'facts')),
+    slot INTEGER NOT NULL CHECK (slot >= 0),
+    whole INTEGER NOT NULL CHECK (whole IN (0, 1)),
+    value BLOB NOT NULL
+) STRICT;
+CREATE INDEX listing_piece_slot ON listing_piece(kind, slot, id);
+
 -- Reference columns used for lookups. Without these, finding the rows that
 -- point at a part, region, file or revision reads the whole table, which in a
 -- large library costs seconds per query. block_part also covers the search

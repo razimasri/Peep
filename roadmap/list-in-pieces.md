@@ -2,7 +2,19 @@
 
 [What grows with the library](growth.md) · findings 3, 7 and 9 · [Schema](../schema/question_bank.sql)
 
-**Status: proposed on 1 January 2027, not approved. Nothing here is built.**
+**Status: A approved on 1 January 2027. Step 1, filters and Statistics, is built and on
+main, not yet on Hosted. Steps 2 and 3 are not built. B is not decided.**
+
+What step 1 does differently from the text below:
+
+- Only `listing_piece` was added. `listing_save` comes with step 2, which needs it.
+- The facts are made from the library itself, not from a backup. All 154 pieces took 15 seconds on
+  the SSD, so the server makes up to eight for each save of the importer: about 20 saves.
+- The filters read the facts in the browser's reader, not on the server. Statistics reads
+  them on the server.
+- A mass tag change is worked in up to 20,000 questions, not 500. Beyond that all facts are made again.
+- With tags, all facts take 5.5 MB, not 4. Over the whole library the filter panel takes
+  347 reads and 4.4 s on the SSD, and Statistics 3.3 s, as measured.
 
 ## To decide
 

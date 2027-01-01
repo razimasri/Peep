@@ -1,14 +1,17 @@
 // Statistics cover the same selection as Questions. Keep one batch of
 // question facts; no question text or per-question readings leave the worker.
 import { FLAGS, placeWhere } from "./browse-questions.js";
-import { queryWindow } from "./question-window.js";
+import { factsAnswer, queryWindow } from "./question-window.js";
 import { shownRevision } from "./shown-revision.js";
-import { aboutOf, examTopics } from "./syllabus-tags.js";
+import { currentFacts } from "./library-listing.js";
+import { factQuestions } from "./question-facts.js";
+import { canPageFilters, matcher, validFilters } from "./question-filters.js";
+import { aboutOf, examTopics, factTopics } from "./syllabus-tags.js";
 import { createHistory } from "./statistics-history.js";
 import { markReader, allocateMarks } from "./statistics-marks.js";
 
 export async function questionStatistics(db, { query, list, deep = false }, progress = () => {}) {
-  const types = new Map(), topics = new Map(), papers = new Set(), nodes = new Map();
+  const types = new Map(), topics = new Map(), papers = new Set(), nodes = new Map(), places = new Map();
   const history = createHistory(db), readMarks = markReader(db);
   const demand = deep ? (await import("./statistics-demand.js")).createDemand(db) : null;
   let total = 0, batch = [], marks = 0, unknown = 0, inferred = 0, tagged = 0, approved = 0;
@@ -20,14 +23,15 @@ export async function questionStatistics(db, { query, list, deep = false }, prog
     if (paper != null) row.papers.add(paper);
     return row;
   }
-  function flush() {
+  // stored: the batch comes from the facts, with its marks and tags.
+  function flush(stored = false) {
     if (!batch.length) return;
     const byId = new Map();
-    for (const tag of examTopics(db, batch.map(row => row.id), nodes)) {
+    for (const tag of stored ? factTopics(db, batch, nodes, places) : examTopics(db, batch.map(row => row.id), nodes)) {
       if (!byId.has(tag.question)) byId.set(tag.question, []);
       byId.get(tag.question).push(tag.topic ? { ...tag, topic: tag.code + " · " + tag.topic } : tag);
     }
-    readMarks(batch);
+    if (!stored) readMarks(batch);
     for (const row of batch) {
       total++;
       if (row.paper != null) papers.add(row.paper);
@@ -53,9 +57,21 @@ export async function questionStatistics(db, { query, list, deep = false }, prog
     batch.push({ id, paper, choice: Boolean(choice), revision });
     if (batch.length >= (deep ? 500 : 2000)) flush();
   }
+  // Styles and difficulty read the questions' wording, which the facts do not hold.
+  const term = query?.search.trim().toLocaleLowerCase();
+  const stored = !list && !deep && canPageFilters(query.filters) && factsAnswer(db, term) ? currentFacts(db) : null;
   if (list) {
     // The full explorer has already applied its filters and joined translations.
     for (const row of list) add(row);
+  } else if (stored) {
+    const matches = matcher(validFilters(query.filters));
+    const nested = ([path, marks, parts = []]) => ({ path, marks, parts: parts.map(nested) });
+    for (const questions of factQuestions(db, stored, { place: query.place, term })) {
+      batch = questions.filter(row => row.found && matches(row)).map(({ id, paper, choice, revision, counted, inferred, parts, tags }) =>
+        ({ id, paper, choice, revision, marks: counted, inferred, parts: parts.map(nested), tags }));
+      flush(true);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
   } else if (query.search.trim() || Object.keys(query.filters).length) {
     await queryWindow({ db, snapshot: "statistics" }, { query }, progress, () => false, false,
       rows => { for (const row of rows) add([row.id, row.paper, row.flags & FLAGS.choices, row.revision]); });

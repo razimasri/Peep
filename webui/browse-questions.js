@@ -157,7 +157,7 @@ function language(database, table, column) {
   return rows(database, `PRAGMA table_info(${table})`).some(row => row[1] === "language") ? column : "''";
 }
 
-function paperEntries(database, labelled) {
+export function paperEntries(database, labelled) {
   const identities = new Map();
   // Banks made before translated papers have no language column: all originals.
   const tier = rows(database, "PRAGMA table_info(paper_entry)").some(row => row[1] === "tier") ? "pe.tier" : "NULL";

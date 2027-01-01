@@ -179,6 +179,12 @@ export function searchTotal(db, term) {
   return rows(db, `SELECT count(*) FROM question_search WHERE ${predicate}`, args)[0][0];
 }
 
+// Every question found, in order.
+export function searchIds(db, term) {
+  const { predicate, args } = searchClause(term);
+  return rows(db, `SELECT rowid FROM question_search WHERE ${predicate} ORDER BY rowid`, args).map(([id]) => id);
+}
+
 export function searchBatch(db, term, edge, reverse) {
   const { predicate, args } = searchClause(term);
   if (edge != null) args.push(edge);
