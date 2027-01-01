@@ -22,6 +22,8 @@ export const SCOPES = Object.freeze({
       why: "Only a cover headed as pre-release material can now be a notice instead; no question paper or mark scheme is." },
     16: { affects: [{ role: [] }],
       why: "Files whose name and cover differ were refused until now, so none is stored; a file already verified has no difference to overrule." },
+    17: { affects: [{ role: [] }],
+      why: "An IB cover naming a language without its course; the stored paper changes its subject, not its content (misfiled.js languageCourses)." },
   },
   glyphs: {
     43: { affects: "all", why: "Zapf ticks and crosses told from digits by their drawing; older runs do not store their fonts." },

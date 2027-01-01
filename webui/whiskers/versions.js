@@ -3,7 +3,7 @@
 // never claim that an unported Python component ran or that outputs have parity.
 // Component change history: versions-notes.md.
 export const components = Object.freeze({
-  metadata: { version: 16, dependencies: [] },
+  metadata: { version: 17, dependencies: [] },
   media_probe: { version: 1, dependencies: [] },
   threshold_layout: { version: 2, dependencies: [] },
   report_layout: { version: 3, dependencies: [] },

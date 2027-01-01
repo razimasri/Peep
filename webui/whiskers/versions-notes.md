@@ -39,6 +39,7 @@ The comments below were moved verbatim from [the component registry](versions.js
   // Superior y Nivel Medio", "CASE STUDY" as an insert, the syllabus in a report's
   // heading, a list's "pre-release material" is no heading, and "InglésB" run
   // together is English B by its reference.
+  // metadata 17: "RUSSIAN" above "RUSSE A1" is Russian A1 by its reference (A1RUS).
 ```
 
 ## `media_probe`

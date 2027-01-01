@@ -652,10 +652,13 @@ export function identifyIbDocument(filename, text) {
   // papers have the language's library code there ("A1CRO/HP1/SCR",
   // "A2PIL/HP1/TGL", "AXSLN/SP1/SLV", "AYMGR/SP1/GRE"), so the group and the filename's subject,
   // which must be the printed one, tell that the reference is the subject's own.
-  // A name run together, "English / Anglais / InglésB", loses its B; the group
-  // "AB" of its own reference ("N20/2/ABENG/SP1/ENG") is the language's B course.
-  if (/^\p{L}+$/u.test(printed.subject_name ?? "") && printed.reference_claims?.syllabus[0].startsWith("AB")) {
-    printed.subject_name += " B";
+  // A language alone is no subject: a name run together, "English / Anglais /
+  // InglésB", or one printed without its course, "RUSSIAN – HIGHER LEVEL" above
+  // "RUSSE A1". The group of its own reference names the course:
+  // "N20/2/ABENG/SP1/ENG" is B, "M11/1/A1RUS/HP1/RUS" is A1.
+  const course = { AB: "B", A1: "A1", A2: "A2" }[printed.reference_claims?.syllabus[0].slice(0, 2)];
+  if (course && /^\p{L}+$/u.test(printed.subject_name ?? "")) {
+    printed.subject_name = printedName(printed.subject_name) + " " + course;
     printed.syllabus = [subjectCode(printed.subject_name)];
   }
   const languageCode = (code) => ({ JPN: "JAP", MND: "MAN", MAY: "MAL", KIS: "SWA" })[code] ?? code;

@@ -4,7 +4,7 @@
 // is left as it is and named, never changed.
 import { paperKey } from "./ui.js";
 import { isPaperMaterial, parseFileName } from "./whiskers/identification.js";
-import { isReading } from "./whiskers/ib-identification.js";
+import { isReading, parseIbFileName, subjectCode } from "./whiskers/ib-identification.js";
 import { joinStoredSchemes } from "./whiskers/scheme-links.js";
 import { pruneRevisions, removableQuestions } from "./whiskers/reconciliation.js";
 
@@ -46,6 +46,28 @@ export function readingPapers(db) {
       WHERE a.paper_id=? AND a.variant_code='' AND b.variant_code='RE'`, [paper]).length) return [];
     return reading.map((each) => move(each, paper, listening.map(({ document }) => document)));
   });
+}
+
+// IB papers kept under a language alone ("Russian"), which is no subject: the
+// cover left out the course. They go to the course their documents' filenames
+// name, where the library has it that year and the paper's place in it is free.
+export function languageCourses(db) {
+  const papers = new Map();
+  for (const [id, path, sha256, document, name, paper, code, course, title, edition] of rows(db, `SELECT l.id, l.relative_path, l.sha256, d.id, d.original_filename,
+        pe.paper_id, s.code, c.code, c.title, ce.id
+      FROM syllabus s CROSS JOIN syllabus c ON c.awarding_body='IB' AND c.code IN (s.code || 'A1', s.code || 'A2', s.code || 'B')
+      CROSS JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN paper_entry pe ON pe.edition_id=e.id
+      JOIN syllabus_edition ce ON ce.syllabus_id=c.id AND ce.first_exam_year=e.first_exam_year AND ce.last_exam_year=e.last_exam_year
+      JOIN paper_document pd ON pd.paper_id=pe.paper_id JOIN document d ON d.id=pd.document_id JOIN local_file l ON l.id=d.file_id
+      WHERE s.awarding_body='IB' AND NOT EXISTS (SELECT 1 FROM paper_entry t WHERE t.edition_id=ce.id AND t.exam_year=pe.exam_year
+        AND t.series_code=pe.series_code AND t.component_code=pe.component_code AND t.variant_code=pe.variant_code AND t.language=pe.language)`)) {
+    const key = paper + " " + course;
+    if (!papers.has(key)) papers.set(key, []);
+    papers.get(key).push({ named: subjectCode(parseIbFileName(name ?? "")?.subject_name ?? "") === course,
+      move: { id, path, sha256, to: path.replace("IBO/" + code + "/", "IBO/" + course + "/").replace("/" + code + "_", "/" + course + "_"), course: { document, paper, from: code, code: course, title, edition } } });
+  }
+  return [...papers.values()].filter((documents) => documents.every(({ named, move }) => named && move.to !== move.path))
+    .flatMap((documents) => documents.map(({ move }) => move));
 }
 
 // Question papers whose filename does not call them one, so that what the cover
@@ -107,13 +129,13 @@ export function saveMoves(db, moves) {
   const now = materialMoves(db, materials.map(({ id, sha256, material }) => ({ id, sha256, kind: material.kind,
     metadata: { ...JSON.parse(rows(db, "SELECT metadata_json FROM document WHERE id=?", [material.document])[0]?.[0] ?? "{}"), type: material.type } })));
   if (JSON.stringify(now.moves) !== JSON.stringify(materials)) changed();
-  const papers = [...new Set(moves.flatMap(({ material, reading, detach }) => [material?.paper, reading?.paper,
+  const papers = [...new Set(moves.flatMap(({ material, reading, course, detach }) => [material?.paper, reading?.paper, course?.paper,
     ...rows(db, "SELECT paper_id FROM paper_document WHERE document_id IN (SELECT value FROM json_each(?))", [JSON.stringify(detach ?? [])]).flat()]).filter((id) => id != null))];
   const keys = keysOf(db, papers);
   const questions = materials.flatMap(({ material }) => material.questions);
   const removedFigures = questions.length ? pruneRevisions(db, { revisions: [], removedQuestions: questions }) : [];
   db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
-  for (const { id, path, sha256, to, reading, material, detach } of moves) {
+  for (const { id, path, sha256, to, reading, course, material, detach } of moves) {
     if (!to) continue; // A waiting scheme, joined below.
     if (!rows(db, "SELECT 1 FROM local_file WHERE id=? AND relative_path=? AND sha256=?", [id, path, sha256]).length) changed();
     db.run("UPDATE local_file SET relative_path=? WHERE id=?", [to, id]);
@@ -127,6 +149,12 @@ export function saveMoves(db, moves) {
       db.run("UPDATE document_identity SET variant='RE' WHERE document_id=? AND awarding_body='IB' AND variant=''", [reading.document]);
       db.run("UPDATE document SET metadata_json=json_set(metadata_json, '$.variant_option', 'RE') WHERE id=?", [reading.document]);
       if (reading.paper != null) db.run("UPDATE paper_entry SET variant_code='RE' WHERE paper_id=? AND variant_code=''", [reading.paper]);
+    }
+    if (course) {
+      db.run("UPDATE document_identity SET syllabus_code=? WHERE document_id=? AND awarding_body='IB' AND syllabus_code=?", [course.code, course.document, course.from]);
+      db.run("UPDATE document SET metadata_json=json_set(metadata_json, '$.syllabus', json_array(?), '$.subject_name', ?) WHERE id=?", [course.code, course.title, course.document]);
+      db.run(`UPDATE paper_entry SET edition_id=? WHERE paper_id=? AND edition_id IN (SELECT e.id FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id
+        WHERE s.awarding_body='IB' AND s.code=?)`, [course.edition, course.paper, course.from]);
     }
     if (material) {
       const { document, paper, kind, type } = material;
