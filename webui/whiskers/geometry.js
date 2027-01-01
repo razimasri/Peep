@@ -1,4 +1,5 @@
 // Shared geometry and scale-note ownership ported from layout_common.py, 1ba451e.
+import { nearby } from "./near.js";
 export function union(boxes) {
   const result = [Infinity, Infinity, -Infinity, -Infinity];
   for (const box of boxes) {
@@ -34,13 +35,14 @@ export function gridRuleTest(boxes, tolerance = 1, junctions = false) {
   );
   const vertical = thin.filter((b) => b[3] - b[1] > b[2] - b[0]),
     horizontal = thin.filter((b) => b[2] - b[0] >= b[3] - b[1]);
+  const uprightNear = nearby(vertical, (b) => b), levelNear = nearby(horizontal, (b) => b);
   return (box) => {
-    const y = (box[1] + box[3]) / 2;
-    const upright = vertical.filter((v) => v[1] - tolerance <= y && y <= v[3] + tolerance),
+    const y = (box[1] + box[3]) / 2, row = [box[0], y, box[2], y], level = levelNear(row, 2 * tolerance + 0.1);
+    const upright = uprightNear(row, tolerance + 0.1).filter((v) => v[1] - tolerance <= y && y <= v[3] + tolerance),
       x = (v) => (v[0] + v[2]) / 2;
     const meets = (end, side) =>
       upright.some((v) => Math.abs(x(v) - end) <= tolerance) ||
-      horizontal.some(
+      level.some(
         (h) =>
           Math.abs((h[1] + h[3]) / 2 - y) <= tolerance &&
           Math.abs((side ? h[0] : h[2]) - end) <= tolerance,
@@ -51,7 +53,7 @@ export function gridRuleTest(boxes, tolerance = 1, junctions = false) {
     // (Each segment may stop short of the upright, on its own side of it.)
     const crosses = (end, side) => junctions &&
       upright.some((v) => Math.abs(x(v) - end) <= tolerance &&
-        horizontal.some((h) => Math.abs((h[1] + h[3]) / 2 - y) <= tolerance &&
+        level.some((h) => Math.abs((h[1] + h[3]) / 2 - y) <= tolerance &&
           Math.min(Math.abs((side ? h[0] : h[2]) - end), Math.abs((side ? h[0] : h[2]) - x(v))) <= tolerance));
     return (meets(box[0], 0) && meets(box[2], 1)) || crosses(box[0], 0) || crosses(box[2], 1) ||
       upright.some((v) => box[0] + tolerance < x(v) && x(v) < box[2] - tolerance);

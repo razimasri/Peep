@@ -1,6 +1,7 @@
 // MCQ table interpretation from mcq_layout.py at 1ba451e.
 import { centre, union, within } from "./geometry.js";
 import { white } from "./drawing-geometry.js";
+import { nearby } from "./near.js";
 import { choiceFor } from "./mcq-boundaries.js";
 import { boldCells } from "./text-styles.js";
 import { tableScripts } from "./inline-math.js";
@@ -17,20 +18,26 @@ const normalize = (line) =>
 function unclaimed(box, lines, claimed) {
   return Object.keys(lines).some((number) => !claimed.has(number) && within(box, lines[number].bbox));
 }
+// The drawings centred in a cell. Every cell of a page asks, and graph paper
+// drawn as dots has tens of thousands: a list is laid out once.
+const laidOut = new WeakMap();
+export function drawnIn(cell, drawings) {
+  if (!laidOut.has(drawings)) laidOut.set(drawings, nearby(drawings));
+  return laidOut.get(drawings)(cell).filter((path) => within(cell, path.bbox));
+}
 // A thin rule inside a cell with a text line just above and just below it,
 // over the rule: the bar of a stacked heading or fraction, not a picture.
-function cellBar(cell, drawings, lines) {
-  return drawings.find((path) => {
-    const [x0, y0, x1, y1] = path.bbox;
-    if (y1 - y0 > 1.2 || x1 - x0 < 3 || x0 < cell[0] || x1 > cell[2] || y0 < cell[1] || y1 > cell[3]) return false;
-    // By baselines: a font's box can reach past the bar.
-    const near = Object.values(lines).filter((line) =>
-        within(cell, line.bbox) && line.bbox[0] < x1 + 1 && line.bbox[2] > x0 - 1),
-      base = (line) => line.spans[0].origin[1],
-      size = (line) => line.spans[0].size;
-    return near.some((line) => base(line) < y0 && y0 - base(line) <= 0.8 * size(line)) &&
-      near.some((line) => base(line) > y1 && base(line) - y1 <= 1.6 * size(line));
-  }) ?? null;
+const cellBar = (cell, drawings, lines) => drawnIn(cell, drawings).find((path) => isCellBar(cell, path, lines)) ?? null;
+function isCellBar(cell, path, lines) {
+  const [x0, y0, x1, y1] = path.bbox;
+  if (y1 - y0 > 1.2 || x1 - x0 < 3 || x0 < cell[0] || x1 > cell[2] || y0 < cell[1] || y1 > cell[3]) return false;
+  // By baselines: a font's box can reach past the bar.
+  const near = Object.values(lines).filter((line) =>
+      within(cell, line.bbox) && line.bbox[0] < x1 + 1 && line.bbox[2] > x0 - 1),
+    base = (line) => line.spans[0].origin[1],
+    size = (line) => line.spans[0].size;
+  return near.some((line) => base(line) < y0 && y0 - base(line) <= 0.8 * size(line)) &&
+    near.some((line) => base(line) > y1 && base(line) - y1 <= 1.6 * size(line));
 }
 // A fraction in a table cell is read by the notation step (mcq-math.js
 // mcqExpressions) from the cell's lines, as a fraction in loose text is: the
@@ -49,7 +56,7 @@ export function stackedHeading(cell, drawings, lines) {
 // An arrow drawn in a heading from the words left of it to those right of it
 // ("first → last" over the columns between them): its paths and the text, or null.
 function headingArrow(cell, drawings, lines) {
-  const paths = drawings.filter((path) => within(cell, path.bbox) && !(path.paint === "fill" && white(path)) &&
+  const paths = drawnIn(cell, drawings).filter((path) => !(path.paint === "fill" && white(path)) &&
     cell[0] + 2 < path.bbox[0] && path.bbox[2] < cell[2] - 2 && cell[1] + 2 < path.bbox[1] && path.bbox[3] < cell[3] - 2);
   if (!paths.length || paths.length > 3 || paths.some((path) => path.dash?.length)) return null;
   const [x0, y0, x1, y1] = union(paths.map((path) => path.bbox)), tips = paths.filter((path) => path.bbox[2] - path.bbox[0] < 15);
@@ -63,8 +70,8 @@ function headingArrow(cell, drawings, lines) {
 const headingArrows = (table, drawings, lines) => table.cell_boxes[0].filter(Boolean).flatMap((cell) => headingArrow(cell, drawings, lines)?.paths ?? []);
 // The drawings that are bars inside a table's cells (see cellBar), or a heading's arrow.
 export const tableBars = (table, drawings, lines) => {
-  const arrows = headingArrows(table, drawings, lines);
-  return drawings.filter((path) => arrows.includes(path) || table.cell_boxes.flat().some((cell) => cell && cellBar(cell, [path], lines) === path));
+  const arrows = headingArrows(table, drawings, lines), cells = table.cell_boxes.flat().filter(Boolean);
+  return drawings.filter((path) => arrows.includes(path) || cells.some((cell) => isCellBar(cell, path, lines)));
 };
 // A heading printed as a quantity over a bar over its unit (IGCSE "change of
 // momentum" over "kg m/s") means "quantity / unit": the quantity's rows joined
@@ -482,7 +489,7 @@ export function illustratedChoiceTable(
     !drawings.some(
       (path) =>
         !(path.paint === "fill" && white(path)) && !arrows.includes(path) &&
-        cells.some((cell) => inside(path.bbox, cell) && cellBar(cell, [path], lines) !== path) &&
+        cells.some((cell) => inside(path.bbox, cell) && !isCellBar(cell, path, lines)) &&
         Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) > 3,
     ) &&
     !images.some((image) => cells.some((cell) => inside(image.bbox, cell)))

@@ -1,6 +1,7 @@
 // Numeric notation rules ported from written_notation.py at 1ba451e.
 // This is an executable subset, not a claim that page_notation is complete.
 import { centre, union, transformPoint, within } from "./geometry.js";
+import { nearby } from "./near.js";
 import { aboveNumerator, barOffset, digitFractionLatex, fractionLatex, writtenGridRuleTest } from "./fractions.js";
 import { variablesBeforeUnits, quantitySpans } from "./quantities.js";
 import { largest, superscripts as raised, subscripts as lowered, runLatex, mathFunctions, functionLatex } from "./scripts.js";
@@ -141,9 +142,10 @@ export function meanBars(raw = {}, paths = [], images = []) {
     ...images.filter((image) => image.kind !== "clipImageMask" && image.bbox).map((image) => ({ seqno: image.seqno, box: image.visibleBox ?? image.bbox })),
   ].filter(({ box }) => box[3] - box[1] <= 1.5 && box[2] - box[0] >= 1.5 && box[2] - box[0] >= 3 * (box[3] - box[1]));
   const middle = (g) => (g.bbox[0] + g.bbox[2]) / 2;
+  const lettersNear = nearby(ink, (g) => [middle(g), g.origin[1], middle(g), g.origin[1]]), tallest = ink.reduce((most, g) => Math.max(most, g.size), 0);
   for (const bar of candidates) {
     const [x0, y0, x1, y1] = bar.box, y = (y0 + y1) / 2;
-    const under = ink.filter((g) => middle(g) > x0 && middle(g) < x1 && g.origin[1] > y && g.origin[1] - y <= 1.4 * g.size);
+    const under = lettersNear([x0, y, x1, y + 1.4 * tallest], 0.1).filter((g) => middle(g) > x0 && middle(g) < x1 && g.origin[1] > y && g.origin[1] - y <= 1.4 * g.size);
     if (under.length !== 1) continue;
     const [g] = under, em = g.size, rise = (g.origin[1] - y) / em;
     // (A letter under a radical's rule is its radicand: radicals.js.)
@@ -189,17 +191,19 @@ export function vectorArrows(raw = {}, paths = []) {
   const drawn = paths.filter((path) => path.paint !== "endPath" && path.bbox);
   // An arrow drawn as a flat shaft and a small head at its right end is one path.
   const heads = drawn.filter(({ bbox: b, segments }) => b[2] - b[0] <= 8 && b[3] - b[1] >= 1.5 && b[3] - b[1] <= 6 && segments?.length >= 4 && segments.length <= 6);
+  const shaftsNear = nearby(drawn.filter(({ bbox: b }) => b[3] - b[1] <= 1 && b[2] - b[0] >= 4));
   const joined = heads.flatMap((head) => {
     const [x0, y0, x1, y1] = head.bbox;
-    const shaft = drawn.find(({ bbox: b }) => b[3] - b[1] <= 1 && b[2] - b[0] >= 4 && b[0] < x0 && b[2] >= x0 - 0.5 && b[2] <= x1 &&
+    const shaft = shaftsNear(head.bbox, 1).find(({ bbox: b }) => b[3] - b[1] <= 1 && b[2] - b[0] >= 4 && b[0] < x0 && b[2] >= x0 - 0.5 && b[2] <= x1 &&
       Math.abs((b[1] + b[3]) / 2 - (y0 + y1) / 2) <= 0.5);
     return shaft ? [{ ...head, bbox: union([shaft.bbox, head.bbox]), segments: [...shaft.segments ?? [], ...head.segments] }] : [];
   });
   for (const path of [...drawn, ...joined]) {
+    if ((path.segments?.length ?? 0) < 7) continue;
     // (A letter is under it with two fifths of its width: an arrow may start at the middle of its first letter.)
     const [x0, y0, x1, y1] = path.bbox, under = ink.filter((g) => Math.min(g.bbox[2], x1) - Math.max(g.bbox[0], x0) > 0.4 * (g.bbox[2] - g.bbox[0]) &&
       g.origin[1] - y1 >= 0.55 * g.size && g.origin[1] - y1 <= 1.1 * g.size);
-    if (!under.length || (path.segments?.length ?? 0) < 7 || !under.every((g) => /^[A-Za-z]$/.test(g.c) &&
+    if (!under.length || !under.every((g) => /^[A-Za-z]$/.test(g.c) &&
         (y1 - y0) <= 0.35 * g.size && x1 - x0 >= 0.6 * g.size && x1 - x0 <= under.length * g.size * 1.2 + g.size &&
         Math.abs(g.origin[1] - under[0].origin[1]) < 0.1 * g.size)) continue;
     // (A letter drawn as a shape under it too, PQ with no text for its Q, is no whole vector.)

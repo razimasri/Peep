@@ -78,6 +78,9 @@ export const SCOPES = Object.freeze({
   pedigree_reading: { 4: searchBudget },
   optics_reading: { 10: searchBudget, 11: searchBudget },
   forces_reading: { 2: searchBudget },
+  geometry_reading: {
+    11: { affects: [{ role: [] }], why: "Faster searches with the same result in every reader (near.js). Only a paper too slow to finish reads differently, and a failed one is tried again." },
+  },
   field_reading: { 3: searchBudget, 4: failedOnly("A speck taken for a line") },
   wave_reading: { 5: searchBudget },
   pie_reading: { 4: searchBudget },

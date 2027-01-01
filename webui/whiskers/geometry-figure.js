@@ -16,7 +16,7 @@
 // What cannot be explained is listed under `unrepresented`.
 import { paintColour, subpaths, white, boxBox, boxOf, centre, dist, mid, plain, point, pointBox, r1, segDist, inside as inPolygon } from "./drawing-geometry.js";
 import { squareGrid } from "./geometry-grid.js";
-import { halfRim, onRim, rimsOf, solidsOf, wholeRim } from "./geometry-solids.js";
+import { halvesOf, onRim, rimsOf, solidsOf, wholeRim } from "./geometry-solids.js";
 
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const unit = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l]; };
@@ -75,29 +75,35 @@ function outline(path, segments) {
   const arcs = [], edges = [], halves = [], sampled = (list) => subpaths({ ...path, segments: list })[0];
   // Curves that run on from each other and make half a flat ellipse.
   const rest = [];
+  let run = null;
   for (let i = 0, at = null; i < segments.length; i++) {
     const from = at;
     if (segments[i][0] !== "C") { rest.push(segments[i]); if (segments[i][0] !== "Z") at = segments[i].slice(-2); continue; }
     // The tip of a dash or a seam before the half itself.
     if (segments[i + 1]?.[0] === "C" && dist(from, segments[i].slice(-2)) <= 3) { rest.push(segments[i]); at = segments[i].slice(-2); continue; }
-    let j = i;
-    while (segments[j + 1]?.[0] === "C") j += 1;
-    const found = Array.from({ length: j - i + 1 }, (_, n) => j - n).map((k) => {
-      const points = sampled([["M", ...from], ...segments.slice(i, k + 1)]), half = halfRim(points), fit = half && circled(points);
-      return half && !(fit && Math.max(...points.map((p) => Math.abs(dist(p, fit.c) - fit.r))) <= half.error) ? { half, k } : null;
-    }).find(Boolean);
-    if (found) { halves.push(found.half); at = segments[found.k].slice(-2); rest.push(["J", ...at]); i = found.k; } else { rest.push(segments[i]); at = segments[i].slice(-2); }
+    if (!run || i > run.last) {
+      let last = i;
+      while (segments[last + 1]?.[0] === "C") last += 1;
+      run = { first: i, last, half: halvesOf(segments.slice(i, last + 1).map((curve, n) => sampled([["M", ...(n ? segments[i + n - 1].slice(-2) : from)], curve]))) };
+    }
+    const found = run.half(i - run.first, (half, points) => { const fit = circled(points); return !(fit && points.every((p) => Math.abs(dist(p, fit.c) - fit.r) <= half.error)); });
+    if (found) { const last = run.first + found.k; halves.push(found.half); at = segments[last].slice(-2); rest.push(["J", ...at]); i = last; } else { rest.push(segments[i]); at = segments[i].slice(-2); }
   }
-  let at = null, start = null, run = null;
+  let at = null, start = null;
+  run = null;
   for (const [op, ...values] of rest) {
     if (op === "J") { at = values; run = null; continue; }
     if (op === "M") { at = start = values; continue; }
     const to = op === "Z" ? start : values.slice(-2);
     if (op === "C") {
-      const longer = run && [...run.list, [op, ...values]], one = longer ?? [["M", ...at], [op, ...values]], points = sampled(one), round = circled(points);
-      if (round && longer) Object.assign(run, { list: longer, points, ...round });
+      // A round side that runs on takes the next curve's points while they stay round.
+      const before = run?.points.length;
+      if (run) for (const p of sampled([["M", ...run.end], [op, ...values]]).slice(1)) run.points.push(p);
+      const longer = run && circled(run.points);
+      if (longer) Object.assign(run, { end: values.slice(-2), ...longer });
       else {
-        const list = [["M", ...at], [op, ...values]], own = sampled(list), chord = { a: own[0], b: own.at(-1) };
+        if (run) run.points.length = before;
+        const own = sampled([["M", ...at], [op, ...values]]), chord = { a: own[0], b: own.at(-1) };
         const fit = circled(own), reach = dist(chord.a, chord.b);
         // A side that bends to meet a rim: a step as good as straight.
         if (reach <= 3 && edges.length + halves.length) { run = null; at = values.slice(-2); continue; }
@@ -107,7 +113,7 @@ function outline(path, segments) {
         if (own.every((p) => Math.abs(off(chord, p)) <= (reach > 30 ? 0.012 * reach : 0.01)) && (!fit || fit.r > 10 * reach)) { if (dist(chord.a, chord.b) > 0.6) edges.push([chord.a, chord.b]); run = null; at = values.slice(-2); continue; }
         // One bend that runs on smoothly in another circle is an ellipse, or no figure of circles.
         if (!fit || (run && dot(unit(minus(run.points.at(-1), run.points.at(-2))), unit(minus(own[1], own[0]))) > 0.9 && turned(run.points, run.c) * turned(own, fit.c) > 0)) return null;
-        arcs.push((run = { list, points: own, ...fit }));
+        arcs.push((run = { end: values.slice(-2), points: own, ...fit }));
       }
     } else {
       const edge = sampled([["M", ...at], ["L", ...to]]);

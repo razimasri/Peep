@@ -3,6 +3,7 @@
 // or the single axis of a number line.
 // Pure: geometry in, a "chart" value out. Any rule that fails gives null; a
 // plotted line or points make the reading partial, never a guess.
+import { rowsOf } from "./near.js";
 import { unitOnly } from "./quantities.js";
 import { quantityRows, symbolLatex, unitFits } from "./quantity-names.js";
 import { lineSegments } from "./written-tables.js";
@@ -310,6 +311,17 @@ function shortRun(row) {
   return words;
 }
 
+// The items whose place may be within 1 of a value, in their own order.
+function beside(items, place) {
+  const at = new Map(), found = new Map();
+  items.forEach((item, index) => { const key = Math.round(place(item)); if (at.has(key)) at.get(key).push([index, item]); else at.set(key, [[index, item]]); });
+  return (value) => {
+    const key = Math.round(value);
+    if (!found.has(key)) found.set(key, [-2, -1, 0, 1, 2].flatMap((d) => at.get(key + d) ?? []).sort(([p], [q]) => p - q).map(([, item]) => item));
+    return found.get(key);
+  };
+}
+
 // Box plots among straight strokes {a, b}: a box, the median across it, and a whisker from the middle of
 // each end, with or without an end stroke. `at` are its five places along it, `lo` and `hi` its sides.
 export function boxPlots(strokes, k = 0) {
@@ -325,13 +337,14 @@ export function boxPlots(strokes, k = 0) {
     const at = Math.round(s.lo) + d;
     if (level.has(at)) level.get(at).push(s); else level.set(at, [s]);
   }
+  const ending = beside(along, (s) => s.hi), starting = beside(along, (s) => s.lo), reaching = beside(across, (s) => s.lo);
   for (const first of sides) for (const last of level.get(Math.round(first.lo)) ?? []) {
     if (!(last.at - first.at > 4) || !near(first.lo, last.lo) || !near(first.hi, last.hi) || used.has(first.s) || used.has(last.s)) continue;
     const centre = (first.at + last.at) / 2;
-    if (!along.some((s) => Math.abs(s.at - centre) <= 1.5 && near(s.hi, first.lo))) continue;
-    const inner = across.filter((s) => near(s.lo, first.at) && near(s.hi, last.at) && first.lo - 1 <= s.at && s.at <= first.hi + 1);
+    if (!ending(first.lo).some((s) => Math.abs(s.at - centre) <= 1.5 && near(s.hi, first.lo))) continue;
+    const inner = reaching(first.at).filter((s) => near(s.lo, first.at) && near(s.hi, last.at) && first.lo - 1 <= s.at && s.at <= first.hi + 1);
     const at = [...new Set(inner.map((s) => Math.round(s.at * 5) / 5))].sort((p, q) => p - q).filter((v, i, list) => !i || v - list[i - 1] > 0.5), middle = centre;
-    const arms = [along.filter((s) => Math.abs(s.at - middle) <= 1.5 && near(s.hi, first.lo)), along.filter((s) => Math.abs(s.at - middle) <= 1.5 && near(s.lo, first.hi))];
+    const arms = [ending(first.lo).filter((s) => Math.abs(s.at - middle) <= 1.5 && near(s.hi, first.lo)), starting(first.hi).filter((s) => Math.abs(s.at - middle) <= 1.5 && near(s.lo, first.hi))];
     if (at.length !== 3 || !near(at[0], first.lo) || !near(at[2], first.hi) || arms.some((list) => list.length !== 1)) continue;
     const ends = [arms[0][0].lo, arms[1][0].hi], caps = ends.map((x) => across.filter((s) => near(s.at, x) && s.lo < middle && middle < s.hi));
     const parts = [first, last, ...inner, ...arms.flat(), ...caps.flat()].map(({ s }) => s);
@@ -426,14 +439,14 @@ function readNumberLine({ box, page, labels, segments, foreign = [], scales = fa
       vertical.push({ index, at: (s.a[0] + s.b[0]) / 2, lo: Math.min(s.a[1], s.b[1]), hi: Math.max(s.a[1], s.b[1]), width: s.width });
   });
   // Collinear pieces of one weight join across dash gaps.
-  const lines = [];
+  const lines = [], rows = rowsOf();
   for (const s of [...horizontal].sort((a, b) => a.lo - b.lo)) {
-    const line = lines.find((l) => Math.abs(l.at - s.at) <= 0.3 && Math.abs(l.width - s.width) <= 0.05 && s.lo <= l.hi + 6);
+    const line = rows.first(s.at, 0.3, (l) => Math.abs(l.width - s.width) <= 0.05 && s.lo <= l.hi + 6);
     if (line) {
       line.dashed ||= s.dashed || s.lo > line.hi + 1;
       line.hi = Math.max(line.hi, s.hi);
       line.indices.push(s.index);
-    } else lines.push({ ...s, indices: [s.index] });
+    } else { lines.push({ ...s, indices: [s.index] }); rows.add(s.at, lines.at(-1)); }
   }
   const sized = labels.map((label) => {
     const lineBox = union(label.lines), height = lineBox[3] - lineBox[1];
@@ -637,10 +650,14 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // axis: a rule within a line of a label above and one below, no longer
   // than the wider of them by more than a line.
   const lineBoxes = labels.map((label) => union(label.lines)).filter((b) => b[3] > b[1]);
-  const captionBar = (lo, at, hi) => lineBoxes.some((upper) => upper[3] - upper[1] >= at - upper[3] &&
-    lineBoxes.some((lower) => lower !== upper && lower[3] - lower[1] >= lower[1] - at &&
+  const stacked = new Map(), stacksAt = (at) => {
+    if (!stacked.has(at)) stacked.set(at, lineBoxes.filter((upper) => upper[3] - upper[1] >= at - upper[3] && (upper[1] + upper[3]) / 2 < at).flatMap((upper) =>
+      lineBoxes.filter((lower) => lower !== upper && lower[3] - lower[1] >= lower[1] - at && at < (lower[1] + lower[3]) / 2).map((lower) => [upper, lower])));
+    return stacked.get(at);
+  };
+  const captionBar = (lo, at, hi) => stacksAt(at).some(([upper, lower]) =>
       hi - lo <= Math.max(upper[2] - upper[0], lower[2] - lower[0]) + Math.max(upper[3] - upper[1], lower[3] - lower[1]) &&
-      barBetween([lo, at, hi], upper, lower)));
+      barBetween([lo, at, hi], upper, lower));
   const strokes = segments.flatMap((s, index) => {
     if (s.curve || s.plotted) return [];
     if (skipBars && s.bar) return [];
@@ -673,8 +690,9 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const heavy = long.filter((s) => Math.abs(s.width - axisWidth) <= 0.05);
   let vertical = merge(heavy.filter((s) => s.vertical)), horizontal = merge(heavy.filter((s) => !s.vertical));
   // A short last piece of the axis' own path carries it on.
-  for (const line of [...vertical, ...horizontal]) for (const s of strokes) {
-    if (s.vertical !== line.vertical || s.hi - s.lo >= 30 || s.dashed || Math.abs(s.at - line.at) > 0.3 || !single(s) || !line.indices.some((i) => segments[i].paint === segments[s.index].paint) || (Math.abs(s.lo - line.hi) > 0.3 && Math.abs(s.hi - line.lo) > 0.3)) continue;
+  const ownEnds = [false, true].map((upright) => rowsOf(strokes.filter((s) => s.vertical === upright && s.hi - s.lo < 30 && !s.dashed && single(s)), (s) => s.at));
+  for (const line of [...vertical, ...horizontal]) for (const s of ownEnds[Number(line.vertical)].all(line.at)) {
+    if (Math.abs(s.at - line.at) > 0.3 || !line.indices.some((i) => segments[i].paint === segments[s.index].paint) || (Math.abs(s.lo - line.hi) > 0.3 && Math.abs(s.hi - line.lo) > 0.3)) continue;
     [line.lo, line.hi] = [Math.min(line.lo, s.lo), Math.max(line.hi, s.hi)];
     line.indices.push(s.index);
   }
@@ -974,12 +992,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   let scaledSide = null;
   const placeNames = new Set();
   const reaches = (name) => {
-    const k = name === "x" ? 0 : 1, along = k ? vy : hx, lines = [];
+    const k = name === "x" ? 0 : 1, along = k ? vy : hx, lines = [], rows = rowsOf();
     // Strokes on one line with gaps of a dash are one line; a short one by itself is a tick mark.
     for (const s of strokes.filter((one) => one.vertical === !k).sort((a, b) => a.lo - b.lo)) {
-      const line = lines.find((one) => Math.abs(one.at - s.at) <= 0.3 && s.lo - one.hi <= 4);
+      const line = rows.first(s.at, 0.3, (one) => s.lo - one.hi <= 4);
       if (line) line.hi = Math.max(line.hi, s.hi);
-      else lines.push({ at: s.at, lo: s.lo, hi: s.hi });
+      else { lines.push({ at: s.at, lo: s.lo, hi: s.hi }); rows.add(s.at, lines.at(-1)); }
     }
     const met = lines.filter(({ lo, hi }) => lo - 4 <= along.at && along.at <= hi + 4), near = (at) => candidates[name].some((c) => Math.abs(c.pos - at) <= 1.5);
     if (met.some(({ at, lo, hi }) => hi - lo <= 10 && near(at))) return [];
@@ -2625,7 +2643,8 @@ function piecedRules(segments, paths) {
     return [{ a: point(lo), b: point(hi), width, paint: pieces[0].paint, paints: [...new Set(pieces.map((piece) => piece.paint))], whole: true, ...(blank ? { blank } : {}), dashed: true, ...(dashed ? { ...(dash ? { dash } : {}) } : { joined: true }) }];
   });
   // Fewer than three alike are the sides of a stack of boxes, no grid.
-  const alike = (s) => [...found, ...segments.filter((o) => !o.bar && !o.whole && Math.hypot(o.a[0] - o.b[0], o.a[1] - o.b[1]) >= 60)].filter((o) => (o.a[0] === o.b[0]) === (s.a[0] === s.b[0]) && Math.abs(o.width - s.width) <= 0.02).length;
+  const long = [...found, ...segments.filter((o) => !o.bar && !o.whole && Math.hypot(o.a[0] - o.b[0], o.a[1] - o.b[1]) >= 60)];
+  const alike = (s) => long.filter((o) => (o.a[0] === o.b[0]) === (s.a[0] === s.b[0]) && Math.abs(o.width - s.width) <= 0.02).length;
   return found.filter((s) => alike(s) >= 3);
 }
 

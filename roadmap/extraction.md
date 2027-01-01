@@ -619,6 +619,11 @@ matches first; prevalence is not evidence that a reading is correct.
    preserved the hold; Physics published while Geography stayed in intake.
    Try again cleared the hold and Geography published. Production Hosted
    was not touched. Remaining limits are listed in L3.
+   *Direction changed by the owner, 1 January 2027:* no native drawing may be
+   given up for a limit. In order: faster searches with the same result
+   (`webui/whiskers/near.js`, geometry_reading 11, done); reading only what a
+   page prints; then removing the limits of step 4. New readers ask `near.js`
+   what stands near a place and do not compare every shape with every other.
 4. **Build the limits one reader at a time.** First stage in worktree:
    optics checks existing text exclusions first, traces one subpath at a
    time and budgets repeated searches per figure (one million candidate

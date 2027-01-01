@@ -5,7 +5,7 @@ import { fractionLatex } from "./fractions.js";
 import { boldCells, textRuns } from "./text-styles.js";
 import { tableInk } from "./tables.js";
 import { tableScripts } from "./inline-math.js";
-import { stackedHeading } from "./mcq-tables.js";
+import { drawnIn, stackedHeading } from "./mcq-tables.js";
 import { superscript } from "./scripts.js";
 import { cellFraction } from "./written-display.js";
 const normalize = (line) =>
@@ -309,7 +309,7 @@ function decodedCellText(cell, inside) {
 // otherwise, and for a fraction alone. `bar` holds the drawings read.
 function fractionHeading(cell, drawings, lines, raw) {
   const ids = Object.keys(lines).filter((id) => within(cell, lines[id].bbox) && normalize(lines[id])),
-    drawn = drawings.filter((path) => within(cell, path.bbox)),
+    drawn = drawnIn(cell, drawings),
     bars = drawn.filter(({ bbox }) => bbox[3] - bbox[1] <= 1.2 && bbox[2] - bbox[0] >= 3 && bbox[2] - bbox[0] <= 30),
     // A fraction beside its row was already joined (stackFractions): one line.
     stacked = ids.filter((id) => lines[id].fraction && lines[id].bar),
@@ -537,7 +537,7 @@ export function placeTables(
     table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
       if (!cell || headings.has(i + ":" + j)) return;
       const ids = Object.keys(lines).filter((id) => within(cell, lines[id].bbox) && normalize(lines[id]));
-      const inside = loose.filter((path) => within(cell, path.bbox) && path.bbox[3] - path.bbox[1] < 1);
+      const inside = drawnIn(cell, loose).filter((path) => path.bbox[3] - path.bbox[1] < 1);
       const term = ids.length > 1 && inside.length ? cellFraction(ids.map((id) => [id, lines[id]]), raw, inside) : null;
       const mixed = !term && ids.length > 1 ? mixedNumber(ids.flatMap((id) => raw[id] ?? []), inside) : null;
       if (mixed) {

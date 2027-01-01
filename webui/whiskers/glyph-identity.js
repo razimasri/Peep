@@ -4,6 +4,7 @@
 // an inferred glyph name. Damaged text can also use the embedded name.
 // A library assignment overrides the shipped reading of its own key.
 import { digest } from "./catalogue.js";
+import { nearby } from "./near.js";
 import { symbolMtGlyphText, zapfDingbats } from "./glyph-names.js";
 import outlines, { drawnArrows, drawnShapes } from "./glyph-outlines.js";
 import { transformPoint, union } from "./geometry.js";
@@ -727,7 +728,9 @@ export function pathFingerprint(path) {
 // points right of the shaft's tail moved together by any one distance
 // (the shaft's length), upright or mirrored top to bottom. Returns the
 // reviewed entry, or null.
+const arrowLengths = new Set(drawnArrows.map(({ outline }) => outline.length));
 function reviewedArrow(path) {
+  if (!arrowLengths.has(path.segments.length)) return null;
   const outline = pathOutline(path);
   if (!outline) return null;
   return drawnArrows.find(({ outline: shape }) => {
@@ -862,14 +865,15 @@ function pairedArrows(paths) {
     path.paint === "fill" && !path.stroke ||
     path.paint === "stroke" && path.segments?.length === 3 &&
     path.segments.map(([op]) => op).join("") === "MLL")),
-    arrows = [];
+    arrows = [], headsNear = nearby(heads);
   for (const shaft of paths) {
     if (shaft.paint !== "stroke" || shaft.segments?.length !== 2 || shaft.segments[1][0] !== "L") continue;
     const [x0, y0, x1, y1] = shaft.bbox,
       length = x1 - x0;
     if (length <= 0 || y1 - y0 > length * 0.05) continue;
     const y = (y0 + y1) / 2;
-    const found = heads.filter((head) => {
+    // (A head reaches an end of the shaft, or within a twentieth of its length of it.)
+    const found = headsNear([x0, y, x1, y], length * 0.05 + 1).filter((head) => {
       const [hx0, hy0, hx1, hy1] = head.bbox;
       if (head.paint === "stroke")
         return hx0 <= x1 + length * 0.05 && hx1 >= x0 - length * 0.05 &&

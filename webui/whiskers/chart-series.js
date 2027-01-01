@@ -9,6 +9,7 @@ import { blackInk, distance, paintColour, paleInk, penInPoints, round, subpaths,
 import { markedIn, patternIn } from "./bar-patterns.js";
 import { boxPlots, placeBeside, sideArrow, sideSpan, arrowShape, barOutline, mixedSegments, titleLike } from "./chart-axes.js";
 import { bestRead } from "./dash-stitch.js";
+import { nearby } from "./near.js";
 
 // Fewer markers of one style than this are not a series (a marked point "P").
 const MIN_MARKERS = 3;
@@ -694,20 +695,23 @@ function seriesOf(chart, block, owned, text, paths, excluded, images = [], sibli
   for (const path of ink) if (path.paint !== "stroke" && ((path.segments.every(([op]) => op !== "C") && subpaths(path).every((points) => new Set(points.map(String)).size <= 2)) || (path.fillAlpha ?? 1) <= 0.3 ||
     (path.bbox[3] - path.bbox[1] <= 0.7 && path.bbox[2] - path.bbox[0] <= 40 && owned.some(({ box: [a, b, c, d] }) => a - 1 <= path.bbox[0] && path.bbox[2] <= c + 1 && b <= path.bbox[1] && path.bbox[3] <= d)))) unread.delete(path);
   // A white outline round a small mark printed after it only masks what is behind the mark.
+  const inkNear = nearby(ink);
   for (const path of ink) if (path.paint === "stroke" && white(path) && Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) <= MARKER.max &&
-    ink.some((over) => over.paint !== "stroke" && over.bbox.every((v, k) => Math.abs(v - path.bbox[k]) <= 0.2))) unread.delete(path);
+    inkNear(path.bbox, 1).some((over) => over.paint !== "stroke" && over.bbox.every((v, k) => Math.abs(v - path.bbox[k]) <= 0.2))) unread.delete(path);
   // Nor does a small slanting stroke (an arm of a cross) drawn a second time in its place.
   const smallInk = ink.filter((path) => path.paint === "stroke" && Math.min(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) > 1 && Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) <= MARKER.max);
-  smallInk.forEach((path, i) => { if (smallInk.slice(0, i).some((under) => under.segments.length === path.segments.length && under.lineWidth === path.lineWidth && paintColour(under) === paintColour(path) &&
+  const smallOrder = new Map(smallInk.map((path, i) => [path, i])), smallNear = nearby(smallInk);
+  smallInk.forEach((path, i) => { if (smallNear(path.bbox, 1).some((under) => smallOrder.get(under) < i && under.segments.length === path.segments.length && under.lineWidth === path.lineWidth && paintColour(under) === paintColour(path) &&
     subpaths(under).length === subpaths(path).length && subpaths(under).every((points, k) => points.length === subpaths(path)[k].length && points.every((p, n) => distance(p, subpaths(path)[k][n]) <= 0.15)))) unread.delete(path); });
   // A white stroke with nothing painted under it shows nothing.
   const painted = paths.filter((path) => path.bbox && path.paint !== "endPath" && !white(path) && overlaps(path.bbox));
-  for (const path of ink) if (path.paint === "stroke" && white(path) && !painted.some((under) => under.seqno < path.seqno && boxesMeet(under.bbox, path.bbox))) unread.delete(path);
+  const paintedNear = nearby(painted);
+  for (const path of ink) if (path.paint === "stroke" && white(path) && !paintedNear(path.bbox).some((under) => under.seqno < path.seqno && boxesMeet(under.bbox, path.bbox))) unread.delete(path);
   // Nor does one within a solid bar of its own paint.
-  for (const path of ink) if (path.paint === "stroke" && !white(path) && painted.some((under) => under.paint !== "stroke" && paintColour(under) === paintColour(path) && barOutline(under) &&
+  for (const path of ink) if (path.paint === "stroke" && !white(path) && paintedNear(path.bbox, 1).some((under) => under.paint !== "stroke" && paintColour(under) === paintColour(path) && barOutline(under) &&
     under.bbox[0] <= path.bbox[0] + 0.1 && under.bbox[1] <= path.bbox[1] + 0.1 && path.bbox[2] <= under.bbox[2] + 0.1 && path.bbox[3] <= under.bbox[3] + 0.1)) unread.delete(path);
   // A line drawn first in white, to stand clear of the others, and then in ink is one line.
-  for (const under of ink) if (under.paint === "stroke" && white(under) && ink.some((over) => over.paint === "stroke" && !white(over) && over.seqno > under.seqno && over.lineWidth < under.lineWidth &&
+  for (const under of ink) if (under.paint === "stroke" && white(under) && inkNear(under.bbox, 1).some((over) => over.paint === "stroke" && !white(over) && over.seqno > under.seqno && over.lineWidth < under.lineWidth &&
     over.segments.length === under.segments.length && over.bbox.every((v, k) => Math.abs(v - under.bbox[k]) <= 0.1))) unread.delete(under);
   const raster = images.some((image) => {
     const b = "visibleBox" in image ? image.visibleBox : image.bbox;

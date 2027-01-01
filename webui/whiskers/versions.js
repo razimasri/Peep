@@ -40,7 +40,7 @@ export const components = Object.freeze({
   electron_reading: { version: 4, dependencies: ["figure_capture"] },
   pedigree_reading: { version: 4, dependencies: ["figure_capture"] },
   optics_reading: { version: 11, dependencies: ["figure_capture"] },
-  geometry_reading: { version: 10, dependencies: ["figure_capture"] },
+  geometry_reading: { version: 11, dependencies: ["figure_capture"] },
   forces_reading: { version: 2, dependencies: ["figure_capture"] },
   field_reading: { version: 4, dependencies: ["figure_capture"] },
   wave_reading: { version: 5, dependencies: ["figure_capture"] },

@@ -729,8 +729,9 @@ function sketchMarks(chart, block, owned, ink, text) {
     const [a, b, c] = run.points, straight = (p, q) => Math.min(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])) <= 0.3;
     if (!taken.has(run) && run.dashed && run.points.length === 3 && straight(a, b) && straight(b, c) && onAxis(a) && onAxis(c)) mark([run], { kind: "guide", points: run.points, dashed: true });
   }
+  const runsOf = Map.groupBy(runs, (run) => run.path);
   return { marks, ink: ink.flatMap((path) => {
-    const parts = runs.filter((run) => run.path === path);
+    const parts = runsOf.get(path) ?? [];
     return taken.has(path) ? [] : parts.some((run) => taken.has(run)) ? parts.filter((run) => !taken.has(run)).map(({ run }) => run) : [path];
   }) };
 }

@@ -4,6 +4,7 @@
 // left corner, across and up, as on a graph.
 // Pure: page paths in, plain values out.
 import { subpaths } from "./drawing-geometry.js";
+import { rowsOf } from "./near.js";
 
 const LEVEL = 0.3;
 const boxOf = (points) => [0, 1].map((k) => Math.min(...points.map((p) => p[k]))).concat([0, 1].map((k) => Math.max(...points.map((p) => p[k]))));
@@ -24,18 +25,18 @@ export function squareGrid(paths) {
   const rulings = [], tiles = [];
   for (const path of paths) {
     if (path.paint === "fill") continue;
-    const width = path.lineWidth ?? 0, pieces = subpaths(path), own = [];
+    const width = path.lineWidth ?? 0, pieces = subpaths(path), own = [], found = [rowsOf(), rowsOf()];
     if (pieces.length === 1 && rectangle(pieces[0])) { tiles.push({ box: rectangle(pieces[0]), width, path }); continue; }
     for (const [a, b] of pieces.flatMap((p) => (p.curved ? [[[0, 0], [9, 9]]] : p.slice(1).map((q, i) => [p[i], q])))) {
       const k = Math.abs(a[1] - b[1]) <= LEVEL ? 1 : Math.abs(a[0] - b[0]) <= LEVEL ? 0 : null;
       if (k === null) { own.length = 0; break; }
-      const [lo, hi] = [a[1 - k], b[1 - k]].sort((p, q) => p - q), last = own.find((one) => one.k === k && Math.abs(one.at - a[k]) <= LEVEL);
+      const [lo, hi] = [a[1 - k], b[1 - k]].sort((p, q) => p - q), last = found[k].first(a[k], LEVEL);
       if (hi - lo <= 0.05) continue;
-      if (last) { last.gap ??= Math.max(lo - last.hi, last.lo - hi); last.lo = Math.min(last.lo, lo); last.hi = Math.max(last.hi, hi); last.n += 1; } else own.push({ k, at: a[k], lo, hi, width, path, on: hi - lo, n: 1 });
+      if (last) { last.gap ??= Math.max(lo - last.hi, last.lo - hi); last.lo = Math.min(last.lo, lo); last.hi = Math.max(last.hi, hi); last.n += 1; } else { own.push({ k, at: a[k], lo, hi, width, path, on: hi - lo, n: 1 }); found[k].add(a[k], own.at(-1)); }
     }
     rulings.push(...own);
   }
-  const spread = (list) => [...new Set(list.map((v) => list.find((other) => Math.abs(other - v) <= 0.6)))].sort((p, q) => p - q);
+  const spread = (list) => { const rows = rowsOf(list, (v) => v); return [...new Set(list.map((v) => rows.first(v, 0.6)))].sort((p, q) => p - q); };
   // Ruled: the lines of one width that run the whole way, both ways; the
   // outermost can be a frame, which may be heavier.
   for (const width of [...new Set(rulings.map((one) => one.width))].sort((p, q) => p - q)) {
@@ -49,8 +50,8 @@ export function squareGrid(paths) {
     const frame = tiles.find((one) => one.box.every((v, i) => Math.abs(v - box[i]) <= 1.5));
     const places = [up, across].map((list, k) => spread([...list.map((one) => one.at), ...(frame ? [frame.box[k], frame.box[k + 2]] : [])]));
     if (!places.every(step) || places.some((list, k) => Math.abs(list[0] - box[k]) > 3 || Math.abs(list.at(-1) - box[k + 2]) > 3)) continue;
-    const used = new Set([...up, ...across].map((one) => one.path)), [first] = across;
-    if (rulings.some((one) => used.has(one.path) && !up.includes(one) && !across.includes(one))) continue;
+    const lines = new Set([...up, ...across]), used = new Set([...lines].map((one) => one.path)), [first] = across;
+    if (rulings.some((one) => used.has(one.path) && !lines.has(one))) continue;
     // Partly solid and partly dashed, a grid says more than its squares.
     const broken = (one) => Boolean(one.path.dash?.length);
     if (rulings.some((one) => Math.abs(one.width - width) <= 0.05 && broken(one) !== broken(first))) return null;
@@ -58,11 +59,15 @@ export function squareGrid(paths) {
     if (frame) used.add(frame.path);
     // A square of the grid drawn over again.
     const again = rulings.filter((one) => !used.has(one.path)), ruled = (one) => Math.abs(one.width - width) <= 0.05 && places[one.k].some((at) => Math.abs(at - one.at) <= 0.6);
-    for (const { path } of again) if (again.filter((one) => one.path === path).every(ruled)) used.add(path);
+    for (const [path, own] of Map.groupBy(again, (one) => one.path)) if (own.every(ruled)) used.add(path);
     return laid(places, used, width, first.n > 3 && first.gap > 0.2 ? [first.on, first.gap] : first.path.dash?.length ? [3, 3] : null, paths);
   }
   // Tiled: equal rectangles side by side that fill the whole.
+  const sizes = new Set();
   for (const { box: one } of tiles) {
+    const size = (one[2] - one[0]) + " " + (one[3] - one[1]);
+    if (sizes.has(size)) continue;
+    sizes.add(size);
     const same = tiles.filter(({ box }) => Math.abs(box[2] - box[0] - one[2] + one[0]) <= 0.4 && Math.abs(box[3] - box[1] - one[3] + one[1]) <= 0.4);
     if (same.length < 4) continue;
     const places = [0, 1].map((k) => spread(same.flatMap(({ box }) => [box[k], box[k + 2]])));
@@ -82,12 +87,12 @@ function laid(places, used, width, dash, paths) {
   const [xs, ys] = places, box = [xs[0], ys[0], xs.at(-1), ys.at(-1)], cell = [step(xs), step(ys)], [columns, rows] = [xs.length - 1, ys.length - 1];
   const at = (p) => [(p[0] - box[0]) / cell[0], (box[3] - p[1]) / cell[1]].map((v) => (Math.abs(v * 2 - Math.round(v * 2)) <= 0.1 ? Math.round(v * 2) / 2 : Math.round(v * 100) / 100));
   // Whole squares painted, one by one or several at once.
-  const shaded = [];
+  const shaded = [], taken = new Set();
   let colour = null;
   for (const path of paths) if (path.paint !== "stroke" && !(path.color ?? []).every((v, i, all) => (all.length === 4 ? v < 0.01 : v > 0.99))) {
     const cells = subpaths(path).map((points) => rectangle(points)).map((own) => own && [[own[0], own[3]], [own[2], own[1]]].map(at));
     if (!cells.length || !cells.every((ends) => ends && ends.flat().every(Number.isInteger) && ends[0].every((v) => v >= 0) && ends[1][0] <= columns && ends[1][1] <= rows)) continue;
-    for (const [[x0, y0], [x1, y1]] of cells) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (!shaded.some((one) => one[0] === x + 1 && one[1] === y + 1)) shaded.push([x + 1, y + 1]);
+    for (const [[x0, y0], [x1, y1]] of cells) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (!taken.has(x + " " + y)) { taken.add(x + " " + y); shaded.push([x + 1, y + 1]); }
     colour ??= path;
     used.add(path);
   }

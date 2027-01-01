@@ -8,19 +8,58 @@ import { dist, mid } from "./drawing-geometry.js";
 
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const plus = (a, b) => [a[0] + b[0], a[1] + b[1]];
-const reach = (points, k) => [Math.min(...points.map((p) => p[k])), Math.max(...points.map((p) => p[k]))];
+// (A drawing can have more points than a call takes arguments.)
+const range = (values) => values.reduce(([lo, hi], v) => [Math.min(lo, v), Math.max(hi, v)], [Infinity, -Infinity]);
+const reach = (points, k) => range(points.map((p) => p[k]));
 // How far a point lies off a rim, across its short radius.
 const offRim = (rim, p) => Math.abs(Math.hypot((p[rim.k] - rim.c[rim.k]) / rim.a, (p[1 - rim.k] - rim.c[1 - rim.k]) / rim.b) - 1) * rim.b;
 
 // A curve that is half a level or upright ellipse, from end to end of its long
 // axis: { c, k (the long axis: 0 level, 1 upright), a, b, half (0 above or left, 1), error }.
 export function halfRim(points, slack = 0.35) {
-  const p = points[0], q = points.at(-1), k = Math.abs(p[1] - q[1]) <= 2 * slack ? 0 : Math.abs(p[0] - q[0]) <= 2 * slack ? 1 : null;
+  const rim = rimBetween(points[0], points.at(-1), (k) => reach(points, k), slack);
+  if (!rim) return null;
+  const { lo, hi, ...shape } = rim, error = range(points.map((at) => offRim(shape, at)))[1];
+  return error <= slack ? { ...shape, half: hi > -lo ? 1 : 0, error } : null;
+}
+// The rim a curve from p to q would be half of, by its ends and how far it
+// reaches (reachOf: 0 along x, 1 along y) alone, or null.
+function rimBetween(p, q, reachOf, slack) {
+  const k = Math.abs(p[1] - q[1]) <= 2 * slack ? 0 : Math.abs(p[0] - q[0]) <= 2 * slack ? 1 : null;
   if (k === null) return null;
-  const c = mid(p, q), a = Math.abs(p[k] - q[k]) / 2, rises = points.map((at) => at[1 - k] - c[1 - k]), [lo, hi] = [Math.min(...rises), Math.max(...rises)], b = Math.max(-lo, hi);
-  if (a < 8 || b < 1 || b > 0.9 * a || Math.min(-lo, hi) > 2 * slack) return null;
-  const rim = { c, k, a, b }, error = Math.max(...points.map((at) => offRim(rim, at)));
-  return error <= slack ? { ...rim, half: hi > -lo ? 1 : 0, error } : null;
+  const a = Math.abs(p[k] - q[k]) / 2;
+  if (a < 8) return null;
+  const c = mid(p, q), [lo, hi] = reachOf(1 - k).map((v) => v - c[1 - k]), b = Math.max(-lo, hi);
+  return b < 1 || b > 0.9 * a || Math.min(-lo, hi) > 2 * slack ? null : { c, k, a, b, lo, hi };
+}
+// The longest part of a run of curves that is half a rim, by where it starts:
+// curves are the points of each, the last point of one the first of the next.
+// half(i, accept): { half, k }, from the start of curve i to the end of curve k,
+// or null. A coastline is a run of thousands of curves, and trying each part of
+// it point by point would take the cube of that: only the ends level with a start
+// are tried, and only where the run between reaches as far as a rim would.
+export function halvesOf(curves, slack = 0.35) {
+  const points = [curves[0][0]], ends = [0], levels = [new Map(), new Map()], tables = [];
+  for (const curve of curves) { for (let n = 1; n < curve.length; n++) points.push(curve[n]); ends.push(points.length - 1); }
+  ends.forEach((at, n) => levels.forEach((level, k) => { const key = Math.round(points[at][k]); if (level.has(key)) level.get(key).push(n); else level.set(key, [n]); }));
+  // The reach of any stretch of points, from those of stretches of 1, 2, 4 and so on.
+  const reachOf = (from, to) => (k) => {
+    const table = (tables[k] ??= [points.map((p) => [p[k], p[k]])]);
+    const step = Math.floor(Math.log2(to - from + 1));
+    while (table.length <= step) { const last = table.at(-1), half = 2 ** (table.length - 1); table.push(last.slice(0, Math.max(0, last.length - half)).map(([lo, hi], n) => [Math.min(lo, last[n + half][0]), Math.max(hi, last[n + half][1])])); }
+    const [p, q] = [table[step][from], table[step][to + 1 - 2 ** step]];
+    return [Math.min(p[0], q[0]), Math.max(p[1], q[1])];
+  };
+  return (i, accept) => {
+    const from = ends[i], p = points[from], found = new Set();
+    for (const [k, level] of levels.entries()) for (const d of [-1, 0, 1]) for (const n of level.get(Math.round(p[k]) + d) ?? []) if (n > i) found.add(n);
+    for (const n of [...found].sort((a, b) => b - a)) {
+      if (!rimBetween(p, points[ends[n]], reachOf(from, ends[n]), slack)) continue;
+      const part = points.slice(from, ends[n] + 1), half = halfRim(part, slack);
+      if (half && accept(half, part)) return { half, k: n - 1 };
+    }
+    return null;
+  };
 }
 // A closed curve that is a whole flat ellipse.
 export function wholeRim(points, slack = 0.35) {

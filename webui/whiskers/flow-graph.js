@@ -4,25 +4,22 @@
 // Pure: geometry in, a "flow_graph" value out, or null when the figure is not a
 // directed graph. An arrow that cannot be followed from one node to another
 // is listed under `unrepresented`, never guessed.
-import { subpaths, white } from "./drawing-geometry.js";
+import { boxOf, subpaths, white } from "./drawing-geometry.js";
+import { nearby } from "./near.js";
 
 // Points between an end and the ink it meets (outline, stroke, label).
 const TOUCH = 2;
 const r1 = (value) => Math.round(value * 10) / 10;
 const point = (p) => [r1(p[0]), r1(p[1])];
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const union = (boxes) => [
-  Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])),
-  Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3])),
-];
-const boxOf = (points) => union(points.map(([x, y]) => [x, y, x, y]));
+const union = (boxes) => boxes.reduce(([x0, y0, x1, y1], b) => [Math.min(x0, b[0]), Math.min(y0, b[1]), Math.max(x1, b[2]), Math.max(y1, b[3])], [Infinity, Infinity, -Infinity, -Infinity]);
 const boxDist = (p, [x0, y0, x1, y1]) => Math.hypot(Math.max(x0 - p[0], 0, p[0] - x1), Math.max(y0 - p[1], 0, p[1] - y1));
 function segDist(p, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
   const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
   return dist(p, [a[0] + t * dx, a[1] + t * dy]);
 }
-const lineDist = (p, points) => Math.min(...points.slice(1).map((b, i) => segDist(p, points[i], b)));
+const lineDist = (p, points) => { let least = Infinity; for (let i = 1; i < points.length; i++) least = Math.min(least, segDist(p, points[i - 1], points[i])); return least; };
 function inside(p, polygon) {
   let hit = false;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -156,7 +153,8 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
   const centre = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
   // A label's line box may stand a little proud of its outline.
   const holds = (outer, b, pad = 1) => outer[0] - pad <= b[0] && b[2] <= outer[2] + pad && outer[1] - pad <= b[1] && b[3] <= outer[3] + pad;
-  const frames = new Set(outlines.filter((o) => outlines.some((other) => other !== o && holds(o.box, other.box))));
+  const outlinesNear = nearby(outlines, (o) => o.box);
+  const frames = new Set(outlines.filter((o) => outlinesNear(o.box, 1).some((other) => other !== o && holds(o.box, other.box))));
   const nodes = [], textOf = new Map();
   for (const label of labels) {
     const outline = outlines.filter((o) => !frames.has(o) && holds(o.box, label.box, Math.max(1, 0.3 * lineHeight(label))) &&
@@ -211,27 +209,28 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
   // 3. Wires: each arrowhead's shaft (an open stroke ending at its base), and
   // the strokes of the same width it meets end to end or end on stroke. Ends
   // at a node are ports, never junctions.
-  const shaftOf = new Map();
+  const shaftOf = new Map(), orderOf = new Map(pieces.map((piece, i) => [piece, i]));
+  const endsNear = nearby(pieces.flatMap((piece) => piece.ends.map((end, k) => ({ piece, end, k }))), ({ end }) => [...end, ...end]);
   for (const head of heads) {
     let best = null;
-    for (const piece of pieces)
-      piece.ends.forEach((end, k) => {
-        const d = dist(end, head.base);
-        if ((d <= 0.6 * head.length || boxDist(end, head.box) <= 1) && (!best || d < best.d)) best = { piece, k, d };
-      });
+    for (const { piece, end, k } of endsNear(union([head.box, [...head.base, ...head.base]]), 0.6 * head.length + 1)) {
+      const d = dist(end, head.base);
+      if ((d <= 0.6 * head.length || boxDist(end, head.box) <= 1) && (!best || d < best.d)) best = { piece, k, d };
+    }
     if (best) shaftOf.set(head, best);
   }
   const port = (p) => atShape(p).length > 0 || atBare(p).length > 0;
-  const atHead = new Set([...shaftOf.values()].map(({ piece, k }) => pieces.indexOf(piece) * 2 + k));
-  const headEnd = (piece, k) => atHead.has(pieces.indexOf(piece) * 2 + k);
+  const atHead = new Set([...shaftOf.values()].map(({ piece, k }) => orderOf.get(piece) * 2 + k));
+  const headEnd = (piece, k) => atHead.has(orderOf.get(piece) * 2 + k);
   const adjacent = new Map(pieces.map((piece) => [piece, new Set()]));
   const joined = new Map(pieces.map((piece) => [piece, [false, false]]));
   // Only strokes as wide as a shaft can be wires.
-  const widths = [...shaftOf.values()].map(({ piece }) => piece.width);
+  const widths = [...new Set([...shaftOf.values()].map(({ piece }) => piece.width))];
   const wireLike = pieces.filter((p) => widths.some((w) => Math.abs(p.width - w) <= 0.15));
   for (const piece of wireLike) piece.box = boxOf(piece.points);
+  const wiresNear = nearby(wireLike, (piece) => piece.box);
   for (const a of wireLike)
-    for (const b of wireLike) {
+    for (const b of [...new Set(a.ends.flatMap((end) => wiresNear([...end, ...end], TOUCH)))].sort((p, q) => orderOf.get(p) - orderOf.get(q))) {
       if (a === b || Math.abs(a.width - b.width) > 0.15) continue;
       a.ends.forEach((end, k) => {
         if (boxDist(end, b.box) > TOUCH || port(end) || headEnd(a, k)) return;
@@ -247,13 +246,16 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
   const joins = new Map();
   for (const [head, shaft] of shaftOf) {
     const shapeD = Math.min(Infinity, ...nodes.map((n) => shapeDist(head.tip, n)));
-    const onto = wireLike.filter((p) => p !== shaft.piece && Math.abs(p.width - shaft.piece.width) <= 0.15)
+    const onto = wiresNear([...head.tip, ...head.tip], TOUCH).filter((p) => p !== shaft.piece && Math.abs(p.width - shaft.piece.width) <= 0.15)
       .map((p) => ({ p, d: lineDist(head.tip, p.points) })).filter(({ d }) => d <= TOUCH && d < shapeD)
       .sort((a, b) => a.d - b.d)[0];
     if (onto) joins.set(head, onto.p);
   }
   // Networks: the pieces reached from a shaft, through touches and joins.
-  const network = new Map();
+  const network = new Map(), beyond = new Map();
+  for (const [head, onto] of joins) for (const [p, q] of [[shaftOf.get(head).piece, onto], [onto, shaftOf.get(head).piece]]) {
+    if (beyond.has(p)) beyond.get(p).push(q); else beyond.set(p, [q]);
+  }
   for (const [head, { piece }] of shaftOf) {
     if (network.has(piece)) continue;
     const id = network.size, stack = [piece];
@@ -262,13 +264,10 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
       if (network.has(p)) continue;
       network.set(p, id);
       for (const q of adjacent.get(p)) stack.push(q);
-      for (const [h, onto] of joins) {
-        const s = shaftOf.get(h).piece;
-        if (s === p) stack.push(onto);
-        if (onto === p) stack.push(s);
-      }
+      for (const q of beyond.get(p) ?? []) stack.push(q);
     }
   }
+  const wired = [...network.keys()].flatMap((piece) => piece.points.slice(1).map((b, i) => [piece.points[i], b])), wiredNear = nearby(wired, boxOf);
   // Anything else is a picture or a line the graph does not use. A long
   // straight stroke (a ground line the pictures stand on) is ink, but does not
   // join the pictures on it into one.
@@ -358,7 +357,7 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
     const blocked = labels.some((l) => !n.labels.includes(l) && crossesBox(from, to, l.box)) ||
       nodes.some((m) => m !== n && crossesBox(from, to, m.box)) || open.some((o) => crossesBox(from, to, o.box)) ||
       heads.some((h) => crossesBox(from, to, h.box)) || groups.some((g) => !mine.has(g) && crossesBox(from, to, g)) ||
-      [...network.keys()].some((q) => q.points.slice(1).some((b, i) => meets(from, to, q.points[i], b)));
+      wiredNear(boxOf([from, to]), 1).some(([a, b]) => meets(from, to, a, b));
     return blocked ? null : n;
   };
   // The node at a point: a shape within half a line or that the end points
@@ -392,13 +391,13 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
   };
 
   // 5. Ports: free ends at a node are sources; tips at a node are targets.
-  const sources = [], unresolved = new Set();
+  const sources = [], unresolved = new Set(), joinedBy = Map.groupBy(joins, ([, onto]) => onto);
   let dangling = 0;
   for (const piece of network.keys())
     piece.ends.forEach((end, k) => {
       // An end where an arrow joins the stroke is a junction, not a port.
       if (joined.get(piece)[k] || headEnd(piece, k) ||
-        [...joins].some(([head, onto]) => onto === piece && dist(head.tip, end) <= TOUCH)) return;
+        (joinedBy.get(piece) ?? []).some(([head]) => dist(head.tip, end) <= TOUCH)) return;
       const node = resolve(end, outward(piece.points, k));
       if (node) sources.push({ piece, node, end });
       else dangling++;
@@ -413,11 +412,31 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
   }
   // Reach: undirected along touching strokes, one way through a join.
   const headsOn = new Map();
-  for (const [head, { piece }] of shaftOf) headsOn.set(piece, [...(headsOn.get(piece) ?? []), head]);
+  for (const [head, { piece }] of shaftOf) if (headsOn.has(piece)) headsOn.get(piece).push(head); else headsOn.set(piece, [head]);
+  // Touching strokes reach all the same strokes: what each such run reaches is
+  // settled once for all its ports, and the way there followed only for an edge.
+  const runOf = new Map(), runs = [];
+  for (const first of network.keys()) {
+    if (runOf.has(first)) continue;
+    const run = { onward: new Set() }, stack = [first];
+    runs.push(run);
+    while (stack.length) {
+      const p = stack.pop();
+      if (runOf.has(p)) continue;
+      runOf.set(p, run);
+      for (const q of adjacent.get(p)) stack.push(q);
+    }
+  }
+  for (const [head, onto] of joins) runOf.get(shaftOf.get(head).piece).onward.add(runOf.get(onto));
+  const reachable = (run) => {
+    if (run.reached) return run.reached;
+    const found = new Set([run]);
+    for (const one of found) for (const next of one.onward) found.add(next);
+    return (run.reached = found);
+  };
   const reach = (start) => {
     const from = new Map([[start, null]]), queue = [start];
-    while (queue.length) {
-      const p = queue.shift();
+    for (const p of queue) {
       const next = [...adjacent.get(p)].map((q) => [q, null]);
       for (const h of headsOn.get(p) ?? []) if (joins.has(h)) next.push([joins.get(h), h]);
       for (const [q, via] of next) if (!from.has(q)) { from.set(q, { p, via }); queue.push(q); }
@@ -426,30 +445,33 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
   };
   const found = [], byNetwork = new Map();
   for (const source of sources) {
-    const from = reach(source.piece), targets = [];
+    const from = reachable(runOf.get(source.piece)), targets = [];
     for (const [head, node] of targetOf)
-      if (from.has(shaftOf.get(head).piece) && node !== source.node) targets.push({ head, node });
+      if (from.has(runOf.get(shaftOf.get(head).piece)) && node !== source.node) targets.push({ head, node });
     const id = network.get(source.piece);
-    byNetwork.set(id, [...(byNetwork.get(id) ?? []), { source, targets, from }]);
+    if (byNetwork.has(id)) byNetwork.get(id).push({ source, targets }); else byNetwork.set(id, [{ source, targets }]);
   }
   const reached = new Set();
   for (const [, entries] of byNetwork) {
     // Several sources and a source that reaches several targets: the strokes
     // do not say which flow goes where.
     const ambiguous = entries.length > 1 && entries.some((e) => new Set(e.targets.map((t) => t.node)).size > 1);
-    for (const { source, targets, from } of entries)
+    for (const { source, targets } of entries) {
+      let from = null;
       for (const { head, node } of targets) {
         if (ambiguous) continue;
         reached.add(head);
         if (found.some((e) => e.from === source.node && e.to === node && e.network === network.get(source.piece))) continue;
         // The strokes and arrowheads from the source to the target.
         const wires = [], via = [head];
+        from ??= reach(source.piece);
         for (let p = shaftOf.get(head).piece; p; p = from.get(p)?.p) {
           wires.push(p);
           if (from.get(p)?.via) via.push(from.get(p).via);
         }
         found.push({ from: source.node, to: node, network: network.get(source.piece), wires, heads: via, start: source.end });
       }
+    }
   }
   for (const head of targetOf.keys()) if (!reached.has(head)) unresolved.add(head);
   for (const head of heads) if (joins.has(head) && !found.some((e) => e.heads.includes(head))) unresolved.add(head);

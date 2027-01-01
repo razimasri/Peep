@@ -13439,6 +13439,22 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   P53 Q3) stay on the question; 0625 w17 P33 Q9 letters its parts otherwise but its marks
    are codes.
 
+### Heavy drawings took minutes a page (geometry_reading 11)
+
+- **Date:** 2027-01-01. No single stage: many searches compared every shape of a page
+  with every other (0460 w13 P11 p24, 64,329 shapes; an IB Physics HL P3 in Spanish).
+- **Change:** readers ask what stands near a place (`near.js`) instead: arrows, flow
+  graphs, box plots, chart checks, table cells, fraction bars, square grids, axes, mean
+  bars. Long outlines are traced once (`halvesOf` in geometry-solids.js).
+- **Same result, by design:** no reading may change. 98 papers before and after (the two
+  stalled ones, 19 other heavy ones, 45 ordinary, 24 mark schemes, 8 once failed):
+  output identical byte for byte. The version is raised only so that failed papers are
+  tried again.
+- **Time in a browser:** 0460 w13 P11 21 min to 17 s, the Spanish paper 8 min to 32 s;
+  slowest page met 13 s (0460 m21 P42 p3, 111,749 shapes).
+- **Open:** ray diagrams still compare every pair of lines, up to the reader limit;
+  hidden ink and dotted lines are still read piece by piece; the limits remain.
+
 ### One drawing stopped the whole paper (glyphs 48, field_reading 4)
 
 - **Date:** 2026-12-31. First failing stages: drawn glyphs (glyph-identity.js), field
