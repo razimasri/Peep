@@ -23,9 +23,11 @@ const separable = (db, scheme) => !rows(db, `SELECT 1 FROM mark_scheme ms JOIN e
 // paperVariant "RE"). A paper whose place as a reading paper is taken stays.
 // Where the question paper is on one skill and its scheme on the other, the
 // scheme also leaves the paper (detach) and waits for its own
-// (scheme-links.js joinWaitingSchemes). through: only papers with an original
-// added after that one.
+// (scheme-links.js joinWaitingSchemes). Text booklets of reading comprehension,
+// which belong to no paper record, go there too. through: only papers with an
+// original added after that one, and booklets added after it.
 export function readingPapers(db, through = 0) {
+  const place = (path) => path.replace(/_([HSB]P2)(?=[_.])/, "_$1_RE");
   const papers = new Map();
   for (const [id, path, sha256, document, kind, text, paper] of rows(db, `SELECT l.id, l.relative_path, l.sha256, d.id, d.kind, d.metadata_json, pd.paper_id
       FROM ${through ? `(SELECT DISTINCT x.paper_id FROM local_file n CROSS JOIN document y ON y.file_id=n.id CROSS JOIN paper_document x ON x.document_id=y.id WHERE n.id>?) later
@@ -35,10 +37,15 @@ export function readingPapers(db, through = 0) {
     if (!papers.has(paper)) papers.set(paper, []);
     const metadata = { ...JSON.parse(text || "{}"), variant_option: null };
     papers.get(paper).push({ id, path, sha256, document, paper, kind, skill: isReading(metadata) ? "reading" : skill(metadata) === "listening" ? "listening" : null,
-      to: path.replace(/_([HSB]P2)(?=[_.])/, "_$1_RE") });
+      to: place(path) });
   }
+  const booklets = rows(db, `SELECT l.id, l.relative_path, l.sha256, d.id, d.metadata_json FROM local_file l JOIN document d ON d.file_id=l.id
+      WHERE l.id>? AND d.kind='resource' AND l.relative_path GLOB 'IBO/*_resource_?P2*' AND l.relative_path NOT GLOB '*P2_TZ*' AND l.relative_path NOT GLOB '*P2_RE*'
+      AND NOT EXISTS (SELECT 1 FROM paper_document WHERE document_id=d.id)`, [through])
+    .filter(([, , , , text]) => isReading(JSON.parse(text || "{}")))
+    .map(([id, path, sha256, document]) => ({ id, path, sha256, document, to: place(path) }));
   const move = ({ id, path, sha256, to, document }, paper, detach = []) => ({ id, path, sha256, to, reading: { document, paper }, detach });
-  return [...papers].flatMap(([paper, documents]) => {
+  return [...booklets.map((each) => move(each, null)), ...[...papers].flatMap(([paper, documents]) => {
     const reading = documents.filter((each) => each.skill === "reading"), listening = documents.filter((each) => each.skill === "listening");
     if (!reading.length || reading.length + listening.length < documents.length) return [];
     const question = documents.filter(({ kind }) => kind === "question_paper");
@@ -49,7 +56,7 @@ export function readingPapers(db, through = 0) {
     if (rows(db, `SELECT 1 FROM paper_entry a JOIN paper_entry b USING (edition_id, exam_year, series_code, component_code, language)
       WHERE a.paper_id=? AND a.variant_code='' AND b.variant_code='RE'`, [paper]).length) return [];
     return reading.map((each) => move(each, paper, listening.map(({ document }) => document)));
-  });
+  })];
 }
 
 // IB papers kept under a language alone ("Russian"), which is no subject: the

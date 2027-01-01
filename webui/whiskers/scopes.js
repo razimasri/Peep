@@ -35,6 +35,8 @@ export const SCOPES = Object.freeze({
       why: "An IB cover naming a language without its course; the stored paper changes its subject, not its content (misfiled.js languageCourses)." },
     18: { affects: [{ role: [] }],
       why: "Listed covers that misprint their paper (known-flaws.js), which were refused or are refiled (misfiled.js); IB schemes refused for a time zone only their filename gives." },
+    19: { affects: [{ role: [] }],
+      why: "The text booklet of IB reading comprehension, which has no reading of its own; stored ones are refiled (misfiled.js readingPapers)." },
   },
   glyphs: {
     43: { affects: "all", why: "Zapf ticks and crosses told from digits by their drawing; older runs do not store their fonts." },

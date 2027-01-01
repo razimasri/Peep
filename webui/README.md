@@ -1088,7 +1088,7 @@ diagnostics read run history directly from SQLite.
 
 After a writable library opens, `library-storage.js` files such originals where they
 belong, with `misfiled.js` deciding what may change. `refileOriginals` handles the wrong
-qualification folder and IB reading comprehension kept as the listening paper. Where a
+qualification folder and IB reading comprehension, with its text booklets, kept as the listening paper. Where a
 Paper 2 joins one skill's question paper to the other's scheme, the scheme leaves the
 paper, with its answer links, and joins its own paper: in the same save where the library
 has it (`joinStoredSchemes`, which also takes schemes left waiting before), else when it is

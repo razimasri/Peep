@@ -43,6 +43,8 @@ The comments below were moved verbatim from [the component registry](versions.js
   // metadata 18: covers known to misprint their paper are put right from a list
   // (known-flaws.js, validation.flaw); an IB markscheme printing no time zone
   // (TZ0) keeps its filename's.
+  // metadata 19: the text booklet of IB reading comprehension takes the variant of
+  // its paper (RE), not listening comprehension's plain Paper 2.
 ```
 
 ## `media_probe`
