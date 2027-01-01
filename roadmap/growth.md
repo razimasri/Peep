@@ -109,7 +109,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   fixed cost and no row grows without end.
 - **Depends on.** 1 decides who still needs a whole list. A schema change: needs your approval, and older
   lists must stay readable.
-- **Status.** Open. L1 already names it ("bound the single-row listing cache").
+- **Status.** Open; [design](list-in-pieces.md) proposed, awaiting your approval. L1 already names it ("bound the single-row listing cache").
 
 ## 4. Every save plans and sends the whole waiting list
 
@@ -206,12 +206,12 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 - **Smallest proper fix.** Keep the filter choices and counts per paper, updated with each save, and add them
   up. Page the review queue, 50 at a time. When a server read times out, say so and offer a narrower
   choice instead of repeating a whole-library read in the browser.
-- **Depends on.** A small summary table: a schema change to approve. The last two need none.
+- **Depends on.** Quick facts for each question: a schema change to approve. The last two need none.
 - **Status.** Two of three parts fixed on main, 1 January 2027; not yet on Hosted. The review queue comes some 50
   questions at a time, in order of paper; all pages together give the same 27,338 questions as the old list. A server
   read that runs out of time (Statistics, schemes of work, both trees) now says so and offers **Try again**, where the
   browser used to start it over; the trees are first tried twice. **Still open:** the filter panel, and Statistics over everything,
-  which still visit every question and wait for the summary table. L1 records the filter (27,559 reads at 267,397 questions).
+  which still visit every question and wait for the [facts in this design](list-in-pieces.md#quick-filters-and-statistics). L1 records the filter (27,559 reads at 267,397 questions).
 
 ## 8. Three clicks still load the whole library into a tab
 
@@ -249,7 +249,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 - **Smallest proper fix.** List only the newest run of each document. Then keep the identity and
   versions of an old run for ever, but drop its long diagnostics once nothing shown uses it.
 - **Depends on.** The list change: the reader's version. The trimming: your decision, since
-  run records are provenance. **Status.** Open.
+  run records are provenance. **Status.** Open; [design](list-in-pieces.md) proposed, awaiting your approval.
 
 ## 10. Work repeated at every importer start
 
@@ -415,8 +415,8 @@ Each grows with the library but is cheap today or rarely run.
 1. **12, 8 and 2**: done on 1 January.
 2. **1, 5 and 4**: done on 1 January.
 3. **6**, and the review queue and slow reads of **7**: done on 1 January.
-4. **3 and 9** in one schema change, well before one million questions.
-5. **10**, then the summary table of 7.
+4. **3, 9 and the rest of 7** in one [design](list-in-pieces.md), awaiting approval; well before one million questions.
+5. **10**.
 6. **11 and 13** before the library reaches 100 GB. The rest when touched.
 
 ## Proposed rule for AGENTS.md (not added)
