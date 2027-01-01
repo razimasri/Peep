@@ -37,7 +37,8 @@ The comments below were moved verbatim from [the component registry](versions.js
   // question paper's cover does so only with its length or total mark, as it has
   // no heading. Read better: "Mark scheme" in two words (IB), "prueba 1 de Nivel
   // Superior y Nivel Medio", "CASE STUDY" as an insert, the syllabus in a report's
-  // heading, and a list's "pre-release material" is no heading.
+  // heading, a list's "pre-release material" is no heading, and "InglésB" run
+  // together is English B by its reference.
 ```
 
 ## `media_probe`
